@@ -280,6 +280,8 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &RoguelikeR
         stage.is_explored = true;
         stage.onstage_guids = run.onstage.iter().map(|guid| guid.0).collect();
         stage.backstage_guids = run.backstage.iter().map(|guid| guid.0).collect();
+        stage.avatar_count =
+            u32::try_from(run.onstage.len() + run.backstage.len()).unwrap_or(u32::MAX);
         stage.runes = runes;
     }
     if stage.is_entering_next_level {
@@ -355,7 +357,7 @@ pub fn settle_level(
                 stage.max_passed_level = stage.max_passed_level.max(stage.cur_level);
                 stage.is_passed = true;
                 info.is_final_level = true;
-                passed_with = stage.is_in_combat.then(|| team_size(stage));
+                passed_with = stage.is_in_combat.then_some(stage.avatar_count);
             }
             if end == LevelEnd::Lost {
                 settled_picks = std::mem::take(&mut stage.chosen_card_types);
@@ -391,12 +393,6 @@ pub fn settle_level(
         send_info(world, player, activity);
     }
     Some(info)
-}
-
-/// Official `avatar_count`: the team's onstage and backstage avatars at the stage's entry.
-fn team_size(stage: &RoguelikeStageBin) -> u32 {
-    let avatars = stage.onstage_guids.len() + stage.backstage_guids.len();
-    u32::try_from(avatars).unwrap_or(u32::MAX)
 }
 
 /// Official `RogueFinishWithAvatarNumLessThanWatcher`: stage p1 passed with at most p0 avatars.
@@ -454,6 +450,7 @@ fn clear_runtime(stage: &mut RoguelikeStageBin) {
     stage.cached_coin_c_num = 0;
     stage.onstage_guids.clear();
     stage.backstage_guids.clear();
+    stage.avatar_count = 0;
     stage.runes.clear();
     stage.weight_id = 0;
     stage.dungeon_id = 0;
@@ -839,6 +836,7 @@ mod tests {
         assert!(stage.is_in_combat && stage.is_explored);
         assert_eq!((stage.cur_level, stage.dungeon_id), (1, 3017));
         assert_eq!(stage.onstage_guids, [guids[0].0, guids[1].0]);
+        assert_eq!(stage.avatar_count, 2);
         let runes: Vec<_> = stage
             .runes
             .iter()
@@ -883,6 +881,38 @@ mod tests {
 
         let moved = [fits, too_many, other_stage].map(|id| cur(&harness, id));
         assert_eq!(moved, [1, 0, 0]);
+    }
+
+    #[test]
+    fn a_passed_stage_reports_the_team_size_it_entered_with() {
+        let (mut harness, guids) = harness();
+        let mut trigger = TriggerConfig {
+            trigger: TypeName::Known(WatcherTriggerType::RogueFinishWithAvatarNumLessThan),
+            params: Default::default(),
+        };
+        trigger.params[0] = "1".into();
+        trigger.params[1] = "1".into();
+        let id = WatcherId::new(WatcherKind::Activity, 1);
+        let config = WatcherConfig::new(&trigger, 1);
+        let player = harness.player;
+        watcher::add(&mut harness.world, player, id, &config);
+
+        let first = start(&mut harness, 1, &guids[..2]).unwrap();
+        let run = enter(&mut harness, &first);
+        let activity = ActivityId(ROGUELIKE);
+        let mut detail = read_detail::<RoguelikeDetailBin>(&harness.world, player, activity);
+        let detail = detail.get_or_insert_default();
+        stage_bin(detail, 1).onstage_guids.pop();
+        write_detail(&mut harness.world, player, activity, detail);
+        settle(&mut harness, &run, LevelEnd::Won);
+        let second = next_level_start(&mut harness.world, player)
+            .unwrap()
+            .unwrap();
+        let run = enter(&mut harness, &second);
+        settle(&mut harness, &run, LevelEnd::Won);
+
+        let progress = watcher::progress(&harness.world, player, id);
+        assert_eq!(progress.map(|progress| progress.cur), Some(0));
     }
 
     #[test]

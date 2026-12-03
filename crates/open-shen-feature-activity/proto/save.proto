@@ -712,6 +712,8 @@ message RoguelikeStageBin {
   repeated uint32 viewed_curses = 35;
   // Official `chosen_card_type_count_map_`: the run's picks by card type code.
   map<uint32, uint32> chosen_card_types = 36;
+  // Official `avatar_count`: the onstage and backstage avatars the run entered with.
+  uint32 avatar_count = 37;
 }
 
 // Official `RogueCell`: one room of the running level.
