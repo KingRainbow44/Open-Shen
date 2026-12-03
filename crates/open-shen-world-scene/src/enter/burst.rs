@@ -13,6 +13,7 @@ use crate::level_config::notified_level_configs;
 use crate::players::{host_player, scene_player_info, world_player_info};
 use crate::scene::players_in_scene;
 use crate::tags::{active_scene_tags, current_level_tags};
+use crate::team::entities::{play_team_entities, play_team_entity_info};
 use crate::team::notify::{player_enter_scene_info, scene_team_update, sync_team_entity};
 use crate::team::on_field;
 use crate::time::{game_time_notify, scene_time_notify};
@@ -44,15 +45,20 @@ pub(crate) fn scene_init_burst(
         Recipient::World { except: None },
         scene_team_update(world).into(),
     ));
-    for receiver in scene_players {
+    for &receiver in &scene_players {
         let teams = sync_team_entity(world, presence.scene, receiver);
         burst.push((Recipient::Player(receiver), teams.into()));
     }
+    let plays = play_team_entities(world, presence.scene);
     let plays = SyncScenePlayTeamEntityNotify {
+        entity_info_list: plays
+            .into_iter()
+            .filter_map(|entity| play_team_entity_info(world, entity))
+            .collect(),
         scene_id: presence.scene_id.0,
         ..SyncScenePlayTeamEntityNotify::default()
     };
-    burst.push((me, plays.into()));
+    burst.push((Recipient::Players(scene_players), plays.into()));
     burst
 }
 
