@@ -9874,7 +9874,7 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
   - [ ] **In-game:** on main 74179, finish talk 7417902 (`CHANGE_WEAPON_MODE` `["11428", "1"]`); the talk ends, and weapon 11428 shows its second mode until talk 7417903 sets it back.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types"), client recovery (IDA: no base message carries a weapon mode, so nothing is sent)
   - [ ] **In-game:** with NPC 9801, finish talk 6980101 of anecdote 100001 (`FINISH_ANECDOTE` `["100001"]`); the talk ends, and anecdote 100001 reads finished.
-    - waiting: server data (079 "Post-3.4 quest, talk and watcher server types"), client recovery (IDA: no base message carries anecdote state, so nothing is sent), build (the anecdotes that own the talk, quest 510000101)
+    - waiting: server data (079 "Post-3.4 quest, talk and watcher server types"), client recovery (IDA: no base message carries anecdote state, so nothing is sent; 7.2 names only `AnecdoteGetDataReq` 29625), server data (079 "Anecdote states and refresh": the talk begins on anecdote 100001 at state 2, its talk group 510000101 has no quest row, and NPC 9801 sits in no group, so the 7.2 client draws it only from a sent anecdote state)
 
 ### 9.9 Bargains
 Crates: player-quest (`bargain.rs`). Plans: 060. Milestone: M5.

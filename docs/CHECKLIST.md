@@ -644,7 +644,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Summer time float signal order": a limited event that never reruns): FEA-268
 ### Waiting
 - [ ] build (the treasure hunt V4 activity 5174 keeping its regions done and registering `CondKind::TreasureHuntV4RegionDone`, which 7.2's one pick-one group sells behind; its region groups are server data, 079 "Server group, block and scene Lua"): FEA-377 (test)
-- [ ] build (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)
 - [ ] build (a pack carrying official 3.4's flower answers, group ids and open days, 079 "Irodori flower answers and chess level days"): FEA-358 (test)
 - [ ] build (island party galleries started by a draft or a general match: no island party activity kind exists, and their transfer columns are server-only, 079 "Gallery transfer points and timeout"): MP-7
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
@@ -737,6 +736,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,147 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127, WLD-408 (test)
+- [ ] server data (079 "Anecdote states and refresh"): QST-102 (test)
 - [ ] server data (079 "Artifact stat weights"): ACC-121, PLT-273
 - [ ] server data (079 "Avatar rename mails"): ACC-175
 - [ ] server data (079 "Avatar extra props"): ACC-299 (test)

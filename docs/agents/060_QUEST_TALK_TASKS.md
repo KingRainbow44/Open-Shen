@@ -1628,3 +1628,13 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   3.4 spawns random tasks only from the scene encounter and GM, both in the seam's `rand_task.rs`.
 - [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only: the Data table's
   `BinOutput/Coop` row names the built graph step.
+- [12-03-2026] QST-102's anecdote build on `feat/game-waiting-builds-a`, docs only: anecdote
+  100001 is `AnecdoteExcelConfigData`'s first row (scrambled keys: its talk group 510000101, NPCs
+  9801 and 1605). Talk 6980101 begins on
+  `QUEST_COND_ANECDOTE_STATE_EQUALS` `["100001", "2"]`, which the client checks (official refuses
+  no talk for its begin conds), and finishes the anecdote through `FINISH_ANECDOTE`, built. Its
+  `questId` 510000101 has no quest row: all 160 anecdote talk groups are talk-only, so no server
+  quest runs for them. NPC 9801 sits in no group; the 7.2 client draws it from the anecdote's
+  state. Nothing more is buildable here: the state machine and refresh are server-only
+  (`079#anecdote-states-and-refresh`), and the messages carrying them are not in base or v72
+  (client recovery). In-game check under QST-102, not run.
