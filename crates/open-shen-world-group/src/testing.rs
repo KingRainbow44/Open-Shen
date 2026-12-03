@@ -10,8 +10,8 @@ use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, AreaPolygon, AvatarTables, ChallengeCount,
-    ChallengeCountEvent, ChallengeCountRow, DungeonChallengeRow, DungeonTables, ItemTables,
-    NpcBornGroups, RefreshPolicyRow, RefreshType, ResourcePack, SceneRow, SceneTables,
+    ChallengeCountEvent, ChallengeCountRow, DungeonChallengeRow, DungeonTables, EntityAbility,
+    ItemTables, NpcBornGroups, RefreshPolicyRow, RefreshType, ResourcePack, SceneRow, SceneTables,
     Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
 };
 use open_shen_types::{
@@ -50,6 +50,8 @@ pub(crate) const BIG_WORLD: SceneId = SceneId(3);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
 /// The team ability group challenge 15's row grants.
 pub(crate) const TEAM_GROUP: &str = "TeamAbility_Test_Challenge";
+/// `TEAM_GROUP`'s one target ability, which the test pack has no config for.
+pub(crate) const TEAM_GROUP_ABILITY: &str = "TeamAbility_Test_Challenge_Ability";
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 /// Big world weather area over x and z 0 to 300, raining; `NEAR` in load tests is inside.
 const RAINY_AREA: u32 = 10;
@@ -412,7 +414,10 @@ fn npc_born_groups(groups: &[(u32, &[u32])]) -> NpcBornGroups {
 fn ability_groups() -> AbilityGroupTable {
     let group = AbilityGroup {
         target_type: "ABILITY_GROUP_TARGET_TEAM".to_owned(),
-        target_abilities: Vec::new(),
+        target_abilities: vec![EntityAbility {
+            ability_name: TEAM_GROUP_ABILITY.to_owned(),
+            ..EntityAbility::default()
+        }],
     };
     AbilityGroupTable::from_files(vec![[(TEAM_GROUP.to_owned(), group)].into()])
 }
