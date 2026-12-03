@@ -2197,3 +2197,9 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `an_ability_group_source_trigger_event_notifies_the_group_its_ability_is_tied_to` for the
   trigger event path, which was built already. The effigy V2 mark is one call in the seam, wiring
   with no test of its own.
+- [12-03-2026] (17:59:00) On `feat/resources-client-runtime-recovery-12-03`, the 7.2 field
+  order task, client recovery (nothing for 079): not recovered in this run. What the widget
+  recovery (072, same date) shows applies here: the pack's `$type` names are not 7.2 class names,
+  but each loaded config object's runtime class ties a `$type` to one class, and that class's
+  binary reader gives its field order. A runtime read of a loaded ability's mixins is the next
+  step; every type the table lacks stays unrecovered until then.
