@@ -341,6 +341,7 @@ fn trial_to_bin(guid: Guid, object: EntityRef) -> Option<TrialAvatarBin> {
             | TrialGrant::CrystalLink
             | TrialGrant::VintageHunting
             | TrialGrant::IrodoriMaster
+            | TrialGrant::InstableSpray
     );
     if lent_by_a_dungeon {
         return None;

@@ -172,8 +172,14 @@ pub fn opening_level(world: &World, player: Entity) -> Option<u32> {
     read_detail::<ChessDetailBin>(world, player, activity).map(|detail| detail.level)
 }
 
-/// Official `ChessActivity::onDungeonSettle`: a won map joins the finished ones; any resends.
-pub fn on_dungeon_settle(world: &mut World, player: Entity, dungeon_id: DungeonId, success: bool) {
+/// Official settle event's tower watcher, then `ChessActivity::onDungeonSettle`'s map update.
+pub fn on_dungeon_settle(
+    world: &mut World,
+    player: Entity,
+    dungeon_id: DungeonId,
+    success: bool,
+    tower_count: u32,
+) {
     let Ok(activity) = opening_chess(world, player) else {
         return;
     };
@@ -182,11 +188,23 @@ pub fn on_dungeon_settle(world: &mut World, player: Entity, dungeon_id: DungeonI
         return warn!("chess dungeon {} has no map row", dungeon_id.0);
     };
 
+    if success && !map.is_teach_map {
+        let kind = WatcherTriggerType::ChessDungeonSuccWithTowerCountLessOrEqual;
+        let won = (map.chess_map_id, tower_count);
+        watcher::report_with(world, player, kind, &won, tower_count_step);
+    }
+
     update(world, player, activity, |detail| {
         if success {
             finish_map(detail, map);
         }
     });
+}
+
+/// Official `ChessDungeonTowerCountWatcher` on a won map: map at least p0, at most p1 towers.
+fn tower_count_step(config: &WatcherConfig, &(map_id, tower_count): &(u32, u32)) -> Option<Step> {
+    let within = map_id >= config.param(0)? && tower_count <= config.param(1)?;
+    within.then_some(Step::Add(1))
 }
 
 /// Official's `finished_map_id_set_` insert, and the teach flag for a teach map.
@@ -788,13 +806,13 @@ mod tests {
         let player = harness.player;
         harness.sent();
 
-        on_dungeon_settle(&mut harness.world, player, CHESS_FIRST_DUNGEON, false);
+        on_dungeon_settle(&mut harness.world, player, CHESS_FIRST_DUNGEON, false, 0);
         harness.settle();
         let after_loss = chess_info(&harness);
         let loss_notifies = harness.sent_of::<ActivityInfoNotify>().len();
-        on_dungeon_settle(&mut harness.world, player, CHESS_DUNGEON, true);
-        on_dungeon_settle(&mut harness.world, player, CHESS_FIRST_DUNGEON, true);
-        on_dungeon_settle(&mut harness.world, player, CHESS_UNMAPPED_DUNGEON, true);
+        on_dungeon_settle(&mut harness.world, player, CHESS_DUNGEON, true, 0);
+        on_dungeon_settle(&mut harness.world, player, CHESS_FIRST_DUNGEON, true, 0);
+        on_dungeon_settle(&mut harness.world, player, CHESS_UNMAPPED_DUNGEON, true, 0);
         harness.settle();
 
         assert!(after_loss.finished_map_id_list.is_empty());
@@ -808,9 +826,29 @@ mod tests {
         let mut other = Harness::open(BANNER);
         let other_player = other.player;
         other.sent();
-        on_dungeon_settle(&mut other.world, other_player, CHESS_DUNGEON, true);
+        on_dungeon_settle(&mut other.world, other_player, CHESS_DUNGEON, true, 0);
         other.settle();
         assert!(other.sent().is_empty(), "no opening chess, nothing resent");
+    }
+
+    #[test]
+    fn a_won_chess_dungeon_moves_the_tower_count_watcher_within_its_count() {
+        use WatcherTriggerType as T;
+        let mut harness = Harness::open(CHESS);
+        let kind = T::ChessDungeonSuccWithTowerCountLessOrEqual;
+        let watchers = [["1", "2"], ["2", "2"], ["1", "1"], ["0", "5"]];
+        for (id, params) in (1..).zip(watchers) {
+            harness.add_mission(id, kind, params);
+        }
+        let player = harness.player;
+
+        on_dungeon_settle(&mut harness.world, player, CHESS_DUNGEON, true, 0);
+        on_dungeon_settle(&mut harness.world, player, CHESS_FIRST_DUNGEON, false, 0);
+        on_dungeon_settle(&mut harness.world, player, CHESS_FIRST_DUNGEON, true, 2);
+        harness.settle();
+
+        let moved = [1, 2, 3, 4].map(|id| harness.mission_cur(id));
+        assert_eq!(moved, [1, 0, 0, 1]);
     }
 
     #[test]

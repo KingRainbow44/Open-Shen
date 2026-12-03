@@ -427,10 +427,10 @@ uid, offering_id, level }` (official `OfferingLevelupEvent`), reported as `TRIGG
 (level reached or passed; dropped until player-watcher has the leaf). `TakeOfferingLevelRewardReq`:
 reached and not taken (`OFFERING_LEVEL_NOT_REACH`, `OFFERING_LEVEL_HAS_TAKEN`). Both level reward
 paths pass `ACTION_REASON_OFFERGING_LEVEL` with the open state row's `itemLimit`, as official
-(89, 2002, 2500 and 2600 in 3.4); a name newer than 3.4 (`ITEM_LIMIT_SILONG`,
-`ITEM_LIMIT_OFFERING_PARI_LEVEL`, `ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD`,
-`ITEM_LIMIT_ALTAR_OFFERING_REWARD`) reads as none until its 7.2 code is recovered from the client's
-`ItemLimitType` enum (client recovery).
+(89, 2002, 2500 and 2600 in 3.4); the names newer than 3.4 read as the 7.2 client's codes
+(`ITEM_LIMIT_SILONG` 4400, `ITEM_LIMIT_OFFERING_PARI_LEVEL` 3602,
+`ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD` 6506, `ITEM_LIMIT_ALTAR_OFFERING_REWARD` 7012), and an
+unknown name as none.
 `OfferingInteractReq`: first talk flag. Login sets a new record to its first level row and flags
 a raised version cap. `SET_GADGET_CHAIN_LEVEL` (param `"<chain>,<level>"`) sets the chain through
 player-core's `set_chain_level` with the notify, as official `execAction`; a param that is not at
@@ -881,9 +881,8 @@ pub fn on_left_scene(world: &mut World, player: Entity)
 - Resources: `HuntingV2Monster` (id, bundle `KDCPEOJMFPD`, difficulty, level, `limitTime`,
   `reviseLevelId`, affixes `DBHGLFOFDIE`), `HuntingV2MonsterBundle` (id, `monsterId`, affixes
   `DBHGLFOFDIE`), and `HuntingV2Region.groupId` and `centerPosList`. `TribalReputation`'s
-  `CADGKKNAGKF` is read as the tribe's bounty reward per difficulty (easy, medium, hard) and
-  `OAOIJDKDCHM` as its donation reward (client recovery, agent: each pays the tribe's own exp
-  item).
+  `CADGKKNAGKF` is the tribe's bounty reward per difficulty (easy, medium, hard) and
+  `OAOIJDKDCHM` its donation reward, as the 7.2 client reads them (Progress 12-03-2026).
 - Difficulty pick (`HuntingV2SelectDifficultyReq`, group and difficulty 0 easy, 1 medium, 2
   hard): own world (`FAIL`), the region whose `groupId` it names (`FAIL`), that region taken
   (`HUNTING_NOT_TAKE_OFFER`), no fight on (`FAIL`, agent), the week's cap not reached
@@ -1211,8 +1210,8 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   (seam): `an_enemy_with_a_boss_chest_lists_the_week_s_takes_of_its_take_num`,
   `a_place_lists_its_group_s_refresh_interval`,
   `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`.
-- Not built: `next_boss_chest_refresh_time` (7.2 field not settled: 11 carries AstaPS's name but
-  no reader was located), `exist_group_variable`, `is_use_group_position` and the replaced-group
+- Not built: `next_boss_chest_refresh_time` (the 7.2 client shows none: its Enemies page copies
+  11 and never reads it back, 009 12-03), `exist_group_variable`, `is_use_group_position` and the replaced-group
   skip.
 
 - The daily notify (official `sendQuestDailyNotify`): `Investigations.daily_notify_read`
@@ -1268,7 +1267,8 @@ pub fn world_notify(world: &World, owner: Entity) -> WorldAllRoutineTypeNotify;
   `ROUTINE_TYPE_NOT_OPEN` unless they reached the closing offering level. The group unloads
   `delayUnloadTime` later; `WorldRoutineChangeNotify` goes to the world.
 - `RoutineType`'s `refreshNum` and `rewardLimitNum` are scrambled (`AGOEELJPFGM`,
-  `JBCBBJKPJNC`) and both read 5, so their order is an agent pick, read through aliases.
+  `JBCBBJKPJNC`) and both read 5, so their order is an agent pick, read through aliases. The 7.2
+  client cannot tell them apart (Progress 12-03-2026): behaviour only differs once the two values do.
 
 ### `region_search` (stage 3), world-owner scope
 
@@ -1380,11 +1380,38 @@ pub fn add_recycle_progress(world: &mut World, owner: Entity, region_id: u32, ad
   scope, holds `PendingChanges` (`RegionSearchPendingBin`, `RegionSearchChangeBin`, `replaces` 0
   for none) so a guest's changes travel home.
 
-Not built (agent picks): the play's `abilityGroup` (official `refreshAbilityGroup`,
-`checkAbilityGroup` and the 3 s timer that adds and removes it on the players in a region), a
-guest's plays while it is a guest (official holds them at once and registers their groups on the
-guest's main world scene; here they wait in `PendingChanges` for its own world), and the stat
-logs. 062's `FINISH_REGION_SEARCH` and `FINISH_REGION_SEARCH_LOGIC` are built on
+- Ability group, official `refreshAbilityGroup` and `checkAbilityGroup`: for each held play whose
+  `RegionSearch` row names an `abilityGroup`, each player of the owner's world whose check holds
+  is asked to take it, and each whose check fails to drop it (`RegionSearchAbilityGroup`, run by
+  the seam on world-ability's none filter; a group already held, or not held, is left alone, as
+  official `isHasAbilityGroupInNoneFilter`). The check: the reads' `water_sprite_pos` (the
+  player's quick-use widget is a `ConfigWidgetToyWaterSprite`, its scene a world scene, and its
+  avatar's place), then over the play's started searches and each one's regions, in id order, a
+  region whose `RegionSearchRegion` `regionCenter` lies within `regionRadius` on the plane. A
+  region without a row, or whose center has fewer than three values, fails the whole check, as
+  official. It runs on the timer and on `RegionSearchChangeRegionNotify` once the region has a
+  play.
+- Timer, official `tryStartTimer` and `onTimer`: a one-shot 3 s wall timer on the owner,
+  restarted at login and on each open while any held play is not finished (`play_finished`; a
+  play without a row counts as not finished). Each firing runs the ability refresh, then restarts
+  by the same rule. Runtime only.
+- A closed play's ability group comes off every player of the world (official
+  `RegionSearchPlay::close`).
+
+```rust
+// RegionSearchReads gains
+pub water_sprite_pos: fn(&World, Entity) -> Option<Vec3>,
+// events.rs
+pub struct RegionSearchAbilityGroup { pub uid: Uid, pub ability_group: String,
+    pub change: AbilityChange }
+```
+
+017's rows gain `RegionSearch.abilityGroup` and `RegionSearchRegion.regionCenter` and
+`regionRadius`; feature-widget gains `kind::is_water_sprite`.
+
+Not built (agent picks): a guest's plays while it is a guest (official holds them at once and
+registers their groups on the guest's main world scene; here they wait in `PendingChanges` for
+its own world), and the stat logs. 062's `FINISH_REGION_SEARCH` and `FINISH_REGION_SEARCH_LOGIC` are built on
 `play_finished` and `search_finished`: the 7.2 pack's Endora conds 5020008 (`FINISH_REGION_SEARCH`
 of play 1001) and 5020003 (`FINISH_REGION_SEARCH_LOGIC` of play 1001, search 10010101) accept
 quests 4142205 and 4142111 through their meet execs.
@@ -1409,7 +1436,17 @@ Tests: `a_region_maps_to_the_plays_of_its_search_groups`,
 `a_play_finishes_once_every_search_of_its_group_has`,
 `an_open_closes_the_play_it_replaces_only_once_it_opens`,
 `a_guests_changes_wait_for_its_own_world`, `region_searches_round_trip`,
-`pending_region_search_changes_round_trip`. The open through a calendar entry, the groups and the
+`pending_region_search_changes_round_trip`,
+`the_ability_group_goes_on_inside_a_started_searchs_region_and_off_outside`,
+`without_the_water_sprite_the_ability_group_comes_off`,
+`a_region_without_a_row_fails_the_ability_check`,
+`only_a_started_searchs_regions_hold_the_ability_group`,
+`the_ability_check_reruns_every_3_s_while_a_play_is_ongoing`,
+`a_finished_play_stops_the_ability_check`,
+`closing_a_play_takes_its_ability_group_off_every_player`,
+`entering_a_region_runs_the_ability_check`,
+`a_login_with_a_held_play_starts_the_ability_check`; feature-widget
+`the_water_sprite_reads_by_its_class`. The open through a calendar entry, the groups and the
 client's map are in-game checks (FEA-173).
 
 ### `group_link` (stage 3), world-owner scope
@@ -2088,10 +2125,10 @@ exist (Tasks). In `init_world`
 this crate registers `CondKind::OfferingLevel` (params: offering id,
 level), `CondKind::CityReputationLevel` (city id, level) and
 `CondKind::TribalReputationFinishNum` (city id, count: `tribal::finish_num(city) >= count`), each
-a plain read of its component. The finish-num reading is recovered: 7.2's one use,
+a plain read of its component. The finish-num reading is the design's: 7.2's one use,
 `OPEN_STATE_TRIBAL_REPUTATION_FINISH_NUM` with params 6 and 1 on open state 5016, reads as city 6
-and one tribe at its last level; what "finished" means is confirmed from the 7.2 client (recovery
-task under Tasks). 054's table names 069 as its registrar.
+and one tribe at its last level. The 7.2 client does not evaluate the cond, so its meaning cannot
+be obtained from the client (Progress 12-03-2026). 054's table names 069 as its registrar.
 
 ### Errors
 
@@ -2259,16 +2296,16 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | `OfferingLevelUp`, `OfferingVersion`, `OfferingOpenStateConfigData` | offering | present |
 | `ExploreAreaTotalExpExcelConfigData`, `WorldAreaExploreEventConfigData` | explore | present (73 areas, 78 events) |
 | `ExploreExcelConfigData`, `DungeonMapAreaExcelConfigData` | explore | present (3 items, 1 dungeon) |
-| `ReputationCity`, `ReputationLevel`, `ReputationRequest`, `ReputationQuest`, `ReputationExplore` | reputation | present; `ReputationLevel`'s `requestNum` and `requestAcceptNum` are obfuscated (`LBPGCPBMBBK`, `OOHICIKJAHN`), located through their 3.4 names in 018's name map; both are 3 on all 46 rows, so value matching cannot say which is which: 018 records `LBPGCPBMBBK` as `requestNum` and `OOHICIKJAHN` as `requestAcceptNum`, to be confirmed from the 7.2 client; behaviour does not depend on the order until the values differ |
+| `ReputationCity`, `ReputationLevel`, `ReputationRequest`, `ReputationQuest`, `ReputationExplore` | reputation | present; `ReputationLevel`'s `requestNum` and `requestAcceptNum` are obfuscated (`LBPGCPBMBBK`, `OOHICIKJAHN`), located through their 3.4 names in 018's name map; both are 3 on all 46 rows, so value matching cannot say which is which: 018 records `LBPGCPBMBBK` as `requestNum` and `OOHICIKJAHN` as `requestAcceptNum`; the 7.2 client reads neither, so the order cannot be obtained from it; behaviour does not depend on the order until the values differ |
 | `HuntingRefresh`, `HuntingMonster`, `HuntingRegion`, `HuntingGroupInfo` | hunting | present; `HuntingMonster`'s `huntingFinishType` and `associatedMonsterGroupId` blank on every row (079) |
 | `InvestigationConfigData`, `InvestigationTargetConfigData`, `InvestigationMonsterConfigData` | investigation | present |
-| `RoutineType`, `RoutineDetail` | routine | present (one type, 28 routines); `RoutineType`'s `refreshNum` and `rewardLimitNum` obfuscated (`AGOEELJPFGM`, `JBCBBJKPJNC`, both 5), read through aliases in an agent-picked order |
-| `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one play, five conds, five regions); `RegionSearch` (`id`, `searchGroupId`, `reviseLevel`), `RegionSearchCond` (`id`, `groupId`, `regionList`, `cond`, `logicType`, `rewardId`, `totalProgress`) and `RegionSearchRegion` (`id`, the oneoff and recycle group lists, `recycleGroupNum`, `recycleType`, `recycleParam`) read, optional |
+| `RoutineType`, `RoutineDetail` | routine | present (one type, 28 routines); `RoutineType`'s `refreshNum` and `rewardLimitNum` obfuscated (`AGOEELJPFGM`, `JBCBBJKPJNC`, both 5), read through aliases in an agent-picked order the 7.2 client cannot settle |
+| `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one play, five conds, five regions); `RegionSearch` (`id`, `searchGroupId`, `reviseLevel`, `abilityGroup`), `RegionSearchCond` (`id`, `groupId`, `regionList`, `cond`, `logicType`, `rewardId`, `totalProgress`) and `RegionSearchRegion` (`id`, the oneoff and recycle group lists, `recycleGroupNum`, `recycleType`, `recycleParam`, `regionCenter`, `regionRadius`) read, optional |
 | `GroupLinksBundle`, `GroupLinksBundleReward` | group_link | present |
 | `AranaraCollection` | aranara | present; type field obfuscated (`PHHOGPAAAPH`), named `type` in 018's map |
 | `Fish`, `FishPool`, `FishStock`, `FishBait` | fishing (read by 048's fish pool and the seam) | present (121 fish, 162 pools, 322 stocks, 13 baits); new loaders in 017's gadget tables; `FishRod` and `FishSkill` are the client's (rod looks, QTE skills) and not read; official `FishExcelConfigData.dropIdList` is absent from every 7.2 row ([079](079_SERVER_DATA.md#fish-catch-drops)); the optional `Server/FishDrop.json` stands in (018) |
 | `CONST_VALUE_FISHING` | 048's fish pool | `[10, 10, 30, 50, 1]`, slot order an agent pick (048's "Fish pools") |
-| `TribalReputation`, `TribalReputationLevel`, `TribalReputationExplore`, `TribalReputationQuest`, `TribalReputationEntrance` | tribal | present (6 tribes, 30 levels, 18 explore, 29 quest, 24 entrance rows); tribe id obfuscated (`APMMIEAGIDA`), named `tribeId` in 018's map (recovered); unused `TribalReputation` fields `AAJDGNCEFMG` (a second open state per tribe), `CADGKKNAGKF` and `OAOIJDKDCHM` (reward ids paying tribe exp), `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO` are recovery items (Tasks) |
+| `TribalReputation`, `TribalReputationLevel`, `TribalReputationExplore`, `TribalReputationQuest`, `TribalReputationEntrance` | tribal | present (6 tribes, 30 levels, 18 explore, 29 quest, 24 entrance rows); tribe id obfuscated (`APMMIEAGIDA`), named `tribeId` in 018's map (recovered); `CADGKKNAGKF` (the bounty rewards by difficulty) and `OAOIJDKDCHM` (the donation reward) are read; `LMDHIMJPCMJ` (the tribe's `TribalQuestChapterGroup` id), `HLJNNCJBMMA` (its map mark key) and `LBDENHFGIFO` (its bounty `RewardPreview` id) only the client reads; `AAJDGNCEFMG` (a second open state per tribe) has no 7.2 client reader (Tasks) |
 | `ReputationCityTotalReward` (Natlan rows) | tribal | present (6 rows, `LLJPGFLHBBJ` 1 to 6, the tribes at max level a row needs, read as `finish_num`); optional; the claim is built (FEA-315) |
 | `ConstValueExcelConfigData` | reputation, hunting, routine | `CONST_VALUE_CITY_REPUTATION_PARAM` (history size 12, weekly bounties 3), `CONST_VALUE_HUNTING_REVISE_LEVEL`, `CONST_VALUE_SNOW_MOUNTAIN_ROUTINE` (tag 209, two tagged routines) |
 | scene group scripts for the groups above | all | 7.1-era Lua (019), so 7.2-only groups are missing; stages 2 and 3 are built on them and the pack validation reports each group whose script is missing |
@@ -2582,7 +2619,9 @@ feature each proves:
   a loaded group's refresh time in the enemy list.
 - [x] An unloaded group's refresh time in the enemy list, from its saved last refresh
   (`load::last_refresh`); tests first.
-- [ ] Enemy list fields not built: `next_boss_chest_refresh_time`, whose 7.2 field is not settled.
+- [x] Enemy list fields not built: `next_boss_chest_refresh_time`. Settled as not sent: the 7.2
+  Enemies page copies field 11 into its record and never reads it back, so the 7.2 client shows
+  no boss chest refresh time (009 12-03; 7.2 behaviour).
   - [x] `resin` and the weekly boss discount, as designed under the enemy list (M8 sweep F);
     tests first.
   - [x] The boss chest counts and `refresh_interval` (7.2 fields 2, 14 and 13); tests first.
@@ -2609,7 +2648,7 @@ feature each proves:
 - [x] `region_search.rs` follow-ups: `RegionSearchFinished`, `play_finished` and
   `search_finished` for 062's two finish region search conds, the replaced play's close, a
   guest's changes held for its own world, and official's -1 for a rewardless take (FEA-173).
-- [ ] `region_search.rs` remainder: the play's ability group and its 3 s timer.
+- [x] `region_search.rs` remainder: the play's ability group and its 3 s timer (FEA-173).
 - [x] `group_link.rs`: bundles, finished sets, the reward drop, persist, login and settle, the
   `GroupLinkReads` seam and the `grouplink` console command.
 - [x] `group_link.rs` follow-ups: activity kinds registering their own bundles, the reward the bag
@@ -2623,8 +2662,12 @@ feature each proves:
   map on the Open-Shen-Resources branch `feat/pack-reputation-request-names`; the rows read both
   keys meanwhile, and the aranara `type` is already there.
 - [x] Merge `feat/pack-reputation-request-names` into Open-Shen-Resources and re-pin the pack.
-- [ ] `RoutineType`'s `AGOEELJPFGM` and `JBCBBJKPJNC` (`refreshNum`, `rewardLimitNum` by agent
-  pick, both 5) into 018's name map once the 7.2 client confirms their order.
+- [x] `RoutineType`'s `AGOEELJPFGM` and `JBCBBJKPJNC` (`refreshNum`, `rewardLimitNum` by agent
+  pick, both 5): cannot be obtained (7.2 behaviour). The routine page shows `finished_num` over
+  `AGOEELJPFGM` (0x154426840) and the finish tip shows it over `JBCBBJKPJNC` while below it
+  (0x14E520AC0); both texts are textmap strings and nothing else reads either, so the client
+  cannot place the official names. The aliases stay; no 7.2 behaviour differs while both are 5
+  (Progress 12-03-2026).
 - [x] Recover the aranara items' watcher links: official 3.4 has none (its watcher observer only
   sends the catalog's global watcher notify), so nothing is recovered.
 - [x] Recovery (protocol): which of the 7.2 `AddAranaraCollectionNotify` fields 8 and 12 is
@@ -2635,24 +2678,30 @@ feature each proves:
   observer's `CataLogNewFinishedGlobalWatcherNotify` (the catalog table, the finished global
   watchers per catalog type); only the Deshret guide row has sync watchers in 7.2. Built in
   player-watcher's `global.rs` (Progress 11-23 22:11:17).
-- [ ] Recovery (this and each recovery task below is settled from the 7.2 client binary, not
+- [x] Recovery (this and each recovery task below is settled from the 7.2 client binary, not
   decided): `ReputationLevel`'s `LBPGCPBMBBK` and `OOHICIKJAHN` are both 3 on every 7.2 row, so
   value matching cannot say which is `requestNum` and which is `requestAcceptNum`. 018 records
-  `LBPGCPBMBBK` as `requestNum`; confirm the order from the 7.2 client's reader for the table.
-- [ ] Recovery: what makes a tribe count for `OPEN_STATE_TRIBAL_REPUTATION_FINISH_NUM` (params 6
+  `LBPGCPBMBBK` as `requestNum`. Cannot be obtained (7.2 behaviour): the client reads neither
+  column (Progress 12-03-2026).
+- [x] Recovery: what makes a tribe count for `OPEN_STATE_TRIBAL_REPUTATION_FINISH_NUM` (params 6
   and 1 in 7.2). The design reads it as tribes of city `param` at their last level, at least
-  `param2` of them; confirm the params' meaning and "finished" from the 7.2 client.
+  `param2` of them. Cannot be obtained (7.2 behaviour): the client's open state checks evaluate
+  only conds 1 to 3, so the design's reading stands (Progress 12-03-2026).
 - [x] Recovery: the tribal reputation messages (info, data notify, level-up notify, level, explore
   and parent quest claims): names, cmd ids and fields, for the 7.2 schema (009's owner). Mapped
   (Progress 11-25-2026 23:30:00); the info's sub-message at 213, its uint32 at 15 and the hunt
   info's uint32 at 4 stay unread.
-- [ ] Recovery: the unused `TribalReputation` fields (`AAJDGNCEFMG`, `CADGKKNAGKF`, `OAOIJDKDCHM`,
-  `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO`); each is built once recovered. The Natlan
+- [x] Recovery: the unused `TribalReputation` fields (`AAJDGNCEFMG`, `CADGKKNAGKF`, `OAOIJDKDCHM`,
+  `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO`); each is built once recovered. Settled
+  (Progress 12-03-2026): `CADGKKNAGKF` and `OAOIJDKDCHM` are the bounty and donation rewards, as
+  built; `LMDHIMJPCMJ`, `HLJNNCJBMMA` and `LBDENHFGIFO` are client-only lookups; `AAJDGNCEFMG`
+  has no 7.2 client reader, so it cannot be obtained from the client. The Natlan
   `ReputationCityTotalReward` rows' `LLJPGFLHBBJ` and the requests that read and claim them are
   recovered (Progress 11-29-2026 01:30:00).
-- [ ] Recovery: the 7.2 codes of `ITEM_LIMIT_SILONG`, `ITEM_LIMIT_OFFERING_PARI_LEVEL`,
-  `ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD` and `ITEM_LIMIT_ALTAR_OFFERING_REWARD` from the 7.2
-  client's `ItemLimitType` enum; offerings 6, 8, 16 and 19 reward under none until then.
+- [x] Recovery: the 7.2 codes of `ITEM_LIMIT_SILONG` (4400), `ITEM_LIMIT_OFFERING_PARI_LEVEL`
+  (3602), `ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD` (6506) and `ITEM_LIMIT_ALTAR_OFFERING_REWARD`
+  (7012) from the 7.2 client's `ItemLimitType` enum, which keeps every 3.4 code (009 12-03);
+  offerings 6, 8, 16 and 19 reward under them.
 - [x] The Natlan total reward: answer 5191 with the city's tribes and taken ids, and 26462 by the
   recovered claim rule (FEA-315); tests first. Built (Progress 11-29-2026 01:50:00); the
   refusal retcodes stay agent picks until 079's recording names the official ones.
@@ -3655,3 +3704,42 @@ None.
 - [12-03-2026] (08:32:09) Review fix: a death zone resumed outside its region reports its status
   once, as `resume` marks the player outside before `enable`; before, the following notify saw a
   side flip and reported it again. Test updated and seen failing first.
+- [12-03-2026] `feat/feature-exploration-region-search-ability` (FEA-173): the region search
+  play's `abilityGroup`, copied from official `refreshAbilityGroup` and `checkAbilityGroup`. Each
+  player of the owner's world holding the water sprite in its quick-use slot, in a world scene,
+  within a started search region's `regionRadius` (on the plane) takes the group; every other
+  player drops it. The check runs on a one-shot 3 s timer restarted at login and on each open
+  while a play is not finished, and on a region change; a closed play's group comes off every
+  player. 017's rows gain the ability group and the region center and radius; feature-widget
+  gains `is_water_sprite`. Tests written first and seen failing on `todo!()` stubs. In-game check
+  under FEA-173, not run.
+- [12-03-2026] `docs/protocol-client-field-recovery-12-03`, static reading of the 7.2
+  client (FEA-315, FEA-352, FEA-353):
+  - `TribalReputation` (row class at 0x30 to 0x9C): the bounty difficulty page (0x1513DB690)
+    looks its tribe up and reads `CADGKKNAGKF[i]` for the page's row `i` (easy, medium, hard) as
+    a `Reward` id, showing its first two items; the donation dialog (0x155B4ADC0) and its list
+    rows (0x1568DBCF0) read `OAOIJDKDCHM` as a `Reward` id and show its count of the tribe's exp
+    item. Both readings were built as agent picks and are now the client's. `LMDHIMJPCMJ` is the
+    tribe's `TribalQuestChapterGroup` id, by which the chapter page finds its tribe (0x14DA7B1F0,
+    0x1520ED2E0); `LBDENHFGIFO` is a `RewardPreview` id the hunting dialog shows (0x14B537F2C);
+    `HLJNNCJBMMA` is the map mark key (11-30). The server needs none of the three. No 7.2 client
+    reader of `AAJDGNCEFMG` (the tribe's `_02` open state) was found among the sites that
+    read the tribe table, so it cannot be obtained from the client.
+  - `OPEN_STATE_TRIBAL_REPUTATION_FINISH_NUM` (cond 7): the client's open state readers
+    (0x1518C08B0 checks conds 1 to 3, 0x150AB9930 describes 0 to 2, 0x14D76C640 lists 1 to 3)
+    never evaluate cond 7. Cannot be obtained (7.2 behaviour); the design's reading stands.
+  - `ReputationLevel`'s `LBPGCPBMBBK` (0x20) and `OOHICIKJAHN` (0x30): the table's only accessors
+    are its getters (0x14A711390, 0x14A711520), and none of their callers reads either column; the
+    request page's limit comes from const value 5011 slot 7 (0x14FA44740, 3 when absent). Cannot be
+    obtained (7.2 behaviour).
+  - `RoutineType`'s `AGOEELJPFGM` (0x20) and `JBCBBJKPJNC` (0x28): the routine page formats
+    `finished_num` with `AGOEELJPFGM` (0x154426840); the finish tip, sent while `finished_num` is
+    below `JBCBBJKPJNC`, formats it with that one (0x14E520AC0). Which is `refreshNum` sits in the
+    textmap strings, not in code, so it cannot be obtained statically.
+  - No code changed: the resource comments on the two reward columns now name the client as the
+    source. The in-game checks lose their client recovery lines; none run.
+- [12-03-2026] (04:50:00) Client recovery on `feat/protocol-client-recovery-batch-12-03` (FEA-141, FEA-152): the 7.2
+  `ItemLimitType` enum keeps every 3.4 code and gives the four offering limits 4400, 3602, 6506
+  and 7012; types gains them and the offering open state rows read them, so offerings 6, 8, 16
+  and 19 pay their level rewards under them. Test seen failing first. The Enemies page never
+  reads `next_boss_chest_refresh_time`'s field back, so it stays unsent (7.2 behaviour).

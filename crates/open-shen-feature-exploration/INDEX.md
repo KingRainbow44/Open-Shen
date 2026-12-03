@@ -48,6 +48,7 @@ list).
   `AranaraStateChanged`, `RoutineFinished`, `HuntingSettled`, `GroupBundleFinished`,
   `RegionSearchFinished`, `ReputationRequestFinished`, and the intents `CityActionRequested` (the gadget swap, run by the
   game seam), `NotifyOfferingGroup`, `NotifyTransPointGroup`, `HuntingAbilityGroup`,
+  `RegionSearchAbilityGroup`,
   `NotifyHuntingFinal`, `NatlanBountyMonster`, `DropBundleReward` and `GrantBlossomBagReward`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `add_points_once` (a
   waypoint or temple pays an area once), the waypoint unlock feed (`CONST_VALUE_EXPLORE` times
@@ -123,7 +124,10 @@ list).
   searches started on their conds with their oneoff groups and a recycle draw,
   `add_search_progress` and `add_recycle_progress` for 053's calls, the region change notify,
   `TakeRegionSearchRewardReq`, `GetRegionSearchReq`, login, daily refresh and
-  `RegionSearchNotify`; `plays_of_region`, official `findPlaySetByRegion`.
+  `RegionSearchNotify`; `plays_of_region`, official `findPlaySetByRegion`; the play's ability
+  group on each player of the world near a started search's region with the water sprite
+  (`RegionSearchAbilityGroup`), checked every 3 s while a play is ongoing, on a region change and
+  taken off at the close.
 - `src/regional_play.rs`: `RegionalPlays` (the play half of official `PlayerRegionalPlayComp`;
   the own vars and last play saved) over 017's `regional_plays`: `enter_scene` (the scene's
   bound play starts unless held, with its vars, its `PlayGroups` through the seam's `attach`

@@ -74,7 +74,8 @@ and fireworks.
   `check_armed` (the hit tree row in quick use, its reach and tree limit, the quick use's flag),
   `disarm`, `pick_trees` (known tree types within reach, by type, farthest first),
   `HitTreeReach`.
-- `src/kind.rs`: `WidgetKind`, `miracle_ring` (its row by class), `kind_of_type` (the 25 recovered
+- `src/kind.rs`: `WidgetKind`, `miracle_ring` (its row by class), `is_water_sprite` (by class,
+  for 069's region search ability check), `kind_of_type` (the 25 recovered
   7.2 `$type`s in `RECOVERED_TYPES`, 3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*` class names;
   legacy `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` and 7.2's teapot `$type`
   `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name; a

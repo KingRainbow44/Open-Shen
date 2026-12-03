@@ -20,8 +20,8 @@ pub use error::PlayError;
 pub use events::{
     CharAmusementEnded, CharAmusementTeamSwitch, ChessDungeonSettled, Disappearance,
     FleurFairDungeonFinished, FleurFairDungeonWon, GallerySettled, GalleryStarted,
-    HideAndSeekDisappeared, HideAndSeekEnded, HideAndSeekEntered, ScenePlayBattleSettled,
-    ScenePlayBattleToggled, SealBattleEnded, SettledPlayer,
+    HideAndSeekDisappeared, HideAndSeekEnded, HideAndSeekEntered, MechanicusDungeonSettled,
+    ScenePlayBattleSettled, ScenePlayBattleToggled, SealBattleEnded, SettledPlayer,
 };
 pub use gallery::bounce_conjuring::{BounceConjuringPlayer, BounceConjuringSettle};
 pub use gallery::coin_collect::CoinCollectResult;
@@ -64,6 +64,9 @@ fn build(r: &mut Registrar) {
     r.on_event(multistage::hide_and_seek::on_transfer_finished);
     r.on_event(multistage::irodori_chess::on_dungeon_settled);
     r.on_event(multistage::irodori_chess::on_monster_died);
+    r.on_event(multistage::mechanicus::on_dungeon_settled);
+    r.on_event(multistage::mechanicus::on_entered_scene);
+    r.on_event(multistage::mechanicus::on_monster_died);
     r.on_event(scene_play::on_avatar_died);
     r.on_event(scene_play::on_clear_queued);
     r.on_player(PlayerPhase::Leaving, scene_play::on_player_leaving);

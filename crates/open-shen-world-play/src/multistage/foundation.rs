@@ -616,7 +616,7 @@ fn total_limit(world: &World, play: Entity) -> u32 {
 }
 
 /// Official `countTowerNum`: the play's foundations holding a gear, of one gadget or any.
-fn count_towers(world: &World, play: Entity, gadget_id: Option<u32>) -> u32 {
+pub(super) fn count_towers(world: &World, play: Entity, gadget_id: Option<u32>) -> u32 {
     let Some(mut foundations) = world.try_query::<&Foundation>() else {
         return 0;
     };
@@ -802,13 +802,14 @@ mod tests {
 
     use open_shen_types::FightProp;
     use open_shen_world_combat::{FightProps, HpGuards, refresh};
-    use open_shen_world_dungeon::DungeonDef;
+    use open_shen_world_dungeon::{DungeonDef, DungeonOutcome, settle};
     use open_shen_world_gadget::platform::PlatformKind;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::{member, spawn_by_config};
     use open_shen_world_scene::info::build_entity_info;
 
     use super::*;
+    use crate::ChessDungeonSettled;
     use crate::multistage::chess::ChessReads;
     use crate::multistage::irodori_chess::IrodoriChessContext;
     use crate::multistage::{self, find};
@@ -1407,6 +1408,26 @@ mod tests {
             panic!("not a gadget");
         };
         assert!(info.content.is_none());
+    }
+
+    #[test]
+    fn a_chess_settle_counts_the_towers_standing_at_the_end() {
+        let mut harness = Harness::new();
+        let play = chess_play(&mut harness);
+        let gadgets = [0, 1, 2].map(|index| foundation(&mut harness, index, Some(play)));
+        for gadget in &gadgets[..2] {
+            locked_build(&mut harness, *gadget, CHESS_GEARS[0]);
+        }
+        multistage::end(&mut harness.world, play, true);
+        harness.settle();
+
+        let scene = harness.scene();
+        settle(&mut harness.world, scene, DungeonOutcome::Success);
+        harness.settle();
+
+        let settled = harness.events::<ChessDungeonSettled>();
+        assert_eq!(settled.len(), 1);
+        assert_eq!(settled[0].tower_count, 2);
     }
 
     #[test]

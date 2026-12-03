@@ -35,7 +35,6 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     on_login,
     on_daily_refresh,
     detail,
-    lends: Some(SnapshotKind::CRYSTAL_LINK),
     ..ActivityKind::base(NewActivityType::CrystalLink)
 };
 
@@ -319,7 +318,7 @@ fn team_of(info: &CrystalLinkTeamInfo) -> CrystalLinkTeam {
 }
 
 /// The player's formal avatars by guid.
-fn formal_avatars(world: &World, player: Entity) -> BTreeMap<u64, AvatarId> {
+pub(crate) fn formal_avatars(world: &World, player: Entity) -> BTreeMap<u64, AvatarId> {
     let guid_of = |avatar_id: AvatarId| {
         let avatar = avatar::by_id(world, player, avatar_id)?;
         Some((world.get::<ObjectGuid>(avatar)?.0.0, avatar_id))
@@ -824,6 +823,22 @@ mod tests {
         let held = |guid| mirror::by_guid(&harness.world, harness.player, guid).is_some();
         assert!(!held(copy.unwrap()));
         assert!(held(other.unwrap()));
+    }
+
+    #[test]
+    fn the_crystal_link_ending_leaves_another_kinds_shared_kind_copy_alone() {
+        let mut harness = Harness::open(CRYSTAL_LINK);
+        harness.obtain_avatar(EXPEDITION_AVATARS[0], 1);
+        let world = &mut harness.world;
+        let avatar = avatar::by_id(world, harness.player, EXPEDITION_AVATARS[0]).unwrap();
+        let guid = world.get::<ObjectGuid>(avatar).unwrap().0;
+        let shared = mirror::snapshot(world, harness.player, guid, SnapshotKind::CRYSTAL_LINK);
+
+        harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
+
+        let phase = harness.record(CRYSTAL_LINK).phase;
+        assert_eq!(phase, crate::record::ActivityPhase::Settled);
+        assert!(mirror::by_guid(&harness.world, harness.player, shared.unwrap()).is_some());
     }
 
     #[test]

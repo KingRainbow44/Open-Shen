@@ -69,7 +69,7 @@ impl Guid {
     }
 }
 
-/// The 3.4 codes; the 7.2 client names the same types, numbers unrecovered.
+/// The 3.4 codes, unchanged in the 7.2 client's enum, plus four offering types 3.4 lacks.
 impl ItemLimitType {
     pub const NONE: Self = Self(0);
     pub const UNLIMITED: Self = Self(1);
@@ -169,6 +169,10 @@ impl ItemLimitType {
     pub const GCG_CHALLENGE_REWARD: Self = Self(3303);
     pub const GCG_REPEATABLE_CHALLENGE_REWARD: Self = Self(3304);
     pub const COMPOUND_DROP: Self = Self(3402);
+    pub const OFFERING_PARI_LEVEL: Self = Self(3602);
+    pub const SILONG: Self = Self(4400);
+    pub const FIRMAMENTMNEMO_OFFERING_REWARD: Self = Self(6506);
+    pub const ALTAR_OFFERING_REWARD: Self = Self(7012);
 }
 
 impl AbilityHash {

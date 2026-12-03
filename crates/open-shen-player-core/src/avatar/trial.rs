@@ -48,6 +48,8 @@ pub enum TrialGrant {
     VintageHunting,
     /// An Irodori master gallery's traveller; never saved, recalled when the gallery stops.
     IrodoriMaster,
+    /// The instable spray dungeon's lending; never saved, recalled on leaving the dungeon.
+    InstableSpray,
 }
 
 impl TrialGrant {
@@ -67,6 +69,8 @@ impl TrialGrant {
     const BY_VINTAGE_HUNTING: u32 = 12;
     /// The reason official `IrodoriMasterGallery` writes.
     const BY_IRODORI_MASTER: u32 = 8;
+    /// The reason official `InstableSprayActivity` writes.
+    const BY_INSTABLE_SPRAY: u32 = 10;
 
     /// `(grant_reason, from_parent_quest_id)`, as on the wire and in the save.
     pub const fn record(self) -> (u32, u32) {
@@ -79,6 +83,7 @@ impl TrialGrant {
             Self::CrystalLink => (Self::BY_CRYSTAL_LINK, 0),
             Self::VintageHunting => (Self::BY_VINTAGE_HUNTING, 0),
             Self::IrodoriMaster => (Self::BY_IRODORI_MASTER, 0),
+            Self::InstableSpray => (Self::BY_INSTABLE_SPRAY, 0),
         }
     }
 
@@ -101,7 +106,8 @@ impl TrialGrant {
             | Self::RoleCombat
             | Self::CrystalLink
             | Self::VintageHunting
-            | Self::IrodoriMaster => None,
+            | Self::IrodoriMaster
+            | Self::InstableSpray => None,
         }
     }
 }

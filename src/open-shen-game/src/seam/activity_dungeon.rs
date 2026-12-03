@@ -6,6 +6,7 @@ use open_shen_feature_activity::dungeon_context::{
     ChallengeEnd, DungeonEnd, challenge_settle_detail, check_enter_activity_dungeon,
     dungeon_settle_detail, start_effigy, start_effigy_v2, start_slab_loop,
 };
+use open_shen_feature_activity::instable_spray;
 use open_shen_feature_activity::irodori::enter_irodori_chess;
 use open_shen_feature_activity::mist_trial::start_mist_trial;
 use open_shen_feature_activity::slab_buff::{loop_scheme, on_loop_scene_entered};
@@ -75,7 +76,7 @@ fn challenge_settle(world: &mut World, settle: &ChallengeSettle, uid: Uid) -> Op
     challenge_settle_detail(world, player, &context, end)
 }
 
-/// The dungeon settle callbacks of those two and the crystal link, for the creator.
+/// The dungeon settle callbacks of those two, the crystal link and the spray, for the creator.
 pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Option<SettleDetail> {
     let player = world
         .resource::<PlayerIndex>()
@@ -83,6 +84,11 @@ pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Opti
     if let Some(ActivityDungeon::CrystalLink(run)) = world.get::<ActivityDungeon>(settled.scene) {
         let run = run.clone();
         return open_shen_feature_activity::crystal_link::settle_dungeon(world, player, &run);
+    }
+    if let Some(ActivityDungeon::InstableSpray(run)) = world.get::<ActivityDungeon>(settled.scene) {
+        let run = run.clone();
+        let success = settled.result.outcome == DungeonOutcome::Success;
+        return instable_spray::settle_dungeon(world, player, &run, success);
     }
     let context = world.get::<ActivityDungeon>(settled.scene)?;
     let end = match settled.result.outcome {

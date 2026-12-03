@@ -826,6 +826,20 @@ World checks before `apply_use` (pure functions, tested):
   `AVATAR_NOT_ON_SCENE`, outside the own world `NOT_IN_SELF_SCENE`, no current avatar
   `AVATAR_NOT_ON_SCENE`, then `ACTIVITY_CLOSE`, since no treasure map activity is built to be
   open. Nothing is paid and no group starts, as official.
+- The treasure map detector's play team entity (official `WidgetTreasureMapDetector::onQuickUse`,
+  `killTreasureDetectorEntity`, `onClearActionPanel`, `onLogout`), in the seam's
+  `widget/treasure_detector.rs`: past the activity check every quick use kills that detector's
+  entity; a find broadcasts the spots, then spawns a play team entity of the row's `gadgetId` for
+  the player in their scene (`Scene::addPlayTeamEntity`, abilities from its gadget config), sends
+  its `SyncScenePlayTeamEntityNotify` to the scene and arms a wall timer of the row's
+  `gadgetDuration` seconds (017's `WidgetRow::gadget_duration_s`), and only then starts the
+  cooldown group. A kill despawns the entity with a `DelScenePlayTeamEntityNotify` to its scene
+  and cancels the timer; the timer's end, the detector leaving the quick-use slot
+  (`WidgetSlotsChanged`) and the player leaving the world (official `onLogout`) kill it. Each
+  detector material keeps its own entity, as official's fields are per widget.
+  `Scene::notifyPlayTeamEntity` and `delPlayTeamEntity` live in world-scene's `team/entities.rs`,
+  shared with 070's scene play battle. Tests on the coop test world: the entity lives until its
+  timer, a second find replaces it, the slot clear and a leave kill it, another detector's stays.
 
 `FindGatherPoint` runs inside the quick use, in `widget/detect.rs` (official
 `searchNeareastAvailableOneoffGatherPoint`), and its answer goes to `detect::apply_gather_search`
@@ -1116,6 +1130,11 @@ Unit tests:
   `the_hint_centre_lands_within_half_the_hint_radius`,
   `every_point_is_got_only_against_the_main_world_count`,
   `the_treasure_detector_is_refused_in_official_order`.
+- Game `seam/widget/treasure_detector.rs`:
+  `a_found_spot_s_entity_reaches_the_scene_and_dies_with_its_timer`,
+  `a_new_use_kills_the_last_entity_and_its_timer`,
+  `leaving_the_quick_use_slot_kills_only_that_detector_s_entity`,
+  `leaving_the_world_kills_every_detector_s_entity`.
 - Game `seam/widget.rs`: `a_non_finite_location_is_a_float_error`,
   `the_creator_is_refused_in_a_dungeon_and_past_the_player_cap`,
   `a_place_beyond_the_destroy_distance_is_too_long`,
@@ -1247,8 +1266,9 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
     "The light stone" (Progress 12-03-2026).
 - [x] The treasure map detector's detection (`detectTreasureSpot`): 062's `treasure_map::detect`,
   asked by the seam's `widget/detect.rs` (FEA-205).
-  - [ ] Its play team entity and timer (official `WidgetTreasureMapDetector::onQuickUse`,
-    `onClearActionPanel`, `killTreasureDetectorEntity`): not built (Progress, 11-28 09:03).
+  - [x] Its play team entity and timer (official `WidgetTreasureMapDetector::onQuickUse`,
+    `onClearActionPanel`, `killTreasureDetectorEntity`), as designed under the quick use
+    effects (Progress, 12-03).
 - [x] Stage 1: the attach-avatar slot adds and removes an `AbilityGroupGenerator`'s group.
 - [x] Stage 1: re-add a slotted `AbilityGroupGenerator`'s group at login (official `onLogin`).
 - [x] Anchor points: drop expired ones on a timer at the next end time (official
@@ -1848,3 +1868,10 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   SGVs and `Light_Stone_Play_TeamBuff_Widget` follow the slot, the play and the login, as designed
   under "The light stone". Tests written first and seen failing on `todo!()` stubs. In-game checks
   under FEA-204, not run.
+- [12-03-2026] (02:45:00) On `feat/feature-widget-treasure-detector-entity` (FEA-205): the
+  treasure map detector's play team entity and timer, as designed under the quick use effects.
+  017's `WidgetRow` reads `gadgetDuration` (official `ConfigWidgetToyTreasureMapDetector`'s
+  `gadget_duration`, the field the 11-28 sweep saw only as an offset; 1800 on 220013 and 220037).
+  A find now sends the spots and the entity before the cooldown, as official. The player leaving
+  the world stands in for official `onLogout`. Tests seen failing on `todo!()` first; the in-game
+  check under FEA-205 not run.

@@ -673,6 +673,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         challenge::finish_challenge,
         None,
     ),
+    leaf(T::MechanicusKillMonster),
+    leaf(T::MechanicusDifficultEq),
     leaf(T::FleurFairDungeonFinishInLimitTime),
     leaf(T::FleurFairDungeonFinishKeepEnergy),
     leaf(T::FleurFairDungeonFinishWithGroupVariable),
@@ -688,7 +690,9 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     leaf(T::ChessReachLevel),
+    leaf(T::ChessDungeonSuccWithTowerCountLessOrEqual),
     leaf(T::RogueKillMonsterNum),
+    leaf(T::RogueFinishWithoutUsingSpringCell),
     leaf(T::RogueFinishAllChallengeCell),
     leaf(T::RogueFinishWithAvatarElementTypeNumLessThan),
     leaf(T::RogueFinishWithAvatarNumLessThan),
@@ -869,6 +873,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::GearFinishJigsawPicture),
     leaf(T::GravenInnocencePhotoCompleteNum),
     leaf(T::GravenInnocenceCampFinishLevel),
+    leaf(T::InstableSprayReachScore),
     leaf(T::TreasureSeelieDoneRegion),
     leaf(T::VintageHuntingScore),
     leaf(T::VintageHuntingCaptureNum),
@@ -1134,6 +1139,13 @@ mod tests {
     }
 
     #[test]
+    fn instable_spray_reach_score_is_a_leaf_the_settle_reports() {
+        let mode = handler(T::InstableSprayReachScore).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
     fn fungus_cultivate_is_a_leaf_the_gm_cultivation_reports() {
         let mode = handler(T::FungusFighterCultivateFungus).map(|entry| &entry.mode);
 
@@ -1180,6 +1192,7 @@ mod tests {
     fn the_rogue_settle_and_kill_kinds_are_leaves_the_roguelike_reports() {
         for kind in [
             T::RogueKillMonsterNum,
+            T::RogueFinishWithoutUsingSpringCell,
             T::RogueFinishAllChallengeCell,
             T::RogueFinishWithAvatarElementTypeNumLessThan,
             T::RogueFinishNoAvatarDead,
@@ -1347,6 +1360,18 @@ mod tests {
     #[test]
     fn chess_reach_level_and_treasure_seelie_done_region_are_leaves_their_activities_report() {
         for kind in [T::ChessReachLevel, T::TreasureSeelieDoneRegion] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_mechanicus_settle_and_chess_tower_count_kinds_are_leaves_their_settles_report() {
+        for kind in [
+            T::MechanicusKillMonster,
+            T::MechanicusDifficultEq,
+            T::ChessDungeonSuccWithTowerCountLessOrEqual,
+        ] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }

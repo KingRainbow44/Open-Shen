@@ -63,8 +63,8 @@ use crate::events::{
     AranaraStateChanged, BlossomProgressFinished, CityActionRequested, CityLevelChanged,
     DropBundleReward, GrantBlossomBagReward, GroupBundleFinished, HuntingAbilityGroup,
     HuntingSettled, NatlanBountyMonster, NotifyHuntingFinal, NotifyOfferingGroup,
-    NotifyTransPointGroup, OfferingLevelChanged, RegionSearchFinished, ReputationRequestFinished,
-    RoutineFinished,
+    NotifyTransPointGroup, OfferingLevelChanged, RegionSearchAbilityGroup, RegionSearchFinished,
+    ReputationRequestFinished, RoutineFinished,
 };
 use crate::group_link::GroupLinkReads;
 use crate::groups::GroupRequest;
@@ -1118,19 +1118,24 @@ pub(crate) const RS_RECYCLE_PARAM: u32 = 8;
 pub(crate) const RS_TOTAL: u32 = 15;
 pub(crate) const RS_REWARD: RewardId = RewardId(3_010_101);
 pub(crate) const RS_GEMS: u32 = 12;
-/// Every recycle group stands here, for the draw's 40 m check.
+/// Every recycle group stands here, for the draw's 40 m check; also the first region's center.
 pub(crate) const RS_RECYCLE_POS: Vec3 = Vec3::new(1756.8, 183.8, 21.8);
+pub(crate) const RS_FIRST_RADIUS: f32 = 180.0;
+pub(crate) const RS_SECOND_CENTER: Vec3 = Vec3::new(1268.3, 196.4, -120.7);
+pub(crate) const RS_ABILITY: &str = "AbilityGroup_Activity_Endora";
 
 fn region_search_tables(tables: &mut ExplorationTables) {
     let play = RegionSearchRow {
         id: RS_PLAY,
         search_group_id: 100_101,
         revise_level: 1,
+        ability_group: RS_ABILITY.to_owned(),
     };
     let empty_play = RegionSearchRow {
         id: RS_EMPTY_PLAY,
         search_group_id: 100_102,
         revise_level: 1,
+        ..RegionSearchRow::default()
     };
     let cond = |cond_type, param: &[u32]| RegionSearchCond {
         cond_type,
@@ -1168,10 +1173,14 @@ fn region_search_tables(tables: &mut ExplorationTables) {
         recycle_group_num: 2,
         recycle_type: RegionSearchRecycleType::Progress,
         recycle_param: RS_RECYCLE_PARAM,
+        region_center: vec![RS_RECYCLE_POS.x, RS_RECYCLE_POS.y, RS_RECYCLE_POS.z],
+        region_radius: RS_FIRST_RADIUS,
     };
     let second_region = RegionSearchRegionRow {
         id: RS_SECOND_REGION,
         oneoff_group_list: vec![RS_SECOND_ONEOFF],
+        region_center: vec![RS_SECOND_CENTER.x, RS_SECOND_CENTER.y, RS_SECOND_CENTER.z],
+        region_radius: 200.0,
         ..RegionSearchRegionRow::default()
     };
     tables.region_searches = Table::from_rows("plays", vec![play, empty_play]).unwrap();
@@ -1201,8 +1210,17 @@ fn region_search_reads() -> RegionSearchReads {
                 .and_then(|avatar| avatar.0)
         },
         is_relogin: |_, _| false,
+        water_sprite_pos: |world, _| {
+            world
+                .get_resource::<TestWaterSprite>()
+                .and_then(|sprite| sprite.0)
+        },
     }
 }
+
+/// Where every player holding the water sprite stands; `None` for none holding it.
+#[derive(Resource, Default)]
+struct TestWaterSprite(Option<Vec3>);
 
 /// An open level 3 zone over one group and a closed one over none, after 7.2's Sumeru zones.
 pub(crate) const OPEN_ZONE: u32 = 330101;
@@ -1909,6 +1927,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(record_intent::<NatlanBountyMonster>);
         registrar.on_event(record_event::<GroupBundleFinished>);
         registrar.on_event(record_event::<RegionSearchFinished>);
+        registrar.on_intent(record_intent::<RegionSearchAbilityGroup>);
         registrar.on_intent(record_intent::<DropBundleReward>);
     },
 };
@@ -2074,6 +2093,10 @@ impl Harness {
 
     pub fn move_avatar(&mut self, at: Option<Vec3>) {
         self.world.insert_resource(TestAvatar(at));
+    }
+
+    pub fn hold_water_sprite(&mut self, at: Option<Vec3>) {
+        self.world.insert_resource(TestWaterSprite(at));
     }
 
     pub fn set_game_hour(&mut self, hour: Option<u32>) {

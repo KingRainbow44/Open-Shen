@@ -269,12 +269,14 @@ fn activity_tables() -> ActivityTables {
     let buff = InstableSprayBuffRow {
         id: 22,
         sgv: "SGV_ELEC_BUFF".to_owned(),
+        ability_group_name: String::new(),
     };
     let level = InstableSprayLevelRow {
         level_id: 101,
         gallery_id: INSTABLE_SPRAY,
         buff_id_list: vec![22, 23, 40, 33],
         buff_weight_list: vec![40, 40, 10, 10],
+        trail_avatar_list: Vec::new(),
     };
     let gacha = InstableSprayGachaRow {
         stage: 1,
