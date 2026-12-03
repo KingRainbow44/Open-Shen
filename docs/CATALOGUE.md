@@ -3258,6 +3258,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     exec `ACTIVE_ACTIVITY_COND_STATE` 5001 500103); `tp 2349 284 -1731 3`: the server log never
     loads group 133003151. `quest accept 4091103 --force` and `quest finish 4091103` (its
     `INACTIVE_ACTIVITY_COND_STATE` exec), walk away and back; it loads.
+    - FAIL 2026-12-03 A-12: with 500103 met (`ActivityCondStateChangeNotify` lists it), group 133003151 still loaded at `tp 2349 284 -1731 3`, on two visits.
   - [x] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
     `GROUP_LOAD_SINGLE` group); its members appear. With a co-op guest in the world, walk away and
     back; the server log shows it never loading while the world is in co-op.
@@ -13777,7 +13778,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with the stages started as above, win the challenge of battle 1's bundle
     20090201 at index 1; the gate trace shows `GroupLinkDeleteNotify` for 20090201 and a
     `GroupLinkChangeNotify` for battle 2's bundle, and after a relog `battle_info` reads id 2.
-  - [ ] **In-game:** with the entry beginning 19 days before today, finish quest 4002615 and
+  - [x] **In-game:** with the entry beginning 19 days before today, finish quest 4002615 and
     relog; `winter_camp_info` reads `is_content_closed` true (cond 2009014) and no stage starts.
   - [ ] **In-game:** with the 2009 entry, give one each of 374005, 374009, 374013, 374017,
     374021 and 374025 and stand by snowman gadget 70290197 of group 133001059;
@@ -13801,7 +13802,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     entry for 5024 carries `find_hilichurl_info` with seven day entries a day apart from the
     begin, `day_index` and `player_day_index` 1, and `content_close_time` the start of day 11
     (cond 5024003) (the 7.2 client has no events page for 5024, R12-1).
-  - [ ] **In-game:** accept quest 7000601 (`quest accept 7000601 --force @<uid>`), then set the
+  - [x] **In-game:** accept quest 7000601 (`quest accept 7000601 --force @<uid>`), then set the
     same entry to begin 10 days before today and relog; `find_hilichurl_info` reads
     `is_content_closed` true and the quest log no longer lists main quest 70006.
 - [x] **FEA-274** Delivery (5006): its watcher table lives from start to settle; a failing watcher fails each unfinished quest of the day that lists it, rolling it back to its talk quest.
@@ -14309,7 +14310,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     - blocked: prerequisite (the 7.2 client lacks `BartenderGetFormulaReq` as a command, 009 12-01)
     - blocked: prerequisite (the 7.2 client lacks `BartenderCompleteOrderReq` as a command: 1054
       is the quest check request, 009 12-03)
-  - [ ] **In-game:** with the bartender activity 5062 scheduled (the pack carries official 3.4's
+  - [x] **In-game:** with the bartender activity 5062 scheduled (the pack carries official 3.4's
     formula unlock columns for every formula but 1023 and 1024), log in; `bartender_info` lists
     formulas 1005, 1016 and 1022 unlocked. Accept quest 7050301; the next `ActivityInfoNotify`
     adds formula 1006.
@@ -14478,7 +14479,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2012001 2012 <begin> <end>` and log in; the gate trace's `ActivityInfoNotify` for 2012 carries `irodori_info.poetry_data` with `cur_theme_id` 1 and themes 1 to 3, their `min_progress` 4 and `max_progress` 9, 17 and 8.
   - [ ] **In-game:** with the 2012 entry and main 72691 accepted, scan four of theme 1's flowers with the poetry camera; each `IrodoriScanEntityRsp` answers retcode 0 with `is_get_inspiration`, step 7269102 finishes on the fourth, and filling a scanned line answers retcode 0 and finishes 7269104.
     - blocked: prerequisite (the 7.2 client lacks `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
-  - [ ] **In-game:** with the 2012 entry begun at least five days ago, `quest accept 7268501 --force`, `quest finish 7268501` and the same for 7269801 (conds 2012104 and 2012108 need them), then relog; the gate trace's `ActivityInfoNotify` for 2012 carries `irodori_info.chess_data` with `is_open` and levels 1 to 4 (maps 1 to 4 and 5 to 8), their `open_time`s a day apart from the start of the entry's third day, and `master_level_list` with level 1 at difficulties 1, 2 and 3.
+  - [x] **In-game:** with the 2012 entry begun at least five days ago, `quest accept 7268501 --force`, `quest finish 7268501` and the same for 7269801 (conds 2012104 and 2012108 need them), then relog; the gate trace's `ActivityInfoNotify` for 2012 carries `irodori_info.chess_data` with `is_open` and levels 1 to 4 (maps 1 to 4 and 5 to 8), their `open_time`s a day apart from the start of the entry's third day, and `master_level_list` with level 1 at difficulties 1, 2 and 3.
   - [ ] **In-game:** with the same entry, equip card 7 on level 1's normal map from the chess event page, then start level 1; `IrodoriChessEquipCardRsp` answers retcode 0, `EnterIrodoriChessDungeonRsp` answers retcode 0 and dungeon 7500 loads with card 7 in the play's selected cards.
     - blocked: prerequisite (the 7.2 client has no such command: `EnterIrodoriChessDungeonReq`,
       and no request of `IrodoriChessEquipCardReq`'s level, bool and card has a reply of the
