@@ -7877,3 +7877,26 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   unverified: the gifts info's 2, 6 and 12, 6777's lists 5 and 12 and 7064's lists 9 and 15.
   Base gains commands 2022 to 2027 and `ACTION_REASON_TYPE_REUNION_WP_REWARD` (1193, the dump's
   value).
+- [12-03-2026] (08:40:00) `docs/instable-spray-and-coin-collect-ids`: the instable spray and coin
+  collect play messages have no 7.2 command, by static analysis of the 7.2 client. A message has
+  one only when its class overrides the cmd id getter (the base getter returns 0, and the send
+  path drops command 0) and the client's message type table (0x151A91170) lists it.
+  - Instable spray: `InstableSprayEnterDungeonReq`, `InstableSpraySwitchTeamReq`,
+    `InstableSprayRestartDungeonReq`, `InstableSprayRestartDungeonRoundReq` (the three classes
+    holding only the avatar list under the enter request's obfuscated name) and
+    `InstableSprayLevelFinishNotify` (the class holding the score list, stage, difficulty, level
+    and round under the settle info's obfuscated names, and two bools) override no getter and are
+    not in the table. The activity page's four senders (0x15311C210, 0x15311C380, 0x15311C4B0,
+    0x15311C5D0) build the requests, which the send path drops. The notify has a handler in the
+    activity module (0x14ED5CA80) that its dispatcher (0x14ED85190) never calls. The four
+    replies (a level id and a retcode) cannot be told apart from the other classes of that shape,
+    but none can follow a request the client never sends. `InstableSprayGalleryInfoNotify` (23863)
+    is the only instable spray command; it is in the table as a control.
+  - Coin collect: `CoinCollectPrepareReq` (empty, sent by the gallery module at 0x151F5AC60),
+    `CoinCollectChooseSkillReq` and its reply, `CoinCollectPrepareStageNotify` and
+    `CoinCollectInterruptPlayReq` (the gallery id alone, sent at 0x151F4E870) with its reply (the
+    gallery id and a retcode, handled by the gallery module) override no getter and are not in
+    the table. So 7.2 has no coin collect prepare, skill choice, stage preparation or interrupt
+    on the network.
+  - No change to `v72/`. 062 Progress, 033 Progress and 079 ("Instable spray buff gacha",
+    "Gallery transfer points and timeout") record what follows from it.

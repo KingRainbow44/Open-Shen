@@ -1210,9 +1210,9 @@ pub struct TransferGuardKick { pub uid: Uid }   // event; the game kicks with `K
   refusal; game's listing.
 - Not built, no caller here: official's transfer on start, stop and timeout, the match punish,
   the relogin and reborn guard points and the enter callback. Its only caller,
-  `CoinCollectActivity::startCoinCollectTransferGuard` from a coin collect draft, waits on the coin
-  collect multistage play (not built, 051) and the coin collect galleries' transfer points (079
-  "Gallery transfer points and timeout").
+  `CoinCollectActivity::startCoinCollectTransferGuard` from a coin collect draft, is unreachable on
+  7.2: the coin collect play's prepare, skill choice, stage preparation and interrupt have no 7.2
+  command (009 12-03), so that play stays unbuilt and a 7.2 server never starts a guard.
 
 ## Persistence
 
@@ -1546,7 +1546,7 @@ the feature each proves:
   designed under "Transfer guard", and the 1251 listing condition after 1240; tests seen failing
   first. Built: `crates/open-shen-world-scene/src/transfer_guard.rs`,
   `src/open-shen-game/src/multi/mp.rs`, `src/open-shen-game/src/coop/leave.rs`. Its coin collect
-  start waits on the coin collect multistage play and the galleries' transfer points.
+  start has no 7.2 caller: the coin collect play has no 7.2 commands (Progress 12-03).
 - [x] `apply.rs`: rework the `GetPlayerMpModeAvailabilityReq` (3902) handler on the availability
   `fix/game-mp-mode-available` builds. Blocked until that branch is on main. Built:
   `src/open-shen-game/src/coop/apply.rs` answers it from `availability.rs` (11-20).
@@ -2667,3 +2667,11 @@ the feature each proves:
   `a_banned_sender_is_refused_before_any_other_check_with_the_ban_end`,
   `a_ban_that_has_ended_lets_the_line_through`, `chatban_sets_the_end_from_now_and_off_lifts_it`.
   In-game check under MP-75, not run.
+- [12-03-2026] (08:40:00) On `docs/instable-spray-and-coin-collect-ids`: the 7.2 client has no
+  command id for the coin collect prepare request, the skill choice request and its reply, the
+  stage preparation notify or the interrupt request and its reply (009, same date): none of their
+  classes overrides the cmd id getter and none is in the client's message type table. So on 7.2
+  the coin collect multistage play and its `startCoinCollectTransferGuard` cannot be reached and
+  stay unbuilt, and the 1251 listing condition (`MP_IS_NOT_IN_TRANSFER_GUARD`) has no starter on
+  a 7.2 server. The transfer guard stays built for a later caller; 079 "Gallery transfer points
+  and timeout" notes the same.
