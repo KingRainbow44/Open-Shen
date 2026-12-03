@@ -10,9 +10,10 @@ use crate::monster::hate::in_monster_scene;
 pub(crate) struct GuestBanDrop(pub u32);
 
 impl GuestBanDrop {
-    /// Official `MonsterGuestBanDrop`; `DIE_EXP` (1) has no reader, `DIE_ACTIVITY` (8) no drop.
+    /// Official `MonsterGuestBanDrop`; `DIE_EXP` (1) has no reader.
     pub(crate) const MONSTER_DIE_LUA: u32 = 2;
     pub(crate) const MONSTER_DIE_EXCEL: u32 = 4;
+    pub(crate) const MONSTER_DIE_ACTIVITY: u32 = 8;
     pub(crate) const MONSTER_DROP_HP: u32 = 16;
     pub(crate) const MONSTER_SUBFIELD: u32 = 32;
     /// Official `GadgetGuestBanDrop`.
