@@ -1,9 +1,10 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::push_tips::{self, PushTipsRefusal};
+use open_shen_feature_activity::summer_time;
 use open_shen_feature_activity::{ActivityCalendar, ActivityScheduleId, schedule_day_index};
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
-use open_shen_types::{GroupId, UnixMillis};
+use open_shen_types::{ConfigId, GroupId, UnixMillis};
 use tracing::debug;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
@@ -74,12 +75,23 @@ fn treasure_seelie_day(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptEr
     Ok(region.open_day.into())
 }
 
-/// Official orders the signals by a server-only `relative_order` (079), so this always fails.
-fn unlock_float_signal(_: &mut ScriptCx, _: (u32, u32)) -> Result<i64, ScriptError> {
-    Err(ScriptError::BadArgument {
-        name: "group_id",
-        message: "the float signal order is server-only data".into(),
-    })
+/// Official `Group::getOwnerPlayer`: the world owner's opening summer time answers.
+fn unlock_float_signal(
+    cx: &mut ScriptCx,
+    (group_id, config_id): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let uid = cx.frame.owner_uid;
+    let owner = cx.world.resource::<PlayerIndex>().get(uid);
+    let owner = owner.ok_or(ScriptError::NoPlayer(uid))?;
+    let (group, config) = (GroupId(group_id), ConfigId(config_id));
+    summer_time::unlock_float_signal(cx.world, owner, group, config).map_err(|refusal| {
+        ScriptError::BadArgument {
+            name: "group_id",
+            message: format!("{refusal:?}"),
+        }
+    })?;
+
+    Ok(0)
 }
 
 /// Official `Scene::getOwnPlayer`; the notify has no command in the base schema, so none goes.
@@ -116,7 +128,9 @@ mod tests {
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_types::UnixMillis;
 
-    use crate::testing::{BEGIN, HOUR_MS, Harness, PUSH_TIP, SCHEDULE, SEELIE_DAY, SUMMER};
+    use crate::testing::{
+        BEGIN, HOUR_MS, Harness, PUSH_TIP, SCHEDULE, SEELIE_DAY, SUMMER, SUMMER_TIME,
+    };
 
     const DAY_MS: u64 = 24 * HOUR_MS;
 
@@ -197,12 +211,16 @@ mod tests {
     }
 
     #[test]
-    fn unlock_float_signal_answers_minus_one() {
-        let mut harness =
-            Harness::new("Record(context, ScriptLib.UnlockFloatSignal(context, 7, 71001))");
-        harness.schedule(BEGIN, after(24 * 7));
+    fn unlock_float_signal_answers_through_the_owner_s_summer_time() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.UnlockFloatSignal(context, 7, 71001))
+             Record(context, ScriptLib.UnlockFloatSignal(context, 7, 1))",
+        );
+        assert_eq!(harness.call(), ["-1", "-1"]);
 
-        assert_eq!(harness.call(), ["-1"]);
+        harness.open(SUMMER_TIME);
+
+        assert_eq!(harness.call(), ["0", "-1"]);
     }
 
     #[test]

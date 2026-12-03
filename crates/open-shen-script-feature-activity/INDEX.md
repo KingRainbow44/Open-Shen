@@ -19,7 +19,7 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   `GetActivityDayIndexByScheduleId` over the calendar entry of the schedule (`{0, 0}` and 0
   without one), `TryRecordActivityPushTips` on the scene owner (0 once, -1 after or while the
   activity is not opening) and `GetTreasureSeelieDayByGroupId` (group 0 the frame's, -1 for a group no
-  region names); `UnlockFloatSignal` always -1 (its signal order is server-only, 079) and
+  region names); `UnlockFloatSignal` on the owner's summer time (-1 when it refuses) and
   `TreasureSeelieCollectOrbsNotify`, which finds the scene owner and sends nothing (the base schema
   gives the notify no command).
 - `src/aster.rs`: `CreateAsterMidGeneralRewardGadget`: the frame group's gadget made with the
