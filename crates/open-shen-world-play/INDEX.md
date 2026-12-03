@@ -20,8 +20,10 @@ seek, Irodori chess and mechanicus kinds.
   `ScenePlayBattleSettled` with its `SettledPlayer`s (every world player and its battle uid
   values; the game seam routes it to the watchers), `ScenePlayBattleToggled` (a battle enabled or
   cleared; the game seam refreshes the match facts), `FleurFairDungeonFinished` (one per scene
-  player at the fleur fair play's end, for 062's section watchers) and `FleurFairDungeonWon` (per
-  settled player of a won fleur fair dungeon, for 062's success reward).
+  player at the fleur fair play's end, for 062's section watchers), `FleurFairDungeonWon` (per
+  settled player of a won fleur fair dungeon, for 062's success reward),
+  `MechanicusDungeonSettled` (per settled player of a mechanicus play, with its kill count, for
+  062's watchers) and `ChessDungeonSettled` (per settled chess player, with the standing towers).
 - `src/gallery/ability.rs`: Official `BaseGallery`'s ability groups over world-ability's
   `attach_ability_groups`, one refresh per list: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
   or past the row's selectable list; the listed uids, or all, among the gallery's players in its
@@ -201,7 +203,9 @@ seek, Irodori chess and mechanicus kinds.
   not-in-battle, overflow and too-few refusals), the pool, and `on_end` feeding world-dungeon's
   `MultistageEnded` to the scene's dungeon; the build and kill stages (the kill stage bonus),
   the card stage with no cards, ended by its timer, the twelve value setters
-  (`CanUseSkillNotify`), `mechanicus_info`.
+  (`CanUseSkillNotify`), `mechanicus_info`, every scene kill counted with its `kill_score` to
+  every play player, the play kept on its scene at the end, and the dungeon settle's
+  `MechanicusDungeonSettled` per settled play player.
 - `src/multistage/mod.rs`: Official `SceneMultistagePlay` and `SceneMultistagePlayComp`:
   `MultistageKind` (Lua builds types 1, 2, 5, 6 and 7, type 3 is `hide_and_seek::start`'s),
   `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`

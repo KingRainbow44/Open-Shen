@@ -9,12 +9,16 @@ use open_shen_proto::game::{
     InBattleMechanicusStageType, MultistagePlayInfo,
 };
 use open_shen_types::{GroupId, Uid};
-use open_shen_world_dungeon::{DungeonScene, PassInput, apply_input};
+use open_shen_world_dungeon::{
+    DungeonOutcome, DungeonScene, DungeonSettled, PassInput, apply_input,
+};
+use open_shen_world_gadget::MonsterDied;
 use open_shen_world_scene::scene::players_in_scene;
 use tracing::warn;
 
-use super::MultistagePlay;
+use super::{MultistagePlay, SceneMultistagePlays, take_ended};
 use crate::error::PlayError;
+use crate::events::MechanicusDungeonSettled;
 
 /// Official `data::MultistageStageType` codes the kind runs itself.
 pub const BUILD: u32 = 0;
@@ -61,7 +65,13 @@ pub struct MechanicusPlay {
     pub can_use_skill: bool,
     /// The scene clock's milliseconds at the stage start.
     pub stage_begin_ms: u64,
+    /// Official `kill_monsters_`: every monster that died in the scene while the play ran.
+    pub kill_monsters: u32,
 }
+
+/// The ended play's state on its scene, for the dungeon settle that follows the end.
+#[derive(Component, Clone, Debug)]
+struct EndedMechanicus(MechanicusPlay);
 
 /// Official `initByParamTable`.
 pub(super) fn new(
@@ -284,6 +294,70 @@ fn in_battle_stage(stage_type: u32) -> InBattleMechanicusStageType {
     }
 }
 
+/// Official `onMonsterDie`: each death counts, its `kill_score` granted to every play player.
+pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied) {
+    let Some(play) = scene_mechanicus_play(world, died.scene) else {
+        return;
+    };
+    let Some(mut held) = world.get_mut::<MechanicusPlay>(play) else {
+        return;
+    };
+    held.kill_monsters = held.kill_monsters.saturating_add(1);
+    let uids: Vec<Uid> = held.building_points.keys().copied().collect();
+
+    let gain = i32::try_from(died.kill_score).unwrap_or(i32::MAX);
+    for uid in uids {
+        if let Err(error) = add_building_points(world, play, uid, gain) {
+            warn!("mechanicus kill points for {uid} refused: {error}");
+        }
+    }
+}
+
+/// Kept on the scene so the settle the end leads to still finds the play.
+pub(super) fn keep_for_settle(world: &mut World, play: Entity, scene: Entity) {
+    if let Some(held) = world.get::<MechanicusPlay>(play).cloned() {
+        world.entity_mut(scene).insert(EndedMechanicus(held));
+    }
+}
+
+/// Official `onSettleDungeon`'s settle event, for each settled player in the play.
+pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
+    let ended = take_ended::<EndedMechanicus>(world, settled.scene);
+    if settled.result.outcome == DungeonOutcome::Cancel {
+        return;
+    }
+    let running = scene_mechanicus_play(world, settled.scene)
+        .and_then(|play| world.get::<MechanicusPlay>(play))
+        .cloned();
+    let Some(held) = running.or(ended.map(|ended| ended.0)) else {
+        return;
+    };
+    let success = settled.result.outcome == DungeonOutcome::Success;
+
+    for settle in &settled.players {
+        if !held.building_points.contains_key(&settle.uid) {
+            continue;
+        }
+        let event = MechanicusDungeonSettled {
+            uid: settle.uid,
+            dungeon_id: settled.dungeon_id,
+            success,
+            kill_monsters: held.kill_monsters,
+        };
+        emit(world, event);
+    }
+}
+
+/// The scene's first mechanicus play, official `findPlay<MechanicusMultistagePlay>`.
+fn scene_mechanicus_play(world: &World, scene: Entity) -> Option<Entity> {
+    let plays = world.get::<SceneMultistagePlays>(scene)?;
+    plays
+        .0
+        .values()
+        .copied()
+        .find(|play| world.get::<MechanicusPlay>(*play).is_some())
+}
+
 /// 0 for a uid not in the play.
 pub fn building_points(world: &World, play: Entity, uid: Uid) -> u32 {
     world
@@ -335,13 +409,17 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>> {
 mod tests {
     use std::time::Duration;
 
+    use open_shen_types::{ConfigId, EntityId, ItemLimitType, MonsterId, Vec3};
     use open_shen_world_dungeon::{
         DungeonDef, DungeonOutcome, DungeonPhase, PassCond, PassLogic, PassRule, PassTracker,
+        settle,
     };
+    use open_shen_world_gadget::MonsterKind;
 
     use open_shen_proto::game::MultistagePlayInfoNotify;
 
     use super::*;
+    use crate::MechanicusDungeonSettled;
     use crate::multistage::{self, find, start_stage};
     use crate::testing::*;
 
@@ -650,5 +728,87 @@ mod tests {
         assert!(failed);
         let passed = DungeonPhase::Settled(DungeonOutcome::Success);
         assert_eq!(phase(&forced), passed);
+    }
+
+    fn kill(harness: &mut Harness, kill_score: u32) {
+        let died = MonsterDied {
+            scene: harness.scene(),
+            entity_id: EntityId::from_raw(1),
+            pos: Vec3::ZERO,
+            rot: Vec3::ZERO,
+            room: 0,
+            killer: Some(OWNER),
+            monster_id: MonsterId(1),
+            group_id: CONTROL_GROUP,
+            config_id: ConfigId(1),
+            owners: vec![OWNER],
+            script_drop_owners: vec![OWNER],
+            kill_drop_owners: vec![OWNER],
+            kind: MonsterKind::Unknown,
+            drop: None,
+            drop_tag: None,
+            drop_limit: ItemLimitType::NONE,
+            level: 1,
+            kill_drop: None,
+            kill_score,
+        };
+        emit(&mut harness.world, died);
+        harness.settle();
+    }
+
+    #[test]
+    fn a_monster_death_counts_the_kill_and_grants_its_score_to_every_player() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.load_control_group();
+        make_dungeon(&mut harness);
+        let both = params(Some(3), Some(400));
+        let play = init(&mut harness, &[OWNER, GUEST], &both).unwrap();
+
+        kill(&mut harness, 30);
+        kill(&mut harness, 0);
+
+        assert_eq!(held(&harness, play).kill_monsters, 2);
+        let points = [OWNER, GUEST].map(|uid| building_points(&harness.world, play, uid));
+        assert_eq!(points, [430, 430]);
+    }
+
+    /// `play`, the owner a settling player of the dungeon.
+    fn settling_play(harness: &mut Harness) -> Entity {
+        let play = play(harness);
+        let scene = harness.scene();
+        let mut instance = harness.world.get_mut::<DungeonScene>(scene).unwrap();
+        instance.players = vec![OWNER];
+        play
+    }
+
+    #[test]
+    fn a_settle_after_the_end_tells_each_play_player_its_kills_and_a_cancel_tells_nobody() {
+        let mut won = Harness::new();
+        let won_play = settling_play(&mut won);
+        kill(&mut won, 10);
+        let mut cancelled = Harness::new();
+        settling_play(&mut cancelled);
+
+        multistage::end(&mut won.world, won_play, true);
+        let won_scene = won.scene();
+        settle(&mut won.world, won_scene, DungeonOutcome::Success);
+        won.settle();
+        let cancelled_scene = cancelled.scene();
+        settle(
+            &mut cancelled.world,
+            cancelled_scene,
+            DungeonOutcome::Cancel,
+        );
+        cancelled.settle();
+
+        let expected = MechanicusDungeonSettled {
+            uid: OWNER,
+            dungeon_id: DUNGEON,
+            success: true,
+            kill_monsters: 1,
+        };
+        assert_eq!(won.events::<MechanicusDungeonSettled>(), vec![expected]);
+        assert!(cancelled.events::<MechanicusDungeonSettled>().is_empty());
     }
 }
