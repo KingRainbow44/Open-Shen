@@ -100,6 +100,7 @@ pub enum NewActivityActionType {
     EnableTransferPointInteraction,
     OpenMistTrialDungeonChallenge,
     OpenSumoStage,
+    OpenInstableSprayStage,
     OpenPhotoPosId,
     ClosePhotoPosId,
     UnlockMusicByMusicGameActivity,
@@ -237,6 +238,7 @@ impl TypeNamed for NewActivityActionType {
                 Self::OpenMistTrialDungeonChallenge
             }
             "NEW_ACTIVITY_ACTION_OPEN_SUMO_STAGE" => Self::OpenSumoStage,
+            "NEW_ACTIVITY_ACTION_OPEN_INSTABLE_SPRAY_STAGE" => Self::OpenInstableSprayStage,
             "NEW_ACTIVITY_ACTION_OPEN_PHOTO_POS_ID" => Self::OpenPhotoPosId,
             "NEW_ACTIVITY_ACTION_CLOSE_PHOTO_POS_ID" => Self::ClosePhotoPosId,
             "NEW_ACTIVITY_ACTION_UNLOCK_MUSIC_BY_MUSIC_GAME_ACTIVITY" => {
@@ -524,6 +526,10 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_SUMO_STAGE"),
             Some(NewActivityActionType::OpenSumoStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_INSTABLE_SPRAY_STAGE"),
+            Some(NewActivityActionType::OpenInstableSprayStage)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_CLOSE_PHOTO_POS_ID"),

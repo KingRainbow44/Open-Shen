@@ -116,14 +116,14 @@ pub use excel::activity::{
     ActivityWatcherRow, ArenaChallengePreviewRow, ArenaChallengeRow, AsterMidDifficultyRow,
     CoinCollectLevelRow, CoinCollectSkillRow, ExpeditionBonusRow, ExpeditionChallengeRow,
     ExpeditionDifficultyRow, ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow,
-    FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, InstableSprayGachaRow,
-    InstableSprayLevelRow, IrodoriFlowerGroupRow, IrodoriFlowerSlot, IrodoriFlowerThemeRow,
-    IrodoriMasterLevelRow, LuminanceOverallRow, LuminanceStageRow, MechanicusMapPointRow,
-    MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType, OpActivityBonusRow,
-    ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow, SummerTimePreviewRow,
-    SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow, VintageDealRow,
-    VintageDecoRow, VintageHuntingMonsterRow, VintageHuntingRow, VintagePresentRow,
-    VintageTraderDemand,
+    FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, InstableSprayDifficultyRow,
+    InstableSprayGachaRow, InstableSprayLevelRow, InstableSprayStageRow, IrodoriFlowerGroupRow,
+    IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow, LuminanceOverallRow,
+    LuminanceStageRow, MechanicusMapPointRow, MistTrialStatType, NewActivityCondType,
+    NewActivityRow, NewActivityType, OpActivityBonusRow, ScoreLimitRow, ScoreRewardRow,
+    SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, TreasureSeelieRegionRow,
+    VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingMonsterRow,
+    VintageHuntingRow, VintagePresentRow, VintageTraderDemand,
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::activity_time_group::ActivityTimeGroupRow;
