@@ -301,8 +301,9 @@ pub(crate) const STARLIT: FlycloakId = FlycloakId(140_002);
 pub(crate) const STARLIT_ITEM: ItemId = ItemId(140_002);
 /// The 7.2 glider official 3.4's exclusive rule 2001 keeps to PlayStation logins.
 pub(crate) const PSN_GLIDER: FlycloakId = FlycloakId(140_003);
-/// Official `PLATFORM_TYPE_PC` and `PLATFORM_TYPE_PS5`.
+/// Official `PLATFORM_TYPE_PC`.
 pub(crate) const PC_PLATFORM: u32 = 3;
+/// Official `PLATFORM_TYPE_PS5`.
 pub(crate) const PS5_PLATFORM: u32 = 8;
 /// Made up: `OTHER_AVATAR`'s `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, as 7.2's 6002 for Ayaka.
 pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);
