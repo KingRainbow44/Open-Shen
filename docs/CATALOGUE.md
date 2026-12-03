@@ -7110,10 +7110,11 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     progress, uid values, uid ops, score, settle, result, interrupt) on the owner's main world
     scene, the thirteen calls answering from it, the general reward at each player's own world
     level, the invite's direct battle, the match's battle, the login group reload (own world, no
-    relogin, no disabled entry), the logout interrupt and the GM `sceneplay` opener are built /
-    the play team entity, the born, reborn and safe point moves, the direct-to-bag reward at the
-    settle, cancelling the owner's match at the clear, the all-avatar-die and mp-mode observers
-    and the logout settle reaching the leaver's watchers are not (051 "Scene play battles");
+    relogin, no disabled entry), the logout interrupt and the GM `sceneplay` opener are built;
+    the play team entity, the born and safe point moves and the direct-to-bag reward are WLD-420
+    / the reborn point, cancelling the owner's match at the clear, the all-avatar-die and mp-mode
+    observers and the logout settle reaching the leaver's watchers are not (051 "Scene play
+    battles");
     joins, their watchers and ability groups and the immediate interrupt are WLD-413; official
     3.4 reads no combat statistic (051 "Scene play battle joins"); activity cond execs activate,
     open and close scene plays (FEA-384), as does `sceneplay`
@@ -7176,7 +7177,7 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
   `REACH_MP_PLAY_RECORD`.
   - partial: joins, exits, watchers, ability groups and the finished set are built / the
     exhibition settle cards and the series clear at the join (`seriesId` plays, 062's
-    exhibitions) and the halfway join's play team entity are not; official 3.4 computes the
+    exhibitions) are not (the halfway join's play team entity is WLD-420); official 3.4 computes the
     `MpPlayStatisticConfigData` statistics but never reads them, so they are not built (051
     "Scene play battle joins")
   - unit-tested: world-play
@@ -7206,6 +7207,45 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     of rows 1 to 9's avatars) do not, and `sceneplay battle 4 2` takes them off.
   - [ ] **In-game:** two clients matched into play 4 (Oceanid); at the prepare both get the eight
     watchers, and the guest leaving the world mid-battle loses them while the host keeps them.
+- [x] **WLD-420** Scene play battle team entity, born moves and rewards: a battle with a team
+  gadget gives each scene player a play team entity at the prestart (and a player entering a
+  started battle its own), synced to the scene and in the scene entry's burst, holding its
+  gadget config's abilities, all deleted at the clear; the init turns a single-player world to
+  co-op and moves the players to the born point (all of them when it switched, else those over
+  80 m out), the count and `ScenePlayOutofRegionNotify` pull players back to it, an interrupt
+  leaves the owner's location at the safe point, and a win grants each world player the
+  direct-to-bag drop of its own world level, named in the result.
+  - partial: the team entity, its notifies, the born and safe point moves and the direct reward
+    are built / the reborn point a revive uses and the out of region pull back of an open mp
+    play are not; a missing born point moves nobody where official fails the init (051 "Scene
+    play battle team entity, born moves and rewards")
+  - unit-tested: world-play
+    `direct_rewards_take_each_player_s_world_level_column_and_skip_one_past_the_columns`,
+    `a_win_grants_each_world_player_its_own_column_into_the_result_and_a_loss_grants_nothing`,
+    `a_prestart_gives_each_scene_player_a_play_team_entity_that_the_clear_deletes`,
+    `a_player_entering_after_the_prestart_gets_its_own_play_team_entity`,
+    `a_prestart_without_a_team_gadget_creates_no_play_team_entity`,
+    `born_movers_are_everyone_when_forced_else_those_eighty_metres_out_or_away`,
+    `a_single_player_enable_turns_the_world_to_co_op_as_official_init_does`; world-ability
+    `a_play_team_entity_gets_its_gadget_config_alone_whatever_the_move`
+  - plan: 051 ("Scene play battle team entity, born moves and rewards")
+  - see also: WLD-352, WLD-413
+  - [ ] **In-game:** two clients in one world at the Aster site, `sceneplay open 2`, start the
+    battle and pick an Aster buff once it prestarts; both clients get
+    `SyncScenePlayTeamEntityNotify` with one play team entity per player of gadget 7037000x, the
+    buff's effect applies to both teams, and at the battle's end both get
+    `DelScenePlayTeamEntityNotify` and the buff is gone.
+  - [ ] **In-game:** during that Aster battle a third player joins the world; it gets its own
+    play team entity in a `SyncScenePlayTeamEntityNotify` and the buff applies to its team too.
+  - [ ] **In-game:** two clients win scene play 5 together; each player's bag gains the drop of
+    its own world level at once, the result screen lists each player's own items, and no reward
+    gadget appears.
+  - [ ] **In-game:** alone in the world, stand 100 m from the Aster site and `sceneplay battle 2
+    1`; the world turns to co-op and the player lands on the born point 413073. Mid-battle walk
+    out of the area; within 5 s the player is back on the born point, as when the client reports
+    leaving the region.
+  - [ ] **In-game:** `sceneplay close 2` during an Aster battle, then log out and in; the owner
+    stands at the safe point 413074.
 
 ## 7. Combat and abilities
 Crates: world-combat, world-ability, script-world-ability, game seam (`revive.rs`, `avatar.rs` damage hooks). Plans: 042, 043, 044, 045, 032 (seam), 053 (bindings). Milestones: M3 (exit FUT-4), M4 (food heals and revives), M6 (co-op sync), M8 (later stages of 045, server reactions).
