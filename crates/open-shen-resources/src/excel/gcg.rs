@@ -292,6 +292,7 @@ pub struct GcgCharRow {
         deserialize_with = "row_tokens"
     )]
     pub tokens: Vec<GcgRowToken>,
+    pub is_remove_after_die: bool,
 }
 
 impl Row for GcgCharRow {
@@ -2035,6 +2036,17 @@ mod tests {
         assert_eq!((row.id, row.hp, row.max_energy), (1101, 10, 3));
         assert_eq!(row.skill_list, [11011, 11012, 11013, 11014]);
         assert_eq!(row.tag_list, ["GCG_TAG_ELEMENT_CRYO", "GCG_TAG_WEAPON_BOW"]);
+    }
+
+    #[test]
+    fn character_rows_read_whether_they_leave_the_zone_once_defeated() {
+        let flagged = r#"{"id": 3001, "isRemoveAfterDie": true}"#;
+
+        let flagged: GcgCharRow = serde_json::from_str(flagged).unwrap();
+        let unflagged: GcgCharRow = serde_json::from_str(r#"{"id": 1101}"#).unwrap();
+
+        assert!(flagged.is_remove_after_die);
+        assert!(!unflagged.is_remove_after_die);
     }
 
     #[test]

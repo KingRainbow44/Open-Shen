@@ -158,6 +158,7 @@ impl TestCatalog {
             skill_list: skills.to_vec(),
             tag_list: vec![format!("GCG_TAG_ELEMENT_{}", tag_name(element))],
             tokens: Vec::new(),
+            is_remove_after_die: false,
         });
 
         self
