@@ -41,7 +41,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
   of broken copies, the daily task pool, the activity cond group table, the Theater act and act roll tables and the group var writers absent or with an unknown column (a repeated act roll or act level too), the three Stygian Onslaught overlays absent, repeated or with an unknown column, the ability area, home group configs, day execs, fleur fair sections and the
-  encounter point config from written files, the train curves absent, written or with an unknown field (in a point too), and the real pack tests (load, 7.2
+  encounter point config from written files, the train curves absent, written, repeated or with an unknown field (in a point too), and the real pack tests (load, 7.2
   ability tables, the Stormterror scene's level avatar ability and specified avatars, player,
   scene (weather and climate areas
   and triggers included), avatar (weapon skins and extra levels

@@ -1,8 +1,11 @@
 //! The 7.2 Snezhnaya train tables: the player train and the station trains' tracks.
 
+use std::collections::HashSet;
+
 use open_shen_types::{GadgetId, SceneId, Vec3};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
+use tracing::warn;
 
 use crate::table::{Row, Table};
 
@@ -103,6 +106,26 @@ fn curve_points<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Vec3>,
         .into_iter()
         .map(|point| Vec3::new(point.x, point.y, point.z))
         .collect())
+}
+
+/// Keeps the first row of a repeated curve id with a warning, so the rest still load.
+pub(crate) fn first_paths(
+    path: &str,
+    rows: Vec<SnezhnayaTrainPathRow>,
+) -> Vec<SnezhnayaTrainPathRow> {
+    let mut seen = HashSet::new();
+
+    rows.into_iter()
+        .enumerate()
+        .filter(|(index, row)| {
+            let first = seen.insert(row.id);
+            if !first {
+                warn!("{path}: row {index}: repeated curve {} dropped", row.id);
+            }
+            first
+        })
+        .map(|(_, row)| row)
+        .collect()
 }
 
 /// All optional: a pack before 7.0 has no train, and only some packs carry its paths.

@@ -963,6 +963,27 @@ fn a_train_curve_point_with_an_unknown_field_fails_the_load() {
 }
 
 #[test]
+fn a_repeated_train_curve_keeps_the_first_and_the_load_goes_on() {
+    let rows = r#"[
+        {"id": 371200008, "sceneId": 3, "points": [{"x": 1.0}]},
+        {"id": 371200008, "sceneId": 3, "points": [{"x": 2.0}]}
+    ]"#;
+    let changes = [(
+        "BinOutput/LevelDesign/SnezhnayaTrainCurves.json",
+        Some(rows),
+    )];
+    let pack = TempPack::new("train-curve-repeated", &changes);
+
+    let resources = pack.load_areas(&[Area::Gadget]).unwrap();
+
+    let trains = &resources.gadget().snezhnaya_trains;
+    assert_eq!(
+        trains.path_in(SceneId(3), 371200008),
+        Some([Vec3::new(1.0, 0.0, 0.0)].as_slice())
+    );
+}
+
+#[test]
 fn a_pack_without_ability_files_loads_the_ability_area_empty() {
     let monster = "BinOutput/Monster/ConfigMonster_Fixture.json";
     let gadget = "BinOutput/Gadget/ConfigGadget_Fixture.json";

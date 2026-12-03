@@ -635,7 +635,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/snezhnaya_train.rs`: 045's `SnezhnayaTrainTables` (`GadgetTables::snezhnaya_trains`,
   each optional): the overall row's player train gadget (`player_train`), the station train
   tracks (`track_of` by scene and gadget), the track curves' route ids (`route_lines`) and the
-  7.2 client's train curves (`BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, `path_in`).
+  7.2 client's train curves (`BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, `path_in`; a
+  repeated id warns and keeps the first row).
 - `excel/spice.rs`: 062's `SpiceTables` (`ActivitySpiceExcelConfigData` with `spice_of`, the
   stage rows' materials, fetter limit and open day).
 - `excel/sumo.rs`: 062's `SumoTables` (`ActivitySumoStageExcelConfigData`: each stage's schedule
