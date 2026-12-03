@@ -1055,11 +1055,9 @@ mod tests {
         let (mut harness, gadget) = started();
         harness.add_guest();
 
-        let guest = harness.player(GUEST);
-        on_player_leaving(&mut harness.world, guest);
+        harness.log_out_saved(GUEST);
         assert!(play(&harness.world, gadget).unwrap().is_started());
-        let owner = harness.player(OWNER);
-        on_player_leaving(&mut harness.world, owner);
+        harness.log_out_saved(OWNER);
 
         assert!(!play(&harness.world, gadget).unwrap().is_started());
     }
