@@ -716,6 +716,11 @@ and info hooks, and the moderation callout.
   `ReviveHooks::set_current` (the entry revive's swap, through `replace_current`), world-combat's `KillHooks::monster_is_boss` (a `MONSTER_BOSS` monster
   or one with no excel row neither drowns nor dies out of bounds), and the `TransferFinished` route starting the die invincibility after an
   all-dead entry.
+- `rogue_diary.rs`: With feature-activity and world-dungeon, the rogue diary's dungeon side:
+  the load on entering a diary
+  scene (its `DungeonScene`'s dungeon), the leave on any `LeftScene` and at a logout, and the
+  executors raising `RaiseRogueDiaryEvent` on the room group in the player's scene and attaching
+  or detaching `ChangeRogueDiaryBuffs` on the team and avatar filters.
 - `roguelike.rs`: With feature-activity and world-dungeon, the roguelike runs:
   `RoguelikeSelectAvatarAndEnterDungeonReq` (7.2 command 9347, no reply command, so a refusal
   only logs) after the own single world check, the level's mirrored team on joining (onstage

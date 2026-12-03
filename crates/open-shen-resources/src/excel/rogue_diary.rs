@@ -1,5 +1,6 @@
 //! The rogue diary's dungeon, round, room, card and coin tables, and official's navigation.
 
+use open_shen_types::SceneId;
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -12,6 +13,8 @@ const ROUND_ROOM_EXCEL: &str = "ExcelBinOutput/RogueDiaryRoundRoomExcelConfigDat
 const ROOM_EXCEL: &str = "ExcelBinOutput/RogueDiaryRoomExcelConfigData.json";
 const CARD_WEIGHT_EXCEL: &str = "ExcelBinOutput/RogueDiaryCardWeightExcelConfigData.json";
 const RESOURCE_EXCEL: &str = "ExcelBinOutput/RogueDiaryResourceExcelConfigData.json";
+const BUFF_EXCEL: &str = "ExcelBinOutput/RogueDiaryBuffDataExcelConfigData.json";
+const PREVIEW_EXCEL: &str = "ExcelBinOutput/RogueDiaryPreviewExcelConfigData.json";
 const CARD_POOL_OVERLAY: &str = "Server/RogueDiaryCardPool.json";
 
 /// `RogueDiaryDungeonExcelConfigData`: the groups a dungeon's rooms walk, and its rounds.
@@ -35,6 +38,7 @@ impl Row for RogueDiaryDungeonRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct RogueDiaryRoundConfig {
     pub room_count: u32,
+    pub hp_correction: u32,
     /// `RogueDiaryRoundRoomExcelConfigData` ids, one picked per round.
     pub round_room_config_list: Vec<u32>,
 }
@@ -74,6 +78,11 @@ pub struct RogueDiaryRoomPools {
 #[serde(rename_all = "camelCase", default)]
 pub struct RogueDiaryRoomRow {
     pub id: u32,
+    /// Also the id of the room's main world scene monster pool.
+    pub normal_tide_id: u32,
+    /// 0 for a room whose hard fight keeps its normal tide.
+    pub hard_tide_id: u32,
+    pub challenge_id: u32,
     pub coin_reward_normal: u32,
     pub coin_reward_hard: u32,
     pub is_boss: bool,
@@ -180,6 +189,51 @@ impl Row for RogueDiaryCardPoolRow {
     }
 }
 
+/// Official `RogueDiaryBuffEffectType`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum RogueDiaryBuffEffectType {
+    #[serde(rename = "ROGUE_DIARY_BUFF_EFFECT_ABILITY")]
+    Ability,
+    #[default]
+    #[serde(other)]
+    None,
+}
+
+/// `RogueDiaryBuffDataExcelConfigData`: a card's effect.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RogueDiaryBuffRow {
+    pub id: u32,
+    pub effect_type: RogueDiaryBuffEffectType,
+    /// Server-only (079 "Rogue diary card abilities"); empty until the pack seeds it.
+    pub ability_group: String,
+}
+
+impl Row for RogueDiaryBuffRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `RogueDiaryPreviewExcelConfigData`: the scenes an activity's dungeon is entered from.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RogueDiaryPreviewRow {
+    pub activity_id: u32,
+    pub world_scene_id: SceneId,
+    pub room_scene_id: SceneId,
+}
+
+impl Row for RogueDiaryPreviewRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.activity_id
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct RogueDiaryTables {
     pub dungeons: Table<RogueDiaryDungeonRow>,
@@ -189,6 +243,8 @@ pub struct RogueDiaryTables {
     pub resources: Table<RogueDiaryResourceRow>,
     /// Empty when the pack has no `Server/RogueDiaryCardPool.json`.
     pub card_pool: Table<RogueDiaryCardPoolRow>,
+    pub buffs: Table<RogueDiaryBuffRow>,
+    pub previews: Table<RogueDiaryPreviewRow>,
 }
 
 impl RogueDiaryTables {
@@ -200,10 +256,12 @@ impl RogueDiaryTables {
             card_weights: super::activity::table(pack, CARD_WEIGHT_EXCEL, errors),
             resources: super::activity::table(pack, RESOURCE_EXCEL, errors),
             card_pool: super::activity::table(pack, CARD_POOL_OVERLAY, errors),
+            buffs: super::activity::table(pack, BUFF_EXCEL, errors),
+            previews: super::activity::table(pack, PREVIEW_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 6] {
+    pub(crate) fn row_counts(&self) -> [usize; 8] {
         [
             self.dungeons.len(),
             self.round_rooms.len(),
@@ -211,6 +269,8 @@ impl RogueDiaryTables {
             self.card_weights.len(),
             self.resources.len(),
             self.card_pool.len(),
+            self.buffs.len(),
+            self.previews.len(),
         ]
     }
 
@@ -251,6 +311,22 @@ impl RogueDiaryTables {
     pub fn is_round_final_room(&self, dungeon_id: u32, round: u32, room: u32) -> bool {
         let dungeon = self.dungeons.get(dungeon_id);
         dungeon.and_then(|dungeon| round_room_count(dungeon, round)) == Some(room)
+    }
+
+    /// Official `getRogueDungeonHpCorrection`: 0 for a round outside the dungeon's rounds.
+    pub fn hp_correction(&self, dungeon_id: u32, round: u32) -> u32 {
+        let Some(dungeon) = self.dungeons.get(dungeon_id) else {
+            return 0;
+        };
+        if round == 0 || round > round_count(dungeon) {
+            return 0;
+        }
+
+        let index = usize::try_from(round - 1).unwrap_or(usize::MAX);
+        dungeon
+            .round_list
+            .get(index)
+            .map_or(0, |config| config.hp_correction)
     }
 
     /// Official `getStageDungeonPreRoundCount`: the rounds of the difficulty's earlier dungeons.
@@ -335,7 +411,7 @@ mod tests {
             dungeons: rows(
                 r#"[{"dungeonId": 7607, "groupList": [246207001, 246207002], "roundList": [
                     {"hpCorrection": 10, "roomCount": 3, "roundRoomConfigList": [1001]},
-                    {"hpCorrection": 10, "roomCount": 2, "roundRoomConfigList": [1002, 1003]},
+                    {"hpCorrection": 20, "roomCount": 2, "roundRoomConfigList": [1002, 1003]},
                     {"roundRoomConfigList": []}]},
                     {"dungeonId": 7608, "groupList": [246208001], "roundList": [
                     {"roomCount": 1, "roundRoomConfigList": [1004]}]}]"#,
@@ -413,6 +489,50 @@ mod tests {
         assert_eq!(tables.pre_round_count(&stage, 1, 7608), 2);
         assert_eq!(tables.pre_round_count(&stage, 2, 7608), 0);
         assert_eq!(tables.pre_round_count(&stage, 3, 7608), 0);
+    }
+
+    #[test]
+    fn the_hp_correction_is_a_round_of_the_dungeons_rounds_or_0() {
+        let tables = tables();
+
+        assert_eq!(tables.hp_correction(7607, 1), 10);
+        assert_eq!(tables.hp_correction(7607, 2), 20);
+        assert_eq!(tables.hp_correction(7607, 0), 0);
+        assert_eq!(tables.hp_correction(7607, 3), 0);
+        assert_eq!(tables.hp_correction(9999, 1), 0);
+    }
+
+    #[test]
+    fn rooms_buffs_and_previews_read_their_tides_abilities_and_scenes() {
+        let rooms: Table<RogueDiaryRoomRow> = rows(
+            r#"[{"challengeId": 111198, "coinRewardHard": 200, "coinRewardNormal": 50,
+                "id": 33001, "normalTideId": 33001},
+                {"hardTideId": 33102, "id": 33002, "isBoss": true, "normalTideId": 33002}]"#,
+        );
+        let buffs: Table<RogueDiaryBuffRow> = rows(
+            r#"[{"abilityGroup": "ActivityAbility_RogueV2_ExtraAttack",
+                "effectType": "ROGUE_DIARY_BUFF_EFFECT_ABILITY", "id": 2,
+                "type": "ROGUE_DIARY_BUFF_SR"},
+                {"id": 28, "type": "ROGUE_DIARY_BUFF_R"}]"#,
+        );
+        let previews: Table<RogueDiaryPreviewRow> = rows(
+            r#"[{"activityId": 2013, "dungeonEntryId": 18, "roomSceneId": 20130,
+                "worldSceneId": 6}]"#,
+        );
+
+        let room = rooms.get(33001).unwrap();
+        assert_eq!((room.normal_tide_id, room.hard_tide_id), (33001, 0));
+        assert_eq!(room.challenge_id, 111198);
+        assert_eq!(rooms.get(33002).unwrap().hard_tide_id, 33102);
+        let buff = buffs.get(2).unwrap();
+        assert_eq!(buff.effect_type, RogueDiaryBuffEffectType::Ability);
+        assert_eq!(buff.ability_group, "ActivityAbility_RogueV2_ExtraAttack");
+        let bare = buffs.get(28).unwrap();
+        assert_eq!(bare.effect_type, RogueDiaryBuffEffectType::None);
+        assert!(bare.ability_group.is_empty());
+        let preview = previews.get(2013).unwrap();
+        assert_eq!(preview.world_scene_id, SceneId(6));
+        assert_eq!(preview.room_scene_id, SceneId(20130));
     }
 
     #[test]

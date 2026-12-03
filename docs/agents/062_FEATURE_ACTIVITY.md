@@ -6294,15 +6294,71 @@ recovery.
 - Agent picks: avatars are kept by avatar id or trial id, not by copies; their HP, energy, death
   and revive (`RogueDiaryReviveAvatarReq`) are the seam's and not built. A room's seconds are
   wall clock, not scene time.
-- Not built: the scene side (the dungeon entry and its `RogueDiaryDungeonContext`, the group
-  events that create the fight and repair gadgets, the card buffs' abilities, the room info's
-  monster list from the world scene's monster pools), `RefreshRogueDiaryCardReq`,
-  `ResumeRogueDiaryDungeonReq`, `TryInterruptRogueDiaryDungeonReq`,
-  `RetryCurRogueDiaryDungeonReq` and `TryEnterNextRogueDiaryDungeonReq` (stage 4's later
-  dungeons).
+- Not built: `RefreshRogueDiaryCardReq`, `ResumeRogueDiaryDungeonReq`,
+  `TryInterruptRogueDiaryDungeonReq`, `RetryCurRogueDiaryDungeonReq` and
+  `TryEnterNextRogueDiaryDungeonReq` (stage 4's later dungeons). The scene side is built since
+  12-03: "Rogue diary scene side".
 - Tests: resources (rows and navigation); feature-activity `rogue_diary_run.rs` (draws, enter,
   rooms, rounds, tiredness, repair, settle, reset); script-feature-activity (the two room calls).
   The requests, notifies and scene steps are in-game checks under FEA-283.
+
+### Rogue diary scene side (agent, FEA-283 part 3, build-first sprint)
+
+Read against official 3.4 `enterRogueDiaryDungeon`, `checkCanEnterRogueDiaryDungeon`,
+`RogueDiaryRuntimeMgr::onPostEnterScene`, `loadRogueDungeon`, `triggerGroupEvent`, `addBuff`,
+`clearBuff` and `fillRogueDiaryRoomInfo`. The entry request still has no command id, so the
+entry stays a `pub fn` (q368, built on the assumed answer); the five later requests stay client
+recovery.
+
+- Rows (`excel/rogue_diary.rs`): the room row gains `normalTideId`, `hardTideId` and
+  `challengeId`; the round gains `hpCorrection` (official `getRogueDungeonHpCorrection`: a round
+  of the dungeon's rounds, else 0); `RogueDiaryBuffDataExcelConfigData` (`id`, `effectType`, the
+  server column `abilityGroup`, from official 3.4's rows, `079#rogue-diary-card-abilities`);
+  `RogueDiaryPreviewExcelConfigData`
+  (`activityId`, `worldSceneId`, `roomSceneId`).
+- Entry (`enter_dungeon`, now given the player's scene): official `checkCanEnterRogueDiaryDungeon`
+  first refuses an activity with no preview row and a scene other than its world or room scene
+  (`FAIL`), then the checks above. It returns a `DungeonStart` on the progress's dungeon with
+  `ActivityDungeon::RogueDiary { stage_id }` (official `RogueDiaryDungeonContext`; its
+  `is_enter_by_resume` is the resume's, not built). Official refuses co-op (`MP_IN_MP_MODE`, 1202)
+  before the scene check, so the entry's handler must refuse it before calling `enter_dungeon`;
+  a transfer is refused by the seam's `enter_activity_dungeon`.
+- Load (`on_dungeon_loaded`, now given the scene's dungeon): another dungeon than the progress's
+  is `FAIL`. After the step, a round both fought and repaired is `FAIL` and drops the progress
+  (official `loadRogueDungeon`'s -1, then `clearAll`); a round fought but not repaired raises
+  `EVENT_ROGUE_CREAGE_REPAIR_GADGET` and an unfought round `EVENT_ROGUE_CREAGE_FIGHT_GADGET`, then
+  the held cards' buffs attach.
+- Group events (`RaiseRogueDiaryEvent`, official `triggerGroupEvent`): on the current room's
+  group, which the seam finds in the player's scene. `EVENT_ROGUE_START_FIGHT` (a started room):
+  param1 the room's tide (hard: `hardTideId`, or `normalTideId` when it has none; else
+  `normalTideId`), param2 its `challengeId` on hard only, param3 the round's `hpCorrection`.
+  `EVENT_ROGUE_CREAGE_FIGHT_GADGET`: param1 1 for a hard-capable room, param2 1 for a boss room.
+  `EVENT_ROGUE_OPEN_ACCESS`: param1 1 in a dungeon's last room that is not the stage's.
+  `EVENT_ROGUE_CREAGE_REPAIR_GADGET` has none. A room without its pair or row raises nothing.
+- When: a failed room raises the fight gadget again; a won round's last room the repair gadget; any
+  other won room opens access, steps, then raises the next group's fight gadget; a finished repair
+  opens access and, outside a dungeon's last room, steps and raises the fight gadget.
+- Card buffs (`ChangeRogueDiaryBuffs`, official `addBuff` and `clearBuff`): each held card whose
+  buff row is `ROGUE_DIARY_BUFF_EFFECT_ABILITY` with a group the pack holds, team groups on the
+  team filter and avatar groups on the none filter (world-ability's `GroupTarget::Avatars`).
+  They attach on load and after a finished repair (whose old cards detach first), and detach on
+  the settle and on leaving, also once the activity or its content has closed (official
+  `onLeaveScene`'s `clearBuff`).
+- Room monster lists (official `fillRogueDiaryRoomInfo`): each room with its row and a main world
+  scene pool of its id carries its id, boss flag and monsters, in config id order, one per monster
+  id and per non-zero describe id, at the display dungeon's `levelRevise` plus the pool level. The
+  display dungeon is the next one in a dungeon's last room (not the stage's) once its cards are
+  drawn or its repair is done; without its row the list is empty. The pools come from
+  `PoolMonsters`, which the game's world preset builds once from world-group's `MonsterPools`.
+- Seam (`seam/rogue_diary.rs`): `EnteredScene` into a diary scene runs the load, any `LeftScene`
+  and a logout run the leave (a no-op without a loaded run), and the two intents' executors raise
+  the event on the group in the player's scene or change the ability groups.
+- Not built: official `delAllBuffs` at load (server buffs), the resume's repair gadget and card
+  refund, the repair's scene team change, and the reconnect resend.
+- Tests: resources (columns, buff and preview rows, the hp correction); feature-activity
+  `rogue_diary_run.rs` (entry checks and context, load events and buffs, room and repair events,
+  settle and leave detach, monster lists). The seam is wiring; its steps are in-game checks under
+  FEA-283.
 
 ### Stubbed kinds, part 4 (agent, FEA-285, build-first sprint)
 
@@ -8510,6 +8566,8 @@ most need an operator calendar entry, set through admin:
 - [ ] The roguelike dungeon and rogue diary kinds past "Roguelike runs and the rogue diary
   start": the roguelike cell runtime and the diary dungeon runtime (its round room pool fields
   wait on client recovery, 017).
+  - [x] The rogue diary scene side, as designed under "Rogue diary scene side"; its five later
+    requests wait on client recovery; tests first.
   - [x] The roguelike spring heal and ban, the room doors and operators and the spring watcher's
     report, as designed under "Roguelike spring heal and room gadgets"; the guards, traps and
     other weight-row gadgets wait on server data (079 "Roguelike dungeon weights"); tests first.
@@ -10487,6 +10545,18 @@ most need an operator calendar entry, set through admin:
   `EnterChessDungeonReq`, the slab loop's `finishChallengeId` pack seed, and its first pass and
   score rewards with `last_difficulty_id` and the start's score check are built or in the live pack;
   their tasks are ticked.
+- [12-03-2026] (07:30:00) Review fixes on `feat/feature-activity-rogue-diary-scene` (FEA-283):
+  leaving takes the card buffs off even once the diary closed, a reload of a round both fought
+  and repaired is refused and drops the progress, the world preset builds `PoolMonsters` once,
+  and the card ability groups come from official 3.4's rows in the pack (079 "Rogue diary card
+  abilities" filled). The new load and leave tests failed first.
+- [12-03-2026] (03:51:38) Rogue diary scene side on `feat/feature-activity-rogue-diary-scene`
+  (FEA-283 part 3, build-first sprint), as that section says: the room tides, round hp
+  correction, buff and preview rows, the entry's scene check and `RogueDiaryDungeonContext`, the
+  load's dungeon check, the four room group events, the card buffs (079 "Rogue diary card
+  abilities") and the room monster lists, with the seam's load, leave and executors. The entry
+  request has no command id, so it stays a `pub fn` (q368, built on the assumed answer). Tests
+  failed on `todo!()` first. In-game checks under FEA-283, not run.
 - [12-03-2026] (02:40:00) On `feat/feature-activity-instable-spray`: the instable spray kind
   (FEA-401) is built as designed under "Instable spray kind": the stages, their opens and the
   finish cond, the entry checks and round 0 team, the copies, the gallery's level cache, kill

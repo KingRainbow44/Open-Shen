@@ -115,6 +115,8 @@ pub struct GroupScripts {
     pub inputs: ScriptInputs,
     pub scenes: SceneScripts,
     pub pools: MonsterPools,
+    #[cfg(feature = "feature-activity")]
+    pub pool_monsters: open_shen_feature_activity::rogue_diary_run::PoolMonsters,
     pub patterns: PatternScripts,
     pub dummy_points: SceneDummyPoints,
     pub born_points: SceneBornPoints,
@@ -324,6 +326,8 @@ impl WorldPreset {
             world.insert_resource(scripts.inputs.clone());
             world.insert_resource(scripts.scenes.clone());
             world.insert_resource(scripts.pools.clone());
+            #[cfg(feature = "feature-activity")]
+            world.insert_resource(scripts.pool_monsters.clone());
             world.insert_resource(scripts.patterns.clone());
             world.insert_resource(scripts.dummy_points.clone());
             world.insert_resource(scripts.born_points.clone());
@@ -482,6 +486,8 @@ pub fn group_scripts(
     Ok(GroupScripts {
         inputs: ScriptInputs { cache, limits },
         scenes,
+        #[cfg(feature = "feature-activity")]
+        pool_monsters: pool_monsters(&pools),
         pools,
         patterns,
         dummy_points,
@@ -489,6 +495,29 @@ pub fn group_scripts(
         quest_scripts,
         overlays: None,
     })
+}
+
+/// Official `fillRogueDiaryRoomInfo` reads pool monsters in config id order.
+#[cfg(feature = "feature-activity")]
+fn pool_monsters(
+    pools: &MonsterPools,
+) -> open_shen_feature_activity::rogue_diary_run::PoolMonsters {
+    use open_shen_feature_activity::rogue_diary_run::{PoolMonster, PoolMonsters};
+
+    let by_id = pools.0.iter().map(|(&pool_id, pool)| {
+        let mut monsters = pool.monsters.clone();
+        monsters.sort_by_key(|monster| monster.config_id);
+        let monsters = monsters
+            .iter()
+            .map(|monster| PoolMonster {
+                monster_id: monster.monster_id,
+                level: monster.level,
+            })
+            .collect();
+        (pool_id, monsters)
+    });
+
+    PoolMonsters(Arc::new(by_id.collect()))
 }
 
 /// Adds `Area::WorldSpawns` only with `world_spawns` on: once asked for, its file must exist.
@@ -774,6 +803,8 @@ mod tests {
             },
             scenes: SceneScripts::default(),
             pools: MonsterPools::default(),
+            #[cfg(feature = "feature-activity")]
+            pool_monsters: Default::default(),
             patterns: PatternScripts::default(),
             dummy_points: SceneDummyPoints::default(),
             born_points: SceneBornPoints::default(),

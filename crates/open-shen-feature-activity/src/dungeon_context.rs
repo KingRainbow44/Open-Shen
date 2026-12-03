@@ -71,6 +71,10 @@ pub enum ActivityDungeon {
     CrystalLink(CrystalLinkRun),
     InstableSpray(InstableSprayRun),
     Roguelike(RoguelikeRun),
+    /// Official `RogueDiaryDungeonContext`; its resume flag waits on the resume request.
+    RogueDiary {
+        stage_id: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

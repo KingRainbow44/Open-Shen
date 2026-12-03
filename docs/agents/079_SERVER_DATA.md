@@ -6739,6 +6739,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the second a notify arrives.
 - **Recorded:** `[12-03-2026]` plan 062, `feat/world-dungeon-revive-refresh` (FEA-400).
 
+### Rogue diary card abilities
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` "Rogue diary scene side" (resources'
+  `excel/rogue_diary.rs`, feature-activity `rogue_diary_run.rs`).
+- **Missing:** nothing: the pack's `RogueDiaryBuffDataExcelConfigData` carries official 3.4's
+  ability group per card as `abilityGroup` (official `RogueDiaryBuffDataExcelConfig.ability_group`,
+  which `addBuff` and `clearBuff` attach and detach for a held `ROGUE_DIARY_BUFF_EFFECT_ABILITY`
+  card).
+- **Why server-side:** the 7.2 client's buff rows carry the card's look and `effectType` only;
+  its `BinOutput/AbilityGroup/AbilityGroup_Activity_Rogue_V2.json` defines the groups but nothing
+  ties a card id to one. Official 3.4's rows tie every card to its group.
+- **Packets:** `AbilityChangeNotify` (down, 3232): `entity_id` and `ability_control_block`, for
+  the team entity and each avatar right after a diary dungeon loads with held cards and after a
+  finished repair changes them. The diary's own messages are unmapped in 7.2.
+- **Derivation:** the embryos a card adds on the team entity or the avatars match the
+  `targetAbilities` of one group in the client's rogue V2 ability group file; that group is the
+  card's. One recording per card held alone.
+- **Recoverable:** full from official 3.4's rows; filled. A later version's new or changed
+  cards would need a recording as above.
+- **Recorded:** `[12-03-2026]` plan 062, `feat/feature-activity-rogue-diary-scene` (FEA-283).
+- [12-03-2026] Filled: the pack carries official 3.4's ability group for every card.
+
 ### Instable spray stage opens
 
 - **Plans:** `062_FEATURE_ACTIVITY.md` "Instable spray kind" (`open-shen-feature-activity`

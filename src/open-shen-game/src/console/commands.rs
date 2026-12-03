@@ -1211,7 +1211,8 @@ fn start_of(
         | ActivityDungeon::LeyLine(_)
         | ActivityDungeon::CrystalLink(_)
         | ActivityDungeon::InstableSpray(_)
-        | ActivityDungeon::Roguelike(_) => {
+        | ActivityDungeon::Roguelike(_)
+        | ActivityDungeon::RogueDiary { .. } => {
             return Err(format!("usage: {ACTDUNGEON_USAGE}"));
         }
     };
