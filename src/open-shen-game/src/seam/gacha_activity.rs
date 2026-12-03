@@ -1,4 +1,4 @@
-//! With feature-activity and feature-widget, gathers and boss kills reach gacha targets.
+//! With feature-activity and feature-widget, gathers, trifles and boss kills reach gacha targets.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::gacha_activity::update_target;
@@ -7,14 +7,21 @@ use open_shen_resources::GachaTargetType;
 use open_shen_types::Uid;
 use open_shen_world_gadget::BossKilledByHate;
 use open_shen_world_gadget::gather::Gathered;
+use open_shen_world_gadget::trifle::TriflePicked;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(gathered);
+    r.on_event(trifle_picked);
     r.on_event(boss_killed_by_hate);
 }
 
 /// Official `onGatherEvent`: the gather row's item.
 fn gathered(world: &mut World, event: &Gathered) {
+    update_for(world, event.uid, GachaTargetType::Gather, event.item.0);
+}
+
+/// Official `onTrifleEvent`: the picked item, counted as a gather target.
+fn trifle_picked(world: &mut World, event: &TriflePicked) {
     update_for(world, event.uid, GachaTargetType::Gather, event.item.0);
 }
 

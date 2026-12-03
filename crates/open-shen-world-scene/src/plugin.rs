@@ -13,6 +13,7 @@ use tracing::warn;
 
 use crate::aoi::{AoiStats, ViewHooks, VisionTable, on_entity_move_room, update_sight};
 use crate::area::{on_enter_world_area, resend_unlock_facts};
+use crate::area_play::drop_saved_climate;
 use crate::authority::{
     STALE_CHECK_PERIOD, on_refresh_entity_auth, refresh_authority, refresh_stale_holders,
 };
@@ -180,6 +181,7 @@ fn on_spawned(world: &mut World, player: Entity) {
         time::restore_game_clock(world);
     }
     start_climate_timer(world, player);
+    drop_saved_climate(world, player);
 }
 
 #[cfg(test)]

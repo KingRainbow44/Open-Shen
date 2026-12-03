@@ -36,7 +36,8 @@ and the world chat channel.
   `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
   host's game; a repeat apply, possible once the guest's window ends, replaces the pending one and
   asks the host again) and `deliver` (`mp.apply_result` on the guest's game, which sends the
-  guest the result); a home kind goes to `home_apply.rs`.
+  guest the result, refused with `REASON_PLAYER_CANNOT_ENTER_MP` when the guest is mid-transfer,
+  its co-op is unavailable or it is already in co-op); a home kind goes to `home_apply.rs`.
 - `availability.rs`: Prop `IS_MP_MODE_AVAILABLE` (10018) after official `PlayerMpComp`: the
   login burst send at `RANK_MP`, the refresh on a changed scene presence or quest book, sent
   only when it flips.
@@ -90,8 +91,8 @@ and the world chat channel.
   `HomeOwnerLeft` saves a dirty home at once), `on_stop` (the world task's stop always saves, with
   `AfterAck::ReleaseHome`), `redirty`.
 - `judge.rs`: The official guest and host apply checks (`guest_can_apply`, `host_judges`,
-  `agree_slots`, `host_takes_guests`), `guest_can_still_join` (the agreed and matched rechecks,
-  without the blacklist), `can_kick` (a guest a reward point holds is
+  `agree_slots`, `host_takes_guests`), `guest_can_still_join` (the matched recheck,
+  without the blacklist), `in_mp_mode` (official `isInMpMode`), `can_kick` (a guest a reward point holds is
   `MP_GUEST_HAS_REWARD_REMAINED`), `quit_mp_valid_time`, `can_back` (a multiplayer host's
   `BackMyWorldReq` or `ChangeWorldToSingleModeReq` asks for single mode; anyone in a home quits it),
   `quit_mp` and `QuitMp` (official `changeMyWorldToSingleMode`'s checks), `mp_mode_available` and

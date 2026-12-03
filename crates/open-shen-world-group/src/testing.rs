@@ -406,7 +406,10 @@ fn npc_born_groups(groups: &[(u32, &[u32])]) -> NpcBornGroups {
         .iter()
         .map(|(group, suites)| (GroupId(*group), suites.iter().copied().collect()))
         .collect();
-    NpcBornGroups { suites }
+    NpcBornGroups {
+        suites,
+        ..NpcBornGroups::default()
+    }
 }
 
 fn ability_groups() -> AbilityGroupTable {
@@ -674,20 +677,28 @@ impl Harness {
         let avatar =
             spawn_entities(&mut self.world, vec![(Some(avatar), spec)], vision).unwrap()[0];
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
-        self.world
-            .entity_mut(avatar)
-            .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
+        // Without `Avatar`, leaving the scene despawns it as a plain entity.
+        let marker = Avatar {
+            avatar_id: AvatarId(10000007),
+        };
+        self.world.entity_mut(avatar).insert((
+            marker,
+            OnField { slot: 0, weapon_id },
+            CurrentAvatar,
+        ));
         activate_view(&mut self.world, player, None);
         avatar
     }
 
-    /// The player's active team of living avatars, the first one current.
+    /// The player's active team of living avatars on the field, the first one current.
     pub fn team(&mut self, uid: Uid, avatars: &[Entity]) {
-        for (avatar_id, avatar) in (1..).zip(avatars) {
-            let avatar_id = AvatarId(avatar_id);
+        for (slot, avatar) in (0..).zip(avatars) {
+            let avatar_id = AvatarId(u32::from(slot) + 1);
+            let weapon_id = EntityId::new(EntityCategory::Weapon, avatar_id.0).unwrap();
+            let field = OnField { slot, weapon_id };
             self.world
                 .entity_mut(*avatar)
-                .insert((Avatar { avatar_id }, Life::ALIVE));
+                .insert((Avatar { avatar_id }, Life::ALIVE, field));
         }
         let team = ActiveTeam {
             avatars: avatars.to_vec(),
@@ -833,5 +844,25 @@ impl Harness {
         )
         .unwrap();
         (world, owner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_owner_logs_out_after_entering_with_an_avatar() {
+        let mut harness = Harness::new(Setup::default());
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        let avatar = harness.avatar(OWNER, scene, Vec3::ZERO);
+
+        harness
+            .registry
+            .extract_player(&mut harness.world, OWNER)
+            .unwrap();
+
+        assert!(harness.world.get::<OnField>(avatar).is_none());
     }
 }

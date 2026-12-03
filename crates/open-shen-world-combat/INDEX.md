@@ -112,7 +112,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `getDieInfoFromAttacker`: a monster, else a gadget's owner), `attacker_reason` (official
   `getAttackerChangeHpReason`, `SubEnvir` for a `Lightning` gadget). An avatar's death zeroes
   its energy, resets its satiation and sets its kept motion state back to `STANDBY`. `AvatarDied`
-  carries the killing change's ability (official `ChangeHpContext::ability_wtr`).
+  carries the killing change's ability (official `ChangeHpContext::ability_wtr`) and
+  `team_wiped` (official `isAllAvatarDead` right after it, `all_avatars_dead`: no field avatar
+  alive), so a wipe of several avatars marks only its last death.
 - `src/lib.rs`: `PLUGIN` (`world-combat`), the re-exports, the `InfoHooks::entity` hook filling
   `fight_prop_list`, `life_state` (0 for any entity without `Life` but an avatar or monster) and
   `PROP_LEVEL` in `prop_list` from `CreatureLevel`.

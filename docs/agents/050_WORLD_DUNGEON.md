@@ -2662,3 +2662,8 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   fails them. Tests `a_plan_of_two_without_a_candidate_team_is_single_player`,
   `a_candidate_team_s_run_counts_every_member_with_a_chosen_avatar` and
   `a_candidate_team_for_another_dungeon_leaves_the_run_single_player`, seen failing first.
+- [12-03-2026] (06:48:14) On `fix/world-group-survive-all-dead`: the revive and replay checks'
+  `team_dead` counted only `LifeState::Dead` and an empty field as alive; both now call 043's
+  `all_avatars_dead`, as official `handlePlayerReviveInDungeon` and `handlePlayerReplayDungeon`
+  call `isAllAvatarDead` (every life state but alive is dead, no field avatar is all dead). Test
+  `revive_counts_a_field_avatar_neither_alive_nor_dead_as_dead`, seen failing first.

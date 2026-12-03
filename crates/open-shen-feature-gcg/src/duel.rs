@@ -10,6 +10,7 @@ use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_core::item::{
     ActionReason, Exceeded, check_and_record_reward, grant, loose_exceeded,
 };
+use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_quest::api::state as quest_state;
 use open_shen_player_quest::state::QuestState;
 use open_shen_proto::Packet;
@@ -24,7 +25,7 @@ use open_shen_proto::game::{
     GCGStartChallengeRsp, ItemParam,
 };
 use open_shen_resources::{GcgChallengeRow, GcgCharacterLevelRow, GcgGameRow, GcgTables, reward};
-use open_shen_types::{ClientSeq, DungeonId, ItemCount, PointId, QuestId, Retcode, Uid};
+use open_shen_types::{ClientSeq, DungeonId, ItemCount, PointId, QuestId, Retcode, SceneType, Uid};
 use tracing::debug;
 
 use crate::challenge::{self, Settle, SettleResult};
@@ -53,6 +54,8 @@ pub enum StartError {
     InDuel,
     #[error("a pick draft is running")]
     InDraft,
+    #[error("not in a player scene")]
+    NotInPlayerWorld,
     #[error("level {0:?} is locked")]
     Locked(GameId),
     #[error("boss level {0:?} is locked")]
@@ -100,6 +103,7 @@ impl StartError {
         match self {
             Self::InDuel => Retcode::GCG_ALREADY_IN_DUEL,
             Self::InDraft => Retcode::GCG_FESTIVAL_MODE_IN_PICK,
+            Self::NotInPlayerWorld => Retcode::GCG_NOT_IN_PLAYER_WORLD,
             Self::Locked(_) => Retcode::GCG_WORLD_LEVEL_LOCKED,
             Self::BossLocked(_) => Retcode::GCG_BOSS_LEVEL_LOCKED,
             Self::NotOpen(_) => Retcode::OPEN_STATE_NOT_OPEN,
@@ -309,11 +313,26 @@ pub(crate) fn enter_deck(
     level: Option<GameId>,
 ) -> Result<DuelDeck, StartError> {
     check_free(world, player)?;
+    level_deck(world, player, level)
+}
 
-    let entity = world.entity(player);
+/// Official `checkCanEnterGame` before `startMultiGame`, which gives an active duel up instead.
+pub(crate) fn multi_enter_deck(world: &World, player: Entity) -> Result<DuelDeck, StartError> {
+    check_can_enter(world, player)?;
+    level_deck(world, player, None)
+}
+
+fn level_deck(
+    world: &World,
+    player: Entity,
+    level: Option<GameId>,
+) -> Result<DuelDeck, StartError> {
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
-    let sys = entity.get::<GcgDeckSystem>().cloned().unwrap_or_default();
+    let sys = world
+        .get::<GcgDeckSystem>(player)
+        .cloned()
+        .unwrap_or_default();
     let no_level = GcgGameRow::default();
     let game = match level {
         Some(level) => data
@@ -329,9 +348,21 @@ pub(crate) fn enter_deck(
 
 /// Neither in a duel nor in a pick draft.
 pub(crate) fn check_free(world: &World, player: Entity) -> Result<(), StartError> {
-    let entity = world.entity(player);
-    if entity.contains::<GcgActiveDuel>() || entity.contains::<GcgDuelLink>() {
+    if world.entity(player).contains::<GcgActiveDuel>() {
         return Err(StartError::InDuel);
+    }
+
+    check_can_enter(world, player)
+}
+
+/// No duel still being created (agent, for official's 10 s enter guard) and no pick draft.
+fn check_can_enter(world: &World, player: Entity) -> Result<(), StartError> {
+    let entity = world.entity(player);
+    if entity.contains::<GcgDuelLink>() && !entity.contains::<GcgActiveDuel>() {
+        return Err(StartError::InDuel);
+    }
+    if !in_player_scene(world, player) {
+        return Err(StartError::NotInPlayerWorld);
     }
     let uid = entity.get::<PlayerUid>().map(|uid| uid.0);
     if uid.is_some_and(|uid| pick::drafting_here(world, uid)) {
@@ -339,6 +370,14 @@ pub(crate) fn check_free(world: &World, player: Entity) -> Result<(), StartError
     }
 
     Ok(())
+}
+
+/// Official `isPlayerScene` on the current scene; one without a row passes.
+fn in_player_scene(world: &World, player: Entity) -> bool {
+    let scene = WorldFacts::of(world, player).scene_id;
+    let data = &world.resource::<GameData>().0;
+    let row = data.scene().scenes.get(scene);
+    row.is_none_or(|row| matches!(row.scene_type, SceneType::World | SceneType::Room))
 }
 
 /// A world level needs its world challenge and reward row; a boss level, its boss's unlocked set.
@@ -613,11 +652,11 @@ pub(crate) fn start_picked(world: &mut World, player: Entity, uid: Uid, plan: Du
     create_duel(world, &ctx, plan, None);
 }
 
-/// Official `startSingleGame` past its checks: the active duel is given up, multi creates this.
+/// Official `startSingleGame` past its checks: the active duel rides the create as its give up.
 fn create_duel(world: &mut World, ctx: &HandlerCtx, plan: DuelPlan, start: Option<StartRequest>) {
     let profile = world.get::<Profile>(ctx.player).map(DuelProfile::of);
 
-    give_up_active(world, ctx.player, ctx.uid);
+    let give_up = take_active(world, ctx.player, ctx.uid);
     let link = GcgDuelLink::new(LinkState::Creating, start.map(|start| (*ctx, start)));
     world.entity_mut(ctx.player).insert(link);
 
@@ -625,25 +664,30 @@ fn create_duel(world: &mut World, ctx: &HandlerCtx, plan: DuelPlan, start: Optio
         uid: ctx.uid,
         plan,
         player: profile.unwrap_or_default(),
+        give_up,
     };
     request(world, create);
 }
 
-/// Official `tryGiveUpGame` at `startSingleGame`: the active duel is given up and forgotten.
+/// Official `tryGiveUpGame`: the active duel is given up and forgotten.
 pub(crate) fn give_up_active(world: &mut World, player: Entity, uid: Uid) {
-    let Some(active) = world.get::<GcgActiveDuel>(player).cloned() else {
-        return;
-    };
+    if let Some(give_up) = take_active(world, player, uid) {
+        request(world, give_up);
+    }
+}
 
-    let give_up = GiveUpDuel {
-        uid,
-        duel_id: active.duel_id,
-        verify_code: active.verify_code,
-    };
-    request(world, give_up);
+/// Forgets the active duel here; multi has not heard the give up it returns yet.
+pub(crate) fn take_active(world: &mut World, player: Entity, uid: Uid) -> Option<GiveUpDuel> {
+    let active = world.get::<GcgActiveDuel>(player).cloned()?;
     world
         .entity_mut(player)
         .remove::<(GcgActiveDuel, GcgDuelLink)>();
+
+    Some(GiveUpDuel {
+        uid,
+        duel_id: active.duel_id,
+        verify_code: active.verify_code,
+    })
 }
 
 /// Either reply echoes the request's level type, level and config.
@@ -2329,7 +2373,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn starting_a_duel_while_one_is_active_gives_the_old_one_up_first() {
+    fn starting_a_duel_while_one_is_active_gives_the_old_one_up_with_its_create() {
         let mut harness = Harness::new();
         let player = harness.player;
         with_valid_deck(&mut harness);
@@ -2349,11 +2393,14 @@ pub(crate) mod tests {
         on_start(&mut harness.world, &ctx, req);
         harness.settle();
 
-        let give_ups = std::mem::take(&mut harness.captured().give_ups);
-        let given_up: Vec<u32> = give_ups.iter().map(|give_up| give_up.duel_id).collect();
-        assert_eq!(given_up, [5]);
+        assert!(harness.captured().give_ups.is_empty());
+        let creates = std::mem::take(&mut harness.captured().creates);
+        let given_up: Vec<_> = creates
+            .iter()
+            .map(|create| create.give_up.as_ref().map(|give_up| give_up.duel_id))
+            .collect();
+        assert_eq!(given_up, [Some(5)]);
         assert!(harness.world.get::<GcgActiveDuel>(player).is_none());
-        assert_eq!(harness.captured().creates.len(), 1);
         assert_eq!(link_state(&harness), Some(LinkState::Creating));
     }
 

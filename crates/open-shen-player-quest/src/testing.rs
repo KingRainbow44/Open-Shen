@@ -244,6 +244,44 @@ pub(crate) const ABYSS_LEVEL: u32 = 10;
 pub(crate) const ABYSS_REGION: u32 = 20238015;
 const ABYSS_MAIN: MainQuestId = MainQuestId(986);
 
+/// Accepted only by a GM, as are the waiters below; holds `HELD_NPC` and `HELD_PLACE`.
+pub(crate) const HOLDER_QUEST: QuestId = QuestId(98701);
+const HOLDER_MAIN: MainQuestId = MainQuestId(987);
+/// Lists `HELD_NPC` as shared; accepted while `SHARE_VAR` is 1.
+pub(crate) const SHARER_QUEST: QuestId = QuestId(98801);
+const SHARER_MAIN: MainQuestId = MainQuestId(988);
+/// Lists `HELD_NPC` as exclusive, as does `SECOND_WAITER`.
+pub(crate) const WAITER_QUEST: QuestId = QuestId(98901);
+const WAITER_MAIN: MainQuestId = MainQuestId(989);
+pub(crate) const SECOND_WAITER: QuestId = QuestId(99001);
+const SECOND_WAITER_MAIN: MainQuestId = MainQuestId(990);
+/// Lists `HELD_PLACE` as exclusive.
+pub(crate) const PLACE_WAITER: QuestId = QuestId(99101);
+const PLACE_WAITER_MAIN: MainQuestId = MainQuestId(991);
+pub(crate) const HELD_NPC: NpcId = NpcId(9870);
+/// `SHARER_QUEST` is accepted while this global var is 1.
+pub(crate) const SHARE_VAR: u32 = 9870;
+pub(crate) const HELD_PLACE: u32 = 987;
+/// Lists `LOOP_NPC` as both exclusive and shared; accepted while `SHARE_VAR` is 1.
+pub(crate) const SELF_SHARER: QuestId = QuestId(99201);
+const SELF_SHARER_MAIN: MainQuestId = MainQuestId(992);
+const LOOP_NPC: NpcId = NpcId(9920);
+/// Each holds the NPC the other shares; both accepted while `SHARE_VAR` is 1.
+pub(crate) const MUTUAL_FIRST: QuestId = QuestId(99301);
+pub(crate) const MUTUAL_SECOND: QuestId = QuestId(99302);
+const MUTUAL_MAIN: MainQuestId = MainQuestId(993);
+const MUTUAL_FIRST_NPC: NpcId = NpcId(9930);
+const MUTUAL_SECOND_NPC: NpcId = NpcId(9931);
+/// The GM-only root holds the NPC both middles share; the tail shares each middle's own NPC.
+pub(crate) const CONVERGE_ROOT: QuestId = QuestId(99401);
+pub(crate) const CONVERGE_LEFT: QuestId = QuestId(99402);
+pub(crate) const CONVERGE_RIGHT: QuestId = QuestId(99403);
+pub(crate) const CONVERGE_TAIL: QuestId = QuestId(99404);
+const CONVERGE_MAIN: MainQuestId = MainQuestId(994);
+const CONVERGE_ROOT_NPC: NpcId = NpcId(9940);
+const CONVERGE_LEFT_NPC: NpcId = NpcId(9941);
+const CONVERGE_RIGHT_NPC: NpcId = NpcId(9942);
+
 /// Accepted only by a GM; its finish accepts every `FAN_STEPS` step and `FAN_AFTER` together.
 pub(crate) const FAN_GATE: QuestId = QuestId(94501);
 const FAN_GATE_MAIN: MainQuestId = MainQuestId(945);
@@ -662,6 +700,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(rollback_subs(&state));
     subs.extend(fan_subs(&state));
     subs.extend(counter_subs(&state));
+    subs.extend(occupancy_subs(&state));
     let mut city = sub(
         CITY_QUEST,
         CITY_MAIN,
@@ -914,6 +953,14 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(FAN_MAIN, PlayMode::All),
         main_row(FAN_AFTER_MAIN, PlayMode::All),
         main_row(COUNTER_MAIN, PlayMode::All),
+        main_row(HOLDER_MAIN, PlayMode::All),
+        main_row(SHARER_MAIN, PlayMode::All),
+        main_row(WAITER_MAIN, PlayMode::All),
+        main_row(SECOND_WAITER_MAIN, PlayMode::All),
+        main_row(PLACE_WAITER_MAIN, PlayMode::All),
+        main_row(SELF_SHARER_MAIN, PlayMode::All),
+        main_row(MUTUAL_MAIN, PlayMode::All),
+        main_row(CONVERGE_MAIN, PlayMode::All),
         main_row(RENAME_MAIN, PlayMode::All),
         main_row(GLIDER_MAIN, PlayMode::All),
         main_row(CRICKET_MAIN, PlayMode::Single),
@@ -1993,6 +2040,59 @@ fn fan_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQue
     let after = state(FAN_AFTER, QuestState::Unfinished);
     subs.push(sub(FAN_FOLLOW, FAN_AFTER_MAIN, 2, after));
     subs
+}
+
+fn occupancy_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let gm_only = || state(QuestId(4242), QuestState::Finished);
+    let mut holder = sub(HOLDER_QUEST, HOLDER_MAIN, 1, gm_only());
+    holder.exclusive_npc_list = vec![HELD_NPC];
+    holder.exclusive_place_list = vec![HELD_PLACE];
+    let share_var = vec![cond(
+        QuestCondType::QuestGlobalVarEqual,
+        &[i64::from(SHARE_VAR), 1],
+    )];
+    let mut sharer = sub(SHARER_QUEST, SHARER_MAIN, 1, share_var.clone());
+    sharer.shared_npc_list = vec![HELD_NPC];
+    let mut waiter = sub(WAITER_QUEST, WAITER_MAIN, 1, gm_only());
+    waiter.exclusive_npc_list = vec![HELD_NPC];
+    let mut second = sub(SECOND_WAITER, SECOND_WAITER_MAIN, 1, gm_only());
+    second.exclusive_npc_list = vec![HELD_NPC];
+    let mut place = sub(PLACE_WAITER, PLACE_WAITER_MAIN, 1, gm_only());
+    place.exclusive_place_list = vec![HELD_PLACE];
+    let mut self_sharer = sub(SELF_SHARER, SELF_SHARER_MAIN, 1, share_var.clone());
+    self_sharer.exclusive_npc_list = vec![LOOP_NPC];
+    self_sharer.shared_npc_list = vec![LOOP_NPC];
+    let mut first = sub(MUTUAL_FIRST, MUTUAL_MAIN, 1, share_var.clone());
+    first.exclusive_npc_list = vec![MUTUAL_FIRST_NPC];
+    first.shared_npc_list = vec![MUTUAL_SECOND_NPC];
+    let mut second_mutual = sub(MUTUAL_SECOND, MUTUAL_MAIN, 2, share_var.clone());
+    second_mutual.exclusive_npc_list = vec![MUTUAL_SECOND_NPC];
+    second_mutual.shared_npc_list = vec![MUTUAL_FIRST_NPC];
+    let mut root = sub(CONVERGE_ROOT, CONVERGE_MAIN, 1, gm_only());
+    root.exclusive_npc_list = vec![CONVERGE_ROOT_NPC];
+    let mut left = sub(CONVERGE_LEFT, CONVERGE_MAIN, 2, share_var.clone());
+    left.exclusive_npc_list = vec![CONVERGE_LEFT_NPC];
+    left.shared_npc_list = vec![CONVERGE_ROOT_NPC];
+    let mut right = sub(CONVERGE_RIGHT, CONVERGE_MAIN, 3, share_var.clone());
+    right.exclusive_npc_list = vec![CONVERGE_RIGHT_NPC];
+    right.shared_npc_list = vec![CONVERGE_ROOT_NPC];
+    let mut tail = sub(CONVERGE_TAIL, CONVERGE_MAIN, 4, share_var);
+    tail.shared_npc_list = vec![CONVERGE_LEFT_NPC, CONVERGE_RIGHT_NPC];
+
+    vec![
+        holder,
+        sharer,
+        waiter,
+        second,
+        place,
+        self_sharer,
+        first,
+        second_mutual,
+        root,
+        left,
+        right,
+        tail,
+    ]
 }
 
 fn counter_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {

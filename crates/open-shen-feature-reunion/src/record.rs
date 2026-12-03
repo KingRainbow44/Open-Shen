@@ -1,6 +1,6 @@
 //! Official `Reunion` and `PlayerReunionComp`'s record, and their steps free of the world.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
@@ -8,11 +8,16 @@ use open_shen_player_core::basic::daily::{
     DailyRules, boundaries_crossed, last_boundary, next_boundary,
 };
 use open_shen_player_watcher::{WatcherKind, WatcherProgressed, WatcherStatus};
-use open_shen_resources::{ReunionScheduleRow, ReunionTables, ReunionWatcherRow};
+use open_shen_resources::{
+    ReunionScheduleRow, ReunionTables, ReunionV2GiftWatcherRow, ReunionWatcherRow,
+};
 use open_shen_types::{Retcode, RewardId, UnixMillis};
 use tracing::warn;
 
-use crate::config::{GiftRules, PrivilegeKind, Rules, gift_finish_code};
+use crate::config::{
+    GiftRules, PrivilegeKind, Rules, gift_completions, gift_finish_code, gift_reward_group,
+    gift_watcher_set,
+};
 
 /// Official sends its own version string; the one 7.2 expects is unrecovered.
 pub(crate) const GAME_VERSION: &str = "7.2";
@@ -44,6 +49,17 @@ pub struct Active {
     pub gifts: bool,
     /// V2 watchers whose finish the gift tasks counted.
     pub v2_finished: BTreeSet<u32>,
+    pub gift_claims: GiftClaims,
+}
+
+/// The Reunion Gifts' claims, kept as 3.4 keeps a mission's watcher and breakpoint claims.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GiftClaims {
+    /// Completions whose EXP is claimed, by task.
+    pub completions: BTreeMap<u32, u32>,
+    pub score: u32,
+    /// `ReunionV2WPReward` row ids.
+    pub taken_rewards: BTreeSet<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -136,6 +152,14 @@ pub(crate) fn gifts_eligible(
     boundaries_crossed(record.last_gift_activate, absence.now, daily) >= rules.cd_days
 }
 
+/// A task row of the schedule's gift group; a row of another group is not offered.
+fn gift_task(tables: &ReunionTables, id: u32) -> Option<&ReunionV2GiftWatcherRow> {
+    if !gift_watcher_set(tables).contains(&id) {
+        return None;
+    }
+    tables.v2_gift_watchers.get(id)
+}
+
 /// Official `getBeginTimeByOpenDay`: the reset that starts the `day`th day after activation's.
 pub(crate) fn open_day_start(last_activate: UnixMillis, day: u32, daily: DailyRules) -> UnixMillis {
     let first = last_boundary(last_activate, daily);
@@ -165,6 +189,7 @@ impl Active {
             },
             gifts: false,
             v2_finished: BTreeSet::new(),
+            gift_claims: GiftClaims::default(),
         }
     }
 
@@ -269,6 +294,28 @@ impl Active {
         Ok(row.reward_id.clone())
     }
 
+    /// Every day's rewards at once; one refused day refuses them all.
+    pub(crate) fn sign_in_rewards_all(
+        &self,
+        tables: &ReunionTables,
+        days: &[u32],
+    ) -> Result<Vec<RewardId>, Retcode> {
+        if days.is_empty() {
+            return Err(Retcode::FAIL);
+        }
+
+        let mut seen = BTreeSet::new();
+        let mut rewards = Vec::new();
+        for &day in days {
+            if !seen.insert(day) {
+                return Err(Retcode::REUNION_SIGN_IN_REWARDED);
+            }
+            rewards.extend(self.sign_in_rewards(tables, day)?);
+        }
+
+        Ok(rewards)
+    }
+
     /// Official `takeMissionWatcherReward`'s checks, in its order: the watcher's row.
     pub(crate) fn watcher_claim<'a>(
         &self,
@@ -344,6 +391,79 @@ impl Active {
         taken[slot] = true;
     }
 
+    /// A gift task's claim: its completions since the last claim, at `cur`, join the EXP.
+    pub(crate) fn claim_gift_task(
+        &mut self,
+        tables: &ReunionTables,
+        task_id: u32,
+        cur: u32,
+    ) -> Result<(), Retcode> {
+        if !self.gifts {
+            return Err(Retcode::REUNION_NOT_ACTIVATED);
+        }
+        let row = gift_task(tables, task_id)
+            .filter(|row| row.progress > 0)
+            .ok_or(Retcode::NOT_FOUND_CONFIG)?;
+        let claimed = self
+            .gift_claims
+            .completions
+            .get(&task_id)
+            .copied()
+            .unwrap_or(0);
+        if claimed >= row.max_count {
+            return Err(Retcode::REUNION_WATCHER_REWARDED);
+        }
+        let reached = gift_completions(row, cur);
+        if reached <= claimed {
+            return Err(Retcode::REUNION_WATCHER_NOT_FINISH);
+        }
+
+        let earned = (reached - claimed).saturating_mul(row.score);
+        let claims = &mut self.gift_claims;
+        claims.completions.insert(task_id, reached);
+        claims.score = claims.score.saturating_add(earned);
+
+        Ok(())
+    }
+
+    /// The breakpoints' rewards, checked as official `takeMissionReward` checks one.
+    pub(crate) fn gift_rewards(
+        &self,
+        tables: &ReunionTables,
+        ids: &[u32],
+    ) -> Result<Vec<RewardId>, Retcode> {
+        if !self.gifts {
+            return Err(Retcode::REUNION_NOT_ACTIVATED);
+        }
+        if ids.is_empty() {
+            return Err(Retcode::FAIL);
+        }
+
+        let group = gift_reward_group(tables);
+        let mut seen = BTreeSet::new();
+        let mut rewards = Vec::new();
+        for &id in ids {
+            let row = tables
+                .v2_gift_rewards
+                .get(id)
+                .filter(|row| Some(row.reward_group_id) == group)
+                .ok_or(Retcode::NOT_FOUND_CONFIG)?;
+            if self.gift_claims.taken_rewards.contains(&id) || !seen.insert(id) {
+                return Err(Retcode::REUNION_MISSION_REWARDED);
+            }
+            if self.gift_claims.score < row.score {
+                return Err(Retcode::REUNION_MISSION_NOT_FINISH);
+            }
+            rewards.push(row.reward_id);
+        }
+
+        Ok(rewards)
+    }
+
+    pub(crate) fn take_gift_rewards(&mut self, ids: &[u32]) {
+        self.gift_claims.taken_rewards.extend(ids);
+    }
+
     /// Official `hasSignInReward`.
     pub(crate) fn has_sign_in_reward(&self) -> bool {
         self.sign_in.reward_days.len() < self.sign_in.count as usize
@@ -415,7 +535,7 @@ mod tests {
     use open_shen_player_watcher::WatcherId;
     use open_shen_resources::{
         ReunionMissionRow, ReunionPrivilegeKindRow, ReunionPrivilegeRow, ReunionSignInRow,
-        ReunionV2PageRow, ReunionV2ScheduleRow, ReunionV2WatcherRow, Table,
+        ReunionV2GiftRewardRow, ReunionV2PageRow, ReunionV2ScheduleRow, ReunionV2WatcherRow, Table,
     };
     use open_shen_types::Uid;
 
@@ -666,6 +786,126 @@ mod tests {
         }
     }
 
+    fn gift_tables() -> ReunionTables {
+        let task = |id, group, score, max_count, progress| ReunionV2GiftWatcherRow {
+            id,
+            watcher_group_id: group,
+            score,
+            max_count,
+            progress,
+            ..ReunionV2GiftWatcherRow::default()
+        };
+        let breakpoint = |id, group, score| ReunionV2GiftRewardRow {
+            id,
+            reward_group_id: group,
+            score,
+            reward_id: RewardId(3_100_000 + id),
+        };
+        let schedule = ReunionV2ScheduleRow {
+            id: 1,
+            gift_watcher_group_id: 1,
+            gift_reward_group_id: 1,
+            ..ReunionV2ScheduleRow::default()
+        };
+        let tasks = vec![
+            task(53101, 1, 40, 14, 100),
+            task(53103, 1, 30, 18, 1),
+            task(53105, 1, 40, 3, 0),
+            task(53199, 2, 40, 1, 1),
+        ];
+        let breakpoints = vec![
+            breakpoint(1, 1, 250),
+            breakpoint(2, 1, 500),
+            breakpoint(9, 2, 0),
+        ];
+
+        ReunionTables {
+            v2_schedules: Table::from_rows("v2 schedules", vec![schedule]).unwrap(),
+            v2_gift_watchers: Table::from_rows("gift tasks", tasks).unwrap(),
+            v2_gift_rewards: Table::from_rows("gift breakpoints", breakpoints).unwrap(),
+            ..ReunionTables::default()
+        }
+    }
+
+    #[test]
+    fn a_gift_task_claim_pays_the_completions_since_the_last_claim() {
+        let tables = gift_tables();
+        let mut active = started();
+
+        assert_eq!(
+            active.claim_gift_task(&tables, 53101, 250),
+            Err(Retcode::REUNION_NOT_ACTIVATED)
+        );
+
+        active.gifts = true;
+        assert_eq!(active.claim_gift_task(&tables, 53101, 250), Ok(()));
+        assert_eq!(active.gift_claims.score, 80);
+        assert_eq!(
+            active.claim_gift_task(&tables, 53101, 299),
+            Err(Retcode::REUNION_WATCHER_NOT_FINISH)
+        );
+        assert_eq!(active.claim_gift_task(&tables, 53101, 1600), Ok(()));
+        assert_eq!(active.gift_claims.score, 560);
+        assert_eq!(active.gift_claims.completions[&53101], 14);
+        assert_eq!(
+            active.claim_gift_task(&tables, 53101, 1600),
+            Err(Retcode::REUNION_WATCHER_REWARDED)
+        );
+
+        for unpaid in [53199, 9, 53105] {
+            assert_eq!(
+                active.claim_gift_task(&tables, unpaid, 1),
+                Err(Retcode::NOT_FOUND_CONFIG)
+            );
+        }
+        assert_eq!(active.claim_gift_task(&tables, 53103, 3), Ok(()));
+        assert_eq!(active.gift_claims.score, 650);
+    }
+
+    #[test]
+    fn a_gift_breakpoint_claim_pays_every_row_or_none() {
+        let tables = gift_tables();
+        let mut active = started();
+        active.gift_claims.score = 250;
+
+        assert_eq!(
+            active.gift_rewards(&tables, &[1]),
+            Err(Retcode::REUNION_NOT_ACTIVATED)
+        );
+
+        active.gifts = true;
+        assert_eq!(
+            active.gift_rewards(&tables, &[1]),
+            Ok(vec![RewardId(3_100_001)])
+        );
+        assert_eq!(
+            active.gift_rewards(&tables, &[1, 2]),
+            Err(Retcode::REUNION_MISSION_NOT_FINISH)
+        );
+        assert_eq!(active.gift_rewards(&tables, &[]), Err(Retcode::FAIL));
+        assert_eq!(
+            active.gift_rewards(&tables, &[1, 1]),
+            Err(Retcode::REUNION_MISSION_REWARDED)
+        );
+        for foreign in [9, 7] {
+            assert_eq!(
+                active.gift_rewards(&tables, &[foreign]),
+                Err(Retcode::NOT_FOUND_CONFIG)
+            );
+        }
+
+        active.take_gift_rewards(&[1]);
+        assert_eq!(
+            active.gift_rewards(&tables, &[1]),
+            Err(Retcode::REUNION_MISSION_REWARDED)
+        );
+        active.gift_claims.score = 500;
+        assert_eq!(
+            active.gift_rewards(&tables, &[2]),
+            Ok(vec![RewardId(3_100_002)])
+        );
+    }
+
     fn progressed(kind: WatcherKind, id: u32, status: WatcherStatus) -> WatcherProgressed {
         WatcherProgressed {
             uid: Uid(1),
@@ -771,6 +1011,33 @@ mod tests {
         assert!(active.has_sign_in_reward());
         active.sign_in.reward_days.push(1);
         assert!(!active.has_sign_in_reward());
+    }
+
+    #[test]
+    fn every_signed_day_is_claimed_at_once_or_none() {
+        let tables = tables();
+        let mut active = started();
+        active.sign_in.count = 3;
+
+        assert_eq!(
+            active.sign_in_rewards_all(&tables, &[1, 2]),
+            Ok(vec![RewardId(3_006_401), RewardId(3_006_402)])
+        );
+        assert_eq!(
+            active.sign_in_rewards_all(&tables, &[1, 4]),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(active.sign_in_rewards_all(&tables, &[]), Err(Retcode::FAIL));
+        assert_eq!(
+            active.sign_in_rewards_all(&tables, &[2, 2]),
+            Err(Retcode::REUNION_SIGN_IN_REWARDED)
+        );
+
+        active.sign_in.reward_days.push(1);
+        assert_eq!(
+            active.sign_in_rewards_all(&tables, &[1, 3]),
+            Err(Retcode::REUNION_SIGN_IN_REWARDED)
+        );
     }
 
     #[test]

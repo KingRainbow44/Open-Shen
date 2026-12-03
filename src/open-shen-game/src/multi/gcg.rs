@@ -184,7 +184,12 @@ pub(crate) fn apply_settle(
 }
 
 /// A create multi never answered still answers the start, or its link blocks every later one.
-fn create_duel(world: &mut World, intent: CreateDuel) {
+fn create_duel(world: &mut World, mut intent: CreateDuel) {
+    if let Some(give_up) = intent.give_up.take() {
+        give_up_then(world, give_up, move |world| create_duel(world, intent));
+        return;
+    }
+
     let request = create_request(&intent);
     let CreateDuel { uid, plan, .. } = intent;
     calls(world).call(&multi::GCG_DUEL_CREATE, uid, request, move |cx, reply| {
@@ -192,8 +197,16 @@ fn create_duel(world: &mut World, intent: CreateDuel) {
     });
 }
 
-/// Both seats play on this game; each hears the one reply.
-fn create_invite_duel(world: &mut World, intent: CreateInviteDuel) {
+/// Both seats play on this game; each hears the one reply. The create waits for every give up.
+fn create_invite_duel(world: &mut World, mut intent: CreateInviteDuel) {
+    if !intent.give_ups.is_empty() {
+        let give_up = intent.give_ups.remove(0);
+        give_up_then(world, give_up, move |world| {
+            create_invite_duel(world, intent)
+        });
+        return;
+    }
+
     let request = invite_request(&intent);
     let seats = [intent.host, intent.guest];
     calls(world).call(
@@ -317,6 +330,11 @@ fn back_replied(world: &mut World, intent: BackToDuel, reply: Result<i32, String
 
 /// Multi settles a duel it ends; one it no longer holds is only forgotten here.
 fn give_up_duel(world: &mut World, intent: GiveUpDuel) {
+    give_up_then(world, intent, |_| {});
+}
+
+/// `then` runs on the reply or its failure; a room multi answered for is unseated by then.
+fn give_up_then(world: &World, intent: GiveUpDuel, then: impl FnOnce(&mut World) + Send + 'static) {
     let GiveUpDuel {
         uid,
         duel_id,
@@ -335,7 +353,10 @@ fn give_up_duel(world: &mut World, intent: GiveUpDuel) {
         duel_id,
         &multi::GCG_DUEL_GIVE_UP,
         request,
-        move |world, reply| give_up_replied(world, intent, reply.map(|rsp| rsp.retcode)),
+        move |world, reply| {
+            give_up_replied(world, intent, reply.map(|rsp| rsp.retcode));
+            then(world);
+        },
     );
 }
 
@@ -470,7 +491,9 @@ fn answered(reply: Result<i32, String>, duel_id: u32) -> Retcode {
 }
 
 fn create_request(intent: &CreateDuel) -> CreateGcgDuelReq {
-    let CreateDuel { uid, plan, player } = intent;
+    let CreateDuel {
+        uid, plan, player, ..
+    } = intent;
     let business_type = u32::try_from(plan.business.wire().0)
         .expect("every offered GCGGameBusinessType is positive");
     let forbid = plan.forbid_finish_challenges.iter();
@@ -817,6 +840,7 @@ mod tests {
                 head_avatar_id: 10000007,
                 head_costume_id: 3,
             },
+            give_up: None,
         };
 
         let request = create_request(&intent);
@@ -865,6 +889,7 @@ mod tests {
                 ..plan()
             },
             player: DuelProfile::default(),
+            give_up: None,
         };
 
         let request = create_request(&intent);
@@ -896,6 +921,7 @@ mod tests {
             game_id: GameId(10),
             host_seat: seat("Host", 1101),
             guest_seat: seat("Guest", 1201),
+            give_ups: Vec::new(),
         };
 
         let request = invite_request(&intent);

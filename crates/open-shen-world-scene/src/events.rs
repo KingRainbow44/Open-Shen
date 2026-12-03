@@ -135,9 +135,19 @@ impl Event for ClimateChanged {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateAreaChanged {
     pub uid: Uid,
+    pub area_type: u32,
 }
 
 impl Event for ClimateAreaChanged {}
+
+/// Official `ChangeClimateTypeEvent`: the meter's climate type moved, after the area's events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClimateTypeChanged {
+    pub uid: Uid,
+    pub climate_type: u32,
+}
+
+impl Event for ClimateTypeChanged {}
 
 /// Official `EnterClimateAreaEvent`: the area's climate type moved to this nonzero one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -15,6 +15,8 @@ pub struct CreateDuel {
     pub uid: Uid,
     pub plan: DuelPlan,
     pub player: DuelProfile,
+    /// Official `startSingleGame`'s give up; the create waits for its reply.
+    pub give_up: Option<GiveUpDuel>,
 }
 
 /// Calls `gcg.duel.create` as `PVP`, host seated first; each seat hears `duel::on_invite_formed`.
@@ -25,6 +27,8 @@ pub struct CreateInviteDuel {
     pub game_id: GameId,
     pub host_seat: MatchSeat,
     pub guest_seat: MatchSeat,
+    /// Official `startMultiGame`'s give ups, host first; the create waits for each reply.
+    pub give_ups: Vec<GiveUpDuel>,
 }
 
 /// Publishes `gcg.duel.init`.

@@ -14,10 +14,12 @@ use open_shen_resources::{
     GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgPointMotionType, GcgPveAffixRow,
     GcgPveChallengeRow, GcgPveInfiniteScoreRow, GcgPveLevel, GcgPveStageRow, GcgSceneConstNpcRow,
     GcgSceneDistributionRow, GcgScenePointRow, GcgTables, GcgWorldLevelRow, ItemTables, ItemUse,
-    ItemUseOp, LocalTime, MaterialRow, OpenStateRow, QuestTables, ResourcePack, Table,
-    WatcherTables, WeaponTables,
+    ItemUseOp, LocalTime, MaterialRow, OpenStateRow, QuestTables, ResourcePack, SceneRow,
+    SceneTables, Table, WatcherTables, WeaponTables,
 };
-use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
+use open_shen_types::{
+    ClientSeq, ItemCount, ItemId, ItemType, RewardId, SceneId, SceneType, Uid, UnixMillis,
+};
 
 use crate::intent::{
     BackToDuel, BroadcastTavernInfo, BroadcastTavernNpcs, CreateDuel, CreateInviteDuel,
@@ -36,6 +38,8 @@ pub(crate) const FACE_ITEM: ItemId = ItemId(334_001);
 /// Made up, as 7.2's 339000 and 339500: card back 2 and field 3 on gain.
 pub(crate) const BACK_ITEM: ItemId = ItemId(339_001);
 pub(crate) const FIELD_ITEM: ItemId = ItemId(339_501);
+/// The duel table dungeon's scene on 7.2.
+pub(crate) const DUEL_SCENE: SceneId = SceneId(79_999);
 /// 2026-11-18 12:00 UTC.
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 /// `CONST_VALUE_GCG_TAVERN_CONST_NPC_COUNT` of the test pack, of three regulars.
@@ -366,6 +370,15 @@ pub(crate) fn test_pack() -> ResourcePack {
         .unwrap(),
         materials: Table::from_rows("materials", materials).unwrap(),
         ..ItemTables::default()
+    });
+    let duel_scene = SceneRow {
+        id: DUEL_SCENE,
+        scene_type: SceneType::Dungeon,
+        ..SceneRow::default()
+    };
+    pack.set_scene(SceneTables {
+        scenes: Table::from_rows("scenes", vec![duel_scene]).unwrap(),
+        ..SceneTables::default()
     });
     pack.set_gcg(gcg_tables());
     pack.set_quest(QuestTables::default());

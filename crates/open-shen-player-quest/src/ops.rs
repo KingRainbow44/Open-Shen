@@ -1,8 +1,8 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::DelNotify;
-use open_shen_types::{MainQuestId, QuestId};
+use open_shen_types::{MainQuestId, NpcId, QuestId};
 use tracing::{error, warn};
 
 use crate::content::ContentEvent;
@@ -40,6 +40,8 @@ pub(crate) enum Tell {
 pub(crate) enum RemoveKind {
     ParentEnded,
     Rollback,
+    /// Official 5: a started step took an NPC this unfinished one shares.
+    SharedNpcTaken,
 }
 
 /// Official `is_move_instant`: a deferred rewind move waits for the next login entry.
@@ -96,9 +98,14 @@ pub(crate) enum QuestOp {
     Start {
         quest: QuestId,
     },
-    /// Official `UnregisterResource`: an ended step frees its exclusive NPCs.
+    /// Official `UnregisterResource`: an ended step frees its exclusive NPCs and places.
     UnregisterResource {
         quest: QuestId,
+    },
+    /// Official `NotifyOccupiedQuest`, queued right behind the `UnregisterResource` it follows.
+    NotifyOccupied {
+        npcs: Vec<NpcId>,
+        places: Vec<u32>,
     },
 }
 
@@ -113,6 +120,8 @@ enum Draining {
 pub(crate) struct QuestOps {
     queue: VecDeque<QuestOp>,
     draining: Draining,
+    /// Each queued shared restart's chain of starts that led to it, oldest restart first.
+    restarts: BTreeMap<QuestId, VecDeque<Vec<QuestId>>>,
 }
 
 pub(crate) type RunOp = fn(&mut World, Entity, QuestOp);
@@ -153,6 +162,35 @@ pub(crate) fn guarded(world: &mut World, player: Entity, body: impl FnOnce(&mut 
         queue.draining = Draining::Idle;
     }
     push_all(world, player, []);
+}
+
+/// The sharers `quest`'s start rolls back, minus the starts that restarted it: official loops.
+pub(crate) fn claim_rollbacks(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+    sharers: BTreeSet<QuestId>,
+) -> Vec<QuestId> {
+    let Some(mut ops) = world.get_mut::<QuestOps>(player) else {
+        return sharers.into_iter().collect();
+    };
+    let mut chain = ops
+        .restarts
+        .get_mut(&quest)
+        .and_then(VecDeque::pop_front)
+        .unwrap_or_default();
+    chain.push(quest);
+
+    let fresh: Vec<QuestId> = sharers
+        .into_iter()
+        .filter(|sharer| !chain.contains(sharer))
+        .collect();
+    for sharer in &fresh {
+        let queued = ops.restarts.entry(*sharer).or_default();
+        queued.push_back(chain.clone());
+    }
+
+    fresh
 }
 
 /// Whether `op` still waits in the queue of the drain now running.
@@ -227,6 +265,7 @@ pub(crate) fn push_with(
 
     if let Some(mut queue) = world.get_mut::<QuestOps>(player) {
         queue.draining = Draining::Idle;
+        queue.restarts.clear();
     }
 }
 

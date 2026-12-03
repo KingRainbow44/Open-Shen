@@ -525,6 +525,7 @@ mod tests {
             reason: HpReason::SubAbyss,
             attack_tag: None,
             kill_self_type: KillSelfType::None,
+            ban_drop: false,
             hit_element: None,
             ability: None,
         };

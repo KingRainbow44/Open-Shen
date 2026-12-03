@@ -7866,3 +7866,14 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   the reply's bool takes the guessed name `is_need_confirm`. `DoRoguelikeDungeonCardGachaRsp` is
   unpaired from the dump's 29382 class and has no 7.2 command, and the name translation drops
   `is_can_refresh` for that bool.
+- [12-03-2026] `feat/feature-reunion-gifts-messages`: the Reunion Gifts messages 084 "Reunion
+  Gifts" recovered, under guessed names: `TakeReunionGiftsWatcherReq` on 28556 (the task's
+  watcher id at 9), `TakeReunionGiftsRewardReq` on 3350 (the breakpoint rows at 7),
+  `TakeReunionGiftsRsp` on 6777 (retcode 10, the gifts info at 6), `ReunionGiftsNotify` on 7964
+  (the gifts info at 2), `ReunionGiftsInfo` (`FHOEEHMDHGC`: 4, 7, 8, 10, 11) and
+  `ReunionBriefInfo.gifts_info` at 955, with the sign-in claim of every day,
+  `TakeAllReunionSignInRewardReq` on 6352 (the days at 5) and `TakeAllReunionSignInRewardRsp` on
+  7064 (the sign-in info at 11, retcode 5; paired by shape only). The rest stay unmapped and
+  unverified: the gifts info's 2, 6 and 12, 6777's lists 5 and 12 and 7064's lists 9 and 15.
+  Base gains commands 2022 to 2027 and `ACTION_REASON_TYPE_REUNION_WP_REWARD` (1193, the dump's
+  value).

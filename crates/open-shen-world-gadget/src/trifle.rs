@@ -78,6 +78,15 @@ pub struct Trifle {
     pub fake: bool,
 }
 
+/// Official `TrifleEvent`, fake trifles too; only official's gacha activity reads it, by item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TriflePicked {
+    pub uid: Uid,
+    pub item: ItemId,
+}
+
+impl Event for TriflePicked {}
+
 /// Read before the source leaves the scene.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DropOrigin {
@@ -339,6 +348,13 @@ fn schedule_expiry(world: &mut World, trifle: Entity, lifetime: Duration) {
 /// Official `TrifleComp::onUpdateTimer`.
 fn expire(world: &mut World, fired: Fired) {
     leave_dead(world, fired.owner);
+}
+
+pub(crate) fn picked(world: &mut World, trifle: Entity, uid: Uid) {
+    if let Some(held) = world.get::<Trifle>(trifle) {
+        let item = held.item.item;
+        emit(world, TriflePicked { uid, item });
+    }
 }
 
 /// Official `TrifleComp::interact` ends in `changeLifeState(LIFE_DEAD)` and `VISION_DIE`.
@@ -831,6 +847,34 @@ mod tests {
 
         fixture.harness.assert_died_then_left(id);
         assert!(fixture.harness.world.get_entity(trifle).is_err());
+    }
+
+    #[test]
+    fn picking_up_a_trifle_or_a_fake_one_tells_the_picker_its_item() {
+        let mut fixture = fixture();
+        let fake = Landed {
+            item: count(FAKE, 1),
+            landing: Landing::ShownInBag,
+        };
+        let trifles = fixture.drop(&[ground(ORE, 1), fake]);
+
+        for trifle in trifles {
+            let planned = pick(&fixture, trifle, InteractOp::Finish);
+            apply(&mut fixture.harness.world, planned);
+        }
+        fixture.harness.settle();
+
+        let picked = [
+            TriflePicked {
+                uid: OWNER,
+                item: ORE,
+            },
+            TriflePicked {
+                uid: OWNER,
+                item: FAKE,
+            },
+        ];
+        assert_eq!(fixture.harness.events::<TriflePicked>(), picked);
     }
 
     #[test]

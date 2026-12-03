@@ -56,6 +56,7 @@ fn real_pack_with(extra: &[Area]) -> Option<Arc<ResourcePack>> {
         Area::Drop,
         Area::Quest,
         Area::Scene,
+        Area::Npc,
     ];
     areas.extend_from_slice(extra);
     Some(Arc::new(ResourcePack::load(&config, &areas).unwrap()))

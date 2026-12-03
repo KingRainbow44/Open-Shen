@@ -3310,6 +3310,7 @@ dependencies = [
  "open-shen-crypto",
  "open-shen-kcp",
  "open-shen-proto",
+ "open-shen-protobuf",
  "open-shen-transport",
  "open-shen-types",
  "rand 0.10.4",

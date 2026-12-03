@@ -5,6 +5,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{SceneId, Vec3};
 
+use crate::area_play::AreaPlay;
 use crate::forecast::AreaForecast;
 use crate::ids::{LevelTagId, SceneTagId, WeatherAreaId};
 use crate::location::{PlayerLocation, SavedPresence};
@@ -45,7 +46,9 @@ fn owned_world_changed(cx: &DirtyCx) -> bool {
 }
 
 fn presence_changed(cx: &DirtyCx) -> bool {
-    changed_on_root::<SavedPresence>(cx) || changed_on_root::<PendingRoomLocks>(cx)
+    changed_on_root::<SavedPresence>(cx)
+        || changed_on_root::<PendingRoomLocks>(cx)
+        || changed_on_root::<AreaPlay>(cx)
 }
 
 fn save_presence(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -63,6 +66,7 @@ fn save_presence(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         prev_rot: Some(presence.prev_rot.into()),
         resume_at_prev: presence.resume_at_prev,
         pending_room_locks: pending_room_locks.unwrap_or_default(),
+        last_area_play_type: root.get::<AreaPlay>().copied().unwrap_or_default().code(),
         ..ScenePresenceCompBin::default()
     };
     bin.encode(out);
@@ -85,7 +89,7 @@ fn load_presence(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
 
     let mut entity = cx.world().entity_mut(root);
-    entity.insert(presence);
+    entity.insert((presence, AreaPlay::from_code(bin.last_area_play_type)));
     if !pending.is_empty() {
         entity.insert(PendingRoomLocks(pending));
     }
@@ -438,6 +442,17 @@ mod tests {
         let envelope = harness.save(owner);
         let restored = harness.restore(Uid(1), &envelope);
         assert_eq!(restored.get::<SavedPresence>(), Some(&presence));
+    }
+
+    #[test]
+    fn presence_round_trips_the_area_play() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        harness.world.entity_mut(owner).insert(AreaPlay::Climate);
+
+        let envelope = harness.save(owner);
+        let restored = harness.restore(Uid(1), &envelope);
+        assert_eq!(restored.get::<AreaPlay>(), Some(&AreaPlay::Climate));
     }
 
     #[test]
