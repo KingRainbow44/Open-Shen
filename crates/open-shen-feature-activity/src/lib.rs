@@ -47,6 +47,7 @@ pub mod hide_and_seek;
 pub mod ids;
 pub mod index;
 mod info;
+pub mod instable_spray;
 pub mod irodori;
 pub mod irodori_master;
 pub mod kind;

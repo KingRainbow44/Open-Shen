@@ -43,6 +43,7 @@ use open_shen_resources::{
     GravenInnocenceCarveStageRow, GravenInnocencePhotoObjectRow, GravenInnocencePhotoStageRow,
     GravenInnocenceRaceLevelRow, GravenInnocenceRow, GroupLinksBundleRow, H5ActivityTables,
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    InstableSprayBuffRow, InstableSprayDifficultyRow, InstableSprayLevelRow, InstableSprayStageRow,
     IrodoriChessCardRow, IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables,
     IrodoriFlowerGroupRow, IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow,
     IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
@@ -508,6 +509,20 @@ pub(crate) const CRYSTAL_EFFECT_GROUP: &str = "CrystalLink_Action_A";
 /// `CRYSTAL_LEVEL` at 500.
 pub(crate) const CRYSTAL_LEVEL_WATCHER: u32 = 15_067_001;
 pub(crate) const CRYSTAL_TOTAL_WATCHER: u32 = 15_067_019;
+pub(crate) const INSTABLE_SPRAY: u32 = 5129;
+/// Day 1, on `SPRAY_DUNGEON`, playing `SPRAY_LEVELS` in order.
+pub(crate) const SPRAY_STAGE: u32 = 1;
+/// Day 3.
+pub(crate) const SPRAY_LATE_STAGE: u32 = 2;
+pub(crate) const SPRAY_DUNGEON: DungeonId = DungeonId(9102);
+/// The first lends `MIST_TRIAL_TRIALS` with buffs 1 and 2; the second's buff 9 has no row.
+pub(crate) const SPRAY_LEVELS: [u32; 3] = [107, 108, 109];
+pub(crate) const SPRAY_GALLERY: u32 = 46007;
+pub(crate) const SPRAY_DIFFICULTY: u32 = 2;
+pub(crate) const SPRAY_DUNGEON_LEVEL: u32 = 69;
+pub(crate) const SPRAY_GROUPS: [&str; 2] = ["InstableSpray_ElecUp", "InstableSpray_FireUp"];
+/// `SPRAY_STAGE` at 1000.
+pub(crate) const SPRAY_WATCHER: u32 = 1_512_901;
 /// A `BOUNCE_CONJURING` listing no watcher of its own; its content stays open 10 days.
 pub(crate) const BOUNCE: u32 = 5032;
 /// Chapter 1's, open from day 1.
@@ -1537,6 +1552,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
             [0, 0],
             100_000,
         ),
+        exhibition_watcher(
+            SPRAY_WATCHER,
+            WatcherTriggerType::InstableSprayReachScore,
+            [SPRAY_STAGE, 1000],
+            1,
+        ),
         arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
         arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
         arena_watcher(1_503_405, ARENA_OTHER_SCHEDULE_INDEX),
@@ -1675,6 +1696,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             CRYSTAL_LINK,
             NewActivityType::CrystalLink,
             vec![CRYSTAL_LEVEL_WATCHER, CRYSTAL_TOTAL_WATCHER],
+        ),
+        with_watchers(
+            INSTABLE_SPRAY,
+            NewActivityType::InstableSpray,
+            vec![SPRAY_WATCHER],
         ),
         kind(BOUNCE, NewActivityType::BounceConjuring),
         kind(CRUCIBLE, NewActivityType::Crucible),
@@ -2005,6 +2031,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
         trial_avatar: trial_avatar_tables(),
         coin_collect_levels: Table::from_rows("coin collect levels", coin_collect_levels())
             .unwrap(),
+        instable_spray_stages: Table::from_rows("spray stages", spray_stages()).unwrap(),
+        instable_spray_difficulties: Table::from_rows("spray difficulties", spray_difficulties())
+            .unwrap(),
+        instable_spray_levels: Table::from_rows("spray levels", spray_levels()).unwrap(),
+        instable_spray_buffs: Table::from_rows("spray buffs", spray_buffs()).unwrap(),
         ability_groups: Table::from_rows("ability groups", ability_groups()).unwrap(),
         ..ActivityTables::default()
     }
@@ -2614,6 +2645,54 @@ fn crystal_link_tables() -> CrystalLinkTables {
         cond_buffs: Table::from_rows("crystal link conds", conds).unwrap(),
         effect_buffs: Table::from_rows("crystal link effects", effects).unwrap(),
     }
+}
+
+fn spray_stages() -> Vec<InstableSprayStageRow> {
+    let stage = |stage_id, open_day| InstableSprayStageRow {
+        stage_id,
+        dungeon_id: SPRAY_DUNGEON.0,
+        level_id_list: SPRAY_LEVELS.to_vec(),
+        open_day,
+    };
+
+    vec![stage(SPRAY_STAGE, 1), stage(SPRAY_LATE_STAGE, 3)]
+}
+
+fn spray_difficulties() -> Vec<InstableSprayDifficultyRow> {
+    vec![InstableSprayDifficultyRow {
+        difficulty_level: SPRAY_DIFFICULTY,
+        score_ratio: 2.0,
+        initial_dungeon_level: SPRAY_DUNGEON_LEVEL,
+    }]
+}
+
+fn spray_levels() -> Vec<InstableSprayLevelRow> {
+    let [first, second, third] = SPRAY_LEVELS;
+    let level = |level_id, buff_id_list: &[u32]| InstableSprayLevelRow {
+        level_id,
+        gallery_id: SPRAY_GALLERY,
+        buff_id_list: buff_id_list.to_vec(),
+        ..InstableSprayLevelRow::default()
+    };
+
+    vec![
+        InstableSprayLevelRow {
+            trail_avatar_list: MIST_TRIAL_TRIALS.to_vec(),
+            ..level(first, &[1, 2])
+        },
+        level(second, &[1, 9]),
+        level(third, &[]),
+    ]
+}
+
+fn spray_buffs() -> Vec<InstableSprayBuffRow> {
+    let buff = |id, group: &str| InstableSprayBuffRow {
+        id,
+        ability_group_name: group.to_owned(),
+        ..InstableSprayBuffRow::default()
+    };
+
+    vec![buff(1, SPRAY_GROUPS[0]), buff(2, SPRAY_GROUPS[1])]
 }
 
 pub(crate) fn fleur_fair_execs() -> Vec<ActivityDayExec> {

@@ -319,7 +319,7 @@ fn team_of(info: &CrystalLinkTeamInfo) -> CrystalLinkTeam {
 }
 
 /// The player's formal avatars by guid.
-fn formal_avatars(world: &World, player: Entity) -> BTreeMap<u64, AvatarId> {
+pub(crate) fn formal_avatars(world: &World, player: Entity) -> BTreeMap<u64, AvatarId> {
     let guid_of = |avatar_id: AvatarId| {
         let avatar = avatar::by_id(world, player, avatar_id)?;
         Some((world.get::<ObjectGuid>(avatar)?.0.0, avatar_id))

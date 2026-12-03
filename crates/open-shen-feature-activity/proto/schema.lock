@@ -278,6 +278,19 @@ message H5ActivityBin
 message HideAndSeekDetailBin
   field 1 hider_count uint32 implicit
   field 2 disappear_time uint32 implicit
+message InstableSprayAvatarBin
+  field 1 avatar_id uint64 implicit
+  field 2 is_trial bool implicit
+message InstableSprayDetailBin
+  field 1 stages InstableSprayStageBin repeated
+message InstableSprayStageBin
+  field 1 stage_id uint32 implicit
+  field 2 is_open bool implicit
+  field 3 is_finished bool implicit
+  field 4 max_score uint32 implicit
+  field 5 teams InstableSprayTeamBin repeated
+message InstableSprayTeamBin
+  field 1 avatars InstableSprayAvatarBin repeated
 message IrodoriChessLevelBin
   field 1 normal_best_score uint32 implicit
   field 2 hard_best_score uint32 implicit
