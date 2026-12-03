@@ -61,6 +61,7 @@ use crate::roguelike::RoguelikeOperator;
 use crate::route::Pose;
 use crate::snezhnaya_train::SnezhnayaTrain;
 use crate::trifle::Trifle;
+use crate::ui_interact::UiInteract;
 use crate::vehicle::{Vehicle, start_phlogiston};
 use crate::view::View;
 use crate::worktop::Worktop;
@@ -457,6 +458,9 @@ fn insert_kind(
                 voice_id: voice_id.unwrap_or(0),
             };
             world.entity_mut(entity).insert(shell);
+        }
+        GadgetType::UIInteractGadget if script.and_then(|script| script.interact_id).is_none() => {
+            world.entity_mut(entity).insert(UiInteract);
         }
         GadgetType::Vehicle => {
             let vehicle = Vehicle {

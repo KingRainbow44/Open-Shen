@@ -37,6 +37,7 @@ use open_shen_world_gadget::trifle::{
     self, DropConfig, DropOrigin, Landed, Landing, Trifle, bag_items, drop_origin, landing,
     split_drops,
 };
+use open_shen_world_gadget::ui_interact::{self, UiInteract};
 use open_shen_world_gadget::{Interactable, blossom_chest};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::enter::ScenePresence;
@@ -176,6 +177,28 @@ fn gadget_interact(
                 (
                     taken.err().unwrap_or(Retcode::SUCC),
                     InteractType::GENERAL_REWARD,
+                )
+            }
+            Err(retcode) => (retcode, InteractType::NONE),
+        };
+        return GadgetInteractRsp {
+            gadget_entity_id: req.gadget_entity_id,
+            interact_type,
+            gadget_id: req.gadget_id,
+            retcode: retcode.0,
+            op_type: req.op_type,
+            ..GadgetInteractRsp::default()
+        };
+    }
+
+    if let Some(gadget) = ui_interact_at(world, ctx.player, id) {
+        interact::record_distance(world, ctx.player, id);
+        let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
+            Ok(_) => {
+                let selected = ui_interact::select(world, ctx.player, gadget, req.ui_interact_id);
+                (
+                    selected.err().unwrap_or(Retcode::SUCC),
+                    InteractType::UI_INTERACT,
                 )
             }
             Err(retcode) => (retcode, InteractType::NONE),
@@ -586,6 +609,11 @@ pub(super) fn drop_at_gadget(
 }
 
 /// A dungeon's reward statue in the player's scene, which world-dungeon claims.
+fn ui_interact_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
+    let scene = world.get::<ScenePresence>(player)?.scene;
+    entity_by_id(world, scene, id).filter(|gadget| world.get::<UiInteract>(*gadget).is_some())
+}
+
 fn statue_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
     let scene = world.get::<ScenePresence>(player)?.scene;
     entity_by_id(world, scene, id).filter(|gadget| statue::is_statue(world, *gadget))

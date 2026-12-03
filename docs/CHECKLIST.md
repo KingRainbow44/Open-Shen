@@ -648,6 +648,8 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (the treasure hunt V4 activity 5174 keeping its regions done and registering `CondKind::TreasureHuntV4RegionDone`, which 7.2's one pick-one group sells behind; its region groups are server data, 079 "Server group, block and scene Lua"): FEA-377 (test)
 - [ ] build (island party galleries started by a draft or a general match: no island party activity kind exists, and their transfer columns are server-only, 079 "Gallery transfer points and timeout"): MP-7
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
+- [ ] build (the v72 `GadgetInteractReq` field 15 as `ui_interact_id` in the protocol): WLD-427 (test)
+- [ ] build (the v72 `RegionalPlayInfoNotify` fields 1 and 14 and `RegionalPlayVar` fields 11 and 15 in the protocol): FEA-176 (test)
 
 - [ ] build (a third 7.2 client instance, set up as the second): WLD-404 (test)
 - [ ] build (the v72 `QuestRenameMiscReq` 9338 and its reply 27653 in the protocol, then their handler, 059 12-03): QST-59 (test)
@@ -672,6 +674,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the summer time float signal notifies have no 7.2 command id): FEA-268 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: a screen listing finished quests or finished world quests; the parent reader keeps them like any other and the quest log has no completed tab, 058 12-03): QST-21 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which page the `ChapterStateNotify` handler's UI helper opens; no list screen keeps the states, 058 12-03): QST-25 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: scene 9 draws neither islands nor sea after `tp`, with its default tags sent): WLD-179 (test)
 - [ ] client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 cmd ids of the other UGC dungeon editor requests and replies, whose shapes a static read cannot tell apart, 009 12-03): FEA-222 (test)
 - [ ] client recovery (IDA: the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)

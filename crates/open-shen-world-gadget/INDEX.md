@@ -442,6 +442,8 @@ monster weapons and the monster death pipeline.
   `spawn_world_drops` (owner-only, official scatter ring, `scatter`), `spawn_trifle` (one trifle of the
   item's or the default material gadget, `trifle_gadget` content, an optional lifetime), pickup
   and the 600 s expiry of drops and element balls, both dead then `VISION_DIE`.
+- `src/ui_interact.rs`: Official `UIInteractComp` on `UIInteractGadget` gadgets: `UiInteract`,
+  `select` (`EVENT_SELECT_UIINTERACT` on the gadget's group with the option as `param1`).
 - `src/vehicle.rs`: `Vehicle` (official `GadgetVehicleComp`, on every excel type `Vehicle` gadget:
   owner, seats, stamina, and phlogiston only on a gadget `PhlogistonVehicles` lists, those whose
   config abilities hold a `Vehicle` target phlogiston site), `create_player_vehicle` (official `createPlayerVehicle`: needs type
