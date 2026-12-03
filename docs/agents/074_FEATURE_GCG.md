@@ -1033,6 +1033,38 @@ pub fn pin_guests(world: &mut World, player: Entity, uid: Uid, ids: &[u32])
   day as usual (the first `dailyRefreshCount` ids on Monday), and the notify goes out with
   `is_notify_npc_change` true. Nothing is pinned past the week: the next Monday's reset rolls.
 
+A console test deck (official `onGMSetDeck` sets a whole deck only, deleting an invalid one),
+behind 034's admin `gcg deck <char_id,char_id,char_id> [action_card_id...]`:
+
+```rust
+pub enum GmDeckError { NotOpen, NoSlot, CharacterCount(usize), RepeatedCharacter(u32),
+    NotCharacter(u32), NotActionCard(u32), TooManyCards(usize), TooManyCopies(u32, usize),
+    TalentWithoutCharacter(u32, u32), NotEnoughFillers(usize) }
+/// The action cards: `named` as given, then fillers (owned ones first) up to the deck size.
+pub fn build(sys: &GcgDeckSystem, characters: &[GcgCardId], named: &[GcgCardId],
+    tables: &GcgTables, limits: &DeckLimits) -> Result<Vec<GcgCardId>, GmDeckError>;
+/// Writes the deck on `slot`, makes it current and gives the copies it lacks; the new totals.
+pub fn write(sys: &mut GcgDeckSystem, slot: DeckSlot, characters: Vec<GcgCardId>,
+    cards: Vec<GcgCardId>, now: UnixMillis) -> Vec<(GcgCardId, u32)>;
+pub fn set_deck(world: &mut World, player: Entity, uid: Uid, characters: &[u32], cards: &[u32])
+    -> Result<DeckSet, GmDeckError>;
+```
+
+- The rules are the duel's (`is_valid`): exactly the limit's characters, at most the deck size of
+  action cards, each at most the copy limit (lowered to the card's owned limit). On top, a named
+  character may not repeat and a named talent (`GCGDeckCardExcelConfigData`
+  `relatedCharacterId`) needs its character, as the client's deck builder asks.
+- Fillers are deck cards with no related character that are equipment or supports
+  (`GCG_CARD_MODIFY`, `GCG_CARD_ASSIST`): events are left out, as resonance and nation cards need
+  two matching characters. Owned ones come first, then the lowest ids, each at its copy limit; a
+  named card is never a filler.
+- The slot is a fixed scratch slot, the highest unlocked one, overwritten each time (its back,
+  field, name and creation time kept). The deck becomes current.
+- Every copy the deck uses beyond the owned count is given (`GCGDSCardNumChangeNotify`, the card
+  watchers). Then the save's watchers, `GCGDSDataNotify` again (so the client holds the new
+  contents), `GCGDSDeckUpdateNotify` as after a save, and `GCGDSCurDeckChangeNotify` (official
+  `setCurDeckId`) when the current deck moved.
+
 Week duels, official `startWeekLevel` and `GCGWeekChallenge::onSettle`:
 
 ```rust
@@ -3780,3 +3812,12 @@ proves:
   with no row: 1 when `GcgTables::characters` holds it, 2 when `cards` does; a card in neither
   stays uncapped. Test `a_card_newer_than_the_limit_rows_takes_one_copy_as_a_character_and_two_as_an_action`,
   written with the code, not seen failing first. In-game check under PLT-279, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: `gm_deck::build`, `write` and `set_deck` behind
+  034's admin `gcg deck` (ACC-311), so the GCG-68, GCG-80 and GCG-81 card checks skip the client's
+  deck builder. Tests `the_named_cards_come_first_then_owned_fillers_then_the_lowest_ids`,
+  `fillers_skip_events_talents_and_cards_without_a_deck_card_row`,
+  `a_named_talent_with_its_character_is_kept_and_without_it_refused`,
+  `a_deck_with_the_wrong_characters_or_too_many_cards_is_refused`,
+  `too_few_legal_fillers_refuse_the_deck`,
+  `writing_makes_the_deck_current_and_gives_only_the_missing_copies`, seen failing on `todo!()`
+  stubs first. In-game check under ACC-311, not run.

@@ -1590,6 +1590,11 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - plan: 074
   - unit-tested: game `gcg_takes_week_and_one_or_more_guest_ids`; feature-gcg `a_pin_refuses_an_unknown_repeated_or_extra_guest_and_keeps_the_week`, `a_pin_refreshes_to_the_given_guests_in_order_and_unlocks_the_due_ones`
   - [x] **In-game:** at Invokation level 4 or more, type `gcg week 268 256 @<uid>`; the reply says `pinned 2 weekly guests, unlocked now: 268, 256`, and the weekly guest list shows Clorinde and Wriothesley unlocked without a relog. `gcg week 999 @<uid>` answers `999 is no weekly guest` and the list stays.
+- [x] **ACC-311** `gcg deck <char_id,char_id,char_id> [action_card_id...]` writes a test deck on the target's highest unlocked deck slot and makes it current: the named cards first, then legal fillers (equipment and supports, owned ones first) up to the deck size, every copy it uses given; refuses a wrong character count, a repeated or unknown id, a copy past the limit and a talent without its character.
+  - plan: 074
+  - unit-tested: game `gcg_deck_takes_comma_separated_characters_then_action_cards`; feature-gcg `the_named_cards_come_first_then_owned_fillers_then_the_lowest_ids`, `fillers_skip_events_talents_and_cards_without_a_deck_card_row`, `a_named_talent_with_its_character_is_kept_and_without_it_refused`, `a_deck_with_the_wrong_characters_or_too_many_cards_is_refused`, `too_few_legal_fillers_refuse_the_deck`, `writing_makes_the_deck_current_and_gives_only_the_missing_copies`
+  - see also: GCG-68, GCG-80, GCG-81
+  - [ ] **In-game:** with the deck system open (3304), type `gcg deck 1101,1301,1501 311101 @<uid>`; the reply says `deck <slot> set and active (valid), ...` with 30 card ids starting 311101, and without a relog the Invokation decks page shows that slot as the active deck holding characters 1101, 1301 and 1501 and those cards, marked complete. Then `gcg week 294 @<uid>` and a duel with weekly guest 294 seats that deck.
 - [x] **ACC-244** `actdungeon effigy|effigy2|slab ...` runs the start checks the client no longer sends and enters the effigy, effigy V2 or slab loop dungeon (FEA-245, FEA-246, FEA-247).
   - unit-tested: game `actdungeon_parses_each_kind_and_refuses_a_bad_line`
   - see also: FEA-249, FEA-254, FEA-266, FEA-275
