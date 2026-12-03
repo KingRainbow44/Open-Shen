@@ -5,8 +5,8 @@ use open_shen_player_core::avatar::by_guid_with_trials;
 use open_shen_player_core::team::counters::notify_counters;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::{
-    TeamId, add_backup, change_avatar, choose_team, del_backup, lock, rename, replace_current,
-    set_mp_team, set_up_team, specified,
+    TeamId, TeamRules, add_backup, change_avatar, choose_team, del_backup, lock, rename,
+    replace_current, revived_share, set_mp_team, set_up_team, specified,
 };
 use open_shen_proto::game::{
     AddBackupAvatarTeamReq, AddBackupAvatarTeamRsp, ChangeAvatarReq, ChangeAvatarRsp,
@@ -201,6 +201,41 @@ fn change_mp_team_avatar(
         cur_avatar_guid: req.cur_avatar_guid,
         retcode: retcode(result),
         ..ChangeMpTeamAvatarRsp::default()
+    }
+}
+
+/// Official `tryAddAvatarToTeamAfterUseReviveItem`; outside co-op `set_mp_team` refuses it.
+pub(super) fn add_revived_to_share(world: &mut World, player: Entity, revived: Guid) {
+    let field = on_field(world, player);
+    let share: Vec<Guid> = field
+        .iter()
+        .filter_map(|avatar| world.get::<ObjectGuid>(*avatar).map(|guid| guid.0))
+        .collect();
+    if share.contains(&revived) {
+        return;
+    }
+    if let Err(retcode) = check_safe_state(world, player) {
+        debug!("revived {revived:?} stays off the co-op team: {retcode:?}");
+        return;
+    }
+
+    let facts = WorldFacts::of(world, player);
+    let host = if facts.is_host { Host::Yes } else { Host::No };
+    let allowed = allowed_avatars_now(world, field_players_counting(world, player), host);
+    let team_size = world.resource::<TeamRules>().team_size;
+    let allowed = usize::try_from(allowed)
+        .unwrap_or(usize::MAX)
+        .min(team_size);
+    let current = current_avatar(world, player)
+        .and_then(|avatar| world.get::<ObjectGuid>(avatar).map(|guid| guid.0));
+    let (guids, lead) = revived_share(&share, revived, current, allowed);
+
+    let dead = dead_avatars(world);
+    let result = set_mp_team(world, player, &guids, lead, allowed, |avatar| {
+        !dead.contains(&avatar)
+    });
+    if let Err(retcode) = result {
+        debug!("revived {revived:?} stays off the co-op team: {retcode:?}");
     }
 }
 
