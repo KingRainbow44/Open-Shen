@@ -100,7 +100,9 @@ pub use revive::{
     AfterDie, ReviveAfterDie, ReviveHooks, ReviveRules, after_die_animation, mark_revive_after_die,
     take_all_died_entry, team_death,
 };
-pub use satiation::{Satiation, SatiationParams, add_satiation, reset_satiation, satiation_full};
+pub use satiation::{
+    Satiation, SatiationParams, add_satiation, fill_info_props, reset_satiation, satiation_full,
+};
 pub use share_cd::{
     ShareCdBuffer, ShareCdError, ShareCdId, ShareCharge, ShareCooldowns, check_share_cd,
     clear_share_cd, update_share_cd,
