@@ -159,7 +159,7 @@ Two shapes recur and show how the rules below apply:
 Each finding is settled by the best evidence available, in this order (001's standing
 principles: official behaviour first, never a guess past the evidence):
 
-1. **Captured**: a recording of the official server (below). Settles anything, combs and entrance
+1. **Recorded**: a recording of the official server (below). Settles anything, combs and entrance
    conds included.
 2. **Official 3.4**: official 3.4's accept row for a step (conds and comb), taken for every step
    whose seed row differs or is missing, but only in mains official 3.4 matches: the main's 7.2
@@ -332,10 +332,10 @@ Rows land in the resource pack repository's `overlay/7.2.0/QuestAccept.json`, th
 - `source` is `Inferred` for every row this plan produces until its in-game check is seen working
   or the maintainer confirms it, then `Curated` (058's human answer of 11-22 21:43:58, which
   postdates this plan's first draft).
-- A row rebuilt from a recording of the official server (Evidence, class 1) is `Captured` (human
-  answer 2026-11-28), the reader's `OverlaySource::Captured`, where it took `Curated` until then.
-  No server rule reads the label. The pack repository's build gains `Captured` in its accepted
-  source list with the first captured batch. No `format_minor` bump (a label is not a field), but
+- A row rebuilt from a recording of the official server (Evidence, class 1) is `Recorded` (human
+  answer 2026-11-28), the reader's `OverlaySource::Recorded`, where it took `Curated` until then.
+  No server rule reads the label. The pack repository's build gains `Recorded` in its accepted
+  source list with the first recorded batch. No `format_minor` bump (a label is not a field), but
   a pack carrying it needs a server that reads it, so this server change merges first.
 - One batch per commit in the resource pack repository, its rows appended in `subId` order.
 
@@ -904,7 +904,7 @@ first:
 - `a_never_finishing_side_step_off_the_finish_parent_path_is_not_blocking`.
 - `a_co_accepted_row_clears_its_finding`: the R1 fix of a fixture main leaves no finding.
 - Talk rows: `talk_begin_conds_drop_blank_padding` in `open-shen-resources`.
-- The `Captured` label: `every_source_label_the_pack_writes_parses` in `open-shen-resources`;
+- The `Recorded` label: `every_source_label_the_pack_writes_parses` in `open-shen-resources`;
   an unknown label is refused by name: `an_unknown_source_label_is_refused_by_name`.
 
 Real pack tests in `crates/open-shen-player-quest/tests/pack.rs`, one group per batch, like the
@@ -1050,7 +1050,7 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   after C2, from a pack with its rows (Progress, 11-30). QST-95.
 - [x] **C2.** Against 079's quest accept rows: re-check a sample of derived mains (at least 398,
   1014, 2009, 3007, 70828) against them; a rule they contradict is withdrawn and its batches
-  redone. 079's rows, all `Captured`, fill 328 rowless steps and replace 309 seeded or rule rows;
+  redone. 079's rows, all `Recorded`, fill 328 rowless steps and replace 309 seeded or rule rows;
   no rule is withdrawn (Progress, 11-30). QST-87, QST-96.
 
 Each batch: run the shape check before and after, write the rows, the README sentence, the
@@ -1058,10 +1058,10 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 
 ## Open questions
 
-- Answered (human, 2026-11-28: "New 'Captured' label (recommended)"): `source` for rows rebuilt
+- Answered (human, 2026-11-28: a new label, the recommended option): `source` for rows rebuilt
   from an official recording: `Curated` (default until answered, so no format change) or a new
-  `Captured` value of `OverlaySource`, which needs a server change and a pack format bump? A new
-  `Captured` value, as Design, "Curated rows" now has it.
+  `Recorded` value of `OverlaySource`, which needs a server change and a pack format bump? A new
+  `Recorded` value, as Design, "Curated rows" now has it.
 - Answered (human, 2026-11-28: "README sentence per batch (recommended)"): per-row provenance: a
   row field (`curatedFrom`, accepted and ignored by the server like `seededFrom`, behind a pack
   format bump) or the README sentence per batch (default until answered)? The README sentence
@@ -1832,16 +1832,16 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 - [11-28-2026] (17:50:23) Open question "Per-row provenance" answered (human, 2026-11-28:
   "README sentence per batch (recommended)"): provenance stays one `overlay/README.md` sentence
   per batch, with no row field and no pack format bump. No code changed.
-- [11-28-2026] (18:13:18) Open question on the `source` of recorded rows answered (human, 2026-11-28: "New
-  'Captured' label (recommended)"): `OverlaySource::Captured` added to the reader, with
+- [11-28-2026] (18:13:18) Open question on the `source` of recorded rows answered (human, 2026-11-28: a new
+  label, the recommended option): `OverlaySource::Recorded` added to the reader, with
   `every_source_label_the_pack_writes_parses` covering it (seen failing first). The pack
   repository's accepted source list gains it with the first captured batch there; no
   `format_minor` bump, but a pack carrying it needs a server that reads it. QST-96 waits only on
   recordings now.
-- [11-28-2026] (18:55:40) Review fixes for `Captured`: no `format_minor` bump (a label is not a
+- [11-28-2026] (18:55:40) Review fixes for `Recorded`: no `format_minor` bump (a label is not a
   field, as 018's `Inferred` and `Extracted` precedent has it), a batch rule never rewrites a
-  `Captured` row either, and `an_unknown_source_label_is_refused_by_name` pins that a label the
-  reader lacks fails the load by name. 079's Quest accept data entry notes that recorded rows are `Captured`.
+  `Recorded` row either, and `an_unknown_source_label_is_refused_by_name` pins that a label the
+  reader lacks fails the load by name. 079's Quest accept data entry notes that recorded rows are `Recorded`.
 - [11-30-2026] (03:29:56) C2 on `feat/quest-accept-audit`, with 079's quest accept rows. Checked
   against the rows they share with the 7.2.0-wave63 pack, the rows 079 rates highest agree on the
   accept cond with official 3.4's own rows on 733 of 1,034 steps (71%; 80% counting a row that
@@ -1866,7 +1866,7 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   lost and no forced playthrough left open that ended before; 54 mains failing one keep their
   rows. Result, 637 rows over 314 mains: 328 for rowless steps (237 mains, 219 of them now rowed
   on every step; 7519801, 7727503 and 7727603 also take R9's giving begin exec) and 309 replacing
-  249 `FanSeed` and 60 `Inferred` rows in 95 mains. Every row taken is `Captured` (human answer
+  249 `FanSeed` and 60 `Inferred` rows in 95 mains. Every row taken is `Recorded` (human answer
   2026-11-28), the eight that also carry a rule's comb or exec among them (B7's finish comb on
   502405, 7513410, 7609308 and 7609309, R9's begin exec on 7519801, 7710318, 7727503 and 7727603);
   the rule rows they leave in place stay `Inferred`. On the pack with them: findings 3,867 to
@@ -1898,3 +1898,7 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 - [12-02-2026] The Abyss war touchpoint rows follow 059's 12-02 entry: a level now reaches state 3
   from the 7.2 map's `QuestAbyssWarStartLevelReq` and its content needs no plugin; the region
   content alone keeps 5011 to 5013 refused, under `UNBUILT_ABYSS_WAR_REGION_START`. Docs only.
+- [12-02-2026] (20:20:00) The recorded rows' label is now `Recorded` (`OverlaySource::Recorded`);
+  the reader still takes the older packs' spelling as an alias
+  (`an_older_pack_s_label_spelling_reads_as_recorded`). The pack repository's build needs
+  `Recorded` in its accepted source list before it writes the new spelling.
