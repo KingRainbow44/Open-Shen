@@ -65,8 +65,7 @@ pub fn change_selectable_group(
     Ok(())
 }
 
-/// Official `addAbilityGroupToAllPlayer`: the row's two start lists on each player in the scene,
-/// their abilities sourced from the row's control group.
+/// Official `addAbilityGroupToAllPlayer`: start lists on each player, the control group marked.
 pub(crate) fn add_start_groups(world: &mut World, gallery: Entity, row: &GalleryRow) {
     for uid in recipients(world, gallery) {
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {

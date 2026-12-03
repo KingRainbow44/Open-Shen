@@ -115,8 +115,7 @@ pub fn with_group_source<R>(
     result
 }
 
-/// Official `getAvatarAbilitySourceGroupId` for an avatar, `getTeamAbilitySourceGroupId` for a
-/// team entity; none for any other entity or an ability no marked group gave.
+/// Official `getAvatarAbilitySourceGroupId` or its team twin; none if no mark tied it.
 pub fn ability_source_group(
     world: &World,
     entity: Entity,

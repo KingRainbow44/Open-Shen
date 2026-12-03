@@ -14,8 +14,7 @@ pub(super) enum Change {
     Take,
 }
 
-/// The row's `teamAbilityGroupList` on, or off, each of `uids` the challenge is shown to; a
-/// grant marks `group` as the abilities' source, as official `markAbilityGroupSource`.
+/// The row's `teamAbilityGroupList` on or off `uids`; a grant marks `group` as the source.
 pub(super) fn change(
     world: &mut World,
     group: Entity,
