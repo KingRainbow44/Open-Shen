@@ -1,4 +1,4 @@
-//! Official `PlayerSceneComp`'s area play type, the climate or regional play panel the client shows.
+//! Official `PlayerSceneComp`'s area play type: the climate or regional panel the client shows.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AreaPlayInfoNotify, AreaPlayType};
@@ -108,7 +108,7 @@ mod tests {
     use super::*;
     use crate::testing;
 
-    const COLD: u32 = 3;
+    const COLD: u32 = 1;
 
     #[test]
     fn a_climate_area_sets_the_climate_play_even_when_held() {
