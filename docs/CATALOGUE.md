@@ -3934,7 +3934,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
   - [x] **In-game:** walk into region 526002 of group 133008526 (scene 3, near x 972, y 297, z
     -948); its enter region trigger calls `ShowReminder(context, 30080115)` and the reminder text
     shows on screen.
-  - [ ] **In-game:** in scene 7, walk into region 3009 of group 177002003 (near x 1499, y 196, z
+  - [x] **In-game:** in scene 7, walk into region 3009 of group 177002003 (near x 1499, y 196, z
     845); its enter region trigger calls `AssignPlayerShowTemplateReminder` with template reminder
     164, the Michiae Matsuri push page for param 6051. The row is gated on
     `NEW_ACTIVITY_MICHIAE_MATSURI` and its style shows it the first time only, so the client may
@@ -3975,7 +3975,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `an_interact_option_and_an_environment_effect_go_to_the_whole_scene`,
     `a_perform_operation_needs_the_effect_type_and_full_vectors`,
     `a_uid_op_notify_goes_to_each_target_in_the_scene_and_needs_all_five_keys`
-  - [ ] **In-game:** go to group 133212022 (scene 3, near x -3696, z -1759) before its monster has
+  - [x] **In-game:** go to group 133212022 (scene 3, near x -3696, z -1759) before its monster has
     died; when the group loads, the heavy rain effect shows around x -3698, z -1756. Needs the
     spot in rain weather area 3017 (quest 72132 accepted, 7213204 not finished yet) and weather
     area 3151 closed: the server should send `SceneAreaWeatherNotify` 3017 there, not 3151.
@@ -3989,7 +3989,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
       again, as official, so the region triggers fire on a goto rerun. Rerun once 3151 is
       closed (133212610 loaded more than 24 h after that fire closes it, or no gallery ended
       early since) with 3017 as above.
-  - [ ] **In-game:** with group 133212022 loaded, walk more than 30 m from x -3696, z -1759 (its
+  - [x] **In-game:** with group 133212022 loaded, walk more than 30 m from x -3696, z -1759 (its
     region 22012); the heavy rain effect changes as its leave region trigger resets it.
   - [ ] **In-game:** in scene 1032 (group 201032010), let its `unlock_input` timer fire; the player
     input its script disabled comes back. A dungeon revive in scene 1032 (`EVENT_DUNGEON_REVIVE`) or
@@ -4055,6 +4055,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     1104 and 1106. The tags lack `isSkipLoading`, so a short loading screen plays and the forest
     shows its after state with the avatar on the same spot. Waits on `GetHostQuestState`
     (player-quest bindings).
+    - FAIL 2026-12-03 B-18: SLOW, the group loads on suite 1, where `GROUP_LOAD_38004` is not; a console `suite 6` before a reload did not run it either.
   - [ ] **In-game:** in the Scaramouche weekly boss domain (scene 20154, group 220154001), reach
     phase two, where the script swaps scene tag 1179 for 1180, then leave and enter the domain
     again; the arena is back in its phase one state.
@@ -4119,6 +4120,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     `group_unlimit_point_list`.
   - [ ] **In-game:** with quest 7227505 started, load group 155003001 (scene 5, near x 1153, z
     -664); it calls `UnhideScenePoint` for points 34 and 36 and both show on the map.
+    - FAIL 2026-12-03 B-20: SLOW, `ScenePointUnlockNotify` unhides 34 and 36 on the quest start, but the spot has no ground, so the map check was not finished.
 - [x] **WLD-183** Avatar route calls move the avatar along a point array, with or without a
   template (`MoveAvatarByPointArray`, `MoveAvatarByPointArrayWithTemplate`).
   - unit-tested: script `both_variants_send_the_route_with_their_template_and_params`,
