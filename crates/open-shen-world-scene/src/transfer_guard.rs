@@ -160,12 +160,26 @@ pub fn stop_guard(world: &mut World, scene: Entity) {
     cancel(world, guard.timer);
 }
 
-/// Official `checkJumpToSceneValid`: a guarded player leaves its scene only for a white reason.
+/// Official `checkJumpToSceneValid` on the current scene's guard.
 pub fn guard_refuses_jump(world: &World, player: Entity, reason: TransferReason) -> bool {
-    let Some(presence) = world.get::<ScenePresence>(player) else {
-        return false;
-    };
-    let Some(guard) = world.get::<TransferGuard>(presence.scene) else {
+    world
+        .get::<ScenePresence>(player)
+        .is_some_and(|presence| refuses(world, presence.scene, player, reason))
+}
+
+/// Official `checkJumpToSceneValid` on the destination scene's guard, which official asks first.
+pub fn guard_refuses_entry(
+    world: &World,
+    player: Entity,
+    scene_id: SceneId,
+    reason: TransferReason,
+) -> bool {
+    scene_entity(world, scene_id).is_some_and(|scene| refuses(world, scene, player, reason))
+}
+
+/// A guarded player moves only for a white reason or one the guard allows.
+fn refuses(world: &World, scene: Entity, player: Entity, reason: TransferReason) -> bool {
+    let Some(guard) = world.get::<TransferGuard>(scene) else {
         return false;
     };
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
@@ -391,6 +405,34 @@ mod tests {
         let away = TransferDest::Born { scene_id: DUNGEON };
         let jumped = begin_transfer(&mut harness.world, owner, away, TransferReason::TransPoint);
         assert_eq!(jumped, Err(Retcode::CUR_PLAY_CANNOT_TRANSFER));
+    }
+
+    #[test]
+    fn a_guarded_player_not_yet_in_the_guarded_scene_enters_it_only_for_a_white_or_allowed_reason()
+    {
+        let mut harness = harness();
+        let scene = harness.big_world();
+        let dungeon = harness.scene(DUNGEON, SceneKind::Dungeon);
+        let guest = harness.add_player(GUEST);
+        harness.join(guest, dungeon);
+        let mut guarded = param(&[OWNER, GUEST]);
+        guarded.allowed.push(TransferReason::Lua);
+        start_guard(&mut harness.world, scene, guarded).unwrap();
+        let into = TransferDest::Pos {
+            scene_id: SceneId(3),
+            pos: point(2.0).0,
+            rot: None,
+        };
+
+        let refused = begin_transfer(
+            &mut harness.world,
+            guest,
+            into.clone(),
+            TransferReason::TransPoint,
+        );
+        assert_eq!(refused, Err(Retcode::CUR_PLAY_CANNOT_TRANSFER));
+        let allowed = begin_transfer(&mut harness.world, guest, into, TransferReason::Lua);
+        assert!(allowed.is_ok());
     }
 
     #[test]

@@ -17,7 +17,7 @@ use crate::info::InfoHooks;
 use crate::kind::SceneKind;
 use crate::location::{PlayerLocation, SavedPresence};
 use crate::scene::{get_or_spawn_scene, is_retired, scene_entity};
-use crate::transfer_guard::guard_refuses_jump;
+use crate::transfer_guard::{guard_refuses_entry, guard_refuses_jump};
 use crate::world::WorldState;
 
 /// A transfer in progress: from `PlayerEnterSceneNotify` until `PostEnterSceneReq`.
@@ -174,6 +174,9 @@ pub fn begin_transfer(
     {
         debug!("{player} may not enter {}", dest.scene_id);
         return Err(Retcode::FAIL);
+    }
+    if guard_refuses_entry(world, player, dest.scene_id, reason) {
+        return Err(Retcode::CUR_PLAY_CANNOT_TRANSFER);
     }
     let presence = *world
         .get::<ScenePresence>(player)
