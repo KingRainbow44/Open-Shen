@@ -7442,7 +7442,10 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     leaver's watchers are not (051 "Scene play battles"); joins, their watchers and ability
     groups, the immediate interrupt and the mp-mode and all-avatar-die observers are WLD-413;
     official 3.4 reads no combat statistic (051 "Scene play battle joins"); activity cond execs
-    activate, open and close scene plays (FEA-384), as does `sceneplay`
+    activate, open and close scene plays (FEA-384), as does `sceneplay`; a
+    `ScenePlayOutofRegionNotify` for a play with no battle running answers the reporter with an
+    interrupt then a lost result, so a client still holding a battle the world lost (a restart or
+    relog mid-battle) drops its limit region (official ignores the report)
   - unit-tested: world-play `a_stage_is_the_last_threshold_reached_and_none_without_thresholds`,
     `a_direct_battle_with_its_owner_inside_prepares_at_once_and_readies_after_the_single_prepare`,
     `a_matched_battle_waits_in_init_until_the_count_finds_its_minimum_inside`,
@@ -7470,7 +7473,9 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     `an_mp_play_score_row_reads_its_time_budget`; feature-match
     `the_owner_check_refuses_a_play_whose_battle_the_owner_already_runs`,
     `a_lone_owner_start_starts_an_mp_play_match_and_a_skip_a_direct_battle`; game
-    `sceneplay_parses_each_action_and_refuses_a_bad_line`
+    `sceneplay_parses_each_action_and_refuses_a_bad_line`,
+    `an_out_of_region_with_no_battle_running_ends_the_client_s_battle`,
+    `an_out_of_region_during_a_running_battle_ends_nothing`
   - see also: QST-181, MP-7
   - [x] **In-game:** `tp 1883 197 -1553 3`, then `sceneplay open 2`; the client lists Aster's
     scene play (`ScenePlayInfoListNotify` with play 2 open), and groups 133001413, 133001426,
@@ -7491,6 +7496,11 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     groups unload.
   - [ ] **In-game:** as a guest in another player's world, `sceneplay open 2` and `sceneplay close
     2` are refused for not being in the own world, and the host's play and battle are untouched.
+  - [ ] **In-game:** on a client boxed by Aster's limit region 32001 with no battle running (red
+    minimap, Paimon's reminder, pushed back after `tp 2264 216.5 -899 3`); within 15 s of its
+    next `ScenePlayOutofRegionNotify` the server sends `ScenePlayBattleInterruptNotify` and a lost
+    `ScenePlayBattleResultNotify` for play 2, the minimap and screen clear, and a second `tp 2264
+    216.5 -899 3` stays put with no HP drain.
 - [x] **WLD-413** Scene play battle joins: the world's players join a battle at its prepare and
   on entering the world after it (a direct battle is interrupted at once instead), and exit on
   leaving the world, a queued clear included (a leave interrupts a direct battle while more than

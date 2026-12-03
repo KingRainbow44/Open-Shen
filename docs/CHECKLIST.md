@@ -323,6 +323,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   big world and the live step. Tests: QST-286, QST-59.
 - [ ] **D-12** (reworded for rerun) FEA-267's runtime check named two notifies with no 7.2 command
   id; it now reads the training info in `SceneGalleryInfoNotify`. Tests: FEA-267.
+- [ ] **AREA-PUSH** (fixed for rerun) Every account on client 4 was boxed into Aster's
+  limit region 32001 (red minimap, pushback, HP drain): the client kept scene play 2's battle
+  from a run the server lost to a restart. Its out-of-region report with no battle running now
+  gets an interrupt and a lost result (051 "Scene play battles", 12-03 entry). Tests: WLD-352.
 
 ## 2. Unbuilt work
 
