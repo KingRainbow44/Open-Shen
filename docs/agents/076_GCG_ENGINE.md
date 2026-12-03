@@ -2518,17 +2518,18 @@ pub played: BTreeMap<CardId, u32>,   // official `round_play_card_count_map_`
   type summon takes the camp's summons not yet chosen, in zone order, whose card carries every
   `tagList` tag and meets every `condList` condition (no `targetExcludeTags` check, as official),
   and whose card row exists. `CREATE_ORDER` reads the same countdown as `CHARACTER_ORDER`, so
-  plain picks the newest summon and `larger` the oldest; `TOKEN_TO_SHOW` reads the summon's
-  `token_to_show` token (official `GCGCardExcelConfig::token_to_show`, 0 when unset), plain the
-  fewest and `larger` the most; `HAS_TAG` reads the summon card's tags; any other sort kind is
+  plain picks the newest summon and `larger` the oldest; `TOKEN_TO_SHOW` reads the token its
+  card row's `tokenToShow` names (official `GCGCardExcelConfig::token_to_show`, 0 when unset),
+  plain the fewest and `larger` the most; `HAS_TAG` reads the summon card's tags; any other sort kind is
   skipped, as official. A row that finds none makes no plan. The 7.2 rows choosing a summon:
   Quick Knit (332012, row 501: own summons, fewest shown, then oldest), Send Off (332013, row
   503: opposing summons, most shown, then newest) and 332054 (row 507: own summons, most shown,
   then newest). Official 3.4 supports no other card type (a support target fails there too).
-- `token_to_show` is a server-only column of 3.4's card table (the 7.2 client's card rows hold
-  none), read from `CardAi.json`'s optional `tokenToShow` (a `GCGTokenType` value). A summon
-  without it reads 0, as official does for an unset column, so the `TOKEN_TO_SHOW` sort ties and
-  the next sort decides (equal fallback, `079#gcg-ai-trees-and-timing`).
+- `tokenToShow` is a column of the 7.2 client's `GCGCardExcelConfigData` (a `GCG_TOKEN_*` name),
+  read into `GcgCardRow` and kept as `CardDef::token_to_show`; the summons name `LIFE`, `SHIELD`
+  or `COUNTER`, and only those map (`TokenKey::shown_named`). A summon without one reads 0, as
+  official does for an unset column, so the `TOKEN_TO_SHOW` sort ties and the next sort decides.
+  Official also skips a summon that is not activated; the engine keeps no activation flag.
 - A switch's dice are priced for its own target (official `getReviseOnStageChangeCostPreview`
   with the target card), for plain and switch-to-attack plans alike; a cost revision whose
   condition reads the switched-to character was priced wrong before, and the pack test caught
@@ -4147,7 +4148,7 @@ proves; 037 (duel play) and 074 (player side) have their own:
   written with the code. In-game checks under GCG-103, not run.
 - [12-03-2026] GCG-67 on `feat/gcg-engine-ai-summon-targets`: summon targets (official
   `getPlayCardSummonTarget` and `SummonCardInfoComparer`), so Quick Knit (332012), Send Off
-  (332013) and 332054 are planned (see "Official trees and AI rows"). `GcgCardAiRow` reads the
-  optional `tokenToShow`, kept as `CardAi::token_to_show`; the live pack lacks it, so the shown
-  token sort ties until it does (079 "GCG AI trees and timing"). Tests first: each sort, the
-  fallback and a side with no summon. In-game check under GCG-67, not run.
+  (332013) and 332054 are planned (see "Official trees and AI rows"). `GcgCardRow` reads the
+  client card table's `tokenToShow`, kept as `CardDef::token_to_show`. Tests first: each sort,
+  the fallback, a summon already chosen, a side with no summon and the live pack's summon tokens.
+  In-game check under GCG-67, not run.

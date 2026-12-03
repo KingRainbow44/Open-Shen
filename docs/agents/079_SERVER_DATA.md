@@ -2605,9 +2605,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     counts toward the limit;
   - each rule's `monster_think_time_ms`, the flat delay of a PvE intention seat, as
     `RuleAi.json`'s optional `monsterThinkMs`; without it a monster seat thinks by the AI ranges.
-  - each summon's `token_to_show` (3.4's card table column, a `GCGTokenType` value), as
-    `CardAi.json`'s optional `tokenToShow`: the AI's summon target sort `TOKEN_TO_SHOW` reads it,
-    and without it the sort ties and the next sort picks the summon.
 - **Why server-side:** server config for the AI opponent; no 7.2 client table holds a tree, a
   protected priority or a think time.
 - **Packets:** `GCGMessagePackNotify` (down, 24089) against each post-3.4 NPC opponent, with the
@@ -2645,11 +2642,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   cards, skills and rules newer than 4.0; such a deck plays the `default` tree (equal fallback).
 - [11-30-2026] GCG-67: the pack carries `Server/Gcg/SkillAi.json` (the 3.4 and 4.0 rows) and
   `RuleAi.json`'s `monsterThinkMs` 3000 on rules 1 and 2. Still missing: every row newer than 4.0.
-- `[12-03-2026]` 076, `feat/gcg-engine-ai-summon-targets` (GCG-67): the AI's summon targets read
-  each summon's `token_to_show`, official 3.4 card table data for the 3.4 summons; the pack needs
-  `tokenToShow` on a `CardAi.json` row per summon. Still missing: the column for summons newer
-  than 4.0. Same packets: which summon the AI picks for Quick Knit (332012) or Send Off (332013)
-  among summons holding different tokens gives the token it reads.
 
 ### Traveler Pyro, Hydro and Cryo ability groups
 
