@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use open_shen_proto::game::{PacketHead, UnionCmdNotify};
+use open_shen_proto::game::{PacketHead, ServerLogLevel, ServerLogNotify, UnionCmdNotify};
 use open_shen_proto::{CmdId, Message, MessageKind, Packet, ProtoError, Version};
 use open_shen_types::{ClientSeq, CloseReason, UnixMillis};
 use tracing::{debug, info, trace, warn};
@@ -10,6 +10,7 @@ use crate::session::SessionCore;
 use crate::session::cipher::InboundKey;
 use crate::session::cmd_frequency::Verdict;
 use crate::session::detect::detect_version;
+use crate::session::limits::Judged;
 use crate::throttle::Throttle;
 
 /// What the gate keeps of a client packet head; union entries share their outer head's.
@@ -27,6 +28,8 @@ pub(crate) struct ClientHead {
 pub(crate) enum InboundAction {
     /// The session task hands it to routing.
     Forward(Packet, ClientHead),
+    /// The gate's own packet to the client, sent before the next action.
+    Reply(Packet),
     Close(CloseReason),
     Drop(DropReason),
 }
@@ -75,7 +78,7 @@ fn process(
         Err(error) => return bad_frame(core, DropReason::Head, &error, actions),
     };
     core.bad_frames = 0;
-    count_hit(core, now)?;
+    count_hit(core, now, actions)?;
     let packed = if head.decompressed_len > 0 {
         Some(DropReason::Compressed)
     } else if head.total_chunks_count > 1 {
@@ -237,7 +240,11 @@ fn split(
     Ok(())
 }
 
-fn count_hit(core: &mut SessionCore, now: Instant) -> Result<(), CloseReason> {
+fn count_hit(
+    core: &mut SessionCore,
+    now: Instant,
+    actions: &mut Vec<InboundAction>,
+) -> Result<(), CloseReason> {
     static TOO_FAST: Throttle = Throttle::new();
     let Some(judged) = core.rate.hit(now) else {
         return Ok(());
@@ -253,11 +260,26 @@ fn count_hit(core: &mut SessionCore, now: Instant) -> Result<(), CloseReason> {
         let action = if close { "closing" } else { "kept" };
         warn!("{frames} frames inside {elapsed:?}, over the rate limit, {action} ({count} so far)");
     }
+    actions.push(InboundAction::Reply(flood_log(core, judged)));
     if close {
         return Err(CloseReason::PacketFreqTooHigh);
     }
 
     Ok(())
+}
+
+/// Official `onRecv`'s flood line, without its time stamp and per-command counts.
+fn flood_log(core: &SessionCore, judged: Judged) -> Packet {
+    let uid = core.handle.uid.get().map_or(0, |uid| uid.0);
+    let (frames, ms) = (judged.frames, judged.elapsed.as_millis());
+    let notify = ServerLogNotify {
+        server_log: format!(
+            "Packet recv frequency exceeds max! uid:{uid}, Packet Count:{frames} in {ms}ms"
+        ),
+        log_level: ServerLogLevel::ERROR,
+        ..ServerLogNotify::default()
+    };
+    notify.into()
 }
 
 /// Official `checkSinglePacketFreqLimit` on the frame's own command; `false` drops it.
@@ -386,6 +408,7 @@ mod tests {
         EnterSceneReadyReq, PacketHead, PingReq, UnionCmd, UnionCmdNotify,
     };
     use open_shen_proto::{DecodeError, MessageKind};
+    use open_shen_types::Uid;
 
     use super::*;
     use crate::config::{CmdFrequency, LimitsConfig};
@@ -546,6 +569,41 @@ mod tests {
         assert_eq!(forwarded_seqs(&actions), [4]);
     }
 
+    fn server_logs(actions: &[InboundAction]) -> Vec<(ServerLogLevel, String)> {
+        actions
+            .iter()
+            .filter_map(|action| match action {
+                InboundAction::Reply(Packet::ServerLogNotify(log)) => {
+                    Some((log.log_level, log.server_log.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_flood_tells_the_client_in_a_server_log_before_the_judging_frame() {
+        let mut core = detected(one_second_of(2));
+        core.handle.uid.set(Uid(7)).unwrap();
+        let start = Instant::now();
+        for seq in 1..=3 {
+            let actions = process_inbound(&mut core, client_frame(&ping(seq), seq), start);
+            assert!(server_logs(&actions).is_empty());
+        }
+
+        let late = start + Duration::from_millis(1001);
+        let actions = process_inbound(&mut core, client_frame(&ping(4), 4), late);
+        let expected = "Packet recv frequency exceeds max! uid:7, Packet Count:5 in 1001ms";
+        assert_eq!(
+            server_logs(&actions),
+            [(ServerLogLevel::ERROR, expected.to_owned())]
+        );
+        assert!(matches!(
+            actions[..],
+            [InboundAction::Reply(_), InboundAction::Forward(..)]
+        ));
+    }
+
     #[test]
     fn a_flood_closes_with_packet_freq_too_high_when_asked_to() {
         let mut core = detected(closing(one_second_of(2)));
@@ -559,7 +617,10 @@ mod tests {
         let actions = process_inbound(&mut core, client_frame(&ping(4), 4), late);
         assert!(matches!(
             actions[..],
-            [InboundAction::Close(CloseReason::PacketFreqTooHigh)]
+            [
+                InboundAction::Reply(Packet::ServerLogNotify(_)),
+                InboundAction::Close(CloseReason::PacketFreqTooHigh)
+            ]
         ));
     }
 

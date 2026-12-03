@@ -462,9 +462,12 @@ For each `SessionInput::Client(message)`, in order:
    `packets_per_window * elapsed / window_ms` is a flood, and the count restarts. Official logs
    a flood, reports it to the game (`PacketFreqencyExceedNotify`, which the game only logs) and
    sends the client a `ServerLogNotify`, and keeps the session; it also keeps the old start, so
-   the next frame opens a fresh window. The gate `warn!`s and keeps the session; with
-   `close_on_packet_flood` (stricter than official, off; Open questions) it closes with
-   `CloseReason::PacketFreqTooHigh`. Not built: the `ServerLogNotify`. Per-command limits run
+   the next frame opens a fresh window. The gate `warn!`s, sends the client a `ServerLogNotify`
+   (`LOG_LEVEL_ERROR`, official's "Packet recv frequency exceeds max! uid:<uid>, Packet Count:<n>
+   in <ms>ms"; agent: without official's time stamp and per-command counts, which the client only
+   logs) ahead of the judging frame, and keeps the session; with `close_on_packet_flood`
+   (stricter than official, off; Open questions) it closes with `CloseReason::PacketFreqTooHigh`
+   after the notify. Per-command limits run
    after decode (step 7), on the outer command only, as official `checkSinglePacketFreqLimit`:
    `CmdWindows::hit` counts the command in its own `window_ms` window, drops it inside the window
    once the count passes the pro-rated discard rate, and the first one past the window's end
@@ -1200,3 +1203,10 @@ under the feature each proves:
   `cmd_frequency.rs`'s four window tests, `config.rs`'s
   `a_cmd_frequency_row_loads_by_command_name_and_a_bad_one_is_refused` and `inbound.rs`'s
   `a_command_past_its_discard_rate_is_dropped_and_the_session_kept`.
+- [12-03-2026] On `feat/world-scene-home-row-four` (PLT-76): the flood `ServerLogNotify`. Design:
+  `InboundAction::Reply(Packet)`, the gate's own packet to the client, which the session task
+  sends through `Outbound` before the next action; `count_hit` pushes it on every judged flood,
+  closing or not. The uid is 0 before the token step, as official's `uid_`. Tests seen failing
+  first: gate `a_flood_tells_the_client_in_a_server_log_before_the_judging_frame` and the updated
+  `a_flood_closes_with_packet_freq_too_high_when_asked_to`. In-game: PLT-76's flood check now
+  also reads the notify, unticked.
