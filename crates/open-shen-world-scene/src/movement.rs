@@ -14,7 +14,7 @@ use crate::aoi::{SightMode, move_room};
 use crate::config::WorldSceneConfig;
 use crate::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering};
 use crate::entity::{EntityKind, Motion, Transform};
-use crate::events::{AvatarOutOfBounds, SpeedKick};
+use crate::events::{AvatarOutOfBounds, MonsterOutOfBounds, SpeedKick};
 use crate::ids::{InScene, entity_by_id};
 use crate::info::InfoHooks;
 use crate::invoke::{InvokeCtx, InvokeVerdict, controls};
@@ -234,6 +234,7 @@ pub(crate) fn on_entity_move(
         if world.get::<Avatar>(entity).is_some() && !is_entering(world, ctx.player) {
             emit(world, AvatarOutOfBounds { uid: ctx.uid });
         }
+        report_monster_out_of_bounds(world, entity);
         return InvokeVerdict::Drop;
     }
     if current && check_and_drag(world, ctx, entity, &motion, info.scene_time).is_err() {
@@ -320,20 +321,33 @@ pub(crate) fn on_force_set_pos(
     let Ok(entity) = find_controlled(world, ctx, info.entity_id) else {
         return InvokeVerdict::Drop;
     };
-    let monster = world
-        .get::<EntityKind>(entity)
-        .is_some_and(|kind| kind.0 == EntityCategory::Monster);
     let target = info.target_pos.as_ref().map(from_vector);
-    if monster
+    if is_monster(world, entity)
         && let Some(pos) = target
-        && check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_ok()
     {
-        let mut transform = world.get::<Transform>(entity).copied().unwrap_or_default();
-        transform.pos = pos;
-        world.entity_mut(entity).insert(transform);
+        if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_ok() {
+            let mut transform = world.get::<Transform>(entity).copied().unwrap_or_default();
+            transform.pos = pos;
+            world.entity_mut(entity).insert(transform);
+        } else {
+            report_monster_out_of_bounds(world, entity);
+        }
     }
     InvokeVerdict::Forward {
         about: Some(entity),
+    }
+}
+
+fn is_monster(world: &World, entity: Entity) -> bool {
+    world
+        .get::<EntityKind>(entity)
+        .is_some_and(|kind| kind.0 == EntityCategory::Monster)
+}
+
+/// Official `Monster::checkPosition`; world-combat decides whether it dies.
+fn report_monster_out_of_bounds(world: &mut World, entity: Entity) {
+    if is_monster(world, entity) {
+        emit(world, MonsterOutOfBounds { monster: entity });
     }
 }
 
@@ -432,6 +446,7 @@ fn force_sync(
             if avatar {
                 emit(world, AvatarOutOfBounds { uid: ctx.uid });
             }
+            report_monster_out_of_bounds(world, entity);
             return Err("out of the scene's bounds");
         }
         Err(_) => return Err("position not finite"),
@@ -808,7 +823,7 @@ mod tests {
     use crate::aoi::viewers_of;
     use crate::config::SpeedCheckConfig;
     use crate::enter::Entering;
-    use crate::events::LeftQuestSceneRange;
+    use crate::events::{LeftQuestSceneRange, MonsterOutOfBounds};
     use crate::kind::SceneKind;
     use crate::location::{QuestSceneRange, register_quest_scene_range};
     use crate::testing::{self, Harness};
@@ -1024,7 +1039,7 @@ mod tests {
     }
 
     #[test]
-    fn an_out_of_bounds_move_of_a_monster_or_of_anothers_avatar_reports_nothing() {
+    fn an_out_of_bounds_move_reports_a_monster_but_not_anothers_avatar() {
         let mut harness = testing::harness();
         with_bounds(&mut harness);
         let scene = harness.big_world();
@@ -1039,6 +1054,10 @@ mod tests {
         harness.settle();
 
         assert!(harness.events::<AvatarOutOfBounds>().is_empty());
+        assert_eq!(
+            harness.events::<MonsterOutOfBounds>(),
+            [MonsterOutOfBounds { monster }]
+        );
         for entity in [monster, owner_avatar] {
             let pos = harness.world.get::<Transform>(entity).unwrap().pos;
             assert_eq!(pos, Vec3::ZERO);
@@ -1453,6 +1472,40 @@ mod tests {
         let sent = harness.sent::<CombatInvocationsNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1.invoke_list.len(), 2);
+    }
+
+    #[test]
+    fn a_forced_position_out_of_bounds_reports_a_monster_and_moves_nothing() {
+        let mut harness = testing::harness();
+        with_bounds(&mut harness);
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let entry = CombatInvokeEntry {
+            combat_data: CombatData::ForceSetPosInfo(EvtCombatForceSetPosInfo {
+                target_pos: Some(to_vector(Vec3::new(0.0, -500.0, 0.0))),
+                entity_id: harness.world.get::<InScene>(monster).unwrap().id.raw(),
+                ..EvtCombatForceSetPosInfo::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..CombatInvokeEntry::default()
+        };
+        let msg = CombatInvocationsNotify {
+            invoke_list: vec![entry],
+            ..CombatInvocationsNotify::default()
+        };
+
+        harness.invoke(harness.owner, msg);
+        harness.settle();
+
+        assert_eq!(
+            harness.events::<MonsterOutOfBounds>(),
+            [MonsterOutOfBounds { monster }]
+        );
+        assert_eq!(
+            harness.world.get::<Transform>(monster).unwrap().pos,
+            Vec3::ZERO
+        );
     }
 
     #[test]
@@ -2008,6 +2061,30 @@ mod tests {
         assert_eq!(*harness.world.get::<Transform>(avatar).unwrap(), before);
         let location = harness.world.get::<PlayerLocation>(player).unwrap();
         assert_eq!(location.pos, before.pos);
+    }
+
+    #[test]
+    fn a_monster_force_sync_out_of_bounds_reports_it_and_stays_put() {
+        let mut harness = testing::harness();
+        with_bounds(&mut harness);
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let ctx = harness.ctx(harness.owner);
+
+        let req = force_sync_to(raw_id(&harness, monster), 0, Vec3::new(5000.0, 0.0, 0.0));
+        let rsp = on_entity_force_sync(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(
+            harness.events::<MonsterOutOfBounds>(),
+            [MonsterOutOfBounds { monster }]
+        );
+        assert_eq!(
+            harness.world.get::<Transform>(monster).unwrap().pos,
+            Vec3::ZERO
+        );
     }
 
     #[test]
