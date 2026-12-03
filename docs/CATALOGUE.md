@@ -5855,6 +5855,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
     summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the
     boat appears.
+    - FAIL 2026-12-03 B-2: before unlocking, F unlocks the waypoint (no summon is offered); the summoned boat was not seen on screen.
   - [ ] **In-game:** the host boards its Waverider at waypoint 1003 (`tp 4887 440 4703 3`, swim in
     from outside 4 m) and sails; a guest joins the host's world meanwhile. The guest loads
     normally beside the host with its own team names and skill bar, and sees the boat.
@@ -7835,6 +7836,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
     2 s the current avatar's HP rises to the auto heal percent set in the statue's menu.
   - [ ] **In-game:** on a fresh account, open a Statue of The Seven's menu; auto heal shows
     switched on.
+    - FAIL 2026-12-03 B-4: no statue found; points 3, 4 and 7 show locked waypoints, so the menu was never opened.
   - [ ] **In-game:** with auto heal switched off in the statue's menu, walk a hurt avatar onto
     the statue; its HP stays, and dead party members still revive.
 
@@ -8464,11 +8466,12 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`, `dungeon.rs`)
 - [x] **DUN-109** The main world's explore entrances (3.4 entry types 1 to 6) follow official 3.4's explore state: at each login one its owner cannot explore yet (its level or quest condition unmet) loses its unlock and refuses every plain unlock (the client's, a script's, a quest's, an activity's and `unlockmap`) until a level up or a finished quest meets the condition; then the owner gets `DungeonEntryToBeExploreNotify` (scene, config id, point) and the `DUNGEON_ENTRY_TO_BE_EXPLORED` watcher moves (QST-262).
   - unit-tested: world-dungeon `only_the_scenes_explore_entrances_short_of_their_conditions_are_unexplorable`, `a_held_entrance_the_change_opened_is_to_be_explored_with_its_config_id`, `an_entrance_not_held_is_never_to_be_explored`; player-core `a_held_entrance_loses_its_unlock_and_refuses_unlocking_without_a_notify`, `a_hold_replaces_the_last_one`, `a_released_entrance_unlocks_again_and_is_released_once`, `unlock_all_skips_a_held_entrance`, `the_held_entrances_are_not_saved_but_their_relock_is`
   - [x] **In-game:** at Adventure Rank 20 or above type `unlockmap`, then `prop player_level 15 @<uid>` and log in again; the domain at scene 3 point 45 shows locked on the map, and `tp 1639 196 -2660 3` beside it leaves it locked.
-  - [ ] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 1716 257 -663.4 3` beside the Valley of Remembrance door at scene 3 point 42; it stays locked. Then `give 102` adventure experience until Adventure Rank 10; the entrance shows its to-be-explored mark, and walking up to the door and pressing F unlocks it (`UnlockTransPointReq` {3, 42}, then `ScenePointUnlockNotify` [42]). Not point 50: its group limit seals it until group 133004088's puzzles lift it, so the 7.2 client sends nothing there.
+  - [x] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 1716 257 -663.4 3` beside the Valley of Remembrance door at scene 3 point 42; it stays locked. Then `give 102` adventure experience until Adventure Rank 10; the entrance shows its to-be-explored mark, and walking up to the door and pressing F unlocks it (`UnlockTransPointReq` {3, 42}, then `ScenePointUnlockNotify` [42]). Not point 50: its group limit seals it until group 133004088's puzzles lift it, so the 7.2 client sends nothing there.
 - [x] **DUN-110** The rest of official 3.4's explore state reaches the client: `GetScenePointRsp`'s not-explored, to-be-explored and not-interacted entrance lists by config id (to-be-explored: explorable at login or since, still locked; not-interacted: those the owner's Domains tab has not marked through `InteractDailyDungeonInfoNotify`, a set saved per scene), and `GetDungeonEntryExploreConditionReq`'s hint for a held, locked entrance (`LOGIC_OR` its first level condition, `LOGIC_AND` several, no comb its first condition), `FAIL` for any other point.
   - unit-tested: world-dungeon `only_the_scenes_explorable_explore_entrances_still_locked_are_to_be_explored`, `an_or_entrance_hints_its_first_level_condition_or_nothing`, `an_and_entrance_hints_several_conditions`, `without_a_comb_the_first_condition_is_hinted_and_padding_alone_fails`, `a_comb_past_or_hints_nothing`; player-core `a_released_entrance_is_to_be_explored_until_it_unlocks`, `a_login_replaces_the_to_be_explored_entrances`, `the_point_answer_lists_the_held_and_to_be_explored_entrances_by_config_id`, `an_interaction_marks_every_to_be_explored_entrance_seen`, `scene_progress_round_trips_every_set`, `the_to_be_explored_entrances_are_not_saved`
   - [x] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 2257 273 -251 3` beside the domain at scene 3 point 50 and open its popup; it names Adventure Rank 10 as what opens it.
   - [ ] **In-game:** on that account, `give 102` adventure experience until Adventure Rank 10, then open the Adventurer's Handbook, Domains tab; its new mark shows, clears once the tab is open and stays cleared after logging in again. Weapon Ascension lists the domain at point 50 (Cecilia Garden) as Unknown while its entrance is locked (official 3.4 lists only unlocked entrances); `tp 2257 273 -251 3`, walk up to the entrance and reopen the tab, and the row shows its name and rewards.
+    - FAIL 2026-12-03 B-1: the tab clears server-side, but point 50 stays sealed by its group limit; walking up sends nothing, so Cecilia Garden stays Unknown.
 
 ### 8.6 The handbook's Domains tab
 Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`). Plans: 050, 032. Milestones: M7.
@@ -9862,6 +9865,7 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
 - [x] **QST-294** Meeting an NPC (`MeetNpcReq`, official `onMeetNpcReq`) records the NPC row's `firstMetId` once in the met NPCs the burst's `MetNpcIdListNotify` lists and answers it in `MeetNpcRsp`: `FAIL` for an NPC naming none or met before, `NOT_FOUND_CONFIG` for an unknown NPC. An NPC naming a first meeting `NpcFirstMetExcelConfigData` lacks fails the load. The table's sub quest lists feed only official's data version upgrades of pre-2.1 accounts, which no save here needs.
   - unit-tested: resources `an_npc_naming_a_first_meeting_needs_its_row`; player-quest `meeting_an_npc_records_its_first_meeting_once`, `meeting_an_npc_without_a_first_meeting_or_a_row_records_nothing`
   - [ ] **In-game:** on a fresh account, walk up to Amber (NPC 1002, first meeting 21) until her name shows; the gate trace shows `MeetNpcReq` answered by `MeetNpcRsp` with first meeting 21 and retcode 0, and after a relog `MetNpcIdListNotify` lists 21.
+    - FAIL 2026-12-03 B-5: Amber is only in the dynamic group 133001072, which a fresh account never loads; no MeetNpcReq.
 - [x] **QST-227** The 3.4 talk execs `SET_GADGET_STATE` (347 7.2 talks) and `TRANSFER` (no 7.2 use) run as official: `SET_GADGET_STATE` sets the talk state of the gadget talked to (the `NpcTalkReq` entity), which must be the gadget the talk row's `extraLoadMarkId` names (config, then group), with `GadgetTalkChangeNotify`, then a non-zero state raises `EVENT_GADGETTALK_DONE` (source the talk id) on its group; a bad state, no such gadget or another one fails the talk, and a gadget off any group gets the state and fails the talk. `TRANSFER` does nothing, as 3.4 has no case for it. Mains 11019, 13024, 74217, 75121, 76089 and 79029 no longer wait on it (76089's only such talk, 6865001, names group 0 and fails as official).
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `set_gadget_state_sets_the_state_of_the_gadget_the_row_names`, `set_gadget_state_fails_on_a_bad_state_no_gadget_or_one_the_row_does_not_name`, `set_gadget_state_on_a_gadget_off_any_group_sets_the_state_then_fails_the_talk`, `npc_talk_hands_the_talked_to_entity_to_the_finish_execs`, `transfer_changes_nothing_and_lets_the_talk_go_on`; resources `a_talk_row_keeps_its_typed_execs_and_drops_the_padding`
@@ -11555,6 +11559,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
 - [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
   - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_7_2_code`
   - [ ] **In-game:** on a fresh account with `openstate 2000 1`, talk to the Sacred Sakura for the first time; its new mark clears and stays cleared after a relog.
+    - FAIL 2026-12-03 B-3: the Sacred Sakura (group 133220200 suite 2) never spawns; quest 201310 stays not live, so no first talk.
   - [ ] **In-game:** pack edit: run `openstate 2000 1` and `give 304 75`, offer at the Sacred
     Sakura up to level 3 and claim its level 2 and 3 rewards from the offering menu; both pay
     their items (the pack's `Server/RewardOutputControl.json` rows for 211002 and 211003 carry
@@ -11586,14 +11591,16 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
   - [ ] **In-game:** with offering 10 open, `give 308 60` and offer twice at its shrine (scene 3,
     by waypoint 1708); the gadget 220123 shows once in the bag after level 1 and is not granted a
     second time at level 2, and level 2 sends `QuestGlobalVarNotify` with 7603901 at 1.
-  - [ ] **In-game:** run `openstate 4004 1` and `give 302 30`, then offer at the Fountain of Lucine
+    - FAIL 2026-12-03 B-9: Construct stays greyed until Paha Isle exploration reaches 10%, so no offer can be sent.
+  - [x] **In-game:** run `openstate 4004 1` and `give 302 30`, then offer at the Fountain of Lucine
     (offering 7); it rises to level 1 instead of answering `OFFERING_NOT_OPEN`.
   - [ ] **In-game:** run `openstate 7011 1` and `give 107036 3`, then offer at the altar of
     offering 19 (scene 3); the gate trace shows `PlayerPropNotify` with 10080 going from 20000 to
     24000 and 10081 left at 20000, and the TPS stamina bar is longer on the next TPS play.
+    - FAIL 2026-12-03 B-9: no scene 3 gadget for offering 19 was found to offer at.
 - [x] **FEA-144** Offering level watchers (`TRIGGER_OFFERING_LEVEL`) count levels reached, also before the watcher existed.
   - unit-tested: feature-exploration `an_offering_watcher_added_after_its_level_counts_it_at_once`, `an_offering_watcher_steps_on_its_level_or_any_above`
-  - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and open
+  - [x] **In-game:** with the sacred tree already at a level an achievement asks for, relog and open
     the achievements; that achievement shows as complete.
 - [x] **FEA-145** World routines (the snow mountain kind) open from the offering's `OPEN_ROUTINE`: a special, normal and backup routine drawn, shown on the owner's map and a co-op guest's (`WorldAllRoutineTypeNotify`, rank 4600), and redrawn at the weekly reset.
   - unit-tested: feature-exploration `opening_draws_a_special_then_the_normal_then_the_backup_routine`, `an_unknown_type_does_not_open`, `the_weekly_refresh_redraws_and_resets_the_finished_count`, `a_refresh_stamped_in_a_later_week_holds_until_that_week_has_passed`, `a_relogin_before_the_refresh_registers_the_unfinished_groups_again`, `closing_unloads_every_group_and_tells_the_world`, `the_world_notify_lists_each_routine_and_the_next_refresh`, `the_offering_action_names_the_snow_mountain`
@@ -11622,6 +11629,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
     nothing new leaves it there.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
+    - FAIL 2026-12-03 B-7: the chest raised area 3 to 1 explore point, but no way into the reputation page was found on this client.
   - [x] **In-game:** `tp 1589 280 -1510 3` and interact with the temple gadget there (group
     133001328, config 328001, interact 2); Mondstadt's exploration progress rises once, and a relog
     then a second interact adds nothing.
@@ -11985,7 +11993,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
       their 36 hint gadgets)
 - [x] **FEA-174** Death zones on the world owner: seeded at login from `Server/ConfigDeathZone.json` (official 3.4's 45 zones, one per 7.2 `DeathZone` polygon, each zone's `polygonList` its own id; a pack without the file matches the zones from the client polygons), sent as `DeathZoneInfoNotify` on scene entry, each teleport, a relog and to a joining guest.
   - unit-tested: feature-exploration `the_owner_starts_with_each_zone_at_its_default`, `a_held_zone_keeps_its_state_and_a_missing_one_is_added_at_login`, `a_guest_in_the_owners_world_is_not_seeded`, `each_death_zone_polygon_becomes_a_closed_zone_at_level_0`, `a_group_inside_one_polygon_joins_it_and_one_in_none_or_two_stays_unmatched`, `the_height_border_keeps_a_group_out`, `matched_configs_replace_the_packs_empty_overlay`, `the_world_notify_lists_the_owners_map_and_nothing_for_a_player_without_one`
-  - [ ] **In-game:** on the live pack (its `Server/ConfigDeathZone.json` lists zone 330101 closed
+  - [x] **In-game:** on the live pack (its `Server/ConfigDeathZone.json` lists zone 330101 closed
     by default), log in with a fresh account; the client gets a `DeathZoneInfoNotify` listing 330101
     closed on scene entry, after each teleport and again after a relog, with no client error.
   - [ ] **In-game:** on the live pack, let Marana's group 133301038 open zone 330111 on the host
@@ -16297,7 +16305,7 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
   - [x] **In-game:** start the 7.2 client against the all-in-one; it passes the title screen with no `FormatException` from `ConfigManager.OnGetComboConfig` in the client log and no HoYoPass `NetworkError`.
   - [ ] **In-game:** put an override `shield_load_config.json` with another `name` in `sdk.static_dir`, restart sdk; the client's login screen shows the new name.
 - [x] **PLT-246** The user agreement dialog passes: `getAgreementInfos` and `operateAgreement` answer canned JSON.
-  - [ ] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, log in on a fresh client install; no agreement dialog blocks the login and the log has no `unhandled` line for `/mdk/agreement/api/`.
+  - [x] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, log in on a fresh client install; no agreement dialog blocks the login and the log has no `unhandled` line for `/mdk/agreement/api/`.
 - [x] **PLT-247** The risk check (`POST /account/risky/api/check`) answers no risk, so the login shows no captcha.
   - [ ] **In-game:** with sdk debug logging, log in by password; no captcha appears and the log shows `/account/risky/api/check` answered, with no `unhandled` line for it.
 - [x] **PLT-248** The login alert announcement and picture (`getAlertAnn`, `getAlertPic`) answer empty, so no alert pops up.
@@ -17794,6 +17802,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - unit-tested: proto-v72 `v72_gallery_blossom_and_offering_messages_take_their_7_2_cmd_ids`, `v72_blossom_chest_info_keeps_the_shared_numbering`
   - [x] **In-game:** interact with a sacred tree and offer to it; the gate trace shows `OfferingInteractReq` on 8367 with the offering at 2 and `PlayerOfferingReq` on 148 with it at 3.
   - [ ] **In-game:** open the map at adventure rank 12 or more; the gate trace shows `GetBlossomBriefInfoListReq` on 27168 with the city list at 9, and after quest 7065101's talk the client sends `OpenBlossomCircleCampGuideNotify` on 26611, camps at 4, refresh at 14.
+    - FAIL 2026-12-03 B-6: two map opens at AR30 sent no `GetBlossomBriefInfoListReq`; the server pushes the blossom notifies at login instead.
   - [x] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375, `tp 1561 268 -1325 3` and clear it; the chest appears with an open prompt, and the gate trace of its appear shows `BlossomChestInfo` with `resin` at 1 and the player's uid packed at 2 and 3.
 - [x] **PRO-99** `GadgetInteractReq` (1891) carries `claim_times` at 1 and `resin_cost_type` at 6 with the fragile, transient (7) and primogem (8) cost types.
   - unit-tested: proto-v72 `v72_gadget_interact_req_carries_the_claim_times_at_1`, `v72_gadget_interact_req_reads_the_fragile_transient_and_primogem_cost_types`
