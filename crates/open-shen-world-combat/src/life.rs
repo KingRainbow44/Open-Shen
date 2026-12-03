@@ -11,7 +11,7 @@ use open_shen_world_scene::scene::players_in_scene;
 use crate::buff::server_buff_list;
 use crate::error::CombatError;
 use crate::events::LifeStateChanged;
-use crate::hp::{HpReason, write_hp};
+use crate::hp::{HpReason, context_move_seq, write_hp};
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
 
@@ -78,6 +78,32 @@ pub fn revive(
     hp: ReviveHp,
     reason: HpReason,
 ) -> Result<(), CombatError> {
+    revive_with(world, entity, hp, reason, DieInfo::default())
+}
+
+/// Official ability revive: its `ChangeHpContext` names the reviver and carries the move seq.
+pub fn revive_by(
+    world: &mut World,
+    entity: Entity,
+    hp: ReviveHp,
+    reason: HpReason,
+    reviver: Option<Entity>,
+) -> Result<(), CombatError> {
+    let info = DieInfo {
+        killer: reviver,
+        move_reliable_seq: context_move_seq(world, entity),
+        ..DieInfo::default()
+    };
+    revive_with(world, entity, hp, reason, info)
+}
+
+fn revive_with(
+    world: &mut World,
+    entity: Entity,
+    hp: ReviveHp,
+    reason: HpReason,
+    info: DieInfo,
+) -> Result<(), CombatError> {
     let Some(life) = world.get::<Life>(entity).copied() else {
         return Err(CombatError::NotACreature(entity));
     };
@@ -109,7 +135,7 @@ pub fn revive(
         entity,
         LifeState::Alive,
         LifeState::Revive,
-        DieInfo::default(),
+        info,
         DeadHp::Kept,
     )
 }
@@ -155,7 +181,7 @@ fn change_life(
             entity,
             from: life.state,
             to,
-            killer: info.killer,
+            killer: info.killer.filter(|_| to == LifeState::Dead),
         },
     );
     Ok(())
@@ -236,6 +262,7 @@ mod tests {
     use open_shen_proto::MessageKind;
 
     use open_shen_types::FightProp;
+    use open_shen_world_scene::entity::Motion;
 
     use super::*;
     use crate::hp::{HpChange, HpOutcome, change_hp};
@@ -357,6 +384,52 @@ mod tests {
         );
         let [(_, revived)] = scene.sent::<LifeStateChangeNotify>().try_into().unwrap();
         assert_eq!(revived.life_state, LifeState::Revive.code());
+        assert_eq!(
+            (revived.source_entity_id, revived.move_reliable_seq),
+            (0, 0)
+        );
+    }
+
+    #[test]
+    fn an_ability_revive_names_the_reviver_and_sends_the_last_move_seq_plus_fifty() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 1000.0)]));
+        let reviver = scene.monster(with_base(&[(FightProp::BaseHp, 50.0)]));
+        scene.show(avatar);
+        let moved = Motion {
+            last_reliable_seq: 7,
+            ..Motion::default()
+        };
+        scene.world.entity_mut(avatar).insert(moved);
+        dead(&mut scene, avatar);
+        scene.events::<LifeStateChanged>();
+
+        let hp = ReviveHp::Flat(500.0);
+        revive_by(
+            &mut scene.world,
+            avatar,
+            hp,
+            HpReason::AddRevive,
+            Some(reviver),
+        )
+        .unwrap();
+
+        let reviver_id = scene.entity_id(reviver);
+        let [(_, revived)] = scene.sent::<LifeStateChangeNotify>().try_into().unwrap();
+        assert_eq!(
+            (revived.source_entity_id, revived.move_reliable_seq),
+            (reviver_id, 57)
+        );
+        let [(_, own)] = scene
+            .sent::<AvatarLifeStateChangeNotify>()
+            .try_into()
+            .unwrap();
+        assert_eq!(
+            (own.source_entity_id, own.move_reliable_seq),
+            (reviver_id, 57)
+        );
+        let [changed] = scene.events::<LifeStateChanged>().try_into().unwrap();
+        assert_eq!((changed.to, changed.killer), (LifeState::Alive, None));
     }
 
     #[test]

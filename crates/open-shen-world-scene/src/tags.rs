@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{LevelTagDataNotify, SceneDataNotify};
@@ -14,7 +14,7 @@ use crate::ids::{LevelTagId, SceneTagId};
 use crate::level_config::notified_level_configs;
 use crate::location::PlayerLocation;
 use crate::scene::{players_in_scene, scene_entity};
-use crate::world::{WorldState, owned_world, owned_world_mut};
+use crate::world::{OwnedWorld, WorldState, owned_world, owned_world_mut};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TagOp {
@@ -29,8 +29,43 @@ pub struct SceneTagOp {
     pub op: TagOp,
 }
 
+/// The player's own big world's tag ops by scene, carried by its presence save into other worlds.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct OwnWorldTags(pub BTreeMap<SceneId, Vec<SceneTagOp>>);
+
+/// The owned world's tag ops where `player` owns one here, else the copy it was loaded with.
+pub(crate) fn own_world_tags(world: &World, player: Entity) -> OwnWorldTags {
+    let Some(owned) = world.get::<OwnedWorld>(player) else {
+        return world
+            .get::<OwnWorldTags>(player)
+            .cloned()
+            .unwrap_or_default();
+    };
+
+    let scenes = owned.scenes.iter().filter(|(scene_id, scene)| {
+        !scene.tag_ops.is_empty() && !is_transient_dungeon(world, **scene_id)
+    });
+    OwnWorldTags(
+        scenes
+            .map(|(scene_id, scene)| (*scene_id, scene.tag_ops.clone()))
+            .collect(),
+    )
+}
+
 /// `isDefaultValid` rows with the owner's ops applied, ascending; official ignores `cond` here.
 pub fn active_scene_tags(world: &World, scene_id: SceneId) -> Vec<SceneTagId> {
+    let ops = owned_world(world)
+        .and_then(|owned| owned.scenes.get(&scene_id))
+        .map_or(&[][..], |scene| &scene.tag_ops[..]);
+    scene_tags_with(world, scene_id, ops)
+}
+
+/// The `isDefaultValid` rows of `scene_id` with `ops` applied, ascending.
+pub(crate) fn scene_tags_with(
+    world: &World,
+    scene_id: SceneId,
+    ops: &[SceneTagOp],
+) -> Vec<SceneTagId> {
     let data = &world.resource::<GameData>().0;
     let defaults: Vec<SceneTagId> = data
         .scene()
@@ -39,9 +74,6 @@ pub fn active_scene_tags(world: &World, scene_id: SceneId) -> Vec<SceneTagId> {
         .filter(|row| row.scene_id == scene_id && row.is_default_valid)
         .map(|row| SceneTagId(row.id))
         .collect();
-    let ops = owned_world(world)
-        .and_then(|owned| owned.scenes.get(&scene_id))
-        .map_or(&[][..], |scene| &scene.tag_ops[..]);
     apply_tag_ops(&defaults, ops)
 }
 

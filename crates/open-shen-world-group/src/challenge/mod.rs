@@ -24,8 +24,8 @@ use open_shen_resources::{AbilityState, ResourcePack};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, LifeState, SceneId, Uid};
 use open_shen_world_ability::{AbilityStateChanged, StateChange};
 use open_shen_world_combat::{
-    CombatLimits, CreatureDamaged, ElementReactionTriggered, FightProps, HpRatioChanged, Life,
-    LifeStateChanged, ShieldAbsorbed,
+    CombatLimits, CreatureDamaged, ElementReactionTriggered, FightProps, HpRatioChanged,
+    LifeStateChanged, ShieldAbsorbed, all_avatars_dead,
 };
 use open_shen_world_scene::enter::Entering;
 use open_shen_world_scene::entity::EntityKind;
@@ -640,13 +640,7 @@ fn on_avatar_died(world: &mut World, avatar: Entity) {
     let Some((player, uid)) = owner_of(world, avatar) else {
         return;
     };
-    let all_dead = world.get::<ActiveTeam>(player).is_some_and(|team| {
-        team.avatars.iter().all(|avatar| {
-            world
-                .get::<Life>(*avatar)
-                .is_some_and(|life| life.state == LifeState::Dead)
-        })
-    });
+    let all_dead = all_avatars_dead(world, player);
     for group in groups_watching(world, uid) {
         let indices = all_indices(world, group);
         for_conds(world, group, &indices, |cond, _| {
@@ -1399,7 +1393,7 @@ mod tests {
     };
     use open_shen_types::{Guid, Retcode, Vec3};
     use open_shen_world_ability::{AbilityGroups, GroupTarget};
-    use open_shen_world_combat::{ReactionReport, ReactionType, record_reaction};
+    use open_shen_world_combat::{Life, ReactionReport, ReactionType, record_reaction};
     use open_shen_world_scene::scene::SceneRoot;
 
     use super::father::{ChildPoints, attach_child, create_father, modify_father, start_father};
@@ -2267,6 +2261,19 @@ function action_tagged(context, evt) return 0 end
         world.die(world.avatar);
         assert!(world.running(1));
         world.die(bench);
+        assert!(!world.running(1));
+        assert_eq!(world.harness.log(), ["7 lost 1 9"]);
+    }
+
+    #[test]
+    fn a_survive_challenge_counts_an_avatar_neither_alive_nor_dead_as_dead() {
+        let mut world = world();
+        let bench = world.bench(OWNER);
+        world.harness.team(OWNER, &[world.avatar, bench]);
+        world.harness.world.get_mut::<Life>(bench).unwrap().state = LifeState::Revive;
+        world.begin(1, 9, &[60, 5]).unwrap();
+
+        world.die(world.avatar);
         assert!(!world.running(1));
         assert_eq!(world.harness.log(), ["7 lost 1 9"]);
     }

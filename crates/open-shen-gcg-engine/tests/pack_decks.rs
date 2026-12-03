@@ -148,8 +148,8 @@ const RESERVE_DECKS: [u32; 21] = [
     100, 101, 102, 202, 206, 207, 211, 11101, 12105, 12302, 12307, 13101, 13102, 14001, 14004,
     14101, 14104, 14204, 15302, 20001, 20004,
 ];
-/// Reserve cards whose skill script the pack lacks (`Char_Skill_32022`, `Char_Skill_36032`).
-const UNSCRIPTED_RESERVE: [(u32, u32); 3] = [(12302, 3603), (12307, 3603), (14101, 3202)];
+/// Reserve cards whose skill script the pack lacks.
+const UNSCRIPTED_RESERVE: [(u32, u32); 0] = [];
 const T0: DuelTime = DuelTime(0);
 const ROUNDS: u32 = 4;
 const SEEDS: [u64; 3] = [1, 2, 3];

@@ -868,9 +868,8 @@ rider's current avatar in `scene` takes the vehicle's motion through step 4's ke
 (`landing_pos`: a `FALL_ON_GROUND` at x and z below `f32::EPSILON` keeps the avatar's own) and
 steps 5 and 6 as the rider's own current avatar move (the speed check under the rider's samples,
 then `Transform`, `Motion`, `PlayerLocation`, last valid and quest ranges), as official calls
-`setMotionInfo` on the avatar with the vehicle's `MotionInfo`. No bounds check (the vehicle's
-move passed step 4) and nothing forwarded. A fight, none or landing motion is step 1's for the
-rider's avatar, and
+`setMotionInfo` on the avatar with the vehicle's `MotionInfo`. No bounds check (the vehicle's move passed step 4)
+and nothing forwarded. A fight, none or landing motion is step 1's for the rider's avatar, and
 any other motion with no position moves nothing. The sight centre is the current avatar's
 position, so the rider's view and load anchor follow the vehicle; the 7.2 client sends no move
 for a seated avatar, so without this the rider's view stays at the boarding point and misses its
@@ -3080,6 +3079,16 @@ the feature each proves:
   `isPosValid`), and official `onEntityForceSyncReq` was checked for a control rule: it has none,
   so the default stays open and `strict_force_sync` keeps the stricter one. Tests seen failing
   first, plus guards for in-bounds moves and gadgets. In-game check under CMB-176, not run.
+- [12-03-2026] `fix/world-scene-avatar-bounds-motion`, the avatar half of movement step 4 matches
+  the monster one: an own avatar's fight or none move out of the bounds emits no
+  `AvatarOutOfBounds`, as official `Entity::setMotionInfo` reaches no `Avatar::checkPosition`
+  for it. Review fix: a fight, none or landing move, in the bounds or out, is withheld without
+  storing a position, a speed check or a forward (step 1), for a rider's carried move too; a
+  fight keeps its state and the current avatar's last valid timer clears. Tests seen failing
+  first. CMB-40's in-game check unticked, a second one added; neither run. Round 2: a dead
+  current avatar's moves drop (step 3) and an avatar landing at x and z below `f32::EPSILON`
+  keeps its current x and z (step 4), both as official; tests seen failing first. A co-op
+  dash attack check added under WLD-47, not run.
 - [12-03-2026] (03:38:25) The area play type (official `PlayerSceneComp`'s `onChangeClimateArea`,
   `onChangeClimateType` and `notifyAreaPlayData`), as designed under "Climate meter": a meter type
   change emits `ClimateTypeChanged` (a full trans meter's reset adds a move to `Normal`),
@@ -3091,16 +3100,6 @@ the feature each proves:
 - [12-03-2026] (06:01:24) Review fixes to the area play type: `ClimateTypeChanged` now precedes
   `ClimateMeterFull`, so the area play notifies go out before a trans move as official; with
   `climate_meter` off a spawn drops a saved `Climate`. Tests seen failing first, then passing.
-- [12-03-2026] `fix/world-scene-avatar-bounds-motion`, the avatar half of movement step 4 matches
-  the monster one: an own avatar's fight or none move out of the bounds emits no
-  `AvatarOutOfBounds`, as official `Entity::setMotionInfo` reaches no `Avatar::checkPosition`
-  for it. Review fix: a fight, none or landing move, in the bounds or out, is withheld without
-  storing a position, a speed check or a forward (step 1), for a rider's carried move too; a
-  fight keeps its state and the current avatar's last valid timer clears. Tests seen failing
-  first. CMB-40's in-game check unticked, a second one added; neither run. Round 2: a dead
-  current avatar's moves drop (step 3) and an avatar landing at x and z below `f32::EPSILON`
-  keeps its current x and z (step 4), both as official; tests seen failing first. A co-op
-  dash attack check added under WLD-47, not run.
 - [12-03-2026] (07:08:31) `fix/world-gadget-zero-landing-ride`: step 5's speed check now reads
   step 4's kept x and z (`check_and_drag` takes the position), as official `checkMoveSpeed` gets
   the landing's rewritten vector; before, a landing at zero far from the origin was dragged back
