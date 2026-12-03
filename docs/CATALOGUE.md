@@ -3792,7 +3792,7 @@ Crates: script. Plans: 053. Milestones: M2, M8.
   - unit-tested: script `try_set_inside_the_small_region_sets_its_point_and_on_opt_1_the_vision_types`, `try_set_outside_the_big_region_clears_and_on_opt_1_resets_the_vision_types`, `try_set_between_the_regions_keeps_the_point_and_the_vision_types`, `try_set_on_opt_0_sets_the_point_and_leaves_the_vision_types`, `try_set_applies_the_vision_types_even_when_the_set_or_clear_fails`, `try_set_takes_a_nil_opt_type_or_vision_list_as_no_vision_change`, `try_set_neither_sets_nor_clears_on_a_region_shape_the_helper_cannot_test`
   - partial: runs as its Lua twin / whether official's native call does more than the twin
   - waiting: server data (079 "Post-3.4 ScriptLib and region behaviour")
-  - [ ] **In-game:** in scene 3, with the gate trace on, walk into region 313009 of group 133001313 (the sphere near x 1307, z -1943); `PlayerEyePointStateNotify` (28986) arrives with `is_use_eye_point` true and region 313009's entity at 15, and the entities around the point stream in. The pack's callers run only from the small region's enter, so the clear branch is unit-tested only.
+  - [x] **In-game:** in scene 3, with the gate trace on, walk into region 313009 of group 133001313 (the sphere near x 1307, z -1943); `PlayerEyePointStateNotify` (28986) arrives with `is_use_eye_point` true and region 313009's entity at 15, and the entities around the point stream in. The pack's callers run only from the small region's enter, so the clear branch is unit-tested only.
 - [x] **WLD-160** `StopReminder` is bound and answers official's 0, sending nothing: the 7.2 client's 4838 handler shows a reminder rather than stopping one (009 11-29). Built on the assumed answer to 053's open question.
   - unit-tested: script `stop_reminder_is_0_and_sends_nothing`
   - see also: PRO-45
@@ -3954,7 +3954,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
   - unit-tested: script `the_common_tips_go_to_the_owner_only`,
     `a_tutorial_without_uids_goes_to_the_owner_and_with_uids_to_each_in_the_scene`,
     `common_player_tips_go_to_the_owner_with_their_text_map_ids`
-  - [ ] **In-game:** start a character trial (scene 41005, group 241005003); the avatar try-out
+  - [x] **In-game:** start a character trial (scene 41005, group 241005003); the avatar try-out
     common tip shows, and closes when the script closes it.
 - [x] **WLD-172** Camera looks at a position or a gadget, delayed or by template
   (`BeginCameraSceneLook`, `BeginCameraSceneLookWithTemplate`), one waiting at a time.
@@ -4036,7 +4036,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   - [ ] **In-game:** defeat Andrius in Wolvendom (scene 3, group 133002259, near x 1982, z -239)
     while standing in the arena; its script closes weather area 4 and the arena's cloudy sky gives
     way to the surrounding weather without a reload.
-  - [ ] **In-game:** from outside the Chasm (area 2004 side), walk into the 15 m ring at its
+  - [x] **In-game:** from outside the Chasm (area 2004 side), walk into the 15 m ring at its
     entrance (scene 3, group 133103003, near x 600, z 1760); the server sends
     `SceneAreaWeatherNotify` for area 2152 on entering the ring and the lighting shows.
 - [x] **WLD-177** `SkipTeyvatTime` moves the clock forward for the scene (the clock rules: WLD-94).
@@ -4088,6 +4088,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     suite 3, which holds the drum portal); use the drum portal (gadget 71016); a short loading
     screen plays and the avatar lands near x 337.5, z 305.9 facing yaw -82.7, the level tag now 17
     (`ChangeToTargetLevelTagWithParamTable`).
+    - FAIL 2026-12-03 B-17: scene 9 has no ground at the spot (the avatar falls into the abyss); 4006809 sets level tag 16 and scene tag 1015, 4007010 stays unstarted.
 - [x] **WLD-180** Cutscene calls (`PlayCutScene`, `PlayCutSceneWithParam`) play a cutscene for the
   scene, with or without a wait, and raise `EVENT_CUTSCENE_END` on the group.
   - unit-tested: script `a_cutscene_goes_to_the_scene_and_a_second_is_refused_while_one_waits`,
@@ -4426,7 +4427,7 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
   flora).
   - unit-tested: script-world-gadget
     `the_gather_list_holds_the_callers_owned_gathers_in_their_default_state`
-  - [ ] **In-game:** `tp 1660 254 -1314 3` and strike the tree of group 133001025 (config 25018,
+  - [x] **In-game:** `tp 1660 254 -1314 3` and strike the tree of group 133001025 (config 25018,
     gadget 70290002) once; its fruit gather (config 25019, `owner = 25018`) drops to the ground
     (`GadgetStateNotify` with state 1, `GatherDrop`, for it), and the server log shows no "is not
     bound" line for `GetGatherConfigIdList`.
@@ -10161,6 +10162,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - unit-tested: world-combat `a_sit_down_tells_who_sat_where_in_which_scene`; world-gadget `a_caught_butterfly_tells_its_catcher_its_gadget_id_on_finish_only`, `a_caught_env_animal_tells_its_catcher_its_monster_id`; player-watcher `capture_env_animal_reach_num_counts_a_listed_animal`, `sit_down_in_point_is_a_leaf_the_seam_reports`; game `a_sit_down_counts_within_ten_of_the_named_dummy_point_of_its_scene`
   - plan: 061 (task "032 routes into `feed`")
   - [ ] **In-game:** with hidden achievement 81005 (`SIT_DOWN_IN_POINT` scene 3, `SitPointOnStatue_ForAchievement`) open, sit on the seat in the hands of Mondstadt's Statue of the Anemo Archon (scene 3, near 2318, 270, -755); 81005 completes. Sitting on any other bench leaves it open.
+    - FAIL 2026-12-03 B-14: SLOW, the seat marker shows on the palm but no Sit prompt appears.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2011001 2011 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (activity 2011 lists watcher 12011305, `CAPTURE_ENV_ANIMAL_REACH_NUM` 28050105, 8), relog, `spawn monster 28050105 1` and catch the wisp; the watcher moves by one, and catching a lizard leaves it.
 - [x] **QST-252** `TELEPORT_WITH_CERTAIN_PORTAL` moves its watcher as official `jumpToScene`: a transfer to scene point p0 of the main world scene (3) adds one when it starts.
   - unit-tested: world-scene `a_transfer_to_a_point_tells_who_jumped_where`; player-watcher `teleport_with_certain_portal_counts_its_point_in_the_main_scene_only`
@@ -10228,10 +10230,12 @@ Crates: player-watcher (`client.rs`, `stage.rs`). Plans: 061. Milestones: M5, M8
   - [ ] **In-game:** unlock an adventure glossary entry (global row 10561, `ADVENTURE_GLOSSARY_UNLOCK`, code 30); 10561 is removed the same way.
   - [ ] **In-game:** finish a Natlan relation (achievement 84328, `NATLAN_RELATION_COMPLETE`, code 18); 84328 completes.
   - [ ] **In-game:** log in; `WatcherAllDataNotify` lists the Beyond handbook rows 120013 and 120016 (073's `handbook.rs` adds them at login). Open the handbook's subscribe page and the personal edit page (`CLIENT_SUBSCRIBE_BEYOND_LEVEL` and `CLIENT_OPEN_EDIT_BEYOND_PERSONAL`, codes 6111 and 6113); the gate trace shows `WatcherEventTypeNotify` 6111 stepping 120013 (progress 5) and 6113 finishing 120016.
+    - FAIL 2026-12-03 B-16: SLOW, the login half passes; the Wonderlands pages have no data, so nothing can be subscribed or edited.
   - [ ] **In-game:** `OPEN_INSTRUMENT_WIDGET_PAGE` (code 24) and `OPEN_TEAM_SIDE_SELECT_DIALOG` (code 5031) have no 7.2 pack row; once one is listed, open that page and the row finishes.
 - [x] **QST-149** A live `COMBAT_CONFIG_COMMON` watcher grants its ability group (official `processAbilityGroupOnAddWatcher`) to every formal and trial avatar, limited to avatars with its feature tag when set, on add, removal (a delete too) and a new avatar; a watcher with no group grants nothing.
   - unit-tested: player-watcher `a_combat_watcher_grants_its_ability_group_while_live`, `deleting_a_combat_watcher_takes_its_grant_back`, `a_feature_tag_limits_the_grant_to_avatars_holding_it`, `an_empty_group_param_grants_nothing`
   - [ ] **In-game:** finish quest 35101, which gates the first combat tutorial (global row 1001, a `COMBAT_CONFIG_COMMON` client watcher with no ability group); its tip appears in the tips list.
+    - FAIL 2026-12-03 B-15: `WatcherChangeNotify` adds 1001, but after a fight the client reports nothing and the Tutorials archive stays empty.
   - [ ] **In-game:** log in with a team holding an avatar whose feature tags include 1055 and one without; achievement 82003's watcher (group `Achievement_Avatar_Shooter`) puts `Avatar_Common_Achievement_Listener` in the first's scene-entry abilities only (an `AbilityChangeNotify` carries it only for a watcher added mid-session).
 - [x] **QST-150** Multi-stage combat watchers (`COMBAT_MULTICOND_CONFIG_COMMON`, `WatcherEventStageNotify`): each listed stage adds to its count, and progress is the lowest (AND) or highest (OR) stage count.
   - unit-tested: player-watcher `and_logic_progress_is_the_lowest_stage_count`, `or_logic_progress_is_the_highest_stage_count`, `a_stage_outside_the_set_is_dropped`, `an_unknown_logic_keeps_the_count_but_not_the_progress`, `every_stage_reported_finishes_an_and_watcher`, `a_stage_report_leaves_other_kinds_alone`
@@ -10243,6 +10247,7 @@ Crates: player-watcher (`global.rs`, `push_tips.rs`, `world_watcher.rs`), resour
 - [x] **QST-151** Global watchers (tutorial tips, guide catalogs, world rows) are enabled at login when their predicates hold or from login with none, and on the quest finish that meets a quest predicate; a finished one is never added again and leaves the burst.
   - unit-tested: player-watcher `a_global_watcher_is_enabled_when_its_quest_predicate_holds`, `a_row_with_no_predicate_is_live_from_login`, `a_dormant_global_watcher_at_its_target_retires_on_login`, `a_global_watcher_with_no_progress_retires_when_enabled`, `a_finished_global_watcher_is_never_added_again`, `a_disabled_global_watcher_keeps_its_progress`
   - [ ] **In-game:** finish quest 35725, which gates global row 1026 (an `ENTER_AIRFLOW` client watcher), then ride an airflow without relogging; the gate trace shows `WatcherChangeNotify` with 1026 in its new list and tip 1026 enters the tips list.
+    - FAIL 2026-12-03 B-11: `WatcherChangeNotify` adds 1026, but riding a spawned airflow (70690004, 40200001) sends no `WatcherEventNotify`, and no tip shows.
   - [x] **In-game:** finish quest 35725, relog, then ride an airflow; the burst's `WatcherAllDataNotify` lists 1026 and tip 1026 enters the tips list.
 - [x] **QST-238** Global watchers gated on a current avatar predicate (avatar id, weapon type or element of the formal avatar) or a card game level predicate are live at login while it holds; a switch of the current avatar turns the old avatar's rows off and the new one's on, and a card game level-up turns on each reached level's rows, stopping at the first level no row names, as official.
   - unit-tested: player-watcher `a_current_avatar_row_is_off_without_a_matching_current_avatar`, `a_current_avatar_row_is_live_at_login_while_a_bow_user_leads`, `switching_the_current_avatar_turns_its_rows_on_and_off`, `a_card_game_level_row_is_live_at_login_from_its_level`, `a_card_game_level_up_turns_on_the_rows_of_the_level_reached`, `a_level_up_past_a_level_no_row_names_stops_there_as_official`
@@ -10342,7 +10347,7 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
   - unit-tested: player-watcher `kill_group_monster_counts_kills_in_the_listed_groups`, `kill_group_specific_monster_needs_group_and_config`, `battle_for_monster_die_or_counts_every_listed_kill`, `battle_for_monster_die_and_waits_for_every_listed_monster`, `battle_for_monster_die_and_keeps_its_kills_while_dormant`; game `a_death_to_a_monster_s_gadget_counts_as_the_monster`
   - [ ] **In-game:** in co-op, both players stand by monster 21011501 and fight it until it has turned on each of them, then one kills it; achievement 82055 (`BATTLE_FOR_MONSTER_DIE_OR`, or its siblings 82056 and 82057 once it is done) progresses for both players. Official 3.4 credits only the killer, the players in the monster's alert set and those it killed, so a console `killall` of a fresh spawn moves it for the `killall` target alone.
     - FAIL 2026-11-30 L32-3: in co-op a 21011501 kill moved 82056 and 82057 (82055 was already finished on both) only for the killer, or for the world owner on a console kill, never for both players. Fixed for rerun: official 3.4 credits only the killer, the players on the monster's alert set and those it killed, and the run never showed the second player on that set; the check now has both players fight it first, so a second player still left out points at the alert set itself.
-  - [ ] **In-game:** kill one of monsters 26040101 to 26040104, relog, then kill the rest; achievement 82091 (`BATTLE_FOR_MONSTER_DIE_AND`) completes.
+  - [x] **In-game:** kill one of monsters 26040101 to 26040104, relog, then kill the rest; achievement 82091 (`BATTLE_FOR_MONSTER_DIE_AND`) completes.
 - [x] **QST-167** Monster death kinds: `MONSTER_DIE` and `MONSTER_CATEGORY_DIE` (the handbook category code; a co-op kill only with the row's co-op flag), `MP_KILL_MONSTER_NUM` and `MP_KILL_MONSTER_ID_NUM` (describe ids, monster ids) and `KILL_MONSTER_IN_AREA` (the script areas and describe ids).
   - unit-tested: player-watcher `monster_die_counts_a_co_op_kill_only_when_the_row_allows_it`, `monster_category_die_counts_its_category_and_a_co_op_kill_only_when_allowed`, `the_mp_kill_kinds_read_the_describe_id_and_the_monster_id`, `kill_monster_in_area_needs_a_listed_area_and_describe_id`
   - [ ] **In-game:** with a reunion watcher of `MONSTER_CATEGORY_DIE` p0 3 open, defeat a handbook boss (Andrius, 29020102); its progress rises by one, and an elite does not move it.
@@ -10393,6 +10398,7 @@ Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`),
     to about 1.2 s). Delivery watchers send the client no notify, as official; read the saved
     watcher progress, or see the check on feature-activity's `delivery.rs`.
   - [ ] **In-game:** with achievement 81045 (`SceneObj_Storm_Lightning`) open, stand in a thunderstorm until lightning strikes the current avatar; 81045 completes.
+    - FAIL 2026-12-03 B-13: SLOW, `weather thunderstorm` and spawned lightning gadgets never strike the avatar.
   - [x] **In-game:** with achievement 81033 (`ClimateAbility_Cold`) open, let Sheer Cold defeat an avatar on Dragonspine; 81033 completes. A death to a monster there leaves it open.
   - [x] **In-game:** glide for 10 s; achievement progress for glide time/distance (81020/81021) rises and stamina drains while gliding.
   - [ ] **In-game:** with activity 5006's delivery watchers live, get the current avatar hit by
@@ -12319,6 +12325,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
 - [x] **FEA-195** The `CAPTURE_ANIMAL` watcher (achievements 80127 to 80129, 81182, 81183), as official `CaptureAnimalWatcher`: a capture adds one when the net is p0 (0 any), p3 lists the monster, one of p2's tags is among the net's tags the monster also has, and p1 lists the monster row's describe id (each list empty for any). Built on the assumed answer to 072 Q1: the slots as the 7.2 rows fill them, and p1, empty on every row, read as the describe ids.
   - unit-tested: player-watcher `capture_animal_counts_a_capture_with_its_net_and_a_matching_tag`, `capture_animal_counts_only_a_listed_monster`, `capture_animal_reads_p1_as_describe_ids_and_skips_a_monster_with_none`
   - [ ] **In-game:** with achievement 80127 (`CAPTURE_ANIMAL` net 220043, tag 1002) open, `give 220043 2`, slot the net and catch a wisp (monster 28050101); 80127 completes. A catch with no net slotted is refused and moves nothing.
+    - FAIL 2026-12-03 B-12: SLOW, the thrown net never lands on a spawned wisp or bird (they flee at once); `widget catch` serves only Linnea.
   - [ ] **In-game:** with hidden achievements 81182 (wisps) and 81183 (birds) open, catch a bird (monster 28030401) with the net; 81183 completes and 81182 stays open until a wisp is caught.
 - [x] **FEA-196** One-off gather point detectors: a quick use searches the nearest available one-off gather point (own world, held hint answered `PREV_DETECTED_GATHER_NOT_FOUND`, nearby radius, all collected), a find pays, starts the group and stores a hint circle with the scene it was found in, a miss keeps the item and starts the fail cooldown; gathering the point clears the hint; a reported hint clear reaches only a detector, and a flag meant for another kind is ignored.
   - unit-tested: feature-widget `a_find_pays_starts_the_group_and_answers_the_hint`, `a_miss_keeps_the_item_and_starts_the_fail_cooldown`, `a_valid_hint_answers_prev_detected_with_that_hint`, `outside_the_own_world_the_hint_is_never_read`, `nearby_and_no_avatar_answer_without_data`, `every_point_got_answers_all_collected`, `a_find_clears_the_other_hints_of_its_hint_group`, `a_detector_asks_for_the_gather_point_and_a_miss_uses_the_fail_cooldown`, `a_hint_left_by_the_last_detector_can_still_be_cleared`, `clearing_a_missing_hint_is_refused`, `a_hint_is_stored_and_sent_with_its_radius`, `a_hint_is_sent_with_the_scene_it_was_found_in`, `collecting_the_hinted_point_clears_the_hint`, `a_reported_clear_sends_the_hint_back_invalid`, `a_flag_meant_for_another_kind_is_ignored`
@@ -17674,6 +17681,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - unit-tested: proto-v72 `v72_watcher_change_notify_reads_the_new_list_at_4_and_the_removed_list_at_12`, `v72_watcher_event_type_notify_reads_a_recorded_notify_at_27620`
   - [x] **In-game:** make progress on an achievement the client counts, such as a climb; the gate trace shows `WatcherEventTypeNotify` on 27620 with the trigger type at 10.
   - [ ] **In-game:** finish quest 35725 (it enables global watcher row 1026, `ENTER_AIRFLOW`) and ride an airflow without relogging; the gate trace shows `WatcherChangeNotify` on 682 with 1026 at 4, then the client's `WatcherEventNotify` on 29994 for 1026.
+    - FAIL 2026-12-03 B-11: 682 carries 1026 at 4, but riding a spawned airflow sends no `WatcherEventNotify` (29994).
 - [x] **PRO-83** Quest item givings and bargains decode: `ItemGivingReq` (3192, giving 2, guid map 7, items 10) with `Rsp` (4706), and `BargainOfferPriceReq` (29926, price 11, bargain 15) answered on 3140.
   - unit-tested: proto-v72 `v72_item_giving_req_is_3192_with_the_items_at_10_the_guid_map_at_7_and_the_giving_at_2`, `v72_bargain_offer_price_req_is_29926_with_the_price_at_11_and_the_bargain_at_15`
   - [x] **In-game:** hand the asked items to an NPC in a quest giving; the gate trace shows `ItemGivingReq` on 3192 with the giving at 2 and the items at 10, answered by `ItemGivingRsp` on 4706, and the quest step finishes.
