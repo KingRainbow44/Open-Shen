@@ -570,7 +570,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
 
 - [x] **ACC-107** Item use (`UseItemReq`) follows official `checkUseItem`: count, use limit, use level, cooldown, held count, the use target, the satiation filter; weapons and artifacts and unbuilt ops answer `ITEM_NOT_USABLE` and keep the item.
   - unit-tested: player-core `a_count_of_0_past_the_use_limit_or_past_what_is_held_is_refused`, `a_weapon_guid_is_not_usable`, `a_missing_target_is_an_invalid_target`, `a_full_avatar_refuses_a_satiation_dish`; game `a_rejected_item_use_leaves_inventory_and_hp_unchanged`
-  - [ ] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag and the response carries retcode 0 (its heal is 0 HP).
+  - [x] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag and the response carries retcode 0 (its heal is 0 HP).
 - [x] **ACC-108** Healing items heal their target (or the team) by their params, up to max HP, and fill satiation; a healing item refuses a dead target.
   - unit-tested: player-core `a_team_hp_item_heals_its_param_times_the_count`, `a_healing_dish_buffs_its_chosen_avatar_and_fills_its_satiation`, `a_dead_avatar_target_is_refused_for_a_healing_item`
   - [x] **In-game:** eat a Sweet Madame with an injured avatar; its HP bar rises, up to max HP.
@@ -607,7 +607,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
 - [x] **ACC-299** An extra prop item (`ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY`, target `PLAYER_AVATAR`) adds its `AvatarExtraPropExcelConfigData` row's props to the avatar chosen at the born screen, once per use up to the row's `maxCount`, each prop the count times its value truncated, saved with the avatar; without that avatar the use is `CAN_NOT_FIND_AVATAR`, and an id without a row takes the item and adds nothing (official `ExtraPropComp::addExtraProp`). A `useOnGain` one (7.2's 121273 to 121275) is used up when gained, on that avatar, and never reaches the bag (official `autoUseItem`).
   - unit-tested: player-core `each_prop_adds_its_value_times_the_count_truncated_and_capped_at_max_count`, `an_extra_prop_item_raises_the_hero_s_extra_props_up_to_the_rows_max_count`, `a_use_on_gain_extra_prop_item_raises_the_hero_s_extra_props_and_stores_nothing`, `extra_props_round_trip_and_rebuild_the_extra_source`; resources `an_extra_prop_row_reads_its_props_and_cap_under_the_scrambled_keys`
   - plan: 056
-  - [ ] **In-game:** give yourself an Activated·Canned Knowledge (101963) from the console, note the traveler's base ATK on the attributes page, then use it from the bag; it leaves the bag, base ATK rises by 3 and stays raised after a relog. Give and use a second one; it leaves the bag and base ATK stays the same (row 1001's `maxCount` is 1).
+  - [x] **In-game:** give yourself an Activated·Canned Knowledge (101963) from the console, note the traveler's base ATK on the attributes page, then use it from the bag; it leaves the bag, base ATK rises by 3 and stays raised after a relog. Give and use a second one; it leaves the bag and base ATK stays the same (row 1001's `maxCount` is 1).
   - [ ] **In-game:** give yourself item 121273 from the console; it never shows in the bag and the traveler's attributes page shows the row's props added.
     - waiting: server data (079 "Avatar extra props")
 - [x] **ACC-303** A `useOnGain` chest material (`ITEM_USE_OPEN_RANDOM_CHEST`, such as 7.2's 101689
@@ -1766,6 +1766,7 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
     `a_same_scene_transfer_keeps_the_area_and_a_scene_change_clears_it`
   - [ ] **In-game:** teleport to a waypoint in the same map, then to one in another map (Enkanomiya
     or the Chasm underground); both loading screens clear on the chosen waypoint.
+    - FAIL 2026-12-03 C-8: the map Teleport button (click and F) on a scene 3 waypoint sends no SceneTransToPointReq; no loading screen.
   - [x] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
     teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints only:
     nothing unlocks a Statue of The Seven yet.
@@ -3025,7 +3026,7 @@ Crates: world-scene (`tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
     `a_level_tag_change_leaves_the_other_series_alone`,
     `an_initial_level_tag_is_current_until_its_subgroup_changes`, `an_active_level_tag_is_refused`
   - see also: ACC-233, QST-72
-  - [ ] **In-game:** with `leveltag 2 @<uid>` (official GM `LEVEL_TAG CHANGE`), switch the scene 5
+  - [x] **In-game:** with `leveltag 2 @<uid>` (official GM `LEVEL_TAG CHANGE`), switch the scene 5
     level tag from day (1) to night (2); the scene reloads in night lighting.
 - [x] **WLD-99** A level tag in no series is applied and kept, removing no other level tag.
   - unit-tested: world-scene `a_level_tag_in_no_series_applies_and_leaves_the_others_alone`
@@ -8990,7 +8991,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - [x] **In-game:** with the first Archon quest accepted, open the quest log; it lists the quest with its current step, and still does after a relog.
 - [x] **QST-20** Live quest changes reach the client: `QuestListUpdateNotify`, `QuestDelNotify`, `FinishedParentQuestUpdateNotify`, `CancelFinishParentQuestNotify` and `QuestProgressUpdateNotify` (progress before the finish).
   - unit-tested: player-quest `progress_is_notified_before_the_finish`, `a_matched_content_notifies_even_when_its_counter_keeps_its_value`
-  - [ ] **In-game:** accept a quest step that counts (collect or defeat several of something) and make one count; the quest tracker shows the count rise, and the gate trace shows `QuestProgressUpdateNotify` on 4955 with the counter at 6.
+  - [x] **In-game:** accept a quest step that counts (collect or defeat several of something) and make one count; the quest tracker shows the count rise, and the gate trace shows `QuestProgressUpdateNotify` on 4955 with the counter at 6.
 - [x] **QST-209** A step's fail counters show on the client (`QuestProgressUpdateNotify.fail_progress_list`).
   - unit-tested: player-quest `progress_is_notified_before_the_finish`
   - see also: PRO-92
@@ -10909,7 +10910,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     host's gate trace shows no `BattlePassCurScheduleUpdateNotify` for the join.
 - [x] **FEA-45** The battle pass opens only once open state 1300 does; opening it mid-session starts the running season.
   - unit-tested: feature-shop `opening_the_battle_pass_mid_session_starts_the_running_season`, `a_closed_battle_pass_open_state_starts_nothing`
-  - [ ] **In-game:** on an account below the battle pass unlock with a season set, the Paimon menu has no Battle Pass; reach the unlock (or `openstate 1300 1`) and it appears without a relog.
+  - [x] **In-game:** on an account below the battle pass unlock with a season set, the Paimon menu has no Battle Pass; reach the unlock (or `openstate 1300 1`) and it appears without a relog.
 - [x] **FEA-46** Missions are watchers: daily missions come back each day, weekly (cycle) missions and points reset at each cycle boundary from the Monday of the season begin at 04:00 local, and cross missions restart weekly even without a season.
   - unit-tested: feature-shop `cycles_count_from_the_monday_of_the_season_begin`, `a_cycle_ends_at_four_local_across_both_dst_changes`, `a_mission_at_its_target_is_finished`, `daily_missions_come_back_on_a_new_day`, `a_finished_daily_mission_restarts_after_a_relog_and_a_new_day`, `a_relog_on_a_new_day_drops_the_old_watchers_finished_event`, `a_daily_refresh_at_a_later_clock_holds_through_that_day_after_a_rewind`, `cycle_missions_and_points_reset_at_each_cycle_boundary`, `without_a_season_the_cross_watchers_restart_weekly_and_add_no_missions`, `a_weekly_refresh_at_a_later_clock_holds_the_cross_watchers_through_that_week`, `a_season_opening_mid_week_gets_fresh_cross_missions`, `a_cross_mission_whose_watcher_is_done_this_week_starts_finished`, `a_mission_with_no_progress_starts_finished`
   - partial: daily refresh of missions whose row has no `refreshType` is an agent pick / the official refresh
@@ -11125,7 +11126,7 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - [x] **In-game:** fill the bag's material stack of an item to its cap, then claim a mail carrying that item; the client shows the bag-full message and the mail keeps its attachment.
   - [x] **In-game:** send a mail with items and a short expiry through admin, wait past it, then claim it; the client shows the mail expired and nothing arrives.
   - [x] **In-game:** claim a mail with items, then relog; the items are in the bag once and the mail still shows claimed.
-  - [ ] **In-game:** claim a mail attachment past its cap: type `mail Cap Test 204:300 --item-limit-type 7 @<uid>` on stdin (or run `open-shen-cli player mail <uid> Cap Test --item 204:300 --item-limit-type 7`); limit type 7's 3.4 row caps Realm Currency 204 at 100 and forbids past 200, never refreshing, so the claim is refused with no item added and the mail keeps its attachment; the same mail with `204:150` arrives whole.
+  - [x] **In-game:** claim a mail attachment past its cap: type `mail Cap Test 204:300 --item-limit-type 7 @<uid>` on stdin (or run `open-shen-cli player mail <uid> Cap Test --item 204:300 --item-limit-type 7`); limit type 7's 3.4 row caps Realm Currency 204 at 100 and forbids past 200, never refreshing, so the claim is refused with no item added and the mail keeps its attachment; the same mail with `204:150` arrives whole.
 - [x] **FEA-73** Mailed weapons and artifacts show the levels the claim creates them at (a weapon Lv. 1), in the mail and on the Obtained screen.
   - unit-tested: game `mailed_equipment_shows_the_levels_the_grant_creates_it_with`
   - plan: 065 (built in the game's mailbox glue)
