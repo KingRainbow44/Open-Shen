@@ -8023,3 +8023,13 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     runtime read.
   - Not reached in the time box: the stop reminder notify (PRO-45) and the readers of
     `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s seq and source fields (PRO-143).
+- [12-03-2026] (17:20:47) `fix/player-quest-talk-cond-recovery`, static reading of the 7.2 client,
+  not yet in the protocol (059 12-03):
+  - `QuestRenameMiscReq` 9338 (`misc_rename_info` 3, `is_check` 11), `QuestRenameMiscRsp` 27653
+    (`retcode` 10, `cooldown_info` 9, `name` 12, `rename_id` 7, `is_check` 15), `MiscRenameInfo`
+    (`name` 1, `rename_id` 7), and 20203 carrying one `MiscRenameInfo` at 9; they match
+    Starlight's 7.0 messages field for field.
+  - The quest check: request 1054 (`parent_quest_id` 4, the check id 11), reply 22650 (`retcode` 9,
+    `parent_quest_id` 8, the check id 2, a value 3, a result bool 13, a repeated uint32 10),
+    notify 20814 (`parent_quest_id` 1, the records 6), a record (the check id 2, a value 8, the
+    result 4, a uint32 5), and `ParentQuest` field 7 holding the parent's records.

@@ -57,6 +57,8 @@ pub struct WorldReads {
     pub exhibition_accumulable: fn(&World, Entity, u32) -> Option<u32>,
     /// The widget material sits in a widget slot; `None` until feature-widget's seam installs it.
     pub widget_attached: fn(&World, Entity, ItemId) -> Option<bool>,
+    /// The widget material in the quick-use slot; none until feature-widget's seam installs it.
+    pub quick_use_widget: fn(&World, Entity) -> Option<ItemId>,
     /// Official `getCurVehicle`: the gadget id of the vehicle the player rides.
     pub cur_vehicle: fn(&World, Entity) -> Option<GadgetId>,
     /// Official `GCGBasic::isExpOverflow` of an Invokation level.
@@ -97,6 +99,7 @@ impl Default for WorldReads {
             shop_sold_out: |_, _, _| None,
             exhibition_accumulable: |_, _, _| None,
             widget_attached: |_, _, _| None,
+            quick_use_widget: |_, _| None,
             cur_vehicle: |_, _| None,
             gcg_exp_overflow: |_, _, _| false,
             activity_quest_content: |_, _, _, _| None,

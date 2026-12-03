@@ -995,7 +995,7 @@ and info hooks, and the moderation callout.
   (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
   `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
   `AllWidgetDataNotify`. With player-quest, `WidgetSlotsChanged` as the `SPECIFIC_WIDGET_ATTACHED`
-  trigger and the `widget_attached` `WorldReads` over the player's slots, installed only with
+  trigger and the `widget_attached` and `quick_use_widget` `WorldReads` over the player's slots, installed only with
   world-gadget as well; the gate keeps that content's main refused (`unbuilt-widget-attach`).
   The world gets feature-widget's `WidgetPlaceRead` over `widget/place.rs`.
 - `widget/avatar_capture.rs`: Linnea's own net, world-ability's `AvatarCaptureRequested` settled
