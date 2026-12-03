@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::catalog::{CardCatalog, RuleConfig};
+use crate::catalog::{CardCatalog, CharacterDef, RuleConfig};
 use crate::damage::DamageElement;
 use crate::dice::{Dice, DieFace, Element};
 use crate::effect::Created;
@@ -117,6 +117,8 @@ pub struct Field {
     pub hand: Vec<CardGuid>,
     pub characters: Vec<CardGuid>,
     pub active: Option<usize>,
+    /// Official `cur_order_index` while a removed active character's replacement is picked.
+    pub vacated: Option<usize>,
     /// `GCG_ZONE_TYPE_ONSTAGE`.
     pub combat_statuses: Vec<CardGuid>,
     pub summons: Vec<CardGuid>,
@@ -182,7 +184,7 @@ pub struct DuelStats {
     pub cards_played: u32,
     pub summons_created: u32,
     pub bursts_used: u32,
-    /// Own characters defeated, in order, a reserve card's predecessor included.
+    /// Own characters defeated, in order, reserve cards included.
     pub defeated_cards: Vec<CardId>,
 }
 
@@ -247,6 +249,8 @@ pub struct Duel {
     /// Sides still to replace a fallen active character, first fallen first.
     pub(crate) die_queue: Vec<Controller>,
     pub(crate) fresh_defeats: Vec<CardGuid>,
+    /// The first fallen side of a defeat whose reserves join once every pick is made.
+    pub(crate) reserve_after_pick: Option<Controller>,
     /// Rerolls effects granted, taken in a `Reroll` phase once the operation resolves.
     pub(crate) pending_rerolls: [u8; 2],
     /// Redraws effects granted, taken in a `Redraw` phase once the operation resolves.
@@ -354,6 +358,7 @@ impl Duel {
             opening: [None, None],
             die_queue: Vec::new(),
             fresh_defeats: Vec::new(),
+            reserve_after_pick: None,
             pending_rerolls: [0; 2],
             pending_redraws: [false; 2],
             deadlines: [None, None],
@@ -468,24 +473,36 @@ impl Duel {
                 Some(&hp) if hp > 0 => hp,
                 _ => def.hp,
             };
-            let guid = self.add_card(*id, controller, Zone::Character);
-            let card = self.cards.get_mut(&guid).expect("just added");
-            card.tokens.clone_from(&def.abc_tokens);
-            card.character = Some(CharacterState {
-                element: def.element,
-                hp,
-                max_hp: hp,
-                energy: 0,
-                max_energy: def.max_energy,
-                aura: Aura::default(),
-                life: Life::Alive,
-                attachments: Vec::new(),
-            });
+            let guid = self.add_character(def, controller, hp);
             self.fields[controller.index()].characters.push(guid);
             self.seats[controller.index()]
                 .starting_characters
                 .push(guid);
         }
+    }
+
+    /// A living character card at full `hp`, in no slot yet.
+    pub(crate) fn add_character(
+        &mut self,
+        def: &CharacterDef,
+        owner: Controller,
+        hp: u32,
+    ) -> CardGuid {
+        let guid = self.add_card(def.id, owner, Zone::Character);
+        let card = self.cards.get_mut(&guid).expect("just added");
+        card.tokens.clone_from(&def.abc_tokens);
+        card.character = Some(CharacterState {
+            element: def.element,
+            hp,
+            max_hp: hp,
+            energy: 0,
+            max_energy: def.max_energy,
+            aura: Aura::default(),
+            life: Life::Alive,
+            attachments: Vec::new(),
+        });
+
+        guid
     }
 
     pub(crate) fn add_card(&mut self, id: CardId, owner: Controller, zone: Zone) -> CardGuid {

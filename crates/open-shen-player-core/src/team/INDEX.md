@@ -15,7 +15,10 @@ The `player-core/teams` part: team presets and the active team written into the 
   `WorldFacts::in_mp`), `MpTeam` with its own lead and `set_mp_team` (official
   `onChangeMpTeamAvatarReq` past its scene checks; when the player's own world turns co-op it
   starts on the quest lock if one is held, else a snapshot of the selected team, dropped on
-  leaving co-op), `restore_mp_team` (a kept co-op team put back unchecked, only in co-op),
+  leaving co-op; a moved lead starts the switch cooldown), `set_mp_team_after_revive` (the same
+  without the cooldown check on the new lead, as official's revive path),
+  `revived_share` (official `tryAddAvatarToTeamAfterUseReviveItem`'s share and
+  lead), `restore_mp_team` (a kept co-op team put back unchecked, only in co-op),
   `selected_avatars` (the selected preset's own avatars, trials left out) and
   `share_grown_field` (a field a co-op leave grew back becomes the co-op share),
   `write_active` (the mode's list led by its lead; for

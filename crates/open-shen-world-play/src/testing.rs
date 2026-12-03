@@ -912,6 +912,8 @@ fn scene_play() -> MpPlayGroupRow {
         play_id: SCENE_PLAY,
         activate_group_list: vec![CONTROL_GROUP],
         born_group_id: CONTROL_GROUP,
+        reborn_group_id: CONTROL_GROUP,
+        reborn_config_id: ConfigId(903),
         center_pos_list: vec![10.0, 0.0, 10.0],
         center_radius: 250,
         prepare_secs: 20,

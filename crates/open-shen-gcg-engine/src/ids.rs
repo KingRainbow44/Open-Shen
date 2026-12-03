@@ -128,6 +128,18 @@ impl TokenKey {
 
         Some(key)
     }
+
+    /// The token a summon row's `tokenToShow` names; `None` for the rest.
+    pub fn shown_named(name: &str) -> Option<Self> {
+        let key = match name {
+            "GCG_TOKEN_SHIELD" => Self::SHIELD,
+            "GCG_TOKEN_LIFE" => Self::LIFE,
+            "GCG_TOKEN_COUNTER" => Self::COUNTER,
+            _ => return None,
+        };
+
+        Some(key)
+    }
 }
 
 /// Milliseconds since the duel was created; the host converts its clock.
@@ -197,6 +209,20 @@ mod tests {
         }
         assert_eq!(TokenKey::abc_named("GCG_TOKEN_LIFE"), None);
         assert_eq!(TokenKey::abc_named("GCG_TOKEN_ABC_CHARGE_UP"), None);
+    }
+
+    #[test]
+    fn the_tokens_a_summon_shows_take_the_7_2_client_numbers() {
+        let client = [
+            ("GCG_TOKEN_SHIELD", TokenKey::SHIELD),
+            ("GCG_TOKEN_LIFE", TokenKey::LIFE),
+            ("GCG_TOKEN_COUNTER", TokenKey::COUNTER),
+        ];
+
+        for (name, key) in client {
+            assert_eq!(TokenKey::shown_named(name), Some(key), "{name}");
+        }
+        assert_eq!(TokenKey::shown_named(""), None);
     }
 
     #[test]

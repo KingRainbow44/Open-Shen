@@ -792,16 +792,14 @@ pub(crate) fn on_arranged(world: &mut World);
   2.11 (`maxFishCount` 5 for 373601 and 373603). A tank (`Fishtank`) reads its capacity from
   `BinOutput/HomeFurniture/Fishtank/Fishtank.json` instead, the file official reads as
   `home_furniture/Fishtank/Fishtank.json` (`ConfigHomeFishtank`: `maxFishCount`, `waterHeight`,
-  `fishMinHeightLimit`, `fishScale`, `initialPose`, `fishBornPosMap`; 017 reads only
-  `maxFishCount` into `HomeTables::fishtanks`); a tank without an entry answers `FAIL`, as
+  `fishMinHeightLimit`, `fishScale`, `initialPose`, `fishBornPosMap`; 017 reads all but
+  `fishMinHeightLimit` into `HomeTables::fishtanks`); a tank without an entry answers `FAIL`, as
   official without the config. The 7.2 dump decodes its `Fishtank.json` with another class's
   layout, so the pack needs the file from elsewhere: official 3.4's lists only 373602
   (`maxFishCount` 3, the 7.2 misdecode's three poses match its born map), and 373604, post-3.4,
   holds three by the Fandom wiki (client recovery: a runtime read of the 7.2 tank config).
-- Not built: `HomeGetFishFarmingInfoReq` (no command id in base or 7.2) and the fish tanks'
-  monsters (official `fillHomeFishtankMonsterInfo`: born points per level from `fishBornPosMap`,
-  the height from `waterHeight`, and the monster's `FishtankFishInfo` with `fishScale` and
-  `initialPose`; 373604's born map is not known).
+- Not built: `HomeGetFishFarmingInfoReq` (no command id in base or 7.2). The fish tanks' monsters
+  are built below (Fish monsters and scene point fish).
   `HomeUpdateFishFarmingInfoRsp` is 7.2 21303 and is sent beside the notify (Progress 11-28-2026
   00:32:02).
 
@@ -847,7 +845,38 @@ pub fn point_info_notify(world: &World) -> HomeScenePointFishFarmingInfoNotify;
 - `spawn::respawn` (official `refreshAllAnimal` with `fillAllHomeFishMonsterInfo`) spawns the
   fish of every pond and scene point of that scene in the current module. A pond spawns fish only
   with a `Fishpond.json` entry: 373601 and the 7.2 lava pond 373603 (agent: official 3.4 gates
-  on `Fishpond`, the lava pond is post-3.4 and has its entry in the same file); tanks have none.
+  on `Fishpond`, the lava pond is post-3.4 and has its entry in the same file). A tank
+  (`Fishtank`) takes the tank path below instead, as official `fillAllHomeFishMonsterInfo`
+  branches on the special type.
+- Tank fish, official `fillHomeFishtankMonsterInfo` and `createFishWithRelativeBornPos`:
+
+  ```rust
+  #[derive(Component)] pub(crate) struct TankFish {    // official MonsterFishtankFishComp
+      pub distance_from_water: f32, pub scale: f32, pub initial_rotation_y: f32, pub pose_id: u32,
+  }
+  pub(crate) fn pick_tank_born(rng: &mut WorldRng, tank: &FishtankConfig, count: usize)
+      -> Option<Vec<HomeCommonPos>>;
+  pub(crate) fn tank_fish(tank: &FishtankConfig, born: &HomeCommonPos, pose: Pose) -> TankFish;
+  ```
+
+  `pick_tank_born` spawns nothing (`None`) for a tank without a `Fishtank.json` entry or with
+  more fish than its `maxFishCount`; otherwise `pick_born` samples as many levels of
+  `fishBornPosMap` as there are fish (official walks its unordered map's keys; here they are in
+  ascending order, agent), nothing when none are picked, then one point of each picked level, the
+  whole tank failing on a level with no point. Each point's height becomes
+  `waterHeight - y`, as official writes it back before placing. `place_fish` then places fish `i`
+  on point `i` as for a pond (it now also hands back the point). `tank_fish`: distance from the
+  water `waterHeight` minus the placed point's height (so the file's own `y`), the tank's
+  `fishScale`, the placed yaw as `initial_rotation_y`, and `initialPose` as the pose. The fish
+  entity carries `TankFish`; world-home's `InfoHooks::entity` hook writes `pose_id` and
+  `init_pose_id` (official `MonsterParam.init_pose`) and, for a `MONSTER_ORDINARY` monster only
+  (official adds the comp only to those; every 7.2 fish is one), `fishtank_fish_info`
+  (`FishtankFishInfo`, 7.2 `SceneMonsterInfo` field 51). A hook rather than a script pose, so the
+  fish keep official's scriptless names.
+- Tank data: the pack's `Fishtank.json` holds official 3.4's 373602 (three levels of one point,
+  `waterHeight` 3.2, `fishScale` 0.8, `initialPose` 201). 373604 is post-3.4 and has a capacity
+  only, so its fish spawn nothing, as official without born points (client recovery: a runtime
+  read of the 7.2 tank config of 373604, its born map, water height, scale and pose).
 - An applied pond update refreshes that pond's fish alone in its live scene (official
   `refreshHomeFishMonster`: clear the pond's fish, place anew), as does an applied scene point
   update for its point (`refreshHomeScenePointFishMonster`).
@@ -1494,7 +1523,7 @@ kept), `HomePlantInfoNotify`,
 | `ConstValueExcelConfigData` `CONST_VALUE_HOME_CD_LIMIT` | edit cooldowns | present (10, 10) |
 | `ConfigHomeBlock` | persistent check (step 3) | present: the blocks of `BinOutput/HomeworldDefaultSave`, the client's copy of official `scene<N>_home_config.json` |
 | `BinOutput/HomeFurniture/Fishpond/Fishpond.json` `maxFishCount`, `fishBornPosList` | pond capacity, fish born points | present from pack format 2.11 (2 ponds, the position named `eulerAngles`); `Fishtank.json` unreadable in the 7.2 dump |
-| `BinOutput/HomeFurniture/Fishtank/Fishtank.json` `maxFishCount` | tank capacity | absent (unreadable in the 7.2 dump); official 3.4's lists 373602, the wiki gives 373604 three |
+| `BinOutput/HomeFurniture/Fishtank/Fishtank.json` `maxFishCount`, `waterHeight`, `fishScale`, `initialPose`, `fishBornPosMap` | tank capacity, tank fish born points and `FishtankFishInfo` | unreadable in the 7.2 dump; the pack carries official 3.4's 373602 whole and 373604's capacity alone (the wiki's three) |
 | `BinOutput/Scene/Point/scene<N>_point.json` `ConfigFishpondScenePoint` | scene point capacity and fish born points | present (scenes 2005 and 2006, one each) |
 | `HomeWorldRaiseFishExcelConfigData` `HKBEDFHPPID`, `BHGPIELAGNI` | pond type, the fish types it takes | present (3), obfuscated, read by key (post-3.4 table) |
 | `HomeWorldFurnitureExcelConfigData` `furnitureGadgetID` | custom furniture root gadget (the first) | present |
@@ -1808,7 +1837,8 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
 - [x] Fish monsters in live ponds (official `refreshHomeFishMonster` with `fishBornPosList`).
 - [x] Fish tank capacities (373602, 373604) from the pack's `Fishtank.json`; the pack still
   lacks the file (Progress 11-30-2026 05:25:28).
-- [ ] Fish tank monsters (official `fillHomeFishtankMonsterInfo`), needing 373604's born map.
+- [x] Fish tank monsters (official `fillHomeFishtankMonsterInfo`) with their `FishtankFishInfo`;
+  373604 spawns none until its born map is recovered (Progress 12-03-2026 06:09:42).
 - [x] Scene point fish: a loader for the fishpond scene points, then
   `HomeUpdateScenePointFishFarmingInfoReq` (22050, 6433) and its notify (2070).
 - [x] `HomeGetFishFarmingInfoReq`: no command id in base or 7.2, and none needed: the 7.2 client
@@ -2562,3 +2592,9 @@ None.
   their `HomeWorldServerGadgetExcelConfigData` gadget (HOM-109), and `HomeUpdatePictureFrameInfoReq`
   moves to the seam to check the picture against the owner's hangout pictures and gender
   (HOM-111). Tests seen failing first. Not run in game.
+- [12-03-2026] (06:09:42) On `feat/world-home-fish-tank-monsters`, HOM-56: a tank's fish spawn
+  as official `fillHomeFishtankMonsterInfo` (a sampled `fishBornPosMap` level each, one point of
+  it, the height flipped under `waterHeight`), each carrying `TankFish`, which world-home's entity
+  info hook sends as `FishtankFishInfo` with `initialPose` as the pose; 017's `FishtankConfig`
+  reads the whole tank entry. 373604 has a capacity only and spawns no fish (client recovery on
+  its in-game check). Tests seen failing on `todo!()` stubs first. In-game: two checks, none run.

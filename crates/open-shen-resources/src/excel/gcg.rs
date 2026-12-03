@@ -292,6 +292,7 @@ pub struct GcgCharRow {
         deserialize_with = "row_tokens"
     )]
     pub tokens: Vec<GcgRowToken>,
+    pub is_remove_after_die: bool,
 }
 
 impl Row for GcgCharRow {
@@ -315,6 +316,8 @@ pub struct GcgCardRow {
     #[serde(deserialize_with = "nonzero")]
     pub choose_target_list: Vec<u32>,
     pub is_can_obtain: bool,
+    /// The `GCG_TOKEN_*` name of the token its card shows; empty when unset.
+    pub token_to_show: String,
     #[serde(
         rename = "persistEffectConstraintSkillIdList",
         deserialize_with = "row_tokens"
@@ -465,7 +468,7 @@ pub struct GcgDeckRow {
     pub id: u32,
     pub character_list: Vec<u32>,
     pub card_list: Vec<u32>,
-    /// The 7.2 export's `initHpList`: an Endless Swarm deck's reserve lineup, in entry order.
+    /// The 7.2 export's `initHpList`: the deck's reserve lineup, in entry order.
     #[serde(rename = "initHpList")]
     pub reserve: Vec<GcgDeckReserveRow>,
 }
@@ -2038,6 +2041,17 @@ mod tests {
     }
 
     #[test]
+    fn character_rows_read_whether_they_leave_the_zone_once_defeated() {
+        let flagged = r#"{"id": 3001, "isRemoveAfterDie": true}"#;
+
+        let flagged: GcgCharRow = serde_json::from_str(flagged).unwrap();
+        let unflagged: GcgCharRow = serde_json::from_str(r#"{"id": 1101}"#).unwrap();
+
+        assert!(flagged.is_remove_after_die);
+        assert!(!unflagged.is_remove_after_die);
+    }
+
+    #[test]
     fn skill_rows_read_costs_tags_and_the_script_name_without_padding() {
         let json = r#"{"chooseTargetList": [0, 0], "costList": [{"costType": "GCG_COST_DICE_CRYO",
             "count": 3}, {"costType": "GCG_COST_ENERGY", "count": 3}], "id": 11014,
@@ -2149,6 +2163,17 @@ mod tests {
         assert_eq!(row.skill_list, [3110001]);
         assert_eq!(row.tag_list, ["GCG_TAG_WEAPON", "GCG_TAG_WEAPON_CATALYST"]);
         assert!(row.is_can_obtain);
+        assert!(row.token_to_show.is_empty());
+    }
+
+    #[test]
+    fn a_summon_card_row_reads_the_name_of_its_shown_token() {
+        let json = r#"{"cardType": "GCG_CARD_SUMMON", "id": 112011,
+            "tokenToShow": "GCG_TOKEN_LIFE"}"#;
+
+        let row: GcgCardRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.token_to_show, "GCG_TOKEN_LIFE");
     }
 
     #[test]

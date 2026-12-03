@@ -9,10 +9,10 @@ use open_shen_resources::{
     DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture, DropTables, DungeonTables,
     FishpondConfig, FishpondPoint, FishtankConfig, GadgetConfigs, GadgetRow, GadgetTables,
     GatherBundlePoint, GatherBundleRow, GatherRow, HomeAnimalRow, HomeAreaComfortRow, HomeBgmRow,
-    HomeEventRow, HomeEventType, HomeFarmFieldRow, HomeFurnitureRow, HomeGather, HomeGroupConfig,
-    HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow,
-    HomeServerGadgetRow, HomeTables, ItemTables, LimitShopCond, MonsterTables, MultiTable,
-    NpcTables, RaiseFishRow, ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
+    HomeCommonPos, HomeEventRow, HomeEventType, HomeFarmFieldRow, HomeFurnitureRow, HomeGather,
+    HomeGroupConfig, HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow,
+    HomePlantRow, HomeServerGadgetRow, HomeTables, ItemTables, LimitShopCond, MonsterTables,
+    MultiTable, NpcTables, RaiseFishRow, ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, GadgetId, GroupId, ItemCount, ItemId, MonsterId, NpcId, SceneId, SceneType, Uid,
@@ -53,6 +53,8 @@ pub(crate) const TANK: ItemId = ItemId(373602);
 pub(crate) const BARE_TANK: ItemId = ItemId(373604);
 pub(crate) const POND_CAPACITY: u32 = 2;
 pub(crate) const TANK_CAPACITY: u32 = 3;
+pub(crate) const TANK_WATER: f32 = 3.0;
+pub(crate) const TANK_POSE: u32 = 201;
 pub(crate) const FISH_MONSTER: MonsterId = MonsterId(28050101);
 /// Two fishpond scene points of `EXTERIOR`, by local entity id.
 pub(crate) const FISH_POINT: u32 = 2;
@@ -457,12 +459,7 @@ pub(crate) fn tables() -> HomeTables {
             (POND, capacity(POND_CAPACITY)),
             (LAVA_POND, capacity(POND_CAPACITY)),
         ]),
-        fishtanks: HashMap::from([(
-            TANK,
-            FishtankConfig {
-                max_fish_count: TANK_CAPACITY,
-            },
-        )]),
+        fishtanks: HashMap::from([(TANK, tank())]),
         bgms: Table::from_rows("bgms", bgms()).unwrap(),
         events: Table::from_rows("events", events()).unwrap(),
         server_gadgets: Table::from_rows(
@@ -549,6 +546,25 @@ fn capacity(max_fish_count: u32) -> FishpondConfig {
     FishpondConfig {
         max_fish_count,
         ..FishpondConfig::default()
+    }
+}
+
+/// Three levels of one born point each, the lowest first.
+pub(crate) fn tank() -> FishtankConfig {
+    let point = |y, yaw| HomeCommonPos {
+        position: Vec3::new(0.0, y, 1.5),
+        rotation: Vec3::new(0.0, yaw, 0.0),
+    };
+    FishtankConfig {
+        max_fish_count: TANK_CAPACITY,
+        water_height: TANK_WATER,
+        fish_scale: 0.8,
+        initial_pose: TANK_POSE,
+        fish_born_pos_map: BTreeMap::from([
+            (1, vec![point(0.5, 0.0)]),
+            (2, vec![point(1.25, 180.0)]),
+            (3, vec![point(2.0, 0.0)]),
+        ]),
     }
 }
 

@@ -331,6 +331,7 @@ mod tests {
             reason: HpReason::SubAvatar,
             attack_tag: None,
             kill_self_type: KillSelfType::None,
+            ban_drop: false,
             hit_element: Some(ElementType::Ice),
             ability: None,
         };

@@ -375,10 +375,10 @@ host in alone.
   guests send; a friend joining through a plain co-op apply starts nothing; agent: on the join,
   so the start names the guest). The seam's executor runs official
   `PlayerScenePlayComp::onMatchSucc` for an mp play target (051: an open scene play of the host
-  with no battle enabled gets a Match battle; a play not open is only logged); mp plays
-  themselves (`PlayerMpPlayComp`) are not built, and nothing else opens a play here. When 051
-  builds mp plays, its start must treat a repeat as official `jumpMpPlay` does: a play already
-  started changes nothing.
+  with no battle enabled gets a Match battle; a play not open is only logged), after the mp play
+  itself: `PlayerMpPlayComp::onMatchSucc` is `on_match_succ` in the seam's `mp_play_battle.rs`,
+  whose `jump` treats a repeat as official `jumpMpPlay` does (a play already under way changes
+  nothing); the owner check and invites are this crate's `mp_play.rs`.
 - Host, on each `GuestAgreed { guest }`: notes the guest on its way (`Hosting.guests`) and pushes
   nothing; official has no host step here, the host's answer to the guest's join (below) lets it
   in.
@@ -1719,3 +1719,6 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   play battle" now says (FEA-386). Not built: the activity's settle group unload, its name
   refresh and the online id. The head group stays unregistered (open question 2). Tests seen
   failing on `todo!()` stubs first. In-game checks recorded under FEA-386, not run.
+- [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only: an mp play target's
+  match success runs the mp play itself (the seam's `mp_play_battle::on_match_succ`, a repeat
+  changing nothing) before the scene play's battle.

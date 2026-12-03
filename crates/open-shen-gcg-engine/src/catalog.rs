@@ -16,7 +16,7 @@ use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::{DeckList, PhaseTimers};
 
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
-pub const RULES_REVISION: u32 = 26;
+pub const RULES_REVISION: u32 = 27;
 
 /// The `chooseTargetList` entry for one of the owner's defeated characters (Teyvat Fried Egg).
 const CHOOSE_DEFEATED: u32 = 105;
@@ -37,6 +37,8 @@ pub struct CharacterDef {
     pub tags: Vec<CardTag>,
     /// Its row's Automatic Artistry tokens, placed on its card as the duel is set up.
     pub abc_tokens: BTreeMap<TokenKey, i32>,
+    /// `isRemoveAfterDie`: once defeated it leaves the character zone.
+    pub remove_after_die: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -64,6 +66,8 @@ pub struct CardDef {
     pub targets_defeated: bool,
     /// Its row's Automatic Artistry tokens, read while the card holds no live value of its own.
     pub abc_tokens: BTreeMap<TokenKey, i32>,
+    /// The AI's summon target sort `TOKEN_TO_SHOW` reads it; `None` reads 0, as official.
+    pub token_to_show: Option<TokenKey>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
@@ -537,6 +541,7 @@ impl CardCatalog {
                 put_bytes(&mut out, tag.0.as_bytes());
             }
             put_tokens(&mut out, &def.abc_tokens);
+            put(&mut out, u32::from(def.remove_after_die));
         }
         put_len(&mut out, self.cards.len());
         for def in self.cards.values() {
@@ -701,6 +706,7 @@ fn character_def(row: &GcgCharRow) -> (CardId, CharacterDef) {
         skills: row.skill_list.iter().copied().map(SkillId).collect(),
         tags: row.tag_list.iter().cloned().map(CardTag).collect(),
         abc_tokens: abc_tokens(&row.tokens),
+        remove_after_die: row.is_remove_after_die,
     };
 
     (def.id, def)
@@ -732,6 +738,7 @@ fn card_def(row: &GcgCardRow) -> (CardId, CardDef) {
         tags: row.tag_list.iter().cloned().map(CardTag).collect(),
         targets_defeated: row.choose_target_list.contains(&CHOOSE_DEFEATED),
         abc_tokens: abc_tokens(&row.tokens),
+        token_to_show: TokenKey::shown_named(&row.token_to_show),
     };
 
     (def.id, def)
@@ -1283,6 +1290,36 @@ mod tests {
     }
 
     #[test]
+    fn every_test_pack_summon_showing_a_token_reads_it() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            return;
+        };
+        let config = open_shen_resources::ResourcesConfig { path: path.into() };
+        let pack = open_shen_resources::PackDir::open(&config).unwrap();
+        let tables = GcgTables::load(&pack).unwrap();
+
+        let catalog = CardCatalog::load(&tables).unwrap();
+
+        let unread: Vec<u32> = tables
+            .cards
+            .iter()
+            .filter(|row| row.card_type == GcgCardType::Summon && !row.token_to_show.is_empty())
+            .filter(|row| {
+                catalog
+                    .card(CardId(row.id))
+                    .unwrap()
+                    .token_to_show
+                    .is_none()
+            })
+            .map(|row| row.id)
+            .collect();
+        assert!(unread.is_empty(), "{unread:?}");
+
+        let summon = catalog.card(CardId(112011)).unwrap();
+        assert_eq!(summon.token_to_show, Some(TokenKey::LIFE));
+    }
+
+    #[test]
     fn a_script_that_does_not_parse_or_creates_an_unknown_card_fails_the_load() {
         let creates = r#"{"name": "Card_Event_332001", "on_use": [{"type": "CreateCard",
             "card": 424242, "place": {"type": "CombatStatus", "side": "Own"}}]}"#;
@@ -1415,7 +1452,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x58dd_9ff5_ffae_244b;
+    const GOLDEN_FINGERPRINT: u64 = 0x02ce_8a50_c5b7_c736;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {
@@ -1466,6 +1503,10 @@ mod tests {
             declared(2),
             CardCatalog::for_tests()
                 .row_tokens(1101, &[("GCG_TOKEN_ABC_ATK_BASE", 1)])
+                .build()
+                .fingerprint(),
+            CardCatalog::for_tests()
+                .remove_after_die(&[1101])
                 .build()
                 .fingerprint(),
         ];

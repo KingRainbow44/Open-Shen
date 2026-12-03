@@ -1851,7 +1851,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Random tasks and encounter quests
 
 - **Plans:** `053_SCRIPT_LIB.md`, `058_QUEST_CORE.md`, `060_QUEST_TALK_TASKS.md`
-  (`open-shen-player-quest` `random.rs`, `SpawnRandTask`).
+  (`open-shen-player-quest` `random.rs`, the game seam's `rand_task.rs`).
 - **Missing:** the map from a random task id to the groups it spawns, the random quest and
   pattern group Lua official loads for scene encounters (`SceneEncounterRandQuest`), the rand
   task reward cap row, and the random steps' `exclusiveNpcList` and `sharedNpcList`, which the
@@ -1915,6 +1915,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step occupies an NPC. The occupancy code waits on no recording.
 - [12-02-2026] (`feat/player-quest-exclusive-npc-wiring`, QST-297) The pack's random quest rows
   hold neither NPC list, so both are listed under Missing; QST-297's in-game check waits on them.
+- [12-03-2026] (`docs/stale-plan-lines-a21`) Plans line: `SpawnRandTask` dropped, as 032 and 060
+  dropped the intent; the encounter's spawn is the game seam's `rand_task.rs`.
 
 ### Daily commission pools
 
@@ -5170,6 +5172,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] GCG-68: the pack's `Server/Gcg/PveIntention.json` holds rows for the world and
   tutorial PvE games 11001, 12306, 12309, 14201, 15302, 15303, 30101, 30102, 30104, 30105 and
   50101. The PvE activity levels still have none.
+- [12-01-2026] GCG-68: the pack's `Server/Gcg/PveIntention.json` holds 55 rows for 11 world and
+  tutorial PvE games (11001, 12306, 12309, 14201, 15302, 15303, 30101, 30102, 30104, 30105 and
+  50101). The PvE activity levels still have none.
+- [12-03-2026] GCG-16: a reserve card that joins a monster side (game 15302's deck holds two) has
+  no starting slot, so no row can name its intentions; a row keyed by its reserve entry (the
+  `GCGMsgAddCards` of the joining card gives its guid) would settle it. Until then the seat
+  plays its deck's tree while such a card is active (074 "Endless Swarm duel rules").
 
 ### Hide and seek end transfer positions
 
@@ -5452,6 +5461,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] Also the server's tally: whether the Moon and Star reactions count toward the
   Electro-Charged, Bloom, Crystallize, Superconduct and Swirl targets (QST-240, 082 open question
   33). Packets: the act's target progress the server sends after a Moon or Star reaction.
+- [12-03-2026] 082 "The select and claim requests": also missing, what the server offers
+  between acts and how each choice moves the run: the reward avatars offered after a won act
+  (the run's `avatar_guid_list` at 11) and what a refresh draws, the events the event page lists
+  and what an event detail decides, the cards each draw offers (the run's card block at 6), what
+  a card, a draw again and a skip cost and change, and the state the run moves to after each.
+  Packets: each request with its reply and the 312 and 7853 (`CARD_COST`, `CHANCE_EFFECT`) that
+  follow it: the reward avatar pick (up, 666; down, 23922) and refresh (up, 614; down, 8572),
+  event select (up, 25191; down, 29439), event detail (up, 6253; down, 26084), the card pick
+  (up, 26711; down, 1524, and 29415), draw again (up, 3156; down, 7019), the card skip (up,
+  22557; down, 29717) and the chance effect results (down, 3590).
 
 ### Stygian Onslaught bosses and rewards
 
@@ -6635,3 +6654,24 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   stage's rule cards; how a puzzle card ends the duel follows from a recorded win and loss of it.
 - **Recoverable:** partial: the card ids per stage are full; their effects need the skill configs.
 - **Recorded:** `[12-02-2026]` plan 074, `feat/gcg-engine-pve-infinite-puzzle-rules` (GCG-103).
+
+### Ops red points
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` "Web events" (feature-activity `red_point.rs`),
+  `018_RESOURCE_PACK.md`.
+- **Missing:** the rows of official `t_red_point_config`: each red point's id, red point type,
+  content id, player level, trigger and expire times, daily refresh flag and daily refresh
+  second. The pack's `Server/RedPointConfig.json` is optional and ships absent, so no red point
+  is shown or hidden.
+- **Why server-side:** an ops database table; the client gets only `UpdateRedPointNotify` for
+  the points that change.
+- **Packets:** `UpdateRedPointNotify` (down, 7692), sent at a point's trigger and expire time,
+  at its daily refresh second, and at a level up reaching its level.
+- **Derivation:** each `RedPointData` gives `red_point_type` and `content_id`; `is_show` true
+  dates the trigger (or a daily refresh, or a level up), false the expire. The id is not sent, so
+  a row per type and content id stands in for it; a notify at a level up bounds the level, and
+  one at the same second each day gives the daily refresh second. One recording across a point's
+  window, plus a level up past it.
+- **Recoverable:** partial: the ids and exact levels are not on the wire, and the times only to
+  the second a notify arrives.
+- **Recorded:** `[12-03-2026]` plan 062, `feat/world-dungeon-revive-refresh` (FEA-400).

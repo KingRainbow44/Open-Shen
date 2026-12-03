@@ -45,6 +45,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_REUNION, handlers::notify_login);
     r.on_event::<PlayerEvent>(handlers::on_player_event);
     r.on_event::<WatcherProgressed>(handlers::on_watcher_progressed);
+    r.on_event::<WatcherProgressed>(handlers::on_v2_watcher_progressed);
     r.on_request(handlers::on_brief_info);
     r.on_request(handlers::on_sign_in_info);
     r.on_request(handlers::on_take_sign_in);

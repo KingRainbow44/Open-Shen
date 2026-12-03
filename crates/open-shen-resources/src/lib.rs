@@ -273,6 +273,7 @@ pub use excel::graven_innocence::{
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
 pub use excel::h5_activity::{
     H5ActivityCond, H5ActivityRow, H5ActivityScheduleRow, H5ActivityTables, H5ActivityWatcherRow,
+    RedPointConfigRow,
 };
 pub use excel::hide_and_seek::{
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
@@ -360,7 +361,9 @@ pub use excel::region_search::{
 pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 pub use excel::reunion::{
     ReunionMissionRow, ReunionPrivilegeKindRow, ReunionPrivilegeRow, ReunionScheduleRow,
-    ReunionSignInRow, ReunionTables, ReunionV2ScheduleRow, ReunionV2WatcherRow, ReunionWatcherRow,
+    ReunionSignInRow, ReunionTables, ReunionV2GiftRewardRow, ReunionV2GiftWatcherRow,
+    ReunionV2PageRow, ReunionV2RoleRow, ReunionV2ScheduleRow, ReunionV2WatcherRow,
+    ReunionWatcherRow,
 };
 pub use excel::reward::RewardRow;
 pub use excel::rogue_diary::{

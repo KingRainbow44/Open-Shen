@@ -1336,7 +1336,7 @@ impl Duel {
     /// `owner`'s characters from the active one on, in switch order.
     fn switch_order_from_active(&self, owner: Controller) -> Vec<CardGuid> {
         let field = &self.fields[owner.index()];
-        let start = field.active.unwrap_or(0);
+        let start = field.active.or(field.vacated).unwrap_or(0);
         let count = field.characters.len();
 
         (0..count)
@@ -1577,7 +1577,7 @@ impl Duel {
     /// Each living character gets the floor share, the remainder one each from the active on.
     fn equalize_hp(&mut self, owner: Controller) {
         let field = &self.fields[owner.index()];
-        let start = field.active.unwrap_or(0);
+        let start = field.active.or(field.vacated).unwrap_or(0);
         let count = field.characters.len();
         let living: Vec<CardGuid> = (0..count)
             .map(|offset| field.characters[(start + offset) % count])
@@ -2267,9 +2267,11 @@ impl Duel {
         };
         let (controller, zone, holder) = match place {
             Place::Status { on } => {
-                let fallen = self
-                    .active(owner)
-                    .is_some_and(|active| self.life(active) == Some(Life::Defeated));
+                let removed = self.fields[owner.index()].vacated.is_some();
+                let fallen = removed
+                    || self
+                        .active(owner)
+                        .is_some_and(|active| self.life(active) == Some(Life::Defeated));
                 if on == Target::ActiveOrChosen && fallen {
                     self.chosen_statuses.push((ctx.clone(), created));
                     return Vec::new();
@@ -2446,6 +2448,7 @@ impl Duel {
             zone: Zone::Hand,
             cards: vec![card],
             reason: Reason::Effect,
+            pos: 0,
         });
         actions.push(Action::Fire(Event {
             card: Some(card),
@@ -2482,6 +2485,7 @@ impl Duel {
             zone: Zone::Assist,
             cards: vec![card],
             reason: Reason::Effect,
+            pos: 0,
         });
     }
 
@@ -2501,6 +2505,7 @@ impl Duel {
             zone: Zone::Hand,
             cards: vec![card],
             reason: Reason::Effect,
+            pos: 0,
         });
 
         vec![Action::Fire(Event {
@@ -2535,6 +2540,7 @@ impl Duel {
             zone: Zone::Deck,
             cards: vec![card],
             reason: Reason::Effect,
+            pos: 0,
         });
 
         Vec::new()
@@ -2607,6 +2613,7 @@ impl Duel {
                 zone,
                 cards: vec![card],
                 reason: Reason::Effect,
+                pos: 0,
             });
             return;
         };
@@ -5464,6 +5471,40 @@ mod tests {
     }
 
     #[test]
+    fn a_status_recreated_on_a_removed_active_or_chosen_goes_on_the_character_picked_next() {
+        let body = format!(
+            r#""triggers": [{{"point": "LeavePlay", "then": [{{"type": "CreateCard",
+                "card": {STATUS}, "place": {{"type": "Status", "on": "ActiveOrChosen"}}}}]}}]"#
+        );
+        let catalog = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::State, &body)
+            .remove_after_die(&[1101])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let foes = duel.field(Controller::B).characters.clone();
+        create(&mut duel, &catalog, Controller::B, STATUS, ON_CHARACTER);
+        set_hp(&mut duel, foes[0], 1);
+        let attack = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        let pick = Operation::SelectOnStage {
+            character: foes[2],
+            dice: Vec::new(),
+        };
+
+        duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+        let removed = duel.cards[&foes[0]].zone;
+        duel.apply(&catalog, Controller::B, pick, T0).unwrap();
+
+        assert_eq!(removed, Zone::Removed);
+        assert!(duel.character(foes[1]).unwrap().attachments.is_empty());
+        let held = &duel.character(foes[2]).unwrap().attachments;
+        assert_eq!(held.len(), 1);
+        assert_eq!(duel.cards[&held[0]].id, CardId(STATUS));
+    }
+
+    #[test]
     fn transfer_to_opponent_moves_this_support_to_the_opponents_zone() {
         let catalog = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::Assist, "").build();
         let mut duel = in_main(&catalog, [0, 0]);
@@ -6395,6 +6436,35 @@ mod tests {
         );
 
         assert_eq!(hp(&duel, &own), [5, 6, 0]);
+    }
+
+    #[test]
+    fn equalize_hp_shares_the_remainder_from_a_removed_actives_slot_on() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        set_hp(&mut duel, own[0], 10);
+        set_hp(&mut duel, own[1], 1);
+        set_hp(&mut duel, own[2], 0);
+        duel.fields[0].active = None;
+        duel.fields[0].vacated = Some(1);
+
+        duel.equalize_hp(Controller::A);
+
+        assert_eq!(hp(&duel, &own), [5, 6, 0]);
+    }
+
+    #[test]
+    fn the_switch_order_starts_at_a_removed_actives_slot() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        duel.fields[0].active = None;
+        duel.fields[0].vacated = Some(1);
+
+        let order = duel.switch_order_from_active(Controller::A);
+
+        assert_eq!(order, [own[1], own[2], own[0]]);
     }
 
     #[test]

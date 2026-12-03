@@ -4,12 +4,13 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    HomeFishFarmingInfo, HomeFishFarmingInfoNotify, HomeScenePointFishFarmingInfo,
-    HomeScenePointFishFarmingInfoNotify, MonsterBornType, VisionType,
+    FishtankFishInfo, HomeFishFarmingInfo, HomeFishFarmingInfoNotify,
+    HomeScenePointFishFarmingInfo, HomeScenePointFishFarmingInfoNotify, MonsterBornType,
+    SceneEntityInfo, VisionType, scene_entity_info, scene_monster_info,
 };
-use open_shen_resources::{HomeCommonPos, HomeTables, RaiseFishRow, ResourcePack};
+use open_shen_resources::{FishtankConfig, HomeCommonPos, HomeTables, RaiseFishRow, ResourcePack};
 use open_shen_types::{ItemId, MonsterId, Retcode, SceneId, Uid};
-use open_shen_world_gadget::{MonsterSpawn, child_pose, spawn_monster};
+use open_shen_world_gadget::{Monster, MonsterKind, MonsterSpawn, child_pose, spawn_monster};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 use open_shen_world_scene::ids::sort_by_entity_id;
@@ -58,6 +59,15 @@ pub struct PointFishPlan {
     point: (SceneId, u32),
     fish: Vec<ItemId>,
     pub needed: BTreeMap<ItemId, u32>,
+}
+
+/// Official `MonsterFishtankFishComp` on a tank's fish, with the pose it is created in.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TankFish {
+    pub distance_from_water: f32,
+    pub scale: f32,
+    pub initial_rotation_y: f32,
+    pub pose_id: u32,
 }
 
 /// The pond a spawned fish swims in, so one pond's fish refresh alone.
@@ -285,11 +295,7 @@ pub(crate) fn spawn_scene_fish(world: &mut World, scene: Entity, scene_id: Scene
 }
 
 /// Official `randomSelect`: all in order when `count` covers them, else a sample in list order.
-pub(crate) fn pick_born(
-    rng: &mut WorldRng,
-    list: &[HomeCommonPos],
-    count: usize,
-) -> Vec<HomeCommonPos> {
+pub(crate) fn pick_born<T: Copy>(rng: &mut WorldRng, list: &[T], count: usize) -> Vec<T> {
     if count >= list.len() {
         return list.to_vec();
     }
@@ -312,13 +318,50 @@ pub(crate) fn pick_born(
     picked
 }
 
+/// Official `fillHomeFishtankMonsterInfo`: a point of each sampled level, flipped under the water.
+pub(crate) fn pick_tank_born(
+    rng: &mut WorldRng,
+    tank: &FishtankConfig,
+    count: usize,
+) -> Option<Vec<HomeCommonPos>> {
+    if count > tank.max_fish_count as usize {
+        return None;
+    }
+    let levels: Vec<u32> = tank.fish_born_pos_map.keys().copied().collect();
+    let picked = pick_born(rng, &levels, count);
+    if picked.is_empty() {
+        return None;
+    }
+
+    let mut born = Vec::with_capacity(picked.len());
+    for level in picked {
+        let [mut point] = pick_born(rng, &tank.fish_born_pos_map[&level], 1)[..] else {
+            return None;
+        };
+        point.position.y = tank.water_height - point.position.y;
+        born.push(point);
+    }
+
+    Some(born)
+}
+
+/// Official `createFishWithRelativeBornPos` for a fish placed at `pose` from tank point `born`.
+pub(crate) fn tank_fish(tank: &FishtankConfig, born: &HomeCommonPos, pose: Pose) -> TankFish {
+    TankFish {
+        distance_from_water: tank.water_height - born.position.y,
+        scale: tank.fish_scale,
+        initial_rotation_y: pose.rot.y,
+        pose_id: tank.initial_pose,
+    }
+}
+
 /// Official `fillFishAnimalInfo`: fish `i` on `born[i]`, turned by `parent`, if it has an animal row.
 pub(crate) fn place_fish(
     tables: &HomeTables,
     fish: &[ItemId],
     parent: Pose,
     born: &[HomeCommonPos],
-) -> Vec<(MonsterId, Pose)> {
+) -> Vec<(MonsterId, Pose, HomeCommonPos)> {
     let mut placed = Vec::new();
     for (id, point) in fish.iter().zip(born) {
         let Some(row) = tables.animals.get(*id) else {
@@ -326,7 +369,7 @@ pub(crate) fn place_fish(
             continue;
         };
         let (pos, rot) = child_pose(parent.pos, parent.rot, point.position, point.rotation);
-        placed.push((row.monster_id, Pose { pos, rot }));
+        placed.push((row.monster_id, Pose { pos, rot }, *point));
     }
 
     placed
@@ -408,17 +451,21 @@ fn spawn_pond_fish(
     fish: &[ItemId],
 ) {
     let data = world.resource::<GameData>().0.clone();
-    let Some((parent, born_list)) = pond_config(world, &data, scene_id, pond) else {
+    let Some((parent, born, tank)) = pond_born(world, &data, scene_id, pond, fish.len()) else {
         return;
     };
-    let born = pick_born(&mut world.resource_mut::<WorldRng>(), born_list, fish.len());
 
-    for (monster_id, pose) in place_fish(data.home(), fish, parent, &born) {
+    for (monster_id, pose, point) in place_fish(data.home(), fish, parent, &born) {
         let source = HomeSpawned {
             scene_id,
             source: SpawnSource::Fish,
         };
         let entity = world.spawn((source, pond)).id();
+        if let Some(tank) = tank {
+            world
+                .entity_mut(entity)
+                .insert(tank_fish(tank, &point, pose));
+        }
         let spawn = MonsterSpawn {
             entity: Some(entity),
             scene,
@@ -438,23 +485,58 @@ fn spawn_pond_fish(
     }
 }
 
-/// The pond's pose and born points; a scene point's are absolute, so its pose is zero.
-fn pond_config<'d>(
-    world: &World,
+/// The pond's pose, picked born points and tank config; a scene point's pose is zero.
+fn pond_born<'d>(
+    world: &mut World,
     data: &'d ResourcePack,
     scene_id: SceneId,
     pond: FishPond,
-) -> Option<(Pose, &'d [HomeCommonPos])> {
-    match pond {
+    count: usize,
+) -> Option<(Pose, Vec<HomeCommonPos>, Option<&'d FishtankConfig>)> {
+    let (parent, list) = match pond {
         FishPond::Furniture(guid) => {
             let piece = pond_piece(world, scene_id, guid)?;
-            let config = data.home().fishponds.get(&piece.furniture_id)?;
-            Some((piece.pose, &config.fish_born_pos_list))
+            let home = data.home();
+            if special_type(home, piece.furniture_id) == TANK_TYPE {
+                let tank = home.fishtanks.get(&piece.furniture_id)?;
+                let mut rng = world.resource_mut::<WorldRng>();
+                let born = pick_tank_born(&mut rng, tank, count)?;
+                return Some((piece.pose, born, Some(tank)));
+            }
+            let config = home.fishponds.get(&piece.furniture_id)?;
+            (piece.pose, &config.fish_born_pos_list)
         }
         FishPond::ScenePoint(local_id) => {
             let config = data.scene().fishpond_points.get(&(scene_id, local_id))?;
-            Some((Pose::default(), &config.fish_born_pos_list))
+            (Pose::default(), &config.fish_born_pos_list)
         }
+    };
+    let born = pick_born(&mut world.resource_mut::<WorldRng>(), list, count);
+
+    Some((parent, born, None))
+}
+
+/// `InfoHooks::entity`: a tank fish's pose and, on an ordinary monster, its `fishtank_fish_info`.
+pub(crate) fn tank_fish_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
+    let Some(fish) = world.get::<TankFish>(entity) else {
+        return;
+    };
+    let Some(scene_entity_info::Entity::Monster(monster)) = &mut info.entity else {
+        return;
+    };
+
+    monster.pose_id = fish.pose_id;
+    monster.init_pose_id = fish.pose_id;
+
+    let kind = world.get::<Monster>(entity).map(|monster| monster.kind);
+    if kind == Some(MonsterKind::Ordinary) {
+        let tank = FishtankFishInfo {
+            fish_distance_from_water: fish.distance_from_water,
+            fish_scale: fish.scale,
+            initial_rotation_y: fish.initial_rotation_y,
+            ..FishtankFishInfo::default()
+        };
+        monster.content = Some(scene_monster_info::Content::FishtankFishInfo(tank));
     }
 }
 
@@ -508,7 +590,7 @@ mod tests {
     use crate::testing::{
         BARE_TANK, EXTERIOR, FISH, FISH_MONSTER, FISH_POINT, GUEST, LAVA_FISH, LAVA_POND,
         OTHER_FISH_POINT, OWNER, POINT_CAPACITY, POND, POND_CAPACITY, ROOM, TABLE, TANK,
-        TANK_CAPACITY, piece, tables, world,
+        TANK_CAPACITY, TANK_POSE, TANK_WATER, piece, tables, tank, world,
     };
 
     fn module_with(pieces: &[(SceneId, Furniture)]) -> ModuleState {
@@ -753,7 +835,7 @@ mod tests {
         let placed = place_fish(&tables(), &[FISH], parent, &[born(1.0, 30.0)]);
 
         assert_eq!(placed.len(), 1);
-        let (monster_id, pose) = placed[0];
+        let (monster_id, pose, _) = placed[0];
         assert_eq!(monster_id, FISH_MONSTER);
         assert!(near(pose.pos, Vec3::new(1.0, 2.0, 2.0)), "{:?}", pose.pos);
         assert!(near(pose.rot, Vec3::new(0.0, 120.0, 0.0)), "{:?}", pose.rot);
@@ -768,6 +850,68 @@ mod tests {
 
         assert_eq!(placed.len(), 1);
         assert!(near(placed[0].1.pos, Vec3::new(2.0, 0.0, 0.0)));
+    }
+
+    #[test]
+    fn a_full_tank_takes_every_level_in_order_each_point_flipped_under_the_water() {
+        let mut rng = WorldRng::from_seed(1);
+
+        let born = pick_tank_born(&mut rng, &tank(), TANK_CAPACITY as usize).unwrap();
+
+        let heights: Vec<f32> = born.iter().map(|point| point.position.y).collect();
+        assert_eq!(
+            heights,
+            [TANK_WATER - 0.5, TANK_WATER - 1.25, TANK_WATER - 2.0]
+        );
+        assert_eq!(born[1].rotation.y, 180.0);
+        assert_eq!(born[1].position.z, 1.5);
+    }
+
+    #[test]
+    fn a_tank_fish_takes_a_distinct_sampled_level_each() {
+        let mut rng = WorldRng::from_seed(1);
+
+        let born = pick_tank_born(&mut rng, &tank(), 2).unwrap();
+
+        assert_eq!(born.len(), 2);
+        assert!(born[0].position.y > born[1].position.y, "{born:?}");
+    }
+
+    #[test]
+    fn a_tank_over_its_capacity_or_without_born_points_places_no_fish() {
+        let mut rng = WorldRng::from_seed(1);
+        let mut bare = tank();
+        bare.fish_born_pos_map.clear();
+        let mut empty_level = tank();
+        empty_level.fish_born_pos_map.insert(1, Vec::new());
+
+        let full = TANK_CAPACITY as usize;
+        assert_eq!(pick_tank_born(&mut rng, &tank(), full + 1), None);
+        assert_eq!(pick_tank_born(&mut rng, &bare, 1), None);
+        assert_eq!(pick_tank_born(&mut rng, &tank(), 0), None);
+        assert_eq!(pick_tank_born(&mut rng, &empty_level, full), None);
+    }
+
+    #[test]
+    fn a_tank_fish_carries_its_unflipped_height_the_tank_scale_and_its_yaw() {
+        let born = HomeCommonPos {
+            position: Vec3::new(0.0, TANK_WATER - 0.5, 1.5),
+            rotation: Vec3::default(),
+        };
+        let pose = Pose {
+            pos: Vec3::new(1.0, 4.5, 2.0),
+            rot: Vec3::new(0.0, 270.0, 0.0),
+        };
+
+        let fish = tank_fish(&tank(), &born, pose);
+
+        let want = TankFish {
+            distance_from_water: 0.5,
+            scale: 0.8,
+            initial_rotation_y: 270.0,
+            pose_id: TANK_POSE,
+        };
+        assert_eq!(fish, want);
     }
 
     #[test]

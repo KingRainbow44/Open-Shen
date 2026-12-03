@@ -788,11 +788,11 @@ pub struct ForwardItem { pub forward: ForwardType, pub viewers: Vec<Uid> }
 
 `init` registers `on_entity_move` for `COMBAT_TYPE_ARGUMENT_ENTITY_MOVE`; `on_sync_transform` for
 `COMBAT_TYPE_ARGUMENT_SYNC_TRANSFORM` (14): the same steps on the position the typed payload
-carries (platforms), minus step 4's `AvatarOutOfBounds` and step 7's motion state, forwarded
+carries (platforms), minus step 4's out-of-bounds events and step 7's motion state, forwarded
 about the entity, so the AOI follows those entities too; and `on_force_set_pos` for
 `COMBAT_TYPE_ARGUMENT_FORCE_SET_POS_INFO` (10), forwarded about the entity but moving only a
-monster inside the bounds (official `FightHandler`; avatars and other entities stay put). None
-of the three is speed checked, as official. `on_entity_move`:
+monster inside the bounds, reporting one outside them (official `FightHandler`; avatars and other
+entities stay put). None of the three is speed checked, as official. `on_entity_move`:
 
 1. Payload not `CombatData::EntityMove`, or no `motion_info`, or no `pos`: `Drop` (official reads
    a missing `motion_info` as `MOTION_NONE`, which moves nothing). A rotation outside official
@@ -810,8 +810,18 @@ of the three is speed checked, as official. `on_entity_move`:
    no-hurt team at its last valid position (041) or at the newest way or slip point in a dungeon
    (050). Nothing is dragged back. No event while the player is transferring (`is_entering`, as
    050's `DungeonPlayerDieReq` refuses then): a stale move from the void would kill a team a
-   dungeon revive already set alive. Monsters falling out (official `Monster::checkPosition`, `SubAbyss` unless a
-   boss) are not built: their moves are still only dropped.
+   dungeon revive already set alive. A monster's failed move emits `MonsterOutOfBounds { monster
+   }`, during a transfer too: official `Monster::checkPosition` kills a living monster under
+   `SubAbyss` (`subCurHpToZero`) and only logs a `MONSTER_BOSS` (`logAbnormalDie`). 043 answers
+   it in `kill.rs` (`kill`, `KillHooks::monster_is_boss`). A `MOTION_FIGHT` or `MOTION_NONE`
+   move emits nothing for a monster: official `Entity::setMotionInfo` never reaches
+   `entityMoveTo` for them. `EntityForceSyncReq` and `FORCE_SET_POS_INFO` emit it the same way
+   for a monster (official `forceSetMotionInfo` and the force set pos branch both reach
+   `entityMoveTo`), and a force sync to a non-finite position emits it as one out of bounds,
+   `AvatarOutOfBounds` included (official `isPosValid` checks `Vector3::isValid` first).
+   Official `onEntityForceSyncReq` asks no control for a movable non-avatar, so any player in
+   the scene can force-sync a monster out of the bounds and kill it; the default here does the
+   same, and `[game.world] strict_force_sync` limits it to the monster's controller (040).
 5. Speed, for the sender's current avatar (official `PlayerAvatarComp::checkMoveSpeed` and
    `checkSceneTimeMoveSpeed`, below): an over-limit move is always logged with the power-of-two
    throttle. With enforcement on it is `MoveRejection::TooFast`, not applied, and answered as
@@ -1367,8 +1377,23 @@ pub fn rates(world: &World) -> &ClimateConfig;
   trigger (`crates/open-shen-player-quest/src/trigger.rs`), 045's `AddClimateMeter` and
   `ResetClimateMeter` (official `changeCurClimateMeter`, `resetCurClimateMeter`;
   `crates/open-shen-world-ability/src/exec/actions/climate.rs`) and the resist ratio (045's
-  `ResistClimateMixin` through `ClimateResistHook`). Not built: the `ChangeClimateTypeEvent`
-  listener (official `PlayerSceneComp::onChangeClimateType`, the area play data notify).
+  `ResistClimateMixin` through `ClimateResistHook`), and the area play type below.
+- The area play type (`area_play.rs`) is official `PlayerSceneComp`'s `last_area_play_type_`:
+  an `AreaPlay` component (`None`, `Climate`, `RegionalPlay`, official `AreaPlayType`) saved as
+  `ScenePresenceCompBin.last_area_play_type` (7), as official `PlayerSceneCompBin` saves it.
+  `ClimateAreaChanged` now carries the area type and a meter type change emits
+  `ClimateTypeChanged { uid, climate_type }` (official `ChangeClimateTypeEvent` from
+  `changeCurJsonClimateType`), after the area's events and before `ClimateMeterFull`, so the
+  area play notifies precede the trans move as in official `updateClimateMeter`; the queued
+  `PlayerPropNotify` goes at the settle's end, after them too. 032 routes both: `on_climate_area_changed` (official `onChangeClimateArea`) sets `Climate`
+  for any nonzero area type; `on_climate_type_changed` (official `onChangeClimateType`) sets
+  `Climate` for a nonzero type, and type 0 sets `None` only from a held `Climate`. Each set, a
+  repeated one included, sends `AreaPlayInfoNotify` (official `notifyAreaPlayData`) to the player,
+  and the login burst sends it at `RANK_SCENE` (official `notifyAllData`). With `climate_meter`
+  off no climate event can clear a saved `Climate`, so a spawn drops it to `None` first
+  (`drop_saved_climate`). Not built: official
+  `onRegionalPlayStatusChange` (the `RegionalPlay` type and its `detail_play_type`, from the
+  regional play's last play type), so `detail_play_type` is always 0 here.
 
 Tests (`climate.rs`): `a_meter_rises_by_its_type_speed_and_stops_at_the_length`,
 `entering_another_type_scales_the_meter_and_takes_the_type`,
@@ -1381,8 +1406,21 @@ Tests (`climate.rs`): `a_meter_rises_by_its_type_speed_and_stops_at_the_length`,
 `the_area_at_a_position_prefers_the_previous_type_then_any_other`,
 `a_closed_area_or_one_out_of_its_heights_is_not_found`,
 `walking_into_an_area_takes_its_id_and_type_and_emits_a_change`,
-`closing_an_area_rechecks_the_players_of_its_scene`. The props, the buffs and the timer are
-in-game checks (world-scene and seam `INDEX.md`).
+`closing_an_area_rechecks_the_players_of_its_scene`,
+`only_a_move_of_the_meters_type_emits_a_type_change`,
+`draining_the_meter_emits_a_type_change_to_normal`,
+`an_ability_filling_a_new_trans_type_emits_that_type_then_normal`,
+`an_ability_filling_a_trans_meter_emits_its_type_moves_before_the_full_meter`,
+`walking_into_a_trans_area_emits_the_area_then_the_type_then_the_full_meter`; `area_play.rs`:
+`a_climate_area_sets_the_climate_play_even_when_held`,
+`a_climate_type_sets_the_climate_play_and_normal_clears_only_a_held_one`,
+`the_codes_follow_the_official_area_play_types`,
+`a_climate_type_change_stores_the_play_and_notifies_the_player`,
+`a_climate_area_of_no_type_leaves_the_play_unsent`,
+`with_the_meter_off_a_spawn_drops_only_a_saved_climate_play`,
+`with_the_meter_on_a_spawn_keeps_a_saved_climate_play`; `persist.rs`:
+`presence_round_trips_the_area_play`. The props, the buffs, the timer and the area play notify
+are in-game checks (`docs/CATALOGUE.md`).
 
 ### Time (`time.rs`)
 
@@ -1653,6 +1691,8 @@ message ScenePresenceCompBin {
   open_shen.common.VecBin prev_pos = 3;
   open_shen.common.VecBin prev_rot = 4;
   bool resume_at_prev = 5;      // 041 set_return_location, cleared on a big-world entry
+  map<uint32, bool> pending_room_locks = 6;
+  uint32 last_area_play_type = 7;  // official `PlayerSceneCompBin.last_area_play_type`
 }
 // tag "world-scene/world", scope WorldOwner
 message OwnedWorldCompBin {
@@ -1686,7 +1726,8 @@ message LocationBin {
 
 `proto/schema.lock` sits next to `save.proto` and is checked by the package's lock test (010).
 
-- `PRESENCE` saves `SavedPresence`; `changed` is `changed_on_root::<SavedPresence>`.
+- `PRESENCE` saves `SavedPresence`, `PendingRoomLocks` and `AreaPlay`; `changed` is any of them
+  changed on the root.
 - `OWNED_WORLD` saves `OwnedWorld`, with the owner's current-scene location taken live from
   `PlayerLocation` and the game time from the clock, so movement never writes `OwnedWorld`;
   `changed` is `OwnedWorld` or `PlayerLocation` changed on the root (agent). Unlocked trans
@@ -1712,6 +1753,9 @@ Events emitted (defined in `events.rs`, mechanism 1; 032 routes the ones that cr
 - `AvatarOutOfBounds { uid }`: an own avatar's move failed `contains` outside a transfer; 043
   kills the uid's team with `PLAYER_DIE_ABYSS`, every such move again (a dead team is left as
   it is).
+- `MonsterOutOfBounds { monster: Entity }`: a monster's move (not a fight or none one), force
+  sync or forced position failed `check_move`; 043 kills it under `SubAbyss` unless it is dead,
+  a boss or without an excel row.
 - `SpeedKick { uid }`: 032 kicks the player (only with `kick` enabled, once per player).
 - `WorldFullKick { uid }`: 032 kicks a player spawned into a world with no free peer.
 - `CutSceneEnded { scene: Entity, group_id, cutscene_id, outcome: CutSceneOutcome }`: 053's
@@ -1747,9 +1791,9 @@ Sent: `SceneEntityAppearNotify`, `SceneEntityDisappearNotify` (from spawn and de
 and viewer, 040), `EntityAuthorityChangeNotify`, `ForceDragAvatarNotify`,
 `WorldPlayerLocationNotify`, `ScenePlayerLocationNotify`, `SceneAreaWeatherNotify`,
 `PlayerGameTimeNotify`, `SceneTimeNotify`, `SceneDataNotify`, `PlayerWorldSceneInfoListNotify`,
-`SceneForceUnlockNotify`, `SceneForceLockNotify`, `LevelTagDataNotify`, `AvatarChangeCostumeNotify`,
-`AvatarChangeTraceEffectNotify`, `CutSceneBeginNotify`, `CutSceneEndNotify`, and 041's
-`PlayerEnterSceneNotify` for a terrain reload.
+`SceneForceUnlockNotify`, `SceneForceLockNotify`, `LevelTagDataNotify`, `AreaPlayInfoNotify`,
+`AvatarChangeCostumeNotify`, `AvatarChangeTraceEffectNotify`, `CutSceneBeginNotify`,
+`CutSceneEndNotify`, and 041's `PlayerEnterSceneNotify` for a terrain reload.
 
 Orderings: an entity's appear notify precedes any later packet about it pushed in the same input,
 and its disappear notify follows every earlier one. Forwarded invocations go out after every
@@ -1782,8 +1826,10 @@ notify the invocation packet caused (they are pushed last).
   obfuscated): 017 loads it as `LevelTagGroupsRow`, located by shape.
 - `ConstValueExcelConfigData` (present): `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`, six values;
   `CONST_VALUE_WEATHER_INTERVAL`, the forecast interval in game hours.
-- `BinOutput/Scene/WorldArea` (present): level 1 area polygons, loaded with the `Scene` area and
-  read by `area_polygon_check` and `login_area`. The files also hold level 2 polygons, not loaded.
+- `BinOutput/Scene/WorldArea` (present): the 7.2 client's `scene<N>_worldArea.json`, which the
+  pack keeps as they are; 017's `WorldAreaShapes` reads their level 1 area polygons with the
+  `Scene` area for `area_polygon_check` and `login_area`. An absent folder loads none: the check
+  then refuses every entry and `login_area` keeps the held area. Level 2 polygons are not loaded.
 - `WeatherExcelConfigData` (present): `areaID` (the lookup key), `weatherAreaId`, `sceneID`,
   `gadgetID`, `defaultClimate`, `isDefaultValid`, `isUseDefault`, `priority`, `maxHeightStr`,
   `templateName`.
@@ -1880,7 +1926,13 @@ Unit tests:
   `last_valid_follows_only_half_a_second_of_ground_motion`,
   `a_move_without_motion_or_position_is_dropped`,
   `a_move_with_a_rotation_outside_the_official_range_is_dropped`,
-  `an_out_of_bounds_move_of_a_monster_or_of_anothers_avatar_reports_nothing`,
+  `an_out_of_bounds_move_reports_a_monster_and_an_avatar_apart`,
+  `a_monster_fight_or_none_move_out_of_bounds_reports_nothing`,
+  `a_monster_moved_forced_or_force_synced_in_bounds_reports_nothing`,
+  `a_gadget_out_of_bounds_reports_nothing`,
+  `a_force_sync_to_a_nan_position_reports_like_one_out_of_bounds`,
+  `a_forced_position_out_of_bounds_reports_a_monster_and_moves_nothing`,
+  `a_monster_force_sync_out_of_bounds_reports_it_and_stays_put`,
   `placing_the_player_restarts_location_last_valid_and_samples`,
   `a_move_in_another_scene_starts_fresh_samples`, `speed_kick_is_emitted_once_per_player`,
   `a_scene_time_ahead_of_the_scene_clock_cannot_blind_the_scene_check`,
@@ -2041,6 +2093,10 @@ the feature each proves:
   (official `checkTransferPlayerOnTransClimateFull`); 017 reads `transPoints` first.
 - [x] 059's `SetClimateArea` carries the exec's scene id so its executor can call
   `modify_climate_area` with a ratio of 0, as official `MODIFY_CLIMATE_AREA` does.
+- [x] The area play type as designed under "Climate meter": `ClimateTypeChanged`, the area type
+  on `ClimateAreaChanged`, `area_play.rs` with its save field, 032's routes and login notify.
+- [ ] Official `onRegionalPlayStatusChange`: the `RegionalPlay` area play type and its
+  `detail_play_type`, once the regional play emits a status change with its last play type.
 
 ## Open questions
 
@@ -2990,3 +3046,26 @@ the feature each proves:
 - [12-02-2026] (18:23:52) `despawn_entities` skips an entity a leaving hook already took out in a
   nested despawn: its remaining hooks, its disappear and its despawn are left to the nested call
   (051's seal end runs Lua there). Test seen failing first.
+- [12-02-2026] `feat/world-scene-boss-move`, the monster half of official `checkPosition`
+  (movement step 4, CMB-176): a monster's move, `EntityForceSyncReq` or `FORCE_SET_POS_INFO` that
+  fails `check_move` is still not applied, and now emits `MonsterOutOfBounds`; world-combat kills
+  a living non-boss under `SubAbyss` and only logs a boss, as official `Monster::checkPosition`.
+  `SYNC_TRANSFORM` stays without it (official sets that position without `entityMoveTo`). Tests
+  seen failing first. In-game check under CMB-176, not run.
+- [12-03-2026] `feat/world-scene-boss-move`, review fixes to movement step 4: a monster's fight or
+  none move out of the bounds emits nothing (official `setMotionInfo`), a force sync to a
+  non-finite position reports like one out of the bounds for an avatar and a monster (official
+  `isPosValid`), and official `onEntityForceSyncReq` was checked for a control rule: it has none,
+  so the default stays open and `strict_force_sync` keeps the stricter one. Tests seen failing
+  first, plus guards for in-bounds moves and gadgets. In-game check under CMB-176, not run.
+- [12-03-2026] (03:38:25) The area play type (official `PlayerSceneComp`'s `onChangeClimateArea`,
+  `onChangeClimateType` and `notifyAreaPlayData`), as designed under "Climate meter": a meter type
+  change emits `ClimateTypeChanged` (a full trans meter's reset adds a move to `Normal`),
+  `ClimateAreaChanged` carries the area type, `AreaPlay` is saved in the presence part and sent as
+  `AreaPlayInfoNotify` on each change and in the login burst. Not built: official
+  `onRegionalPlayStatusChange` (Tasks). The area polygon loader the 11-18 entry names as missing
+  is 017's `WorldAreaShapes` since then; the Data section now says where its files come from and
+  what an absent folder does. Tests seen failing first, then passing.
+- [12-03-2026] (06:01:24) Review fixes to the area play type: `ClimateTypeChanged` now precedes
+  `ClimateMeterFull`, so the area play notifies go out before a trans move as official; with
+  `climate_meter` off a spawn drops a saved `Climate`. Tests seen failing first, then passing.

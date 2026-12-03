@@ -707,6 +707,9 @@ Official 3.4 over the text above, where they differ:
   official refuses to restart a schedule it already holds.
 - A mission becomes finished only while its live watcher is: a login can queue a re-added
   watcher's event that the new day's refresh then replaces.
+- The two Original Resin missions (72004, 73006, `TRIGGER_CONSUME_RESIN`) move on every Original
+  Resin paid, through the player-watcher route the Reunion Gifts added (084, FEA-399); before it
+  they never moved.
 - The pass waits for the first calendar: world start fetches it off-task, and a refresh against
   the empty copy would have ended every running season.
 - The season mail is official `internalCheckSendNotifyMail`: once, `mailDayCount` days after the

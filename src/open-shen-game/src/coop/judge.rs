@@ -1,12 +1,13 @@
 //! Pure co-op checks on a world: who may apply, how a host answers, who may kick or go back.
 
 use open_shen_ecs::prelude::{Entity, PlayerIndex, PlayerUid, World, WorldKind, WorldOwner};
+use open_shen_feature_match::match_state::MatchState;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{is_open, prop};
 use open_shen_player_quest::state::{QuestBook, QuestState, SubQuest};
-use open_shen_proto::game::MpSettingType;
 use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
+use open_shen_proto::game::{MpSettingType, OnlinePlayerInfo};
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
@@ -169,12 +170,12 @@ fn dungeon_refusal(dungeon: &DungeonScene) -> Option<MpRefusal> {
     })
 }
 
-/// The host's side of an apply, `applicant_blacklist` read off its card; no match check yet.
+/// The host's side of an apply, the applicant's blacklist and world level read off its card.
 pub(crate) fn host_judges(
     world: &World,
     host: Uid,
     applicant: Uid,
-    applicant_blacklist: &[u32],
+    card: &OnlinePlayerInfo,
     now: UnixMillis,
 ) -> Judgement {
     let player = world.resource::<PlayerIndex>().get(host);
@@ -182,22 +183,34 @@ pub(crate) fn host_judges(
     let Some(player) = player.filter(|_| owner == host) else {
         return Judgement::Refuse(Reason::PLAYER_NOT_IN_PLAYER_WORLD);
     };
-    if blocked(world, applicant, applicant_blacklist) {
+    if blocked(world, applicant, &card.blacklist_uid_list) {
         return Judgement::Refuse(Reason::PLAYER_IN_BLACKLIST);
     }
     if !in_own_main_world(world, player) {
         return Judgement::Refuse(Reason::SCENE_CANNOT_ENTER);
     }
-    if players(world) + reserved(world, now) >= MAX_WORLD_PLAYERS {
-        return Judgement::Refuse(Reason::MAX_PLAYER);
+    if prop(world, player, PlayerProp::WorldLevel) > i64::from(card.world_level) {
+        return Judgement::Refuse(Reason::WORLD_LEVEL_LOWER_THAN_HOST);
+    }
+    if in_match(world, player) {
+        return Judgement::Refuse(Reason::HOST_IN_MATCH);
     }
 
+    let full = players(world) + reserved(world, now) >= MAX_WORLD_PLAYERS;
     let setting = prop(world, player, PlayerProp::MpSettingType);
     match MpSettingType(i32::try_from(setting).unwrap_or_default()) {
+        MpSettingType::ENTER_FREELY if full => Judgement::Refuse(Reason::ALLOW_ENTER_PLAYER_FULL),
         MpSettingType::ENTER_FREELY => Judgement::Accept,
         MpSettingType::ENTER_AFTER_APPLY => Judgement::AskHost,
         _ => Judgement::Refuse(Reason::PLAYER_CANNOT_ENTER_MP),
     }
+}
+
+/// Official `PlayerMatchComp::isInMatch`: anything but idle, a confirm prompt included.
+pub(crate) fn in_match(world: &World, player: Entity) -> bool {
+    world
+        .get::<MatchState>(player)
+        .is_some_and(|state| !state.is_idle())
 }
 
 /// Official `onPlayerApplyEnterMpNotify`'s lambda: anyone here blocks the applicant, or it them.
@@ -338,12 +351,15 @@ mod tests {
     use std::collections::BTreeSet;
 
     use open_shen_ecs::prelude::Registry;
+    use open_shen_feature_match::match_state::MatchTarget;
     use open_shen_types::{ConfigId, GroupId, QuestId};
     use open_shen_world_gadget::reward_point::RewardPoints;
     use open_shen_world_scene::enter::{LeavingWorld, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
 
     use open_shen_world_scene::world::set_mode;
+
+    use open_shen_player_core::basic::set_prop;
 
     use super::*;
     use crate::coop::testing::{self, GUEST, HOST, NOW, into_dungeon, set_mp_setting};
@@ -514,7 +530,7 @@ mod tests {
         for (setting, judged) in cases {
             set_mp_setting(&mut world, HOST, setting);
             assert_eq!(
-                host_judges(&world, HOST, GUEST, &[], NOW),
+                host_judges(&world, HOST, GUEST, &card(&[]), NOW),
                 judged,
                 "{setting:?}"
             );
@@ -526,26 +542,26 @@ mod tests {
         let (_, mut world, host) = host_world();
         set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
         assert_eq!(
-            host_judges(&world, Uid(40001), GUEST, &[], NOW),
+            host_judges(&world, Uid(40001), GUEST, &card(&[]), NOW),
             Judgement::Refuse(Reason::PLAYER_NOT_IN_PLAYER_WORLD)
         );
         let presence = world.get_mut::<open_shen_world_scene::enter::ScenePresence>(host);
         presence.unwrap().kind = SceneKind::Dungeon;
         assert_eq!(
-            host_judges(&world, HOST, GUEST, &[], NOW),
+            host_judges(&world, HOST, GUEST, &card(&[]), NOW),
             Judgement::Refuse(Reason::SCENE_CANNOT_ENTER)
         );
     }
 
     #[test]
-    fn a_full_world_refuses_with_max_player() {
+    fn a_full_world_refuses_only_an_enter_freely_host_with_allow_enter_player_full() {
         let (registry, mut world, _) = host_world();
         set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
         for uid in [30001, 30002] {
             testing::player(&mut world, &registry, Uid(uid), SceneKind::BigWorld);
         }
         assert_eq!(
-            host_judges(&world, HOST, GUEST, &[], NOW),
+            host_judges(&world, HOST, GUEST, &card(&[]), NOW),
             Judgement::Accept
         );
         let until = UnixMillis(NOW.0 + 1);
@@ -553,14 +569,94 @@ mod tests {
             .get_resource_or_init::<AllowedGuests>()
             .allow(Uid(30003), until);
         assert_eq!(
-            host_judges(&world, HOST, GUEST, &[], NOW),
-            Judgement::Refuse(Reason::MAX_PLAYER)
+            host_judges(&world, HOST, GUEST, &card(&[]), NOW),
+            Judgement::Refuse(Reason::ALLOW_ENTER_PLAYER_FULL)
         );
         let later = UnixMillis(NOW.0 + 1);
         assert_eq!(
-            host_judges(&world, HOST, GUEST, &[], later),
+            host_judges(&world, HOST, GUEST, &card(&[]), later),
             Judgement::Accept
         );
+
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_AFTER_APPLY);
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &card(&[]), NOW),
+            Judgement::AskHost
+        );
+    }
+
+    #[test]
+    fn a_host_in_a_match_refuses_with_host_in_match_before_the_full_world_and_its_setting() {
+        let (registry, mut world, host) = host_world();
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
+        world.entity_mut(host).insert(MatchState::Starting {
+            target: MatchTarget::MpPlay(1),
+            params: Vec::new(),
+        });
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &card(&[]), NOW),
+            Judgement::Refuse(Reason::HOST_IN_MATCH)
+        );
+        for uid in [30001, 30002, 30003] {
+            testing::player(&mut world, &registry, Uid(uid), SceneKind::BigWorld);
+        }
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &card(&[]), NOW),
+            Judgement::Refuse(Reason::HOST_IN_MATCH)
+        );
+
+        world.entity_mut(host).insert(MatchState::Idle);
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &card(&[]), NOW),
+            Judgement::Refuse(Reason::ALLOW_ENTER_PLAYER_FULL)
+        );
+    }
+
+    #[test]
+    fn a_host_above_the_cards_world_level_refuses_after_the_scene_and_before_the_match() {
+        let (_, mut world, host) = host_world();
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
+        set_prop(&mut world, host, PlayerProp::WorldLevel, 5);
+        let lower = OnlinePlayerInfo {
+            world_level: 4,
+            ..OnlinePlayerInfo::default()
+        };
+        let level = OnlinePlayerInfo {
+            world_level: 5,
+            ..OnlinePlayerInfo::default()
+        };
+        let world_level_lower = Judgement::Refuse(Reason::WORLD_LEVEL_LOWER_THAN_HOST);
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &lower, NOW),
+            world_level_lower
+        );
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &level, NOW),
+            Judgement::Accept
+        );
+
+        world.entity_mut(host).insert(MatchState::Starting {
+            target: MatchTarget::MpPlay(1),
+            params: Vec::new(),
+        });
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &lower, NOW),
+            world_level_lower
+        );
+
+        world.get_mut::<ScenePresence>(host).unwrap().kind = SceneKind::Dungeon;
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &lower, NOW),
+            Judgement::Refuse(Reason::SCENE_CANNOT_ENTER)
+        );
+    }
+
+    /// An applicant card blocking `blacklist`, at world level 0 like the test host.
+    fn card(blacklist: &[u32]) -> OnlinePlayerInfo {
+        OnlinePlayerInfo {
+            blacklist_uid_list: blacklist.to_vec(),
+            ..OnlinePlayerInfo::default()
+        }
     }
 
     const BLACKLISTED: Judgement = Judgement::Refuse(Reason::PLAYER_IN_BLACKLIST);
@@ -572,12 +668,15 @@ mod tests {
         testing::player(&mut world, &registry, Uid(30001), SceneKind::BigWorld);
 
         assert_eq!(
-            host_judges(&world, HOST, GUEST, &[HOST.0], NOW),
+            host_judges(&world, HOST, GUEST, &card(&[HOST.0]), NOW),
             BLACKLISTED
         );
-        assert_eq!(host_judges(&world, HOST, GUEST, &[30001], NOW), BLACKLISTED);
         assert_eq!(
-            host_judges(&world, HOST, GUEST, &[30002], NOW),
+            host_judges(&world, HOST, GUEST, &card(&[30001]), NOW),
+            BLACKLISTED
+        );
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &card(&[30002]), NOW),
             Judgement::Accept
         );
     }
@@ -587,7 +686,7 @@ mod tests {
         let (_, mut world, host) = host_world();
         let blocks_host = [HOST.0];
         assert_eq!(
-            host_judges(&world, Uid(40001), GUEST, &blocks_host, NOW),
+            host_judges(&world, Uid(40001), GUEST, &card(&blocks_host), NOW),
             Judgement::Refuse(Reason::PLAYER_NOT_IN_PLAYER_WORLD)
         );
 
@@ -598,7 +697,7 @@ mod tests {
             allowed.allow(Uid(uid), until);
         }
         assert_eq!(
-            host_judges(&world, HOST, GUEST, &blocks_host, NOW),
+            host_judges(&world, HOST, GUEST, &card(&blocks_host), NOW),
             BLACKLISTED
         );
     }
@@ -610,9 +709,12 @@ mod tests {
         set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
         testing::block(&mut world, host, &[GUEST.0]);
 
-        assert_eq!(host_judges(&world, HOST, GUEST, &[], NOW), BLACKLISTED);
         assert_eq!(
-            host_judges(&world, HOST, Uid(40001), &[], NOW),
+            host_judges(&world, HOST, GUEST, &card(&[]), NOW),
+            BLACKLISTED
+        );
+        assert_eq!(
+            host_judges(&world, HOST, Uid(40001), &card(&[]), NOW),
             Judgement::Accept
         );
     }
@@ -625,9 +727,12 @@ mod tests {
         let member = testing::player(&mut world, &registry, Uid(30001), SceneKind::BigWorld);
         testing::block(&mut world, member, &[GUEST.0]);
 
-        assert_eq!(host_judges(&world, HOST, GUEST, &[], NOW), BLACKLISTED);
         assert_eq!(
-            host_judges(&world, HOST, Uid(40001), &[], NOW),
+            host_judges(&world, HOST, GUEST, &card(&[]), NOW),
+            BLACKLISTED
+        );
+        assert_eq!(
+            host_judges(&world, HOST, Uid(40001), &card(&[]), NOW),
             Judgement::AskHost
         );
     }
@@ -668,11 +773,11 @@ mod tests {
         let (_, mut world, _) = host_world();
         set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
         assert_eq!(
-            host_judges(&world, HOST, GUEST, &[HOST.0], NOW),
+            host_judges(&world, HOST, GUEST, &card(&[HOST.0]), NOW),
             BLACKLISTED
         );
         assert_eq!(
-            host_judges(&world, HOST, GUEST, &[], NOW),
+            host_judges(&world, HOST, GUEST, &card(&[]), NOW),
             Judgement::Refuse(Reason::PLAYER_CANNOT_ENTER_MP)
         );
     }

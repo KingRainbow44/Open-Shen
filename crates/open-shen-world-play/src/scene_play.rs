@@ -27,7 +27,7 @@ use open_shen_world_group::load::block_group_script;
 use open_shen_world_group::vm::lua_running;
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::enter::{
-    ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering,
+    NearestReborn, ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering,
 };
 use open_shen_world_scene::entity::{Transform, VisionContext, despawn_entities};
 use open_shen_world_scene::ids::InScene;
@@ -98,6 +98,14 @@ impl BattleState {
 
     pub const fn is_running(self) -> bool {
         !matches!(self, Self::None | Self::Stop)
+    }
+
+    /// Official `findNearestRebornPosRot` reads a battle past its init up to its start.
+    const fn has_reborn(self) -> bool {
+        matches!(
+            self,
+            Self::Prepare | Self::Ready | Self::Prestart | Self::Start
+        )
     }
 
     /// Official registers the world player observer at the prepare and drops it at the clear.
@@ -675,6 +683,7 @@ pub fn stop(
     let Some(held) = held else {
         return Err(PlayError::NoScenePlayBattle(play_id));
     };
+    refresh_reborn(world, scene);
 
     let is_win = end == BattleEnd::Win;
     let cost_time = match held.start_s {
@@ -848,6 +857,7 @@ fn clear_now(world: &mut World, scene: Entity, play_id: u32) {
     let Some((owner, timers)) = cleared.flatten() else {
         return;
     };
+    refresh_reborn(world, scene);
     for timer in [timers.count, timers.ready, timers.start, timers.stop]
         .into_iter()
         .flatten()
@@ -908,6 +918,27 @@ pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
         });
         if let Some(entity) = team.flatten() {
             delete_team_entity(world, scene, entity);
+        }
+    }
+}
+
+/// Official `onWorldMpModeChangeEvent`, observed from the init: a single world interrupts each.
+pub fn on_quit_mp_mode(world: &mut World) {
+    if world.resource::<WorldState>().mode == WorldMode::Multi {
+        return;
+    }
+    let mut scenes = world.query::<(Entity, &ScenePlayBattles)>();
+    let running: Vec<(Entity, u32)> = scenes
+        .iter(world)
+        .flat_map(|(scene, battles)| {
+            let running = battles.0.iter().filter(|(_, held)| held.state.is_running());
+            running.map(move |(&play_id, _)| (scene, play_id))
+        })
+        .collect();
+
+    for (scene, play_id) in running {
+        if let Err(error) = interrupt(world, scene, play_id) {
+            debug!("scene play {play_id}: interrupt on the world turning single failed: {error}");
         }
     }
 }
@@ -1101,6 +1132,7 @@ fn prepare(world: &mut World, scene: Entity, play_id: u32) {
         held.prepare_end_s = prepare_end_s;
         held.timers.ready = timer;
     });
+    refresh_reborn(world, scene);
 
     raise_state(world, scene, play_id);
     broadcast_info(world, scene, play_id);
@@ -1307,6 +1339,30 @@ fn avatar_distance(world: &World, scene: Entity, player: Entity, center: Vec3) -
     let avatar = current_avatar(world, player).filter(|_| here)?;
     let pos = world.get::<Transform>(avatar)?.pos;
     Some(pos.distance(center))
+}
+
+/// Official `findNearestRebornPosRot`'s candidates, as the scene's `NearestReborn`.
+fn refresh_reborn(world: &mut World, scene: Entity) {
+    let entries: Vec<u32> = world
+        .get::<ScenePlayBattles>(scene)
+        .into_iter()
+        .flat_map(|battles| battles.0.values())
+        .filter(|held| held.state.has_reborn())
+        .map(|held| held.play.entry_id)
+        .collect();
+    let points: Vec<(Vec3, Vec3)> = entries
+        .into_iter()
+        .filter_map(|entry_id| {
+            let row = entry(world, entry_id)?;
+            group_point(world, row.reborn_group_id, row.reborn_config_id)
+        })
+        .collect();
+
+    let mut scene = world.entity_mut(scene);
+    match points.is_empty() {
+        true => scene.remove::<NearestReborn>(),
+        false => scene.insert(NearestReborn(points)),
+    };
 }
 
 fn born_point(world: &mut World, play: ScenePlayRef) -> Option<(Vec3, Vec3)> {
@@ -1568,6 +1624,65 @@ mod tests {
         harness.advance(COUNT_PERIOD);
 
         assert_eq!(state(&harness), BattleState::Prepare);
+    }
+
+    #[test]
+    fn a_world_turning_single_interrupts_a_running_battle_and_a_multiplayer_one_keeps_it() {
+        let mut harness = Harness::new();
+        started(&mut harness);
+
+        on_quit_mp_mode(&mut harness.world);
+        harness.settle();
+        assert_eq!(state(&harness), BattleState::Start);
+        set_mode(&mut harness.world, WorldMode::Single);
+        on_quit_mp_mode(&mut harness.world);
+        harness.settle();
+
+        assert_eq!(state(&harness), BattleState::None);
+        assert_eq!(
+            play_lines(&mut harness),
+            ["9 play 54 3 2 5 1", "9 play 51 3 2 2 1"]
+        );
+        let interrupts = harness.sent::<ScenePlayBattleInterruptNotify>();
+        let states: Vec<u32> = interrupts
+            .iter()
+            .map(|(_, sent)| sent.interrupt_state)
+            .collect();
+        assert_eq!(states, [5]);
+    }
+
+    #[test]
+    fn a_world_turning_single_leaves_a_stopped_battle_to_its_clear() {
+        let mut harness = Harness::new();
+        started(&mut harness);
+        let scene = harness.scene();
+        stop(&mut harness.world, scene, SCENE_PLAY, BattleEnd::Win).unwrap();
+
+        set_mode(&mut harness.world, WorldMode::Single);
+        on_quit_mp_mode(&mut harness.world);
+        assert!(harness.sent::<ScenePlayBattleInterruptNotify>().is_empty());
+        harness.settle();
+
+        assert_eq!(state(&harness), BattleState::None);
+        assert_eq!(harness.events::<ScenePlayBattleSettled>().len(), 1);
+    }
+
+    #[test]
+    fn a_world_turning_single_leaves_a_cleared_battle_alone() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        enable_direct(&mut harness);
+        let scene = harness.scene();
+        interrupt(&mut harness.world, scene, SCENE_PLAY).unwrap();
+        harness.settle();
+        harness.drain();
+
+        set_mode(&mut harness.world, WorldMode::Single);
+        on_quit_mp_mode(&mut harness.world);
+        harness.settle();
+
+        assert_eq!(state(&harness), BattleState::None);
+        assert!(harness.sent::<ScenePlayBattleInterruptNotify>().is_empty());
     }
 
     #[test]
@@ -2268,5 +2383,45 @@ mod tests {
         );
         let saved = harness.world.get::<SavedPresence>(owner).unwrap();
         assert_eq!((saved.prev_pos, saved.prev_rot), (REVIVE_POS, REVIVE_ROT));
+    }
+
+    fn reborn(harness: &Harness) -> Option<NearestReborn> {
+        harness.world.get::<NearestReborn>(harness.scene()).cloned()
+    }
+
+    fn entry_reborn() -> Option<NearestReborn> {
+        let point = (BORN_POINTS[1], Vec3::new(0.0, 90.0, 0.0));
+        Some(NearestReborn(vec![point]))
+    }
+
+    #[test]
+    fn a_battle_s_reborn_point_holds_from_the_prepare_until_the_stop() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        let scene = harness.scene();
+        enable(&mut harness.world, scene, PLAY, BattleKind::Match).unwrap();
+        assert_eq!(reborn(&harness), None);
+
+        harness.add_guest();
+        harness.advance(COUNT_PERIOD);
+        assert_eq!(state(&harness), BattleState::Prepare);
+        assert_eq!(reborn(&harness), entry_reborn());
+
+        stop(&mut harness.world, scene, SCENE_PLAY, BattleEnd::Lose).unwrap();
+        assert_eq!(reborn(&harness), None);
+    }
+
+    #[test]
+    fn an_interrupt_in_the_prepare_takes_the_reborn_point_with_the_clear() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        enable_direct(&mut harness);
+        assert_eq!(reborn(&harness), entry_reborn());
+
+        harness.add_guest();
+        harness.settle();
+
+        assert_eq!(state(&harness), BattleState::None);
+        assert_eq!(reborn(&harness), None);
     }
 }

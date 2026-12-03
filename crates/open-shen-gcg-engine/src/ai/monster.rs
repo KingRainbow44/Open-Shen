@@ -72,9 +72,9 @@ fn standby_with_usable_skill(
 mod tests {
     use crate::CardCatalog;
     use crate::ai::{AiTree, decide};
-    use crate::ids::{CardGuid, Controller, SkillId};
+    use crate::ids::{CardGuid, CardId, Controller, SkillId};
     use crate::ops::Operation;
-    use crate::setup::{DuelSetup, PlannedIntention};
+    use crate::setup::{DuelSetup, PlannedIntention, ReserveCard};
     use crate::state::Duel;
     use crate::testing::{T0, give_omni, set_hp, setup, started, to_main};
 
@@ -149,6 +149,40 @@ mod tests {
         let op = monster_decides(&duel, &catalog);
 
         assert_eq!(op, Operation::Pass);
+    }
+
+    #[test]
+    fn a_monster_whose_active_joined_from_its_reserve_falls_back_to_the_tree_and_acts() {
+        let catalog = CardCatalog::for_tests().build();
+        let rows: &[(usize, &[u32])] = &[(1, &[12011])];
+        let mut setup: DuelSetup = setup();
+        setup.seats[Controller::B.index()].reserve = vec![ReserveCard {
+            id: CardId(1701),
+            cond_count: 2,
+        }];
+        setup.seats[Controller::B.index()].intentions = rows
+            .iter()
+            .map(|(slot, skills)| PlannedIntention {
+                round: 1,
+                slot: *slot,
+                skills: skills.iter().copied().map(SkillId).collect(),
+            })
+            .collect();
+        let mut duel = started(&catalog, setup, 1);
+        to_main(&catalog, &mut duel, [0, 0]);
+        let fallen = slot(&duel, 1);
+        set_hp(&mut duel, fallen, 0);
+        duel.fresh_defeats.push(fallen);
+        duel.resolve(&catalog, Vec::new());
+        duel.fields[Controller::B.index()].active = Some(3);
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+        give_omni(&mut duel, Controller::B, 8);
+
+        let op = monster_decides(&duel, &catalog);
+
+        assert_eq!(duel.card(slot(&duel, 3)).unwrap().id, CardId(1701));
+        assert_ne!(op, Operation::Pass);
     }
 
     #[test]

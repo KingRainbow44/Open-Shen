@@ -477,7 +477,10 @@ A kill-self of type `Disappear` skips only `BossKilledByHate` in step 3. Officia
 consumers of `BossKilledByHate`) and `RoundMonsterDieEvent` to the drop-surround players, which is
 not built; `MonsterDied`,
 the drops (`dropDie` runs before the branch) and the summons in step 5 still run. Official bans a
-kill-self's drops through the action's own `banDrop` flag, which `CreatureDied` does not carry yet.
+kill-self's drops through the action's own `banDrop` flag (`is_ban_drop` into
+`is_ban_all_drop_`): `CreatureDied.ban_drop` carries it, and such a death's `MonsterDied` names no
+`drop`, `drop_tag` or `kill_drop` (WLD-422; 7.2's `FEFHBHCKEPE`, with `KKIEMHEJMHG` read as
+one, 045).
 
 HP threshold drops (`hp_drop.rs`, M3): on `HpRatioChanged`, each `hp_drops` entry whose percent
 is crossed for the first time (bit in `fired_hp_drops`) emits `MonsterHpDropped { scene, pos,
@@ -488,7 +491,10 @@ code, source_eid }` when `percent / 10` changes, each percent whole and truncate
 percents come from the `old_hp`, `cur_hp` and `max_hp` that change's own `HpRatioChanged`
 carries, as official: old `(int)(old_hp * 100 / max_hp)`, new `(int)(cur_hp * 100 / max_hp)`,
 in f32, nothing raised when `max_hp` is zero. No per-monster state; subscribers run after a whole
-hit batch, so `FightProps` would hold only the last hit.
+hit batch, so `FightProps` would hold only the last hit. A change with
+`HpChange.ban_hp_percentage_drop` (a kill-self's `banHPPercentageDrop`, official
+`is_ban_hp_percetage_drop`) rolls no HP drop and leaves the watermark, as `dropChangeHp` returns
+first; `HpRatioChanged` carries the flag (WLD-422).
 
 ### Environment animals and capture (`env_animal.rs`)
 
@@ -763,8 +769,9 @@ unloaded group respawns living monsters at full HP, as official). `MONSTER_PARTS
 hp drop watermark in hundredths, for each live member monster with one but a pool tide's
 (046's `FromMonsterPool`, official `toBin` skips them); the group's load restores
 it to the monster its spawn creates and drops the rest with the gadget parts, as official
-`initEntity` clears `monster_bin_map_`. Not built: official `initEntity` also respawns a saved
-living monster outside the init suite.
+`initEntity` clears `monster_bin_map_`. A saved living monster outside the main suite comes back
+through 046's `persistent_extra` (WLD-148), as official `initEntity` respawns it, before that
+clear, so it takes its watermark too.
 
 ## Events and intents
 
@@ -776,6 +783,8 @@ Published (mechanism 1), types in this crate:
   `level`, which M3 adds with the drop route; `drop_tag` is read at `level` only without `drop`): 032's route (quest `KillMonster`, watcher) and the drop route. 032 assumed
   `{ killer, monster_id, group_id, config_id }`; the added fields carry what the drop route needs.
   This is the kill event 059 calls `KillMonster`; there is no event of that name.
+  `pos` is the monster's `BornPos` after a `SubAbyss` death, else where it stood (official
+  `buildDropParamForPlayer` drops a `PLAYER_DIE_ABYSS` entity's loot at its `born_pos`).
 - `MonsterHpDropped { scene, pos, drop: DropId, owners: Vec<Uid> }`: drop route (M3).
 - `MonsterCaptured { uid, monster_id }`: watcher, quest. Not built: no consumer exists yet.
 - `BossKilledByHate { monster_id, group_id, uids: Vec<Uid> }`: every monster death except a
@@ -1843,3 +1852,23 @@ feature each proves:
   already reads any scene's environment file, groupless fish are fish pool spawns and
   `CreateMonsterFaceAvatar` places group monsters, so neither is a zone. WLD-286 gains an unticked
   check for the later areas, waiting on the zones.
+- [12-03-2026] `feat/world-scene-boss-move`: `MonsterDied::pos` is the monster's `BornPos` after
+  a `SubAbyss` death (official `buildDropParamForPlayer`), so its drops land where it spawned.
+  Test seen failing first. In-game check under CMB-176, not run.
+- [12-03-2026] (02:08:04) Saved monsters outside the init suite: already built as 046's
+  `persistent_extra` (`respawn_saved_monsters`, WLD-148), which runs before the load's created
+  hooks forget the monster parts; the Persistence section no longer lists it as not built.
+- [12-03-2026] (02:39:06) Kill-self `banDrop` (WLD-422) on `fix/world-gadget-entity-death-gaps`:
+  045's `KillSelf` reads it into `HpChange.ban_drop`, world-combat carries it on `CreatureDied`,
+  and `kill_monster_as` then names no drop, drop tag or kill drop, as official `dropDie` skips
+  everything under `is_ban_all_drop_`; a gadget's `GadgetDied` names no drop either (official
+  `is_ban_drop_`). Tests seen failing first: world-gadget
+  `a_ban_drop_kill_self_names_no_drop_for_the_dying_monster`,
+  `a_ban_drop_kill_self_after_its_duration_still_bans_the_drop`,
+  `a_ban_drop_kill_self_names_no_drop_for_the_dying_gadget`. In-game check under WLD-422, not run.
+- [12-03-2026] (03:37:20) Kill-self review fixes (WLD-422): `KKIEMHEJMHG` bans the die drops as
+  `banDrop` (`FEFHBHCKEPE`) does, an agent pick (045); a change with `ban_hp_percentage_drop` rolls
+  no HP drop. Tests: world-gadget `a_ban_drop_kill_self_spares_no_drop_without_the_ban`,
+  `a_ban_hp_percentage_drop_kill_self_rolls_no_hp_threshold_drop`,
+  `a_kill_self_without_the_hp_ban_rolls_every_remaining_hp_threshold_drop`. In-game check under
+  WLD-422, not run.

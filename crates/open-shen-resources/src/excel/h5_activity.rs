@@ -15,9 +15,11 @@ use crate::table::{Row, Table};
 const ACTIVITY_EXCEL: &str = "ExcelBinOutput/H5ActivityExcelConfigData.json";
 const WATCHER_EXCEL: &str = "ExcelBinOutput/H5ActivityWatcherExcelConfigData.json";
 const SCHEDULE_OVERLAY: &str = "Server/H5ActivitySchedule.json";
+const RED_POINT_OVERLAY: &str = "Server/RedPointConfig.json";
 
 /// Official `checkH5ActivityExcelConfig` refuses a larger id.
 const MAX_ACTIVITY_ID: u32 = 2000;
+const SECONDS_PER_DAY: u32 = 86_400;
 
 /// Official `H5ActivityCondConfig` with its `paramStr` parsed as `rewriteH5ActivityCondConfigVec`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,12 +145,44 @@ impl Row for H5ActivityScheduleRow {
     }
 }
 
+/// `{"id": 7, "redPointType": 2, "contentId": 1002, "triggerTime": "2026-12-01T04:00:00Z", ...}`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RedPointConfigRow {
+    pub id: u32,
+    #[serde(default)]
+    pub red_point_type: u32,
+    #[serde(default)]
+    pub content_id: u32,
+    #[serde(default)]
+    pub player_level: u32,
+    #[serde(deserialize_with = "utc")]
+    pub trigger_time: UnixMillis,
+    #[serde(deserialize_with = "utc")]
+    pub expire_time: UnixMillis,
+    /// Shown again each local day at `daily_refresh_second` while open.
+    #[serde(default)]
+    pub is_daily_refresh: bool,
+    #[serde(default)]
+    pub daily_refresh_second: u32,
+}
+
+impl Row for RedPointConfigRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct H5ActivityTables {
     pub activities: Table<H5ActivityRow>,
     pub watchers: Table<H5ActivityWatcherRow>,
     /// Empty without `Server/H5ActivitySchedule.json`; ended rows are kept, as official.
     pub schedules: Table<H5ActivityScheduleRow>,
+    /// Empty without `Server/RedPointConfig.json`.
+    pub red_points: Table<RedPointConfigRow>,
 }
 
 impl H5ActivityTables {
@@ -169,18 +203,27 @@ impl H5ActivityTables {
                 Table::default()
             });
 
+        let red_points = read_rows(pack, RED_POINT_OVERLAY, Presence::Optional)
+            .and_then(|rows| check_red_points(RED_POINT_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                errors.push(error);
+                Table::default()
+            });
+
         Self {
             activities,
             watchers,
             schedules,
+            red_points,
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 3] {
+    pub(crate) fn row_counts(&self) -> [usize; 4] {
         [
             self.activities.len(),
             self.watchers.len(),
             self.schedules.len(),
+            self.red_points.len(),
         ]
     }
 }
@@ -277,6 +320,33 @@ fn first_overlap(rows: &[H5ActivityScheduleRow]) -> Option<usize> {
     }
 
     None
+}
+
+/// Official `loadDbRedPointConfig`; a repeated id fails it too.
+fn check_red_points(
+    path: &str,
+    rows: Vec<RedPointConfigRow>,
+) -> Result<Table<RedPointConfigRow>, PackError> {
+    for (row, point) in rows.iter().enumerate() {
+        let (trigger, expire) = (point.trigger_time, point.expire_time);
+        if trigger == UnixMillis(0) || expire == UnixMillis(0) {
+            return Err(invalid(path, row, "a zero trigger or expire".to_owned()));
+        }
+        if trigger >= expire {
+            return Err(invalid(path, row, "an empty window".to_owned()));
+        }
+        if point.daily_refresh_second != 0 && !point.is_daily_refresh {
+            let message = "a daily refresh second on a row that does not refresh".to_owned();
+            return Err(invalid(path, row, message));
+        }
+        let second = point.daily_refresh_second;
+        if second >= SECONDS_PER_DAY {
+            let message = format!("daily refresh second {second} is past the day");
+            return Err(invalid(path, row, message));
+        }
+    }
+
+    Table::from_rows(path, rows)
 }
 
 fn invalid(path: &str, row: usize, message: String) -> PackError {
@@ -448,6 +518,63 @@ mod tests {
         for edge in [closing(100), closing(200)] {
             assert!(check_schedules(SCHEDULE_OVERLAY, vec![edge], &known()).is_ok());
         }
+    }
+
+    fn red_point(id: u32, trigger: u64, expire: u64) -> RedPointConfigRow {
+        RedPointConfigRow {
+            id,
+            trigger_time: UnixMillis(trigger),
+            expire_time: UnixMillis(expire),
+            ..RedPointConfigRow::default()
+        }
+    }
+
+    #[test]
+    fn a_red_point_row_reads_its_window_level_and_daily_refresh() {
+        let json = r#"[{"id": 7, "redPointType": 2, "contentId": 1002, "playerLevel": 20,
+            "triggerTime": "2026-11-16T04:00:00Z", "expireTime": "2026-12-16T04:00:00Z",
+            "isDailyRefresh": true, "dailyRefreshSecond": 14400}]"#;
+        let rows: Vec<RedPointConfigRow> = serde_json::from_str(json).unwrap();
+
+        let table = check_red_points(RED_POINT_OVERLAY, rows).unwrap();
+
+        let row = table.get(7).unwrap();
+        let ids = (row.red_point_type, row.content_id, row.player_level);
+        assert_eq!(ids, (2, 1002, 20));
+        assert_eq!(row.trigger_time, UnixMillis(1_794_801_600_000));
+        assert!(row.is_daily_refresh);
+        assert_eq!(row.daily_refresh_second, 14_400);
+    }
+
+    #[test]
+    fn a_zero_time_an_empty_window_or_a_stray_daily_second_fails_the_red_point_load() {
+        let daily = |second| RedPointConfigRow {
+            is_daily_refresh: true,
+            daily_refresh_second: second,
+            ..red_point(1, 100, 200)
+        };
+        let stray = RedPointConfigRow {
+            daily_refresh_second: 60,
+            ..red_point(1, 100, 200)
+        };
+        let bad = [
+            red_point(1, 0, 200),
+            red_point(1, 100, 0),
+            red_point(1, 200, 200),
+            stray,
+            daily(86_400),
+        ];
+
+        for row in bad {
+            let error = check_red_points(RED_POINT_OVERLAY, vec![row.clone()]);
+            assert!(
+                matches!(error, Err(PackError::Invalid { row: 0, .. })),
+                "{row:?}"
+            );
+        }
+        let repeated = vec![red_point(1, 100, 200), red_point(1, 300, 400)];
+        assert!(check_red_points(RED_POINT_OVERLAY, repeated).is_err());
+        assert!(check_red_points(RED_POINT_OVERLAY, vec![daily(86_399)]).is_ok());
     }
 
     #[test]

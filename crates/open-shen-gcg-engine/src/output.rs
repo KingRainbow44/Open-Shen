@@ -190,6 +190,8 @@ pub enum Msg {
         zone: Zone,
         cards: Vec<CardGuid>,
         reason: Reason,
+        /// The first card's index in its zone; only a joining reserve character sets it.
+        pos: u32,
     },
     RemoveCards {
         controller: Controller,

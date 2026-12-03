@@ -31,6 +31,7 @@ use open_shen_world_scene::entity::{
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict};
+use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::team::current_avatar;
 use tracing::debug;
@@ -82,6 +83,14 @@ pub struct QuestVehicle;
 pub struct Rider {
     pub uid: Uid,
     pub entered_s: u32, // wall clock, as official `getNow`
+}
+
+/// Official `PlayerVehicleComp::before_valid_pos_`: the rider's last valid place on boarding.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+struct BoardedFrom {
+    pos: Vec3,
+    rot: Vec3,
+    scene: Entity,
 }
 
 /// Official `EnterVehicleEvent`, raised for the rider.
@@ -492,6 +501,7 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     if let Some(mut held) = world.get_mut::<Vehicle>(vehicle) {
         held.seats.insert(slot, rider);
     }
+    keep_boarded_from(world, player);
     if let Some(buff) = config.server_buff_id
         && let Err(error) = add_team_buff(world, player, BuffId(buff), 0)
     {
@@ -1007,6 +1017,7 @@ fn exit_for(
     if slot == DRIVER_SEAT {
         settle_authority(world, vehicle);
     }
+    restore_boarded_from(world, uid);
     take_team_buff(world, vehicle, uid);
     let in_scene = world
         .get::<InScene>(vehicle)
@@ -1036,6 +1047,41 @@ fn exit_for(
         }
     }
     Ok(())
+}
+
+/// Official `onPlayerEnterVehicle`'s `getPlayerLocation`, kept for the exit.
+fn keep_boarded_from(world: &mut World, player: Entity) {
+    let Some(location) = world.get::<PlayerLocation>(player).copied() else {
+        return;
+    };
+    let Some(scene) = location.last_valid_scene else {
+        return;
+    };
+
+    let boarded = BoardedFrom {
+        pos: location.last_valid_pos,
+        rot: location.last_valid_rot,
+        scene,
+    };
+    world.entity_mut(player).insert(boarded);
+}
+
+/// Official `onPlayerExitVehicle`'s `setPlayerLastValidLocation`, in the scene it was kept in.
+fn restore_boarded_from(world: &mut World, uid: Uid) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    let Some(boarded) = world.entity_mut(player).take::<BoardedFrom>() else {
+        return;
+    };
+
+    let Some(mut location) = world.get_mut::<PlayerLocation>(player) else {
+        return;
+    };
+    if location.last_valid_scene == Some(boarded.scene) {
+        location.last_valid_pos = boarded.pos;
+        location.last_valid_rot = boarded.rot;
+    }
 }
 
 /// Official `onPlayerExitVehicle`: the block's team buff leaves the rider, if still in the world.
@@ -1280,6 +1326,7 @@ mod tests {
     use open_shen_world_scene::authority::{Authority, AuthorityLocked};
     use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer};
     use open_shen_world_scene::entity::{VisionContext, despawn_entities};
+    use open_shen_world_scene::movement::place_player;
     use open_shen_world_scene::peer::peer_of;
 
     use super::*;
@@ -1909,6 +1956,63 @@ mod tests {
             seated_s: 181,
         };
         assert_eq!(harness.events::<VehicleExited>(), [exited]);
+    }
+
+    fn last_valid(harness: &Harness, uid: Uid) -> (Vec3, Vec3, Option<Entity>) {
+        let location = harness
+            .world
+            .get::<PlayerLocation>(harness.player(uid))
+            .unwrap();
+        (
+            location.last_valid_pos,
+            location.last_valid_rot,
+            location.last_valid_scene,
+        )
+    }
+
+    fn move_last_valid(harness: &mut Harness, uid: Uid, pos: Vec3, scene: Entity) {
+        let player = harness.player(uid);
+        let mut location = harness.world.get_mut::<PlayerLocation>(player).unwrap();
+        location.last_valid_pos = pos;
+        location.last_valid_rot = Vec3::new(0.0, 90.0, 0.0);
+        location.last_valid_scene = Some(scene);
+    }
+
+    #[test]
+    fn getting_off_restores_the_last_valid_place_the_rider_boarded_with() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let player = harness.player(OWNER);
+        place_player(&mut harness.world, player, scene, AT, Vec3::ZERO);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        let boarded = last_valid(&harness, OWNER);
+
+        board(&mut harness, OWNER, skiff);
+        move_last_valid(&mut harness, OWNER, Vec3::new(400.0, 0.0, 400.0), scene);
+        let off = request(&harness, skiff, VehicleInteractType::OUT, 0);
+        harness.notify(OWNER, off);
+
+        assert_eq!(last_valid(&harness, OWNER), boarded);
+    }
+
+    #[test]
+    fn getting_off_leaves_a_last_valid_place_another_scene_holds() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let player = harness.player(OWNER);
+        place_player(&mut harness.world, player, scene, AT, Vec3::ZERO);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        let room = harness.room();
+
+        board(&mut harness, OWNER, skiff);
+        move_last_valid(&mut harness, OWNER, Vec3::new(4.0, 0.0, 4.0), room);
+        let moved = last_valid(&harness, OWNER);
+        let off = request(&harness, skiff, VehicleInteractType::OUT, 0);
+        harness.notify(OWNER, off);
+
+        assert_eq!(last_valid(&harness, OWNER), moved);
     }
 
     #[test]

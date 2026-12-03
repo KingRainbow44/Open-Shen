@@ -112,7 +112,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   present.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, `exploreRatio`, gadget, `unlocked`,
   `forbidSimpleUnlock`, a statue's `maxSpringVolume`, `isForbidAvatarRevive` and
-  `isForbidAvatarAutoUseSpring`, an entrance's `dungeonIds`, `dungeonRandomList` and `dungeonRosterList`, an exit's `entryPointId`), `dungeon_entrances` (each dungeon of the entry an exit names, at that entry), `ScenePointKind` (`$type` with dungeon way and slip revive points,
+  `isForbidAvatarAutoUseSpring`, an entrance's `dungeonIds`, `dungeonRandomList` and `dungeonRosterList`, an exit's `entryPointId`, a dungeon way or slip revive point's `groupIds`), `dungeon_entrances` (each dungeon of the entry an exit names, at that entry), `ScenePointKind` (`$type` with dungeon way and slip revive points,
   `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
   `BinOutput/Scene/Point/scene<N>_point.json`, whose `ConfigFishpondScenePoint` local entities
   (`entities`) split off as `FishpondPoint`s into `SceneTables::fishpond_points`.
@@ -418,7 +418,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `GroupLinksBundleRewardRow` (`dropID`).
 - `excel/h5_activity.rs`: 062's `H5ActivityTables` (`ActivityTables::h5`): `H5ActivityRow` with
   its watcher ids, `H5ActivityWatcherRow`, `H5ActivityCond`, and `H5ActivityScheduleRow` from the
-  optional `Server/H5ActivitySchedule.json`, all checked as official 3.4 loads them.
+  optional `Server/H5ActivitySchedule.json`, and `RedPointConfigRow` from the optional
+  `Server/RedPointConfig.json`, all checked as official 3.4 loads them.
 - `excel/hide_and_seek.rs`: 062's and 051's `HideAndSeekTables` (map, skill and basic rows,
   the 7.2 v4 skill rows, `HideAndSeekCamp`, `HideAndSeekSlot`, the server-only gallery index, a
   map's `MatchCond`s of `MatchLimit` and an activity's map list),
@@ -438,7 +439,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `RaiseFishRow` (the 7.2 pond types and the fish types each takes, obfuscated keys) and
   `FishpondConfig`, each pond's `maxFishCount` and `fishBornPosList` (`HomeCommonPos`, the 7.2
   position named `eulerAngles`) from the optional `BinOutput/HomeFurniture/Fishpond/Fishpond.json`
-  (pack format 2.11); `FishtankConfig`, each tank's `maxFishCount` from the optional
+  (pack format 2.11); `FishtankConfig`, each tank's `maxFishCount`, `waterHeight`, `fishScale`,
+  `initialPose` and `fishBornPosMap` (born points by level) from the optional
   `BinOutput/HomeFurniture/Fishtank/Fishtank.json`; `transfer_offsets`, each `TeleportPoint`
   piece's `TransferOffset` (offset and yaw) from `HomeWorldExtraFurnitureExcelConfigData`
   (official `rewriteExtraExcelConfig`);
@@ -568,7 +570,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   client ships (`ReunionScheduleRow`, `ReunionSignInRow` keyed by group and day,
   `ReunionMissionRow`, `ReunionWatcherRow`, `ReunionPrivilegeRow` with its obfuscated daily
   count) and the V2 schedule and watcher tables (`ReunionV2ScheduleRow`, `ReunionV2WatcherRow`,
-  both with the scrambled watcher group), every file optional.
+  both with the scrambled watcher group, the schedule also with the gift groups and locales),
+  the Reunion Gifts tasks and breakpoints (`ReunionV2GiftWatcherRow`, `ReunionV2GiftRewardRow`)
+  and the V2 page's area, quest and Beyond rows (`ReunionV2PageRow`) and roles
+  (`ReunionV2RoleRow`), every file optional.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/rogue_diary.rs`: 062's `RogueDiaryTables` (dungeons with their groups and rounds, round

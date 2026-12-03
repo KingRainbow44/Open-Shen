@@ -592,6 +592,7 @@ fn finish_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result
     parent.quest_vars = ParentQuest::new(main).quest_vars;
     inference::clear(parent);
 
+    run_end_execs(world, player, main, ParentQuestState::Finished);
     notify::send_parent_update(world, player, main);
     reward::grant(world, player, main);
     unlock_picture(world, player, main);
@@ -654,9 +655,7 @@ fn drop_parent(
 
     match before {
         ParentQuestState::None => {
-            if state == ParentQuestState::Canceled {
-                run_cancel_execs(world, player, main);
-            }
+            run_end_execs(world, player, main, state);
             emit_parent_state(world, player, main, state);
             if releases_team {
                 lock::unlock(world, player);
@@ -679,19 +678,14 @@ fn drop_parent(
     Ok(())
 }
 
-/// Official `ParentQuest::cancel`'s `cancel_action`, run before the parent is told or released.
-fn run_cancel_execs(world: &mut World, player: Entity, main: MainQuestId) {
+/// The share config's `finish_action`, `fail_action` or `cancel_action`, before the client hears.
+fn run_end_execs(world: &mut World, player: Entity, main: MainQuestId, end: ParentQuestState) {
     let Some(scripts) = world.get_resource::<QuestScripts>().cloned() else {
         return;
     };
 
-    run_execs(
-        world,
-        player,
-        PARENT_EXEC_QUEST,
-        main,
-        scripts.cancel_execs(main),
-    );
+    let execs = scripts.end_execs(main, end);
+    run_execs(world, player, PARENT_EXEC_QUEST, main, execs);
 }
 
 pub(crate) fn children_of(book: &QuestBook, main: MainQuestId) -> Vec<(QuestId, QuestState)> {
@@ -1485,24 +1479,64 @@ mod tests {
         assert_eq!(notify.parent_quest_id, MAIN.0);
     }
 
-    /// `MAIN`'s share config cancels by setting global var 9002 to 8.
-    fn cancel_sets_global(harness: &mut Harness) {
-        let set = QuestExec {
-            kind: TypeName::Known(QuestExecType::SetQuestGlobalVar),
-            params: vec!["9002".into(), "8".into()],
+    /// `MAIN`'s share config sets global var 9002 to 6 on a finish, 7 on a fail, 8 on a cancel.
+    fn ends_set_global(harness: &mut Harness) {
+        let set = |value: &str| {
+            vec![QuestExec {
+                kind: TypeName::Known(QuestExecType::SetQuestGlobalVar),
+                params: vec!["9002".into(), value.into()],
+            }]
         };
         let parent = ParentQuestScript {
-            cancel: vec![set],
+            finish: set("6"),
+            fail: set("7"),
+            cancel: set("8"),
             ..ParentQuestScript::default()
         };
         let (scripts, _) = QuestScripts::resolve(HashMap::from([(MAIN, parent)]), |_, _| None);
         harness.world.insert_resource(scripts);
     }
 
+    fn sent_before_the_parent_update(harness: &mut Harness) -> MessageKind {
+        let sent = kinds(&harness.sent());
+        let update = sent
+            .iter()
+            .position(|&kind| kind == MessageKind::FinishedParentQuestUpdateNotify)
+            .expect("the parent update was sent");
+
+        sent[update - 1]
+    }
+
+    #[test]
+    fn finishing_a_parent_runs_its_finish_execs_before_telling_the_client() {
+        let mut harness = Harness::with_live_quest();
+        ends_set_global(&mut harness);
+        harness.push(QuestOp::Finish { quest: QUEST });
+        harness.sent();
+
+        harness.push(QuestOp::Finish { quest: NEXT });
+
+        assert_eq!(quest_global_var(&harness.world, harness.player, 9002), 6);
+        let before = sent_before_the_parent_update(&mut harness);
+        assert_eq!(before, MessageKind::QuestGlobalVarNotify);
+    }
+
+    #[test]
+    fn failing_a_parent_runs_its_fail_execs_before_telling_the_client() {
+        let mut harness = Harness::with_live_quest();
+        ends_set_global(&mut harness);
+
+        harness.push(QuestOp::Fail { quest: QUEST });
+
+        assert_eq!(quest_global_var(&harness.world, harness.player, 9002), 7);
+        let before = sent_before_the_parent_update(&mut harness);
+        assert_eq!(before, MessageKind::QuestGlobalVarNotify);
+    }
+
     #[test]
     fn cancelling_a_parent_runs_its_cancel_execs_before_telling_the_client() {
         let mut harness = Harness::with_live_quest();
-        cancel_sets_global(&mut harness);
+        ends_set_global(&mut harness);
 
         harness.push(QuestOp::CancelParent { main: MAIN });
 
@@ -1518,17 +1552,17 @@ mod tests {
     }
 
     #[test]
-    fn finishing_or_failing_a_parent_runs_no_cancel_exec() {
+    fn each_parent_end_runs_only_its_own_execs() {
         let mut failed = Harness::with_live_quest();
-        cancel_sets_global(&mut failed);
+        ends_set_global(&mut failed);
 
         failed.push(QuestOp::Fail { quest: QUEST });
 
         assert!(failed.book().parent(MAIN).is_none());
-        assert_eq!(quest_global_var(&failed.world, failed.player, 9002), 1);
+        assert_eq!(quest_global_var(&failed.world, failed.player, 9002), 7);
 
         let mut finished = Harness::with_finished_parent();
-        cancel_sets_global(&mut finished);
+        ends_set_global(&mut finished);
 
         crate::api::cancel_parent(&mut finished.world, finished.player, MAIN).unwrap();
         finished.settle();

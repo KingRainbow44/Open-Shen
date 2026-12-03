@@ -11,9 +11,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 ---
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_scene` with `InternalBuild`.
-- `proto/save.proto`: Save parts `ScenePresenceCompBin` (with a guest's pending room locks) and
-  `OwnedWorldCompBin` (a scene's weather and climate areas and its forecasts in
-  `SceneWeatherAreasBin`, its spring pool); pinned by `proto/schema.lock`.
+- `proto/save.proto`: Save parts `ScenePresenceCompBin` (with a guest's pending room locks and
+  the area play type) and `OwnedWorldCompBin` (a scene's weather and climate areas and its
+  forecasts in `SceneWeatherAreasBin`, its spring pool); pinned by `proto/schema.lock`.
 - `src/aoi/anchor.rs`: `LoadAnchor` and `set_anchor`, where 046 loads groups for a player.
 - `src/aoi/batch.rs`: Appear and disappear pushes per player, background avatars and last
   motions after a meet (`appear_extras`), `ViewHooks`.
@@ -49,6 +49,11 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `MapLayerInfo` with its layers and groups from the facts, empty ones included; a layer or
   group change resends it) and
   `broadcast_world_scene_list` (a big world's players, then `WorldSceneListSent` for the home).
+- `src/area_play.rs`: `AreaPlay` (official `last_area_play_type_`, saved with the presence part),
+  `on_climate_area_changed` and `on_climate_type_changed` (official `onChangeClimateArea`,
+  `onChangeClimateType`) and `notify_area_play` (`AreaPlayInfoNotify`, official
+  `notifyAreaPlayData`); a spawn with `climate_meter` off drops a saved `Climate`; the regional
+  play type is not set yet.
 - `src/authority.rs`: `Authority`, `AuthorityRule` (owner, viewer, host, or following another
   entity's holder, as monster weapons do), `refresh_authority` with one
   `EntityAuthorityChangeNotify` per viewer of the changed entities (followers settled after their
@@ -73,9 +78,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `[game.world] climate_meter`, emitting
   `ClimateChanged` for the game's props and team buffs, then `ClimateAreaChanged` on a new area
   id (official `ChangeClimateAreaEvent`) and `ClimateAreaEntered` when the area's climate type
-  moves to a nonzero one (official `EnterClimateAreaEvent`). A full meter whose type and area type
+  moves to a nonzero one (official `EnterClimateAreaEvent`), then `ClimateTypeChanged` when the
+  meter's type moves (official `ChangeClimateTypeEvent`). A full meter whose type and area type
   are both trans climates (official `isTransClimate`: `TransClimate`, `TsurumiMist`,
-  `TsurumiRegionalMist`) resets and emits `ClimateMeterFull` with official
+  `TsurumiRegionalMist`) resets and emits `ClimateMeterFull`, after the type moves, with official
   `getTransClimateEnterSceneReason`'s reason; `trans_target` picks the unlocked trans point
   nearest on the plane, else the first listed (official `checkTransferPlayerOnTransClimateFull`).
   `ClimateResistHook` (world-ability's resist sum, `ResistQuery`) scales each rise and fade;
@@ -114,7 +120,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/enter/notify.rs`: `PlayerEnterSceneNotify`; `dungeon_id` from `InfoHooks::dungeon_id` on
   the destination scene for every enter into it, else the destination's.
 - `src/enter/points.rs`: `check_point_reach` (any point of the scene's point file), `announce_point_unlock`, and the team revive spot:
-  `TeamDeath`, `is_no_hurt_die`, `ReviveOverride` with `ReviveSlot`, `nearest_point` and
+  `TeamDeath`, `is_no_hurt_die`, `ReviveOverride` with `ReviveSlot`, `NearestReborn` (scene play
+  reborn points, the nearest taken after the last valid position), `nearest_point` and
   `revive_destination` (official `findRebornPositionRotation`, no quest rewind; any `NORMAL` or
   `TOWER` trans point, `DungeonEntry` included, unlocked by its config or the player).
 - `src/enter/state.rs`: `EnterToken`, `EnterState`, `EnterStep`, `advance`, `EnterError`.
@@ -136,8 +143,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `WeatherChanged`, `LeftQuestSceneRange`,
-  `AvatarOutOfBounds`, `SpeedKick`, `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
-  `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`, and the enter and team events (`EnteredScene` with its enter type, `TransferFinished`,
+  `AvatarOutOfBounds`, `MonsterOutOfBounds`, `SpeedKick`, `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
+  `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`,
+  `ClimateTypeChanged`, and the enter and team events (`EnteredScene` with its enter type, `TransferFinished`,
   `PointJumpStarted` and others).
 - `src/forecast.rs`: The forecast refresh (official `refreshWeatherArea`, `randNextWeather`,
   `refreshWeatherOnTime`): `AreaForecast`, `Refresh`, `roll`, `rand_next_weather` over 017's
@@ -179,14 +187,16 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   handlers, the
   `EntityForceSyncReq` handler (official `onEntityForceSyncReq`: the current avatar, or a
   non-avatar every `InfoHooks::movable` allows, controlled by the sender under
-  `strict_force_sync`; its motion, then its room in a room scene; out of the layout fails, and
-  for the avatar reports `AvatarOutOfBounds`),
+  `strict_force_sync`; its motion, then its room in a room scene; out of the layout or not
+  finite fails, and
+  for the avatar reports `AvatarOutOfBounds`, for a monster `MonsterOutOfBounds`),
   `place_player`, `carry_rider` (official `processVehicleExtraMove`: a seated rider's current
   avatar takes its vehicle's applied move, speed checked, with the player location, so the sight
   centre follows the vehicle),
   `set_last_valid` (the script `UpdatePlayerValidPos` checks), `AvatarOutOfBounds` for an own
   avatar's move out of the layout or to `die_y` and below (official `Avatar::checkPosition`, the
-  team killed in world-combat; none during a transfer), the speed drag-back and the
+  team killed in world-combat; none during a transfer), `MonsterOutOfBounds` for a monster's
+  move (not a fight or none one) or forced position out of it (official `Monster::checkPosition`), the speed drag-back and the
   `ForceDragBackTransferNotify` handler (official `onForceDragBackTransferNotify`: with
   enforcement on, an in-place transfer to the last drag's server position), the official speed check (`MoveType`,
   `speed_step`, `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official

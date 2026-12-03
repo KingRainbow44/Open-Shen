@@ -145,10 +145,12 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             zone,
             cards,
             reason,
+            pos,
         } => Out::AddCards(GCGMsgAddCards {
             card_guid_list: guids(cards),
             zone: zone_type(*zone),
             controller_id: controller.wire(),
+            pos: *pos,
             reason: GCGReason(enum_value(reason.wire())),
             ..GCGMsgAddCards::default()
         }),

@@ -2268,6 +2268,25 @@ fn the_real_pack_carries_the_pond_and_scene_point_fish_born_points() {
 }
 
 #[test]
+fn the_real_pack_carries_the_tank_fish_born_map() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Home]).unwrap();
+
+    let tanks = &resources.home().fishtanks;
+    let tank = &tanks[&ItemId(373602)];
+    assert_eq!(tank.water_height, 3.2);
+    assert_eq!(tank.fish_scale, 0.8);
+    assert_eq!(tank.initial_pose, 201);
+    let levels: Vec<u32> = tank.fish_born_pos_map.keys().copied().collect();
+    assert_eq!(levels, [1, 2, 3]);
+    assert_eq!(tank.fish_born_pos_map[&2][0].rotation.y, 180.0);
+    assert!(tanks[&ItemId(373604)].fish_born_pos_map.is_empty());
+}
+
+#[test]
 fn the_real_pack_names_the_stormterror_scenes_avatar_ability() {
     let Some(config) = real_pack() else {
         return;
@@ -3233,7 +3252,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         .zones
         .iter()
         .filter(|zone| zone.zone_bits & ZONE_ANIMAL != 0);
-    assert_eq!(animals.count(), 350);
+    assert_eq!(animals.count(), 352);
     // Zones 79 and 90 say areas 4 and 5; the 7.2 level-1 polygons around them are 3 and 9.
     let meadow = Vec3::new(2154.0, 282.0, -282.0);
     let beach = Vec3::new(434.0, 201.0, -343.0);
@@ -4654,7 +4673,7 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
         tables.blossom_chests.len(),
         tables.revise_level_grows.len(),
     );
-    assert_eq!(blossoms, (55, 684, 7, 46, 6, 49));
+    assert_eq!(blossoms, (55, 684, 11, 46, 6, 49));
     let wealth = tables.blossom_refreshes.get(1).unwrap();
     assert_eq!(wealth.refresh_type, BlossomRefreshType::Scoin);
     assert_eq!(wealth.refresh_time, 4 * 3600);

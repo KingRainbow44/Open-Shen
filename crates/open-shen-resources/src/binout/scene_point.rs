@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
-use open_shen_types::{DungeonId, GadgetId, PointId, SceneId, Vec3};
+use open_shen_types::{DungeonId, GadgetId, GroupId, PointId, SceneId, Vec3};
 use serde::Deserialize;
 
 use crate::excel::home::HomeCommonPos;
@@ -92,6 +92,8 @@ pub struct ScenePoint {
     pub max_spring_volume: u32,
     pub is_forbid_avatar_revive: bool,
     pub is_forbid_avatar_auto_use_spring: bool,
+    /// On a dungeon way or slip revive point: the groups a revive there refreshes.
+    pub group_ids: Vec<GroupId>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -181,7 +183,7 @@ mod tests {
                   "isForbidAvatarRevive": true, "isForbidAvatarAutoUseSpring": true},
             "9": {"alias": "", "pos": {"z": 2.0}},
             "10": {"$type": "DungeonWayPoint", "tranPos": {"x": 3.0}, "unlocked": true},
-            "11": {"$type": "DungeonSlipRevivePoint"},
+            "11": {"$type": "DungeonSlipRevivePoint", "groupIds": [201024003, 201024017]},
             "12": {"$type": "DungeonEntry", "dungeonIds": [], "dungeonRosterList": [1]},
             "13": {"$type": "DungeonExit", "entryPointId": 5},
             "14": {"$type": "DungeonExit", "entryPointId": 1},
@@ -211,6 +213,8 @@ mod tests {
         assert_eq!(way.tran_pos, Vec3::new(3.0, 0.0, 0.0));
         let slip = points.get(PointId(11)).unwrap();
         assert_eq!(slip.kind, ScenePointKind::DungeonSlipRevivePoint);
+        assert_eq!(slip.group_ids, [GroupId(201_024_003), GroupId(201_024_017)]);
+        assert!(way.group_ids.is_empty());
     }
 
     #[test]

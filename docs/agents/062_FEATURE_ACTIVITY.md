@@ -7631,8 +7631,29 @@ Rules (official 3.4):
   schedule or activity id.
 - Departure: official `onDailyRefresh` notifies the ids twice when a record opens at the reset
   (once from the refresh, once after it); here once, as the 7.2 client has no command id for it.
-- Not built: the GM's `getPlayerMemH5ActivityData` and the red point refresh
-  (`checkAndNotifyRedPointChange`, `UpdateRedPointNotify`).
+- Red points (`red_point.rs`, FEA-400; official `refreshRedPoint`, `checkAndNotifyRedPointChange`,
+  `trySetUpRedPointTimer` and `checkRedPointOnPlayerLevelup` over `DbRedPointConfigMgr`): the ops
+  table `t_red_point_config` comes from the optional `Server/RedPointConfig.json`
+  (`RedPointConfigRow { id, red_point_type, content_id, player_level, trigger_time, expire_time,
+  is_daily_refresh, daily_refresh_second }` on `H5ActivityTables::red_points`,
+  `079#ops-red-points`); a zero or empty window, a daily second without the daily flag or past
+  86399, or a repeated id fails the load (official `loadDbRedPointConfig`). A point is open in
+  `[trigger, expire)`. Login keeps its time as the last check and arms a one-shot wall timer at
+  the next change (a trigger or expire after now, or the next daily refresh second of an open
+  daily point) when it is less than a day away; it sends nothing. The timer and the daily refresh
+  run the check: each open daily point whose refresh second passed since the last check shows,
+  then each trigger in `(last, now]` shows and each expire hides its point (the later wins), kept
+  only when the player's level reaches the point's; a non-empty `UpdateRedPointNotify` (7692 on
+  7.2) lists `{red_point_type, is_show, content_id}` by id. The last check becomes now and the
+  timer is rearmed. A level up from `old` to `new` shows every open point with
+  `old < player_level <= new`. Agent picks: the daily refresh second counts from the region's
+  local midnight (official `getTimeDay` in the server's zone), and a daily refresh with no login
+  check yet sends nothing (official login runs `onLoginDailyRefresh`, a separate hook the H5
+  component does not override, so its red point check never runs at login). On a DST fold the
+  next daily refresh is the second pass through its local time, so the timer still fires on the
+  day's change.
+- Not built: the GM's `getPlayerMemH5ActivityData`, official `onRedPointConfigChange` (an ops
+  table reload; the pack does not reload) and the ops push `onUpdateRedPointByMuipNotify`.
 - Tests: resources `h5_activity.rs` (the rows, the load checks, the schedule checks); feature-activity
   `h5_activity.rs` (open and closed schedules, the day count cond, finishing, the daily refresh,
   the content close, the timer's notify, the burst, the request, a relog, the golden bytes, a
@@ -10238,3 +10259,13 @@ most need an operator calendar entry, set through admin:
   `activity_coin_map`, so the 2045 checks stay open. The activity page builds no sub page for type
   2201, and the never-built test finds the live pages whose constructors are inlined. 29382 and
   5848 are now mapped as `QuestMutualContinueRsp` and `QuestMutualContinueReq` (009 12-03).
+- [12-03-2026] (03:10:00) On `feat/world-dungeon-revive-refresh`: the ops red points (FEA-400)
+  are built: `RedPointConfigRow` from the optional `Server/RedPointConfig.json` with official's
+  load checks, and `red_point.rs` sending `UpdateRedPointNotify` on the timer, the daily refresh
+  and a level up. Agent picks: the daily second counts in the region's time zone, and a daily
+  refresh before the login's check sends nothing. The rows are recorded in 079 "Ops red points".
+  The feature-activity tests failed on the stubs first; the in-game check is not run.
+- [12-03-2026] (03:40:00) Review fixes on `feat/world-dungeon-revive-refresh`: on a DST fold the
+  next daily red point refresh is the second pass through its local time, not a time already
+  gone, so the timer stays armed; the daily tests pin literal instants (UTC and UTC+8). The fold
+  test failed on the old code first.

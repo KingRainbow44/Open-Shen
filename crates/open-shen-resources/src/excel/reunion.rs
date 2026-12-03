@@ -15,6 +15,12 @@ const WATCHER_EXCEL: &str = "ExcelBinOutput/ReunionWatcherExcelConfigData.json";
 const PRIVILEGE_EXCEL: &str = "ExcelBinOutput/ReunionPrivilegeExcelConfigData.json";
 const V2_SCHEDULE_EXCEL: &str = "ExcelBinOutput/ReunionV2ScheduleExcelConfigData.json";
 const V2_WATCHER_EXCEL: &str = "ExcelBinOutput/ReunionV2WatcherExcelConfigData.json";
+const V2_GIFT_WATCHER_EXCEL: &str = "ExcelBinOutput/ReunionV2WPWatcherExcelConfigData.json";
+const V2_GIFT_REWARD_EXCEL: &str = "ExcelBinOutput/ReunionV2WPRewardExcelConfigData.json";
+const V2_AREA_EXCEL: &str = "ExcelBinOutput/ReunionV2AreaExcelConfigData.json";
+const V2_QUEST_EXCEL: &str = "ExcelBinOutput/ReunionV2QuestExcelConfigData.json";
+const V2_ROLE_EXCEL: &str = "ExcelBinOutput/ReunionV2RoleExcelConfigData.json";
+const V2_BEYOND_EXCEL: &str = "ExcelBinOutput/ReunionV2BeyondExcelConfigData.json";
 
 /// `ReunionScheduleExcelConfigData`; official activates only while exactly one row exists.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -124,7 +130,7 @@ impl Row for ReunionPrivilegeRow {
     }
 }
 
-/// `ReunionV2ScheduleExcelConfigData`; only the watcher group column is read.
+/// `ReunionV2ScheduleExcelConfigData`; only the group columns are read.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReunionV2ScheduleRow {
@@ -132,6 +138,15 @@ pub struct ReunionV2ScheduleRow {
     /// Agent reading: the same scrambled key as the V2 watcher rows' group.
     #[serde(rename = "EHALPDHMKBF")]
     pub watcher_group_id: u32,
+    /// Agent reading: the same scrambled key as the gift task rows' group.
+    #[serde(rename = "MJIIOCBMNCH")]
+    pub gift_watcher_group_id: u32,
+    /// Agent reading: the same scrambled key as the gift breakpoint rows' group.
+    #[serde(rename = "PMKOMMIJFBD")]
+    pub gift_reward_group_id: u32,
+    /// Agent reading: the V2 area rows the page lists; the locale task's 18 is 3 x 6 goals.
+    #[serde(rename = "FPPOPKMBDGK")]
+    pub area_ids: Vec<u32>,
 }
 
 impl Row for ReunionV2ScheduleRow {
@@ -167,6 +182,82 @@ impl Row for ReunionV2WatcherRow {
     }
 }
 
+/// A Reunion Gifts task: `score` EXP per `progress`, at most `max_count` times.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReunionV2GiftWatcherRow {
+    pub id: u32,
+    #[serde(rename = "MJIIOCBMNCH")]
+    pub watcher_group_id: u32,
+    /// The Fandom wiki's EXP per completion: 40 per 100 resin, 60 for the quests.
+    #[serde(rename = "BPCMOBOHJFH")]
+    pub score: u32,
+    /// The wiki's resin "Max 1400" is 14 of 100; the locales' 0/18 is 18.
+    #[serde(rename = "JNGEIPJHNGD")]
+    pub max_count: u32,
+    pub trigger_config: TriggerConfig,
+    pub progress: u32,
+}
+
+impl Row for ReunionV2GiftWatcherRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// A Reunion Gifts breakpoint: `reward_id` once the gift tasks' EXP reaches `score`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReunionV2GiftRewardRow {
+    pub id: u32,
+    #[serde(rename = "PMKOMMIJFBD")]
+    pub reward_group_id: u32,
+    pub score: u32,
+    pub reward_id: RewardId,
+}
+
+impl Row for ReunionV2GiftRewardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// A V2 page entry (locale, quest chapter or Beyond) and the V2 watchers it shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReunionV2PageRow {
+    pub id: u32,
+    pub watcher_list: Vec<u32>,
+}
+
+impl Row for ReunionV2PageRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// A character the V2 page features.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReunionV2RoleRow {
+    pub id: u32,
+    pub avatar_id: u32,
+}
+
+impl Row for ReunionV2RoleRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// Every table is optional; a pack without them never activates a reunion.
 #[derive(Debug, Default)]
 pub struct ReunionTables {
@@ -177,6 +268,12 @@ pub struct ReunionTables {
     pub privileges: Table<ReunionPrivilegeRow>,
     pub v2_schedules: Table<ReunionV2ScheduleRow>,
     pub v2_watchers: Table<ReunionV2WatcherRow>,
+    pub v2_gift_watchers: Table<ReunionV2GiftWatcherRow>,
+    pub v2_gift_rewards: Table<ReunionV2GiftRewardRow>,
+    pub v2_areas: Table<ReunionV2PageRow>,
+    pub v2_quests: Table<ReunionV2PageRow>,
+    pub v2_roles: Table<ReunionV2RoleRow>,
+    pub v2_beyond: Table<ReunionV2PageRow>,
 }
 
 impl ReunionTables {
@@ -189,10 +286,16 @@ impl ReunionTables {
             privileges: super::activity::table(pack, PRIVILEGE_EXCEL, errors),
             v2_schedules: super::activity::table(pack, V2_SCHEDULE_EXCEL, errors),
             v2_watchers: super::activity::table(pack, V2_WATCHER_EXCEL, errors),
+            v2_gift_watchers: super::activity::table(pack, V2_GIFT_WATCHER_EXCEL, errors),
+            v2_gift_rewards: super::activity::table(pack, V2_GIFT_REWARD_EXCEL, errors),
+            v2_areas: super::activity::table(pack, V2_AREA_EXCEL, errors),
+            v2_quests: super::activity::table(pack, V2_QUEST_EXCEL, errors),
+            v2_roles: super::activity::table(pack, V2_ROLE_EXCEL, errors),
+            v2_beyond: super::activity::table(pack, V2_BEYOND_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 7] {
+    pub(crate) fn row_counts(&self) -> [usize; 13] {
         [
             self.schedules.len(),
             self.sign_ins.len(),
@@ -201,6 +304,12 @@ impl ReunionTables {
             self.privileges.len(),
             self.v2_schedules.len(),
             self.v2_watchers.len(),
+            self.v2_gift_watchers.len(),
+            self.v2_gift_rewards.len(),
+            self.v2_areas.len(),
+            self.v2_quests.len(),
+            self.v2_roles.len(),
+            self.v2_beyond.len(),
         ]
     }
 }
@@ -230,6 +339,61 @@ mod tests {
         let row: ReunionV2ScheduleRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.watcher_group_id), (1, 10002));
+    }
+
+    #[test]
+    fn a_7_2_v2_schedule_row_reads_its_gift_groups() {
+        let json = r#"{"EHALPDHMKBF": 10002, "MJIIOCBMNCH": 10001, "PMKOMMIJFBD": 10003,
+            "id": 1}"#;
+
+        let row: ReunionV2ScheduleRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.gift_watcher_group_id, row.gift_reward_group_id),
+            (10001, 10003)
+        );
+    }
+
+    #[test]
+    fn a_7_2_v2_schedule_row_reads_its_locales() {
+        let json = r#"{"EHALPDHMKBF": 10002, "FPPOPKMBDGK": [15, 16, 17], "id": 1}"#;
+
+        let row: ReunionV2ScheduleRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.area_ids, vec![15, 16, 17]);
+    }
+
+    #[test]
+    fn a_7_2_gift_watcher_row_reads_its_group_score_and_count() {
+        let json = r#"{"BPCMOBOHJFH": 40, "HPKNBOCCGPO": "REUNION_V2_WP_JUMP_TYPE_HANDBOOK",
+            "JNGEIPJHNGD": 14, "KHLMPGFEEBO": 2566639381, "MJIIOCBMNCH": 10001,
+            "NNDGJGOHNFF": true, "descTextMapHash": 3629419500, "id": 53101, "progress": 100,
+            "triggerConfig": {"paramList": ["", "", ""], "triggerType": "TRIGGER_CONSUME_RESIN"}}"#;
+
+        let row: ReunionV2GiftWatcherRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.watcher_group_id), (53101, 10001));
+        assert_eq!((row.score, row.max_count, row.progress), (40, 14, 100));
+    }
+
+    #[test]
+    fn a_7_2_gift_reward_row_reads_its_group() {
+        let json = r#"{"PMKOMMIJFBD": 10001, "id": 4, "rewardId": 3006555, "score": 1000}"#;
+
+        let row: ReunionV2GiftRewardRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.reward_group_id, row.score), (10001, 1000));
+        assert_eq!(row.reward_id, RewardId(3_006_555));
+    }
+
+    #[test]
+    fn a_7_2_v2_area_row_reads_its_watchers() {
+        let json = r#"{"APHOKBMHACL": 6, "id": 15, "markID": 1030, "priority": 15,
+            "watcherList": [53214, 53215]}"#;
+
+        let row: ReunionV2PageRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.watcher_list), (15, vec![53214, 53215]));
     }
 
     #[test]

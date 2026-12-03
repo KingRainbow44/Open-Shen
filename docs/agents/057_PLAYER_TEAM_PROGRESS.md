@@ -1123,7 +1123,8 @@ None.
     `MpTeam(Vec<Guid>)`, unsaved, is that share: `set_mp_team(world, player, guids, current,
     allowed, alive)` is `onChangeMpTeamAvatarReq` (not in co-op or more than `min(allowed, 4)`
     is `FAIL`, a current avatar not listed `AVATAR_NOT_EXIST_IN_TEAM`, then the formal, field and
-    switch checks of `presets.rs`). Leaving co-op drops `MpTeam`. Each mode keeps its own lead
+    switch checks of `presets.rs`); a moved lead starts the switch cooldown, as official
+    `changeCurAvatar` does. Leaving co-op drops `MpTeam`. Each mode keeps its own lead
     (the 18:45:28 review fixes below).
   - `team/counters.rs`: `TeamCounterAvatars` from 7.2 tables (moon phase: avatar ids whose
     feature tag group holds 2001; Hexenzirkel: the topic rows' avatars), inserted by

@@ -395,8 +395,18 @@ impl Duel {
         self.hand_turn(catalog);
     }
 
-    /// Waits for `current`, or first for every forced character choice, then granted rerolls.
+    /// Brings in reserves held for the picks, then waits for `current` or forced choices first.
     pub(crate) fn hand_turn(&mut self, catalog: &CardCatalog) {
+        if self.die_queue.is_empty()
+            && let Some(first) = self.reserve_after_pick.take()
+        {
+            let actions = self.enter_reserves(catalog, first);
+            self.resolve(catalog, actions);
+            if self.outcome.is_some() {
+                return;
+            }
+        }
+
         if !self.die_queue.is_empty() && self.automatic {
             self.replace_fallen(catalog);
             return;

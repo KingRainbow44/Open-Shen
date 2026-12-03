@@ -253,7 +253,7 @@ pub(crate) fn run_execs(world: &mut World, player: Entity, quest: QuestId, execs
 ```
 
 The official server logs and continues on a bad exec (agent, verify `Quest::execAction`); a quest
-never stalls half-way through its exec list. A parent's own execs (058's parent cancel) go
+never stalls half-way through its exec list. A parent's own execs (058's parent finish, fail and cancel) go
 through the same `run_execs` as quest 0, as official `ParentQuest::execAction` passes no quest.
 Execs that change other quests push `QuestOp`s, so
 their effects follow the current op (058). Execs that touch the world push an intent; 032 runs
@@ -906,9 +906,10 @@ read. Official's refresh handles one param only, but the 7.2 export pads every q
 two params, so the 3.4 row's count is unrecoverable (agent pick: any count).
 
 Not built: official's remote word filter (`is_word_filter_use_remote`, retcode 132) and the
-rename audit (`asyncAvatarRenameAuditRequest`, its reset mails and the GM commands); nothing in
-Open Shen runs either for avatar names. `ItemRenameAvatarReq` (the paid rename with its
-cooldown) is 056's and not built.
+quest rename's own audit (`asyncAvatarRenameAuditRequest` with source
+`AVATAR_RENAME_AUDIT_SOURCE_QUEST`, skipped while `isQuestAvatarRenameAuditClosed`).
+`ItemRenameAvatarReq` (the paid rename with its cooldown) is 056's, built as `on_item_rename` in
+player-core's `avatar/rename.rs`, with its audit, resets and cooldown in `avatar/rename_audit.rs`.
 
 Tests: each refusal of `check` in order; `is_check` answers without renaming; a rename stores
 the trimmed name, finishes a step waiting on its rename id but not another's, then notifies; a
@@ -3793,3 +3794,6 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   seen failing against a wrong mark: `a_refused_lock_avatar_team_still_marks_the_parent`,
   `the_batch_grant_marks_the_parent_only_once_every_grant_holds`,
   `every_v2_locking_exec_marks_the_parent`. CMB-143's relog check is unticked, as its code changed.
+- [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only:
+  `ItemRenameAvatarReq` and its audit are built in player-core (056). Still open for the quest
+  rename: the remote word filter and its own audit.

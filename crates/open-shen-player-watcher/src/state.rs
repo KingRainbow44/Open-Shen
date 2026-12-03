@@ -25,10 +25,12 @@ pub enum WatcherKind {
     TrialAvatar = 11,
     Beyond = 12,
     BonusActivity = 13,
+    /// `ReunionV2WPWatcherExcelConfigData`: the Reunion Gifts tasks.
+    ReunionV2Gift = 14,
 }
 
 impl WatcherKind {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Achievement,
         Self::Activity,
         Self::BattlePass,
@@ -42,6 +44,7 @@ impl WatcherKind {
         Self::TrialAvatar,
         Self::Beyond,
         Self::BonusActivity,
+        Self::ReunionV2Gift,
     ];
 
     pub const fn code(self) -> u32 {

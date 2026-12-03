@@ -230,8 +230,9 @@ Reborn point: while a gallery with a revive point is `Started`, it sets the scen
 `ReviveOverride { pos, rot, slot: ReviveSlot::AfterLastValid }` from that point (on entering
 `Started` and on `SetGalleryRevivePoint`) and removes it in `stop`, so a team death revives there
 unless a no-hurt death keeps the last valid position (official `findRebornPositionRotation` asks
-`SceneGalleryComp::findGalleryRebornPosRot` after the last valid position). Scene play battles,
-when designed, set their reborn points with the same slot.
+`SceneGalleryComp::findGalleryRebornPosRot` after the last valid position). A scene play
+battle's reborn point is asked first, through 041's `NearestReborn` (under "Scene play battle
+team entity, born moves and rewards").
 
 ### Progress and score (`gallery/progress.rs`)
 
@@ -422,7 +423,15 @@ settle reaches 061's `MP_PLAY_*` kinds through `seam/watcher.rs`.
 
 The play team entity, the born and safe point moves and the direct-to-bag reward are under "Scene
 play battle team entity, born moves and rewards". Not built: the reborn point a revive uses,
-cancelling the owner's match at the clear and the all-avatar-die and mp-mode observers. Joins,
+cancelling the owner's match at the clear and the all-avatar-die observer. Joins, their watchers
+and ability groups, the immediate interrupt of a direct battle and the mp-mode observer are under
+"Scene play battle joins", which also says why the combat statistics are not built. The logout
+interrupt's settle reaches no watcher of the leaving owner: the `Leaving` hooks only queue, and
+the queue drains after the extract (official feeds it before the save); no owned watcher counts an
+interrupt today. Activity cond execs activate, open and close scene plays (071 "Mp play and scene
+play", FEA-384).
+play battle team entity, born moves and rewards", as is the reborn point a revive uses. Not
+built: cancelling the owner's match at the clear and the all-avatar-die and mp-mode observers. Joins,
 their watchers and ability groups and the immediate interrupt of a direct battle are under "Scene
 play battle joins", which also says why the combat statistics are not built. The logout interrupt's
 settle reaches no watcher of the leaving owner: the `Leaving` hooks only queue, and the queue
@@ -2298,7 +2307,9 @@ normal, perfect and fever hits, caught gadget counts).
 - Settle: `SettleDetail::BounceConjuring` with both totals and every gallery player's record, a
   default one for a player who never scored, whatever the stop reason; its score is the total.
   062 keeps the chapter best and the game seam reports `BOUNCE_CONJURING_SCORE`.
-- Not built: official `onPlayerLeaveScene`'s `matchPunish` of a co-op leaver (071's match id).
+- Official `onPlayerLeaveScene`'s `matchPunish` of a co-op leaver (071's match id): built as
+  `force_quit_match` here, banned through 071's `punish::force_quit` from the game seam's
+  `bounce_conjuring.rs` scene leave hook.
 
 ### Gadget plays (agent, WLD-202, build-first sprint)
 
@@ -2340,10 +2351,12 @@ The start and stop reach the scene owner's mp play through `MpPlayBattleHooks` (
 `GadgetCruciblePlay::onBattleStart` and `onBattleStop`, 071's "Mp play battle", FEA-386): the
 start marks its battle started, the stop settles it with the outcome, cost time, team score
 and element scores, after `scored` has fed the battle's watchers and named each title (071's
-"Mp play battle" has the rules). Not built: halfway joins and leaves, and its uid infos carry
-no nickname or picture (world-gadget has no player profile). The per-gadget configs are
-server data (079 "Gadget play configs"). `GadgetPlayInfo` and `GadgetCrucibleInfo` keep their
-shared numbers in 7.2 (009 12-01), so `play_info` goes out on the base schema unchanged.
+"Mp play battle" has the rules). Halfway joins and leaves and the stop out of multiplayer are
+071's too (official `onWorldPlayerChangeEvent` and `onWorldMpModeChangeEvent`, FEA-386). Not
+built: its uid infos carry no nickname or picture (world-gadget has no player profile). The
+per-gadget configs are server data (079 "Gadget play configs"). `GadgetPlayInfo` and
+`GadgetCrucibleInfo` keep their shared numbers in 7.2 (009 12-01), so `play_info` goes out on the
+base schema unchanged.
 
 ### Instable spray buff gacha (build-first sprint, WLD-343)
 
@@ -2434,8 +2447,15 @@ pub struct BattleWatchers {                    // the game seam's, no-ops until 
   `MpPlayMatchExcelConfigData` row has a `seriesId` (7.2: winter camp's 10901), from the
   exhibition comp's settle cards (`getSettleCardVec`), and clears the series' replaceable values
   at the join. 062's exhibitions have neither, so neither is built here.
+- **Single world.** Official `onWorldMpModeChangeEvent`, observed from the init to the clear:
+  the world turning single (033's `quit_now`, after the last guest has gone) interrupts each
+  running battle, whatever its kind; a world still multiplayer keeps it. `on_quit_mp_mode` reads
+  the world's mode first, as official `isInMpMode`, and `interrupt` refuses a battle in None or
+  Stop, as official. It runs before the gallery stop, as official `setIsInMpMode` raises the
+  event before `SceneGalleryComp::onQuitMpMode`.
 - The play team entity a halfway join creates is under "Scene play battle team entity, born
-  moves and rewards".
+  moves and rewards"; its reward goes to every world player at the win, a halfway joiner
+  included, and none to a leaver (official `tryGrantReward` walks the world's players).
 - Tests (`scene_play.rs`):
   `the_prepare_joins_the_world_s_players_to_the_play_s_watchers_and_named_ability_groups`,
   `a_player_entering_after_the_prepare_joins_and_one_leaving_exits_with_its_uid_values`,
@@ -2444,7 +2464,10 @@ pub struct BattleWatchers {                    // the game seam's, no-ops until 
   `a_player_leaving_while_the_clear_is_queued_still_exits`,
   `a_leave_interrupts_a_direct_battle_only_while_two_players_stay`,
   `a_leave_from_a_direct_battle_of_two_exits_without_an_interrupt`,
-  `a_direct_battle_is_interrupted_as_a_second_player_enters_the_world`; resources
+  `a_direct_battle_is_interrupted_as_a_second_player_enters_the_world`,
+  `a_world_turning_single_interrupts_a_running_battle_and_a_multiplayer_one_keeps_it`,
+  `a_world_turning_single_leaves_a_cleared_battle_alone`,
+  `a_world_turning_single_leaves_a_stopped_battle_to_its_clear`; resources
   `an_mp_play_takes_the_ability_groups_every_entry_of_it_lists`,
   `an_mp_play_s_watchers_skip_disused_rows_and_run_highest_priority_first` and the row parse
   tests; game `a_joiner_takes_the_play_s_watchers_afresh_and_its_finished_ones_are_read`,
@@ -2456,7 +2479,9 @@ pub struct BattleWatchers {                    // the game seam's, no-ops until 
 Official 3.4 `BaseScenePlayBattle::createPlayTeamEntity`, `onBattlePrestart`, `onPlayerJoin`,
 `onBattleClear`, `onBattleInit`'s `transferPlayersToBornPos`, `onPlayerCountTimer`,
 `forcePlayerBackBornPos`, `interruptBattle` and `tryGrantReward`, with `Scene::addPlayTeamEntity`,
-`notifyPlayTeamEntity`, `notifyAllPlayTeamEntity`, `delPlayTeamEntity` and `PlayTeamEntity`.
+`notifyPlayTeamEntity`, `notifyAllPlayTeamEntity`, `delPlayTeamEntity` and `PlayTeamEntity`;
+the reborn point is `BaseScenePlayBattle::findRebornPosRot` with
+`PlayerScenePlayComp::findNearestRebornPosRot`, as `findRebornPositionRotation` asks it.
 
 ```rust
 // world-scene team/entities.rs
@@ -2475,6 +2500,9 @@ pub struct PlayRecord { /* ... */ pub source_schedule: u32 }
 pub fn direct_rewards(row: &MpPlayGroupRow, levels: &[(Uid, u32)]) -> Vec<(Uid, DropId)>;
 pub fn born_movers(forced: bool, players: &[(Uid, Option<f32>)]) -> Vec<Uid>;
 pub fn force_back_to_born(world, scene, play_id, player) -> Result<(), PlayError>;
+fn refresh_reborn(world, scene);           // at the prepare, the stop and the clear
+// world-scene enter/points.rs, read by revive_destination
+#[derive(Component)] pub struct NearestReborn(pub Vec<(Vec3, Vec3)>);   // on the scene
 ```
 
 - **Team entity.** With a non-zero team gadget (`SetScenePlayBattlePlayTeamEntityGadgetId`) the
@@ -2516,9 +2544,17 @@ pub fn force_back_to_born(world, scene, play_id, player) -> Result<(), PlayError
   opened.
 - **GM.** `sceneplay battle <id> win` and `lose` need a running battle (Init to Start), so a
   repeat cannot grant the reward again; official GM stops with no state check.
-- **Reborn: not built.** Official `findNearestRebornPosRot` revives a player at the nearest
-  reborn point of a battle in Prepare to Start; the revive path takes one scene-wide override
-  only (galleries'), so it waits on a per-player one.
+- **Reborn.** Official `findRebornPositionRotation`, past the last valid position, asks the
+  scene owner's scene plays before the scene's gallery: each open play's battle in Prepare,
+  Ready, Prestart or Start offers its entry's reborn point (`rebornGroupId`'s script point
+  `rebornConfigId`) when it runs in the player's scene, and the one nearest the player's
+  position wins (a tie keeps the first, play id order here). The battles sit on the owner's main
+  world scene, so the scene holds the candidates: `refresh_reborn` writes them to 041's
+  `NearestReborn` on that scene after the prepare, the stop and the clear, and removes it when no
+  battle offers one. `revive_destination` reads it after the no-hurt last valid position and
+  before the `AfterLastValid` override. Every player reviving in the scene takes it, joined or
+  not, as official; a player who left the world is no longer in it. The mp play's reborn point,
+  asked before the scene play's, is not built.
 - Tests: world-play
   `direct_rewards_take_each_player_s_world_level_column_and_skip_one_past_the_columns`,
   `a_win_grants_each_world_player_its_own_column_into_the_result_and_a_loss_grants_nothing`,
@@ -2530,7 +2566,11 @@ pub fn force_back_to_born(world, scene, play_id, player) -> Result<(), PlayError
   `born_movers_are_everyone_when_forced_else_those_eighty_metres_out_or_away`,
   `a_single_player_enable_turns_the_world_to_co_op_and_moves_the_owner_to_the_born_point`,
   `a_forced_born_move_skips_a_disconnected_player`,
-  `an_owner_in_a_domain_at_the_interrupt_leaves_it_for_the_safe_point`; world-ability
+  `an_owner_in_a_domain_at_the_interrupt_leaves_it_for_the_safe_point`,
+  `a_battle_s_reborn_point_holds_from_the_prepare_until_the_stop`,
+  `an_interrupt_in_the_prepare_takes_the_reborn_point_with_the_clear`; world-scene
+  `a_scene_play_reborn_point_comes_after_the_last_valid_position_and_before_an_after_one`,
+  `of_two_equally_near_scene_play_reborn_points_the_first_listed_wins`; world-ability
   `a_play_team_entity_gets_its_gadget_config_alone_whatever_the_move`; game
   `a_gm_win_needs_a_running_battle_so_a_second_one_is_refused`,
   `a_battle_reward_is_cut_to_the_stack_and_counted_under_the_source_schedule_s_limit`. The pull back,
@@ -2810,15 +2850,15 @@ feature each proves:
   under "Gallery groups"; tests first.
 
 - [x] `INDEX.md` with in-game items; full gate.
-- [x] The bounce conjuring kind, as designed under "Bounce conjuring kind" (FEA-281); its
-  match punish is not built.
+- [x] The bounce conjuring kind, as designed under "Bounce conjuring kind" (FEA-281), with its
+  match punish (`force_quit_match`).
 - [x] Scene play battles and the seam's `PlayerScenePlayComp`, as designed under "Scene play
   battles" (WLD-352).
 - [x] Joins, their mp play watchers and ability groups, as designed under "Scene play battle
   joins" (WLD-413); the combat statistics stay unbuilt there, as official 3.4 never reads them.
 - [x] The scene play battle's team entity, born and safe point moves and per-player rewards, as
-  designed under "Scene play battle team entity, born moves and rewards" (WLD-420); the reborn
-  point is not built there.
+  designed under "Scene play battle team entity, born moves and rewards" (WLD-420), the reborn
+  point a revive uses included.
 
 ## Open questions
 
@@ -3301,3 +3341,23 @@ None.
   activity's schedule (`ScenePlaySourceBin.param`) and the limit reads its activity from the
   calendar, a pack without activity tables gives no limit, and an owner in a domain at the
   interrupt returns to the safe point on quitting it. Tests failed first. Not run in game.
+- [12-03-2026] (03:05:00) Halfway joins and leaves on `feat/world-play-mp-halfway-join`, against
+  official 3.4 `BaseScenePlayBattle::onWorldPlayerChangeEvent`, `onWorldMpModeChangeEvent`,
+  `tryGrantReward`, `GadgetCruciblePlay::onWorldPlayerChangeEvent`, `onPlayerJoin` and
+  `onPlayerExit`: the scene play joins, exits, halfway team entity and rewards (WLD-413, WLD-420)
+  and the crucible play's (071, FEA-386) were already built; the scene play battle's mp-mode
+  observer is now built, as "Scene play battle joins" says, and the gadget play's stale "not
+  built" line is corrected. Tests failed first against a `todo!()` stub. In-game check under
+  WLD-413, not run.
+- [12-03-2026] (03:55:00) Review fixes on `feat/world-play-mp-halfway-join`: 033's `quit_now`
+  interrupts scene play battles before stopping galleries, as official; the single-world test
+  also checks the interrupted result, and a battle stopped but not yet cleared is left to its
+  clear. That test passes without the running filter too, as `interrupt` refuses Stop itself.
+- [12-03-2026] (04:20:00) WLD-420's reborn point on `feat/world-play-reborn-point`, as designed
+  under "Scene play battle team entity, born moves and rewards": 041's `NearestReborn` on the
+  battle's scene, written at the prepare, the stop and the clear, read by `revive_destination`
+  between the last valid position and the gallery's override. Tests failed first against `todo!()`
+  stubs. Not run in game.
+- [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only: the bounce
+  conjuring co-op leaver's match punish is built (`force_quit_match`, banned from the game seam's
+  `bounce_conjuring.rs`). Still open: the scene play battle's reborn point.

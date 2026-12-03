@@ -11,11 +11,12 @@ use open_shen_types::{
     ElementType, EntityCategory, EntityId, Guid, PlayerDieType, Retcode, Uid, UnixMillis,
 };
 use open_shen_world_scene::entity::{EntityKind, PlayerOwned};
-use open_shen_world_scene::events::AvatarOutOfBounds;
+use open_shen_world_scene::events::{AvatarOutOfBounds, MonsterOutOfBounds};
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::team::{current_avatar, on_field};
 use tracing::debug;
 
+use crate::drown::is_boss;
 use crate::energy::zero_energy;
 use crate::hp::{HpChange, HpOutcome, HpReason, change_hp, die_info, forced_die_type};
 use crate::life::{is_alive, set_dead_keeping_hp};
@@ -78,6 +79,8 @@ pub struct CreatureDied {
     pub reason: HpReason,
     pub attack_tag: Option<String>,
     pub kill_self_type: KillSelfType,
+    /// The killing change's `ban_drop`: no die drop, as official `is_ban_all_drop_`.
+    pub ban_drop: bool,
     /// The killing hit's element; `None` for a death by anything but a hit.
     pub hit_element: Option<ElementType>,
     /// The killing change's ability, official `ChangeHpContext::ability_wtr`.
@@ -115,7 +118,7 @@ pub struct KillHooks {
     pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
     /// The official `EntityType` code of the gadget's excel `type`.
     pub gadget_type: Option<fn(&World, Entity) -> Option<u32>>,
-    /// The monster's excel `type` is `MONSTER_BOSS`; unset, every monster drowns.
+    /// The monster's excel `type` is `MONSTER_BOSS` or it has none; unset, no monster is one.
     pub monster_is_boss: Option<fn(&World, Entity) -> bool>,
 }
 
@@ -194,6 +197,7 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
         reason: change.reason,
         attack_tag: change.attack_tag.clone(),
         kill_self_type: change.kill_self_type,
+        ban_drop: change.ban_drop,
         hit_element: change.hit_element,
         ability: change.ability.clone(),
     };
@@ -278,6 +282,22 @@ pub(crate) fn on_avatar_out_of_bounds(world: &mut World, event: &AvatarOutOfBoun
             event.uid
         );
     }
+}
+
+/// Official `Monster::checkPosition`: a living monster out of the scene dies, a boss only logs.
+pub(crate) fn on_monster_out_of_bounds(world: &mut World, event: &MonsterOutOfBounds) {
+    if !is_alive(world, event.monster) {
+        return;
+    }
+    if is_boss(world, event.monster) {
+        debug!(
+            "boss {:?} moved out of the scene, left alive",
+            event.monster
+        );
+        return;
+    }
+
+    kill(world, event.monster, HpReason::SubAbyss, None);
 }
 
 /// Official `Creature::findOriginalPlayer`: up the gadget owners, then an owned uid or `ChildOf`.
@@ -433,6 +453,7 @@ mod tests {
                 reason: HpReason::SubAvatar,
                 attack_tag: None,
                 kill_self_type: KillSelfType::None,
+                ban_drop: false,
                 hit_element: None,
                 ability: None,
             }]
@@ -771,6 +792,60 @@ mod tests {
             murderer: None,
         };
         assert_eq!(last, Some(expected));
+    }
+
+    fn out_of_bounds_monster(scene: &mut Scene) -> Entity {
+        let monster = scene.monster(props());
+        scene.show(monster);
+        on_monster_out_of_bounds(&mut scene.world, &MonsterOutOfBounds { monster });
+        monster
+    }
+
+    #[test]
+    fn a_monster_out_of_bounds_dies_in_the_abyss() {
+        let mut scene = Scene::new();
+
+        let monster = out_of_bounds_monster(&mut scene);
+
+        let life = scene.world.get::<Life>(monster).unwrap();
+        assert_eq!(
+            (life.state, life.die_type),
+            (LifeState::Dead, PlayerDieType::Abyss)
+        );
+        let died: Vec<_> = scene
+            .events::<CreatureDied>()
+            .into_iter()
+            .map(|died| (died.entity, died.reason))
+            .collect();
+        assert_eq!(died, [(monster, HpReason::SubAbyss)]);
+    }
+
+    #[test]
+    fn a_boss_out_of_bounds_is_left_alive() {
+        let mut scene = Scene::new();
+        scene.world.insert_resource(KillHooks {
+            monster_is_boss: Some(|_, _| true),
+            ..KillHooks::default()
+        });
+
+        let monster = out_of_bounds_monster(&mut scene);
+
+        let life = scene.world.get::<Life>(monster).unwrap();
+        assert_eq!(life.state, LifeState::Alive);
+        assert_eq!(
+            scene.world.get::<FightProps>(monster).unwrap().cur_hp(),
+            100.0
+        );
+    }
+
+    #[test]
+    fn a_dead_monster_out_of_bounds_dies_only_once() {
+        let mut scene = Scene::new();
+        let monster = out_of_bounds_monster(&mut scene);
+
+        on_monster_out_of_bounds(&mut scene.world, &MonsterOutOfBounds { monster });
+
+        assert_eq!(scene.events::<CreatureDied>().len(), 1);
     }
 
     #[test]
