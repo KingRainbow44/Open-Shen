@@ -1821,19 +1821,21 @@ mod tests {
 
     #[test]
     fn each_roguelike_coin_is_added_counted_and_capped_through_the_installed_grant() {
-        for (coin, exceed_limit) in ROGUELIKE_COINS {
+        const START: [u32; 3] = [10, 20, 30];
+        for (index, (coin, exceed_limit)) in ROGUELIKE_COINS.into_iter().enumerate() {
             let mut harness = Harness::spawned();
             let player = harness.player;
-            install_coins(&mut harness, Some([10; 3]));
-            let past_u32 = strict(&mut harness, &items(&[(coin, u32::MAX - 9)]));
+            install_coins(&mut harness, Some(START));
+            let past_u32 = strict(&mut harness, &items(&[(coin, u32::MAX - START[index] + 1)]));
             let room = room_for(&harness.world, player, coin);
 
             let report = give(&mut harness, &[(coin, 5)]);
 
             let held = ROGUELIKE_COINS.map(|(item, _)| count(&harness.world, player, item));
-            let expected = ROGUELIKE_COINS.map(|(item, _)| if item == coin { 15 } else { 10 });
+            let mut expected = START;
+            expected[index] += 5;
             assert_eq!(past_u32, Err(exceed_limit));
-            assert_eq!(room, u32::MAX - 10);
+            assert_eq!(room, u32::MAX - START[index]);
             assert_eq!(strict(&mut harness, &items(&[(coin, room - 5)])), Ok(()));
             assert_eq!(report.obtained.len(), 1);
             assert_eq!(report.obtained[0].item_id, coin);

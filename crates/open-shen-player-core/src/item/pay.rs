@@ -393,33 +393,42 @@ mod tests {
 
     #[test]
     fn each_roguelike_coin_is_checked_and_paid_through_the_installed_spend() {
+        const START: [u32; 3] = [5, 7, 9];
+        let short_codes = [
+            Retcode::ROGUELIKE_COIN_A_NOT_ENOUGH,
+            Retcode::ROGUELIKE_COIN_B_NOT_ENOUGH,
+            Retcode::ROGUELIKE_COIN_C_NOT_ENOUGH,
+        ];
         for (index, coin) in [ItemId(132), ItemId(133), ItemId(134)]
             .into_iter()
             .enumerate()
         {
             let mut harness = Harness::spawned();
             let uninstalled = check(&harness, &[(coin, 1)]).map(|_| ());
-            harness.world.insert_resource(HeldCoins([5; 3]));
+            harness.world.insert_resource(HeldCoins(START));
             harness.world.insert_resource(RoguelikeCoinSpend {
                 check: |world, _, coin, count| {
                     let held = world.resource::<HeldCoins>().0[coin as usize];
-                    (held >= count)
-                        .then_some(())
-                        .ok_or(Retcode::ROGUELIKE_COIN_C_NOT_ENOUGH)
+                    let short = match coin {
+                        RoguelikeCoin::A => Retcode::ROGUELIKE_COIN_A_NOT_ENOUGH,
+                        RoguelikeCoin::B => Retcode::ROGUELIKE_COIN_B_NOT_ENOUGH,
+                        RoguelikeCoin::C => Retcode::ROGUELIKE_COIN_C_NOT_ENOUGH,
+                    };
+                    (held >= count).then_some(()).ok_or(short)
                 },
                 pay: |world, _, coin, count| {
                     world.resource_mut::<HeldCoins>().0[coin as usize] -= count;
                 },
             });
 
-            let short = check(&harness, &[(coin, 6)]).map(|_| ());
+            let short = check(&harness, &[(coin, START[index] + 1)]).map(|_| ());
             let paid = check(&harness, &[(coin, 2)]).unwrap();
             pay(&mut harness.world, paid);
 
-            let mut expected = [5; 3];
-            expected[index] = 3;
+            let mut expected = START;
+            expected[index] -= 2;
             assert_eq!(uninstalled, Err(Retcode::FAIL));
-            assert_eq!(short, Err(Retcode::ROGUELIKE_COIN_C_NOT_ENOUGH));
+            assert_eq!(short, Err(short_codes[index]));
             assert_eq!(harness.world.resource::<HeldCoins>().0, expected);
         }
     }
