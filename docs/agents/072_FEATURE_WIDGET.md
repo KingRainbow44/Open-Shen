@@ -1219,12 +1219,15 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
 
 - [x] Create the crate and its `INDEX.md` entry; add the widget config loader to
   `open-shen-resources` (`binout/widget.rs`) with the fallback kind map and tests.
-- [ ] Recover every `ConfigWidgetNew` `$type` name from the 7.2 client, record how each was
+- [x] Recover every `ConfigWidgetNew` `$type` name from the 7.2 client, record how each was
   obtained, and hand them to 018's name map (report to 018's owner); list what stays unresolved.
-  Blocked (client recovery, FEA-182).
+  (FEA-182, Progress 12-03-2026 17:55:00.)
   - [x] 25 of 45 recovered (Progress 11-24-2026 06:30:00), read through `kind.rs`'s
     `RECOVERED_TYPES` until 018's map names them; the 20 left need the client's type registry
     read at runtime.
+  - [x] 12 more named by a runtime read of the 7.2 client's widget config table, and one of the
+    25 corrected (`BPNGHEGFPJL` is `ConfigWidgetToyInstrument`); 8 post-4.0 classes have no
+    official name (listed in the entry).
 - [x] `config.rs`, `kind.rs`: tests, then implementation.
 - [x] `cooldown.rs`, `slot.rs`: tests, then implementation and their handlers (slots, the 7.2
   quick slot list, group cooldowns).
@@ -1875,3 +1878,38 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   A find now sends the spots and the entity before the cooldown, as official. The player leaving
   the world stands in for official `onLogout`. Tests seen failing on `todo!()` first; the in-game
   check under FEA-205 not run.
+- [12-03-2026] (17:55:00) On `feat/resources-client-runtime-recovery-12-03`, FEA-182 and
+  FEA-201, client recovery (runtime read of the 7.2 client; nothing for 079):
+  - The 7.2 client loads `ConfigWidgetNew` at start into one global manager's table, material to
+    config object (132 rows, the pack's 104 among them). Every pack `$type` maps to exactly one
+    runtime class and no class to two `$type`s, so a `$type` names a class. The class tree (base
+    chains from the 7.2 dump) and the official 3.4 to 4.0 widget data's class per material name
+    the classes: `CGFHBPBIJEB` `ConfigWidgetActivityGacha`, `CAFNKBOKIPM`
+    `ConfigWidgetDigScanner`, `DIIICBCIHNK` `ConfigWidgetUseAttachAbilityTrigger`, `FAJAABMDEJF`
+    `ConfigWidgetAranaraController`, `FLKLMICONBL` `ConfigWidgetFishing`, `GBOKAEILIOK`
+    `ConfigWidgetRockBoardDetector`, `HFCFOMFPEFM` `ConfigWidgetToyCreateGadgetBase` (the class
+    the abode, dig scanner, fireworks and rock board classes extend), `JPOOPJPKPOC`
+    `ConfigWidgetToyBlessingCamera`, `MGNMPOBMBOD` `ConfigWidgetSorush` (official 4.0 name),
+    `OGGDFHPOGDO` `ConfigWidgetFireworksLauncher`, `PMAMJFPOLLE` `ConfigWidgetToyOpenPage`.
+    The tree agrees with 3.4 where both have the class: coin collect, crystal and hit tree extend
+    the trigger class, capture extends the attach ability group class, the weather wizard the
+    generator.
+  - Correction: `BPNGHEGFPJL` (the lyres, 220025 and others) is a field-less subclass of
+    `PMAMJFPOLLE`'s class, so it is `ConfigWidgetToyInstrument`, as official 3.4 names those
+    materials, not `ConfigWidgetToyOpenPage`. Both kinds take the same use path. The pack's
+    converted rows still say `ConfigWidgetToyOpenPage` (018's name map, reported).
+  - Kinds: `Fishing` reads as `Background` (official `WidgetFishing` extends `WidgetBackground`
+    and only changes its type index), which gives FEA-201 its background widget (220065).
+    `BlessingCamera`, `Sorush` and `ToyCreateGadgetBase` itself have no widget the 3.4 server
+    registers, so they stay without a kind, as official.
+  - No name exists for 8 post-4.0 classes (the client's class names are obfuscated and no
+    official data names them): `ACCDEIOPFLP`, `NECAEHECONI`, `GHHMNCEOPPN` and `DGKFGMOOFAJ`
+    extend `ConfigWidgetUseAttachAbilityTrigger`; `CEGMHLEJAOJ`, `CPCPHFGKGMP` and
+    `LAPLOKJKPAB` extend `ConfigWidgetToyCreateGadgetBase`; `PIFIPONNLFD` extends
+    `ConfigWidgetBackground`; `IJBCBPNOOIB` extends the base class with one field of its own.
+    They stay without a kind: the 3.4 server builds a widget only for an exact registered class.
+  - The live pack now resolves 89 of 104 widgets. Tests seen failing first:
+    `the_runtime_read_types_take_their_official_class_kind`,
+    `a_class_official_builds_no_widget_for_has_no_kind` and the pack test
+    `the_recovered_and_legacy_names_resolve_89_of_the_7_2_widgets`. In-game: FEA-201's check
+    reworded for 220065, not run.

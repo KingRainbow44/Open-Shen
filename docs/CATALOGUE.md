@@ -12141,12 +12141,12 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
 Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/widget/capture.rs`, `seam/widget/detect.rs`), world-gadget. Plans: 072, 053, 059, 061, 034. Milestone: M8.
 
 - [x] **FEA-181** Widget kinds resolve from the 25 recovered 7.2 `$type` names, then 3.4 and legacy class names (legacy `AttachAvatar` as the ability group generator, the Adepti Abode and the 7.2 teapot as gadget creators); a material with no known kind is an invalid material.
-  - unit-tested: feature-widget `kind_of_reads_the_recovered_type_name`, `an_obfuscated_type_falls_back_to_the_legacy_name`, `a_recovered_name_that_disagrees_with_the_old_config_has_no_kind`, `the_legacy_attach_avatar_is_the_ability_group_generator`, `the_adepti_abode_is_a_gadget_creator`, `the_7_2_teapot_type_is_a_gadget_creator`, `recovered_types_are_sorted_and_each_names_a_kind`, `a_7_2_type_with_no_legacy_row_reads_its_recovered_class`, `a_material_with_no_known_kind_has_no_kind`, `a_row_becomes_its_config`, `an_unknown_tag_takes_no_slot_and_zero_fields_read_as_absent`, `the_7_2_widgets_load_with_every_cooldown_group`, `the_recovered_and_legacy_names_resolve_72_of_the_7_2_widgets`
+  - unit-tested: feature-widget `kind_of_reads_the_recovered_type_name`, `an_obfuscated_type_falls_back_to_the_legacy_name`, `a_recovered_name_that_disagrees_with_the_old_config_has_no_kind`, `the_legacy_attach_avatar_is_the_ability_group_generator`, `the_adepti_abode_is_a_gadget_creator`, `the_7_2_teapot_type_is_a_gadget_creator`, `recovered_types_are_sorted_and_read_as_their_class`, `a_7_2_type_with_no_legacy_row_reads_its_recovered_class`, `a_material_with_no_known_kind_has_no_kind`, `a_row_becomes_its_config`, `an_unknown_tag_takes_no_slot_and_zero_fields_read_as_absent`, `the_7_2_widgets_load_with_every_cooldown_group`, `the_recovered_and_legacy_names_resolve_89_of_the_7_2_widgets`
   - [x] **In-game:** `give 220008 1` (the lunch box, `$type` `OPDOKGCHLGG`, no legacy row), slot it
     and set a heal food; quick use is accepted instead of refused as an invalid material.
-- [ ] **FEA-182** The 20 remaining 7.2 widget `$type` names (the background widgets among those still read through aliases or unresolved).
-  - partial: 25 of 45 recovered / the rest need the client's type registry read at runtime
-  - waiting: client recovery (a runtime read of the 7.2 client: the 7.2 widget type registry: filled at run time, no static string names a `$type`; 072's live trace 11-29)
+- [x] **FEA-182** The 20 remaining 7.2 widget `$type` names (the background widgets among those still read through aliases or unresolved).
+  - partial: 37 of 45 named from the 7.2 client's runtime widget table and official class names, `BPNGHEGFPJL` corrected to `ConfigWidgetToyInstrument`, the fishing widget read as a background one; the live pack resolves 89 of 104 / 8 post-4.0 classes have no official name and stay without a kind, as do the blessing camera, Sorush and the bare gadget creator base, which the 3.4 server builds no widget for (072 12-03-2026)
+  - unit-tested: feature-widget `the_runtime_read_types_take_their_official_class_kind`, `a_class_official_builds_no_widget_for_has_no_kind`, `the_recovered_and_legacy_names_resolve_89_of_the_7_2_widgets`
 - [x] **FEA-183** Slots (`GetWidgetSlotReq`, `SetWidgetSlotReq`, the 7.2 `GetWidgetQuickSlotListReq` and `SetWidgetQuickSlotListReq`): the config's tags pick the quick-use or attach-avatar slot, an owned widget with a config is needed, and the slot survives a relog (`AllWidgetDataNotify` in the login burst).
   - unit-tested: feature-widget `setting_quick_use_needs_an_owned_widget_with_a_config`, `an_activity_widget_still_takes_its_slot`, `detaching_clears_the_slot_and_an_empty_slot_detaches_silently`, `the_slot_list_names_both_slots_in_official_order`, `the_quick_slot_list_is_answered_and_kept_as_sent`, `the_login_burst_sends_all_widget_data_and_fireworks_at_their_own_ranks`, `the_burst_ranks_match_the_game_table`
   - partial: `AllWidgetDataNotify` and `QuickUseWidgetReq` are partly mapped on 7.2
@@ -12344,9 +12344,8 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     follows the chain level, also after a teleport.
 - [x] **FEA-201** Background widgets (`ChangeWidgetBackgroundActiveStateReq`) toggle on, listed with their ability.
   - unit-tested: feature-widget `toggling_a_background_widget_lists_it_and_asks_for_its_ability`
-  - [ ] **In-game:** once a background widget's kind is recovered, toggle it on; its effect appears
-    on the active character and survives a character switch.
-    - waiting: client recovery (a runtime read of the 7.2 client: the background widget's kind; 072's live trace 11-29)
+  - [ ] **In-game:** `give 220065 1` (the fishing background widget), toggle it on from the gadget
+    bag; it shows as active and stays active after a character switch.
 - [x] **FEA-202** The lunch box (`SetUpLunchBoxWidgetReq`) takes only its own food and is answered with the stored box.
   - unit-tested: feature-widget `a_lunch_box_slot_takes_only_its_own_food`, `setting_up_the_lunch_box_answers_with_the_stored_box`
   - [x] **In-game:** `give 220008 1`, slot the lunch box and set a healing dish it accepts (with a few in the bag), lower the active character's HP with a fall, then use the box; one dish is eaten and HP rises.
