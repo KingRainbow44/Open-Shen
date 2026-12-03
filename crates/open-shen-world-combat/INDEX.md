@@ -32,8 +32,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `creature_buffs` switches.
 - `src/creature_buff.rs`: Server buffs on monsters and gadgets, official `CreatureBuffComp`, off
   unless `creature_buffs` is set: `CreatureBuffs` (stack types, group delete, own uids and
-  modifier ids), `add_creature_buff`, `del_creature_buff`, wall clock expiry and the appear
-  info's `server_buff_list`.
+  modifier ids), `add_creature_buff` (none out of any scene), `del_creature_buff`, wall clock
+  expiry (stamps moved back on `WallClockRewound`) and the appear info's `server_buff_list` (by
+  ascending buff id).
 - `src/debt.rs`: HP debts on avatars (Starlight rules): `HpDebtLimit`, `split_heal`,
   `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts`.
 - `src/drown.rs`: The `SceneEntityDrownReq` handler, official `onSceneEntityDrownReq`: a monster

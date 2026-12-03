@@ -742,19 +742,23 @@ pub fn del_creature_buff(world: &mut World, creature: Entity, buff: BuffId);
 Rules, all official 3.4 except where marked:
 
 - With the switch off, `add_creature_buff` is `CombatError::CreatureBuffsOff` and nothing is
-  held. With it on, it refuses only a missing row (`UnknownBuff`); the row's type is not
-  checked, so an avatar or team row goes on a creature too.
+  held. With it on, a creature out of any scene (no `InScene`, official no scene or
+  `has_entered_scene_` unset) takes nothing, then only a missing row is refused (`UnknownBuff`);
+  the row's type is not checked, so an avatar or team row goes on a creature too.
 - The time, the three stack types and the group delete follow `addBuff` as for an avatar buff
   (`CreatureBuffs::add`, `remove` and `sweep` are plain functions over the list), with the
   creature's own uid counter (`last_server_buff_uid_`, from 1), the smallest modifier id no other
   buff of the creature holds, and the wall clock (`TimeUtils::getNow`), so a creature buff never
   pauses.
 - Expiry: official sweeps every 200 ms while the creature holds a buff (`onMsTimer`); here a wall
-  clock timer at each expiry runs the same sweep, as the avatar buffs do on the game clock.
+  clock timer at each expiry runs the same sweep, as the avatar buffs do on the game clock. A
+  lowered admin offset (`WallClockRewound`) moves the stamps back with their timers, so a buff
+  keeps the time it had left, and sweeps what that leaves due.
 - No `ServerBuffChangeNotify` (`is_creature_buff`, `entity_id_list`) is sent: official sends it
-  with `notifySelf`, whose `getPlayer` is null for a monster or gadget. The buffs reach clients
-  only in the appear info's own `server_buff_list` (`SceneEntityInfo` field 23, official
-  `Creature::toClient`), each with its uid, id, row type and modifier id.
+  with `notifySelf`, whose `getPlayer` is null for a monster or scene gadget. The buffs reach
+  clients only in the appear info's own `server_buff_list` (`SceneEntityInfo` field 23, official
+  `Creature::toClient`), each with its uid, id, row type and modifier id, by ascending buff id
+  (official `buff_mmap_`), in add order within one id.
 - Leaving a scene deletes every buff (`onLevelScene`); here the creature's entity, and its
   `CreatureBuffs` with it, go when it leaves.
 - The `AddServerBuff` and `RemoveServerBuff` actions (045) on a monster or gadget target go to
@@ -1101,7 +1105,10 @@ Unit tests:
   `a_sweep_drops_only_the_expired_buffs`, `a_creature_buff_expires_on_the_wall_clock`,
   `creature_buffs_take_any_row_type_and_refuse_an_unknown_one`,
   `creature_buffs_are_off_by_default_as_official`, `a_deleted_creature_buff_leaves_the_others`,
-  `the_appear_info_lists_the_creatures_buffs_without_a_notify`.
+  `the_appear_info_lists_the_creatures_buffs_without_a_notify`,
+  `the_appear_info_lists_the_buffs_by_ascending_id`, `a_creature_out_of_any_scene_takes_no_buff`,
+  `a_creature_buff_keeps_the_time_it_had_left_across_a_rewind`,
+  `a_creature_buff_due_at_a_rewind_still_goes`.
 - `satiation.rs`: `satiation_decays_at_point_three_per_second_after_the_penalty`,
   `going_over_the_bound_adds_the_thirty_second_penalty`,
   `added_satiation_uses_max_hp_floored_at_one`, `full_means_a_penalty_or_the_bound_reached`,
