@@ -420,13 +420,13 @@ next `SceneInitFinished` there, and the GM `open` says so;
 `enableBattle`; the win and lose stop with no state check, as official `stopBattle`). The
 settle reaches 061's `MP_PLAY_*` kinds through `seam/watcher.rs`.
 
-The play team entity, the born and safe point moves and the direct-to-bag reward are under
-"Scene play battle team entity, born moves and rewards". Not built: the reborn point a revive
-uses, cancelling the owner's match at the clear and the all-avatar-die and mp-mode observers. Joins, their watchers
-and ability groups and the immediate interrupt of a direct battle are under "Scene play battle
-joins", which also says why the combat statistics are not built. The logout interrupt's settle
-reaches no watcher of the leaving owner: the `Leaving` hooks only queue, and the queue drains
-after the extract (official feeds it before the save); no owned watcher counts an interrupt
+The play team entity, the born and safe point moves and the direct-to-bag reward are under "Scene
+play battle team entity, born moves and rewards". Not built: the reborn point a revive uses,
+cancelling the owner's match at the clear and the all-avatar-die and mp-mode observers. Joins,
+their watchers and ability groups and the immediate interrupt of a direct battle are under "Scene
+play battle joins", which also says why the combat statistics are not built. The logout interrupt's
+settle reaches no watcher of the leaving owner: the `Leaving` hooks only queue, and the queue
+drains after the extract (official feeds it before the save); no owned watcher counts an interrupt
 today. Activity cond execs activate, open and close scene plays (071 "Mp play and scene play",
 FEA-384).
 
@@ -2469,7 +2469,9 @@ pub fn init_play_team_abilities(world, entity, gadget_id);       // the config's
 // world-play scene_play.rs
 pub struct ScenePlayBattle { /* ... */ pub team_entities: BTreeMap<Uid, Entity> }
 #[derive(Resource)] pub struct BattleRewards { pub grant: fn(&mut World, Uid, u32, DropId)
-    -> Option<Vec<ItemCount>> }                                   // the seam's, None by default
+    -> Option<Vec<ItemCount>> }             // the seam's: uid, play id, drop; None by default
+// feature-match play.rs, saved as `PlayRecordBin` field 8
+pub struct PlayRecord { /* ... */ pub source_activity: u32 }
 pub fn direct_rewards(row: &MpPlayGroupRow, levels: &[(Uid, u32)]) -> Vec<(Uid, DropId)>;
 pub fn born_movers(forced: bool, players: &[(Uid, Option<f32>)]) -> Vec<Uid>;
 pub fn force_back_to_born(world, scene, play_id, player) -> Result<(), PlayError>;
@@ -2483,39 +2485,52 @@ pub fn force_back_to_born(world, scene, play_id, player) -> Result<(), PlayError
   move list, as `PlayTeamEntity::initAbility`). `SyncScenePlayTeamEntityNotify` (the new
   entities, nothing for none) goes to every player of the scene; the scene entry's burst carries
   every play team entity of the scene to every player of it (official `notifyAllPlayTeamEntity`
-  in `playerEnter`). The clear despawns each one still alive with its own
-  `DelScenePlayTeamEntityNotify` to the scene; a leaving player's stays until the clear, as
-  official.
+  in `playerEnter`). An entity outlives its player's scene changes (it is not `PlayerOwned`); a
+  player leaving the world has its own despawned with a `DelScenePlayTeamEntityNotify` to the
+  scene (official `onPlayerLeaveWorld`), and the clear despawns the rest, each with its own.
 - **Init.** A battle enabled in a world not in co-op mode turns it to co-op (`setIsInMpMode`, the
   world's `WorldDataNotify`) and moves every world player to the born point; in co-op only the
-  players whose current avatar is not within 80 m of the centre move (`born_movers`). Official
-  fails the init on a missing born point; here the battle still runs and nobody moves.
+  players whose current avatar is not within 80 m of the centre move (`born_movers`). A player
+  offline or already entering a scene stays, as at the pull back. Official fails the init on a
+  missing born point; here the battle still runs and nobody moves.
 - **Pull back.** Past the init, the 5 s count moves each player outside the area that is not
   entering a scene, is connected and has a current avatar to the born point.
   `ScenePlayOutofRegionNotify` (7539 in 7.2) does the same for its sender from the prepare on
   (`forcePlayerBackBornPos`), routed as official: an open mp play of that id first (its pull back
   is not built), else the world owner's open scene play.
-- **Safe point.** Every interrupt, after its stop or clear, puts the owner's location at the
-  entry's safe point when it has one (`Scene::setPlayerLocation`), so a logout interrupt saves
-  the owner there; an owner outside the main world scene is left alone.
+- **Safe point.** Every interrupt, after its stop or clear, puts the owner's location in the
+  battle's scene at the entry's safe point when it has one (`Scene::setPlayerLocation`, by uid
+  whatever scene the owner is in), so a logout interrupt saves the owner there; an owner in
+  another scene has it saved as its spot there. Any move after it overwrites it, as official.
 - **Rewards.** A win's result carries, for each world player in uid order, its direct-to-bag
   reward: an entry with `isDirectToBag` rolls the drop of the column at the player's world level
   (none past the columns, as `findMpPlayRewardConfig`), adds it to the bag with
-  `ACTION_REASON_MP_PLAY_TAKE_REWARD`, and names the player and its items in
-  `settle_reward_info_list`; a refused roll or bag names nobody. The drop limit is the play
-  type's, as 071's mp play reward (official reads it from the play's activity source).
+  `ACTION_REASON_MP_PLAY_TAKE_REWARD`, each line cut to its stack limit
+  (`addItemBatchWithStackLimit`), and names the player and what was added in
+  `settle_reward_info_list`; a refused roll names nobody. The drop limit is the source
+  activity's (`getGeneralRewardItemLimitType`): the activity whose exec activated the play,
+  saved on its record as `PlayRecord::source_activity`, none for a play the GM opened.
+- **GM.** `sceneplay battle <id> win` and `lose` need a running battle (Init to Start), so a
+  repeat cannot grant the reward again; official GM stops with no state check.
 - **Reborn: not built.** Official `findNearestRebornPosRot` revives a player at the nearest
   reborn point of a battle in Prepare to Start; the revive path takes one scene-wide override
   only (galleries'), so it waits on a per-player one.
-- Tests: world-play `direct_rewards_take_each_player_s_world_level_column_and_skip_one_past_the_columns`,
+- Tests: world-play
+  `direct_rewards_take_each_player_s_world_level_column_and_skip_one_past_the_columns`,
   `a_win_grants_each_world_player_its_own_column_into_the_result_and_a_loss_grants_nothing`,
   `a_prestart_gives_each_scene_player_a_play_team_entity_that_the_clear_deletes`,
   `a_player_entering_after_the_prestart_gets_its_own_play_team_entity`,
+  `a_domain_trip_mid_battle_keeps_the_play_team_entity_and_deletes_nothing`,
+  `a_world_leave_deletes_the_leaver_s_play_team_entity_and_the_clear_the_rest`,
   `a_prestart_without_a_team_gadget_creates_no_play_team_entity`,
   `born_movers_are_everyone_when_forced_else_those_eighty_metres_out_or_away`,
-  `a_single_player_enable_turns_the_world_to_co_op_as_official_init_does`; world-ability
-  `a_play_team_entity_gets_its_gadget_config_alone_whatever_the_move`. The moves, the out of
-  region notify and the safe point are in-game checks (WLD-420).
+  `a_single_player_enable_turns_the_world_to_co_op_and_moves_the_owner_to_the_born_point`,
+  `a_forced_born_move_skips_a_disconnected_player`,
+  `an_interrupt_saves_the_safe_point_for_an_owner_in_another_scene`; world-ability
+  `a_play_team_entity_gets_its_gadget_config_alone_whatever_the_move`; game
+  `a_gm_win_needs_a_running_battle_so_a_second_one_grants_nothing`,
+  `a_battle_reward_takes_the_drop_limit_of_the_activity_that_activated_the_play`. The pull back,
+  the out of region notify and the client side of each are in-game checks (WLD-420).
 
 ### Table readers: co-op prepare and multistage unload holds (build-first sprint, WLD-418, WLD-419)
 
@@ -2844,10 +2859,10 @@ None.
   crucible config in its group script entry, which no 7.2 group carries
   (`079#gadget-play-configs`). The nine gadget play `ScriptLib` calls answer official's failure
   for a gadget without it (053 "M8 gadget play bindings", `feat/script-gadget-play-bindings`).
-- [11-22-2026] (01:33:51) For 053 batch 8: `gallery/ability.rs` (`change_selectable_group`),
-  the start lists on start and every list off on stop and on a player leaving the scene, as
-  designed under "Ability groups". Tests failed first against `todo!()` stubs. The balloon gallery check waits on
-  activity-loaded dynamic groups.
+- [11-22-2026] (01:33:51) For 053 batch 8: `gallery/ability.rs` (`change_selectable_group`), the
+  start lists on start and every list off on stop and on a player leaving the scene, as designed
+  under "Ability groups". Tests failed first against `todo!()` stubs. The balloon gallery check
+  waits on activity-loaded dynamic groups.
 - [11-22-2026] (03:46:09) Built `multistage/` (base, `MultistageKind::CharAmusement`, the char
   amusement context and play) on `feat/script-multistage-char-amusement-bindings`, as designed
   under "Multistage base and the char amusement kind"; `insert_context` reads the team from the
@@ -2867,15 +2882,16 @@ None.
   stale play's drop running the end, a re-entry's info sent to the scene. Tests seen failing
   first. In-game check for `hideandseek end` during the settle added unticked; not run.
 - [11-22-2026] (12:29:40) Second review fix on `feat/script-hide-and-seek`, as designed: a stale
-  hide and seek drop no longer runs the end (group kept registered and loaded, no gallery stop)
-  and sends `HideAndSeekEnded` with its play index. Tests failed first against `todo!()` stubs. Not run in-game.
+  hide and seek drop no longer runs the end (group kept registered and loaded, no gallery stop) and
+  sends `HideAndSeekEnded` with its play index. Tests failed first against `todo!()` stubs. Not run
+  in-game.
 - [11-22-2026] (10:22:44) Built the mechanicus kind (`multistage/mechanicus.rs`) for 053 batch 19:
   init by its param table, building points, the monster pool; `init` takes the init's param
   table. Tests failed first against `todo!()` stubs. Chess stays unbuilt (062).
 - [11-22-2026] (11:11:56) Review fixes on `feat/script-tower-defense-bindings`: a mechanicus play's
   end feeds 050's `MultistageEnded` (group, play index, success; the row's force success) to its
-  dungeon, as official `onEnd`. Tests failed first against `todo!()` stubs. No in-game check: no 7.2 script inits
-  type 1.
+  dungeon, as official `onEnd`. Tests failed first against `todo!()` stubs. No in-game check: no
+  7.2 script inits type 1.
 - [11-22-2026] (12:08:28) Design, on `feat/script-scene-play-battle`: scene play battles stay
   unbuilt. Official keeps a battle on the owner's `PlayerScenePlayComp` play, which only an
   activity action opens, and enables it only when the owner's invite flow or match ends; the
@@ -3093,10 +3109,11 @@ None.
   built on the assumed controller module (079 "Tower defense controller scripts"). Tests seen
   failing on `todo!()` first. In-game check under WLD-388, not run.
 - [11-30-2026] WLD-388 review fixes on `feat/activity-kinds-b`, against official 3.4
-  `ChessMultistagePlay` and `SceneMultistagePlay::setPlayValues`: `set_values` sets no key when
-  one has no setter, the init refuses a play uid outside the dungeon team, the settle skips a
-  player without an opening chess, and the co-op factor and `chess_info` wording match official
-  and the 7.2 schema. Tests failed first against `todo!()` stubs. In-game check under WLD-388 reworded, not run.
+  `ChessMultistagePlay` and `SceneMultistagePlay::setPlayValues`: `set_values` sets no key when one
+  has no setter, the init refuses a play uid outside the dungeon team, the settle skips a player
+  without an opening chess, and the co-op factor and `chess_info` wording match official and the
+  7.2 schema. Tests failed first against `todo!()` stubs. In-game check under WLD-388 reworded, not
+  run.
 - [11-30-2026] (06:53:10) Gallery groups on `feat/activity-kinds-d` (FEA-280), as designed under
   "Gallery groups", official 3.4 `BaseGallery::init` and `clear`: 017's `groupId` and revise level
   flag, registered for the owner on a world scene at the start and unregistered when the gallery
@@ -3240,20 +3257,20 @@ None.
   each with the play's `MpPlayWatcherConfigData` watchers (the seam's) and its
   `MpPlayAbilityGroupExcelConfigData` groups; the settle hands the finished watchers to
   `REACH_MP_PLAY_RECORD`; a direct battle is interrupted the moment a second player enters after
-  its prepare. The 7.2 ability group rows have no names, which official 3.4's fill; the pack has
-  to seed them (018) before a join grants one. `MpPlayStatisticConfigData` is not loaded: official
-  3.4 computes its statistics and never reads them. Tests failed first against `todo!()` stubs. In-game checks under
-  WLD-413, not run.
-- [12-01-2026] Review fixes on `feat/feature-match-mp-play-tables` (WLD-413), against official
-  3.4 `onBattleStop` and `onWorldPlayerChangeEvent`: a stop queues its clear behind the settle
-  event, whose seam handler feeds the settle to every player before it reads the finished
-  watchers, so `MP_PLAY_GROUP_STATISTIC` watchers progress and count at a win outside Lua too; a
-  leave interrupts a direct battle while more than one player stays; a battle keeps watching
-  leaves until its queued clear runs. Tests failed first against `todo!()` stubs. In-game checks under WLD-413,
+  its prepare. The 7.2 ability group rows have no names, which official 3.4's fill; the pack has to
+  seed them (018) before a join grants one. `MpPlayStatisticConfigData` is not loaded: official 3.4
+  computes its statistics and never reads them. Tests failed first against `todo!()` stubs. In-game
+  checks under WLD-413, not run.
+- [12-01-2026] Review fixes on `feat/feature-match-mp-play-tables` (WLD-413), against official 3.4
+  `onBattleStop` and `onWorldPlayerChangeEvent`: a stop queues its clear behind the settle event,
+  whose seam handler feeds the settle to every player before it reads the finished watchers, so
+  `MP_PLAY_GROUP_STATISTIC` watchers progress and count at a win outside Lua too; a leave
+  interrupts a direct battle while more than one player stays; a battle keeps watching leaves until
+  its queued clear runs. Tests failed first against `todo!()` stubs. In-game checks under WLD-413,
   not run.
 - [12-02-2026] (18:48:00) Table readers on `feat/world-home-play-table-readers`: the co-op gallery
-  prepare (WLD-418) and the multistage unload hold (WLD-419). Tests failed first against `todo!()` stubs. Not run in
-  game.
+  prepare (WLD-418) and the multistage unload hold (WLD-419). Tests failed first against `todo!()`
+  stubs. Not run in game.
 - [12-02-2026] (22:36:52) A seal ending because its gadget leaves (WLD-391) handles
   `EVENT_SEAL_BATTLE_END` at once, from a `leaving` hook ahead of world-group's, so the end
   trigger's condition still finds the seal in its group (official `onBeforeLeaveScene` and
@@ -3262,8 +3279,16 @@ None.
 - [12-02-2026] (18:23:52) Review fixes for the leaving seal end: the listing claim is limited to
   direct despawns, the WLD-391 leave check moved to group 133007230's loss path, and the new test
   asserts the end trigger runs inside the despawn. Not run in game.
-- [12-03-2026] (00:25:00) WLD-420 on `feat/world-play-battle-team-entity`, as designed under
-  "Scene play battle team entity, born moves and rewards": the play team entity and its notifies,
-  the init's co-op switch and born move, the count's and the out of region pull back, the safe
-  point at an interrupt and the direct-to-bag reward. Tests failed first against `todo!()` stubs. The reborn point
-  stays unbuilt. Not run in game.
+- [12-03-2026] (00:25:00) WLD-420 on `feat/world-play-battle-team-entity`, as designed under "Scene
+  play battle team entity, born moves and rewards": the play team entity and its notifies, the
+  init's co-op switch and born move, the count's and the out of region pull back, the safe point at
+  an interrupt and the direct-to-bag reward. Tests failed first against `todo!()` stubs. The reborn
+  point stays unbuilt. Not run in game.
+- [12-03-2026] (01:35:00) Review fixes on `feat/world-play-battle-team-entity` (WLD-420), against
+  official 3.4 `Scene::onPlayerLeaveWorld`, `transferPlayersToBornPos`, `setPlayerLocation` and
+  `tryGrantReward`: a play team entity survives its player's scene changes and is deleted with a
+  `DelScenePlayTeamEntityNotify` when its player leaves the world; the born move skips offline
+  and entering players; the safe point is saved for an owner in another scene; the reward cuts
+  each line to its stack, lists what was added and takes the source activity's drop limit,
+  saved on the play record; a GM win or lose needs a running battle. Tests failed first. Not
+  run in game.

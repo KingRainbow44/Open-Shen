@@ -7210,11 +7210,13 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
 - [x] **WLD-420** Scene play battle team entity, born moves and rewards: a battle with a team
   gadget gives each scene player a play team entity at the prestart (and a player entering a
   started battle its own), synced to the scene and in the scene entry's burst, holding its
-  gadget config's abilities, all deleted at the clear; the init turns a single-player world to
-  co-op and moves the players to the born point (all of them when it switched, else those over
+  gadget config's abilities, kept through its player's scene changes, deleted when its player
+  leaves the world and the rest at the clear; the init turns a single-player world to co-op and
+  moves the connected players to the born point (all of them when it switched, else those over
   80 m out), the count and `ScenePlayOutofRegionNotify` pull players back to it, an interrupt
-  leaves the owner's location at the safe point, and a win grants each world player the
-  direct-to-bag drop of its own world level, named in the result.
+  leaves the owner's location in the scene at the safe point, and a win grants each world player
+  the direct-to-bag drop of its own world level, each line cut to its stack limit, named in the
+  result; the GM win and lose need a running battle.
   - partial: the team entity, its notifies, the born and safe point moves and the direct reward
     are built / the reborn point a revive uses and the out of region pull back of an open mp
     play are not; a missing born point moves nobody where official fails the init (051 "Scene
@@ -7224,10 +7226,17 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     `a_win_grants_each_world_player_its_own_column_into_the_result_and_a_loss_grants_nothing`,
     `a_prestart_gives_each_scene_player_a_play_team_entity_that_the_clear_deletes`,
     `a_player_entering_after_the_prestart_gets_its_own_play_team_entity`,
+    `a_domain_trip_mid_battle_keeps_the_play_team_entity_and_deletes_nothing`,
+    `a_world_leave_deletes_the_leaver_s_play_team_entity_and_the_clear_the_rest`,
     `a_prestart_without_a_team_gadget_creates_no_play_team_entity`,
     `born_movers_are_everyone_when_forced_else_those_eighty_metres_out_or_away`,
-    `a_single_player_enable_turns_the_world_to_co_op_as_official_init_does`; world-ability
-    `a_play_team_entity_gets_its_gadget_config_alone_whatever_the_move`
+    `a_single_player_enable_turns_the_world_to_co_op_and_moves_the_owner_to_the_born_point`,
+    `a_forced_born_move_skips_a_disconnected_player`,
+    `an_interrupt_saves_the_safe_point_for_an_owner_in_another_scene`; world-ability
+    `a_play_team_entity_gets_its_gadget_config_alone_whatever_the_move`; game
+    `a_gm_win_needs_a_running_battle_so_a_second_one_grants_nothing`,
+    `a_battle_reward_takes_the_drop_limit_of_the_activity_that_activated_the_play`; feature-match
+    `punish_and_play_records_round_trip`
   - plan: 051 ("Scene play battle team entity, born moves and rewards")
   - see also: WLD-352, WLD-413
   - [ ] **In-game:** two clients in one world at the Aster site, `sceneplay open 2`, start the
@@ -7237,15 +7246,20 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     `DelScenePlayTeamEntityNotify` and the buff is gone.
   - [ ] **In-game:** during that Aster battle a third player joins the world; it gets its own
     play team entity in a `SyncScenePlayTeamEntityNotify` and the buff applies to its team too.
-  - [ ] **In-game:** two clients win scene play 5 together; each player's bag gains the drop of
-    its own world level at once, the result screen lists each player's own items, and no reward
-    gadget appears.
+  - [ ] **In-game:** two clients win scene play 5 together; each player's bag gains drop
+    21800001's items at once, the result screen lists each player's own items, and no reward
+    gadget appears. Entry 5 has that drop at every world level, so this cannot show the column
+    choice itself.
   - [ ] **In-game:** alone in the world, stand 100 m from the Aster site and `sceneplay battle 2
     1`; the world turns to co-op and the player lands on the born point 413073. Mid-battle walk
     out of the area; within 5 s the player is back on the born point, as when the client reports
     leaving the region.
-  - [ ] **In-game:** `sceneplay close 2` during an Aster battle, then log out and in; the owner
-    stands at the safe point 413074.
+  - [ ] **In-game:** `sceneplay close 2` during an Aster battle, then log out without moving
+    (a move after the close overwrites the spot, as official) and log in; the owner stands at
+    the safe point 413074.
+  - [ ] **In-game:** during an Aster battle with a buff picked, the guest enters a domain and
+    comes back; its buff still applies. The guest then leaves the world; the host gets one
+    `DelScenePlayTeamEntityNotify` with the guest's play team entity.
 
 ## 7. Combat and abilities
 Crates: world-combat, world-ability, script-world-ability, game seam (`revive.rs`, `avatar.rs` damage hooks). Plans: 042, 043, 044, 045, 032 (seam), 053 (bindings). Milestones: M3 (exit FUT-4), M4 (food heals and revives), M6 (co-op sync), M8 (later stages of 045, server reactions).
