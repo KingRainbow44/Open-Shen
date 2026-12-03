@@ -148,12 +148,15 @@ fn entity_id(world: &World, entity: Entity) -> Option<EntityId> {
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_resources::{ActionTarget, ConfigTypeName, DynamicFloat};
-    use open_shen_types::Vec3;
-    use open_shen_world_ability::InstancedAbilityId;
+    use open_shen_types::{AbilityHash, AvatarId, Vec3};
+    use open_shen_world_ability::{
+        GroupTarget as AbilityTarget, InstancedAbilityId, attach_ability_groups,
+        detach_ability_groups, with_group_source,
+    };
 
     use super::*;
     use crate::group::MemberKind;
-    use crate::testing::{Harness, OWNER, Setup};
+    use crate::testing::{Harness, OWNER, SOURCE_GROUP, SOURCE_GROUP_ABILITY, Setup};
 
     const NOTIFIED: &str = r#"
 monsters = {
@@ -229,12 +232,22 @@ end
 
     /// `OWNER`'s invoke on `entity` aimed at `target`.
     fn run(harness: &mut Harness, entity: Entity, target: Entity, params: LuaCallParams) {
+        run_ability(harness, entity, target, InstancedAbilityId(0), params);
+    }
+
+    fn run_ability(
+        harness: &mut Harness,
+        entity: Entity,
+        target: Entity,
+        ability: InstancedAbilityId,
+        params: LuaCallParams,
+    ) {
         let payload = AbilityData::default();
         let ctx = ExecCtx {
             entity,
             caster: entity,
             target,
-            ability: InstancedAbilityId(0),
+            ability,
             modifier: None,
             payload: &payload,
             sender: Some(OWNER),
@@ -289,6 +302,52 @@ end
         let log = harness.log();
         assert_eq!(log.len(), 2, "{log:?}");
         assert!(log.contains(&"8 other 4".to_owned()), "{log:?}");
+    }
+
+    /// `SOURCE_GROUP` attached to `OWNER`'s avatar, marked with `source` when one is given.
+    fn source_ability(
+        harness: &mut Harness,
+        avatar: Entity,
+        source: Option<GroupId>,
+    ) -> InstancedAbilityId {
+        let player = harness.player(OWNER);
+        let world = &mut harness.world;
+        detach_ability_groups(world, player, AbilityTarget::Avatars, [SOURCE_GROUP]);
+        let attach = |world: &mut World| {
+            attach_ability_groups(world, player, AbilityTarget::Avatars, [SOURCE_GROUP])
+        };
+        match source {
+            Some(source) => with_group_source(world, player, source, attach),
+            None => attach(world),
+        };
+
+        let abilities = world.get::<Abilities>(avatar).unwrap();
+        abilities
+            .find_by_hash(AbilityHash::of(SOURCE_GROUP_ABILITY))
+            .unwrap()
+    }
+
+    #[test]
+    fn an_ability_group_source_trigger_event_notifies_the_group_its_ability_is_tied_to() {
+        let (mut harness, one, _) = stage();
+        let scene = harness.world.get::<InScene>(one).unwrap().scene;
+        let avatar = harness.avatar(OWNER, scene, NEAR);
+        let held = Avatar {
+            avatar_id: AvatarId(1),
+        };
+        harness
+            .world
+            .entity_mut(avatar)
+            .insert((held, Abilities::default()));
+        let sourced = params(LuaCallType::AbilityGroupSourceGroup, 1);
+
+        let tied = source_ability(&mut harness, avatar, Some(GroupId(8)));
+        run_ability(&mut harness, avatar, one, tied, sourced.clone());
+        assert_eq!(harness.log(), ["8 other 4"]);
+
+        let untied = source_ability(&mut harness, avatar, None);
+        run_ability(&mut harness, avatar, one, untied, sourced);
+        assert!(harness.log().is_empty());
     }
 
     #[test]
