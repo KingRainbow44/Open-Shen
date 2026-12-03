@@ -617,6 +617,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (the rogue diary's scene side: the dungeon entry and its fight and repair gadgets): FEA-283 (test)
 - [ ] prerequisite (the 7.2 client has no winter camp gift, wish or accept request, 009 12-02): FEA-343
 - [ ] prerequisite (tower defense V4 activity 5313 is a limited one-off 6.4 event with no 7.2 schedule, and only it sets the towers' element level global value): CMB-128 (test)
+- [ ] prerequisite (a console or test-only setup that gives a common chest a `drop_tag` with no `Server/ChestDrop` row at its level): WLD-224 (test)
 - [ ] server data (079 "Activity group loading execs": a limited event that never reruns): WLD-331, FEA-256
 - [ ] server data (079 "Aster mission rewards": a limited event that never reruns): FEA-285 (test)
 - [ ] server data (079 "Char amusement overall server fields": a limited event that never reruns): WLD-346, FEA-249
