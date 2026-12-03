@@ -2006,3 +2006,47 @@ Events entry, and none goes out while 4700 is closed.
   state); the run's field 1 is its act less one, with no save field of its own; 163 waits on
   4700 like 28867 and also follows a surrender; open questions 4, 6 and 30 reworded. Tests seen
   failing first. In-game: FUT-11's login burst check unticked (it now carries 163); not run.
+- [12-03-2026] (08:30:00) Between acts and the reward claims on
+  `feat/feature-role-combat-between-acts`: protocol maps the twelve pairs of "The select and
+  claim requests" (base commands 2028 to 2048, goldens), and every one of their requests is
+  answered (see "Between acts and the reward claims"). Built on the assumed answer for open
+  question 9: no step moves the run, and 312 keeps sending the pick states as
+  `READY_ENTER_FIGHT`. Tests first, seen failing on `todo!()`. In-game: FUT-11's between-acts
+  and reward claim checks, not run.
+
+## Between acts and the reward claims
+
+Built 12-03-2026 from "The select and claim requests". Every request the event page's flow, the
+act end page and the reward dialog send waits on its reply, so each one is answered, refused
+when it cannot be honoured.
+
+`src/between.rs`, one request handler each:
+
+| Request | Answer |
+|---|---|
+| 666 reward avatar pick | 23922 `FAIL`, no guid: nothing is offered (079) |
+| 614 reward avatar refresh | 8572 `ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH` in `READY_SELECT_AVATAR`, else `FAIL` |
+| 25191 event select, 6253 event detail, 22557 card skip | 29439, 26084, 29717 `SUCC` in `READY_SELECT_CARD`, else `FAIL` |
+| 26711 card pick | 1524 `FAIL`, no card: nothing is offered (079) |
+| 3156 draw again | 7019 `ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH` in `READY_SELECT_CARD`, else `FAIL` |
+
+No step changes the run or sends 312: the offers (the run's fields 6 and 11), the refresh and
+redraw counts and the state each step leads to are server data (079 "Imaginarium Theater acts
+and scenes", 12-03 line) and open question 9. 29415 is mapped but never sent, as no card is
+offered. Agent pick: 312 keeps sending `READY_SELECT_AVATAR` and `READY_SELECT_CARD` as
+`READY_ENTER_FIGHT`; an offer-less pick state would put the client's pages on a pick with
+nothing in it.
+
+`src/claim.rs`: 29629, 5824 and 26127 are answered by 300, 7148 and 9870 with
+`OPEN_STATE_NOT_OPEN` while 4700 is closed, `ROLE_COMBAT_SCHEDULE_NOT_MEET` off season, else
+`ROLE_COMBAT_NOT_RECORD` with no taken ids: which row ids each tab sends, what makes a row
+claimable and which reply list fills which of the client's taken lists are not recovered, so
+nothing is granted and no reward table is loaded. Client recovery: the reward dialog's row
+status source and 7148's and 9870's lists.
+
+Tests (feature-role-combat): `every_between_acts_request_is_refused_without_a_run`,
+`the_card_steps_answer_in_ready_select_card_and_leave_the_run_as_it_was`,
+`the_reward_avatar_steps_answer_in_ready_select_avatar_with_nothing_offered`,
+`every_claim_is_answered_with_nothing_recorded_in_an_open_season`,
+`every_claim_is_refused_while_closed_or_off_season`. In-game: FUT-11's between-acts and reward
+claim checks.

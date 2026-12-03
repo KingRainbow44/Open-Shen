@@ -5450,6 +5450,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] Also the server's tally: whether the Moon and Star reactions count toward the
   Electro-Charged, Bloom, Crystallize, Superconduct and Swirl targets (QST-240, 082 open question
   33). Packets: the act's target progress the server sends after a Moon or Star reaction.
+- [12-03-2026] FUT-11, the between-acts offers: which avatars the run offers after a won act
+  (the run's `avatar_guid_list` at 11 in 312 while `READY_SELECT_AVATAR`), which cards and events
+  it offers (the run's cards at 6 while `READY_SELECT_CARD`, the card in 1524 and 29415), how many
+  refreshes and redraws a run has, and which state each pick or skip moves the run to. Until a
+  recording of these lands, 666 and 26711 are refused (nothing offered) and 614 and 3156 answer
+  `ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH`. Packets: 312 after a won act and after each of 666,
+  614, 25191, 6253, 26711, 3156 and 22557, with the replies 23922, 8572, 29439, 26084, 1524,
+  7019 and 29717 and any 29415 between them.
 
 ### Stygian Onslaught bosses and rewards
 
