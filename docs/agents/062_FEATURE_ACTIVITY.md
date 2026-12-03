@@ -5686,9 +5686,9 @@ the diary start is reachable only on the base schema.
   `079#roguelike-dungeon-weights`).
 - Run state: `RoguelikeDetailBin` gains official `RogueStageData` per stage
   (`RoguelikeStageBin`: pass, max passed level, coin C, explore and combat flags, the current
-  level, cached coins B and C, the next level and temporary leave flags, the team, the rune
-  counts, the weight row and dungeon), the shikigami levels and coins B and C (the kind's
-  `coins` hook answers 132 to 134 from them).
+  level, cached coins B and C, the next level and temporary leave flags, the team and its size
+  at entry (official `avatar_count`), the rune counts, the weight row and dungeon), the
+  shikigami levels and coins B and C (the kind's `coins` hook answers 132 to 134 from them).
 - Entry (`roguelike_run.rs` `start_stage`, game seam `roguelike.rs`):
   `RoguelikeSelectAvatarAndEnterDungeonReq` (9347, no reply command, so a refusal only logs) runs
   official `selectAvatarAndEnterInitDungeon`: own world and not in co-op, then no opening

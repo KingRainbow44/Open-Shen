@@ -3048,8 +3048,9 @@ achievements) under the feature each proves:
   - `ROGUE_FINISH_WITH_AVATAR_NUM_LESS_THAN` (75905: p0 6, p1 3): official
     `RogueFinishWithAvatarNumLessThanWatcher` adds 1 when stage p1 passes with at most p0 avatars
     (the param struct holds the count first, and the 7.2 data has no stage 6). 062's level settle
-    reports it on the stage pass, for a stage in combat, with the onstage and backstage avatars of
-    its entry (official `buildSettleEvent` from `onRogueDungeonSuccess`).
+    reports it on the stage pass, for a stage in combat, with the team size stored at its entry
+    (official `avatar_count` from `selectAvatarAndEnterInitDungeon`, read by `buildSettleEvent`
+    from `onRogueDungeonSuccess`).
   - `ROGUE_SHIKIGAMI_UPGRADE` (75903: p0 1, progress 10): official
     `RogueShikigamiUpgradeWatcher` sets the progress to the new level of shikigami group p0, which
     062's `upgrade_shikigami` reports after the save.
