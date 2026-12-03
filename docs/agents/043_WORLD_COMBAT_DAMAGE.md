@@ -883,10 +883,11 @@ pub fn notify_being_healed(world: &mut World, source: Option<Entity>, target: En
   a real heal of 0.
 - 045's global main shield absorb heal (`damage.rs`, under `recompute_damage`) sends it after
   the heal it ran, with the shield's caster as source, only for a defender with an original
-  player (official `findOriginalPlayer`).
-- `after_die_animation` sends it after a `ReviveAfterDie` revive: source the marking caster (0
-  when none, as official's `getReviveSourceEntityId`), the marked HP asked, the HP after minus
-  before as real.
+  player (official `findOriginalPlayer`). An absorb heal of 0 sends no entry (official sends
+  0/0).
+- `after_die_animation` sends it after a `ReviveAfterDie` revive: source the marking ability's
+  owner (0 when none, as official's `getReviveSourceEntityId`), the marked HP asked, the HP after
+  minus before as real.
 - `heal_tag` stays empty and the 7.2 bool at 13 (a mute flag by its 7.1 name) has no base field:
   client recovery. The 7.2 floats at 9 and 12 are mapped by their offsets to official 3.4's
   declaration order (`real_heal_amount` before `source_id`, `heal_amount` after); a swap would
