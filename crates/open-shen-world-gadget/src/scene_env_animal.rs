@@ -23,6 +23,7 @@ use open_shen_world_scene::weather::{
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
+use crate::SpawnError;
 use crate::ability::MEET;
 use crate::client::in_bounds;
 use crate::env_animal::{ESCAPE, EnvAnimal, FIREWORM, far_away_due};
@@ -31,7 +32,7 @@ use crate::gadget::{
     DIE, Gadget, GadgetSpawn, Interactable, MISS, notify_dead, record_left, spawn_gadget,
     spawn_gadget_as,
 };
-use crate::monster::{Monster, MonsterSpawn, leaving_with, spawn_monster};
+use crate::monster::{Monster, MonsterSpawn, leaving_with, spawn_monster_as};
 
 const REFRESH: &str = "CONST_VALUE_ENV_ANIMAL_REFRESH";
 const GROUP: &str = "CONST_VALUE_ENV_ANIMAL_GROUP";
@@ -248,42 +249,10 @@ fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Enti
     let Some(animal) = draw(world, &data, owner, &zone.env_type) else {
         return;
     };
+    // Official still counts an empty draw against the zone's cap.
     let spawned = match animal {
-        Some((AnimalEntity::Gadget, id)) => spawn_gadget(
-            world,
-            GadgetSpawn {
-                entity: None,
-                scene,
-                gadget_id: GadgetId(id),
-                pos,
-                rot: Vec3::ZERO,
-                born: GadgetBornType::NONE,
-                state: 0,
-                interact: Interactable::Enabled,
-                owner: None,
-                script: None,
-                level: 1,
-            },
-        )
-        .map(Some),
-        Some((AnimalEntity::Monster, id)) => spawn_monster(
-            world,
-            MonsterSpawn {
-                entity: None,
-                scene,
-                monster_id: MonsterId(id),
-                pos,
-                rot: Vec3::ZERO,
-                level: 1,
-                born: MonsterBornType::DEFAULT,
-                script: None,
-                affixes: &[],
-                is_elite: false,
-            },
-        )
-        .map(Some),
-        // Official still counts an empty draw against the zone's cap.
-        _ => Ok(None),
+        Some(animal) => spawn_animal(world, scene, animal, pos),
+        None => Ok(None),
     };
     let entity = match spawned {
         Ok(entity) => entity,
@@ -303,6 +272,49 @@ fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Enti
     }
     if let (Some(gadget), Some((AnimalEntity::Gadget, _))) = (entity, animal) {
         world.entity_mut(gadget).insert(EnvAnimalZone(index));
+    }
+}
+
+/// Official `createAnimal`'s entity, level 1 with no script, appearing with `VISION_MEET`.
+fn spawn_animal(
+    world: &mut World,
+    scene: Entity,
+    (kind, id): (AnimalEntity, u32),
+    pos: Vec3,
+) -> Result<Option<Entity>, SpawnError> {
+    match kind {
+        AnimalEntity::Gadget => {
+            let spawn = GadgetSpawn {
+                entity: None,
+                scene,
+                gadget_id: GadgetId(id),
+                pos,
+                rot: Vec3::ZERO,
+                born: GadgetBornType::NONE,
+                state: 0,
+                interact: Interactable::Enabled,
+                owner: None,
+                script: None,
+                level: 1,
+            };
+            spawn_gadget_as(world, spawn, MEET).map(Some)
+        }
+        AnimalEntity::Monster => {
+            let spawn = MonsterSpawn {
+                entity: None,
+                scene,
+                monster_id: MonsterId(id),
+                pos,
+                rot: Vec3::ZERO,
+                level: 1,
+                born: MonsterBornType::DEFAULT,
+                script: None,
+                affixes: &[],
+                is_elite: false,
+            };
+            spawn_monster_as(world, spawn, MEET, None).map(Some)
+        }
+        AnimalEntity::Unknown => Ok(None),
     }
 }
 
@@ -648,6 +660,7 @@ mod tests {
 
     use super::*;
     use crate::env_zones::EnvAnimalZones;
+    use crate::monster::spawn_monster;
     use crate::testing::{BIG_WORLD, BUTTERFLY, FIREFLY, Harness, LIZARD, OWNER, pack};
 
     const RAIN: ClimateType = ClimateType(3);
@@ -1026,6 +1039,37 @@ mod tests {
                 && notify.entity_list.iter().any(|info| info.entity_id == id)
         });
         assert!(met, "{appeared:?}");
+    }
+
+    #[test]
+    fn a_drawn_gadget_or_monster_appears_met() {
+        let mut harness = Harness::new(&[]);
+        let scene = tracking(&mut harness, &[]);
+        harness.sent::<SceneEntityAppearNotify>();
+        let at = Vec3::new(103.0, 0.0, 100.0);
+
+        let butterfly = spawn_animal(
+            &mut harness.world,
+            scene,
+            (AnimalEntity::Gadget, BUTTERFLY.0),
+            at,
+        );
+        let lizard = spawn_animal(
+            &mut harness.world,
+            scene,
+            (AnimalEntity::Monster, LIZARD.0),
+            at,
+        );
+
+        let appeared = harness.sent::<SceneEntityAppearNotify>();
+        for animal in [butterfly.unwrap().unwrap(), lizard.unwrap().unwrap()] {
+            let id = harness.entity_id(animal).raw();
+            let met = appeared.iter().any(|(_, notify)| {
+                notify.appear_type == VisionType::MEET
+                    && notify.entity_list.iter().any(|info| info.entity_id == id)
+            });
+            assert!(met, "{appeared:?}");
+        }
     }
 
     #[test]

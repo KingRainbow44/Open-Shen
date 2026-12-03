@@ -5618,7 +5618,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `an_animal_counts_for_every_group_holding_an_avatar_in_range`,
     `candidates_keep_weighted_rows_alive_at_the_hour_and_not_excluded`,
     `the_ring_point_is_the_radius_away_on_the_plane_at_the_avatars_height`,
-    `exclude_weathers_read_the_chinese_and_climate_names`
+    `exclude_weathers_read_the_chinese_and_climate_names`, `a_drawn_gadget_or_monster_appears_met`
   - waiting: server data (079 "Scene environment zones": the animal zones of scene 3's level-1
     areas with none in the pack, official shapes for the fitted ones, and every scene but 3, 4
     and 9)
@@ -5642,6 +5642,9 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
       `weather clear`. Fixed for rerun: official 3.4 behaves the same (`createAnimal` counts an
       empty draw, `onWeatherChange` releases no slot), so the check was wrong and now waits for
       the zone's refresh.
+  - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260) and wait for crabs, then `tp -358 202
+    -695 3` and wait for butterflies; both show up and can be caught, and the packet log has their
+    `SceneEntityAppearNotify` as `VISION_MEET` (official `createAnimal`).
   - [ ] **In-game:** walk the shore and rocks of a scene 3 level-1 area past the 7.1-era zones
     (10, 16, 21, 25 onwards) and stand still for a minute; crabs or lizards appear 5 to 40 m away
     as they do in the older areas.

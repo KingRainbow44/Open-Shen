@@ -679,7 +679,8 @@ fn weather_excludes(tables: &MonsterTables, entity: AnimalEntity, id: u32, clima
   `reset_env_animal_zones` on `LoggedIn`, which clears every scene's counts of that player then.
   A last login on a later day than today, which only a clock rewind leaves, clears nothing: the
   counts hold until a login on a later day, the rule 048, 057 and 064 follow.
-- Not built: official's `VISION_MEET` appear of a spawned animal (spawns go out as `BORN`).
+- A drawn animal, gadget or monster, appears with `VISION_MEET` (`spawn_animal`), as official
+  `createAnimal` enters both with the meet context.
 - Tests: the rules' slots, `admit`, `release`, `group_avatars`, `count_by_group`,
   `candidates`, `ring_point`, `excludes` and `weather_excludes` as plain functions; the disabled
   pass, the clear, the weather escape (`escape_excluded` with a fixed climate), the blink spawn
@@ -1872,3 +1873,7 @@ feature each proves:
   `a_ban_hp_percentage_drop_kill_self_rolls_no_hp_threshold_drop`,
   `a_kill_self_without_the_hp_ban_rolls_every_remaining_hp_threshold_drop`. In-game check under
   WLD-422, not run.
+- [12-03-2026] (06:36:06) Scene env animal appear (WLD-286): a drawn gadget or monster now enters with
+  `VISION_MEET` through `spawn_animal`, as official `createAnimal`. Test
+  `a_drawn_gadget_or_monster_appears_met`, seen failing on a `todo!()` stub first. In-game check
+  under WLD-286, not run.
