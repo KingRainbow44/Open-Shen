@@ -1849,10 +1849,9 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
 - [x] A guest leaving the scene drops out of a running home gallery and is told it stopped
   (official `BaseHomeGallery::onPlayerLeaveScene`); tests first.
 - [x] `SceneGalleryHomeSeekFurnitureInfo`'s `cur_tide_left_num` and `cur_tide_total_num`: tell the
-  7.2 client's uint32s at 6 and 14 apart. Cannot be obtained statically (7.2 behaviour): the
-  gallery module copies both (0x151F36D60) and their only reader (0x151F53430) passes 6 then 14
-  into one text, whose wording sits in the text map, not in code (Progress 12-03-2026). The
-  codec keeps dropping them (HOM-81).
+  7.2 client's uint32s at 6 and 14 apart. Settled by a runtime read: the seek text the client
+  builds (0x151F53430) reads "Remaining: {6}/{14}", so 6 is the left count and 14 the total; the
+  v72 codec carries both (HOM-81, Progress 12-03-2026).
 - [x] `records.rs`: `HomeGroupRecords` with the stake record, its `world-home/group-record` save
   part, the players' `HomeGroupPlayerInfo` and `UpdateStakeHomePlayRecord` in 053's
   `open-shen-script-world-home`; tests first.
@@ -2606,3 +2605,11 @@ None.
   copies both (0x151F36D60); the only reader (0x151F53430) formats one text with 6 as its first
   argument and 14 as its second, and which of them is the total lives in the text map's wording.
   The codec keeps dropping both; no code changed.
+- [12-03-2026] (17:20:01) On `feat/resources-client-runtime-recovery-12-03`, HOM-81, client
+  recovery (runtime read of the 7.2 client; nothing for 079): the seek text (0x151F53430) called
+  on a gallery module object holding 111 at the copy of 6 (offset 0x2B0) and 999 at the copy of
+  14 (offset 0x364) returned "Confuzzled Tubbers Remaining: 111/999". So 6 is
+  `cur_tide_left_num` and 14 `cur_tide_total_num`; the protocol repository's v72 overrides map
+  both, and world-home's seek info reaches the client whole. Test
+  `v72_home_seek_info_carries_the_tide_left_at_6_and_the_total_at_14`. In-game: HOM-81's seek
+  check, not run.
