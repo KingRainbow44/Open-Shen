@@ -157,12 +157,22 @@ fn next_change(
     let dailies = rows
         .iter()
         .filter(|row| row.is_daily_refresh && is_open(row, now))
-        .map(|row| {
-            let start_ms = i64::from(row.daily_refresh_second) * 1000;
-            zone.day_start(daily_day(now, row.daily_refresh_second, zone) + 1, start_ms)
-        });
+        .map(|row| next_daily(now, row.daily_refresh_second, zone));
 
     edges.chain(dailies).filter(|&at| at > now).min()
+}
+
+/// The next local reading of `second` past midnight; a DST fold's second pass counts.
+fn next_daily(now: UnixMillis, second: u32, zone: TimeZone) -> UnixMillis {
+    let start_ms = i64::from(second) * 1000;
+    let next = zone.day_start(daily_day(now, second, zone) + 1, start_ms);
+    if next > now {
+        return next;
+    }
+
+    // `day_start` took the fold's first pass, already gone; the same reading comes again.
+    let ahead = zone.to_local(next) - zone.to_local(now);
+    now.saturating_add(Duration::from_millis(u64::try_from(ahead).unwrap_or(0)))
 }
 
 fn rearm(world: &mut World, player: Entity, now: UnixMillis) {
@@ -312,20 +322,46 @@ mod tests {
 
     #[test]
     fn a_daily_point_shows_again_at_each_daily_refresh_second() {
-        let daily = RedPointConfigRow {
-            is_daily_refresh: true,
-            daily_refresh_second: 3_600,
-            ..row(BEGIN.0, NOW.0 + 3 * DAY_MS, 1)
-        };
-        let zone = DailyRules::default().timezone;
-        let refresh_ms = 3_600_000;
-        let next = zone.day_start(zone.local_day(NOW, refresh_ms) + 1, refresh_ms);
+        let daily = daily_row(3_600, BEGIN.0, NOW.0 + 3 * DAY_MS);
+        // The harness zone is UTC and `NOW` is 12:00, so 01:00 the next day.
+        let next = UnixMillis(NOW.0 + 13 * HOUR_MS);
         let mut harness = harness(vec![daily]);
         harness.sent();
 
         harness.advance_to(next);
 
         assert_eq!(shown(&mut harness), [[(RED_POINT_TYPE, true, CONTENT)]]);
+    }
+
+    fn daily_row(second: u32, trigger: u64, expire: u64) -> RedPointConfigRow {
+        RedPointConfigRow {
+            is_daily_refresh: true,
+            daily_refresh_second: second,
+            ..row(trigger, expire, 1)
+        }
+    }
+
+    #[test]
+    fn the_next_daily_refresh_counts_from_the_zone_s_midnight() {
+        let rows = vec![daily_row(3_600, BEGIN.0, NOW.0 + 3 * DAY_MS)];
+        let rows = Table::from_rows("red points", rows).unwrap();
+        let zone: TimeZone = "Etc/GMT-8".parse().unwrap();
+
+        // `NOW` is 20:00 at UTC+8, so 01:00 there is five hours on.
+        let next = UnixMillis(NOW.0 + 5 * HOUR_MS);
+        assert_eq!(next_change(&rows, NOW, zone), Some(next));
+    }
+
+    #[test]
+    fn a_daily_refresh_in_a_dst_fold_s_repeated_hour_is_still_ahead() {
+        let rows = vec![daily_row(5_400, 0, NOW.0)];
+        let rows = Table::from_rows("red points", rows).unwrap();
+        let zone: TimeZone = "America/New_York".parse().unwrap();
+        // 2026-11-01 01:15 EST, after the first 01:30 EDT went by.
+        let now = UnixMillis(1_793_513_700_000);
+
+        let next = UnixMillis(now.0 + HOUR_MS / 4);
+        assert_eq!(next_change(&rows, now, zone), Some(next));
     }
 
     #[test]
