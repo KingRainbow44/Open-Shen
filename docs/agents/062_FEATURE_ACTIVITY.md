@@ -5677,6 +5677,21 @@ Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMg
 The 7.2 client has no `StartRogueDiaryPlayReq` or reply at all (client recovery, 009 12-01), so
 the diary start is reachable only on the base schema.
 
+- Client recovery (static read of the 7.2 client, 12-03 r101):
+  - No 7.2 code reads the roguelike detail. The class of `RoguelikeDungeonActivityDetailInfo`
+    (`HAADMHIINMI`) is referenced only by its own methods and by `ActivityInfo`'s codec (copy,
+    size, merge, write, clear), and only that codec tests `ActivityInfo`'s detail case 1468. So
+    no page reads a stage's coins, runes or combat flag, the v72 fields left unnamed (the
+    detail's uint32 lists at 1 and 4, `RogueStageInfo`'s bools at 5 and 14) cannot be named from
+    the client, and nothing on the 7.2 client depends on them.
+  - The roguelike pages run no logic. No class holds the view of the activity detail page or of
+    the shikigami page, and no code calls their methods (the coin row `TryAppendCoinNumPanelRow`
+    0x150D32260, the upgrade button and cost getters 0x150E13400 and 0x150E129C0), while a live
+    page's methods, such as the card game PvE hard mode page's, have their callers. So the 7.2
+    client shows no coin A, B or C on a roguelike page and sends no shikigami upgrade (coin B).
+  - The virtual item lookup takes coins A to C (132 to 134) from the held items ("Handlers",
+    avatar selection); the one spend page left that checks one is the avatar pick page, for 134.
+
 - Rows (017, `excel/roguelike.rs`): `RogueStageExcelConfigData` gains `maxLevel`, `maxCoin`,
   `reviseLevelId`, `preQuestId` and `unlockRuneList`; `RoguelikeRuneExcelConfigData`
   `defaultUseCount`; `RoguelikeShikigamiExcelConfigData` (one level of a group, level 0 its
@@ -7183,8 +7198,13 @@ All `on_request`, so notifies precede the response (020).
   - So, outside that one page, a pick priced in 122, 130, 137, 139 or 190 is only sent once the
     owning activity's info carries the token in its `activity_coin_map`. 137, 139 and 190 sit on
     player-core's `ActivityCoins`, which shows in no activity's info yet, so the client refuses
-    those picks before sending. What fills the held count of the other ids is unread. The
-    server's own cost check stays, as official.
+    those picks before sending. The server's own cost check stays, as official.
+  - The held count of every other id (12-03 r101) is the bag's: the lookup's fallback
+    (0x14E443C50) sums the counts of the player's stored item stacks of that id, which only the
+    store notifies fill. It reads neither the roguelike's (2008) `activity_coin_map` nor its
+    detail for coins A to C (132 to 134). Official keeps coin C on the roguelike detail
+    (`addVirtualItem` 0x86) and never stores 134 as an item, so the 7.2 pick page holds 0 of it
+    and sends no pick priced in coin C ("Roguelike runs", client recovery).
 
 Login burst, rank 2300: `ActivityScheduleInfoNotify` with `now_and_future`.
 
@@ -10118,3 +10138,9 @@ most need an operator calendar entry, set through admin:
   the 7.2 client's lookup of 190 on type 6303), and a grant or payment of one sends
   `ActivityCoinInfoNotify` for each opening owner. Coin C (134) is left to the roguelike kind.
   In-game check under FEA-339, not run.
+- [12-03-2026] (01:18:00) Client recovery (r101, FEA-283, FEA-339), static read of the 7.2
+  client: the held count the avatar pick page reads for 134, like 132 and 133, is the bag's
+  stack count, which official never fills with coin C, so the 7.2 client sends no pick priced in
+  coin C ("Handlers"); no 7.2 code reads the roguelike detail or runs a roguelike page, so the
+  detail's unnamed v72 fields cannot be named from the client and nothing sends the shikigami
+  upgrade ("Roguelike runs", client recovery). Docs only; the server keeps official's checks.
