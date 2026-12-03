@@ -170,8 +170,7 @@ pub(crate) fn same_series(quests: &QuestTables, lhs: MainQuestId, rhs: MainQuest
     }
 }
 
-/// Official `internalUnregisterResource`'s start list, each step once: every startable one in
-/// order, and from the first startable one without exclusive NPCs, the rest of the set.
+/// Official `internalUnregisterResource` start list; a startable non-exclusive step adds the rest.
 pub(crate) fn start_queue(
     sorted: &[QuestId],
     can_start: impl Fn(QuestId) -> bool,
@@ -276,8 +275,7 @@ pub(crate) fn release_on_rollback(world: &mut World, player: Entity, quest: Ques
     take_held(world, player, quest);
 }
 
-/// Official `internalUnregisterResource`: an ended step frees its NPCs, and the steps waiting on
-/// them run ahead of the queued ops, in official order.
+/// Official `internalUnregisterResource`: frees a step's NPCs; its waiters run ahead of the queue.
 pub(crate) fn release(world: &mut World, player: Entity, quest: QuestId) {
     let running = world
         .get::<QuestBook>(player)
@@ -369,8 +367,7 @@ fn waiting_step(
     })
 }
 
-/// Official `getNpcConfigPostion`: the NPC's points in the step's share config, read by the
-/// step's template row for a random one; a daily NPC's born spots are not loaded, so it has none.
+/// Official `getNpcConfigPostion` via the step's template row; a daily NPC's spots aren't loaded.
 fn npc_spots(
     world: &World,
     player: Entity,

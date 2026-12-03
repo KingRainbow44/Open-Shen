@@ -253,7 +253,7 @@ pub(crate) fn step_npcs(world: &World, player: Entity, quest: QuestId) -> Option
     parents.find_map(|rolled| rolled.npcs.get(&quest).cloned())
 }
 
-/// Official `exclusive_npc_quest_map_` and `shared_npc_quest_map_`: the live random steps naming it.
+/// Official `exclusive_npc_quest_map_` and `shared_npc_quest_map_`: live random steps naming it.
 pub(crate) fn steps_naming(world: &World, player: Entity, npc: NpcId) -> Vec<QuestId> {
     let Some(random) = world.get::<RandomQuests>(player) else {
         return Vec::new();

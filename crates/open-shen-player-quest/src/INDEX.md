@@ -388,10 +388,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `hold`, `frees_npcs`, `release_on_rollback` and `release` (the `UnregisterResource` op, which
   queues the freed steps' starts at the queue's front).
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
-  `QuestOps`, `push`, `push_front` (official `startQuestImm`) and `push_all` (the trial cleanup once the outermost drain ends, official
-  `afterQuestOpProcessed`), `guarded`, `is_queued`, `is_accept_queued`, `is_remove_queued`, the
-  official `QuestOperator` queue and guard, with official's 1,000,000 op drain cap (cleared and
-  logged past it, where official asserts) and a warning once a drain passes 10,000.
+  `QuestOps`, `push`, `push_front` (official `startQuestImm`) and `push_all` (the trial cleanup
+  once the outermost drain ends, official `afterQuestOpProcessed`), `guarded`, `is_queued`,
+  `is_accept_queued`, `is_remove_queued`, the official `QuestOperator` queue and guard, with
+  official's 1,000,000 op drain cap (cleared and logged past it, where official asserts) and a
+  warning once a drain passes 10,000.
 - `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with each parent's time vars, the
   chapters accepted into while pre-open and the last dungeon settles (a
   dungeon still unsettled saved as failed, which the next login refresh reads); quests whose row
