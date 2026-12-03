@@ -58,7 +58,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `duel::start_by_console`, the start request a cat or board would send;
   `home unlock_module <module_id>` (with
   feature-home) is custom, official GM `HOME UNLOCK_MODULE` through 075's `unlock_module`,
-  with no module row check; `actdungeon
+  with no module row check, and `home level <trust_rank>` is official GM `HOME LEVEL` through the
+  seam's `home::set_level_by_gm`; `actdungeon
   effigy|effigy2|slab|amusement|chess|irodori|fungus|fungusplot` (`irodori <level_id> [--hard]
   [card_id...]`), with
   feature-activity, is custom, feature-activity's start

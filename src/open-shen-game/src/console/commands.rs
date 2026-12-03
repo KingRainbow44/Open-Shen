@@ -1205,29 +1205,55 @@ fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
 }
 
 #[cfg(feature = "feature-home")]
-const HOME_USAGE: &str = "home unlock_module <module_id>";
+const HOME_USAGE: &str = "home unlock_module <module_id> | home level <trust_rank>";
 
-/// Official GM `HOME UNLOCK_MODULE`: no module row check, and the first realm when none is.
+#[cfg(feature = "feature-home")]
+#[derive(Debug, PartialEq, Eq)]
+enum HomeOp {
+    UnlockModule(open_shen_feature_home::unlock::HomeModuleId),
+    Level(u32),
+}
+
+/// Official GM `HOME UNLOCK_MODULE` (no module row check) and `HOME LEVEL` (the player's home).
 #[cfg(feature = "feature-home")]
 fn home(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_home::unlock::unlock_module;
 
-    let module = home_arg(args)?;
-    unlock_module(world, player, module, false);
-    Ok(vec![format!("unlocked home module {}", module.0)])
+    match home_arg(args)? {
+        HomeOp::UnlockModule(module) => {
+            unlock_module(world, player, module, false);
+            Ok(vec![format!("unlocked home module {}", module.0)])
+        }
+        HomeOp::Level(level) => {
+            let data = world.resource::<GameData>().0.clone();
+            if data.home().levels.get(level).is_none() {
+                return Err(format!("no trust rank {level}"));
+            }
+            let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+            crate::seam::home::set_level_by_gm(world, uid, level);
+            Ok(vec![format!(
+                "setting trust rank {level} in {uid}'s home, if it is loaded"
+            )])
+        }
+    }
 }
 
 #[cfg(feature = "feature-home")]
-fn home_arg(args: &[String]) -> Result<open_shen_feature_home::unlock::HomeModuleId, String> {
+fn home_arg(args: &[String]) -> Result<HomeOp, String> {
+    use open_shen_feature_home::unlock::HomeModuleId;
+
     let usage = || format!("usage: {HOME_USAGE}");
-    let [action, module] = args else {
+    let [action, id] = args else {
         return Err(usage());
     };
-    if !action.eq_ignore_ascii_case("unlock_module") {
-        return Err(usage());
+    let id = id.parse().map_err(|_| usage())?;
+    if action.eq_ignore_ascii_case("unlock_module") {
+        Ok(HomeOp::UnlockModule(HomeModuleId(id)))
+    } else if action.eq_ignore_ascii_case("level") {
+        Ok(HomeOp::Level(id))
+    } else {
+        Err(usage())
     }
-    let module = module.parse().map_err(|_| usage())?;
-    Ok(open_shen_feature_home::unlock::HomeModuleId(module))
 }
 
 const WEATHER_USAGE: &str =
@@ -3600,13 +3626,21 @@ mod tests {
 
     #[cfg(feature = "feature-home")]
     #[test]
-    fn home_takes_unlock_module_and_an_id() {
+    fn home_takes_unlock_module_and_an_id_or_level_and_a_rank() {
         use open_shen_feature_home::unlock::HomeModuleId;
 
         let parse = |line: &str| home_arg(&super::super::args::tokenize(line).unwrap());
 
-        assert_eq!(parse("unlock_module 1"), Ok(HomeModuleId(1)));
-        assert_eq!(parse("UNLOCK_MODULE 4"), Ok(HomeModuleId(4)));
+        assert_eq!(
+            parse("unlock_module 1"),
+            Ok(HomeOp::UnlockModule(HomeModuleId(1)))
+        );
+        assert_eq!(
+            parse("UNLOCK_MODULE 4"),
+            Ok(HomeOp::UnlockModule(HomeModuleId(4)))
+        );
+        assert_eq!(parse("level 10"), Ok(HomeOp::Level(10)));
+        assert_eq!(parse("LEVEL 9"), Ok(HomeOp::Level(9)));
         let usage = Err(format!("usage: {HOME_USAGE}"));
         for refused in [
             "",
@@ -3614,6 +3648,9 @@ mod tests {
             "realm 1",
             "unlock_module x",
             "unlock_module 1 2",
+            "level",
+            "level x",
+            "level 9 10",
         ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }

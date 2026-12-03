@@ -413,6 +413,15 @@ fn add_exp(world: &mut World, intent: AddHomeExp) {
     );
 }
 
+/// The console's `home level`, dropped with a warning when the owner's home is not loaded.
+pub(crate) fn set_level_by_gm(world: &mut World, owner: Uid, level: u32) {
+    in_home(world, owner, "home level", Unloaded::Drop, move |world| {
+        if open_shen_world_home::set_level_by_gm(world, level).is_none() {
+            warn!("home level {level} for {owner} refused: no such level");
+        }
+    });
+}
+
 /// Official `onHelpPlayer`: queued for the owner, whose game applies it now if the owner is online.
 fn send_furniture_help(world: &mut World, intent: SendFurnitureHelp) {
     let SendFurnitureHelp { ctx, owner, helper } = intent;
