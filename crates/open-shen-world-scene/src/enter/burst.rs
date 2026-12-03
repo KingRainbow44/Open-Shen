@@ -391,8 +391,11 @@ mod tests {
         assert_eq!(props, [[(WORLD_PROP_IS_MP, 1)]]);
     }
 
-    /// Each `PlayerWorldSceneInfoListNotify` of the burst as (scene, locked, tags) rows.
-    fn scene_lists(burst: &[(Recipient, Packet)]) -> Vec<(Recipient, Vec<(u32, bool, Vec<u32>)>)> {
+    /// One scene list row as (scene, locked, tags).
+    type SceneRow = (u32, bool, Vec<u32>);
+
+    /// Each `PlayerWorldSceneInfoListNotify` of the burst as its rows.
+    fn scene_lists(burst: &[(Recipient, Packet)]) -> Vec<(Recipient, Vec<SceneRow>)> {
         let rows = |list: &PlayerWorldSceneInfoListNotify| {
             let infos = list.info_list.iter();
             infos
