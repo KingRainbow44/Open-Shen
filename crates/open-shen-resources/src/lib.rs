@@ -128,6 +128,7 @@ pub use excel::activity::{
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::activity_time_group::ActivityTimeGroupRow;
+pub use excel::anecdote::{AnecdoteAreaRow, AnecdoteRow};
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::aster::{
     AsterLittleRow, AsterMidGroupsRow, AsterMidRow, AsterMissionRow, AsterPreviewRow,

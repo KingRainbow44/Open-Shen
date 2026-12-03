@@ -12,25 +12,26 @@ use open_shen_player_core::intent::TransferPlayer;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    AbyssWarLevelRow, AcceptData, AvatarInappropriateNameRow, AvatarRenameRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ChapterRow, CheckBonusCondType, CityRow,
-    CityTaskOpenRow, ConstValueRow, ConstValues, CoopCgRow, CoopCgType, CoopChapterRow, CoopCond,
-    CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables, CoopTempVar,
-    DailyAttendanceConfig, DailyFinishType, DailyTaskAction, DailyTaskActionType,
-    DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow, DailyTaskLevelRow, DailyTaskPoolRow,
-    DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropCountLimits, DropTables,
-    DungeonRow, DungeonTables, GadgetTables, GcgGameGroupRow, GcgTables, InferenceAction,
-    InferenceActionType, InferenceConclusionRow, InferencePageRow, InferenceTables,
-    InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopConfig, MainCoopRow,
-    MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MapLayerFloorRow, MapLayerGroupRow,
-    MapLayerRow, MaterialRow, MaterialType, MultiTable, OpenStateRow, OverlaySource,
-    PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType, QuestCheckBonusCond,
-    QuestCheckBonusRow, QuestCheckRow, QuestCond, QuestCondType, QuestContent, QuestContentType,
-    QuestElemSample, QuestExec, QuestExecType, QuestGlobalVarRow, QuestResCollectionRow,
-    QuestTables, RandomElemRow, RandomEntranceRow, RandomQuestCond, RandomQuestContent,
-    RandomQuestElem, RandomQuestRow, RandomTemplateRow, ResourcePack, RewardControlRow, RewardRow,
-    ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables, SubQuestRow, Table,
-    TransPointType, TribalChapterRow, TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
+    AbyssWarLevelRow, AcceptData, AnecdoteAreaRow, AnecdoteRow, AvatarInappropriateNameRow,
+    AvatarRenameRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ChapterRow,
+    CheckBonusCondType, CityRow, CityTaskOpenRow, ConstValueRow, ConstValues, CoopCgRow,
+    CoopCgType, CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow,
+    CoopTables, CoopTempVar, DailyAttendanceConfig, DailyFinishType, DailyTaskAction,
+    DailyTaskActionType, DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow,
+    DailyTaskLevelRow, DailyTaskPoolRow, DailyTaskRewardRow, DailyTaskRow, DailyTaskTables,
+    DailyTaskType, DropCountLimits, DropTables, DungeonRow, DungeonTables, GadgetTables,
+    GcgGameGroupRow, GcgTables, InferenceAction, InferenceActionType, InferenceConclusionRow,
+    InferencePageRow, InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType,
+    MainCoopConfig, MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState,
+    MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MaterialRow, MaterialType, MultiTable,
+    OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
+    ProfilePictureUnlockType, QuestCheckBonusCond, QuestCheckBonusRow, QuestCheckRow, QuestCond,
+    QuestCondType, QuestContent, QuestContentType, QuestElemSample, QuestExec, QuestExecType,
+    QuestGlobalVarRow, QuestResCollectionRow, QuestTables, RandomElemRow, RandomEntranceRow,
+    RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow, RandomTemplateRow,
+    ResourcePack, RewardControlRow, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
+    SceneTables, SubQuestRow, Table, TransPointType, TribalChapterRow, TypeName, WeaponTables,
+    WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, DungeonId, ElementType, ItemCount, ItemId, ItemType,
@@ -244,6 +245,10 @@ pub(crate) const ABYSS_LEVEL: u32 = 10;
 /// The region `ABYSS_REGION_QUEST` waits on, named by `ABYSS_LEVEL`'s row.
 pub(crate) const ABYSS_REGION: u32 = 20238015;
 const ABYSS_MAIN: MainQuestId = MainQuestId(986);
+/// 7.2's first two `AnecdoteExcelConfigData` rows, in area 1.
+pub(crate) const ANECDOTE: u32 = 100001;
+pub(crate) const OTHER_ANECDOTE: u32 = 100002;
+pub(crate) const ANECDOTE_AREA: u32 = 1;
 
 /// Accepted only by a GM, as are the waiters below; holds `HELD_NPC` and `HELD_PLACE`.
 pub(crate) const HOLDER_QUEST: QuestId = QuestId(98701);
@@ -1090,6 +1095,12 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.abyss_war_levels = Table::from_rows("abyss war levels", levels).unwrap();
     tables.checks = Table::from_rows("checks", test_checks()).unwrap();
     tables.check_bonuses = Table::from_rows("check bonuses", test_check_bonuses()).unwrap();
+    let anecdotes = [ANECDOTE, OTHER_ANECDOTE].map(|id| AnecdoteRow { id });
+    tables.anecdotes = Table::from_rows("anecdotes", anecdotes.into()).unwrap();
+    let area = AnecdoteAreaRow {
+        area_id: ANECDOTE_AREA,
+    };
+    tables.anecdote_areas = Table::from_rows("anecdote areas", vec![area]).unwrap();
     add_random(&mut tables);
     tables
 }

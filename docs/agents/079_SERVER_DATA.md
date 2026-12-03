@@ -1865,6 +1865,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   quest row uses `SET_ABYSS_WAR_MIST_AREA`, so nothing on the server opens one and the list goes
   out empty. Still missing: which mist areas official opens, and when. A recording of
   `QuestAbyssWarDataNotify` (down, 29802) through mains 5011 to 5013 settles it.
+- [12-03-2026] The quest check roll (059 12-03, QST-59): the 7.2 client asks for a check with
+  command 1054 (the parent quest and the check id) and reads the reply 22650 (a value, a result
+  bool and a uint32 list) and the records in `ParentQuest`'s field 7. `QuestCheckExcelConfigData`
+  gives each check a target out of 20 and `QuestCheckBonusExcelConfigData` its cond-gated bonuses.
+  Still missing: how official rolls (the die, how the bonuses add, whether a check may be rolled
+  again) and which reply value is the roll and which the total. Packets: command 1054 (up), its
+  reply 22650 (down) and 20814 (down) through main 19182's checks 1005 to 1009 (or 14032's 2001
+  and 2007).
 
 ### Random tasks and encounter quests
 
@@ -6839,6 +6847,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   several accounts and days, set against the refresh constant's slots.
 - **Recoverable:** partial: the states fully; the refresh rule a guess fitted to the recordings.
 - **Recorded:** `[12-03-2026]` plan 060, `feat/game-waiting-builds-a` (QST-102).
+- [12-03-2026] `feat/player-quest-anecdotes` (QST-301, PRO-324): the five messages are mapped on
+  their 7.2 ids (29625, 20976, 7200, 28396, 3545) and the server answers `AnecdoteGetDataReq` and
+  sends `AnecdoteInfoUpdateNotify` on each `FINISH_ANECDOTE`. Until the refresh is recovered it
+  uses an agent fallback: every `AnecdoteExcelConfigData` row is open at state 2 and every
+  `AnecdoteAreaExcelConfigData` area unlocked, a finished one stays at 3 with a finish count of 1,
+  and nothing refreshes or deletes one. Still missing: the refresh rule, which anecdotes official
+  opens at once, the wish and reward progress, and any state an anecdote holds before 2.
 
 ### Quest check rolls
 

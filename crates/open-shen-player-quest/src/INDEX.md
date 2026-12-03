@@ -19,6 +19,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `finishParent` step and the named adventure rank, a shown step right after a shown step on that
   step; `calibrate` scores each rule by main kind and source against official 3.4's rows, and
   `infer` writes rows only where a cell matches 85% of at least 20 cases.
+- `anecdote.rs`: Anecdotes: `AnecdoteState` (the 2 and 3 the 7.2 talk conds wait for),
+  `on_get_data` (`AnecdoteGetDataReq`: every anecdote row open until finished, every area unlocked,
+  an agent fallback) and `notify_finished` (`AnecdoteInfoUpdateNotify` after `FINISH_ANECDOTE`).
 - `api.rs`: `accept`, `force_accept` with `Gate`, `force_finish`, `force_fail`, `cancel_parent`,
   `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `check_state`, `state`,
   `parent_state`, `is_quest_finished`, `finished_res_collections` (official
@@ -61,15 +64,18 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   level in `params[0]`), needing feature-gcg.
 - `cond/items.rs`: `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `HISTORY_GOT_ANY_ITEM`, and the
   recovered `ITEM_NUM_EQUAL`, `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or
-  `<` `params[1]`).
+  `<` `params[1]`) and `PACK_HAVE_ITEM_WITH_ID` (the quick-use widget is `params[0]`, or is not
+  unless `params[1]` is 1).
 - `cond/player.rs`: `PLAYER_LEVEL_EQUAL_GREATER`, `OPEN_STATE_EQUAL`, `PLAYER_CHOOSE_MALE` (the
   born avatar), `AVATAR_ELEMENT_EQUAL` and `_NOT_EQUAL` (the current depot's energy skill
   element), `AVATAR_CAN_CHANGE_ELEMENT` (the current avatar's candidate depots), `CUR_CLIMATE` (the climate area props: type, then the area id unless 0),
   `SCENE_LEVEL_TAG_EQ` through `WorldReads`, `PLAYER_ENTER_REGION` (group and region through
   `WorldReads::in_group_region`), the recovered `PRESENT_AT_SPECIFIC_SCENE` (the player's
-  scene is `params[0]`, or is not when `params[1]` is 1) and the five recovered `PLAYER_*_AVATAR`
-  kinds (an avatar id, else a feature tag of the avatar row's tag group; a trial avatar counts
-  only when `params[2]` is 1).
+  scene is `params[0]`, or is not when `params[1]` is 1), the recovered `IN_VEHICLE` and
+  `IN_VEHICLE_BY_FEATURETAG` (the ridden vehicle's gadget or tag, 0 riding none),
+  `GROUP_GADGET_STATE_EQUALS` (through `WorldReads::gadget_state`) and the five recovered
+  `PLAYER_*_AVATAR` kinds (an avatar id or a feature tag of the avatar row's tag group; trial and
+  mirror avatars count when `params[2]` is positive, fallen team members when `params[3]` is).
 - `cond/state.rs`: `STATE_EQUAL`, `STATE_NOT_EQUAL` (a quest never accepted reads `None`; the
   recovered `QUEST_STATE_NOT_EQUAL` runs it too) and the recovered `STATE_INTERVAL` (`params[0]`
   started or finished, `params[1]` not finished or failed).
@@ -436,7 +442,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   position, current avatar on scene, current avatar dead, group reach, current dungeon, dummy point,
   own world, city level, reputation request, Aranara state, activity cond, activity schedule,
   activity open, activity quest content, exhibition accumulable value, learned recipe, achievement
-  status, shop sell-out, widget slot, current vehicle, Invokation exp overflow, group region and
+  status, shop sell-out, widget slot, quick-use widget, current vehicle, Invokation exp overflow, group region and
   talked-to gadget reads the seam installs.
 - `rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
   `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
@@ -475,7 +481,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   recovered `CHANGE_OPENSTATE` and the assumed `NOTIFY_GROUP_LUA_TALK_FINISH`, each listed group's
   `NotifyGroupLua` finish with the talk id as the quest, a group with no scene or out of reach
   skipped, and the assumed `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE` and `FINISH_ANECDOTE` on
-  `ExecState`, a bad row of these logged and skipped), `NpcTalkReq` (its `entity_id` handed to the execs, no scene
+  `ExecState` (the anecdote also sent), a bad row of these logged and skipped), `NpcTalkReq` (its `entity_id` handed to the execs, no scene
   `FAIL`, the current avatar off it 103), `MeetNpcReq` (official `onMeetNpcReq`: the NPC's first
   meeting recorded once), the `COMPLETE_TALK` cond and contents, and the burst's
   `MetNpcIdListNotify` and `FinishedTalkIdListNotify`.

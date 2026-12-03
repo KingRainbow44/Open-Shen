@@ -5,6 +5,7 @@ use open_shen_resources::QuestCond;
 use open_shen_types::ItemId;
 
 use crate::cond::CondCx;
+use crate::reads::WorldReads;
 
 /// Official `getPackMaterialCount` against `params[1]`.
 fn held(cx: &CondCx, cond: &QuestCond) -> Option<(i64, i64)> {
@@ -38,6 +39,15 @@ pub(super) fn item_num_less(cx: &CondCx, cond: &QuestCond) -> bool {
 /// Recovered: the 7.2 client's talk cond evaluator has no case for it, so its default fails.
 pub(super) fn pack_have_any_item(_: &CondCx, _: &QuestCond) -> bool {
     false
+}
+
+/// Recovered: the quick-use widget is `params[0]` when `params[1]` is 1, else it is not.
+pub(super) fn pack_have_item_with_id(cx: &CondCx, cond: &QuestCond) -> bool {
+    let param = |index: usize| cond.params.get(index).copied().unwrap_or(0);
+    let held = (WorldReads::of(cx.world).quick_use_widget)(cx.world, cx.player);
+    let is_it = held.is_some_and(|material| i64::from(material.0) == param(0));
+
+    is_it == (param(1) == 1)
 }
 
 pub(super) fn history_got_any_item(cx: &CondCx, cond: &QuestCond) -> bool {
@@ -140,6 +150,33 @@ mod tests {
             &cx,
             &cond(QuestCondType::PackHaveAnyItem, &[])
         ));
+    }
+
+    #[test]
+    fn pack_have_item_with_id_asks_whether_the_quick_use_widget_is_the_item() {
+        let mut harness = Harness::new();
+        let holds = |harness: &Harness, params: &[i64]| {
+            let cx = CondCx {
+                world: &harness.world,
+                player: harness.player,
+                quest: QUEST,
+                main: MAIN,
+            };
+            pack_have_item_with_id(&cx, &cond(QuestCondType::PackHaveItemWithId, params))
+        };
+        assert!(!holds(&harness, &[220122, 1]));
+        assert!(holds(&harness, &[220122, 0]));
+
+        harness.world.insert_resource(WorldReads {
+            quick_use_widget: |_, _| Some(ItemId(220122)),
+            ..WorldReads::default()
+        });
+        assert!(holds(&harness, &[220122, 1]));
+        assert!(!holds(&harness, &[220122, 0]));
+        assert!(!holds(&harness, &[220114, 1]));
+        assert!(holds(&harness, &[220114, 0]));
+        assert!(holds(&harness, &[220114, 2]));
+        assert!(holds(&harness, &[]));
     }
 
     #[test]

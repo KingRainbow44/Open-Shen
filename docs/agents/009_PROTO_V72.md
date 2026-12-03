@@ -8054,3 +8054,25 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_quest_rename_misc_rsp_is_27653_with_the_retcode_at_10` and
     `v72_misc_rename_data_notify_is_24709_with_the_names_at_9_then_3`; the Bartender golden is
     gone. The server side is 059 Progress 12-03 `feat/player-quest-check-and-rename`.
+- [12-03-2026] (17:20:47) `fix/player-quest-talk-cond-recovery`, static reading of the 7.2 client,
+  not yet in the protocol (059 12-03):
+  - `QuestRenameMiscReq` 9338 (`misc_rename_info` 3, `is_check` 11), `QuestRenameMiscRsp` 27653
+    (`retcode` 10, `cooldown_info` 9, `name` 12, `rename_id` 7, `is_check` 15), `MiscRenameInfo`
+    (`name` 1, `rename_id` 7), and 20203 carrying one `MiscRenameInfo` at 9; they match
+    Starlight's 7.0 messages field for field.
+  - The quest check: request 1054 (`parent_quest_id` 4, the check id 11), reply 22650 (`retcode` 9,
+    `parent_quest_id` 8, the check id 2, a value 3, a result bool 13, a repeated uint32 10),
+    notify 20814 (`parent_quest_id` 1, the records 6), a record (the check id 2, a value 8, the
+    result 4, a uint32 5), and `ParentQuest` field 7 holding the parent's records.
+- [12-03-2026] `feat/player-quest-anecdotes` (PRO-324), static read of the 7.2 client: base gains
+  the anecdote messages under the Base gaps rule (060 handles them), with commands 2092 to 2096:
+  `AnecdoteGetDataReq` (29625, empty), `AnecdoteGetDataRsp` (20976: retcode 10, infos 7, area 2,
+  reward 8, wish 14), `AnecdoteInfoUpdateNotify` (7200, infos 2), `AnecdoteFinishNotify` (28396,
+  entries 13) and `AnecdoteDelNotify` (3545, ids 14, reason 3), with `AnecdoteInfo` (id 13, state
+  9, finish count 6), `AnecdoteAreaInfo` (list 9), `AnecdoteFinishInfo` (id 11, bool 13) and
+  `AnecdoteDeleteReason`, all named by Starlight-Protocol's 7.0 dump and AstaPS's opcode table.
+  The ids are the classes' cmd id getters; the numbers their parsers' tags. `AnecdoteWishInfo`'s
+  two uint32s (6, 14) are split NPC and time by Starlight-Protocol's 7.0 order, a guess
+  (`names.toml`); `AnecdoteRewardInfo` maps only its list at 1, its four uint32s and two bools
+  stay unmapped. The anecdote request, finish and wish ids AstaPS lists (3169, 562 and the rest)
+  are left out: no plan handles them.
