@@ -26,7 +26,8 @@ seek, Irodori chess and mechanicus kinds.
   `attach_ability_groups`, one refresh per list: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
   or past the row's selectable list; the listed uids, or all, among the gallery's players in its
   scene), `add_start_groups` (the row's `abilityGroupList` and `teamAbilityGroupList` at the
-  start) and `remove_all_groups` (all four lists, at the stop and on leaving the scene).
+  start) and `remove_all_groups` (all four lists, at the stop and on leaving the scene); every
+  attach is marked with the row's `controlGroupId` as the abilities' source.
 - `src/gallery/balloon.rs`: Official `BalloonGallery`: `BalloonParam` (balloon scores, combo
   window, combo ratios), `Balloon` and `BalloonPlayer` (score, combo, max combo, shots, window
   end), `trigger_gadget_id` shots, `GalleryBalloonShootNotify` to the shooter,
