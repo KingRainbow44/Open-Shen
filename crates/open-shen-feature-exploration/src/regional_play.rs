@@ -12,7 +12,8 @@ use open_shen_resources::{
 use open_shen_types::SceneId;
 use tracing::{debug, warn};
 
-use crate::{death_zone, death_zone_play, offering, send_to};
+use crate::events::OfferingLevelChanged;
+use crate::{death_zone, death_zone_play, michiae_play, offering, send_to};
 
 /// Official `getDarkPressureAccumulateMaxLimit`; both slots hold 100 in 3.4 and 7.2.
 pub const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
@@ -27,11 +28,17 @@ const MOON_FATIGUE_MAX: f32 = 100.0;
 #[derive(Resource, Clone, Copy)]
 pub struct LightStoneLimit(pub fn(&World, Entity) -> Option<f32>);
 
+/// Official `WidgetLightStone::getLightStoneLevel`, read from feature-widget.
+#[derive(Resource, Clone, Copy)]
+pub struct LightStoneLevel(pub fn(&World, Entity) -> u32);
+
 /// What the plays tell the rest of the server, filled by the seam; without it nothing goes out.
 #[derive(Resource, Clone, Copy)]
 pub struct RegionalPlayHooks {
     /// Official `RegionalPlayStatusChangeEvent`, heard at once as official's observers hear it.
     pub status: fn(&mut World, Entity, PlayStatus),
+    /// Official `setServerGlobalValue` on the player's team entity.
+    pub team_value: fn(&mut World, Entity, &str, f32),
 }
 
 /// Official `RegionalPlayStatusChangeEvent`; `is_last` compares the play with the last one.
@@ -132,8 +139,12 @@ pub(crate) fn enable(
     if let Some(groups) = play_groups(play) {
         attach(world, groups);
     }
+    update_play_status_sgv(world, player, play, in_region);
     if !own_world {
         reset_guest_vars(world, player, play);
+    }
+    if play.play_type == RegionalPlayType::LightStone {
+        update_light_stone_sgvs(world, player, play);
     }
     report_status(world, player, play, in_region);
 }
@@ -163,6 +174,8 @@ pub(crate) fn region_changed(
     play: &RegionalPlayConfig,
     in_region: bool,
 ) {
+    update_play_status_sgv(world, player, play, in_region);
+
     let mut plays = world.get_mut::<RegionalPlays>(player);
     if let Some(plays) = plays.as_mut().filter(|_| in_region) {
         plays.last_play = Some(play.name.clone());
@@ -245,6 +258,106 @@ pub fn leave_scene(
     }
 }
 
+/// Official `onTimer` of each held play but the death zone's, which `death_zone_play` runs.
+pub fn on_timer(world: &mut World, player: Entity) {
+    let data = world.resource::<GameData>().0.clone();
+    let held = held_plays(world, player);
+    let plays = held
+        .iter()
+        .filter_map(|name| data.exploration().regional_plays.get(name));
+
+    for play in plays.filter(|play| play.play_type != RegionalPlayType::DeathZone) {
+        if play.play_type == RegionalPlayType::MichiaeMatsuri {
+            michiae_play::tick(world, player, play);
+        }
+        send_info(world, player, play);
+    }
+}
+
+/// The held plays' offering levelup observers: Michiae's own offering, the light stone's any.
+pub(crate) fn on_offering_level_changed(world: &mut World, event: &OfferingLevelChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let held = held_plays(world, player);
+    let plays = held
+        .iter()
+        .filter_map(|name| data.exploration().regional_plays.get(name));
+
+    for play in plays {
+        match play.play_type {
+            RegionalPlayType::MichiaeMatsuri if play.offering_id == event.offering_id => {
+                michiae_play::offering_levelup(world, player, play);
+            }
+            RegionalPlayType::LightStone => update_light_stone_sgvs(world, player, play),
+            _ => {}
+        }
+    }
+}
+
+/// Official `WidgetLightStone::onSetActionPanel` and `onClearActionPanel`: whether the light
+/// stone's play is the last held, which then sets its SGVs on a slot.
+pub fn light_stone_slot_changed(world: &mut World, player: Entity, slotted: bool) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    let last = world
+        .get::<RegionalPlays>(player)
+        .and_then(RegionalPlays::last_held);
+    let play = last.and_then(|name| data.exploration().regional_plays.get(&name));
+    let Some(play) = play.filter(|play| play.play_type == RegionalPlayType::LightStone) else {
+        return false;
+    };
+
+    if slotted {
+        update_light_stone_sgvs(world, player, play);
+    }
+    true
+}
+
+/// Official `checkUpdateRelatedTeamEntitySgv`: energy and level, while held and on the panel.
+fn update_light_stone_sgvs(world: &mut World, player: Entity, play: &RegionalPlayConfig) {
+    if !is_held(world, player, play) || light_stone_limit(world, player).is_none() {
+        return;
+    }
+
+    let energy = var_value(world, player, RegionalPlayVarType::LightStoneEnergy);
+    let level = world.get_resource::<LightStoneLevel>().copied();
+    let level = level.map_or(0, |read| (read.0)(world, player));
+    set_team_value(world, player, &play.sgvs.energy, energy);
+    set_team_value(world, player, &play.sgvs.level, level as f32);
+}
+
+/// Official `updatePlayStatusSgv`: 1 in the region, 0 out, for a play naming the SGV.
+fn update_play_status_sgv(
+    world: &mut World,
+    player: Entity,
+    play: &RegionalPlayConfig,
+    in_region: bool,
+) {
+    let value = match in_region {
+        true => 1.0,
+        false => 0.0,
+    };
+    set_team_value(world, player, &play.sgvs.play_status, value);
+}
+
+/// Official `setServerGlobalValue` on the team; an empty name sets nothing.
+pub(crate) fn set_team_value(world: &mut World, player: Entity, name: &str, value: f32) {
+    if name.is_empty() {
+        return;
+    }
+    let Some(hooks) = world.get_resource::<RegionalPlayHooks>().copied() else {
+        return;
+    };
+
+    (hooks.team_value)(world, player, name, value);
+}
+
+fn held_plays(world: &World, player: Entity) -> Vec<String> {
+    let plays = world.get::<RegionalPlays>(player);
+    plays.map_or_else(Vec::new, |plays| plays.plays.keys().cloned().collect())
+}
+
 /// Official `getLastPlayType`: the last play's type even once it ended, 0 without one.
 pub fn last_play_type(world: &World, player: Entity) -> u32 {
     let last = world
@@ -276,6 +389,19 @@ pub fn set_var(
     var: RegionalPlayVarType,
     value: f32,
 ) -> Result<(), VarRefused> {
+    let play = write_var(world, player, var, value)?;
+    send_info(world, player, &play);
+
+    Ok(())
+}
+
+/// `set_var` up to the play's `onVarChanged` SGVs; the notify is the caller's.
+pub(crate) fn write_var(
+    world: &mut World,
+    player: Entity,
+    var: RegionalPlayVarType,
+    value: f32,
+) -> Result<RegionalPlayConfig, VarRefused> {
     let data = world.resource::<GameData>().0.clone();
     let Some((play, _)) = data.exploration().regional_plays.of_var(var) else {
         return Err(VarRefused::NoPlay);
@@ -302,10 +428,31 @@ pub fn set_var(
         vars.insert(var, value.clamp(0.0, max));
     }
     debug!("regional play var {var:?} set to {value} within 0 to {max}");
-    let notify = info_notify(world, player, play);
-    send_to(world, player, notify);
+    on_var_changed(world, player, play, var);
 
-    Ok(())
+    Ok(play.clone())
+}
+
+/// Official `onVarChanged` of the plays with team SGVs.
+fn on_var_changed(
+    world: &mut World,
+    player: Entity,
+    play: &RegionalPlayConfig,
+    var: RegionalPlayVarType,
+) {
+    match var {
+        RegionalPlayVarType::MichiaeMatsuriDarkPressure => {
+            michiae_play::update_dark_pressure_sgv(world, player, play);
+        }
+        RegionalPlayVarType::MichiaeMatsuriCrystalEnergy => {
+            michiae_play::update_crystal_energy_sgv(world, player, play);
+        }
+        RegionalPlayVarType::LightStoneEnergy => {
+            let energy = var_value(world, player, var);
+            set_team_value(world, player, &play.sgvs.energy, energy);
+        }
+        _ => {}
+    }
 }
 
 /// Official `addVarValue`, or `subVarValue` for a negative amount; 0 is refused.
@@ -388,6 +535,7 @@ pub fn set_dark_pressure_level(
     if let Some(mut plays) = world.get_mut::<RegionalPlays>(player) {
         plays.plays.insert(play.name.clone(), level);
     }
+    michiae_play::update_dark_pressure_sgv(world, player, play);
     let notify = info_notify(world, player, play);
     send_to(world, player, notify);
 
@@ -438,7 +586,7 @@ fn light_stone_limit(world: &World, player: Entity) -> Option<f32> {
 }
 
 /// Official `getMaxVarValue`; the minimum is 0 for every play.
-fn max_value(
+pub(crate) fn max_value(
     world: &World,
     player: Entity,
     play: &RegionalPlayConfig,
@@ -533,8 +681,9 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        CRYSTAL_DRAIN_ITEM, Harness, LIGHT_STONE_ENERGY_ITEM, LIGHT_STONE_SCENE, MICHIAE_OFFERING,
-        MICHIAE_SCENE, MOON_FATIGUE_ITEM, NO_AMOUNT_ITEM, UNKNOWN_VAR_ITEM,
+        CRYSTAL_DRAIN_ITEM, Harness, LIGHT_STONE_ENERGY_ITEM, LIGHT_STONE_ENERGY_SGV,
+        LIGHT_STONE_LEVEL_SGV, LIGHT_STONE_SCENE, MICHIAE_OFFERING, MICHIAE_SCENE,
+        MOON_FATIGUE_ITEM, NO_AMOUNT_ITEM, UID, UNKNOWN_VAR_ITEM,
     };
 
     const DARK_PRESSURE: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriDarkPressure;
@@ -627,6 +776,111 @@ mod tests {
 
         assert_eq!(before, 0);
         assert_eq!(last_play_type(&harness.world, harness.player), 2600);
+    }
+
+    /// Hearing the plays, with a level 2 light stone on the action panel.
+    fn slot_light_stone(harness: &mut Harness) {
+        harness.hear_plays();
+        harness
+            .world
+            .insert_resource(LightStoneLimit(|_, _| Some(5.0)));
+        harness.world.insert_resource(LightStoneLevel(|_, _| 2));
+    }
+
+    fn sgv(name: &str, value: f32) -> (String, f32) {
+        (name.to_owned(), value)
+    }
+
+    #[test]
+    fn a_slotted_light_stone_sets_its_sgvs_as_its_play_starts_and_its_energy_on_a_change() {
+        let mut harness = Harness::new();
+        slot_light_stone(&mut harness);
+
+        enter(&mut harness, LIGHT_STONE_SCENE);
+        let started = harness.take_team_values();
+        set_var(&mut harness.world, harness.player, ENERGY, 3.0).unwrap();
+        let changed = harness.take_team_values();
+        let last = light_stone_slot_changed(&mut harness.world, harness.player, true);
+
+        assert_eq!(
+            started,
+            [
+                sgv(LIGHT_STONE_ENERGY_SGV, 0.0),
+                sgv(LIGHT_STONE_LEVEL_SGV, 2.0)
+            ]
+        );
+        assert_eq!(changed, [sgv(LIGHT_STONE_ENERGY_SGV, 3.0)]);
+        assert!(last);
+        assert_eq!(
+            harness.take_team_values(),
+            [
+                sgv(LIGHT_STONE_ENERGY_SGV, 3.0),
+                sgv(LIGHT_STONE_LEVEL_SGV, 2.0)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_light_stone_sgvs_wait_for_both_the_panel_and_the_play() {
+        let mut harness = Harness::new();
+        harness.hear_plays();
+        harness.world.insert_resource(LightStoneLimit(|_, _| None));
+
+        let before = light_stone_slot_changed(&mut harness.world, harness.player, true);
+        enter(&mut harness, LIGHT_STONE_SCENE);
+        let cleared = light_stone_slot_changed(&mut harness.world, harness.player, false);
+
+        assert!(!before);
+        assert!(cleared);
+        assert!(harness.take_team_values().is_empty());
+    }
+
+    #[test]
+    fn any_offering_levelling_up_sets_the_light_stone_sgvs_again() {
+        let mut harness = Harness::new();
+        slot_light_stone(&mut harness);
+        enter(&mut harness, LIGHT_STONE_SCENE);
+        harness.take_team_values();
+
+        let levelup = OfferingLevelChanged {
+            uid: UID,
+            offering_id: MICHIAE_OFFERING,
+            level: 1,
+        };
+        on_offering_level_changed(&mut harness.world, &levelup);
+
+        assert_eq!(
+            harness.take_team_values(),
+            [
+                sgv(LIGHT_STONE_ENERGY_SGV, 0.0),
+                sgv(LIGHT_STONE_LEVEL_SGV, 2.0)
+            ]
+        );
+    }
+
+    #[test]
+    fn each_second_notifies_every_held_play_but_the_death_zone() {
+        let mut harness = Harness::new();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let death_zone = data.exploration().regional_plays.get("DeathZone").unwrap();
+        enable(
+            &mut harness.world,
+            harness.player,
+            death_zone,
+            true,
+            |_, _| {},
+        );
+        enter(&mut harness, LIGHT_STONE_SCENE);
+        harness.sent();
+
+        on_timer(&mut harness.world, harness.player);
+
+        let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
+        let names: Vec<_> = notifies
+            .iter()
+            .map(|notify| notify.play_name.as_str())
+            .collect();
+        assert_eq!(names, ["LightStone"]);
     }
 
     #[test]

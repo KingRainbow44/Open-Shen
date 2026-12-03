@@ -85,6 +85,9 @@ list).
   `monster_listing`, the tracked enemy and `retrack`, `PlayerInvestigationAllInfoNotify` (rank
   2200), the take reward requests.
 - `src/lib.rs`: `PLUGIN` (`feature-exploration`), `CityId` and the burst ranks.
+- `src/michiae_play.rs`: Michiae Matsuri's play (official `MichiaeMatsuriRegionalPlay`): the 1 s
+  dark pressure and crystal steps over the erosion area and anti erosion rows, its three team
+  SGVs, its offering's levelup (SGVs and a full crystal) and `post_enter_scene`.
 - `src/natlan_bounty.rs`: `NatlanBounties`, Natlan's recovered bounty board: one offer per
   `HuntingV2Region` row, `GetHuntingV2OfferReq`, `TakeHuntingV2OfferReq` (the tribe's hunter page)
   and `HuntingV2GiveUpReq`; a new week drops the taken bounty. The fight (`NatlanFight`): the
@@ -128,7 +131,10 @@ list).
   groups through `detach` before the notify), `var_value`, `set_var` and `add_var` (clamped into
   the play's range; a guest's own map; the light stone energy locked and capped by the seam's
   `LightStoneLimit` read), `set_dark_pressure_level`, and the claimed item use
-  `ITEM_USE_ADD_REGIONAL_PLAY_VAR` on `ItemUsed` (`add_var` of the amount times the count).
+  `ITEM_USE_ADD_REGIONAL_PLAY_VAR` on `ItemUsed` (`add_var` of the amount times the count); the
+  status and team SGVs through the seam's `RegionalPlayHooks`, `last_play_type`, `on_timer` (each
+  held play's 1 s step and notify), the offering levelup observers, the light stone's SGVs
+  (`LightStoneLevel` read) and `light_stone_slot_changed`.
 - `src/reputation.rs`: `Reputation`, `add_exp` and level ups (also from a granted city exp item,
   official `addExpItem`), entrances, `GetCityReputationInfoReq`, `GetCityReputationMapInfoReq`,
   the level, explore and parent quest claims and `CityReputationDataNotify` (rank 3900).

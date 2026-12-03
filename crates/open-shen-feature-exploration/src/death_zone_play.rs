@@ -370,7 +370,7 @@ mod tests {
 
     use super::*;
     use crate::regional_play::RegionalPlays;
-    use crate::testing::{CLOSED_ZONE, Harness, OPEN_ZONE};
+    use crate::testing::{CLOSED_ZONE, Harness, OPEN_ZONE, PLAY_STATUS_SGV};
 
     fn check(harness: &mut Harness, zone: u32) -> (Option<f32>, Vec<bool>) {
         let (mut attached, mut detached) = (false, false);
@@ -645,6 +645,21 @@ mod tests {
         assert_eq!(
             regional_play::last_play_type(&harness.world, harness.player),
             3000
+        );
+    }
+
+    #[test]
+    fn a_named_play_status_sgv_follows_the_side_of_the_region() {
+        let mut harness = Harness::new();
+        harness.hear_plays();
+
+        in_zone_with_extra(&mut harness, 50.0);
+        check(&mut harness, 0);
+        check(&mut harness, OPEN_ZONE);
+
+        assert_eq!(
+            harness.take_team_values(),
+            [1.0, 0.0, 1.0].map(|side| (PLAY_STATUS_SGV.to_owned(), side))
         );
     }
 
