@@ -587,6 +587,7 @@ mod tests {
             is_team,
             var_list: Vec::new(),
             offering_id: 0,
+            sgvs: Default::default(),
         };
         let holder = |is_team| play_groups(&play(is_team)).map(|groups| groups.holder);
         let none = RegionalPlayConfig {

@@ -507,7 +507,8 @@ pub use server::recommendation::{
     RecommendedWeapon,
 };
 pub use server::regional_play::{
-    RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType,
+    PlaySgvNames, RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar,
+    RegionalPlayVarType,
 };
 pub use server::reward_control::RewardControlRow;
 pub use server::reward_plan::{RewardPlan, RewardPlanOption};

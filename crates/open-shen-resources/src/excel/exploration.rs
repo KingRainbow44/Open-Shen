@@ -439,6 +439,10 @@ impl Row for OfferingLevelRow {
 pub struct MichiaeAntiErosionRow {
     pub foundation_level: u32,
     pub crystal_energy_max_limit: f32,
+    /// What the offering takes off the area's `a1` to `a3`, in the same order.
+    pub b1: f32,
+    pub b2: f32,
+    pub b3: f32,
 }
 
 impl Row for MichiaeAntiErosionRow {
@@ -473,10 +477,14 @@ impl Row for DeathRegionLevelRow {
 }
 
 /// `MichiaeErosionAreaExcelConfigData`: the dark pressure levels, area 0 included.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MichiaeErosionAreaRow {
     pub area_id: u32,
+    /// The base dark pressure, then the dark pressure and crystal timers' terms.
+    pub a1: f32,
+    pub a2: f32,
+    pub a3: f32,
 }
 
 impl Row for MichiaeErosionAreaRow {
@@ -1438,6 +1446,21 @@ mod tests {
         assert_eq!(anti.get(0).unwrap().crystal_energy_max_limit, 300.0);
         assert_eq!(anti.get(1).unwrap().crystal_energy_max_limit, 320.0);
         assert!(areas.contains(0) && areas.contains(1));
+    }
+
+    #[test]
+    fn michiae_rows_read_their_area_and_ward_terms() {
+        let anti: Vec<MichiaeAntiErosionRow> = serde_json::from_str(
+            r#"[{"b1": 6, "b2": 0.6, "b3": 0.6, "crystalEnergyMaxLimit": 300,
+                "foundationLevel": 1}]"#,
+        )
+        .unwrap();
+        let areas: Vec<MichiaeErosionAreaRow> =
+            serde_json::from_str(r#"[{"a1": 15, "a2": 1.5, "a3": 1.5, "areaId": 1}]"#).unwrap();
+
+        let (ward, area) = (&anti[0], &areas[0]);
+        assert_eq!((ward.b1, ward.b2, ward.b3), (6.0, 0.6, 0.6));
+        assert_eq!((area.a1, area.a2, area.a3), (15.0, 1.5, 1.5));
     }
 
     #[test]

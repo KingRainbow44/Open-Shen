@@ -197,6 +197,7 @@ mod tests {
                 is_can_be_reset_after_respawn: false,
             }],
             offering_id: 0,
+            sgvs: Default::default(),
         };
         let plays = BTreeMap::from([("LightStone".to_owned(), play)]);
         let exploration = ExplorationTables {

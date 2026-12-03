@@ -1258,6 +1258,7 @@ fn play(play_type: RegionalPlayType, scene: u32, group: &str) -> RegionalPlayCon
         is_team: true,
         var_list: Vec::new(),
         offering_id: 0,
+        sgvs: Default::default(),
     }
 }
 
@@ -1327,6 +1328,7 @@ fn regional_play_tables(tables: &mut ExplorationTables) {
     let anti = |foundation_level, crystal_energy_max_limit| MichiaeAntiErosionRow {
         foundation_level,
         crystal_energy_max_limit,
+        ..Default::default()
     };
     let antis = vec![
         anti(0, 300.0),
@@ -1335,7 +1337,10 @@ fn regional_play_tables(tables: &mut ExplorationTables) {
         anti(3, 330.0),
     ];
     tables.michiae_anti_erosions = Table::from_rows("anti erosions", antis).unwrap();
-    let area = |area_id| MichiaeErosionAreaRow { area_id };
+    let area = |area_id| MichiaeErosionAreaRow {
+        area_id,
+        ..Default::default()
+    };
     tables.michiae_erosion_areas = Table::from_rows("areas", vec![area(0), area(1)]).unwrap();
 }
 

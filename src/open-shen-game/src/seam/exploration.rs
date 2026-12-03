@@ -2957,6 +2957,7 @@ suites = {
             is_team: true,
             var_list: Vec::new(),
             offering_id: 0,
+            sgvs: Default::default(),
         };
         let plays = BTreeMap::from([("MichiaeMatsuri".to_owned(), play)]);
         let tables = ExplorationTables {

@@ -318,7 +318,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `OfferingLevelRow` (`OfferingActionType`), `OfferingVersionRow`, `OfferingOpenStateRow`
   (`OfferingMaxLevelLimit`), `OfferingPariRow` (the radius under its `hintRedius` key, read as the
   optional `ExplorationTables::offering_paris`), `MichiaeAntiErosionRow` and
-  `MichiaeErosionAreaRow` (level 0 kept),
+  `MichiaeErosionAreaRow` (level 0 kept, with their `b1` to `b3` and `a1` to `a3` terms),
   `ExploreAreaTotalRow` (with `reputationRatio`),
   `ExploreMaterialRow` (an item's domain explore exp), `DungeonMapAreaRow`,
   `ReputationCityRow`, `ReputationLevelRow` (request counts under their scrambled keys too),
@@ -901,7 +901,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/GameplayRecommendation.json` (official 3.4 `GameplayRecommendationAvatarConfig`).
 - `server/regional_play.rs`: `RegionalPlayConfigs`, the optional `Server/ConfigRegionalPlay.json`
   (official `regional_play/ConfigRegionalPlay.json`, plays by name: `playType`, `bindScene`,
-  `abilityGroupNameList`, `isTeam`, `varList`, `offeringID`), read as
+  `abilityGroupNameList`, `isTeam`, `varList`, `offeringID`, the subclasses' SGV names as
+  `PlaySgvNames`), read as
   `ExplorationTables::regional_plays`; `RegionalPlayVarType` with its id and name, lookups by
   scene and by var; a scene two plays bind, or a var type two plays list, fails the load.
 - `server/reliquary_weight.rs`: The optional `Server/ReliquaryMainStatWeight.json`,
