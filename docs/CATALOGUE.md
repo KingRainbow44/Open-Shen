@@ -140,6 +140,7 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - [x] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five minutes; the session stays open and the log shows no `total_tick_time` failure.
   - [x] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide, fight and idle for five minutes; the log shows no `failed the timescale check` line.
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, log out, wait for the save, close and restart the client, log in and play a minute; the log shows no `total_tick_time` or timescale failure after the second login.
+    - FAIL 2026-12-03 A-3: on 5d4979b80 every `PingReq` after the client restart and login logged `total_tick_time ... outran the server clock` (16 and 32 so far at 20:31:32 and 20:32:14), the client total growing at wall speed from the `PlayerLoginRsp` value; the same failures ran before the restart.
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, kill the client, restart it and log in before the hold ends, play a minute; the log shows no `total_tick_time` failure after the second login.
 - [ ] **ACC-17** The security channel report on `PingReq` is checked as official `verifySecurityChannelReportOnPingReq`.
   - partial: the tick time and timescale checks are built / the security channel check is not ported (031 task `login/ping.rs`)
@@ -851,8 +852,8 @@ Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), g
 - [x] **ACC-288** Unlocking (or locking) several weapons at once, as the 7.2 refine page's prompt to use locked weapons as materials does (`SetEquipLockStateBatchReq` 26018, answered on 8244); a guid the player does not own changes none of them.
   - unit-tested: player-core `a_batch_unlock_unlocks_every_weapon_and_a_missing_one_unlocks_none`
   - see also: PRO-301
-  - [ ] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt that locked weapons will be unlocked and used; the gate trace shows `SetEquipLockStateBatchReq` on 26018 answered by `SetEquipLockStateBatchRsp` on 8244 with retcode 0, the weapons show unlocked and the refinement goes ahead.
-  - [ ] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt; the gate trace shows `SetEquipLockStateBatchRsp` on 8244 with retcode 0 and the refine slots fill with the unlocked weapons without pressing Auto Add again.
+  - [x] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt that locked weapons will be unlocked and used; the gate trace shows `SetEquipLockStateBatchReq` on 26018 answered by `SetEquipLockStateBatchRsp` on 8244 with retcode 0, the weapons show unlocked and the refinement goes ahead.
+  - [x] **In-game:** lock two duplicate weapons, open a third copy's Refine page, press Auto Add and confirm the prompt; the gate trace shows `SetEquipLockStateBatchRsp` on 8244 with retcode 0 and the refine slots fill with the unlocked weapons without pressing Auto Add again.
 - [x] **ACC-262** The settings toggle for auto-locking new specific equipment (`SetIsAutoUnlockSpecificEquipReq`) sets prop 10044, so newly obtained lock-state-2 weapons arrive unlocked.
   - unit-tested: player-core `the_auto_unlock_toggle_saves_the_flag_and_sends_it_even_unchanged`, `a_lock_state_two_weapon_obtained_after_the_toggle_arrives_unlocked`
   - [x] **In-game:** turn the equipment auto-lock toggle off in Settings, then send the server contact `give 11401 1`; the gate trace shows `PlayerPropNotify` with prop 10044 at 1 before `SetIsAutoUnlockSpecificEquipRsp` on 20116 with retcode 0, and the new Favonius Sword shows no lock icon in the bag.
@@ -2644,16 +2645,16 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     `world_area_shapes_read_each_level_one_polygon_by_id`,
     `a_polygon_contains_a_point_inside_it_and_not_one_outside`,
     `the_scene_of_a_world_area_file_comes_from_its_name`
-  - [ ] **In-game:** with `[game.world] area_polygon_check = true`, walk from Mondstadt into Liyue;
+  - [x] **In-game:** with `[game.world] area_polygon_check = true`, walk from Mondstadt into Liyue;
     the banner shows on crossing and the debug log shows no "from outside it" line.
-  - [ ] **In-game:** with `[game.world] area_polygon_check = true`, sprint, then glide, from
+  - [x] **In-game:** with `[game.world] area_polygon_check = true`, sprint, then glide, from
     Mondstadt into Liyue; the banner shows on each crossing and the debug log shows no "from outside
     it" line.
 - [x] **WLD-76** With the polygon check on, an honest sprint or glide over a border is never refused
   for lagging a few metres behind: a position within 10 m of the area polygon passes.
   - unit-tested: resources `distance_xz_is_the_nearest_edge_on_the_plane_inside_or_out`;
     world-scene `an_avatar_lagging_a_few_metres_outside_the_polygon_is_let_in`
-  - [ ] **In-game:** WLD-75's sprint and glide check covers this margin; tick both together.
+  - [x] **In-game:** WLD-75's sprint and glide check covers this margin; tick both together.
 - [x] **WLD-77** The world scene list (`PlayerWorldSceneInfoListNotify`) shows which scenes are
   unlocked, resent on any unlock change; a home world sends none on a change, and on entry sends
   each player its own big world's list (its unlocks and its own scene tags).
@@ -5729,7 +5730,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - waiting: server data (079 "Scene environment zones": the animal zones of scene 3's level-1
     areas with none in the pack, official shapes for the fitted ones, and every scene but 3, 4
     and 9)
-  - [ ] **In-game:** `tp -358 202 -695 3` (scene 3, butterfly zone 165 of level-1 area 7, cap 5, in
+  - [x] **In-game:** `tp -358 202 -695 3` (scene 3, butterfly zone 165 of level-1 area 7, cap 5, in
     sunny weather area 2000) and stand still for a minute; up to five butterflies appear 5 to 40 m
     away.
   - [ ] **In-game:** `tp -358 202 -695 3` and stand still; once the first butterflies fly off at the
@@ -5738,7 +5739,7 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11, Inazuma crabs) and
     wait a minute; crabs appear nearby. Walk more than 40 m from all of them and wait 12 s, then
     come back; they are gone.
-  - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, cap 5, 600 s refresh, sunny
+  - [x] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, cap 5, 600 s refresh, sunny
     weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to
     CLIMATE_RAIN` and the butterflies already out fly off (WLD-288). Stand still another minute;
     no new butterfly appears. `weather clear @<uid>` and keep standing; no butterfly in the first
@@ -8782,7 +8783,7 @@ Crates: feature-tower (`team.rs`, `progress.rs`), game seam (`tower.rs`). Plans:
 - [x] **DUN-59** Blessings: each offer list gives one weighted pick, cached per level for the day (a new team select or a relog the same day offers the same, the daily reset rolls new ones); a pick must be among the offers and is made once per level; a retry drops the pick and offers again.
   - unit-tested: feature-tower `each_offer_list_gives_one_weighted_pick`, `an_offer_list_that_does_not_parse_offers_nothing`, `entering_keeps_the_offers_by_level_id`, `a_new_team_select_the_same_day_offers_the_same_buffs`, `a_pick_must_be_among_the_cached_offers`, `a_retry_keeps_the_offers_and_takes_a_new_attempt`, `a_retry_drops_the_pick_and_takes_a_new_one`, `a_buff_is_picked_once_per_level_from_the_offers`, `offers_cleared_today_are_not_due_again`, `offers_from_yesterday_are_due_after_the_reset_hour`, `offers_cleared_at_a_later_clock_stay_until_that_day_has_passed`, `offers_are_never_due_inside_a_level`, `the_daily_refresh_clears_the_offers_and_stamps_now`, `a_daily_refresh_inside_a_level_keeps_the_offers`
   - [ ] **In-game:** pick a blessing in a chamber; it applies to the team, and picking again is refused.
-  - [ ] **In-game:** pick a blessing in a chamber, fail it and retry; the retry offers the blessing choice again and the old pick is not on the team. Unticked: a failed chamber's settle and challenge finish now also carry the strengthen advice on floors whose dungeon has a base row (DUN-41).
+  - [x] **In-game:** pick a blessing in a chamber, fail it and retry; the retry offers the blessing choice again and the old pick is not on the team. Unticked: a failed chamber's settle and challenge finish now also carry the strengthen advice on floors whose dungeon has a base row (DUN-41).
     - FAIL 2026-11-30 L34-2: the retry offered the same three blessings and the old pick's buff was removed, but the page kept the old pick selected with no Confirm for it; only another card could be confirmed, so the same blessing cannot be picked again. Fixed for rerun: the retry re-entered the same scene (`ENTER_GOTO`, the old transaction), where official enters a new dungeon scene (`ENTER_DUNGEON`); a fresh entry was seen to give the old pick its Confirm, so a retry now enters a fresh dungeon scene instance (050 and 070, 11-30 01:52 entries).
   - [ ] **In-game:** enter chamber 1 of a floor and note the blessings offered; surrender, pick the teams again, relog and enter chamber 1 again; the same blessings show. After the daily reset (admin-set clock) and reopening the Abyss menu, chamber 1 rolls a new offer.
 - [x] **DUN-60** `TowerSurrenderReq` inside a chamber cancels the level and resets the run (outside a level it only resets the run), and returns the player to the spire.
@@ -13692,7 +13693,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     2012011 needs day 3) and quest 4005610 finished, cond 2012011 meets and accepts step 7268501;
     talk to npc 30064 (`tp -2573 207 -3765 3`) for talk 7268501; the chess page does not open on
     7.2, and step 7268501 finishes.
-  - [ ] **In-game:** with activity 2016 scheduled and quest 4007813 finished, cond 2016020 meets and
+  - [x] **In-game:** with activity 2016 scheduled and quest 4007813 finished, cond 2016020 meets and
     accepts step 7368201; `tp 1830.5 235 -931 3`; the gate trace shows `SceneEntityAppearNotify`
     with npc 30249 at 1831.9 234.4 -931.9 and `GroupSuiteNotify` with group 133002165 at suite 1.
     Talk 7368201 itself cannot be played: the 7.2 client does not draw npc 30249 (1250 and 1251 are
