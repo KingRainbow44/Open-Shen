@@ -4466,6 +4466,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   abilities and `V7_2_DynamicAbility_IceCreature_SkillDisable_Team`, so the zone attach runs on
   it. Still missing: the official zone shapes, for which the outlines stand in, and the meter
   rules (`docs/wave78-unblocks`).
+- [12-03-2026] WLD-417 (`fix/game-area-pushback-and-heat-bar`): some of the live pack's scene 3
+  outlines reach far outside Snezhnaya, into Mondstadt, Liyue, Fontaine and Natlan, which showed
+  the frigid bar everywhere. The zone hold now ignores a zone inside a level 1 area whose team
+  groups give no zone ability (045 "Team ability zones"). Still missing: the official zone
+  shapes; a rebuilt file should keep every outline inside Snezhnaya's areas 55 to 61.
 
 ### Card game card count limits
 

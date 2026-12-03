@@ -690,9 +690,18 @@ outlines:
   the held zone names, each as an embryo of origin `Zone`, skipping a name the list already holds
   (an area group's `_Basic`), so a zone never doubles an ability and leaving it keeps one another
   source gives. The scene joining hook drops `HeldZones`, as the area hold does.
+- A zone holds nothing while the player stands in a level 1 area of its scene whose team ability
+  groups give none of the abilities that scene's zones place (`TeamAbilityZones::places`), a row
+  the pack lacks included: some of the pack's scene 3 outlines reach far into Mondstadt, Liyue,
+  Fontaine and Natlan, which showed the frigid bar all over scene 3 (12-03). Snezhnaya's areas 55
+  to 61 give the frigid basic through `DynamicAbility_IceCreature_V7_0_Team`, so their zones
+  still hold; outside every area (no `CurrentArea`) and in scenes without level 1 rows nothing
+  changes. A changed `CurrentArea` also recomputes the zones.
 - Tests: resources (the lookup, the height band, a short outline, the strict load);
   world-ability (attach on entering, removal on leaving, the height band, another scene, no
-  double with an area group, a one-pass hand-off each way, the scene change drop). In-game: WLD-417's checks.
+  double with an area group, a one-pass hand-off each way, the scene change drop, no zone in an
+  area whose groups give no zone ability, an area change alone re-checking). In-game: WLD-417's
+  checks.
 
 ### Snezhnaya trains
 
@@ -3896,3 +3905,12 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
     `ChangePhlogistonMixin` and `ChangePhlogiston` classes cannot be found statically. Whether
     `Add` mode's tick runs on the server, and which bar a saurian's `Auto` spend lowers, stay on
     a runtime read.
+- [12-03-2026] (22:50:00) GFX-HEAT on `fix/game-area-pushback-and-heat-bar` (WLD-417): every client
+  in scene 3 showed the frigid bar. The team entity held `SceneObj_Area_Zd_SnezhnayaFrigid_*`
+  `_Basic`, `_Lv3` and `_WarmArea` in Liyue (1857, 199, -1262), from pack outlines that reach into
+  Mondstadt, Liyue, Fontaine and Natlan (079 "Snezhnaya frigid", 12-03). "Team ability zones" now
+  holds no zone inside a level 1 area whose team groups give no zone ability. Tests seen failing
+  first: resources `a_scene_places_only_the_abilities_its_own_zones_name`; world-ability
+  `a_zone_holds_nothing_in_an_area_whose_groups_give_no_zone_ability`,
+  `a_zone_holds_in_an_area_whose_groups_give_another_zone_ability`,
+  `crossing_into_an_admitting_area_without_moving_gives_the_zone`.

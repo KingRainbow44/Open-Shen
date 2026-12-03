@@ -131,6 +131,11 @@ fn holds(world: &World, player: Entity, target: GroupTarget, name: &str) -> bool
         .is_some_and(|groups| groups.held(target).contains(name))
 }
 
+/// The team ability group names the level 1 row of `area` lists; none without a row.
+pub(crate) fn team_groups<'a>(data: &'a ResourcePack, area: &CurrentArea) -> &'a [String] {
+    groups(level1_row(data, Some(AreaKey::of(area))), GroupTarget::Team)
+}
+
 fn level1_row(data: &ResourcePack, area: Option<AreaKey>) -> Option<&WorldAreaRow> {
     let area = area?;
     data.scene().world_areas.iter().find(|row| {

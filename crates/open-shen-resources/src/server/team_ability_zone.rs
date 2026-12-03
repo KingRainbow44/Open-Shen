@@ -95,6 +95,13 @@ impl TeamAbilityZones {
         names
     }
 
+    /// Whether some zone of `scene` gives `ability`.
+    pub fn places(&self, scene: SceneId, ability: &str) -> bool {
+        self.by_scene
+            .get(&scene)
+            .is_some_and(|zones| zones.iter().any(|zone| zone.ability_name == ability))
+    }
+
     pub fn len(&self) -> usize {
         self.by_scene.values().map(Vec::len).sum()
     }
@@ -155,6 +162,20 @@ mod tests {
 
         assert_eq!(names, ["Frigid_Lv3", "WarmArea"]);
         assert_eq!(zones.len(), 3);
+    }
+
+    #[test]
+    fn a_scene_places_only_the_abilities_its_own_zones_name() {
+        let json = format!(
+            "[{}, {}]",
+            zone("Frigid_Lv3", 3, SQUARE),
+            zone("WarmArea", 4, SQUARE)
+        );
+        let zones = zones(&json).unwrap();
+
+        assert!(zones.places(SceneId(3), "Frigid_Lv3"));
+        assert!(!zones.places(SceneId(3), "WarmArea"));
+        assert!(!zones.places(SceneId(5), "Frigid_Lv3"));
     }
 
     #[test]

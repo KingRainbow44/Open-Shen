@@ -315,6 +315,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   limit region 32001 (red minimap, pushback, HP drain): the client kept scene play 2's battle
   from a run the server lost to a restart. Its out-of-region report with no battle running now
   gets an interrupt and a lost result (051 "Scene play battles", 12-03 entry). Tests: WLD-352.
+- [ ] **GFX-HEAT** (fixed for rerun) Every client in scene 3 showed the Snezhnaya frigid bar at all
+  times: some of the pack's frigid zone outlines reach into Mondstadt, Liyue, Fontaine and
+  Natlan. A zone now holds nothing inside a level 1 area whose team groups give no zone ability
+  (045 "Team ability zones", 12-03 entry). Tests: WLD-417.
 
 ## 2. Unbuilt work
 

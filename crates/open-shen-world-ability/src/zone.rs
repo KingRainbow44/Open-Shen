@@ -2,11 +2,13 @@
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
-use open_shen_resources::TeamAbilityZones;
+use open_shen_resources::ResourcePack;
 use open_shen_types::{SceneId, Vec3};
+use open_shen_world_scene::area::CurrentArea;
 use open_shen_world_scene::enter::{Entering, SameScene, ScenePresence};
 use open_shen_world_scene::location::PlayerLocation;
 
+use crate::area::team_groups;
 use crate::grant::Wanted;
 use crate::group::{GroupTarget, refresh};
 use crate::instance::Origin;
@@ -23,11 +25,16 @@ pub(crate) type ZoneQuery = (
     Entity,
     Option<&'static ScenePresence>,
     Option<&'static PlayerLocation>,
+    Option<&'static CurrentArea>,
     Option<&'static HeldZones>,
 );
 pub(crate) type ZoneFilter = (
     With<PlayerUid>,
-    Or<(Changed<PlayerLocation>, Changed<ScenePresence>)>,
+    Or<(
+        Changed<PlayerLocation>,
+        Changed<ScenePresence>,
+        Changed<CurrentArea>,
+    )>,
 );
 
 /// React schedule, before the area sync: holds the zone names a moved player now stands in.
@@ -37,10 +44,10 @@ pub(crate) fn sync_zone_abilities(
 ) {
     let moved: Vec<_> = players
         .iter(world)
-        .map(|(player, presence, location, held)| {
+        .map(|(player, presence, location, area, held)| {
             let at = presence.zip(location);
             let at = at.map(|(presence, location)| (presence.scene_id, location.pos));
-            (player, at, held.cloned())
+            (player, at, area.copied(), held.cloned())
         })
         .collect();
     if moved.is_empty() {
@@ -48,10 +55,9 @@ pub(crate) fn sync_zone_abilities(
     }
 
     let data = world.resource::<GameData>().0.clone();
-    let zones = &data.scene().team_ability_zones;
     let mut changed = Vec::new();
-    for (player, at, held) in moved {
-        let now = zone_names(zones, at);
+    for (player, at, area, held) in moved {
+        let now = zone_names(&data, at, area.as_ref());
         let before = held.as_ref().map_or(&[][..], |held| &held.0[..]);
         if before != now {
             changed.push((player, now));
@@ -76,13 +82,35 @@ pub(crate) fn refresh_zone_abilities(
     }
 }
 
-fn zone_names(zones: &TeamAbilityZones, at: Option<(SceneId, Vec3)>) -> Vec<String> {
+/// None inside a level 1 area of the zones' scene that `area_admits_zones` refuses.
+fn zone_names(
+    data: &ResourcePack,
+    at: Option<(SceneId, Vec3)>,
+    area: Option<&CurrentArea>,
+) -> Vec<String> {
     let Some((scene, pos)) = at else {
         return Vec::new();
     };
-    let names = zones.abilities_at(scene, pos);
+    let area = area.filter(|area| area.scene == scene);
+    if area.is_some_and(|area| !area_admits_zones(data, area)) {
+        return Vec::new();
+    }
+
+    let names = data.scene().team_ability_zones.abilities_at(scene, pos);
 
     names.into_iter().map(str::to_owned).collect()
+}
+
+/// Whether the area's team groups give an ability some zone of its scene places.
+fn area_admits_zones(data: &ResourcePack, area: &CurrentArea) -> bool {
+    let zones = &data.scene().team_ability_zones;
+    let groups = &data.avatar().ability_groups;
+
+    team_groups(data, area)
+        .iter()
+        .filter_map(|name| groups.get(name))
+        .flat_map(|group| &group.target_abilities)
+        .any(|ability| zones.places(area.scene, &ability.ability_name))
 }
 
 /// Joining hook: a scene change drops the zones before the new scene's team entity builds.
@@ -121,7 +149,6 @@ pub(crate) fn zone_wanted(world: &World, player: Entity, already: &[Wanted]) -> 
 mod tests {
     use open_shen_proto::game::{EnterType, VisionType};
     use open_shen_types::{AbilityHash, Vec3};
-    use open_shen_world_scene::area::CurrentArea;
     use open_shen_world_scene::enter::{
         Destination, EnterState, EnterToken, Origin, TransferReason,
     };
@@ -134,7 +161,7 @@ mod tests {
     use crate::instance::Abilities;
     use crate::team::init_server_entity_abilities;
     use crate::testing::{
-        GROUP_AREA, Harness, IN_GROUP_ZONE, IN_ZONE, OWNER, TEAM_GROUP_ABILITY,
+        GROUP_AREA, Harness, IN_GROUP_ZONE, IN_ZONE, OWNER, PLAIN_AREA, TEAM_GROUP_ABILITY,
         TEAM_GROUP_B_ABILITY,
     };
 
@@ -258,14 +285,62 @@ mod tests {
     }
 
     fn stand_in_group_area(standing: &mut Standing) {
+        stand_in(standing, GROUP_AREA);
+    }
+
+    fn stand_in(standing: &mut Standing, level1: u32) {
         let area = CurrentArea {
             scene: SceneId(3),
-            level1: AreaId(GROUP_AREA),
+            level1: AreaId(level1),
             level2: AreaId(0),
         };
         let player = standing.player;
         standing.harness.world.entity_mut(player).insert(area);
         standing.harness.settle();
+    }
+
+    #[test]
+    fn a_zone_holds_nothing_in_an_area_whose_groups_give_no_zone_ability() {
+        let mut standing = standing();
+        stand_in(&mut standing, PLAIN_AREA);
+
+        stand_at(&mut standing, IN_ZONE);
+
+        let harness = &standing.harness;
+        assert_eq!(count(harness, standing.team, TEAM_GROUP_B_ABILITY), 0);
+        assert!(harness.world.get::<HeldZones>(standing.player).is_none());
+    }
+
+    #[test]
+    fn a_zone_holds_in_an_area_whose_groups_give_another_zone_ability() {
+        let mut standing = standing();
+        stand_in_group_area(&mut standing);
+
+        stand_at(&mut standing, IN_ZONE);
+
+        assert_eq!(
+            count(&standing.harness, standing.team, TEAM_GROUP_B_ABILITY),
+            1
+        );
+    }
+
+    #[test]
+    fn crossing_into_an_admitting_area_without_moving_gives_the_zone() {
+        let mut standing = standing();
+        stand_in(&mut standing, PLAIN_AREA);
+        stand_at(&mut standing, IN_ZONE);
+
+        stand_in_group_area(&mut standing);
+        assert_eq!(
+            count(&standing.harness, standing.team, TEAM_GROUP_B_ABILITY),
+            1
+        );
+
+        stand_in(&mut standing, PLAIN_AREA);
+        assert_eq!(
+            count(&standing.harness, standing.team, TEAM_GROUP_B_ABILITY),
+            0
+        );
     }
 
     #[test]
