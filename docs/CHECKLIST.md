@@ -610,7 +610,8 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (no handler answers `AkaFesRhythmFinishPlayReq`, which official 3.4 handles nowhere, or `SumoSwitchTeamReq`): PRO-181
 - [ ] prerequisite (the 7.2 client lacks the Fungus Fighters requests): FEA-267 (test), FEA-347 (test)
 - [ ] prerequisite (the 7.2 client lacks the expedition requests): FEA-259
-- [ ] prerequisite (the 7.2 client lacks the gallery score notifies): WLD-335, WLD-336, WLD-337, WLD-338
+- [ ] prerequisite (the 7.2 client lacks the gallery score notifies; it has no class for `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and `GalleryBrokenFloorFallNotify`, 009 12-03): WLD-335, WLD-336, WLD-337, WLD-338, PRO-184 (test), WLD-344 (test)
+- [ ] prerequisite (the 7.2 client has no winter camp explore or battle reward request and no `WinterCampTriathlonRestartReq`: no client code reads the winter camp detail, 009 12-03): FEA-343
 - [ ] prerequisite (official 3.4 has no logic for the three Sea Lamp requests): PRO-174
 - [ ] prerequisite (the 7.2 client sends neither `GetActivityScheduleReq` nor `GetOpActivityInfoReq`, 062's live trace 11-29): FEA-228 (test)
 - [ ] prerequisite (the 7.2 client never sent 6391 in any recorded session): PRO-50 (test)
@@ -659,12 +660,11 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: `ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
 - [ ] client recovery (IDA: the v72 `CoinCollectLevelData` has no `last_choose_skill_no`): FEA-285 (test)
 - [ ] client recovery (IDA: what fills the 7.2 roguelike page's counts of coins A and B, 132 and 133: the activity's `activity_coin_map` or the held items, as for 134): FEA-283 (test)
-- [ ] client recovery (IDA: the 7.2 command ids of what the server handles on the base schema, q369 assumed: the Vintage Market store requests; an IDA confirm of the census-absent `FungusCultivateReq`, `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and `GalleryBrokenFloorFallNotify`, 009 12-02): PRO-176 (test), PRO-184 (test), WLD-344 (test), PRO-175 (test)
+- [ ] client recovery (IDA: the 7.2 command ids of what the server handles on the base schema, q369 assumed: the Vintage Market store requests; an IDA confirm of the census-absent `FungusCultivateReq`, 009 12-02): PRO-176 (test), PRO-175 (test)
 - [ ] client recovery (IDA: `RogueSwitchAvatarRsp` has no 7.2 command id): FEA-283 (test)
 - [ ] client recovery (the 7.2 schema does not list `RoguelikeGadgetInfo`'s fields, so the operators' room info goes out at the base numbers): FEA-283 (test)
 - [ ] client recovery (IDA: `SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652): FEA-283 (test)
 - [ ] client recovery (IDA: the 7.2 command id of the effigy V2 entry request, built on the base schema, q369 assumed): FEA-246
-- [ ] client recovery (IDA: the 7.2 item limit type codes of offerings 6, 8, 16 and 19): FEA-141
 - [ ] client recovery (IDA: the Si Long page's own Reveal thresholds on `OfferingPariDetailData`'s `JDCCOJLEIBP` (13)): FEA-173 (test)
 - [ ] client recovery (IDA: the fungus training runtime's three requests have no 7.2 command id): FEA-267 (test)
 - [ ] client recovery (IDA: the gacha activity's create robot, reset, next stage and element requests have no 7.2 message): FEA-346 (test)
@@ -678,7 +678,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: a 7.2 screen that reads `ChapterStateNotify`): QST-25 (test)
 - [ ] client recovery (IDA: a 7.2 screen that shows `ChapterStateNotify`; Tribal Chronicles reads the tribal chapter list instead, see `tribal.rs`): QST-25 (test)
 - [ ] client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
-- [ ] client recovery (IDA: the 7.2 cmd ids of the UGC dungeon editor requests and responses): FEA-222 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: the 7.2 cmd ids of the other UGC dungeon editor requests and replies, whose shapes a static read cannot tell apart, 009 12-03): FEA-222 (test)
 - [ ] client recovery (IDA: the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
 - [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, holy soil, events items, weapon modes, anecdotes; and which client action opens the Abyss war battle report page in 501308's talk): QST-77 (test), QST-102 (test)
 - [ ] client recovery (IDA: when the client expects Automatic Artistry's `element_mastery_change`: sent at the battle start and after each automatic turn): GCG-65 (test)
@@ -703,7 +703,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: what widget 220133 is; no 7.2 widget config holds it): QST-59 (test)
 - [ ] client recovery (IDA: the 7.2 command id of `PlayerGetForceQuitBanInfoReq`, sent only from a hide and seek play's leave flow, 071 11-29): FEA-331 (test)
 - [ ] client recovery (IDA: the 7.2 command ids of `HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp`, 051): WLD-347
-- [ ] client recovery (IDA: the winter camp explore and battle reward requests and `WinterCampTriathlonRestartReq`): FEA-343
 - [ ] client recovery (the version dump, then IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 request that starts a card game Endless Swarm or puzzle stage, built as `GCGStartChallengeReq` with level type 12 or 13): GCG-103 (test), PRO-319 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 command id of `GCGPVEStartGameRsp`, which no v72 dump or override names, and what the card game PvE details' `is_gcg_pve_mode_open` gates, sent true): GCG-103 (test)

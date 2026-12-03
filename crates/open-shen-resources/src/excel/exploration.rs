@@ -165,7 +165,7 @@ fn blossom_conds<'de, D: Deserializer<'de>>(
         .collect())
 }
 
-/// The 3.4 codes of the names 7.2 rows carry.
+/// The codes of the names 7.2 rows carry.
 fn item_limit_code(name: &str) -> Option<ItemLimitType> {
     let code = match name {
         "ITEM_LIMIT_NONE" => ItemLimitType::NONE,
@@ -176,13 +176,19 @@ fn item_limit_code(name: &str) -> Option<ItemLimitType> {
         "ITEM_LIMIT_EXPLORATION_LINE_LEVEL_REWARD" => ItemLimitType::EXPLORATION_LINE_LEVEL_REWARD,
         "ITEM_LIMIT_ACTIVITY_MICHIAE_MATSURI" => ItemLimitType::ACTIVITY_MICHIAE_MATSURI,
         "ITEM_LIMIT_LUMEN_STONE_LEVEL" => ItemLimitType::LUMEN_STONE_LEVEL,
+        "ITEM_LIMIT_OFFERING_PARI_LEVEL" => ItemLimitType::OFFERING_PARI_LEVEL,
+        "ITEM_LIMIT_SILONG" => ItemLimitType::SILONG,
+        "ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD" => {
+            ItemLimitType::FIRMAMENTMNEMO_OFFERING_REWARD
+        }
+        "ITEM_LIMIT_ALTAR_OFFERING_REWARD" => ItemLimitType::ALTAR_OFFERING_REWARD,
         _ => return None,
     };
 
     Some(code)
 }
 
-/// Any name without a known 3.4 code fails the row.
+/// Any name without a known code fails the row.
 fn item_limit_type<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ItemLimitType, D::Error> {
     let name = String::deserialize(deserializer)?;
     item_limit_code(&name).ok_or_else(|| {
@@ -593,7 +599,7 @@ pub struct OfferingOpenStateRow {
     pub is_allow_host_in_mp_mode: bool,
     pub activity_id: u32,
     pub max_level_limit_type: OfferingMaxLevelLimit,
-    /// The level rewards' limit type; a name newer than 3.4 reads as none, its code unknown.
+    /// The level rewards' limit type; an unknown name reads as none.
     #[serde(deserialize_with = "offering_item_limit")]
     pub item_limit: ItemLimitType,
     /// Where the offering stands; an `UNLOCK_POINT` without a scene means this one.
@@ -1155,7 +1161,7 @@ mod tests {
     }
 
     #[test]
-    fn an_offering_open_state_row_reads_its_item_limit_name_as_the_3_4_code() {
+    fn an_offering_open_state_row_reads_its_item_limit_name_as_the_7_2_code() {
         let read = |json: &str| serde_json::from_str::<OfferingOpenStateRow>(json).unwrap();
         let limit = |name: &str| read(&format!(r#"{{"itemLimit": "{name}"}}"#)).item_limit;
 
@@ -1175,7 +1181,17 @@ mod tests {
             limit("ITEM_LIMIT_LUMEN_STONE_LEVEL"),
             ItemLimitType::LUMEN_STONE_LEVEL
         );
-        assert_eq!(limit("ITEM_LIMIT_SILONG"), ItemLimitType::NONE);
+        assert_eq!(limit("ITEM_LIMIT_SILONG"), ItemLimitType(4400));
+        assert_eq!(limit("ITEM_LIMIT_OFFERING_PARI_LEVEL"), ItemLimitType(3602));
+        assert_eq!(
+            limit("ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD"),
+            ItemLimitType(6506)
+        );
+        assert_eq!(
+            limit("ITEM_LIMIT_ALTAR_OFFERING_REWARD"),
+            ItemLimitType(7012)
+        );
+        assert_eq!(limit("ITEM_LIMIT_NEVER_NAMED"), ItemLimitType::NONE);
         assert_eq!(read("{}").item_limit, ItemLimitType::NONE);
     }
 

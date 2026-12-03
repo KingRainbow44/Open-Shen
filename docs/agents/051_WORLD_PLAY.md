@@ -2896,9 +2896,10 @@ feature each proves:
   world-scene `InfoHooks::leaving` hook, as designed under "M8 sweep fixes".
 - [x] Stage A kinds `BALLOON`, `FALL`, `CATCH_FLOWER`, `BULLET_GAME` and `BROKEN_FLOOR`, as built
   under "Stage A kinds"; none is reachable from a 7.2 group script; in-game items recorded.
-- [ ] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds").
-  Blocked: client recovery for `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
-  `GalleryBrokenFloorFallNotify`; the 7.2 client lacks the other four as commands (009 12-01).
+- [x] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds"): none
+  exist. The 7.2 client has no class for `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
+  `GalleryBrokenFloorFallNotify` (009 12-03) and lacks the other four as commands (009 12-01), so
+  all seven go out on the base schema only; a blocker that cannot be obtained (7.2 behaviour).
 - [x] The balloon and fall settle scores and their watcher reports in the game seam, as designed
   under "Stage A settle scores"; tests first.
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
@@ -3463,3 +3464,7 @@ None.
   co-op joiner gets kill points and the settle; the teach level comes from
   `MechanicusExcelConfigData.teachDifficultLevel`, the 1000 floor only without the file. Tests
   failed first. In-game check under WLD-348, not run.
+- [12-03-2026] (04:50:00) Client recovery on `feat/protocol-client-recovery-batch-12-03` (WLD-344, PRO-184): the 7.2
+  client has no class for `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
+  `GalleryBrokenFloorFallNotify` (009 12-03), so the seven Stage A score notifies stay on the
+  base schema; a blocker that cannot be obtained (7.2 behaviour).

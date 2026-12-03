@@ -98,8 +98,11 @@ remaining UGC dungeon writes and their responses, except three that keep their o
 (`SaveUgcDungeonDeploymentReq` 1262, `UgcGetShopGadgetInfoReq` 1545, `UgcPlayerAssembleBuffRsp`
 1548), so the crate answers the whole table. Of all
 these, the 7.2 numbering maps `GetUgcReq` (24446) and `SaveUgcReq` with both responses
-(`GetUgcRsp` 4052, `SaveUgcRsp` 8131), so only those two answer a 7.2 client; the other
-requests' 7.2 cmd ids are client recovery (Progress 11-28 11:10). Of `UgcNotify` (27319) it maps only `is_ugc_feature_closed` (8), so the
+(`GetUgcRsp` 4052, `SaveUgcRsp` 8131), so only those two answer a 7.2 client. Of the UGC dungeon
+editor it maps twelve messages (009 12-03): the enter pair, the add, save data, deployment,
+import, publish, published setting change and shop gadget info requests, the edit room pair and
+the assemble buff reply; a request whose reply has no 7.2 id still decodes but goes unanswered.
+The other requests' 7.2 cmd ids are client recovery (Progress 11-28 11:10). Of `UgcNotify` (27319) it maps only `is_ugc_feature_closed` (8), so the
 7.2 client reads publishing and share links as open until those flags are recovered from the 7.2
 client (protocol repository, v72 overrides); the `is_ugc_feature_closed` fallback reaches it.
 
@@ -236,10 +239,11 @@ dungeon menu).
   them by the two rules in `music.rs`, `custom.rs` and `dungeon.rs` (FEA-223).
 - [x] Give the remaining UGC dungeon writes a base `command` and answer them
   `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN` (FEA-222).
-- [ ] Map the 7.2 cmd ids of the requests answered on base commands only. Blocked: the 7.2
-  numbering maps none of them (only the responses `GetUgcBriefInfoRsp`, `PublishUgcRsp`,
-  `CheckUgcUpdateRsp` and `RemoveCustomDungeonRsp`), so a 7.2 client's request never decodes;
-  client recovery in the protocol repository (FEA-223).
+- [ ] Map the 7.2 cmd ids of the requests answered on base commands only. Twelve UGC dungeon
+  editor messages are mapped (009 12-03, FEA-222); the music game and custom dungeon requests
+  have none mapped (only the responses `GetUgcBriefInfoRsp`, `PublishUgcRsp`, `CheckUgcUpdateRsp`
+  and `RemoveCustomDungeonRsp`), and the other editor messages share shapes a static read cannot
+  tell apart. Waiting: client recovery by a runtime read of the 7.2 client (FEA-222, FEA-223).
 - [ ] Add each 7.2-only request the in-game checks find to base (009's "Base gaps"), then answer
   it by the two rules. Blocked: waits on the FEA-222 and FEA-223 in-game checks.
 - [x] Record the in-game items in the crate's `INDEX.md`; full gate.
@@ -338,3 +342,7 @@ None.
   schema lets this build" (agent pick: ids echoed, the values a write would change left out). No
   3.4 class exists for the UGC dungeon. Test seen failing on `todo!()` first. Their 7.2 cmd ids
   are still client recovery, so a 7.2 client reaches none of them.
+- [12-03-2026] (04:50:00) Client recovery on `feat/protocol-client-recovery-batch-12-03` (FEA-222): twelve UGC dungeon
+  editor messages mapped on their 7.2 ids in the protocol repository with goldens (009 12-03),
+  so a 7.2 client's enter, add, save data, deployment, import, publish, setting change, edit room
+  and shop gadget info requests decode. The other editor messages wait on a runtime read.

@@ -6724,10 +6724,8 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     gallery; each hit, catch or fall shows its score or count on screen as it happens.
     - blocked: prerequisite (the 7.2 client lacks `GalleryBalloonShootNotify`,
       `GalleryBulletHitNotify`, `GalleryFlowerCatchNotify` and `GalleryFallCatchNotify` as commands,
-      009 12-01)
-    - waiting: client recovery (an IDA confirm: the export holds no class for any of
-      `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and `GalleryBrokenFloorFallNotify`,
-      009 12-02)
+      009 12-01, and has no class for `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
+      `GalleryBrokenFloorFallNotify`, 009 12-03)
 
 ### 6.3 Multistage plays
 Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_and_seek.rs`, `tower_defense.rs`). Plans: 051, 053, 062. Milestones: M8.
@@ -11513,9 +11511,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward can
     be claimed from the offering menu, one time only.
 - [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
-  - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_3_4_code`
-  - waiting: client recovery (IDA: the 7.2 item limit type codes of offerings 6, 8, 16 and 19, which
-    reward under none until then; 069 Tasks)
+  - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_7_2_code`
   - [ ] **In-game:** on a fresh account with `openstate 2000 1`, talk to the Sacred Sakura for the first time; its new mark clears and stays cleared after a relog.
   - [ ] **In-game:** pack edit: run `openstate 2000 1` and `give 304 75`, offer at the Sacred
     Sakura up to level 3 and claim its level 2 and 3 rewards from the offering menu; both pay
@@ -11523,6 +11519,11 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     `sourceType` 2002, `EXPLORATION_LINE_LEVEL_REWARD`). Then set both rows' `sourceType` to 89
     (`SNOW_MOUNTAIN_TREE_LEVEL`) and restart; the same on another account claims both and nothing
     arrives.
+  - [ ] **In-game:** pack edit: add `Server/RewardOutputControl.json` rows for 314002 and 314003
+    (Si Long, offering 8) with `sourceType` 4400 (`ITEM_LIMIT_SILONG`), restart, run `openstate
+    4400 1` and `give 107026 15`, offer at Si Long up to level 3 and claim its level 2 and 3
+    rewards; both pay their items. With both rows' `sourceType` set to 2002 instead, another
+    account claims both and nothing arrives.
 - [x] **FEA-142** An offering level-up tells its group the new level (`NotifyOfferingGroup`) and sets its gadget chain level (`SET_GADGET_CHAIN_LEVEL`), kept across a relog; scripts read it with `GetOfferingLevel`.
   - unit-tested: feature-exploration `a_level_up_asks_its_group_to_hear_the_new_level`, `a_level_up_sets_its_gadget_chain_level`, `a_chain_action_needs_a_chain_and_a_level`, `each_level_reached_emits_offering_level_changed`; script-feature-exploration `get_offering_level_reads_the_owners_offering_and_0_without_a_record`
   - see also: ACC-200, ACC-271
@@ -12544,7 +12545,7 @@ Crates: feature-ugc. Plans: 073. Milestone: M8 (last).
   - [x] **In-game:** log in; the gate trace shows `UgcNotify` (27319) once in the login burst and no undecodable frame.
 - [x] **FEA-222** The music game and UGC dungeon write requests answer their not-open retcodes (`GetUgcReq` `UGC_DATA_NOT_FOUND`, `SaveUgcReq` `UGC_NOT_OPEN`, the starred dungeon and room ops, candidate team create, shop buy and every other UGC dungeon editor write (enter, add, save, delete, edit, room, team, import, shop, tower, buff, chest, publish, like) `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`), echoing the requests' identifying fields.
   - unit-tested: feature-ugc `every_write_request_answers_its_features_not_open_retcode`, `answers_echo_the_requests_identifying_fields`, `every_ugc_dungeon_editor_write_answers_edit_closed_and_echoes_its_ids`
-  - partial: the UGC dungeon editor writes are answered on base commands only / their 7.2 cmd ids are not mapped
+  - partial: the UGC dungeon editor's enter, add, save data, deployment, import, publish, setting change, edit room and shop gadget info requests decode on their 7.2 ids (009 12-03), and the enter, edit room and assemble buff replies reach a 7.2 client / the other editor writes and replies are answered on base commands only
   - [ ] **In-game:** open the music game beatmap browser from its event or gadget; the list opens
     empty and closes normally, with no endless loading indicator. Runnable once the 7.2 numbering
     maps the brief, state and update requests FEA-223 answers on base commands.
@@ -12556,8 +12557,8 @@ Crates: feature-ugc. Plans: 073. Milestone: M8 (last).
   - [ ] **In-game:** in the UGC dungeon editor, create a dungeon, save it, enter it to play and
     publish it; each step shows the client's refusal message and the editor stays usable, never
     a spinner.
-    - waiting: client recovery (IDA: the 7.2 cmd ids of the UGC dungeon editor requests and
-      responses)
+    - waiting: client recovery (a runtime read of the 7.2 client: the 7.2 cmd ids of the other
+      editor requests and replies, whose shapes a static read cannot tell apart, 009 12-03)
 - [ ] **FEA-223** The other UGC requests (music game brief, state and update, read requests answered success with empty contents; the custom dungeon `custom.rs`, every request answered not open as official) and each 7.2-only request the in-game checks find.
   - plan: 073 (tasks "Give the other requests a base `command`", "Add each 7.2-only request")
   - unit-tested: feature-ugc `read_requests_answer_success_with_nothing_in_them`, `a_brief_lookup_by_guid_finds_nothing`, `custom_dungeon_reads_answer_not_open_with_nothing_in_them`, `beatmap_publish_and_delete_answer_ugc_not_open`, `every_custom_dungeon_write_answers_not_open_and_echoes_its_ids`
@@ -13207,7 +13208,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     and in again; nothing more is dropped for it.
 - [x] **FEA-259** Expedition paths, assists and their requests.
   - unit-tested: feature-activity `opening_draws_the_days_paths_onto_free_marks`, `a_difficulty_one_path_waits_for_the_days_challenge`, `a_new_day_keeps_started_paths_and_draws_again`, `a_start_takes_the_avatars_and_counts_against_the_day`, `a_start_is_refused_in_official_order`, `the_bonus_probability_weighs_level_and_element`, `a_started_path_finishes_after_its_hours`, `a_recall_frees_the_path_and_the_count`, `the_reward_pays_the_level_and_fetches_a_new_path`, `a_candidate_already_a_path_stays_a_candidate_and_takes_no_mark`, `the_reward_level_follows_the_thresholds`, `the_detail_lists_the_paths_and_the_count`, `each_finished_path_counts_and_moves_the_finish_watcher`, `a_settled_expedition_stops_its_timer_and_finishes_no_path`, `an_avatar_on_any_path_is_held_until_the_path_lets_it_go`, `an_assisted_start_lends_the_friends_shown_avatar_to_the_bonus`, `an_assist_needs_a_friends_shown_avatar_not_already_out`, `a_finished_assisted_path_tells_the_friend`, `an_assist_uid_without_its_avatar_is_neither_kept_nor_told`, `the_assist_list_keeps_the_newest_hundred`, `the_recall_and_reward_requests_answer_their_path`, `a_taken_reward_answers_the_level_paid`; player-core `an_avatar_on_an_expedition_path_cannot_go_on_an_expedition`; resources `expedition_path_rows_read_their_elements_rewards_and_scrambled_refresh_count`; game `expedition_parses_start_recall_and_reward_and_refuses_a_bad_line`, `offline_op_kind_numbers_match_the_oneof_field_numbers`; multi `op_kinds_are_the_oneof_field_numbers`
-  - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and `GetExpeditionAssistInfoListReq`)
+  - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and `GetExpeditionAssistInfoListReq`, 009 12-03)
   - plan: 062 ("Expedition paths", "Expedition assists"), 034
   - crates: feature-activity (`expedition_path.rs`, `expedition.rs`, `assist.rs`), resources, transport, multi, game (console, `seam/activity.rs`, `save/offline.rs`, `multi/social.rs`)
   - see also: FEA-258
@@ -13549,7 +13550,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - crates: feature-activity, resources, game, player-watcher, types
   - unit-tested: feature-activity `a_snowman_needs_the_opening_camp_and_a_group_its_schedule_lists`, `every_snowmans_parts_must_be_held_at_once`, `the_detail_sums_every_snowmans_parts_by_item`, `the_snowman_watcher_counts_the_snowmen_of_at_least_its_parts`, `a_snowman_watcher_counts_the_snowmen_built_before_it_was_added`; resources `a_snowman_row_reads_its_schedule_groups_and_items`; game `the_console_line_reads_the_snowman_entity_and_its_nodes`; feature-activity `the_open_exec_starts_the_first_stages_on_their_open_day`, `the_last_snow_drift_finishes_the_stage_and_starts_the_next`, `each_started_stage_registers_its_group_link_bundle`, `its_battle_challenge_finishes_the_stage_and_starts_the_next`, `races_open_by_their_day_once_the_race_exec_ran`, `a_race_keeps_its_best_score_from_its_gallery`, `the_close_exec_closes_the_content_on_its_day`, `the_detail_reports_each_stage_and_race`; resources `a_race_row_reads_its_gallery_bundle_and_day`, `a_battle_row_reads_its_bundle_and_challenge_index`, `the_cond_exec_names_read_as_their_actions`
   - partial: built, the snowmen with their watcher through the console / no triathlon gallery settle reports a race score yet (051), and gifts, wishes, the explore and battle rewards and the triathlon restart are not built
-  - waiting: client recovery (IDA: the explore and battle reward requests and `WinterCampTriathlonRestartReq` have no placed 7.2 command)
+  - blocked: prerequisite (the 7.2 client has no explore or battle reward request and no `WinterCampTriathlonRestartReq`: no client code reads the winter camp detail, 009 12-03)
   - blocked: prerequisite (the 7.2 client has no gift, wish or accept request: their data sits only in command-less classes, 009 12-02)
   - blocked: prerequisite (the 7.2 client has no `WinterCampEditSnowmanCombinationReq`, 009 12-01)
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
@@ -14250,7 +14251,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - plan: 062 ("Irodori flower themes", "Irodori poetry")
   - partial: the poetry scan and fill calls (official order and retcodes, the theme's parent quest var 1, the current theme moving on, the theme's `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers), the detail's `poetry_data` and the two poetry quest events; the chess open exec, the card equip and unequip calls and the chess entry (official `checkLevelMapOpen`, the map's card pool and point cap; `EnterIrodoriChessDungeonReq` on its base schema shape), the flower edit's activity half (every shelf's held flowers, pass parts, the group's slot answer), the master level open exec, the chess and master opens on login for a record whose conds were met first, and the detail's chess (with the settle's bests), the settle's new best stepping its map's `IRODORI_CHESS_STAGE_REACH_SCORE` watchers (also refreshed from the best held when added), used flower and master halves, and the master galleries (official `IrodoriMasterGallery`: `IrodoriMasterStartGalleryReq`'s checks with `checkCanStartGallery`'s owner-alone ones, the jump to the level group's own point, the level group registered and loaded, the chosen avatar's listed trial and every buff dropped on arrival, the stop when another player enters, the difficulty and ready group events, the cutscene clock, the finish, timeout and death settles, the recycle, the settle notify, the best times and the `IRODORI_FINISH_MASTER_STAGE` watchers) / the request handlers without command ids in either schema (flower edit, scan, fill, card equip and unequip) are reached only from the activity calls
   - unit-tested: feature-activity `the_chess_opens_on_its_cond_day_and_each_level_a_day_after_the_last`, `equipping_needs_the_chess_the_levels_day_the_pool_and_the_points`, `a_hard_map_needs_its_normal_maps_unlock_score`, `unequipping_takes_one_card_or_every_card_off`, `entering_plays_the_maps_dungeon_with_its_pooled_cards_within_the_points`, `the_master_exec_opens_each_difficulty_of_its_level_once`, `a_new_chess_record_moves_the_score_watchers_of_its_map_once_it_reaches_theirs`, `a_chess_score_watcher_counts_a_best_already_held_when_it_is_added`, `a_record_whose_open_execs_were_skipped_opens_the_chess_and_masters_on_login`, `a_detail_main_saved_reads_its_themes_and_chess_bests`, `an_arrangement_matching_its_group_satisfies_the_theme_once`, `a_doubled_slot_a_short_arrangement_or_a_stripped_group_satisfies_nothing`, `a_theme_without_its_group_row_keeps_the_shelf_and_fails_unless_satisfied`, `every_shelfs_flowers_must_be_held_at_once_and_the_detail_sums_them`, `an_unknown_shelf_a_locked_theme_or_a_closed_activity_is_refused`, `each_run_exec_reads_its_params`, `an_exec_the_base_cannot_run_or_read_is_refused`, `every_cmd_activity_request_has_a_handler_or_a_stub`; resources `the_cond_exec_names_read_as_their_actions`, `a_level_finds_its_map_by_difficulty_and_opens_on_its_day`, `the_irodori_flower_group_and_master_level_rows_read_their_shapes`; feature-activity `a_master_start_needs_the_opening_level_its_difficulty_and_no_running_gallery`, `the_third_difficulty_needs_the_second_finished`, `a_started_master_gallery_is_running_and_tried`, `a_finished_settle_keeps_the_least_time_and_clears_the_running_gallery`, `a_master_settle_reports_its_watchers_as_official`, `a_viewed_cutscene_is_kept_per_level`; world-play `a_score_update_needs_both_flags_and_stops_finished`, `the_finish_time_counts_whole_seconds_from_the_cutscene_end`, `the_cutscene_ends_once`, `each_stop_reason_settles_as_official`, `the_info_carries_the_level_difficulty_and_cutscene_flag`; world-play `another_player_entering_stops_it_and_the_owner_does_not`; game `only_the_world_owner_alone_with_no_quest_avatar_or_held_team_may_start`, `the_jump_lands_on_the_level_groups_own_point`, `the_level_group_loads_on_arrival_with_no_player_near_it`, `a_settle_unregisters_the_level_group_of_an_owner_already_gone`, `only_the_difficulty_event_carries_the_cutscene_flag`; player-watcher `irodori_finish_master_stage_is_a_leaf_the_master_settle_reports`; feature-activity `a_scan_records_its_index_once_and_raises_the_minimum_once`, `a_scan_of_another_type_an_unlisted_index_or_past_the_limit_is_refused`, `a_fill_writes_its_quest_var_chooses_the_line_and_moves_to_the_next_theme`, `a_fill_is_refused_in_officials_order`, `a_fill_moves_its_poetry_theme_watcher_once`, `the_detail_shows_every_poetry_theme_and_the_current_one`; resources `a_poetry_theme_reads_its_7_2_shape`, `a_theme_lists_every_index_of_its_scan_configs_only`, `inspiration_reads_its_columns_else_official_3_4s_four_and_index_count`; player-watcher `the_treasure_map_region_and_irodori_theme_kinds_are_leaves_their_activities_report`
-  - blocked: prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
+  - blocked: prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`, 009 12-03)
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2012001 2012 <begin> <end>` and log in; the gate trace's `ActivityInfoNotify` for 2012 carries `irodori_info.poetry_data` with `cur_theme_id` 1 and themes 1 to 3, their `min_progress` 4 and `max_progress` 9, 17 and 8.
   - [ ] **In-game:** with the 2012 entry and main 72691 accepted, scan four of theme 1's flowers with the poetry camera; each `IrodoriScanEntityRsp` answers retcode 0 with `is_get_inspiration`, step 7269102 finishes on the fourth, and filling a scanned line answers retcode 0 and finishes 7269104.
     - blocked: prerequisite (the 7.2 client lacks `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
@@ -18121,7 +18122,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [x] **PRO-184** The seven gallery score notifies `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify` and `GalleryBrokenFloorFallNotify`: the server sends them on the base schema; the 7.2 client has no command for them.
   - see also: WLD-344
   - [ ] **In-game:** play a balloon shooting gallery; each hit adds its score on screen from `GalleryBalloonScoreNotify`.
-    - waiting: client recovery (an IDA confirm: the export holds no class for `GalleryBalloonScoreNotify`, 009 12-02)
+    - blocked: prerequisite (the 7.2 client has no class for `GalleryBalloonScoreNotify`, 009 12-03)
 - [x] **PRO-185** `CharAmusementInfo` carries `preview_stage_index` and `total_cost_time`.
   - unit-tested: proto-v72 `v72_char_amusement_info_carries_the_preview_stage_at_1_and_the_cost_time_at_2`
   - unblocked: `preview_stage_index` (1) and `total_cost_time` (2) recovered, nothing left to build

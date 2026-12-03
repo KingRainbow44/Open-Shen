@@ -8468,10 +8468,11 @@ most need an operator calendar entry, set through admin:
     tests first.
 - [x] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
   hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
-  - [ ] The expedition paths, assists and their requests; still stubbed. Client recovery:
-    `ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and
-    `GetExpeditionAssistInfoListReq` have no 7.2 command id (the 7.2 schema has only
-    `GetExpeditionAssistInfoListRsp`'s fields, without one), so the 7.2 client cannot reach them.
+  - [ ] The expedition paths, assists and their requests; still stubbed. Blocked, cannot be
+    obtained (7.2 behaviour): `ExpeditionStartReq`, `ExpeditionRecallReq`,
+    `ExpeditionTakeRewardReq`, `GetExpeditionAssistInfoListReq` and their replies have no 7.2
+    command id; the page builds the recall and take reward requests, which the send path drops
+    (009 12-03).
 - [x] `lantern_rite.rs`, `vintage.rs` and `luminance.rs`, three `KINDS` entries, as designed
   under "Lantern Rite, vintage presents and luminance stone stages"; 017's present and stage
   rows; tests first.
@@ -8520,8 +8521,10 @@ most need an operator calendar entry, set through admin:
     7.2 gives neither anything to do (Progress, 11-28 08:26).
   - [x] The winter camp and find hilichurl kinds, as designed under "Winter camp and find
     hilichurl kinds"; tests first.
-  - [ ] Winter camp snowmen, gifts, wishes, rewards and the triathlon restart; they wait on their
-    requests' 7.2 command ids (009). The race score waits on 051's triathlon gallery settle.
+  - [ ] Winter camp snowmen, gifts, wishes, rewards and the triathlon restart. Blocked, cannot be
+    obtained (7.2 behaviour): no 7.2 client code reads the winter camp detail, and none of their
+    requests has a 7.2 command id (009 12-03). The race score waits on 051's triathlon gallery
+    settle.
 - [x] The crystal link entry (`CrystalLinkEnterDungeonReq`, base 304) and its dungeon context,
   as designed under "Crystal link kind"; the 7.2 client has no command id for it.
 - [x] `fleur_fair.rs`: `latest_dungeon_section` over the cond execs' open sections and the
@@ -8537,9 +8540,9 @@ most need an operator calendar entry, set through admin:
   contents, the seam and 034's `irodori`; tests first.
 - [x] The `TRIGGER_IRODORI_FINISH_FLOWER_THEME` report and 061's leaf, as designed under "Irodori
   flower themes"; tests first.
-- [ ] Irodori's flower edit, scan and fill poetry requests (FEA-358): client recovery of their
-  7.2 command ids first. Only the edit's reply, `IrodoriEditFlowerCombinationRsp` (27629), has
-  one.
+- [ ] Irodori's flower edit, scan and fill poetry requests (FEA-358). Blocked, cannot be obtained
+  (7.2 behaviour): none of the three requests has a 7.2 command id, and the edit's reply,
+  `IrodoriEditFlowerCombinationRsp` (27629), is referenced by no client code (009 12-03).
   - [x] The poetry scan and fill calls, the detail's poetry and both quest events, as designed
     under "Irodori poetry"; tests first. Their request handlers wait on the command ids.
 - [x] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
@@ -10523,3 +10526,8 @@ most need an operator calendar entry, set through admin:
   other kinds share as official `AVATAR_SNAPSHOT_TYPE_NONE` (the instable spray's). Official
   `CrystalLinkActivity::onClear` recalls nothing; its guid recall runs at the dungeon leave, a
   failed entry and the login, all built. The test failed on the old kind first.
+- [12-03-2026] (04:50:00) Client recovery on `feat/protocol-client-recovery-batch-12-03`, docs only (FEA-343,
+  FEA-358, FEA-259): the 7.2 client has no command for the winter camp snowman, gift, wish,
+  reward and triathlon restart requests (no client code reads the winter camp detail), for
+  Irodori's flower edit, scan and fill requests, or for the expedition start, recall, take reward
+  and assist list requests (009 12-03). Each is a blocker that cannot be obtained (7.2 behaviour).

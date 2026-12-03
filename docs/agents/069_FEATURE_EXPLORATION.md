@@ -427,10 +427,10 @@ uid, offering_id, level }` (official `OfferingLevelupEvent`), reported as `TRIGG
 (level reached or passed; dropped until player-watcher has the leaf). `TakeOfferingLevelRewardReq`:
 reached and not taken (`OFFERING_LEVEL_NOT_REACH`, `OFFERING_LEVEL_HAS_TAKEN`). Both level reward
 paths pass `ACTION_REASON_OFFERGING_LEVEL` with the open state row's `itemLimit`, as official
-(89, 2002, 2500 and 2600 in 3.4); a name newer than 3.4 (`ITEM_LIMIT_SILONG`,
-`ITEM_LIMIT_OFFERING_PARI_LEVEL`, `ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD`,
-`ITEM_LIMIT_ALTAR_OFFERING_REWARD`) reads as none until its 7.2 code is recovered from the client's
-`ItemLimitType` enum (client recovery).
+(89, 2002, 2500 and 2600 in 3.4); the names newer than 3.4 read as the 7.2 client's codes
+(`ITEM_LIMIT_SILONG` 4400, `ITEM_LIMIT_OFFERING_PARI_LEVEL` 3602,
+`ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD` 6506, `ITEM_LIMIT_ALTAR_OFFERING_REWARD` 7012), and an
+unknown name as none.
 `OfferingInteractReq`: first talk flag. Login sets a new record to its first level row and flags
 a raised version cap. `SET_GADGET_CHAIN_LEVEL` (param `"<chain>,<level>"`) sets the chain through
 player-core's `set_chain_level` with the notify, as official `execAction`; a param that is not at
@@ -1210,8 +1210,8 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   (seam): `an_enemy_with_a_boss_chest_lists_the_week_s_takes_of_its_take_num`,
   `a_place_lists_its_group_s_refresh_interval`,
   `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`.
-- Not built: `next_boss_chest_refresh_time` (7.2 field not settled: 11 carries AstaPS's name but
-  no reader was located), `exist_group_variable`, `is_use_group_position` and the replaced-group
+- Not built: `next_boss_chest_refresh_time` (the 7.2 client shows none: its Enemies page copies
+  11 and never reads it back, 009 12-03), `exist_group_variable`, `is_use_group_position` and the replaced-group
   skip.
 
 - The daily notify (official `sendQuestDailyNotify`): `Investigations.daily_notify_read`
@@ -2544,7 +2544,9 @@ feature each proves:
   a loaded group's refresh time in the enemy list.
 - [x] An unloaded group's refresh time in the enemy list, from its saved last refresh
   (`load::last_refresh`); tests first.
-- [ ] Enemy list fields not built: `next_boss_chest_refresh_time`, whose 7.2 field is not settled.
+- [x] Enemy list fields not built: `next_boss_chest_refresh_time`. Settled as not sent: the 7.2
+  Enemies page copies field 11 into its record and never reads it back, so the 7.2 client shows
+  no boss chest refresh time (009 12-03; 7.2 behaviour).
   - [x] `resin` and the weekly boss discount, as designed under the enemy list (M8 sweep F);
     tests first.
   - [x] The boss chest counts and `refresh_interval` (7.2 fields 2, 14 and 13); tests first.
@@ -2621,9 +2623,10 @@ feature each proves:
   has no 7.2 client reader, so it cannot be obtained from the client. The Natlan
   `ReputationCityTotalReward` rows' `LLJPGFLHBBJ` and the requests that read and claim them are
   recovered (Progress 11-29-2026 01:30:00).
-- [ ] Recovery: the 7.2 codes of `ITEM_LIMIT_SILONG`, `ITEM_LIMIT_OFFERING_PARI_LEVEL`,
-  `ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD` and `ITEM_LIMIT_ALTAR_OFFERING_REWARD` from the 7.2
-  client's `ItemLimitType` enum; offerings 6, 8, 16 and 19 reward under none until then.
+- [x] Recovery: the 7.2 codes of `ITEM_LIMIT_SILONG` (4400), `ITEM_LIMIT_OFFERING_PARI_LEVEL`
+  (3602), `ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD` (6506) and `ITEM_LIMIT_ALTAR_OFFERING_REWARD`
+  (7012) from the 7.2 client's `ItemLimitType` enum, which keeps every 3.4 code (009 12-03);
+  offerings 6, 8, 16 and 19 reward under them.
 - [x] The Natlan total reward: answer 5191 with the city's tribes and taken ids, and 26462 by the
   recovered claim rule (FEA-315); tests first. Built (Progress 11-29-2026 01:50:00); the
   refusal retcodes stay agent picks until 079's recording names the official ones.
@@ -3645,3 +3648,8 @@ None.
     textmap strings, not in code, so it cannot be obtained statically.
   - No code changed: the resource comments on the two reward columns now name the client as the
     source. The in-game checks lose their client recovery lines; none run.
+- [12-03-2026] (04:50:00) Client recovery on `feat/protocol-client-recovery-batch-12-03` (FEA-141, FEA-152): the 7.2
+  `ItemLimitType` enum keeps every 3.4 code and gives the four offering limits 4400, 3602, 6506
+  and 7012; types gains them and the offering open state rows read them, so offerings 6, 8, 16
+  and 19 pay their level rewards under them. Test seen failing first. The Enemies page never
+  reads `next_boss_chest_refresh_time`'s field back, so it stays unsent (7.2 behaviour).
