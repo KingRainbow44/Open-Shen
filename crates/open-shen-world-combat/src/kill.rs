@@ -98,6 +98,8 @@ pub struct AvatarDied {
     pub killer: Option<Entity>,
     /// The killing change's ability, for official `triggerKilledBySpecificAbility`.
     pub ability: Option<Arc<ConfigAbility>>,
+    /// Official `isAllAvatarDead` right after this death: a wipe sets it on its last death only.
+    pub team_wiped: bool,
 }
 
 impl Event for AvatarDied {}
@@ -210,6 +212,8 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
         let die_type = world
             .get::<crate::life::Life>(entity)
             .map_or(PlayerDieType::None, |life| life.die_type);
+        let team_wiped =
+            owner_of(world, entity).is_some_and(|(player, _)| all_avatars_dead(world, player));
         let died = AvatarDied {
             uid,
             avatar: Guid(guid),
@@ -217,6 +221,7 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
             scene: in_scene.scene,
             killer: change.source,
             ability: change.ability.clone(),
+            team_wiped,
         };
         emit(world, died);
         if let Some((player, _)) = owner_of(world, entity) {
@@ -233,6 +238,13 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
             motion.state = MotionState::STANDBY;
         }
     }
+}
+
+/// Official `isAllAvatarDead`: no field avatar alive; none on the field counts as dead.
+pub fn all_avatars_dead(world: &World, player: Entity) -> bool {
+    on_field(world, player)
+        .into_iter()
+        .all(|avatar| !is_alive(world, avatar))
 }
 
 /// Official `allAvatarDie`: each living field avatar dead with its HP kept, `reason`'s die type.
@@ -576,6 +588,7 @@ mod tests {
                 scene: scene.scene,
                 killer: None,
                 ability: None,
+                team_wiped: true,
             }]
         );
     }
@@ -743,6 +756,36 @@ mod tests {
         assert!(scene.kinds().is_empty());
         let last = scene.world.get::<LastDeath>(scene.player).unwrap();
         assert_eq!(last.die_type, PlayerDieType::Drawn);
+    }
+
+    #[test]
+    fn a_team_wipe_marks_only_its_last_death_as_the_wipe() {
+        let mut scene = Scene::new();
+        let first = scene.avatar(props());
+        let second = scene.avatar_with(Guid::new(OWNER, 8), props());
+        scene.field(first, 0);
+        scene.field(second, 1);
+
+        all_avatar_die(&mut scene.world, scene.player, HpReason::SubDrawn).unwrap();
+
+        let died = scene.events::<AvatarDied>();
+        let wiped: Vec<bool> = died.iter().map(|died| died.team_wiped).collect();
+        assert_eq!(wiped, [false, true]);
+    }
+
+    #[test]
+    fn a_field_avatar_in_any_state_but_alive_counts_as_dead() {
+        let mut scene = Scene::new();
+        let first = scene.avatar(props());
+        let second = scene.avatar_with(Guid::new(OWNER, 8), props());
+        scene.field(first, 0);
+        scene.field(second, 1);
+        assert!(!all_avatars_dead(&scene.world, scene.player));
+
+        scene.world.get_mut::<Life>(first).unwrap().state = LifeState::Dead;
+        scene.world.get_mut::<Life>(second).unwrap().state = LifeState::Revive;
+
+        assert!(all_avatars_dead(&scene.world, scene.player));
     }
 
     #[test]

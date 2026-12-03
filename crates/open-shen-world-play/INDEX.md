@@ -236,8 +236,9 @@ seek, Irodori chess and mechanicus kinds.
   deleted on a world leave and at the clear), the init's co-op switch and born transfer, the
   count's and `force_back_to_born`'s pull back, the interrupt's safe point (saved as the return
   point and previous scene spot of an owner elsewhere) and `direct_rewards` granted through the game's
-  `BattleRewards` hook into the result, and the reborn point of each battle from the prepare to
-  the start in the scene's `NearestReborn`.
+  `BattleRewards` hook into the result, the reborn point of each battle from the prepare to
+  the start in the scene's `NearestReborn`, and `on_avatar_died`'s all-avatar-die event, with the
+  dead player's uid, to each battle from the init to the start.
 - `src/seal.rs`: Official `GadgetSealComp`: `SealBattles` by seal gadget, `start` with
   `SealParams` (keep alive, kill monster, energy charge with its kill charges and 50 m reach),
   the one second tick, `SealBattleBeginNotify`, `SealBattleProgressNotify`, `SealBattleEndNotify`,
@@ -246,7 +247,6 @@ seek, Irodori chess and mechanicus kinds.
   hook, so the end notify reaches its viewers before the disappear; a despawn past
   `despawn_entities` still loses at once, `SealWatch`), and `on_clock_rewound` (a live rewind
   moves every battle's stamps back).
-- `src/team.rs`: `all_dead`, every field avatar of a player dead.
 - `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal, multistage,
   back to revive point, scene play battle, will unload and end stage request event probes, a
   seal gadget, three foundation gadgets outside its suite, revive point 901), a second world scene, fourteen gallery rows (a

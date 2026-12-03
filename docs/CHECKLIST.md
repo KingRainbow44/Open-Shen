@@ -424,7 +424,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 6.1** Galleries (timed minigames) (3 tests): WLD-328, WLD-334, WLD-418
 - [ ] **WLD 6.3** Multistage plays (11 tests): WLD-345, WLD-387, WLD-419
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
-- [ ] **WLD 6.5** Scene play battles (16 tests): WLD-352, WLD-413, WLD-420
+- [ ] **WLD 6.5** Scene play battles (18 tests): WLD-352, WLD-413, WLD-420
 - [ ] **CMB 7.1** Fight properties and the attributes page (3 tests): CMB-1, CMB-3, CMB-7
 - [ ] **CMB 7.2** HP changes, healing, guards and godmode (4 tests): CMB-13, CMB-14, CMB-174
 - [ ] **CMB 7.4** Server damage recompute (2 tests): CMB-26, CMB-30
