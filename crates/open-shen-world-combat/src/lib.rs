@@ -3,6 +3,7 @@
 pub mod buff;
 mod chair;
 pub mod config;
+pub mod creature_buff;
 pub mod debt;
 mod drown;
 pub mod element;
@@ -48,6 +49,7 @@ pub use buff::{
     del_avatar_buff, del_team_buff_id, record_modifier_added, server_buff_list,
 };
 pub use config::CombatConfig;
+pub use creature_buff::{CreatureBuff, CreatureBuffs, add_creature_buff, del_creature_buff};
 pub use debt::{
     DebtHeal, HpDebtChange, HpDebtLimit, change_hp_debts, clear_hp_debt_limit, heal_paying_debts,
     set_hp_debt_limit, split_heal,
@@ -208,6 +210,7 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.entity.push(entity_info);
     hooks.entity.push(buff::fill_entity_info);
+    hooks.entity.push(creature_buff::fill_entity_info);
     hooks.entity.push(invoke::anchor_info);
     hooks.avatar_enter.push(buff::fill_enter_info);
     hooks.team_avatar.push(buff::fill_team_avatar);

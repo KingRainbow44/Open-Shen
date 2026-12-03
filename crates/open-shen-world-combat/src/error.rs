@@ -19,4 +19,6 @@ pub enum CombatError {
     WrongBuffType(BuffId),
     #[error("{0:?} has no player with a game clock")]
     NoPlayerClock(Entity),
+    #[error("creature buffs are off ([game.combat] creature_buffs)")]
+    CreatureBuffsOff,
 }

@@ -205,6 +205,8 @@ pub struct CombatSection {
     pub recompute_damage: bool,
     /// The official `is_abyss_kill_limbo_monster`.
     pub abyss_kill_limbo_monster: bool,
+    /// Monster and gadget server buffs; official 3.4 never enables them.
+    pub creature_buffs: bool,
 }
 
 impl Default for CombatSection {
@@ -214,6 +216,7 @@ impl Default for CombatSection {
             max_hit_damage: None,
             recompute_damage: false,
             abyss_kill_limbo_monster: true,
+            creature_buffs: false,
         }
     }
 }
@@ -1022,6 +1025,7 @@ mod tests {
         assert!(!game.combat.check_hit_sender && !game.combat.recompute_damage);
         assert_eq!(game.combat.max_hit_damage, None);
         assert!(game.combat.abyss_kill_limbo_monster);
+        assert!(!game.combat.creature_buffs);
         assert_eq!(game.ability.max_instanced_modifier_id, 2000);
         assert!(!game.ability.use_server_override_map);
         assert_eq!(game.groups.unload_delay_ms, 10_000);

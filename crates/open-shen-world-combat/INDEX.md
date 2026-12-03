@@ -28,7 +28,12 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   current avatar; a sit-down emits `AvatarSatDown`, then the sit-down and stand-up go to the
   whole scene, sender included. Leaving
   the scene frees the chair (`InfoHooks::avatar_left`).
-- `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` switch.
+- `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` and
+  `creature_buffs` switches.
+- `src/creature_buff.rs`: Server buffs on monsters and gadgets, official `CreatureBuffComp`, off
+  unless `creature_buffs` is set: `CreatureBuffs` (stack types, group delete, own uids and
+  modifier ids), `add_creature_buff`, `del_creature_buff`, wall clock expiry and the appear
+  info's `server_buff_list`.
 - `src/debt.rs`: HP debts on avatars (Starlight rules): `HpDebtLimit`, `split_heal`,
   `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts`.
 - `src/drown.rs`: The `SceneEntityDrownReq` handler, official `onSceneEntityDrownReq`: a monster
