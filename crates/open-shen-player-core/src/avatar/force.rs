@@ -152,7 +152,7 @@ fn factor_of(world: &World, avatar: Entity) -> f32 {
         return 1.0;
     };
 
-    let extra = skill::extra_levels(row, tables, &state.talents);
+    let extra = skill::extra_levels_of(world, avatar);
     let mut levels = Vec::new();
     for skill in row.skills.iter().chain([&row.energy_skill]) {
         let Some(group) = tables

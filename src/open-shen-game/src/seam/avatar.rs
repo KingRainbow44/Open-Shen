@@ -15,7 +15,9 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{EntityId, LifeState, SceneId};
 use open_shen_world_ability::{equip_affix_list, notify_affix_cooldowns};
-use open_shen_world_combat::{DamageHooks, FightProps, Life, saved_view, zero_energy};
+use open_shen_world_combat::{
+    DamageHooks, FightProps, Life, saved_view, set_hp_ratio, zero_energy,
+};
 use open_shen_world_scene::enter::{Entering, SameScene};
 use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::ids::InScene;
@@ -47,6 +49,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(affix_cooldowns_after_entry);
     r.on_event(fetters_after_quest);
     r.on_event(fetters_after_parent_quest);
+    r.on_event(hp_full_after_level_up);
     r.on_notify(change_element_type);
 }
 
@@ -82,6 +85,24 @@ fn fetters_after_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     }
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         refresh_related(world, player, FetterFact::ParentQuest(event.main_id));
+    }
+}
+
+/// Official `upgradeLevel` and `internalUpgradePromoteLevel`: a living avatar's HP goes full.
+fn hp_full_after_level_up(world: &mut World, event: &PlayerEvent) {
+    let (PlayerEventKind::AvatarLevelUp { guid, .. }
+    | PlayerEventKind::AvatarPromoted { guid, .. }) = event.kind
+    else {
+        return;
+    };
+    // Not yet summed: no max HP to fill, and its first recalc sets the HP.
+    let summed = by_guid(world, event.player, guid).filter(|avatar| {
+        world
+            .get::<FightProps>(*avatar)
+            .is_some_and(|props| props.max_hp() > 0.0)
+    });
+    if let Some(avatar) = summed {
+        set_hp_ratio(world, avatar, 1.0);
     }
 }
 
@@ -698,5 +719,86 @@ mod tests {
         world_avatar_fields(&world, avatar, &mut info);
 
         assert_eq!(info, snapshot());
+    }
+
+    fn hurt_hero(world: &mut World, hp_ratio: f32) -> (Entity, Guid) {
+        let avatar = obtain_hero(world, HOST);
+        world.entity_mut(avatar).insert(PropSources::default());
+
+        let mut sources = world.get_mut::<PropSources>(avatar).unwrap();
+        let base = PropMap(vec![(FightProp::BaseHp, 1000.0)]);
+        PropSources::set(&mut sources, PropSource::Base, base);
+        let mut props = FightProps::default();
+        refresh(&mut props, world.get::<PropSources>(avatar).unwrap());
+        world.entity_mut(avatar).insert((props, Life::ALIVE));
+        set_hp_ratio(world, avatar, hp_ratio);
+
+        let guid = world.get::<ObjectGuid>(avatar).unwrap().0;
+        (avatar, guid)
+    }
+
+    fn cur_hp(world: &World, avatar: Entity) -> f32 {
+        world.get::<FightProps>(avatar).unwrap().cur_hp()
+    }
+
+    #[test]
+    fn a_level_up_or_a_promotion_fills_a_living_avatar_s_hp() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let (avatar, guid) = hurt_hero(&mut world, 0.25);
+        let level_up = PlayerEventKind::AvatarLevelUp {
+            guid,
+            old_level: 1,
+            new_level: 2,
+        };
+        let promoted = PlayerEventKind::AvatarPromoted {
+            guid,
+            promote_level: 1,
+        };
+
+        let hurt = cur_hp(&world, avatar);
+        let event = |kind| PlayerEvent {
+            uid: HOST,
+            player,
+            kind,
+        };
+        hp_full_after_level_up(&mut world, &event(level_up));
+        let after_level_up = cur_hp(&world, avatar);
+        set_hp_ratio(&mut world, avatar, 0.5);
+        hp_full_after_level_up(&mut world, &event(promoted));
+
+        assert_eq!(hurt, 250.0);
+        assert_eq!(after_level_up, 1000.0);
+        assert_eq!(cur_hp(&world, avatar), 1000.0);
+    }
+
+    #[test]
+    fn a_dead_avatar_s_level_up_leaves_it_at_zero_hp() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let (avatar, guid) = hurt_hero(&mut world, 0.25);
+        open_shen_world_combat::set_life_state(
+            &mut world,
+            avatar,
+            LifeState::Dead,
+            open_shen_world_combat::DieInfo::default(),
+        )
+        .unwrap();
+        let level_up = PlayerEventKind::AvatarLevelUp {
+            guid,
+            old_level: 1,
+            new_level: 2,
+        };
+
+        let event = PlayerEvent {
+            uid: HOST,
+            player,
+            kind: level_up,
+        };
+        hp_full_after_level_up(&mut world, &event);
+
+        assert_eq!(cur_hp(&world, avatar), 0.0);
     }
 }

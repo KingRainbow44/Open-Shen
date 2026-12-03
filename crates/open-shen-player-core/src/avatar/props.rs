@@ -10,7 +10,7 @@ use open_shen_resources::{
 use open_shen_types::{AbilityHash, AvatarId, ElementType, FightProp, SkillDepotId, SkillId};
 use tracing::warn;
 
-use super::{AvatarCore, AvatarDepots, DepotState};
+use super::{AvatarCore, AvatarDepots, DepotState, skill};
 use crate::item::{Reliquary, Weapon};
 
 /// Official `getLevelProp` turns a 0 into 1; `AvatarRow` does not read `chargeEfficiency`.
@@ -186,6 +186,7 @@ fn talent_rows<'a>(
     tables: &'a AvatarTables,
     depot_id: SkillDepotId,
     depot: &DepotState,
+    team: &[GrantedTalent],
 ) -> Vec<TalentRow<'a>> {
     let mut rows = Vec::new();
     for talent in depot
@@ -211,7 +212,7 @@ fn talent_rows<'a>(
     let extras = tables
         .skill_depots
         .get(depot_id)
-        .map(|row| super::extra_levels(row, tables, &depot.talents))
+        .map(|row| super::extra_levels(row, tables, &skill::extra_configs(tables, depot, team)))
         .unwrap_or_default();
     for (&skill, &level) in &depot.skill_levels {
         if let Some(proud) = skill_proud_skill(tables, skill, level, &extras) {
@@ -254,9 +255,10 @@ pub fn talent_sources(
     tables: &AvatarTables,
     depot_id: SkillDepotId,
     depot: &DepotState,
+    team: &[GrantedTalent],
 ) -> TalentSources {
     let mut sources = TalentSources::default();
-    for row in talent_rows(tables, depot_id, depot) {
+    for row in talent_rows(tables, depot_id, depot, team) {
         for prop in row.add_props {
             add(&mut sources.props, prop.prop_type, prop.value);
         }
@@ -281,9 +283,10 @@ pub(crate) fn team_talents(
     tables: &AvatarTables,
     depot_id: SkillDepotId,
     depot: &DepotState,
+    team: &[GrantedTalent],
 ) -> Vec<(u32, GrantedTalent)> {
     let mut talents = Vec::new();
-    for row in talent_rows(tables, depot_id, depot) {
+    for row in talent_rows(tables, depot_id, depot, team) {
         let Some(id) = row.team_id.filter(|_| !row.open_config.is_empty()) else {
             continue;
         };
@@ -301,9 +304,10 @@ pub fn charge_deltas(
     tables: &AvatarTables,
     depot_id: SkillDepotId,
     depot: &DepotState,
+    team: &[GrantedTalent],
 ) -> BTreeMap<SkillId, i32> {
     let mut deltas = BTreeMap::new();
-    for row in talent_rows(tables, depot_id, depot) {
+    for row in talent_rows(tables, depot_id, depot, team) {
         for mixin in tables.open_configs.get(row.open_config) {
             if let TalentMixin::ModifySkillPoint {
                 skill_id,
@@ -317,6 +321,18 @@ pub fn charge_deltas(
     deltas
 }
 
+/// The team talents other field avatars lend this one, official `team_talent_map_`.
+pub(crate) fn team_granted(world: &World, avatar: Entity) -> Vec<GrantedTalent> {
+    let Some(granted) = world.get::<GrantedTalents>(avatar) else {
+        return Vec::new();
+    };
+    granted
+        .iter()
+        .filter(|(source, _)| *source == AbilitySource::TeamTalent)
+        .map(|(_, talent)| talent.clone())
+        .collect()
+}
+
 /// Writes `PropSources`, `GrantedAbilities` and `GrantedTalents` under `Talent`.
 pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity) {
     let Some(depots) = world.get::<AvatarDepots>(avatar) else {
@@ -326,7 +342,8 @@ pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity) {
         return;
     };
     let data = world.resource::<GameData>().0.clone();
-    let sources = talent_sources(data.avatar(), depots.current, depot);
+    let team = team_granted(world, avatar);
+    let sources = talent_sources(data.avatar(), depots.current, depot, &team);
 
     let mut entity = world.entity_mut(avatar);
     let mut props = entity.entry::<PropSources>().or_default().into_mut();
@@ -861,7 +878,7 @@ mod tests {
             ..DepotState::default()
         };
 
-        let sources = talent_sources(data.avatar(), SkillDepotId(9003), &depot);
+        let sources = talent_sources(data.avatar(), SkillDepotId(9003), &depot, &[]);
 
         assert_eq!(
             sources.props,
@@ -886,7 +903,7 @@ mod tests {
                 (PASSIVE_ABILITY, vec![2.0]),
             ]
         );
-        let deltas = charge_deltas(data.avatar(), SkillDepotId(9003), &depot);
+        let deltas = charge_deltas(data.avatar(), SkillDepotId(9003), &depot, &[]);
         assert_eq!(
             deltas.into_iter().collect::<Vec<_>>(),
             [(SkillId(90032), 1)]
@@ -907,7 +924,7 @@ mod tests {
             inherent_proud: [ProudSkillId(903_101)].into(),
         };
 
-        let sources = talent_sources(data.avatar(), SkillDepotId(9003), &depot);
+        let sources = talent_sources(data.avatar(), SkillDepotId(9003), &depot, &[]);
 
         let configs: Vec<_> = sources
             .talents
@@ -982,7 +999,7 @@ mod tests {
             ..DepotState::default()
         };
 
-        let sources = talent_sources(&tables, SkillDepotId(9003), &state);
+        let sources = talent_sources(&tables, SkillDepotId(9003), &state, &[]);
 
         let last = sources.talents.last().unwrap();
         assert_eq!(last.open_config, "Other_Skill_90032_Level_4");

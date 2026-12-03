@@ -107,9 +107,9 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             .zip(depot)
             .map(|(depots, depot)| skill_map(world, avatar, depots.current, depot))
             .unwrap_or_default(),
-        proud_skill_extra_level_map: depots
-            .map(|depots| extra_level_map(world, depots))
-            .unwrap_or_default(),
+        proud_skill_extra_level_map: super::skill::extra_levels_of(world, avatar)
+            .into_iter()
+            .collect(),
         unlocked_skill_depot_id_list: depots
             .map(|depots| depots.depots.keys().map(|depot| depot.0).collect())
             .unwrap_or_default(),
@@ -171,7 +171,8 @@ fn skill_map(
     depot: &DepotState,
 ) -> BTreeMap<u32, AvatarSkillInfo> {
     let tables = world.resource::<GameData>().0.avatar();
-    let deltas = props::charge_deltas(tables, depot_id, depot);
+    let team = props::team_granted(world, avatar);
+    let deltas = props::charge_deltas(tables, depot_id, depot, &team);
     let mut cooling = cooling(world, avatar);
     let listed: BTreeSet<SkillId> = deltas
         .iter()
@@ -246,18 +247,6 @@ pub fn skill_info_notify(world: &World, avatar: Entity) -> Option<AvatarSkillInf
         skill_map,
         ..Default::default()
     })
-}
-
-fn extra_level_map(world: &World, depots: &AvatarDepots) -> BTreeMap<u32, u32> {
-    let data = &world.resource::<GameData>().0;
-    let tables = data.avatar();
-    match (
-        tables.skill_depots.get(depots.current),
-        depots.current_state(),
-    ) {
-        (Some(row), Some(state)) => super::extra_levels(row, tables, &state.talents),
-        _ => BTreeMap::new(),
-    }
 }
 
 pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {

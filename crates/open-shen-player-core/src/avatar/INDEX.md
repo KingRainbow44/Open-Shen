@@ -171,7 +171,8 @@ the avatar save part and the avatar login notifies.
   with the `AvatarSkillUpgradeReq` handler (official `upgradeAvatarSkill`),
   `check_unlock_talent` and `unlock_talent` with the
   `UnlockAvatarTalentReq` handler (official `unlockTalent`), `extra_levels` (the
-  `AddTalentExtraLevel` bonus by proud skill group, official `findTalent` slots), then the new
+  `AddTalentExtraLevel` bonus by proud skill group, official `findTalent` slots, from the
+  talents, inherent proud skills and lent team talents of `extra_configs`), then the new
   talent's `ProudSkillExtraLevelNotify` and `AvatarSkillMaxChargeCountNotify` in mixin order.
 - `skin.rs`: `TraceEffectId`, `WeaponSkinId`, `PhotographPoseId`, `Wardrobe` (owned costumes,
   trace effects, weapon skins, gained gliders and photograph poses), `AvatarFashion` (the worn

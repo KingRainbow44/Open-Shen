@@ -220,7 +220,7 @@ pub(crate) const TALENT_ABILITY: &str = "Other_Constellation_1";
 pub(crate) const PASSIVE_ABILITY: &str = "Other_Passive_1";
 /// The ability and open config of `OTHER_AVATAR`'s promote 1 passive; city 1, 4 h extra output.
 pub(crate) const PROMOTE_PASSIVE_ABILITY: &str = "Other_Passive_2";
-/// The ability and open config of proud skill 903301, an `effectiveForTeam` passive.
+/// Proud skill 903301's ability and open config, an `effectiveForTeam` passive raising skill 1.
 pub(crate) const TEAM_PASSIVE_ABILITY: &str = "Other_Passive_Team";
 /// Open configs of the level 2 proud skills of skill 90031 and of skill 90021 (a higher id).
 pub(crate) const SKILL_LEVEL_ABILITY: &str = "Other_Skill_90031_Level_2";
@@ -1745,7 +1745,14 @@ fn open_configs() -> OpenConfigTable {
         ),
         (
             TEAM_PASSIVE_ABILITY.to_owned(),
-            vec![add(TEAM_PASSIVE_ABILITY)],
+            vec![
+                add(TEAM_PASSIVE_ABILITY),
+                TalentMixin::AddTalentExtraLevel {
+                    talent_type: TalentType::AvatarSkill,
+                    talent_index: 1,
+                    extra_level: 1,
+                },
+            ],
         ),
         (
             SKILL_LEVEL_ABILITY.to_owned(),

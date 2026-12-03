@@ -324,12 +324,15 @@ pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32 }
   promote level, opens the inherent proud skills now reached, rebuilds `Base` and the scene info,
   sends `AvatarPropNotify`, then `ProudSkillChangeNotify` when the inherent list changed (entity
   id through `WorldAvatarView`), and emits `AvatarPromoted`; `Talent` is rebuilt with the base,
-  as the new inherent proud skills join it. Not built: current HP goes to full while alive on
-  promotion and on level-up alike (official `internalUpgradePromoteLevel` and `upgradeLevel`,
-  042's current HP), while equip changes alone keep the HP ratio (`wearEquipKeepHpRate`,
-  `takeOffEquipKeepHpRate`);
-  `isAvatarSwitchClosed` (`FeatureSwitchMgr`, 142), which official upgrade and promotion both
-  check, is never closed here.
+  as the new inherent proud skills join it. Current HP goes to full while alive on promotion and
+  on level-up alike (official `internalUpgradePromoteLevel` and `upgradeLevel`, `setCurHpFull`
+  with no change reason): the game seam answers `AvatarLevelUp` and `AvatarPromoted` with
+  world-combat's `set_hp_ratio(1.0)`, which skips the dead and an avatar not yet summed; equip
+  changes alone keep the HP ratio (`wearEquipKeepHpRate`, `takeOffEquipKeepHpRate`), as
+  world-combat's recalc does for every source change. Order differs: official fills the HP
+  before `AvatarPropNotify` and the proud skill notifies; here the queued event sends the HP after
+  them, since player-core has no link to world-combat. Not built: `isAvatarSwitchClosed`
+  (`FeatureSwitchMgr`, 142), which official upgrade and promotion both check, is never closed here.
 - Promote rewards: `avatarPromoteRewardLevelList` and `avatarPromoteRewardIdList` of the avatar
   row; every reward level not in `taken_promote_rewards`, reached or not, is listed in
   `AvatarInfo.pending_promote_reward_list` (official `FormalAvatar::toClient`);
@@ -2640,3 +2643,10 @@ feature each proves:
   Tests seen failing first: player-core
   `a_use_on_gain_extra_prop_item_raises_the_hero_s_extra_props_and_stores_nothing`,
   `a_snapshot_carries_the_source_s_extra_props`.
+- [12-02-2026] `fix/player-core-promote-hp-team-talents` (ACC-307): a level-up or promotion fills
+  a living avatar's current HP (game seam `hp_full_after_level_up`); tests
+  `a_level_up_or_a_promotion_fills_a_living_avatar_s_hp`,
+  `a_dead_avatar_s_level_up_leaves_it_at_zero_hp`. Extra levels now also count the avatar's
+  inherent proud skills and the team talents lent to it (`extra_configs`, `extra_levels_of`), and
+  a promotion that moves them sends `ProudSkillExtraLevelNotify` (057, ACC-298). In-game checks
+  under ACC-307 and ACC-298, not run.
