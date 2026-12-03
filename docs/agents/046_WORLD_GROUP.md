@@ -2763,3 +2763,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   world owner leaves (official `PlayerWorld::onLogout` destroys the world), so the relog joins
   no battle. Test `a_guest_leaving_keeps_the_started_play_and_the_owner_leaving_loses_it`,
   seen failing first. In-game check under WLD-202, not run.
+- [12-03-2026] (01:53:48) Owner leave with an aborted extract (WLD-202): official has no
+  aborted logout and destroys the world inside the logout itself (`PlayerSceneComp::onLogout`
+  calls `PlayerWorld::onLogout`), so the plays stay lost in the `Leaving` hooks. An owner whose
+  extract fails and who re-enters (`LeaveAborted`) stays in its world without its started plays.
+  Docs only; no code changed.

@@ -1,5 +1,6 @@
 //! One task per client session: frames, keys, version detection, limits and the encoders.
 
+pub(crate) mod chunk;
 pub(crate) mod cipher;
 pub(crate) mod cmd_frequency;
 pub(crate) mod detect;

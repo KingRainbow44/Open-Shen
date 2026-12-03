@@ -1875,8 +1875,8 @@ feature each proves:
   `a_ban_hp_percentage_drop_kill_self_rolls_no_hp_threshold_drop`,
   `a_kill_self_without_the_hp_ban_rolls_every_remaining_hp_threshold_drop`. In-game check under
   WLD-422, not run.
-- [12-03-2026] (06:36:06) Scene env animal appear (WLD-286): a drawn gadget or monster now enters with
-  `VISION_MEET` through `spawn_animal`, as official `createAnimal`. Test
+- [12-03-2026] (06:36:06) Scene env animal appear (WLD-286): a drawn gadget or monster now enters
+  with `VISION_MEET` through `spawn_animal`, as official `createAnimal`. Test
   `a_drawn_gadget_or_monster_appears_met`, seen failing on a `todo!()` stub first. In-game check
   under WLD-286, not run.
 - [12-03-2026] (06:40:09) Monster env animal drop hint (WLD-285): see 048's entry of the same time.

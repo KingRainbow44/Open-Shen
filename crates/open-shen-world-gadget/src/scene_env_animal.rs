@@ -29,8 +29,7 @@ use crate::client::in_bounds;
 use crate::env_animal::{ESCAPE, EnvAnimal, FIREWORM, far_away_due};
 use crate::env_zones::with_scene_zones;
 use crate::gadget::{
-    DIE, Gadget, GadgetSpawn, Interactable, MISS, notify_dead, record_left, spawn_gadget,
-    spawn_gadget_as,
+    DIE, Gadget, GadgetSpawn, Interactable, MISS, notify_dead, record_left, spawn_gadget_as,
 };
 use crate::monster::{Monster, MonsterSpawn, leaving_with, spawn_monster_as};
 
@@ -660,6 +659,7 @@ mod tests {
 
     use super::*;
     use crate::env_zones::EnvAnimalZones;
+    use crate::gadget::spawn_gadget;
     use crate::monster::spawn_monster;
     use crate::testing::{BIG_WORLD, BUTTERFLY, FIREFLY, Harness, LIZARD, OWNER, pack};
 

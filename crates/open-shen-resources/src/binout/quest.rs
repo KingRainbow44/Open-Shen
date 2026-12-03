@@ -1,4 +1,4 @@
-use open_shen_types::{ItemCount, MainQuestId, QuestId};
+use open_shen_types::{ItemCount, MainQuestId, NpcId, QuestId};
 use serde::{Deserialize, Deserializer};
 
 use crate::excel::item_counts;
@@ -49,6 +49,11 @@ pub struct SubQuestRow {
     /// Granted on finish; 7.2 binout rows carry none, so `Server/QuestAccept.json` seeds them.
     #[serde(deserialize_with = "gain_lines")]
     pub gain_items: Vec<ItemCount>,
+    /// Official server-side columns 7.2 strips; `Server/QuestAccept.json` can seed all four.
+    pub exclusive_npc_list: Vec<NpcId>,
+    pub shared_npc_list: Vec<NpcId>,
+    pub exclusive_place_list: Vec<u32>,
+    pub exclusive_npc_priority: u32,
 }
 
 /// `showType`; 7.2 writes only `QUEST_HIDDEN` and leaves shown steps without the key.

@@ -46,12 +46,16 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(handlers::on_player_event);
     r.on_event::<WatcherProgressed>(handlers::on_watcher_progressed);
     r.on_event::<WatcherProgressed>(handlers::on_v2_watcher_progressed);
+    r.on_event::<WatcherProgressed>(handlers::on_gift_watcher_progressed);
     r.on_request(handlers::on_brief_info);
     r.on_request(handlers::on_sign_in_info);
     r.on_request(handlers::on_take_sign_in);
     r.on_request(handlers::on_mission_info);
     r.on_request(handlers::on_take_watcher);
     r.on_request(handlers::on_take_mission);
+    r.on_request(handlers::on_take_all_sign_in);
+    r.on_request(handlers::on_take_gift_task);
+    r.on_request(handlers::on_take_gift_rewards);
 }
 
 /// Official `isReunionPrivilegeValid`: a running reunion with a use left today that covers it.

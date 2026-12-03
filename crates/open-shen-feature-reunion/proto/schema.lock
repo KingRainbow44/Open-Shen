@@ -10,6 +10,11 @@ message ActiveBin
   field 8 privilege PrivilegeBin implicit
   field 9 gifts bool implicit
   field 10 v2_finished uint32 repeated
+  field 11 gift_claims GiftClaimsBin implicit
+message GiftClaimsBin
+  field 1 completions map<uint32,uint32> repeated
+  field 2 score uint32 implicit
+  field 3 taken_rewards uint32 repeated
 message MissionBin
   field 1 mission_id uint32 implicit
   field 2 watchers uint32 repeated
