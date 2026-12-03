@@ -184,7 +184,12 @@ pub(crate) fn apply_settle(
 }
 
 /// A create multi never answered still answers the start, or its link blocks every later one.
-fn create_duel(world: &mut World, intent: CreateDuel) {
+fn create_duel(world: &mut World, mut intent: CreateDuel) {
+    if let Some(give_up) = intent.give_up.take() {
+        give_up_then(world, give_up, move |world| create_duel(world, intent));
+        return;
+    }
+
     let request = create_request(&intent);
     let CreateDuel { uid, plan, .. } = intent;
     calls(world).call(&multi::GCG_DUEL_CREATE, uid, request, move |cx, reply| {
@@ -486,7 +491,9 @@ fn answered(reply: Result<i32, String>, duel_id: u32) -> Retcode {
 }
 
 fn create_request(intent: &CreateDuel) -> CreateGcgDuelReq {
-    let CreateDuel { uid, plan, player } = intent;
+    let CreateDuel {
+        uid, plan, player, ..
+    } = intent;
     let business_type = u32::try_from(plan.business.wire().0)
         .expect("every offered GCGGameBusinessType is positive");
     let forbid = plan.forbid_finish_challenges.iter();
@@ -833,6 +840,7 @@ mod tests {
                 head_avatar_id: 10000007,
                 head_costume_id: 3,
             },
+            give_up: None,
         };
 
         let request = create_request(&intent);
@@ -881,6 +889,7 @@ mod tests {
                 ..plan()
             },
             player: DuelProfile::default(),
+            give_up: None,
         };
 
         let request = create_request(&intent);

@@ -15,6 +15,8 @@ pub struct CreateDuel {
     pub uid: Uid,
     pub plan: DuelPlan,
     pub player: DuelProfile,
+    /// Official `startSingleGame`'s give up; the create waits for its reply.
+    pub give_up: Option<GiveUpDuel>,
 }
 
 /// Calls `gcg.duel.create` as `PVP`, host seated first; each seat hears `duel::on_invite_formed`.
