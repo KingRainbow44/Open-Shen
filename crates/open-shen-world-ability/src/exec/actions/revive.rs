@@ -249,7 +249,17 @@ mod tests {
         let avatar = stage.avatar;
         locate(&mut stage, OWNER, Vec3::ZERO);
         let guest = fallen_guest(&mut stage, Vec3::new(1.0, 0.0, 0.0));
-        let id = stage.ability(avatar, vec![(on_added(1), revive_dead(true, 40.0))], &[]);
+        let params = ReviveDeadParams {
+            heal: HealHpParams {
+                amount_by_target_max_hp_ratio: DynamicFloat::Const(1.5),
+                ..half_heal()
+            },
+            is_revive_other_player_avatar: true,
+            range: 40.0,
+        };
+        let params = ActionParams::ReviveDead(Box::new(params));
+        let site = action(ActionKind::ReviveDeadAvatar, params);
+        let id = stage.ability(avatar, vec![(on_added(1), site)], &[]);
         stage.harness.sent::<CombatInvocationsNotify>();
 
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
@@ -265,11 +275,14 @@ mod tests {
         let CombatData::BeingHealedNtf(healed) = &entry.combat_data else {
             panic!("not a being healed entry: {entry:?}");
         };
-        let guest_id = stage.harness.world.get::<InScene>(guest).unwrap().id;
-        assert_eq!(healed.target_id, guest_id.raw());
+        let id_of = |entity| stage.harness.world.get::<InScene>(entity).unwrap().id.raw();
+        assert_eq!(
+            (healed.source_id, healed.target_id),
+            (id_of(avatar), id_of(guest))
+        );
         assert_eq!(
             (healed.heal_amount, healed.real_heal_amount),
-            (500.0, 500.0)
+            (1500.0, 1000.0)
         );
     }
 
