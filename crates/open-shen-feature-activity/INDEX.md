@@ -204,7 +204,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   runtime only), `set_target` and `opening_dig` for 053.
 - `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene; the
   fungus fighter's is `fungus_fighter.rs`'s),
-  `DungeonStart` (`CrystalLink` holds `crystal_link.rs`'s run), `opening_of_type`, the effigy, effigy challenge V2, slab loop and char
+  `DungeonStart` (`CrystalLink` and `InstableSpray` hold their kinds' runs), `opening_of_type`, the effigy, effigy challenge V2, slab loop and char
   amusement start checks (official's, `ACTIVITY_CLOSE` without the opening activity, else
   `FAIL`; char amusement's dungeon is the one on its first level's gallery scene, and a first
   level with no trial avatars is refused), and the
@@ -371,6 +371,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `count_identity`, `choose_hunter`), the personal skill gallery indexes, none without 079's
   data, and official `doPlayerDisappearPunish`'s count (`disappear_rule` from the official 3.4
   rows, `count_away` banning per threshold passed and saving the rest in `disappear_time`).
+- `src/instable_spray.rs`: The `INSTABLE_SPRAY` kind (official `InstableSprayActivity`): stage
+  records in `InstableSprayDetailBin`, opened by `OPEN_INSTABLE_SPRAY_STAGE` day or cond execs or
+  else the row's `openDay` (079), the finish cond, the detail; `start_instable_spray` (official
+  entry checks), `InstableSprayRun`, `remember_entry`, the gallery's `InstableSprayLevel` (kill
+  score, buff times), `team_groups`, `finish_round`, `entry_notify` and `settle_dungeon`
+  (best, `INSTABLE_SPRAY_REACH_SCORE`, conds, info).
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` (re-exported from types), `ActivityCondId`,
   `ExhibitionId` (its series is its row's) and `ExhibitionSeriesId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher (a bounce conjuring's chapter,

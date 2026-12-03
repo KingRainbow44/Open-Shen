@@ -36,6 +36,7 @@ use crate::group_bundle::{self, UnregisterActivityBundles, UnregisterGroupBundle
 use crate::ids::{ActivityCondId, ActivityId};
 use crate::index::ActivityIndex;
 use crate::info::send_info;
+use crate::instable_spray;
 use crate::irodori;
 use crate::kind::kind_of;
 use crate::lifecycle::BannersAtBurst;
@@ -112,6 +113,8 @@ pub(crate) enum CondAction {
     OpenMistTrialLevels(Vec<u32>),
     /// An `ActivitySumoStageExcelConfigData` id.
     OpenSumoStage(u32),
+    /// An `InstableSprayStageExcelConfigData` id.
+    OpenInstableSprayStage(u32),
     /// `ActivityPhotographPosExcelConfigData` ids.
     PhotoPositions(Vec<u32>, PhotoChange),
     /// A `MusicInfoConfigData` id.
@@ -289,6 +292,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::OpenRogueDiaryStage => CondAction::OpenRogueDiaryStage(nth(params, 0)?),
         Action::OpenMistTrialDungeonChallenge => CondAction::OpenMistTrialLevels(readable(params)?),
         Action::OpenSumoStage => CondAction::OpenSumoStage(nth(params, 0)?),
+        Action::OpenInstableSprayStage => CondAction::OpenInstableSprayStage(nth(params, 0)?),
         Action::OpenPhotoPosId => CondAction::PhotoPositions(listed(params)?, PhotoChange::Open),
         Action::ClosePhotoPosId => CondAction::PhotoPositions(listed(params)?, PhotoChange::Close),
         Action::UnlockMusicByMusicGameActivity => CondAction::UnlockMusic(nth(params, 0)?),
@@ -691,6 +695,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         }
         CondAction::OpenSpiceStages(stages) => spice::open_stages(world, player, activity, &stages),
         CondAction::OpenSumoStage(stage) => sumo::open_stage(world, player, activity, stage),
+        CondAction::OpenInstableSprayStage(stage) => {
+            instable_spray::open_stage(world, player, activity, stage)
+        }
         CondAction::PhotoPositions(positions, change) => {
             photo::change_positions(world, player, activity, &positions, change)
         }
@@ -1306,6 +1313,10 @@ mod tests {
             (
                 exec(Action::OpenSumoStage, &["4"]),
                 CondAction::OpenSumoStage(4),
+            ),
+            (
+                exec(Action::OpenInstableSprayStage, &["2"]),
+                CondAction::OpenInstableSprayStage(2),
             ),
             (
                 exec(Action::OpenPhotoPosId, &["15", "16"]),

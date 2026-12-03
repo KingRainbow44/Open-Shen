@@ -1180,9 +1180,9 @@ achievements) under the feature each proves:
   `CHESS_REACH_LEVEL` (FEA-366) and `TREASURE_SEELIE_DONE_REGION` (FEA-365); later sweeps built
   the kinds whose plays landed (Progress, 12-02), then `MECHANICUS_KILL_MONSTER`,
   `MECHANICUS_DIFFICULT_EQ` and `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` off 051's
-  tower defense settles and `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL` (Progress, 12-03); the 20
-  left wait on a part of their play main lacks. Blocked on those plays, most on their requests'
-  7.2 command ids or server data (062).
+  tower defense settles, `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL` (Progress, 12-03) and
+  `INSTABLE_SPRAY_REACH_SCORE` (FEA-401); the 19 left wait on a part of their play main lacks.
+  Blocked on those plays, most on their requests' 7.2 command ids or server data (062).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -3125,6 +3125,10 @@ achievements) under the feature each proves:
     `DUNGEON_ELEMENT_REACTION_NUM` and `VINTAGE_POPULARITY` (3.4 has no watcher class for them).
   - Tests seen failing first on `todo!()` stubs and the missing entries. In-game checks under
     FEA-283, not run (blocked with its other run checks: no 7.2 client sends 9347).
+- [12-03-2026] (02:45:00) On `feat/feature-activity-instable-spray`: `INSTABLE_SPRAY_REACH_SCORE`
+  is a `Leaf` entry 062's instable spray settle reports, adding 1 when `param[0]` is the stage
+  and the summed score reaches `param[1]`, as official `InstableSprayReachScoreWatcher` (FEA-401).
+  The table test failed on the missing entry first; the in-game check is not run.
 - [12-03-2026] QST-181 on `feat/feature-activity-roguelike-spring-rooms`:
   `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL` (75904: p0 1) is a `Leaf` entry. Official
   `RogueFinishWithoutUsingSpringCellWatcher` adds 1 when stage p0 passes and its run used no

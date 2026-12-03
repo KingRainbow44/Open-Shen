@@ -1,4 +1,4 @@
-//! Effigy (both), slab, char amusement, mist trial, chess, trial avatar and crystal link dungeons.
+//! Effigy (both), slab, char amusement, mist trial, chess, trial avatar, crystal link and spray dungeons.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,6 +15,7 @@ use crate::crystal_link::CrystalLinkRun;
 use crate::effigy::EffigyRun;
 use crate::fungus_fighter::FungusFighterDungeon;
 use crate::ids::{ActivityId, ActivityScheduleId};
+use crate::instable_spray::InstableSprayRun;
 use crate::ley_line::LeyLineFight;
 use crate::mist_trial::MistTrialLend;
 use crate::record::Activities;
@@ -68,6 +69,7 @@ pub enum ActivityDungeon {
     },
     LeyLine(LeyLineFight),
     CrystalLink(CrystalLinkRun),
+    InstableSpray(InstableSprayRun),
     Roguelike(RoguelikeRun),
 }
 
@@ -171,7 +173,7 @@ pub fn dungeon_settle_detail(
     }
 }
 
-/// What official's starts keep once the dungeon is entered: slab loop, crystal link, roguelike.
+/// What official's starts keep once the dungeon is entered: slab loop, crystal link, spray, rogue.
 pub fn entered(world: &mut World, player: Entity, context: &ActivityDungeon) {
     match context {
         ActivityDungeon::SlabLoop {
@@ -188,6 +190,9 @@ pub fn entered(world: &mut World, player: Entity, context: &ActivityDungeon) {
         }
         ActivityDungeon::CrystalLink(run) => {
             crate::crystal_link::remember_entry(world, player, run)
+        }
+        ActivityDungeon::InstableSpray(run) => {
+            crate::instable_spray::remember_entry(world, player, run)
         }
         ActivityDungeon::Roguelike(run) => crate::roguelike_run::remember_entry(world, player, run),
         _ => {}

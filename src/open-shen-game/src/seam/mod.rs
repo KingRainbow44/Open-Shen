@@ -69,6 +69,8 @@ pub(crate) mod home;
 pub(crate) mod home_world;
 #[cfg(feature = "feature-exploration")]
 mod hunting;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod instable_spray;
 mod intents;
 mod interact;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
@@ -283,6 +285,7 @@ fn build(r: &mut Registrar) {
         fungus_fighter::register(r);
         fungus_training::register(r);
         hide_and_seek::register(r);
+        instable_spray::register(r);
         irodori_chess::register(r);
         irodori_master::register(r);
         luminance::register(r);

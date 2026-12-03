@@ -1210,6 +1210,7 @@ fn start_of(
         | ActivityDungeon::TrialAvatar { .. }
         | ActivityDungeon::LeyLine(_)
         | ActivityDungeon::CrystalLink(_)
+        | ActivityDungeon::InstableSpray(_)
         | ActivityDungeon::Roguelike(_) => {
             return Err(format!("usage: {ACTDUNGEON_USAGE}"));
         }

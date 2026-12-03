@@ -115,6 +115,7 @@ pub(crate) const KINDS: &[ActivityKind] = &[
     crate::gcg_pve::KIND,
     crate::gcg_pve::PUZZLE_KIND,
     crate::hide_and_seek::KIND,
+    crate::instable_spray::KIND,
     crate::irodori::KIND,
     crate::lantern_rite::KIND,
     crate::ley_line::KIND,

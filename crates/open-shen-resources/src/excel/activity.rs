@@ -78,8 +78,11 @@ const TREASURE_SEELIE_REGION_EXCEL: &str =
 const COIN_COLLECT_LEVEL_EXCEL: &str = "ExcelBinOutput/CoinCollectExcelConfigData.json";
 const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConfigData.json";
 const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
+const INSTABLE_SPRAY_DIFFICULTY_EXCEL: &str =
+    "ExcelBinOutput/InstableSprayDifficultyExcelConfigData.json";
 const INSTABLE_SPRAY_GACHA_OVERLAY: &str = "Server/InstableSprayGacha.json";
 const INSTABLE_SPRAY_LEVEL_EXCEL: &str = "ExcelBinOutput/InstableSprayLevelExcelConfigData.json";
+const INSTABLE_SPRAY_STAGE_EXCEL: &str = "ExcelBinOutput/InstableSprayStageExcelConfigData.json";
 const MECHANICUS_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/MechanicusDifficultyExcelConfigData.json";
 const MECHANICUS_EXCEL: &str = "ExcelBinOutput/MechanicusExcelConfigData.json";
 const MECHANICUS_MAP_POINT_EXCEL: &str = "ExcelBinOutput/MechanicusMapPointExcelConfigData.json";
@@ -609,6 +612,7 @@ impl Row for CoinCollectSkillRow {
 pub struct InstableSprayBuffRow {
     pub id: u32,
     pub sgv: String,
+    pub ability_group_name: String,
 }
 
 impl Row for InstableSprayBuffRow {
@@ -628,6 +632,8 @@ pub struct InstableSprayLevelRow {
     pub buff_id_list: Vec<u32>,
     /// One weight per `buff_id_list` entry.
     pub buff_weight_list: Vec<u32>,
+    /// `TrialAvatarExcelConfigData` ids, official's own spelling.
+    pub trail_avatar_list: Vec<u32>,
 }
 
 impl Row for InstableSprayLevelRow {
@@ -635,6 +641,42 @@ impl Row for InstableSprayLevelRow {
 
     fn key(&self) -> u32 {
         self.level_id
+    }
+}
+
+/// `InstableSprayStageExcelConfigData`; a stage plays its levels in order, one per round.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct InstableSprayStageRow {
+    pub stage_id: u32,
+    pub dungeon_id: u32,
+    pub level_id_list: Vec<u32>,
+    /// From 1, the activity's first day.
+    pub open_day: u32,
+}
+
+impl Row for InstableSprayStageRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.stage_id
+    }
+}
+
+/// `InstableSprayDifficultyExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct InstableSprayDifficultyRow {
+    pub difficulty_level: u32,
+    pub score_ratio: f32,
+    pub initial_dungeon_level: u32,
+}
+
+impl Row for InstableSprayDifficultyRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.difficulty_level
     }
 }
 
@@ -1404,9 +1446,11 @@ pub struct ActivityTables {
     /// Read by 051's coin collect gallery binding.
     pub coin_collect_skills: Table<CoinCollectSkillRow>,
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
+    pub instable_spray_difficulties: Table<InstableSprayDifficultyRow>,
     /// Empty when the pack has no `Server/InstableSprayGacha.json`.
     pub instable_spray_gacha: Table<InstableSprayGachaRow>,
     pub instable_spray_levels: Table<InstableSprayLevelRow>,
+    pub instable_spray_stages: Table<InstableSprayStageRow>,
     pub mechanicus: Table<MechanicusRow>,
     pub mechanicus_difficulties: Table<MechanicusDifficultyRow>,
     pub mechanicus_map_points: Table<MechanicusMapPointRow>,
@@ -1567,8 +1611,10 @@ impl ActivityTables {
             coin_collect_levels: table(pack, COIN_COLLECT_LEVEL_EXCEL, &mut errors),
             coin_collect_skills: table(pack, COIN_COLLECT_SKILL_EXCEL, &mut errors),
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
+            instable_spray_difficulties: table(pack, INSTABLE_SPRAY_DIFFICULTY_EXCEL, &mut errors),
             instable_spray_gacha: table(pack, INSTABLE_SPRAY_GACHA_OVERLAY, &mut errors),
             instable_spray_levels: table(pack, INSTABLE_SPRAY_LEVEL_EXCEL, &mut errors),
+            instable_spray_stages: table(pack, INSTABLE_SPRAY_STAGE_EXCEL, &mut errors),
             mechanicus: table(pack, MECHANICUS_EXCEL, &mut errors),
             mechanicus_difficulties: table(pack, MECHANICUS_DIFFICULTY_EXCEL, &mut errors),
             mechanicus_map_points: table(pack, MECHANICUS_MAP_POINT_EXCEL, &mut errors),
@@ -1680,8 +1726,10 @@ impl ActivityTables {
             self.coin_collect_levels.len(),
             self.coin_collect_skills.len(),
             self.instable_spray_buffs.len(),
+            self.instable_spray_difficulties.len(),
             self.instable_spray_gacha.len(),
             self.instable_spray_levels.len(),
+            self.instable_spray_stages.len(),
             self.mechanicus.len(),
             self.mechanicus_difficulties.len(),
             self.mechanicus_map_points.len(),
@@ -2148,6 +2196,37 @@ mod tests {
         assert_eq!(level.buff_weight_list, [40, 40, 10, 10]);
         assert_eq!((gacha.stage, gacha.stage_end_time), (1, 40));
         assert_eq!(gacha.buff_count_weight_list, [80, 20, 0, 0]);
+    }
+
+    #[test]
+    fn the_instable_spray_rows_read_their_7_2_shapes() {
+        let stage = r#"{"dungeonId": 9102, "levelIdList": [107, 108, 109], "openDay": 1,
+            "stageDescTextMapHash": 2330058402, "stageId": 1, "watcherList": [1512901]}"#;
+        let difficulty = r#"{"difficultyDescTextMapHash": 3031540594, "difficultyLevel": 2,
+            "initialDungeonLevel": 69, "scoreRatio": 2.0}"#;
+        let level = r#"{"buffIdList": [22], "galleryId": 46001, "levelId": 101,
+            "trailAvatarList": [6053, 6047]}"#;
+        let buff = r#"{"abilityGroupName": "ActivityAbility_InstableSprayV2_ElecDamageUp",
+            "id": 22, "sgv": "SGV_ELEC_BUFF"}"#;
+
+        let stage: InstableSprayStageRow = serde_json::from_str(stage).unwrap();
+        let difficulty: InstableSprayDifficultyRow = serde_json::from_str(difficulty).unwrap();
+        let level: InstableSprayLevelRow = serde_json::from_str(level).unwrap();
+        let buff: InstableSprayBuffRow = serde_json::from_str(buff).unwrap();
+
+        assert_eq!(
+            (stage.stage_id, stage.dungeon_id, stage.open_day),
+            (1, 9102, 1)
+        );
+        assert_eq!(stage.level_id_list, [107, 108, 109]);
+        assert_eq!(difficulty.key(), 2);
+        assert_eq!(difficulty.initial_dungeon_level, 69);
+        assert_eq!(difficulty.score_ratio, 2.0);
+        assert_eq!(level.trail_avatar_list, [6053, 6047]);
+        assert_eq!(
+            buff.ability_group_name,
+            "ActivityAbility_InstableSprayV2_ElecDamageUp"
+        );
     }
 
     #[test]

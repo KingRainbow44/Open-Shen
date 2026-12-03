@@ -65,8 +65,8 @@ and info hooks, and the moderation callout.
   feature-activity's `check_enter_activity_dungeon` in world-dungeon's `CandidateChecks`, and
   world-group's `ChallengeSettleHook` as official's effigy and slab loop challenge settle
   callbacks (feature-activity's `challenge_settle_detail` on the scene's `ActivityDungeon`, with
-  the group's `IS_IN_LIMIT_TIME`); `settle_detail` (on `&mut World`), the effigy, slab loop and
-  crystal link dungeon settle for `dungeon.rs`.
+  the group's `IS_IN_LIMIT_TIME`); `settle_detail` (on `&mut World`), the effigy, slab loop,
+  crystal link and instable spray dungeon settle for `dungeon.rs`.
 - `arena_challenge.rs`: With world-play and feature-activity, the 7.2 arena level start:
   `CheckArenaChallengeLevelReq` (official `startArenaChallengeLevel`'s checks before the gadget,
   and `FAIL` for a gallery with no row)
@@ -439,6 +439,12 @@ and info hooks, and the moderation callout.
   `EnteredScene` into their own main scene to `hunting::on_entered_main_scene`, and the
   `NatlanBountyMonster` executor (the Natlan bounty monster spawned in the main scene, removed,
   its `MonsterDied` to `natlan_bounty::on_monster_killed`).
+- `instable_spray.rs`: With world-play and feature-activity, `InstableSprayEnterDungeonReq` (base
+  915, never answered: the opening activity, own single world, outside a dungeon, then 062's
+  `start_instable_spray`), the picked avatars' copies on joining, the round's
+  `InstableSprayLevelFinishNotify` on scene init, the recall on leaving, and the
+  `GALLERY_TYPE_INSTABLE_SPRAY` kind: level cache and team groups at start, kills and buff times,
+  `InstableSprayGalleryInfoNotify`, the round end (next level or dungeon success) and its info.
 - `intents.rs`: Intent executors: `SubmitAudit` and `SubmitRenameAudit` (deferred `POST`s off the
   world task, tracked by `RuntimeEnv::audits`), `RequestSave` (save's `request_save`),
   `TransferPlayer` (`map_dest`, `map_reason`, then world-scene's `begin_transfer`), and on an avatar
