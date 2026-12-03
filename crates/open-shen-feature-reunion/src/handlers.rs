@@ -16,22 +16,29 @@ use open_shen_proto::Command;
 use open_shen_proto::game::{
     ActionReasonType, GetReunionMissionInfoReq, GetReunionMissionInfoRsp, GetReunionSignInInfoReq,
     GetReunionSignInInfoRsp, ReunionActivateNotify, ReunionBriefInfo, ReunionBriefInfoReq,
-    ReunionBriefInfoRsp, ReunionDailyRefreshNotify, ReunionMissionInfo,
-    ReunionPrivilegeChangeNotify, ReunionPrivilegeInfo, ReunionSettleNotify, ReunionSignInInfo,
-    ReunionWatcherInfo, TakeReunionMissionRewardReq, TakeReunionMissionRewardRsp,
+    ReunionBriefInfoRsp, ReunionDailyRefreshNotify, ReunionGiftsInfo, ReunionGiftsNotify,
+    ReunionMissionInfo, ReunionPrivilegeChangeNotify, ReunionPrivilegeInfo, ReunionSettleNotify,
+    ReunionSignInInfo, ReunionWatcherInfo, TakeAllReunionSignInRewardReq,
+    TakeAllReunionSignInRewardRsp, TakeReunionGiftsRewardReq, TakeReunionGiftsRsp,
+    TakeReunionGiftsWatcherReq, TakeReunionMissionRewardReq, TakeReunionMissionRewardRsp,
     TakeReunionSignInRewardReq, TakeReunionSignInRewardRsp, TakeReunionWatcherRewardReq,
     TakeReunionWatcherRewardRsp, UpdateReunionWatcherNotify,
 };
 use open_shen_resources::formula::reward;
-use open_shen_resources::{ResourcePack, ReunionScheduleRow, ReunionTables, WatcherTriggerType};
+use open_shen_resources::{
+    ResourcePack, ReunionScheduleRow, ReunionTables, ReunionV2GiftWatcherRow, WatcherTriggerType,
+};
 use open_shen_types::{ItemCount, ItemLimitType, Retcode, RewardId, UnixMillis};
 use tracing::{debug, error, warn};
 
 use crate::ReunionReads;
 use crate::config::{
-    GiftRules, Rules, current_schedule, gift_target, gift_watcher_set, v2_watcher_set, watcher_set,
+    GiftRules, Rules, current_schedule, gift_reward_group, gift_target, gift_watcher_set,
+    v2_watcher_set, watcher_set,
 };
-use crate::record::{Absence, Active, Reunion, eligible, gifts_eligible, open_day_start};
+use crate::record::{
+    Absence, Active, GiftClaims, Reunion, eligible, gifts_eligible, open_day_start,
+};
 
 /// Runtime only: the timer that settles the reunion at its finish time.
 #[derive(Component, Clone, Copy, Debug)]
@@ -399,7 +406,7 @@ pub(crate) fn on_watcher_progressed(world: &mut World, event: &WatcherProgressed
     send_to(world, player, notify);
 }
 
-/// A V2 watcher's first finish steps the gift tasks of its type; neither sends a notify yet.
+/// A V2 watcher's first finish steps the gift tasks of its type; the V2 one sends nothing.
 pub(crate) fn on_v2_watcher_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::ReunionV2 {
         return;
@@ -418,6 +425,27 @@ pub(crate) fn on_v2_watcher_progressed(world: &mut World, event: &WatcherProgres
     if let Some(code) = code {
         let kind = WatcherTriggerType::ReunionFinishWatcher;
         watcher::report(world, player, kind, code, 1);
+    }
+}
+
+/// A gift task's step resends the gifts info, as a 3.4 mission watcher's finish is sent.
+pub(crate) fn on_gift_watcher_progressed(world: &mut World, event: &WatcherProgressed) {
+    if event.watcher_id.kind != WatcherKind::ReunionV2Gift {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let Some(active) = running(world, player) else {
+        return;
+    };
+
+    let notify = ReunionGiftsNotify {
+        gifts_info: gifts_info(world, player, &active),
+        ..ReunionGiftsNotify::default()
+    };
+    if notify.gifts_info.is_some() {
+        send_to(world, player, notify);
     }
 }
 
@@ -475,8 +503,58 @@ fn brief_info(world: &World, player: Entity) -> ReunionBriefInfo {
         start_time: secs(reunion.last_activate),
         first_day_start_time: secs(open_day_start(reunion.last_activate, 0, daily)),
         privilege_info: Some(privilege_info(active)),
+        gifts_info: gifts_info(world, player, active),
         ..ReunionBriefInfo::default()
     }
+}
+
+/// The brief's 955, the claims' reply and 7964; none while the gifts are off.
+fn gifts_info(world: &World, player: Entity, active: &Active) -> Option<ReunionGiftsInfo> {
+    if !active.gifts {
+        return None;
+    }
+    let pack = pack(world);
+    let tables = tables(&pack);
+    let claims = &active.gift_claims;
+
+    let tasks = gift_watcher_set(tables)
+        .into_iter()
+        .filter_map(|id| tables.v2_gift_watchers.get(id))
+        .map(|row| gift_task_info(world, player, claims, row))
+        .collect();
+
+    Some(ReunionGiftsInfo {
+        cur_score: claims.score,
+        reward_group_id: gift_reward_group(tables).unwrap_or(0),
+        watcher_list: tasks,
+        is_activated: true,
+        taken_reward_id_list: claims.taken_rewards.iter().copied().collect(),
+        ..ReunionGiftsInfo::default()
+    })
+}
+
+/// A task's whole run as its progress; taken once every completion is claimed.
+fn gift_task_info(
+    world: &World,
+    player: Entity,
+    claims: &GiftClaims,
+    row: &ReunionV2GiftWatcherRow,
+) -> ReunionWatcherInfo {
+    let total = gift_target(row);
+    let cur = gift_progress(world, player, row.id);
+    let claimed = claims.completions.get(&row.id).copied().unwrap_or(0);
+
+    ReunionWatcherInfo {
+        watcher_id: row.id,
+        cur_progress: cur.min(total),
+        total_progress: total,
+        is_taken_reward: claimed >= row.max_count,
+        ..ReunionWatcherInfo::default()
+    }
+}
+
+fn gift_progress(world: &World, player: Entity, id: u32) -> u32 {
+    watcher::progress(world, player, gift_watcher_id(id)).map_or(0, |progress| progress.cur)
 }
 
 /// Official `ReunionPrivilegeRecord::toClient`.
@@ -622,6 +700,49 @@ pub(crate) fn on_take_sign_in(
     }
 }
 
+/// 7.2's sign-in claim of every claimable day; official 3.4 claims one.
+pub(crate) fn on_take_all_sign_in(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TakeAllReunionSignInRewardReq,
+) -> TakeAllReunionSignInRewardRsp {
+    let taken = take_all_sign_in(world, ctx.player, &req.reward_day_list);
+    match taken {
+        Ok(active) => TakeAllReunionSignInRewardRsp {
+            sign_in_info: Some(sign_in_info(&active)),
+            ..TakeAllReunionSignInRewardRsp::default()
+        },
+        Err(retcode) => {
+            debug!(
+                "reunion sign-in days {:?} refused: {retcode:?}",
+                req.reward_day_list
+            );
+            TakeAllReunionSignInRewardRsp {
+                retcode: retcode.0,
+                ..TakeAllReunionSignInRewardRsp::default()
+            }
+        }
+    }
+}
+
+fn take_all_sign_in(world: &mut World, player: Entity, days: &[u32]) -> Result<Active, Retcode> {
+    let mut active = claimable(world, player)?;
+    let pack = pack(world);
+    let rewards = active.sign_in_rewards_all(tables(&pack), days)?;
+    grant_rewards(
+        world,
+        player,
+        &rewards,
+        ActionReasonType::REUNION_SIGN_IN_REWARD,
+    )?;
+
+    active.sign_in.reward_days.extend(days);
+    let kept = active.clone();
+    update(world, player, |stored| *stored = kept);
+
+    Ok(active)
+}
+
 fn take_sign_in(world: &mut World, player: Entity, day: u32) -> Result<Active, Retcode> {
     let mut active = claimable(world, player)?;
     let pack = pack(world);
@@ -737,6 +858,80 @@ fn take_mission(world: &mut World, player: Entity, index: u32) -> Result<Active,
     let kept = active.clone();
     update(world, player, |stored| *stored = kept);
     Ok(active)
+}
+
+/// A gift task's claim (28556): its completions since the last claim join the EXP.
+pub(crate) fn on_take_gift_task(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TakeReunionGiftsWatcherReq,
+) -> TakeReunionGiftsRsp {
+    let taken = take_gift_task(world, ctx.player, req.watcher_id);
+    if let Err(retcode) = &taken {
+        debug!(
+            "reunion gift task {} claim refused: {retcode:?}",
+            req.watcher_id
+        );
+    }
+
+    gifts_rsp(world, ctx.player, taken)
+}
+
+fn take_gift_task(world: &mut World, player: Entity, id: u32) -> Result<Active, Retcode> {
+    let mut active = claimable(world, player)?;
+    let pack = pack(world);
+    let cur = gift_progress(world, player, id);
+    active.claim_gift_task(tables(&pack), id, cur)?;
+
+    let kept = active.clone();
+    update(world, player, |stored| *stored = kept);
+
+    Ok(active)
+}
+
+/// The gift breakpoints' claim (3350), one row or every reached one, paid whole or refused.
+pub(crate) fn on_take_gift_rewards(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TakeReunionGiftsRewardReq,
+) -> TakeReunionGiftsRsp {
+    let taken = take_gift_rewards(world, ctx.player, &req.reward_id_list);
+    if let Err(retcode) = &taken {
+        debug!(
+            "reunion gift breakpoints {:?} refused: {retcode:?}",
+            req.reward_id_list
+        );
+    }
+
+    gifts_rsp(world, ctx.player, taken)
+}
+
+fn take_gift_rewards(world: &mut World, player: Entity, ids: &[u32]) -> Result<Active, Retcode> {
+    let mut active = claimable(world, player)?;
+    let pack = pack(world);
+    let rewards = active.gift_rewards(tables(&pack), ids)?;
+    let reason = ActionReasonType::REUNION_WP_REWARD;
+    grant_rewards(world, player, &rewards, reason)?;
+
+    active.take_gift_rewards(ids);
+    let kept = active.clone();
+    update(world, player, |stored| *stored = kept);
+
+    Ok(active)
+}
+
+/// 6777: the gifts info on success, which the page takes as its new copy.
+fn gifts_rsp(world: &World, player: Entity, taken: Result<Active, Retcode>) -> TakeReunionGiftsRsp {
+    match taken {
+        Ok(active) => TakeReunionGiftsRsp {
+            gifts_info: gifts_info(world, player, &active),
+            ..TakeReunionGiftsRsp::default()
+        },
+        Err(retcode) => TakeReunionGiftsRsp {
+            retcode: retcode.0,
+            ..TakeReunionGiftsRsp::default()
+        },
+    }
 }
 
 /// Official `addPrivilegeCount` with its `ReunionPrivilegeChangeNotify`; false while none runs.

@@ -151,6 +151,11 @@ pub(crate) fn gift_watcher_set(tables: &ReunionTables) -> BTreeSet<u32> {
     rows.map(|row| row.id).collect()
 }
 
+/// The only V2 schedule's breakpoint group.
+pub(crate) fn gift_reward_group(tables: &ReunionTables) -> Option<u32> {
+    v2_schedule(tables).map(|schedule| schedule.gift_reward_group_id)
+}
+
 /// A gift task's watcher holds its whole run: `progress` per completion, `max_count` of them.
 pub(crate) fn gift_target(row: &ReunionV2GiftWatcherRow) -> u32 {
     row.progress.saturating_mul(row.max_count)
