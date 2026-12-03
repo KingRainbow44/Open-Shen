@@ -6659,3 +6659,24 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   stage's rule cards; how a puzzle card ends the duel follows from a recorded win and loss of it.
 - **Recoverable:** partial: the card ids per stage are full; their effects need the skill configs.
 - **Recorded:** `[12-02-2026]` plan 074, `feat/gcg-engine-pve-infinite-puzzle-rules` (GCG-103).
+
+### Ops red points
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` "Web events" (feature-activity `red_point.rs`),
+  `018_RESOURCE_PACK.md`.
+- **Missing:** the rows of official `t_red_point_config`: each red point's id, red point type,
+  content id, player level, trigger and expire times, daily refresh flag and daily refresh
+  second. The pack's `Server/RedPointConfig.json` is optional and ships absent, so no red point
+  is shown or hidden.
+- **Why server-side:** an ops database table; the client gets only `UpdateRedPointNotify` for
+  the points that change.
+- **Packets:** `UpdateRedPointNotify` (down, 7692), sent at a point's trigger and expire time,
+  at its daily refresh second, and at a level up reaching its level.
+- **Derivation:** each `RedPointData` gives `red_point_type` and `content_id`; `is_show` true
+  dates the trigger (or a daily refresh, or a level up), false the expire. The id is not sent, so
+  a row per type and content id stands in for it; a notify at a level up bounds the level, and
+  one at the same second each day gives the daily refresh second. One recording across a point's
+  window, plus a level up past it.
+- **Recoverable:** partial: the ids and exact levels are not on the wire, and the times only to
+  the second a notify arrives.
+- **Recorded:** `[12-03-2026]` plan 062, `feat/world-dungeon-revive-refresh` (FEA-399).
