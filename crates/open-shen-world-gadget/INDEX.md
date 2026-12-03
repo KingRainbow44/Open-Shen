@@ -202,8 +202,8 @@ monster weapons and the monster death pipeline.
   when it dies).
 - `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
   after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
-  with its `kill_self_type`, then the target leaves with `VISION_DIE`, at once or, when the HP
-  step killed it, through `KillSelfLeave` queued behind the death pipeline.
+  with its `kill_self_type` and its drop bans, then the target leaves with `VISION_DIE`, at once
+  or, when the HP step killed it, through `KillSelfLeave` queued behind the death pipeline.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`; its init installs the
   `KillHooks` and `LuaCallHooks` gadget hooks) and the `MemberBuilders` dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
 - `src/monster/alert.rs`: `MonsterAlert`, the alerted avatars, and `on_alert_change`, official
@@ -237,8 +237,9 @@ monster weapons and the monster death pipeline.
   alerted entities and the players whose `LastDeath` names this monster, less players outside the
   monster's scene. Damage alone engages nobody, as official never reads its hurt map there.
 - `src/monster/hp_drop.rs`: Official `Monster::dropChangeHp`: `DroppedHpPercent` and, on
-  world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
-  for the first time, owned like `MonsterDied`'s drops with no killer; saved by `persist.rs`.
+  world-combat's `HpRatioChanged` (none under its `ban_hp_percentage_drop`), `MonsterHpDropped`
+  for each excel `hpDrops` threshold crossed for the first time, owned like `MonsterDied`'s
+  drops with no killer; saved by `persist.rs`.
   Official `onChangeHp`: `SPECIFIC_MONSTER_HP_CHANGE` with the old and new whole percent when its
   tens digit changes, both from the HP the change carries. A `BanAllDrop` monster drops none.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group
@@ -371,7 +372,8 @@ monster weapons and the monster death pipeline.
   `getRewardPointLatestReservedTimeForPlayer` over `CONST_VALUE_MP_REWARD_RESERVED_TIME_CONFIG`),
   read by the game's co-op kick check and `quit_mp_valid_time`.
 - `src/riders.rs`: `carry_riders`, the `ENTITY_MOVE` route after world-scene's that moves each
-  rider of a vehicle with the vehicle's applied move (official `processVehicleExtraMove`).
+  rider of a vehicle with the vehicle's applied move, or kills the vehicle (`SubKillSelf`) on a
+  `MOTION_DESTROY_VEHICLE` one (official `processVehicleExtraMove`).
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
   `turn_towards` (official `calcQuaternion`), `spin` about an axis, and for scene routes
   `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and `turned`;

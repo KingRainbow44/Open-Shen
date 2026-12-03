@@ -495,12 +495,25 @@ pub enum DropElemBallType {
     ForceDrop,
 }
 
-/// Unread: `hideEntity`, `doOffStage` (official), `configIdArray` (7.2 client), hidden `banDrop`.
+/// Unread: `hideEntity`, `doOffStage`, `banExp` (official), `configIdArray` (7.2 client).
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KillSelfParams {
     pub duration: f32,
+    /// Official data defaults to `Normal`; the enum's `None` is for deaths that are no kill-self.
+    #[serde(default = "normal")]
     pub kill_self_type: KillSelfType,
+    #[serde(alias = "FEFHBHCKEPE")]
+    pub ban_drop: bool,
+    /// 7.2's `KKIEMHEJMHG`, meaning unknown, sits where 3.4 set `banDrop`: read as a drop ban too.
+    #[serde(rename = "KKIEMHEJMHG")]
+    pub creature_ban_drop: bool,
+    #[serde(rename = "banHPPercentageDrop", alias = "IEBEJGAKPIA")]
+    pub ban_hp_percentage_drop: bool,
+}
+
+const fn normal() -> KillSelfType {
+    KillSelfType::Normal
 }
 
 /// Official `KillSelfType`; the code is `ANY_MONSTER_DIE`'s `param2`.
@@ -1728,22 +1741,55 @@ mod tests {
     }
 
     #[test]
-    fn kill_self_reads_its_delay_and_type() {
+    fn kill_self_reads_its_delay_type_and_drop_bans() {
         let params = ActionParams::parse(
             ActionKind::KillSelf,
             &object(
                 r#"{ "$type": "KillSelf", "duration": 1.5, "killSelfType": "Disappear",
-                     "KKIEMHEJMHG": true }"#,
+                     "FEFHBHCKEPE": true, "HGOINIMHFCJ": true, "KKIEMHEJMHG": true,
+                     "banHPPercentageDrop": true }"#,
             ),
         );
         let expected = KillSelfParams {
             duration: 1.5,
             kill_self_type: KillSelfType::Disappear,
+            ban_drop: true,
+            creature_ban_drop: true,
+            ban_hp_percentage_drop: true,
         };
         assert_eq!(params, ActionParams::KillSelf(expected));
         assert_eq!(KillSelfType::Disappear.code(), 2);
+    }
+
+    #[test]
+    fn kill_self_reads_the_7_2_creature_kill_bool_apart_from_ban_drop() {
+        let params = ActionParams::parse(
+            ActionKind::KillSelf,
+            &object(r#"{ "KKIEMHEJMHG": true, "PAMDEOCFNAE": true, "IEBEJGAKPIA": true }"#),
+        );
+        let expected = KillSelfParams {
+            kill_self_type: KillSelfType::Normal,
+            creature_ban_drop: true,
+            ban_hp_percentage_drop: true,
+            ..KillSelfParams::default()
+        };
+        assert_eq!(params, ActionParams::KillSelf(expected));
+    }
+
+    #[test]
+    fn a_kill_self_without_a_type_is_normal_and_an_explicit_none_stays_none() {
         let plain = ActionParams::parse(ActionKind::KillSelf, &object("{}"));
-        assert_eq!(plain, ActionParams::KillSelf(KillSelfParams::default()));
+        let normal = KillSelfParams {
+            kill_self_type: KillSelfType::Normal,
+            ..KillSelfParams::default()
+        };
+        assert_eq!(plain, ActionParams::KillSelf(normal));
+
+        let none = ActionParams::parse(
+            ActionKind::KillSelf,
+            &object(r#"{ "killSelfType": "None" }"#),
+        );
+        assert_eq!(none, ActionParams::KillSelf(KillSelfParams::default()));
     }
 
     #[test]
@@ -1757,6 +1803,7 @@ mod tests {
         );
         let expected = KillSelfParams {
             duration: 0.5,
+            kill_self_type: KillSelfType::Normal,
             ..KillSelfParams::default()
         };
         assert_eq!(params, ActionParams::KillSelf(expected));

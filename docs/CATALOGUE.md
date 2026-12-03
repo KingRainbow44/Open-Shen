@@ -5270,15 +5270,18 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     Cryo Cicin Mage until hers do; each summon's `SceneEntityAppearNotify` carries `is_elite`
     false, and no summon drops anything as its HP falls or when it dies.
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
-  removes it; HP-less gadgets leave before the next action. A client gadget is left to its
-  creator's `EvtDestroyGadgetNotify`, as official.
+  removes it; HP-less gadgets leave before the next action. Without a `killSelfType` it is
+  `Normal` (official data default), so `ANY_MONSTER_DIE` gets `param2` 1. A client gadget is left
+  to its creator's `EvtDestroyGadgetNotify`, as official.
   - unit-tested: world-gadget `kill_self_kills_a_monster_through_its_hp`,
     `kill_self_with_duration_waits_for_the_timer`,
     `kill_self_removes_a_gadget_killed_through_its_hp`,
     `kill_self_removes_a_dead_monster_without_a_second_death`,
     `kill_self_removes_a_monster_whose_hp_change_is_refused`, `kill_self_removes_an_hp_less_gadget`,
     `kill_self_removes_an_hp_less_gadget_before_the_next_action`,
-    `kill_self_leaves_a_client_gadget_in_the_scene_for_its_creator`
+    `kill_self_leaves_a_client_gadget_in_the_scene_for_its_creator`,
+    `a_kill_self_without_a_type_raises_any_monster_die_as_normal`; resources
+    `a_kill_self_without_a_type_is_normal_and_an_explicit_none_stays_none`
   - [x] **In-game:** in co-op, Bloom a Hydro-affected hilichurl with Dendro and let a core burst
     (either player may create it); the core vanishes on the creator's client when it bursts, while
     the other client may keep showing it briefly until the creator's destroy. The server sends no
@@ -5290,6 +5293,30 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [ ] **In-game:** in co-op with `open_shen_world_ability=debug`, set off a group gadget whose
     ability ends in `KillSelf`; it vanishes on both clients at once and the log has no "ability
     KillSelf not implemented" line.
+- [x] **WLD-422** A `KillSelf` with `banDrop` kills without any die drop: the monster rolls neither
+  its script drop nor its excel kill drop, the gadget not its script drop (official `is_ban_drop`
+  into `is_ban_all_drop_` and `is_ban_drop_`), also after the action's duration. One with
+  `banHPPercentageDrop` rolls none of the monster's HP threshold drops left on that HP change
+  (official `is_ban_hp_percetage_drop` in `dropChangeHp`). 7.2's `banDrop` is `FEFHBHCKEPE`; its
+  `KKIEMHEJMHG`, of unknown meaning, sits on the creature kills where 3.4 set `banDrop`, so it bans
+  the drops too (agent pick, keeps 3.4's no-drop outcome).
+  - plan: 045, 049; crates: resources, world-combat, world-gadget (`kill_self.rs`,
+    `monster/death.rs`, `monster/hp_drop.rs`, `death.rs`)
+  - unit-tested: resources `kill_self_reads_its_delay_type_and_drop_bans`,
+    `kill_self_reads_the_7_2_creature_kill_bool_apart_from_ban_drop`; world-gadget
+    `a_ban_drop_kill_self_names_no_drop_for_the_dying_monster`,
+    `a_creature_ban_drop_kill_self_names_no_drop_either`,
+    `a_ban_drop_kill_self_after_its_duration_still_bans_the_drop`,
+    `a_ban_drop_kill_self_names_no_drop_for_the_dying_gadget`,
+    `a_ban_drop_kill_self_spares_no_drop_without_the_ban`,
+    `a_ban_hp_percentage_drop_kill_self_rolls_no_hp_threshold_drop`,
+    `a_kill_self_without_the_hp_ban_rolls_every_remaining_hp_threshold_drop`
+  - see also: WLD-266
+  - [ ] **In-game:** with `open_shen_world_gadget=debug`, make a Magbeast gecko (ability
+    `ConfigAbility_Monster_Magbeast_Gecko`) end itself, as when it flees; nothing drops where it
+    vanishes, while one killed by hits drops its loot.
+    - waiting: client recovery (IDA: what 7.2 `KillSelf`'s `KKIEMHEJMHG` means; read as a drop
+      ban)
 - [x] **WLD-267** Monster equip parts: a shield or weapon dropped or thrown leaves the monster's
   info, and a gadget created onto an equip part (a slime bomb) shows for every viewer
   (`TriggerCreateGadgetToEquipPartNotify`).
@@ -5762,6 +5789,17 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     sail (and dash) more than 400 m away from the boarding point; boat and seated avatar stay
     drawn the whole way, with no `SceneEntityDisappearNotify` for the boat in the log, and on
     getting off the avatar stands where the boat is.
+- [x] **WLD-421** A vehicle move in `MOTION_DESTROY_VEHICLE` kills the vehicle through its HP
+  (`CHANGE_HP_SUB_KILL_SELF`, no killer) and carries no rider; its riders get off as it leaves
+  (official `processVehicleExtraMove`).
+  - plan: 048; crates: world-gadget (`riders.rs`)
+  - unit-tested: world-gadget `a_destroy_vehicle_move_kills_the_vehicle_and_leaves_its_rider_behind`
+  - see also: WLD-400, WLD-292
+  - [ ] **In-game:** with the gate trace on, ride a Waverider until the client sends its move in
+    `MOTION_DESTROY_VEHICLE`; the boat leaves dead, the avatar stands where it was, and the log
+    shows the boat's death with reason `SubKillSelf`.
+    - waiting: client recovery (IDA: when the 7.2 client sends a vehicle move in
+      `MOTION_DESTROY_VEHICLE`)
 - [x] **WLD-294** Vehicle create and enter distance and cooldown checks, and the exit on a far
   teleport.
   - partial: on recorded slots, the enter distance (`VehicleLimits.enter_m`, slot 0 of

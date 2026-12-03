@@ -100,6 +100,7 @@ pub fn revive(
             wanted.max(1.0).min(max_hp),
             Some(reason),
             None,
+            false,
         );
     }
 
@@ -144,7 +145,7 @@ fn change_life(
     });
     let hp_left = world.get::<FightProps>(entity).map(FightProps::cur_hp);
     if to == LifeState::Dead && dead_hp == DeadHp::Zeroed && hp_left.is_some_and(|hp| hp > 0.0) {
-        write_hp(world, entity, 0.0, None, None);
+        write_hp(world, entity, 0.0, None, None, false);
     }
 
     notify(world, entity, shown, &info);

@@ -577,6 +577,7 @@ mod tests {
             reason: HpReason::SubKillSelf,
             attack_tag: None,
             kill_self_type: KillSelfType::Disappear,
+            ban_drop: false,
             hit_element: None,
             ability: None,
         };

@@ -1553,6 +1553,7 @@ function action_tagged(context, evt) return 0 end
                 old_hp: 100.0,
                 cur_hp: ratio * 100.0,
                 max_hp: 100.0,
+                ban_hp_percentage_drop: false,
             };
             emit(&mut self.harness.world, changed);
             self.harness.settle();

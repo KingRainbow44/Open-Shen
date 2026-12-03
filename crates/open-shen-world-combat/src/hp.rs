@@ -80,6 +80,10 @@ pub struct HpChange {
     pub die_type: PlayerDieType,
     /// A `KillSelf` death's type, which reaches `ANY_MONSTER_DIE` as `param2`.
     pub kill_self_type: KillSelfType,
+    /// Official `is_ban_drop`, set by a `KillSelf` with `banDrop`: the death rolls no drop.
+    pub ban_drop: bool,
+    /// Official `is_ban_hp_percetage_drop`: this change rolls no HP threshold drop.
+    pub ban_hp_percentage_drop: bool,
     /// Official `hurt_context_ptr_`'s element: set by a hit only, read by a controller's `OnDie`.
     pub hit_element: Option<ElementType>,
     pub prop_change: Option<PropChangeParam>,
@@ -102,6 +106,8 @@ impl HpChange {
             ability: None,
             die_type: PlayerDieType::None,
             kill_self_type: KillSelfType::None,
+            ban_drop: false,
+            ban_hp_percentage_drop: false,
             hit_element: None,
             prop_change: None,
         }
@@ -161,6 +167,7 @@ pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutco
         new,
         Some(change.reason),
         change.prop_change.as_ref(),
+        change.ban_hp_percentage_drop,
     );
     if new > 0.0 {
         return HpOutcome::Changed { real_delta };
@@ -262,7 +269,7 @@ pub fn set_hp_ratio(world: &mut World, entity: Entity, ratio: f32) {
         return;
     };
     let hp = (max_hp * ratio.clamp(0.0, 1.0)).max(1.0);
-    write_hp(world, entity, hp, None, None);
+    write_hp(world, entity, hp, None, None, false);
 }
 
 /// Writes `CUR_HP`, sends its diff and reason, and publishes the HP fact; returns the real delta.
@@ -272,6 +279,7 @@ pub(crate) fn write_hp(
     hp: f32,
     reason: Option<HpReason>,
     prop_change: Option<&PropChangeParam>,
+    ban_hp_percentage_drop: bool,
 ) -> f32 {
     let Some(mut props) = world.get_mut::<FightProps>(entity) else {
         return 0.0;
@@ -289,7 +297,7 @@ pub(crate) fn write_hp(
     if let Some(reason) = reason {
         send_hp_reason(world, entity, delta, reason, prop_change);
     }
-    publish(world, entity, old, new, max_hp);
+    publish(world, entity, old, new, max_hp, ban_hp_percentage_drop);
     mist_trial::on_heal(world, entity, delta);
     delta
 }
@@ -324,7 +332,14 @@ fn send_hp_reason(
     send(world, Recipient::Players(viewers), notify);
 }
 
-fn publish(world: &mut World, entity: Entity, old_hp: f32, cur_hp: f32, max_hp: f32) {
+fn publish(
+    world: &mut World,
+    entity: Entity,
+    old_hp: f32,
+    cur_hp: f32,
+    max_hp: f32,
+    ban_hp_percentage_drop: bool,
+) {
     match avatar_owner(world, entity) {
         Some((guid, uid)) => emit(
             world,
@@ -343,6 +358,7 @@ fn publish(world: &mut World, entity: Entity, old_hp: f32, cur_hp: f32, max_hp: 
                 old_hp,
                 cur_hp,
                 max_hp,
+                ban_hp_percentage_drop,
             },
         ),
     }
@@ -815,6 +831,7 @@ mod tests {
                 old_hp: 1000.0,
                 cur_hp: 750.0,
                 max_hp: 1000.0,
+                ban_hp_percentage_drop: false,
             }]
         );
     }

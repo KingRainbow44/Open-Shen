@@ -3855,3 +3855,27 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   reading moves the key to `FEFHBHCKEPE` (a change for WLD-422's branch). `killSelfType`
   (`HHGOBDENFNJ`, enum `None`, `Normal`, `Disappear`) defaults to `Normal`: the class constructor
   sets it to 1, as official 3.4's does.
+
+[12-03-2026] (02:39:06) `KillSelf` `banDrop` on `fix/world-gadget-entity-death-gaps` (WLD-422):
+`KillSelfParams.ban_drop` reads official `banDrop`, 7.2's `FEFHBHCKEPE` (client recovery: the
+`KillSelf`-only bools are `banDrop` `FEFHBHCKEPE`, `banExp` `HGOINIMHFCJ`, `banHPPercentageDrop`
+`IEBEJGAKPIA` and `hideEntity`). `KKIEMHEJMHG` and `PAMDEOCFNAE` are post-4.0 fields shared with
+`Summon`, meaning unknown; 7.2 sets them on the creature kills (animals and monsters fleeing,
+elite affixes) where 3.4 set `banDrop` and `banExp`. Agent pick: `KillSelfParams.creature_ban_drop`
+reads `KKIEMHEJMHG` and bans the drops as `banDrop` does, so those kills keep 3.4's no-drop
+outcome; its meaning waits on client recovery (WLD-422). The executor passes either on
+`HpChange.ban_drop`, through a timer's payload above the type's code when the action waits.
+Test seen failing first: resources `kill_self_reads_its_delay_type_and_ban_drop`.
+
+[12-03-2026] (03:37:20) `KillSelf` review fixes on `fix/world-gadget-entity-death-gaps` (WLD-266,
+WLD-422): `killSelfType` defaults to `Normal` when absent (official data constructor sets 1; the
+enum keeps `None` for deaths that are no kill-self), so `ANY_MONSTER_DIE` gets `param2` 1.
+`banHPPercentageDrop` (alias `IEBEJGAKPIA`) rides `HpChange.ban_hp_percentage_drop` and
+`HpRatioChanged` to 049's HP drops, which roll none on that change (official
+`is_ban_hp_percetage_drop`). A waiting kill-self keeps both bans in its timer's payload. Tests
+seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
+`kill_self_reads_the_7_2_creature_kill_bool_apart_from_ban_drop`,
+`a_kill_self_without_a_type_is_normal_and_an_explicit_none_stays_none`; world-gadget
+`a_timer_payload_keeps_the_type_and_both_bans`,
+`a_creature_ban_drop_kill_self_names_no_drop_either`,
+`a_ban_hp_percentage_drop_kill_self_rolls_no_hp_threshold_drop`.

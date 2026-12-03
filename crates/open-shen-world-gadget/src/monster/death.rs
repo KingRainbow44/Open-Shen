@@ -88,6 +88,8 @@ struct Death {
     killer: Option<Uid>,
     reason: HpReason,
     kill_self_type: KillSelfType,
+    /// Official `is_ban_all_drop_`: `dropDie` rolls none of the die drops.
+    ban_drop: bool,
     hit_element: Option<ElementType>,
 }
 
@@ -112,6 +114,7 @@ pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
         killer,
         reason: HpReason::SubScript,
         kill_self_type: KillSelfType::None,
+        ban_drop: false,
         hit_element: None,
     };
     kill_monster_as(world, monster, death);
@@ -122,6 +125,7 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         killer,
         reason,
         kill_self_type,
+        ban_drop,
         hit_element,
     } = death;
     let (Some(state), Some(in_scene)) = (
@@ -154,6 +158,15 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
     let data = world.resource::<GameData>().0.clone();
     let value = |key: &str| dynamic_value(world, monster, key_hash(key));
     let (drop_tag, drop_limit) = death_drop(data.monster(), &state, value);
+    let (drop, drop_tag, kill_drop) = if ban_drop {
+        (None, None, None)
+    } else {
+        (
+            state.drop,
+            drop_tag,
+            kill_drop(world, monster, state.monster_id),
+        )
+    };
     let died = MonsterDied {
         scene: in_scene.scene,
         entity_id: in_scene.id,
@@ -168,11 +181,11 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         script_drop_owners,
         kill_drop_owners,
         kind: state.kind,
-        drop: state.drop,
+        drop,
         drop_tag,
         drop_limit,
         level: state.level,
-        kill_drop: kill_drop(world, monster, state.monster_id),
+        kill_drop,
         kill_score: world.get::<KillScore>(monster).map_or(0, |score| score.0),
     };
     crate::boss_chest::on_boss_died(world, monster, died.level, &died.owners);
@@ -244,6 +257,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
             killer: died.killer,
             reason: died.reason,
             kill_self_type: died.kill_self_type,
+            ban_drop: died.ban_drop,
             hit_element: died.hit_element,
         };
         kill_monster_as(world, died.entity, death);
@@ -408,6 +422,7 @@ mod tests {
             reason: HpReason::SubAvatar,
             attack_tag: None,
             kill_self_type: KillSelfType::None,
+            ban_drop: false,
             hit_element: Some(ElementType::Fire),
             ability: None,
         };
@@ -444,6 +459,7 @@ mod tests {
             reason: HpReason::SubKillSelf,
             attack_tag: None,
             kill_self_type: KillSelfType::Disappear,
+            ban_drop: false,
             hit_element: None,
             ability: None,
         };
@@ -769,6 +785,7 @@ mod tests {
             reason: HpReason::SubAvatar,
             attack_tag: None,
             kill_self_type: KillSelfType::None,
+            ban_drop: false,
             hit_element: None,
             ability: None,
         };
@@ -851,6 +868,7 @@ mod tests {
             reason: HpReason::SubKillSelf,
             attack_tag: None,
             kill_self_type: KillSelfType::Disappear,
+            ban_drop: false,
             hit_element: None,
             ability: None,
         };
@@ -901,6 +919,7 @@ mod tests {
             reason: HpReason::SubFall,
             attack_tag: None,
             kill_self_type: KillSelfType::None,
+            ban_drop: false,
             hit_element: None,
             ability: None,
         };
