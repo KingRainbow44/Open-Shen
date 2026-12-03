@@ -4060,7 +4060,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     its balloon gallery from the record board, then press the board's start again while it runs;
     the client shows "There is a furnishing-related game. You will be able to activate this once
     the game ends" (`ServerMessageNotify` index 9).
-    - FAIL 2026-12-03 D-6: Start Game sends `GadgetInteractReq` with field 15 = 1 unmapped and gets 829 (`GADGET_INTERACT_COND_NOT_MEET`); no gallery starts.
+    - FAIL 2026-12-03 D-6: Start Game sends `GadgetInteractReq` with field 15 = 1 unmapped and gets 829 (`GADGET_INTERACT_COND_NOT_MEET`); no gallery starts. Fixed for rerun: the 7.2 protocol maps field 15 as `ui_interact_id` (PRO-99).
 
 ### 3.13 ScriptLib: scene, weather, time and cutscenes
 Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.rs`, `fns/avatar_route.rs`, `fns/vision.rs`). Plans: 053. Milestones: M2, M5.
@@ -4692,11 +4692,10 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   `EVENT_SELECT_UIINTERACT` on its group with the option as `param1`, answered
   `INTERACT_TYPE_UI_INTERACT` (official `UIInteractComp`); a gadget off a group is refused.
   - unit-tested: world-gadget `a_selected_option_raises_its_id_on_the_boards_group`
-  - waiting: build (the 7.2 mapping of `GadgetInteractReq`'s field 15 as `ui_interact_id`)
   - [ ] **In-game:** in the own realm with "Leisure Device: On the Pulse" (376151) placed, choose
     "Start Game" on its record board; the gate trace shows `GadgetInteractReq` with
     `ui_interact_id` 1 answered with `retcode` 0 and the balloon gallery starts.
-    - FAIL 2026-12-03 D-6: the board answered 829 to "Start Game"; field 15 was not decoded.
+    - FAIL 2026-12-03 D-6: the board answered 829 to "Start Game"; field 15 was not decoded. Fixed for rerun: the 7.2 protocol maps field 15 as `ui_interact_id` (PRO-99).
 
 ### 4.2 Chests and search points
 Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans: 048, 055. Milestones: M2, M3.
@@ -6663,7 +6662,7 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
   - [ ] **In-game:** in the own realm, place
     "Leisure Device: On the Pulse" (376151), leave edit mode and start its balloon gallery from the
     piece's record board; the gallery starts for the player with the realm owner as its owner.
-    - FAIL 2026-12-03 D-6: Start Game sends `GadgetInteractReq` with field 15 = 1 unmapped and gets 829 (`GADGET_INTERACT_COND_NOT_MEET`); no gallery starts.
+    - FAIL 2026-12-03 D-6: Start Game sends `GadgetInteractReq` with field 15 = 1 unmapped and gets 829 (`GADGET_INTERACT_COND_NOT_MEET`); no gallery starts. Fixed for rerun: the 7.2 protocol maps field 15 as `ui_interact_id` (PRO-99).
 - [x] **WLD-334** A quest-started gallery shows its target marker and distance (the client draws it
   for a gallery started as WLD-325).
   - [ ] **In-game:** `tp -4739 240 -3708 3`, run `quest accept 7221001 --force` (its begin exec
@@ -12140,7 +12139,6 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - see also: PLT-311
   - partial: the scene plays, their vars, ranges and saving, ability groups and notify, the death zone erosion math over `DeathRegionLevelExcelConfigData`, the erosion var maximums, and the death zone play's start and end on its zones, its timer, erosion level SGV, resume and respawn reset, the other plays' 1 s notify, the dark pressure and crystal timers and the play SGVs / the death zone play's stop-adding switch (`setStopAddExtraErosion`), what starts the `DirtyWater` and `MoonFatigue` plays
   - waiting: server data (079 "Death zone and regional play configs", the plays newer than 3.4)
-  - waiting: build (the 7.2 mapping of `RegionalPlayInfoNotify`'s `is_enabled` (1) and `is_in_region` (14) and `RegionalPlayVar`'s `max_value` (15) and `base_value` (11); the 7.2 client drops a play whose notify lacks `is_enabled` and draws each var as `min(value + base_value, max_value)`)
   - [ ] **In-game:** on an account that never entered scene 7 (the vars are saved), teleport to
     an Enkanomiya waypoint (scene 7); the client gets one `RegionalPlayInfoNotify` for
     `MichiaeMatsuri` (type 2500) with var 2500 at 0 and var 2501 at 300 (their `initValue`), and
