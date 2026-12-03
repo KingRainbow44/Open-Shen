@@ -201,8 +201,8 @@ pub(crate) fn host_judges(
     match MpSettingType(i32::try_from(setting).unwrap_or_default()) {
         MpSettingType::ENTER_FREELY if full => Judgement::Refuse(Reason::ALLOW_ENTER_PLAYER_FULL),
         MpSettingType::ENTER_FREELY => Judgement::Accept,
-        MpSettingType::ENTER_AFTER_APPLY => Judgement::AskHost,
-        _ => Judgement::Refuse(Reason::PLAYER_CANNOT_ENTER_MP),
+        // Official asks a `NO_ENTER` host too; only `ENTER_FREELY` skips the prompt.
+        _ => Judgement::AskHost,
     }
 }
 
@@ -517,13 +517,10 @@ mod tests {
     }
 
     #[test]
-    fn no_enter_refuses_enter_freely_accepts_and_after_apply_asks() {
+    fn enter_freely_accepts_and_every_other_setting_asks_the_host() {
         let (_, mut world, _) = host_world();
         let cases = [
-            (
-                MpSettingType::NO_ENTER,
-                Judgement::Refuse(Reason::PLAYER_CANNOT_ENTER_MP),
-            ),
+            (MpSettingType::NO_ENTER, Judgement::AskHost),
             (MpSettingType::ENTER_FREELY, Judgement::Accept),
             (MpSettingType::ENTER_AFTER_APPLY, Judgement::AskHost),
         ];
@@ -778,7 +775,7 @@ mod tests {
         );
         assert_eq!(
             host_judges(&world, HOST, GUEST, &card(&[]), NOW),
-            Judgement::Refuse(Reason::PLAYER_CANNOT_ENTER_MP)
+            Judgement::AskHost
         );
     }
 

@@ -812,6 +812,15 @@ mod tests {
         coop.shutdown().await;
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_no_enter_host_is_asked_like_an_after_apply_one() {
+        let mut coop = Coop::pair(MpSettingType::NO_ENTER).await;
+        assert_eq!(applied(&mut coop).await, Retcode::SUCC.0);
+        let notify = asked(&mut coop).await;
+        assert_eq!(notify.src_player_info.unwrap().uid, GUEST.0);
+        coop.shutdown().await;
+    }
+
     /// Fills `GUEST`'s blacklist on its own world.
     #[cfg(feature = "feature-social")]
     async fn guest_blocks(coop: &Coop, uids: &'static [u32]) {
