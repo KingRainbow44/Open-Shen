@@ -170,7 +170,7 @@ fn dungeon_refusal(dungeon: &DungeonScene) -> Option<MpRefusal> {
     })
 }
 
-/// The host's side of an apply, `applicant_blacklist` read off its card; no match check yet.
+/// The host's side of an apply, `applicant_blacklist` read off its card.
 pub(crate) fn host_judges(
     world: &World,
     host: Uid,
