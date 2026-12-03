@@ -42,34 +42,45 @@ impl WidgetKind {
     }
 }
 
-/// 7.2 `$type`s named by a legacy name on one of their rows, or by fields only that class has.
+/// 7.2 `$type`s named by a legacy row, their own fields, or the client's runtime class of their rows.
 const RECOVERED_TYPES: &[(&str, &str)] = &[
     ("AAOGPILGKKL", "ConfigWidgetScanCamera"),
     ("AGAMNLEIMPF", "ConfigWidgetToyClintCollector"),
     ("BJDIOFNCDCA", "ConfigWidgetCaptureAnimal"),
     ("BNPBPADCCIP", "ConfigWidgetAddBuff"),
-    ("BPNGHEGFPJL", "ConfigWidgetToyOpenPage"),
+    ("BPNGHEGFPJL", "ConfigWidgetToyInstrument"),
+    ("CAFNKBOKIPM", "ConfigWidgetDigScanner"),
     ("CBPCAHKFPNL", "ConfigWidgetToyWaterSprite"),
+    ("CGFHBPBIJEB", "ConfigWidgetActivityGacha"),
     ("DBDDDDGMNND", "ConfigWidgetToyAbilityGroupGenerator"),
     ("DDECJCBIBNB", "ConfigWidgetToyCamera"),
+    ("DIIICBCIHNK", "ConfigWidgetUseAttachAbilityTrigger"),
     // The teapot's Place sends `widget_creator_info`, which only official creators read.
     ("DIKGGOAFEFN", "ConfigWidgetToyAdeptiAbode"),
     ("DLLBAMHDDOL", "ConfigWidgetCoinCollect"),
+    ("FAJAABMDEJF", "ConfigWidgetAranaraController"),
     ("FBLCMELPKCG", "ConfigWidgetToyCrystal"),
+    ("FLKLMICONBL", "ConfigWidgetFishing"),
+    ("GBOKAEILIOK", "ConfigWidgetRockBoardDetector"),
     ("GDHOBMCFAHB", "ConfigWidgetWeatherWizard"),
     ("GIKIBABBIPO", "ConfigWidgetToyClintDetector"),
     ("GJKILFFOEKN", "ConfigWidgetToyHitTree"),
+    ("HFCFOMFPEFM", "ConfigWidgetToyCreateGadgetBase"),
     ("HIPJMEDMBNO", "ConfigWidgetToyMiracleRing"),
     ("HNCFFPEJDPL", "ConfigWidgetToyGadgetBuilder"),
+    ("JPOOPJPKPOC", "ConfigWidgetToyBlessingCamera"),
     ("LAGGOAJNAML", "ConfigWidgetUseAttachAbilityGroup"),
     ("LHBECPIOJCM", "ConfigWidgetToyTreasureMapDetector"),
     ("LMLHEICPNOG", "ConfigWidgetToyFeather"),
     ("MDFBMCJMCFI", "ConfigWidgetToyOneoffGatherPointDetector"),
     ("MFHKLODLEDM", "ConfigWidgetToyBonfire"),
+    ("MGNMPOBMBOD", "ConfigWidgetSorush"),
     ("MIHPFGFBMEC", "ConfigWidgetToyTakePhoto"),
     ("MJDPJJBINAD", "ConfigWidgetToyAnchorPoint"),
+    ("OGGDFHPOGDO", "ConfigWidgetFireworksLauncher"),
     ("OPDOKGCHLGG", "ConfigWidgetToyLunchBox"),
     ("PJONBJIKAPC", "ConfigWidgetLightStone"),
+    ("PMAMJFPOLLE", "ConfigWidgetToyOpenPage"),
 ];
 
 /// A recovered 7.2 `$type`'s kind, or a 3.4 `ConfigWidgetToy*` or legacy `ConfigWidget*` one.
@@ -101,7 +112,8 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
         "UseAttachAbilityTrigger" => WidgetKind::UseAttachAbilityTrigger,
         "Feather" => WidgetKind::ThunderBirdFeather,
         "WeatherWizard" => WidgetKind::WeatherWizard,
-        "Background" => WidgetKind::Background,
+        // Official `WidgetFishing` is a background widget with its own type index only.
+        "Background" | "Fishing" => WidgetKind::Background,
         "FireworksLauncher" => WidgetKind::FireworksLauncher,
         "ActivityGacha" | "AranaraController" | "CoinCollect" | "DigScanner"
         | "RockBoardDetector" | "MiracleRing" | "WaterSprite" | "WaterSpriteToy" => {
@@ -263,14 +275,42 @@ mod tests {
     }
 
     #[test]
-    fn recovered_types_are_sorted_and_each_names_a_kind() {
+    fn recovered_types_are_sorted_and_read_as_their_class() {
         let names: Vec<&str> = RECOVERED_TYPES.iter().map(|(name, _)| *name).collect();
 
         assert!(names.is_sorted());
         for (name, class) in RECOVERED_TYPES {
             assert_eq!(kind_of_type(name), kind_of_type(class), "{name}");
-            assert!(kind_of_type(name).is_some(), "{name}");
         }
+    }
+
+    #[test]
+    fn the_runtime_read_types_take_their_official_class_kind() {
+        let trigger = row(220035, "DIIICBCIHNK", None);
+        let page = row(220033, "PMAMJFPOLLE", None);
+        let lyre = row(220025, "BPNGHEGFPJL", None);
+        let fishing = row(220065, "FLKLMICONBL", None);
+        let fireworks = row(220047, "OGGDFHPOGDO", None);
+        let aranara = row(220053, "FAJAABMDEJF", None);
+
+        assert_eq!(kind_of(&trigger), Some(WidgetKind::UseAttachAbilityTrigger));
+        assert_eq!(kind_of(&page), Some(WidgetKind::OpenPage));
+        assert_eq!(kind_of(&lyre), Some(WidgetKind::ToyInstrument));
+        assert_eq!(kind_of(&fishing), Some(WidgetKind::Background));
+        assert_eq!(kind_of(&fireworks), Some(WidgetKind::FireworksLauncher));
+        assert_eq!(kind_of(&aranara), Some(WidgetKind::Activity));
+    }
+
+    #[test]
+    fn a_class_official_builds_no_widget_for_has_no_kind() {
+        let blessing = row(220019, "JPOOPJPKPOC", None);
+        let sorush = row(220076, "MGNMPOBMBOD", None);
+        let gadget_base = row(220106, "HFCFOMFPEFM", None);
+
+        assert_eq!(class_core("JPOOPJPKPOC"), Some("BlessingCamera"));
+        assert_eq!(kind_of(&blessing), None);
+        assert_eq!(kind_of(&sorush), None);
+        assert_eq!(kind_of(&gadget_base), None);
     }
 
     #[test]
@@ -279,13 +319,13 @@ mod tests {
         let bonfire = row(220006, "MFHKLODLEDM", None);
         let lunch_box = row(220008, "OPDOKGCHLGG", None);
         let net = row(220043, "BJDIOFNCDCA", None);
-        let page = row(220025, "BPNGHEGFPJL", None);
+        let lyre = row(220025, "BPNGHEGFPJL", None);
 
         assert_eq!(kind_of(&anchor), Some(WidgetKind::AnchorPoint));
         assert_eq!(kind_of(&bonfire), Some(WidgetKind::Bonfire));
         assert_eq!(kind_of(&lunch_box), Some(WidgetKind::LunchBox));
         assert_eq!(kind_of(&net), Some(WidgetKind::CaptureAnimal));
-        assert_eq!(kind_of(&page), Some(WidgetKind::OpenPage));
+        assert_eq!(kind_of(&lyre), Some(WidgetKind::ToyInstrument));
     }
 
     #[test]
