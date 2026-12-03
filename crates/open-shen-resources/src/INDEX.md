@@ -880,7 +880,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   rows), the optional
   `Server/QuestAccept.json` overlay of accept conds, begin execs, finish execs (appended after
   the binout's own), gain items (`{"itemId",
-  "count"}`) and the finish and fail combs the 7.2 binout leaves `LOGIC_NONE`; `seededFrom` is
+  "count"}`), the exclusive and shared NPC, exclusive place lists and priority (written only
+  onto a sub quest listing none) and the finish and fail combs the 7.2 binout leaves
+  `LOGIC_NONE`; `seededFrom` is
   accepted and ignored; a repeated `subId` or an unknown key fails the load.
 - `server/quest_coop_point.rs`: `index_quest_points`, the optional `Server/QuestCoopPoint.json`
   (`subId`, `coopPointList`: the quest excel's server-only coop points) read as
