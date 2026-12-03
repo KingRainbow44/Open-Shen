@@ -12744,7 +12744,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - waiting: server data (079 "Activity schedules and conditions")
   - [x] **In-game:** with the events menu open, set the scheduled activity's end one minute ahead;
     after it passes the activity shows as ended without relogging.
-  - [ ] **In-game:** with the player in the world and an activity open (say 5006, schedule 5006001),
+  - [x] **In-game:** with the player in the world and an activity open (say 5006, schedule 5006001),
     run `open-shen-cli activity calendar set activity 5006001 5006 <begin> <end>` with `<begin>`
     about a minute from now and `<end>` a month later; Events Overview drops it. Once `<begin>`
     passes, without relogging, Events Overview lists it again from its first day.
