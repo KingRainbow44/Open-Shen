@@ -253,7 +253,9 @@ pub(crate) fn run_execs(world: &mut World, player: Entity, quest: QuestId, execs
 ```
 
 The official server logs and continues on a bad exec (agent, verify `Quest::execAction`); a quest
-never stalls half-way through its exec list. Execs that change other quests push `QuestOp`s, so
+never stalls half-way through its exec list. A parent's own execs (058's parent cancel) go
+through the same `run_execs` as quest 0, as official `ParentQuest::execAction` passes no quest.
+Execs that change other quests push `QuestOp`s, so
 their effects follow the current op (058). Execs that touch the world push an intent; 032 runs
 intents in the same settle (accepted ruling: quest group actions run in the same settle).
 

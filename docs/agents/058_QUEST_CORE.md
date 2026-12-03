@@ -294,7 +294,9 @@ quests, or a random parent's rolled steps) then leaves `quests` as a silent remo
 `removeQuest(child, .., is_notify = false)` over `child_quest_list`), so a step a post-quest
 accept queued behind the finish is removed too. Parent fail and
 cancel (`internalFailParentQuest`, `internalCancelParentQuest`) record no child states: they set
-the state, notify `FinishedParentQuestUpdateNotify`, emit, grant nothing, queue a remove with
+the state, run a live parent's cancel execs on a cancel (official `ParentQuest::cancel`'s
+`cancel_action`, from the share config below, as quest 0), notify
+`FinishedParentQuestUpdateNotify`, emit, grant nothing, queue a remove with
 `QuestDelNotify` for every config child (as parent finish, over `child_quest_list`), then queue
 the parent record's drop (`removeParentQuest`), so the main can be accepted again. Cancelling a
 finished parent notifies `CancelFinishParentQuestNotify` instead and drops it too. The removes
@@ -348,6 +350,7 @@ pub struct QuestScripts(Arc<HashMap<MainQuestId, ParentQuestScript>>);
 pub struct ParentQuestScript {
     pub rewind: BTreeMap<QuestId, QuestScript>, // rewind_data
     pub quest: BTreeMap<QuestId, QuestScript>,  // quest_data
+    pub cancel: Vec<QuestExec>,                 // cancel_action.SERVER
 }
 
 pub struct QuestScript {
@@ -372,6 +375,7 @@ impl QuestScripts {
     pub fn resolve(parents, dummy_point: impl Fn(SceneId, &str) -> Option<Placement>) -> Self;
     pub fn rewind_vars(&self, main, quest) -> &[i32];               // findQuestVar
     pub fn rewind_avatar(&self, main, quest) -> Option<&AvatarScript>; // findAvatarConfig
+    pub fn cancel_execs(&self, main) -> &[QuestExec];                  // cancel_action_vec
 }
 ```
 
@@ -391,14 +395,20 @@ impl QuestScripts {
   templates (mains 30000 to 30033, `{QuestNpcID}` ids), which official reads apart
   (`loadAllRandomQuestScript`), and which `random.rs` (built, QST-16) does not read yet. 37 of
   51,341 points stay unplaced; all 48 rewind avatar points are placed.
+- `cancel_action`'s `SERVER` table is read as official `fillParentScriptAction`: each key an
+  exec type name, its value a list of param lists, so the execs run by type name (official's
+  `std::map` order), then as listed. An unknown type name stays in the list unrun (official
+  refuses the start). `CLIENT` is not read.
 - Not read: `transmit_points_enter_dungeon` (official `getEnterPosFromQuestConfig`, no consumer
-  here yet), `finish_action`, `fail_action` and `cancel_action` (official runs them on a parent's
-  end; no consumer yet), and random parents' own script data (`random.rs` is built but reads no
+  here yet), `finish_action` and `fail_action` (official runs them on a parent's finish and fail;
+  no consumer yet), and random parents' own script data (`random.rs` is built but reads no
   template script).
 
 Consumers, each official 3.4:
 
 - Rollback vars, above.
+- Parent cancel (`ParentQuest::cancel`): `cancel_execs`, before the parent is told (lifecycle
+  above). A finished parent's cancel runs none, as official's state check.
 - Rollback move (`movePosAfterRollbackQuest`): the target's `rewind_data` avatar point, placed.
   For a player scene (`SCENE_WORLD`, `SCENE_ROOM`) the destination is that scene; otherwise only
   when `offline_dungeon_id` is set and the player stands in that dungeon (`WorldReads::cur_dungeon`)
@@ -1978,3 +1988,12 @@ its permission node).
     `notifyOccupiedQuest`, official's queued notify after the release, is not built either.
   - Unit tests in `occupancy.rs`, `random.rs` and resources' `npc.rs`; the in-game check under
     QST-297 waits on the steps' NPC lists (079 "Random tasks and encounter quests").
+- [12-03-2026] `feat/player-quest-parent-cancel-execs` (QST-9), official 3.4: the share config's
+  `cancel_action.SERVER` is read into `ParentQuestScript.cancel` (`QuestScripts::cancel_execs`),
+  and `drop_parent` runs it on the cancel of a live parent, after the state is set and before the
+  parent update, as official `ParentQuest::cancel`. A fail, a finish and a finished parent's
+  cancel run none. The existing release steps after it are unchanged. Tests
+  `cancelling_a_parent_runs_its_cancel_execs_before_telling_the_client` and
+  `finishing_or_failing_a_parent_runs_no_cancel_exec` (player-quest), the read in game's
+  `a_share_config_reads_every_list_under_its_quest`; the in-game check under QST-9, not run.
+  `finish_action` and `fail_action` stay unread.
