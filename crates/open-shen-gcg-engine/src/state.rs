@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::catalog::{CardCatalog, RuleConfig};
+use crate::catalog::{CardCatalog, CharacterDef, RuleConfig};
 use crate::damage::DamageElement;
 use crate::dice::{Dice, DieFace, Element};
 use crate::effect::Created;
@@ -468,24 +468,36 @@ impl Duel {
                 Some(&hp) if hp > 0 => hp,
                 _ => def.hp,
             };
-            let guid = self.add_card(*id, controller, Zone::Character);
-            let card = self.cards.get_mut(&guid).expect("just added");
-            card.tokens.clone_from(&def.abc_tokens);
-            card.character = Some(CharacterState {
-                element: def.element,
-                hp,
-                max_hp: hp,
-                energy: 0,
-                max_energy: def.max_energy,
-                aura: Aura::default(),
-                life: Life::Alive,
-                attachments: Vec::new(),
-            });
+            let guid = self.add_character(def, controller, hp);
             self.fields[controller.index()].characters.push(guid);
             self.seats[controller.index()]
                 .starting_characters
                 .push(guid);
         }
+    }
+
+    /// A living character card at full `hp`, in no slot yet.
+    pub(crate) fn add_character(
+        &mut self,
+        def: &CharacterDef,
+        owner: Controller,
+        hp: u32,
+    ) -> CardGuid {
+        let guid = self.add_card(def.id, owner, Zone::Character);
+        let card = self.cards.get_mut(&guid).expect("just added");
+        card.tokens.clone_from(&def.abc_tokens);
+        card.character = Some(CharacterState {
+            element: def.element,
+            hp,
+            max_hp: hp,
+            energy: 0,
+            max_energy: def.max_energy,
+            aura: Aura::default(),
+            life: Life::Alive,
+            attachments: Vec::new(),
+        });
+
+        guid
     }
 
     pub(crate) fn add_card(&mut self, id: CardId, owner: Controller, zone: Zone) -> CardGuid {
