@@ -6,7 +6,7 @@ use open_shen_player_core::team::counters::notify_counters;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::{
     TeamId, TeamRules, add_backup, change_avatar, choose_team, del_backup, lock, rename,
-    replace_current, revived_share, set_mp_team, set_up_team, specified,
+    replace_current, revived_share, set_mp_team, set_mp_team_after_revive, set_up_team, specified,
 };
 use open_shen_proto::game::{
     AddBackupAvatarTeamReq, AddBackupAvatarTeamRsp, ChangeAvatarReq, ChangeAvatarRsp,
@@ -231,7 +231,7 @@ pub(super) fn add_revived_to_share(world: &mut World, player: Entity, revived: G
     let (guids, lead) = revived_share(&share, revived, current, allowed);
 
     let dead = dead_avatars(world);
-    let result = set_mp_team(world, player, &guids, lead, allowed, |avatar| {
+    let result = set_mp_team_after_revive(world, player, &guids, lead, allowed, |avatar| {
         !dead.contains(&avatar)
     });
     if let Err(retcode) = result {
@@ -331,7 +331,7 @@ pub(super) fn dead_avatars(world: &mut World) -> Vec<Entity> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_core::team::{TeamPreset, Teams};
+    use open_shen_player_core::team::{LastAvatarChange, TeamPreset, Teams};
     use open_shen_types::{EntityCategory, EntityId};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::team::CurrentAvatar;
@@ -395,6 +395,26 @@ mod tests {
         lead_with_the_entry(&mut world, host);
 
         assert_eq!(world.get::<ActiveTeam>(host).unwrap().current, team[0]);
+    }
+
+    #[test]
+    fn a_revive_inside_the_switch_cooldown_joins_the_share_as_its_lead() {
+        let (mut world, host, team) = host_led_by_the_second();
+        place_field(&mut world, &team, &[team[0], team[1]], team[1]);
+        let facts = WorldFacts {
+            world_mp: true,
+            ..WorldFacts::of(&world, host)
+        };
+        world.entity_mut(host).insert(facts);
+        let now = world.resource::<WallClock>().now();
+        world.entity_mut(host).insert(LastAvatarChange(now));
+        let revived = world.get::<ObjectGuid>(team[2]).unwrap().0;
+
+        add_revived_to_share(&mut world, host, revived);
+
+        let active = world.get::<ActiveTeam>(host).unwrap();
+        assert_eq!(active.avatars, team);
+        assert_eq!(active.current, team[2]);
     }
 
     #[test]

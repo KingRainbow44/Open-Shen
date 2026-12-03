@@ -806,7 +806,8 @@ and info hooks, and the moderation callout.
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
   `allowed_avatars` share of `field_players_counting` (a loading guest counts itself);
   `add_revived_to_share` (official `tryAddAvatarToTeamAfterUseReviveItem`) writes player-core's
-  `revived_share` through it after the safe state check. `ChangeAvatarReq` first needs the avatar
+  `revived_share` through `set_mp_team_after_revive`, which skips the switch cooldown, after the
+  safe state check. `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
   included), and none during a transfer; `change_on_field_avatar` holds those checks for the
   quest exec too. `ChangeTeamNameReq` goes straight to player-core's `rename`. World-scene's
