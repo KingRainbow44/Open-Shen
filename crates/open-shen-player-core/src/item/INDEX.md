@@ -68,7 +68,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `add_exp`, and its overflow transform is granted in the same grant; avatar exp goes to 056's
   `avatar::add_exp` for each active-team avatar, friendship exp (105) to 056's
   `fetter::add_team_exp`. `grant_with_stack_limit` cuts each material and
-  furniture line to its stack room first, as official `addItemBatchWithStackLimit`. A full store refused by either check sends
+  furniture line to its stack room first, as official `addItemBatchWithStackLimit`; `clip_to_stacks` is that cut alone. A full store refused by either check sends
   `CheckAddItemExceedLimitNotify` when the `ActionReason` shows it; `grant_or_mail` never does.
   The checks cap Legendary Key at `LegendaryKeyLimit`; `grant` does not. Materials stack past
   `stackLimit` in `grant`, and furniture added to a held stack is clipped at it, each furniture
