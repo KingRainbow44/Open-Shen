@@ -1154,8 +1154,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   small pitch and roll), not "only y"; the mapping is unchanged. The 7.2 client's life rule for a
   client gadget is `life_by_owner_type` (base field 500, AstaPS 126), unconfirmed for a 7.2
   create, so 3.4's `is_true_life_time_by_owner` stays unmapped and 048's `ByOwner` is inactive on
-  7.2 until a recording of a create carrying 126 confirms it. The 7.2 client id mark has two
-  candidates (bit 31, or the index bits 0x300000), recorded in 048's Open questions for the human.
+  7.2 until a recording or a gate trace of a create carrying 126 confirms it. The 7.2 client id
+  mark has two candidates (bit 31, or the index bits 0x300000), recorded in 048's Open questions
+  for the human.
 - [11-19-2026] (23:12:50) Review fixes to the 22:23:51 recovery, each an `overrides.json` entry
   with a golden test seen failing first:
   - Base gains `GetProfilePictureDataReq` and `GetProfilePictureDataRsp` (1734, 1735, lock
@@ -1232,7 +1233,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     26676, `GetRegionSearchReq` 29966, `ReunionBriefInfoReq` 4610 and `GetHomeExchangeWoodInfoReq`
     4386.
   - Gaps base lacks in those: `EntityForceSyncReq` 25153 field 13 (`parent_quest_id` in the dump
-    and Starlight-Protocol's 7.0; 7.2 frames carry it), and `QuestTransmitReq`
+    and Starlight-Protocol's 7.0; some 7.2 frames carry it), and `QuestTransmitReq`
     8227 uint32 field 2 (`template_loading_id` in Starlight-Protocol's 7.0 and AstaPS) and bool
     field 13. They enter base under the Base gaps rule when 032 or 059 needs them.
   - Named but not mapped, base lacks them: the character screen's `GetAvatarRecommendationReq`
@@ -3610,8 +3611,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Golden tests `v72_player_login_rsp_carries_the_new_player_at_15_and_the_ability_hash_switch_at_2`
     and `v72_eye_point_state_notify_keys_the_region_by_its_entity_at_15`, seen failing first.
   - Checked, no change: `PlayerLoginReq.client_token`. The request's writer (0x15123B1A0) sets
-    none of the five uint32 candidates before it jumps into virtualized code, matching 7.2
-    behaviour, none on the wire. Since b11de853e the gate fills `client_token` from the
+    none of the five uint32 candidates before it jumps into virtualized code, matching the gate
+    trace, which shows none on the wire. Since b11de853e the gate fills `client_token` from the
     session's KCP token before the game reads it, so the 7.2 field is not needed.
   - Not decided: `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid` among the
     unnamed bools 74, 646 and 1352 (PLT-92). The 0x150809C20 dispatcher's 27808 case calls a
