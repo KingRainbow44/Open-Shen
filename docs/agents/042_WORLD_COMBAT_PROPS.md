@@ -388,8 +388,10 @@ State machine, per creature:
    `AvatarLifeStateChangeNotify { avatar_guid, .. }` to every player in the avatar's scene.
    `change_hp`'s death sets `move_reliable_seq` to the dying creature's
    `Motion.last_reliable_seq` plus 50 (wrapping), as official `changeLifeState`. A revive sends 0,
-   as official's context-less revives; official's ability revive passes its `ChangeHpContext`
-   and so sends the seq too (not built).
+   as official's context-less revives. An ability revive (`revive_by`: `ReviveDeadAvatar`, and
+   the die animation end of a `ReviveAvatar` mark) passes official's `ChangeHpContext`: the
+   reviver as `source_entity_id` (the caster's top owner if an avatar, or the mark's source) and
+   the revived creature's seq plus 50. `LifeStateChanged.killer` stays `None` on a revive.
 5. Emit `LifeStateChanged { entity, from, to, killer }`.
 
 `revive`: requires `Dead`; sets HP (`Ratio` of max or `Flat`, at least 1), then
@@ -1126,3 +1128,14 @@ layer too, under `recompute_damage` only (11-29 entry).
   `a_monster_naming_a_10x_mp_row_scales_by_the_player_count` (hand-built rows, so it passed
   before the loader change too; it pins the 106 percents per player count). In-game: CMB-6 and WLD-303 checks
   unticked for a rerun, plus a CMB-6 check on a 10x monster.
+- [12-03-2026] On `feat/world-scene-home-row-four` (CMB-38): an ability revive now sends its seq.
+  Official `reviveDeadAvatarHandler` and `procAfterAvatarDie` call `setLifeAlive` with a
+  `ChangeHpContext` whose attacker is the caster avatar (`findTopOwnerOrSelf` of the ability's
+  caster) or the revive mark's source, so `changeLifeState` fills `source_entity_id` and
+  `move_reliable_seq` (the revived creature's last seq plus 50) in both life notifies. Design:
+  `revive_by(world, entity, hp, reason, reviver)` beside `revive`, sharing one body; `die_info`
+  and `revive_by` read the seq through `context_move_seq`. Tests seen failing on `todo!()` first:
+  world-combat `an_ability_revive_names_the_reviver_and_sends_the_last_move_seq_plus_fifty`,
+  `the_die_animation_end_revive_names_its_source_in_the_life_notify`; world-ability
+  `revive_dead_avatar_names_the_casting_avatar_in_the_life_notify` was written with them but
+  first run after the code. In-game: one CMB-38 check, unticked.

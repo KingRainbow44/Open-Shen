@@ -63,6 +63,8 @@ pub struct MonsterScript {
     pub guest_ban_drop: u32,
     /// Official `is_ban_txt_drop`: neither the excel kill drop nor the HP drops fall.
     pub ban_excel_drop: bool,
+    /// Official `lua_climate_area_id_`, an activity drop subject; 0 without one.
+    pub climate_area_id: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -424,6 +426,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         kill_score: reader.opt("kill_score")?.unwrap_or_default(),
         guest_ban_drop: reader.opt("guest_ban_drop")?.unwrap_or_default(),
         ban_excel_drop: reader.flag("ban_excel_drop")?,
+        climate_area_id: reader.opt("climate_area_id")?.unwrap_or_default(),
     })
 }
 
@@ -1186,6 +1189,26 @@ monsters = {
             .map(|monster| monster.ban_excel_drop)
             .collect();
         assert_eq!(banned, [true, false]);
+    }
+
+    #[test]
+    fn a_monster_reads_its_climate_area_id_absent_as_zero() {
+        let group = load(
+            r#"
+monsters = {
+	{ config_id = 1, monster_id = 28050103, pos = { x = 0, y = 0, z = 0 }, climate_area_id = 1 },
+	{ config_id = 2, monster_id = 28050103, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .unwrap();
+
+        let areas: Vec<_> = group
+            .monsters
+            .iter()
+            .map(|monster| monster.climate_area_id)
+            .collect();
+        assert_eq!(areas, [1, 0]);
     }
 
     #[test]

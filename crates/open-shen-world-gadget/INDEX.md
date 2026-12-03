@@ -181,8 +181,8 @@ monster weapons and the monster death pipeline.
   `PROP_GEAR_START_VAL` or `PROP_GEAR_STOP_VAL` to the viewers on a change), and the one-second
   timer from spawn emitting `GearTicked` (unix seconds) for 053's controller `OnTimer`.
 - `src/guest_ban.rs`: Official `guest_ban_drop_`: `GuestBanDrop` (a group monster's or gadget's
-  nonzero script bits, with the official bit constants) and `drop_players`, the death, HP and
-  subfield drops' owner-only swap (the world owner if in the entity's scene, else nobody).
+  nonzero script bits, with the official bit constants) and `drop_players`, the death, activity,
+  HP and subfield drops' owner-only swap (the world owner if in the entity's scene, else nobody).
 - `src/interact/check.rs`: `InteractDistance` from the const table, `InteractLogLimit`,
   `InteractLogRecord`, the visibility and distance checks, `record_distance` (nothing for a
   trifle, as official skips `INTERACT_TYPE_PICK_ITEM`), `flush_logs`.
@@ -219,9 +219,9 @@ monster weapons and the monster death pipeline.
   zero through world-combat's `kill` with `SubScript`, a one-off recorded dead at once; one without
   runs the pipeline), the official
   `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (room,
-  script `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players and the
-  killer, else the world owner, and each drop's owners after `guest_ban.rs`), `BossKilledByHate`
-  (the monster's group and config, engaged
+  script `drop` and `drop_tag`, monster level, excel `kill_drop`, script climate area, drop owners:
+  engaged players and the killer, else the world owner, and each drop's owners after
+  `guest_ban.rs`), `BossKilledByHate` (the monster's group and config, engaged
   players and the killer, skipped on a `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, the
   summoner's slot freed (`summon.rs`), and
   `on_creature_died`, world-combat's `CreatureDied` subscriber. A boss chest's boss reports its

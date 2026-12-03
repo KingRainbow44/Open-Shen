@@ -17,7 +17,7 @@ use open_shen_kcp::{CloseCause, Conv};
 use open_shen_proto::Packet;
 use open_shen_transport::Region;
 use open_shen_transport::tunnel::FrameFlags;
-use open_shen_types::CloseReason;
+use open_shen_types::{ClientSeq, CloseReason};
 use tokio::sync::mpsc;
 use tokio::time::{self as time, sleep, sleep_until};
 use tokio_util::sync::CancellationToken;
@@ -26,7 +26,7 @@ use tracing::{Instrument, Span, debug, field, info_span, trace, warn};
 use crate::config::LimitsConfig;
 use crate::metrics::Peaks;
 use crate::routing::{Routing, TunnelInput, refuse};
-use crate::session::cipher::Cipher;
+use crate::session::cipher::{Cipher, OutboundKey};
 use crate::session::cmd_frequency::CmdWindows;
 use crate::session::inbound::{ClientHead, InboundAction, process_inbound};
 use crate::session::limits::RateWindow;
@@ -280,6 +280,7 @@ impl SessionTask {
                         return Some(reason);
                     }
                 }
+                InboundAction::Reply(packet) => self.reply(&packet),
                 InboundAction::Close(reason) => return Some(reason),
                 InboundAction::Drop(reason) => trace!("frame dropped: {}", reason.label()),
             }
@@ -288,6 +289,13 @@ impl SessionTask {
             Span::current().record("version", field::debug(version));
         }
         None
+    }
+
+    fn reply(&mut self, packet: &Packet) {
+        let mut out = Outbound::new(&mut self.core);
+        if let Err(error) = out.send(packet, ClientSeq::NONE, Flush::Now, OutboundKey::Current) {
+            debug!("gate reply not sent: {error}");
+        }
     }
 
     fn hand_off(&mut self, packet: Packet, head: ClientHead) -> Option<CloseReason> {

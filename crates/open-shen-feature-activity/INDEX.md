@@ -66,6 +66,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `addVirtualItem`'s typed coins, else the row's `activityCoinIdList`): `owned_coins` for each
   info's `activity_coin_map`, and `ActivityCoinInfoNotify` to each opening owner on a grant or
   payment of one.
+- `src/activity_drop.rs`: `find_activity_drops`, official `PlayerActivityComp::findActivityDrops`:
+  the resources `ActivityDrops` rows of each opening, not content-closed activity of a player,
+  with its met conds, under its type's drop limit type.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
   checks) for the game seam's 7.2 arena requests; `ArenaChallengeKey`, `level_of_challenge`
@@ -573,14 +576,16 @@ activity records, open and per-activity conds, activity watchers and score rewar
   level's room kinds and monster pools), the construct and state change events
   (`CellConstructed`, `CellStateEvent`), the room states, `enter_cell`,
   `boss_prev_cells_finished`, the coins of a won room challenge (raised by the run's resource
-  bonus), `switch_avatar` in a spring room and `enter_notify`.
+  bonus), `switch_avatar` in a spring room, `enter_notify` and `all_fights_finished` (official
+  `isAllChallengeCellFinish`).
 - `src/roguelike_run.rs`: Official `RogueLikeDungeonRuntimeMgr` reduced to its levels:
   `start_stage` (`selectAvatarAndEnterInitDungeon`'s checks and the weighted level 1 dungeon, or
   the left run's resume), `RoguelikeRun` (the `ActivityDungeon` context), `InRoguelikeLevel`
   (the seam's inside-a-level mark), `remember_entry`, `settle_level` (`LevelEnd`:
   official's success, failure and temporary leave), `next_level_start` with the
   `EnterRoguelikeNextLevel` intent, `give_up` (`GiveUp`), `resume_stage`, `trigger_rune`,
-  `rune_left` and the run's mirror `SNAPSHOT`.
+  `rune_left`, the run's mirror `SNAPSHOT`, `monster_died` and `avatar_died` (the run's kill
+  count and death mark), and the rogue settle and kill watcher reports at the run's end.
 - `src/sale.rs`: Activity sales (official `activated_activity_sale_set_`): `change` with its
   `ActivitySaleChangeNotify`, `activated_in` for the cond notify and `GetActivityInfoRsp`, and
   `weapon_upgrade_ratio` (official `getActivitySaleWeaponUpgradeRatio`), installed as

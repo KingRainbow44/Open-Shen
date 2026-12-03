@@ -28,7 +28,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `hp`, `serverbuff`,
   `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `suite`, `dynamicgroup`, `group`,
   `leveltag`, `dungeon`, `dungeonteam`, `dailytask`, `daily`, `permission`,
-  `openstate`, `relog`, `avatar`, `weather`, `grouplink`, `widget`, `train`, `abysswar`, `gcg`,
+  `openstate`, `relog`, `chatban`, `avatar`, `weather`, `grouplink`, `widget`, `train`, `abysswar`, `gcg`,
   `home`, `actdungeon`, `activity`, `fungus`, `fungustrain`, `expedition`, `mpplay`, `sceneplay`, `gallery`, `hideandseek`, `rankedmatch`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
   <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
@@ -38,7 +38,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   player-core's `daily::force_refresh`, past a saved reset on a later day; `openstate` runs as a
   custom command, `all` as one
   `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and
-  sends the target a `ClientReconnectNotify`; `avatar add <id>` is custom, player-core's `obtain`
+  sends the target a `ClientReconnectNotify`; `chatban <seconds> | off` is custom, setting
+  player-core's `ChatBlock` to now plus the seconds or clearing it; `avatar add <id>` is custom, player-core's `obtain`
   with the add notify, taking an English name too, refusing an unknown or already owned avatar
   and a player still on the born screen; `weather <climate> [forecasts]|clear` is custom, official
   GM `WEATHER` through world-scene's `force_climate` on the weather area the target stands in

@@ -1859,13 +1859,11 @@ side) under the feature each proves:
   cooldown start, `ModifyAvatarSkillCD`, `AvatarShareCDSkillStart`, `ClearShareCD`, the save in
   player-core's `AvatarBin` and the `skill_map` and `AvatarSkillInfoNotify` sync;
   `ModifySkillCDByModifierCountMixin`, unguarded (11-24-2026).
-- [ ] S1 actions left (`RemoveServerBuff` built, 11-23-2026 22:26:48 entry;
+- [x] S1 actions left (`RemoveServerBuff` built, 11-23-2026 22:26:48 entry;
   `AvatarShareCDSkillStart` built, 11-24-2026 entry; `CopyGlobalValue` built, 11-24-2026
   13:38:50 entry): `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap` and
-  `SetOvergrowDamgeToGlobalValue`, each blocked as the 17:25:00 entry says (see also the
-  10:23:16 Progress entry). Blocked: client recovery of the level area config official
-  `Scene::getAreaLevel` reads (the 7.2 pack holds none under that name) with the dungeon revise
-  level, for the first two; 043's server reaction damage formulas for the third.
+  `SetOvergrowDamgeToGlobalValue`. Built: `crates/open-shen-world-gadget/src/system_value.rs`,
+  registered in its `lib.rs`.
 - [x] Special energy (design above): the fight props, the skill row keys, the gauge in `Base`,
   `add_special_energy` and `clear_special_energy`, the `AvatarSkillStart` spend, save and
   restore, the `energy` command (034).
@@ -3879,3 +3877,5 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
 `a_timer_payload_keeps_the_type_and_both_bans`,
 `a_creature_ban_drop_kill_self_names_no_drop_either`,
 `a_ban_hp_percentage_drop_kill_self_rolls_no_hp_threshold_drop`.
+- [12-03-2026] (02:08:07) Stale line on `docs/stale-plan-and-blocker-lines`, docs only: the three S1
+  actions left are built in world-gadget `system_value.rs`; the task is ticked.

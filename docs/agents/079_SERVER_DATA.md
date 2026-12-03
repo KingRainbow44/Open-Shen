@@ -364,6 +364,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   value a saurian's ball pick refills.
 - [12-02-2026] Human-dragon phlogiston ball pick: the assumed answer built
   (`feat/world-gadget-phlogiston-ball`).
+- [12-03-2026] (02:09:19) Data present in the live pack, on
+  `docs/stale-plan-and-blocker-lines`: the parent quest video keys entry (the six mains'
+  `aesKey`) and the vision level entry (`VISION_LEVEL_LITTLE_REMOTE`) get a closing dated line;
+  the death zone and regional play configs entry and the two platform exclusive entries name only
+  what the pack's `Server/ConfigRegionalPlay.json` and `Server/ExclusiveRule.json` still lack.
 
 ## Entries
 
@@ -697,6 +702,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] The pack's `Server/VisionLevel.json` carries the grid width and range of every
   level but `VISION_LEVEL_LITTLE_REMOTE`, which keeps its seed (range 160, width 40);
   `VISION_LEVEL_SUPER` is grid 400, range 4400. Still missing: little remote (WLD-62).
+- [12-03-2026] Filled: the live pack's `Server/VisionLevel.json` holds every level, with
+  `VISION_LEVEL_LITTLE_REMOTE` at range 160, width 40; nothing is missing (WLD-62).
 
 ### Drop trees
 
@@ -2292,6 +2299,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   newer than 3.4 and unknown too. `ActivityInfoNotify` (down, 3191) of a 2027 schedule on each
   day gives the limit (`score_limit`) and the cond that set it, and its `score` after each play
   settle gives the play that raised it.
+- `[12-03-2026]` 049 (WLD-425): a monster's death drops the scene owner's open activities'
+  `NewActivityDropData` rows, read from the optional `Server/NewActivityDrop.json` (`activityId`,
+  `condId`, `activityDropSubject` of `subjectType` and `dropParam`, `minLevel`, `dropId`), not
+  yet seeded; official 3.4 rows name activities 2002 and 3001 only, so newer activities drop
+  nothing extra. A kill during an open activity of a monster whose drop tag, id or climate area a
+  row could name gives that row: the drop's `ItemAddHintNotify` (down, 5662) with reason
+  `ACTIVITY_MONSTER_DROP` (44) or its world drop gadgets in `SceneEntityAppearNotify`, beside the
+  usual drops, once per tag and level band, with each of the activity's conds met and not.
 
 ### Sign-in, bonus and op activity schedules
 
@@ -3764,18 +3779,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
   `069_FEATURE_EXPLORATION.md` (`regional_play`, not built).
-- **Missing:** official `death_zone/ConfigDeathZone.json` (per zone `id`, `isDefaultOpen`,
-  `level`, `groupList`, `polygonList`) and `regional_play/ConfigRegionalPlay.json` (per play name
-  `playType` `DeathZone`, `LightStone` or `MichiaeMatsuri`, `modeType`, `bindScene`,
-  `bindPolygonType`, `defaultConfigId`, `varList` of `varType`, `initValue` and
-  `isCanBeResetAfterRespawn`, `playStatusSGV`, `abilityGroupNameList`, `isTeam`, and per type its
-  erosion, dark pressure, crystal or energy SGV names and `offeringID`). Official seeds each
-  player's death zone map from the first, finds a group's zone through `groupList` and the zone a
-  player stands in through `polygonList`, and creates the plays and their vars from the second.
-  Without them `GetDeathZoneStatus` and `ChangeDeathZone` answer -1, `GetRegionalPlayVarValue`
-  0.0, the var writes and `SetDarkPressureLevel` -1, and no death zone notify is sent; the 328
-  scene 3 groups that read or switch a zone act as if none covered them
-  (`V3_0/DeathFieldStandard` logs that its group has no death zone and returns).
+- **Missing:** the rows of the regional plays newer than 3.4. The live pack holds official 3.4's
+  `death_zone/ConfigDeathZone.json` (per zone `id`, `isDefaultOpen`, `level`, `groupList`,
+  `polygonList`) and `regional_play/ConfigRegionalPlay.json` (per play name `playType`
+  `DeathZone`, `LightStone` or `MichiaeMatsuri`, `modeType`, `bindScene`, `bindPolygonType`,
+  `defaultConfigId`, `varList` of `varType`, `initValue` and `isCanBeResetAfterRespawn`,
+  `playStatusSGV`, `abilityGroupNameList`, `isTeam`, and per type its erosion, dark pressure,
+  crystal or energy SGV names and `offeringID`) as `Server/ConfigDeathZone.json` and
+  `Server/ConfigRegionalPlay.json`. Its `DirtyWater` and `MoonFatigue` rows carry only their play
+  and var types: what starts each (`bindScene` or `bindPolygonType`), the vars' `initValue`,
+  `abilityGroupNameList`, `isTeam` and the official maximums are missing.
 - **Why server-side:** both are server JSON configs, in neither the 7.2 pack nor AstaPS-Resource
   nor CustomGCResources, and no reference server loads them. The zone ids and `polygonList` are
   client data, a recovery in 069 (`regional_play`); the client gives no `isDefaultOpen`, `level`,
@@ -4046,6 +4059,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   omitted for a main with none. Open Shen sends it at 3 of the 9768 reply and 773 of a running
   `ParentQuest`, beside the decimal key; the pack's file has no `aesKey` yet, so the six mains
   above still lack it (`fix/quest-video-aes-key-clean`).
+- [12-03-2026] Filled: the live pack's `Server/QuestVideoKey.json` holds the `aesKey` of mains
+  7017, 7019, 7020, 7023, 7025 and 7031; nothing is missing (QST-28, PLT-266).
 
 ### Escoffier cook drops
 
@@ -4683,11 +4698,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Platform exclusive gliders
 
 - **Plans:** `056_PLAYER_AVATAR.md` (`open-shen-player-core` `avatar/fashion.rs`).
-- **Missing:** official `ExclusiveRuleExcelConfig` (rule id, exclusive platform, rule type, object
-  id), whose `EXCLUSIVE_RULE_FLYCLOAK` rows name gliders only one platform may wear. Official
-  `wearFlycloak` refuses such a glider on another platform with retcode 169
-  (`FLYCLOAK_PLATFORM_TYPE_ERR`) and `FashionComp::onLogin` puts the default glider back on an
-  avatar wearing one. Without the rules every owned glider can be worn on every platform.
+- **Missing:** the `EXCLUSIVE_RULE_FLYCLOAK` rows of official `ExclusiveRuleExcelConfig` (rule id,
+  exclusive platform, rule type, object id) for gliders newer than 3.4; the live pack's
+  `Server/ExclusiveRule.json` holds official 3.4's table. Official `wearFlycloak` refuses a ruled
+  glider on another platform with retcode 169 (`FLYCLOAK_PLATFORM_TYPE_ERR`) and
+  `FashionComp::onLogin` puts the default glider back on an avatar wearing one. A glider no row
+  names can be worn on every platform.
 - **Why server-side:** official reads them from the server's txt config; neither the 7.2 client's
   excel nor its BinOutput carries an exclusive rule table.
 - **Packets:**
@@ -4745,9 +4761,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `056_PLAYER_AVATAR.md` (`open-shen-player-core` `avatar/props.rs`,
   `equip_affix_grants`).
 - **Missing:** the `EXCLUSIVE_RULE_WEAPON_AFFIX` rows of official `ExclusiveRuleExcelConfig`
-  (the same table as 079 "Platform exclusive gliders"). Official `calcWeaponEquipAffix` grants a
-  weapon's passive only when `isExclusiveObjectCanUse` allows the player's platform; without the
-  rows every weapon's passive applies on every platform.
+  (the same table as 079 "Platform exclusive gliders") for weapons newer than 3.4; the live pack's
+  `Server/ExclusiveRule.json` holds official 3.4's rows. Official `calcWeaponEquipAffix` grants a
+  weapon's passive only when `isExclusiveObjectCanUse` allows the player's platform; a weapon no
+  row names keeps its passive on every platform.
 - **Why server-side:** official reads them from the server's txt config; neither the 7.2 client's
   excel nor its BinOutput carries an exclusive rule table.
 - **Packets:**
@@ -5021,6 +5038,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-25-2026]` plan 071, `feat/feature-match-matched-play-executors`.
 - [12-02-2026] Unobtainable: every row is an island party gallery, a limited event that never
   reruns; FEA-220 stays `blocked:` with that reason.
+- [12-03-2026] Plan 033 (world-scene `transfer_guard.rs`, WLD-426): the coin collect galleries
+  (33001 to 33005) are not island party ones; official 3.4 data carries their transfer group and
+  two config ids each, so a pack seeding these columns from it fills the coin collect transfer
+  guard's points. No recording needed for them.
 
 ### Tribal reputation refusals and info extras
 
@@ -5465,7 +5486,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   between acts and how each choice moves the run: the reward avatars offered after a won act
   (the run's `avatar_guid_list` at 11) and what a refresh draws, the events the event page lists
   and what an event detail decides, the cards each draw offers (the run's card block at 6), what
-  a card, a draw again and a skip cost and change, and the state the run moves to after each.
+  a card, a draw again and a skip cost and change, how many refreshes and redraws a run has, and
+  the state the run moves to after each. Until a recording of these lands, 666, 25191, 6253 and
+  26711 are refused (nothing offered) and 614 and 3156 answer
+  `ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH`.
   Packets: each request with its reply and the 312 and 7853 (`CARD_COST`, `CHANCE_EFFECT`) that
   follow it: the reward avatar pick (up, 666; down, 23922) and refresh (up, 614; down, 8572),
   event select (up, 25191; down, 29439), event detail (up, 6253; down, 26084), the card pick

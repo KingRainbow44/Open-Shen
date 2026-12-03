@@ -2,8 +2,11 @@
 
 use std::ops::RangeInclusive;
 
-use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, Recipient, World, emit, send};
+use open_shen_ecs::prelude::{
+    Entity, GameData, PlayerUid, Recipient, WallClock, World, emit, send,
+};
 use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, by_id, count, obtain};
+use open_shen_player_core::basic::ChatBlock;
 use open_shen_player_core::basic::daily::force_refresh;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
@@ -362,6 +365,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Custom(relog),
         },
         CommandSpec {
+            name: "chatban",
+            aliases: &[],
+            usage: CHATBAN_USAGE,
+            summary: "keep the player from world and private chat for a time, or lift it",
+            node: Some("command.chatban"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(chat_ban),
+        },
+        CommandSpec {
             name: "avatar",
             aliases: &[],
             usage: "avatar add <avatar_id>",
@@ -640,6 +652,32 @@ fn relog(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Strin
         ClientReconnectNotify::default(),
     );
     Ok(vec![format!("sent {uid} back to log in")])
+}
+
+const CHATBAN_USAGE: &str = "chatban <seconds> | chatban off";
+
+/// Official operator `ServerBlockPlayerChatNotify`: `off` is its `is_unlock`.
+fn chat_ban(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let usage = || format!("usage: {CHATBAN_USAGE}");
+    let [arg] = args else {
+        return Err(usage());
+    };
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+
+    if arg.eq_ignore_ascii_case("off") {
+        world.entity_mut(player).insert(ChatBlock::default());
+        return Ok(vec![format!("lifted the chat ban of {uid}")]);
+    }
+    let secs: u32 = arg
+        .parse()
+        .ok()
+        .filter(|secs| *secs > 0)
+        .ok_or_else(usage)?;
+    let now = world.resource::<WallClock>().now().as_secs();
+    let end_secs = u32::try_from(now).unwrap_or(u32::MAX).saturating_add(secs);
+    world.entity_mut(player).insert(ChatBlock { end_secs });
+
+    Ok(vec![format!("banned {uid} from chat until {end_secs}")])
 }
 
 const TRAIN_USAGE: &str = "train call";
@@ -3376,6 +3414,34 @@ mod tests {
         assert_eq!(unknown, Err(refused.to_owned()));
         for bad in ["", "3", "x 1", "3 y"] {
             let usage = Err(format!("usage: {LOCKPOINT_USAGE}"));
+            assert_eq!(run(&mut world, bad), usage, "{bad}");
+        }
+    }
+
+    #[test]
+    fn chatban_sets_the_end_from_now_and_off_lifts_it() {
+        let (mut world, player) = unborn_world();
+        let run = |world: &mut World, line: &str| {
+            chat_ban(world, player, &super::super::args::tokenize(line).unwrap())
+        };
+
+        let banned = run(&mut world, "60");
+        let block = world.get::<ChatBlock>(player).copied();
+        let lifted = run(&mut world, "OFF");
+
+        let until = "banned 100000001 from chat until 1795003260".to_owned();
+        assert_eq!(banned, Ok(vec![until]));
+        assert_eq!(
+            block,
+            Some(ChatBlock {
+                end_secs: 1_795_003_260
+            })
+        );
+        let lift = "lifted the chat ban of 100000001".to_owned();
+        assert_eq!(lifted, Ok(vec![lift]));
+        assert_eq!(world.get::<ChatBlock>(player), Some(&ChatBlock::default()));
+        for bad in ["", "0", "-5", "x", "60 60"] {
+            let usage = Err(format!("usage: {CHATBAN_USAGE}"));
             assert_eq!(run(&mut world, bad), usage, "{bad}");
         }
     }

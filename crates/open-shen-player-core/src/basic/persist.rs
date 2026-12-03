@@ -6,6 +6,7 @@ use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, ItemId, UnixMillis};
 use tracing::warn;
 
+use super::ChatBlock;
 use super::audit::{AuditState, ContentAudit, ContentAudits};
 use super::birthday::BirthdayBenefit;
 use super::daily::DailyReset;
@@ -52,6 +53,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<TickPivot>(cx)
         || changed_on_root::<LoginTimes>(cx)
         || changed_on_root::<BirthdayBenefit>(cx)
+        || changed_on_root::<ChatBlock>(cx)
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -117,6 +119,9 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         BirthdayBenefit {
             last_year: bin.birthday_benefit_year,
         },
+        ChatBlock {
+            end_secs: bin.chat_block_end_time,
+        },
     ));
     Ok(())
 }
@@ -164,6 +169,7 @@ fn to_bin(root: EntityRef) -> BasicCompBin {
         birthday_benefit_year: root
             .get::<BirthdayBenefit>()
             .map_or(0, |benefit| benefit.last_year),
+        chat_block_end_time: root.get::<ChatBlock>().map_or(0, |block| block.end_secs),
         ..Default::default()
     }
 }
@@ -368,6 +374,9 @@ mod tests {
             pivot,
             logins,
             BirthdayBenefit { last_year: 2025 },
+            ChatBlock {
+                end_secs: 1_800_000_000,
+            },
         ));
         entity
             .get_mut::<PlayerProps>()
@@ -407,6 +416,10 @@ mod tests {
         assert_eq!(world.get::<LoginTimes>(player), Some(&logins));
         let benefit = BirthdayBenefit { last_year: 2025 };
         assert_eq!(world.get::<BirthdayBenefit>(player), Some(&benefit));
+        let block = ChatBlock {
+            end_secs: 1_800_000_000,
+        };
+        assert_eq!(world.get::<ChatBlock>(player), Some(&block));
     }
 
     #[test]

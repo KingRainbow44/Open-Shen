@@ -1154,6 +1154,8 @@ achievements) under the feature each proves:
   Sweep 3 adds `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`; the 3.4 kinds left wait on
   their owners and the post-3.4 ones on recovery (Progress, 11-27 21:10). Blocked on those
   producers (QST-146); none landed by 11-29 (Progress, 11-28 08:20 and 15:14, 11-29 01:07).
+  The 12-03 sweep adds the roguelike's kill count and three of its settle kinds; every 3.4 kind
+  left waits on a part of its play main lacks or on a branch in flight (Progress, 12-03).
 - [x] M8 vehicle entries: `ENTER_VEHICLE` and `VEHICLE_DURATION` as `Server` entries on
   `WatcherEvent::VehicleEntered` and `VehicleExited`, fed from 048's events for the 3.4 vehicle
   types; tests first.
@@ -3067,6 +3069,43 @@ achievements) under the feature each proves:
     `FINISH_CUSTOM_DUNGEON_OFFICIAL` waits with the other custom dungeon kinds on 073.
   - Tests seen failing first on `todo!()` stubs and the missing entries. In-game checks under
     QST-181, not run.
+- [12-03-2026] QST-146 sweep on `feat/player-watcher-route-sweep-4`: every 3.4 kind with no
+  `HANDLERS` entry (96 with `NONE`) against its official watcher class, the call raising its
+  event and main. The roguelike runtime landed since 11-29, so four of its kinds get `Leaf`
+  entries 062's roguelike reports, as official `RogueStageData` and its settle event:
+  - `ROGUE_FINISH_WITH_AVATAR_ELEMENT_TYPE_NUM_LESS_THAN` (row 2008014: p0 3, p1 3): adds 1 when
+    stage p1 passes with at most p0 distinct current elements among the run's onstage and
+    backstage avatars, counted at the run's entry (official `avatar_element_count` from
+    `selectAvatarAndEnterInitDungeon`; the param struct holds the count first, as the avatar num
+    kind's).
+  - `ROGUE_FINISH_NO_AVATAR_DEAD` (rows 2008012 and 2008013: p0 the stage): adds 1 when stage p0
+    passes with no avatar of the run dead (official `is_avatar_dead`, set by the runtime's
+    `onAvatarDieEvent` for a fielded copy in the run's level; the level's team holds only the
+    run's copies).
+  - `ROGUE_FINISH_ALL_CHALLENGE_CELL` (no 7.2 row; p0 the stage): adds 1 when stage p0 passes and
+    every level's won or lost settle found all its normal, elite and boss rooms finished (official
+    `level_finish_all_challenge_map` and `isAllChallengeCellFinish`).
+  - `ROGUE_KILL_MONSTER_NUM` (row 2008001: p0 the stage, 0 any; p1 1 accumulates): official
+    `DungeonScene::onMonsterDie` counts each monster dying in an unsettled level of a stage in
+    combat and raises it with 1; the run's last settle (the last level won, a loss or a give up)
+    raises it with the run's count. An accumulating watcher adds the single kills, the other is
+    corrected to the run's count at its end (official `tryCorrectProgress`).
+  - Still waiting, each on a part main lacks: `ROGUE_DESTROY_GADGET_NUM` (the runtime's
+    `onGadgetDieEvent` sorting the rooms' blast, breakage, trap and ball gadgets),
+    `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL` (the spring heal); the mechanicus and chess kinds
+    (in flight on the tower defense branch), `INSTABLE_SPRAY_REACH_SCORE` (in flight with its
+    play), the Michiae Matsuri kinds (in flight with the regional plays); the custom dungeon and
+    music game kinds (073); and the other activity kinds, whose plays or the parts raising them
+    are not on main: the blessing exchange and redeem, Luna Rite search, the fish, triathlon
+    (`race_settled` has no caller), salvage, sumo, brick breaker, duel heart, team chain, lan V3,
+    island party, Muqadas potion and Graven Innocence race galleries, the carve edits, the plant
+    flower kinds, the lantern projection and fireworks challenge settles, the potion stages, the
+    spice food giving, the photo finish, the gacha robot gift, the rock board, sea lamp mini
+    quests and group flight challenge. `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON` and
+    `GCG_OBTAIN_COIN` need no entry (3.4 never raises them), nor do
+    `DUNGEON_ELEMENT_REACTION_NUM` and `VINTAGE_POPULARITY` (3.4 has no watcher class for them).
+  - Tests seen failing first on `todo!()` stubs and the missing entries. In-game checks under
+    FEA-283, not run (blocked with its other run checks: no 7.2 client sends 9347).
 - [12-03-2026] (02:45:00) On `feat/feature-activity-instable-spray`: `INSTABLE_SPRAY_REACH_SCORE`
   is a `Leaf` entry 062's instable spray settle reports, adding 1 when `param[0]` is the stage
   and the summed score reaches `param[1]`, as official `InstableSprayReachScoreWatcher` (FEA-401).

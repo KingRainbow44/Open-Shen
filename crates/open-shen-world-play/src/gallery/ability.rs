@@ -3,7 +3,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_resources::GalleryRow;
 use open_shen_types::{Retcode, Uid};
-use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability_groups};
+use open_shen_world_ability::{
+    GroupTarget, attach_ability_groups, detach_ability_groups, with_group_source,
+};
 
 use crate::gallery::{Gallery, recipients};
 
@@ -51,7 +53,11 @@ pub fn change_selectable_group(
         };
         let names = [name.as_str()];
         match change {
-            GroupChange::Attach => attach_ability_groups(world, player, target, names),
+            GroupChange::Attach => {
+                with_group_source(world, player, row.control_group_id, |world| {
+                    attach_ability_groups(world, player, target, names)
+                })
+            }
             GroupChange::Detach => detach_ability_groups(world, player, target, names),
         };
     }
@@ -59,16 +65,18 @@ pub fn change_selectable_group(
     Ok(())
 }
 
-/// Official `addAbilityGroupToAllPlayer`: the row's two start lists on each player in the scene.
+/// Official `addAbilityGroupToAllPlayer`: start lists on each player, the control group marked.
 pub(crate) fn add_start_groups(world: &mut World, gallery: Entity, row: &GalleryRow) {
     for uid in recipients(world, gallery) {
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
         };
-        let team = row.team_ability_group_list.iter().map(String::as_str);
-        attach_ability_groups(world, player, GroupTarget::Team, team);
-        let avatars = row.ability_group_list.iter().map(String::as_str);
-        attach_ability_groups(world, player, GroupTarget::Avatars, avatars);
+        with_group_source(world, player, row.control_group_id, |world| {
+            let team = row.team_ability_group_list.iter().map(String::as_str);
+            attach_ability_groups(world, player, GroupTarget::Team, team);
+            let avatars = row.ability_group_list.iter().map(String::as_str);
+            attach_ability_groups(world, player, GroupTarget::Avatars, avatars);
+        });
     }
 }
 
@@ -90,7 +98,8 @@ pub(crate) fn remove_all_groups(world: &mut World, player: Entity, row: &Gallery
 
 #[cfg(test)]
 mod tests {
-    use open_shen_world_ability::AbilityGroups;
+    use open_shen_types::AbilityHash;
+    use open_shen_world_ability::{AbilityGroups, ability_source_group};
     use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::events::LeftScene;
 
@@ -98,8 +107,8 @@ mod tests {
     use crate::Gallery;
     use crate::gallery::{self, GalleryStage, StopReason};
     use crate::testing::{
-        BIG_WORLD, GUEST, Harness, OTHER_SCENE, OWNER, PICKS, START_GROUP, TEAM_PICK,
-        TEAM_START_GROUP, TIMED,
+        BIG_WORLD, CONTROL_GROUP, GUEST, Harness, OTHER_SCENE, OWNER, PICKS, START_GROUP,
+        TEAM_PICK, TEAM_START_GROUP, TIMED,
     };
 
     fn held(harness: &Harness, uid: Uid, target: GroupTarget) -> Vec<String> {
@@ -143,6 +152,25 @@ mod tests {
 
         assert!(held(&harness, OWNER, GroupTarget::Avatars).is_empty());
         assert!(held(&harness, OWNER, GroupTarget::Team).is_empty());
+    }
+
+    #[test]
+    fn the_galleries_groups_take_its_control_group_as_their_abilities_source() {
+        let mut harness = Harness::new();
+        let gallery = start(&mut harness);
+        let attach = GroupChange::Attach;
+        let world = &mut harness.world;
+        change_selectable_group(world, gallery, GroupTarget::Avatars, attach, &[], 0).unwrap();
+
+        let player = harness.player(OWNER);
+        let avatar = harness.world.get::<ActiveTeam>(player).unwrap().current;
+        let source = |name: &str| {
+            let ability = AbilityHash::of(&format!("{name}_Ability"));
+            ability_source_group(&harness.world, avatar, ability)
+        };
+        assert_eq!(source(START_GROUP), Some(CONTROL_GROUP));
+        assert_eq!(source(PICKS[0]), Some(CONTROL_GROUP));
+        assert_eq!(source(PICKS[1]), None);
     }
 
     #[test]

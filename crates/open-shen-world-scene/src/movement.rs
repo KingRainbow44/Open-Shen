@@ -210,37 +210,35 @@ pub(crate) fn on_entity_move(
     let Some(motion) = info.motion_info.clone() else {
         return InvokeVerdict::Drop;
     };
-    // Official `setMotionInfo` moves nothing on a landing, and the 7.2 one carries no position.
-    if motion.state == MotionState::LAND_SPEED {
-        return match find_controlled(world, ctx, info.entity_id) {
-            Ok(_) => InvokeVerdict::Withhold,
-            Err(_) => InvokeVerdict::Drop,
-        };
-    }
-    let Some(pos) = motion.pos.as_ref().map(from_vector) else {
-        return InvokeVerdict::Drop;
-    };
     let rot = motion.rot.as_ref().map(from_vector).unwrap_or_default();
     if !valid_rot(rot) {
         return InvokeVerdict::Drop;
     }
-    let entity = match find_controlled(world, ctx, info.entity_id) {
-        Ok(entity) => entity,
-        Err(_) => return InvokeVerdict::Drop,
+    let Ok(entity) = find_controlled(world, ctx, info.entity_id) else {
+        return InvokeVerdict::Drop;
     };
     let current = is_current_avatar(world, ctx.player, entity);
+    if current && is_dead(world, entity) {
+        return InvokeVerdict::Drop;
+    }
+    // The 7.2 landing carries no position, so this goes before reading one.
+    if moves_nothing(motion.state) {
+        hold_still(world, ctx, entity, info, motion.state);
+        return InvokeVerdict::Withhold;
+    }
+    let Some(pos) = motion.pos.as_ref().map(from_vector) else {
+        return InvokeVerdict::Drop;
+    };
+    let pos = landing_pos(world, entity, motion.state, pos);
     if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
         // Official `Avatar::checkPosition` kills the team; `controls` passes only one's own avatar.
         if world.get::<Avatar>(entity).is_some() && !is_entering(world, ctx.player) {
             emit(world, AvatarOutOfBounds { uid: ctx.uid });
         }
-        // Official `setMotionInfo` never reaches `entityMoveTo` on a fight or none move.
-        if !matches!(motion.state, MotionState::FIGHT | MotionState::NONE) {
-            report_monster_out_of_bounds(world, entity);
-        }
+        report_monster_out_of_bounds(world, entity);
         return InvokeVerdict::Drop;
     }
-    if current && check_and_drag(world, ctx, entity, &motion, info.scene_time).is_err() {
+    if current && check_and_drag(world, ctx, entity, &motion, pos, info.scene_time).is_err() {
         return InvokeVerdict::Drop;
     }
     apply_move(world, entity, info, &motion, pos, rot);
@@ -249,10 +247,59 @@ pub(crate) fn on_entity_move(
     }
     match motion.state {
         // Applied, not forwarded (AstaPS's 7.2 handler).
-        MotionState::NOTIFY | MotionState::FIGHT => InvokeVerdict::Withhold,
+        MotionState::NOTIFY => InvokeVerdict::Withhold,
         _ => InvokeVerdict::Forward {
             about: Some(entity),
         },
+    }
+}
+
+fn is_dead(world: &World, avatar: Entity) -> bool {
+    let hooks = &world.resource::<InfoHooks>().dead;
+    hooks.iter().any(|dead| dead(world, avatar))
+}
+
+/// Official `Entity::setMotionInfo`, signed as official: negative x and z count as zero too.
+pub fn landing_pos(world: &World, entity: Entity, state: MotionState, pos: Vec3) -> Vec3 {
+    let at_zero = pos.x < f32::EPSILON && pos.z < f32::EPSILON;
+    if state != MotionState::FALL_ON_GROUND || !at_zero || world.get::<Avatar>(entity).is_none() {
+        return pos;
+    }
+
+    let Some(transform) = world.get::<Transform>(entity) else {
+        return pos;
+    };
+
+    Vec3::new(transform.pos.x, pos.y, transform.pos.z)
+}
+
+/// Official `setMotionInfo` stores no position, checks no speed or bounds and forwards none.
+fn moves_nothing(state: MotionState) -> bool {
+    matches!(
+        state,
+        MotionState::FIGHT | MotionState::NONE | MotionState::LAND_SPEED
+    )
+}
+
+/// Official `setMotionState` keeps only a fight; `Avatar::setMotionInfo` clears the timer.
+fn hold_still(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    entity: Entity,
+    info: &EntityMoveInfo,
+    state: MotionState,
+) {
+    if state == MotionState::FIGHT {
+        let mut motion = world.get::<Motion>(entity).copied().unwrap_or_default();
+        motion.state = state;
+        motion.last_scene_time_ms = info.scene_time;
+        motion.last_reliable_seq = info.reliable_seq;
+        world.entity_mut(entity).insert(motion);
+    }
+    if is_current_avatar(world, ctx.player, entity) {
+        world
+            .entity_mut(ctx.player)
+            .insert(LastValidTimer::default());
     }
 }
 
@@ -280,11 +327,6 @@ pub fn carry_rider(world: &mut World, scene: Entity, rider: Uid, info: &EntityMo
     let Some(motion) = info.motion_info.as_ref() else {
         return;
     };
-    let Some(pos) = motion.pos.as_ref().map(from_vector) else {
-        return;
-    };
-    let rot = motion.rot.as_ref().map(from_vector).unwrap_or_default();
-
     let Some(player) = world.resource::<PlayerIndex>().get(rider) else {
         return;
     };
@@ -304,7 +346,17 @@ pub fn carry_rider(world: &mut World, scene: Entity, rider: Uid, info: &EntityMo
         scene,
         peer,
     };
-    if check_and_drag(world, &ctx, avatar, motion, info.scene_time).is_err() {
+    if moves_nothing(motion.state) {
+        hold_still(world, &ctx, avatar, info, motion.state);
+        return;
+    }
+
+    let Some(pos) = motion.pos.as_ref().map(from_vector) else {
+        return;
+    };
+    let pos = landing_pos(world, avatar, motion.state, pos);
+    let rot = motion.rot.as_ref().map(from_vector).unwrap_or_default();
+    if check_and_drag(world, &ctx, avatar, motion, pos, info.scene_time).is_err() {
         return;
     }
 
@@ -569,9 +621,9 @@ fn check_and_drag(
     ctx: &InvokeCtx,
     avatar: Entity,
     motion: &MotionInfo,
+    pos: Vec3,
     scene_time: u32,
 ) -> Result<(), MoveRejection> {
-    let pos = motion.pos.as_ref().map(from_vector).unwrap_or_default();
     let checked = check_speed(world, ctx, avatar, motion.state, scene_time, pos);
     let now_ms = world.resource::<WallClock>().now().0;
     let mut drag = world
@@ -951,6 +1003,30 @@ mod tests {
     }
 
     #[test]
+    fn an_own_avatar_fight_or_none_move_out_of_bounds_reports_nothing() {
+        let mut harness = testing::harness();
+        with_bounds(&mut harness);
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let void = Vec3::new(0.0, -500.0, 0.0);
+        watch_later_moves(&mut harness);
+
+        harness.walk(harness.owner, avatar, void, MotionState::FIGHT);
+        harness.walk(harness.owner, avatar, void, MotionState::NONE);
+        harness.settle();
+
+        assert_eq!(
+            later_moves(&harness),
+            [MotionState::FIGHT, MotionState::NONE]
+        );
+        assert!(harness.events::<AvatarOutOfBounds>().is_empty());
+        assert_eq!(
+            harness.world.get::<Transform>(avatar).unwrap().pos,
+            Vec3::ZERO
+        );
+    }
+
+    #[test]
     fn an_own_avatar_falling_into_the_void_during_a_transfer_reports_nothing() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
@@ -1217,20 +1293,56 @@ mod tests {
         watch_later_moves(&mut harness);
         let to = Vec3::new(3.0, 0.0, 0.0);
 
-        for state in [MotionState::NOTIFY, MotionState::FIGHT] {
-            harness.walk(harness.owner, avatar, to, state);
-            assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, to);
-            assert_eq!(harness.world.get::<Motion>(avatar).unwrap().state, state);
-            assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
-        }
+        harness.walk(harness.owner, avatar, to, MotionState::NOTIFY);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, to);
+        assert_eq!(
+            harness.world.get::<Motion>(avatar).unwrap().state,
+            MotionState::NOTIFY
+        );
+        assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
         harness.walk(harness.owner, avatar, to, MotionState::WALK);
         let sent = harness.sent::<CombatInvocationsNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Players(vec![Uid(20)]));
         assert_eq!(
             later_moves(&harness),
-            [MotionState::NOTIFY, MotionState::FIGHT, MotionState::WALK]
+            [MotionState::NOTIFY, MotionState::WALK]
         );
+    }
+
+    #[test]
+    fn fight_and_none_moves_move_nothing_and_reach_only_the_later_handlers() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let player = harness.player(harness.owner);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        watch_later_moves(&mut harness);
+        let to = Vec3::new(3.0, 0.0, 0.0);
+        harness.walk(harness.owner, avatar, Vec3::ZERO, MotionState::RUN);
+        assert_ne!(harness.world.get::<LastValidTimer>(player).unwrap().0, 0);
+        harness.clear_sent();
+
+        harness.walk(harness.owner, avatar, to, MotionState::FIGHT);
+        harness.walk(harness.owner, avatar, to, MotionState::NONE);
+
+        assert_eq!(
+            later_moves(&harness),
+            [MotionState::RUN, MotionState::FIGHT, MotionState::NONE]
+        );
+        assert_eq!(
+            harness.world.get::<Transform>(avatar).unwrap().pos,
+            Vec3::ZERO
+        );
+        let location = harness.world.get::<PlayerLocation>(player).unwrap();
+        assert_eq!(location.pos, Vec3::ZERO);
+        assert_eq!(
+            harness.world.get::<Motion>(avatar).unwrap().state,
+            MotionState::FIGHT
+        );
+        assert_eq!(harness.world.get::<LastValidTimer>(player).unwrap().0, 0);
+        assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
     }
 
     /// The 7.2 client's landing: speed and params only, no position, scene time or seq.
@@ -1279,7 +1391,69 @@ mod tests {
         let motion = harness.world.get::<Motion>(avatar).unwrap();
         assert_eq!(motion.state, MotionState::RUN);
         assert_eq!(motion.last_reliable_seq, 9);
+        let player = harness.player(harness.owner);
+        assert_eq!(harness.world.get::<LastValidTimer>(player).unwrap().0, 0);
         assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_dead_current_avatars_moves_are_dropped() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        watch_later_moves(&mut harness);
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .dead
+            .push(|_, _| true);
+        let to = Vec3::new(3.0, 0.0, 0.0);
+
+        harness.walk(harness.owner, avatar, to, MotionState::RUN);
+        harness.walk(harness.owner, avatar, to, MotionState::FIGHT);
+
+        assert!(later_moves(&harness).is_empty());
+        assert_eq!(
+            harness.world.get::<Transform>(avatar).unwrap().pos,
+            Vec3::ZERO
+        );
+        assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
+
+        harness.walk(harness.owner, monster, to, MotionState::RUN);
+        assert_eq!(harness.world.get::<Transform>(monster).unwrap().pos, to);
+        assert_eq!(later_moves(&harness), [MotionState::RUN]);
+    }
+
+    #[test]
+    fn an_avatar_landing_at_zero_x_and_z_keeps_its_current_x_and_z() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let at = Vec3::new(5.0, 2.0, 5.0);
+        let avatar = harness.field_avatar(harness.owner, scene, at);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, at);
+        let player = harness.player(harness.owner);
+        harness.walk(harness.owner, avatar, at, MotionState::RUN);
+
+        let landings = [
+            (Vec3::new(0.0, 1.0, 0.0), Vec3::new(5.0, 1.0, 5.0)),
+            (Vec3::new(-3.0, 1.5, -4.0), Vec3::new(5.0, 1.5, 5.0)),
+            (Vec3::new(6.0, 1.0, 0.0), Vec3::new(6.0, 1.0, 0.0)),
+        ];
+        for (sent, kept) in landings {
+            harness.walk(harness.owner, avatar, sent, MotionState::FALL_ON_GROUND);
+            assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, kept);
+            assert_eq!(
+                harness.world.get::<PlayerLocation>(player).unwrap().pos,
+                kept
+            );
+        }
+
+        let zero = Vec3::new(0.0, 1.0, 0.0);
+        harness.walk(harness.owner, monster, zero, MotionState::FALL_ON_GROUND);
+        assert_eq!(harness.world.get::<Transform>(monster).unwrap().pos, zero);
     }
 
     fn vehicle_move(harness: &Harness, vehicle: Entity, pos: Option<Vec3>) -> EntityMoveInfo {
@@ -1342,6 +1516,48 @@ mod tests {
                 .map(|motion| motion.state),
             Some(MotionState::SKIFF_DASH)
         );
+    }
+
+    #[test]
+    fn a_vehicle_fight_move_leaves_its_rider_in_place() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let at = Vec3::new(5.0, 0.0, 5.0);
+        let avatar = harness.field_avatar(harness.owner, scene, at);
+        let vehicle = harness.spawn_in(scene, EntityCategory::Gadget, at);
+        let player = harness.player(harness.owner);
+        let far = Vec3::new(300.0, 2.0, 40.0);
+
+        let mut info = vehicle_move(&harness, vehicle, Some(far));
+        info.motion_info.as_mut().unwrap().state = MotionState::FIGHT;
+        carry_rider(&mut harness.world, scene, harness.owner, &info);
+
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, at);
+        assert_eq!(harness.world.get::<PlayerLocation>(player).unwrap().pos, at);
+    }
+
+    #[test]
+    fn a_vehicle_landing_at_zero_keeps_its_riders_x_and_z() {
+        let mut harness = enforcing();
+        let scene = harness.big_world();
+        let at = Vec3::new(150.0, 2.0, 150.0);
+        let avatar = harness.field_avatar(harness.owner, scene, at);
+        let vehicle = harness.spawn_in(scene, EntityCategory::Gadget, at);
+        let player = harness.player(harness.owner);
+        harness.walk(harness.owner, avatar, at, MotionState::RUN);
+        advance(&mut harness, 1000);
+
+        let mut info = vehicle_move(&harness, vehicle, Some(Vec3::new(0.0, 1.0, 0.0)));
+        info.motion_info.as_mut().unwrap().state = MotionState::FALL_ON_GROUND;
+        carry_rider(&mut harness.world, scene, harness.owner, &info);
+
+        let kept = Vec3::new(150.0, 1.0, 150.0);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, kept);
+        assert_eq!(
+            harness.world.get::<PlayerLocation>(player).unwrap().pos,
+            kept
+        );
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
     }
 
     #[test]
@@ -1769,6 +1985,23 @@ mod tests {
             harness.sent::<ForceDragAvatarNotify>(),
             [(Recipient::Player(harness.owner), first_valid)]
         );
+    }
+
+    #[test]
+    fn an_avatar_landing_at_zero_is_speed_checked_at_its_kept_x_and_z() {
+        let mut harness = enforcing();
+        let scene = harness.big_world();
+        let at = Vec3::new(150.0, 2.0, 150.0);
+        let avatar = harness.field_avatar(harness.owner, scene, at);
+        harness.walk(harness.owner, avatar, at, MotionState::RUN);
+        advance(&mut harness, 1000);
+
+        let zero = Vec3::new(0.0, 1.0, 0.0);
+        harness.walk(harness.owner, avatar, zero, MotionState::FALL_ON_GROUND);
+
+        let kept = Vec3::new(150.0, 1.0, 150.0);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, kept);
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
     }
 
     fn dragged_owner(harness: &mut Harness) -> Entity {

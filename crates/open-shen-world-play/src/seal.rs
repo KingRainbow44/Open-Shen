@@ -695,6 +695,7 @@ mod tests {
             owners: vec![OWNER],
             script_drop_owners: vec![OWNER],
             kill_drop_owners: vec![OWNER],
+            activity_drop_owners: vec![OWNER],
             kind: MonsterKind::Unknown,
             drop: None,
             drop_tag: None,
@@ -702,6 +703,7 @@ mod tests {
             level: 1,
             kill_drop: None,
             kill_score: 0,
+            climate_area: 0,
         }
     }
 

@@ -20,7 +20,7 @@ use crate::error::CombatError;
 use crate::healed::notify_being_healed;
 use crate::hp::HpReason;
 use crate::kill::LastDeath;
-use crate::life::{Life, ReviveHp, is_alive, revive};
+use crate::life::{Life, ReviveHp, is_alive, revive_by};
 use crate::props::FightProps;
 use crate::props::formula::normalise_hp;
 use crate::props::notify::avatar_owner;
@@ -318,7 +318,7 @@ pub fn after_die_animation(world: &mut World, player: Entity) -> Result<AfterDie
         world.entity_mut(current).remove::<ReviveAfterDie>();
         let before = cur_hp(world, current);
         let hp = ReviveHp::Flat(pending.hp);
-        match revive(world, current, hp, HpReason::AddRevive) {
+        match revive_by(world, current, hp, HpReason::AddRevive, pending.source) {
             Ok(()) => {
                 let real = cur_hp(world, current) - before;
                 notify_being_healed(world, pending.source, current, pending.hp, real);
@@ -344,8 +344,8 @@ fn cur_hp(world: &World, avatar: Entity) -> f32 {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
-    use open_shen_proto::game::CombatInvocationsNotify;
     use open_shen_proto::game::combat_invoke_entry::CombatData;
+    use open_shen_proto::game::{CombatInvocationsNotify, LifeStateChangeNotify};
     use open_shen_resources::ConstValueRow;
     use open_shen_types::{Guid, PlayerDieType, SceneId};
 
@@ -584,6 +584,24 @@ mod tests {
         assert_eq!(
             (healed.heal_amount, healed.real_heal_amount),
             (1500.0, 1000.0)
+        );
+    }
+
+    #[test]
+    fn the_die_animation_end_revive_names_its_source_in_the_life_notify() {
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+        scene.show(first);
+        die(&mut scene, first, HpReason::SubMonster);
+        mark_revive_after_die(&mut scene.world, first, 300.0, Some(second)).unwrap();
+        scene.clear();
+
+        after_die_animation(&mut scene.world, scene.player).unwrap();
+
+        let [(_, revived)] = scene.sent::<LifeStateChangeNotify>().try_into().unwrap();
+        assert_eq!(
+            (revived.source_entity_id, revived.move_reliable_seq),
+            (scene.entity_id(second), 50)
         );
     }
 

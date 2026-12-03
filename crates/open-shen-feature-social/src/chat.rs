@@ -2,6 +2,7 @@
 
 use open_shen_common::proto::{ChatMessageBin, chat_message_bin};
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::ChatBlock;
 use open_shen_proto::game::private_chat_req::Content;
 use open_shen_proto::game::{
     ChatEmojiCollectionData, ChatInfo, GetChatEmojiCollectionReq, GetChatEmojiCollectionRsp,
@@ -29,6 +30,15 @@ pub struct EmojiCollection {
 
 /// Echo, response, then the line for the game's console, so its answer follows both.
 pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateChatReq) {
+    if let Some(end) = blocked_until(world, ctx.player) {
+        let rsp = PrivateChatRsp {
+            retcode: Retcode::CHAT_FORBIDDEN.0,
+            chat_forbidden_endtime: end,
+            ..PrivateChatRsp::default()
+        };
+        return world.resource_mut::<Outbox>().respond(ctx, rsp);
+    }
+
     let to = Uid(req.target_uid);
     if to == SERVER_CONTACT_UID {
         return to_contact(world, ctx, req.content);
@@ -61,6 +71,11 @@ fn to_contact(world: &mut World, ctx: &HandlerCtx, content: Option<Content>) {
     contact::record(world, ctx.player, ctx.uid, SERVER_CONTACT_UID, &text);
     respond(world, ctx, Retcode::SUCC);
     request(world, ContactMessage { uid: ctx.uid, text });
+}
+
+fn blocked_until(world: &World, player: Entity) -> Option<u32> {
+    let block = world.get::<ChatBlock>(player)?;
+    block.until(contact::seconds(world.resource::<WallClock>().now()))
 }
 
 /// Trimmed as official 3.4's `onPrivateChatReq` does before its checks, which multi repeats.
@@ -408,6 +423,42 @@ mod tests {
             body: Some(chat_message_bin::Body::Text(text.to_owned())),
             ..ChatMessageBin::default()
         }
+    }
+
+    #[test]
+    fn a_banned_sender_is_refused_before_any_other_check_with_the_ban_end() {
+        let (mut world, player) = world_with_player();
+        let end = contact::seconds(world.resource::<WallClock>().now()) + 60;
+        world.entity_mut(player).insert(ChatBlock { end_secs: end });
+
+        for target in [SERVER_CONTACT_UID, FRIEND] {
+            let line = say(target, Content::Text("hi".to_owned()));
+            on_private_chat(&mut world, &ctx(player), line);
+
+            let sent = world.resource_mut::<Outbox>().take();
+            let [sent] = sent.as_slice() else {
+                panic!("one response to {target:?}, got {sent:?}");
+            };
+            let Packet::PrivateChatRsp(rsp) = &sent.packet else {
+                panic!("a response, got {:?}", sent.packet);
+            };
+            assert_eq!(Retcode(rsp.retcode), Retcode::CHAT_FORBIDDEN);
+            assert_eq!(rsp.chat_forbidden_endtime, end);
+            let (calls, messages) = calls_and_messages(&mut world);
+            assert!(calls.is_empty() && messages.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_ban_that_has_ended_lets_the_line_through() {
+        let (mut world, player) = world_with_player();
+        let now = contact::seconds(world.resource::<WallClock>().now());
+        world.entity_mut(player).insert(ChatBlock { end_secs: now });
+        let line = say(SERVER_CONTACT_UID, Content::Text("help".to_owned()));
+
+        on_private_chat(&mut world, &ctx(player), line);
+
+        assert_eq!(sent(&mut world), [notify("help"), rsp(Retcode::SUCC)]);
     }
 
     #[test]
