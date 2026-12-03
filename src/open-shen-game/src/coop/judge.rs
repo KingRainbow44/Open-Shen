@@ -67,7 +67,7 @@ pub(crate) fn guest_can_apply(world: &World, guest: Entity, host: Uid) -> Result
     guest_is_free(world, guest, InFlight::Refused)
 }
 
-/// The agreed and matched rechecks; official's read neither the blacklist nor the apply timer.
+/// The matched recheck; official's reads neither the blacklist nor the apply timer.
 pub(crate) fn guest_can_still_join(world: &World, guest: Entity, host: Uid) -> Result<(), Retcode> {
     targets_another(world, guest, host)?;
     guest_is_free(world, guest, InFlight::Ignored)
@@ -93,9 +93,7 @@ fn guest_is_free(world: &World, guest: Entity, in_flight: InFlight) -> Result<()
             Retcode::MP_NOT_IN_MY_WORLD
         });
     }
-    // Official `isInMpMode` reads the world flag, which outlives the last guest.
-    let multi = world.resource::<WorldState>().mode == WorldMode::Multi;
-    if multi || world.resource::<PlayerIndex>().len() > 1 {
+    if in_mp_mode(world) {
         return Err(Retcode::MP_IN_MP_MODE);
     }
     if in_flight == InFlight::Refused && world.get::<Applying>(guest).is_some() {
@@ -106,6 +104,13 @@ fn guest_is_free(world: &World, guest: Entity, in_flight: InFlight) -> Result<()
     }
 
     Ok(())
+}
+
+/// Official `isInMpMode` reads the world flag, which outlives the last guest.
+pub(crate) fn in_mp_mode(world: &World) -> bool {
+    let multi = world.resource::<WorldState>().mode == WorldMode::Multi;
+
+    multi || world.resource::<PlayerIndex>().len() > 1
 }
 
 /// Official `isBanMpModeDungeon`, its type bit mask `0x2004040000` by name.
@@ -201,8 +206,8 @@ pub(crate) fn host_judges(
     match MpSettingType(i32::try_from(setting).unwrap_or_default()) {
         MpSettingType::ENTER_FREELY if full => Judgement::Refuse(Reason::ALLOW_ENTER_PLAYER_FULL),
         MpSettingType::ENTER_FREELY => Judgement::Accept,
-        MpSettingType::ENTER_AFTER_APPLY => Judgement::AskHost,
-        _ => Judgement::Refuse(Reason::PLAYER_CANNOT_ENTER_MP),
+        // Official asks a `NO_ENTER` host too; only `ENTER_FREELY` skips the prompt.
+        _ => Judgement::AskHost,
     }
 }
 
@@ -517,13 +522,10 @@ mod tests {
     }
 
     #[test]
-    fn no_enter_refuses_enter_freely_accepts_and_after_apply_asks() {
+    fn enter_freely_accepts_and_every_other_setting_asks_the_host() {
         let (_, mut world, _) = host_world();
         let cases = [
-            (
-                MpSettingType::NO_ENTER,
-                Judgement::Refuse(Reason::PLAYER_CANNOT_ENTER_MP),
-            ),
+            (MpSettingType::NO_ENTER, Judgement::AskHost),
             (MpSettingType::ENTER_FREELY, Judgement::Accept),
             (MpSettingType::ENTER_AFTER_APPLY, Judgement::AskHost),
         ];
@@ -778,7 +780,7 @@ mod tests {
         );
         assert_eq!(
             host_judges(&world, HOST, GUEST, &card(&[]), NOW),
-            Judgement::Refuse(Reason::PLAYER_CANNOT_ENTER_MP)
+            Judgement::AskHost
         );
     }
 

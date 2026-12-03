@@ -23,14 +23,15 @@ use open_shen_transport::proto::{
 use open_shen_transport::{Context, ServerId};
 use open_shen_types::{LifeState, Retcode, Uid, UnixMillis};
 use open_shen_world_combat::Life;
+use open_shen_world_scene::enter::is_entering;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
 use super::admit::AllowedGuests;
 use super::judge::{
-    Judgement, MpRefusal, agree_slots, guest_can_apply, guest_can_still_join, host_judges,
-    host_takes_guests, mp_mode_available,
+    Judgement, MpRefusal, agree_slots, guest_can_apply, host_judges, host_takes_guests, in_mp_mode,
+    mp_mode_available,
 };
 use super::{CoopTimes, Target};
 use crate::multi::mp::blacklist;
@@ -365,7 +366,7 @@ pub(crate) async fn deliver(env: &RuntimeEnv, result: MpApplyResultNotify) {
     }
 }
 
-/// Official `onPlayerApplyEnterMpResultNotify`: the apply ends, an agreed one is checked again.
+/// Official `onPlayerApplyEnterMpResultNotify`: the apply ends, then any result is checked again.
 fn apply_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
     let (guest, host) = (Uid(result.applicant_uid), Uid(result.target_uid));
     let Some(player) = cx.world.resource::<PlayerIndex>().get(guest) else {
@@ -379,16 +380,19 @@ fn apply_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
         reason: Reason(i32::try_from(result.reason).unwrap_or_default()),
         ..PlayerApplyEnterMpResultNotify::default()
     };
-    if notify.is_agreed
-        && let Err(retcode) = guest_can_still_join(cx.world, player, host)
-    {
-        debug!("{guest} may no longer join {host} ({retcode:?}), refused");
+    if cannot_enter_mp(cx.world, player) {
+        debug!("{guest} cannot enter co-op, result from {host} refused");
         notify.is_agreed = false;
-        notify.reason = Reason::SCENE_CANNOT_ENTER;
+        notify.reason = Reason::PLAYER_CANNOT_ENTER_MP;
     }
 
     // The guest's `JoinPlayerSceneReq` starts the move, as official.
     send(cx.world, Recipient::Player(guest), notify);
+}
+
+/// Official checks only a transfer, mp availability and co-op; a guest in a domain keeps its yes.
+fn cannot_enter_mp(world: &World, player: Entity) -> bool {
+    is_entering(world, player) || mp_mode_available(world, player).is_err() || in_mp_mode(world)
 }
 
 async fn apply_to_host(env: &RuntimeEnv, guest: Uid, host: Uid, notify: GamePayload) {
@@ -561,7 +565,7 @@ mod tests {
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_scene::enter::{LeavingWorld, ScenePresence, TransferReason};
     use open_shen_world_scene::kind::SceneKind;
-    use open_shen_world_scene::world::WorldMode;
+    use open_shen_world_scene::world::{WorldMode, set_mode};
 
     use super::*;
     use crate::coop::testing::{self, Coop, GUEST, HOST, NOW, THERE};
@@ -812,6 +816,15 @@ mod tests {
         coop.shutdown().await;
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_no_enter_host_is_asked_like_an_after_apply_one() {
+        let mut coop = Coop::pair(MpSettingType::NO_ENTER).await;
+        assert_eq!(applied(&mut coop).await, Retcode::SUCC.0);
+        let notify = asked(&mut coop).await;
+        assert_eq!(notify.src_player_info.unwrap().uid, GUEST.0);
+        coop.shutdown().await;
+    }
+
     /// Fills `GUEST`'s blacklist on its own world.
     #[cfg(feature = "feature-social")]
     async fn guest_blocks(coop: &Coop, uids: &'static [u32]) {
@@ -1022,12 +1035,67 @@ mod tests {
         assert_eq!(answer(&mut coop, true).await, Retcode::SUCC.0);
         let notify = result(&mut coop).await;
         assert!(!notify.is_agreed);
-        assert_eq!(notify.reason, Reason::SCENE_CANNOT_ENTER);
+        assert_eq!(notify.reason, Reason::PLAYER_CANNOT_ENTER_MP);
         assert_eq!(
             coop.harness.world(GUEST.0).key(),
             crate::coop::admit::big(GUEST)
         );
         coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_declined_result_for_a_guest_already_in_co_op_says_it_cannot_enter_mp() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
+        applied(&mut coop).await;
+        asked(&mut coop).await;
+        coop.on(GUEST, |world| set_mode(world, WorldMode::Multi))
+            .await;
+
+        assert_eq!(answer(&mut coop, false).await, Retcode::SUCC.0);
+
+        let notify = result(&mut coop).await;
+        assert!(!notify.is_agreed);
+        assert_eq!(notify.reason, Reason::PLAYER_CANNOT_ENTER_MP);
+        coop.shutdown().await;
+    }
+
+    #[test]
+    fn only_a_transfer_unavailable_mp_mode_or_co_op_stops_an_applicants_result() {
+        let registry = testing::registry();
+        let applicant = |kind: SceneKind| {
+            let mut world = testing::world(&registry, GUEST);
+            let guest = testing::player(&mut world, &registry, GUEST, kind);
+            (world, guest)
+        };
+
+        let (mut world, guest) = applicant(SceneKind::BigWorld);
+        assert!(!cannot_enter_mp(&world, guest));
+        testing::close_co_op(&mut world);
+        world.entity_mut(guest).insert(Applying {
+            host: HOST,
+            since: NOW,
+        });
+        assert!(!cannot_enter_mp(&world, guest));
+        testing::into_dungeon(&mut world, guest, DungeonKind::Fight);
+        assert!(!cannot_enter_mp(&world, guest));
+        testing::into_dungeon(&mut world, guest, DungeonKind::Plot);
+        assert!(cannot_enter_mp(&world, guest));
+
+        let (mut world, guest) = applicant(SceneKind::BigWorld);
+        world.entity_mut(guest).insert(LeavingWorld);
+        assert!(cannot_enter_mp(&world, guest));
+
+        let (mut world, guest) = applicant(SceneKind::BigWorld);
+        testing::bound_for_dungeon(&mut world, guest);
+        assert!(cannot_enter_mp(&world, guest));
+
+        let (mut world, guest) = applicant(SceneKind::BigWorld);
+        set_mode(&mut world, WorldMode::Multi);
+        assert!(cannot_enter_mp(&world, guest));
+
+        let (mut world, guest) = applicant(SceneKind::BigWorld);
+        testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        assert!(cannot_enter_mp(&world, guest));
     }
 
     fn probed(world: &mut World, player: Entity) -> (Retcode, Vec<u32>) {
