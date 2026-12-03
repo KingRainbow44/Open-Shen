@@ -31,7 +31,8 @@ authorities read.
   player's field avatars under `isReviveOtherPlayerAvatar`, each within `range` of the target's
   player location), `AddServerBuff` and `RemoveServerBuff` on an avatar target through
   world-combat's `add_avatar_buff`, `del_avatar_buff` and, for a held team buff,
-  `del_team_buff_id` (`buff.rs`), `AddClimateMeter`, `ResetClimateMeter` and
+  `del_team_buff_id`, and on a monster or gadget through `add_creature_buff` and
+  `del_creature_buff` (`buff.rs`), `AddClimateMeter`, `ResetClimateMeter` and
   `ChangeEnviroWeather` over world-scene's climate meter and weather areas (`climate.rs`),
   `ChangeTag` into the target's `EntityTags`, with an `EntityTagChangeNotify` to its whole scene
   on every change (none off any scene) and the tags in `SceneEntityInfo`'s `tag_list` (`tag.rs`),
