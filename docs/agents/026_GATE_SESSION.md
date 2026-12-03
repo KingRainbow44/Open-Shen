@@ -1034,8 +1034,8 @@ under the feature each proves:
   under Compressed and chunked frames: it does neither, so no inbound reassembly is built.
 - [ ] Recover the client's chunk reassembly (what the fixed chunk class carries, how `chunk_id`
   orders the parts and the size that triggers a split), then implement outbound chunking with
-  golden tests from captured frames. M1 ships without it (Compressed and chunked frames).
-  Blocked: client recovery of the reassembly, and no captured chunked server frame exists.
+  golden tests from recorded frames. M1 ships without it (Compressed and chunked frames).
+  Blocked: client recovery of the reassembly, and no recorded chunked server frame exists.
 - [x] Record the in-game checks in `src/open-shen-gate/INDEX.md`; run the full gate.
 
 ## Open questions

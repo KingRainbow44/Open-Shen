@@ -1315,8 +1315,9 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   route, the switch after a death and the entry revive's swap.
 - [x] `equip.rs`, `item.rs`, `interact.rs`: integration tests first, then handlers, as
   player-core, world-combat and world-gadget land.
-  - [x] `interact.rs` for M2: the handler with `reward_items` unit tests; boss chests, statues,
-    `split_drops` and the integration tests are not built.
+  - [x] `interact.rs` for M2: the handler with `reward_items` unit tests. Boss chests, statues,
+    `split_drops` and the integration tests came later: a chest roll goes through 048's
+    `split_drops` (`crates/open-shen-world-gadget/src/trifle.rs`), the rest is listed below.
   - [x] `equip.rs` from 056 (M4): `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq`
     handlers; no integration tests.
   - [x] `tests/seam.rs` on the 7.2 pack with fixture drop rows:

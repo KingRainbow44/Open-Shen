@@ -1031,7 +1031,8 @@ Unit tests, each in the file of the handler group:
   `notify_group_lua_names_the_started_quest`, `set_game_time_takes_fractional_hours`,
   `set_weather_gadget_opens_on_any_non_zero_state`,
   `modify_weather_area_pairs_areas_with_their_states`.
-- `exec/avatar.rs` (not built, no target on main):
+- `exec/trial.rs`, where `lock_avatar_team` is built; the parent end release (official
+  `ParentQuest::setIsLockTeam`) and its test are not:
   `lock_avatar_team_is_released_when_the_parent_ends`.
 - `content/group.rs`: `destroy_gadget_matches_its_gadget_id`; `content/quest.rs`:
   `add_quest_progress_adds_its_count_to_the_matching_id`; `gate.rs`:
