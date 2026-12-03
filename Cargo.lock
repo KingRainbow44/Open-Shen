@@ -3039,6 +3039,7 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-resources",
  "open-shen-types",
+ "thiserror",
  "tracing",
 ]
 

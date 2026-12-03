@@ -15,6 +15,7 @@ open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-types = { workspace = true }
+thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [build-dependencies]
