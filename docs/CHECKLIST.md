@@ -317,7 +317,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 and the roguelike team size and shikigami kinds of FEA-283 included; the kinds left wait on 073's custom dungeons, a play that adds activity score (the GM add of ACC-300 already moves `ACTIVITY_SCORE_EXCEED_VALUE`) and the 062 plays, or the parts of them main lacks, of the other 24 battle pass kinds)
-- [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the Endless Swarm reserve lineup and round limit and the puzzles' own win conditions, engine rules; the stage start request, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open` wait on client recovery in section 4)
+- [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the puzzles' own win conditions, engine rules; the stage start request, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open` wait on client recovery in section 4)
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (M8): FEA-398 (the death zone play that reads the erosion levels, with FEA-176)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 
@@ -699,6 +699,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (the version dump, then IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 request that starts a card game Endless Swarm or puzzle stage, built as `GCGStartChallengeReq` with level type 12 or 13): GCG-103 (test), PRO-319 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 command id of `GCGPVEStartGameRsp`, which no v72 dump or override names, and what the card game PvE details' `is_gcg_pve_mode_open` gates, sent true): GCG-103 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: how the duel page shows a side's reserve from `GCGPlayerField.waiting_list` and an entry): GCG-16 (test), GCG-103 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether the 7.2 client sends `AttachAbilityStateResistance` sites as ability invokes): CMB-168 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: 7.2 `GetPlayerTokenRsp` white list flags, 74 and 646 guessed): PLT-92, PRO-13
 - [ ] client recovery (a runtime read of the 7.2 client: Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, what the run fields 8, 446 and 555 mean, what official does on the event page's Continue Combat (25643) and End Challenge (8423), built as agent picks, the select-avatar and card requests that move a run from `READY_SELECT_AVATAR` and `READY_SELECT_CARD` on (unpaired, so 29804 is taken from every ready state and 312 sends both as `READY_ENTER_FIGHT`), what official ends `WAIT_ALL_FINISH` on, whether the run's field 1 is the rounds won or a difficulty id, and the rewards claim, 082 open questions 4, 6, 9, 10 and 35): FUT-11

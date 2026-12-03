@@ -1550,9 +1550,9 @@ scrambled key, each with a repeat count.
     enemy deck's reserve as `{id, condCount}` entries in the wiki's reserve order (stage 1001's
     3201, 3406, 3202, 3204, 3404 against the wiki's Hydro Abyss Mage, Electro Slime, Hydro
     Samachurl, Hydro Slime, Electro Abyss Mage); it is official 3.4's deck
-    `waiting_character_list` (`GCGWaitingCharacterInfo`: card id and `cond_count`). For a duel
-    of business type 16, multi gives the AI seat that list (`SeatSetup::reserve`, padding entries
-    dropped). As official `GCGField::processWaitingCharacter`, each entry enters once, in order,
+    `waiting_character_list` (`GCGWaitingCharacterInfo`: card id and `cond_count`). Multi gives
+    every AI seat its deck's list (`SeatSetup::reserve`, padding entries dropped), whatever the
+    business type (below). As official `GCGField::processWaitingCharacter`, each entry enters once, in order,
     when its side has `cond_count` or fewer living characters, and nothing repeats. Every Endless
     Swarm row's count is its active lineup less one, so each defeat brings in one card: stage
     1001 has 4 active and 5 reserve characters, the wiki's "9", and stages 1002 and 1094 (one
@@ -1576,9 +1576,18 @@ scrambled key, each with a repeat count.
     `cur_waiting_index`, so the entered count reaches the client only through
     `GCGMsgWaitingListChange`. How the 7.2 client shows the reserve and an entry is not
     recovered (client recovery: a runtime read of the duel page's waiting list).
-  - Official 3.4 fills the waiting zone for every deck with entries, whatever the business type
-    (`GCGGameMode::initCardGroup`); 7.2 puzzle, tavern and challenge decks have them too. Only
-    Endless Swarm duels get theirs here; the others play their active lineup alone.
+  - Every AI deck (built 12-03-2026): official 3.4 `GCGGameMode::initController` runs
+    `initCardGroup` for any seat with a deck id, and it adds every `waiting_character_list` entry
+    to the side's waiting zone whatever the business type. Multi does the same for the AI seat's
+    deck (the game's enemy deck or the request's `ai_deck`); a drafted AI seat and a player seat
+    carry no deck id, so they have no reserve. 78 decks of the 7.2 pack carry entries: the
+    Endless Swarm and puzzle decks (60201 to 63304), the world challenge decks (world level 17's
+    game 11101, and 12105, 12302, 12307, 13101, 13102, 14001, 14004, 14101, 14104 and 14204),
+    quest decks 20001 and 20004, and decks 100 to 211 and 15302 (games of the same ids); the 18
+    of them official 3.4 holds match its rows. Tests:
+    multi `every_ai_seat_takes_its_deck_s_reserve_whatever_the_business_type`,
+    `an_ai_deck_without_reserve_entries_has_no_reserve`; the entry rule itself is the engine's
+    tests above.
   - Each defeat lists its card in `DuelStats::defeated_cards`, and multi's settle reads the
     other seat's from there, so a run scores every defeated reserve card, not only the board's.
   - Round limit: the stage row's `MIAEMIBMCNM` (`GcgPveStageRow::rounds`, 3 to 5) is the round
@@ -1593,8 +1602,8 @@ scrambled key, each with a repeat count.
   none of your characters have been defeated by the end of the second Round, you win") are rule
   cards such as 423025 "Game of Wits: Enduring Victory", which no 7.2 row puts in a stage's duel
   (079 "GCG PvE stage rule cards"); the engine's `FinishDuel` effect runs one once its card and
-  script are known. A puzzle duel gets no reserve yet, though official would give one (above).
-  A puzzle still plays as a plain duel won by defeating every enemy character.
+  script are known. A puzzle duel gets its deck's reserve as every AI deck does (above), and
+  otherwise plays as a plain duel won by defeating every enemy character and its reserve.
 
 **Pick duels (GCG-104, business type `ACTIVITY_JOURNEY`, level type `JOURNEY`).** Data:
 `ActivityJourneyGCGPickStageExcelConfigData` (four stages: `normalLevelId` and `hardLevelId`,
@@ -3657,3 +3666,10 @@ proves:
   and the in-place entry. Not built: the puzzles' win conditions and the stages' special rules,
   as no 7.2 row links a stage to its rule cards (079 "GCG PvE stage rule cards"), and other
   decks' reserves. In-game checks under GCG-103, not run.
+- [12-03-2026] GCG-103 and GCG-16 on `feat/gcg-engine-ai-deck-reserves`: every AI deck gets its
+  reserve lineup ("Endless Swarm and puzzle stages", every AI deck), as official 3.4
+  `initCardGroup` fills the waiting zone for any deck with entries: multi gives the AI seat its
+  deck's `initHpList` entries whatever the business type, and only Endless Swarm duels take the
+  stage's round count. Puzzle, world challenge, quest and other NPC decks with entries now bring
+  in their reserve under the existing entry rule. Tests seen failing first. In-game check under
+  GCG-16 (world level 17), not run.
