@@ -2,9 +2,20 @@
 
 use std::collections::BTreeSet;
 
-use open_shen_resources::{ConstValues, ReunionScheduleRow, ReunionTables};
+use open_shen_resources::{
+    ConstValues, ReunionScheduleRow, ReunionTables, ReunionV2GiftWatcherRow, ReunionV2ScheduleRow,
+};
 
 const REUNION_PARAM: &str = "CONST_VALUE_REUNION_PARAM";
+const GIFT_PARAM: &str = "CONST_VALUE_REUNION_WP_PARAM";
+
+/// `REUNION_V2_WATCHER_TYPE_*` by its code, the gift tasks' `REUNION_FINISH_WATCHER` param.
+const V2_WATCHER_TYPES: [(&str, u32); 4] = [
+    ("REUNION_V2_WATCHER_TYPE_AREA", 1),
+    ("REUNION_V2_WATCHER_TYPE_QUEST", 2),
+    ("REUNION_V2_WATCHER_TYPE_AVATAR", 3),
+    ("REUNION_V2_WATCHER_TYPE_BEYOND", 4),
+];
 
 /// Official `getReunionCDTime`, `getReunionPlayerLostTime` and `getReunionLastTime`, in days.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +32,25 @@ impl Rules {
             cd_days: values.u32_at(REUNION_PARAM, 0)?,
             lost_days: values.u32_at(REUNION_PARAM, 1)?,
             last_days: values.u32_at(REUNION_PARAM, 2)?,
+        })
+    }
+}
+
+/// The Reunion Gifts' unlock at an activation: level, days away, days since the last gifts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GiftRules {
+    pub level: u32,
+    pub lost_days: u32,
+    pub cd_days: u32,
+}
+
+impl GiftRules {
+    /// `30, 45, 60` in 7.2, the order the Fandom wiki's eligibility lists.
+    pub fn from_consts(values: &ConstValues) -> Option<Self> {
+        Some(Self {
+            level: values.u32_at(GIFT_PARAM, 0)?,
+            lost_days: values.u32_at(GIFT_PARAM, 1)?,
+            cd_days: values.u32_at(GIFT_PARAM, 2)?,
         })
     }
 }
@@ -83,10 +113,18 @@ pub(crate) fn watcher_set(tables: &ReunionTables, group: u32, level: u32) -> BTr
         .collect()
 }
 
-/// The only V2 schedule's watcher group, as 3.4's single schedule names its mission's group.
-pub(crate) fn v2_watcher_set(tables: &ReunionTables) -> BTreeSet<u32> {
+fn v2_schedule(tables: &ReunionTables) -> Option<&ReunionV2ScheduleRow> {
     let mut schedules = tables.v2_schedules.iter();
     let (Some(schedule), None) = (schedules.next(), schedules.next()) else {
+        return None;
+    };
+
+    Some(schedule)
+}
+
+/// The only V2 schedule's watcher group, as 3.4's single schedule names its mission's group.
+pub(crate) fn v2_watcher_set(tables: &ReunionTables) -> BTreeSet<u32> {
+    let Some(schedule) = v2_schedule(tables) else {
         return BTreeSet::new();
     };
 
@@ -98,11 +136,35 @@ pub(crate) fn v2_watcher_set(tables: &ReunionTables) -> BTreeSet<u32> {
     rows.map(|row| row.id).collect()
 }
 
+/// The only V2 schedule's gift task group.
+pub(crate) fn gift_watcher_set(tables: &ReunionTables) -> BTreeSet<u32> {
+    let Some(schedule) = v2_schedule(tables) else {
+        return BTreeSet::new();
+    };
+
+    let group = schedule.gift_watcher_group_id;
+    let rows = tables
+        .v2_gift_watchers
+        .iter()
+        .filter(|row| row.watcher_group_id == group);
+    rows.map(|row| row.id).collect()
+}
+
+/// A gift task's watcher holds its whole run: `progress` per completion, `max_count` of them.
+pub(crate) fn gift_target(row: &ReunionV2GiftWatcherRow) -> u32 {
+    row.progress.saturating_mul(row.max_count)
+}
+
+pub(crate) fn v2_watcher_type_code(name: &str) -> Option<u32> {
+    let known = V2_WATCHER_TYPES.iter().find(|(known, _)| *known == name);
+    known.map(|(_, code)| *code)
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
-        Area, ConstValueRow, ResourcePack, ResourcesConfig, ReunionV2ScheduleRow,
-        ReunionV2WatcherRow, ReunionWatcherRow, Table,
+        Area, ConstValueRow, ResourcePack, ResourcesConfig, ReunionV2GiftRewardRow,
+        ReunionV2WatcherRow, ReunionWatcherRow, Table, TriggerConfig,
     };
 
     use super::*;
@@ -197,6 +259,8 @@ mod tests {
             .map(|(group, id)| ReunionV2ScheduleRow {
                 id,
                 watcher_group_id: *group,
+                gift_watcher_group_id: *group,
+                ..ReunionV2ScheduleRow::default()
             });
         let watcher = |id, group| ReunionV2WatcherRow {
             id,
@@ -204,11 +268,115 @@ mod tests {
             ..ReunionV2WatcherRow::default()
         };
         let watchers = vec![watcher(1, 10001), watcher(2, 10002), watcher(3, 10002)];
+        let gift = |id, group| ReunionV2GiftWatcherRow {
+            id,
+            watcher_group_id: group,
+            ..ReunionV2GiftWatcherRow::default()
+        };
+        let gifts = vec![gift(11, 10001), gift(12, 10002), gift(13, 10002)];
 
         ReunionTables {
             v2_schedules: Table::from_rows("v2 schedules", schedules.collect()).unwrap(),
             v2_watchers: Table::from_rows("v2 watchers", watchers).unwrap(),
+            v2_gift_watchers: Table::from_rows("v2 gift watchers", gifts).unwrap(),
             ..ReunionTables::default()
+        }
+    }
+
+    #[test]
+    fn the_gift_rules_read_the_level_absence_and_cooldown_in_that_order() {
+        let row = ConstValueRow {
+            name: GIFT_PARAM.to_owned(),
+            value: ["30", "45", "60", "", "", ""].map(str::to_owned).to_vec(),
+        };
+        let values = ConstValues::from_rows("consts", vec![row]).unwrap();
+
+        let rules = GiftRules::from_consts(&values).unwrap();
+
+        assert_eq!(
+            rules,
+            GiftRules {
+                level: 30,
+                lost_days: 45,
+                cd_days: 60,
+            }
+        );
+    }
+
+    #[test]
+    fn the_only_v2_schedule_picks_its_gift_tasks() {
+        assert_eq!(
+            gift_watcher_set(&v2_tables(&[10002])),
+            BTreeSet::from([12, 13])
+        );
+        assert!(gift_watcher_set(&v2_tables(&[10001, 10002])).is_empty());
+    }
+
+    #[test]
+    fn a_gift_task_runs_to_its_progress_times_its_count() {
+        let resin = ReunionV2GiftWatcherRow {
+            trigger_config: TriggerConfig::default(),
+            progress: 100,
+            max_count: 14,
+            ..ReunionV2GiftWatcherRow::default()
+        };
+
+        assert_eq!(gift_target(&resin), 1400);
+    }
+
+    #[test]
+    fn the_v2_watcher_types_read_as_the_finish_watcher_params() {
+        assert_eq!(
+            v2_watcher_type_code("REUNION_V2_WATCHER_TYPE_AREA"),
+            Some(1)
+        );
+        assert_eq!(
+            v2_watcher_type_code("REUNION_V2_WATCHER_TYPE_BEYOND"),
+            Some(4)
+        );
+        assert_eq!(v2_watcher_type_code("REUNION_V2_WATCHER_TYPE_NONE"), None);
+    }
+
+    #[test]
+    fn the_real_packs_gift_tasks_can_reach_their_last_breakpoint() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return;
+        };
+        let config = ResourcesConfig { path: path.into() };
+        let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+        let tables = &pack.activity().reunion;
+
+        let group = v2_schedule(tables).unwrap().gift_reward_group_id;
+        let rewards = tables.v2_gift_rewards.iter();
+        let in_group = |row: &&ReunionV2GiftRewardRow| row.reward_group_id == group;
+        let last = rewards.filter(in_group).map(|row| row.score).max().unwrap();
+        let tasks = gift_watcher_set(tables);
+        let rows = tasks
+            .iter()
+            .filter_map(|id| tables.v2_gift_watchers.get(*id));
+        let best: u32 = rows.map(|row| row.score * row.max_count).sum();
+
+        assert!(best >= last, "{best} of {last}");
+    }
+
+    #[test]
+    fn the_real_packs_v2_page_rows_name_v2_watchers() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return;
+        };
+        let config = ResourcesConfig { path: path.into() };
+        let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+        let tables = &pack.activity().reunion;
+
+        let pages = [&tables.v2_areas, &tables.v2_quests, &tables.v2_beyond];
+        let listed = pages.iter().flat_map(|page| page.iter());
+        let ids: Vec<u32> = listed.flat_map(|row| row.watcher_list.clone()).collect();
+
+        assert!(!ids.is_empty() && !tables.v2_roles.is_empty());
+        for id in ids {
+            assert!(tables.v2_watchers.get(id).is_some(), "{id}");
         }
     }
 

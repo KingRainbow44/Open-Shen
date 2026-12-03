@@ -1,5 +1,6 @@
 //! Official `PlayerReunionComp` and `ReunionHandler` against the world: hooks, timer, requests.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -22,13 +23,16 @@ use open_shen_proto::game::{
     TakeReunionWatcherRewardRsp, UpdateReunionWatcherNotify,
 };
 use open_shen_resources::formula::reward;
-use open_shen_resources::{ResourcePack, ReunionScheduleRow, ReunionTables};
+use open_shen_resources::{ResourcePack, ReunionScheduleRow, ReunionTables, WatcherTriggerType};
 use open_shen_types::{ItemCount, ItemLimitType, Retcode, RewardId, UnixMillis};
 use tracing::{debug, error, warn};
 
 use crate::ReunionReads;
-use crate::config::{Rules, current_schedule, v2_watcher_set, watcher_set};
-use crate::record::{Absence, Active, Reunion, eligible, open_day_start};
+use crate::config::{
+    GiftRules, Rules, current_schedule, gift_target, gift_watcher_set, v2_watcher_set,
+    v2_watcher_type_code, watcher_set,
+};
+use crate::record::{Absence, Active, Reunion, eligible, gifts_eligible, open_day_start};
 
 /// Runtime only: the timer that settles the reunion at its finish time.
 #[derive(Component, Clone, Copy, Debug)]
@@ -74,6 +78,10 @@ fn watcher_id(id: u32) -> WatcherId {
 
 fn v2_watcher_id(id: u32) -> WatcherId {
     WatcherId::new(WatcherKind::ReunionV2, id)
+}
+
+fn gift_watcher_id(id: u32) -> WatcherId {
+    WatcherId::new(WatcherKind::ReunionV2Gift, id)
 }
 
 /// The activated reunion that has not run out, as official `isActivated && !isFinished`.
@@ -197,14 +205,20 @@ fn try_activate(world: &mut World, player: Entity, new_player: bool) -> bool {
     let daily = *world.resource::<DailyRules>();
     let activates = eligible(&record(world, player), absence, schedule, rules, daily);
     if activates {
-        activate(world, player, schedule.clone(), rules);
+        activate(world, player, schedule.clone(), rules, absence);
     }
 
     activates
 }
 
 /// Official `internalActivateReunion` and `postActivate`, less the notify the burst sends.
-fn activate(world: &mut World, player: Entity, schedule: ReunionScheduleRow, rules: Rules) {
+fn activate(
+    world: &mut World,
+    player: Entity,
+    schedule: ReunionScheduleRow,
+    rules: Rules,
+    absence: Absence,
+) {
     let pack = pack(world);
     let tables = tables(&pack);
     let daily = *world.resource::<DailyRules>();
@@ -225,8 +239,20 @@ fn activate(world: &mut World, player: Entity, schedule: ReunionScheduleRow, rul
     }
     active.refresh_privilege(now, daily);
 
+    let previous = record(world, player);
+    let gift_rules = GiftRules::from_consts(&pack.item().const_values);
+    if gift_rules.is_none() {
+        warn!("CONST_VALUE_REUNION_WP_PARAM is missing or short; no Reunion Gifts unlock");
+    }
+    active.gifts = gift_rules.is_some_and(|rules| gifts_eligible(&previous, absence, rules, daily));
+
     let record = Reunion {
         last_activate: now,
+        last_gift_activate: if active.gifts {
+            now
+        } else {
+            previous.last_gift_activate
+        },
         active: Some(active.clone()),
     };
     world.entity_mut(player).insert(record);
@@ -263,10 +289,22 @@ pub(crate) fn notify_login(world: &mut World, player: Entity) {
     }
 }
 
-/// The mission's 3.4 watchers, then the V2 schedule's, which have no level range to filter.
+/// The gift tasks, the mission's 3.4 watchers, then the V2 schedule's, which have no level range.
 fn add_watchers(world: &mut World, player: Entity, active: &Active) {
     let pack = pack(world);
     let tables = tables(&pack);
+    let gift_ids = if active.gifts {
+        gift_watcher_set(tables)
+    } else {
+        BTreeSet::new()
+    };
+    let gifts = gift_ids.into_iter().filter_map(|id| {
+        let row = tables.v2_gift_watchers.get(id)?;
+        Some((
+            gift_watcher_id(id),
+            WatcherConfig::new(&row.trigger_config, gift_target(row)),
+        ))
+    });
     let mission = active.mission.watchers.iter().filter_map(|id| {
         let row = tables.watchers.get(*id)?;
         Some((
@@ -281,7 +319,8 @@ fn add_watchers(world: &mut World, player: Entity, active: &Active) {
             WatcherConfig::new(&row.trigger_config, row.progress),
         ))
     });
-    watcher::add_all(world, player, mission.chain(v2).collect::<Vec<_>>());
+    let all = gifts.chain(mission).chain(v2);
+    watcher::add_all(world, player, all.collect::<Vec<_>>());
 }
 
 /// Official `internalDeactivateReunion` for a reunion past its finish time; true if it settled.
@@ -296,6 +335,7 @@ fn settle_if_finished(world: &mut World, player: Entity) -> bool {
         watcher::delete(world, player, watcher_id(*id));
     }
     watcher::delete_kind(world, player, WatcherKind::ReunionV2);
+    watcher::delete_kind(world, player, WatcherKind::ReunionV2Gift);
     world.entity_mut(player).insert(record);
     send_to(world, player, ReunionSettleNotify::default());
 
@@ -358,6 +398,32 @@ pub(crate) fn on_watcher_progressed(world: &mut World, event: &WatcherProgressed
         ..UpdateReunionWatcherNotify::default()
     };
     send_to(world, player, notify);
+}
+
+/// A V2 watcher's first finish steps the gift tasks of its type; neither sends a notify yet.
+pub(crate) fn on_v2_watcher_progressed(world: &mut World, event: &WatcherProgressed) {
+    if event.watcher_id.kind != WatcherKind::ReunionV2 || event.status != WatcherStatus::Finished {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    if running(world, player).is_none() {
+        return;
+    }
+    let pack = pack(world);
+    let id = event.watcher_id.id;
+    let row = tables(&pack).v2_watchers.get(id);
+    let Some(code) = row.and_then(|row| v2_watcher_type_code(&row.watcher_type)) else {
+        return;
+    };
+
+    let mut first = false;
+    update(world, player, |active| first = active.first_v2_finish(id));
+    if first {
+        let kind = WatcherTriggerType::ReunionFinishWatcher;
+        watcher::report(world, player, kind, code, 1);
+    }
 }
 
 /// Official `fillWatcherInfo`: a finished watcher shows its target as progress.

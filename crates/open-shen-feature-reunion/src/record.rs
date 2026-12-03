@@ -11,7 +11,7 @@ use open_shen_resources::{ReunionScheduleRow, ReunionTables, ReunionWatcherRow};
 use open_shen_types::{Retcode, RewardId, UnixMillis};
 use tracing::warn;
 
-use crate::config::{PrivilegeKind, Rules};
+use crate::config::{GiftRules, PrivilegeKind, Rules};
 
 /// Official sends its own version string; the one 7.2 expects is unrecovered.
 pub(crate) const GAME_VERSION: &str = "7.2";
@@ -23,6 +23,8 @@ const DAY: Duration = Duration::from_secs(86_400);
 pub struct Reunion {
     /// Official `last_activate_reunion_time_`; 0 before the first activation.
     pub last_activate: UnixMillis,
+    /// When a reunion last unlocked the Reunion Gifts; 0 before the first.
+    pub last_gift_activate: UnixMillis,
     pub active: Option<Active>,
 }
 
@@ -37,6 +39,10 @@ pub struct Active {
     pub sign_in: SignIn,
     pub mission: Mission,
     pub privilege: Privilege,
+    /// The Reunion Gifts unlocked with this reunion.
+    pub gifts: bool,
+    /// V2 watchers whose finish the gift tasks counted.
+    pub v2_finished: BTreeSet<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -103,6 +109,32 @@ pub(crate) fn eligible(
     boundaries_crossed(record.last_activate, absence.now, daily) >= rules.cd_days
 }
 
+/// The Reunion Gifts' unlock, read as official `isCanActivateReunion` with the gifts' own params.
+pub(crate) fn gifts_eligible(
+    record: &Reunion,
+    absence: Absence,
+    rules: GiftRules,
+    daily: DailyRules,
+) -> bool {
+    if absence.last_login == UnixMillis(0) || absence.level < rules.level {
+        return false;
+    }
+    if absence.last_login > absence.now {
+        return false;
+    }
+    if boundaries_crossed(absence.last_login, absence.now, daily) < rules.lost_days {
+        return false;
+    }
+
+    let gift_day = last_boundary(record.last_gift_activate, daily);
+    if gift_day > last_boundary(absence.now, daily) {
+        warn!("the Reunion Gifts unlocked on a later day than now; none unlock until then");
+        return false;
+    }
+
+    boundaries_crossed(record.last_gift_activate, absence.now, daily) >= rules.cd_days
+}
+
 /// Official `getBeginTimeByOpenDay`: the reset that starts the `day`th day after activation's.
 pub(crate) fn open_day_start(last_activate: UnixMillis, day: u32, daily: DailyRules) -> UnixMillis {
     let first = last_boundary(last_activate, daily);
@@ -130,6 +162,8 @@ impl Active {
                 privilege_id: schedule.reunion_privilege_id,
                 ..Privilege::default()
             },
+            gifts: false,
+            v2_finished: BTreeSet::new(),
         }
     }
 
@@ -340,6 +374,11 @@ impl Active {
             .any(|(slot, &need)| mission.score >= need && !taken(slot))
     }
 
+    /// True the first time a V2 watcher finishes, as its re-add at each login fires again.
+    pub(crate) fn first_v2_finish(&mut self, watcher_id: u32) -> bool {
+        self.v2_finished.insert(watcher_id)
+    }
+
     /// Official `onWatcherProgressUpdate`'s check: true the first time a live watcher finishes.
     pub(crate) fn watcher_finished(&mut self, tables: &ReunionTables, watcher_id: u32) -> bool {
         if tables
@@ -515,11 +554,11 @@ mod tests {
         let daily = DailyRules::default();
         let record = |days| Reunion {
             last_activate: days_before(NOW, days),
-            active: None,
+            ..Reunion::default()
         };
         let later = Reunion {
             last_activate: NOW.saturating_add(DAY),
-            active: None,
+            ..Reunion::default()
         };
 
         assert!(!eligible(
@@ -531,6 +570,60 @@ mod tests {
         ));
         assert!(eligible(&record(45), away(30), &schedule(), rules(), daily));
         assert!(!eligible(&later, away(30), &schedule(), rules(), daily));
+    }
+
+    fn gift_rules() -> GiftRules {
+        GiftRules {
+            level: 30,
+            lost_days: 45,
+            cd_days: 60,
+        }
+    }
+
+    #[test]
+    fn the_gifts_unlock_at_their_level_after_their_absence() {
+        let daily = DailyRules::default();
+        let low = Absence {
+            level: 29,
+            ..away(45)
+        };
+        let new = Absence {
+            last_login: UnixMillis(0),
+            ..away(45)
+        };
+        let record = Reunion::default();
+
+        assert!(gifts_eligible(&record, away(45), gift_rules(), daily));
+        assert!(!gifts_eligible(&record, away(44), gift_rules(), daily));
+        assert!(!gifts_eligible(&record, low, gift_rules(), daily));
+        assert!(!gifts_eligible(&record, new, gift_rules(), daily));
+    }
+
+    #[test]
+    fn the_gifts_cooldown_counts_from_their_last_unlock_not_the_reunions() {
+        let daily = DailyRules::default();
+        let record = |days| Reunion {
+            last_activate: days_before(NOW, 50),
+            last_gift_activate: days_before(NOW, days),
+            ..Reunion::default()
+        };
+        let later = Reunion {
+            last_gift_activate: NOW.saturating_add(DAY),
+            ..Reunion::default()
+        };
+
+        assert!(!gifts_eligible(&record(59), away(50), gift_rules(), daily));
+        assert!(gifts_eligible(&record(60), away(50), gift_rules(), daily));
+        assert!(!gifts_eligible(&later, away(50), gift_rules(), daily));
+    }
+
+    #[test]
+    fn a_v2_watcher_counts_its_first_finish_only() {
+        let mut active = started();
+
+        assert!(active.first_v2_finish(53047));
+        assert!(!active.first_v2_finish(53047));
+        assert!(active.first_v2_finish(53048));
     }
 
     #[test]

@@ -37,6 +37,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 fn to_bin(reunion: &Reunion) -> ReunionCompBin {
     ReunionCompBin {
         last_activate_ms: reunion.last_activate.0,
+        last_gift_activate_ms: reunion.last_gift_activate.0,
         active: reunion.active.as_ref().map(active_to_bin),
         ..ReunionCompBin::default()
     }
@@ -45,6 +46,7 @@ fn to_bin(reunion: &Reunion) -> ReunionCompBin {
 fn from_bin(bin: ReunionCompBin) -> Reunion {
     Reunion {
         last_activate: UnixMillis(bin.last_activate_ms),
+        last_gift_activate: UnixMillis(bin.last_gift_activate_ms),
         active: bin.active.map(active_from_bin),
     }
 }
@@ -82,6 +84,8 @@ fn active_to_bin(active: &Active) -> ActiveBin {
             last_refresh_ms: privilege.last_refresh.0,
             ..PrivilegeBin::default()
         }),
+        gifts: active.gifts,
+        v2_finished: active.v2_finished.iter().copied().collect(),
         ..ActiveBin::default()
     }
 }
@@ -116,6 +120,8 @@ fn active_from_bin(bin: ActiveBin) -> Active {
             total_count: privilege.total_count,
             last_refresh: UnixMillis(privilege.last_refresh_ms),
         },
+        gifts: bin.gifts,
+        v2_finished: bin.v2_finished.into_iter().collect(),
     }
 }
 
@@ -129,6 +135,7 @@ mod tests {
     fn a_running_reunion_survives_its_save_part() {
         let reunion = Reunion {
             last_activate: UnixMillis(1_795_521_600_000),
+            last_gift_activate: UnixMillis(1_795_521_600_000),
             active: Some(Active {
                 schedule_id: 1005,
                 finish: UnixMillis(1_796_731_200_000),
@@ -155,6 +162,8 @@ mod tests {
                     total_count: 5,
                     last_refresh: UnixMillis(1_795_700_000_000),
                 },
+                gifts: true,
+                v2_finished: BTreeSet::from([53047]),
             }),
         };
 
