@@ -41,6 +41,7 @@ pub use events::{
 pub use handlers::{notify_after_init, notify_field};
 pub use root::{
     HomeExpReason, HomeLevel, add_home_exp, basic_info, home_root, notify_basic_info, restore_home,
+    set_level_by_gm,
 };
 pub use shop::{HomeShopPools, HomeWeekClock};
 pub use validate::ArrangementFacts;
