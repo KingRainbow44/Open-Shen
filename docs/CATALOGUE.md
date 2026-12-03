@@ -2123,6 +2123,8 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
   - unit-tested: world-scene `a_current_avatar_move_updates_player_location`,
     `motion_notify_moves_are_applied_but_not_forwarded`,
     `fight_and_none_moves_move_nothing_and_reach_only_the_later_handlers`,
+    `a_dead_current_avatars_moves_are_dropped`,
+    `an_avatar_landing_at_zero_x_and_z_keeps_its_current_x_and_z`,
     `a_move_without_motion_or_position_is_dropped`,
     `check_move_rejects_nan_and_out_of_bounds_positions`,
     `a_move_with_a_rotation_outside_the_official_range_is_dropped`,
@@ -2132,6 +2134,8 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
     and after a relog the avatar stands where it stopped.
   - [x] **In-game:** in co-op, the partner walks around; their avatar moves smoothly on this client
     with no jumps.
+  - [ ] **In-game:** in co-op, the partner dash-attacks (a long charged run) and walks on; their
+    avatar keeps up on this client, and monsters ahead load in once the attack run ends.
 - [x] **WLD-48** The last valid position follows only half a second of ground motion and is what
   relogins, drowning and script checks read.
   - unit-tested: world-scene `last_valid_follows_only_half_a_second_of_ground_motion`,
