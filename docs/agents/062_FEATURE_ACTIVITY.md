@@ -8299,6 +8299,10 @@ most need an operator calendar entry, set through admin:
     game seam's `seam/fungus_training.rs` (FEA-267, Progress 12-01). Of their messages only
     `EnterFungusFighterTrainingDungeonRsp` (8054) has a 7.2 id (client recovery under "Fungus
     fighter").
+  - [x] The training runtime, round settle and snapshots (12-01, FEA-267). Of their messages
+    only `EnterFungusFighterTrainingDungeonRsp` (8054) and
+    `FungusFighterTrainingGallerySettleNotify` (28314) have a 7.2 id; the select, backup and
+    clear requests wait on theirs (client recovery under "Fungus fighter").
 - [x] `treasure_seelie.rs`, `channeller_slab.rs` and `summer_time.rs`, three `KINDS` entries, as
   designed under "Treasure seelie regions, slab camps and summer time groups"; 017's region,
   camp, chapter and float signal fields; tests first.
@@ -8381,9 +8385,10 @@ most need an operator calendar entry, set through admin:
     "Mist trial fight statistics"; tests first.
   - [x] `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` and the final gallery's best score, as designed
     under "Luminance stone final gallery score"; tests first.
-  - [ ] The kinds listed there as not built, each with its play or settle. Blocked: the fungus
-    training runtime, `InstableSprayEnterDungeonReq`, the vintage hunting requests and
-    `VintageDecorateBoothReq` have no 7.2 command id (client recovery).
+  - [ ] The kinds listed there as not built, each with its play or settle. Blocked:
+    `InstableSprayEnterDungeonReq` has a 7.2 name but no 7.2 command id, and the vintage hunting
+    requests and `VintageDecorateBoothReq` have neither (client recovery). The fungus training
+    runtime is built (12-01, FEA-267).
   - [x] `VINTAGE_COLLECT_DECORATION_NUM`, as designed under "Vintage booth decorations"; tests
     first.
   - [x] The vintage market's bargain coins, coin A cond and watchers and trader demands, as

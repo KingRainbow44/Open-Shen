@@ -369,6 +369,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `aesKey`) and the vision level entry (`VISION_LEVEL_LITTLE_REMOTE`) get a closing dated line;
   the death zone and regional play configs entry and the two platform exclusive entries name only
   what the pack's `Server/ConfigRegionalPlay.json` and `Server/ExclusiveRule.json` still lack.
+- [12-03-2026] Platform exclusive weapon affixes: the affix grant asks the rule (056,
+  `feat/player-avatar-exclusive-weapon-affix`); the death zone entry's plans line names 069's
+  built `death_zone.rs` and `regional_play.rs`.
 
 ## Entries
 
@@ -3789,6 +3792,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Server/ConfigRegionalPlay.json`. Its `DirtyWater` and `MoonFatigue` rows carry only their play
   and var types: what starts each (`bindScene` or `bindPolygonType`), the vars' `initValue`,
   `abilityGroupNameList`, `isTeam` and the official maximums are missing.
+  `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration` `death_zone.rs`,
+  `regional_play.rs`).
+- **Missing:** official `death_zone/ConfigDeathZone.json` (per zone `id`, `isDefaultOpen`,
+  `level`, `groupList`, `polygonList`) and `regional_play/ConfigRegionalPlay.json` (per play name
+  `playType` `DeathZone`, `LightStone` or `MichiaeMatsuri`, `modeType`, `bindScene`,
+  `bindPolygonType`, `defaultConfigId`, `varList` of `varType`, `initValue` and
+  `isCanBeResetAfterRespawn`, `playStatusSGV`, `abilityGroupNameList`, `isTeam`, and per type its
+  erosion, dark pressure, crystal or energy SGV names and `offeringID`). Official seeds each
+  player's death zone map from the first, finds a group's zone through `groupList` and the zone a
+  player stands in through `polygonList`, and creates the plays and their vars from the second.
+  Without them `GetDeathZoneStatus` and `ChangeDeathZone` answer -1, `GetRegionalPlayVarValue`
+  0.0, the var writes and `SetDarkPressureLevel` -1, and no death zone notify is sent; the 328
+  scene 3 groups that read or switch a zone act as if none covered them
+  (`V3_0/DeathFieldStandard` logs that its group has no death zone and returns).
 - **Why server-side:** both are server JSON configs, in neither the 7.2 pack nor AstaPS-Resource
   nor CustomGCResources, and no reference server loads them. The zone ids and `polygonList` are
   client data, a recovery in 069 (`regional_play`); the client gives no `isDefaultOpen`, `level`,
@@ -4784,6 +4801,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   exclusive gliders"), and `AvatarTables::exclusive_object_can_use` answers for them, but the
   affix grant does not ask it yet.
 - [11-30-2026] The pack's `Server/ExclusiveRule.json` holds both weapon rows.
+- [12-03-2026] CMB-153: the affix grant asks the rule now (056). Still missing: a rule for any
+  weapon newer than 3.4.
 
 ### Vehicle const slot order
 

@@ -66,6 +66,8 @@ pub(crate) const DULL_BLADE: ItemId = ItemId(11101);
 pub(crate) const AQUILA_FAVONIA: ItemId = ItemId(11501);
 /// The 7.2 Favonius Sword: `initialLockState` 2.
 pub(crate) const FAVONIUS_SWORD: ItemId = ItemId(11401);
+/// The 7.2 sword official 3.4's rule 1001 keeps its passive to PlayStation logins; Aquila's affix.
+pub(crate) const PSN_SWORD: ItemId = ItemId(11412);
 /// The 7.2 Hunter's Bow, which no test avatar can hold.
 pub(crate) const HUNTERS_BOW: ItemId = ItemId(15101);
 /// A 7.2 four-star sword with `enhanceRule` 1, which can't be fed to another weapon.
@@ -299,6 +301,10 @@ pub(crate) const STARLIT: FlycloakId = FlycloakId(140_002);
 pub(crate) const STARLIT_ITEM: ItemId = ItemId(140_002);
 /// The 7.2 glider official 3.4's exclusive rule 2001 keeps to PlayStation logins.
 pub(crate) const PSN_GLIDER: FlycloakId = FlycloakId(140_003);
+/// Official `PLATFORM_TYPE_PC`.
+pub(crate) const PC_PLATFORM: u32 = 3;
+/// Official `PLATFORM_TYPE_PS5`.
+pub(crate) const PS5_PLATFORM: u32 = 8;
 /// Made up: `OTHER_AVATAR`'s `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, as 7.2's 6002 for Ayaka.
 pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);
 /// Made up, as 7.2's 101963: `ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY` of `EXTRA_PROP` on the hero.
@@ -468,7 +474,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         expeditions: Table::from_rows("expeditions", expedition_rows()).unwrap(),
         renames: Table::from_rows("renames", rename_rows()).unwrap(),
         inappropriate_names: Table::from_rows("names", inappropriate_name_rows()).unwrap(),
-        exclusive_rules: Table::from_rows("exclusive rules", vec![psn_glider_rule()]).unwrap(),
+        exclusive_rules: Table::from_rows("exclusive rules", psn_rules()).unwrap(),
         recommendations: Table::from_rows("recommendations", vec![recommendation()]).unwrap(),
         ..Default::default()
     });
@@ -1314,13 +1320,17 @@ fn recommendation() -> GameplayRecommendationRow {
     }
 }
 
-fn psn_glider_rule() -> ExclusiveRuleRow {
-    ExclusiveRuleRow {
-        id: 2001,
+fn psn_rules() -> Vec<ExclusiveRuleRow> {
+    let rule = |id, rule_type, object_id| ExclusiveRuleRow {
+        id,
         exclusive_platform: ExclusivePlatform::Psn,
-        rule_type: ExclusiveRuleType::Flycloak,
-        object_id: PSN_GLIDER.0,
-    }
+        rule_type,
+        object_id,
+    };
+    vec![
+        rule(1001, ExclusiveRuleType::WeaponAffix, PSN_SWORD.0),
+        rule(2001, ExclusiveRuleType::Flycloak, PSN_GLIDER.0),
+    ]
 }
 
 /// The 7.2 default glider, the Starlit one and the PlayStation one.
@@ -1864,6 +1874,15 @@ fn weapon_tables() -> WeaponTables {
         initial_lock_state: 2,
         ..Default::default()
     };
+    let psn_sword = WeaponRow {
+        id: PSN_SWORD,
+        weapon_type: WeaponType::SwordOneHand,
+        rank_level: 4,
+        weapon_promote_id: 11401,
+        weapon_prop: vec![attack(23.245, "GROW_CURVE_ATTACK_101")],
+        skill_affix: vec![111_501, 0],
+        ..Default::default()
+    };
     let bow = WeaponRow {
         id: HUNTERS_BOW,
         weapon_type: WeaponType::Bow,
@@ -1911,7 +1930,7 @@ fn weapon_tables() -> WeaponTables {
             required_exps: vec![0, 0, 0, 0, exp],
         })
         .collect();
-    let weapons = vec![dull_blade, aquila, favonius, bow, unfeedable];
+    let weapons = vec![dull_blade, aquila, favonius, psn_sword, bow, unfeedable];
     WeaponTables {
         weapons: Table::from_rows("weapons", weapons).unwrap(),
         curves: Table::from_rows(
