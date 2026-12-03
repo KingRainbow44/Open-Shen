@@ -92,7 +92,7 @@ pub(crate) enum QuestOp {
     AcceptRandomParent {
         main: MainQuestId,
     },
-    /// Official `Start`, queued only by `startQuestImm`.
+    /// Official `Start`: `startQuest` queues it at the back, `startQuestImm` at the front.
     Start {
         quest: QuestId,
     },
