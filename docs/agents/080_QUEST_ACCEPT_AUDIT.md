@@ -599,16 +599,29 @@ world built from the crate's plugin, per main:
    - a step never accepted whose accept conds hold without a player action, its External conds
      counted true, is accepted (the normal accept path when only Server conds are involved,
      else as a GM accept), so steps co-accepted on one event are all live before any of them
-     moves;
+     moves. A Client cond other than a Lua key, once counted true for an accept (or held by
+     the first step's accept row), is a state and holds for every later accept without a
+     player action: `QUEST_COND_DAILY_TASK_START` holds for each step of the daily task, so
+     official's co-accepted steps all go live on the event that accepts them;
    - a live step's unmet finish content of class Client fires: a talk through `on_talk` (its
      finish execs run, as official), only while its begin conds hold; a plot through
      `finish_plot` and a Lua key through `lua_notify`, as many times as the content's count
      still needs; any other content has its counter set to its count and the step's state
-     checked. An External content is set the same way;
+     checked. An External content is set the same way. A talk whose begin conds lack only a
+     `QUEST_COND_QUEST_VAR_EQUAL` on an unset var of the main no exec writes has that var set
+     first, as the 7.2 client's quest Lua sets it through `QuestUpdateQuestVarReq` (a Client
+     touchpoint of the step); a var a played talk's begin conds read is left as it is, so
+     `ExclusiveTalks` still stands;
    - a step whose accept needs a Client cond is accepted the same way, through its talk or Lua
      key when the cond is one;
    - a talk of the main that no content names but whose finish exec writes a var is played, as
-     a player takes the optional talks a later talk's begin conds count;
+     a player takes the optional talks a later talk's begin conds count, also while no step is
+     live and a pending step waits on the var;
+   - a live step whose finish exec rolls a quest back (`ROLLBACK_QUEST`,
+     `ROLLBACK_PARENT_QUEST`) and writes no quest var, global var or progress fires only when
+     nothing above moves: it is the branch a player declines, the "not now" plot that replays
+     the step before it. A rollback that also writes a var is a hub's choice (each answer sets
+     its var and returns to the hub) and keeps its place;
    - with nothing left, a step waiting on a time var lets eight days pass and fires the timers.
 3. Client fail contents never fire (the player avoids them); Server ones fire on their own.
 4. A talk, plot or Lua key fires at most once in a walk, as does each other content and each
@@ -683,7 +696,10 @@ writes is a server-data touchpoint naming the group, and one whose accept cond r
 is accepted on it. Giving: a step finished on a giving nothing opens stalls `GivingNeverOpened`,
 and one whose begin exec opens it reaches its end, the hand-in its touchpoint. Hangout: a chain
 from its start point, one from a middle point's quest and one whose first step sits at a later
-point than the main's earliest all reach their end. Real pack, in `tests/pack.rs`: the check walks every main of
+point than the main's earliest all reach their end. Walk: steps co-accepted on a client state
+cond are all live before one moves, a step rolling its chain back is driven after the step that
+moves on, a talk beginning on a quest var only the client writes is played once it is set, and a
+side talk setting the var a pending step waits on is played with no step live. Real pack, in `tests/pack.rs`: the check walks every main of
 `OPEN_SHEN_TEST_PACK` and some 3.4 main reaches its end, and 70067's 7006731 is a server-data
 touchpoint on global var 7006702 of group 610301006, not a `GlobalVarNeverSet` stall. No in-game
 check for the check itself;
@@ -1971,3 +1987,45 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   `Server/QuestAccept.json` changed. Chain check on wave92: 74179 no longer stalls on
   `GivingNeverOpened` (later 10 on a giving, from 11); it now stalls `NoFinishParent`. In-game:
   QST-299's 7417902 check, not run.
+- [12-03-2026] (14:10:00) The 3.4 chain check stalls triaged on `fix/player-quest-34-chain-stalls`.
+  On 7.2.0-gacha-next before: 3.4 1,837 reach their end and 159 stall (66 `Cycle`, 29
+  `NoFinishParent`, 26 `Spent`, 17 `TalkNeverBegins`, 15 `ContentNeverHolds`, 4
+  `AcceptNeverHolds`, 2 `TalkMissing`); later 2,114 and 397. No stall traced to a server bug:
+  every one checked was the walk or the data. Four walk limitations fixed (Design, "Static chain
+  check", step 2), each with a unit test seen failing first: a Client accept cond counted true
+  once holds for later accepts, so daily steps co-accepted on `DAILY_TASK_START` all go live
+  before one moves (20020 and 20047 had one step spend the talk or progress its sibling needed);
+  a step that only rolls back is driven last (416 drove its "not now" plot 41602 first); a talk
+  beginning on a quest var only the client writes has that var set first (20063's talks wait on
+  var 0, which only its quest Lua picks); a side talk setting a var is played while no step is
+  live (21027's 2102704 to 2102706 wait on var 2, which talks 2102707 to 2102709 set). Gained:
+  416, 421, 466, 491, 1007, 2023, 10501, 11101, 19068, 20016, 20020, 20047, 20051, 20060, 20063,
+  20701, 21027, 21029, 22017, 22036, 22106, 22116, 22301, 22305, 40089, 41125, 71800, 71803,
+  72273, 72277. A first cut that also put rollbacks writing a var last lost 72107, whose answers
+  each set a var and return to their hub; those keep their
+  place. After: 3.4 1,867 and 129 (54 `Cycle`, 29 `NoFinishParent`, 22 `Spent`, 11
+  `ContentNeverHolds`, 9 `TalkNeverBegins`, 2 `AcceptNeverHolds`, 2 `TalkMissing`), 30 gained and
+  none lost; later 2,123 and 388, 9 gained and none lost. No pack row moved.
+  - **Official dead ends, 85.** No step of these mains finishes its parent, in official 3.4's
+    quest excel or in the 7.2 client's quest data, so official never finishes them either; most
+    are hidden counters and repeatable trackers that roll their parent back: `Cycle` 348, 349,
+    500 to 509, 515 to 521, 523, 524, 20000, 21005, 21016, 21017, 70110, 71068, 71801, 71806,
+    72159, 72805, 72810, 72811, 73101, 73102, 73194 to 73197, 73201, 73217, 73218, 73243,
+    79012, 79036; `NoFinishParent` 1026, 10300, 11007, 19088, 19089, 21013, 40088, 41001,
+    41115, 71004, 71021, 71079, 71661, 72669, 73198, 73199, 73200, 73202, 73230, 73258, 73277,
+    73283, 73284, 73288, 79014, 79015, 79033, 79040, 90001; `ContentNeverHolds` 522, 71001,
+    71658, 72128, 72667; `Spent` 995, 79032, 79037; `TalkMissing` 310, 72109;
+    `AcceptNeverHolds` 19046.
+  - **Walk limitations left, 44.** A Lua key, plot or talk two steps need fires once in a walk
+    (Design, step 4): `Spent` 3020, 19043, 19045, 23019, 70003, 71006, 71012, 71821, 73005 (Lua
+    keys), 424, 996, 20039, 73015 (plots), 11019, 71008, 79029 (talks); official raises a plot
+    or key again each time the client sends it. An item a Client content assumes is never put in
+    the bag, so a later `ITEM_LESS_THAN` fail or `DEL_PACK_ITEM` sees none: 70821, 70822, 71813
+    (`Spent` on `OBTAIN_ITEM`), 20036, 40013. A var an exec resets that the client's quest Lua
+    then counts up never reaches its accept values: 41413. A step accepted on another step's
+    failure, the fail content External, never fails in the walk: 73063 (official branches on
+    7306103 finishing first). Not yet traced one by one: `Cycle` 1001, 2022, 12029, 20043,
+    20048, 20102, 22001, 22002; `ContentNeverHolds` 20059, 22107, 70005, 73269;
+    `TalkNeverBegins` 11103, 11201, 21012, 22028, 23012, 41131, 73108, 73272, 79000.
+  - Wiki page `quest-chain-check.md` regenerated from the after run. No in-game check: the walk
+    is a static tool.

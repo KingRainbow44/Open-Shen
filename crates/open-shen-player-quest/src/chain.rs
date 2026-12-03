@@ -25,6 +25,7 @@ use crate::ops::AcceptSource;
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use crate::talk::on_talk;
 use crate::trigger::{finish_plot, lua_notify};
+use crate::vars::{VarOp, VarWrite, quest_var, write_quest_vars};
 
 const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC, the real pack tests' clock.
@@ -532,6 +533,19 @@ struct Walk<'a> {
     tripped: bool,
     /// Steps seen finished or failed, so one live again was rolled back.
     ended_once: BTreeSet<QuestId>,
+    /// Steps whose finish exec only rolls a quest back, the branch a player declines.
+    declines: BTreeSet<QuestId>,
+    /// Client accept conds counted true once; a state, so they hold for every later accept.
+    held_conds: BTreeSet<CondKey>,
+    /// Quest var indexes a played talk's begin conds read, which the client may no longer pick.
+    vars_read: BTreeSet<u32>,
+}
+
+/// A cond by kind and params, as `held_conds` remembers it.
+type CondKey = (Box<str>, Vec<i64>);
+
+fn cond_key(cond: &QuestCond) -> CondKey {
+    (type_name(&cond.kind), cond.params.clone())
 }
 
 /// Which accepts an action pass may make; the server's own come before any player action.
@@ -558,11 +572,18 @@ impl<'a> Walk<'a> {
             .expect("an empty save restores");
         set_prop(&mut world, player, PlayerProp::PlayerLevel, PLAYER_LEVEL);
 
+        let steps = check.data.quest().subs_of(main).to_vec();
+        let declines = steps
+            .iter()
+            .copied()
+            .filter(|&step| declines(check.data.quest(), step))
+            .collect();
+
         Self {
             check,
             data: check.data.clone(),
             main,
-            steps: check.data.quest().subs_of(main).to_vec(),
+            steps,
             world,
             react,
             player,
@@ -574,6 +595,9 @@ impl<'a> Walk<'a> {
             waits: 0,
             tripped: false,
             ended_once: BTreeSet::new(),
+            declines,
+            held_conds: BTreeSet::new(),
+            vars_read: BTreeSet::new(),
         }
     }
 
@@ -592,6 +616,7 @@ impl<'a> Walk<'a> {
             return;
         }
         self.spent.insert(Spent::Accept(first));
+        self.hold_client_conds(first);
         self.settled();
 
         for _ in 0..self.steps.len() * ACTIONS_PER_STEP {
@@ -625,19 +650,22 @@ impl<'a> Walk<'a> {
         state(&self.world, self.player, quest)
     }
 
-    /// One action, lowest step first: an accept needing no player, a client event, any accept.
+    /// One action, lowest step first: an unassisted accept, a client event, any accept, a decline.
     fn act(&mut self) -> bool {
         self.note_ended();
         let steps = self.steps.clone();
+        let (declining, moving): (Vec<QuestId>, Vec<QuestId>) =
+            steps.iter().partition(|step| self.declines.contains(step));
 
         let acted = steps
             .iter()
             .any(|&step| self.try_accept(step, Accepts::Unassisted))
-            || steps.iter().any(|&step| self.try_finish(step))
+            || moving.iter().any(|&step| self.try_finish(step))
             || steps
                 .iter()
                 .any(|&step| self.try_accept(step, Accepts::Any))
-            || self.try_side_talk();
+            || self.try_side_talk()
+            || declining.iter().any(|&step| self.try_finish(step));
         if acted {
             self.settled();
         }
@@ -647,7 +675,8 @@ impl<'a> Walk<'a> {
 
     /// A talk of this main no content names but whose exec writes a var, as players take them.
     fn try_side_talk(&mut self) -> bool {
-        let Some(step) = self.first_in(QuestState::Unfinished) else {
+        let live = self.first_in(QuestState::Unfinished);
+        let Some(step) = live.or_else(|| self.first_in(QuestState::None)) else {
             return false;
         };
         let data = self.data.clone();
@@ -775,10 +804,14 @@ impl<'a> Walk<'a> {
 
     /// The talk through `on_talk`, its finish execs run, only once and while its begin conds hold.
     fn play(&mut self, step: QuestId, talk: TalkId) -> bool {
-        if self.spent.contains(&Spent::Talk(talk)) || !self.can_begin(talk) {
+        if self.spent.contains(&Spent::Talk(talk)) {
+            return false;
+        }
+        if !self.can_begin(talk) && !self.pick_client_vars(step, talk) {
             return false;
         }
         self.spent.insert(Spent::Talk(talk));
+        self.note_vars_read(talk);
 
         if on_talk(&mut self.world, self.player, NPC, talk).is_err() {
             self.refused_talks.push(talk);
@@ -797,6 +830,72 @@ impl<'a> Walk<'a> {
         }
         self.touch(step, Touch::LuaNotify(key.into()));
         true
+    }
+
+    /// Sets the client-only vars a talk lacks, as the client's `QuestUpdateQuestVarReq` would.
+    fn pick_client_vars(&mut self, step: QuestId, talk: TalkId) -> bool {
+        let data = self.data.clone();
+        let Some(row) = data.quest().talk.talks.get(talk) else {
+            return false;
+        };
+        let mut picks = Vec::new();
+        let mut holds = Vec::with_capacity(row.begin_cond.len());
+        for talk_cond in &row.begin_cond {
+            let pick = self.client_var_pick(talk_cond);
+            holds.push(pick.is_some() || self.talk_cond_holds(row, talk_cond));
+            picks.extend(pick);
+        }
+        if picks.is_empty() || !row.begin_cond_comb.eval(&holds) {
+            return false;
+        }
+
+        let writes: Vec<VarWrite> = picks
+            .iter()
+            .map(|&(index, value)| VarWrite {
+                index,
+                value,
+                op: VarOp::Set,
+            })
+            .collect();
+        if write_quest_vars(&mut self.world, self.player, self.main, &writes).is_err() {
+            return false;
+        }
+        self.settled();
+
+        let touch = Touch::Cond(QuestCondType::QuestVarEqual.excel_name().into());
+        self.touch(step, touch);
+        true
+    }
+
+    /// The index and value of an unmet `QUEST_VAR_EQUAL` on an unset var only the client writes.
+    fn client_var_pick(&self, talk_cond: &TalkCond) -> Option<(usize, i32)> {
+        if talk_cond.kind.known() != Some(QuestCondType::QuestVarEqual) {
+            return None;
+        }
+        let named = talk_cond.number(2).unwrap_or(0);
+        let own = named == 0 || named == i64::from(self.main.0);
+        let index = talk_cond.number(0)?;
+        let value = i32::try_from(talk_cond.number(1)?).ok()?;
+        let client_written = self.check.quest_var_class(self.main, index) == Class::Client;
+        let unread = u32::try_from(index).is_ok_and(|index| !self.vars_read.contains(&index));
+        let slot = usize::try_from(index).ok()?;
+        let unset = quest_var(&self.world, self.player, self.main, slot) == Some(0);
+
+        (own && client_written && unread && unset && value != 0).then_some((slot, value))
+    }
+
+    fn note_vars_read(&mut self, talk: TalkId) {
+        let Some(row) = self.data.quest().talk.talks.get(talk) else {
+            return;
+        };
+        let read = row.begin_cond.iter().filter(|cond| {
+            let kind = cond.kind.known().map(Kind::Cond);
+            kind.is_some_and(Kind::reads_quest_var)
+        });
+        let indexes: Vec<u32> = read
+            .filter_map(|cond| u32::try_from(cond.number(0)?).ok())
+            .collect();
+        self.vars_read.extend(indexes);
     }
 
     fn can_begin(&self, talk: TalkId) -> bool {
@@ -881,6 +980,7 @@ impl<'a> Walk<'a> {
 
         let mut holds = Vec::with_capacity(row.conds.len());
         let mut assumable = Vec::with_capacity(row.conds.len());
+        let mut leans_on_held = false;
         for cond in &row.conds {
             match self.check.cond_class(self.main, cond) {
                 Class::Server => {
@@ -892,13 +992,19 @@ impl<'a> Walk<'a> {
                     assumable.push(true);
                 }
                 class => {
-                    holds.push(false);
+                    let held = class == Class::Client && self.held_conds.contains(&cond_key(cond));
+                    leans_on_held |= held;
+                    holds.push(held);
                     assumable.push(self.can_assume(cond, class));
                 }
             }
         }
         if row.cond_comb.eval(&holds) {
             self.spent.insert(Spent::Accept(step));
+            // The server's own handler never sees a held client cond, so that accept is a GM one.
+            if leans_on_held {
+                return force_accept(&mut self.world, self.player, step, Gate::Skip).is_ok();
+            }
             return accept(&mut self.world, self.player, step, AcceptSource::Cond).is_ok();
         }
 
@@ -951,6 +1057,7 @@ impl<'a> Walk<'a> {
             }
             Class::Server | Class::Client => {}
         }
+        self.hold(cond);
 
         match cond.kind.known() {
             Some(QuestCondType::CompleteTalk) => {
@@ -960,6 +1067,31 @@ impl<'a> Walk<'a> {
                 self.notify(step, &lua_key(cond), 1);
             }
             _ => self.touch(step, touch),
+        }
+    }
+
+    /// A Lua key is an event, not a state, so it is never held past its own accept.
+    fn hold(&mut self, cond: &QuestCond) {
+        if cond.kind.known() != Some(QuestCondType::LuaNotify) {
+            self.held_conds.insert(cond_key(cond));
+        }
+    }
+
+    /// The first step's client conds hold for the steps co-accepted with it later.
+    fn hold_client_conds(&mut self, first: QuestId) {
+        let data = self.data.clone();
+        let Some(accept) = data
+            .quest()
+            .subs
+            .get(first)
+            .and_then(|row| row.accept.as_ref())
+        else {
+            return;
+        };
+        for cond in &accept.conds {
+            if self.check.cond_class(self.main, cond) == Class::Client {
+                self.hold(cond);
+            }
         }
     }
 
@@ -1317,6 +1449,37 @@ fn type_name<T: ExcelName>(kind: &TypeName<T>) -> Box<str> {
         TypeName::Known(kind) => kind.excel_name().into(),
         TypeName::Unknown(name) => name.clone(),
     }
+}
+
+/// A rollback that writes no var or progress is a "not now"; one that does is a hub's choice.
+fn declines(tables: &QuestTables, step: QuestId) -> bool {
+    let Some(row) = tables.subs.get(step) else {
+        return false;
+    };
+    let kinds = || row.finish_exec.iter().filter_map(|exec| exec.kind.known());
+    let rolls_back = kinds().any(|kind| {
+        matches!(
+            kind,
+            QuestExecType::RollbackQuest | QuestExecType::RollbackParentQuest
+        )
+    });
+    let writes = kinds().any(|kind| {
+        matches!(
+            kind,
+            QuestExecType::SetQuestVar
+                | QuestExecType::IncQuestVar
+                | QuestExecType::DecQuestVar
+                | QuestExecType::BatchSetQuestVar
+                | QuestExecType::RandomQuestVar
+                | QuestExecType::RandomClosedQuestVar
+                | QuestExecType::SetQuestGlobalVar
+                | QuestExecType::IncQuestGlobalVar
+                | QuestExecType::DecQuestGlobalVar
+                | QuestExecType::AddQuestProgress
+        )
+    });
+
+    rolls_back && !writes
 }
 
 fn writes_vars(tables: &QuestTables, talk: TalkId) -> bool {
@@ -1956,6 +2119,114 @@ mod tests {
             touch: Touch::Talk(TALK),
         };
         assert_eq!(report.touchpoints, [played]);
+    }
+
+    fn after(quest: QuestId) -> QuestCond {
+        QuestCond {
+            kind: TypeName::Known(QuestCondType::StateEqual),
+            params: vec![quest.0.into(), QuestState::Finished.code().into()],
+            ..QuestCond::default()
+        }
+    }
+
+    fn daily_started() -> QuestCond {
+        QuestCond {
+            kind: TypeName::Known(QuestCondType::DailyTaskStart),
+            params: vec![21000],
+            ..QuestCond::default()
+        }
+    }
+
+    /// Official accepts every step whose conds hold on one event, so both hear the talk.
+    #[test]
+    fn steps_co_accepted_on_a_client_state_cond_are_all_live_before_one_moves() {
+        let side = QuestId(90103);
+        let mut parent_step = last(vec![talked(TALK)]);
+        parent_step.order = 4;
+        parent_step.accept.as_mut().unwrap().conds = vec![daily_started(), after(FIRST)];
+        let subs = vec![
+            step(FIRST, vec![daily_started()], vec![plot(FIRST)]),
+            step(
+                side,
+                vec![daily_started(), after(FIRST)],
+                vec![talked(TALK)],
+            ),
+            parent_step,
+        ];
+        let talks = vec![talk(TALK, Vec::new(), Vec::new())];
+
+        let report = check(subs, talks).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+    }
+
+    /// A player takes the step on, not the decline that rolls the chain back to replay it.
+    #[test]
+    fn a_step_rolling_its_chain_back_is_driven_after_the_step_that_moves_on() {
+        let decline = QuestId(90103);
+        let mut declined = step(decline, vec![after(FIRST)], vec![plot(decline)]);
+        declined.order = 2;
+        declined.finish_exec = vec![QuestExec {
+            kind: TypeName::Known(QuestExecType::RollbackQuest),
+            params: strings(&[&FIRST.0.to_string()]),
+        }];
+        let mut first = step(FIRST, Vec::new(), vec![plot(FIRST)]);
+        first.is_rewind = true;
+        let subs = vec![
+            first,
+            declined,
+            SubQuestRow {
+                order: 3,
+                ..last(vec![plot(LAST)])
+            },
+        ];
+
+        let report = check(subs, Vec::new()).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+    }
+
+    /// The 7.2 client's quest Lua picks the var a talk begins on, as no exec writes it.
+    #[test]
+    fn a_talk_beginning_on_a_quest_var_only_the_client_writes_is_played_once_it_is_set() {
+        let mut only = step(FIRST, Vec::new(), vec![talked(TALK)]);
+        only.finish_parent = true;
+        let talks = vec![talk(TALK, vec![var_is("2")], Vec::new())];
+
+        let report = check(vec![only], talks).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        let written = Touchpoint {
+            quest: FIRST,
+            touch: Touch::Cond("QUEST_COND_QUEST_VAR_EQUAL".into()),
+        };
+        assert_eq!(report.touchpoints.first(), Some(&written));
+    }
+
+    #[test]
+    fn a_side_talk_setting_the_var_a_pending_step_waits_on_is_played_with_no_step_live() {
+        let set_var = TalkExec {
+            kind: TypeName::Known(TalkExecType::SetQuestVar),
+            params: strings(&["0", "1", "901"]),
+        };
+        let var_set = QuestCond {
+            kind: TypeName::Known(QuestCondType::QuestVarEqual),
+            params: vec![0, 1],
+            ..QuestCond::default()
+        };
+        let mut next = last(vec![plot(LAST)]);
+        next.accept.as_mut().unwrap().conds.push(var_set);
+        let subs = vec![step(FIRST, Vec::new(), vec![plot(FIRST)]), next];
+        let talks = vec![talk(TALK, Vec::new(), vec![set_var])];
+
+        let report = check(subs, talks).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        let chosen = Touchpoint {
+            quest: LAST,
+            touch: Touch::Talk(TALK),
+        };
+        assert!(report.touchpoints.contains(&chosen));
     }
 
     #[test]
