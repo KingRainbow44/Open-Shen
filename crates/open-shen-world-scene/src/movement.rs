@@ -260,7 +260,7 @@ fn is_dead(world: &World, avatar: Entity) -> bool {
 }
 
 /// Official `Entity::setMotionInfo`, signed as official: negative x and z count as zero too.
-fn landing_pos(world: &World, entity: Entity, state: MotionState, pos: Vec3) -> Vec3 {
+pub fn landing_pos(world: &World, entity: Entity, state: MotionState, pos: Vec3) -> Vec3 {
     let at_zero = pos.x < f32::EPSILON && pos.z < f32::EPSILON;
     if state != MotionState::FALL_ON_GROUND || !at_zero || world.get::<Avatar>(entity).is_none() {
         return pos;
@@ -354,6 +354,7 @@ pub fn carry_rider(world: &mut World, scene: Entity, rider: Uid, info: &EntityMo
     let Some(pos) = motion.pos.as_ref().map(from_vector) else {
         return;
     };
+    let pos = landing_pos(world, avatar, motion.state, pos);
     let rot = motion.rot.as_ref().map(from_vector).unwrap_or_default();
     if check_and_drag(world, &ctx, avatar, motion, pos, info.scene_time).is_err() {
         return;
@@ -1533,6 +1534,30 @@ mod tests {
 
         assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, at);
         assert_eq!(harness.world.get::<PlayerLocation>(player).unwrap().pos, at);
+    }
+
+    #[test]
+    fn a_vehicle_landing_at_zero_keeps_its_riders_x_and_z() {
+        let mut harness = enforcing();
+        let scene = harness.big_world();
+        let at = Vec3::new(150.0, 2.0, 150.0);
+        let avatar = harness.field_avatar(harness.owner, scene, at);
+        let vehicle = harness.spawn_in(scene, EntityCategory::Gadget, at);
+        let player = harness.player(harness.owner);
+        harness.walk(harness.owner, avatar, at, MotionState::RUN);
+        advance(&mut harness, 1000);
+
+        let mut info = vehicle_move(&harness, vehicle, Some(Vec3::new(0.0, 1.0, 0.0)));
+        info.motion_info.as_mut().unwrap().state = MotionState::FALL_ON_GROUND;
+        carry_rider(&mut harness.world, scene, harness.owner, &info);
+
+        let kept = Vec3::new(150.0, 1.0, 150.0);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, kept);
+        assert_eq!(
+            harness.world.get::<PlayerLocation>(player).unwrap().pos,
+            kept
+        );
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
     }
 
     #[test]
