@@ -4186,3 +4186,10 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `getting_off_restores_the_last_valid_place_the_rider_boarded_with`,
   `getting_off_leaves_a_last_valid_place_another_scene_holds`. In-game check under WLD-424, not
   run.
+- [12-02-2026] (22:41:50) `life_by_owner_type`, left "not built" in the 11-26 WLD-263 entry, is
+  built as official 3.4 has it: a client gadget's life follows the create's
+  `is_true_life_time_by_owner` (7.2 1817, which the 7.2 client sets for a `V2` or `V3` type), and
+  a server `CreateGadget` or `CreateMovingPlatform` dies with its owner when its config sets
+  `lifeByOwnerIsAlive` or `lifeByOwnerV2` (`SubCreature::alive_by_owner`). Official 3.4 never
+  reads the type itself, so the 7.2 field 126 stays unread and needs no client recovery. Docs
+  only; no code changed.
