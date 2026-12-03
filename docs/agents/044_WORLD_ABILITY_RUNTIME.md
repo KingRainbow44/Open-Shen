@@ -1762,7 +1762,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   in co-op, control block), `Creature::toClient` (the appear's `ability_info`, unconditional),
   `AvatarTeamEntity::toClient`, `ActorModifier::toClient`, the mixin recover lambda
   (`GlobalMainShieldMixin` is the only shield mixin with recover data, `cur * 1000, max * 1000`)
-  and `Scene::playerEnter`'s order (player info, team update, team entities). The recorded
+  and `Scene::playerEnter`'s order (player info, team update, team entities). The traced
   guest burst matches it: the team entity holds the main modifier (local id 11, parent
   Zhongli's ability 7, `apply_entity_id` Zhongli) with its recover info, the avatar holds the
   child modifier (local id 8, ability 7, no attach or apply id, exactly as the host's add
@@ -1778,7 +1778,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   shell" in the entry above does not hold. Checked the relay against hk4e-sources:
   `getForwardSendPlayerUidVec` sends a team or mp level entity's invokes to every player, and
   `onClientAbilityChangeNotify` forwards the whole notify to the others; ours does both. The
-  recorded cast confirms it: the host's main modifier on its own team entity
+  traced cast confirms it: the host's main modifier on its own team entity
   (`UNIQUE_Zhongli_RockShield_NoHeal`, local id 11), `ShieldBornEffect` with its effect action
   and the child shield on Zhongli all reach the guest within 10 ms. The one entry withheld is the
   `Blank` step of the main modifier's `AttachModifierToSelfGlobalValueMixin`, which the 7.2
@@ -1797,7 +1797,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   including the meteor's `GeoOrder_Start` modifier (ability 8), its `FireEffect` sites and the
   two action entries aimed at the guest's team entity. Only the `ONLY_SERVER` entries and the
   `NOTIFY` and `FIGHT` moves stayed back, as official's `getForwardSendPlayerUidVec` and
-  `processEntityMoveInfo` do. No invoke class is dropped; a regression test replays the recorded
+  `processEntityMoveInfo` do. No invoke class is dropped; a regression test replays the traced
   entries. The one divergence from official found on the guest's side is the sync of the host's
   avatar: every applied ability and modifier carried an empty `AbilityString` override, which
   official leaves out and the 7.2 client never writes. It now is left out. Whether the 7.2
@@ -1992,7 +1992,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
     holds, 3.4's `dungeonAbilities` is empty, and the 7.2 file holds no empty list anywhere, so
     the missing eleventh key is the empty dungeon list. `team.rs` already sends none; its two
     comments are reworded (`fix(world-ability)`).
-  - BLOCKED, kept open: the embryo hash golden test and the local id bring-up, both on a recorded
+  - BLOCKED, kept open: the embryo hash golden test and the local id bring-up, both on a traced
     session's `AbilityControlBlock` and invokes kept as a fixture, which the repository lacks
     (the 11-21 entry's 112 matching echoes back the formula but left no fixture).
   - STALE, removed: "The in-game items in `docs/CATALOGUE.md`; run the full gate": the items are

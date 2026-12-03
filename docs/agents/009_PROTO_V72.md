@@ -1285,7 +1285,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `AvatarChangeElementTypeRsp` (one of 21521, 7958, 24165 and 34656, retcode-only responses the
     client does not tell apart), `SaveCoopDialogReq` and `Rsp`, and `AvatarInfo` 30. The 20594
     claim-all bool at 4 has no base field.
-  - The 1724 drown check now lures a hilichurl near Starfell Lake, since the recorded entity id was
+  - The 1724 drown check now lures a hilichurl near Starfell Lake, since the traced entity id was
     a monster's.
 - [11-20-2026] (11:31:00) Correction to the 11-19-2026 (23:12:50) entry: `GetProfilePictureDataRsp`
   27386 carries `special_profile_picture_list` at 14, not 5. The client's profile picture dialog
@@ -2307,7 +2307,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
 - [11-23-2026] (17:32:59) Client recovery for the lead's R03 fails: base gains the 7.2-only
   `ReliquaryPendingDataNotify` (command 1785, no fields, real name unrecovered), mapped to 229
   from the item module's packet switch, and `AvatarExtraLevelUpgradeReq.from_level` (2), mapped
-  to 7 from the gate trace. Golden tests (the full recorded 3595 body now decodes with no unknown
+  to 7 from the gate trace. Golden tests (the full traced 3595 body now decodes with no unknown
   field; 229 is an empty body) failed before the regeneration. The generator's usual field
   reorders in `cmd_dungeon`, `cmd_fight` and `cmd_item` were left out of the diff.
 - [11-23-2026] (18:14:25) Client recovery for plan 074 on `fix/feature-gcg-human-findings`:
@@ -2334,7 +2334,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `avatar_id`, the guessed `source_page` and `option_flag`. Base gains
     `GetGameplayRecommendationReq.type` (5; 7.2 6) and `GetGameplayRecommendationRsp.type` (10; 7.2
     3), named in the dump.
-  - Golden tests: the recorded Training Guide request decodes; the response and the Domains entry
+  - Golden tests: the traced Training Guide request decodes; the response and the Domains entry
     round-trip. The regeneration's unrelated reorders in `cmd_dungeon`, `cmd_fight` and `cmd_item`
     were left out.
 - [11-23-2026] (22:46:43) `fix/game-ingame-r12-fails`, client recovery: `DailyDungeonEntryInfo`
