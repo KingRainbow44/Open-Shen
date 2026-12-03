@@ -12439,8 +12439,9 @@ Crates: feature-ugc. Plans: 073. Milestone: M8 (last).
   - unit-tested: feature-ugc `the_burst_rank_matches_the_game_table`, `login_sends_ugc_notify_with_publishing_closed`
   - partial: the 7.2 numbering maps only `is_ugc_feature_closed`, so a 7.2 client sees publishing and share links open; the starred notify has no 7.2 command id and is dropped at the gate
   - [x] **In-game:** log in; the gate trace shows `UgcNotify` (27319) once in the login burst and no undecodable frame.
-- [x] **FEA-222** The music game and UGC dungeon write requests answer their not-open retcodes (`GetUgcReq` `UGC_DATA_NOT_FOUND`, `SaveUgcReq` `UGC_NOT_OPEN`, the starred dungeon and room ops, candidate team create and shop buy `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`), echoing the requests' identifying fields.
-  - unit-tested: feature-ugc `every_write_request_answers_its_features_not_open_retcode`, `answers_echo_the_requests_identifying_fields`
+- [x] **FEA-222** The music game and UGC dungeon write requests answer their not-open retcodes (`GetUgcReq` `UGC_DATA_NOT_FOUND`, `SaveUgcReq` `UGC_NOT_OPEN`, the starred dungeon and room ops, candidate team create, shop buy and every other UGC dungeon editor write (enter, add, save, delete, edit, room, team, import, shop, tower, buff, chest, publish, like) `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`), echoing the requests' identifying fields.
+  - unit-tested: feature-ugc `every_write_request_answers_its_features_not_open_retcode`, `answers_echo_the_requests_identifying_fields`, `every_ugc_dungeon_editor_write_answers_edit_closed_and_echoes_its_ids`
+  - partial: the UGC dungeon editor writes are answered on base commands only / their 7.2 cmd ids are not mapped
   - [ ] **In-game:** open the music game beatmap browser from its event or gadget; the list opens
     empty and closes normally, with no endless loading indicator. Runnable once the 7.2 numbering
     maps the brief, state and update requests FEA-223 answers on base commands.
@@ -12449,10 +12450,15 @@ Crates: feature-ugc. Plans: 073. Milestone: M8 (last).
     A menu that hangs switches the login `UgcNotify` to `is_ugc_feature_closed: true`; repeat the
     check and see the entry hidden. Runnable once the 7.2 numbering maps the editor's requests and
     responses.
+  - [ ] **In-game:** in the UGC dungeon editor, create a dungeon, save it, enter it to play and
+    publish it; each step shows the client's refusal message and the editor stays usable, never
+    a spinner.
+    - waiting: client recovery (IDA: the 7.2 cmd ids of the UGC dungeon editor requests and
+      responses)
 - [ ] **FEA-223** The other UGC requests (music game brief, state and update, read requests answered success with empty contents; the custom dungeon `custom.rs`, every request answered not open as official) and each 7.2-only request the in-game checks find.
   - plan: 073 (tasks "Give the other requests a base `command`", "Add each 7.2-only request")
   - unit-tested: feature-ugc `read_requests_answer_success_with_nothing_in_them`, `a_brief_lookup_by_guid_finds_nothing`, `custom_dungeon_reads_answer_not_open_with_nothing_in_them`, `beatmap_publish_and_delete_answer_ugc_not_open`, `every_custom_dungeon_write_answers_not_open_and_echoes_its_ids`
-  - partial: every request of 073's answer table but the UGC dungeon writes past the four FEA-222 answers (they have no base `command`) / answered on base commands 1928 to 1969 only, as no 7.2 request of them has a known cmd id / the 7.2-only requests wait on the in-game checks
+  - partial: every request of 073's answer table (the UGC dungeon writes under FEA-222) / answered on base commands 1928 to 1969 only, as no 7.2 request of them has a known cmd id / the 7.2-only requests wait on the in-game checks
   - blocked: prerequisite (the 7.2 client has no counterpart of the custom dungeon list, enter and save requests, 073 Progress 11-28 11:10)
   - waiting: client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`; 073 Progress 11-28 11:10)
   - blocked: server data (079 "Custom dungeon tables and stages": no 7.2 packet carries them)

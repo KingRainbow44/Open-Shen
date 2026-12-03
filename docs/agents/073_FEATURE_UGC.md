@@ -93,9 +93,8 @@ and there are none.
 `Registrar::on_request` takes only messages with a base `command` id, and both the request and
 its response need one. The protocol repository gave base commands 1928 to 1969 to the brief,
 publish, update, state and delete requests, every custom dungeon request and response, and
-`GetUgcDungeonBriefListReq` and `CheckUgcDungeonFeatureSwitchReq`, so the crate answers the whole
-table but the UGC dungeon writes past the four it already answered (enter, add, save, edit,
-publish, import, tower, buff, chest, restart, switch room have no base `command` yet). Of all
+`GetUgcDungeonBriefListReq` and `CheckUgcDungeonFeatureSwitchReq`, and 2049 to 2091 to the
+remaining UGC dungeon writes and their responses, so the crate answers the whole table. Of all
 these, the 7.2 numbering maps `GetUgcReq` (24446) and `SaveUgcReq` with both responses
 (`GetUgcRsp` 4052, `SaveUgcRsp` 8131), so only those two answer a 7.2 client; the other
 requests' 7.2 cmd ids are client recovery (Progress 11-28 11:10). Of `UgcNotify` (27319) it maps only `is_ugc_feature_closed` (8), so the
@@ -110,6 +109,17 @@ client (protocol repository, v72 overrides); the `is_ugc_feature_closed` fallbac
 | `UgcDungeonOpStarredRoomReq` | `dungeon_guid`, `room_id`, `is_add` |
 | `UgcDungeonCandidateTeamCreateReq` | `enter_type` |
 | `UgcPlayerBuyItemInShopReq` | `shop_guid`, `group_id`; no items, as nothing was bought |
+| `EnterUgcDungeonReq` | `enter_type` |
+| `DelUgcDungeonReq`, `PublishUgcDungeonReq` | `guid` |
+| `ChangeUgcDungeonEditRoomReq` | `guid`, `room_id` |
+| `ChangePublishedUgcDungeonSettingReq` | `guid`; `is_allow_import` false, as nothing changed |
+| `UgcGetShopGadgetInfoReq` | `shop_guid`, `group_id`; no pack or items |
+| `UgcPlayerBuyTowerReq` | `group_id`, `tower_guid`; no tower id or state, as nothing was bought |
+| `UgcPlayerOpenChestReq` | `chest_guid`, `group_id` |
+| `UgcPlayerTowerLevelUpReq`, `UgcPlayerTowerRemoveReq` | `entity_id`; no level |
+
+`AddNewUgcDungeonReq` answers guid 0 and `UgcPlayerAssembleBuffReq` an empty buff list; the other
+UGC dungeon writes' responses carry only the retcode.
 
 Both login notifies go out at `RANK_UGC` (6300 in 031's table: official `PlayerUgcComp` is the
 63rd component built), `UgcNotify` first. `PlayerPhase::Login` output is dropped on a fresh
@@ -164,8 +174,8 @@ None.
 
 ## Packets
 
-Handled with `on_request`: every request of the answer table with a base `command` (see "What the
-schema lets this build"); the UGC dungeon writes without one wait on task 4. Sent: `UgcNotify` and
+Handled with `on_request`: every request of the answer table, each on its base `command` (see
+"What the schema lets this build"). Sent: `UgcNotify` and
 `UgcDungeonStarredDungeonAndRoomNotify` at login. No ordering constraints: each response is the
 only packet its request causes.
 
@@ -185,6 +195,7 @@ handler:
 - `beatmap_publish_and_delete_answer_ugc_not_open`
 - `every_custom_dungeon_write_answers_not_open_and_echoes_its_ids`
 - `every_write_request_answers_its_features_not_open_retcode`
+- `every_ugc_dungeon_editor_write_answers_edit_closed_and_echoes_its_ids`
 - `answers_echo_the_requests_identifying_fields`
 - `login_sends_ugc_notify_with_publishing_closed`
 - `a_login_adds_every_handbook_watcher_but_the_disused_one`
@@ -221,8 +232,8 @@ dungeon menu).
 - [x] Give the brief, publish, update, state and delete requests, the custom dungeon requests,
   `GetUgcDungeonBriefListReq` and `CheckUgcDungeonFeatureSwitchReq` a base `command`, then answer
   them by the two rules in `music.rs`, `custom.rs` and `dungeon.rs` (FEA-223).
-- [ ] Give the remaining UGC dungeon writes a base `command` and answer them
-  `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`.
+- [x] Give the remaining UGC dungeon writes a base `command` and answer them
+  `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN` (FEA-222).
 - [ ] Map the 7.2 cmd ids of the requests answered on base commands only. Blocked: the 7.2
   numbering maps none of them (only the responses `GetUgcBriefInfoRsp`, `PublishUgcRsp`,
   `CheckUgcUpdateRsp` and `RemoveCustomDungeonRsp`), so a 7.2 client's request never decodes;
@@ -317,3 +328,9 @@ None.
   step a live watcher. No 3.4 class exists; when official adds them is an agent pick (every login,
   079 dated line). Tests seen failing on `todo!()` first. QST-148's handbook check is runnable;
   not run.
+- [12-03-2026] (FEA-222) UGC dungeon writes on `feat/feature-ugc-dungeon-writes`: base commands
+  2049 to 2091 in the protocol repository for the 23 remaining requests and their responses, and
+  `dungeon.rs` answering each `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN` with the echoes in "What the
+  schema lets this build" (agent pick: ids echoed, the values a write would change left out). No
+  3.4 class exists for the UGC dungeon. Test seen failing on `todo!()` first. Their 7.2 cmd ids
+  are still client recovery, so a 7.2 client reaches none of them.

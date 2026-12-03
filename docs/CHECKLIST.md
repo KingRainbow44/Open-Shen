@@ -673,6 +673,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: a 7.2 screen that reads `ChapterStateNotify`): QST-25 (test)
 - [ ] client recovery (IDA: a 7.2 screen that shows `ChapterStateNotify`; Tribal Chronicles reads the tribal chapter list instead, see `tribal.rs`): QST-25 (test)
 - [ ] client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
+- [ ] client recovery (IDA: the 7.2 cmd ids of the UGC dungeon editor requests and responses): FEA-222 (test)
 - [ ] client recovery (IDA: the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
 - [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, holy soil, events items, weapon modes, anecdotes; and which client action opens the Abyss war battle report page in 501308's talk): QST-77 (test), QST-102 (test)
 - [ ] client recovery (IDA: when the client expects Automatic Artistry's `element_mastery_change`: sent at the battle start and after each automatic turn): GCG-65 (test)

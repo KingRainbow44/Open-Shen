@@ -14,8 +14,9 @@ created, saved, shared or entered. Also the Beyond handbook's watchers.
   official does without a UGC server group; the three lists empty, the writes echo their ids.
 - `src/dungeon.rs`: `GetUgcDungeonBriefListReq` and `CheckUgcDungeonFeatureSwitchReq` answered
   success; `UgcDungeonOpStarredDungeonReq`, `UgcDungeonOpStarredRoomReq`,
-  `UgcDungeonCandidateTeamCreateReq`, `UgcPlayerBuyItemInShopReq` answered
-  `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`; an empty `UgcDungeonStarredDungeonAndRoomNotify` at login.
+  `UgcDungeonCandidateTeamCreateReq`, `UgcPlayerBuyItemInShopReq` and every other UGC dungeon
+  editor write answered `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`; an empty
+  `UgcDungeonStarredDungeonAndRoomNotify` at login.
 - `src/handbook.rs`: The Beyond handbook's watchers, every row not disused added as
   `WatcherKind::Beyond` at each login, so the client's 6111 and 6113 reports reach them.
 - `src/lib.rs`: `PLUGIN` (`feature-ugc`), `RANK_UGC` (6300), the handler registrations.
