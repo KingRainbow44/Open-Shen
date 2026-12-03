@@ -194,6 +194,10 @@ pub fn resume(
         return None;
     }
 
+    // enable already reports this side, so notify must not see a flip.
+    if !state.in_region {
+        world.entity_mut(player).insert(Outside);
+    }
     regional_play::enable(world, player, play, state.in_region, attach);
     if state.in_region {
         update_base(world, player, zone, erosion_const(&data, 0));
@@ -633,14 +637,7 @@ mod tests {
         let flags: Vec<_> = flags
             .map(|status| (status.enabled, status.in_region, status.is_last))
             .collect();
-        assert_eq!(
-            flags,
-            [
-                (true, false, false),
-                (true, false, false),
-                (true, true, true)
-            ]
-        );
+        assert_eq!(flags, [(true, false, false), (true, true, true)]);
         assert_eq!(outside, 0);
         assert_eq!(
             regional_play::last_play_type(&harness.world, harness.player),

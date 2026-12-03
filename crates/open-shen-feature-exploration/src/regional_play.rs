@@ -296,8 +296,7 @@ pub(crate) fn on_offering_level_changed(world: &mut World, event: &OfferingLevel
     }
 }
 
-/// Official `WidgetLightStone::onSetActionPanel` and `onClearActionPanel`: whether the light
-/// stone's play is the last held, which then sets its SGVs on a slot.
+/// Official `WidgetLightStone` slot change: whether the last held play is the light stone's.
 pub fn light_stone_slot_changed(world: &mut World, player: Entity, slotted: bool) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let last = world
