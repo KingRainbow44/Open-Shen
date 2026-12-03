@@ -9931,6 +9931,7 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
     (Amber's group there is `dynamic_load`, loaded only by an activity condition), then walk up
     to Amber (NPC 1002, first meeting 21) until her name shows; the gate trace shows `MeetNpcReq` answered by `MeetNpcRsp` with first meeting 21 and retcode 0, and after a relog `MetNpcIdListNotify` lists 21.
     - FAIL 2026-12-03 B-5: Amber is only in the dynamic group 133001072, which a fresh account never loads; no MeetNpcReq.
+    - FAIL 2026-12-03 B-30: Amber (NPC 1002) spawns beside the avatar with no name label; the client sends no `MeetNpcReq`, relog `MetNpcIdListNotify` is empty.
 - [x] **QST-227** The 3.4 talk execs `SET_GADGET_STATE` (347 7.2 talks) and `TRANSFER` (no 7.2 use) run as official: `SET_GADGET_STATE` sets the talk state of the gadget talked to (the `NpcTalkReq` entity), which must be the gadget the talk row's `extraLoadMarkId` names (config, then group), with `GadgetTalkChangeNotify`, then a non-zero state raises `EVENT_GADGETTALK_DONE` (source the talk id) on its group; a bad state, no such gadget or another one fails the talk, and a gadget off any group gets the state and fails the talk. `TRANSFER` does nothing, as 3.4 has no case for it. Mains 11019, 13024, 74217, 75121, 76089 and 79029 no longer wait on it (76089's only such talk, 6865001, names group 0 and fails as official).
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `set_gadget_state_sets_the_state_of_the_gadget_the_row_names`, `set_gadget_state_fails_on_a_bad_state_no_gadget_or_one_the_row_does_not_name`, `set_gadget_state_on_a_gadget_off_any_group_sets_the_state_then_fails_the_talk`, `npc_talk_hands_the_talked_to_entity_to_the_finish_execs`, `transfer_changes_nothing_and_lets_the_talk_go_on`; resources `a_talk_row_keeps_its_typed_execs_and_drops_the_padding`
@@ -11658,12 +11659,11 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
       now resends `PlayerOfferingDataNotify`, which the 7.2 client's panel redraws from.
 - [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
   - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_7_2_code`
-  - [ ] **In-game:** on a fresh account with `openstate 2000 1`, `tp -2465.5 448.8 -4422.1 3` and
+  - [x] **In-game:** on a fresh account with `openstate 2000 1`, `tp -2465.5 448.8 -4422.1 3` and
     `suite 133220200 2` (the tree is in suite 2, which quest 201310's finish loads), then talk to
     the Sacred Sakura for the first time; its new mark clears and stays cleared after a relog.
   - [ ] **In-game:** pack edit: run `openstate 2000 1` and `give 304 75`, load the tree as the
     check above does, offer at the Sacred Sakura up to level 3 and claim its level 2 and 3 rewards from the offering menu; both pay
-    - FAIL 2026-12-03 B-3: the Sacred Sakura (group 133220200 suite 2) never spawns; quest 201310 stays not live, so no first talk.
     their items (the pack's `Server/RewardOutputControl.json` rows for 211002 and 211003 carry
     `sourceType` 2002, `EXPLORATION_LINE_LEVEL_REWARD`). Then set both rows' `sourceType` to 89
     (`SNOW_MOUNTAIN_TREE_LEVEL`) and restart; the same on another account claims both and nothing
