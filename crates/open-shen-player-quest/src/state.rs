@@ -118,6 +118,8 @@ pub struct ParentQuest {
     /// Official `unlock_inference_word_map_`: the deduction words unlocked so far, by word id.
     pub inference_words: BTreeMap<u32, WordState>,
     pub inference_conclusions: BTreeSet<u32>,
+    /// Official `is_lock_team_`, unsaved: only a cancel reads it, to release the quest team lock.
+    pub lock_team: bool,
 }
 
 /// One unlocked deduction word; `unlocked_by` is `None` for a `defaultUnlock` word.
@@ -166,6 +168,7 @@ impl ParentQuest {
             time_vars: BTreeMap::new(),
             inference_words: BTreeMap::new(),
             inference_conclusions: BTreeSet::new(),
+            lock_team: false,
         }
     }
 }

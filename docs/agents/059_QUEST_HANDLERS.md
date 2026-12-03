@@ -726,8 +726,9 @@ Notes on the exec table (agent):
   exec. 055 has no remove primitive; every removal is this pair.
 - Trial avatars granted by a quest are removed by `trial::remove_by_grant(TrialGrant::Quest
   { main_quest })` when the parent ends, as well as by `REMOVE_TRIAL_AVATAR`.
-- `LOCK_AVATAR_TEAM` records the lock on the parent so finishing, failing or canceling the parent
-  unlocks it even if the data forgot `UNLOCK_AVATAR_TEAM` (official `ParentQuest::setIsLockTeam`).
+- `LOCK_AVATAR_TEAM` and the `_AND_LOCK_TEAM` grants record the lock on the parent so canceling
+  the parent unlocks it even if the data forgot `UNLOCK_AVATAR_TEAM` (official
+  `ParentQuest::setIsLockTeam`, read only by `cancel`); a finish or fail keeps the lock.
 - `SET_GAME_TIME` takes an hour of day; it pushes `SetGameTime { minute_of_day: hour * 60 }`,
   and 032 calls 039's `force_set_game_time`, which never moves backwards.
 - `MODIFY_CLIMATE_AREA` reads three params, as official (fewer is an error): the scene, the
@@ -3763,3 +3764,29 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   which no 7.2 quest row uses, so the server holds no mist state and sends the list empty (079
   "Post-3.4 quest, talk and watcher server types", 12-02). The uint32 at 11 has no reader in the
   7.2 client and stays unmapped.
+- [12-03-2026] Design, `fix/player-quest-lock-team-release` (QST-68): the parent's team lock flag,
+  official 3.4 `ParentQuest::setIsLockTeam`.
+  - `ParentQuest.lock_team` (official `is_lock_team_`, in no bin): set by `LOCK_AVATAR_TEAM` and
+    `LOCK_AVATAR_TEAM_V2` whatever the lock returns, and by the `_AND_LOCK_TEAM` grants (V2 too)
+    once their lock holds; `UNLOCK_AVATAR_TEAM` (and V2) clears it.
+  - Only official `ParentQuest::cancel` reads it: a cancel of a live parent holding the flag runs
+    player-core's `lock::unlock` after its event and before the parent update, the official order
+    (`fail` too sends its event first). `finish` and `fail` never read it, so a finished
+    or failed parent keeps the lock until an unlock exec or a relog, as official; the older note
+    that a finish or fail also releases it is corrected above.
+  - Tests in `exec/trial.rs`: `cancelling_the_locking_parent_releases_the_team`,
+    `cancelling_the_parent_of_a_grant_and_lock_releases_the_team`,
+    `a_finished_or_failed_parent_keeps_its_team_lock`,
+    `cancelling_another_parent_keeps_the_team_lock`,
+    `a_cancel_after_the_quest_unlocked_leaves_a_later_lock_alone`. In-game check under QST-68.
+- [12-03-2026] Built as designed above on `fix/player-quest-lock-team-release` (QST-68):
+  `ParentQuest.lock_team`, set and cleared by the team lock execs in `exec/trial.rs` (the mirror
+  lock's shared grant path leaves it alone), and `drop_parent`'s cancel branch releasing the lock.
+  The two cancel tests were seen failing before the release existed. In-game check under QST-68,
+  not run.
+- [12-03-2026] Review fixes on `fix/player-quest-lock-team-release`: `drop_parent` raises the
+  event, releases the lock, then sends `FinishedParentQuestUpdateNotify`, as official `cancel` and
+  `fail`; no unit test can see that order, as the unlock sends no packet itself. New tests, each
+  seen failing against a wrong mark: `a_refused_lock_avatar_team_still_marks_the_parent`,
+  `the_batch_grant_marks_the_parent_only_once_every_grant_holds`,
+  `every_v2_locking_exec_marks_the_parent`. CMB-143's relog check is unticked, as its code changed.

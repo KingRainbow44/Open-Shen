@@ -816,6 +816,10 @@ the end of the decay that refreshes the satiation in place; without it a decayed
 stay above zero until the next meal and the tag would be encoded again on every snapshot.
 Official `FullSatiationEvent` is `AvatarSatiationFull` (`events.rs`), which the game seam feeds to
 061's `FullSatiationTeamAvatarNum` watcher. Not built: the two props in the login `AvatarInfo`.
+stay above zero until the next meal and the tag would be encoded again on every snapshot. `AvatarInfo` carries both
+props as official `getAvatarPropMap`: the stored value and penalty, not refreshed, in hundredths
+(`fill_info_props`, through the seam's `WorldAvatarView::fill_info`). Not built: the
+`FullSatiationEvent` watcher event.
 
 ### Share cooldowns (`share_cd.rs`)
 
@@ -2057,3 +2061,15 @@ None.
   comp. 045's `AddServerBuff` and `RemoveServerBuff` actions route a monster or gadget target to
   it (world-ability `buff_holder`). Design in "Creature buffs" above; the modifier id check of
   `metaHandlerModifierChange` stays unbuilt. Not run in-game.
+- [12-03-2026] Design, `fix/player-quest-lock-team-release` (CMB-143): the login `AvatarInfo`
+  satiation props, official 3.4 `Avatar::getAvatarPropMap`, which appends `PROP_SATIATION_VAL`
+  (1003) and `PROP_SATIATION_PENALTY_TIME` (1004) from the stored `satiation_val_` and
+  `satiation_penalty_time_` with `appendHundredIntPropValue` (`ival` and `val` both
+  `(int)(100 * value)`), without a refresh. `satiation.rs` gains
+  `fill_info_props(&Satiation, &mut prop_map)`, which `notify_props` shares the pair with; the
+  seam's `world_avatar_fields` calls it for an avatar holding a `Satiation`, so every
+  `AvatarInfo` (the login `AvatarDataNotify` included) shows the stored values instead of 0.
+  Test: `the_avatar_info_carries_the_stored_satiation_in_hundredths`. In-game check under CMB-143.
+- [12-03-2026] Built as designed above on `fix/player-quest-lock-team-release` (CMB-143):
+  `fill_info_props` in `satiation.rs`, called by the seam's `world_avatar_fields` before the saved
+  view; the test was seen failing on a `todo!()` stub first. In-game check under CMB-143, not run.
