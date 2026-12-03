@@ -423,6 +423,7 @@ struct RunEnd {
     any_dead: bool,
     all_fights: bool,
     kills: u32,
+    used_spring: bool,
 }
 
 impl RunEnd {
@@ -435,6 +436,7 @@ impl RunEnd {
             any_dead: stage.is_avatar_dead,
             all_fights: stage.level_finish_all_challenge.values().all(|&all| all),
             kills: stage.kill_monster_num,
+            used_spring: stage.is_used_spring,
         }
     }
 }
@@ -455,7 +457,8 @@ fn report_run_end(world: &mut World, player: Entity, end: &RunEnd) {
         return;
     }
 
-    let passed: [(T, PassedStep); 4] = [
+    let passed: [(T, PassedStep); 5] = [
+        (T::RogueFinishWithoutUsingSpringCell, no_spring_step),
         (T::RogueFinishAllChallengeCell, all_fights_step),
         (
             T::RogueFinishWithAvatarElementTypeNumLessThan,
@@ -467,6 +470,11 @@ fn report_run_end(world: &mut World, player: Entity, end: &RunEnd) {
     for (kind, step) in passed {
         watcher::report_with(world, player, kind, end, step);
     }
+}
+
+/// Official `RogueFinishWithoutUsingSpringCellWatcher`: stage p0 passed, no spring used.
+fn no_spring_step(config: &WatcherConfig, end: &RunEnd) -> Option<Step> {
+    (config.param(0) == Some(end.stage_id) && !end.used_spring).then_some(Step::Add(1))
 }
 
 /// Official `RogueFinishAllChallengeCellWatcher`: stage p0 passed with every level's fights won.
@@ -568,6 +576,7 @@ fn clear_runtime(stage: &mut RoguelikeStageBin) {
     stage.is_avatar_dead = false;
     stage.kill_monster_num = 0;
     stage.level_finish_all_challenge.clear();
+    stage.is_used_spring = false;
     stage.runes.clear();
     stage.weight_id = 0;
     stage.dungeon_id = 0;
@@ -1081,6 +1090,44 @@ mod tests {
 
         let progress = watcher::progress(&harness.world, player, id);
         assert_eq!(progress.map(|progress| progress.cur), Some(0));
+    }
+
+    /// The spring watcher's progress once stage 1 passes, its spring used on level 2 or not.
+    fn spring_watcher_after_a_pass(used_spring: bool) -> u32 {
+        let (mut harness, guids) = harness();
+        let mut trigger = TriggerConfig {
+            trigger: TypeName::Known(WatcherTriggerType::RogueFinishWithoutUsingSpringCell),
+            params: Default::default(),
+        };
+        trigger.params[0] = "1".into();
+        let id = WatcherId::new(WatcherKind::Activity, 1);
+        let config = WatcherConfig::new(&trigger, 1);
+        let player = harness.player;
+        watcher::add(&mut harness.world, player, id, &config);
+
+        let first = start(&mut harness, 1, &guids[..1]).unwrap();
+        let run = enter(&mut harness, &first);
+        settle(&mut harness, &run, LevelEnd::Won);
+        let second = next_level_start(&mut harness.world, player)
+            .unwrap()
+            .unwrap();
+        let run = enter(&mut harness, &second);
+        let activity = ActivityId(ROGUELIKE);
+        let mut detail = read_detail::<RoguelikeDetailBin>(&harness.world, player, activity);
+        let detail = detail.get_or_insert_default();
+        stage_bin(detail, 1).is_used_spring = used_spring;
+        write_detail(&mut harness.world, player, activity, detail);
+        settle(&mut harness, &run, LevelEnd::Won);
+
+        assert!(!stage(&harness, 1).is_used_spring);
+        let progress = watcher::progress(&harness.world, player, id);
+        progress.map_or(0, |progress| progress.cur)
+    }
+
+    #[test]
+    fn a_stage_passed_without_a_spring_moves_the_spring_watcher() {
+        assert_eq!(spring_watcher_after_a_pass(false), 1);
+        assert_eq!(spring_watcher_after_a_pass(true), 0);
     }
 
     #[test]

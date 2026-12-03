@@ -57,6 +57,7 @@ use crate::platform::{
 use crate::play::MpPlayRewardPoint;
 use crate::projector::Screen;
 use crate::reward::GeneralReward;
+use crate::roguelike::RoguelikeOperator;
 use crate::route::Pose;
 use crate::snezhnaya_train::SnezhnayaTrain;
 use crate::trifle::Trifle;
@@ -699,6 +700,10 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         }))
     } else if let Some(screen) = world.get::<Screen>(entity) {
         Some(scene_gadget_info::Content::ScreenInfo(screen.info()))
+    } else if let Some(operator) = world.get::<RoguelikeOperator>(entity) {
+        Some(scene_gadget_info::Content::RoguelikeGadgetInfo(
+            operator.info(),
+        ))
     } else {
         world.get::<Worktop>(entity).map(|worktop| {
             scene_gadget_info::Content::Worktop(WorktopInfo {
@@ -751,7 +756,8 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        AbilitySyncStateInfo, EntityTagChangeNotify, SceneEntityAppearNotify, scene_entity_info,
+        AbilitySyncStateInfo, EntityTagChangeNotify, RoguelikeGadgetInfo, SceneEntityAppearNotify,
+        scene_entity_info,
     };
     use open_shen_types::{ConfigId, GroupId, Vec3};
     use open_shen_world_ability::exec::lua::LuaCallHooks;
@@ -1066,6 +1072,51 @@ mod tests {
         assert_eq!(
             gadget.content,
             Some(scene_gadget_info::Content::Worktop(expected))
+        );
+    }
+
+    #[test]
+    fn scene_gadget_info_fills_a_roguelike_operators_room() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let spawn = GadgetSpawn {
+            entity: None,
+            scene,
+            gadget_id: PLAIN,
+            pos: AT,
+            rot: Vec3::ZERO,
+            born: GadgetBornType::NONE,
+            state: GadgetState::DEFAULT,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: None,
+            level: 1,
+        };
+        let operator = spawn_gadget(&mut harness.world, spawn).unwrap();
+        let room = RoguelikeOperator {
+            cell_config_id: 3,
+            cell_id: 2,
+            cell_type: 5,
+            cell_state: 3,
+        };
+        harness.world.entity_mut(operator).insert(room);
+
+        let mut info = SceneEntityInfo::default();
+        scene_gadget_info(&harness.world, operator, &mut info);
+
+        let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
+            panic!("no gadget member");
+        };
+        let expected = RoguelikeGadgetInfo {
+            cell_config_id: 3,
+            cell_type: 5,
+            cell_state: 3,
+            cell_id: 2,
+            ..RoguelikeGadgetInfo::default()
+        };
+        assert_eq!(
+            gadget.content,
+            Some(scene_gadget_info::Content::RoguelikeGadgetInfo(expected))
         );
     }
 

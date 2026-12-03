@@ -746,6 +746,8 @@ message RoguelikeStageBin {
   uint32 kill_monster_num = 40;
   // Official `level_finish_all_challenge_map`: each settled level found all its fights finished.
   map<uint32, bool> level_finish_all_challenge = 41;
+  // Official `is_used_spring`: a spring room healed the team this run.
+  bool is_used_spring = 42;
 }
 
 // Official `RogueCell`: one room of the running level.

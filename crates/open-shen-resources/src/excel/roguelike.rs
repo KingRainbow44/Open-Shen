@@ -1,5 +1,6 @@
 //! The roguelike dungeon and rogue diary tables, and the activity's content stay.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use open_shen_types::ElementType;
@@ -24,6 +25,8 @@ const CARD_EXCEL: &str = "ExcelBinOutput/RoguelikeCardExcelConfigData.json";
 const CURSE_EXCEL: &str = "ExcelBinOutput/RoguelikeCurseExcelConfigData.json";
 const CURSE_POOL_EXCEL: &str = "ExcelBinOutput/RoguelikeCursePoolExcelConfigData.json";
 const CARD_POOL_OVERLAY: &str = "Server/RoguelikeCardPool.json";
+const GADGET_EXCEL: &str = "ExcelBinOutput/RogueGadgetExcelConfigData.json";
+const GADGET_ROT_EXCEL: &str = "ExcelBinOutput/RogueGadgetRotConfigData.json";
 
 /// A card depot's cards by type, each card with its draw weight.
 pub type CardDepot = BTreeMap<RoguelikeCardType, BTreeMap<u32, u32>>;
@@ -256,9 +259,147 @@ pub struct RogueDungeonCellRow {
     pub special_type: RogueCellType,
     /// The room the boss reachability walk starts from.
     pub is_init_cell: bool,
+    /// `[x, y, z]`: where the room's operators stand and its doors are measured from.
+    pub cell_center_pos: Vec<f32>,
+    pub door_offset: f32,
+    pub door_delta_y: f32,
+    /// `[x, y]` on the dungeon's grid; it gives the side each adjacent room's door is on.
+    pub map_coordinate: Vec<u32>,
 }
 
 impl Row for RogueDungeonCellRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// Official `RogueCreateGadgetType`: what a room's gadget is for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
+pub enum RogueGadgetType {
+    #[serde(rename = "ROGUE_GADGET_TYPE_DOOR")]
+    Door,
+    #[serde(rename = "ROGUE_GADGET_TYPE_NORMAL_OPERATOR")]
+    NormalOperator,
+    #[serde(rename = "ROGUE_GADGET_TYPE_ELITE_OPERATOR")]
+    EliteOperator,
+    #[serde(rename = "ROGUE_GADGET_TYPE_SPRING_OPERATOR_REVEAL")]
+    SpringOperatorReveal,
+    #[serde(rename = "ROGUE_GADGET_TYPE_SPRING_OPERATOR_REVIVE")]
+    SpringOperatorRevive,
+    #[serde(rename = "ROGUE_GADGET_TYPE_SPRING_OPERATOR_SWITCH")]
+    SpringOperatorSwitch,
+    #[serde(rename = "ROGUE_GADGET_TYPE_SPRING_STORE")]
+    SpringStore,
+    #[serde(rename = "ROGUE_GADGET_TYPE_BLAST")]
+    Blast,
+    #[serde(rename = "ROGUE_GADGET_TYPE_TRAP")]
+    Trap,
+    #[serde(rename = "ROGUE_GADGET_TYPE_BREAKAGES")]
+    Breakages,
+    #[serde(rename = "ROGUE_GADGET_TYPE_BALL")]
+    Ball,
+    #[serde(rename = "ROGUE_GADGET_TYPE_GUARD")]
+    Guard,
+    #[default]
+    #[serde(other)]
+    None,
+}
+
+/// Official `RogueGadgetStateType`: a room's wish for its gadget, which each gadget row maps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
+pub enum RogueGadgetState {
+    #[serde(rename = "ROGUE_GADGET_STATE_DOOR_OPEN")]
+    DoorOpen,
+    #[serde(rename = "ROGUE_GADGET_STATE_DOOR_CLOSE")]
+    DoorClose,
+    #[serde(rename = "ROGUE_GADGET_STATE_OPERATOR_DEFAULT")]
+    OperatorDefault,
+    #[serde(rename = "ROGUE_GADGET_STATE_OPERATOR_IN_CHALLENGE")]
+    OperatorInChallenge,
+    #[serde(rename = "ROGUE_GADGET_STATE_OPERATOR_FINISH_CHALLENGE")]
+    OperatorFinishChallenge,
+    #[serde(rename = "ROGUE_GADGET_STATE_OPERATOR_AFTER_USE")]
+    OperatorAfterUse,
+    #[serde(rename = "ROGUE_GADGET_STATE_OPERATOR_FORBID")]
+    OperatorForbid,
+    #[default]
+    #[serde(other)]
+    None,
+}
+
+/// One state of a gadget row; the 7.2 data leaves out a 0 value and pads with empty entries.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct RogueGadgetStateValue {
+    #[serde(rename = "LBJDHPLCFCC")]
+    pub state: RogueGadgetState,
+    #[serde(rename = "IKFAHDPIOJI")]
+    pub value: u32,
+}
+
+/// `RogueGadgetExcelConfigData`, columns recovered against official 3.4's `RogueDungeonGadgetData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RogueGadgetRow {
+    pub id: u32,
+    pub gadget_id: u32,
+    #[serde(rename = "KDCBIIFPCHE")]
+    pub gadget_type: RogueGadgetType,
+    #[serde(rename = "GCGKJOLLPGL")]
+    pub states: Vec<RogueGadgetStateValue>,
+}
+
+impl Row for RogueGadgetRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl RogueGadgetRow {
+    /// Official `findGadgetStateByStateType`: 0 for a state the row does not list.
+    pub fn state(&self, state: RogueGadgetState) -> u32 {
+        let mut states = self.states.iter();
+        let found = states.find(|entry| entry.state == state);
+        found.map_or(0, |entry| entry.value)
+    }
+}
+
+/// Official `RogueGadgetDirType`: a room's side, as its doors face.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
+pub enum RogueGadgetDir {
+    #[default]
+    #[serde(rename = "ROGUE_GADGET_ROT_UP")]
+    Up,
+    #[serde(rename = "ROGUE_GADGET_ROT_DOWN")]
+    Down,
+    #[serde(rename = "ROGUE_GADGET_ROT_LEFT")]
+    Left,
+    #[serde(rename = "ROGUE_GADGET_ROT_RIGHT")]
+    Right,
+}
+
+impl RogueGadgetDir {
+    /// Official's door loop order.
+    pub const ALL: [Self; 4] = [Self::Up, Self::Down, Self::Left, Self::Right];
+}
+
+/// `RogueGadgetRotConfigData`, columns recovered against official 3.4's; an absent side is up.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct RogueGadgetRotRow {
+    pub id: u32,
+    #[serde(rename = "GGCHKIIJBOB")]
+    pub dir: RogueGadgetDir,
+    /// The door's yaw in degrees.
+    #[serde(rename = "ADECOJLFIIC")]
+    pub rot: f32,
+}
+
+impl Row for RogueGadgetRotRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -445,6 +586,8 @@ pub enum RoguelikeEffectType {
     ProbFreeRefreshCard,
     #[serde(rename = "ROGUELIKE_EFFECT_RANDOM_AVATAR_NOHEAL")]
     RandomAvatarNoheal,
+    #[serde(rename = "ROGUELIKE_EFFECT_DISABLE_SPRING_CELL")]
+    DisableSpringCell,
     #[default]
     #[serde(other)]
     Other,
@@ -672,6 +815,8 @@ pub struct RoguelikeTables {
     pub curse_pools: Table<RoguelikeCursePoolRow>,
     /// Empty when the pack has no `Server/RoguelikeCardPool.json`.
     pub card_pools: Table<RoguelikeCardPoolRow>,
+    pub gadgets: Table<RogueGadgetRow>,
+    pub gadget_rots: Table<RogueGadgetRotRow>,
 }
 
 impl RoguelikeTables {
@@ -692,10 +837,12 @@ impl RoguelikeTables {
             curses: super::activity::table(pack, CURSE_EXCEL, errors),
             curse_pools: super::activity::table(pack, CURSE_POOL_EXCEL, errors),
             card_pools: super::activity::table(pack, CARD_POOL_OVERLAY, errors),
+            gadgets: super::activity::table(pack, GADGET_EXCEL, errors),
+            gadget_rots: super::activity::table(pack, GADGET_ROT_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 15] {
+    pub(crate) fn row_counts(&self) -> [usize; 17] {
         [
             self.stages.len(),
             self.runes.len(),
@@ -712,7 +859,45 @@ impl RoguelikeTables {
             self.curses.len(),
             self.curse_pools.len(),
             self.card_pools.len(),
+            self.gadgets.len(),
+            self.gadget_rots.len(),
         ]
+    }
+
+    /// Official `findGadgetConfigByType`.
+    pub fn gadget(&self, kind: RogueGadgetType) -> Option<&RogueGadgetRow> {
+        self.gadgets.iter().find(|row| row.gadget_type == kind)
+    }
+
+    /// Official `findGadgetRotByDir`: 0 for a side with no row.
+    pub fn gadget_rot(&self, dir: RogueGadgetDir) -> f32 {
+        let mut rots = self.gadget_rots.iter();
+        rots.find(|row| row.dir == dir).map_or(0.0, |row| row.rot)
+    }
+
+    /// Official `findCellAjdMap` for one room: the adjacent room on that side, by map coordinate.
+    pub fn neighbour(&self, row: &RogueDungeonCellRow, dir: RogueGadgetDir) -> Option<u32> {
+        let [x, y] = row.map_coordinate[..] else {
+            return None;
+        };
+        let side = |adj: &RogueDungeonCellRow| {
+            let [adj_x, adj_y] = adj.map_coordinate[..] else {
+                return None;
+            };
+            match (adj_x.cmp(&x), adj_y.cmp(&y)) {
+                (Ordering::Greater, Ordering::Equal) => Some(RogueGadgetDir::Right),
+                (Ordering::Less, Ordering::Equal) => Some(RogueGadgetDir::Left),
+                (Ordering::Equal, Ordering::Less) => Some(RogueGadgetDir::Up),
+                (Ordering::Equal, Ordering::Greater) => Some(RogueGadgetDir::Down),
+                _ => None,
+            }
+        };
+        let mut adjacent = row.adjacency_cell_list.iter();
+        let adj = adjacent.find(|&&adj_id| {
+            let adj = self.cell(row.dungeon_id, adj_id);
+            adj.and_then(side) == Some(dir)
+        });
+        adj.copied()
     }
 
     /// Official `findDungeonCellSet`: the dungeon's rooms in config id order.
@@ -1004,6 +1189,55 @@ mod tests {
         let padding = &tables.shikigami_level(1, 0).unwrap().unlock_cond[1];
         assert_eq!(padding.cond_type, ShikigamiUnlockType::None);
         assert!(tables.shikigami_level(1, 2).is_none());
+    }
+
+    #[test]
+    fn the_room_gadget_tables_read_their_7_2_rows_and_recovered_columns() {
+        let tables = RoguelikeTables {
+            cells: rows(
+                r#"[{"adjacencyCellList": [2, 3], "cellCenterPos": [0, 0, 80], "cellId": 1,
+                    "doorDeltaY": 0.122, "doorOffset": 20, "dungeonId": 3017, "id": 1,
+                    "mapCoordinate": [1, 1], "operatorDeltaY": 0.05},
+                    {"cellId": 2, "dungeonId": 3017, "id": 2, "mapCoordinate": [2, 1]},
+                    {"cellId": 3, "dungeonId": 3017, "id": 3, "mapCoordinate": [1, 0]}]"#,
+            ),
+            gadgets: rows(
+                r#"[{"GCGKJOLLPGL": [{"IKFAHDPIOJI": 201,
+                    "LBJDHPLCFCC": "ROGUE_GADGET_STATE_DOOR_OPEN"},
+                    {"LBJDHPLCFCC": "ROGUE_GADGET_STATE_DOOR_CLOSE"}, {}, {}],
+                    "KDCBIIFPCHE": "ROGUE_GADGET_TYPE_DOOR", "gadgetId": 70310125, "id": 1},
+                    {"GCGKJOLLPGL": [], "KDCBIIFPCHE": "ROGUE_GADGET_TYPE_SPRING_OPERATOR_SWITCH",
+                    "gadgetId": 70310124, "id": 5}]"#,
+            ),
+            gadget_rots: rows(
+                r#"[{"ADECOJLFIIC": 90, "id": 1},
+                    {"ADECOJLFIIC": 270, "GGCHKIIJBOB": "ROGUE_GADGET_ROT_DOWN", "id": 2},
+                    {"GGCHKIIJBOB": "ROGUE_GADGET_ROT_LEFT", "id": 3}]"#,
+            ),
+            ..RoguelikeTables::default()
+        };
+
+        let first = tables.cell(3017, 1).unwrap();
+        assert_eq!(first.cell_center_pos, [0.0, 0.0, 80.0]);
+        assert_eq!((first.door_offset, first.door_delta_y), (20.0, 0.122));
+        assert_eq!(first.map_coordinate, [1, 1]);
+        assert_eq!(tables.neighbour(first, RogueGadgetDir::Right), Some(2));
+        assert_eq!(tables.neighbour(first, RogueGadgetDir::Up), Some(3));
+        assert_eq!(tables.neighbour(first, RogueGadgetDir::Left), None);
+        let door = tables.gadget(RogueGadgetType::Door).unwrap();
+        assert_eq!(door.gadget_id, 70310125);
+        assert_eq!(door.state(RogueGadgetState::DoorOpen), 201);
+        assert_eq!(door.state(RogueGadgetState::DoorClose), 0);
+        assert_eq!(door.state(RogueGadgetState::OperatorForbid), 0);
+        let switch = tables
+            .gadget(RogueGadgetType::SpringOperatorSwitch)
+            .unwrap();
+        assert_eq!(switch.gadget_id, 70310124);
+        assert!(tables.gadget(RogueGadgetType::Guard).is_none());
+        assert_eq!(tables.gadget_rot(RogueGadgetDir::Up), 90.0);
+        assert_eq!(tables.gadget_rot(RogueGadgetDir::Down), 270.0);
+        assert_eq!(tables.gadget_rot(RogueGadgetDir::Left), 0.0);
+        assert_eq!(tables.gadget_rot(RogueGadgetDir::Right), 0.0);
     }
 
     #[test]

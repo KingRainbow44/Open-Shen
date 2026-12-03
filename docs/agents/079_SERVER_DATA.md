@@ -3199,6 +3199,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-343 reads `Server/InstableSprayGacha.json` and rolls with official 3.4's
   `weight_down_percent` of 50, kept in code since no pack file carries the overall row's server
   column. A later run's own value would replace it.
+- [12-03-2026] Plan 062: unobtainable on 7.2. The 7.2 client gives `InstableSprayEnterDungeonReq`,
+  its reply, `InstableSprayLevelFinishNotify` and the team switch and both restart requests no
+  command id (009 12-03), so a 7.2 client never enters an instable spray level and no recording
+  can hold these SGVs. The table stays official 3.4's.
 
 ### Gadget play configs
 
@@ -3585,6 +3589,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   names this entry.
 - [12-03-2026] 009 12-03: the packets list drops 29382, which is the quest reply
   `QuestMutualContinueRsp`, not a card draw.
+- [12-03-2026] plan 062 (FEA-283, "Roguelike spring heal and room gadgets"): the doors and
+  operators are built from the 7.2 client's gadget, gadget rotation and cell tables. The guards,
+  traps, breakages, blast buckets, screens and balls are not built; they would read the weight
+  rows' `guardCountRange` and `guardPointTag`, `trapCountRange` and `trapGroupId`, and the
+  `breakages*`, `blastBucket*` and `byobu*` pairs, plus official `RogueGadgetWeightData`, none of
+  which the pack carries. Official 3.4 data holds them all (guards: rows 3 and 4 tag 32 for 2
+  to 3, rows 5, 6 and 10 tag 32 for 3 to 5, row 7 tag 256 and row 8 tag 16 for 4 to 5, row 9 tag
+  256 for 3 to 5, rows 1 and 2 none).
 
 ### Rogue diary card pools
 
@@ -5064,6 +5076,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (33001 to 33005) are not island party ones; official 3.4 data carries their transfer group and
   two config ids each, so a pack seeding these columns from it fills the coin collect transfer
   guard's points. No recording needed for them.
+- [12-03-2026] Plan 033: the 7.2 client has no command id for the coin collect prepare request,
+  the skill choice request and its reply, the stage preparation notify or the interrupt request
+  and its reply (009 12-03: none overrides the cmd id getter, none is in the message type table).
+  The coin collect play and its transfer guard start are unreachable on 7.2 and stay unbuilt, so
+  the 1251 guard has no starter on a 7.2 server and the coin collect rows' points have no reader.
 
 ### Tribal reputation refusals and info extras
 

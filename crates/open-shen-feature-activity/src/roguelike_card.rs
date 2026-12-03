@@ -22,7 +22,7 @@ use crate::proto::RoguelikeStageBin;
 use crate::record::write_detail;
 use crate::roguelike::COIN_A;
 use crate::roguelike_cell::{
-    CellStateEvent, room_of_group, running_level, running_level_mut, state_event,
+    CellStateEvent, room_of_group, rooms_changed, running_level, running_level_mut, state_event,
 };
 use crate::roguelike_run::{InRoguelikeLevel, SNAPSHOT, roguelike_detail};
 
@@ -81,6 +81,7 @@ struct Totals {
     curse_sub: u32,
     free_prob: u32,
     is_mist_clear: bool,
+    is_spring_banned: bool,
 }
 
 impl Totals {
@@ -122,6 +123,7 @@ impl Totals {
                 self.free_prob += numbers.first().copied().unwrap_or(0);
             }
             RoguelikeEffectType::ClearMist => self.is_mist_clear = true,
+            RoguelikeEffectType::DisableSpringCell => self.is_spring_banned = true,
             RoguelikeEffectType::RandomAvatarNoheal => {
                 let value = (effect.effect_key.clone(), effect.float().unwrap_or(0.0));
                 if !self.noheal.contains(&value) {
@@ -620,6 +622,11 @@ pub(crate) fn is_mist_clear(tables: &RoguelikeTables, stage: &RoguelikeStageBin)
     Totals::of(tables, stage).is_mist_clear
 }
 
+/// Official `RoguelikeEffectCellParam::is_ban_spring`, set while a held curse disables springs.
+pub(crate) fn is_spring_banned(tables: &RoguelikeTables, stage: &RoguelikeStageBin) -> bool {
+    Totals::of(tables, stage).is_spring_banned
+}
+
 pub(crate) fn refresh_cost(
     tables: &RoguelikeTables,
     stage: &RoguelikeStageBin,
@@ -1053,6 +1060,8 @@ fn send_applied(
 
     let effects = effect_notify(world, player, tables, stage);
     crate::send_to(world, player, effects);
+    // A curse caught or cleared may ban or free the springs.
+    rooms_changed(world, player);
 }
 
 /// Official `notifyRoguelikeEffectData`: a record is new until a view request lists it.
