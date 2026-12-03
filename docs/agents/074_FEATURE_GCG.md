@@ -572,9 +572,25 @@ ends the duel with the give-up end reason and the settle follows as in step 9:
   is cleared and a tavern duel given up). Built as `tavern::on_owner_leave_tavern`, called from
   the seam's `tavern.rs` on the owner's next scene entry after a `LeftScene` from the tavern
   (040's `LeftScene` carries no destination) unless that entry is into 2162;
-- not built: `GCGTavernChallenge::onGiveUp`, whose caller is not in the 3.4 sources;
-- not built: official `startMultiGame` giving up both players' duels; `check_can_match` still
-  refuses a player in a duel.
+- an accepted guest invite (official `startInviteDuel` then `startMultiGame`): once both
+  players' enter checks pass, the host's active duel is given up, then the guest's
+  (`invite::start_invite_duel`). The give ups ride on `CreateInviteDuel`, and the game sends the
+  create only after multi answered each, so multi never sees a seat still in its old room. The
+  invite's and the answer's enter checks are `duel::multi_enter_deck`: an active duel no longer
+  refuses them, a duel still being created and a pick draft still do, as for a single start, and
+  a player outside a player scene (official `isPlayerScene`: a world or room scene, so not at a
+  duel table) is refused `GCG_NOT_IN_PLAYER_WORLD`, as in every `checkCanEnterGame`. Not built:
+  the GM start, official's other `startMultiGame` caller;
+- not built, by design: `GCGTavernChallenge::onGiveUp`. Its body is `onOwnerLeaveTavern`'s
+  (clear the invite, give up a tavern duel), built as `tavern::on_owner_leave_tavern`, and
+  nothing in the 3.4 sources calls it. A player's own concede from the duel menu is the client's
+  give up inside the duel: multi ends it with the give-up end reason and the settle follows as
+  in step 9 (GCG-90);
+- a formed random match gives nothing up: official `checkCanMatch` has no duel check, and its
+  match path (`onServerGCGMatchFinishNotify`, then `onServerGCGNewGameInfoNotify`) overwrites the
+  game info without `tryGiveUpGame`. `check_can_match` still refuses a player in a duel (agent):
+  without it, multi would refuse the formed match's create `GCG_ALREADY_IN_DUEL`, as an
+  unfinished room keeps its player seated.
 
 Relog mid-duel: `GcgActiveDuel` is saved. As official `onPostEnterSceneEvent` (`isInGame` and not
 `isInGCGDungeon`, then `notifyGameInfo(false)`), each `EnteredScene` outside dungeon 2162, the
@@ -735,8 +751,9 @@ PvP guest invite (`invite.rs`), inside one co-op world, so no multi relay:
    then); the guest's 3303 (`GCG_INVITE_TARGET_STATE_NOT_OPEN`); the guest's enter checks, a
    refusal reworded by official `transTargetRetcode` (`GCG_CUR_DECK_INVALID` becomes
    `GCG_INVITE_TARGET_CUR_DECK_INVALID`; the other rewordings name checks `enter_deck` does not
-   run). The enter checks are `duel::enter_deck` with no level (duel and deck), as for every
-   other start in this crate.
+   run). The enter checks are `duel::multi_enter_deck` (a duel still being created, a player
+   scene, a pick draft, the deck); an active duel is given up at the create instead (step 3,
+   "Give up").
 2. The host keeps `GcgGuestInvite { guest, invited_at }` (official `invite_uid_`, `invite_time_`;
    runtime only, replaced by the next invite) and the guest gets
    `GCGInviteBattleNotify { confirm_end_time }`, `invited_at` plus
@@ -757,8 +774,10 @@ PvP guest invite (`invite.rs`), inside one co-op world, so no multi relay:
    then cleared. Agreed: the guest's enter checks (a refusal answers the guest alone, the host
    hears nothing), then official `startInviteDuel`: the host's enter checks, the guest in the
    host's own big world (`GCG_INVITE_TARGET_NOT_IN_WORLD`), the guest's enter checks again, then
+   official `startMultiGame`: the host's and then the guest's active duel are dropped, and
    both get a `Creating` link and intent `CreateInviteDuel { host, guest, game_id, host_seat,
-   guest_seat }` (game `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID`, seats as `MatchSeat`). The host
+   guest_seat, give_ups }`, the game giving each duel up in that order and creating after the
+   last reply (game `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID`, seats as `MatchSeat`). The host
    gets `GCGApplyInviteBattleNotify { is_agree, retcode }` with `startInviteDuel`'s retcode (0
    for a decline), and the guest's reply carries the same retcode. The game calls
    `gcg.duel.create` with business `PVP` and both players, host first; the reply reaches each
@@ -2565,6 +2584,9 @@ proves:
   GCG-110, GCG-111).
 - [ ] Heated Battle Mode's pick rule sets, rest: the AI fallback of a pick match and the six
   random action cards. Blocked: server data (GCG-110, GCG-111).
+- [x] Official `startMultiGame` on the invite path: both players' active duels given up before
+  the invite duel's create (see "Give up"; GCG-44). `GCGTavernChallenge::onGiveUp` stays unbuilt
+  by design: no 3.4 caller, and its body is the built tavern leave.
 
 ## Open questions
 
@@ -3730,3 +3752,17 @@ proves:
 - [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only: the tavern owner's
   leave is built (`tavern::on_owner_leave_tavern`). Still open: `GCGTavernChallenge::onGiveUp` and
   `startMultiGame` giving up both duels.
+- [12-03-2026] (06:40:00) Give ups on `feat/gcg-engine-give-up-multi-game`: official
+  `startMultiGame` is built on the invite path (`invite::start_invite_duel` gives the host's,
+  then the guest's active duel up, the create sent after both replies; the invite and answer
+  enter checks are `duel::multi_enter_deck`, which refuses a duel still being created, a player
+  outside a player scene and a pick draft).
+  Tests `an_accepted_invite_gives_up_the_hosts_then_the_guests_duel_with_its_create`,
+  `a_host_gone_to_a_duel_table_is_refused_outside_a_player_scene`,
+  `a_refused_acceptance_keeps_both_active_duels` and
+  `a_guest_whose_duel_is_still_being_created_is_refused_and_the_host_hears_nothing`, seen failing
+  on a `todo!()` stub. `GCGTavernChallenge::onGiveUp` is not built, by design: no 3.4 caller and
+  the same body as the built tavern leave; the player's concede is the in-duel give up (GCG-90).
+  The random match path gives nothing up, as official; `check_can_match` keeps refusing a player
+  in a duel, or multi would refuse the formed match's create. In-game checks under GCG-44, not
+  run.

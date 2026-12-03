@@ -25,6 +25,8 @@ pub struct CreateInviteDuel {
     pub game_id: GameId,
     pub host_seat: MatchSeat,
     pub guest_seat: MatchSeat,
+    /// Official `startMultiGame`'s give ups, host first; the create waits for each reply.
+    pub give_ups: Vec<GiveUpDuel>,
 }
 
 /// Publishes `gcg.duel.init`.
