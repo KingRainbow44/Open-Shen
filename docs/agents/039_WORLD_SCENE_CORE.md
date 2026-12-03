@@ -1034,8 +1034,8 @@ a home) holds its forces in `InstanceForces` on the scene entity instead, moved 
 or a player in this world (official: any online player), and for `GetSceneAreaReq` 0 means the
 sender; otherwise `FAIL`. Official `getAllUnlockedPoint` and `getAllUnlockedArea` fill the lists
 from the records of `belong_uid`: both answers echo `scene_id` and are filled by 057's
-`fill_scene_point_rsp` and `fill_scene_area_rsp` (`crates/open-shen-player-core/src/scene_progress/`);
-official `GetScenePointRsp` never sets `belong_uid` or `is_relogin`.
+`fill_scene_point_rsp` and `fill_scene_area_rsp`
+(`crates/open-shen-player-core/src/scene_progress/`); official `GetScenePointRsp` never sets `belong_uid` or `is_relogin`.
 
 Ids passed side by side in this crate are newtypes in `ids.rs`: `AreaId(pub u32)`,
 `WeatherAreaId(pub u32)`, `SceneTagId(pub u32)`, `LevelTagId(pub u32)`. Intent payloads from 059

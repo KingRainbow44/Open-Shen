@@ -89,10 +89,10 @@ crates/open-shen-world-ability/src/exec/
   mixins/stamina.rs
 ```
 
-Planned then, since built in another shape: resources has `binout/ability/predicate.rs` and
-`binout/talent.rs`; `exec/` has `lua.rs` and `predicates.rs` (targets resolve there, talents in
-`grant.rs`), and the S1 actions and mixins live by area in `exec/actions/` and `exec/mixins/`
-(the crate's `INDEX.md` lists each file).
+Planned then, since built in another shape: resources has `binout/ability/predicate.rs` (its
+planned `talent.rs` is superseded, see Tasks); `exec/` has `lua.rs` and `predicates.rs` (predicate
+targets resolve there, talents in `grant.rs`), and the S1 actions and mixins live by area in
+`exec/actions/` and `exec/mixins/` (the crate's `INDEX.md` lists each file).
 
 ### Config types (`open-shen-resources`)
 

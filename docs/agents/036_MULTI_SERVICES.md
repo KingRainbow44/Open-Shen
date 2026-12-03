@@ -1178,9 +1178,9 @@ Per kind (the owners' rules, recorded here so multi's data has one description):
   stands. `ActivityChangedNotify { uint64 revision = 1; }` lives in `multi.proto`.
 - Not built in slice D: `Calendar::open_at`, which nothing in multi reads (the game splits the
   calendar by kind in `src/open-shen-game/src/multi/calendar.rs` and each owner checks its own
-  window, as `crates/open-shen-feature-activity/src/calendar.rs`'s `Calendar::open_at` does);
-  `activity.data.get` and `.update`, whose messages no plan defines. Pack entries and the merge are built (Progress,
-  11-27).
+  window, as `crates/open-shen-feature-activity/src/calendar.rs`'s `ActivityCalendar::open_at`
+  does); `activity.data.get` and `.update`, whose messages no plan defines. Pack entries and the
+  merge are built (Progress, 11-27).
 
 ```proto
 // common.proto: transport's requests and multi's CalendarBin both carry these

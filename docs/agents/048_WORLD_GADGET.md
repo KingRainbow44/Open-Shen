@@ -1621,8 +1621,7 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   recovery over the scene ms since the last cost, unnotified, before the stamina notify. Official
   `triggerVehicleFriends` is the game seam's `vehicle_entered`
   (`src/open-shen-game/src/seam/watcher.rs`). Not built: the last valid position kept on enter.
-  The seat records the
-  wall clock second of the entry, and after the response
+  The seat records the wall clock second of the entry, and after the response
   `VehicleEntered { uid, gadget_id, vehicle_type }` goes to the rider's routes: 059's
   `ENTER_VEHICLE` content (the gadget id) and 061's `ENTER_VEHICLE` watcher (the type).
 - `exit`: frees the rider's seat (`NOT_IN_VEHICLE` when none), takes the block's team buff off
