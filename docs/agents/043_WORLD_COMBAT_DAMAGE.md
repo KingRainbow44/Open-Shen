@@ -1101,8 +1101,8 @@ Unit tests:
   `recompute_off_applies_the_client_damage`, `recompute_on_applies_the_server_damage`,
   `a_weapon_defender_keeps_the_client_damage_under_recompute`,
   `an_unresolved_site_keeps_the_client_damage_under_recompute`.
-- `recompute.rs`: `server_damage_matches_recorded_hits` (golden hits from a recorded 7.2 session:
-  attacker and defender props, attack config and the client's number; not built),
+- `recompute.rs`: `server_damage_matches_traced_hits` (golden hits from a gate trace of a 7.2
+  session: attacker and defender props, attack config and the client's number; not built),
   `defense_factor_matches_hand_values`, `level_suppression_follows_the_table`,
   `the_critical_roll_matches_the_official_hash`, `a_normal_hit_follows_the_official_formula`,
   `a_true_damage_hit_is_its_damage_extra`,
@@ -1258,8 +1258,8 @@ proves:
   044's site resolution and 045's damage mixins, and `recompute_damage` as the third
   `CombatLimits` field.
 - [ ] `recompute.rs`: record golden hits from a 7.2 session for
-  `server_damage_matches_recorded_hits`. Blocked: no recorded 7.2 session of hits with their
-  client numbers exists (CMB-31).
+  `server_damage_matches_traced_hits`. Blocked: no gate trace of a 7.2 session of hits with
+  their client numbers exists (CMB-31).
 - [x] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDeath`,
   `team_death`, the events; tell 032 the `team_death` signature. Built:
   `crates/open-shen-world-combat/src/kill.rs`, with `team_death` in `revive.rs`; 032 lists its
@@ -1535,7 +1535,7 @@ None.
     Ability props: world-ability keeps the mute and rock ratio piles beside the fall ratio and
     writes them to world-combat's new `DamageProps` component. Avatars carry no world level, so
     `DamageHooks.avatar_level` is filled by the game seam from player-core's `AvatarCore`.
-  - Not built: `server_damage_matches_recorded_hits` (no recorded 7.2 session; this run may not
+  - Not built: `server_damage_matches_traced_hits` (no gate trace of a 7.2 session; this run may not
     start the client), the shield damage side (below, 045), the anti-cheat damage log.
   - Tests: `recompute.rs` `defense_factor_matches_hand_values`,
     `level_suppression_follows_the_table`, `the_critical_roll_matches_the_official_hash`,
@@ -1558,7 +1558,7 @@ None.
   damage tests and `recompute_on_applies_the_server_damage`; `an_elemental_hit_keeps_the_client_damage`,
   `a_clamp_received_caps_at_its_hp_ratio` and the three hit.rs keep-the-client tests passed
   before their code was stubbed (they guard paths written with the stubs). Not built:
-  `server_damage_matches_recorded_hits` (no recorded 7.2 session), the anti-cheat damage log.
+  `server_damage_matches_traced_hits` (no gate trace of a 7.2 session), the anti-cheat damage log.
   In-game check on `hit.rs` not run (this task may not start the client).
 - [11-19-2026] (18:30:00) Review fixes on `feat/world-combat-recompute`: `server_damage` reads the
   element from `attack.element_type` and keeps the client number for an unknown code, as official
@@ -1738,7 +1738,7 @@ None.
   on again.
 - [11-22-2026] (11:06:04) Task boxes synced with main: the `kill.rs` task ticked
   (`crates/open-shen-world-combat/src/kill.rs`, `team_death` in `revive.rs`). Left open: the
-  recorded 7.2 golden hits for `server_damage_matches_recorded_hits`. Docs only.
+  traced 7.2 golden hits for `server_damage_matches_traced_hits`. Docs only.
 - [11-22-2026] (20:31:51) `drown_team` became `all_avatar_die(world, player, reason)`, official `allAvatarDie`
   for any no-hurt die type, with `FAIL` when no current avatar is in a scene; the abyss callers
   are built: 039's `AvatarOutOfBounds` (answered in `kill.rs`) and 050's `DungeonPlayerDieReq`.
@@ -1884,8 +1884,8 @@ None.
     `an_anim_event_attack_resolves_from_the_attacker_config`,
     `a_gadget_damage_action_resolves_from_the_gadget_pattern`,
     `a_target_map_event_resolves_by_the_hit_target_type`,
-    `a_bullet_wane_applies_only_to_a_bullet_attacker`. No recorded 7.2 hits exist yet
-    (`server_damage_matches_recorded_hits`, CMB-31), so the golden numbers are the official
+    `a_bullet_wane_applies_only_to_a_bullet_attacker`. No traced 7.2 hits exist yet
+    (`server_damage_matches_traced_hits`, CMB-31), so the golden numbers are the official
     formulas'. In-game check under CMB-30, unticked.
 - [11-26-2026] (11:18:30) Built on `feat/world-combat-recompute-mapped-attacks` as the 11:07:45
   design: resources `ConfigCombat.anim_events`, `ConfigEntity.damage_actions`, `BulletWane`
@@ -1948,8 +1948,8 @@ None.
   - STALE, the 21 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
     holds under CMB-19 to CMB-135, where their state lives (most are ticked there, none here, as
     none was run in this task). The list now names the catalogue features per file.
-  - BLOCKED, kept open: the golden hits for `server_damage_matches_recorded_hits` (CMB-31), which
-    need a recorded 7.2 session of hits with the client's numbers.
+  - BLOCKED, kept open: the golden hits for `server_damage_matches_traced_hits` (CMB-31), which
+    need a gate trace of a 7.2 session of hits with the client's numbers.
 - [11-28-2026] (10:05:30) On `fix/world-ability-global-value-abilities` (044's plan sweep
   follow-up): official `isLevelElementAbility` counts `evaluateGlobalValueAbilities` as well as
   `levelElementAbilities` (`JsonConfigMgr::isGlobalCombatLevelElementAbility`). Design: 017's
