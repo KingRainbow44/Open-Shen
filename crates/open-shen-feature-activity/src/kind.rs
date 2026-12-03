@@ -129,6 +129,7 @@ pub(crate) const KINDS: &[ActivityKind] = &[
     crate::spice::KIND,
     crate::summer_time::KIND,
     crate::sumo::KIND,
+    crate::treasure_hunt_v4::KIND,
     crate::treasure_seelie::KIND,
     crate::treasure_map::KIND,
     crate::trial_avatar::KIND,
@@ -235,6 +236,7 @@ mod tests {
             NewActivityType::GcgPvePuzzle,
             NewActivityType::GcgFestival,
             NewActivityType::GcgAutoBattleCard,
+            NewActivityType::TreasureHuntV4,
         ];
         for later in later_types {
             let name = TypeName::Unknown(later.excel_name().into());

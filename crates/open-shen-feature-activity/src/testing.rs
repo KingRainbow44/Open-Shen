@@ -62,8 +62,8 @@ use open_shen_resources::{
     SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
     SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SpecialFurnitureType,
     SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
-    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
-    TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
+    TreasureHuntV4RegionRow, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
+    TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
     TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
     VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
     VintageTraderDemand, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
@@ -804,6 +804,15 @@ pub(crate) const SEELIE_CHESTS: [[ConfigId; 2]; 2] = [
 ];
 /// A `TRIGGER_TREASURE_SEELIE_DONE_REGION` watcher of each region of `SEELIE_SCHEDULE`.
 pub(crate) const SEELIE_REGION_WATCHERS: [u32; 2] = [5_091_901, 5_091_902];
+/// A `TREASURE_HUNT_V4` whose regions 1 and 2 open on days 1 and 2.
+pub(crate) const HUNT_V4: u32 = 5174;
+pub(crate) const HUNT_V4_SCHEDULE: u32 = 5_174_001;
+pub(crate) const HUNT_V4_GROUPS: [GroupId; 2] = [GroupId(133_403_713), GroupId(133_401_538)];
+/// Each region's `chestConfigIdList`.
+pub(crate) const HUNT_V4_CHESTS: [[ConfigId; 2]; 2] = [
+    [ConfigId(713_030), ConfigId(713_007)],
+    [ConfigId(538_013), ConfigId(538_014)],
+];
 /// A `DELIVERY`: day 1 lists quests 0 (fly) and 1 (fly, dash), day 2 quest 2 (dash).
 pub(crate) const DELIVERY: u32 = 5006;
 pub(crate) const DELIVERY_SCHEDULE: u32 = 5_006_001;
@@ -1644,6 +1653,16 @@ pub(crate) fn activity_tables() -> ActivityTables {
         region(1, 1, SEELIE_GROUPS[0]),
         region(2, 2, SEELIE_GROUPS[1]),
     ];
+    let hunt_region = |id: u32, chest_group_id| TreasureHuntV4RegionRow {
+        id,
+        open_day: id,
+        chest_group_id,
+        chest_config_id_list: HUNT_V4_CHESTS[id as usize - 1].to_vec(),
+    };
+    let hunt_regions = vec![
+        hunt_region(1, HUNT_V4_GROUPS[0]),
+        hunt_region(2, HUNT_V4_GROUPS[1]),
+    ];
     let signal = |id: u32, mist_zone_id, relative_order| SummerTimeFloatSignalRow {
         id,
         group_id: SIGNAL_GROUPS[(id as usize + 1) % 2],
@@ -1822,6 +1841,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![RACE_WATCHERS[0], RACE_WATCHERS[1], LATE_RACE_WATCHER],
         ),
         kind(TREASURE_MAP, NewActivityType::TreasureMap),
+        kind(HUNT_V4, NewActivityType::TreasureHuntV4),
         NewActivityRow {
             watchers: vec![SNOWMAN_WATCHER],
             ..with_conds(
@@ -1997,6 +2017,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         luminance_stages: Table::from_rows("stages", stages).unwrap(),
         luminance_overalls: Table::from_rows("overalls", vec![luminance_overall()]).unwrap(),
         treasure_seelie_regions: Table::from_rows("regions", regions).unwrap(),
+        treasure_hunt_v4_regions: Table::from_rows("hunt regions", hunt_regions).unwrap(),
         summer_time_float_signals: Table::from_rows("float signals", signals).unwrap(),
         effigy: effigy_tables(),
         slab: slab_tables(),

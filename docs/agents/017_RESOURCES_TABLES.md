@@ -1906,3 +1906,9 @@ character's stats at level 1 and after a level and ascension).
   `NewActivityAvatarSelectionExcelConfigData` by schedule (`excel/avatar_selection.rs`, 32 rows),
   `ActivityItemLimits::avatar` the avatar limit type, and `BonusActivityRow` its
   `rewardItemList`.
+- [12-03-2026] On `feat/feature-activity-treasure-hunt-v4-regions`, for 062's treasure hunt V4
+  kind: `ActivityTables::treasure_hunt_v4_regions` (`TreasureHuntV4RegionRow`,
+  `TreasureHuntV4ExcelCongfigData`, 7.2's spelling, optional, six rows): `id`, `openDay`, and
+  `chestGroupId` and `chestConfigIdList` through the `KCIFJKDMCMF` and `NAPIHAHBOPC` aliases
+  (018's evidence). `NewActivityType` gains `TreasureHuntV4` at its 7.2 client code 4302. Tests:
+  the row shape and the real pack's rows.

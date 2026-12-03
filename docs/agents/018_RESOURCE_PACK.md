@@ -1555,3 +1555,10 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   `validate` at the pinned revision and runs its tests, green; it validates no real pack, as CI
   holds no game data. The CI job now waits on PLT-281's released 7.2.0 pack, not on the end of
   the project.
+- [12-03-2026] `TreasureHuntV4ExcelCongfigData` `KCIFJKDMCMF` read as `chestGroupId` and
+  `NAPIHAHBOPC` as `chestConfigIdList`, by shape (agent): the row repeats the 7.2 seelie row's
+  three scrambled slots (one group, a list of one or two config ids, one lone config id,
+  `BLKLKAKAKPG`), every config id carries its row's group suffix (713030 in 133403713), and
+  group link bundles 51740101 to 51740106 list each row's group alone. The groups have no script
+  in the pack, so no chest confirms the list by value. Not yet in the map; 017 reads both through
+  aliases (062).

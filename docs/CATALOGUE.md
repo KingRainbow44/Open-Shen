@@ -2521,11 +2521,9 @@ Crates: world-scene (`authority.rs`, `invoke.rs`). Plans: 039, 043. Milestones: 
     peer, not the nearer one. Both clients left in view need a measured RTT first: the gate
     stamps it only on `PingReq` and `SceneInitFinishReq` and skips 0, so check the trace shows
     a nonzero RTT for each before the holder walks away.
-    - waiting: build (a third 7.2 client instance, set up as the second)
   - [ ] **In-game:** with three clients in co-op and the gate trace on, the guest nearest a Cicin
     Mage holds it and its Cicins while the others stand in view; the holder walks away, and the
     trace's `EntityAuthorityChangeNotify` gives the mage and every Cicin the same peer.
-    - waiting: build (a third 7.2 client instance, set up as the second)
 - [x] **WLD-405** A vehicle's authority stays with its driver while the driver seat is filled:
   no view change, script call or force-to-host rule moves it until the driver gets off.
   - crates: world-scene (`authority.rs`), world-gadget (`vehicle.rs`)
@@ -10919,10 +10917,10 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
     shows 90 percent of it, rounded down to a multiple of 5, and buying one takes that much Mora.
 - [x] **FEA-377** Pick-one goods (`chooseOneGroupId`): once a goods of the group is bought this cycle, or the goods itself was ever bought, it shows one bought and none left and a buy is refused with `GOODS_BUY_NUM_NOT_ENOUGH` (official `isNChooseOneBought`); `BuyGoodsRsp` answers every goods of the group, shown or not, as official `fillNChooseOneGoodsData`. 7.2's one group sits behind `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION`, read through `CondKind::TreasureHuntV4RegionDone` for the region its list names: listed, and sold only once that region is done (official checks preconditions at the buy only).
   - unit-tested: feature-shop `a_pick_one_goods_closes_while_another_of_its_group_is_bought_this_cycle`, `a_pick_one_goods_once_bought_stays_closed_past_its_cycle`, `a_closed_pick_one_goods_shows_one_bought_and_none_left`, `a_pick_one_buy_answers_every_goods_of_its_group_hidden_or_not_and_closes_the_rest`, `a_treasure_hunt_region_precondition_needs_its_named_region_done`, `a_treasure_hunt_region_precondition_naming_no_region_is_never_met`; resources `a_7_2_pick_one_row_reads_its_treasure_hunt_region_precondition`
-  - partial: the region read / no treasure hunt V4 activity on main keeps its regions or registers the read, so it reads not done
+  - partial: the region read, through FEA-402's treasure hunt V4 regions / no region group is in the pack, so no region finishes in-game
   - [ ] **In-game:** open the treasure map shop (shop type 1041) with its sheet 6 open, buy one of
     goods 1003105 to 1003110; `BuyGoodsRsp` lists all six, and the other five show sold out.
-    - waiting: build (the treasure hunt V4 activity 5174 keeping its regions done and registering `CondKind::TreasureHuntV4RegionDone`; until then a buy is refused), server data (079 "Server group, block and scene Lua": its region groups, 133403713 and the rest)
+    - waiting: server data (079 "Server group, block and scene Lua": the treasure hunt V4 region groups, 133403713 and the rest; until region 6 is done a buy is refused, FEA-402)
   - [ ] **In-game:** open the treasure map shop (shop type 1041) with its sheet 6 open; goods
     1003105 to 1003110 are listed, and buying one is refused with `FAIL` and takes no currency.
 
@@ -13616,6 +13614,18 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - partial: built / a region is open from its `openDay`, standing in for official's server exec (079 "Activity group loading execs"); the detail, coins and orbs are not built
   - see also: FEA-269, QST-181
   - [ ] **In-game:** with a `battle-pass` calendar entry on schedule 3000 and `open-shen-cli activity calendar set activity 5091001 5091 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (every region open), log in and open chests 72017, 72028 and 72034 of group 133315072 (`tp 55 252 2790 3`), then the three listed chests of regions 2 to 5 in order (groups 133301019, 133304053, 133304231 and 133302232); battle pass mission 76608 stays open. Open chests 53017, 53028 and 53034 of region 6's group 133303053; the mission completes on the third.
+- [x] **FEA-402** Treasure hunt V4 (5174) regions, on official 3.4's treasure seelie twin: each region's group registers from its `openDay` (also at login and each daily refresh) and unregisters at settle; a chest of the earliest open region not yet done that its list names is recorded, the last of them finishes the region and rechecks the conds; `CondKind::TreasureHuntV4RegionDone` reads the opening activity's region done.
+  - unit-tested: feature-activity `opening_every_listed_chest_of_the_active_region_finishes_it`, `a_chest_of_an_unopened_region_or_another_group_finishes_nothing`, `the_next_region_is_active_once_the_first_is_done`, `a_closed_treasure_hunt_reads_no_region_done`, `region_groups_follow_the_open_day`, `the_open_regions_register_their_groups_until_settle`; resources `a_treasure_hunt_v4_region_reads_its_scrambled_group_and_chests`
+  - partial: regions, chests and the done read (agent picks on the twin: the scrambled group and chest keys, the open day standing in for the open exec) / the `TREASURE_HUNT_V4_DONE_REGION` watcher and `TREASURE_HUNT_V4_FINISH_REGION` cond (079 "Post-3.4 quest, talk and watcher server types"), the detail (no 7.2 message in the protocol), the gallery and the coins
+  - plan: 062 ("Treasure hunt V4 regions")
+  - crates: feature-activity (`treasure_hunt_v4.rs`), resources, game (seam `activity.rs`)
+  - see also: FEA-377, FEA-365
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5174001 5174
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (every region open), log in and open chests
+    713030 and 713007 of region 1's group 133403713 (scene 3), then the listed chests of regions
+    2 to 5 in order; buying goods 1003105 in shop type 1041's sheet 6 is still refused. Open
+    chest 190019 of region 6's group 133412190 and relog; the same buy succeeds.
+    - waiting: server data (079 "Server group, block and scene Lua": the region groups 133403713 and the rest are not in the pack)
 - [x] **FEA-270** Treasure map (5011): at start each region's spot groups drawn with their tier's tokens and bonus solutions; `GetBonusTreasureMapSolution`, `CreateTreasureMapSpotRewardGadget` and `CreateMonstersFromMonsterPool` answer from them; the event page loads without an unreadable detail.
   - unit-tested: feature-activity `spot_tokens_split_by_tier_over_distinct_groups`, `bonus_solutions_are_distinct_and_keyed_by_group`, `a_spot_rolls_its_tier_misc_drop`, `the_start_draws_the_tokens_and_solutions_a_spot_then_reads`; script-feature-activity `the_bonus_solution_is_the_one_drawn_for_the_group`, `the_bonus_solution_is_empty_without_the_activity_or_a_drawn_group`, `the_spot_reward_gadget_carries_the_spot_tokens_for_the_owner`, `the_spot_reward_gadget_is_minus_one_without_the_activity`, `pool_monsters_spawn_on_their_tagged_points_with_the_drop_tag`, `pool_monsters_already_alive_are_not_spawned_again`, `monster_pool_calls_answer_minus_five_without_the_activity_or_group`
   - partial: regions, the detector, fragments, mp groups, the bonus challenge and the detail are not built
@@ -15885,7 +15895,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - partial: every other `checkMpSceneEnterable` condition is built, 1227 (`checkHasBattleWithDirectType`, WLD-352's direct scene play battle, after 1215 and before 1235; 033 Progress 11-30) and 1251 (WLD-426's transfer guard on the play scene, after 1240; nothing here starts a guard yet, 033 Progress 12-03) / the other two have no fact here (033 Progress 11-26): 1233's only forbidding awaiters belong to island party galleries started by a draft or a general match, neither of which starts one here; 1226's mp block end time comes only from an operator feature block (`FeatureBlockInfo`, `ServerBlockPlayerMpNotify`), which this server lacks
   - unit-tested: game `an_owner_running_a_direct_scene_play_battle_is_unlisted_before_its_draft_counts`,
     `an_owner_whose_scene_runs_a_transfer_guard_is_unlisted_before_its_draft_counts`
-  - waiting: build (island party galleries started by a draft or a general match: no island party activity kind exists, and their transfer columns are server-only, 079 "Gallery transfer points and timeout")
+  - blocked: server data (079 "Gallery transfer points and timeout": island party galleries started by a draft or a general match; a limited event that never reruns)
   - [ ] **In-game:** B runs a direct scene play battle (`sceneplay open 2`, then `sceneplay battle 2 1` at the Aster site); A refreshes the co-op list and B is not listed; after `sceneplay battle 2 2` B is listed again.
   - [ ] **In-game:** B and a guest start a coin collect draft and agree; while the transfer guard
     runs, A refreshes the co-op list and B is not listed; once the play ends B is listed again.

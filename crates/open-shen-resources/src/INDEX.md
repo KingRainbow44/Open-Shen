@@ -184,7 +184,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias, the
   server columns written on from `server/activity_cond_server.rs`),
   `ActivityWatcherRow`, `ScoreRewardRow`, `ScoreLimitRow` (the scrambled `limitValue` read as an
-  alias), `ActivityPushTipsRow`, `TreasureSeelieRegionRow` (the
+  alias), `ActivityPushTipsRow`, `TreasureHuntV4RegionRow` (7.2's scrambled group and chest keys read
+  as aliases), `TreasureSeelieRegionRow` (the
   scrambled `chestGroupId` and `chestConfigIdList` read as aliases), `CoinCollectLevelRow`, `CoinCollectSkillRow` (7.2's scrambled
   `rechargeSpeedFaster` unread, false), `InstableSprayBuffRow`, `InstableSprayStageRow`,
   `InstableSprayDifficultyRow`, `ExpeditionChallengeRow`,
