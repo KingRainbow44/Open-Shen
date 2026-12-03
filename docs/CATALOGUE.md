@@ -1465,9 +1465,10 @@ Crates: game (`console/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
 ### 1.41 World and combat commands
 Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 035, 046. Milestones: M2, M3, M5.
 
-- [x] **ACC-222** `tp <x> <y> <z> [scene]` teleports the target; outside a scene it is refused.
-  - unit-tested: game `tp_parses_a_position_and_an_optional_scene`, `teleport_and_spawn_outside_a_scene_are_rejected`
+- [x] **ACC-222** `tp <x> <y> <z> [scene]` teleports the target; outside a scene it is refused, and so is a scene in a world the transfer cannot reach (a home: the reply names it instead of "teleported").
+  - unit-tested: game `tp_parses_a_position_and_an_optional_scene`, `teleport_and_spawn_outside_a_scene_are_rejected`, `a_teleport_into_a_home_is_refused_rather_than_reported_done`
   - [x] **In-game:** type `tp 2000 250 -1000 3 @<uid>` on stdin; the loading screen runs and the avatar stands at that spot in Teyvat.
+  - [ ] **In-game:** in Teyvat, type `tp 798.4 319.3 108.7 2001 @<uid>` on stdin; the reply says the home cannot be reached by a teleport, no `PlayerEnterSceneNotify` is sent, and the avatar can still move and `tp` within Teyvat.
 - [x] **ACC-223** `spawn monster|gadget <id> [count] [level]` spawns at the target, within the parser's bounds; `spawn monster <id> <count> <level> <affix_id...>` adds affixes as official GM `-X` does (in-game under WLD-264 and CMB-113).
   - unit-tested: game `spawn_parses_monsters_with_a_level_and_gadgets_without`, `a_spawn_count_or_monster_level_past_the_parsers_bounds_is_rejected`, `spawn_monster_takes_every_word_after_the_level_as_an_affix`, `a_spawned_monster_gets_the_ops_affixes_and_their_abilities_once`
   - [x] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear at the avatar.
