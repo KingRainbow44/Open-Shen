@@ -116,8 +116,8 @@ checks pass, so it is built with the `feature-reunion` cargo feature only.
   fire early), `WatcherProgressed` for `Reunion` watchers (`UpdateReunionWatcherNotify`), and
   six request handlers. A step that changes nothing is not written back, so the save stays clean.
 - `config.rs` also has `v2_watcher_set`: the V2 schedule's watcher group (see "V2 watchers"),
-  and `GiftRules`, `gift_watcher_set`, `gift_target` and `v2_watcher_type_code` (see "Reunion
-  Gifts"); `record.rs` has `gifts_eligible` and `Active::first_v2_finish`.
+  and `GiftRules`, `gift_watcher_set`, `gift_target`, `v2_watcher_type_code` and
+  `gift_finish_code` (see "Reunion Gifts"); `record.rs` has `gifts_eligible` and `Active::v2_finish_report`.
 - `persist.rs`: the `feature-reunion/reunion` save part, official `PlayerReunionCompBin` fields.
 - `lib.rs`: `ReunionReads`, and `privilege_valid` and `use_privilege` for the game seam.
   World crates may not call a feature crate, so world-gadget holds a `ReunionPrivilegeRead`
@@ -181,9 +181,11 @@ Agent picks, built on 3.4's reunion watcher handling where 7.2's V2 rules are un
   messages are unrecovered (open question 2).
 - The settle deletes every V2 watcher's progress, as official `internalDeactivateReunion` does
   for the mission's.
-- Of the group's trigger kinds, `UNLOCK_ANY_SPECIFIC_AREA`, `MULTI_SCENE_UNLOCK_ANY_SPECIFIC_AREA`,
-  `ANY_AVATAR_UPGRADE_LEVEL`, `ANY_WEAPON_UPGRADE_LEVEL` and `BEYOND_FINISH_PLAY_CNT_REACH` have
-  no route on main (061, QST-145), so those watchers are held but never move yet.
+- A goal the player already met finishes as it is added, the way every watcher does on add
+  (QST-139), so locale and chapter goals met before the activation count toward the gift tasks
+  at once (open question 4).
+- Of the group's trigger kinds, `BEYOND_FINISH_PLAY_CNT_REACH` is a leaf nothing reports yet
+  (061, QST-145), so its watchers are held but never move.
 
 ### Reunion Gifts
 
@@ -211,16 +213,25 @@ Agent picks, as no official server has the gifts:
 - The 3.4 activation's own checks with the gifts' params (`gifts_eligible`): the previous login
   stands in for the last logout, as for the reunion.
 - `TRIGGER_CONSUME_RESIN` is a recovered server kind on items lost (player-watcher): every
-  Original Resin paid; condensed resin is another item and does not count.
+  Original Resin paid; condensed resin is another item and does not count. The route is in every
+  build, so it also moves the battle pass's two resin missions, 72004 and 73006, which had no
+  route before (064, FEA-399).
 - `TRIGGER_REUNION_FINISH_WATCHER`'s param is the V2 watcher type's code (`AREA` 1, `QUEST` 2,
   `AVATAR` 3, `BEYOND` 4, the 7.x client enum), the same order as the tasks' jump types. A V2
-  watcher's first finish reports it once; `Active::v2_finished` keeps the counted ids, since a
-  finished watcher fires again when a login re-adds it.
+  watcher's first finish while the reunion runs reports it once (`Active::v2_finish_report`);
+  `Active::v2_finished` keeps the counted ids, since a finished watcher fires again when a login
+  re-adds it.
+- The schedule's `FPPOPKMBDGK` (`[15, 16, 17]`) names the V2 area rows the page lists, as the
+  locale task's 18 completions are those three rows' six goals each. Only an area watcher those
+  rows list counts toward it (`gift_finish_code`); every group 10002 area watcher stays held, as
+  the only rows of several explore and unlock kinds (QST-145).
 - A finished task sends nothing and no breakpoint is claimable: the gifts info's notify (7964),
   the claim (rsp 6777, request id unrecovered) and the brief's gifts field are unmapped
   (open question 2).
-- The schedule's `FPPOPKMBDGK` (`[15, 16, 17]`) may name the three live locales (three of six
-  goals is the locales' 0/18); it is not read, so every group 10002 locale stays added.
+- A reunion activated by a build without the gifts keeps them off for its whole run; the next
+  activation decides again.
+- Rolling back to a build without `WatcherKind::ReunionV2Gift` fails to load a watcher save that
+  holds a gift task, as for any watcher kind an older build lacks.
 
 ### Pack row fix
 
@@ -244,6 +255,9 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
    video and gifts claims and the 29902 request; the 7.2 field numbers of `ReunionPrivilegeInfo` and the brief's new fields.
    Assumed: none sent; the first gift, video, gifts and banner are not built.
 3. The order of `CONST_VALUE_REUNION_PARAM`'s two 14s. Assumed: lost time, then duration.
+4. Whether official counts V2 goals met before the activation toward the Reunion Gifts.
+   Assumed: yes, as an already met watcher finishes when added. A recording of an activation on
+   an account that has explored the three locales would settle it.
 
 ## Progress
 
@@ -289,3 +303,10 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
   player-watcher's `consume_resin`) and the row tests before the scrambled keys were read;
   `v2_watcher_type_code` and `first_v2_finish` were stubbed too but their tests were not run
   before the code. In-game check under FUT-13, not run.
+- [12-03-2026] (03:30:00) Review fixes on `feat/feature-reunion-v2-watcher`: only the area
+  watchers of the schedule's three locales (`FPPOPKMBDGK`) count toward the locale gift task, not
+  the whole group's 72; the V2 finish wiring moved into
+  `Active::v2_finish_report` with its own tests; the gift breakpoint pack test now fails on
+  swapped score and count columns or an uncounted locale filter. Tests seen failing first on
+  `todo!()` stubs (`gift_finish_code`, `Active::v2_finish_report`) and the locale row test before
+  its key was read. New in-game check under FEA-399 for the battle pass resin missions, not run.
