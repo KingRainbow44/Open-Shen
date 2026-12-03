@@ -5348,6 +5348,16 @@ fn the_real_pack_treasure_seelie_regions_and_float_signals_match_the_7_2_data() 
     let signals = &tables.summer_time_float_signals;
     assert_eq!(signals.len(), 60);
     assert_eq!(signals.get(1).unwrap().group_id, GroupId(144004071));
+    if signals.iter().all(|signal| signal.relative_order == 0) {
+        return eprintln!("the pack carries no float signal order");
+    }
+    let mut orders = BTreeSet::new();
+    for signal in signals.iter() {
+        let order = (signal.mist_zone_id, signal.relative_order);
+        assert!(order.1 != 0 && orders.insert(order), "{}", signal.id);
+    }
+    assert_eq!(signals.get(1).unwrap().relative_order, 2);
+    assert!(signals.get(31).unwrap().is_transfer_anchor);
 }
 
 #[test]

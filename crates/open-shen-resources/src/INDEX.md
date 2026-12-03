@@ -196,7 +196,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   item and fail coin), `VintageDealRow` and its `VintageTraderDemand` (empty slots dropped, coin A price),
   `ArenaChallengeRow` (with `isExtraLevel`), `ArenaChallengePreviewRow` (`center` from
   `centerPosList`), `LuminanceStageRow`, `LuminanceOverallRow` (activity
-  and final gallery), `SummerTimeFloatSignalRow`, `SummerTimeRaceRow` (medal watchers, gold and time factors),
+  and final gallery), `SummerTimeFloatSignalRow` (with official 3.4's `relativeOrder`), `SummerTimeRaceRow` (medal watchers, gold and time factors),
   `SummerTimePreviewRow` (the content close day),
   `FindHilichurlRow` (with its assignments and end quest),
   `FindHilichurlLevelRow`, `FindHilichurlAssignmentRow`, `AsterMidDifficultyRow` (with its monster
