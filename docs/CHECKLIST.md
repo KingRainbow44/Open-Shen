@@ -596,7 +596,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (the 7.2 client lacks `GachaActivityPercentNotify` and the take reward pair as commands, 009 11-27 census and 12-01): FEA-346 (test)
 - [ ] prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`): WLD-348
 - [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58 (test), FEA-358 (test), QST-286 (test)
-- [ ] prerequisite (the 7.2 client sends no `ActivitySelectAvatarCardReq` for the roguelike activity 2008: no compiled page drives its invite dialog, 062 "Handlers" 12-03): FEA-339 (test)
+- [ ] prerequisite (the 7.2 client sends no `ActivitySelectAvatarCardReq` for the roguelike activity 2008: the activity page builds no sub page for its type and no compiled page drives its invite dialog, 062 "Handlers" 12-03): FEA-339 (test)
 - [ ] prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`, `SetH5ActivityRedDotTimestampReq` or `WinterCampEditSnowmanCombinationReq`, 009 12-01): FEA-283 (test), PRO-178 (test), QST-260 (test), QST-286 (test), FEA-373 (test), FEA-343 (test)
 - [ ] prerequisite (the 7.2 client lacks `IrodoriMasterGalleryCgEndNotify` and `IrodoriMasterGallerySettleNotify` as commands, 009 12-01): FEA-358 (test)
 - [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263 (test)
