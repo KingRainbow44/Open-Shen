@@ -37,6 +37,15 @@ pub struct TowerProgress {
     pub attempt: u32,
     /// Runtime only: official `cur_tower_buff_id`, cleared on every entry, a retry included.
     pub level_buff: Option<TowerBuffId>,
+    /// Runtime only: official `cur_tower_team_id`, 1 from every entry until the half change.
+    pub tower_team: u32,
+}
+
+impl TowerProgress {
+    /// Official `is_upper_part`: team 1's half, and the run before any entry.
+    pub fn is_upper_part(&self) -> bool {
+        self.tower_team <= 1
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -197,6 +206,7 @@ pub fn enter_level(
     run.attempt = attempts.0;
     run.state = RunState::InLevel;
     run.level_buff = None;
+    run.tower_team = 1;
     let enter = EnterTowerLevel {
         uid,
         attempt: run.attempt,
@@ -265,6 +275,19 @@ pub fn surrender(world: &mut World, player: Entity) {
     handlers::notify_cur_level(world, player);
 }
 
+/// Official `forceSetUpTowerTeam`'s record half: 050 fielded `tower_team` in `attempt`.
+pub fn set_up_team(world: &mut World, player: Entity, attempt: u32, tower_team: u32) {
+    let Some(mut run) = world.get_mut::<TowerProgress>(player) else {
+        return;
+    };
+    let chosen = tower_team
+        .checked_sub(1)
+        .is_some_and(|index| (index as usize) < run.teams.len());
+    if run.attempt == attempt && run.state == RunState::InLevel && chosen {
+        run.tower_team = tower_team;
+    }
+}
+
 /// 050 could not run the attempt; it goes back to the `live` level, else to the chosen teams.
 pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32, live: Option<u32>) {
     let Some(mut run) = world.get_mut::<TowerProgress>(player) else {
@@ -312,7 +335,7 @@ mod tests {
 
     use super::*;
     use crate::StarMask;
-    use crate::record::FightStatistic;
+    use crate::record::{FightStatistic, FloorRecord};
     use crate::settle::{LevelOutcome, TowerSettle, on_dungeon_settled};
     use crate::testing::*;
 
@@ -592,6 +615,103 @@ mod tests {
         assert_eq!((back.state, back.attempt), (RunState::InLevel, 1));
         assert!(notify.is_success);
         assert_eq!(run(&harness).level_index, 2);
+    }
+
+    /// Floor 1 passed, then both teams chosen for floor 2 and its first level entered.
+    fn in_two_team_level(harness: &mut Harness) -> u32 {
+        let full = FloorRecord {
+            levels: [1, 2, 3].map(|index| (index, StarMask(0b111))).into(),
+            star_reward_progress: 0,
+        };
+        let mut records = harness
+            .world
+            .get_mut::<TowerRecords>(harness.player)
+            .unwrap();
+        records.floors.insert(TowerFloorId(FLOOR_1), full);
+        harness.choose_teams(FLOOR_2);
+
+        let (_, entered) = enter_level(&mut harness.world, harness.player, 0).unwrap();
+        harness.settle();
+        harness.sent();
+        entered.attempt
+    }
+
+    fn settle(harness: &mut Harness, attempt: u32, outcome: LevelOutcome) {
+        let settle = TowerSettle {
+            attempt,
+            outcome,
+            stars: StarMask(0b1),
+            avatars: BTreeMap::new(),
+            hurt: false,
+            hurt_gadgets: BTreeSet::new(),
+            fight: FightStatistic::default(),
+        };
+        on_dungeon_settled(&mut harness.world, harness.player, &settle);
+        harness.settle();
+    }
+
+    #[test]
+    fn an_entry_starts_the_upper_half_and_team_2_flips_it() {
+        let mut harness = Harness::new();
+        let attempt = in_two_team_level(&mut harness);
+        let entered = run(&harness);
+
+        set_up_team(&mut harness.world, harness.player, attempt, 2);
+
+        assert_eq!(entered.teams.len(), 2);
+        assert!(entered.is_upper_part());
+        assert!(!run(&harness).is_upper_part());
+    }
+
+    #[test]
+    fn a_stale_attempt_or_an_unchosen_team_keeps_the_half() {
+        let mut harness = Harness::new();
+        let attempt = in_two_team_level(&mut harness);
+        let player = harness.player;
+
+        set_up_team(&mut harness.world, player, attempt + 1, 2);
+        set_up_team(&mut harness.world, player, attempt, 0);
+        set_up_team(&mut harness.world, player, attempt, 3);
+
+        assert_eq!(run(&harness).tower_team, 1);
+    }
+
+    #[test]
+    fn passing_the_lower_half_keeps_it_until_the_next_entry() {
+        let mut harness = Harness::new();
+        let attempt = in_two_team_level(&mut harness);
+        let player = harness.player;
+        set_up_team(&mut harness.world, player, attempt, 2);
+
+        settle(&mut harness, attempt, LevelOutcome::Success);
+        let passed = run(&harness);
+        let notifies = harness.sent_of::<TowerCurLevelRecordChangeNotify>();
+        enter_level(&mut harness.world, player, 0).unwrap();
+
+        assert_eq!(passed.level_index, 2);
+        assert!(!passed.is_upper_part());
+        assert!(!notifies[0].cur_level_record.as_ref().unwrap().is_upper_part);
+        assert!(run(&harness).is_upper_part());
+    }
+
+    #[test]
+    fn a_fail_in_the_lower_half_retries_the_level_from_the_upper_half() {
+        let mut harness = Harness::new();
+        let attempt = in_two_team_level(&mut harness);
+        let player = harness.player;
+        set_up_team(&mut harness.world, player, attempt, 2);
+
+        settle(&mut harness, attempt, LevelOutcome::Fail);
+        let failed = run(&harness);
+        let (_, retry) = enter_level(&mut harness.world, player, 0).unwrap();
+
+        assert_eq!(
+            (failed.state, failed.level_index),
+            (RunState::TeamsChosen, 1)
+        );
+        assert_eq!(retry.level_index, 1);
+        assert_eq!(retry.teams, failed.teams);
+        assert!(run(&harness).is_upper_part());
     }
 
     #[test]

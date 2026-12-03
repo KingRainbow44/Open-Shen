@@ -280,6 +280,13 @@ fn tower_team_set_up(world: &mut World, set_up: &TowerTeamSetUp) {
 
     // Official `forceSetUpTowerTeam`; the level's script calls `SetIsAllowUseSkill(1)` later.
     set_allow_use_skill(world, player, false);
+
+    let half = dungeon_of(world, player)
+        .and_then(|scene| world.get::<TowerRun>(scene))
+        .map(|run| (run.attempt, run.team));
+    if let Some((attempt, tower_team)) = half {
+        progress::set_up_team(world, player, attempt, tower_team);
+    }
 }
 
 fn select_tower_buff(world: &mut World, intent: SelectTowerBuff) {

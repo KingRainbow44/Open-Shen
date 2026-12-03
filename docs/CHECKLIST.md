@@ -453,7 +453,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
 - [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (12 tests): DUN-52, DUN-53, DUN-54, DUN-102, DUN-55, DUN-56, DUN-115
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (7 tests): DUN-57, DUN-58, DUN-59, DUN-60
-- [ ] **DUN 8.16** Spiral Abyss: chamber runtime (6 tests): DUN-62, DUN-63, DUN-64, DUN-66
+- [ ] **DUN 8.16** Spiral Abyss: chamber runtime (7 tests): DUN-62, DUN-63, DUN-64, DUN-66, DUN-117
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-69, DUN-70
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (12 tests): QST-3, QST-4, QST-8, QST-10, QST-13, QST-18, QST-16
 - [ ] **QST 9.2** The quest log, variables and quest notifies (9 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29
@@ -798,7 +798,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Scene environment zones": the animal zones of scene 3's level-1 areas with none in the pack, official shapes for the fitted ones, and every scene but 3, 4 and 9): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
-- [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, PLT-164 (test), CMB-83 (test), DUN-12 (test)
+- [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, PLT-164 (test), CMB-83 (test), DUN-12 (test), DUN-117 (test)
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, WLD-397 (test), PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test), WLD-417 (test)
 - [ ] server data (079 "Snezhnaya train calls"): CMB-173 (test)

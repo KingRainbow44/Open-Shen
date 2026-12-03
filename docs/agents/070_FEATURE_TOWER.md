@@ -419,7 +419,15 @@ pub(crate) fn check_and_refresh(world: &mut World, player: Entity);
 - 050's `TowerEnterFailed { uid, attempt, live }` reaches `on_enter_failed` through 032; the
   current attempt goes back to the attempt `live` names (a level not yet settled that the player
   stands in or is heading to), staying `InLevel`, else to `TeamsChosen`.
-- Not built: the mirror team half (`is_upper_part` stays true).
+- The half (official `cur_tower_team_id`, not saved): `TowerProgress.tower_team` is 1 from every
+  entry, a retry included. 050's `set_up_team` (the level script's `TowerMirrorTeamSetUp`) fields
+  the next team; the seam then calls `progress::set_up_team(world, player, attempt, tower_team)`
+  with its `TowerRun`'s attempt and team, which a stale attempt, a run not `InLevel` or a team id
+  outside 1 to the chosen count leaves alone. `TowerCurLevelRecord.is_upper_part` is
+  `tower_team <= 1`. As official, a pass keeps the half until the next entry (the settle's
+  `TowerCurLevelRecordChangeNotify` after a second half says lower), the half change itself sends
+  no tower notify, and `TowerEnterLevelReq` names no half. The rest of the second half (the team
+  change, the time over both halves, the star conditions) is 050's.
 
 ### Settle (`settle.rs`)
 
@@ -670,7 +678,11 @@ Unit tests:
   `a_pick_must_be_among_the_cached_offers`,
   `surrender_in_a_level_cancels_it_and_resets_the_run`,
   `a_failed_entry_goes_back_to_the_chosen_teams_unless_stale`,
-  `a_failed_entry_from_a_live_level_goes_back_to_that_level`.
+  `a_failed_entry_from_a_live_level_goes_back_to_that_level`,
+  `an_entry_starts_the_upper_half_and_team_2_flips_it`,
+  `a_stale_attempt_or_an_unchosen_team_keeps_the_half`,
+  `passing_the_lower_half_keeps_it_until_the_next_entry`,
+  `a_fail_in_the_lower_half_retries_the_level_from_the_upper_half`.
 - `settle.rs`: `stars_keep_the_best_bits_per_level`, `the_first_pass_reward_is_granted_once`,
   `a_schedule_floor_takes_the_reward_group_room_reward`,
   `the_last_level_opens_the_next_floor_and_names_it`, `a_failed_level_keeps_the_records_and_the_level`,
@@ -1095,3 +1107,10 @@ each proves:
   names field 8, two tests pin the answer to the running period's summary and to an answer
   before the first visit, and the old-save and clock-rewind edges are recorded as accepted
   (First visit above).
+- [12-03-2026] (00:08:12) `feat/feature-tower-mirror-half`, DUN-117: the run's half, from official
+  3.4 `forceSetUpTowerTeam`, `enterTowerLevelDungeon` and `TowerCurLevelRecord::toClient`
+  (Entering a level above). `TowerProgress.tower_team` (runtime, as official does not save
+  `cur_tower_team_id`) is 1 at every entry and takes 050's fielded team at the half change, so
+  `is_upper_part` no longer stays true. Tests seen failing on `todo!()` first. The spire
+  chambers' half change waits on their group triggers (079 "Server group, block and scene Lua");
+  DUN-117's floor 5 check does not. In-game: both checks, not run.

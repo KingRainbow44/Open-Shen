@@ -31,8 +31,9 @@ record handbook.
   `SelectTowerBuff`, `SurrenderTowerLevel`; `enter_level`, the `TowerEnterLevelReq` checks the
   seam answers with (one weighted offer per buff list, kept per level id for the day, the
   `EnterTowerLevel` it runs, with the level row's monster level), `TowerBuffSelectReq`,
-  `TowerSurrenderReq` and `on_enter_failed` for 050's `TowerEnterFailed` (back to the level still
-  live, else to the chosen teams).
+  `TowerSurrenderReq`, `on_enter_failed` for 050's `TowerEnterFailed` (back to the level still
+  live, else to the chosen teams) and `set_up_team`, the half (`tower_team`, official
+  `cur_tower_team_id`) 050's half change fields.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/record.rs`: `TowerRecords` (with `entrance_stars`), `FloorRecord`, `MonthlySummary`,
   `FightSummary`, `FightStatistic` (official `TowerFightStatistic`: reveals, the level sums

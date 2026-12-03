@@ -352,7 +352,7 @@ fn floor_to_client(
     }
 }
 
-/// Official `TowerCurLevelRecord::toClient`; the second half is slice B's to track.
+/// Official `TowerCurLevelRecord::toClient`.
 fn cur_level_to_client(run: &TowerProgress) -> TowerCurLevelRecord {
     let Some(floor) = run.floor else {
         return TowerCurLevelRecord {
@@ -376,7 +376,7 @@ fn cur_level_to_client(run: &TowerProgress) -> TowerCurLevelRecord {
         cur_level_index: run.level_index,
         tower_team_list,
         buff_id_list: run.buffs.iter().map(|buff| buff.0).collect(),
-        is_upper_part: true,
+        is_upper_part: run.is_upper_part(),
         ..TowerCurLevelRecord::default()
     }
 }
