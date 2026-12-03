@@ -151,7 +151,10 @@ pub fn attach_guard(world: &mut World, scene: Entity) -> Result<(), GuardRefused
 
 /// Official `stopTransferGuard(false)`: nobody is moved back.
 pub fn stop_guard(world: &mut World, scene: Entity) {
-    let Some(guard) = world.entity_mut(scene).take::<TransferGuard>() else {
+    let Ok(mut entity) = world.get_entity_mut(scene) else {
+        return;
+    };
+    let Some(guard) = entity.take::<TransferGuard>() else {
         return;
     };
     cancel(world, guard.timer);
