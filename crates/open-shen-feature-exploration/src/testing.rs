@@ -1203,7 +1203,7 @@ fn region_search_reads() -> RegionSearchReads {
     }
 }
 
-/// An open zone over one group and a closed one over none, after 7.2's Sumeru death zones.
+/// An open level 3 zone over one group and a closed one over none, after 7.2's Sumeru zones.
 pub(crate) const OPEN_ZONE: u32 = 330101;
 pub(crate) const CLOSED_ZONE: u32 = 330111;
 pub(crate) const ZONE_GROUP: GroupId = GroupId(133301142);
@@ -1212,6 +1212,7 @@ fn death_zone_tables(tables: &mut ExplorationTables) {
     let open = DeathZoneConfig {
         id: OPEN_ZONE,
         is_default_open: true,
+        level: 3,
         group_list: vec![ZONE_GROUP],
         ..DeathZoneConfig::default()
     };
@@ -1226,7 +1227,13 @@ fn death_zone_tables(tables: &mut ExplorationTables) {
         base_erosion: 0.0,
         erosion_rate: -30.0,
     };
-    tables.death_region_levels = Table::from_rows("death region levels", vec![outside]).unwrap();
+    let level_3 = DeathRegionLevelRow {
+        death_zone_level: 3,
+        base_erosion: 40.0,
+        erosion_rate: 1.0,
+    };
+    let levels = vec![outside, level_3];
+    tables.death_region_levels = Table::from_rows("death region levels", levels).unwrap();
 }
 
 pub(crate) const MICHIAE_SCENE: SceneId = SceneId(7);

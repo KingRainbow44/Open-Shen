@@ -384,6 +384,10 @@ mod tests {
         regional_play::var_value(&harness.world, harness.player, EXTRA)
     }
 
+    fn base(harness: &Harness) -> f32 {
+        regional_play::var_value(&harness.world, harness.player, BASE)
+    }
+
     fn enabled_in_region(harness: &mut Harness) -> Vec<(bool, bool)> {
         let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
         let flags = notifies.iter();
@@ -476,8 +480,10 @@ mod tests {
         let started = check(&mut harness, OPEN_ZONE);
         let ticked = check(&mut harness, OPEN_ZONE);
 
-        assert_eq!(started, (Some(0.0), vec![true]));
-        assert_eq!(ticked, (None, Vec::new()));
+        assert_eq!(started, (Some(4.0), vec![true]));
+        assert_eq!(ticked, (Some(4.0), Vec::new()));
+        assert_eq!(base(&harness), 40.0);
+        assert_eq!(extra(&harness), 1.0);
         assert_eq!(
             enabled_in_region(&mut harness),
             [(true, true), (true, true)]
@@ -588,7 +594,8 @@ mod tests {
         let open = resumed(&mut harness, OPEN_ZONE);
 
         assert_eq!(closed, (None, Vec::new()));
-        assert_eq!(open, (Some(0.0), vec![true]));
+        assert_eq!(open, (Some(4.0), vec![true]));
+        assert_eq!(base(&harness), 40.0);
         assert_eq!(enabled_in_region(&mut harness), [(true, true)]);
     }
 
@@ -614,7 +621,7 @@ mod tests {
 
         let revived = reborn(&mut harness);
 
-        assert_eq!(revived, (Some(0.0), Vec::new()));
+        assert_eq!(revived, (Some(4.0), Vec::new()));
         assert_eq!(extra(&harness), 0.0);
         assert_eq!(enabled_in_region(&mut harness), [(true, true)]);
     }
