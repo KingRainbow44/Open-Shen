@@ -399,6 +399,8 @@ pub struct NewActivityRow {
     pub watchers: Vec<u32>,
     #[serde(rename = "dungeonIdList")]
     pub dungeons: Vec<DungeonId>,
+    #[serde(rename = "activityCoinIdList")]
+    pub coins: Vec<ItemId>,
 }
 
 impl Row for NewActivityRow {
@@ -1777,6 +1779,16 @@ mod tests {
             (row.cond_group, row.watchers),
             (vec![5343001], vec![15343001])
         );
+    }
+
+    #[test]
+    fn a_row_reads_the_coins_it_owns() {
+        let json = r#"{"activityId": 2017, "activityType": "NEW_ACTIVITY_FUNGUS_FIGHTER",
+            "activityCoinIdList": [151, 152]}"#;
+
+        let row: NewActivityRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.coins, [ItemId(151), ItemId(152)]);
     }
 
     #[test]

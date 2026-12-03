@@ -62,6 +62,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   group go out as `ChangeActivityAbilityGroups` (`AbilityGroupChange::Attach` on start and on
   each login of an opening record, `Detach` on settle and on the drop of an open record), for
   the seam's avatar filter call.
+- `src/activity_coin.rs`: Player-core's `ActivityCoins` by owning activity (official
+  `addVirtualItem`'s typed coins, else the row's `activityCoinIdList`): `owned_coins` for each
+  info's `activity_coin_map`, and `ActivityCoinInfoNotify` to each opening owner on a grant or
+  payment of one.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
   checks) for the game seam's 7.2 arena requests; `ArenaChallengeKey`, `level_of_challenge`
@@ -371,7 +375,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `activity_cond_set_map`; a group the table lacks reads as a cond id), then, only for an
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed;
-  the kind's activity coins; the content closed flag) and the schedule list built from a record; `send_info` for a kind's
+  the owned `ActivityCoins` under the kind's activity coins; the content closed flag) and the schedule list built from a record; `send_info` for a kind's
   detail change, `send_coin_info` (`ActivityCoinInfoNotify`) for a coin change.
 - `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, its flower themes, poetry,
   chess cards and entry, and master levels): the chess open exec through `on_exec`, the chess
