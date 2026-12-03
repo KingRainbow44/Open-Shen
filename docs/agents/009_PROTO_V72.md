@@ -442,9 +442,9 @@ them (it names `GetPlayerTokenReq.account_type` and `sub_channel_id`, for exampl
 - The gate ticket, base `GetPlayerTokenReq.ticket` (v70 986), is 7.2 field 965, a string the dump
   labels `ticket`; the client recovery agrees by elimination over the request's strings (human:
   "gate ticket is field 965; verified at the first in-game login"). An unticked in-game check
-  confirms it from the first captured `GetPlayerTokenReq`. With only v72 enabled detection has one
-  candidate; with `all-versions` v70's `GetPlayerTokenReq` is 25580 and v72's is 24604, so there
-  is no ambiguity.
+  confirms it from the first `GetPlayerTokenReq` in the gate trace. With only v72 enabled
+  detection has one candidate; with `all-versions` v70's `GetPlayerTokenReq` is 25580 and v72's
+  is 24604, so there is no ambiguity.
 - `GetPlayerTokenReq.account_type` is 15, recovered from the client: the dump's `account_type`
   label on 793 is wrong, and 793 is `lang` (AstaPS). `account_ext` and `psn_region` are the
   strings 1 and 5 in an order nothing recovers, so both stay out. Several `GetPlayerTokenRsp`
@@ -638,7 +638,7 @@ Tool tests (bun, in `scripts/v72/`):
 - `a_message_reached_only_through_its_own_dump_pair_is_listed_apart`
 
 Golden tests in Open-Shen-Protocol `v72/tests/golden.rs`, against the version crate directly, with
-bytes built by hand from the v72 schema once it exists (no captured traffic: captures hold account
+bytes built by hand from the v72 schema once it exists (no recorded traffic: recordings hold account
 tokens):
 
 - `v72_ping_req_decodes_hand_built_bytes`
@@ -1152,10 +1152,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
 - [11-19-2026] (22:27:48) Review of 048's client gadgets: the `init_euler_angles` evidence in
   `overrides.json` now says what the packets hold (y the heading, and in a few packets x and z a
   small pitch and roll), not "only y"; the mapping is unchanged. The 7.2 client's life rule for a
-  client gadget is `life_by_owner_type` (base field 500, AstaPS 126), not yet seen in a captured
+  client gadget is `life_by_owner_type` (base field 500, AstaPS 126), unconfirmed for a 7.2
   create, so 3.4's `is_true_life_time_by_owner` stays unmapped and 048's `ByOwner` is inactive on
-  7.2 until a create carrying 126 is captured. The 7.2 client id mark has two candidates (bit 31,
-  or the index bits 0x300000), recorded in 048's Open questions for the human.
+  7.2 until a recording of a create carrying 126 confirms it. The 7.2 client id mark has two
+  candidates (bit 31, or the index bits 0x300000), recorded in 048's Open questions for the human.
 - [11-19-2026] (23:12:50) Review fixes to the 22:23:51 recovery, each an `overrides.json` entry
   with a golden test seen failing first:
   - Base gains `GetProfilePictureDataReq` and `GetProfilePictureDataRsp` (1734, 1735, lock
@@ -1232,7 +1232,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     26676, `GetRegionSearchReq` 29966, `ReunionBriefInfoReq` 4610 and `GetHomeExchangeWoodInfoReq`
     4386.
   - Gaps base lacks in those: `EntityForceSyncReq` 25153 field 13 (`parent_quest_id` in the dump
-    and Starlight-Protocol's 7.0; two of three captured frames carry it), and `QuestTransmitReq`
+    and Starlight-Protocol's 7.0; 7.2 frames carry it), and `QuestTransmitReq`
     8227 uint32 field 2 (`template_loading_id` in Starlight-Protocol's 7.0 and AstaPS) and bool
     field 13. They enter base under the Base gaps rule when 032 or 059 needs them.
   - Named but not mapped, base lacks them: the character screen's `GetAvatarRecommendationReq`
@@ -1285,7 +1285,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `AvatarChangeElementTypeRsp` (one of 21521, 7958, 24165 and 34656, retcode-only responses the
     client does not tell apart), `SaveCoopDialogReq` and `Rsp`, and `AvatarInfo` 30. The 20594
     claim-all bool at 4 has no base field.
-  - The 1724 drown check now lures a hilichurl near Starfell Lake, since the captured entity id was
+  - The 1724 drown check now lures a hilichurl near Starfell Lake, since the recorded entity id was
     a monster's.
 - [11-20-2026] (11:31:00) Correction to the 11-19-2026 (23:12:50) entry: `GetProfilePictureDataRsp`
   27386 carries `special_profile_picture_list` at 14, not 5. The client's profile picture dialog
@@ -2296,8 +2296,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     info's block id 3). The save's 9733 also comes from the block set check (052).
   - Regenerating again reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
     change; left out of the commits. Gap summary: 1335 of 1782 base commands have a 7.2 cmd id.
-- [11-23-2026] (16:45:00) `fix/world-home-batch7-follow-ups`, from the in-game lead's runtime
-  capture: the 7.2 client sends the ascension limit page's Masterless Stella Fortuna confirm as
+- [11-23-2026] (16:45:00) `fix/world-home-batch7-follow-ups`, from the in-game lead's gate
+  trace: the 7.2 client sends the ascension limit page's Masterless Stella Fortuna confirm as
   cmd 3595 (`385a60be80808090a1f8fa05`: the row's from-level 90 at 7, the avatar guid at 12), a
   class the version dump lacks. `AvatarExtraLevelUpgradeReq` moves from 25701 to 3595 with
   `avatar_guid` 12; the from-level has no base field and stays unmapped. 25701, the dump's
@@ -2307,7 +2307,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
 - [11-23-2026] (17:32:59) Client recovery for the lead's R03 fails: base gains the 7.2-only
   `ReliquaryPendingDataNotify` (command 1785, no fields, real name unrecovered), mapped to 229
   from the item module's packet switch, and `AvatarExtraLevelUpgradeReq.from_level` (2), mapped
-  to 7 from the runtime capture. Golden tests (the full 3595 capture now decodes with no unknown
+  to 7 from the gate trace. Golden tests (the full recorded 3595 body now decodes with no unknown
   field; 229 is an empty body) failed before the regeneration. The generator's usual field
   reorders in `cmd_dungeon`, `cmd_fight` and `cmd_item` were left out of the diff.
 - [11-23-2026] (18:14:25) Client recovery for plan 074 on `fix/feature-gcg-human-findings`:
@@ -2334,7 +2334,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `avatar_id`, the guessed `source_page` and `option_flag`. Base gains
     `GetGameplayRecommendationReq.type` (5; 7.2 6) and `GetGameplayRecommendationRsp.type` (10; 7.2
     3), named in the dump.
-  - Golden tests: the captured Training Guide request decodes; the response and the Domains entry
+  - Golden tests: the recorded Training Guide request decodes; the response and the Domains entry
     round-trip. The regeneration's unrelated reorders in `cmd_dungeon`, `cmd_fight` and `cmd_item`
     were left out.
 - [11-23-2026] (22:46:43) `fix/game-ingame-r12-fails`, client recovery: `DailyDungeonEntryInfo`
@@ -2351,7 +2351,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   Living Beings page reads the field 3 map for kill and capture count entries and the field 10 map
   for fish entries. Golden test: both lists round-trip beside the codex ids.
 - [11-24-2026] (00:45:00) `feat/proto-v72-m8-recovery-r1`, M8 recovery batch from static analysis
-  of the 7.2 client (input 7) and one in-game capture; evidence in `overrides.json` and
+  of the 7.2 client (input 7) and one gate trace; evidence in `overrides.json` and
   `names.toml`, golden tests in `v72/tests/golden.rs`. Method: find unmapped classes of the
   base message's shape in the single-file export (cmd id, field numbers, field names that carry
   a known obfuscated name), confirm the class's cmd id getter (`mov ax,imm16`), then tell
@@ -2371,7 +2371,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Base: commands 1793 to 1798 for `HomeSaveBlueprintToSlotReq`/`Rsp`,
     `IrodoriMasterStartGalleryReq`, `PushTipsReadFinishReq`, `ScenePlayOwnerCheckReq` and
     `ScenePlayOwnerStartInviteReq`; `GadgetInteractReq.claim_times` (7), mapped at 1 from the
-    in-game lead's capture of a 40 resin double claim (2 at 1) and the interact sender writing
+    in-game lead's gate trace of a 40 resin double claim (2 at 1) and the interact sender writing
     the claim count there (048 builds the cost and rolls). Locks blessed.
   - 7.2 avatar choice per mist trial slot is a oneof of `mist_trial_avatar_id` (6) and
     `formal_avatar_guid` (1); base's `SelectAvatarIndex` is empty, so v72 declares the oneof but
@@ -2379,7 +2379,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Found, no cmd id in 7.2 (the class exists without a getter): `TreasureMapRegionInfoNotify`,
     `CrystalLinkEnterDungeonReq` and `CrystalLinkEnterDungeonRsp`. No 7.2 class of the shape:
     `WinterCampStageInfoChangeNotify`, `FungusCultivateReq` (as batch 7 found).
-  - Not recovered, left to a runtime capture: the empty requests (`HomePlantInfoReq`,
+  - Not recovered, left to a gate trace: the empty requests (`HomePlantInfoReq`,
     `HomeGetFishFarmingInfoReq`, `HomeGetBlueprintSlotInfoReq`, `GetActivityScheduleReq`,
     `GetOpActivityInfoReq`, `GetExpeditionAssistInfoListReq`), `HomeUpdateFishFarmingInfoRsp`,
     `ActivityTakeAllScoreRewardReq`, `BackRebornGalleryReq`, the Stage A gallery score notifies,
@@ -2412,7 +2412,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     the plant table keyed by seed id; 5 is the remaining field.
   - The other undecodable realm entry requests (3486, 28013, 2280, 24181, 29625, 9469, 1419, 7253,
     5863) and the periodic empty 2343 were tied to a sender module but not to a base message;
-    left to a runtime capture.
+    left to a gate trace.
 - [11-24-2026] (09:45:00) `feat/m8-recovered-request-handlers`: base `SelectAvatarIndex` gains
   the oneof `detail` (`mist_trial_avatar_id` 1, `formal_avatar_guid` 2, Starlight's declaration
   order), so the 7.2 choices at 6 and 1 reach base; lock blessed, golden test
@@ -3321,7 +3321,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     seen failing first.
   - Read but not decided: `AddNoGachaAvatarCardNotify` (ACC-129, PRO-60): the handler clones the
     notify and the card popup reads only `item_id` 13, the transfer list, `is_transfer_to_item`
-    and `reason`, never 12 or 2, so only a capture of a live grant orders the two levels.
+    and `reason`, never 12 or 2, so only a recording of a grant orders the two levels.
     `ChapterStateNotify` (PRO-164): the handler reads only the two nested messages' bools (8's
     as a flag for a log line, 11's to show a tip), not the level or the time.
     `GetCityReputationMapInfoRsp` (PRO-97): the handler copies the bools 2, 10 and 3 into the map
@@ -3610,8 +3610,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Golden tests `v72_player_login_rsp_carries_the_new_player_at_15_and_the_ability_hash_switch_at_2`
     and `v72_eye_point_state_notify_keys_the_region_by_its_entity_at_15`, seen failing first.
   - Checked, no change: `PlayerLoginReq.client_token`. The request's writer (0x15123B1A0) sets
-    none of the five uint32 candidates before it jumps into virtualized code, matching the 11-26
-    capture with none on the wire. Since b11de853e the gate fills `client_token` from the
+    none of the five uint32 candidates before it jumps into virtualized code, matching 7.2
+    behaviour, none on the wire. Since b11de853e the gate fills `client_token` from the
     session's KCP token before the game reads it, so the 7.2 field is not needed.
   - Not decided: `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid` among the
     unnamed bools 74, 646 and 1352 (PLT-92). The 0x150809C20 dispatcher's 27808 case calls a
@@ -3693,8 +3693,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_chair_lock_and_sit_down_carry_the_direction_at_11_and_7`, seen failing first.
   - Checked, no change: `AvatarDieAnimationEndReq.die_guid` at 6. The dump's class holds only
     `reborn_pos` 10, `die_guid` 6 (uint64, offset 0x20) and `skill_id` 14, all under their real
-    names, so 6 is `die_guid`. The 7.2 client fills it with the dead avatar's entity id: the
-    11-27 capture sent 134217736 (0x08000008), the avatar entity id of the ability invokes beside
+    names, so 6 is `die_guid`. The 7.2 client fills it with the dead avatar's entity id: a
+    gate trace has 134217736 (0x08000008), the avatar entity id of the ability invokes beside
     it, while the session's guids are 64-bit. Official 3.4's `onAvatarDieAnimationEndReq` only
     echoes `die_guid` and `skill_id` into the reply and acts on `reborn_pos`; `revive.rs` echoes
     the same way and never looks the value up, so the handler is right.
@@ -5552,7 +5552,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     (`price_low_limit` 12, `expected_price` 8), but neither 7.2 name (7 `HBKADCBMOCK`, 9
     `AMCMGAAIJJE`) appears in the 6.5, 6.6 or 7.0 name tables, whose names change every version,
     and AstaPS sets its two 7.0 names with no reader behind the choice. Official 3.4 sets
-    `price_low_limit` to `expected_price` minus the config's space, so a capture where the two
+    `price_low_limit` to `expected_price` minus the config's space, so a recording where the two
     differ would settle both.
   - PRO-148's partial line no longer says `AbilityAppliedModifier` 16, `AbilityAttachedModifier`
     6, `AbilityMixinRecoverInfo` 10 and `AbilityIdentifier` 1 stay bools: protocol main types all
@@ -5714,7 +5714,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     the count. The commands stay blocked on the client lacking `ExpeditionStartReq`, so nothing
     is built either way.
   - Not settled: `PlayerEyePointStateNotify` 13 and 14 (PRO-34, WLD-360). The client never reads
-    them, so no trace can order them; a capture of the notify for a region with known config and
+    them, so no trace can order them; a recording of the notify for a region with known config and
     group ids would.
   - Not settled: `GetPlayerTokenRsp`'s white list and watchdog bools among 74, 646 and 1352
     (PLT-92). The reply's handler is virtualized; a trace of it shows nothing a static read could
@@ -5812,7 +5812,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     argument switch gives argument 15 a one-uint32 class whose reader takes it under tag 0x70
     (field 14), so 14 stays, labelled client. `AbilityMetaAddAbility.ability` 15 is relabelled
     client the same way (the argument 13 sender's class reads it under tag 0x7A; AstaPS agrees).
-    `AbilityMetaAddSpecialEnergyValue.special_energy_delta` 5 rests on the runtime capture its
+    `AbilityMetaAddSpecialEnergyValue.special_energy_delta` 5 rests on the gate trace its
     override cites, not on the export.
   - Not settled by the audit: two same-typed fields at swapped numbers pass it, so the same-typed
     groups PRO-148's partial line names stay open, as do the 128 messages above.

@@ -17,7 +17,7 @@ the work that turns the seeded chain into the shape official accepts steps in. I
   fail and rollback branches, hidden `finishParent` steps, and steps that only make sense running
   alongside others (Design, "Measurements");
 - which findings the evidence at hand settles offline, and which need a recording of the official
-  server, with the packets and moments to record (Design, "Evidence" and "Capture");
+  server, with the packets and moments to record (Design, "Evidence" and "Recording");
 - the `Curated` row rules, format and provenance (Design, "Offline rules" and "Curated rows");
 - the shape check that keeps the counts reproducible and stops regressions (Design, "The shape
   check");
@@ -28,7 +28,7 @@ exec handlers (`059_QUEST_HANDLERS`), the talk table and its begin conds (`060_Q
 `017_RESOURCES_TABLES`), the overlay format and the seed command (`018_RESOURCE_PACK`), and the
 sub quests that have no row at all (`079_SERVER_DATA.md#quest-accept-data`,
 `docs/wiki/missing-resources/quest-accept.md`). This plan reshapes rows that exist; filling an
-entrance placeholder is 079's, though the capture sessions below record both at once.
+entrance placeholder is 079's, though the recordings below take both at once.
 
 ## Depends on
 
@@ -167,13 +167,13 @@ principles: official behaviour first, never a guess past the evidence):
    reworked or added keeps the seed and falls to the classes below. Settles the step as
    `Official`; no rule runs over it (human answer 2026-11-26).
 3. **Repaired**: a non-chain `FanSeed` row (three-param state conds, AstaPS-Resource's repairs
-   from older binouts). Kept as is; a finding on one goes to capture.
+   from older binouts). Kept as is; a finding on one goes to recording.
 4. **Derived**: a mechanical rule from client data official reads (D1 to D5, rules R1 to R4
    below), the official 3.4 semantics of the content or cond involved, and the main's own data.
    Settles the finding offline, only in mains official 3.4 does not hold.
 5. **Hint**: D2b, D3's weak cases, D6 to D8, `subIdSet`, the two-param tell, guide data (several
    steps guiding to different NPCs at once), the client's quest Lua (`luaPath`, not in the pack;
-   client recovery from the 7.2 client). Never settles a row alone; it picks capture targets or
+   client recovery from the 7.2 client). Never settles a row alone; it picks recording targets or
    backs a derived rule.
 6. **Reported**: what players saw on official (the maintainer's reports, quest log screenshots,
    videos showing several objectives at once), as the ascension rows already use. Backs a derived
@@ -184,7 +184,7 @@ AstaPS and Grasscutter force or re-check steps at login for some mains (AstaPS's
 support classes, 303's statues); their choices count as Reported, never as Derived.
 
 Settled offline: every strong finding whose rule (below) yields one answer, 910 mains. Needs a
-capture: the 881 hint-only mains, every finding a rule leaves open (every `ParallelTalk` group, a
+recording: the 881 hint-only mains, every finding a rule leaves open (every `ParallelTalk` group, a
 comb choice, an entrance cond), every finding on a Repaired row, and every EQ main whose event has
 closed on official, which no recording can reach any more (those stay on their derived rows, or
 blocked).
@@ -222,12 +222,12 @@ same event.
   rules move) end on different accept conds once R0 has run, and the rows chain them one after
   another (one anchor every other waits on, directly or through the chain), the later anchors are
   co-accepted with that first one, and the set's finding steps with them; R0 then runs again over
-  the larger set (B9, 11-28). Anchors the rows do not chain still go to capture.
+  the larger set (B9, 11-28). Anchors the rows do not chain still go to recording.
 - **R8 Rowless anchor.** When a set's only anchor A has no row (most often the main's entrance, a
   quest 0 placeholder), so its accept cond cannot be copied, and every finding of the set is a
   `TalkGate`, `FailAtAccept` or `LateCounter`, the set's steps wait on
   `QUEST_COND_STATE_EQUAL [A, 2]` instead: accepted as soon as A is, in the post quest pass of
-  A's own accept (B10, 11-28). Other kinds on a rowless anchor go to capture.
+  A's own accept (B10, 11-28). Other kinds on a rowless anchor go to recording.
 - **R9 Giving activation.** A step finished on an item giving nothing activates opens it in its
   own begin exec (Design, "Item giving activation"; B12, 11-28).
 - **R10 `subIdSet`.** When the rules move a step of a `subIdSet` (or anchor one on it), every step
@@ -244,7 +244,7 @@ A step with several anchors is co-accepted with all of them, and an anchor the r
 as whatever it is co-accepted with. That yields one answer only when every anchor ends on the same
 accept cond (and comb) once R0 has run (4012's 401217, anchored on 401203 and on 401216, which is
 co-accepted with 401203), or when R7 takes them (11-28); other anchors that end on different conds
-send the main to capture (11-27).
+send the main to recording (11-27).
 
 Official 3.4 for R7, R8, R10 and R11 and for the shapes no rule clears, over the seed's derived
 findings in the 2,084 mains it holds with the 7.2 step set (7.2.0-wave47 pack with the seed's rows
@@ -314,7 +314,7 @@ a different way than official most of the time, which is why they stay `Inferred
 
 A batch is applied when, after it, the shape check shows the main's strong findings gone, no new
 finding, and the `finishParent` path free of cycles. A rule that would rewrite a Repaired,
-`Curated` or `Captured` row stops the batch for that main and sends it to capture.
+`Curated` or `Captured` row stops the batch for that main and sends it to recording.
 
 ### Curated rows
 
@@ -335,7 +335,7 @@ Rows land in the resource pack repository's `overlay/7.2.0/QuestAccept.json`, th
 - A row rebuilt from a recording of the official server (Evidence, class 1) is `Captured` (human
   answer 2026-11-28), the reader's `OverlaySource::Captured`, where it took `Curated` until then.
   No server rule reads the label. The pack repository's build gains `Captured` in its accepted
-  source list with the first captured batch. No `format_minor` bump (a label is not a field), but
+  source list with the first recorded batch. No `format_minor` bump (a label is not a field), but
   a pack carrying it needs a server that reads it, so this server change merges first.
 - One batch per commit in the resource pack repository, its rows appended in `subId` order.
 
@@ -348,7 +348,7 @@ with no row field:
 - this plan's Progress gains a dated line per batch, with the shape check's counts before and
   after.
 
-### Capture
+### Recording
 
 What a recording of the official server must hold to settle a main, for the recovery tool 079
 specifies. One playthrough per main on an account standing just before its entrance; a second
@@ -431,7 +431,7 @@ pub fn shape(tables: &QuestTables) -> Vec<ShapeFinding>;
 - D9 and D10 (`FailPastRowless`, `FailOnCoAccepted`) are `Derived`, anchored and blocking as
   `FailAtAccept` is: blocking when the fail content alone fails the step and the step is on the
   `finishParent` path. D9's anchor is the entrance (R3); D10's is the co-accepted step A, and its
-  fix is not R3 but a capture of A's accept. D10 reads the main's other derived findings, so it
+  fix is not R3 but a recording of A's accept. D10 reads the main's other derived findings, so it
   runs last.
 
 ### Accept cycles
@@ -541,7 +541,7 @@ picked. Batch B8 gives these lists `LOGIC_OR`:
   list is a finish list and the step is on the `finishParent` path. It reads `TalkRow::next_talks`
   and `TalkTables::led_from`, the talks whose `nextTalks` name a talk.
 
-If the answer is `LOGIC_AND`, B8's rows are withdrawn and D11 becomes a capture target list.
+If the answer is `LOGIC_AND`, B8's rows are withdrawn and D11 becomes a recording target list.
 
 Tests: unit fixtures in `shape.rs` (a finish list that fires and blocks, a fail list that fires
 without blocking, quiet under `LOGIC_OR`, with a talk running on into another, and on a rowless
@@ -868,7 +868,7 @@ None.
 
 ## Packets
 
-None sent or handled. The recorded set is in Design, "Capture".
+None sent or handled. The recorded set is in Design, "Recording".
 
 ## Data
 
@@ -985,7 +985,7 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   2), so no rule runs over them: 371's `TalkGate` clears, and 398's, 1029's and 11014's
   `ParallelTalk` findings stay, as official 3.4 serializes those steps too. 398's counters 39805
   and 39806 take official's rows over their `Inferred` ones (on 99902's finish). D8-only 306,
-  351, 356, 370 and 20101: no change; their hints go to the capture queue.
+  351, 356, 370 and 20101: no change; their hints go to the recording queue.
 - [x] **B3 (P1).** The post-3.4 AQ mains official 3.4 does not hold, by R0 to R4 (R5 withdrawn):
   112 `Inferred` rows over 40 mains (4012 on 11-27); the 12 a rule could not settle go to C1
   (Progress, 11-26 and 11-27).
@@ -1044,9 +1044,9 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
 - [x] **T5.** Group var writers (Design, "Group var writers"): `Server/GroupQuestVarWriter.json`,
   its loader and the runtime that writes the world owner's global var on the row's group event
   (Progress, 11-28). QST-288.
-- [x] **C1.** The capture queue: every main left open by B1 to B6 and the 881 hint-only mains,
+- [x] **C1.** The recording queue: every main left open by B1 to B6 and the 881 hint-only mains,
   AQ and LQ first, written into 079's quest accept entry as the recording list with the moments
-  of Design, "Capture". EQ mains whose event has closed are listed as unrecordable. Written
+  of Design, "Recording". EQ mains whose event has closed are listed as unrecordable. Written
   after C2, from a pack with its rows (Progress, 11-30). QST-95.
 - [x] **C2.** Against 079's quest accept rows: re-check a sample of derived mains (at least 398,
   1014, 2009, 3007, 70828) against them; a rule they contradict is withdrawn and its batches
@@ -1094,7 +1094,7 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   all three mains and no row was written (C2's rule: a rule official contradicts is withdrawn).
   On those rows a hidden step finishes only when the client's talk reaches the server after its
   plot step's `FINISH_PLOT`, the order official's rows imply; QST-88, QST-224 and QST-225 check
-  it in game, and 079's quest accept entry records what to capture. Real pack tests
+  it in game, and 079's quest accept entry lists what to record. Real pack tests
   `main_1014_ends_on_its_seeded_rows_and_101301_waits_on_its_end`,
   `main_1015_ends_on_its_seeded_rows_and_accepts_101604` and
   `main_2009_s_parent_finishes_on_its_seeded_rows` pin it (they pass on the unchanged pack, so
@@ -1835,7 +1835,7 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
 - [11-28-2026] (18:13:18) Open question on the `source` of recorded rows answered (human, 2026-11-28: "New
   'Captured' label (recommended)"): `OverlaySource::Captured` added to the reader, with
   `every_source_label_the_pack_writes_parses` covering it (seen failing first). The pack
-  repository's accepted source list gains it with the first captured batch there; no
+  repository's accepted source list gains it with the first recorded batch there; no
   `format_minor` bump, but a pack carrying it needs a server that reads it. QST-96 waits only on
   recordings now.
 - [11-28-2026] (18:55:40) Review fixes for `Captured`: no `format_minor` bump (a label is not a

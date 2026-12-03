@@ -1598,7 +1598,7 @@ its permission node).
 - [11-22-2026] (21:47:45) From 080_QUEST_ACCEPT_AUDIT: the accept rows' shape audited. 98% of
   the `FanSeed` rows are the seed's order chain; of the 118 mains with a row on every step, 1014,
   1015 and 2009 never finish (a hidden step finished by a talk that needs a step the chain
-  finished first), and 1013 and 1016 wait on them. 080 holds the rules, the `Curated` row format, the capture moments,
+  finished first), and 1013 and 1016 wait on them. 080 holds the rules, the `Curated` row format, the recording moments,
   the planned `shape.rs` check with `quest-report --shape`, and the batches; 079's quest accept
   entry has a dated line.
 - [11-22-2026] (21:52:40) Agent pick, banked for the human (orchestrator's assumption, not a

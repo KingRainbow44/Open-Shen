@@ -3750,7 +3750,7 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
     scene change) and 039 emits no `LeftScene` for it, so that already held; its
     `disappearInCurScene` takes the current avatar off the scene, so the hook runs there too.
   - The dungeon revise level was already built with 049's `dungeon_revise_level` (WLD-302).
-  - Not built, client recovery: the 7.2 `life_by_owner_type` rule (AstaPS 126, never captured;
+  - Not built, client recovery: the 7.2 `life_by_owner_type` rule (AstaPS 126, unconfirmed in 7.2;
     which `LifeByOwner` value is 3.4's by-owner life, and what the 7.2 owner-left notify's
     `life_by_owners` carries) and `EvtDestroyServerGadgetNotify` (no cmd id in any 6.5 to 7.2 dump
     or opcode table).

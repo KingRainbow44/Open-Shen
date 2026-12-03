@@ -2299,7 +2299,7 @@ engine keeps sending it). Known differences, kept by the human (11-26-2026): the
 (`InitOnStage`, `DieOnStage`, `SelectOnStage`, ticked in-game) where official `setOnStage` passes
 `DEFAULT` or `QUICKLY_ONSTAGE`; `SkillResult` sends `before_hp`, which official leaves unset and
 the 7.2 codec drops; `GCGCard.skill_limits_list` and `SkillLimitsChange` wait on stage 5 and on
-the 7.2 `GCGLimitsInfo` fields, which no capture has mapped.
+the 7.2 `GCGLimitsInfo` fields, which no recording has mapped.
 
 `CostRevise` is official `notifyCost`: each time a Main turn waits (`hand_turn`, after a fast
 action too) a `NotifyCost` pack carries one per side, `can_attack` (`GCGUtils::isCanAttack`), the
@@ -3219,7 +3219,7 @@ proves; 037 (duel play) and 074 (player side) have their own:
 - [11-23-2026] (05:46:52) Stage 4 (`feat/gcg-engine-ai`): `ai/` runtime, nodes and plan manager
   from the official `card_ai`, the reconstructed `default` tree, `decide` with the never-illegal
   property test, two AI moves in the replay log, and the multi AI seat on `decide`. Tavern deck
-  trees and pack loading of `AiTrees` stay open until captures exist.
+  trees and pack loading of `AiTrees` stay open until recordings exist.
 - [11-23-2026] (06:51:10) Review fixes of integration K, on `fix/game-integration-k-review`: a
   free switch-to-attack plan sent the skill's dice, so the engine refused it and the AI passed; it
   now sends none, and the plan checks the target's energy, both as official. The engine's tune no

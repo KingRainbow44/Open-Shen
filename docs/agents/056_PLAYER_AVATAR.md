@@ -2217,7 +2217,8 @@ feature each proves:
   `AvatarInfo` 30 and the M4 task box now match what was built.
 - [11-22-2026] (21:43:22) From 059 (`feat/player-quest-mirror-avatar-team-execs`): the 7.2 client
   has no code that runs the mirror team execs, so `mirror.rs` still has no quest caller; 059's
-  Progress 21:43:22 and 079's post-3.4 quest types entry hold the findings and the capture.
+  Progress 21:43:22 and 079's post-3.4 quest types entry hold the findings and the recording that
+  would settle them.
 - [11-23-2026] (05:42:07) From 059's M8 sweep batch 15 (`feat/player-quest-m8-leaf-rows`):
   `rename.rs` written as designed under "Renames", saved at `AvatarCompBin` field 8 and listed in
   `AvatarDataNotify`. Not compiled yet (no compile slot). `ItemRenameAvatarReq` and the audit are
@@ -2241,7 +2242,7 @@ feature each proves:
   starts each entry with the official checks (`start_all`), as designed under Expeditions. The
   three new tests failed on `todo!()` stubs first, then pass; the golden test failed before the
   regeneration. The in-game check stays unticked.
-- [11-23-2026] (16:45:00) 009 remap from a runtime capture: the 7.2 client sends
+- [11-23-2026] (16:45:00) 009 remap from a gate trace: the 7.2 client sends
   `AvatarExtraLevelUpgradeReq` as 3595 with `avatar_guid` at 12 (and the row's from-level at 7,
   which base lacks), not 25701 as the static read above said; 25701 belongs to the star-up page
   and is unmapped. The handler is unchanged: it reads the avatar's own level, not the sent one.

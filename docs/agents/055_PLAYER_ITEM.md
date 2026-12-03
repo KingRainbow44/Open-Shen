@@ -1407,7 +1407,7 @@ Load rules (agent):
   client (`warn!` once per id), so a pack rollback does not destroy items.
 - A guid seen twice keeps the first and logs `error!`.
 - Migrations follow 015: a meaning change bumps the schema and adds an `upgrade_v<n>` step with a
-  captured payload test. New fields get their lines in the crate's lock file (007, 010).
+  recorded payload test. New fields get their lines in the crate's lock file (007, 010).
 - 021's one blob per tag (all equipment in this one) is measured here once a full account exists.
 
 ## Events and intents

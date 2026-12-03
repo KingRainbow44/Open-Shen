@@ -1928,7 +1928,7 @@ side) under the feature each proves:
 
 ## Open questions
 
-- Skill particles: no captured 7.2 session has the client apply an avatar-sourced modifier
+- Skill particles: no 7.2 gate trace has the client apply an avatar-sourced modifier
   (`DropBall_Base_1` of `Avatar_Player_UziExplode_Strike_01`) to a hit monster, so no
   `GenerateElemBall` invoke ever arrives. Both server-side candidates are fixed on
   `fix/world-combat-forward-raw-invokes`: the `EVT_BEING_HIT` echo keeps the `AttackResult` and
