@@ -96,7 +96,7 @@ impl Duel {
         let mut count = 0;
         while self.outcome.is_none() {
             let Some(action) = queue.pop_front() else {
-                let fired = self.defeat_fresh(catalog);
+                let fired = self.defeat_fresh(catalog, true);
                 if fired.is_empty() {
                     break;
                 }
@@ -323,8 +323,8 @@ impl Duel {
         });
     }
 
-    /// Processes fresh defeats and returns their `CharacterDefeated` triggers.
-    fn defeat_fresh(&mut self, catalog: &CardCatalog) -> Vec<Action> {
+    /// Processes fresh defeats, entering reserve cards if `reserve`, and returns their triggers.
+    fn defeat_fresh(&mut self, catalog: &CardCatalog, reserve: bool) -> Vec<Action> {
         let mut fired = Vec::new();
         for guid in std::mem::take(&mut self.fresh_defeats) {
             if self.life(guid) != Some(Life::Defeated) {
@@ -336,7 +336,9 @@ impl Duel {
                 ..Event::at(TriggerPoint::CharacterDefeated, self.owner(guid))
             };
             fired.extend(self.collect(catalog, &event));
-            fired.extend(self.enter_reserve(catalog, guid));
+            if reserve {
+                fired.extend(self.enter_reserve(catalog, guid));
+            }
         }
 
         fired
@@ -358,7 +360,7 @@ impl Duel {
         };
 
         // Official `toFinPhase` clears every queued action, the defeat's own triggers included.
-        self.defeat_fresh(catalog);
+        self.defeat_fresh(catalog, false);
         self.finish(winner, EndReason::Defeated);
 
         true
@@ -831,6 +833,38 @@ mod tests {
             outcome.stats[1].defeated_cards,
             [CardId(1101), CardId(1701)]
         );
+    }
+
+    #[test]
+    fn no_reserve_card_enters_once_the_other_side_has_lost() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = against_a_reserve(&catalog, setup(), 2);
+        let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
+        for character in duel.field(Controller::A).characters.clone() {
+            set_hp(&mut duel, character, u32::from(character == a));
+        }
+        set_hp(&mut duel, b, 1);
+        let hit = |source, target| {
+            Action::Damage(Damage {
+                source,
+                target,
+                element: DamageElement::Physical,
+                amount: 1,
+                skill: SkillId(1),
+                from_seq: 0,
+            })
+        };
+
+        duel.resolve(&catalog, vec![hit(a, b), hit(b, a)]);
+
+        assert_eq!(duel.outcome().unwrap().winner, Some(Controller::B));
+        assert_eq!(duel.card(b).unwrap().id, CardId(1101));
+        assert_eq!(duel.life(b), Some(Life::Defeated));
+        let log = duel.take_log();
+        let entered = msgs(&log)
+            .into_iter()
+            .any(|msg| matches!(msg, Msg::CardHenshin { .. } | Msg::WaitingListChange { .. }));
+        assert!(!entered);
     }
 
     #[test]
