@@ -277,7 +277,7 @@ pub enum CommandError {
 | `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
 | `suite` | | `suite <group_id> <suite_id>` | `command.suite` | Online | custom | 046 |
 | `dynamicgroup` | | `dynamicgroup reg <group_id>` | `command.dynamicgroup` | Online | custom | 046 |
-| `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source] \| group droptag <group_id> <config_id> <drop_tag> [level]` | `command.group` | Online | custom | 046, 048 |
+| `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source] \| group droptag <group_id> <config_id> <drop_tag> [level] \| group setvar <group_id> <name> <value> \| group reload <group_id>` | `command.group` | Online | custom | 046, 048 |
 | `leveltag` | | `leveltag <level_tag_id>` | `command.leveltag` | Online | custom | 039 |
 | `dungeon` | | `dungeon <dungeon_id>` | `command.dungeon` | Online | custom | 050, 032 |
 | `dungeonteam` | | `dungeonteam <dungeon_id>` | `command.dungeonteam` | Online | custom | 050 |
@@ -495,6 +495,19 @@ the gadget standing (`group <g> has no gadget <c> standing` otherwise). 048's `s
 drops the chest's `chest_drop_id`, sets the tag and, when given, the level the row is picked at;
 any chest but a common one is refused (`gadget <c> of group <g> is not a common chest`). It
 answers `chest <c> of group <g> now drops <drop_tag>`; the change lasts until the chest respawns.
+
+`group setvar <group_id> <name> <value>` is official GM `GROUP SETVAR` (`Group::setVariableValue`):
+046's `set_variable` on a variable the group's script declares, so its `VARIABLE_CHANGE` triggers
+run as if a script had written it. The group must be loaded in the target's scene. It answers
+`set <name> of group <g> to <value>`; an undeclared name answers world-group's error.
+
+`group reload <group_id>` is official GM `GROUP UNLOAD` (`unloadGroupByGm`) then `GROUP LOAD` in one
+call: a loaded group is unloaded with `UnloadReason::Gm`, which saves it, then `find_or_load_group`
+finishes that unload and loads it again from its save, so its `GROUP_LOAD` triggers run on the
+suites it was saved in. A group the scene would not load now (dead, a `dynamic_load` group not
+registered, a load strategy that refuses it) answers `group <g> does not load in the player's scene
+now`; else `reloaded group <g>`. Testers use it for a load trigger whose group loaded before the
+suite holding the trigger was reached.
 
 `leveltag <level_tag_id>` is official GM `LEVEL_TAG CHANGE` (`procLevelTag`):
 `changeToTargetLevelTag` with `is_check_cd` false, its default, so 039's `change_level_tag` on the
@@ -1082,7 +1095,8 @@ Unit tests:
 - `scene.rs`: `suite_takes_a_group_and_a_suite_id`, `leveltag_and_dungeon_take_one_id`,
   `dynamicgroup_takes_reg_and_a_group_id`,
   `group_event_takes_a_group_an_event_name_and_optional_params_and_source`,
-  `group_event_refuses_an_unknown_event_or_a_bad_param`.
+  `group_event_refuses_an_unknown_event_or_a_bad_param`,
+  `group_setvar_takes_a_group_a_variable_name_and_a_value`, `group_reload_takes_one_group`.
 - `tests/groups.rs` (the real group, gadget and script plugins):
   `killall_unlocks_the_camp_chest_through_the_death_pipeline`,
   `killall_runs_the_pipeline_for_monsters_spawned_without_hp`.
@@ -1797,3 +1811,8 @@ None.
   Tests `a_spawn_ahead_lands_that_far_along_the_avatars_yaw` and the `--ahead` lines of
   `spawn_parses_monsters_with_a_level_and_gadgets_without`, written with the code, not seen failing
   first. In-game check under ACC-314, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: `group setvar <group_id> <name> <value>` (official
+  GM `GROUP SETVAR`, ACC-315) and `group reload <group_id>` (official GM `GROUP UNLOAD` then `LOAD`,
+  ACC-316), for WLD-172's variable trigger and WLD-178's load trigger. Tests
+  `group_setvar_takes_a_group_a_variable_name_and_a_value`, `group_reload_takes_one_group`, seen
+  failing on `todo!()` first. In-game checks under ACC-315 and ACC-316, not run.

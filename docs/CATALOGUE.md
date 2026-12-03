@@ -1514,6 +1514,14 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `dynamicgroup_takes_reg_and_a_group_id`
   - see also: ACC-232
   - [x] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load` in block 3004), then `dynamicgroup reg 133004441 @<uid>`; the reply says `registered dynamic group 133004441 in scene 3`. Then `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and challenge worktop 441004 appears with its start option.
+- [x] **ACC-315** `group setvar <group> <name> <value>` sets a declared variable of a group loaded in the target's scene (official GM `GROUP SETVAR`), raising its `VARIABLE_CHANGE`.
+  - unit-tested: game `group_setvar_takes_a_group_a_variable_name_and_a_value`
+  - see also: WLD-172
+  - [ ] **In-game:** in scene 20128 near group 220128004, type `group setvar 220128004 big_west 4 @<uid>`; the reply says `set big_west of group 220128004 to 4`, and after 1 s the camera turns to gadget 4013 for 4 s (its `VARIABLE_CHANGE_4127` trigger).
+- [x] **ACC-316** `group reload <group>` unloads a group of the target's scene and loads it again from its save (official GM `GROUP UNLOAD` then `GROUP LOAD`), so its `GROUP_LOAD` triggers run on the suites it was saved in.
+  - unit-tested: game `group_reload_takes_one_group`
+  - see also: WLD-178
+  - [ ] **In-game:** with quest 7303709 finished, stand by group 133301038 (scene 3, near x -676, z 4027) and type `group reload 133301038 @<uid>`; the reply says `reloaded group 133301038`, the group's gadgets vanish and come back, and the server log shows its load trigger's region actions again.
 - [x] **ACC-233** `leveltag <id>` switches a level tag in the target's own world; `dungeon <id>` enters a domain and leaving returns the player where it was.
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
   - see also: WLD-98
@@ -3985,7 +3993,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `keep_rot_type_is_a_global_with_officials_two_members`
   - [x] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
-  - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (its
+  - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (ACC-315; its
     `VARIABLE_CHANGE_4127` trigger); after 1 s the camera turns to gadget 4013 for 4 s.
 - [x] **WLD-173** Scene sounds (`ScenePlaySound`, `ScenePlayerSoundNotify`), environment effects
   (`SetEnvironmentEffectState`, `LuaEnvironmentEffectNotify`), interact options
