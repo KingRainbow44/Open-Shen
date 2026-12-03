@@ -8333,7 +8333,10 @@ most need an operator calendar entry, set through admin:
   `RoguelikeCoinSpend` take the coin; the roguelike kind's `held_coin`, `add_coin`,
   `check_coin` and `spend_coin` read and write that coin's `RoguelikeDetailBin` field, short
   answering `ROGUELIKE_COIN_A_NOT_ENOUGH` 10031, B 10032, C 10033 (official
-  `checkSubActivityCoin`). Closed, capped and counted as coin C. Unit tests: player-core over a
+  `checkSubActivityCoin`). Closed, capped and counted as coin C. The shikigami upgrade pays its
+  cost, coin B included, through `check_cost` and `pay` (one `ActivityCoinInfoNotify`, as
+  official `subActivityCoin`); it and the first pass reward never write a detail copy from
+  before a coin call over the one the call wrote. Unit tests: player-core over a
   stub grant and spend for each coin (closed, capped, added to that coin alone, checked, paid),
   feature-activity over the roguelike harness for A and B (granted, counted, notified, checked
   short, paid; refused and checked closed with none open). In-game: FEA-283's coin A mail check.
@@ -10137,3 +10140,7 @@ most need an operator calendar entry, set through admin:
   `RoguelikeCoinGrant` and `RoguelikeCoinSpend`, past `u32` answers the coin's own exceed code
   (10034 to 10036) and short its own not-enough code (10031 to 10033). Every new test ran against
   `todo!()` stubs first; FEA-283 holds the in-game check, not run.
+- [12-03-2026] (01:25:00) On `feat/feature-activity-roguelike-coins-a-b`: the shikigami upgrade
+  rereads the detail after its payment and the first pass reward writes it before its grant, so
+  a coin A payment or a coin B grant is no longer undone; coin B pays through `pay` with its
+  notify. The new tests failed on the old code first.
