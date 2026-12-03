@@ -19,6 +19,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `finishParent` step and the named adventure rank, a shown step right after a shown step on that
   step; `calibrate` scores each rule by main kind and source against official 3.4's rows, and
   `infer` writes rows only where a cell matches 85% of at least 20 cases.
+- `anecdote.rs`: Anecdotes: `AnecdoteState` (the 2 and 3 the 7.2 talk conds wait for),
+  `on_get_data` (`AnecdoteGetDataReq`: every anecdote row open until finished, every area unlocked,
+  an agent fallback) and `notify_finished` (`AnecdoteInfoUpdateNotify` after `FINISH_ANECDOTE`).
 - `api.rs`: `accept`, `force_accept` with `Gate`, `force_finish`, `force_fail`, `cancel_parent`,
   `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `check_state`, `state`,
   `parent_state`, `is_quest_finished`, `finished_res_collections` (official
@@ -471,7 +474,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   recovered `CHANGE_OPENSTATE` and the assumed `NOTIFY_GROUP_LUA_TALK_FINISH`, each listed group's
   `NotifyGroupLua` finish with the talk id as the quest, a group with no scene or out of reach
   skipped, and the assumed `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE` and `FINISH_ANECDOTE` on
-  `ExecState`, a bad row of these logged and skipped), `NpcTalkReq` (its `entity_id` handed to the execs, no scene
+  `ExecState` (the anecdote also sent), a bad row of these logged and skipped), `NpcTalkReq` (its `entity_id` handed to the execs, no scene
   `FAIL`, the current avatar off it 103), `MeetNpcReq` (official `onMeetNpcReq`: the NPC's first
   meeting recorded once), the `COMPLETE_TALK` cond and contents, and the burst's
   `MetNpcIdListNotify` and `FinishedTalkIdListNotify`.

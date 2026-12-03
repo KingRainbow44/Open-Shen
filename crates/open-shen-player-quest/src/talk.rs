@@ -323,13 +323,14 @@ fn change_openstate(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     Ok(())
 }
 
-/// `["100001"]`, an `AnecdoteExcelConfigData` id, recorded finished.
+/// `["100001"]`, an `AnecdoteExcelConfigData` id, recorded finished and sent to the client.
 fn finish_anecdote(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     let anecdote = ExecParams::new(&exec.params).u32(0);
     if let Some(anecdote) = or_skip(cx.talk, exec, anecdote) {
         exec_state(cx.world, cx.player)
             .finished_anecdotes
             .insert(anecdote);
+        crate::anecdote::notify_finished(cx.world, cx.player, anecdote);
     }
     Ok(())
 }
@@ -1284,6 +1285,24 @@ mod tests {
         let finished = exec_state_of(&harness).finished_anecdotes;
         assert_eq!(finished, BTreeSet::from([100001, 100101]));
         assert!(bad.is_ok());
+    }
+
+    #[test]
+    fn finish_anecdote_tells_the_client_the_anecdote_finished() {
+        let mut harness = Harness::new();
+        harness.sent();
+
+        run(&mut harness, finish_anecdote, &["100001"]).unwrap();
+
+        let sent: Vec<wire::AnecdoteInfoUpdateNotify> = of(&harness.sent());
+        let finished = wire::AnecdoteInfo {
+            id: 100001,
+            state: 3,
+            finish_count: 1,
+            ..Default::default()
+        };
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].anecdote_info_list, [finished]);
     }
 
     #[test]
