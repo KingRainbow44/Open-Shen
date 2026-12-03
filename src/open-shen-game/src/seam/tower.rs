@@ -149,6 +149,9 @@ fn enter_tower_level(
         put_on(world, player, *guid, *state);
     }
 
+    // Official sets team 1 only after `enterDungeon`, so a refused entry keeps the live half.
+    progress::set_up_team(world, player, intent.attempt, 1);
+
     Ok(())
 }
 
