@@ -10382,3 +10382,7 @@ most need an operator calendar entry, set through admin:
   operators with their states, the ban's forbid state and the operator info. Guards, traps and
   the other weight-row gadgets wait on server data (079). Built on the assumed answer to q368.
   Each test failed first. In-game checks under FEA-283 and QST-181, not run.
+- [12-03-2026] Main merged into `feat/feature-activity-roguelike-spring-rooms`: `is_used_spring`
+  moves to field 42 after the run end's fields, and `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL`
+  reports from `report_run_end` with the passed stage's other settle kinds. The seam heal revives
+  a dead copy with no HP change, then heals by the ratio, in official order.
