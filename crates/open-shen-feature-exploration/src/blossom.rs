@@ -415,7 +415,7 @@ fn try_refresh(world: &mut World, player: Entity, notify: bool) {
     for (&refresh_id, camps) in &picked {
         place(world, player, refresh_id, camps);
     }
-    if notify {
+    if notify && (repaired || !picked.is_empty()) {
         broadcast(world, player);
     }
     for &refresh_id in picked.keys() {
@@ -1499,6 +1499,29 @@ mod tests {
         let camps = &blossoms(&harness).refreshes[&BLOSSOM_AREA].camps;
         assert_eq!(camps.keys().copied().collect::<Vec<_>>(), [CAMP_SECOND]);
         assert!(!harness.sent_of::<BlossomBriefInfoNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_due_refresh_with_no_free_camp_sends_nothing() {
+        let mut harness = Harness::new();
+        harness.unlock_city_area();
+        harness.sent();
+        let met = BlossomReads {
+            activity_cond: |_, _, _, _| true,
+            ..reads(&harness.world)
+        };
+        harness.world.insert_resource(met);
+
+        on_activity_cond_changed(&mut harness.world, harness.player, EVENT_COND);
+        harness.settle();
+
+        assert!(!blossoms(&harness).refreshes.contains_key(&BLOSSOM_EVENT));
+        assert!(harness.sent_of::<BlossomBriefInfoNotify>().is_empty());
+        assert!(
+            harness
+                .sent_of::<WorldOwnerBlossomBriefInfoNotify>()
+                .is_empty()
+        );
     }
 
     #[test]
