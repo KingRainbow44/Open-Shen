@@ -4109,6 +4109,11 @@ message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage 
   console `fungustrain select`, `fungustrain backup` and `fungustrain clear` verbs. The select
   finds the gallery's control group before anything spawns; none refuses `FAIL` with no fungus
   up.
+- Client recovery: neither `FungusFighterRuntimeDataNotify` nor `FungusFighterTrainingInfoNotify`
+  has a 7.2 command id, so the gate drops both for a 7.2 session (older clients still get them);
+  the training info reaches the 7.2 client only in `SceneGalleryInfoNotify`'s
+  `fungus_fighter_training_info`. How the 7.2 client learns the runtime data (fighters, backups,
+  round) is unknown.
 - Not built: `FungusFighterRestartTrainingDungeonReq` (050's dungeon restart is a stub), the
   snapshot re-entry at the transfer point (official `getTrainingDungeonEnterOpt`; the entry uses
   the born point), the pool previews (official `findMonsterPoolPreviewByPoolId`), the lone

@@ -9268,12 +9268,14 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** `quest accept 1918215 --force @<uid>` and finish talk 1918237, then take the check; the client sends `QuestCheckReq` (1054) for check 1005, the dice page shows the reply's total and bonuses, talk 1918238 (failed) or 1918239 (passed) is offered and 1918215 finishes on it, so 1918214 does not stall. Taking the check again shows the same result.
     - waiting: server data (079 "Quest check rolls": the die, the bonuses and the success rule)
   - [ ] **In-game:** after check 1005 is taken, relog; the parent's check record comes back with `FinishedParentQuestNotify` and talk 1918238 or 1918239 (the same as before the relog) is still offered.
-  - [x] **In-game:** on an account that never ran main 19182, `quest accept 1918220 --force @<uid>` then `quest finish 1918215 @<uid>`; 1918220 fails (fail list `QUEST_CHECK_EQUAL` 1005 0 and `QUEST_STATE_EQUAL` 1918215 3), as no check result is recorded.
+  - [ ] **In-game:** on an account that never ran main 19182, outside the Serenitea Pot (a home world is multiplayer mode, where official single-mode steps do not move), `quest accept 1918220 --force @<uid>`, `quest accept 1918215 --force @<uid>` (a GM finish needs the step live), then `quest finish 1918215 @<uid>`; 1918220 fails (fail list `QUEST_CHECK_EQUAL` 1005 0 and `QUEST_STATE_EQUAL` 1918215 3), as no check result is recorded.
+    - FAIL 2026-12-03 D-11: run in the Serenitea Pot, and `quest finish 1918215` was refused as 1918215 was not live; 1918220 stayed open. Reworded.
   - [ ] **In-game:** on an account past 4022301 (finish exec `ACTIVATE_SCENERY` 10100102, so primary scenery 101001 runs), relog; main 71139 is not accepted, and a forced `quest accept 7113902 --force @<uid>` fails at its start (fail `SCENERY_STATE_EQUAL` 101001 2).
   - [x] **In-game:** `quest accept 7509701 --force @<uid>` and unlock waypoint 1166 of scene 3; the step (`UNLOCK_ANY_TRANS_POINT` over nine points) finishes on that unlock.
   - [ ] **In-game:** `quest accept 7066505 --force @<uid>` and win card game levels 30101, 30102, 30104 and 30105 in turn; the step (`GCG_GUIDE_PROGRESS` 1 at 4) finishes on the last win and not before.
   - [ ] **In-game:** `quest accept 7728001 --force @<uid>` and finish talk 6367703; the step finishes (`PLACE_NOT_OCCUPIED` 37210985, a place that lists no step).
-  - [x] **In-game:** `quest accept 501105 --force @<uid>`, then `abysswar start level 6 @<uid>` and `abysswar start level 7 @<uid>`; the step stays open after the first and finishes on the second (both levels at state 3, running).
+  - [ ] **In-game:** with levels 6 and 7 never started on the account, `tp -1791.5 172 8663.4 20238 @<uid>` (scene 20238: 501105's `LEAVE_SCENE` 20238 fail cond holds at accept anywhere else, as official), `quest accept 501105 --force @<uid>`, then `abysswar start level 6 @<uid>` and `abysswar start level 7 @<uid>`; the step stays open after the first and finishes on the second (both levels at state 3, running).
+    - FAIL 2026-12-03 D-9: accepted in the Serenitea Pot, so the `LEAVE_SCENE` 20238 fail cond failed the step at accept. Reworded.
   - [ ] **In-game:** with feature-craft loaded, with recipe 2603 learned, run main 76033 to 7603303 (no `--force`: the gate opens it) and cook an ordinary or delicious Nod-Krai Hot Dog at the pot by the lighthouse (a suspicious one leaves 7603303 open by design); the step (`FINISH_ANY_FOOD_COOK` 133601030 30001, 108880 or 108881) finishes. Cooking it at another pot leaves the step open.
   - [ ] **In-game:** `quest accept 7500007 --force @<uid>` and name the little one; the client sends `QuestRenameMiscReq` (9338), the step (`MISC_RENAME_COMPLETE` 2) finishes and the little one shows the new name.
   - [ ] **In-game:** after naming the little one, relog; the login's `MiscRenameDataNotify` (24709) carries the name and the little one still shows it. Naming it again is refused.
@@ -9574,9 +9576,11 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_COND_PACK_HAVE_ITEM`: `quest accept 7010603 --force @<uid>` and `quest accept 7010604 --force @<uid>`, then `quest finish` each, then pick up item 100636 in the world; 7010606 (main 70106, Ah, Fresh Meat!) is accepted on the pick-up.
   - [ ] **In-game:** `QUEST_COND_PLAYER_ENTER_REGION`: walk into region 103009 of group 133304103; 7305103 (main 73051) is accepted as the avatar enters, with nothing else sent.
   - [ ] **In-game:** `QUEST_COND_QUEST_VAR_EQUAL`: `quest accept 7000816 --force @<uid>` and play it until the client's quest Lua sets var 0 of main 70008 to 1; the client sends `QuestUpdateQuestVarReq` and 7000802 (Windbrew) is accepted once 7000816 has finished.
-  - [x] **In-game:** `QUEST_CONTENT_ABYSS_WAR_LEVEL_STATE_EQUAL`: `quest accept 501124 --force @<uid>` (main 5011, The Surging Darkness), then `abysswar start level 10 @<uid>`; 501124 finishes.
-  - [ ] **In-game:** `QuestAbyssWarStartLevelReq`: `quest accept 501124 --force @<uid>` (main 5011), open the 7.2 Abyss war map and start level 10; the client sends `QuestAbyssWarStartLevelReq` (1864) with level 10, the server answers `QuestAbyssWarDataNotify` (29802) with level 10 at state 3 (running), the map shows it running and 501124 finishes.
-  - [x] **In-game:** `QUEST_CONTENT_ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL`: `quest accept 501302 --force @<uid>` (main 5013, No One Fights Alone), then `abysswar start region 20238015 @<uid>`; 501302 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_ABYSS_WAR_LEVEL_STATE_EQUAL`: with level 10 never started on the account (a running level finishes the step at accept), `tp -1791.5 172 8663.4 20238 @<uid>` (scene 20238: 501124's `LEAVE_SCENE` 20238 fail cond holds at accept anywhere else, as official), `quest accept 501124 --force @<uid>` (main 5011, The Surging Darkness), then `abysswar start level 10 @<uid>`; 501124 finishes.
+    - FAIL 2026-12-03 D-9: accepted in the Serenitea Pot, so the `LEAVE_SCENE` 20238 fail cond failed 501124 at accept; a rerun with level 10 already running finished it at accept. Reworded.
+  - [ ] **In-game:** `QuestAbyssWarStartLevelReq`: with level 10 never started on the account, `tp -1791.5 172 8663.4 20238 @<uid>`, `quest accept 501124 --force @<uid>` (main 5011), open the 7.2 Abyss war map and start level 10; the client sends `QuestAbyssWarStartLevelReq` (1864) with level 10, the server answers `QuestAbyssWarDataNotify` (29802) with level 10 at state 3 (running), the map shows it running and 501124 finishes.
+  - [ ] **In-game:** `QUEST_CONTENT_ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL`: outside the Serenitea Pot (a home world is multiplayer mode, where official single-mode steps do not move), `quest accept 501302 --force @<uid>` (main 5013, No One Fights Alone), then `abysswar start region 20238015 @<uid>`; 501302 finishes.
+    - FAIL 2026-12-03 D-10: run in the Serenitea Pot; the region started but single-mode 501302 did not move there, as official. Reworded.
   - [ ] **In-game:** `QuestAbyssWarSetLimitRegionReq`: stand in scene 20238 (501116 fails on leaving it), `quest accept 501116 --force @<uid>` (main 5011, waiting on limit region 20238005), open the 7.2 Abyss war map and start level 6; once the map shows it running, the client sends `QuestAbyssWarSetLimitRegionReq` (1708) with 20238005, the server answers `QuestAbyssWarDataNotify` (29802) with region 20238005 at state 3 (start) and 501116 finishes. Pick level 6 on the map again; no second 29802 follows. Then walk out of the region for 5 s; the client sends 1708 with 0 and nothing changes.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
   - [x] **In-game:** `QUEST_CONTENT_ACHIEVEMENT_STATE_EQUAL`: on an account where achievement 81230 is not achieved, `quest accept 80402 --force @<uid>` (main 804); 80402 (`ACHIEVEMENT_STATE_EQUAL` 81233 1, the wire `UNFINISHED` under the assumed reading) finishes at its start.
@@ -13557,17 +13561,21 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `fungus capture 5`, then `fungus cultivate 1 1`, `fungus cultivate 5 1` and
     `fungus cultivate 4 1` (a fungus must be cultivated to fight), enter training dungeon 8102
     with `actdungeon fungus 8102` and run `fungustrain select 1,2 5`; fungus 1 and 2 appear on
-    the dungeon's first two points, the gate trace shows `FungusFighterRuntimeDataNotify` with
-    them fighting and 5 as backup, and `FungusFighterTrainingInfoNotify` follows once the
-    gallery starts.
+    the dungeon's first two points, and once the gallery starts the gate trace shows
+    `SceneGalleryInfoNotify` for gallery 28021 carrying `fungus_fighter_training_info`
+    (`max_skill_count` 6). `FungusFighterRuntimeDataNotify` and `FungusFighterTrainingInfoNotify`
+    have no 7.2 command id, so the server logs each as absent from v72.
+    - FAIL 2026-12-03 D-12: the two notifies the check named are not 7.2 packets; the training
+      info reached the client only in `SceneGalleryInfoNotify`. Reworded.
+    - waiting: client recovery (static: how the 7.2 client learns the fighting, backup and round
+      runtime data with no `FungusFighterRuntimeDataNotify`)
   - [ ] **In-game:** with the same run, let fungus 1 fall, then run `fungustrain backup 5`;
     fungus 5 appears on the first point. A second `fungustrain backup 5` and a second
     `fungustrain select 1,2 5` do nothing: the console still prints its line, but no fungus
-    spawns and no new `FungusFighterRuntimeDataNotify` goes out.
+    spawns.
   - [ ] **In-game:** with the same run (the pack's 8101 to 8105 rows carry official 3.4's
     `transferPointConfigId` 2006), win the first round; the avatar is moved to point 2006 with
-    enter reason 88, `FungusFighterRuntimeDataNotify` shows round 2, and the next
-    `ActivityInfoNotify` for 2017 lists 8102 in `training_dungeon_progress_detail_list` at
+    enter reason 88, and the next `ActivityInfoNotify` for 2017 lists 8102 in `training_dungeon_progress_detail_list` at
     round 2.
   - [ ] **In-game:** with the same run, win all three rounds, running `fungustrain select` with
     fungus still alive at the start of each round (each round's select starts its gallery); the

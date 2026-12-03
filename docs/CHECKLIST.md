@@ -316,6 +316,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   monster tide, and the refresh asked from Lua ran only after the action, removing the tide's first
   six monsters. A Lua refresh now switches at once, as official `setSuite` (046). Tests: WLD-133,
   DUN-62.
+- [ ] **D-9 / D-10 / D-11** (reworded for rerun) Abyss war and quest check steps failed or never
+  moved: the runs were in the Serenitea Pot, where official single-mode steps do not move and
+  501105's and 501124's `LEAVE_SCENE` 20238 fail cond holds at accept; `quest finish 1918215`
+  needs the step live. The server matches official 3.4; the checks now set up scene 20238, the
+  big world and the live step. Tests: QST-286, QST-59.
+- [ ] **D-12** (reworded for rerun) FEA-267's runtime check named two notifies with no 7.2 command
+  id; it now reads the training info in `SceneGalleryInfoNotify`. Tests: FEA-267.
 
 ## 2. Unbuilt work
 
@@ -655,6 +662,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (the v72 `QuestRenameMiscReq` 9338 and its reply 27653 in the protocol, then their handler, 059 12-03): QST-59 (test)
 - [ ] build (the v72 quest check request 1054, its reply 22650, notify 20814 and `ParentQuest` field 7 in the protocol, then the check, 059 12-03): QST-59 (test), QST-286 (test)
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
+- [ ] client recovery (static: how the 7.2 client learns the fungus training runtime data with no `FungusFighterRuntimeDataNotify`): FEA-267 (test)
 - [ ] client recovery (IDA: `ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
 - [ ] client recovery (IDA: the v72 `CoinCollectLevelData` has no `last_choose_skill_no`): FEA-285 (test)
 - [ ] client recovery (IDA: what fills the 7.2 roguelike page's counts of coins A and B, 132 and 133: the activity's `activity_coin_map` or the held items, as for 134): FEA-283 (test)
