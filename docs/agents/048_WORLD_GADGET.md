@@ -1618,8 +1618,10 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   vehicle's scene. Official `onPlayerEnterVehicle` runs between the seat and the slot 0 steps: the
   block's `server_buff_id`, when set, goes on the rider's team through 042's `add_team_buff` with
   its row's time (a refusal is logged). The slot 0 steps also run `procVehicleStamina` with a forced
-  recovery over the scene ms since the last cost, unnotified, before the stamina notify. Not built:
-  official `triggerVehicleFriends` and the last valid position kept on enter. The seat records the
+  recovery over the scene ms since the last cost, unnotified, before the stamina notify. Official
+  `triggerVehicleFriends` is the game seam's `vehicle_entered`
+  (`src/open-shen-game/src/seam/watcher.rs`). Not built: the last valid position kept on enter.
+  The seat records the
   wall clock second of the entry, and after the response
   `VehicleEntered { uid, gadget_id, vehicle_type }` goes to the rider's routes: 059's
   `ENTER_VEHICLE` content (the gadget id) and 061's `ENTER_VEHICLE` watcher (the type).
@@ -1735,8 +1737,10 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   lenient values the recorded checks leave, so neither refuses more than official;
   `transfer_m` takes the slot left over (slot 1, 5 m), which refuses more than official if
   official's transfer distance is slot 4 (`079#vehicle-const-slot-order`).
-- Not built: `VehicleDashEvent` and `VehicleFriendsEvent`; and
-  `VehicleInteractRsp.vehicle_type` and `gadget_id`, which 3.4 does not set.
+- Built since: `VehicleDashEvent` as `VehicleDashEnded` (`vehicle.rs`) and `VehicleFriendsEvent`
+  from the game seam's `vehicle_entered`, both feeding 061's watchers
+  (`crates/open-shen-player-watcher/src/table.rs`). Not built: `VehicleInteractRsp.vehicle_type`
+  and `gadget_id`, which 3.4 does not set.
 
 ### General rewards (`reward.rs`)
 
@@ -3457,7 +3461,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   the seat's `Rider` holding its wall clock entry second for the seconds seated; 017's
   `VehicleConfig` gains `vehicle_type` (`VehicleType`, official 3.4 `Ship` 1 and `Skiff` 2, a
   later name `Unrecovered`). Tests seen failing against `todo!()` first. Not built: the killed
-  event and `triggerVehicleFriends`.
+  event and `triggerVehicleFriends` (both built since: `VehicleKilled`, and the game seam's
+  `vehicle_entered`).
 - [11-23-2026] (04:20:07) `feat/world-gadget-general-reward-take`: the general reward take as
   designed under "General rewards": `GeneralReward` gains `resin`, `dead_time` and `destroy_cd`
   (10 from every script creator), `plan` and `apply` here, the seam's take in `interact.rs`
