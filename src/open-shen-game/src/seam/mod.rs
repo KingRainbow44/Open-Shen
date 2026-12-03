@@ -106,6 +106,8 @@ mod reunion;
 mod reunion_brief;
 mod revive;
 #[cfg(feature = "feature-activity")]
+mod rogue_diary;
+#[cfg(feature = "feature-activity")]
 mod roguelike;
 #[cfg(feature = "feature-role-combat")]
 pub(crate) mod role_combat;
@@ -255,6 +257,7 @@ fn build(r: &mut Registrar) {
         if r.has(open_shen_world_dungeon::PLUGIN.name) {
             activity_dungeon::register(r);
             ley_line::register(r);
+            rogue_diary::register(r);
             roguelike::register(r);
             trial_avatar::register(r);
         }
