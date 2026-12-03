@@ -279,6 +279,8 @@ pub struct Duel {
     pub(crate) before_action_heard: bool,
     /// Every `react` while a skill preview runs on this copy; `None` on a live duel.
     pub(crate) attaches: Option<Vec<Attach>>,
+    /// A preview copy; official `onCardDie` skips waiting characters in one.
+    pub(crate) preview: bool,
     /// The game's `isIgnoreDicePhase`.
     pub(crate) skip_reroll: bool,
     /// The game mode's combat and character statuses, both sides'.
@@ -371,6 +373,7 @@ impl Duel {
             discovers: Vec::new(),
             before_action_heard: false,
             attaches: None,
+            preview: false,
             skip_reroll: setup.mode.skip_reroll,
             mode_cards: Vec::new(),
             mode_character_statuses: setup.mode.character_statuses.clone(),

@@ -336,7 +336,7 @@ impl Duel {
                 ..Event::at(TriggerPoint::CharacterDefeated, self.owner(guid))
             };
             fired.extend(self.collect(catalog, &event));
-            if reserve {
+            if reserve && !self.preview {
                 fired.extend(self.enter_reserve(catalog, guid));
             }
         }
