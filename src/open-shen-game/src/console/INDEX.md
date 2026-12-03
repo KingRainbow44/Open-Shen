@@ -25,7 +25,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time, or its
   `DelServerBuff`).
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
-  `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `hp`, `serverbuff`,
+  `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `heal`, `killall`, `energy`, `hp`, `serverbuff`,
   `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `suite`, `dynamicgroup`, `group`,
   `leveltag`, `dungeon`, `dungeonteam`, `dailytask`, `daily`, `permission`,
   `openstate`, `relog`, `chatban`, `avatar`, `weather`, `grouplink`, `widget`, `train`, `abysswar`, `gcg`,
@@ -39,7 +39,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   custom command, `all` as one
   `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and
   sends the target a `ClientReconnectNotify`; `chatban <seconds> | off` is custom, setting
-  player-core's `ChatBlock` to now plus the seconds or clearing it; `avatar add <id>` is custom, player-core's `obtain`
+  player-core's `ChatBlock` to now plus the seconds or clearing it; `questblock unlock|normal` is custom, official GM
+  `QUEST BLOCK UNLOCK|NORMAL` through coop's `unlock_quest_block` and `normal_quest_block`; `avatar add <id>` is custom, player-core's `obtain`
   with the add notify, taking an English name too, refusing an unknown or already owned avatar
   and a player still on the born screen; `weather <climate> [forecasts]|clear` is custom, official
   GM `WEATHER` through world-scene's `force_climate` on the weather area the target stands in

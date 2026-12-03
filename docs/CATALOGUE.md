@@ -1600,6 +1600,10 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - unit-tested: game `widget_takes_clearcd_or_catch_or_net_and_one_monster_id`
   - see also: FEA-195
   - [ ] **In-game:** `give 220043 2 @<uid>`, slot the net, `spawn monster 28050101 1 --ahead 6 @<uid>`, press Z once, then type `widget net 28050101 @<uid>`; the reply says `net 220043 caught monster 28050101`, the wisp vanishes and its loot lands in the bag. Without pressing Z first the reply is `net 220043 refused: retcode` with `ITEM_IN_COOLDOWN`'s number.
+- [x] **ACC-319** `questblock unlock|normal` (official GM `QUEST BLOCK UNLOCK|NORMAL`): `unlock` lets the target's co-op checks pass its started co-op-blocking quests (the domain checks stay, home entry still refuses), refreshing `IS_MP_MODE_AVAILABLE`; `normal` restores the block without a refresh, as official. In memory only, so a relog restores it too.
+  - unit-tested: game `questblock_unlock_marks_the_player_and_normal_clears_it`, `the_gm_quest_block_unlock_lifts_the_quest_block_until_normal`
+  - see also: MP-1, MP-2
+  - [ ] **In-game:** on an account whose Co-Op Mode says to complete a quest first, type `questblock unlock @<uid>`; the reply says `co-op of <uid> now ignores its blocking quests`, the Co-Op Mode button loses its red badge, and a join request to another player goes through.
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1

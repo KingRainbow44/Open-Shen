@@ -238,6 +238,7 @@ pub enum CommandError {
 | `godmode` | `god` | `godmode on\|off` | `command.godmode` | Online | `Godmode` | 042 |
 | `quest` | `q` | `quest accept\|finish <quest_id> [--force] \| quest clear <main_id>` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
 | `quest-report` | `questreport` | `quest-report --live [--json] [--main <id>]` | `command.questreport` | None | local | this game (058) |
+| `questblock` | | `questblock unlock\|normal` | `command.questblock` | Online | custom | 033 |
 | `heal` | `h` | `heal` | `command.heal` | Online | `Heal` | 042 |
 | `killall` | `kill_all_monster` | `killall [all\|group_id] [force]` | `command.killall` | Online | custom | 043, 049 |
 | `energy` | | `energy` | `command.energy` | Online | custom | 042 |
@@ -1837,3 +1838,11 @@ None.
   net's capture request built for a monster that flees before a thrown net lands (FEA-195). Test
   `widget_takes_clearcd_or_catch_or_net_and_one_monster_id`, seen failing first. In-game check under
   ACC-318, not run.
+- [12-03-2026] On `fix/game-unassigned-fails-12-03`: `questblock unlock|normal` (node
+  `command.questblock`, Online, custom, ACC-319) is official GM `QUEST BLOCK UNLOCK|NORMAL`: unlock
+  marks the target so 033's `checkMpModeAvailability` skips the started `isMpBlock` quests (the
+  domain checks and home entry's quest check stay) and refreshes `IS_MP_MODE_AVAILABLE`; normal
+  drops the mark without a refresh. In memory, like official GM set values. Tests
+  `questblock_unlock_marks_the_player_and_normal_clears_it` and
+  `the_gm_quest_block_unlock_lifts_the_quest_block_until_normal`, seen failing on `todo!()` first.
+  In-game check under ACC-319, not run.
