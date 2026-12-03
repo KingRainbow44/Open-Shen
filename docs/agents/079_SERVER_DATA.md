@@ -4767,6 +4767,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   exclusive gliders"), and `AvatarTables::exclusive_object_can_use` answers for them, but the
   affix grant does not ask it yet.
 - [11-30-2026] The pack's `Server/ExclusiveRule.json` holds both weapon rows.
+- [12-03-2026] (02:21:04) CMB-153: the affix grant asks the rule now (056). Still missing: a rule for any
+  weapon newer than 3.4.
 
 ### Vehicle const slot order
 
