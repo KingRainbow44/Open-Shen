@@ -1863,6 +1863,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   quest row uses `SET_ABYSS_WAR_MIST_AREA`, so nothing on the server opens one and the list goes
   out empty. Still missing: which mist areas official opens, and when. A recording of
   `QuestAbyssWarDataNotify` (down, 29802) through mains 5011 to 5013 settles it.
+- [12-03-2026] The quest check roll (059 12-03, QST-59): the 7.2 client asks for a check with
+  command 1054 (the parent quest and the check id) and reads the reply 22650 (a value, a result
+  bool and a uint32 list) and the records in `ParentQuest`'s field 7. `QuestCheckExcelConfigData`
+  gives each check a target out of 20 and `QuestCheckBonusExcelConfigData` its cond-gated bonuses.
+  Still missing: how official rolls (the die, how the bonuses add, whether a check may be rolled
+  again) and which reply value is the roll and which the total. Packets: command 1054 (up), its
+  reply 22650 (down) and 20814 (down) through main 19182's checks 1005 to 1009 (or 14032's 2001
+  and 2007).
 
 ### Random tasks and encounter quests
 

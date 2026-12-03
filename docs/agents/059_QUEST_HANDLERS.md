@@ -3835,3 +3835,26 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     accept row names any of them, so no new trigger re-runs accept checks.
   - Tests in `cond/player.rs` and `cond/items.rs`, each seen failing on a `todo!()` first. In-game
     checks under QST-39 (the avatar one, and a new vehicle one), not run.
+- [12-03-2026] QST-59 and QST-286 static client pass on `fix/player-quest-talk-cond-recovery`,
+  docs only (the producers need v72 messages the protocol repository lacks).
+  - `MISC_RENAME_COMPLETE`'s producer: the 7.2 `QuestRenameMiscReq` is command 9338
+    (`misc_rename_info` 3, `is_check` 11), its reply 27653 (`retcode` 10, `cooldown_info` 9, `name`
+    12, `rename_id` 7, `is_check` 15), `MiscRenameInfo` is `name` 1 and `rename_id` 7, and 20203
+    carries one `MiscRenameInfo` at 9. They match Starlight's 7.0 `QuestRenameMiscReq`,
+    `QuestRenameMiscRsp` and `MiscRenameInfo` field for field, with the obfuscated field names
+    shared across them. `rename_id` 2 is the little one's name.
+  - The quest check (`QUEST_CHECK_EQUAL`, the `QUEST_CHECK_*` conds): `QuestCheckExcelConfigData`
+    rows name a parent quest, a target (5 to 15) out of 20, and `QuestCheckBonusExcelConfigData`
+    bonuses gated by quest conds, a d20 roll with bonuses. The 7.2 request that runs a check is
+    command 1054 (`parent_quest_id` 4, the check id 11), its reply 22650 (`retcode` 9,
+    `parent_quest_id` 8, the check id 2, a value 3, a result bool 13, a repeated uint32 10), and the
+    notify 20814 (`parent_quest_id` 1, the check records 6). A check record is the check id 2, a
+    value 8, the result bool 4 and a uint32 5, and `ParentQuest` carries the parent's records as
+    repeated field 7, read by the client's parent reader (058 12-03). The client's check conds read
+    that record: `QUEST_CHECK_RESULT` the result against `params[1]`, `QUEST_CHECK_VALUE` and
+    `_NOT_VALUE` the value. Which reply field is the roll and which the total, and what the
+    repeated uint32 holds (the applied bonuses, by their shape), is not settled statically; the
+    roll rules are server behaviour (079 "Post-3.4 quest, talk and watcher server types").
+  - Widget 220133: the pack's `ConfigWidgetNew` stops at 220113, so it lacks 220133 and every
+    later widget (220114 and 220122 too); the 7.2 client's own widget config is a data asset the
+    executable does not hold, so what 220133 does is a runtime read of the 7.2 client.

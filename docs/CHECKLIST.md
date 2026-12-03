@@ -347,7 +347,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 16** Other (54 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, PRO-83, PRO-132, PRO-140, ACC-290, QST-129, PRO-60, CMB-132
 - [ ] **Batch 17** Card game duels (209 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-21, GCG-89, GCG-32, GCG-92, GCG-59, PRO-142, PRO-150, QST-37, GCG-2, GCG-16, GCG-29, GCG-30, GCG-35, GCG-42, GCG-50, GCG-105, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-292, GCG-97, GCG-100, GCG-101, GCG-49, GCG-67, GCG-81
 - [ ] **Batch 18** Server config and restarts (94 tests): ACC-10, ACC-16, ACC-28, ACC-86, ACC-95, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-228, WLD-229, WLD-276, CMB-5, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-30, CMB-65, CMB-88, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-226, PRO-88, PRO-275, PLT-76, PLT-114, PLT-124, CMB-109, CMB-131, CMB-32, DUN-79, PLT-68, PLT-142, PLT-59, WLD-76, CMB-169, HOM-14, HOM-15, PLT-312, PLT-108, CMB-175
-- [ ] **Batch 19** Packet checks (read the gate trace) (124 tests): ACC-263, ACC-283, WLD-50, WLD-412, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-40, PRO-193, PRO-196, PRO-43, PRO-199, PRO-200, PRO-47, PRO-48, PRO-56, PRO-57, PRO-59, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-229, PRO-231, PRO-232, PRO-233, PRO-235, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-118, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, HOM-77, PRO-105, DUN-65, WLD-65, PRO-163, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-314, PRO-26, PRO-34, CMB-52, CMB-71, PRO-321, QST-291, FEA-371, PRO-322, PRO-323, FEA-243, CMB-164, QST-295, ACC-288, WLD-105, PRO-127, CMB-38
+- [ ] **Batch 19** Packet checks (read the gate trace) (125 tests): ACC-263, ACC-283, WLD-50, WLD-412, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-40, PRO-193, PRO-196, PRO-43, PRO-199, PRO-200, PRO-47, PRO-48, PRO-56, PRO-57, PRO-59, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-229, PRO-231, PRO-232, PRO-233, PRO-235, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-118, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, HOM-77, PRO-105, DUN-65, WLD-65, PRO-163, PRO-165, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-314, PRO-26, PRO-34, CMB-52, CMB-71, PRO-321, QST-291, FEA-371, PRO-322, PRO-323, FEA-243, CMB-164, QST-295, ACC-288, WLD-105, PRO-127, CMB-38
 - [ ] **ACC 1.1** Logging in and the login burst (4 tests): ACC-248, ACC-12, ACC-18
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
 - [ ] **ACC 1.3** Leaving, saving and offline grants (3 tests): ACC-37, ACC-39, ACC-40
@@ -653,6 +653,8 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (the server loading group 305001001, the Crucible's head group with its gadget, which the live pack places in scene 3 block 3003): FEA-386 (test), FEA-387 (test)
 - [ ] build (a console or test-only setup that gives a common chest a `drop_tag` with no `Server/ChestDrop` row at its level): WLD-224 (test)
 - [ ] build (a console or test-only setup that loads group 133001413, Aster's `dynamic_load` group in scene 3, which no bundle or console command loads): WLD-202 (test)
+- [ ] build (the v72 `QuestRenameMiscReq` 9338 and its reply 27653 in the protocol, then their handler, 059 12-03): QST-59 (test)
+- [ ] build (the v72 quest check request 1054, its reply 22650, notify 20814 and `ParentQuest` field 7 in the protocol, then the check, 059 12-03): QST-59 (test), QST-286 (test)
 - [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)
 - [ ] client recovery (IDA: 7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
@@ -673,10 +675,8 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: `TrialAvatarActivityRewardDetailInfo.passed_dungeon`: no 7.2 reader found): PRO-308 (test)
 - [ ] client recovery (IDA: `VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340 (test)
 - [ ] client recovery (IDA: the Vintage Market store requests have no 7.2 command id): FEA-341 (test)
-- [ ] client recovery (IDA: a 7.2 screen listing finished quests): QST-21 (test)
-- [ ] client recovery (IDA: a 7.2 screen that lists finished world quests; the quest log has no completed tab): QST-21 (test)
-- [ ] client recovery (IDA: a 7.2 screen that reads `ChapterStateNotify`): QST-25 (test)
-- [ ] client recovery (IDA: a 7.2 screen that shows `ChapterStateNotify`; Tribal Chronicles reads the tribal chapter list instead, see `tribal.rs`): QST-25 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: a screen listing finished quests or finished world quests; the parent reader keeps them like any other and the quest log has no completed tab, 058 12-03): QST-21 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: which page the `ChapterStateNotify` handler's UI helper opens; no list screen keeps the states, 058 12-03): QST-25 (test)
 - [ ] client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 cmd ids of the other UGC dungeon editor requests and replies, whose shapes a static read cannot tell apart, 009 12-03): FEA-222 (test)
 - [ ] client recovery (IDA: the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
@@ -688,17 +688,14 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: which token the client reads for Automatic Artistry ATK: written into 1003): GCG-65 (test)
 - [ ] client recovery (IDA: the 7.2 client's numbers for `GCG_COST_SKIRK_SPECIAL_ENERGY` and its two tokens; the 7.1 client's 20, 30 and 31 are sent): GCG-81 (test)
 - [ ] client recovery (IDA: the overridden area level's untraced readers, 045): CMB-33 (test)
-- [ ] client recovery (IDA: the producer of a refused post-3.4 content: the request that names the little one): QST-59 (test)
 - [ ] client recovery (IDA: the readers of `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s seq and source fields): PRO-143
 - [ ] client recovery (IDA: the real 7.2 stop reminder notify): PRO-45
-- [ ] client recovery (IDA: the request that records a quest check result): QST-59 (test), QST-286 (test)
 - [ ] client recovery (IDA: what 7.2 `KillSelf`'s `KKIEMHEJMHG` means; read as a drop ban): WLD-422 (test)
 - [ ] client recovery (IDA: what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
 - [ ] client recovery (IDA: when the 7.2 client sends `MonsterAlertChangeNotify`): PRO-37 (test)
 - [ ] client recovery (IDA: when the 7.2 client sends a vehicle move in `MOTION_DESTROY_VEHICLE`): WLD-421 (test)
 - [ ] client recovery (IDA: the Wonderland play messages main lacks, with those plays): QST-145 (test)
-- [ ] client recovery (IDA: whether the 7.2 client reads `time_var_map` off a parent update): PRO-165 (test)
-- [ ] client recovery (IDA: what widget 220133 is; no 7.2 widget config holds it): QST-59 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: the 7.2 widget config of 220133, which the pack's `ConfigWidgetNew` lacks, 059 12-03): QST-59 (test)
 - [ ] client recovery (IDA: the 7.2 command id of `PlayerGetForceQuitBanInfoReq`, sent only from a hide and seek play's leave flow, 071 11-29): FEA-331 (test)
 - [ ] client recovery (IDA: the 7.2 command ids of `HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp`, 051): WLD-347
 - [ ] client recovery (the version dump, then IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287

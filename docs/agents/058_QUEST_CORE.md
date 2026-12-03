@@ -2113,3 +2113,21 @@ its permission node).
     `a_started_step_is_sent_without_lacking_lists`; the request's tests read the nested lists.
     The protocol's v72 goldens pin the three numberings. The in-game checks under QST-297 stay
     unticked, waiting on the fixed quests' lists (079 "Quest accept data").
+- [12-03-2026] Static client pass on `fix/player-quest-talk-cond-recovery` (QST-21, QST-25,
+  PRO-165), docs only.
+  - PRO-165: the 7.2 client's handlers of `FinishedParentQuestNotify` (897) and
+    `FinishedParentQuestUpdateNotify` (26691) run each `ParentQuest` through one reader
+    (RVA `0x1346FB40`), which reads the parent's id, state, accept time, finished and random flags,
+    child list, random info, key texts and its inference and quest check lists, and hands the
+    parent on to three helpers that read its quest vars and sequence and two flags. None of them
+    reads `time_var_map` (instance offset `0x30`), so the 7.2 client does not read the map off a
+    parent update. PRO-165's extra parent send carries nothing the 7.2 client shows; it is left in
+    place, since it sends nothing wrong.
+  - The same reader takes the parent's repeated field 7, which the protocol repository's v72
+    `ParentQuest` lacks: the parent's quest check records (059 12-03, QST-59).
+  - QST-25: the 7.2 `ChapterStateNotify` (21105) handler passes the chapter id, its state and the
+    inverse of `need_player_level.is_limit` to a UI helper, at once when the UI is ready and
+    queued otherwise; no list screen keeps the states. Which page that helper opens is a runtime
+    read.
+  - QST-21: finished parents go through the reader above like any other; no static trace found a
+    screen listing them. A runtime read of the 7.2 client settles both.

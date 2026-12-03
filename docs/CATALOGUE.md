@@ -8989,8 +8989,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - [ ] **In-game:** `quest accept 1000501 --force`, `quest finish 1000501`, `quest finish 1000502`,
     relog and open the screen that lists finished world quests; "Old Friends and New Knowledge"
     (main 10005) shows as completed.
-    - waiting: client recovery (IDA: a 7.2 screen listing finished quests)
-    - waiting: client recovery (IDA: a 7.2 screen that lists finished world quests; the quest log has no completed tab)
+    - waiting: client recovery (a runtime read of the 7.2 client: a screen listing finished quests or finished world quests; the quest log has no completed tab, 058 12-03)
 - [x] **QST-22** Quest vars: each parent holds the 7.2 client's 40 vars; a server write bumps the sequence once and sends `QuestUpdateQuestVarNotify`, a write past the last var or with no parent changes nothing, an add past the largest value wraps, and every write re-runs the accepts and contents waiting on it. `QuestUpdateQuestVarReq` from the client resolves its ops in order and moves neither the sequence nor the client.
   - unit-tested: player-quest `a_server_var_write_bumps_the_sequence_once`, `an_add_past_the_largest_value_wraps`, `a_write_to_the_last_var_the_7_2_client_reads_lands`, `a_write_past_the_last_var_or_to_no_parent_changes_nothing`, `a_client_var_request_moves_neither_the_sequence_nor_the_client`, `a_client_var_request_resolves_every_op_against_the_vars_before_it`, `a_client_var_request_for_an_unknown_quest_fails`, `a_quest_var_write_moves_only_its_own_parents_contents`
   - [ ] **In-game:** play a main quest whose data writes a quest var at index 5 or above; the write lands, the client's quest var notify carries it and the step it gates advances.
@@ -9010,8 +9009,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - [ ] **In-game:** `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`,
     `quest finish 1500502`, `quest finish 1500503`, relog and open the screen that shows
     `ChapterStateNotify`; chapter 2055 shows as ended.
-    - waiting: client recovery (IDA: a 7.2 screen that reads `ChapterStateNotify`)
-    - waiting: client recovery (IDA: a 7.2 screen that shows `ChapterStateNotify`; Tribal Chronicles reads the tribal chapter list instead, see `tribal.rs`)
+    - waiting: client recovery (a runtime read of the 7.2 client: which page the `ChapterStateNotify` handler's UI helper opens; Tribal Chronicles reads the tribal chapter list instead, see `tribal.rs`, 058 12-03)
 - [x] **QST-295** Quest resource collections: the collections whose mains have each finished once (official `getAllFinishQuestResCollection`) go to the 7.2 client in `GetPlayerTokenRsp.finish_collection_id_list`.
   - unit-tested: player-quest `a_resource_collection_is_finished_once_each_of_its_mains_finished_once`; resources `a_resource_collection_row_reads_its_id`, `a_main_row_reads_its_resource_collection_and_none_reads_0`, `a_resource_collection_lists_the_mains_naming_it`
   - unit-tested: gate `token_response_carries_the_finished_collections_dbgate_answered`
@@ -9233,9 +9231,9 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** `quest accept 400625 --force @<uid>` (`EVENTS_ITEM_STATUS` 4004 1 on 10101, 10107 and 10109), then finish the talks that unlock those three entries; the step finishes with the last one and not before.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": the events items)
   - [ ] **In-game:** on an account that never ran main 19182, `quest accept 1918220 --force @<uid>` then `quest finish 1918215 @<uid>`; 1918220 fails (fail list `QUEST_CHECK_EQUAL` 1005 0 and `QUEST_STATE_EQUAL` 1918215 3), as no check result is recorded.
-    - waiting: client recovery (IDA: the request that records a quest check result)
+    - waiting: build (the v72 quest check request 1054 and its reply in the protocol, 059 12-03)
   - [ ] **In-game:** `quest accept 1918215 --force @<uid>` and finish talk 1918237, then take the check; talk 1918238 (check 1005 failed) or 1918239 (passed) is offered and 1918215 finishes on it, so 1918214 does not stall. Until a check result is recorded the main stalls there, so main 19182 stays refused at accept.
-    - waiting: client recovery (IDA: the request that records a quest check result)
+    - waiting: build (the v72 quest check request 1054 and its reply in the protocol, 059 12-03)
   - [ ] **In-game:** on an account past 4022301 (finish exec `ACTIVATE_SCENERY` 10100102, so primary scenery 101001 runs), relog; main 71139 is not accepted, and a forced `quest accept 7113902 --force @<uid>` fails at its start (fail `SCENERY_STATE_EQUAL` 101001 2).
   - [ ] **In-game:** `quest accept 7509701 --force @<uid>` and unlock waypoint 1166 of scene 3; the step (`UNLOCK_ANY_TRANS_POINT` over nine points) finishes on that unlock.
   - [ ] **In-game:** `quest accept 7066505 --force @<uid>` and win card game levels 30101, 30102, 30104 and 30105 in turn; the step (`GCG_GUIDE_PROGRESS` 1 at 4) finishes on the last win and not before.
@@ -9243,7 +9241,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** `quest accept 501105 --force @<uid>`, then `abysswar start level 6 @<uid>` and `abysswar start level 7 @<uid>`; the step stays open after the first and finishes on the second (both levels at state 3, running).
   - [ ] **In-game:** with feature-craft loaded, with recipe 2603 learned, run main 76033 to 7603303 (no `--force`: the gate opens it) and cook an ordinary or delicious Nod-Krai Hot Dog at the pot by the lighthouse (a suspicious one leaves 7603303 open by design); the step (`FINISH_ANY_FOOD_COOK` 133601030 30001, 108880 or 108881) finishes. Cooking it at another pot leaves the step open.
   - [ ] **In-game:** `quest accept 7500007 --force @<uid>` and name the little one; the step (`MISC_RENAME_COMPLETE` 2) finishes.
-    - waiting: client recovery (IDA: the request that names the little one: kind 2 is the 7.2 client's little drill name, the request is not settled)
+    - waiting: build (the v72 `QuestRenameMiscReq` 9338 and its reply 27653 in the protocol; kind 2 is the little drill's name, 059 12-03)
   - [ ] **In-game:** with feature-widget loaded and Linnea (10000130, `avatar add 10000130` if missing) the current avatar, `quest accept 7618903 --force @<uid>`, go to the Chic Badger (28021403, group 133606259 at Thunderclap Reef) and `widget catch 28021403 @<uid>`; the badger vanishes and the step (`AVATAR_CAPTURE_ANIMAL` `10000130;28021403`) finishes. The same with another avatar current leaves the step open.
   - [ ] **In-game:** `quest accept 7411101 --force @<uid>` and buy every goods of shop 1103 to its limit (603001, 603002 and 603007 show once 7415801 and 7406901 are finished); the step (`SHOP_SELL_OUT` 1103 1) finishes on the last buy, and main 74111 with it.
   - [ ] **In-game:** run main 74193 to 7419304 and buy every goods of shop 1108 to its limit; 7419304 (`SHOP_SELL_OUT` 1108 1) finishes on the last buy.
@@ -9253,7 +9251,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** `quest accept 701608 --force @<uid>`, then `train call @<uid>` standing farther than 35 m from (8731.4, 292.8, 6488.9) in scene 3, then again within 35 m of it; the step (`CALL_PLAYER_TRAIN_IN_RANGE` 3 35) stays open after the first call and finishes on the second.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": `CALL_PLAYER_TRAIN_IN_RANGE` is read as a call made from inside the range)
   - [ ] **In-game:** `quest accept 701129 --force @<uid>` with widget 220133 in the bag, then put it in the gadget slot; the step (`SPECIFIC_WIDGET_ATTACHED` 220133) finishes on that slot change, and at its start when the widget already sits there.
-    - waiting: client recovery (IDA: what 220133 is; no 7.2 widget config holds it, so feature-widget refuses to slot it, and 701608's hint ties it to the train)
+    - waiting: client recovery (a runtime read of the 7.2 client: its widget config of 220133, which the pack's `ConfigWidgetNew` lacks, so feature-widget refuses to slot it; 701608's hint ties it to the train, 059 12-03)
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types":
       `SPECIFIC_WIDGET_ATTACHED` is read as the widget sitting in a slot; 7016's 701608 names 220133
       in its guide hint `QUEST_GUIDE_HINT_OPEN_BAG_ITEM` for the train call, so the glasses may
@@ -9605,7 +9603,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [x] **In-game:** `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL` on state 0: never having accepted main 70102, `quest accept 60214 --force @<uid>` (main 602); 60214 finishes at once on its `[70102, 0]` content, as a main with no record reads state 0.
   - [x] **In-game:** `QUEST_CONTENT_PRESENT_AT_SPECIFIC_SCENE`: `quest accept 49008 --force @<uid>` (main 490, Master's Day Off) and enter scene 1009; 49008 finishes as it loads, and also at once when forced while standing in it.
   - [ ] **In-game:** `QUEST_CONTENT_QUEST_CHECK_EQUAL`: `quest accept 1918220 --force @<uid>` (main 19182, Mask) and pass check 1005; 1918220 finishes.
-    - waiting: client recovery (IDA: the request that records a quest check result)
+    - waiting: build (the v72 quest check request 1054 and its reply in the protocol, 059 12-03)
   - [ ] **In-game:** `QUEST_CONTENT_QUEST_VAR_EQUAL`: `quest accept 1203601 --force @<uid>` (main 12036) and play it until the client's quest Lua sets var 0 to 1; the client sends `QuestUpdateQuestVarReq` and 1203601 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_QUEST_VAR_GREATER`: `quest accept 7101306 --force @<uid>` (main 71013) and play it until var 3 passes 1; the client sends `QuestUpdateQuestVarReq` and 7101306 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_SCENERY_STATE_EQUAL`: `quest accept 4024402 --force @<uid>` then `quest finish 4024402 @<uid>` (main 40244, Should We Meet Again; its finish exec runs scenery 101002), then in scene 20358 `quest accept 4024405 --force @<uid>`; 4024405 finishes at its start.
@@ -17712,8 +17710,8 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [ ] **In-game:** open a story chapter whose Adventure Rank requirement is not met; the quest page shows the rank it needs.
 - [x] **PRO-165** A quest time var change reaches the 7.2 client, which lacks `QuestUpdateQuestTimeVarNotify`: the change also sends the parent's `FinishedParentQuestUpdateNotify` (26691), whose `time_var_map` carries the whole map. The official notify still goes out for clients that have it.
   - unit-tested: player-quest `a_time_var_change_also_sends_its_parent_carrying_the_map`
-  - [ ] **In-game:** run a quest whose step waits on a game-time var (a "come back tomorrow" step); the gate trace shows `FinishedParentQuestUpdateNotify` (26691) with the parent's `time_var_map` as the var is set, and the step's countdown updates without a relog.
-    - waiting: client recovery (IDA: whether the 7.2 client reads `time_var_map` off a parent update)
+  - the 7.2 client's parent reader does not read `time_var_map`, so the extra send shows nothing (058 12-03)
+  - [ ] **In-game:** run a quest whose step waits on a game-time var (a "come back tomorrow" step); the gate trace shows `FinishedParentQuestUpdateNotify` (26691) with the parent's `time_var_map` as the var is set.
 - [x] **PRO-166** `RedeemLegendaryKeyReq` has a 7.2 command (21489, empty; its `Rsp` is 25939), so a Story Key can be redeemed. Behaviour: QST-233.
   - [ ] **In-game:** redeem a Story Key on a character's story quest page; the gate trace shows `RedeemLegendaryKeyReq` decoded, never undecodable, and the key count drops by one.
 - [x] **PRO-228** The quest list and quest vars decode on their 7.2 ids: `QuestListNotify` (7876), `QuestListUpdateNotify` (24303), `QuestDelNotify` (21564), `QuestUpdateQuestVarReq` (27263), `QuestUpdateQuestVarRsp` (25328), `QuestUpdateQuestVarNotify` (2181), `QuestGlobalVarNotify` (2810), `AddQuestContentProgressReq` (6284), `AddQuestContentProgressRsp` (816), `FinishedParentQuestNotify` (897), `FinishedParentQuestUpdateNotify` (26691), `CancelFinishParentQuestNotify` (5441), `ServerCondMeetQuestListUpdateNotify` (27761), `QuestRenameAvatarReq` (20095), `QuestRenameAvatarRsp` (24045). Behaviour: QST-19, QST-20, QST-22, QST-23, QST-29, QST-28.
