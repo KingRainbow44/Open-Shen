@@ -2,6 +2,7 @@
 
 mod between;
 mod cast;
+mod claim;
 mod fight;
 mod handlers;
 mod persist;
@@ -64,6 +65,9 @@ fn build(r: &mut Registrar) {
     r.on_request(between::on_select_card);
     r.on_request(between::on_redraw_card);
     r.on_request(between::on_skip_card);
+    r.on_request(claim::on_take_star_reward);
+    r.on_request(claim::on_take_reward);
+    r.on_request(claim::on_take_one_off_reward);
     r.on_request_fallback(handlers::on_start_fight);
     r.on_request_fallback(handlers::on_quit_stage);
     r.login_notify(RANK_ROLE_COMBAT, handlers::notify_login);

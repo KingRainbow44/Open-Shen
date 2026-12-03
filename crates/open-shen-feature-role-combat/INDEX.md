@@ -19,6 +19,8 @@ the act's dungeon, the stage quit, the act settle and coin changes.
   `READY_SELECT_CARD`; none moves the run.
 - `src/cast.rs`: `CastSource` (own avatar or trial guest) and `validate_cast` over a 5537 pick list,
   one character at most once across sources.
+- `src/claim.rs`: the three reward claims (29629, 5824, 26127), each answered: refused while 4700
+  is closed or off season, else `ROLE_COMBAT_NOT_RECORD` with nothing granted.
 - `src/fight.rs`: `check_fight_team`, a 24372 act team against the run's cast, `act_dungeon`,
   the run's current act's dungeon from `Server/RoleCombatAct.json` for the game's seam, while the
   open state is on, the run's season runs and the run is in a ready state, `season_over` (no
