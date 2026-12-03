@@ -2125,6 +2125,7 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
     `fight_and_none_moves_move_nothing_and_reach_only_the_later_handlers`,
     `a_dead_current_avatars_moves_are_dropped`,
     `an_avatar_landing_at_zero_x_and_z_keeps_its_current_x_and_z`,
+    `an_avatar_landing_at_zero_is_speed_checked_at_its_kept_x_and_z`,
     `a_move_without_motion_or_position_is_dropped`,
     `check_move_rejects_nan_and_out_of_bounds_positions`,
     `a_move_with_a_rotation_outside_the_official_range_is_dropped`,
@@ -5846,13 +5847,19 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   - plan: 039, 048; crates: world-scene (`movement.rs`), world-gadget (`riders.rs`)
   - unit-tested: world-scene `a_carried_riders_avatar_location_and_sight_follow_its_vehicle`,
     `a_vehicle_landing_without_a_position_leaves_its_rider_in_place`,
-    `a_vehicle_fight_move_leaves_its_rider_in_place`; world-gadget
+    `a_vehicle_fight_move_leaves_its_rider_in_place`,
+    `a_vehicle_landing_at_zero_keeps_its_riders_x_and_z`; world-gadget
     `a_rider_sailing_far_from_where_it_boarded_keeps_its_boat_in_sight`
   - see also: WLD-291, WLD-295
   - [x] **In-game:** at waypoint 1003 (`tp 4887 440 4703 3`), summon and board a Waverider, then
     sail (and dash) more than 400 m away from the boarding point; boat and seated avatar stay
     drawn the whole way, with no `SceneEntityDisappearNotify` for the boat in the log, and on
     getting off the avatar stands where the boat is.
+  - [ ] **In-game:** with `[game.world.speed_check] enforce = true`, ride a Waverider off a high
+    ledge onto water below; the avatar stays seated on the boat where it lands, and the gate
+    trace shows no `ForceDragAvatarNotify` and no `VehicleInteractRsp` `OUT`.
+    - waiting: client recovery (static read of the 7.2 client: whether a vehicle landing carries x
+      and z at 0)
 - [x] **WLD-421** A vehicle move in `MOTION_DESTROY_VEHICLE` kills the vehicle through its HP
   (`CHANGE_HP_SUB_KILL_SELF`, no killer) and carries no rider; its riders get off as it leaves
   (official `processVehicleExtraMove`).
@@ -5883,7 +5890,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `the_vehicle_s_own_move_never_trips_the_ride_distance`,
     `a_same_scene_teleport_ending_past_the_transfer_distance_gets_the_rider_off`,
     `hiding_the_avatar_outside_a_same_scene_teleport_keeps_the_rider_seated`,
-    `a_fight_or_none_move_or_a_landing_at_zero_never_trips_the_ride_distance`,
+    `a_fight_or_none_move_never_trips_the_ride_distance`,
+    `a_landing_at_zero_checks_the_ride_distance_at_the_avatar_s_kept_x_and_z`,
     `a_seatless_vehicle_s_rider_never_trips_the_ride_distance`; resources
     `a_gadget_config_reads_its_vehicle_block_unless_its_type_is_none`
   - [ ] **In-game:** summon a Waverider and board it from beside it, then get off, swim a few

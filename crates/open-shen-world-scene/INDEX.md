@@ -192,7 +192,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   for the avatar reports `AvatarOutOfBounds`, for a monster `MonsterOutOfBounds`),
   `place_player`, `carry_rider` (official `processVehicleExtraMove`: a seated rider's current
   avatar takes its vehicle's applied move, speed checked, with the player location, so the sight
-  centre follows the vehicle),
+  centre follows the vehicle), `landing_pos` (official `Entity::setMotionInfo`: an avatar's
+  `FALL_ON_GROUND` at x and z below `f32::EPSILON` keeps its x and z),
   `set_last_valid` (the script `UpdatePlayerValidPos` checks), `AvatarOutOfBounds` for an own
   avatar's move out of the layout or to `die_y` and below (official `Avatar::checkPosition`, the
   team killed in world-combat; none during a transfer), `MonsterOutOfBounds` for a monster's
