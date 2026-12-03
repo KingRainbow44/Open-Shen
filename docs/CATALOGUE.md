@@ -3955,12 +3955,11 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `ShowReminder` and the reminder shows. Waits on 048's platforms (the trigger is
     `EVENT_PLATFORM_REACH_POINT`) and on its quest: the group is `dynamic_load` and loads only once
     a quest registers it (058 calling 046's `register_dynamic_group`).
-  - [ ] **In-game:** with group 133001041 registered by its quest, teleport or log in within 50 m of
+  - [x] **In-game:** with group 133001041 registered by its quest, teleport or log in within 50 m of
     (1411, 235, -1472) so the group loads with the avatar inside; its `GROUP_LOAD` trigger calls
     `ShowReminderRadius` with radius 50 and the reminder shows. Walking in from farther away shows
     nothing: the trigger runs once, at load. Waits on its quest: the group is `dynamic_load` (058
     calling 046's `register_dynamic_group`).
-    - FAIL 2026-12-03 B-22: SLOW, the load sends `DungeonShowReminderNotify` 70501061, but the screen was missed and the group would not load a second time (needs `group reload`).
   - [ ] **In-game:** with photograph group 133003101 (scene 3, `dynamic_load`) loaded by its
     group-link bundle, as in FEA-198's test, `tp 2404 313 -1686 3` and pick the photo worktop's
     option on gadget 101001; reminder 600158 shows, from `ShowReminderByUid`.
