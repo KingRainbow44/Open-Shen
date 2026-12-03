@@ -589,7 +589,11 @@ check only.
 world built from the crate's plugin, per main:
 
 1. The first step (the main's first entrance, else its lowest `order`) is accepted as a GM accept
-   would; its own accept conds are the previous main's business.
+   would; its own accept conds are the previous main's business. A hangout's first step enters
+   its coop first, since official `canAcceptCoopPointNormalQuest` refuses a point's quest outside
+   it: the main's earliest point upstream of the step's (the point the step starts, else the
+   first it belongs to) is unlocked and counted reached, then started as `StartCoopPointReq`
+   starts it, which accepts the point's quest; the points before it are other mains'.
 2. Repeat, one action at a time, settling the world after each; each pass goes lowest `order`
    first, and the first pass with an action wins:
    - a step never accepted whose accept conds hold without a player action, its External conds
@@ -677,7 +681,9 @@ talks whose begin conds clash, and the broken exec parse (a rollback to a rowles
 refresh naming a group with no script); Group: a step waiting on a global var only group Lua
 writes is a server-data touchpoint naming the group, and one whose accept cond reads such a var
 is accepted on it. Giving: a step finished on a giving nothing opens stalls `GivingNeverOpened`,
-and one whose begin exec opens it reaches its end, the hand-in its touchpoint. Real pack, in `tests/pack.rs`: the check walks every main of
+and one whose begin exec opens it reaches its end, the hand-in its touchpoint. Hangout: a chain
+from its start point, one from a middle point's quest and one whose first step sits at a later
+point than the main's earliest all reach their end. Real pack, in `tests/pack.rs`: the check walks every main of
 `OPEN_SHEN_TEST_PACK` and some 3.4 main reaches its end, and 70067's 7006731 is a server-data
 touchpoint on global var 7006702 of group 610301006, not a `GlobalVarNeverSet` stall. No in-game
 check for the check itself;
@@ -1939,3 +1945,19 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   lowest talk 210 of 1,080; "after the prologue" (`STATE_EQUAL [99902, 3]`) 87 of 1,325. All are
   under the 85% bar, so no rows are written; world quest entrances still need their accept data
   (079 "Quest accept data").
+- [12-03-2026] (09:16:00) Chain check regression on `fix/player-quest-chain-reach-regression`.
+  The 11-28 page had 1,836 of 1,996 3.4 mains reach their end; on 7.2.0-gacha-next 1,758 did. All
+  79 mains lost are hangouts (19001 to 19148; 77 `Cycle`, 2 `ContentNeverHolds`); 465 gained.
+  Not the pack: 7.2.0-gacha-next and its rollbacks prev79 and prev80 walk alike, and
+  `Server/QuestCoopPoint.json` matches official 3.4's coop point column on every 3.4 step. The
+  cause is `14b94e69a` (11-30), official `canAcceptCoopPointNormalQuest`: a hangout step is
+  refused outside its coop point, and the walk accepted the entrance as a GM accept without
+  entering a coop, so the next step's accept failed and the step reported `Cycle`. The gate is
+  right; the walk lacked the client's `StartCoopPointReq`. Fix: the walk enters the main's
+  earliest point first (Design, "Static chain check", step 1), tests seen failing on `Cycle`
+  first. After, on 7.2.0-wave92: 3.4 1,837 reach their end and 159 stall, 66 on `Cycle`, the
+  11-28 list of stalls less 465; later 2,113 and 398. The 3 `QUEST_COND_MAIN_COOP_START`
+  touchpoints are gone, since the coop start now holds that cond. No pack row moved, so no pack
+  rule. Rule for the walk: a gate on state only a client request sets needs the walk to make
+  that request, and a change to a quest gate reruns the check on the live pack and diffs the 3.4
+  stall list against the page's.
