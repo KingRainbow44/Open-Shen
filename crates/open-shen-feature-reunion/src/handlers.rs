@@ -1,6 +1,6 @@
 //! Official `PlayerReunionComp` and `ReunionHandler` against the world: hooks, timer, requests.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -33,8 +33,8 @@ use tracing::{debug, error, warn};
 
 use crate::ReunionReads;
 use crate::config::{
-    GiftRules, Rules, current_schedule, gift_reward_group, gift_target, gift_watcher_set,
-    v2_watcher_set, watcher_set,
+    GiftRules, Rules, current_schedule, gift_completions, gift_reward_group, gift_target,
+    gift_watcher_set, v2_watcher_set, watcher_set,
 };
 use crate::record::{
     Absence, Active, GiftClaims, Reunion, eligible, gifts_eligible, open_day_start,
@@ -49,6 +49,20 @@ struct SettleTimer(TimerId);
 struct LoginNotifies {
     settle: bool,
     activate: bool,
+}
+
+/// Runtime only: each gift task's completions 7964 has told, from the login burst on.
+#[derive(Component, Clone, Debug, Default)]
+struct GiftsHeard(BTreeMap<u32, u32>);
+
+impl GiftsHeard {
+    /// True when `completions` is past what was told, which it then becomes.
+    fn advance(&mut self, task_id: u32, completions: u32) -> bool {
+        let heard = self.0.entry(task_id).or_default();
+        let past = completions > *heard;
+        *heard = (*heard).max(completions);
+        past
+    }
 }
 
 fn pack(world: &World) -> Arc<ResourcePack> {
@@ -105,6 +119,8 @@ fn unlocked(world: &World, player: Entity) -> impl Fn(u32) -> bool {
 
 /// Official `onLogin`; a relogin's held entity keeps its watchers and only gets the notify.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
+    world.entity_mut(player).remove::<GiftsHeard>();
+
     let reads = world
         .get_resource::<ReunionReads>()
         .copied()
@@ -293,6 +309,26 @@ pub(crate) fn notify_login(world: &mut World, player: Entity) {
         let notify = activate_notify(world, player);
         send_to(world, player, notify);
     }
+    start_gifts_heard(world, player);
+}
+
+/// From here on a gift task's next completion sends 7964; the login's own steps send none.
+fn start_gifts_heard(world: &mut World, player: Entity) {
+    if !running(world, player).is_some_and(|active| active.gifts) {
+        return;
+    }
+    let pack = pack(world);
+    let tables = tables(&pack);
+
+    let heard = gift_watcher_set(tables)
+        .into_iter()
+        .filter_map(|id| tables.v2_gift_watchers.get(id))
+        .map(|row| {
+            let cur = gift_progress(world, player, row.id);
+            (row.id, gift_completions(row, cur))
+        })
+        .collect();
+    world.entity_mut(player).insert(GiftsHeard(heard));
 }
 
 /// The gift tasks, the mission's 3.4 watchers, then the V2 schedule's, which have no level range.
@@ -428,7 +464,7 @@ pub(crate) fn on_v2_watcher_progressed(world: &mut World, event: &WatcherProgres
     }
 }
 
-/// A gift task's step resends the gifts info, as a 3.4 mission watcher's finish is sent.
+/// A gift task's completion resends the gifts info, as a 3.4 mission watcher's finish is sent.
 pub(crate) fn on_gift_watcher_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::ReunionV2Gift {
         return;
@@ -439,6 +475,18 @@ pub(crate) fn on_gift_watcher_progressed(world: &mut World, event: &WatcherProgr
     let Some(active) = running(world, player) else {
         return;
     };
+
+    let pack = pack(world);
+    let Some(row) = tables(&pack).v2_gift_watchers.get(event.watcher_id.id) else {
+        return;
+    };
+    let completions = gift_completions(row, event.cur);
+    let due = world
+        .get_mut::<GiftsHeard>(player)
+        .is_some_and(|mut heard| heard.advance(row.id, completions));
+    if !due {
+        return;
+    }
 
     let notify = ReunionGiftsNotify {
         gifts_info: gifts_info(world, player, &active),
@@ -948,4 +996,22 @@ pub(crate) fn use_privilege(world: &mut World, player: Entity) -> bool {
     update(world, player, |stored| *stored = active);
     send_to(world, player, notify);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gift_task_is_told_once_per_completion() {
+        let mut heard = GiftsHeard(BTreeMap::from([(53101, 2)]));
+
+        assert!(!heard.advance(53101, 2));
+        assert!(heard.advance(53101, 3));
+        assert!(!heard.advance(53101, 3));
+        assert!(!heard.advance(53101, 1));
+        assert!(heard.advance(53101, 5));
+        assert!(!heard.advance(53103, 0));
+        assert!(heard.advance(53103, 1));
+    }
 }

@@ -17,7 +17,7 @@ breakpoints, and the daily-limited resin privilege. Off by default: out of `all-
   `current_schedule` (the only schedule row), `PrivilegeKind`, `level_in_range`, `watcher_set` (a
   group's live watchers the player's level allows), `v2_watcher_set` (the only V2 schedule's
   watcher group), `GiftRules` (`CONST_VALUE_REUNION_WP_PARAM`), `gift_watcher_set`, `gift_target`,
-  `gift_reward_group`, `v2_watcher_type_code` and `gift_finish_code` (an area watcher counts only
+  `gift_completions`, `gift_reward_group`, `v2_watcher_type_code` and `gift_finish_code` (an area watcher counts only
   in the schedule's locales); pack tests (`OPEN_SHEN_TEST_PACK`) that the schedule's mission and
   the gift tasks reach their last breakpoints, that the V2 schedule picks the 7.2 locales and that
   the V2 page rows name V2 watchers.
@@ -25,7 +25,8 @@ breakpoints, and the daily-limited resin privilege. Off by default: out of `all-
   schedule's watchers, sign-in, privilege, settle timer; a relogin skips them), the burst's owed
   `ReunionSettleNotify` and `ReunionActivateNotify`, the daily refresh, the settle timer,
   `WatcherProgressed` for `Reunion` watchers and for `ReunionV2` ones (the gift tasks'
-  `REUNION_FINISH_WATCHER`) and for `ReunionV2Gift` ones (`ReunionGiftsNotify`), the brief, sign-in
+  `REUNION_FINISH_WATCHER`) and for `ReunionV2Gift` ones (`ReunionGiftsNotify` once per completion, from
+  the burst on), the brief, sign-in
   and mission requests and claims, the sign-in claim of every day, the Reunion Gifts task and
   breakpoint claims with the gifts info, and `use_privilege`.
 - `src/lib.rs`: `PLUGIN` (`feature-reunion`, burst rank 4500), `ReunionReads` (the seam's relogin
