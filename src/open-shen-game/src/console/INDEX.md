@@ -51,6 +51,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `abysswar start <level|region> <id>` is custom, player-quest's `set_abyss_war_state` at state 3;
   `gcg week <guest_id...>` (with feature-gcg) is custom, 074's `week::pin_guests`, a test hook
   pinning this week's weekly guests;
+  `gcg deck <char_id,char_id,char_id> [action_card_id...]` (with feature-gcg) is custom, 074's
+  `gm_deck::set_deck`, a test hook writing and activating a filled deck;
   `home unlock_module <module_id>` (with
   feature-home) is custom, official GM `HOME UNLOCK_MODULE` through 075's `unlock_module`,
   with no module row check; `actdungeon
