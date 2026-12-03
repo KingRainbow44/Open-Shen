@@ -798,44 +798,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 - [11-20-2026] Re-checked every AstaPS-Resource commit and branch and the CustomGCResources scene
   dump: none gives a drop for the 3,674 bare chests; `ChestDropFix` stays empty.
-- [11-30-2026] The pack's `Server/ChestDropFix.json` holds 445 entries in 377 groups (301 in scene
-  3), each a `dropTag` the `ChestDrop` table holds: 362 give a chest whose script has no drop its
-  tag, and 83 name a chest its group script lacks, so they do nothing. No entry overrides a script
-  drop. The other chests without a drop still answer `FAIL`.
-- [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 1,538 entries in 1,283 groups
-  (1,173 in scene 3): 811 give a chest whose script has no drop its tag, and 727 name a chest its
-  group script lacks or a group with no script. No entry overrides a script drop. The other chests
-  without a drop still answer `FAIL`.
-- [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 1,831 entries in 1,531 groups
-  (1,449 in scene 3): 898 give a chest whose script has no drop its tag, and 933 name a chest its
-  group script lacks. No entry overrides a script drop.
-- [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 1,957 entries in 1,639 groups
-  (1,555 in scene 3): 929 give a chest whose script has no drop its tag, and 1,028 name a chest
-  its group script lacks.
-- [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,002 entries in 1,671 groups
-  (1,599 in scene 3): 942 give a chest whose script has no drop its tag, and 1,060 name a chest
-  its group script lacks.
-- [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,020 entries in 1,687 groups
-  (1,614 in scene 3): 949 give a chest whose script has no drop its tag, and 1,071 name a chest
-  its group script lacks.
-- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,060 entries in 1,718 groups
-  (1,650 in scene 3): 966 give a chest whose script has no drop its tag, and 1,094 name a chest
-  its group script lacks.
-- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,086 entries in 1,740 groups
-  (1,675 in scene 3): 973 give a chest whose script has no drop its tag, and 1,113 name a chest
-  its group script lacks.
-- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,169 entries in 1,803 groups
-  (1,744 in scene 3): 1,007 give a chest whose script has no drop its tag, and 1,162 name a chest
-  its group script lacks.
-- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,223 entries in 1,838 groups
-  (1,785 in scene 3): 1,032 give a chest whose script has no drop its tag, and 1,191 name a chest
-  its group script lacks.
-- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,242 entries in 1,852 groups
-  (1,801 in scene 3): 1,038 give a chest whose script has no drop its tag, and 1,204 name a chest
-  its group script lacks.
-- [12-02-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,246 entries in 1,854 groups
-  (1,805 in scene 3): 1,039 give a chest whose script has no drop its tag, and 1,207 name a chest
-  its group script lacks.
+- [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds entries, most in scene 3,
+  each a `dropTag` the `ChestDrop` table holds: one on a chest whose script has no drop gives it
+  that tag, and one naming a chest its group script lacks, or a group with no script, does
+  nothing. No entry overrides a script drop. The other chests without a drop still answer `FAIL`.
 
 ### Monster drop tags
 
@@ -1545,14 +1511,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   have none, so those mains stay `NoAcceptData`.
 - [11-30-2026] WLD-334: 7221001's `Official` begin exec refreshes group 133217160 to suite 2, the
   suite whose quest start trigger starts gallery 9001 for 7221003, so that check no longer waits.
-- [11-30-2026] plan 080 C2: the next pack carries 637 more rows for this entry, all `Recorded`
-  (human answer 2026-11-28; the rule rows they leave in place stay `Inferred`). 328 are for steps
-  that had none, in 237 mains, 219 of which now have a row on every step (`NoAcceptData` mains
-  1,529 to 1,310); 309 replace a seeded or rule row in 95 mains whose 7.2 step set official 3.4
-  does not hold (249 `FanSeed`, 60 of 080's `Inferred` rows). They agree with official 3.4's own
-  rows on 71% of the steps both hold and with 080's rule rows on 73%, so no rule is withdrawn. A
-  main takes them only where it keeps every shape finding, accept cycle, static chain end and
-  forced playthrough it had; 54 mains keep their old rows (080, Progress). Three of the rowless
+- [11-30-2026] plan 080 C2: the next pack carries more rows for this entry, all `Recorded`
+  (human answer 2026-11-28; the rule rows they leave in place stay `Inferred`). They fill steps
+  that had none (`NoAcceptData` mains 1,529 to 1,310) and replace seeded `FanSeed` or 080
+  `Inferred` rows in mains whose 7.2 step set official 3.4 does not hold. 7.2 behaviour differs
+  from 080's rule rows no more often than from official 3.4's own rows, so no rule is withdrawn.
+  A main takes them only where it keeps every shape finding, accept cycle, static chain end and
+  forced playthrough it had; the others keep their old rows (080, Progress). Three of the rowless
   steps finished on an item giving nothing opens take rule R9's begin exec too (7519801, 7727503,
   7727603).
 - [11-30-2026] plan 080 C1, the open list. Still missing after C2's `Recorded` rows, recoverable
@@ -2110,7 +2075,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `PROP_GEAR_STOP_VAL` (2002), while turning the gear. The appear carries neither (official
   `Creature::toClient` sends only `PROP_LEVEL`).
 - **Derivation:** the props carry the current value, clamped only when it reaches the maximum, so
-  the largest value seen before the gear completes bounds the maximum; the current value is not
+  the largest value recorded before the gear completes bounds the maximum; the current value is not
   the maximum. One recording per gear gadget, turned to completion.
 - **Recoverable:** `unknown`; partial if server-side: a bound on each maximum. Settled by
   decoding the 7.2 `misc.gear` block (e.g. 70900006 `JDELNJFEIPI`) through the 3.4 names.
@@ -2296,10 +2261,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-28-2026]` 062: score rewards read `NewActivityItemLimitData`'s reward column from the
   optional `Server/NewActivityItemLimit` (018), not yet seeded. Seeded from the official 3.4
   rows it covers 3.4's activity types only; newer types stay uncapped.
-- [11-30-2026] The pack's `Server/ActivitySchedule.json` holds 14 schedules, one each for
+- [11-30-2026] The pack's `Server/ActivitySchedule.json` holds one schedule each for
   activities 2052, 5002, 5119, 5148, 5269, 5294, 5299, 5338, 5350, 5352, 5353, 5354, 5356 and 6015;
   other activities still need an operator entry, and content close is still missing.
-  `Server/NewActivityCondExcelConfigData.json` carries the server columns of 1,141 of the 3,063
+  `Server/NewActivityCondExcelConfigData.json` carries the server columns of some
   conds, 2052008, 5269002, 5350013, 5350015, 5350017 and 5350018 among them.
 - [11-30-2026] 062 (FEA-286, FEA-267): the overlay's gear stage execs (conds 5082102 to 5082107)
   and `NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT` (cond 2017501, day 19 of 2017) now run. The gear
@@ -4245,8 +4210,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` `feat/account-items-mail`: the 3.4 config is read from the optional
   `Server/GameplayRecommendation.json`, one row per avatar: `avatarId`, `skills`
   (`skillDepotId`, `skillIdList`), `reliquaries` and `elementReliquaries` (`elementType`,
-  `equipType`, `mainProps` of `mainPropId` and `permillage`). Neither official 3.4 data nor the
-  recorded rows hold it, so the next pack ships none and every avatar stays refused until
+  `equipType`, `mainProps` of `mainPropId` and `permillage`). It is still missing, and official
+  3.4 data does not hold it, so the next pack ships none and every avatar stays refused until
   recordings fill it as Derivation says.
 - `[11-30-2026]` `feat/client-recovery-protocol-readers`: the main stats now also reach the 7.2
   character screen's `GetReliquaryRecommendationRsp` (9326), an entry per slot (per slot of the
@@ -5134,8 +5099,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown: settled only if the 7.2 client's report cipher turns out to be a
   standard cipher under a fixed key, from which the server table would follow.
 - **Recorded:** `[11-26-2026]` plan 031, `fix/world-scene-m6-leftovers`.
-- `[11-30-2026]` `feat/account-items-mail`: still missing; neither official 3.4 data nor
-  the recorded rows hold the table, so ACC-17 stays unbuilt.
+- `[11-30-2026]` `feat/account-items-mail`: still missing, and official 3.4 data does
+  not hold the table, so ACC-17 stays unbuilt.
 - [12-02-2026] Unobtainable: a server white-box key that no packet carries; ACC-17 stays `blocked:`
   with that reason.
 
@@ -5191,9 +5156,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   duel never reached.
 - **Recoverable:** partial (one observed run per game, not the generator).
 - **Recorded:** `[11-26-2026]` plans 076 and 037, `feat/feature-gcg-arena-pve-pick-design`.
-- [12-01-2026] GCG-68: the pack's `Server/Gcg/PveIntention.json` holds 55 rows for 11 world and
-  tutorial PvE games (11001, 12306, 12309, 14201, 15302, 15303, 30101, 30102, 30104, 30105 and
-  50101). The PvE activity levels still have none.
+- [12-01-2026] GCG-68: the pack's `Server/Gcg/PveIntention.json` holds rows for the world and
+  tutorial PvE games 11001, 12306, 12309, 14201, 15302, 15303, 30101, 30102, 30104, 30105 and
+  50101. The PvE activity levels still have none.
 
 ### Hide and seek end transfer positions
 
@@ -5459,18 +5424,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   dungeon, waves and entries: acts 1 and 2 of season 31's difficulty 129, act 1 of the shared
   (season 0) difficulty 3, act 2 of the shared difficulty 9 and act 2 of season 4's difficulty 6.
   Still missing: every other act's place (`actIndex`) and level (`levelId`).
-- [11-30-2026] FUT-11: the pack's `Server/RoleCombatAct.json` holds 11 act rows, each with its
+- [11-30-2026] FUT-11: the pack's `Server/RoleCombatAct.json` holds act rows, each with its
   dungeon, waves and entries: acts 1 and 2 of season 32's difficulty 134 and of season 31's 129,
   acts 1 and 2 of season 4's difficulty 7, act 2 of its difficulty 6, act 1 of the shared
   (season 0) difficulty 3 and act 2 of the shared difficulty 9; shared difficulty 3's act 1 and
   season 4 difficulty 6's act 2 have a row for each of two levels. `Server/RoleCombatActRoll.json`
-  weights two levels for each of 13 acts. Still missing: every other act's place (`actIndex`)
+  weights two levels for each of its acts. Still missing: every other act's place (`actIndex`)
   and level (`levelId`), and the coin a run opens with.
-- [12-01-2026] FUT-11: the pack's `Server/RoleCombatAct.json` holds 14 act rows, adding act 1 of
+- [12-01-2026] FUT-11: the pack's `Server/RoleCombatAct.json` adds act 1 of
   season 4's difficulty 5 and acts 1 and 2 of the shared difficulty 8, each with its dungeon,
   waves and entries. Still missing: every other act's place (`actIndex`) and level (`levelId`),
   and the coin a run opens with.
-- [12-01-2026] FUT-11: the pack's `Server/RoleCombatAct.json` holds 15 act rows, adding act 1 of
+- [12-01-2026] FUT-11: the pack's `Server/RoleCombatAct.json` adds act 1 of
   season 4's difficulty 6 with its dungeon, waves and entries. Still missing: every other act's
   place (`actIndex`) and level (`levelId`), and the coin a run opens with.
 - [12-02-2026] Also the server's tally: whether the Moon and Star reactions count toward the

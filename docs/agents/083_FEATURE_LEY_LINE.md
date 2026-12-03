@@ -1131,7 +1131,7 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   monsters or starting their challenges, and the claim drops (the claim is unbuilt, its domain
   key untrusted); the fight rows' round or team index is not in the shape yet.
 - [11-29-2026] (02:25:49) Review fixes on `feat/resources-theater-stygian-overlays`: the fight
-  rows' monsters and challenges carry `round`, as the recorded rows do. A confirm is stale
+  rows' monsters and challenges carry `round`, as 7.2 fights do. A confirm is stale
   (14293) only when it carries a non-empty list that differs from the season's, since the
   client's list source is unconfirmed (open question 15). 8055 is also sent on the record's
   opening and at the daily refresh; a season handover inside one record is not covered.

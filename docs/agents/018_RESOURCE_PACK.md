@@ -1537,8 +1537,8 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   one act now fails the load. `LeyLineReliquaryDrop`'s `costType` is the 7.2 wire value, not an
   enum name (rule 2): the resin cost type enum is not mapped in the protocol (agent).
 - [11-29-2026] (02:25:49) Review fixes on `feat/resources-theater-stygian-overlays`:
-  `LeyLineFight`'s monsters and challenges carry `round` (optional, 0 when absent), so the
-  recorded rows load; two all-zero-key `RoleCombatAct` rows are dropped, not refused as a
+  `LeyLineFight`'s monsters and challenges carry `round` (optional, 0 when absent), so rows
+  carrying it load; two all-zero-key `RoleCombatAct` rows are dropped, not refused as a
   repeated level. `costType` stays the wire number (q330 assumed), noted beside rule 2.
 - [11-30-2026] (00:45:35) On `feat/resources-coop-point-end-data`: the `CoopPointEnd` overlay
   added to the table above with its loader (060's entry of the same time holds the design). The

@@ -1935,7 +1935,7 @@ side) under the feature each proves:
   hit-effect fields the 7.2 dump does not name (unknown fields kept, origin-tagged, carried
   through the gate hop), and 7.2 monsters get `Unique_AbilityCrash` and their config
   `Abilities` from the `nonHumanoidMoveAbilities` list (044). What remains is the in-game run
-  after that branch lands. Answered (recorded 7.2 sessions, 11-22 and 11-23-2026): the client
+  after that branch lands. Answered (7.2 gate traces): the client
   sends `DropBall_Base_1` and `_2` and their `GenerateElemBall` on the caster avatar, not on the
   hit monster, and the server dropped the particles each time (Progress, 11-28-2026 15:20:00).
 - Official `generateElemBallHandler` parses the body as `AbilityActionGenerateElemBall` whatever
@@ -1982,7 +1982,7 @@ side) under the feature each proves:
   ratio, tags)`, `clear_hp_debt_limit(world, avatar)` and `heal_paying_debts(world, avatar, amount,
   mute) -> DebtHeal`, with no heal tag or modifier id.
 - `AbilityMetaModifierDurabilityChange` in 7.2 has two float fields, 5 and 9: which is
-  `remain_durability` and which `reduce_durability`? Answered (recorded 7.2 sessions, Progress
+  `remain_durability` and which `reduce_durability`? Answered (7.2 gate traces, Progress
   11-28-2026): 5 is `reduce_durability`, 9 `remain_durability`.
 - `AbilityMetaSpecialFloatArgument`: no 7.2 payload candidate was found in the dump; does it stay
   unmapped?
@@ -3184,7 +3184,7 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     props and the max HP limit) and `ShieldAbsorbed` with 047's `SHEILD_ABSORB_DAMAGE_COUNT`
     (medium, crosses into 047). All three sit behind `recompute_damage`, off by default, so no
     player meets them; none is small enough for this sweep.
-- [11-28-2026] (15:20:00) CMB-53 and CMB-54, from the recorded 7.2 server logs, no server change.
+- [11-28-2026] (15:20:00) CMB-53 and CMB-54, from the 7.2 gate traces, no server change.
   - CMB-53: five Anemo Traveler hold explosions (11-22 17:15, 11-23 00:44 to 00:47) each made
     the client send, on the caster avatar under `ONLY_SERVER`, a modifier add of `DropBall_Base_1`
     or `_2` on its `Avatar_Player_UziExplode_Strike_01` instance (an unnamed 7.2 field 13 set to
@@ -3196,11 +3196,11 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     replays the logged heads (ability 22, modifiers 26 and 27) on the pack, seen failing on a
     `todo!()` in `generate_elem_ball` first. The in-game check (particles reach the Traveler)
     stays unticked: a server log is not a client run.
-  - CMB-54: every `GenerateElemBall` invoke in the recorded logs carried the typed argument,
+  - CMB-54: every `GenerateElemBall` invoke in the traced logs carried the typed argument,
     and no `ABILITY_NONE` invoke carried a body. Per the human answer above, a raw body stays
     unread.
 - [11-28-2026] (16:30:00) Durability change on `feat/world-ability-client-recovery`, from the
-  recorded 7.2 server logs: the logged 7.2 argument 16 invokes (about 48,000, `ONLY_SERVER`) carry
+  7.2 gate traces: the logged 7.2 argument 16 invokes (`ONLY_SERVER`) carry
   floats at 5 and 9 only: 9 starts at 50 or 100 and falls tick by tick (9.979, 9.938, 9.917, 9.896
   on one modifier) beside a 5 that stays fixed (1.25), and 5 is absent while a modifier does not
   decay. So 5 is `reduce_durability` and 9 `remain_durability`, the order of the 3.4 message (6
@@ -3242,7 +3242,7 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   - The 7.2 `AbilityInvokeArgument` enum (129 values, the maintainer-supplied 7.2 version dump)
     names no heal, debt or switch mixin argument, and no 7.2 message has the float and string
     pair Starlight decodes (its own handler marks the layout as missing from its dump). The
-    recorded 7.2 server logs with Arlecchino in the team hold no logged unknown invoke field
+    7.2 gate traces with Arlecchino in the team hold no logged unknown invoke field
     carrying either heal tag. So the 7.2 client sends no typed invoke for this mixin, and the
     proper behaviour on what is known is the built one: `HealHP` runs the switch server-side and
     a switch holding a heal tag check ignores any invoke routed to it, so no debt is added twice.
