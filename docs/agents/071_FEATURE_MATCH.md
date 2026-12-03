@@ -1722,3 +1722,7 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
 - [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only: an mp play target's
   match success runs the mp play itself (the seam's `mp_play_battle::on_match_succ`, a repeat
   changing nothing) before the scene play's battle.
+- [12-03-2026] (12:20:00) On `fix/proto-v72-cmd-id-recovery`, static reading of the 7.2 client
+  (009 12-03): `PlayerGetForceQuitBanInfoReq` is still not placed. No hide and seek page sends an
+  unmapped request, and the match module's two empty ones were ruled out, so FEA-331 waits on a
+  runtime read of what a running hide and seek play's leave flow sends.

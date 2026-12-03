@@ -3468,3 +3468,7 @@ None.
   client has no class for `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
   `GalleryBrokenFloorFallNotify` (009 12-03), so the seven Stage A score notifies stay on the
   base schema; a blocker that cannot be obtained (7.2 behaviour).
+- [12-03-2026] (12:20:00) On `fix/proto-v72-cmd-id-recovery` (009 12-03): the hide and seek reply
+  ids stay unplaced; no client read tells the eight candidates apart, so
+  WLD-347's waiting line moves to its 079 entry "Hide and seek reply command ids", a limited
+  event that never reruns.

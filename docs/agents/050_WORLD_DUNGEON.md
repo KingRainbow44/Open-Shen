@@ -2667,3 +2667,8 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   `all_avatars_dead`, as official `handlePlayerReviveInDungeon` and `handlePlayerReplayDungeon`
   call `isAllAvatarDead` (every life state but alive is dead, no field avatar is all dead). Test
   `revive_counts_a_field_avatar_neither_alive_nor_dead_as_dead`, seen failing first.
+- [12-03-2026] (12:20:00) On `fix/proto-v72-cmd-id-recovery`, static reading of the 7.2 client
+  (009 12-03): the pause menu's Leave Domain sends `PlayerQuitDungeonReq` only while a level check
+  is false; otherwise it opens a confirm dialog or sends the unmapped empty request 7067, which
+  the revive dialogs send too. DUN-85's char master check waits on a runtime read of which path
+  that row takes. No server change.
