@@ -314,7 +314,7 @@ a different way than official most of the time, which is why they stay `Inferred
 
 A batch is applied when, after it, the shape check shows the main's strong findings gone, no new
 finding, and the `finishParent` path free of cycles. A rule that would rewrite a Repaired,
-`Curated` or `Captured` row stops the batch for that main and sends it to recording.
+`Curated` or `Recorded` row stops the batch for that main and sends it to recording.
 
 ### Curated rows
 
@@ -332,10 +332,6 @@ Rows land in the resource pack repository's `overlay/7.2.0/QuestAccept.json`, th
 - `source` is `Inferred` for every row this plan produces until its in-game check is seen working
   or the maintainer confirms it, then `Curated` (058's human answer of 11-22 21:43:58, which
   postdates this plan's first draft).
-- A row rebuilt from a recording of the official server (Evidence, class 1) is `Captured` (human
-  answer 2026-11-28), the reader's `OverlaySource::Captured`, where it took `Curated` until then.
-  No server rule reads the label. The pack repository's build gains `Captured` in its accepted
-  source list with the first recorded batch. No `format_minor` bump (a label is not a field), but
 - A row rebuilt from a recording of the official server (Evidence, class 1) is `Recorded` (human
   answer 2026-11-28), the reader's `OverlaySource::Recorded`, where it took `Curated` until then.
   No server rule reads the label. The pack repository's build gains `Recorded` in its accepted
