@@ -3960,6 +3960,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `ShowReminderRadius` with radius 50 and the reminder shows. Walking in from farther away shows
     nothing: the trigger runs once, at load. Waits on its quest: the group is `dynamic_load` (058
     calling 046's `register_dynamic_group`).
+    - FAIL 2026-12-03 B-22: SLOW, the load sends `DungeonShowReminderNotify` 70501061, but the screen was missed and the group would not load a second time (needs `group reload`).
   - [ ] **In-game:** with photograph group 133003101 (scene 3, `dynamic_load`) loaded by its
     group-link bundle, as in FEA-198's test, `tp 2404 313 -1686 3` and pick the photo worktop's
     option on gadget 101001; reminder 600158 shows, from `ShowReminderByUid`.
@@ -11768,6 +11769,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
     Chasm: Underground Mines) whose group refreshes on a timer, travel back to Teyvat, relog
     there, then open its Enemies tab entry before entering that scene again; it shows as
     defeated with its respawn time, not alive.
+    - FAIL 2026-12-03 B-23: SLOW, after a Teyvat relog the Rsp marks the killed scene 5 places defeated with their refresh time, but the entry picked (Bathysmal Vishap, 38) has living places too, and boss 37's monsters do not spawn on arrival.
   - [x] **In-game:** on a fresh account, open the handbook's Enemies tab on an enemy whose groups
     the account has never loaded; its places show as alive with no respawn line, and the gate
     trace's `GetInvestigationMonsterRsp` gives those groups a `next_refresh_time` counted from 0
@@ -11781,7 +11783,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - [x] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
     `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` row lists); it shows its boss chest's resin cost
     and, while the week's discounted claims last, the discounted cost.
-  - [ ] **In-game:** defeat an Enemies tab monster whose group has no refresh policy (no
+  - [x] **In-game:** defeat an Enemies tab monster whose group has no refresh policy (no
     `refresh_id` in its block entry), then open its Enemies tab entry; the place shows defeated
     with no running respawn countdown, not one of hundreds of thousands of hours.
 - [x] **FEA-153** The Enemies tab's boss chest counts: the chest's `take_num` and the week's takes of it (7.2 fields 14 and 2).
@@ -12117,7 +12119,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     another Enkanomiya waypoint: no notify comes and the group stays. Teleport back to Teyvat
     (scene 3): the notify comes again and the group is taken off the team.
     - FAIL 2026-12-03 V-1: every packet as expected, but no dark pressure or crystal meter drew at the waypoint, only a purple screen-edge tint. Fixed for rerun once the mapping in the waiting line lands: the notify now carries each var's base and maximum (official `fillVarList`), and the 7.2 mapping dropped `is_enabled`, so the client discarded the play.
-  - [ ] **In-game:** teleport to an Enkanomiya waypoint (scene 7); after `PostEnterSceneRsp` the
+  - [x] **In-game:** teleport to an Enkanomiya waypoint (scene 7); after `PostEnterSceneRsp` the
     gate trace shows `ServerGlobalValueChangeNotify` on the team entity for
     `SGV_MichiaeMatsuri_DarkPressure`, `SGV_MichiaeMatsuri_CrystalEnergy` (the crystal var) and
     `SGV_MichiaeMatsuri_CrystalLevel` (offering 4's level), and a `MichiaeMatsuri`
