@@ -1604,12 +1604,32 @@ mod tests {
         harness.settle();
 
         assert_eq!(state(&harness), BattleState::None);
+        assert_eq!(
+            play_lines(&mut harness),
+            ["9 play 54 3 2 5 1", "9 play 51 3 2 2 1"]
+        );
         let interrupts = harness.sent::<ScenePlayBattleInterruptNotify>();
         let states: Vec<u32> = interrupts
             .iter()
             .map(|(_, sent)| sent.interrupt_state)
             .collect();
         assert_eq!(states, [5]);
+    }
+
+    #[test]
+    fn a_world_turning_single_leaves_a_stopped_battle_to_its_clear() {
+        let mut harness = Harness::new();
+        started(&mut harness);
+        let scene = harness.scene();
+        stop(&mut harness.world, scene, SCENE_PLAY, BattleEnd::Win).unwrap();
+
+        set_mode(&mut harness.world, WorldMode::Single);
+        on_quit_mp_mode(&mut harness.world);
+        assert!(harness.sent::<ScenePlayBattleInterruptNotify>().is_empty());
+        harness.settle();
+
+        assert_eq!(state(&harness), BattleState::None);
+        assert_eq!(harness.events::<ScenePlayBattleSettled>().len(), 1);
     }
 
     #[test]
