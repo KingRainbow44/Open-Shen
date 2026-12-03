@@ -407,7 +407,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 3.14** ScriptLib: players, chains and challenges (1 test): WLD-186
 - [ ] **WLD 3.15** ScriptLib: gadgets and gadget controllers (10 tests): WLD-190, WLD-191, WLD-192, WLD-197, WLD-198, WLD-199, WLD-200, WLD-201, WLD-195
 - [ ] **WLD 3.16** ScriptLib: monsters and tides (5 tests): WLD-207, WLD-208
-- [ ] **WLD 4.1** Gadget spawn, state and interaction (9 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-370, WLD-219, WLD-215
+- [ ] **WLD 4.1** Gadget spawn, state and interaction (8 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-370, WLD-219
 - [ ] **WLD 4.2** Chests and search points (7 tests): WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (10 tests): WLD-234, WLD-235, WLD-236, WLD-240, WLD-241, WLD-233
 - [ ] **WLD 4.4** Gathering, trees and ore (7 tests): WLD-244, WLD-416, WLD-247, WLD-249, WLD-250
