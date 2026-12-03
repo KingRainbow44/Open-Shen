@@ -434,7 +434,7 @@ pub fn stock() -> Vec<CommandSpec> {
             name: "gcg",
             aliases: &[],
             usage: GCG_USAGE,
-            summary: "pin this week's weekly guests of the player, the first unlocking first",
+            summary: "pin this week's weekly guests of the player, or write and activate a test deck",
             node: Some("command.gcg"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(gcg),
@@ -998,14 +998,37 @@ fn widget_arg(args: &[String]) -> Result<WidgetOp, String> {
 }
 
 #[cfg(feature = "feature-gcg")]
-const GCG_USAGE: &str = "gcg week <guest_id...>";
+const GCG_USAGE: &str =
+    "gcg week <guest_id...> | gcg deck <char_id,char_id,char_id> [action_card_id...]";
+
+#[cfg(feature = "feature-gcg")]
+#[derive(Debug, PartialEq, Eq)]
+enum GcgOp {
+    Week(Vec<u32>),
+    Deck {
+        characters: Vec<u32>,
+        cards: Vec<u32>,
+    },
+}
+
+#[cfg(feature = "feature-gcg")]
+fn gcg(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    match gcg_arg(args)? {
+        GcgOp::Week(ids) => gcg_week(world, player, uid, &ids),
+        GcgOp::Deck { characters, cards } => gcg_deck(world, player, uid, &characters, &cards),
+    }
+}
 
 /// For a weekly guest check that cannot wait on the roll; the next Monday's reset rolls again.
 #[cfg(feature = "feature-gcg")]
-fn gcg(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let ids = gcg_arg(args)?;
-    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    let unlocked = open_shen_feature_gcg::week::pin_guests(world, player, uid, &ids)
+fn gcg_week(
+    world: &mut World,
+    player: Entity,
+    uid: open_shen_types::Uid,
+    ids: &[u32],
+) -> Result<Vec<String>, String> {
+    let unlocked = open_shen_feature_gcg::week::pin_guests(world, player, uid, ids)
         .map_err(|error| error.to_string())?;
 
     let unlocked: Vec<String> = unlocked.iter().map(u32::to_string).collect();
@@ -1021,18 +1044,50 @@ fn gcg(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>
 }
 
 #[cfg(feature = "feature-gcg")]
-fn gcg_arg(args: &[String]) -> Result<Vec<u32>, String> {
+fn gcg_deck(
+    world: &mut World,
+    player: Entity,
+    uid: open_shen_types::Uid,
+    characters: &[u32],
+    cards: &[u32],
+) -> Result<Vec<String>, String> {
+    let set = open_shen_feature_gcg::gm_deck::set_deck(world, player, uid, characters, cards)
+        .map_err(|error| error.to_string())?;
+
+    let cards: Vec<String> = set.cards.iter().map(|card| card.0.to_string()).collect();
+    let valid = if set.valid { "valid" } else { "not valid" };
+    Ok(vec![format!(
+        "deck {} set and active ({valid}), {} cards given: {}",
+        set.slot.0,
+        set.given,
+        cards.join(" ")
+    )])
+}
+
+#[cfg(feature = "feature-gcg")]
+fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
     let usage = || format!("usage: {GCG_USAGE}");
-    let Some((action, ids)) = args.split_first().filter(|(_, ids)| !ids.is_empty()) else {
+    let ids = |list: &[String]| -> Result<Vec<u32>, String> {
+        list.iter()
+            .map(|id| id.parse().map_err(|_| usage()))
+            .collect()
+    };
+    let Some((action, rest)) = args.split_first().filter(|(_, rest)| !rest.is_empty()) else {
         return Err(usage());
     };
-    if !action.eq_ignore_ascii_case("week") {
+
+    if action.eq_ignore_ascii_case("week") {
+        return ids(rest).map(GcgOp::Week);
+    }
+    if !action.eq_ignore_ascii_case("deck") {
         return Err(usage());
     }
-
-    ids.iter()
-        .map(|id| id.parse().map_err(|_| usage()))
-        .collect()
+    let (characters, cards) = rest.split_first().ok_or_else(usage)?;
+    let characters: Vec<String> = characters.split(',').map(str::to_owned).collect();
+    Ok(GcgOp::Deck {
+        characters: ids(&characters)?,
+        cards: ids(cards)?,
+    })
 }
 
 #[cfg(feature = "feature-home")]
@@ -3330,10 +3385,37 @@ mod tests {
     fn gcg_takes_week_and_one_or_more_guest_ids() {
         let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
 
-        assert_eq!(parse("week 268"), Ok(vec![268]));
-        assert_eq!(parse("WEEK 268 256"), Ok(vec![268, 256]));
+        assert_eq!(parse("week 268"), Ok(GcgOp::Week(vec![268])));
+        assert_eq!(parse("WEEK 268 256"), Ok(GcgOp::Week(vec![268, 256])));
         let usage = Err(format!("usage: {GCG_USAGE}"));
         for refused in ["", "week", "guests 268", "week x", "week 268 -1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-gcg")]
+    #[test]
+    fn gcg_deck_takes_comma_separated_characters_then_action_cards() {
+        let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
+        let deck = |characters: &[u32], cards: &[u32]| {
+            Ok(GcgOp::Deck {
+                characters: characters.to_vec(),
+                cards: cards.to_vec(),
+            })
+        };
+
+        assert_eq!(parse("deck 1101,1201,1301"), deck(&[1101, 1201, 1301], &[]));
+        assert_eq!(
+            parse("DECK 1101,1201,1301 311101 311101"),
+            deck(&[1101, 1201, 1301], &[311101, 311101])
+        );
+        let usage = Err(format!("usage: {GCG_USAGE}"));
+        for refused in [
+            "deck",
+            "deck 1101,,1301",
+            "deck 1101,x 311101",
+            "deck 1101 y",
+        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }
