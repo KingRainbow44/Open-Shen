@@ -1565,6 +1565,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step of 3,501 of the 4,507 mains. 1,158 sub quests in 1,006 mains still have none.
 - [12-01-2026] QST-87: the pack holds accept data for 33,100 of the 34,249 sub quests, on every
   step of 3,510 of the 4,507 mains. 1,149 sub quests in 997 mains still have none.
+- [12-03-2026] (`feat/player-quest-shared-rollback`, QST-297) Also missing: each sub quest's
+  `exclusiveNpcList`, `sharedNpcList`, `exclusivePlaceList` and `exclusiveNpcPriority`, which
+  official reads from its quest excel for the exclusive NPC and place occupancy,
+  `tryRollbackSharedQuests` and `notifyOccupiedQuest`; the 7.2 quest data carries none.
+  `Server/QuestAccept.json` rows read all four, written onto a sub quest whose own lists are
+  empty. Without them every list reads empty, so no fixed quest holds an NPC or place and none
+  waits: the neutral fallback. Official 3.4 data holds the lists, so they are seeded into the pack
+  from 3.4 and need no recording. A quest newer than 3.4 keeps the fallback until a recording
+  settles it: `QuestListUpdateNotify` (down, 24303) of a step waiting on another main's step
+  names the NPCs and places it lacks (`lacked_npc_list`, `lacked_place_list`), and the quest it
+  waits on. Recoverable: yes (3.4), partial past it (the waits a recording shows).
 
 ### Post-3.4 quest, talk and watcher server types
 
