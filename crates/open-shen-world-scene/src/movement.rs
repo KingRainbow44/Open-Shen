@@ -229,6 +229,7 @@ pub(crate) fn on_entity_move(
     let Some(pos) = motion.pos.as_ref().map(from_vector) else {
         return InvokeVerdict::Drop;
     };
+    let pos = landing_pos(world, entity, motion.state, pos);
     if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
         // Official `Avatar::checkPosition` kills the team; `controls` passes only one's own avatar.
         if world.get::<Avatar>(entity).is_some() && !is_entering(world, ctx.player) {
@@ -256,6 +257,20 @@ pub(crate) fn on_entity_move(
 fn is_dead(world: &World, avatar: Entity) -> bool {
     let hooks = &world.resource::<InfoHooks>().dead;
     hooks.iter().any(|dead| dead(world, avatar))
+}
+
+/// Official `Entity::setMotionInfo`, signed as official: negative x and z count as zero too.
+fn landing_pos(world: &World, entity: Entity, state: MotionState, pos: Vec3) -> Vec3 {
+    let at_zero = pos.x < f32::EPSILON && pos.z < f32::EPSILON;
+    if state != MotionState::FALL_ON_GROUND || !at_zero || world.get::<Avatar>(entity).is_none() {
+        return pos;
+    }
+
+    let Some(transform) = world.get::<Transform>(entity) else {
+        return pos;
+    };
+
+    Vec3::new(transform.pos.x, pos.y, transform.pos.z)
 }
 
 /// Official `setMotionInfo` stores no position, checks no speed or bounds and forwards none.
@@ -1409,6 +1424,35 @@ mod tests {
         harness.walk(harness.owner, monster, to, MotionState::RUN);
         assert_eq!(harness.world.get::<Transform>(monster).unwrap().pos, to);
         assert_eq!(later_moves(&harness), [MotionState::RUN]);
+    }
+
+    #[test]
+    fn an_avatar_landing_at_zero_x_and_z_keeps_its_current_x_and_z() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let at = Vec3::new(5.0, 2.0, 5.0);
+        let avatar = harness.field_avatar(harness.owner, scene, at);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, at);
+        let player = harness.player(harness.owner);
+        harness.walk(harness.owner, avatar, at, MotionState::RUN);
+
+        let landings = [
+            (Vec3::new(0.0, 1.0, 0.0), Vec3::new(5.0, 1.0, 5.0)),
+            (Vec3::new(-3.0, 1.5, -4.0), Vec3::new(5.0, 1.5, 5.0)),
+            (Vec3::new(6.0, 1.0, 0.0), Vec3::new(6.0, 1.0, 0.0)),
+        ];
+        for (sent, kept) in landings {
+            harness.walk(harness.owner, avatar, sent, MotionState::FALL_ON_GROUND);
+            assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, kept);
+            assert_eq!(
+                harness.world.get::<PlayerLocation>(player).unwrap().pos,
+                kept
+            );
+        }
+
+        let zero = Vec3::new(0.0, 1.0, 0.0);
+        harness.walk(harness.owner, monster, zero, MotionState::FALL_ON_GROUND);
+        assert_eq!(harness.world.get::<Transform>(monster).unwrap().pos, zero);
     }
 
     fn vehicle_move(harness: &Harness, vehicle: Entity, pos: Option<Vec3>) -> EntityMoveInfo {
