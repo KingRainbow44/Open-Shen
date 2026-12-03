@@ -1551,6 +1551,25 @@ mod tests {
     }
 
     #[test]
+    fn a_last_round_ends_the_duel_after_that_round_s_end_phase() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut setup = setup();
+        setup.last_round = Some(2);
+        let mut duel = started(&catalog, setup, 1);
+        to_main(&catalog, &mut duel, [0, 0]);
+
+        pass_round(&catalog, &mut duel);
+        assert_eq!(duel.round(), 2);
+        assert!(duel.outcome().is_none());
+        pass_round(&catalog, &mut duel);
+
+        let outcome = duel.outcome().unwrap();
+        assert_eq!(outcome.winner, None);
+        assert_eq!(outcome.reason, EndReason::RoundLimit);
+        assert_eq!(duel.phase(), Phase::Fin);
+    }
+
+    #[test]
     fn timeouts_play_the_default_operation_of_each_phase() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = started(&catalog, timed(), 1);

@@ -3,8 +3,9 @@ use std::time::Duration;
 
 use open_shen_gcg_engine::{
     CardCatalog, CardId, Controller, DeckId, DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers,
-    PlannedIntention, RuleId, SeatKind, SeatSetup, SetupError, SkillId,
+    PlannedIntention, ReserveCard, RuleId, SeatKind, SeatSetup, SetupError, SkillId,
 };
+use open_shen_proto::game::GCGGameBusinessType;
 use open_shen_resources::{GcgFestivalMode, GcgGameRow, GcgInitHand, GcgTables};
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{CreateGcgDuelReq, GcgPlayerData};
@@ -68,6 +69,9 @@ pub(crate) fn plan(
         return Err(Retcode::GCG_GAME_ID_INVALID);
     }
     let mode = duel_mode(game)?;
+    let endless_swarm = u32::try_from(GCGGameBusinessType::ACTIVITY_PVE_INFINITE.0).ok()
+        == Some(request.business_type);
+    let mut last_round = None;
 
     let player_seat = |player: &GcgPlayerData| -> Result<(Seat, SeatShow, SeatSetup), Retcode> {
         let uid = Uid(player.uid);
@@ -93,6 +97,10 @@ pub(crate) fn plan(
             if request.ai_hp_bonus > 0 {
                 setup.hp_override = bonus_hp(&setup.deck, data.catalog, request.ai_hp_bonus);
             }
+            if endless_swarm {
+                setup.reserve = reserve(data.tables, deck);
+                last_round = stage_rounds(data.tables, game_id);
+            }
             let ai = (Seat::Ai { deck }, SeatShow::default(), setup);
             [player_seat(one)?, ai]
         }
@@ -117,6 +125,7 @@ pub(crate) fn plan(
             seats: [first_setup, second_setup],
             timers,
             mode,
+            last_round,
         },
         seats: [first_seat, second_seat],
         shows: [first_show, second_show],
@@ -276,6 +285,7 @@ fn player_setup(player: &GcgPlayerData) -> SeatSetup {
         field_show: player.field_id,
         hp_override: Vec::new(),
         intentions: Vec::new(),
+        reserve: Vec::new(),
     }
 }
 
@@ -288,6 +298,7 @@ fn fixed(deck: DeckList) -> SeatSetup {
         field_show: 0,
         hp_override: Vec::new(),
         intentions: Vec::new(),
+        reserve: Vec::new(),
     }
 }
 
@@ -299,6 +310,31 @@ fn bonus_hp(deck: &DeckList, catalog: &CardCatalog, bonus: u32) -> Vec<u32> {
             .map_or(0, |def| def.hp.saturating_add(bonus))
     };
     deck.characters.iter().map(hp).collect()
+}
+
+/// The deck row's reserve entries, padding dropped; each enters once, as official.
+fn reserve(tables: &GcgTables, deck: DeckId) -> Vec<ReserveCard> {
+    let Some(row) = tables.decks.get(deck.0) else {
+        return Vec::new();
+    };
+
+    row.reserve
+        .iter()
+        .filter(|entry| entry.id != 0)
+        .map(|entry| ReserveCard {
+            id: CardId(entry.id),
+            cond_count: entry.cond_count,
+        })
+        .collect()
+}
+
+/// The round count of the Endless Swarm stage playing `game_id`.
+fn stage_rounds(tables: &GcgTables, game_id: u32) -> Option<u32> {
+    tables
+        .pve_infinite_stages
+        .iter()
+        .find(|stage| stage.game_id == game_id && stage.rounds > 0)
+        .map(|stage| stage.rounds)
 }
 
 /// The game's recorded PvE intentions, for its NPC side (076 "PvE intentions").
@@ -330,7 +366,8 @@ fn show(player: &GcgPlayerData) -> SeatShow {
 mod tests {
     use open_shen_gcg_engine::TestCatalog;
     use open_shen_resources::{
-        GcgDeckRow, GcgMatchRow, GcgPickGroupRow, GcgPveIntentionRow, GcgRuleAiRow, Table,
+        GcgDeckReserveRow, GcgDeckRow, GcgMatchRow, GcgPickGroupRow, GcgPveIntentionRow,
+        GcgPveStageRow, GcgRuleAiRow, Table,
     };
 
     use super::*;
@@ -350,6 +387,17 @@ mod tests {
             id: ENEMY,
             character_list: deck.characters.iter().map(|card| card.0).collect(),
             card_list: deck.cards.iter().map(|card| card.0).collect(),
+            reserve: vec![
+                GcgDeckReserveRow {
+                    id: 1701,
+                    cond_count: 2,
+                },
+                GcgDeckReserveRow {
+                    id: 1101,
+                    cond_count: 0,
+                },
+                GcgDeckReserveRow::default(),
+            ],
         };
         let game = |id| GcgGameRow {
             id,
@@ -409,6 +457,13 @@ mod tests {
             },
         ];
         tables.matches = Table::from_rows("matches", matches).unwrap();
+        let stage = GcgPveStageRow {
+            id: 1001,
+            schedule_id: 5_148_001,
+            game_id: 1101,
+            rounds: 4,
+        };
+        tables.pve_infinite_stages = Table::from_rows("stages", vec![stage]).unwrap();
         tables
     }
 
@@ -578,6 +633,27 @@ mod tests {
         assert!(plain.setup.seats[1].hp_override.is_empty());
         assert_eq!(bonused.setup.seats[1].hp_override, expected);
         assert!(bonused.setup.seats[0].hp_override.is_empty());
+    }
+
+    #[test]
+    fn an_endless_swarm_ai_seat_takes_its_deck_s_reserve_and_its_stage_s_rounds() {
+        let swarm = CreateGcgDuelReq {
+            business_type: 16,
+            ..request(1101, vec![player(1)])
+        };
+
+        let plain = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
+        let swarm = planned(&swarm, &GcgConfig::default()).unwrap();
+
+        let expected = [(1701, 2), (1101, 0)].map(|(id, cond_count)| ReserveCard {
+            id: CardId(id),
+            cond_count,
+        });
+        assert_eq!(swarm.setup.seats[1].reserve, expected);
+        assert_eq!(swarm.setup.last_round, Some(4));
+        assert_eq!(swarm.setup.seats[0].reserve, []);
+        assert_eq!(plain.setup.seats[1].reserve, []);
+        assert_eq!(plain.setup.last_round, None);
     }
 
     #[test]

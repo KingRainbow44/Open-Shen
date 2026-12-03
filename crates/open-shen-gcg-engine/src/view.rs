@@ -2,6 +2,7 @@ use crate::dice::DieFace;
 use crate::ids::{CardGuid, CardId, Controller, DuelTime};
 use crate::output::{CardSnapshot, Msg, Pack};
 use crate::phase::{Awaiting, Phase};
+use crate::setup::ReserveCard;
 use crate::state::{Duel, Zone};
 
 /// One side's board as a viewer sees it; the opponent's dice show only as a count.
@@ -21,6 +22,8 @@ pub struct FieldView {
     pub passed: bool,
     pub card_back: u32,
     pub field_show: u32,
+    /// The side's whole reserve lineup, entered cards included, as official `waiting_list`.
+    pub reserve: Vec<ReserveCard>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,6 +110,7 @@ impl Duel {
             passed: field.passed,
             card_back: seat.card_back,
             field_show: seat.field_show,
+            reserve: seat.reserve.clone(),
         }
     }
 

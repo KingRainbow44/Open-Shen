@@ -61,6 +61,7 @@ fn seat(characters: [u32; 3]) -> SeatSetup {
         field_show: 0,
         hp_override: Vec::new(),
         intentions: Vec::new(),
+        reserve: Vec::new(),
     }
 }
 
@@ -72,6 +73,7 @@ fn table(catalog: &CardCatalog, ours: [u32; 3], theirs: [u32; 3]) -> Duel {
         seats: [seat(ours), seat(theirs)],
         timers: None,
         mode: DuelMode::default(),
+        last_round: None,
     };
     let mut duel = Duel::new(catalog, setup, 1).unwrap();
     duel.start(catalog, T0);

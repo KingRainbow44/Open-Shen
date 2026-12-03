@@ -410,6 +410,7 @@ mod tests {
             id: 7,
             character_list: vec![1101, 1201, 1301],
             card_list: Vec::new(),
+            reserve: Vec::new(),
         };
         tables.decks = Table::from_rows("decks", vec![deck]).unwrap();
         let rows = rows.iter().map(|(deck, tree, priorities)| GcgDeckAiRow {

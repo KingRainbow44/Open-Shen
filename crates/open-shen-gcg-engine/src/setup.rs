@@ -35,6 +35,16 @@ pub struct SeatSetup {
     pub hp_override: Vec<u32>,
     /// A PvE monster side's recorded intentions; empty for every other seat.
     pub intentions: Vec<PlannedIntention>,
+    /// An Endless Swarm side's reserve lineup; empty for every other seat.
+    pub reserve: Vec<ReserveCard>,
+}
+
+/// An Endless Swarm reserve entry, official `GCGWaitingCharacterInfo`; each enters once, in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReserveCard {
+    pub id: CardId,
+    /// It enters once its side has this many living characters or fewer.
+    pub cond_count: u32,
 }
 
 /// The character in starting slot `slot` intends to use `skills` in `round`.
@@ -82,4 +92,6 @@ pub struct DuelSetup {
     /// Multi's operator override: when set, it replaces the rule row's own timers.
     pub timers: Option<PhaseTimers>,
     pub mode: DuelMode,
+    /// The duel ends after this round's End Phase at the latest.
+    pub last_round: Option<u32>,
 }

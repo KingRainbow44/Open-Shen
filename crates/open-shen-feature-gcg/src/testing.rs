@@ -225,6 +225,7 @@ fn stages(id: u32, schedule_id: u32) -> Table<GcgPveStageRow> {
         id,
         schedule_id,
         game_id: 1,
+        rounds: 0,
     };
     Table::from_rows("stages", vec![stage]).unwrap()
 }

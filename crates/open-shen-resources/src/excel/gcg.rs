@@ -465,6 +465,17 @@ pub struct GcgDeckRow {
     pub id: u32,
     pub character_list: Vec<u32>,
     pub card_list: Vec<u32>,
+    /// The 7.2 export's `initHpList`: an Endless Swarm deck's reserve lineup, in entry order.
+    #[serde(rename = "initHpList")]
+    pub reserve: Vec<GcgDeckReserveRow>,
+}
+
+/// A reserve entry; an empty one (`{}`) is padding.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgDeckReserveRow {
+    pub id: u32,
+    pub cond_count: u32,
 }
 
 impl Row for GcgDeckRow {
@@ -1076,6 +1087,9 @@ pub struct GcgPveStageRow {
     /// A `GCGGameExcelConfigData` id.
     #[serde(rename = "FJDFELKKGJG")]
     pub game_id: u32,
+    /// An Endless Swarm stage's round count, 3 to 5; puzzle rows have none.
+    #[serde(rename = "MIAEMIBMCNM", default)]
+    pub rounds: u32,
 }
 
 impl Row for GcgPveStageRow {
@@ -1890,6 +1904,7 @@ mod tests {
             (infinite.id, infinite.schedule_id, infinite.game_id),
             (1001, 5_148_001, 60221)
         );
+        assert_eq!((infinite.rounds, puzzle.rounds), (4, 0));
         assert_eq!(
             (puzzle.id, puzzle.schedule_id, puzzle.game_id),
             (1002, 5_152_001, 60311)
@@ -2164,7 +2179,7 @@ mod tests {
         .unwrap();
         let deck: GcgDeckRow = serde_json::from_str(
             r#"{"cardList": [311302, 311302], "characterList": [1301, 1303, 1203], "id": 1,
-                "initHpList": [{"id": 3201}, {}]}"#,
+                "initHpList": [{"condCount": 3, "id": 3201}, {}]}"#,
         )
         .unwrap();
         let game: GcgGameRow = serde_json::from_str(
@@ -2191,6 +2206,12 @@ mod tests {
         assert_eq!(reaction.skill_id, 101);
         assert_eq!(deck.character_list, [1301, 1303, 1203]);
         assert_eq!(deck.card_list, [311302, 311302]);
+        let reserve: Vec<(u32, u32)> = deck
+            .reserve
+            .iter()
+            .map(|row| (row.id, row.cond_count))
+            .collect();
+        assert_eq!(reserve, [(3201, 3), (0, 0)]);
         assert_eq!((game.rule_id, game.enemy_card_group_id), (2, 12305));
         assert_eq!(game.card_group_id, 0);
         assert_eq!(game.game_type, "AI");

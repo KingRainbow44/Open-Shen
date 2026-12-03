@@ -211,6 +211,7 @@ impl Duel {
     fn preview(&self, run: impl FnOnce(&mut Self)) -> PreviewResult {
         let mut copy = self.clone();
         copy.attaches = Some(Vec::new());
+        copy.preview = true;
 
         run(&mut copy);
         let packs = copy.take_log();
@@ -462,7 +463,11 @@ mod tests {
     use super::*;
     use crate::ops::Operation;
     use crate::script::{Place, Side, Target};
-    use crate::testing::{T0, add_to_hand, create, give_omni, in_main, msgs, with_card};
+    use crate::setup::{DuelMode, ReserveCard};
+    use crate::testing::{
+        T0, add_to_hand, create, give_omni, in_main, msgs, set_hp, setup, started, to_main,
+        with_card,
+    };
 
     const STATUS: u32 = 900_001;
     const FLAGGED: u32 = 900_003;
@@ -784,6 +789,29 @@ mod tests {
         );
         assert_eq!(duel.character(a).unwrap().attachments, [added.guid]);
         assert!(!result.tokens.contains_key(&added.guid));
+    }
+
+    #[test]
+    fn a_killing_hit_preview_on_an_endless_enemy_shows_no_reserve_entry() {
+        let catalog = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::State, "").build();
+        let mut setup = setup();
+        setup.mode = DuelMode {
+            character_statuses: vec![CardId(STATUS)],
+            ..DuelMode::default()
+        };
+        setup.seats[1].reserve = vec![ReserveCard {
+            id: CardId(1701),
+            cond_count: 2,
+        }];
+        let mut duel = started(&catalog, setup, 1);
+        to_main(&catalog, &mut duel, [0, 0]);
+        let b = duel.active(Controller::B).unwrap();
+        set_hp(&mut duel, b, 2);
+
+        let result = preview_of(&duel, &catalog, ICE_ELEMENTAL);
+
+        assert!(result.added.is_empty(), "{:?}", result.added);
+        assert!(!result.hp[&b].healed);
     }
 
     #[test]

@@ -207,6 +207,7 @@ fn seat(kind: SeatKind, deck: DeckList) -> SeatSetup {
         field_show: 0,
         hp_override: Vec::new(),
         intentions: Vec::new(),
+        reserve: Vec::new(),
     }
 }
 
@@ -227,6 +228,7 @@ fn against(catalog: &CardCatalog, tables: &GcgTables, game: u32) -> DuelSetup {
         ],
         timers: None,
         mode: DuelMode::default(),
+        last_round: None,
     }
 }
 
@@ -385,6 +387,7 @@ fn the_starter_deck_mirror_runs_a_few_rounds() {
         ],
         timers: None,
         mode: DuelMode::default(),
+        last_round: None,
     };
 
     for seed in SEEDS {

@@ -28,7 +28,7 @@ pub struct Settle {
     pub custom_params: Vec<u32>,
     pub stats: DuelStats,
     pub character_cards: Vec<GcgCardId>,
-    /// The other seat's characters defeated at the end, a card per defeat.
+    /// The other seat's defeated characters in order, a card per defeat, reserve cards included.
     pub defeated_opponent_cards: Vec<GcgCardId>,
     /// `GCGControllerValue`; 0 when nobody won.
     pub winner_controller: u32,

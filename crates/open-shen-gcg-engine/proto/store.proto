@@ -17,6 +17,8 @@ message DuelSetupBin {
   // Automatic Artistry, and the Discover refreshes each side starts with.
   bool mode_automatic = 8;
   uint32 mode_discover_refreshes = 9;
+  // The duel ends after this round's End Phase; 0 leaves it to the rule's round limit.
+  uint32 last_round = 10;
 }
 
 message SeatSetupBin {
@@ -29,6 +31,13 @@ message SeatSetupBin {
   // A table deck: the deck limits are not checked.
   bool fixed_deck = 7;
   repeated PlannedIntentionBin intentions = 8;
+  // An Endless Swarm side's reserve lineup, in entry order.
+  repeated ReserveCardBin reserve = 9;
+}
+
+message ReserveCardBin {
+  uint32 card = 1;
+  uint32 cond_count = 2;
 }
 
 message PlannedIntentionBin {
