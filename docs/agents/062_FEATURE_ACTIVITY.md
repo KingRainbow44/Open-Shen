@@ -10386,3 +10386,14 @@ most need an operator calendar entry, set through admin:
   moves to field 42 after the run end's fields, and `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL`
   reports from `report_run_end` with the passed stage's other settle kinds. The seam heal revives
   a dead copy with no HP change, then heals by the ratio, in official order.
+- [12-03-2026] (08:40:00) On `docs/instable-spray-and-coin-collect-ids`: the instable spray entry
+  has no 7.2 network surface (009, same date). The 7.2 client gives `InstableSprayEnterDungeonReq`,
+  its reply, `InstableSprayLevelFinishNotify`, `InstableSpraySwitchTeamReq`,
+  `InstableSprayRestartDungeonReq` and `InstableSprayRestartDungeonRoundReq` no command id, so a
+  7.2 client never enters an instable spray stage, switches its team or restarts it, and never
+  sees a round end. This is 7.2 behaviour, not a recovery gap: no 7.2 client can reach the
+  instable spray kind's entry, rounds or settle (`INSTABLE_SPRAY_REACH_SCORE` included), a blocker
+  that cannot be obtained, and 079 "Instable spray buff gacha" records the same for its
+  recording. The coin collect prepare, skill choice, stage preparation and interrupt likewise
+  have no 7.2 command, so the coin collect play stays unbuilt (033 and 079 "Gallery transfer
+  points and timeout").
