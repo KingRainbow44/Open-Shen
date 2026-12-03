@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ActionParams, ConfigAction, KillSelfType};
+use open_shen_resources::{ActionParams, ConfigAction, KillSelfParams, KillSelfType};
 use open_shen_types::LifeState;
 use open_shen_world_ability::{ExecCtx, ExecError};
 use open_shen_world_combat::{FightProps, HpChange, HpOutcome, HpReason, Life, change_hp};
@@ -17,8 +17,10 @@ use crate::client::ClientGadget;
 use crate::gadget::{DIE, record_left};
 use crate::monster::{Monster, leaving_with};
 
-/// Above the kill self type's code in a timer's payload.
+/// The kill self type's code in a timer's payload; the bans sit above it.
+const TYPE_MASK: u64 = 0xFF;
 const BAN_DROP_BIT: u64 = 1 << 8;
+const BAN_HP_PERCENTAGE_DROP_BIT: u64 = 1 << 9;
 
 /// Official `killSelfHandler`: at once, or after `duration` on a wall timer owned by the target.
 pub(crate) fn kill_self(
@@ -36,18 +38,17 @@ pub(crate) fn kill_self(
     // Official truncates to whole milliseconds and kills at once when that is 0.
     let delay_ms = (params.duration * 1000.0) as i64;
     if params.duration <= 0.0 || delay_ms == 0 {
-        kill_now(world, ctx.target, params.kill_self_type, params.ban_drop);
+        kill_now(world, ctx.target, params);
         return Ok(());
     }
 
-    let ban_drop = if params.ban_drop { BAN_DROP_BIT } else { 0 };
     let spec = TimerSpec {
         clock: Clock::Wall,
         delay: Duration::from_millis(delay_ms.unsigned_abs()),
         repeat: Repeat::Once,
         owner: ctx.target,
         callback: on_timer,
-        payload: u64::from(params.kill_self_type.code()) | ban_drop,
+        payload: to_payload(params),
     };
     if let Err(error) = schedule(world, spec) {
         warn!("{}: kill self timer not scheduled: {error}", ctx.target);
@@ -56,13 +57,34 @@ pub(crate) fn kill_self(
 }
 
 fn on_timer(world: &mut World, fired: Fired) {
-    let kill_self_type = match fired.payload & !BAN_DROP_BIT {
+    kill_now(world, fired.owner, &from_payload(fired.payload));
+}
+
+fn to_payload(params: &KillSelfParams) -> u64 {
+    let mut payload = u64::from(params.kill_self_type.code());
+    if params.ban_drop || params.creature_ban_drop {
+        payload |= BAN_DROP_BIT;
+    }
+    if params.ban_hp_percentage_drop {
+        payload |= BAN_HP_PERCENTAGE_DROP_BIT;
+    }
+
+    payload
+}
+
+fn from_payload(payload: u64) -> KillSelfParams {
+    let kill_self_type = match payload & TYPE_MASK {
         1 => KillSelfType::Normal,
         2 => KillSelfType::Disappear,
         _ => KillSelfType::None,
     };
-    let ban_drop = fired.payload & BAN_DROP_BIT != 0;
-    kill_now(world, fired.owner, kill_self_type, ban_drop);
+
+    KillSelfParams {
+        kill_self_type,
+        ban_drop: payload & BAN_DROP_BIT != 0,
+        ban_hp_percentage_drop: payload & BAN_HP_PERCENTAGE_DROP_BIT != 0,
+        ..KillSelfParams::default()
+    }
 }
 
 /// Queued behind `CreatureDied`, so the death pipeline runs before the target leaves.
@@ -72,7 +94,7 @@ pub(crate) struct KillSelfLeave(Entity);
 impl Event for KillSelfLeave {}
 
 /// A living creature loses its HP; the target leaves at once, or behind `CreatureDied` if killed.
-fn kill_now(world: &mut World, target: Entity, kill_self_type: KillSelfType, ban_drop: bool) {
+fn kill_now(world: &mut World, target: Entity, params: &KillSelfParams) {
     if world.get_entity(target).is_err() {
         return;
     }
@@ -85,8 +107,9 @@ fn kill_now(world: &mut World, target: Entity, kill_self_type: KillSelfType, ban
             .get::<FightProps>(target)
             .map_or(0.0, FightProps::cur_hp);
         let change = HpChange {
-            kill_self_type,
-            ban_drop,
+            kill_self_type: params.kill_self_type,
+            ban_drop: params.ban_drop || params.creature_ban_drop,
+            ban_hp_percentage_drop: params.ban_hp_percentage_drop,
             ..HpChange::new(-hp, HpReason::SubKillSelf)
         };
         change_hp(world, target, change)
@@ -128,8 +151,8 @@ mod tests {
         EvtCreateGadgetNotify, ForwardType, LifeStateChangeNotify, SceneEntityDisappearNotify,
         Vector, VisionType,
     };
-    use open_shen_resources::{ActionKind, ConfigTypeName, KillSelfParams};
-    use open_shen_types::{ConfigId, EntityId, Vec3};
+    use open_shen_resources::{ActionKind, ConfigTypeName};
+    use open_shen_types::{ConfigId, DropId, EntityId, Vec3};
     use open_shen_world_ability::InstancedAbilityId;
     use open_shen_world_combat::Life;
     use open_shen_world_group::group::{FromGroup, MemberKind};
@@ -139,7 +162,8 @@ mod tests {
     use super::*;
     use crate::death::GadgetDied;
     use crate::monster::death::MonsterDied;
-    use crate::testing::{CRATE, HILI, Harness, OWNER, PLAIN};
+    use crate::monster::hp_drop::MonsterHpDropped;
+    use crate::testing::{CRATE, HILI, Harness, OWNER, PLAIN, SLIME, SLIME_HP_DROPS};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     /// A 7.2 client gadget's id as the client sends it: category 4 under the client's top bit.
@@ -148,14 +172,16 @@ mod tests {
     fn camp() -> String {
         format!(
             "monsters = {{ {{ config_id = 1, monster_id = {HILI}, drop_id = 3001, \
-               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}, \
+               {{ config_id = 3, monster_id = {SLIME}, \
+               pos = {{ x = 152, y = 0, z = 150 }}, level = 1 }} }}\n\
              gadgets = {{ {{ config_id = 2, gadget_id = {PLAIN}, drop_id = 3002, \
                pos = {{ x = 150, y = 0, z = 152 }}, level = 1 }} }}\n\
              triggers = {{ {{ config_id = 12, name = \"died\", \
                event = EventType.EVENT_ANY_MONSTER_DIE, source = \"\", \
                action = \"action_died\", trigger_count = 0 }} }}\n\
              init_config = {{ suite = 1 }}\n\
-             suites = {{ {{ monsters = {{ 1 }}, gadgets = {{ 2 }}, triggers = {{ \"died\" }}, \
+             suites = {{ {{ monsters = {{ 1, 3 }}, gadgets = {{ 2 }}, triggers = {{ \"died\" }}, \
                rand_weight = 100 }} }}\n\
              function action_died(context, evt) \
                Record(context, \"died \" .. evt.param1 .. \" \" .. evt.param2) end\n"
@@ -203,6 +229,30 @@ mod tests {
     }
 
     #[test]
+    fn a_timer_payload_keeps_the_type_and_both_bans() {
+        let params = KillSelfParams {
+            duration: 2.0,
+            kill_self_type: KillSelfType::Disappear,
+            creature_ban_drop: true,
+            ban_hp_percentage_drop: true,
+            ..KillSelfParams::default()
+        };
+
+        let expected = KillSelfParams {
+            kill_self_type: KillSelfType::Disappear,
+            ban_drop: true,
+            ban_hp_percentage_drop: true,
+            ..KillSelfParams::default()
+        };
+        assert_eq!(from_payload(to_payload(&params)), expected);
+        let normal = KillSelfParams {
+            kill_self_type: KillSelfType::Normal,
+            ..KillSelfParams::default()
+        };
+        assert_eq!(from_payload(to_payload(&normal)), normal);
+    }
+
+    #[test]
     fn kill_self_kills_a_monster_through_its_hp() {
         let (mut harness, group, monster, _) = loaded();
 
@@ -215,6 +265,20 @@ mod tests {
         assert_eq!(harness.events::<MonsterDied>().len(), 1);
         assert_eq!(harness.monster(group, 1), None);
         assert_eq!(harness.log(), ["7 died 1 2"]);
+    }
+
+    #[test]
+    fn a_kill_self_without_a_type_raises_any_monster_die_as_normal() {
+        let (mut harness, _, monster, _) = loaded();
+
+        let json = serde_json::json!({ "$type": "KillSelf" });
+        let ActionParams::KillSelf(params) = ActionParams::parse(ActionKind::KillSelf, &json)
+        else {
+            panic!("a KillSelf object parses as KillSelf");
+        };
+        run(&mut harness, monster, params);
+
+        assert_eq!(harness.log(), ["7 died 1 1"]);
     }
 
     #[test]
@@ -236,6 +300,21 @@ mod tests {
     }
 
     #[test]
+    fn a_creature_ban_drop_kill_self_names_no_drop_either() {
+        let (mut harness, _, monster, _) = loaded();
+
+        let params = KillSelfParams {
+            creature_ban_drop: true,
+            ..KillSelfParams::default()
+        };
+        run(&mut harness, monster, params);
+
+        let died = harness.events::<MonsterDied>();
+        assert_eq!(died.len(), 1);
+        assert_eq!((died[0].drop, died[0].kill_drop), (None, None));
+    }
+
+    #[test]
     fn a_ban_drop_kill_self_after_its_duration_still_bans_the_drop() {
         let (mut harness, _, monster, _) = loaded();
 
@@ -243,6 +322,7 @@ mod tests {
             duration: 1.0,
             kill_self_type: KillSelfType::Disappear,
             ban_drop: true,
+            ..KillSelfParams::default()
         };
         run(&mut harness, monster, params);
         harness.advance(Duration::from_secs(1));
@@ -267,6 +347,51 @@ mod tests {
         let died = harness.events::<GadgetDied>();
         assert_eq!(died.len(), 1);
         assert_eq!(died[0].drop, None);
+    }
+
+    #[test]
+    fn a_ban_drop_kill_self_spares_no_drop_without_the_ban() {
+        let (mut harness, _, monster, gadget) = loaded();
+        harness.give_hp(gadget, 50.0);
+
+        run(&mut harness, monster, KillSelfParams::default());
+        run(&mut harness, gadget, KillSelfParams::default());
+
+        let monster_died = harness.events::<MonsterDied>();
+        assert_eq!(monster_died.len(), 1);
+        assert_eq!(monster_died[0].drop, Some(DropId(3001)));
+        let gadget_died = harness.events::<GadgetDied>();
+        assert_eq!(gadget_died.len(), 1);
+        assert_eq!(gadget_died[0].drop.map(|die| die.drop), Some(DropId(3002)));
+    }
+
+    fn slime_hp_drops(ban_hp_percentage_drop: bool) -> Vec<DropId> {
+        let (mut harness, group, _, _) = loaded();
+        let slime = harness.monster(group, 3).expect("spawned by the builder");
+        harness.give_hp(slime, 100.0);
+
+        let params = KillSelfParams {
+            ban_hp_percentage_drop,
+            ..KillSelfParams::default()
+        };
+        run(&mut harness, slime, params);
+
+        assert_eq!(harness.events::<MonsterDied>().len(), 1);
+        harness
+            .events::<MonsterHpDropped>()
+            .into_iter()
+            .map(|dropped| dropped.drop)
+            .collect()
+    }
+
+    #[test]
+    fn a_ban_hp_percentage_drop_kill_self_rolls_no_hp_threshold_drop() {
+        assert_eq!(slime_hp_drops(true), []);
+    }
+
+    #[test]
+    fn a_kill_self_without_the_hp_ban_rolls_every_remaining_hp_threshold_drop() {
+        assert_eq!(slime_hp_drops(false), SLIME_HP_DROPS);
     }
 
     #[test]

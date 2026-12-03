@@ -56,7 +56,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   particle, item or `ReviveElemEnergy` reaches).
 - `src/error.rs`: `CombatError`.
 - `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars, with old, current and max
-  HP), `AvatarHpChanged`,
+  HP and the change's `ban_hp_percentage_drop`), `AvatarHpChanged`,
   `SkillSucceeded` (an avatar caster's `EvtDoSkillSuccNotify`), `AvatarMotionChanged` (an
   accepted motion change of an owned avatar, for the watcher stats, with how long the state it
   left was kept by the client's scene clock), `AvatarFellHurt`,

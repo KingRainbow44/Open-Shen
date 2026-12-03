@@ -202,7 +202,7 @@ monster weapons and the monster death pipeline.
   when it dies).
 - `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
   after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
-  with its `kill_self_type` and `ban_drop`, then the target leaves with `VISION_DIE`, at once
+  with its `kill_self_type` and its drop bans, then the target leaves with `VISION_DIE`, at once
   or, when the HP step killed it, through `KillSelfLeave` queued behind the death pipeline.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`; its init installs the
   `KillHooks` and `LuaCallHooks` gadget hooks) and the `MemberBuilders` dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
@@ -237,8 +237,9 @@ monster weapons and the monster death pipeline.
   alerted entities and the players whose `LastDeath` names this monster, less players outside the
   monster's scene. Damage alone engages nobody, as official never reads its hurt map there.
 - `src/monster/hp_drop.rs`: Official `Monster::dropChangeHp`: `DroppedHpPercent` and, on
-  world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
-  for the first time, owned like `MonsterDied`'s drops with no killer; saved by `persist.rs`.
+  world-combat's `HpRatioChanged` (none under its `ban_hp_percentage_drop`), `MonsterHpDropped`
+  for each excel `hpDrops` threshold crossed for the first time, owned like `MonsterDied`'s
+  drops with no killer; saved by `persist.rs`.
   Official `onChangeHp`: `SPECIFIC_MONSTER_HP_CHANGE` with the old and new whole percent when its
   tens digit changes, both from the HP the change carries. A `BanAllDrop` monster drops none.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group

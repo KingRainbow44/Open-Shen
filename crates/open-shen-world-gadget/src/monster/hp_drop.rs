@@ -82,6 +82,9 @@ fn percent(hp: f32, max_hp: f32) -> f32 {
 
 /// World-combat's `HpRatioChanged` subscriber.
 pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
+    if changed.ban_hp_percentage_drop {
+        return;
+    }
     let monster = changed.entity;
     let Some(monster_id) = world.get::<Monster>(monster).map(|state| state.monster_id) else {
         return;
@@ -408,6 +411,7 @@ mod tests {
                 old_hp,
                 cur_hp,
                 max_hp: 1000.0,
+                ban_hp_percentage_drop: false,
             };
             emit(&mut harness.world, changed);
             harness.settle();
