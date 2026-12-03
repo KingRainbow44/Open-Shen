@@ -42,6 +42,19 @@ use resin::ResinRules;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoginPlatform(pub u32);
 
+/// Saved: official `chat_block_end_time_`, Unix seconds, which the console's `chatban` sets.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ChatBlock {
+    pub end_secs: u32,
+}
+
+impl ChatBlock {
+    /// The end time while it is still ahead of `now_secs`, when both chats answer 798.
+    pub fn until(self, now_secs: u32) -> Option<u32> {
+        (self.end_secs > now_secs).then_some(self.end_secs)
+    }
+}
+
 /// The columns 014 promotes onto the player row.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProfileSummary {
