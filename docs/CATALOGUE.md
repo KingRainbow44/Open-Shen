@@ -4611,8 +4611,9 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   - see also: FEA-132
   - [ ] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375 (scene 3),
     `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears as
-    the script's gadget 70210106. Open it with at least 20 Original Resin; the resin drops by 20,
-    the rewards reach the bag once and the chest fades.
+    its blossom chest row's gadget (70210109 on a Mora blossom, 70210110 on an experience one),
+    not the script's 70210106. Open it with at least 20 Original Resin; the resin drops by 20, the
+    rewards reach the bag once and the chest fades.
   - [ ] **In-game:** at the same blossom, with under 20 Original Resin and no Condensed Resin,
     defeat its monsters and try to claim; the claim is refused, the resin count is unchanged and
     the chest stays.
@@ -11101,8 +11102,9 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
   - see also: WLD-233, WLD-237
   - [ ] **In-game:** `tp 1561 268 -1325 3` while group 133001375 holds today's blossom, touch it and
     kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
-    375006)` and the chest appears at config 375006 with its resin prompt, as gadget 70210110 of
-    the camp's blossom chest row (it replaces the script's 70210106).
+    375006)` and the chest appears at config 375006 with its resin prompt, as the camp's blossom
+    chest row's gadget (70210109 on a Mora blossom, 70210110 on an experience one), replacing the
+    script's 70210106.
 - **FEA-133** Blossom chest double claim: see WLD-235.
 - [x] **FEA-134** A claimed camp moves once its claims reach the count, otherwise it starts its next round (`RefreshBlossomGroup`, `RefreshBlossomDropRewardByGroupId`); a replaced camp group moves its camp.
   - unit-tested: feature-exploration `a_camp_moves_once_its_claims_reach_the_count`, `a_camp_not_due_to_move_starts_its_next_round`, `a_replaced_camp_group_moves_its_camp_to_the_next_camp`, `a_replaced_group_of_no_camp_moves_nothing`; script-feature-exploration `refresh_blossom_group_refreshes_the_group_and_starts_the_next_round`, `refresh_blossom_drop_reward_and_refresh_group_are_minus_one_without_a_camp`
