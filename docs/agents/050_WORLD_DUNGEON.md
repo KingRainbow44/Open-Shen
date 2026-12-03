@@ -1198,7 +1198,7 @@ pub fn recommend(data: &ResourcePack, dungeons: &[DungeonId], player_level: u32)
   three times. Official appends the roster part even after a failed random part, and lists a
   roster dungeon that is also in `dungeonIds` twice; ours does the same (no 7.2 point has both).
   `entrance_list` drops the live quest dungeons from the `dungeonIds` part only, as official: a
-  live quest's daily or roster dungeon is listed a second time there, and `recommend` reads it.
+  live quest's daily or roster dungeon is listed a second time there (the quest pick still wins).
 - Tests: `dungeons_at` on fixture points (order, a missing row, a point that is not an entrance,
   an unknown scene, a daily domain's day in id order after its `dungeonIds`, the random part
   ending at a missing row or an empty day); `recommend` at, between, above and below the levels
@@ -1371,7 +1371,7 @@ pub fn dungeon_exists(data: &ResourcePack, scene_id: SceneId, point_id: PointId,
 - Roster tests: `dungeons_at` with a fixture roster point (two roster ids unioned ascending after
   the random part, a dungeon without a row dropped, an empty pool listing nothing, the roster
   part kept after a failed random part); `entrance_list` keeping a live quest's dungeon in the
-  roster part and recommending from it by level; `daily_entrances` recommending from the roster
+  roster part, the live quest's dungeon recommended; `daily_entrances` recommending from the roster
   part; `tests/pack.rs` (point 271 lists roster 1's pool in ascending order, given a stand-in
   roster, and nothing for an empty one); 017's `scene_point.rs` reading `dungeonRosterList`.
 
