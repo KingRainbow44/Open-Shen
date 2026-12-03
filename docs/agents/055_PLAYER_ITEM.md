@@ -1226,8 +1226,10 @@ After a used item with a `RELIVE_AVATAR` op, `UseItemReq.is_enter_mp_dungeon_tea
 avatar is already in the player's co-op share or `checkIsInSafeStateForChangeTeam` refuses (a
 dungeon included); else player-core's `revived_share` builds the share (room left: appended and
 made the lead; full: the revived, the current avatar, then the old order up to the share, led by
-the current avatar when kept) and `set_mp_team` writes it, which refuses outside co-op. The share
-is the player's `getAllowAvatarNum`, capped at the team size.
+the current avatar when kept) and `set_mp_team_after_revive` writes it, which refuses outside
+co-op. That is `set_mp_team` without the switch cooldown check on the new lead, as official
+`changeCurAvatar` there checks none; a moved lead starts the cooldown, as both do. The share is
+the player's `getAllowAvatarNum`, capped at the team size.
 
 Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
 
@@ -2669,3 +2671,11 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `a_full_share_puts_the_revived_first_then_the_current_and_keeps_the_current_lead`,
   `a_full_share_without_a_current_avatar_fills_from_the_old_order`. Which 7.2 screen sends the
   flag is client recovery.
+- [12-03-2026] (03:20:00) ACC-310 review fixes: the revive writes the share through
+  `set_mp_team_after_revive`, so a revive inside the switch cooldown still adds the avatar and
+  makes it current, and a moved lead starts the cooldown on both paths. Tests seen failing first:
+  player-core `a_revive_moves_the_co_op_lead_inside_the_switch_cooldown`,
+  `a_revive_still_refuses_a_dead_lead`, `a_co_op_team_moving_the_lead_starts_the_switch_cooldown`;
+  game `a_revive_inside_the_switch_cooldown_joins_the_share_as_its_lead`. The ACC-310 in-game
+  check now revives an owned avatar outside the share, outside a domain, with the current avatar
+  alive.
