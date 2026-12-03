@@ -431,8 +431,7 @@ impl Duel {
         seat.reserve.len() > seat.reserve_taken
     }
 
-    /// Official `processWaitingCharacter`, in place: the next reserve card takes the fallen
-    /// character's slot once few enough of its side live, unhurt, with what it starts a duel with.
+    /// Official `processWaitingCharacter`, in place: the next reserve card takes the fallen slot.
     fn enter_reserve(&mut self, catalog: &CardCatalog, guid: CardGuid) -> Vec<Action> {
         let owner = self.owner(guid);
         let living = self.fields[owner.index()]
