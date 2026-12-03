@@ -737,14 +737,16 @@ calls").
   - The call place is on the curve the route id names, as the 7.2 client places it (client
     recovery below): the point, toward the next by the progress clamped to 0..1. The curves are
     `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, optional, one row per curve: its `id`
-    (the `_groupID`), `sceneId` and `points`, each a position. A curve of another scene does not
-    count. With no curve, the pack's scene route of that id stands in, then the caller's current
-    avatar; no pack carries the curves yet, so a call stands the train at the caller. The caller's own train in the
-    scene takes the state and moves its server position there, so the vision pass shows it
-    where it was called, its state in the appear; its viewers get `SnezhnayaTrainStateNotify`
-    (27003) with its entity id. With none, the overall row's gadget spawns there, its appear
-    carrying the state. One train per caller and scene, not saved; it despawns when its caller
-    leaves the scene (a scene change, a logout or leaving co-op), as a client gadget does.
+    (the `_groupID`), `sceneId` and `points`, each a position (`x`, `y`, `z`). An unknown field,
+    in a row or a point, fails the gadget area; a repeated id warns and keeps the first row. A
+    curve of another scene does not count. With no curve the train stands at the caller's current
+    avatar, never on a scene route of that id (below); no pack carries the curves yet, so a call
+    stands the train at the caller. The caller's own train in the scene takes the state and
+    moves its server position there, so the vision pass shows it where it was called, its state
+    in the appear; its viewers get `SnezhnayaTrainStateNotify` (27003) with its entity id. With
+    none, the overall row's gadget spawns there, its appear carrying the state. One train per caller
+    and scene, not saved; it despawns when its caller leaves the scene (a scene change, a logout or
+    leaving co-op), as a client gadget does.
   - The server moves the train only on a call. If the 7.2 client sends no move for the train
     while it runs, a ride further than its remote vision range from the call point drops it
     from the server's view (CMB-173's riding check).
@@ -770,13 +772,13 @@ calls").
 - Not built: the server moving the train entity along its route (the client runs it from the
   state), the train's server global values (`SGV_SnezhnayaTrain_PlayerCallingStop` and the
   rest) and the other overall columns.
-- Tests: resources (the row shapes, a bad route id, the lookups, the curves absent, written or
-  with an unknown field); world-ability (the action's
-  body); world-gadget (the call state, its refusals and line cap, the station state and its
-  switch, the place on a curve or route, the call on a curve, the spawn, the move with its position and viewers, a move out of
-  sight, one train per caller, the despawn on leaving, the 24039 handler and its refusal, no
-  train in a domain, a station train's appear); game (the switch in the preset). In-game:
-  CMB-173's checks.
+- Tests: resources (the row shapes, a bad route id, the lookups, the curves absent, written,
+  repeated or with an unknown field in a row or a point); world-ability (the action's body);
+  world-gadget (the call state, its refusals and line cap, the station state and its switch, the
+  place on a leg, the call on a curve and on a scene route with no curve, the spawn, the move
+  with its position and viewers, a move out of sight, one train per caller, the despawn on leaving,
+  the 24039 handler and its refusal, no train in a domain, a station train's appear); game (the
+  switch in the preset). In-game: CMB-173's checks.
 
 ### Human-dragon phlogiston ball pick
 
@@ -3765,15 +3767,20 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   a remotely applied modifier's mixins stays a client recovery item on ACC-305's and ACC-306's
   checks.
 - [12-02-2026] Snezhnaya train curves (`feat/world-gadget-snezhnaya-train-curves`, CMB-173): the
-  server reads the 7.2 client's train curves from `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`
-  (`SnezhnayaTrainTables::paths`, `path_in`; empty when the pack lacks the file) and places a
-  called train on its curve, falling back to the scene route and then the caller. No pack
+  server reads the 7.2 client's train curves from
+  `BinOutput/LevelDesign/SnezhnayaTrainCurves.json` (`SnezhnayaTrainTables::paths`, `path_in`;
+  empty when the pack lacks the file, the first row of a repeated id kept) and places a called
+  train on its curve, else at the caller, never on a scene route of the same id. No pack
   carries the curves of blocks 3712, 3713 and 3721 yet: the extraction from the 7.2 client's
   assets is still open, so CMB-173's call check keeps its client recovery line.
   - Tests: resources `a_path_is_found_by_its_route_id_in_its_own_scene_only`,
     `a_pack_without_train_curves_loads_them_empty`,
     `train_curves_load_their_scene_and_points_by_route_id`,
-    `a_train_curve_with_an_unknown_field_fails_the_load`; world-gadget
+    `a_train_curve_with_an_unknown_field_fails_the_load`,
+    `a_train_curve_point_with_an_unknown_field_fails_the_load`,
+    `a_repeated_train_curve_keeps_the_first_and_the_load_goes_on`; world-gadget
     `a_place_lies_between_its_point_and_the_next_by_the_clamped_progress` (was the route place
-    test), `a_call_on_a_curve_of_the_pack_brings_the_train_onto_the_curve`; each seen failing
+    test), `a_call_on_a_curve_of_the_pack_brings_the_train_onto_the_curve`,
+    `a_call_brings_the_player_train_onto_its_curve_with_its_state_in_the_appear`,
+    `a_call_on_a_scene_route_with_no_curve_brings_the_train_to_the_caller`; each seen failing
     first but the absent and unknown field loads, which the loader line passed from the start.
