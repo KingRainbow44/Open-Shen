@@ -14424,7 +14424,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - see also: PRO-181
   - [ ] **In-game:** with a calendar entry for activity 5082 begun before yesterday's 04:00 reset,
     log in; the gate trace's `ActivityInfoNotify` for 5082 carries `gear_info` with level 1 open
-    (exec 5082102) and every level's `open_time`.
+    (exec 5082102) and every level's `open_time`. Cond 5082102 also needs quest 7051404 finished,
+    so on an account without it run `quest accept 7051404 --force @<uid>` then
+    `quest finish 7051404 @<uid>`, then log in again.
   - [ ] **In-game:** with the same entry, finish gear levels 1 to 6 and then the jigsaw picture;
     each level's watcher finishes, the picture opens after level 6, and its first finish counts
     activity trigger key 101, which moves quest 7051502.
