@@ -984,7 +984,9 @@ feature each proves:
 - [ ] Subfields: the per-player daily count, blocked on server data (079 "Subfield drops": the
   `dailyMaxCount` column and the const slot). The guest ban is the box below.
 - [x] The co-op guest drop ban (`guest_ban.rs`, WLD-408).
-- [ ] Guest ban bit 8 on the activity drop, once activity drops exist.
+- [x] The official activity drop on death (`activityDropOnMonsterDie`, WLD-425; rows wait on
+  079#activity-schedules-and-conditions).
+- [x] Guest ban bit 8 on the activity drop, once activity drops exist.
 - [x] `world_spawns.rs` with 046's `GroupOrigin::Overlay`.
 - [x] The game builds `overlay_groups` and inserts `OverlayGroups` only with the switch on.
 - [x] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule; tests first.
@@ -1880,3 +1882,39 @@ feature each proves:
   `a_drawn_gadget_or_monster_appears_met`, seen failing on a `todo!()` stub first. In-game check
   under WLD-286, not run.
 - [12-03-2026] (06:40:09) Monster env animal drop hint (WLD-285): see 048's entry of the same time.
+- [12-03-2026] (02:27:30) Activity drop on death and guest ban bit 8
+  (`feat/world-gadget-activity-monster-drops`, WLD-425, WLD-408). Design, test first, as official
+  3.4 `Monster::dropDie` then `activityDropOnMonsterDie`: after the script and kill drops, the
+  scene owner's opening activities (`PlayerActivityComp::findActivityDrops`, skipping a closed
+  content) each add the drops of their `NewActivityDropExcelConfig` rows whose subjects the
+  monster all has (`findSubjectKey`: its id, its current drop tag when the script gives no
+  `drop_id`, its script `climate_area_id`), at or above the row's `minLevel` by the monster's
+  level, with no conds or one the owner has met; each drop rolls once per drop owner under the
+  activity type's `dropItemLimitType` with `ACTION_REASON_ACTIVITY_MONSTER_DROP`. Bit 8 swaps
+  those owners for the world owner; a ban drop kill drops none.
+  - lua: `MonsterScript::climate_area_id`, absent 0. world-gadget: `ClimateArea` on the monster,
+    `MonsterDied::climate_area` and `activity_drop_owners`. resources: `ActivityDrops` from the
+    optional `Server/NewActivityDrop.json` (a later row on the same subject set replaces one, as
+    official's index tree). feature-activity: `activity_drop::find_activity_drops`. Game seam:
+    `activity_drop.rs`, the second `MonsterDied` subscriber.
+  - Not built: the monster tag subject (`NEW_ACTIVITY_DROP_TYPE_MONSTER_TAG`, official
+    `findMonsterSubTagHash` over the relationship rows; no official row uses it), Dragonspine's
+    `banned_drop_subject_set_` (activity 3001's own drop override), and the gather and subfield
+    activity drops (`activityDropOnGather`, `activityDropOnSubfieldDrop`), which read the same
+    table.
+  - Data: no pack carries `Server/NewActivityDrop.json` yet (079#activity-schedules-and-conditions);
+    official 3.4 rows name activities 2002 and 3001 only.
+  - Tests, each seen failing first: lua `a_monster_reads_its_climate_area_id_absent_as_zero`;
+    resources `a_row_drops_when_the_creature_has_all_its_subjects`,
+    `a_row_drops_only_at_or_above_its_min_level_and_for_its_own_activity`,
+    `a_row_with_conds_drops_once_any_of_them_is_met`,
+    `a_later_row_on_the_same_subjects_replaces_the_earlier_one`,
+    `a_row_without_subjects_or_with_drop_id_zero_drops_nothing`,
+    `a_numeric_subject_with_a_non_numeric_param_fails_naming_file_and_row`; feature-activity
+    `an_opening_activity_drops_its_rows_under_its_drop_limit_type`,
+    `a_row_cond_drops_only_once_the_player_has_met_it`, `a_closed_content_drops_nothing`;
+    world-gadget `the_activity_bit_keeps_the_activity_drop_to_the_world_owner`,
+    `a_dying_monster_names_its_script_climate_area_or_zero`; game
+    `a_tag_dropping_monster_offers_its_id_tag_and_climate_area`,
+    `a_monster_with_a_script_drop_id_offers_no_drop_tag`. In-game checks under WLD-425 and
+    WLD-408, not run.

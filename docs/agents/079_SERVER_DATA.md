@@ -2292,6 +2292,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   newer than 3.4 and unknown too. `ActivityInfoNotify` (down, 3191) of a 2027 schedule on each
   day gives the limit (`score_limit`) and the cond that set it, and its `score` after each play
   settle gives the play that raised it.
+- `[12-03-2026]` 049 (WLD-425): a monster's death drops the scene owner's open activities'
+  `NewActivityDropData` rows, read from the optional `Server/NewActivityDrop.json` (`activityId`,
+  `condId`, `activityDropSubject` of `subjectType` and `dropParam`, `minLevel`, `dropId`), not
+  yet seeded; official 3.4 rows name activities 2002 and 3001 only, so newer activities drop
+  nothing extra. A kill during an open activity of a monster whose drop tag, id or climate area a
+  row could name gives that row: the drop's `ItemAddHintNotify` (down, 5662) with reason
+  `ACTIVITY_MONSTER_DROP` (44) or its world drop gadgets in `SceneEntityAppearNotify`, beside the
+  usual drops, once per tag and level band, with each of the activity's conds met and not.
 
 ### Sign-in, bonus and op activity schedules
 

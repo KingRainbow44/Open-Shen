@@ -6266,11 +6266,10 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - [x] **In-game:** in co-op, the guest only draws monster 23021101's alert and the host lands the
     kill; achievement 82229 completes for both players.
 - [x] **WLD-408** A group monster's or gadget's script `guest_ban_drop` keeps co-op guests out of
-  the drops its bits name (monster: script drop 2, excel kill drop 4, HP drops 16, subfield 32;
-  gadget: death drop 1, subfield 2): only the world owner gets them, engaged or not, and nobody
-  when the owner is out of the entity's scene (the stand-in for official's unrecovered drop
-  range); a banned subfield then counts nothing.
-  - partial: death, HP and subfield drops built / bit 8 waits on activity drops
+  the drops its bits name (monster: script drop 2, excel kill drop 4, activity drop 8, HP drops
+  16, subfield 32; gadget: death drop 1, subfield 2): only the world owner gets them, engaged or
+  not, and nobody when the owner is out of the entity's scene (the stand-in for official's
+  unrecovered drop range); a banned subfield then counts nothing.
   - unit-tested: lua `monsters_and_gadgets_read_their_guest_ban_drop_absent_as_zero`;
     world-gadget `each_guest_ban_bit_keeps_its_own_death_drop_to_the_world_owner`,
     `a_guest_killed_banned_monster_drops_for_the_idle_world_owner_beside_it`,
@@ -6279,7 +6278,8 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_guest_banned_hp_drop_goes_to_the_world_owner_even_when_only_the_guest_is_engaged`,
     `a_guest_banned_gadget_drop_goes_to_the_world_owner_only`,
     `a_guest_banned_subfield_drops_for_the_world_owner_only`,
-    `a_guest_banned_subfield_without_the_world_owner_drops_and_counts_nothing`; world-group
+    `a_guest_banned_subfield_without_the_world_owner_drops_and_counts_nothing`,
+    `the_activity_bit_keeps_the_activity_drop_to_the_world_owner`; world-group
     `pool_candidates_leave_the_pool_rows_guest_ban_off`; game
     `a_guest_banned_kill_drop_lands_for_the_owner_while_both_roll_the_script_drop`
   - [x] **In-game:** in co-op, both players go to group 133003082 (scene 3, near x 1824,
@@ -6287,6 +6287,10 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `suite 133003082 3`; the host stands near its Large Cryo Slime 82001
     (`guest_ban_drop` 63) without ever being noticed while the guest pulls and kills it; the
     guest gets no drop, the host does. 82001 is one-off: one run per host world.
+  - [ ] **In-game:** with WLD-425's activity open and its rows in the pack, in co-op the guest
+    kills a monster whose group script sets `guest_ban_drop` 8 and whose drop tag an activity row
+    names; the host gets the activity drop, the guest none.
+    - waiting: server data (079 "Activity schedules and conditions": the activity drop rows)
 - [x] **WLD-411** A poly drop monster (its type's relationship row sets `is_poly_drop`: the
   Sumeru fungi, types 60901 to 60910 and 61201 to 61204) holding a drop tag dies with the tag its
   `MonsterRelOverloadExcelConfigData` row picks by the listened ability value
@@ -6311,6 +6315,32 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - [ ] **In-game:** at group 133301003 (scene 3, near x -495, z 3997), kill one fungus as it is
     and one after it turns activated; the plain one drops its `蕈兽` row's items, the activated
     one its `异化蕈兽` row's (the elite fungus drop), both at its level.
+- [x] **WLD-425** A dying monster also drops what the scene owner's opening activities add for it
+  (official `activityDropOnMonsterDie`): each activity whose content is not closed drops, once
+  per drop owner and under its type's drop limit type, every `Server/NewActivityDrop.json` row
+  whose subjects the monster all has (its id, its drop tag when the script gives no `drop_id`, its
+  script `climate_area_id`), at or above the row's level, with no conds or one the owner has met.
+  A ban drop kill drops none.
+  - partial: monster id, drop tag and climate area subjects built / the monster tag subject (no
+    official row uses it) and Dragonspine's banned subjects are not
+  - unit-tested: lua `a_monster_reads_its_climate_area_id_absent_as_zero`; resources
+    `a_row_drops_when_the_creature_has_all_its_subjects`,
+    `a_row_drops_only_at_or_above_its_min_level_and_for_its_own_activity`,
+    `a_row_with_conds_drops_once_any_of_them_is_met`,
+    `a_later_row_on_the_same_subjects_replaces_the_earlier_one`,
+    `a_row_without_subjects_or_with_drop_id_zero_drops_nothing`,
+    `a_numeric_subject_with_a_non_numeric_param_fails_naming_file_and_row`; feature-activity
+    `an_opening_activity_drops_its_rows_under_its_drop_limit_type`,
+    `a_row_cond_drops_only_once_the_player_has_met_it`, `a_closed_content_drops_nothing`;
+    world-gadget `a_dying_monster_names_its_script_climate_area_or_zero`,
+    `a_ban_drop_kill_self_names_no_drop_for_the_dying_monster`; game
+    `a_tag_dropping_monster_offers_its_id_tag_and_climate_area`,
+    `a_monster_with_a_script_drop_id_offers_no_drop_tag`
+  - [ ] **In-game:** with an activity that has rows in `Server/NewActivityDrop.json` opened by the
+    operator calendar, kill a monster whose drop tag a row names at or above its level; the row's
+    drop lands beside the usual drops (or in the bag), and a kill after the activity closes drops
+    only the usual ones.
+    - waiting: server data (079 "Activity schedules and conditions": the activity drop rows)
 
 ### 5.4 Monster routes
 Crates: world-gadget (`monster/route.rs`). Plans: 049. Milestones: M2.
