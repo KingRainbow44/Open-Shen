@@ -679,7 +679,8 @@ Official 3.4 (`ChestComp::interact`, `DropUtils::dropAndSplitItems`, `Scene::dro
   `changeLifeState(LIFE_DEAD)`, `leaveScene(VISION_DIE)`). A refused check keeps the trifle.
   A `useOnGain` material (energy particles 2024 and 2025, `ITEM_USE_ADD_ALL_ENERGY`) is picked
   and dies, as official, but grants nothing: applying it waits for 042's energy (official
-  `addItem` runs the item use). Official also raises `TrifleEvent` (watcher); not built.
+  `addItem` runs the item use). Any pickup, a fake one too, emits `TriflePicked` (uid, item;
+  official `TrifleEvent`), which the game seam hands to 062's gacha activity as a gather target.
 - Expiry: `TRIFLE_LIFETIME` on the wall clock, then dead and `VISION_DIE`, as official's timer
   callback. Official reads the lifetime from the gadget config's `timer.life_time` and keeps a
   trifle with none; gadget configs are not read yet, so 600 s stands in (agent).
@@ -4216,3 +4217,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `a_caught_butterfly_hints_its_items_to_the_catcher_at_its_position` and
   `a_caught_env_animal_hints_its_items_to_the_catcher_at_its_position`, seen failing first.
   In-game checks under WLD-284 and WLD-285, not run.
+- [12-03-2026] (06:40:09) Trifle pickup event (WLD-253, FEA-346): every pickup, fake trifles included,
+  emits `TriflePicked` (official `TrifleEvent`), and the game seam counts its item as a gacha
+  activity gather target (official `GachaActivity::onTrifleEvent`, its only observer). Test
+  `picking_up_a_trifle_or_a_fake_one_tells_the_picker_its_item`, seen failing first. In-game
+  check under FEA-346, not run (blocked as that feature's other target check).

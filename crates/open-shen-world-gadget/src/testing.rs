@@ -281,6 +281,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::worktop::WorktopSelected>);
         r.on_event(record::<crate::interact::GadgetInteracted>);
         r.on_event(record::<crate::interact::EnvAnimalCaught>);
+        r.on_event(record::<crate::trifle::TriflePicked>);
         r.on_event(record::<crate::reward::GeneralRewardTaken>);
         r.on_event(record::<crate::reward::GeneralRewardDestroyed>);
         r.on_event(record::<crate::view::SceneryViewed>);

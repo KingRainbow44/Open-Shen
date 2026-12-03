@@ -417,7 +417,10 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
             crate::env_animal::capture(world, gadget)
         }
         InteractEffect::Capture => env_animal::capture(world, gadget),
-        InteractEffect::PickUp => trifle::pick_up(world, gadget),
+        InteractEffect::PickUp => {
+            trifle::picked(world, gadget, plan.uid);
+            trifle::pick_up(world, gadget);
+        }
         InteractEffect::QuestGadget => {
             record_left(world, gadget);
             leave_dead(world, gadget);

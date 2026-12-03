@@ -4983,7 +4983,8 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
   - unit-tested: world-gadget `a_trifle_far_away_plans_its_pickup_without_a_distance_check`,
     `a_trifle_far_away_folds_no_distance_log`, `picking_up_a_trifle_kills_it_for_its_owner`,
     `a_fake_trifle_plans_no_reward`, `a_trifle_dies_and_leaves_once_its_lifetime_ends`,
-    `a_trifle_without_a_lifetime_outlives_the_default_one`
+    `a_trifle_without_a_lifetime_outlives_the_default_one`,
+    `picking_up_a_trifle_or_a_fake_one_tells_the_picker_its_item`
   - [ ] **In-game:** open a chest and leave its drops lying; after 600 s they vanish.
   - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
     particle lies on the ground and touching it removes it (no energy until 042).
@@ -13975,7 +13976,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-346** The gacha activity kind (2703, official 3.4 `GachaActivity`) and its quest content caller (`GachaActivityCreateRobotReq`'s `task_content_id`): the detail and save, `OPEN_GACHA_STAGE`, gathering and boss kills counted with the activity's widget slotted, robot creation, the stage reset and next stage, the take-reward request and the `GACHA_CAN_CREATE_ROBOT` cond.
   - unit-tested: resources `the_gacha_activity_rows_read_their_7_2_and_server_shapes`, `a_target_is_found_in_the_first_stage_group_holding_it`, `the_cond_exec_names_read_as_their_actions`; feature-activity `each_run_exec_reads_its_params`, `an_exec_the_base_cannot_run_or_read_is_refused`, `a_started_record_holds_every_robot_and_stage_at_stage_one`, `the_open_stage_exec_opens_its_stages_and_moves_a_finished_stage`, `an_open_exec_stops_at_a_stage_without_an_entry`, `a_target_counts_only_with_the_widget_slotted_in_its_stage_and_sub_stage`, `a_finished_group_steps_the_sub_stage_and_counts_its_task_content`, `a_finished_tech_stage_moves_to_the_next_open_stage_and_reports_it`, `the_first_robot_counts_the_task_content_and_is_the_tech_robot`, `a_robot_is_refused_by_officials_checks`, `the_guarantees_pick_a_hidden_robot_and_break_a_normal_streak`, `a_later_robot_clears_the_last_three_stages_counts`, `taking_rewards_converts_robots_to_furniture_up_to_the_limit`, `the_reset_clears_the_stages_from_it_to_the_current_one`, `the_next_stage_request_needs_a_full_stage_and_an_open_next_one`, `the_can_create_robot_cond_needs_a_robot_and_room_to_convert`, `the_detail_lists_robots_stages_and_conversions`, `a_record_the_base_kind_opened_gets_the_start_setup_and_its_met_opens_on_login`, `a_stage_its_finish_watcher_opens_stays_open_past_the_stage_change`, `a_later_robot_before_a_closed_stage_leaves_the_stage_full_until_logout`; player-watcher `the_gacha_kinds_are_leaves_the_gacha_activity_reports`
   - plan: 062 ("Gacha activity")
-  - partial: built / the trifle event's gathers (no 7.2 event carries the item), the friend gift (`GACHA_GIVE_ROBOT_NUM`), the GM commands and the `robot_guar_rate` branch (0 in 3.4)
+  - partial: built, a picked trifle's item counting as a gather target (world-gadget
+    `picking_up_a_trifle_or_a_fake_one_tells_the_picker_its_item`) / the friend gift (`GACHA_GIVE_ROBOT_NUM`), the GM commands and the `robot_guar_rate` branch (0 in 3.4)
   - [ ] **In-game:** with a calendar entry for activity 5080 begun before yesterday's 04:00 reset,
     log in; the gate trace's `ActivityInfoNotify` for 5080 carries `gacha_info` with robots 1 to 20
     at 0 and six closed stages. Then `quest finish 7269402`; the next notify shows stage 1 open
@@ -13983,6 +13985,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with the same entry and stage 1 open, slot the widget 220052 and gather a
     stage 1 target; `GachaActivityPercentNotify` carries the target's count and stage 1's sub
     percent, and the third group finished moves the detail to stage 2.
+    - blocked: prerequisite (the 7.2 client lacks `GachaActivityPercentNotify` as a command,
+      009 12-01)
+  - [ ] **In-game:** with the same entry, stage 1 open and the widget 220052 slotted, pick up a
+    dropped trifle whose item is a stage 1 target; the target's count moves as for a gather.
     - blocked: prerequisite (the 7.2 client lacks `GachaActivityPercentNotify` as a command,
       009 12-01)
   - [ ] **In-game:** with stages 1 to 3 finished, create a robot; the detail lists it as the tech
