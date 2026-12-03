@@ -2214,7 +2214,7 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
     `a_move_in_another_scene_starts_fresh_samples`
   - [ ] **In-game:** with `[game.world.speed_check] enforce = true`, sprint, swim, glide and dash a
     Waverider for two minutes; no drag-back happens and the log shows no over-limit line.
-  - [ ] **In-game:** with `[game.world.speed_check] kick = true`, walk, sprint, swim and glide for
+  - [x] **In-game:** with `[game.world.speed_check] kick = true`, walk, sprint, swim and glide for
     two minutes; the session stays open.
 - [x] **WLD-357** With `[game.world.speed_check] enforce` an over-limit move drags the avatar back
   (`ForceDragAvatarNotify`); the client's `ForceDragBackTransferNotify` then moves it in place to
@@ -2232,7 +2232,7 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
   - see also: WLD-53, PRO-162
 - [x] **WLD-358** With `[game.world.speed_check] kick` an over-limit player is disconnected, once.
   - unit-tested: world-scene `speed_kick_is_emitted_once_per_player`
-  - [ ] **In-game:** with `[game.world.speed_check] kick = true`, move the avatar far faster than it
+  - [x] **In-game:** with `[game.world.speed_check] kick = true`, move the avatar far faster than it
     can run (set its position a long way ahead every frame); the client shows the disconnect prompt.
 - [x] **WLD-53** The speed limits read the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` slots as official
   3.4 does: slot 0 the check window in ms, slots 1 to 5 the limits of move types 0 to 4, and any
@@ -16195,6 +16195,7 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
   - plan: 031
   - unit-tested: game `a_tree_file_parses_breadth_first_into_halves`, `a_tree_that_is_not_full_is_refused`, `a_child_that_is_not_its_parents_half_is_refused`, `an_odd_parent_gives_its_right_child_the_larger_half`, `an_offset_or_size_that_is_not_hex_is_refused`, `a_node_that_repeats_an_earlier_segment_is_refused`, `a_dir_without_trees_is_refused`, `a_tree_file_is_named_by_its_module_number`, `a_matching_crc_asks_for_nothing`, `a_mismatch_asks_for_both_halves_of_its_node`, `a_mismatched_leaf_or_unknown_segment_asks_for_nothing`, `entries_with_a_retcode_or_an_unknown_module_are_skipped`, `the_walk_stops_once_the_list_passes_99_segments`, `login_sends_every_trees_root`, `without_trees_login_sends_nothing_and_requests_are_ignored`, `requests_past_the_twenty_first_since_login_are_dropped`; proto-v72 `v72_segment_crc_messages_carry_the_module_and_size`
   - [ ] **In-game:** put `[["0", "1000", "x"]]` in `trees/1.json`, set `[game.segment_crc] dir = "trees"`, restart the game server and log in; the gate trace shows `CheckSegmentCRCNotify` (5951) and the client's `CheckSegmentCRCReq` (8753) naming module 1, offset 0 and size 0x1000 (or a non-zero retcode for a module the 7.2 client does not know); with a zero retcode the game log shows `segment crc mismatch` for it, and play goes on.
+    - FAIL 2026-12-03 A-8: on 6868f2e08 every 7.2 client (uids 9, 27 and 12) died about 6 s after `PlayerLoginRsp` once `CheckSegmentCRCNotify` `{module 1, size 4096}` reached it: no `CheckSegmentCRCReq` came back, the gate closed each session on a dead link and client 2's supervisor logged a crash dump. Play does not go on.
 
 ### 14.2 Keys and crypto
 Crates: crypto, `resources/keys/`. Plans: 004, 025, 026. Milestones: M0, M1.
@@ -16383,7 +16384,7 @@ Crates: dispatch, transport (`ticket.rs`, `hotfix.rs`, `settings.rs`), crypto. P
   - [ ] **In-game:** set `accept_versions = ["7.1"]`; the 7.2 client shows the update required dialog.
 - [x] **PLT-58** Maintenance from config: a `stop_server` window answers the maintenance dialog with its message and times, except to addresses in `allow_ips` (behind a trusted proxy, the address it forwards).
   - unit-tested: dispatch `decide_checks_region_then_version_then_stop_window_then_gate`, `inside_the_stop_window_a_listed_ip_is_still_served`, `the_stop_window_admits_the_client_a_trusted_proxy_names`
-  - [ ] **In-game:** set a `stop_server` window covering now without your IP in `allow_ips`, then log in; the client shows the maintenance dialog with the configured message and times. Add your IP; login works again. Behind a proxy listed in `dispatch.http.trusted_proxies`, the address matched is the one the proxy forwards, not the proxy's.
+  - [x] **In-game:** set a `stop_server` window covering now without your IP in `allow_ips`, then log in; the client shows the maintenance dialog with the configured message and times. Add your IP; login works again. Behind a proxy listed in `dispatch.http.trusted_proxies`, the address matched is the one the proxy forwards, not the proxy's.
 - [x] **PLT-250** Runtime maintenance: a `maintenance/<region>` sdk setting (listed at start, every 60 s and on change) replaces the config window without a dispatch restart; an empty or unparsable setting falls back to the config window.
   - unit-tested: dispatch `a_runtime_maintenance_window_stops_the_region`, `a_runtime_window_replaces_the_config_window`, `an_empty_setting_falls_back_to_the_config_window`, `an_unparsable_or_inverted_setting_is_skipped`, `a_window_sdk_lists_at_start_stops_the_region_until_a_change_clears_it`, `a_window_sdk_publishes_stops_the_region_before_the_next_list`, `a_failed_list_keeps_the_windows_sdk_listed_last`, `with_sdk_down_at_start_the_config_window_serves_until_sdk_lists_its_own`
   - see also: PLT-212
@@ -16465,7 +16466,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
 - [x] **PLT-76** Per-session receive rate: official's 500 frames per 5000 ms window, judged by the first frame past the window and pro-rated; a flood is logged (`over the rate limit, kept`), told to the client in a `ServerLogNotify` and kept by default, closed with `PacketFreqTooHigh` only with `close_on_packet_flood`.
   - unit-tested: gate `a_burst_inside_the_window_is_not_judged_until_a_frame_lands_past_its_end`, `the_limit_is_pro_rated_to_how_long_the_window_ran`, `a_flood_keeps_the_session_by_default`, `a_flood_tells_the_client_in_a_server_log_before_the_judging_frame`, `a_flood_closes_with_packet_freq_too_high_when_asked_to`, `a_union_counts_once_towards_the_rate`, `limits_that_switch_the_rate_or_the_window_off_are_refused`
   - [x] **In-game:** on a freshly started gate, walk, sprint, glide and fight for five minutes; the session stays up, the compressed and chunked frame counters stay at 0, and the gate logs no `over the rate limit` line.
-  - [ ] **In-game:** on a freshly started gate with `[gate.limits] packets_per_window = 50`, run `openstate all` on an account in the opening quests; the gate logs an `over the rate limit, kept` line, the gate trace shows `ServerLogNotify` (27739) with "Packet recv frequency exceeds max!" and the session stays up. With `close_on_packet_flood = true` as well, the line ends in `closing` and the client shows a disconnect (record which prompt).
+  - [x] **In-game:** on a freshly started gate with `[gate.limits] packets_per_window = 50`, run `openstate all` on an account in the opening quests; the gate logs an `over the rate limit, kept` line, the gate trace shows `ServerLogNotify` (27739) with "Packet recv frequency exceeds max!" and the session stays up. With `close_on_packet_flood = true` as well, the line ends in `closing` and the client shows a disconnect (record which prompt).
 - [x] **PLT-77** Per-command frequency limits (log, discard and disconnect thresholds per client command).
   - unit-tested: gate `a_command_without_a_row_always_passes`, `a_burst_past_the_discard_rate_drops_the_rest_of_its_window`, `the_packet_past_the_window_judges_it_against_each_rate`, `a_judged_window_starts_again_at_the_next_packet`, `a_cmd_frequency_row_loads_by_command_name_and_a_bad_one_is_refused`, `a_command_past_its_discard_rate_is_dropped_and_the_session_kept`
   - [ ] **In-game:** add `[gate.limits.cmd_frequency.PingReq]` with `discard_packet_freq_limit = 0.1` and log in; the session stays up, the gate warns `PingReq over its frequency limit, Discard` and `open_shen_gate_frames_dropped_total{reason="cmd_frequency"}` rises; with `disconnect_freq_limit = 0.1` instead the client is closed within one window.
