@@ -54,6 +54,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   pinning this week's weekly guests;
   `gcg deck <char_id,char_id,char_id> [action_card_id...]` (with feature-gcg) is custom, 074's
   `gm_deck::set_deck`, a test hook writing and activating a filled deck;
+  `gcg duel <level_type> <level_id> [config_id]` (with feature-gcg) is custom, 074's
+  `duel::start_by_console`, the start request a cat or board would send;
   `home unlock_module <module_id>` (with
   feature-home) is custom, official GM `HOME UNLOCK_MODULE` through 075's `unlock_module`,
   with no module row check; `actdungeon

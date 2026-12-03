@@ -14,6 +14,8 @@ use open_shen_player_core::scene_progress::relock_points;
 use open_shen_player_quest::daily::set_by_gm;
 use open_shen_player_quest::exec_state::{ABYSS_WAR_STARTED, AbyssWarMap, set_abyss_war_state};
 use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
+#[cfg(feature = "feature-gcg")]
+use open_shen_proto::game::GCGLevelType;
 use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
 use open_shen_resources::{Lang, NameKind};
 use open_shen_transport::admin::{
@@ -1038,8 +1040,9 @@ fn widget_arg(args: &[String]) -> Result<WidgetOp, String> {
 }
 
 #[cfg(feature = "feature-gcg")]
-const GCG_USAGE: &str =
-    "gcg week <guest_id...> | gcg deck <char_id,char_id,char_id> [action_card_id...]";
+const GCG_USAGE: &str = "gcg week <guest_id...> \
+    | gcg deck <char_id,char_id,char_id> [action_card_id...] \
+    | gcg duel const|week|world|boss|character|quest <level_id> [config_id]";
 
 #[cfg(feature = "feature-gcg")]
 #[derive(Debug, PartialEq, Eq)]
@@ -1049,6 +1052,11 @@ enum GcgOp {
         characters: Vec<u32>,
         cards: Vec<u32>,
     },
+    Duel {
+        level_type: GCGLevelType,
+        level_id: u32,
+        config_id: Option<u32>,
+    },
 }
 
 #[cfg(feature = "feature-gcg")]
@@ -1057,6 +1065,11 @@ fn gcg(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>
     match gcg_arg(args)? {
         GcgOp::Week(ids) => gcg_week(world, player, uid, &ids),
         GcgOp::Deck { characters, cards } => gcg_deck(world, player, uid, &characters, &cards),
+        GcgOp::Duel {
+            level_type,
+            level_id,
+            config_id,
+        } => gcg_duel(world, player, uid, level_type, level_id, config_id),
     }
 }
 
@@ -1104,6 +1117,48 @@ fn gcg_deck(
     )])
 }
 
+/// For a boss or other level whose cat or board the tester cannot reach; a boss needs no config.
+#[cfg(feature = "feature-gcg")]
+fn gcg_duel(
+    world: &mut World,
+    player: Entity,
+    uid: open_shen_types::Uid,
+    level_type: GCGLevelType,
+    level_id: u32,
+    config_id: Option<u32>,
+) -> Result<Vec<String>, String> {
+    use open_shen_feature_gcg::duel::{boss_of_level, start_by_console};
+
+    let config_id = match config_id {
+        Some(config_id) => config_id,
+        None if level_type == GCGLevelType::BOSS => {
+            let data = world.resource::<GameData>().0.clone();
+            boss_of_level(data.gcg(), level_id)
+                .ok_or_else(|| format!("{level_id} is no boss level"))?
+        }
+        None => 0,
+    };
+
+    start_by_console(world, player, uid, level_type, level_id, config_id);
+    Ok(vec![format!(
+        "sent the duel start of level {level_id} (config {config_id}); a refusal shows on the client"
+    )])
+}
+
+#[cfg(feature = "feature-gcg")]
+fn gcg_level_type(name: &str) -> Option<GCGLevelType> {
+    let level_type = match name.to_ascii_lowercase().as_str() {
+        "const" => GCGLevelType::CONST,
+        "week" => GCGLevelType::WEEK,
+        "world" => GCGLevelType::WORLD,
+        "boss" => GCGLevelType::BOSS,
+        "character" => GCGLevelType::CHARACTER,
+        "quest" => GCGLevelType::QUEST,
+        _ => return None,
+    };
+    Some(level_type)
+}
+
 #[cfg(feature = "feature-gcg")]
 fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
     let usage = || format!("usage: {GCG_USAGE}");
@@ -1118,6 +1173,23 @@ fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
 
     if action.eq_ignore_ascii_case("week") {
         return ids(rest).map(GcgOp::Week);
+    }
+    if action.eq_ignore_ascii_case("duel") {
+        let (level_type, numbers) = rest.split_first().ok_or_else(usage)?;
+        let level_type = gcg_level_type(level_type).ok_or_else(usage)?;
+        return match ids(numbers)?[..] {
+            [level_id] => Ok(GcgOp::Duel {
+                level_type,
+                level_id,
+                config_id: None,
+            }),
+            [level_id, config_id] => Ok(GcgOp::Duel {
+                level_type,
+                level_id,
+                config_id: Some(config_id),
+            }),
+            _ => Err(usage()),
+        };
     }
     if !action.eq_ignore_ascii_case("deck") {
         return Err(usage());
@@ -3444,6 +3516,38 @@ mod tests {
         assert_eq!(parse("32 10%"), Ok((32, GmExplore::Percent(10))));
         let usage = Err(format!("usage: {AREA_EXPLORE_USAGE}"));
         for refused in ["", "32", "32 x", "32 %", "32 10%%", "x 10", "32 10 1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-gcg")]
+    #[test]
+    fn gcg_duel_takes_a_level_type_a_level_and_an_optional_config() {
+        let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
+        let duel = |level_type, level_id, config_id| {
+            Ok(GcgOp::Duel {
+                level_type,
+                level_id,
+                config_id,
+            })
+        };
+
+        assert_eq!(
+            parse("duel boss 220101"),
+            duel(GCGLevelType::BOSS, 220101, None)
+        );
+        assert_eq!(
+            parse("DUEL World 11001 3"),
+            duel(GCGLevelType::WORLD, 11001, Some(3))
+        );
+        let usage = Err(format!("usage: {GCG_USAGE}"));
+        for refused in [
+            "duel",
+            "duel boss",
+            "duel arena 1",
+            "duel boss x",
+            "duel boss 1 2 3",
+        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }
