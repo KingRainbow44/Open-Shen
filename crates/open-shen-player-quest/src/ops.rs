@@ -98,7 +98,7 @@ pub(crate) enum QuestOp {
     Start {
         quest: QuestId,
     },
-    /// Official `UnregisterResource`: an ended step frees its exclusive NPCs.
+    /// Official `UnregisterResource`: an ended step frees its exclusive NPCs and places.
     UnregisterResource {
         quest: QuestId,
     },
