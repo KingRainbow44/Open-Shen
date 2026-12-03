@@ -1953,15 +1953,14 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
   - partial: the guard and its checks are built / official's transfer on start, stop and timeout,
     the match punish, the relogin and reborn guard points and the enter callback are not, since no
     caller here asks for them
-  - waiting: build (its only caller, the coin collect draft's `startCoinCollectTransferGuard`,
-    needs the coin collect multistage play, which is not built)
-  - waiting: server data (079 "Gallery transfer points and timeout": the coin collect galleries'
-    transfer group and config ids)
+  - blocked: prerequisite (its only caller, the coin collect draft's
+    `startCoinCollectTransferGuard`, needs the coin collect play, whose requests have no 7.2
+    command id, 009 12-03)
   - [ ] **In-game:** A hosts B, both start a coin collect draft at a coin collect challenge and
     agree; while both are moved to the start, B's teleport through the map is refused, A is not on
     C's co-op list, and the guard ends with the play or 60 s after the move.
-    - blocked: prerequisite (no play here starts a transfer guard; waiting on the coin collect
-      multistage play)
+    - blocked: prerequisite (no 7.2 client starts a coin collect play: its requests have no
+      command id, 009 12-03)
 
 ### 2.4 Scene team and field avatars
 Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
@@ -6388,7 +6387,6 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     operator calendar, kill a monster whose drop tag a row names at or above its level; the row's
     drop lands beside the usual drops (or in the bag), and a kill after the activity closes drops
     only the usual ones.
-    - waiting: server data (079 "Activity schedules and conditions": the activity drop rows)
 
 ### 5.4 Monster routes
 Crates: world-gadget (`monster/route.rs`). Plans: 049. Milestones: M2.
