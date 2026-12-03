@@ -1154,6 +1154,8 @@ achievements) under the feature each proves:
   Sweep 3 adds `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`; the 3.4 kinds left wait on
   their owners and the post-3.4 ones on recovery (Progress, 11-27 21:10). Blocked on those
   producers (QST-146); none landed by 11-29 (Progress, 11-28 08:20 and 15:14, 11-29 01:07).
+  The 12-03 sweep adds the roguelike's kill count and three of its settle kinds; every 3.4 kind
+  left waits on a part of its play main lacks or on a branch in flight (Progress, 12-03).
 - [x] M8 vehicle entries: `ENTER_VEHICLE` and `VEHICLE_DURATION` as `Server` entries on
   `WatcherEvent::VehicleEntered` and `VehicleExited`, fed from 048's events for the 3.4 vehicle
   types; tests first.
@@ -1176,8 +1178,11 @@ achievements) under the feature each proves:
   reading of 062's open question, pending its confirmation (Progress, 11-26 17:29);
   `FINISH_DAILY_DELIVERY_NUM` is built (FEA-359), `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363),
   `CHESS_REACH_LEVEL` (FEA-366) and `TREASURE_SEELIE_DONE_REGION` (FEA-365); later sweeps built
-  the kinds whose plays landed, and the 24 left wait on a part of their play main lacks (Progress,
-  12-02). Blocked on those plays, most on their requests' 7.2 command ids or server data (062).
+  the kinds whose plays landed (Progress, 12-02), then `MECHANICUS_KILL_MONSTER`,
+  `MECHANICUS_DIFFICULT_EQ` and `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` off 051's
+  tower defense settles, `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL` (Progress, 12-03) and
+  `INSTABLE_SPRAY_REACH_SCORE` (FEA-401); the 19 left wait on a part of their play main lacks.
+  Blocked on those plays, most on their requests' 7.2 command ids or server data (062).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -3067,3 +3072,66 @@ achievements) under the feature each proves:
     `FINISH_CUSTOM_DUNGEON_OFFICIAL` waits with the other custom dungeon kinds on 073.
   - Tests seen failing first on `todo!()` stubs and the missing entries. In-game checks under
     QST-181, not run.
+- [12-03-2026] QST-181 on `feat/world-play-tower-defense-settles`, as 051 "Tower defense
+  settles" designs, read against official 3.4 `MechanicusKillMonsterWatcher`,
+  `MechanicusDifficultEqWatcher` and `ChessDungeonTowerCountWatcher` and the settles raising
+  their events:
+  - `MECHANICUS_KILL_MONSTER` (battle pass 73311: no params, progress 1500) adds the play's kill
+    count, and `MECHANICUS_DIFFICULT_EQ` (73310: p0 7) adds 1 on a win whose dungeon is of
+    difficulty level p0; neither moves on the teach level. Both are leaves 062's
+    `mechanicus::dungeon_settled` reports from 051's `MechanicusDungeonSettled`.
+  - `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` (75704: p0 5, p1 12) adds 1 on a won
+    map past the teach one whose id is at least p0, with at most p1 towers standing; a leaf
+    062's chess settle reports from the count 051's `ChessDungeonSettled` now carries.
+  - The other `MechanicusDungeonSettleEvent` kinds (`MECHANICUS_BUILDING_POINT`,
+    `MECHANICUS_DIFFICULT`, `MECHANICUS_BATTLE_END`) have 7.2 rows only in the Theatre
+    Mechanicus activity's own watchers, outside this item; they are not built.
+  - 21 battle pass kinds are left. Tests seen failing first on `todo!()` stubs and the missing
+    entries. In-game checks under QST-181, not run.
+- [12-03-2026] QST-146 sweep on `feat/player-watcher-route-sweep-4`: every 3.4 kind with no
+  `HANDLERS` entry (96 with `NONE`) against its official watcher class, the call raising its
+  event and main. The roguelike runtime landed since 11-29, so four of its kinds get `Leaf`
+  entries 062's roguelike reports, as official `RogueStageData` and its settle event:
+  - `ROGUE_FINISH_WITH_AVATAR_ELEMENT_TYPE_NUM_LESS_THAN` (row 2008014: p0 3, p1 3): adds 1 when
+    stage p1 passes with at most p0 distinct current elements among the run's onstage and
+    backstage avatars, counted at the run's entry (official `avatar_element_count` from
+    `selectAvatarAndEnterInitDungeon`; the param struct holds the count first, as the avatar num
+    kind's).
+  - `ROGUE_FINISH_NO_AVATAR_DEAD` (rows 2008012 and 2008013: p0 the stage): adds 1 when stage p0
+    passes with no avatar of the run dead (official `is_avatar_dead`, set by the runtime's
+    `onAvatarDieEvent` for a fielded copy in the run's level; the level's team holds only the
+    run's copies).
+  - `ROGUE_FINISH_ALL_CHALLENGE_CELL` (no 7.2 row; p0 the stage): adds 1 when stage p0 passes and
+    every level's won or lost settle found all its normal, elite and boss rooms finished (official
+    `level_finish_all_challenge_map` and `isAllChallengeCellFinish`).
+  - `ROGUE_KILL_MONSTER_NUM` (row 2008001: p0 the stage, 0 any; p1 1 accumulates): official
+    `DungeonScene::onMonsterDie` counts each monster dying in an unsettled level of a stage in
+    combat and raises it with 1; the run's last settle (the last level won, a loss or a give up)
+    raises it with the run's count. An accumulating watcher adds the single kills, the other is
+    corrected to the run's count at its end (official `tryCorrectProgress`).
+  - Still waiting, each on a part main lacks: `ROGUE_DESTROY_GADGET_NUM` (the runtime's
+    `onGadgetDieEvent` sorting the rooms' blast, breakage, trap and ball gadgets),
+    `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL` (the spring heal); the mechanicus and chess kinds
+    (in flight on the tower defense branch), `INSTABLE_SPRAY_REACH_SCORE` (in flight with its
+    play), the Michiae Matsuri kinds (in flight with the regional plays); the custom dungeon and
+    music game kinds (073); and the other activity kinds, whose plays or the parts raising them
+    are not on main: the blessing exchange and redeem, Luna Rite search, the fish, triathlon
+    (`race_settled` has no caller), salvage, sumo, brick breaker, duel heart, team chain, lan V3,
+    island party, Muqadas potion and Graven Innocence race galleries, the carve edits, the plant
+    flower kinds, the lantern projection and fireworks challenge settles, the potion stages, the
+    spice food giving, the photo finish, the gacha robot gift, the rock board, sea lamp mini
+    quests and group flight challenge. `ACTIVITY_CHANNELLER_SLAB_FINISH_ALL_ONEOFF_DUNGEON` and
+    `GCG_OBTAIN_COIN` need no entry (3.4 never raises them), nor do
+    `DUNGEON_ELEMENT_REACTION_NUM` and `VINTAGE_POPULARITY` (3.4 has no watcher class for them).
+  - Tests seen failing first on `todo!()` stubs and the missing entries. In-game checks under
+    FEA-283, not run (blocked with its other run checks: no 7.2 client sends 9347).
+- [12-03-2026] (02:45:00) On `feat/feature-activity-instable-spray`: `INSTABLE_SPRAY_REACH_SCORE`
+  is a `Leaf` entry 062's instable spray settle reports, adding 1 when `param[0]` is the stage
+  and the summed score reaches `param[1]`, as official `InstableSprayReachScoreWatcher` (FEA-401).
+  The table test failed on the missing entry first; the in-game check is not run.
+- [12-03-2026] QST-181 on `feat/feature-activity-roguelike-spring-rooms`:
+  `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL` (75904: p0 1) is a `Leaf` entry. Official
+  `RogueFinishWithoutUsingSpringCellWatcher` adds 1 when stage p0 passes and its run used no
+  spring; 062's run end reports it with the passed stage's other settle kinds, reading the run's
+  `is_used_spring`, which 062's spring heal sets. Tests seen failing first. In-game check under
+  QST-181, not run.

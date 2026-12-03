@@ -52,9 +52,22 @@ pub struct ChessDungeonSettled {
     pub uid: Uid,
     pub dungeon_id: DungeonId,
     pub success: bool,
+    /// Official `countTowerNum`: the play's standing towers, as at its end once it ended.
+    pub tower_count: u32,
 }
 
 impl Event for ChessDungeonSettled {}
+
+/// Official `MechanicusDungeonSettleEvent`, per settled play player; a cancel raises none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MechanicusDungeonSettled {
+    pub uid: Uid,
+    pub dungeon_id: DungeonId,
+    pub success: bool,
+    pub kill_monsters: u32,
+}
+
+impl Event for MechanicusDungeonSettled {}
 
 /// Official `FleurFairDungeonFinishEvent`, one per scene player at the fleur fair play's end.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -151,6 +151,12 @@ pub fn miracle_ring(tables: &WidgetTables) -> Option<&WidgetRow> {
     rows.find(|row| is_ring(&row.type_name) || row.legacy_type.as_deref().is_some_and(is_ring))
 }
 
+/// Official `findWidgetConfigById<ConfigWidgetToyWaterSprite>`: its kind is shared, so by class.
+pub fn is_water_sprite(row: &WidgetRow) -> bool {
+    let is_sprite = |name: &str| class_core(name) == Some("WaterSprite");
+    is_sprite(&row.type_name) || row.legacy_type.as_deref().is_some_and(is_sprite)
+}
+
 /// Every material with no kind, for the pack validation report.
 pub fn unresolved(tables: &WidgetTables) -> Vec<ItemId> {
     let rows = tables.widgets.values();
@@ -181,6 +187,19 @@ mod tests {
         assert_eq!(kind_of(&builder), Some(WidgetKind::GadgetBuilder));
         assert_eq!(kind_of(&detector), Some(WidgetKind::ClientDetector));
         assert_eq!(kind_of(&ring), Some(WidgetKind::Activity));
+    }
+
+    #[test]
+    fn the_water_sprite_reads_by_its_class() {
+        let named = row(220022, "ConfigWidgetToyWaterSprite", None);
+        let obfuscated = row(220022, "CBPCAHKFPNL", Some("ConfigWidgetWaterSprite"));
+        let legacy_only = row(220022, "ZZZZZZZZZZZ", Some("ConfigWidgetWaterSprite"));
+        let ring = row(220021, "ConfigWidgetToyMiracleRing", None);
+
+        assert!(is_water_sprite(&named));
+        assert!(is_water_sprite(&obfuscated));
+        assert!(is_water_sprite(&legacy_only));
+        assert!(!is_water_sprite(&ring));
     }
 
     #[test]

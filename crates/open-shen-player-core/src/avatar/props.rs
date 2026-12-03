@@ -4,13 +4,14 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
-    AddProp, AvatarTables, ProudSkillRow, ReliquarySetRow, ResourcePack, SpecialEnergyType, Table,
-    TalentMixin, avatar_base_props, weapon_base_props,
+    AddProp, AvatarTables, ExclusiveRuleType, ProudSkillRow, ReliquarySetRow, ResourcePack,
+    SpecialEnergyType, Table, TalentMixin, avatar_base_props, weapon_base_props,
 };
 use open_shen_types::{AbilityHash, AvatarId, ElementType, FightProp, SkillDepotId, SkillId};
 use tracing::warn;
 
 use super::{AvatarCore, AvatarDepots, DepotState, skill};
+use crate::basic::LoginPlatform;
 use crate::item::{Reliquary, Weapon};
 
 /// Official `getLevelProp` turns a 0 into 1; `AvatarRow` does not read `chargeEfficiency`.
@@ -396,10 +397,15 @@ pub(crate) fn rebuild_depot(world: &mut World, avatar: Entity) {
 }
 
 /// Weapon base, sub stat and refinement props; artifact main and sub stats; active set bonuses.
-pub fn equip_props(pack: &ResourcePack, weapon: Option<&Weapon>, relics: &[&Reliquary]) -> PropMap {
+pub fn equip_props(
+    pack: &ResourcePack,
+    weapon: Option<&Weapon>,
+    relics: &[&Reliquary],
+    platform: LoginPlatform,
+) -> PropMap {
     let mut props = PropMap::default();
     if let Some(weapon) = weapon {
-        add_weapon(pack, weapon, &mut props);
+        add_weapon(pack, weapon, platform, &mut props);
     }
 
     for relic in relics {
@@ -433,8 +439,10 @@ fn equip_affix_grants(
     pack: &ResourcePack,
     weapon: Option<&Weapon>,
     relics: &[&Reliquary],
+    platform: LoginPlatform,
 ) -> (Vec<GrantedTalent>, Vec<AbilityHash>) {
-    let mut weapon_ids = weapon.map_or_else(Vec::new, |weapon| weapon_affixes(pack, weapon));
+    let mut weapon_ids =
+        weapon.map_or_else(Vec::new, |weapon| weapon_affixes(pack, weapon, platform));
     weapon_ids.sort_unstable();
     let mut set_ids = active_set_affixes(&set_counts(pack, relics), &pack.item().reliquary_sets);
     set_ids.sort_unstable();
@@ -485,7 +493,7 @@ fn add(props: &mut PropMap, prop: FightProp, value: f32) {
     }
 }
 
-fn add_weapon(pack: &ResourcePack, weapon: &Weapon, props: &mut PropMap) {
+fn add_weapon(pack: &ResourcePack, weapon: &Weapon, platform: LoginPlatform, props: &mut PropMap) {
     let base = weapon_base_props(
         pack.weapon(),
         weapon.item_id,
@@ -495,13 +503,21 @@ fn add_weapon(pack: &ResourcePack, weapon: &Weapon, props: &mut PropMap) {
     for (prop, value) in base.unwrap_or_default() {
         add(props, prop, value);
     }
-    for affix in weapon_affixes(pack, weapon) {
+    for affix in weapon_affixes(pack, weapon, platform) {
         add_affix(pack, affix, props);
     }
 }
 
-/// A refinement's affix is `skillAffix * 10 + refinement`.
-fn weapon_affixes(pack: &ResourcePack, weapon: &Weapon) -> Vec<u32> {
+/// Official `calcWeaponEquipAffix`: `skillAffix * 10 + refinement`, none on a barred platform.
+fn weapon_affixes(pack: &ResourcePack, weapon: &Weapon, platform: LoginPlatform) -> Vec<u32> {
+    let rule = ExclusiveRuleType::WeaponAffix;
+    let usable = pack
+        .avatar()
+        .exclusive_object_can_use(rule, weapon.item_id.0, platform.0);
+    if !usable {
+        return Vec::new();
+    }
+
     let Some(row) = pack.weapon().weapons.get(weapon.item_id) else {
         return Vec::new();
     };
@@ -559,9 +575,14 @@ pub(crate) fn rebuild_equip(world: &mut World, avatar: Entity) {
         .cloned()
         .collect();
     let relics: Vec<&Reliquary> = relics.iter().collect();
+    let platform = world
+        .get::<ChildOf>(avatar)
+        .and_then(|owner| world.get::<LoginPlatform>(owner.parent()))
+        .copied()
+        .unwrap_or_default();
     let data = world.resource::<GameData>().0.clone();
-    let props = equip_props(&data, weapon.as_ref(), &relics);
-    let (talents, abilities) = equip_affix_grants(&data, weapon.as_ref(), &relics);
+    let props = equip_props(&data, weapon.as_ref(), &relics, platform);
+    let (talents, abilities) = equip_affix_grants(&data, weapon.as_ref(), &relics, platform);
 
     let mut entity = world.entity_mut(avatar);
     let mut sources = entity.entry::<PropSources>().or_default().into_mut();
@@ -570,6 +591,22 @@ pub(crate) fn rebuild_equip(world: &mut World, avatar: Entity) {
     GrantedAbilities::set(&mut granted, AbilitySource::EquipAffix, abilities);
     let mut granted = entity.entry::<GrantedTalents>().or_default().into_mut();
     GrantedTalents::set(&mut granted, AbilitySource::EquipAffix, talents);
+}
+
+/// Official `refreshWeaponAffixByLogin`; also trials and mirrors, built before the platform.
+pub(super) fn refresh_weapon_affixes(world: &mut World, player: Entity) {
+    let lent = super::trial::trial_avatars(world, player)
+        .into_iter()
+        .chain(super::mirror::mirrors(world, player))
+        .map(|(_, avatar)| avatar);
+    let avatars: Vec<Entity> = super::avatars(world, player)
+        .into_iter()
+        .chain(lent)
+        .collect();
+
+    for avatar in avatars {
+        rebuild_equip(world, avatar);
+    }
 }
 
 #[cfg(test)]
@@ -587,9 +624,12 @@ mod tests {
     use crate::basic::testing::{
         AETHER, AETHER_DEPOT_ABILITY, AETHER_WIND_ABILITIES, AETHER_WIND_DEPOT, AQUILA_AFFIX,
         AQUILA_FAVONIA, CONSTELLATION, DULL_BLADE, GEM, Harness, NOW, OTHER_AVATAR,
-        OTHER_SKILL_LEVEL_ABILITY, PASSIVE_ABILITY, PROMOTE_PASSIVE_ABILITY, RELIC, RELIC_NECKLACE,
-        RELIC_SET, SET_BONUS_2, SET_BONUS_4, SKILL_LEVEL_ABILITY, TALENT_ABILITY, TALENTS,
+        OTHER_SKILL_LEVEL_ABILITY, PASSIVE_ABILITY, PC_PLATFORM, PROMOTE_PASSIVE_ABILITY,
+        PS5_PLATFORM, PSN_SWORD, RELIC, RELIC_NECKLACE, RELIC_SET, SET_BONUS_2, SET_BONUS_4,
+        SKILL_LEVEL_ABILITY, TALENT_ABILITY, TALENTS,
     };
+
+    const PC: LoginPlatform = LoginPlatform(PC_PLATFORM);
 
     fn value(props: &PropMap, prop: FightProp) -> f32 {
         props
@@ -740,20 +780,48 @@ mod tests {
             promote_level: 0,
             refinement: 0,
         };
-        let props = equip_props(&pack, Some(&aquila), &[]);
+        let props = equip_props(&pack, Some(&aquila), &[], PC);
         assert!((value(&props, FightProp::BaseAttack) - 47.537).abs() < 1e-4);
         assert_eq!(value(&props, FightProp::AttackPercent), 0.2);
 
         aquila.refinement = 1;
-        let unrefined_row = equip_props(&pack, Some(&aquila), &[]);
+        let unrefined_row = equip_props(&pack, Some(&aquila), &[], PC);
         assert_eq!(value(&unrefined_row, FightProp::AttackPercent), 0.0);
+    }
+
+    #[test]
+    fn a_playstation_weapon_keeps_its_base_stats_but_grants_its_passive_only_on_playstation() {
+        let pack = pack();
+        let sword = Weapon {
+            item_id: PSN_SWORD,
+            ..aquila(0)
+        };
+
+        let pc = equip_props(&pack, Some(&sword), &[], PC);
+        let ps5 = equip_props(&pack, Some(&sword), &[], LoginPlatform(PS5_PLATFORM));
+        let (pc_talents, pc_abilities) = equip_affix_grants(&pack, Some(&sword), &[], PC);
+        let (ps5_talents, _) =
+            equip_affix_grants(&pack, Some(&sword), &[], LoginPlatform(PS5_PLATFORM));
+
+        assert!(value(&pc, FightProp::BaseAttack) > 0.0);
+        assert_eq!(
+            value(&pc, FightProp::BaseAttack),
+            value(&ps5, FightProp::BaseAttack)
+        );
+        assert_eq!(value(&pc, FightProp::AttackPercent), 0.0);
+        assert_eq!(value(&ps5, FightProp::AttackPercent), 0.2);
+        assert!(pc_talents.is_empty() && pc_abilities.is_empty());
+        assert_eq!(
+            ps5_talents,
+            [affix_talent(AQUILA_AFFIX, &[0.2, 1.0, 2.0, 15.0])]
+        );
     }
 
     #[test]
     fn main_stat_value_is_the_level_row_entry_of_its_prop_type() {
         let pack = pack();
         let bracer = relic(RELIC, 90001, vec![901021, 901051, 901021]);
-        let props = equip_props(&pack, None, &[&bracer]);
+        let props = equip_props(&pack, None, &[&bracer], PC);
         assert_eq!(value(&props, FightProp::HpPercent), 0.07);
         assert!((value(&props, FightProp::Hp) - 2.0 * 209.13).abs() < 1e-3);
         assert!((value(&props, FightProp::Attack) - 13.62).abs() < 1e-4);
@@ -770,7 +838,7 @@ mod tests {
 
         let bracer = relic(RELIC, 90001, Vec::new());
         let necklace = relic(RELIC_NECKLACE, 90002, Vec::new());
-        let props = equip_props(&pack, None, &[&bracer, &necklace]);
+        let props = equip_props(&pack, None, &[&bracer, &necklace], PC);
         assert!((value(&props, FightProp::HpPercent) - (0.07 + 0.18)).abs() < 1e-6);
         assert_eq!(value(&props, FightProp::AttackPercent), 0.07);
         assert_eq!(value(&props, FightProp::Attack), 0.0);
@@ -812,7 +880,7 @@ mod tests {
         ];
         let relics: Vec<&Reliquary> = relics.iter().collect();
 
-        let (talents, abilities) = equip_affix_grants(&pack, Some(&aquila(0)), &relics);
+        let (talents, abilities) = equip_affix_grants(&pack, Some(&aquila(0)), &relics, PC);
 
         let expected = [
             affix_talent(AQUILA_AFFIX, &[0.2, 1.0, 2.0, 15.0]),
@@ -827,7 +895,7 @@ mod tests {
     #[test]
     fn a_refinement_grants_its_own_affix_row_and_an_affixless_weapon_none() {
         let pack = pack();
-        let (talents, abilities) = equip_affix_grants(&pack, Some(&aquila(1)), &[]);
+        let (talents, abilities) = equip_affix_grants(&pack, Some(&aquila(1)), &[], PC);
         assert_eq!(
             talents,
             [affix_talent(AQUILA_AFFIX, &[0.25, 1.15, 2.3, 15.0])]
@@ -838,7 +906,7 @@ mod tests {
             item_id: DULL_BLADE,
             ..aquila(0)
         };
-        let (talents, abilities) = equip_affix_grants(&pack, Some(&blade), &[]);
+        let (talents, abilities) = equip_affix_grants(&pack, Some(&blade), &[], PC);
         assert!(talents.is_empty() && abilities.is_empty());
     }
 
@@ -846,7 +914,7 @@ mod tests {
     fn one_piece_of_a_set_grants_no_bonus() {
         let pack = pack();
         let bracer = relic(RELIC, 90001, Vec::new());
-        let (talents, abilities) = equip_affix_grants(&pack, None, &[&bracer]);
+        let (talents, abilities) = equip_affix_grants(&pack, None, &[&bracer], PC);
         assert!(talents.is_empty() && abilities.is_empty());
     }
 

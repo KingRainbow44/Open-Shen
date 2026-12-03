@@ -369,6 +369,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `aesKey`) and the vision level entry (`VISION_LEVEL_LITTLE_REMOTE`) get a closing dated line;
   the death zone and regional play configs entry and the two platform exclusive entries name only
   what the pack's `Server/ConfigRegionalPlay.json` and `Server/ExclusiveRule.json` still lack.
+- [12-03-2026] Platform exclusive weapon affixes: the affix grant asks the rule (056,
+  `feat/player-avatar-exclusive-weapon-affix`); the death zone entry's plans line names 069's
+  built `death_zone.rs` and `regional_play.rs`.
 
 ## Entries
 
@@ -2301,8 +2304,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   settle gives the play that raised it.
 - `[12-03-2026]` 049 (WLD-425): a monster's death drops the scene owner's open activities'
   `NewActivityDropData` rows, read from the optional `Server/NewActivityDrop.json` (`activityId`,
-  `condId`, `activityDropSubject` of `subjectType` and `dropParam`, `minLevel`, `dropId`), not
-  yet seeded; official 3.4 rows name activities 2002 and 3001 only, so newer activities drop
+  `condId`, `activityDropSubject` of `subjectType` and `dropParam`, `minLevel`, `dropId`), seeded
+  from official 3.4's rows; those name activities 2002 and 3001 only, so newer activities drop
   nothing extra. A kill during an open activity of a monster whose drop tag, id or climate area a
   row could name gives that row: the drop's `ItemAddHintNotify` (down, 5662) with reason
   `ACTIVITY_MONSTER_DROP` (44) or its world drop gadgets in `SceneEntityAppearNotify`, beside the
@@ -3196,6 +3199,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-343 reads `Server/InstableSprayGacha.json` and rolls with official 3.4's
   `weight_down_percent` of 50, kept in code since no pack file carries the overall row's server
   column. A later run's own value would replace it.
+- [12-03-2026] Plan 062: unobtainable on 7.2. The 7.2 client gives `InstableSprayEnterDungeonReq`,
+  its reply, `InstableSprayLevelFinishNotify` and the team switch and both restart requests no
+  command id (009 12-03), so a 7.2 client never enters an instable spray level and no recording
+  can hold these SGVs. The table stays official 3.4's.
 
 ### Gadget play configs
 
@@ -3582,6 +3589,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   names this entry.
 - [12-03-2026] 009 12-03: the packets list drops 29382, which is the quest reply
   `QuestMutualContinueRsp`, not a card draw.
+- [12-03-2026] plan 062 (FEA-283, "Roguelike spring heal and room gadgets"): the doors and
+  operators are built from the 7.2 client's gadget, gadget rotation and cell tables. The guards,
+  traps, breakages, blast buckets, screens and balls are not built; they would read the weight
+  rows' `guardCountRange` and `guardPointTag`, `trapCountRange` and `trapGroupId`, and the
+  `breakages*`, `blastBucket*` and `byobu*` pairs, plus official `RogueGadgetWeightData`, none of
+  which the pack carries. Official 3.4 data holds them all (guards: rows 3 and 4 tag 32 for 2
+  to 3, rows 5, 6 and 10 tag 32 for 3 to 5, row 7 tag 256 and row 8 tag 16 for 4 to 5, row 9 tag
+  256 for 3 to 5, rows 1 and 2 none).
 
 ### Rogue diary card pools
 
@@ -3661,15 +3676,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `051_WORLD_PLAY.md` (`multistage/mechanicus.rs`, the unbuilt chess kind),
   `053_SCRIPT_LIB.md` (`open-shen-script-world-play`'s `tower_defense.rs`), `062_FEATURE_ACTIVITY.md`
   (the unbuilt `CHESS` kind).
-- **Missing:** the bodies of `Common/TowerDefense_Challenge` and
-  `Common/V2_0/TowerDefense_Challenge_V2.0`, which the main groups of the 15
-  `DUNGEON_THEATRE_MECHANICUS` dungeons (7000 to 7013 and 57; scenes 42001 to 42014 and 50030)
-  and the 12 `DUNGEON_CHESS` dungeons (7400 to 7411; scenes 45000 to 45012) require. Both are
-  empty in the pack, and no 7.2 or reference script calls `InitSceneMultistagePlay` with type 1
-  (mechanicus) or 5 (chess), nor any of the eleven tower defense names. The main groups keep only
-  their `defs` (`init_building_points`, `max_escapable_monsters`, the gear and monster groups) and
-  route tables. Without the module the mechanicus kind is built but never started, and the
-  chess play is not built (062's `CHESS` activity kind is, without its play).
+- **Missing:** nothing. The pack carries the official bodies of `Common/TowerDefense_Challenge`,
+  `Common/V2_0/TowerDefense_Challenge_V2.0` and `Common/V2_6/TowerDefense_Challenge_V3.0`, with
+  their gear, monster and wave modules, which the main groups of the 15
+  `DUNGEON_THEATRE_MECHANICUS` dungeons (7000 to 7013 and 57; scenes 42001 to 42014 and 50030),
+  the 12 `DUNGEON_CHESS` dungeons (7400 to 7411; scenes 45000 to 45012) and the eight
+  `DUNGEON_IRODORI_CHESS` dungeons require. They init the mechanicus (type 1), chess (type 5) and
+  Irodori chess (type 6) plays on their group's load, and every tower defense name they call is
+  bound; 051's mechanicus, chess and Irodori chess plays run on them.
 - **Why server-side:** shared server Lua that group scripts `require`; no client file carries it.
 - **Packets:**
   - `MultistagePlayInfoNotify` (down, 23302): `play_type` 1 or 5, each stage's `stage_type`,
@@ -3684,7 +3698,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** the stage sequence and durations give the module's stage loop; the play
   index, rounds and initial points come from the first info notify and the group's `defs`. One
   recording per map, more for each card and gear branch.
-- **Recoverable:** guess only. The packets show what the module did, never the code.
+- **Recoverable:** not needed; the packets above would only check the plays against the
+  modules.
 - **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-tower-defense-bindings`.
 - `[11-22-2026]` The Irodori chess modules are empty too: `V2_6/TowerDefense_Challenge_V3.0`,
   `_Gear_V3.0`, `_Monster_V3.0`, `_MonsterWaveConfig_V3.0` and `_SpecialGears_V3.0`, required
@@ -3709,6 +3724,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   tower defense name they call is bound. Nothing in this entry is missing any more; 051's
   mechanicus stages and values (WLD-387) and Irodori chess play (WLD-389) are checked against
   these scripts.
+- `[12-03-2026]` The entry above is reworded to match: nothing is missing. 051's mechanicus
+  settle (kills, difficulty and its two watchers) and the chess settle's tower count run on these
+  modules (`feat/world-play-tower-defense-settles`).
 
 ### Fleur fair dungeon params and section execs
 
@@ -3789,6 +3807,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Server/ConfigRegionalPlay.json`. Its `DirtyWater` and `MoonFatigue` rows carry only their play
   and var types: what starts each (`bindScene` or `bindPolygonType`), the vars' `initValue`,
   `abilityGroupNameList`, `isTeam` and the official maximums are missing.
+  `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration` `death_zone.rs`,
+  `regional_play.rs`).
+- **Missing:** official `death_zone/ConfigDeathZone.json` (per zone `id`, `isDefaultOpen`,
+  `level`, `groupList`, `polygonList`) and `regional_play/ConfigRegionalPlay.json` (per play name
+  `playType` `DeathZone`, `LightStone` or `MichiaeMatsuri`, `modeType`, `bindScene`,
+  `bindPolygonType`, `defaultConfigId`, `varList` of `varType`, `initValue` and
+  `isCanBeResetAfterRespawn`, `playStatusSGV`, `abilityGroupNameList`, `isTeam`, and per type its
+  erosion, dark pressure, crystal or energy SGV names and `offeringID`). Official seeds each
+  player's death zone map from the first, finds a group's zone through `groupList` and the zone a
+  player stands in through `polygonList`, and creates the plays and their vars from the second.
+  Without them `GetDeathZoneStatus` and `ChangeDeathZone` answer -1, `GetRegionalPlayVarValue`
+  0.0, the var writes and `SetDarkPressureLevel` -1, and no death zone notify is sent; the 328
+  scene 3 groups that read or switch a zone act as if none covered them
+  (`V3_0/DeathFieldStandard` logs that its group has no death zone and returns).
 - **Why server-side:** both are server JSON configs, in neither the 7.2 pack nor AstaPS-Resource
   nor CustomGCResources, and no reference server loads them. The zone ids and `polygonList` are
   client data, a recovery in 069 (`regional_play`); the client gives no `isDefaultOpen`, `level`,
@@ -4784,6 +4816,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   exclusive gliders"), and `AvatarTables::exclusive_object_can_use` answers for them, but the
   affix grant does not ask it yet.
 - [11-30-2026] The pack's `Server/ExclusiveRule.json` holds both weapon rows.
+- [12-03-2026] CMB-153: the affix grant asks the rule now (056). Still missing: a rule for any
+  weapon newer than 3.4.
 
 ### Vehicle const slot order
 
@@ -5042,6 +5076,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (33001 to 33005) are not island party ones; official 3.4 data carries their transfer group and
   two config ids each, so a pack seeding these columns from it fills the coin collect transfer
   guard's points. No recording needed for them.
+- [12-03-2026] Plan 033: the 7.2 client has no command id for the coin collect prepare request,
+  the skill choice request and its reply, the stage preparation notify or the interrupt request
+  and its reply (009 12-03: none overrides the cmd id getter, none is in the message type table).
+  The coin collect play and its transfer guard start are unreachable on 7.2 and stay unbuilt, so
+  the 1251 guard has no starter on a 7.2 server and the coin collect rows' points have no reader.
 
 ### Tribal reputation refusals and info extras
 
@@ -6723,3 +6762,19 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[12-03-2026]` plan 062, `feat/feature-activity-rogue-diary-scene` (FEA-283).
 - [12-03-2026] Official 3.4 data holds every card's group; a pack that adds them as the
   `abilityGroup` column fills this entry.
+
+### Instable spray stage opens
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` "Instable spray kind" (`open-shen-feature-activity`
+  `instable_spray.rs`).
+- **Missing:** the `NEW_ACTIVITY_ACTION_OPEN_INSTABLE_SPRAY_STAGE` day execs of activity 5129
+  (official `execAction` opens a stage by them). Without them each stage opens from its row's
+  `openDay`.
+- **Why server-side:** the execs are server-only (`Server/NewActivityExec.json`); official 3.4's
+  file lists activity 5087's four stage opens and nothing for 5129.
+- **Packets:** none readable: `ActivityInfoNotify`'s stage list carries no open flag, and only an
+  answered `InstableSprayEnterDungeonReq` would date an open, which the 7.2 client gives no
+  command id.
+- **Derivation:** an exec row `{activityId, openDay, type, param: [stageId]}` per stage.
+- **Recoverable:** guess only (each row's `openDay`).
+- **Recorded:** `[12-03-2026]` plan 062, `feat/feature-activity-instable-spray` (FEA-401).

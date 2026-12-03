@@ -149,10 +149,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   finished maps and teach flag in `ChessDetailBin`, the detail, the content close exec,
   `check_enter_dungeon` for the candidate team, `start_chess` for the console's and
   `EnterChessDungeonReq`'s entry, the GM map and level calls, `opening_level` for 051's chess play
-  and `on_dungeon_settle` (a won map finished); chess exp (item 129) obtained while open, capped
-  by the days' `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers;
-  chess coins (item 130) kept as the activity coin, `deal_punish` (the preview's `punishTime`)
-  and `check_match_dungeon` (9187 inside the punish window).
+  and `on_dungeon_settle` (a won map finished, and a won map past the teach one moving the
+  `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` watchers by its towers); chess exp (item
+  129) obtained while open, capped by the days' `expUpLimit` so far, levels it up and moves the
+  `CHESS_REACH_LEVEL` watchers; chess coins (item 130) kept as the activity coin, `deal_punish`
+  (the preview's `punishTime`) and `check_match_dungeon` (9187 inside the punish window).
 - `src/coin_collect.rs`: The `COIN_COLLECT` kind (official `CoinCollectActivity`): each level's
   open flag and skill choice in `CoinCollectDetailBin`, the level open exec and its login catch-up,
   `check_choose` and `choose_skill` for the seam's `CoinCollectChooseSkillReq`, `chosen_skill` and
@@ -203,7 +204,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   runtime only), `set_target` and `opening_dig` for 053.
 - `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene; the
   fungus fighter's is `fungus_fighter.rs`'s; `RogueDiary` is official `RogueDiaryDungeonContext`),
-  `DungeonStart` (`CrystalLink` holds `crystal_link.rs`'s run), `opening_of_type`, the effigy, effigy challenge V2, slab loop and char
+  `DungeonStart` (`CrystalLink` and `InstableSpray` hold their kinds' runs), `opening_of_type`, the effigy, effigy challenge V2, slab loop and char
   amusement start checks (official's, `ACTIVITY_CLOSE` without the opening activity, else
   `FAIL`; char amusement's dungeon is the one on its first level's gallery scene, and a first
   level with no trial avatars is refused), and the
@@ -370,6 +371,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `count_identity`, `choose_hunter`), the personal skill gallery indexes, none without 079's
   data, and official `doPlayerDisappearPunish`'s count (`disappear_rule` from the official 3.4
   rows, `count_away` banning per threshold passed and saving the rest in `disappear_time`).
+- `src/instable_spray.rs`: The `INSTABLE_SPRAY` kind (official `InstableSprayActivity`): stage
+  records in `InstableSprayDetailBin`, opened by `OPEN_INSTABLE_SPRAY_STAGE` day or cond execs or
+  else the row's `openDay` (079), the finish cond, the detail; `start_instable_spray` (official
+  entry checks), `InstableSprayRun`, `remember_entry`, the gallery's `InstableSprayLevel` (kill
+  score, buff times), `team_groups`, `finish_round`, `entry_notify` and `settle_dungeon`
+  (best, `INSTABLE_SPRAY_REACH_SCORE`, conds, info).
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` (re-exported from types), `ActivityCondId`,
   `ExhibitionId` (its series is its row's) and `ExhibitionSeriesId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher (a bounce conjuring's chapter,
@@ -479,6 +486,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `final_gallery_settled` (official `onLuminanceStoneChallengeGallerySettleEvent`): a valid final
   gallery settle keeps the best score, reports `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` on a new
   best and resends the record; the detail shows `best_score`.
+- `src/mechanicus.rs`: Official `MechanicusDungeonSettleEvent`'s watchers: `dungeon_settled`
+  (the game seam's, from 051's mechanicus settle) reports `MECHANICUS_KILL_MONSTER` (the play's
+  kills) and, on a win, `MECHANICUS_DIFFICULT_EQ` (the dungeon's difficulty level), neither on
+  the teach level (`MechanicusExcelConfigData`'s, else 1000 and up).
 - `src/mist_trial.rs`: Official `MistTrialActivity`: the `MISTTRIAL` kind (the detail of every
   level of the schedule, open by its cond exec (`open_levels`) or else from its `openDay` (079),
   resent at the daily refresh; lends
@@ -573,14 +584,20 @@ activity records, open and per-activity conds, activity watchers and score rewar
   level's room kinds and monster pools), the construct and state change events
   (`CellConstructed`, `CellStateEvent`), the room states, `enter_cell`,
   `boss_prev_cells_finished`, the coins of a won room challenge (raised by the run's resource
-  bonus), `switch_avatar` in a spring room and `enter_notify`.
+  bonus), `switch_avatar` in a spring room, `heal_spring` (`SpringHeal`: the copies to heal, the
+  share and the room's `FINISH`, with the spring ban's refusal), `enter_notify` and
+  `all_fights_finished` (official `isAllChallengeCellFinish`).
+- `src/roguelike_gadget.rs`: Official `buildCellEntities`' doors and operators: `room_gadgets`
+  (`RoomGadget` with its gadget state and `RoomOperator` room) for the seam to spawn and keep in
+  line, and the `RoguelikeRoomsChanged` event a room state change or a pick or curse raises.
 - `src/roguelike_run.rs`: Official `RogueLikeDungeonRuntimeMgr` reduced to its levels:
   `start_stage` (`selectAvatarAndEnterInitDungeon`'s checks and the weighted level 1 dungeon, or
   the left run's resume), `RoguelikeRun` (the `ActivityDungeon` context), `InRoguelikeLevel`
   (the seam's inside-a-level mark), `remember_entry`, `settle_level` (`LevelEnd`:
   official's success, failure and temporary leave), `next_level_start` with the
   `EnterRoguelikeNextLevel` intent, `give_up` (`GiveUp`), `resume_stage`, `trigger_rune`,
-  `rune_left` and the run's mirror `SNAPSHOT`.
+  `rune_left`, the run's mirror `SNAPSHOT`, `monster_died` and `avatar_died` (the run's kill
+  count and death mark), and the rogue settle and kill watcher reports at the run's end.
 - `src/sale.rs`: Activity sales (official `activated_activity_sale_set_`): `change` with its
   `ActivitySaleChangeNotify`, `activated_in` for the cond notify and `GetActivityInfoRsp`, and
   `weapon_upgrade_ratio` (official `getActivitySaleWeaponUpgradeRatio`), installed as

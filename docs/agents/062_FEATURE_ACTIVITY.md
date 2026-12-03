@@ -1731,9 +1731,9 @@ fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
   gallery score".
 - `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` is designed under "Summer time sprint boat races".
 - Not built, each because its play or settle is not here:
-  `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime and its round settle),
-  `INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play) and the vintage market
-  kinds. `VINTAGE_DECORATION_COMPLETE` is under "Vintage booth decorating, the activity half",
+  `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime and its round settle) and the
+  vintage market kinds. `INSTABLE_SPRAY_REACH_SCORE` is under "Instable spray kind".
+  `VINTAGE_DECORATION_COMPLETE` is under "Vintage booth decorating, the activity half",
   the hunting kinds under "Vintage hunting, the gallery and the request" and
   `VINTAGE_COLLECT_DECORATION_NUM` under "Vintage booth decorations". `VINTAGE_POPULARITY` has no
   7.2 row.
@@ -2863,8 +2863,9 @@ pub struct SetUpCrystalLinkTeam { player, scene, team_id, init_gallery_progress 
   `SnapshotKind::CRYSTAL_LINK`, official `AVATAR_SNAPSHOT_TYPE_NONE`), kept on the run; the
   fighting team's live copies are the entry team. Failing that, the copies go and the player's
   own team stays. Leaving the scene or logging out recalls them and drops the team groups. The
-  kind's `lends` removes snapshots at settle and drop. Official's full energy for the trial
-  copies is not built.
+  activity's end recalls nothing, as official `onClear` only clears the levels; the kind does not
+  set `lends`, which would sweep every `AVATAR_SNAPSHOT_TYPE_NONE` copy, other kinds' included.
+  Official's full energy for the trial copies is not built.
 - Team groups: a crystal link gallery's start adds the fighting team's groups to the player's
   avatars once per team: each buff's cond group, each effect group once. A group the pack lacks
   (the V3 buffs 37 to 54, 079 "Crystal link level opens and difficulties") adds its row's
@@ -2897,6 +2898,7 @@ pub struct SetUpCrystalLinkTeam { player, scene, team_id, init_gallery_progress 
   `a_group_the_pack_lacks_adds_its_rows_ability_instead`,
   `only_a_made_living_copy_counts_as_alive`, `a_team_set_up_refuses_an_all_dead_team`,
   `the_login_recalls_only_the_crystal_link_copies`,
+  `the_crystal_link_ending_leaves_another_kinds_shared_kind_copy_alone`,
   `a_kill_scores_from_the_normal_then_the_elite_map_times_the_ratio`,
   `kills_count_for_the_fighting_team_and_a_switch_moves_to_the_other`,
   `a_level_opens_by_its_exec_day_or_else_its_open_day`,
@@ -2911,6 +2913,109 @@ pub struct SetUpCrystalLinkTeam { player, scene, team_id, init_gallery_progress 
   `an_update_reads_a_kill_before_a_buff_and_the_table_uid_after_the_events`,
   `a_buff_update_needs_its_flag_as_a_boolean_or_a_number`. In-game checks under FEA-255. Without
   world-play the entry falls back to the `ACTIVITY_CLOSE` stub.
+
+### Instable spray kind (`instable_spray.rs`, agent, FEA-401)
+
+[12-03-2026] Read against official 3.4 `InstableSprayActivity` (`onPreStart`, `onLogin`,
+`execAction`, `checkCondIsMeet`, `enterInstableSprayDungeon`, `internalEnterDungeon`,
+`checkCanEnterDungeon`, `checkPlayerStatus`, `checkHasDuplicatedAvatar`, `createAvatars`,
+`recordSelectedTeamInfo`, `onPostEnterSceneEvent`, `onDungeonSettle`), `InstableSprayGallery`
+(`onStart`, `onStop`, `updatePlayerScore`, `updateCacheParams`, `initBuffState`, `updateBuff`,
+`getMonsterScore`, `buffIdVecToAbilityGroupVec`, `notifyNextLevelInfo`, `toClient`) and
+`InstableSprayReachScoreWatcher`. `InstableSprayEnterDungeonReq` has base command 915; the 7.2
+client names the message but gives it no command id, its reply has neither, and
+`InstableSprayLevelFinishNotify` (base 917) has no 7.2 name, so the entry, its answer and the
+round notifies work for a base client only. `InstableSprayGalleryInfoNotify` has 7.2 id 23863.
+Resources read the 7.2 stage and difficulty tables, the level's trial list and the buff's group
+name, and the `OPEN_INSTABLE_SPRAY_STAGE` exec type.
+
+```proto
+// save.proto: ActivityRecordBin.detail of an instable spray (official InstableSprayScheduleBin)
+message InstableSprayDetailBin { repeated InstableSprayStageBin stages = 1; }
+message InstableSprayStageBin { uint32 stage_id = 1; bool is_open = 2; bool is_finished = 3;
+  uint32 max_score = 4; repeated InstableSprayTeamBin teams = 5; }
+message InstableSprayTeamBin { repeated InstableSprayAvatarBin avatars = 1; }
+message InstableSprayAvatarBin { uint64 avatar_id = 1; bool is_trial = 2; }
+```
+
+```rust
+pub struct InstableSprayRun { stage_id, difficulty, avatars: Vec<InstableSprayMember>,
+    round: u32, scores: Vec<u32>, need_switch_team: bool }  // ActivityDungeon::InstableSpray
+pub fn start_instable_spray(world: &World, player: Entity, req: &InstableSprayEnterDungeonReq)
+    -> Result<DungeonStart, Retcode>;
+#[derive(Component)] pub struct InstableSprayLevel { level_id, prev_score, score,
+    score_ratio: f32, buffs: Vec<(u32, InstableSprayBuffTime)> }  // the gallery's cache
+pub fn start_level(data: &ResourcePack, run: &InstableSprayRun) -> Option<InstableSprayLevel>;
+impl InstableSprayLevel {
+    pub fn add_kill(&mut self, param: &[String], monster_id: u32) -> Option<u32>;
+    pub fn update_buff(&mut self, rolled: &[u32], buff_id: u32, time_s: u32, now_ms: u64) -> bool;
+}
+pub fn team_groups(data: &ResourcePack, level_id: u32) -> Vec<String>;
+pub enum RoundEnd { Settle, Next(InstableSprayLevelFinishNotify) }
+pub fn finish_round(data: &ResourcePack, run: &mut InstableSprayRun, score: u32) -> Option<RoundEnd>;
+pub fn entry_notify(data: &ResourcePack, run: &InstableSprayRun)
+    -> Option<InstableSprayLevelFinishNotify>;
+pub fn settle_dungeon(world: &mut World, player: Entity, run: &InstableSprayRun, success: bool)
+    -> Option<SettleDetail>;
+```
+
+- Start: a closed record of each stage row. A stage opens on the day of an
+  `OPEN_INSTABLE_SPRAY_STAGE` exec naming it, else from its row's `openDay` (the 7.2 activity
+  has no exec rows, `079#instable-spray-stage-opens`), checked at the start, each login and each daily refresh (the info resent
+  when one opened); a cond's `OPEN_INSTABLE_SPRAY_STAGE` exec opens its stage too. The login
+  also recalls copies a logout left. `FINISH_ANY_INSTABLE_SPRAY_CHALLENGE_STAGE` holds once any
+  stage is finished. The detail lists every stage with its best, finished flag and teams.
+- Entry (`seam/instable_spray.rs`, official order): no reply goes out, as the reply has no
+  command. Refused without an opening instable spray (`ACTIVITY_CLOSE`), for no avatar or more
+  than four, outside the own world (`NOT_IN_SELF_SCENE`), in co-op (`MP_IN_MP_MODE`), on a
+  settled record or a stage not open, inside a dungeon, for an avatar twice (a trial by its base
+  avatar, a formal one by its guid, an unknown trial or guid refused), then for a stage,
+  difficulty or first level with no row, or an avatar the first level does not take (a formal
+  guid the player lacks, a trial outside its `trailAvatarList`). The entry goes through
+  `enter_activity_dungeon` into the stage's dungeon at the difficulty's `initialDungeonLevel`;
+  once in, the team is kept as the stage's round 0 team and the info resent. Official
+  `delAllBuffs` is not built.
+- Copies: on joining the dungeon, each picked avatar gets its dungeon-only copy once (a trial of
+  grant reason 10, `TrialGrant::InstableSpray`, or a formal avatar's snapshot of
+  `SnapshotKind::INSTABLE_SPRAY`, official `AVATAR_SNAPSHOT_TYPE_NONE` like the crystal link's)
+  and the live copies are the entry team; failing that the copies go and the player's team
+  stays. Leaving the scene or logging out recalls them; the activity's end does not, as the
+  crystal link's copies share the snapshot kind (official recalls by its own guid list). Each
+  scene init finish sends the
+  round's `InstableSprayLevelFinishNotify` (black screen skipped, the run's switch flag).
+- Gallery (`GALLERY_TYPE_INSTABLE_SPRAY`): the start caches the round's level (the stage's
+  `levelIdList[round]`), the earlier rounds' summed score, the difficulty's score ratio and the
+  level's buffs at no time, and adds the level's buff groups to the player's team (none when a
+  buff has no row, as official). A kill scores the normal map (param 0), else the special map
+  (param 1), times the ratio, truncated; a 0 score is refused (-1), else the score grows and
+  `InstableSprayGalleryInfoNotify` sends it plus the earlier rounds' to the gallery's players.
+  A `buff_id` with `buff_max_time` sets a buff the last roll drew and the level lists to end that
+  many seconds from now and resends the gallery info, which carries the shown score and each
+  level buff's end and max times in ms. The stop drops the team groups; a Lua success or time up
+  keeps the score as the round's, then the last round settles the dungeon as a success and any
+  other sends the next level's notify (switch flag set) to the gallery's players.
+- Settle (any result, the creator): the stage, difficulty and each round's score; on a success
+  the stage is finished, a sum above its best is kept as a new record,
+  `TRIGGER_INSTABLE_SPRAY_REACH_SCORE` adds 1 when `param[0]` is the stage and the sum reaches
+  `param[1]`, and the conds are rechecked; the info is resent either way.
+- Not built: `InstableSpraySwitchTeamReq`, `InstableSprayRestartDungeonReq` and
+  `InstableSprayRestartDungeonRoundReq` (no base or 7.2 command id), so rounds after the first
+  keep the round 0 team; official full energy and health of the copies; the GM stage calls.
+- Tests (`instable_spray.rs`): `a_stage_opens_by_its_exec_day_or_else_its_open_day`,
+  `the_start_lists_every_stage_and_opens_the_first_days`,
+  `the_spray_ending_leaves_a_crystal_link_copy_alone`, `a_cond_exec_opens_its_stage_once`,
+  `an_entry_needs_an_open_stage_a_difficulty_and_avatars_the_level_takes`,
+  `an_avatar_picked_twice_or_unknown_is_refused`,
+  `the_level_caches_the_rounds_level_ratio_and_earlier_scores`,
+  `a_kill_scores_the_normal_then_the_special_map_and_refuses_zero`,
+  `only_a_rolled_level_buff_takes_its_time`,
+  `team_groups_need_every_buff_row`,
+  `a_round_end_moves_to_the_next_level_and_the_last_settles`,
+  `the_settle_finishes_the_stage_keeps_the_best_and_moves_the_watcher`,
+  `a_failed_settle_lists_the_scores_and_finishes_nothing`,
+  `any_finished_stage_meets_the_finish_cond`; resources `the_instable_spray_rows_read_their_7_2_shapes`;
+  player-watcher `instable_spray_reach_score_is_a_leaf_the_settle_reports`. In-game checks under
+  FEA-401.
 
 ### Mist trial reads (`mist_trial.rs`, agent, 053 batch 8)
 
@@ -5751,6 +5856,13 @@ the diary start is reachable only on the base schema.
   level's dungeon, entered from inside the settled level through world-dungeon's `enter_from`
   (the player leaves the old instance first; its quits lead out, not back to the level left) and
   keeping the stage's return point; a passed stage just leaves.
+- Watcher counts (061 Progress 12-03): the entry keeps the team's distinct current elements
+  (official `avatar_element_count`); a monster dying in an unsettled level of the run counts
+  (official `kill_monster_num`, `ROGUE_KILL_MONSTER_NUM` per kill), an avatar dying there marks
+  the run (`is_avatar_dead`), and each won or lost level settle records whether its normal,
+  elite and boss rooms all finished (`level_finish_all_challenge_map`). The run's last settle or
+  give up reports the kill count, and a pass the settle event's kinds; the runtime clear drops
+  them all.
 - `TriggerRoguelikeRuneReq` needs the player in the run's level; a chosen rune with uses left
   loses one, at 0 `ROGUELIKE_RUNE_COUNT_NOT_ENOUGH`, else `FAIL`; the reply always echoes the rune
   and its uses left.
@@ -5839,8 +5951,9 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   already drew (the whole list once those run out). A resumed level keeps its rooms; one saved
   without any builds them. A temporary leave puts each elite, normal or boss room in `BATTLE`
   back to `NONE` (official `clearWhenTempLeave`). The effect params that move a spring before
-  the boss or force stores, and every gadget (doors, operators, guards, traps, breakages, balls,
-  screens, blast buckets), are not built.
+  the boss or force stores are not built; the doors and operators are in "Roguelike spring heal
+  and room gadgets", and the guards, traps, breakages, balls, screens and blast buckets are not
+  built.
 - Entry (game seam `roguelike.rs`, `EnteredScene`): each loaded room's group hears
   `EVENT_ROGUE_CELL_CONSTRUCT` (param1 the room, param2 its type), then
   `EnterRoguelikeDungeonNotify` goes out with the copies' guids, rooms, explored rooms, the
@@ -5878,8 +5991,7 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   (`AVATAR_NOT_ALIVE`), none twice (`DUPLICATE_AVATAR`). The listed copies field with the
   current one leading, the waiting ones that came on leave the backstage list and the fielded
   ones that left join its end. The card SGVs official sets after it are not built. The spring's
-  ban and recovery (official `banSpring`, a curse's `DISABLE_SPRING_CELL`) only move its operator
-  gadget, not built.
+  ban and heal are in "Roguelike spring heal and room gadgets".
 - Give-up (`give_up`, official `giveUpRoguelikeDungeon`): inside the running level it asks the
   seam to settle the level failed; a left run, or one between two levels, ends at once with its
   settle info (the request's stage, the level), its coins flushed and the runtime cleared.
@@ -5891,8 +6003,8 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   `ROGUELIKE_STAGE_FIRST_PASS_REWARD_HAS_TAKEN`; it pays `firstPassRewardId` under
   `ROGUE_TAKE_FIRST_PASS_REWARD` and limit 2200 and marks the stage. Its request has no 7.2
   command id.
-- Not built: the spring ban and every room gadget. The cards, curses and trap disable are built
-  in "Roguelike cards and curses".
+- The cards, curses and trap disable are built in "Roguelike cards and curses", the spring ban,
+  heal and room gadgets in "Roguelike spring heal and room gadgets".
 - Tests: resources `the_cell_tables_read_their_7_2_rows_and_recovered_columns`; feature-activity
   `roguelike_cell.rs` (15), `roguelike_run.rs` give-up and resume (8), `roguelike.rs` first pass
   reward (2); script-feature-activity
@@ -5990,8 +6102,8 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
   (`RoguelikeRuneRecordUpdateNotify`); the rune free percent skips a trigger's use; the resource
   bonus raises coin A (`RoguelikeResourceBonusPropUpdateNotify`); clear cards clear one weighted
   curse or all (`ClearRoguelikeCurseNotify`); the no-heal curse marks a fielded copy (else a
-  waiting one) and sets its value on fielded copies. The gadget kinds (spring ban, traps, guards,
-  gadget counts), the mist clear notify and `ADD_TALENT` are not built.
+  waiting one) and sets its value on fielded copies. The gadget kinds (traps, guards, gadget
+  counts; the spring ban is in "Roguelike spring heal and room gadgets"), the mist clear notify and `ADD_TALENT` are not built.
 - Level entry (game seam): `EnterRoguelikeDungeonNotify` gains the mist flag, resource bonus and
   refresh cost; the team values (static sums and the saved live dynamic ones) and no-heal values
   are set, then `RoguelikeEffectDataNotify` (a dynamic card's extra param the live value plus its
@@ -6023,6 +6135,87 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
   `DoRoguelikeDungeonCardGachaRsp` (29382), the one roguelike reply the 7.2 client reads (agent
   pick, not built; whether its page is the card pick needs an in-game check). Withdrawn 12-03:
   29382 is the quest reply `QuestMutualContinueRsp` (009 12-03), so no builder sends a draw on it.
+
+### Roguelike spring heal and room gadgets (agent, FEA-283, build-first sprint)
+
+Read against official 3.4 `RogueLikeDungeonRuntimeMgr` (`healOnstageAvatars`,
+`buildCellEntities`, `afterChangeCellState`, `banSpring`, `recoverSpring`,
+`getCellGadgetStateByCellState`), `RoguelikeMiscMgr`'s effect cell params,
+`onRogueHealAvatarsReq` and `RogueFinishWithoutUsingSpringCellWatcher`.
+
+```rust
+// roguelike_cell.rs
+pub struct SpringHeal { pub copies: Vec<Guid>, pub ratio: f32, pub state: CellStateEvent }
+pub fn heal_spring(world: &mut World, player: Entity, dungeon_id: u32, cell_id: u32)
+    -> Result<SpringHeal, Retcode>;
+// roguelike_gadget.rs
+pub struct RoguelikeRoomsChanged { pub uid: Uid }  // Event
+pub struct RoomGadget { pub cell_id: u32, pub kind: RogueGadgetType,
+    pub dir: Option<RogueGadgetDir>, pub gadget_id: u32, pub pos: Vec3, pub rot: Vec3,
+    pub state: u32, pub operator: Option<RoomOperator> }
+pub struct RoomOperator { pub cell_config_id: u32, pub cell_id: u32, pub cell_type: u32,
+    pub cell_state: u32 }
+pub fn room_gadgets(world: &World, player: Entity) -> Vec<RoomGadget>;
+```
+
+- Spring ban: a held curse or card whose effect is `ROGUELIKE_EFFECT_DISABLE_SPRING_CELL`
+  (curse group 1, cleared at the next level) bans springs while held, rebuilt from the run's
+  picks like the other effect sums (official sets `is_ban_spring` on the add and clears it on the
+  curse's clear).
+- Heal (`heal_spring`, official `onRogueHealAvatarsReq` then `healOnstageAvatars`): no opening
+  roguelike `ACTIVITY_CLOSE`, the player outside the level `ROGUELIKE_NOT_IN_ROGUE_DUNGEON`, no
+  running level or another dungeon `FAIL`, springs banned `ROGUELIKE_SPRINT_IS_BANNED` (10049),
+  then a room of the level that is a spring and not `FINISH`, else `FAIL`. It returns the
+  copies, onstage then backstage, less those the no-heal curse marked, the room's `FINISH`
+  event, and the share of max HP, and saves `is_used_spring` (field 42, cleared with the
+  runtime). Official's ratio comes from `getRogueRecoverCellHpRatio`, inlined in the 3.4 build;
+  it is read here as `CONST_VALUE_ROGUELIKE_ACTIVITY_PARAMS` slot 0 (100 in the 7.2 data) over
+  100 (agent pick). The game seam's `heal_spring_room` revives a dead copy with no HP change
+  (official `setLifeAlive`), then heals every copy by that share (`changeCurHpPercent`,
+  `CHANGE_HP_REASON_ADD_ROGUELIKE_SPRING`, 109), then raises the state change and applies the
+  `FINISH`. `RogueHealAvatarsReq` has no command id in the base or
+  the 7.2 schema, so nothing calls it yet (q368, built on the assumed answer).
+- Watcher: the run end's settle event (`report_run_end`, a stage passed in combat) that reports
+  `ROGUE_FINISH_WITH_AVATAR_NUM_LESS_THAN` also reports `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL`
+  (061), stage p0 passed with `is_used_spring` unset.
+- Rows (017, `excel/roguelike.rs`): the 7.2 client's `RogueGadgetExcelConfigData` (gadget id,
+  type and each room state's gadget state; scrambled columns recovered against official 3.4's
+  `RogueDungeonGadgetData`, whose values the 7.2 rows repeat), `RogueGadgetRotConfigData` (a
+  side's door yaw: up 90, down 270, left 0, right 180) and the cell rows' `cellCenterPos`,
+  `doorOffset`, `doorDeltaY` and `mapCoordinate`. `neighbour` is official `findCellAjdMap`: an
+  adjacent room one step right (`x` up), left, up (`y` down) or down on the map grid.
+- Room gadgets (`room_gadgets`, official `buildCellEntities`): init, boss and chest rooms get
+  none. Every other built room gets a door on each side at its centre moved `doorOffset` (right
+  `z` up, left `z` down, up `x` down, down `x` up) and raised `doorDeltaY`, turned by the side's
+  yaw: a side with no room gets a shut door turned a further 180, a side whose room is not built
+  none, a side toward the init room an open one; else an elite or normal room's door is shut in
+  `BATTLE` or `SUCCESS`, open in any later state, and in `NONE` shut unless the room beyond is
+  finished; a store or spring's door is open once the room is finished, else shut unless the
+  room beyond is (official `isCellFinish`: a combat room at `FINISH`, any other at `SUCCESS` or
+  later). Operators stand at the centre: a spring's reveal and switch, a normal or elite room's
+  operator, a store's; each takes official `getCellGadgetStateByCellState`'s state through its
+  row, a spring's reveal `OPERATOR_FORBID` while springs are banned and it is not used.
+  Operators carry the room (official `RoguelikeOperatorComp`), which world-gadget's
+  `RoguelikeOperator` sends as `roguelike_gadget_info` (61 in both schemas; the 7.2 schema does
+  not list its inner fields, so they go out at the base numbers).
+- Game seam: each arrival in a level spawns the level's gadgets once (level: the scene's revise
+  level plus one, as official), tagged with their room and side. A room's state change (any
+  `change_cell_state`) and every card pick or curse (`send_applied`, where the ban can start or
+  end) emit `RoguelikeRoomsChanged`; the seam then sets each placed gadget to the state the
+  layout now gives and refreshes the operators' room state. Official instead changes the doors
+  room by room in `afterChangeCellState` (closing a fought room, opening a finished room's doors
+  and its neighbours' doors toward it); the two differ only for a neighbour fought at the same
+  time (agent pick).
+- Not built: the guards (and the guard ban card, `ROGUELIKE_EFFECT_BAN_GUARD`), traps,
+  breakages, blast buckets, screens and balls, whose counts and group ids are server-only
+  weight row columns the pack lacks (079 "Roguelike dungeon weights", 12-03).
+- Tests: feature-activity `roguelike_cell.rs` spring heal (4), `roguelike_run.rs`
+  `a_stage_passed_without_a_spring_moves_the_spring_watcher`, `roguelike_gadget.rs` (3);
+  player-watcher `the_rogue_settle_and_kill_kinds_are_leaves_the_roguelike_reports`;
+  resources `the_room_gadget_tables_read_their_7_2_rows_and_recovered_columns`; world-gadget
+  `scene_gadget_info_fills_a_roguelike_operators_room`. Each failed on a `todo!()` stub or the
+  missing report first. The heal and the gadgets are in-game checks under FEA-283.
+- [12-03-2026] built on official 3.4 logic and the assumed answer to q368.
 
 ### Rogue diary dungeon runtime (agent, FEA-283 part 2, build-first sprint)
 
@@ -8327,10 +8520,11 @@ most need an operator calendar entry, set through admin:
     tests first.
 - [x] `expedition.rs`, the first `KINDS` entry, with the `on_login` and `on_daily_refresh`
   hooks, as designed under "Expedition challenges"; 017's challenge rows; tests first.
-  - [ ] The expedition paths, assists and their requests; still stubbed. Client recovery:
-    `ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and
-    `GetExpeditionAssistInfoListReq` have no 7.2 command id (the 7.2 schema has only
-    `GetExpeditionAssistInfoListRsp`'s fields, without one), so the 7.2 client cannot reach them.
+  - [ ] The expedition paths, assists and their requests; still stubbed. Blocked, cannot be
+    obtained (7.2 behaviour): `ExpeditionStartReq`, `ExpeditionRecallReq`,
+    `ExpeditionTakeRewardReq`, `GetExpeditionAssistInfoListReq` and their replies have no 7.2
+    command id; the page builds the recall and take reward requests, which the send path drops
+    (009 12-03).
 - [x] `lantern_rite.rs`, `vintage.rs` and `luminance.rs`, three `KINDS` entries, as designed
   under "Lantern Rite, vintage presents and luminance stone stages"; 017's present and stage
   rows; tests first.
@@ -8344,6 +8538,10 @@ most need an operator calendar entry, set through admin:
     game seam's `seam/fungus_training.rs` (FEA-267, Progress 12-01). Of their messages only
     `EnterFungusFighterTrainingDungeonRsp` (8054) has a 7.2 id (client recovery under "Fungus
     fighter").
+  - [x] The training runtime, round settle and snapshots (12-01, FEA-267). Of their messages
+    only `EnterFungusFighterTrainingDungeonRsp` (8054) and
+    `FungusFighterTrainingGallerySettleNotify` (28314) have a 7.2 id; the select, backup and
+    clear requests wait on theirs (client recovery under "Fungus fighter").
 - [x] `treasure_seelie.rs`, `channeller_slab.rs` and `summer_time.rs`, three `KINDS` entries, as
   designed under "Treasure seelie regions, slab camps and summer time groups"; 017's region,
   camp, chapter and float signal fields; tests first.
@@ -8366,6 +8564,9 @@ most need an operator calendar entry, set through admin:
   wait on client recovery, 017).
   - [x] The rogue diary scene side, as designed under "Rogue diary scene side"; its five later
     requests wait on client recovery; tests first.
+  - [x] The roguelike spring heal and ban, the room doors and operators and the spring watcher's
+    report, as designed under "Roguelike spring heal and room gadgets"; the guards, traps and
+    other weight-row gadgets wait on server data (079 "Roguelike dungeon weights"); tests first.
 - [ ] The treasure map, winter camp and find hilichurl kinds past their reduced state ("Treasure
   map, winter camp and find hilichurl kinds"). The seam for a kind to register its group link
   bundles with 069 is `group_bundle.rs` ("Group link bundles"), which the winter camp stages use.
@@ -8374,8 +8575,10 @@ most need an operator calendar entry, set through admin:
     7.2 gives neither anything to do (Progress, 11-28 08:26).
   - [x] The winter camp and find hilichurl kinds, as designed under "Winter camp and find
     hilichurl kinds"; tests first.
-  - [ ] Winter camp snowmen, gifts, wishes, rewards and the triathlon restart; they wait on their
-    requests' 7.2 command ids (009). The race score waits on 051's triathlon gallery settle.
+  - [ ] Winter camp snowmen, gifts, wishes, rewards and the triathlon restart. Blocked, cannot be
+    obtained (7.2 behaviour): no 7.2 client code reads the winter camp detail, and none of their
+    requests has a 7.2 command id (009 12-03). The race score waits on 051's triathlon gallery
+    settle.
 - [x] The crystal link entry (`CrystalLinkEnterDungeonReq`, base 304) and its dungeon context,
   as designed under "Crystal link kind"; the 7.2 client has no command id for it.
 - [x] `fleur_fair.rs`: `latest_dungeon_section` over the cond execs' open sections and the
@@ -8391,9 +8594,9 @@ most need an operator calendar entry, set through admin:
   contents, the seam and 034's `irodori`; tests first.
 - [x] The `TRIGGER_IRODORI_FINISH_FLOWER_THEME` report and 061's leaf, as designed under "Irodori
   flower themes"; tests first.
-- [ ] Irodori's flower edit, scan and fill poetry requests (FEA-358): client recovery of their
-  7.2 command ids first. Only the edit's reply, `IrodoriEditFlowerCombinationRsp` (27629), has
-  one.
+- [ ] Irodori's flower edit, scan and fill poetry requests (FEA-358). Blocked, cannot be obtained
+  (7.2 behaviour): none of the three requests has a 7.2 command id, and the edit's reply,
+  `IrodoriEditFlowerCombinationRsp` (27629), is referenced by no client code (009 12-03).
   - [x] The poetry scan and fill calls, the detail's poetry and both quest events, as designed
     under "Irodori poetry"; tests first. Their request handlers wait on the command ids.
 - [x] `char_amusement.rs`, a `KINDS` entry, and `effigy_v2.rs`, as designed under "Char
@@ -8428,9 +8631,14 @@ most need an operator calendar entry, set through admin:
     "Mist trial fight statistics"; tests first.
   - [x] `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` and the final gallery's best score, as designed
     under "Luminance stone final gallery score"; tests first.
-  - [ ] The kinds listed there as not built, each with its play or settle. Blocked: the fungus
-    training runtime, `InstableSprayEnterDungeonReq`, the vintage hunting requests and
-    `VintageDecorateBoothReq` have no 7.2 command id (client recovery).
+  - [ ] The kinds listed there as not built, each with its play or settle. Blocked: the vintage
+    hunting requests and `VintageDecorateBoothReq` have no 7.2 command id (client recovery). The
+    fungus training runtime is built (12-01, FEA-267).
+  - [x] `INSTABLE_SPRAY_REACH_SCORE` with `instable_spray.rs`, its entry, gallery rounds and
+    settle, as designed under "Instable spray kind"; tests first (FEA-401). The 7.2 client names
+    `InstableSprayEnterDungeonReq` but gives it, its reply and `InstableSprayLevelFinishNotify`
+    no command id, so the entry and round notifies work for a base client only (client
+    recovery).
   - [x] `VINTAGE_COLLECT_DECORATION_NUM`, as designed under "Vintage booth decorations"; tests
     first.
   - [x] The vintage market's bargain coins, coin A cond and watchers and trader demands, as
@@ -10340,3 +10548,47 @@ most need an operator calendar entry, set through admin:
   abilities") and the room monster lists, with the seam's load, leave and executors. The entry
   request has no command id, so it stays a `pub fn` (q368, built on the assumed answer). Tests
   failed on `todo!()` first. In-game checks under FEA-283, not run.
+- [12-03-2026] (02:40:00) On `feat/feature-activity-instable-spray`: the instable spray kind
+  (FEA-401) is built as designed under "Instable spray kind": the stages, their opens and the
+  finish cond, the entry checks and round 0 team, the copies, the gallery's level cache, kill
+  score, buff times and round ends, and the settle with `INSTABLE_SPRAY_REACH_SCORE`. The 7.2
+  client gives the entry request no command id, so the entry is a base client's only; the stage
+  opens fall back to each row's `openDay` (079 "Instable spray stage opens"). The tests failed
+  on the stubs first; the in-game checks are not run.
+- [12-03-2026] (03:31:12) Review fixes on `feat/feature-activity-instable-spray`: the instable
+  spray kind no longer lends, so its activity's end leaves the crystal link's copies (the same
+  snapshot kind) alone; scene leave, logout and login still recall the spray's copies.
+  `the_spray_ending_leaves_a_crystal_link_copy_alone` failed first. A kill in a spray gallery
+  with no run keeps failing, the same as the gallery with no kind registered.
+- [12-03-2026] Roguelike spring heal on `feat/feature-activity-roguelike-spring-rooms` (FEA-283,
+  build-first sprint), as "Roguelike spring heal and room gadgets" says: the spring ban from a
+  held curse, the heal function with its seam half, `is_used_spring` and the
+  `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL` report (061, QST-181); then the room doors and
+  operators with their states, the ban's forbid state and the operator info. Guards, traps and
+  the other weight-row gadgets wait on server data (079). Built on the assumed answer to q368.
+  Each test failed first. In-game checks under FEA-283 and QST-181, not run.
+- [12-03-2026] Main merged into `feat/feature-activity-roguelike-spring-rooms`: `is_used_spring`
+  moves to field 42 after the run end's fields, and `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL`
+  reports from `report_run_end` with the passed stage's other settle kinds. The seam heal revives
+  a dead copy with no HP change, then heals by the ratio, in official order.
+- [12-03-2026] (08:40:00) On `docs/instable-spray-and-coin-collect-ids`: the instable spray entry
+  has no 7.2 network surface (009, same date). The 7.2 client gives `InstableSprayEnterDungeonReq`,
+  its reply, `InstableSprayLevelFinishNotify`, `InstableSpraySwitchTeamReq`,
+  `InstableSprayRestartDungeonReq` and `InstableSprayRestartDungeonRoundReq` no command id, so a
+  7.2 client never enters an instable spray stage, switches its team or restarts it, and never
+  sees a round end. This is 7.2 behaviour, not a recovery gap: no 7.2 client can reach the
+  instable spray kind's entry, rounds or settle (`INSTABLE_SPRAY_REACH_SCORE` included), a blocker
+  that cannot be obtained, and 079 "Instable spray buff gacha" records the same for its
+  recording. The coin collect prepare, skill choice, stage preparation and interrupt likewise
+  have no 7.2 command, so the coin collect play stays unbuilt (033 and 079 "Gallery transfer
+  points and timeout").
+- [12-03-2026] (04:00:12) On `fix/feature-activity-trial-copy-recall`: the crystal link kind no
+  longer sets `lends`, so its end no longer recalls every `SnapshotKind::CRYSTAL_LINK` copy, which
+  other kinds share as official `AVATAR_SNAPSHOT_TYPE_NONE` (the instable spray's). Official
+  `CrystalLinkActivity::onClear` recalls nothing; its guid recall runs at the dungeon leave, a
+  failed entry and the login, all built. The test failed on the old kind first.
+- [12-03-2026] (04:50:00) Client recovery on `feat/protocol-client-recovery-batch-12-03`, docs only (FEA-343,
+  FEA-358, FEA-259): the 7.2 client has no command for the winter camp snowman, gift, wish,
+  reward and triathlon restart requests (no client code reads the winter camp detail), for
+  Irodori's flower edit, scan and fill requests, or for the expedition start, recall, take reward
+  and assist list requests (009 12-03). Each is a blocker that cannot be obtained (7.2 behaviour).

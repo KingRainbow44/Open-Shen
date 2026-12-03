@@ -69,6 +69,8 @@ pub(crate) mod home;
 pub(crate) mod home_world;
 #[cfg(feature = "feature-exploration")]
 mod hunting;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod instable_spray;
 mod intents;
 mod interact;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
@@ -81,6 +83,8 @@ mod ley_line;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod luminance;
 mod matched_play;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod mechanicus;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod mist_trial;
 mod monster_drop;
@@ -284,10 +288,12 @@ fn build(r: &mut Registrar) {
         fungus_fighter::register(r);
         fungus_training::register(r);
         hide_and_seek::register(r);
+        instable_spray::register(r);
         irodori_chess::register(r);
         irodori_master::register(r);
         luminance::register(r);
         matched_play::register_activity(r);
+        mechanicus::register(r);
         mist_trial::register(r);
         ranked_match::register(r);
         vintage::register(r);

@@ -22,8 +22,10 @@ use crate::team;
 pub struct SnapshotKind(pub u32);
 
 impl SnapshotKind {
-    /// Official `AVATAR_SNAPSHOT_TYPE_NONE`, which only the crystal link's copies carry.
+    /// Official `AVATAR_SNAPSHOT_TYPE_NONE`, shared with the instable spray's copies.
     pub const CRYSTAL_LINK: Self = Self(0);
+    /// Same value as `CRYSTAL_LINK`: removing either kind removes both kinds' copies.
+    pub const INSTABLE_SPRAY: Self = Self(0);
     pub const ROGUE_ACTIVITY: Self = Self(1);
     pub const MIST_TRIAL_ACTIVITY: Self = Self(2);
     pub const TEAM_CHAIN_ACTIVITY: Self = Self(3);

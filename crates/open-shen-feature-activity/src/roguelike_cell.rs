@@ -19,7 +19,8 @@ use tracing::debug;
 use crate::info::{send_coin_info, send_info};
 use crate::proto::{RoguelikeCellBin, RoguelikeChallengeCountBin, RoguelikeStageBin};
 use crate::record::write_detail;
-use crate::roguelike_card::{is_mist_clear, refresh_cost, resource_bonus};
+use crate::roguelike_card::{is_mist_clear, is_spring_banned, refresh_cost, resource_bonus};
+use crate::roguelike_gadget::RoguelikeRoomsChanged;
 use crate::roguelike_run::{InRoguelikeLevel, SNAPSHOT, roguelike_detail};
 
 const NONE: u32 = RogueCellState::NONE.0 as u32;
@@ -27,6 +28,9 @@ const BATTLE: u32 = RogueCellState::BATTLE.0 as u32;
 const SUCCESS: u32 = RogueCellState::SUCCESS.0 as u32;
 const FINISH: u32 = RogueCellState::FINISH.0 as u32;
 const TAKEN_CHEST: u32 = RogueCellState::TAKEN_CHEST.0 as u32;
+/// Official `getRogueRecoverCellHpRatio`'s source, read here as a percent of max HP.
+const RECOVER_HP_PERCENT: &str = "CONST_VALUE_ROGUELIKE_ACTIVITY_PARAMS";
+
 /// Official's onstage list holds one to four avatars.
 const MAX_ONSTAGE: usize = 4;
 
@@ -318,6 +322,7 @@ pub fn change_cell_state(
         ..RogueCellUpdateNotify::default()
     };
     crate::send_to(world, player, notify);
+    rooms_changed(world, player);
     Ok(())
 }
 
@@ -417,6 +422,18 @@ pub(crate) fn clear_when_temp_leave(stage: &mut RoguelikeStageBin) {
             cell.state = NONE;
         }
     }
+}
+
+/// Official `isAllChallengeCellFinish`: every normal, elite and boss room of the level finished.
+pub(crate) fn all_fights_finished(stage: &RoguelikeStageBin) -> bool {
+    stage.cells.iter().all(|cell| {
+        let kind = RogueCellType::from_code(cell.cell_type).unwrap_or_default();
+        let is_combat = matches!(
+            kind,
+            RogueCellType::Elite | RogueCellType::Normal | RogueCellType::Boss
+        );
+        !is_combat || cell.state == FINISH
+    })
 }
 
 /// Official `RogueCell::isCellPassed`.
@@ -628,6 +645,71 @@ pub fn switch_avatar(
     Ok(backstage)
 }
 
+/// Official `healOnstageAvatars`: the copies to heal and the room's `FINISH`, left to the seam.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpringHeal {
+    /// Onstage then backstage; a copy a curse keeps from healing is left out.
+    pub copies: Vec<Guid>,
+    /// Official `getRogueRecoverCellHpRatio`, as a share of max HP.
+    pub ratio: f32,
+    pub state: CellStateEvent,
+}
+
+/// Official `onRogueHealAvatarsReq` and `healOnstageAvatars` up to the heal; marks the spring used.
+pub fn heal_spring(
+    world: &mut World,
+    player: Entity,
+    dungeon_id: u32,
+    cell_id: u32,
+) -> Result<SpringHeal, Retcode> {
+    let (activity, mut detail) = roguelike_detail(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
+    if world.get::<InRoguelikeLevel>(player).is_none() {
+        return Err(Retcode::ROGUELIKE_NOT_IN_ROGUE_DUNGEON);
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().roguelike;
+    let stage = running_level_mut(&mut detail.stages).ok_or(Retcode::FAIL)?;
+    if stage.dungeon_id != dungeon_id {
+        return Err(Retcode::FAIL);
+    }
+    if is_spring_banned(tables, stage) {
+        return Err(Retcode::ROGUELIKE_SPRINT_IS_BANNED);
+    }
+    let cell = stage.cells.iter().find(|cell| cell.cell_id == cell_id);
+    let cell = cell.ok_or(Retcode::FAIL)?;
+    if cell.cell_type != RogueCellType::Spring.code() || cell.state == FINISH {
+        return Err(Retcode::FAIL);
+    }
+    let row = tables.cell(dungeon_id, cell_id).ok_or(Retcode::FAIL)?;
+    let state = state_event(cell, row.group_id, FINISH, None).ok_or(Retcode::FAIL)?;
+
+    let sources = stage.onstage_guids.iter().chain(&stage.backstage_guids);
+    let healed = sources.filter(|guid| !stage.noheal_guids.contains(guid));
+    let copies = healed
+        .filter_map(|&guid| mirror_of(world, player, Guid(guid), SNAPSHOT))
+        .collect();
+    let percent = data
+        .item()
+        .const_values
+        .u32(RECOVER_HP_PERCENT)
+        .unwrap_or(0);
+
+    stage.is_used_spring = true;
+    write_detail(world, player, activity, &detail);
+    Ok(SpringHeal {
+        copies,
+        ratio: percent as f32 / 100.0,
+        state,
+    })
+}
+
+/// Official `afterChangeCellState`'s and the spring ban's gadget changes, left to the seam.
+pub(crate) fn rooms_changed(world: &mut World, player: Entity) {
+    if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
+        emit(world, RoguelikeRoomsChanged { uid });
+    }
+}
+
 /// Official `RogueCell::toClient`.
 fn cell_info(dungeon_id: u32, cell_config_id: u32, cell: &RoguelikeCellBin) -> RogueCellInfo {
     RogueCellInfo {
@@ -668,9 +750,10 @@ mod tests {
     use open_shen_player_core::avatar::{self, mirror};
     use open_shen_proto::game::RoguelikeDungeonSettleInfo;
     use open_shen_resources::{
-        NewActivityRow, NewActivityType, ResourcePack, RogueCellWeightRow, RogueMonsterPoolRow,
-        RogueSequenceCell, RogueSequenceRow, RogueStageRow, RogueTokenRow,
-        RoguelikeDungeonWeightRow, Table, TypeName,
+        ConstValueRow, ConstValues, NewActivityRow, NewActivityType, ResourcePack,
+        RogueCellWeightRow, RogueMonsterPoolRow, RogueSequenceCell, RogueSequenceRow,
+        RogueStageRow, RogueTokenRow, RoguelikeCurseRow, RoguelikeDungeonWeightRow,
+        RoguelikeEffect, RoguelikeEffectType, Table, TypeName,
     };
 
     use super::*;
@@ -691,6 +774,7 @@ mod tests {
     const CHEST: u32 = 5;
     const BOSS: u32 = 6;
     const SECOND_NORMAL: u32 = 7;
+    const SPRING_BAN: u32 = 1;
 
     fn group(cell_id: u32) -> u32 {
         247_001_000 + cell_id
@@ -728,6 +812,7 @@ mod tests {
             weight_id,
             special_type,
             is_init_cell: cell_id == INIT,
+            ..RogueDungeonCellRow::default()
         };
         let cells = vec![
             cell(INIT, &[ELITE], RogueCellType::Init, 1),
@@ -800,6 +885,15 @@ mod tests {
                 coin_c_num,
             }
         };
+        let spring_ban = RoguelikeCurseRow {
+            group_id: SPRING_BAN,
+            level: 1,
+            effect_config: RoguelikeEffect {
+                effect_type: RoguelikeEffectType::DisableSpringCell,
+                ..RoguelikeEffect::default()
+            },
+            is_clear_at_next_level: true,
+        };
         let tokens = vec![
             token(
                 1,
@@ -821,11 +915,19 @@ mod tests {
             cell_weights: Table::from_rows("cell weights", cell_weights).unwrap(),
             monster_pools: Table::from_rows("pools", monster_pools).unwrap(),
             tokens: Table::from_rows("tokens", tokens).unwrap(),
+            curses: Table::from_rows("curses", vec![spring_ban]).unwrap(),
             ..RoguelikeTables::default()
         };
+        let mut items = item_tables();
+        let recover = ConstValueRow {
+            name: "CONST_VALUE_ROGUELIKE_ACTIVITY_PARAMS".to_owned(),
+            value: vec!["100".to_owned()],
+        };
+        items.const_values = ConstValues::from_rows("const", vec![recover]).unwrap();
 
         let mut pack = test_pack();
         pack.set_activity(tables);
+        pack.set_item(items);
         pack
     }
 
@@ -1308,5 +1410,89 @@ mod tests {
         );
         assert_eq!(switch(&mut harness.world, 0, SPRING), Err(Retcode::FAIL));
         assert_eq!(switch(&mut harness.world, 0, 0), Ok(vec![a]));
+    }
+
+    fn edit_stage(harness: &mut Harness, edit: impl FnOnce(&mut RoguelikeStageBin)) {
+        let activity = ActivityId(ROGUELIKE);
+        let player = harness.player;
+        let detail = read_detail::<RoguelikeDetailBin>(&harness.world, player, activity);
+        let mut detail = detail.unwrap();
+        edit(&mut detail.stages[0]);
+        write_detail(&mut harness.world, player, activity, &detail);
+    }
+
+    #[test]
+    fn a_spring_heals_every_copy_once_and_finishes_its_room() {
+        let (mut harness, _, copies) = in_level_with(3);
+        let player = harness.player;
+
+        let heal = heal_spring(&mut harness.world, player, DUNGEON, SPRING).unwrap();
+
+        assert_eq!(heal.copies, copies);
+        assert_eq!(heal.ratio, 1.0);
+        let finish = CellStateEvent {
+            group_id: group(SPRING),
+            state: FINISH,
+            pool: 0,
+        };
+        assert_eq!(heal.state, finish);
+        assert!(stage(&harness).is_used_spring);
+        change_cell_state(&mut harness.world, player, heal.state, None).unwrap();
+        let again = heal_spring(&mut harness.world, player, DUNGEON, SPRING);
+        assert_eq!(again, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_spring_heal_keeps_officials_refusals() {
+        let (mut harness, _) = in_level();
+        let player = harness.player;
+        let heal = |world: &mut World, dungeon_id, cell_id| {
+            heal_spring(world, player, dungeon_id, cell_id).map(|_| ())
+        };
+
+        assert_eq!(
+            heal(&mut harness.world, DUNGEON + 1, SPRING),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(
+            heal(&mut harness.world, DUNGEON, NORMAL),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(heal(&mut harness.world, DUNGEON, 404), Err(Retcode::FAIL));
+        harness
+            .world
+            .entity_mut(player)
+            .remove::<InRoguelikeLevel>();
+        assert_eq!(
+            heal(&mut harness.world, DUNGEON, SPRING),
+            Err(Retcode::ROGUELIKE_NOT_IN_ROGUE_DUNGEON)
+        );
+        assert!(!stage(&harness).is_used_spring);
+    }
+
+    #[test]
+    fn a_held_spring_curse_bans_the_heal() {
+        let (mut harness, _) = in_level();
+        let player = harness.player;
+        edit_stage(&mut harness, |stage| {
+            stage.curses.insert(SPRING_BAN, 1);
+        });
+
+        let heal = heal_spring(&mut harness.world, player, DUNGEON, SPRING);
+
+        assert_eq!(heal, Err(Retcode::ROGUELIKE_SPRINT_IS_BANNED));
+        assert!(!stage(&harness).is_used_spring);
+    }
+
+    #[test]
+    fn a_spring_skips_the_copies_a_curse_keeps_from_healing() {
+        let (mut harness, _, copies) = in_level_with(2);
+        let player = harness.player;
+        let fielded = stage(&harness).onstage_guids;
+        edit_stage(&mut harness, |stage| stage.noheal_guids = fielded);
+
+        let heal = heal_spring(&mut harness.world, player, DUNGEON, SPRING).unwrap();
+
+        assert_eq!(heal.copies, [copies[1]]);
     }
 }

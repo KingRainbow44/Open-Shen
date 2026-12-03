@@ -3252,7 +3252,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         .zones
         .iter()
         .filter(|zone| zone.zone_bits & ZONE_ANIMAL != 0);
-    assert_eq!(animals.count(), 352);
+    assert_eq!(animals.count(), 354);
     // Zones 79 and 90 say areas 4 and 5; the 7.2 level-1 polygons around them are 3 and 9.
     let meadow = Vec3::new(2154.0, 282.0, -282.0);
     let beach = Vec3::new(434.0, 201.0, -343.0);
@@ -5225,7 +5225,21 @@ fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data
         .map(|row| (row.stage, row.stage_end_time))
         .collect();
     assert_eq!(stages, [(1, 40), (2, 80), (3, 120)]);
+    let spray_stage = tables.instable_spray_stages.get(1).unwrap();
+    assert_eq!(spray_stage.dungeon_id, 9102);
+    assert_eq!(spray_stage.level_id_list, [107, 108, 109]);
+    assert_eq!(tables.instable_spray_stages.len(), 4);
+    let difficulty = tables.instable_spray_difficulties.get(2).unwrap();
+    assert_eq!(difficulty.initial_dungeon_level, 69);
+    assert_eq!(level.trail_avatar_list, [6053, 6047]);
     assert_eq!(tables.mechanicus_map_points.len(), 34);
+    assert_eq!(tables.mechanicus_difficulties.len(), 9);
+    assert_eq!(tables.mechanicus_difficult_level(7009), 3);
+    let teach_level = tables
+        .mechanicus
+        .get(1)
+        .map(|row| row.teach_difficult_level);
+    assert_eq!(teach_level, Some(9999));
     let irodori = &tables.irodori_chess;
     assert_eq!(irodori.map_of_dungeon(7500).map(|map| map.map_id), Some(1));
     assert_eq!(

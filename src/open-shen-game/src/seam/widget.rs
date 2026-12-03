@@ -8,6 +8,8 @@ mod hit_tree;
 mod light_stone;
 mod miracle_ring;
 mod place;
+#[cfg(feature = "feature-activity")]
+mod treasure_detector;
 
 pub(crate) use avatar_capture::settle as settle_avatar_catch;
 
@@ -76,6 +78,11 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(vehicle_entered);
     r.on_event(transfer_finished);
     r.on_event(avatar_capture::avatar_capture_requested);
+    #[cfg(feature = "feature-activity")]
+    {
+        r.on_event(treasure_detector::slots_changed);
+        r.on_player(PlayerPhase::Leaving, treasure_detector::leaving);
+    }
     r.login_notify(RANK_WIDGET, notify_all_gadget_data);
     r.init_world(|world, _| world.insert_resource(WidgetPlaceRead(place::widget_place)));
     #[cfg(feature = "feature-exploration")]

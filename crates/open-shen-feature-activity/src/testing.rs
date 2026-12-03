@@ -14,7 +14,9 @@ use open_shen_player_core::item;
 use open_shen_player_quest::intent::{
     RefreshGroupSuite, RegisterDynamicGroup, SetSceneTag, UnregisterDynamicGroup,
 };
-use open_shen_player_watcher::report;
+use open_shen_player_watcher::{
+    self as player_watcher, WatcherConfig, WatcherId, WatcherKind, report,
+};
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{AbilityGroup, AbilityGroupTable};
@@ -44,21 +46,22 @@ use open_shen_resources::{
     GravenInnocenceCarveStageRow, GravenInnocencePhotoObjectRow, GravenInnocencePhotoStageRow,
     GravenInnocenceRaceLevelRow, GravenInnocenceRow, GroupLinksBundleRow, H5ActivityTables,
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    InstableSprayBuffRow, InstableSprayDifficultyRow, InstableSprayLevelRow, InstableSprayStageRow,
     IrodoriChessCardRow, IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables,
     IrodoriFlowerGroupRow, IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow,
     IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
     IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow,
     LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
-    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
-    MusicGameBasicRow, MusicInfoRow, NewActivityActionType, NewActivityCondType, NewActivityRow,
-    NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow,
-    QualityType, QuestTables, RankedMatchTables, ResourcePack, RewardRow, SalvageChallengeRow,
-    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
-    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow,
-    SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
-    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
-    SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SpecialFurnitureType,
-    SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
+    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow,
+    MechanicusDifficultyRow, MultiTable, MusicGameBasicRow, MusicInfoRow, NewActivityActionType,
+    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
+    OpActivityTables, PlayerExhibitionRow, QualityType, QuestTables, RankedMatchTables,
+    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
+    ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow,
+    SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow,
+    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabLoopPreviewRow, SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    SpecialFurnitureType, SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
     TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
     TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
     TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
@@ -440,6 +443,11 @@ pub(crate) const CHESS_EXP_TO_NEXT: [u32; 3] = [500, 2000, 1000];
 /// Days 1, 2 and `CHESS_LAST_DAY`'s `expUpLimit`.
 pub(crate) const CHESS_DAY_EXP: [u32; 3] = [1200, 1000, 2000];
 pub(crate) const CHESS_LAST_DAY: u32 = 14;
+/// Both on difficulty level 3, as 7.2's 7003 and 7009.
+pub(crate) const MECHANICUS_DUNGEON: DungeonId = DungeonId(7003);
+pub(crate) const MECHANICUS_LATE_DUNGEON: DungeonId = DungeonId(7009);
+/// On level 9999, the teach level.
+pub(crate) const MECHANICUS_TEACH_DUNGEON: DungeonId = DungeonId(7000);
 /// A `TRIGGER_CHESS_REACH_LEVEL` watcher of the chess: level 2, once.
 pub(crate) const CHESS_LEVEL_WATCHER: u32 = 5_037_901;
 /// The chess's close cond: met on `CHESS_CLOSE_DAY`, before its last schedule day.
@@ -512,6 +520,20 @@ pub(crate) const CRYSTAL_EFFECT_GROUP: &str = "CrystalLink_Action_A";
 /// `CRYSTAL_LEVEL` at 500.
 pub(crate) const CRYSTAL_LEVEL_WATCHER: u32 = 15_067_001;
 pub(crate) const CRYSTAL_TOTAL_WATCHER: u32 = 15_067_019;
+pub(crate) const INSTABLE_SPRAY: u32 = 5129;
+/// Day 1, on `SPRAY_DUNGEON`, playing `SPRAY_LEVELS` in order.
+pub(crate) const SPRAY_STAGE: u32 = 1;
+/// Day 3.
+pub(crate) const SPRAY_LATE_STAGE: u32 = 2;
+pub(crate) const SPRAY_DUNGEON: DungeonId = DungeonId(9102);
+/// The first lends `MIST_TRIAL_TRIALS` with buffs 1 and 2; the second's buff 9 has no row.
+pub(crate) const SPRAY_LEVELS: [u32; 3] = [107, 108, 109];
+pub(crate) const SPRAY_GALLERY: u32 = 46007;
+pub(crate) const SPRAY_DIFFICULTY: u32 = 2;
+pub(crate) const SPRAY_DUNGEON_LEVEL: u32 = 69;
+pub(crate) const SPRAY_GROUPS: [&str; 2] = ["InstableSpray_ElecUp", "InstableSpray_FireUp"];
+/// `SPRAY_STAGE` at 1000.
+pub(crate) const SPRAY_WATCHER: u32 = 1_512_901;
 /// A `BOUNCE_CONJURING` listing no watcher of its own; its content stays open 10 days.
 pub(crate) const BOUNCE: u32 = 5032;
 /// Chapter 1's, open from day 1.
@@ -1541,6 +1563,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
             [0, 0],
             100_000,
         ),
+        exhibition_watcher(
+            SPRAY_WATCHER,
+            WatcherTriggerType::InstableSprayReachScore,
+            [SPRAY_STAGE, 1000],
+            1,
+        ),
         arena_watcher(ARENA_NORMAL_WATCHERS[0], ARENA_INDEXES[0]),
         arena_watcher(ARENA_NORMAL_WATCHERS[1], ARENA_INDEXES[1]),
         arena_watcher(1_503_405, ARENA_OTHER_SCHEDULE_INDEX),
@@ -1679,6 +1707,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             CRYSTAL_LINK,
             NewActivityType::CrystalLink,
             vec![CRYSTAL_LEVEL_WATCHER, CRYSTAL_TOTAL_WATCHER],
+        ),
+        with_watchers(
+            INSTABLE_SPRAY,
+            NewActivityType::InstableSpray,
+            vec![SPRAY_WATCHER],
         ),
         kind(BOUNCE, NewActivityType::BounceConjuring),
         kind(CRUCIBLE, NewActivityType::Crucible),
@@ -2009,9 +2042,28 @@ pub(crate) fn activity_tables() -> ActivityTables {
         trial_avatar: trial_avatar_tables(),
         coin_collect_levels: Table::from_rows("coin collect levels", coin_collect_levels())
             .unwrap(),
+        instable_spray_stages: Table::from_rows("spray stages", spray_stages()).unwrap(),
+        instable_spray_difficulties: Table::from_rows("spray difficulties", spray_difficulties())
+            .unwrap(),
+        instable_spray_levels: Table::from_rows("spray levels", spray_levels()).unwrap(),
+        instable_spray_buffs: Table::from_rows("spray buffs", spray_buffs()).unwrap(),
         ability_groups: Table::from_rows("ability groups", ability_groups()).unwrap(),
+        mechanicus_difficulties: Table::from_rows("difficulties", mechanicus_difficulties())
+            .unwrap(),
         ..ActivityTables::default()
     }
+}
+
+fn mechanicus_difficulties() -> Vec<MechanicusDifficultyRow> {
+    let difficulty = |level, dungeons: &[DungeonId]| MechanicusDifficultyRow {
+        level,
+        dungeon_list: dungeons.iter().map(|dungeon| dungeon.0).collect(),
+    };
+
+    vec![
+        difficulty(3, &[MECHANICUS_DUNGEON, MECHANICUS_LATE_DUNGEON]),
+        difficulty(9999, &[MECHANICUS_TEACH_DUNGEON]),
+    ]
 }
 
 /// `BANNER`'s two named rows among its 7.2-shaped and avatarless ones, out of index order.
@@ -2618,6 +2670,54 @@ fn crystal_link_tables() -> CrystalLinkTables {
         cond_buffs: Table::from_rows("crystal link conds", conds).unwrap(),
         effect_buffs: Table::from_rows("crystal link effects", effects).unwrap(),
     }
+}
+
+fn spray_stages() -> Vec<InstableSprayStageRow> {
+    let stage = |stage_id, open_day| InstableSprayStageRow {
+        stage_id,
+        dungeon_id: SPRAY_DUNGEON.0,
+        level_id_list: SPRAY_LEVELS.to_vec(),
+        open_day,
+    };
+
+    vec![stage(SPRAY_STAGE, 1), stage(SPRAY_LATE_STAGE, 3)]
+}
+
+fn spray_difficulties() -> Vec<InstableSprayDifficultyRow> {
+    vec![InstableSprayDifficultyRow {
+        difficulty_level: SPRAY_DIFFICULTY,
+        score_ratio: 2.0,
+        initial_dungeon_level: SPRAY_DUNGEON_LEVEL,
+    }]
+}
+
+fn spray_levels() -> Vec<InstableSprayLevelRow> {
+    let [first, second, third] = SPRAY_LEVELS;
+    let level = |level_id, buff_id_list: &[u32]| InstableSprayLevelRow {
+        level_id,
+        gallery_id: SPRAY_GALLERY,
+        buff_id_list: buff_id_list.to_vec(),
+        ..InstableSprayLevelRow::default()
+    };
+
+    vec![
+        InstableSprayLevelRow {
+            trail_avatar_list: MIST_TRIAL_TRIALS.to_vec(),
+            ..level(first, &[1, 2])
+        },
+        level(second, &[1, 9]),
+        level(third, &[]),
+    ]
+}
+
+fn spray_buffs() -> Vec<InstableSprayBuffRow> {
+    let buff = |id, group: &str| InstableSprayBuffRow {
+        id,
+        ability_group_name: group.to_owned(),
+        ..InstableSprayBuffRow::default()
+    };
+
+    vec![buff(1, SPRAY_GROUPS[0]), buff(2, SPRAY_GROUPS[1])]
 }
 
 pub(crate) fn fleur_fair_execs() -> Vec<ActivityDayExec> {
@@ -4393,6 +4493,25 @@ impl Harness {
         let claimed = take_watcher_reward(&mut self.world, player, activity, watcher, reason);
         self.settle();
         claimed.map(drop)
+    }
+
+    /// A battle pass watcher of `kind` on `params`, its target 5, for a settle's leaf reports.
+    pub(crate) fn add_mission(&mut self, id: u32, kind: WatcherTriggerType, params: [&str; 2]) {
+        let [first, second] = params;
+        let config = WatcherConfig {
+            trigger: TypeName::Known(kind),
+            params: [first, second, "", "", ""].map(Box::from),
+            progress: 5,
+        };
+        let id = WatcherId::new(WatcherKind::BattlePass, id);
+        player_watcher::add(&mut self.world, self.player, id, &config);
+        self.settle();
+    }
+
+    pub(crate) fn mission_cur(&self, id: u32) -> u32 {
+        let id = WatcherId::new(WatcherKind::BattlePass, id);
+        let progress = player_watcher::progress(&self.world, self.player, id);
+        progress.map_or(0, |progress| progress.cur)
     }
 
     /// As the client sees it: a finished watcher, no longer live, at its total.

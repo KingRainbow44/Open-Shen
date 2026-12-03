@@ -116,9 +116,10 @@ pub use excel::activity::{
     ActivityWatcherRow, ArenaChallengePreviewRow, ArenaChallengeRow, AsterMidDifficultyRow,
     CoinCollectLevelRow, CoinCollectSkillRow, ExpeditionBonusRow, ExpeditionChallengeRow,
     ExpeditionDifficultyRow, ExpeditionMarkRow, ExpeditionPathRow, FindHilichurlAssignmentRow,
-    FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, InstableSprayGachaRow,
-    InstableSprayLevelRow, IrodoriFlowerGroupRow, IrodoriFlowerSlot, IrodoriFlowerThemeRow,
-    IrodoriMasterLevelRow, LuminanceOverallRow, LuminanceStageRow, MechanicusMapPointRow,
+    FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, InstableSprayDifficultyRow,
+    InstableSprayGachaRow, InstableSprayLevelRow, InstableSprayStageRow, IrodoriFlowerGroupRow,
+    IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow, LuminanceOverallRow,
+    LuminanceStageRow, MechanicusDifficultyRow, MechanicusMapPointRow, MechanicusRow,
     MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType, OpActivityBonusRow,
     ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow, SummerTimePreviewRow,
     SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow, VintageDealRow,
@@ -374,11 +375,13 @@ pub use excel::rogue_diary::{
 };
 pub use excel::roguelike::{
     ActivityEntryRow, CardDepot, RogueCellType, RogueCellWeightRow, RogueDiaryStageRow,
-    RogueDiaryTiredType, RogueDungeonCellRow, RogueMonsterDifficulty, RogueMonsterPoolRow,
-    RogueSequenceCell, RogueSequenceRow, RogueStageRow, RogueTokenRow, RoguelikeCardPoolRow,
-    RoguelikeCardRow, RoguelikeCardType, RoguelikeCursePoolRow, RoguelikeCurseRow,
-    RoguelikeDungeonWeightRow, RoguelikeEffect, RoguelikeEffectType, RoguelikeRuneRow,
-    RoguelikeShikigamiRow, RoguelikeTables, ShikigamiUnlockCond, ShikigamiUnlockType,
+    RogueDiaryTiredType, RogueDungeonCellRow, RogueGadgetDir, RogueGadgetRotRow, RogueGadgetRow,
+    RogueGadgetState, RogueGadgetStateValue, RogueGadgetType, RogueMonsterDifficulty,
+    RogueMonsterPoolRow, RogueSequenceCell, RogueSequenceRow, RogueStageRow, RogueTokenRow,
+    RoguelikeCardPoolRow, RoguelikeCardRow, RoguelikeCardType, RoguelikeCursePoolRow,
+    RoguelikeCurseRow, RoguelikeDungeonWeightRow, RoguelikeEffect, RoguelikeEffectType,
+    RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables, ShikigamiUnlockCond,
+    ShikigamiUnlockType,
 };
 pub use excel::role_combat::{
     RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,

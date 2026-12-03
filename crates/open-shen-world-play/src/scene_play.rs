@@ -6,9 +6,8 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
-    DelScenePlayTeamEntityNotify, ItemParam, ScenePlayBattleInfo, ScenePlayBattleInfoNotify,
-    ScenePlayBattleInterruptNotify, ScenePlayBattleResultNotify, ScenePlayBattleSettleRewardInfo,
-    ScenePlayBattleUidOpNotify, SyncScenePlayTeamEntityNotify, VisionType,
+    ItemParam, ScenePlayBattleInfo, ScenePlayBattleInfoNotify, ScenePlayBattleInterruptNotify,
+    ScenePlayBattleResultNotify, ScenePlayBattleSettleRewardInfo, ScenePlayBattleUidOpNotify,
 };
 use open_shen_resources::MpPlayGroupRow;
 use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, ItemCount, Uid, Vec3};
@@ -30,14 +29,14 @@ use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::enter::{
     NearestReborn, ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering,
 };
-use open_shen_world_scene::entity::{Transform, VisionContext, despawn_entities};
+use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::location::SavedPresence;
 use open_shen_world_scene::movement::place_player;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::team::entities::{
-    PlayTeamEntity, play_team_entity_info, spawn_play_team_entity,
+    PlayTeamEntity, delete_play_team_entity, spawn_play_team_entity, sync_play_team_entities,
 };
 use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
 use tracing::debug;
@@ -401,7 +400,7 @@ pub fn prestart(
             .into_iter()
             .filter_map(|uid| create_team_entity(world, scene, play_id, uid))
             .collect();
-        sync_team_entities(world, scene, &created);
+        sync_play_team_entities(world, scene, &created);
     }
 
     let start_s = now_s(world) + u64::from(param.start_cd);
@@ -888,7 +887,7 @@ pub(crate) fn on_player_spawned(world: &mut World, player: Entity) {
             battle(world, scene, play_id).map_or(GadgetId(0), |held| held.team_entity_gadget);
         if matches!(state, BattleState::Prestart | BattleState::Start) && gadget.0 != 0 {
             let created = create_team_entity(world, scene, play_id, uid);
-            sync_team_entities(world, scene, created.as_slice());
+            sync_play_team_entities(world, scene, created.as_slice());
         }
         join(world, scene, play_id, uid);
     }
@@ -918,7 +917,7 @@ pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
             held.team_entities.remove(&uid)
         });
         if let Some(entity) = team.flatten() {
-            delete_team_entity(world, scene, entity);
+            delete_play_team_entity(world, scene, entity);
         }
     }
 }
@@ -1055,29 +1054,6 @@ fn create_team_entity(world: &mut World, scene: Entity, play_id: u32, uid: Uid) 
     Some(entity)
 }
 
-/// Official `Scene::notifyPlayTeamEntity`: every player of the scene, nothing for an empty list.
-fn sync_team_entities(world: &mut World, scene: Entity, entities: &[Entity]) {
-    if entities.is_empty() {
-        return;
-    }
-    let notify = SyncScenePlayTeamEntityNotify {
-        entity_info_list: entities
-            .iter()
-            .filter_map(|&entity| play_team_entity_info(world, entity))
-            .collect(),
-        scene_id: scene_id(world, scene),
-        ..SyncScenePlayTeamEntityNotify::default()
-    };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
-}
-
 /// Official `onBattleClear`'s `delPlayTeamEntity` for each player still holding one.
 fn delete_team_entities(world: &mut World, scene: Entity, play_id: u32) {
     let held = with_battle(world, scene, play_id, |held| {
@@ -1085,38 +1061,8 @@ fn delete_team_entities(world: &mut World, scene: Entity, play_id: u32) {
     });
 
     for entity in held.into_iter().flat_map(BTreeMap::into_values) {
-        delete_team_entity(world, scene, entity);
+        delete_play_team_entity(world, scene, entity);
     }
-}
-
-/// Official `Scene::delPlayTeamEntity`: the despawn and its own notify to the scene.
-fn delete_team_entity(world: &mut World, scene: Entity, entity: Entity) {
-    let Some(id) = world.get::<InScene>(entity).map(|at| at.id.raw()) else {
-        return;
-    };
-    let remove = VisionContext {
-        kind: VisionType::REMOVE,
-        param: 0,
-    };
-
-    despawn_entities(world, &[entity], remove);
-    let notify = DelScenePlayTeamEntityNotify {
-        del_entity_id_list: vec![id],
-        scene_id: scene_id(world, scene),
-        ..DelScenePlayTeamEntityNotify::default()
-    };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
-}
-
-fn scene_id(world: &World, scene: Entity) -> u32 {
-    world.get::<SceneRoot>(scene).map_or(0, |root| root.id.0)
 }
 
 fn toggled(world: &mut World, owner: Uid, play_id: u32, enabled: bool) {
@@ -1544,7 +1490,9 @@ fn whole_seconds(secs: u64) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::WorldDataNotify;
+    use open_shen_proto::game::{
+        DelScenePlayTeamEntityNotify, SyncScenePlayTeamEntityNotify, WorldDataNotify,
+    };
     use open_shen_types::AvatarId;
     use open_shen_world_ability::{AbilityGroups, GroupTarget};
     use open_shen_world_dungeon::{DungeonDef, DungeonScene, QuitReason, quit};

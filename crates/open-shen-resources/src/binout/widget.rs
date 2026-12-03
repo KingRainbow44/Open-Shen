@@ -87,6 +87,9 @@ pub struct WidgetRow {
     pub radius_succ: u32,
     /// The treasure map detector's reach to a spot.
     pub detect_range: u32,
+    /// How long the treasure map detector's play team entity lives after a find.
+    #[serde(rename = "gadgetDuration")]
+    pub gadget_duration_s: u32,
     pub gather_point_type: u32,
     /// In Remote mesh cells around the avatar's cell.
     pub grid_search_range: u32,
@@ -535,6 +538,23 @@ mod tests {
         assert_eq!(searched, (4002, 999, 80));
         assert_eq!((detector.hint_group, detector.hint_radius), (3, 160));
         assert_eq!(camera.camera_id, 1);
+    }
+
+    #[test]
+    fn a_treasure_map_detector_row_reads_its_reach_and_gadget_duration() {
+        let tables = tables(
+            r#"{ "widgetConfigMap": {
+                "220013": { "$type": "ConfigWidgetToyTreasureMapDetector", "cdGroup": 5,
+                    "detectRange": 90, "gadgetDuration": 1800, "gadgetId": 70500013,
+                    "radiusSucc": 20 } } }"#,
+            "{}",
+        );
+
+        let detector = tables.widget(ItemId(220013)).unwrap();
+
+        assert_eq!((detector.radius_succ, detector.detect_range), (20, 90));
+        assert_eq!(detector.gadget_id, GadgetId(70500013));
+        assert_eq!(detector.gadget_duration_s, 1800);
     }
 
     #[test]

@@ -767,14 +767,17 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `GCGSettleNotify` 188 with `level_id` 7, `score` 13 and `is_new_record` 12, and
   `GCGPlayerField` 623 (12-01-2026 entries). feature-gcg sends 188 (074). 188's numbers and types
   are checked; which uint32 is the score is the export's naming.
-- [ ] Check that the 7.2 client's duel load copies `GCGPlayerField` 623 into the side's property
-  the refresh count step sets (12-01-2026 entry): the reader and the step are checked, the copy
-  is not, so 623 could still be the uint32 at 62 or 1164. Blocked (client recovery): PRO-319.
-- [ ] Recover from the 7.2 client `GCGSettleNotify`'s Automatic Artistry detail
+- [x] Check that the 7.2 client's duel load copies `GCGPlayerField` 623 into the side's property
+  the refresh count step sets (12-01-2026 entry). It does: the duel load (0x14F5BFFD0) copies 623
+  into the side's property at 92 through its setter (0x14D2370B0), the one the refresh count
+  step (0x14C4EDC60) and the discover refresh step (0x14864F490) write; 62 and 1164 go to other
+  properties. Progress 12-03-2026.
+- [x] Recover from the 7.2 client `GCGSettleNotify`'s Automatic Artistry detail
   (`auto_battle_card_activity_settle`): the client reads it at 1843, a class of two uint32 fields
-  at 1 and 3 (12-01-2026 entry; 1 and 3 not re-checked against its own reader), but what the
-  two hold is not read, so base has no message for it yet. Until then the settle carries none
-  (076 "Automatic Artistry (7.2)"). Blocked (client recovery): GCG-65.
+  at 1 and 3 (12-01-2026 entry), but what the two hold cannot be obtained statically (7.2
+  behaviour): the notify keeps the detail through its setter (0x1510217B0) and its getter
+  (0x151021F60) has no native caller, so only the client's scripts read it. Base has no message
+  for it, and the settle carries none (076 "Automatic Artistry (7.2)"). Progress 12-03-2026.
 - [ ] Run the in-game checks (PRO-15 in `docs/CATALOGUE.md`, where their state lives); tick only
   what the screenshots show; record the unknown field report and every blocked gap in this file's
   progress notes.
@@ -7877,3 +7880,108 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   unverified: the gifts info's 2, 6 and 12, 6777's lists 5 and 12 and 7064's lists 9 and 15.
   Base gains commands 2022 to 2027 and `ACTION_REASON_TYPE_REUNION_WP_REWARD` (1193, the dump's
   value).
+- [12-03-2026] (02:31:10) `feat/player-quest-lacking-resource`, from static analysis of the 7.2
+  client: `GetQuestLackingResourceReq` on 22110 and the nested lacking lists of
+  `GetQuestLackingResourceRsp` (1667) and `Quest`, both at 13.
+  - 22110 (`HDIOLGAJPBK`, the 11-26 entry's untraced `uint32` at 9): the class's cmd id getter
+    returns 22110, and its writer (0x1539A6EC0) writes its only field with tag 72. The sender
+    (0x1534714D0) is called by a quest tracker state (0x14D6377D0) with its quest's id, at most
+    every 3 s, when the quest module holds no such quest. Field 9 carries the obfuscated name of
+    the reply's `quest_id`, and AstaPS's opcode table names 22110 the same. No longer log-only.
+  - The 1667 handler (0x1534B3640) toasts a non-zero `retcode` (4), else raises client event
+    1343. The tracker's listener (0x14D637A30) takes the reply whose `quest_id` (7) is its quest
+    and hands the message at 13 to the lacking hint builder (0x150A9EAD0).
+  - The nested message (`EPGBDDJGAOO`, Starlight-Protocol's 6.6 and 7.0 `LackingResourceInfo`):
+    its parser (0x14B068EA0) reads lists at 1, 3, 5, 7, 8 and 9, maps at 2, 4, 6 and 11 and a
+    `uint32` at 10. The hint builder looks list 1 up in map 2, 3 in 4 and 5 in 6.
+  - Base gains `LackingResourceInfo` with 3.4's four lists at 1 to 4,
+    `GetQuestLackingResourceRsp.lacking_resource_info` (7) and `Quest.lacking_resource_info`
+    (16), with three `names.toml` entries, the client overrides and the name translation. The
+    rest of the 7.2 message stays unmapped; no meaning recovered.
+  - Goldens: `v72_get_quest_lacking_resource_req_is_22110_with_the_quest_at_9`,
+    `v72_get_quest_lacking_resource_rsp_nests_the_npc_and_place_lists_at_13`,
+    `v72_quest_carries_the_lacking_lists_at_13`. `v72/proto` regenerated; only these hunks
+    changed. 058 has the server side.
+- [12-03-2026] (08:40:00) `docs/instable-spray-and-coin-collect-ids`: the instable spray and coin
+  collect play messages have no 7.2 command, by static analysis of the 7.2 client. A message has
+  one only when its class overrides the cmd id getter (the base getter returns 0, and the send
+  path drops command 0) and the client's message type table (0x151A91170) lists it.
+  - Instable spray: `InstableSprayEnterDungeonReq`, `InstableSpraySwitchTeamReq`,
+    `InstableSprayRestartDungeonReq`, `InstableSprayRestartDungeonRoundReq` (the three classes
+    holding only the avatar list under the enter request's obfuscated name) and
+    `InstableSprayLevelFinishNotify` (the class holding the score list, stage, difficulty, level
+    and round under the settle info's obfuscated names, and two bools) override no getter and are
+    not in the table. The activity page's four senders (0x15311C210, 0x15311C380, 0x15311C4B0,
+    0x15311C5D0) build the requests, which the send path drops. The notify has a handler in the
+    activity module (0x14ED5CA80) that its dispatcher (0x14ED85190) never calls. The four
+    replies (a level id and a retcode) cannot be told apart from the other classes of that shape,
+    but none can follow a request the client never sends. `InstableSprayGalleryInfoNotify` (23863)
+    is the only instable spray command; it is in the table as a control.
+  - Coin collect: `CoinCollectPrepareReq` (empty, sent by the gallery module at 0x151F5AC60),
+    `CoinCollectChooseSkillReq` and its reply, `CoinCollectPrepareStageNotify` and
+    `CoinCollectInterruptPlayReq` (the gallery id alone, sent at 0x151F4E870) with its reply (the
+    gallery id and a retcode, handled by the gallery module) override no getter and are not in
+    the table. So 7.2 has no coin collect prepare, skill choice, stage preparation or interrupt
+    on the network.
+  - No change to `v72/`. 062 Progress, 033 Progress and 079 ("Instable spray buff gacha",
+    "Gallery transfer points and timeout") record what follows from it.
+- [12-03-2026] (09:48:24) `docs/protocol-client-field-recovery-12-03`, static reading of the 7.2
+  client:
+  - `GCGPlayerField` 623 is the refresh count: the duel load (0x14F5BFFD0) copies it into the
+    side's property at 92 through its setter (0x14D2370B0); the refresh count step (0x14C4EDBB0,
+    0x14C4EDC60) and the discover refresh step (0x14864F490) write the same property, while 1164
+    and 62 go to the properties at 64 and 72. Multi already sends it there; the golden test
+    `v72_gcg_player_field_takes_the_refresh_count_at_623` stands. PRO-319's client recovery line
+    is gone.
+  - `GCGSettleNotify`'s Automatic Artistry detail (1843): the notify's setter (0x1510217B0)
+    stores it and the getter (0x151021F60) has no native caller, so its two uint32s are read by
+    the client's scripts only; their meaning cannot be obtained statically (GCG-65).
+- [12-03-2026] (04:50:00) `feat/protocol-client-recovery-batch-12-03`: seven client recovery
+  items, by static analysis of the 7.2 client with the 12-03 method (a cmd id getter override and
+  a place in the message type table at 0x151A91170).
+  - Gallery score notifies: `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
+    `GalleryBrokenFloorFallNotify` have no 7.2 class. No class holds the gallery id's obfuscated
+    name beside a map, and the gallery base class's handlers (0x1530FC880 to 0x153101A70) take
+    none. The only command classes holding a gallery id and one uint32, 21511 and 3525, carry the
+    end time's obfuscated name (handlers 0x1530FD0C0, 0x153101A70). The score stays in the
+    galleries' info oneofs.
+  - Winter camp: no client code reads `WinterCampActivityDetailInfo`. Its type is used only by
+    `ActivityInfo`'s codec (0x14C15E3E0 to 0x14C1909D0) and its own class (0x150DC68E0 to
+    0x150DC7700). The snowman tree type sits only in the home edit pair (2609, 20274) and one
+    home message (22966). The triathlon settle's shape (a gallery id, two bools, five uint32s) is
+    a class with no getter outside the table. The one-id requests still unmapped (23771, 8851,
+    87) are sent by other pages, and the gallery-id-only ones by the gallery module (24472 from
+    0x151F5EB00). So 7.2 sends no snowman, gift, wish, reward or triathlon restart request.
+  - Irodori: the detail's type is read only by its own class (0x14AF68400) and `ActivityInfo`'s
+    codec. No Irodori class holds the edit request's tree type, the scan reply's shape (a
+    retcode, a bool and the theme data) is a class with no getter outside the table, and no class
+    has the fill reply's shape. `IrodoriEditFlowerCombinationRsp` (27629) is referenced only by
+    its clone and the table. So 7.2 sends no edit, scan or fill request.
+  - Expedition: the activity module (0x14ED602A0) and its page (0x152FB7CB0, 0x152FB89F0,
+    0x152FB9A60) read the detail, and the page builds the recall and take reward requests
+    (0x14885C590, 0x14885A810, a path id alone) for the send path (0x15121ADF0), which drops
+    them: their classes, the start pair, the recall and take reward replies and
+    `GetExpeditionAssistInfoListRsp` (used only by its own codec at 0x154404F20) override no
+    getter and are not in the table. The empty assist list request cannot be placed by shape,
+    and has no reply to answer it.
+  - UGC dungeon editor: twelve messages have 7.2 ids, each in the table and sent or handled by
+    the UGC module, mapped as client overrides with goldens: `EnterUgcDungeonReq` 1796 (sender
+    0x153D35C10; `dungeon_id` has no 7.2 field), `EnterUgcDungeonRsp` 22475 (handler
+    0x153D2DA00), `AddNewUgcDungeonReq` 21221 (0x14A1D0100), `SaveUgcDungeonDataReq` 23285
+    (0x14A1D3AC0), `ChangeUgcDungeonEditRoomReq` 409 (0x153D31BD0) and its reply 7292 (handler
+    0x153D2D650), `UgcDungeonImportReq` 28068 (0x14A1CB690; both enums keep the base values),
+    `PublishUgcDungeonReq` 9873 (0x153D339E0), `ChangePublishedUgcDungeonSettingReq` 4571
+    (0x153D31A60; its bool shares 9873's import flag name), `SaveUgcDungeonDeploymentReq` 439
+    (0x153D33DB0, 0x153D35DB0), `UgcGetShopGadgetInfoReq` 8801 (0x153D36C90) and
+    `UgcPlayerAssembleBuffRsp` 26216 (handler 0x153D2DF00). The setting, room list and room data
+    fields (nested types v72 lacks) and `SaveUgcDungeonDataReq`'s two bools stay unmapped. The
+    other editor messages share shapes the static read cannot tell apart (the guid and retcode
+    replies 669, 9739 and 252 are all handled by the UGC module); a runtime read would place them.
+  - `InvestigationMonsterInfo.next_boss_chest_refresh_time`: the Enemies page fill (0x14B931880)
+    copies 11 into its record (offset 0x1C), and no reader of the record reads it back (the
+    detail fill 0x14B94E630, 0x14B94B0E0, the sorter 0x14B95ECE0, 0x14A20EA70, 0x153568430,
+    0x151388FD0, 0x151F057E0); 8 is not copied. The 7.2 client shows no boss chest refresh time,
+    so the field stays unmapped.
+  - `ItemLimitType`: the 7.2 client's enum keeps every 3.4 code, and adds `ITEM_LIMIT_SILONG`
+    4400, `ITEM_LIMIT_OFFERING_PARI_LEVEL` 3602, `ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD` 6506
+    and `ITEM_LIMIT_ALTAR_OFFERING_REWARD` 7012 (069 has the offerings).

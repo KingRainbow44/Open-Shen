@@ -611,9 +611,9 @@ state a bound name reads. Each is checked against official 3.4.
   is skipped. The kind's leave runs before the base's, so an owner whose leave stops the gallery
   is still found; the stop also takes the groups off a player with no scene yet (a leave whose
   `LeftScene` is still queued). A skill without a row changes nothing. Score and settle: "Coin collect result" below.
-- `INSTABLE_SPRAY` runs on the base; `InstableSprayRandomBuffs` rolls through
-  `gallery/instable_spray.rs` ("Instable spray buff gacha" below) and
-  `InstableSprayGetSGVByBuffId` reads only its excel.
+- `INSTABLE_SPRAY`: `InstableSprayRandomBuffs` rolls through `gallery/instable_spray.rs`
+  ("Instable spray buff gacha" below) and `InstableSprayGetSGVByBuffId` reads only its excel; the
+  game seam registers the kind's start, stop, score and info (062 "Instable spray kind").
 
 ### Ability groups (agent, 053 batch 8)
 
@@ -1734,6 +1734,79 @@ pub fn rotate_by_speed_and_angle(world: &mut World, gadget: Entity, degrees_per_
   total is no limit.
 - Tests (`foundation.rs`) are listed under WLD-387. In-game: WLD-387.
 
+### Tower defense settles (agent, build-first sprint)
+
+Official 3.4 `MechanicusMultistagePlay::onMonsterDie`, `onPlayerEnter` and `onSettleDungeon` (its
+`MechanicusDungeonSettleEvent`), `TreatreMechanicusExcelConfigMgr::rewriteDifficultConfig`,
+`findDungeonDifficultLevel` and `checkMechanicusConfig`, and the tower count of
+`ChessMultistagePlay::onDungeonSettle`'s `ChessDungeonSettleEvent`, with the watcher classes
+`MechanicusKillMonsterWatcher`, `MechanicusDifficultEqWatcher` and
+`ChessDungeonTowerCountWatcher`. The pack's `Common/TowerDefense_Challenge` starts the mechanicus
+play on its group's load, so these run from the first `dungeon 7001`.
+
+```rust
+// world-play multistage/mechanicus.rs
+pub struct MechanicusPlay { /* + */ pub kill_monsters: u32 }   // official kill_monsters_
+pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied);
+pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene);
+pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled);
+// world-play events.rs
+pub struct MechanicusDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId,
+    pub success: bool, pub kill_monsters: u32 }
+pub struct ChessDungeonSettled { /* + */ pub tower_count: u32 }
+// resources: ActivityTables::mechanicus_difficulties (MechanicusDifficultyExcelConfigData)
+pub struct MechanicusDifficultyRow { pub level: u32, pub dungeon_list: Vec<u32> }
+impl ActivityTables { pub fn mechanicus_difficult_level(&self, dungeon_id: u32) -> u32; }
+// resources: ActivityTables::mechanicus (MechanicusExcelConfigData)
+pub struct MechanicusRow { pub mechanicus_id: u32, pub teach_difficult_level: u32 }
+// feature-activity mechanicus.rs
+pub fn dungeon_settled(world: &mut World, player: Entity, dungeon_id: DungeonId, success: bool,
+    kill_monsters: u32);
+// feature-activity chess.rs: on_dungeon_settle gains tower_count
+```
+
+- Kills (official `onMonsterDie`): each monster dying in the scene of a running mechanicus play
+  adds one to its `kill_monsters` and its `kill_score` to every play player's building points
+  through `add_building_points` (a refusal logged). Official's card kill modifiers and gear kill
+  count come with the cards, which stay unbuilt.
+- Late players (official `onPlayerEnter` and `initPlayerInfo`): a player entering the scene of a
+  running mechanicus play who is not in it joins at the play's `init_building_points`, so its
+  kills and settle reach them; every entering player then hears the stage
+  (`notifyPlayerStage`). Not built: `broadcastAllFoundationsNotify`, as the foundations reach a
+  newcomer through their own appear info.
+- Settle (official `onSettleDungeon`, through the dungeon's settle callback): a mechanicus play's
+  end keeps it on its scene as chess does, and `DungeonSettled` on a scene with a running or
+  ended mechanicus play gives each settled uid in the play a `MechanicusDungeonSettled`; a cancel
+  gives nobody one. The game seam hands it to 062's `mechanicus::dungeon_settled`. Not built from
+  the same settle: `MechanicusBattleEndEvent`, `playerSettle` (tokens, the settle notify and the
+  activity's watchers) and the battle's own watchers, all of which read cards, gears or the
+  Theatre Mechanicus player state no plan holds.
+- Difficulty (official `rewriteDifficultConfig`): each row's `level` keyed by every dungeon of its
+  `dungeonList`, 0 for a dungeon no row lists. The teach level is a `MechanicusExcelConfigData`
+  row's nonzero `teachDifficultLevel` (official `isTeachDifficultLevel`, whose body is not in the
+  3.4 sources; the pack's row names 9999, dungeon 7000). A pack without that file falls back to
+  any level of 1000 or more, the floor official `checkMechanicusConfig` holds a teach level to.
+- Watchers (062's `dungeon_settled`, official order: no teach level for either):
+  `MECHANICUS_KILL_MONSTER` adds the play's kill count; `MECHANICUS_DIFFICULT_EQ` adds 1 on a
+  success whose dungeon's level is p0. Both are 061 leaves.
+- Chess tower count (official `countTowerNum` over the play's foundations): the settle counts the
+  standing towers of a running play, and of an ended one as they stood at its end; 062's
+  `on_dungeon_settle` reports `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` before its map
+  update, as official raises `ChessDungeonSettleEvent` before `ChessActivity::onDungeonSettle`:
+  1 on a success of a map that is not the teach map, whose id is at least p0, with at most p1
+  towers.
+- Tests: world-play `a_monster_death_counts_the_kill_and_grants_its_score_to_every_player`,
+  `a_settle_after_the_end_tells_each_play_player_its_kills_and_a_cancel_tells_nobody`,
+  `a_player_entering_after_the_start_joins_with_the_initial_points_and_hears_the_stage`,
+  `a_chess_settle_counts_the_towers_standing_at_the_end`; resources
+  `a_mechanicus_difficulty_keys_its_level_by_each_dungeon`,
+  `a_mechanicus_row_reads_its_upper_case_id_and_teach_level`; feature-activity
+  `a_mechanicus_settle_moves_the_kill_and_difficulty_watchers_off_the_teach_level`,
+  `the_teach_level_is_the_mechanicus_rows_else_any_level_from_1000`,
+  `a_won_chess_dungeon_moves_the_tower_count_watcher_within_its_count`; player-watcher
+  `the_mechanicus_settle_and_chess_tower_count_kinds_are_leaves_their_settles_report`.
+  In-game: QST-181, WLD-348.
+
 ### Fleur fair and Irodori chess kinds (053 batch 20)
 
 Read for 053's fleur fair and Irodori chess names against official 3.4
@@ -2823,9 +2896,10 @@ feature each proves:
   world-scene `InfoHooks::leaving` hook, as designed under "M8 sweep fixes".
 - [x] Stage A kinds `BALLOON`, `FALL`, `CATCH_FLOWER`, `BULLET_GAME` and `BROKEN_FLOOR`, as built
   under "Stage A kinds"; none is reachable from a 7.2 group script; in-game items recorded.
-- [ ] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds").
-  Blocked: client recovery for `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
-  `GalleryBrokenFloorFallNotify`; the 7.2 client lacks the other four as commands (009 12-01).
+- [x] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds"): none
+  exist. The 7.2 client has no class for `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
+  `GalleryBrokenFloorFallNotify` (009 12-03) and lacks the other four as commands (009 12-01), so
+  all seven go out on the base schema only; a blocker that cannot be obtained (7.2 behaviour).
 - [x] The balloon and fall settle scores and their watcher reports in the game seam, as designed
   under "Stage A settle scores"; tests first.
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
@@ -3379,3 +3453,18 @@ None.
   of several avatars raises `EVENT_SCENE_MP_PLAY_ALL_AVATAR_DIE` once, as official; the
   galleries' team check is 043's `all_avatars_dead` (any life state but alive is dead) and
   `team.rs` is gone. Tests failed first. In-game check under WLD-413, not run.
+- [12-03-2026] Tower defense settles on `feat/world-play-tower-defense-settles`, as "Tower
+  defense settles" designs: a mechanicus play counts its kills and grants each kill's score to
+  every play player, and its dungeon settle raises `MechanicusDungeonSettled` per play player (a
+  cancel raises none); the chess settle carries the towers standing at the end. The start needed
+  no code: the pack's `Common/TowerDefense_Challenge` inits the play. Tests failed first.
+  In-game checks under QST-181, not run.
+- [12-03-2026] Review fixes on the same branch: a player entering a running mechanicus play's
+  scene joins it at the initial points and hears the stage (official `onPlayerEnter`), so a late
+  co-op joiner gets kill points and the settle; the teach level comes from
+  `MechanicusExcelConfigData.teachDifficultLevel`, the 1000 floor only without the file. Tests
+  failed first. In-game check under WLD-348, not run.
+- [12-03-2026] (04:50:00) Client recovery on `feat/protocol-client-recovery-batch-12-03` (WLD-344, PRO-184): the 7.2
+  client has no class for `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
+  `GalleryBrokenFloorFallNotify` (009 12-03), so the seven Stage A score notifies stay on the
+  base schema; a blocker that cannot be obtained (7.2 behaviour).
