@@ -643,21 +643,40 @@ mod tests {
 
     #[test]
     fn every_ai_seat_takes_its_deck_s_reserve_whatever_the_business_type() {
-        let puzzle = CreateGcgDuelReq {
-            business_type: 17,
-            ..request(1101, vec![player(1)])
-        };
-
-        let plain = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
-        let puzzle = planned(&puzzle, &GcgConfig::default()).unwrap();
-
         let expected = [(1701, 2), (1101, 0)].map(|(id, cond_count)| ReserveCard {
             id: CardId(id),
             cond_count,
         });
-        assert_eq!(plain.setup.seats[1].reserve, expected);
-        assert_eq!(puzzle.setup.seats[1].reserve, expected);
-        assert_eq!(plain.setup.seats[0].reserve, []);
+
+        for business in [
+            GCGGameBusinessType::NONE,
+            GCGGameBusinessType::WORLD_CHALLENGE,
+            GCGGameBusinessType::QUEST,
+            GCGGameBusinessType::ACTIVITY_PVE_PUZZLE,
+        ] {
+            let request = CreateGcgDuelReq {
+                business_type: u32::try_from(business.0).unwrap(),
+                ..request(1101, vec![player(1)])
+            };
+
+            let planned = planned(&request, &GcgConfig::default()).unwrap();
+
+            assert_eq!(planned.setup.seats[1].reserve, expected, "{}", business.0);
+            assert_eq!(planned.setup.seats[0].reserve, [], "{}", business.0);
+        }
+    }
+
+    #[test]
+    fn a_drafted_ai_seat_has_no_reserve() {
+        let lone = CreateGcgDuelReq {
+            ai_seat: Some(player(0)),
+            ..request(1101, vec![player(1)])
+        };
+
+        let planned = planned(&lone, &GcgConfig::default()).unwrap();
+
+        assert_eq!(planned.seats[1], Seat::Ai { deck: DeckId(0) });
+        assert_eq!(planned.setup.seats[1].reserve, []);
     }
 
     #[test]
