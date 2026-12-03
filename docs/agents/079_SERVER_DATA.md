@@ -6839,3 +6839,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   several accounts and days, set against the refresh constant's slots.
 - **Recoverable:** partial: the states fully; the refresh rule a guess fitted to the recordings.
 - **Recorded:** `[12-03-2026]` plan 060, `feat/game-waiting-builds-a` (QST-102).
+- [12-03-2026] `feat/player-quest-anecdotes` (QST-301, PRO-324): the five messages are mapped on
+  their 7.2 ids (29625, 20976, 7200, 28396, 3545) and the server answers `AnecdoteGetDataReq` and
+  sends `AnecdoteInfoUpdateNotify` on each `FINISH_ANECDOTE`. Until the refresh is recovered it
+  uses an agent fallback: every `AnecdoteExcelConfigData` row is open at state 2 and every
+  `AnecdoteAreaExcelConfigData` area unlocked, a finished one stays at 3 with a finish count of 1,
+  and nothing refreshes or deletes one. Still missing: the refresh rule, which anecdotes official
+  opens at once, the wish and reward progress, and any state an anecdote holds before 2.
