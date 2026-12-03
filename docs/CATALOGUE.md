@@ -13312,8 +13312,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     <end>`, with `<begin>` before now and `<end>` a month later, and log in with quest 202102
     finished; the gate trace's `GetActivityInfoRsp` lists `roguelike_dungeon_info` with runes
     101 to 109, stages 1 to 5 with stage 1 open, and a `content_close_time` on day 19.
-    - waiting: client recovery (IDA: the v72 `RoguelikeDungeonActivityDetailInfo` has no rune lists:
-      its uint32 lists at 1 and 4 are unnamed)
+    - blocked: prerequisite (no 7.2 code reads the roguelike detail, so its unnamed uint32 lists
+      at 1 and 4 cannot be named from the client, 062 "Roguelike runs" 12-03)
   - [ ] **In-game:** with that schedule past its content stay, log in; the gate trace's
     `GetActivityInfoRsp` for 2008 has `is_common_content_closed` false and its roguelike detail
     `is_content_closed` true, and `EquipRoguelikeRuneReq` answers 10046.
@@ -13335,8 +13335,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     open as above and quest 202102 finished, pick four avatars for stage 1 and start it (9347);
     the client loads dungeon 3017 (scene 47001) with copies of the four as the team, and the
     gate trace's next `ActivityInfoNotify` for 2008 has stage 1 in combat at level 1.
-    - waiting: client recovery (IDA: the v72 `RogueStageInfo` has no `is_in_combat`: its bools at 5
-      and 14 are unnamed)
+    - blocked: prerequisite (no 7.2 code reads the roguelike detail, so `RogueStageInfo`'s unnamed
+      bools at 5 and 14 cannot be named from the client, 062 "Roguelike runs" 12-03)
     - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
       no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** in that level, reach the exit whose group calls
@@ -13364,8 +13364,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** on day 1 of the 2008 schedule with no coin B, send
     `UpgradeRoguelikeShikigamiReq` for group 1 level 1; it answers
     `ROGUELIKE_COIN_B_NOT_ENOUGH` (10032), and level 2 answers -1.
-    - waiting: client recovery (IDA: `UpgradeRoguelikeShikigamiReq` has no 7.2 command id; built on
-      the base schema, q368 assumed)
+    - blocked: prerequisite (the 7.2 shikigami page runs no logic, so no 7.2 code sends
+      `UpgradeRoguelikeShikigamiReq`, which has no 7.2 command id; built on the base schema, q368
+      assumed, 062 "Roguelike runs" 12-03)
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2013001 2013 <begin>
     <end>` (`<begin>` before now, `<end>` a month later) and log in; the gate trace's
     `GetActivityInfoRsp` for 2013 lists rogue diary stage 1. Send `StartRogueDiaryPlayReq` for
