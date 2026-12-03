@@ -15538,11 +15538,12 @@ Crates: game (`coop/apply.rs`, `coop/judge.rs`, `coop/admit.rs`, `coop/chat.rs`,
     Request to Join button is back (about 15 s); B gets a fresh request and accepting it joins A.
     The 7.2 client greys the button for about 5 s after the 10 s auto-decline, so a re-apply inside
     the server's 15 s window can't be sent.
-- [x] **MP-12** The host's co-op setting decides the request, unless a blacklist on either side refused it first (MP-5): "no entry" refuses, "enter freely" lets the guest in without asking, "after apply" asks the host.
-  - unit-tested: game `no_enter_refuses_enter_freely_accepts_and_after_apply_asks`, `an_enter_freely_host_is_joined_without_being_asked`, `a_host_who_blocks_the_applicant_refuses_with_blacklist`, `a_player_in_the_hosts_world_who_blocks_the_applicant_refuses_it`, `an_applicant_whose_card_blocks_anyone_in_the_world_is_refused`, `the_blacklist_refuses_after_the_host_lookup_and_before_the_scene_and_slots`, `an_applicant_whose_card_blocks_the_host_is_refused_without_asking`, `a_no_enter_host_refuses_a_blocked_applicant_with_blacklist`
+- [x] **MP-12** The host's co-op setting decides the request, unless a blacklist on either side refused it first (MP-5): "enter freely" lets the guest in without asking, and every other setting, "no entry" included, asks the host, as official `onPlayerApplyEnterMpNotify` sends anything but "enter freely" to `onBeApplied`.
+  - plan: 033
+  - unit-tested: game `enter_freely_accepts_and_every_other_setting_asks_the_host`, `a_no_enter_host_is_asked_like_an_after_apply_one`, `an_enter_freely_host_is_joined_without_being_asked`, `a_host_who_blocks_the_applicant_refuses_with_blacklist`, `a_player_in_the_hosts_world_who_blocks_the_applicant_refuses_it`, `an_applicant_whose_card_blocks_anyone_in_the_world_is_refused`, `the_blacklist_refuses_after_the_host_lookup_and_before_the_scene_and_slots`, `an_applicant_whose_card_blocks_the_host_is_refused_without_asking`, `a_no_enter_host_refuses_a_blocked_applicant_with_blacklist`
   - see also: ACC-68, ACC-69
   - [x] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
-  - [x] **In-game:** with B's co-op setting on "no entry", A presses Request to Join on B's card; A's client shows the refusal and B sees no popup.
+  - [ ] **In-game:** with two 7.2 clients and B's co-op setting on "no entry", A presses Request to Join on B's card from the friend list; the server log shows `PlayerApplyEnterMpNotify` sent to B, and B's answer, or its prompt running out, reaches A as `PlayerApplyEnterMpResultNotify`.
 - [x] **MP-73** A host in a match (queued, starting, hosting or at a confirm prompt) refuses a Request to Join with `REASON_HOST_IN_MATCH`, after the world level check and before the full-world check and its co-op setting, as official `onPlayerApplyEnterMpNotify`; the home apply's owner check reads the same match state.
   - plan: 033
   - unit-tested: game `a_host_in_a_match_refuses_with_host_in_match_before_the_full_world_and_its_setting`
