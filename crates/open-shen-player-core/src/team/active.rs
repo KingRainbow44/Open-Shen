@@ -7,7 +7,9 @@ use open_shen_types::Guid;
 use tracing::warn;
 
 use super::facts::WorldFacts;
-use super::presets::{check_can_take_field, check_change_current, current_avatar, refresh_active};
+use super::presets::{
+    check_can_take_field, check_change_current, check_new_current, current_avatar, refresh_active,
+};
 use super::{TeamId, TeamPreset, TeamRules, Teams, lock, specified};
 use crate::avatar;
 use crate::event::{PlayerEventKind, emit_player};
@@ -59,6 +61,37 @@ pub fn set_mp_team(
     allowed: usize,
     alive: impl Fn(Entity) -> bool,
 ) -> Result<(), Retcode> {
+    check_mp_team(world, player, guids, current, allowed, &alive)?;
+    check_change_current(world, player, current, &alive)?;
+
+    put_mp_team(world, player, guids, current);
+    Ok(())
+}
+
+/// `set_mp_team` for a revive: official `changeCurAvatar` there skips the switch cooldown.
+pub fn set_mp_team_after_revive(
+    world: &mut World,
+    player: Entity,
+    guids: &[Guid],
+    current: Guid,
+    allowed: usize,
+    alive: impl Fn(Entity) -> bool,
+) -> Result<(), Retcode> {
+    check_mp_team(world, player, guids, current, allowed, &alive)?;
+    check_new_current(world, player, current, &alive)?;
+
+    put_mp_team(world, player, guids, current);
+    Ok(())
+}
+
+fn check_mp_team(
+    world: &World,
+    player: Entity,
+    guids: &[Guid],
+    current: Guid,
+    allowed: usize,
+    alive: impl Fn(Entity) -> bool,
+) -> Result<(), Retcode> {
     if !WorldFacts::of(world, player).in_mp() {
         return Err(Retcode::FAIL);
     }
@@ -69,16 +102,18 @@ pub fn set_mp_team(
     if !guids.contains(&current) {
         return Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM);
     }
-    check_can_take_field(world, player, guids, &alive)?;
-    check_change_current(world, player, current, &alive)?;
 
+    check_can_take_field(world, player, guids, alive)
+}
+
+/// Official `changeCurAvatar` starts the switch cooldown when the lead moves.
+fn put_mp_team(world: &mut World, player: Entity, guids: &[Guid], current: Guid) {
     let team = MpTeam {
         avatars: guids.to_vec(),
         lead: current,
     };
     world.entity_mut(player).insert(team);
     refresh_active(world, player);
-    Ok(())
 }
 
 /// Official `tryAddAvatarToTeamAfterUseReviveItem`'s share and lead; a full one restarts with it.
@@ -534,7 +569,7 @@ fn is_avatar_of(world: &World, player: Entity, guid: Guid) -> bool {
 mod tests {
     use open_shen_proto::game::ActionReasonType;
 
-    use open_shen_types::{AvatarId, MainQuestId, QuestId};
+    use open_shen_types::{AvatarId, MainQuestId, QuestId, UnixMillis};
 
     use super::*;
     use crate::avatar::trial::{GrantMode, TrialGrant, grant};
@@ -867,6 +902,53 @@ mod tests {
             Some(&LastAvatarChange(NOW))
         );
         assert_eq!(back, Err(Retcode::AVATAR_IN_CD));
+    }
+
+    #[test]
+    fn a_revive_moves_the_co_op_lead_inside_the_switch_cooldown() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        harness
+            .world
+            .entity_mut(player)
+            .insert(LastAvatarChange(NOW));
+        let world = &mut harness.world;
+
+        let swapped = set_mp_team(world, player, &[lumine, traveler], traveler, 2, |_| true);
+        harness.set_now(UnixMillis(NOW.0 + 1));
+        let world = &mut harness.world;
+        set_mp_team_after_revive(world, player, &[lumine, traveler], traveler, 2, |_| true)
+            .unwrap();
+
+        assert_eq!(swapped, Err(Retcode::AVATAR_IN_CD));
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(active.current, aether);
+        let started = LastAvatarChange(UnixMillis(NOW.0 + 1));
+        assert_eq!(
+            harness.world.get::<LastAvatarChange>(player),
+            Some(&started)
+        );
+    }
+
+    #[test]
+    fn a_revive_still_refuses_a_dead_lead() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let world = &mut harness.world;
+
+        let dead =
+            set_mp_team_after_revive(world, player, &[lumine, traveler], traveler, 2, |avatar| {
+                avatar != aether
+            });
+
+        assert_eq!(dead, Err(Retcode::AVATAR_NOT_ALIVE));
+        assert!(harness.world.get::<MpTeam>(player).is_none());
     }
 
     #[test]

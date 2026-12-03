@@ -251,9 +251,28 @@ pub(super) fn check_change_current(
     guid: Guid,
     alive: impl Fn(Entity) -> bool,
 ) -> Result<(), Retcode> {
+    let changes = check_new_current(world, player, guid, alive)?;
+    let cd = world.resource::<TeamRules>().change_avatar_cd;
+    let now = world.resource::<WallClock>().now();
+    let cooling = world
+        .get::<LastAvatarChange>(player)
+        .is_some_and(|last| now < last.0.saturating_add(cd));
+    if changes && cooling {
+        return Err(Retcode::AVATAR_IN_CD);
+    }
+    Ok(())
+}
+
+/// `check_change_current` short of the cooldown; true when `guid` is not the current avatar.
+pub(super) fn check_new_current(
+    world: &World,
+    player: Entity,
+    guid: Guid,
+    alive: impl Fn(Entity) -> bool,
+) -> Result<bool, Retcode> {
     let (current, current_guid) = current_avatar(world, player).ok_or(Retcode::FAIL)?;
     if guid == current_guid {
-        return Ok(());
+        return Ok(false);
     }
     if !alive(current) {
         return Err(Retcode::CUR_AVATAR_NOT_ALIVE);
@@ -263,15 +282,7 @@ pub(super) fn check_change_current(
     if !alive(target) {
         return Err(Retcode::AVATAR_NOT_ALIVE);
     }
-    let cd = world.resource::<TeamRules>().change_avatar_cd;
-    let now = world.resource::<WallClock>().now();
-    let cooling = world
-        .get::<LastAvatarChange>(player)
-        .is_some_and(|last| now < last.0.saturating_add(cd));
-    if cooling {
-        return Err(Retcode::AVATAR_IN_CD);
-    }
-    Ok(())
+    Ok(true)
 }
 
 /// Official `checkAvatarTeamCanJoinSceneTeam`.
