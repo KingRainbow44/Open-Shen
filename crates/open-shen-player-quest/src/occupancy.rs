@@ -442,7 +442,6 @@ pub(crate) fn rollback_shared(world: &mut World, player: Entity, quest: QuestId)
         .exclusive
         .iter()
         .flat_map(|npc| data.quest().shared_npc_quests(*npc))
-        .filter(|sharer| *sharer != quest)
         .filter(unfinished)
         .collect();
 
@@ -622,8 +621,9 @@ mod tests {
     use crate::handler::Handlers;
     use crate::scripts::{NpcScript, ParentQuestScript, QuestScript, ScriptPoint};
     use crate::testing::{
-        HELD_NPC, HELD_PLACE, HOLDER_QUEST, Harness, MUTUAL_FIRST, MUTUAL_SECOND, PLACE_WAITER,
-        PLACED, SECOND_WAITER, SELF_SHARER, SHARE_VAR, SHARER_QUEST, WAITER_QUEST, of, test_tables,
+        CONVERGE_LEFT, CONVERGE_RIGHT, CONVERGE_ROOT, CONVERGE_TAIL, HELD_NPC, HELD_PLACE,
+        HOLDER_QUEST, Harness, MUTUAL_FIRST, MUTUAL_SECOND, PLACE_WAITER, PLACED, SECOND_WAITER,
+        SELF_SHARER, SHARE_VAR, SHARER_QUEST, WAITER_QUEST, of, test_tables,
     };
 
     fn accept(harness: &mut Harness, quest: QuestId, source: AcceptSource) {
@@ -814,7 +814,7 @@ mod tests {
     }
 
     #[test]
-    fn two_steps_sharing_each_others_npc_roll_each_other_back_once_per_start() {
+    fn a_restarted_step_never_rolls_back_the_start_that_restarted_it() {
         let mut harness = sharing_harness();
 
         accept(&mut harness, MUTUAL_FIRST, AcceptSource::Cond);
@@ -824,7 +824,25 @@ mod tests {
         assert_eq!(state(&harness, MUTUAL_SECOND), Some(QuestState::Unfinished));
         let deleted: Vec<wire::QuestDelNotify> = of(&harness.sent());
         assert_eq!(deletions(&deleted, MUTUAL_FIRST), 1);
-        assert_eq!(deletions(&deleted, MUTUAL_SECOND), 1);
+        assert_eq!(deletions(&deleted, MUTUAL_SECOND), 0);
+    }
+
+    #[test]
+    fn two_rollback_chains_meeting_on_one_step_roll_it_back_twice() {
+        let mut harness = sharing_harness();
+        for quest in [CONVERGE_LEFT, CONVERGE_RIGHT, CONVERGE_TAIL] {
+            accept(&mut harness, quest, AcceptSource::Cond);
+            assert_eq!(state(&harness, quest), Some(QuestState::Unfinished));
+        }
+        harness.sent();
+
+        accept(&mut harness, CONVERGE_ROOT, AcceptSource::Gm);
+
+        assert_eq!(state(&harness, CONVERGE_TAIL), Some(QuestState::Unfinished));
+        let deleted: Vec<wire::QuestDelNotify> = of(&harness.sent());
+        assert_eq!(deletions(&deleted, CONVERGE_LEFT), 1);
+        assert_eq!(deletions(&deleted, CONVERGE_RIGHT), 1);
+        assert_eq!(deletions(&deleted, CONVERGE_TAIL), 2);
     }
 
     #[test]

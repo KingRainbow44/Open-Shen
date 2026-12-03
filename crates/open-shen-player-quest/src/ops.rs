@@ -120,8 +120,8 @@ enum Draining {
 pub(crate) struct QuestOps {
     queue: VecDeque<QuestOp>,
     draining: Draining,
-    /// Sharers this drain rolled back, each to the start whose rollback chain reached it.
-    rolled_back: BTreeMap<QuestId, QuestId>,
+    /// Each queued shared restart's chain of starts that led to it, oldest restart first.
+    restarts: BTreeMap<QuestId, VecDeque<Vec<QuestId>>>,
 }
 
 pub(crate) type RunOp = fn(&mut World, Entity, QuestOp);
@@ -164,7 +164,7 @@ pub(crate) fn guarded(world: &mut World, player: Entity, body: impl FnOnce(&mut 
     push_all(world, player, []);
 }
 
-/// The sharers `quest`'s start rolls back, once per originating start: official loops forever.
+/// The sharers `quest`'s start rolls back, minus the starts that restarted it: official loops.
 pub(crate) fn claim_rollbacks(
     world: &mut World,
     player: Entity,
@@ -174,14 +174,20 @@ pub(crate) fn claim_rollbacks(
     let Some(mut ops) = world.get_mut::<QuestOps>(player) else {
         return sharers.into_iter().collect();
     };
-    let origin = ops.rolled_back.get(&quest).copied().unwrap_or(quest);
+    let mut chain = ops
+        .restarts
+        .get_mut(&quest)
+        .and_then(VecDeque::pop_front)
+        .unwrap_or_default();
+    chain.push(quest);
 
     let fresh: Vec<QuestId> = sharers
         .into_iter()
-        .filter(|sharer| ops.rolled_back.get(sharer) != Some(&origin))
+        .filter(|sharer| !chain.contains(sharer))
         .collect();
     for sharer in &fresh {
-        ops.rolled_back.insert(*sharer, origin);
+        let queued = ops.restarts.entry(*sharer).or_default();
+        queued.push_back(chain.clone());
     }
 
     fresh
@@ -259,7 +265,7 @@ pub(crate) fn push_with(
 
     if let Some(mut queue) = world.get_mut::<QuestOps>(player) {
         queue.draining = Draining::Idle;
-        queue.rolled_back.clear();
+        queue.restarts.clear();
     }
 }
 
