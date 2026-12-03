@@ -140,7 +140,9 @@ Seed values for the overlay (fan-made, as Grasscutter and AstaPS ship them in
 | SuperNearby | 20 | 20 | 1 |
 
 `LittleRemote` is an agent pick (the fan-made row says range 16, one cell, too short for quest
-390's light seals; 079 vision entry); the official value is unrecovered.
+390's light seals; 079 vision entry), and the live pack's `Server/VisionLevel.json` carries the
+same pick; the official value is unrecovered. The pack's other rows are official, `Super`
+included (range 4400, width 400), plus `HalfRemote` (range 400, width 100).
 
 The game builds `VisionTable::from_rows` from the overlay and inserts it through the world preset.
 A pack without `Server/VisionLevel.json` starts with the seed values above compiled into the

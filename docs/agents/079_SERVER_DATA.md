@@ -364,6 +364,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   value a saurian's ball pick refills.
 - [12-02-2026] Human-dragon phlogiston ball pick: the assumed answer built
   (`feat/world-gadget-phlogiston-ball`).
+- [12-03-2026] Platform exclusive weapon affixes: the affix grant asks the rule (056,
+  `feat/player-avatar-exclusive-weapon-affix`); the death zone entry's plans line names 069's
+  built `death_zone.rs` and `regional_play.rs`.
 
 ## Entries
 
@@ -3763,7 +3766,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Death zone and regional play configs
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
-  `069_FEATURE_EXPLORATION.md` (`regional_play`, not built).
+  `069_FEATURE_EXPLORATION.md` (`open-shen-feature-exploration` `death_zone.rs`,
+  `regional_play.rs`).
 - **Missing:** official `death_zone/ConfigDeathZone.json` (per zone `id`, `isDefaultOpen`,
   `level`, `groupList`, `polygonList`) and `regional_play/ConfigRegionalPlay.json` (per play name
   `playType` `DeathZone`, `LightStone` or `MichiaeMatsuri`, `modeType`, `bindScene`,
@@ -4767,7 +4771,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   exclusive gliders"), and `AvatarTables::exclusive_object_can_use` answers for them, but the
   affix grant does not ask it yet.
 - [11-30-2026] The pack's `Server/ExclusiveRule.json` holds both weapon rows.
-- [12-03-2026] (02:21:04) CMB-153: the affix grant asks the rule now (056). Still missing: a rule for any
+- [12-03-2026] CMB-153: the affix grant asks the rule now (056). Still missing: a rule for any
   weapon newer than 3.4.
 
 ### Vehicle const slot order
