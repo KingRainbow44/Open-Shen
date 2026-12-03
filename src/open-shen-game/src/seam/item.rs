@@ -24,6 +24,7 @@ use open_shen_world_scene::team::{CurrentAvatar, on_field};
 use tracing::debug;
 
 use super::equip::cur_avatar_on_scene;
+use super::team::add_revived_to_share;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(weapon_upgrade);
@@ -185,9 +186,15 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
     };
 
     let item = plan.item();
+    let mut relived = false;
     for effect in consume(world, plan) {
+        relived |= matches!(effect, ItemEffect::Relive { .. });
         apply(world, ctx.player, item, effect);
     }
+    if relived && req.is_enter_mp_dungeon_team && req.target_guid != 0 {
+        add_revived_to_share(world, ctx.player, Guid(req.target_guid));
+    }
+
     rsp.item_id = item.0;
     rsp
 }

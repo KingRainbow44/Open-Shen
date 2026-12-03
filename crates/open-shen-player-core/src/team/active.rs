@@ -7,7 +7,9 @@ use open_shen_types::Guid;
 use tracing::warn;
 
 use super::facts::WorldFacts;
-use super::presets::{check_can_take_field, check_change_current, current_avatar};
+use super::presets::{
+    check_can_take_field, check_change_current, check_new_current, current_avatar, refresh_active,
+};
 use super::{TeamId, TeamPreset, TeamRules, Teams, lock, specified};
 use crate::avatar;
 use crate::event::{PlayerEventKind, emit_player};
@@ -59,6 +61,37 @@ pub fn set_mp_team(
     allowed: usize,
     alive: impl Fn(Entity) -> bool,
 ) -> Result<(), Retcode> {
+    check_mp_team(world, player, guids, current, allowed, &alive)?;
+    check_change_current(world, player, current, &alive)?;
+
+    put_mp_team(world, player, guids, current);
+    Ok(())
+}
+
+/// `set_mp_team` for a revive: official `changeCurAvatar` there skips the switch cooldown.
+pub fn set_mp_team_after_revive(
+    world: &mut World,
+    player: Entity,
+    guids: &[Guid],
+    current: Guid,
+    allowed: usize,
+    alive: impl Fn(Entity) -> bool,
+) -> Result<(), Retcode> {
+    check_mp_team(world, player, guids, current, allowed, &alive)?;
+    check_new_current(world, player, current, &alive)?;
+
+    put_mp_team(world, player, guids, current);
+    Ok(())
+}
+
+fn check_mp_team(
+    world: &World,
+    player: Entity,
+    guids: &[Guid],
+    current: Guid,
+    allowed: usize,
+    alive: impl Fn(Entity) -> bool,
+) -> Result<(), Retcode> {
     if !WorldFacts::of(world, player).in_mp() {
         return Err(Retcode::FAIL);
     }
@@ -69,16 +102,44 @@ pub fn set_mp_team(
     if !guids.contains(&current) {
         return Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM);
     }
-    check_can_take_field(world, player, guids, &alive)?;
-    check_change_current(world, player, current, &alive)?;
 
+    check_can_take_field(world, player, guids, alive)
+}
+
+/// Official `changeCurAvatar` starts the switch cooldown when the lead moves.
+fn put_mp_team(world: &mut World, player: Entity, guids: &[Guid], current: Guid) {
     let team = MpTeam {
         avatars: guids.to_vec(),
         lead: current,
     };
     world.entity_mut(player).insert(team);
-    write_active(world, player);
-    Ok(())
+    refresh_active(world, player);
+}
+
+/// Official `tryAddAvatarToTeamAfterUseReviveItem`'s share and lead; a full one restarts with it.
+pub fn revived_share(
+    share: &[Guid],
+    revived: Guid,
+    current: Option<Guid>,
+    allowed: usize,
+) -> (Vec<Guid>, Guid) {
+    if share.len() < allowed {
+        let mut guids = share.to_vec();
+        guids.push(revived);
+        return (guids, revived);
+    }
+
+    let mut guids = vec![revived];
+    for guid in current.into_iter().chain(share.iter().copied()) {
+        if guids.len() < allowed && !guids.contains(&guid) {
+            guids.push(guid);
+        }
+    }
+
+    let lead = current
+        .filter(|guid| guids.contains(guid))
+        .unwrap_or(revived);
+    (guids, lead)
 }
 
 /// Puts back a co-op team kept earlier, unchecked; nothing once the player left co-op.
@@ -508,7 +569,7 @@ fn is_avatar_of(world: &World, player: Entity, guid: Guid) -> bool {
 mod tests {
     use open_shen_proto::game::ActionReasonType;
 
-    use open_shen_types::{AvatarId, MainQuestId, QuestId};
+    use open_shen_types::{AvatarId, MainQuestId, QuestId, UnixMillis};
 
     use super::*;
     use crate::avatar::trial::{GrantMode, TrialGrant, grant};
@@ -523,6 +584,36 @@ mod tests {
             .get_ref::<ActiveTeam>()
             .unwrap()
             .is_changed()
+    }
+
+    const ONE: Guid = Guid(1);
+    const TWO: Guid = Guid(2);
+    const THREE: Guid = Guid(3);
+    const REVIVED: Guid = Guid(9);
+
+    #[test]
+    fn a_share_with_room_takes_the_revived_avatar_as_its_lead() {
+        let (share, lead) = revived_share(&[ONE, TWO], REVIVED, Some(TWO), 4);
+        assert_eq!(share, [ONE, TWO, REVIVED]);
+        assert_eq!(lead, REVIVED);
+    }
+
+    #[test]
+    fn a_full_share_puts_the_revived_first_then_the_current_and_keeps_the_current_lead() {
+        let (share, lead) = revived_share(&[ONE, TWO, THREE], REVIVED, Some(TWO), 3);
+        assert_eq!(share, [REVIVED, TWO, ONE]);
+        assert_eq!(lead, TWO);
+
+        let (share, lead) = revived_share(&[ONE], REVIVED, Some(ONE), 1);
+        assert_eq!(share, [REVIVED]);
+        assert_eq!(lead, REVIVED);
+    }
+
+    #[test]
+    fn a_full_share_without_a_current_avatar_fills_from_the_old_order() {
+        let (share, lead) = revived_share(&[ONE, TWO], REVIVED, None, 2);
+        assert_eq!(share, [REVIVED, ONE]);
+        assert_eq!(lead, REVIVED);
     }
 
     #[test]
@@ -790,6 +881,73 @@ mod tests {
         assert_eq!(past_share, Err(Retcode::FAIL));
         assert_eq!(unlisted, Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM));
         assert_eq!(repeated, Err(Retcode::DUPLICATE_AVATAR));
+        assert!(harness.world.get::<MpTeam>(player).is_none());
+    }
+
+    #[test]
+    fn a_co_op_team_moving_the_lead_starts_the_switch_cooldown() {
+        let mut harness = Harness::spawned();
+        let [traveler, other, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        let world = &mut harness.world;
+
+        set_mp_team(world, player, &[lumine, other], lumine, 2, |_| true).unwrap();
+        assert!(world.get::<LastAvatarChange>(player).is_none());
+        set_mp_team(world, player, &[lumine, traveler], traveler, 2, |_| true).unwrap();
+        let back = set_mp_team(world, player, &[lumine, traveler], lumine, 2, |_| true);
+
+        assert_eq!(
+            harness.world.get::<LastAvatarChange>(player),
+            Some(&LastAvatarChange(NOW))
+        );
+        assert_eq!(back, Err(Retcode::AVATAR_IN_CD));
+    }
+
+    #[test]
+    fn a_revive_moves_the_co_op_lead_inside_the_switch_cooldown() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        harness
+            .world
+            .entity_mut(player)
+            .insert(LastAvatarChange(NOW));
+        let world = &mut harness.world;
+
+        let swapped = set_mp_team(world, player, &[lumine, traveler], traveler, 2, |_| true);
+        harness.set_now(UnixMillis(NOW.0 + 1));
+        let world = &mut harness.world;
+        set_mp_team_after_revive(world, player, &[lumine, traveler], traveler, 2, |_| true)
+            .unwrap();
+
+        assert_eq!(swapped, Err(Retcode::AVATAR_IN_CD));
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(active.current, aether);
+        let started = LastAvatarChange(UnixMillis(NOW.0 + 1));
+        assert_eq!(
+            harness.world.get::<LastAvatarChange>(player),
+            Some(&started)
+        );
+    }
+
+    #[test]
+    fn a_revive_still_refuses_a_dead_lead() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let world = &mut harness.world;
+
+        let dead =
+            set_mp_team_after_revive(world, player, &[lumine, traveler], traveler, 2, |avatar| {
+                avatar != aether
+            });
+
+        assert_eq!(dead, Err(Retcode::AVATAR_NOT_ALIVE));
         assert!(harness.world.get::<MpTeam>(player).is_none());
     }
 

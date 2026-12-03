@@ -500,7 +500,8 @@ and info hooks, and the moderation callout.
   `consume` with each `ItemEffect` applied through world-combat: `add_energy` (reason
   `ENERGY_BALL`, the item id), `change_stamina`, `heal` (reason `AddItem`) on the living targets,
   `revive` (reason `AddRevive`, `ReviveHp::Kept`), `add_team_buff`, `add_avatar_buff` and
-  `add_satiation`, or world-gadget's `spawn_at_avatar` for `MAKE_GADGET`.
+  `add_satiation`, or world-gadget's `spawn_at_avatar` for `MAKE_GADGET`. A revive with
+  `is_enter_mp_dungeon_team` then goes to `team.rs`'s `add_revived_to_share`.
 - `ley_line.rs`: With feature-activity, the Stygian Onslaught team confirm (20391): 14271
   from inside the fight and 14283 from a co-op world, then feature-activity's `start_ley_line`
   and `dungeon.rs`'s `enter_activity_dungeon` at point 0, answered by 28510; the fight's first
@@ -810,7 +811,10 @@ and info hooks, and the moderation callout.
   `lead_with_the_entry` is its `joined` hook: a co-op entry that kept the share without the
   team's lead hands the lead to the share's lead with player-core's `replace_current`.
   `ChangeMpTeamAvatarReq` goes to player-core's `set_mp_team` with world-scene's
-  `allowed_avatars` share of `field_players_counting` (a loading guest counts itself). `ChangeAvatarReq` first needs the avatar
+  `allowed_avatars` share of `field_players_counting` (a loading guest counts itself);
+  `add_revived_to_share` (official `tryAddAvatarToTeamAfterUseReviveItem`) writes player-core's
+  `revived_share` through `set_mp_team_after_revive`, which skips the switch cooldown, after the
+  safe state check. `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
   included), and none during a transfer; `change_on_field_avatar` holds those checks for the
   quest exec too. `ChangeTeamNameReq` goes straight to player-core's `rename`. World-scene's

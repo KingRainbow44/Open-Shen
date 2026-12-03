@@ -289,12 +289,16 @@ Host side, on B, serving `R.game.{id}.mp.apply`: directory lookup of the host, t
    official `onPlayerApplyEnterMpNotify` order: host present (`REASON_PLAYER_NOT_IN_PLAYER_WORLD`);
    no player in the host's world, the host included, blocks the applicant, and the applicant
    card's `blacklist_uid_list` holds none of them (`REASON_PLAYER_IN_BLACKLIST`); host in its own
-   big world's main scene (`REASON_SCENE_CANNOT_ENTER`); players plus reserved slots below 4
-   (`REASON_MAX_PLAYER`); host not in a match (`REASON_HOST_IN_MATCH`, not built). A refusal
+   big world's main scene (`REASON_SCENE_CANNOT_ENTER`); host's world level not above the
+   card's `world_level` (`REASON_WORLD_LEVEL_LOWER_THAN_HOST`); host not in a match, its
+   `MatchState` idle as the home apply reads it (`REASON_HOST_IN_MATCH`, official
+   `PlayerMatchComp::isInMatch`). A refusal
    never reaches the host: the applicant gets its `PlayerApplyEnterMpRsp` 0, then the result
    notify with `is_agreed` false and the reason.
 2. By the host's `MpSettingType`: `NO_ENTER` refuses with `REASON_PLAYER_CANNOT_ENTER_MP`;
-   `ENTER_FREELY` accepts (`AllowedGuests` entry, reply `ACCEPTED`); `ENTER_AFTER_APPLY` records
+   `ENTER_FREELY` refuses with `REASON_ALLOW_ENTER_PLAYER_FULL` when players plus reserved slots
+   reach 4 (official `isAllowEnterPlayerFull`; official's `REASON_MAX_PLAYER` is a server-wide
+   online count, not built), else accepts (`AllowedGuests` entry, reply `ACCEPTED`); `ENTER_AFTER_APPLY` records
    the apply in `ApplyBook` and sends the payload's `PlayerApplyEnterMpNotify` to the host (reply
    `QUEUED`). A repeat apply from the same guest while one is pending, which the guest's own
    applying window allows only after 10 s, replaces the pending one and sends the host the notify
@@ -1218,7 +1222,8 @@ Unit tests:
 
 - `judge.rs`: `applying_to_yourself_is_refused`, `applying_from_a_dungeon_is_refused`,
   `applying_with_a_guest_in_your_world_is_refused`, `a_second_apply_in_flight_is_refused`,
-  `a_full_world_refuses_with_max_player`, `a_host_who_blocks_the_applicant_refuses_with_blacklist`,
+  `a_full_world_refuses_only_an_enter_freely_host_with_allow_enter_player_full`,
+  `a_host_who_blocks_the_applicant_refuses_with_blacklist`,
   `a_player_in_the_hosts_world_who_blocks_the_applicant_refuses_it`,
   `an_applicant_whose_card_blocks_anyone_in_the_world_is_refused`,
   `the_blacklist_refuses_after_the_host_lookup_and_before_the_scene_and_slots`,
@@ -1226,6 +1231,8 @@ Unit tests:
   `applying_to_a_player_you_block_is_refused_after_the_open_state_check`,
   `a_no_enter_host_refuses_a_blocked_applicant_with_blacklist`,
   `no_enter_refuses_enter_freely_accepts_and_after_apply_asks`,
+  `a_host_in_a_match_refuses_with_host_in_match_before_the_full_world_and_its_setting`,
+  `a_host_above_the_cards_world_level_refuses_after_the_scene_and_before_the_match`,
   `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`.
 - `apply.rs` (two worlds, in-process broker, paused time):
   `an_apply_reaches_the_host_as_an_apply_notify`, `a_repeat_apply_after_the_window_asks_the_host_again`,
@@ -2527,3 +2534,15 @@ the feature each proves:
   (`fix/world-group-owner-and-mp-held`): it reads only the world's flag, so a held (disconnected)
   guest counts no more than any other player; world-dungeon's `is_host_in_mp` now reads
   `WorldState.mode` too. In-game: DUN-45.
+- [12-03-2026] (02:05:00) MP-73 on `feat/game-mp-apply-host-in-match`: `judge::host_judges`
+  refuses a host in a match with `REASON_HOST_IN_MATCH` after the slot check and before the co-op
+  setting, as official `onPlayerApplyEnterMpNotify`. `judge::in_match` (a `MatchState` that is not
+  idle) is now shared with the home apply's owner check. Test, seen failing on a `todo!()` stub:
+  `a_host_in_a_match_refuses_with_host_in_match_before_its_setting`.
+- [12-03-2026] (03:20:00) MP-73 review fixes: `host_judges` takes the applicant's card and
+  follows official `onPlayerApplyEnterMpNotify`: the world level check
+  (`REASON_WORLD_LEVEL_LOWER_THAN_HOST`, MP-74) before the match check, and the full world only
+  for an "enter freely" host after it, with official's `REASON_ALLOW_ENTER_PLAYER_FULL`. Tests
+  seen failing first: `a_full_world_refuses_only_an_enter_freely_host_with_allow_enter_player_full`,
+  `a_host_in_a_match_refuses_with_host_in_match_before_the_full_world_and_its_setting`,
+  `a_host_above_the_cards_world_level_refuses_after_the_scene_and_before_the_match`.

@@ -290,6 +290,7 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_ecs::prelude::Registry;
+    use open_shen_proto::game::OnlinePlayerInfo;
 
     use super::*;
     use crate::coop::PlayerLeftWorld;
@@ -878,13 +879,13 @@ mod tests {
             let present = world.resource::<PlayerIndex>().get(GUEST).is_some();
             (
                 present,
-                host_judges(world, HOST, Uid(40003), &[], now),
+                host_judges(world, HOST, Uid(40003), &OnlinePlayerInfo::default(), now),
                 agree_slots(world, now),
             )
         });
         let full = (
             true,
-            Judgement::Refuse(Reason::MAX_PLAYER),
+            Judgement::Refuse(Reason::ALLOW_ENTER_PLAYER_FULL),
             Err(Retcode::MP_ALLOW_ENTER_PLAYER_FULL),
         );
         assert_eq!(held.await, full);

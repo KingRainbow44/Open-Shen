@@ -290,7 +290,8 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
     };
     let times = times(world);
     let notify = req.notify.as_ref().and_then(payload);
-    match host_judges(world, host, applicant, card_blacklist(notify.as_ref()), now) {
+    let card = sent_card(notify.as_ref()).cloned().unwrap_or_default();
+    match host_judges(world, host, applicant, &card, now) {
         Judgement::Refuse(reason) => refused(reason, name),
         Judgement::Accept => {
             let until = now.saturating_add(times.enter_ttl);
@@ -336,13 +337,12 @@ fn applicant_card(world: &World, player: Entity) -> Option<OnlinePlayerInfo> {
     })
 }
 
-/// The applicant card's `blacklist_uid_list`; official reads it off the forwarded notify.
-fn card_blacklist(notify: Option<&Packet>) -> &[u32] {
+/// The applicant's card; official reads it off the forwarded notify.
+fn sent_card(notify: Option<&Packet>) -> Option<&OnlinePlayerInfo> {
     let Some(Packet::PlayerApplyEnterMpNotify(notify)) = notify else {
-        return &[];
+        return None;
     };
-    let card = notify.src_player_info.as_ref();
-    card.map_or(&[], |card| card.blacklist_uid_list.as_slice())
+    notify.src_player_info.as_ref()
 }
 
 /// On the guest's game: a result from the host's game, or one this game decided for it.
