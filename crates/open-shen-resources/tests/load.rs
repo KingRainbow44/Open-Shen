@@ -5226,6 +5226,8 @@ fn the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data
         .collect();
     assert_eq!(stages, [(1, 40), (2, 80), (3, 120)]);
     assert_eq!(tables.mechanicus_map_points.len(), 34);
+    assert_eq!(tables.mechanicus_difficulties.len(), 9);
+    assert_eq!(tables.mechanicus_difficult_level(7009), 3);
     let irodori = &tables.irodori_chess;
     assert_eq!(irodori.map_of_dungeon(7500).map(|map| map.map_id), Some(1));
     assert_eq!(
