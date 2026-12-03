@@ -770,6 +770,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   same domain kind and level band, fills it from the domain's reward preview with equal weights,
   and adds group rows for artifact sets 15027 to 15048. A recorded tree replaces the fallback.
   Dungeon 5116 (a test domain) has a statue cost but statue drop 0 and stays without one.
+- [12-03-2026] WLD-222: pack `7.2.0-wave98` adds the trees and leaves of official 4.0 data the
+  pack lacked (293 drop rows, 107 sub rows), among them chest drops 1050256 to 1050269 and
+  草龙's 461000000 to 461002400, and drop rows 21300018 to 21300034, so trees of types 18 to 34
+  drop their wood (101318 to 101334). 1,464 rows are empty; the 381, 384 and 385 tag rows are
+  empty in official 4.0 too. Boss tag rows naming no drop row fall from 625 to 599. Still
+  missing: the trees newer than official 4.0 data.
 
 ### Chest drop tags
 
@@ -791,6 +797,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: level bands and item sets; the exact drop id is a guess when two
   trees give the same items.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [12-03-2026] WLD-222: pack `7.2.0-wave98`'s `Server/ChestDrop.json` holds 1,797 rows: official
+  4.0's rows for 灵龛枫丹 and 草龙's 25 level bands join the seed, each naming a drop row the pack
+  holds. Still missing: official rows for the seed's tags and the tags newer than official 4.0
+  data.
 
 ### Chest drop fields in group scripts
 
@@ -1997,6 +2007,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `DailyTaskAction`: `condType`, `condParam`, `type`, `param`), read into
   `DailyTaskTables::finish_execs` and run by 060's finish step and pools
   (`feat/resources-extracted-overlays`). Quest tasks without a row have no cycle limit.
+- [12-03-2026] QST-114, PLT-270: pack `7.2.0-wave98`'s `Server/DailyTaskPool.json` holds 692 rows:
+  official 3.4's 527 with their weights, tags and conds, and 165 tasks newer than 3.4, 160 of them
+  with their own weight (43070, 43170, 43171, 44060 and 44230 keep the fallback 30). Still
+  missing: the newer tasks' tags and conds and those five weights.
 
 ### Challenge settle and counting
 
@@ -2377,6 +2391,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   window, past schedules and the login reward entries.
 - [12-02-2026] A bonus activity window ending at its begin loads as empty, and a row for an id the
   7.2 `BonusActivityExcelConfigData` lacks is dropped with a warning, so neither fails the pack.
+- [12-03-2026] FEA-243: pack `7.2.0-wave98` carries `Server/BonusActivitySchedule.json` with
+  windows for bonus activities 50001 to 50003, read only behind `[game.activity]
+  bonus_activity_windows`; 50004 to 50006 have no row, as the 7.2 `BonusActivityExcelConfigData`
+  lacks them. Still missing: every official sign-in and op activity window, past schedules and
+  the login reward entries.
 
 ### Gacha banners and pools
 
@@ -4167,6 +4186,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   reaches `[game.craft] escoffier_weekly_cook_cap`, whose default 0 refuses every cook. The cap is
   the count a 14241 reply stands at, with the notify's count beside it; the reset is the week
   start at which that count returns to 0.
+- [12-03-2026] FEA-106: pack `7.2.0-wave98` holds tree 21600016 (dishes 108558 and 108823,
+  weight 5000 each). Still missing: trees 21600017 and 21600018 and the weekly cap.
 
 ### Fish catch drops
 
@@ -4344,6 +4365,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   artifact main stats per slot (per element for the travelers) and some avatars' weapons. Still
   missing: every skill order, every artifact set and the other avatars' weapons
   (`docs/wave79-unblocks`).
+- [12-03-2026] ACC-177: pack `7.2.0-wave98`'s `Server/GameplayRecommendation.json` gives 51 of its
+  124 rows `weapons` (13 before), each a weapon of the avatar's type at tiers 1 to 3. Still
+  missing: every skill order, every artifact set and the other 73 avatars' weapons.
 
 ### GCG tavern character quests
 
@@ -4709,6 +4733,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-03-2026] QST-232: the live pack's `Server/CoopPointEnd.json` holds a row for 78 of the 114
   points newer than 3.4 (52 with an `endQuestList`, 26 end points with an `endMainCoop`). Still
   missing: the ends of the other 36, in chapters 101501, 107401, 107601, 108101 and 108301.
+- [12-03-2026] QST-232, QST-134: pack `7.2.0-wave98`'s `Server/CoopPointEnd.json` adds official
+  4.0's `endQuestList` for 10740110, 10740111, 10760105, 10760108, 10760109 and 10760114 to
+  10760116, so 86 of the 114 points newer than 3.4 have a row. Its `Server/QuestCoopPoint.json`
+  holds 972 rows, and mains 19075, 19152, 19153 and 19158 now keep theirs. Still missing: the
+  ends of the other 28 points (chapters 101501, 107401, 108101 and 108301) and the
+  `coopPointList` of every newer hangout but 19058, 19075, 19093, 19152, 19153, 19158, 19180 and
+  19184.
 
 ### Avatar rename mails
 
@@ -5607,6 +5638,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   event select (up, 25191; down, 29439), event detail (up, 6253; down, 26084), the card pick
   (up, 26711; down, 1524, and 29415), draw again (up, 3156; down, 7019), the card skip (up,
   22557; down, 29717) and the chance effect results (down, 3590).
+- [12-03-2026] FUT-11, QST-240: pack `7.2.0-wave98` holds act group 248001001 in its own scene
+  48001 and that scene's block, so every act group of scenes 48001 to 48003 sits in its scene.
+  No act row is added: still missing every other act's place and level, the coin a run opens
+  with and what a run offers between acts.
 
 ### Stygian Onslaught bosses and rewards
 
@@ -6141,6 +6176,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-30-2026]` plan 062, FEA-358, `feat/feature-activity-fungus-irodori-chess`.
 - [12-02-2026] FEA-358's slot answers, group ids and open days come from official 3.4's rows, so its
   check waits on a pack carrying them, not on server data.
+- [12-03-2026] FEA-358: pack `7.2.0-wave98` carries official 3.4's `flowerList` (eight slots on
+  each of the four group rows), the theme rows' group ids 1 to 4 and the chess levels' `openDays`
+  1 to 4. Nothing in this entry is missing any more.
 
 ### Spice stage opens
 
