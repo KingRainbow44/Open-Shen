@@ -47,11 +47,11 @@ pushes, general match bans, drafts, the mp play and scene play records and their
   and take, `revert_middle_state` (a stopped mp play match), `drop_limit_type`, and the GM's
   `clear_by_gm` (handing back each play's leftovers) and `force_match_by_gm`.
 - `src/persist.rs`: The `feature-match/match` save part: bans and play records with their owed
-  rewards' world levels.
-- `src/play.rs`: `PlayRecords`, `PlayRecord`, `PlayPhase`, `PlayKind`, `on_play_opened`,
-  `on_play_closed`, `open_mp_play` and `close_mp_play` (official `openMpPlay` and `closeMpPlay`,
-  `MpPlayRefusal`, `ClosedMpPlay`), the login burst's `ScenePlayInfoListNotify`
-  (`notify_scene_plays`, sent even empty).
+  rewards' world levels and a scene play's source schedule.
+- `src/play.rs`: `PlayRecords`, `PlayRecord` (a scene play's `source_schedule` too), `PlayPhase`,
+  `PlayKind`, `on_play_opened`, `on_play_closed`, `open_mp_play` and `close_mp_play` (official
+  `openMpPlay` and `closeMpPlay`, `MpPlayRefusal`, `ClosedMpPlay`), the login burst's
+  `ScenePlayInfoListNotify` (`notify_scene_plays`, sent even empty).
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/punish.rs`: `MatchPunish`, `punish` (the force quit hook for the plays), `ban_end`,
   `refresh`, `DAILY_RECOVER`, `PlayerGetForceQuitBanInfoReq` (the running hide and seek play's

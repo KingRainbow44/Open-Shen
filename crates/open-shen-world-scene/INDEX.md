@@ -88,7 +88,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   its timer, the `CutSceneFinishNotify` handler, `player_left` from `leave_scene`,
   `player_entered` from the init finish (replays for the last one waited on), and the end
   (`CutSceneEndNotify`, `CutSceneEnded` with its `CutSceneOutcome`).
-- `src/enter/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's order;
+- `src/enter/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's order
+  (the scene's play team entities to every scene player, as official `notifyAllPlayTeamEntity`);
   a full entry asks the `entry_avatar_rows` hooks for each field avatar after the game time.
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason` (with official's three trans climate
   reasons, the home scene jump, the gallery, the gallery back and the force quit), `resolve` to a scene and position (a
@@ -227,6 +228,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   scene tag there, even a skip-loading one, the n-th player to the n-th spot with the jump's
   rotation.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity`, their spawns and the `team_entity` lookup.
+- `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity`, `PlayTeamEntity` (a scene play
+  battle's, never in vision, not `PlayerOwned`; `play_team_entity_info` for its notifies) and
+  their spawns.
 - `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`, `renew_weapon_id` (a
   field avatar's new weapon id, official `createAndSetWeaponGadget`), `allowed_avatars`,
   `SingleAvatarMode` and `allowed_avatars_now` (1 per player during hide and seek, what every field

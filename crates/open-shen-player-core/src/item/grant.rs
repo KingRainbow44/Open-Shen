@@ -118,6 +118,23 @@ pub fn grant_with_stack_limit(
     items: &[ItemCount],
     reason: ActionReason,
 ) -> GrantReport {
+    let (kept, dropped) = clip_to_stacks(world, player, items);
+
+    let mut report = if kept.is_empty() {
+        GrantReport::default()
+    } else {
+        grant(world, player, &kept, reason)
+    };
+    report.lost.extend(dropped);
+    report
+}
+
+/// `grant_with_stack_limit`'s cut, in order: the lines it adds, then what it drops.
+pub fn clip_to_stacks(
+    world: &World,
+    player: Entity,
+    items: &[ItemCount],
+) -> (Vec<ItemCount>, Vec<ItemCount>) {
     let data = world.resource::<GameData>().0.clone();
     let mut kept = Vec::with_capacity(items.len());
     let mut dropped = Vec::new();
@@ -149,13 +166,7 @@ pub fn grant_with_stack_limit(
         }
     }
 
-    let mut report = if kept.is_empty() {
-        GrantReport::default()
-    } else {
-        grant(world, player, &kept, reason)
-    };
-    report.lost.extend(dropped);
-    report
+    (kept, dropped)
 }
 
 /// Official clips a furniture row at any limit, 0 included, and a material only at a nonzero one.

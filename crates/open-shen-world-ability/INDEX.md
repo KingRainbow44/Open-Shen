@@ -139,7 +139,8 @@ authorities read.
   `init_gadget_abilities` (excel `FeatureTags` on avatars and monsters, `MonsterConfigId` on
   monsters for their anim events, `GadgetEntityType` on gadgets; official `getAllCommonAbility` order; none for a monster or moving
   gadget while the pack leaves `nonHumanoidMoveAbilities` unnamed, nor for a gadget whose move
-  type 7.2 obfuscates), the embryo diff
+  type 7.2 obfuscates), `init_play_team_abilities` (a play team entity's gadget config
+  abilities alone, official `PlayTeamEntity::initAbility`), the embryo diff
   `reconcile` (a dropped embryo's id keeps a client instance of another name) and its once-per-hash warning for an ability the pack lacks.
 - `src/group.rs`: `SkillLock` and `set_allow_use_skill`, which sends `CanUseSkillNotify` only on
   a change; `AbilityGroups` on the player (official `PlayerAbilityGroupComp`'s none, team and

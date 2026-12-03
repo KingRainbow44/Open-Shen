@@ -29,6 +29,8 @@ pub struct PlayRecord {
     pub reward_world_levels: BTreeMap<Uid, u32>,
     /// An mp play's battle; never saved.
     pub battle: MpPlayBattle,
+    /// Official `ScenePlaySourceInfo.param`: the schedule of the activity that activated it, or 0.
+    pub source_schedule: u32,
 }
 
 /// Official `ScenePlayPhase`, saved in `PlayRecord::phase` in its declared order.

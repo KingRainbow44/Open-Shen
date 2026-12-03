@@ -7,25 +7,34 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::mp_play::{
     ScenePlayChange, ScenePlayOpened, ScenePlayReads, ToggleScenePlay,
 };
+#[cfg(feature = "feature-activity")]
+use open_shen_feature_activity::record::Activities;
+#[cfg(feature = "feature-activity")]
+use open_shen_feature_activity::{ActivityCalendar, ActivityId, ActivityScheduleId};
 use open_shen_feature_match::play::{
     PlayKind, PlayPhase, PlayRecord, PlayRecords, notify_scene_plays, on_play_closed,
     on_play_opened,
 };
 use open_shen_feature_match::scene_play::EnableDirectBattle;
 use open_shen_lua::ScriptEvent;
+use open_shen_player_core::item::{
+    ActionReason, clip_to_stacks, flush_item_notifies, grant_with_stack_limit,
+};
+use open_shen_proto::game::{ActionReasonType, ScenePlayOutofRegionNotify};
 use open_shen_resources::MpPlayGroupRow;
-use open_shen_types::{GroupId, SceneId, Uid};
+use open_shen_types::{DropId, GroupId, ItemCount, ItemLimitType, SceneId, Uid};
+use open_shen_world_gadget::interact::{InteractReward, ItemLimit};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::find_or_load_group;
 use open_shen_world_play::ScenePlayBattleToggled;
 use open_shen_world_play::scene_play::{
-    self, BattleEnd, BattleKind, BattleState, ScenePlayBattles, ScenePlayRef,
+    self, BattleEnd, BattleKind, BattleRewards, BattleState, ScenePlayBattles, ScenePlayRef,
 };
 use open_shen_world_scene::events::SceneInitFinished;
 use open_shen_world_scene::scene::scene_entity;
-use tracing::warn;
+use tracing::{debug, warn};
 
 use super::quest_exec::own_world;
 use crate::login::{LoginInfo, LoginKind};
@@ -54,7 +63,14 @@ pub(crate) enum OpenEvent {
 struct DeferredOpens(BTreeSet<u32>);
 
 pub(super) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        let rewards = BattleRewards {
+            grant: grant_direct_reward,
+        };
+        world.insert_resource(rewards);
+    });
     r.on_intent(enable_direct);
+    r.on_notify(out_of_region);
     r.on_event(battle_toggled);
     r.on_event(raise_deferred_opens);
     r.on_player(PlayerPhase::Login, reload_groups);
@@ -77,6 +93,92 @@ fn is_activated(world: &World, player: Entity, play_id: u32) -> bool {
     activated_play(world, player, play_id).is_some()
 }
 
+/// Official `ScenePlayOutofRegionNotify`: the owner's open mp play first, else its scene play.
+fn out_of_region(world: &mut World, ctx: &HandlerCtx, notify: ScenePlayOutofRegionNotify) {
+    let play_id = notify.play_id;
+    let owner = world.resource::<WorldOwner>().uid;
+    let Some(owner) = world.resource::<PlayerIndex>().get(owner) else {
+        return;
+    };
+    let mp_play_open = world
+        .get::<PlayRecords>(owner)
+        .and_then(|records| records.mp_plays.get(&play_id))
+        .is_some_and(|record| !record.closed);
+    if mp_play_open {
+        debug!("mp play {play_id}: the out of region pull back is not built");
+        return;
+    }
+    if open_play(world, owner, play_id).is_none() {
+        return;
+    }
+    let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) else {
+        return;
+    };
+
+    if let Err(error) = scene_play::force_back_to_born(world, scene, play_id, ctx.player) {
+        debug!("scene play {play_id}: {} not pulled back: {error}", ctx.uid);
+    }
+}
+
+/// Official `tryGrantReward`: the roll, then `addItemBatchWithStackLimit`, listing its cut lines.
+fn grant_direct_reward(
+    world: &mut World,
+    uid: Uid,
+    play_id: u32,
+    drop: DropId,
+) -> Option<Vec<ItemCount>> {
+    let player = world.resource::<PlayerIndex>().get(uid)?;
+    let reason = ActionReason::limited(
+        ActionReasonType::MP_PLAY_TAKE_REWARD,
+        reward_limit(world, play_id),
+    );
+    let roll = InteractReward::Drop {
+        drop,
+        count: 1,
+        owner_items: ItemLimit::MpPlay(reason.item_limit),
+    };
+
+    let items = super::interact::reward_items(world, player, &roll).ok()?;
+    let (clipped, _) = clip_to_stacks(world, player, &items);
+
+    // Official's add never fails past a good roll, so every roll names its player.
+    grant_with_stack_limit(world, player, &items, reason);
+    flush_item_notifies(world, player);
+
+    Some(clipped)
+}
+
+/// Official `getGeneralRewardItemLimitType`: the drop limit of the source schedule's activity.
+#[cfg(feature = "feature-activity")]
+fn reward_limit(world: &World, play_id: u32) -> ItemLimitType {
+    let owner = world.resource::<WorldOwner>().uid;
+    let schedule = world
+        .resource::<PlayerIndex>()
+        .get(owner)
+        .and_then(|player| world.get::<PlayRecords>(player))
+        .and_then(|records| records.scene_plays.get(&play_id))
+        .map_or(0, |record| record.source_schedule);
+    let activity = world
+        .get_resource::<ActivityCalendar>()
+        .and_then(|calendar| calendar.schedule(ActivityScheduleId(schedule)))
+        .map(|entry| entry.activity_id.0);
+    let Some(tables) = world.resource::<GameData>().0.try_activity() else {
+        return ItemLimitType::NONE;
+    };
+
+    activity
+        .and_then(|activity| tables.activities.get(activity))
+        .map_or(ItemLimitType::NONE, |row| {
+            tables.item_limits.drop_limit(&row.activity_type)
+        })
+}
+
+/// Without activities no play has a source schedule.
+#[cfg(not(feature = "feature-activity"))]
+fn reward_limit(_: &World, _: u32) -> ItemLimitType {
+    ItemLimitType::NONE
+}
+
 /// Official `execAction`'s scene mp play execs, which only log a refusal.
 #[cfg(feature = "feature-activity")]
 fn toggle_by_activity(world: &mut World, intent: ToggleScenePlay) {
@@ -93,6 +195,9 @@ fn toggle_by_activity(world: &mut World, intent: ToggleScenePlay) {
         warn!("{intent:?} refused: {error}");
         return;
     }
+    if intent.change == ScenePlayChange::Activate {
+        record_source(world, player, intent.play_id, intent.activity_id);
+    }
 
     if intent.change == ScenePlayChange::Open {
         let opened = ScenePlayOpened {
@@ -101,6 +206,21 @@ fn toggle_by_activity(world: &mut World, intent: ToggleScenePlay) {
             play_id: intent.play_id,
         };
         emit(world, opened);
+    }
+}
+
+/// Official `execAction` sets the source to the activity's schedule.
+#[cfg(feature = "feature-activity")]
+fn record_source(world: &mut World, player: Entity, play_id: u32, activity_id: u32) {
+    let schedule = world
+        .get::<Activities>(player)
+        .and_then(|activities| activities.get(ActivityId(activity_id)))
+        .map_or(0, |record| record.schedule_id.0);
+
+    if let Some(mut records) = world.get_mut::<PlayRecords>(player)
+        && let Some(record) = records.scene_plays.get_mut(&play_id)
+    {
+        record.source_schedule = schedule;
     }
 }
 
@@ -405,6 +525,11 @@ pub(crate) fn battle_by_gm(
         return Err(format!("scene play {play_id} is not open"));
     }
     let scene = scene_entity(world, MAIN_WORLD_SCENE).ok_or("no main world scene")?;
+    let running =
+        scene_play::battle(world, scene, play_id).is_some_and(|held| held.state.is_running());
+    if matches!(op, GmBattle::Lose | GmBattle::Win) && !running {
+        return Err(format!("scene play {play_id} has no running battle"));
+    }
 
     let done = match op {
         GmBattle::Direct => scene_play::enable(world, scene, play, BattleKind::Direct),
@@ -504,7 +629,9 @@ mod tests {
     use open_shen_world_scene::scene::get_or_spawn_scene;
 
     use super::*;
-    use crate::seam::mp_play::tests::{ACTIVATE_GROUP, BARE_PLAY, GROUP, PLAY, holds, world};
+    use crate::seam::mp_play::tests::{
+        ACTIVATE_GROUP, BARE_PLAY, GROUP, PLAY, holds, pack, world, world_with,
+    };
 
     #[derive(Resource, Default)]
     struct OpenEvents(u32);
@@ -691,5 +818,136 @@ mod tests {
 
         assert_eq!(by_gm, Ok(OpenEvent::Raised));
         assert_eq!(world.resource::<OpenEvents>().0, 1);
+    }
+
+    #[test]
+    fn a_gm_win_needs_a_running_battle_so_a_second_one_is_refused() {
+        let (mut world, host, _) = world();
+        get_or_spawn_scene(&mut world, MAIN_WORLD_SCENE).unwrap();
+        open_by_gm(&mut world, host, PLAY).unwrap();
+        battle_by_gm(&mut world, host, PLAY, GmBattle::Direct).unwrap();
+
+        let first = battle_by_gm(&mut world, host, PLAY, GmBattle::Win);
+        let second = battle_by_gm(&mut world, host, PLAY, GmBattle::Win);
+
+        assert_eq!(first, Ok(()));
+        assert!(second.is_err());
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn a_battle_reward_is_cut_to_the_stack_and_counted_under_the_source_schedule_s_limit() {
+        use std::collections::HashMap;
+
+        use open_shen_feature_activity::{RawActivityEntry, apply_calendar};
+        use open_shen_player_core::item::{ItemLimitRecords, count, grant};
+        use open_shen_resources::{
+            ActivityItemLimits, ActivityTables, CountRange, DropEntry, DropRow, DropTables,
+            ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, MaterialRow, NewActivityRow,
+            NewActivityType, OutputLimit, Table, TypeName,
+        };
+        use open_shen_types::{ItemId, ItemType, UnixMillis};
+
+        const SOURCE: u32 = 2_015;
+        const SCHEDULE: u32 = 2_015_001;
+        const SOURCE_LIMIT: ItemLimitType = ItemLimitType(2_302);
+        const ORE: ItemId = ItemId(101_001);
+        const DROP: DropId = DropId(9_000_000);
+        let activity_type = TypeName::Known(NewActivityType::Misttrial);
+        let source = NewActivityRow {
+            activity_id: SOURCE,
+            activity_type: activity_type.clone(),
+            ..NewActivityRow::default()
+        };
+        let ore = MaterialRow {
+            id: ORE,
+            item_type: ItemType::Material,
+            stack_limit: 10,
+            ..MaterialRow::default()
+        };
+        let drop = DropRow {
+            id: DROP,
+            entries: vec![DropEntry {
+                id: ORE.0,
+                count: CountRange::Fixed(5),
+                weight: 10_000,
+            }],
+            ..DropRow::default()
+        };
+        let key = ItemLimitKey {
+            item_type: ItemType::Material,
+            index: ORE.0,
+        };
+        let capped = OutputLimit {
+            refresh: ItemLimitRefresh::Persistent,
+            caps: HashMap::from([(key, 100)]),
+            ..OutputLimit::default()
+        };
+        let mut pack = pack();
+        pack.set_activity(ActivityTables {
+            activities: Table::from_rows("activities", vec![source]).unwrap(),
+            item_limits: ActivityItemLimits {
+                drops: [(activity_type, SOURCE_LIMIT)].into(),
+                ..ActivityItemLimits::default()
+            },
+            ..ActivityTables::default()
+        });
+        pack.set_item(ItemTables {
+            materials: Table::from_rows("materials", vec![ore]).unwrap(),
+            item_limits: ItemLimits(HashMap::from([(SOURCE_LIMIT, capped)])),
+            ..ItemTables::default()
+        });
+        pack.set_drops(DropTables {
+            drops: Table::from_rows("drops", vec![drop]).unwrap(),
+            ..DropTables::default()
+        });
+        let (mut world, host, _) = world_with(&[open_shen_feature_activity::PLUGIN], pack);
+        let entry = RawActivityEntry {
+            id: SCHEDULE,
+            ref_id: SOURCE,
+            begin: UnixMillis(0),
+            end: UnixMillis(u64::MAX / 2),
+            conditions: Vec::new(),
+            payload: Vec::new(),
+        };
+        apply_calendar(&mut world, 1, [entry]);
+        let uid = world.get::<PlayerUid>(host).unwrap().0;
+        let by_activity = ToggleScenePlay {
+            uid,
+            play_id: PLAY,
+            change: ScenePlayChange::Activate,
+            activity_id: SOURCE,
+        };
+        toggle_by_activity(&mut world, by_activity);
+        open_by_gm(&mut world, host, BARE_PLAY).unwrap();
+        let held = [ItemCount {
+            item: ORE,
+            count: 8,
+        }];
+        grant(
+            &mut world,
+            host,
+            &held,
+            ActionReasonType::GADGET_INTERACT.into(),
+        );
+
+        let settled = grant_direct_reward(&mut world, uid, PLAY, DROP);
+
+        let source = world.get::<PlayRecords>(host).unwrap().scene_plays[&PLAY].source_schedule;
+        assert_eq!(source, SCHEDULE);
+        assert_eq!(
+            settled,
+            Some(vec![ItemCount {
+                item: ORE,
+                count: 2
+            }])
+        );
+        assert_eq!(count(&world, host, ORE), 10);
+        let counted = world
+            .get::<ItemLimitRecords>(host)
+            .and_then(|records| records.0.get(&SOURCE_LIMIT))
+            .and_then(|record| record.counts.get(&key).copied());
+        assert_eq!(counted, Some(2));
+        assert_eq!(reward_limit(&world, BARE_PLAY), ItemLimitType::NONE);
     }
 }

@@ -24,13 +24,13 @@ use open_shen_resources::{
     HideAndSeekTables, IrodoriChessCardEffectRow, IrodoriChessCardEffectType, IrodoriChessCardRow,
     IrodoriChessCardTarget, IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables,
     ItemTables, MatchRow, MechanicusMapPointRow, MonsterTables, MpPlayAbilityGroupRow,
-    MpPlayGroupRow, MpPlayMatchRow, MpPlayScoreRow, NpcTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, TrialAvatarRow, VintageHuntingMonsterRow, VintageHuntingRow,
-    WeaponTables,
+    MpPlayGroupRow, MpPlayMatchRow, MpPlayReward, MpPlayScoreRow, NpcTables, ResourcePack,
+    SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow, VintageHuntingMonsterRow,
+    VintageHuntingRow, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, MonsterId,
-    PlayerDieType, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, ConfigId, DropId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState,
+    MonsterId, PlayerDieType, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{AvatarDied, FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::group::{Group, GroupOrigin, MemberKind};
@@ -60,8 +60,12 @@ pub(crate) const SEAL_POS: Vec3 = Vec3::new(10.0, 0.0, 10.0);
 /// Scene play 2 (Aster's id) with entry 2 on control group 9, centred on the born point.
 pub(crate) const SCENE_PLAY: u32 = 2;
 pub(crate) const SCENE_PLAY_ENTRY: u32 = 2;
+/// `SCENE_PLAY`'s reward column per world level, 0 to 2.
+pub(crate) const SCENE_PLAY_DROPS: [u32; 3] = [500, 501, 502];
 /// Entry 2's single prepare; one more than the count period, so the two never fire together.
 pub(crate) const SINGLE_PREPARE: Duration = Duration::from_secs(6);
+/// Scene play 3, entry 3: `SCENE_PLAY` with born point 902 and safe point 901 of group 9.
+pub(crate) const MOVING_PLAY: u32 = 3;
 /// Scene 3, 60 s, client-interruptible, group 9's point 901 as its revive point.
 pub(crate) const TIMED: GalleryId = GalleryId(1001);
 /// Scene 3, a ten second single prepare, no duration, not interruptible, `TIMED`'s revive point.
@@ -912,8 +916,26 @@ fn scene_play() -> MpPlayGroupRow {
         center_radius: 250,
         prepare_secs: 20,
         single_prepare_secs: SINGLE_PREPARE.as_secs() as u32,
+        is_direct_to_bag: true,
+        reward_vec: SCENE_PLAY_DROPS
+            .map(|drop_id| MpPlayReward {
+                drop_id: DropId(drop_id),
+                reward_preview: 0,
+            })
+            .to_vec(),
         ability_group_list: vec![1, 2, 3],
         ..MpPlayGroupRow::default()
+    }
+}
+
+fn moving_scene_play() -> MpPlayGroupRow {
+    MpPlayGroupRow {
+        entry_id: MOVING_PLAY,
+        play_id: MOVING_PLAY,
+        born_config_id: ConfigId(902),
+        safe_group_id: CONTROL_GROUP,
+        safe_config_id: ConfigId(901),
+        ..scene_play()
     }
 }
 
@@ -1046,7 +1068,7 @@ fn pack() -> ResourcePack {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", vec![dungeon]).unwrap(),
         mp_play_groups: ResourceTable::from_rows(
             "MpPlayGroupExcelConfigData.json",
-            vec![scene_play()],
+            vec![scene_play(), moving_scene_play()],
         )
         .unwrap(),
         mp_play_matches: ResourceTable::from_rows(

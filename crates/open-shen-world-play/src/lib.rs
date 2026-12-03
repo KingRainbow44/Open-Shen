@@ -84,6 +84,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<GalleryKinds>();
     world.init_resource::<gallery::coin_collect::CoinCollectChoice>();
     world.init_resource::<scene_play::BattleWatchers>();
+    world.init_resource::<scene_play::BattleRewards>();
     world.init_resource::<SealBattles>();
     world.init_resource::<gallery::TransactionCounter>();
     register_gallery_kind(world, gallery::balloon::DEF);
