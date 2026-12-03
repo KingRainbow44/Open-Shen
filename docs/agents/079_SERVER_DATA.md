@@ -2304,8 +2304,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   settle gives the play that raised it.
 - `[12-03-2026]` 049 (WLD-425): a monster's death drops the scene owner's open activities'
   `NewActivityDropData` rows, read from the optional `Server/NewActivityDrop.json` (`activityId`,
-  `condId`, `activityDropSubject` of `subjectType` and `dropParam`, `minLevel`, `dropId`), not
-  yet seeded; official 3.4 rows name activities 2002 and 3001 only, so newer activities drop
+  `condId`, `activityDropSubject` of `subjectType` and `dropParam`, `minLevel`, `dropId`), seeded
+  from official 3.4's rows; those name activities 2002 and 3001 only, so newer activities drop
   nothing extra. A kill during an open activity of a monster whose drop tag, id or climate area a
   row could name gives that row: the drop's `ItemAddHintNotify` (down, 5662) with reason
   `ACTIVITY_MONSTER_DROP` (44) or its world drop gadgets in `SceneEntityAppearNotify`, beside the

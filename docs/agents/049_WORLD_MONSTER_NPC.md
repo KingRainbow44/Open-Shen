@@ -1902,8 +1902,8 @@ feature each proves:
     `banned_drop_subject_set_` (activity 3001's own drop override), and the gather and subfield
     activity drops (`activityDropOnGather`, `activityDropOnSubfieldDrop`), which read the same
     table.
-  - Data: no pack carries `Server/NewActivityDrop.json` yet (079#activity-schedules-and-conditions);
-    official 3.4 rows name activities 2002 and 3001 only.
+  - Data: the pack's `Server/NewActivityDrop.json` holds official 3.4's rows, which name
+    activities 2002 and 3001 only (079#activity-schedules-and-conditions).
   - Tests, each seen failing first: lua `a_monster_reads_its_climate_area_id_absent_as_zero`;
     resources `a_row_drops_when_the_creature_has_all_its_subjects`,
     `a_row_drops_only_at_or_above_its_min_level_and_for_its_own_activity`,
