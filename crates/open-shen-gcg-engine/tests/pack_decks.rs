@@ -148,6 +148,8 @@ const RESERVE_DECKS: [u32; 21] = [
     100, 101, 102, 202, 206, 207, 211, 11101, 12105, 12302, 12307, 13101, 13102, 14001, 14004,
     14101, 14104, 14204, 15302, 20001, 20004,
 ];
+/// Reserve cards whose skill script the pack lacks (`Char_Skill_32022`, `Char_Skill_36032`).
+const UNSCRIPTED_RESERVE: [(u32, u32); 3] = [(12302, 3603), (12307, 3603), (14101, 3202)];
 const T0: DuelTime = DuelTime(0);
 const ROUNDS: u32 = 4;
 const SEEDS: [u64; 3] = [1, 2, 3];
@@ -523,6 +525,7 @@ fn every_reserve_deck_seats_its_reserve_and_each_reserve_character_loads_with_it
         return;
     };
 
+    let mut unplayable = Vec::new();
     for deck in RESERVE_DECKS {
         let row = tables.decks.get(deck).unwrap();
         let reserve: Vec<ReserveCard> = row
@@ -535,6 +538,14 @@ fn every_reserve_deck_seats_its_reserve_and_each_reserve_character_loads_with_it
             })
             .collect();
         assert!(!reserve.is_empty(), "deck {deck}");
+        let characters = reserve.iter().map(|card| card.id).collect();
+        let lineup = DeckList {
+            characters,
+            cards: Vec::new(),
+        };
+        for card in catalog.unplayable(&lineup) {
+            unplayable.push((deck, card.0));
+        }
         for card in &reserve {
             let def = catalog.character(card.id);
             let def = def.unwrap_or_else(|| panic!("deck {deck}: no character {:?}", card.id));
@@ -560,4 +571,8 @@ fn every_reserve_deck_seats_its_reserve_and_each_reserve_character_loads_with_it
         let unknown = matches!(refused, Some(SetupError::UnknownCard(..)));
         assert!(!unknown, "deck {deck}: {refused:?}");
     }
+    assert_eq!(
+        unplayable, UNSCRIPTED_RESERVE,
+        "(deck, reserve card) pairs that cannot run"
+    );
 }
