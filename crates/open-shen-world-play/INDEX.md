@@ -204,8 +204,8 @@ seek, Irodori chess and mechanicus kinds.
   `MultistageEnded` to the scene's dungeon; the build and kill stages (the kill stage bonus),
   the card stage with no cards, ended by its timer, the twelve value setters
   (`CanUseSkillNotify`), `mechanicus_info`, every scene kill counted with its `kill_score` to
-  every play player, the play kept on its scene at the end, and the dungeon settle's
-  `MechanicusDungeonSettled` per settled play player.
+  every play player, a late entrant joining at the initial points, the play kept on its scene at
+  the end, and the dungeon settle's `MechanicusDungeonSettled` per settled play player.
 - `src/multistage/mod.rs`: Official `SceneMultistagePlay` and `SceneMultistagePlayComp`:
   `MultistageKind` (Lua builds types 1, 2, 5, 6 and 7, type 3 is `hide_and_seek::start`'s),
   `MultistagePlay`, `SceneMultistagePlays` on the scene, `init`

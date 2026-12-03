@@ -13,10 +13,11 @@ use open_shen_world_dungeon::{
     DungeonOutcome, DungeonScene, DungeonSettled, PassInput, apply_input,
 };
 use open_shen_world_gadget::MonsterDied;
-use open_shen_world_scene::scene::players_in_scene;
+use open_shen_world_scene::events::EnteredScene;
+use open_shen_world_scene::scene::{players_in_scene, scene_entity};
 use tracing::warn;
 
-use super::{MultistagePlay, SceneMultistagePlays, take_ended};
+use super::{MultistagePlay, SceneMultistagePlays, notify_player, take_ended};
 use crate::error::PlayError;
 use crate::events::MechanicusDungeonSettled;
 
@@ -313,6 +314,22 @@ pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied) {
     }
 }
 
+/// Official `onPlayerEnter`: a player new to the play starts at the initial points.
+pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
+    let Some(scene) = scene_entity(world, entered.scene_id) else {
+        return;
+    };
+    let Some(play) = scene_mechanicus_play(world, scene) else {
+        return;
+    };
+
+    if let Some(mut held) = world.get_mut::<MechanicusPlay>(play) {
+        let points = held.init_building_points;
+        held.building_points.entry(entered.uid).or_insert(points);
+    }
+    notify_player(world, play, entered.uid);
+}
+
 /// Kept on the scene so the settle the end leads to still finds the play.
 pub(super) fn keep_for_settle(world: &mut World, play: Entity, scene: Entity) {
     if let Some(held) = world.get::<MechanicusPlay>(play).cloned() {
@@ -409,14 +426,14 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>> {
 mod tests {
     use std::time::Duration;
 
+    use open_shen_proto::game::{EnterType, MultistagePlayInfoNotify};
     use open_shen_types::{ConfigId, EntityId, ItemLimitType, MonsterId, Vec3};
     use open_shen_world_dungeon::{
         DungeonDef, DungeonOutcome, DungeonPhase, PassCond, PassLogic, PassRule, PassTracker,
         settle,
     };
     use open_shen_world_gadget::MonsterKind;
-
-    use open_shen_proto::game::MultistagePlayInfoNotify;
+    use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
     use crate::MechanicusDungeonSettled;
@@ -771,6 +788,37 @@ mod tests {
         assert_eq!(held(&harness, play).kill_monsters, 2);
         let points = [OWNER, GUEST].map(|uid| building_points(&harness.world, play, uid));
         assert_eq!(points, [430, 430]);
+    }
+
+    #[test]
+    fn a_player_entering_after_the_start_joins_with_the_initial_points_and_hears_the_stage() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let play = play(&mut harness);
+        add_building_points(&mut harness.world, play, OWNER, 50).unwrap();
+        harness.drain();
+
+        for uid in [GUEST, OWNER] {
+            let entered = EnteredScene {
+                uid,
+                scene_id: BIG_WORLD,
+                kind: SceneKind::BigWorld,
+                owner_uid: OWNER,
+                enter_type: EnterType::ENTER_SELF,
+            };
+            emit(&mut harness.world, entered);
+        }
+        harness.settle();
+        kill(&mut harness, 30);
+
+        let points = [OWNER, GUEST].map(|uid| building_points(&harness.world, play, uid));
+        assert_eq!(points, [480, 430]);
+        let told: Vec<Recipient> = harness
+            .sent::<MultistagePlayInfoNotify>()
+            .into_iter()
+            .map(|(recipient, _)| recipient)
+            .collect();
+        assert_eq!(told, [Recipient::Player(GUEST), Recipient::Player(OWNER)]);
     }
 
     /// `play`, the owner a settling player of the dungeon.

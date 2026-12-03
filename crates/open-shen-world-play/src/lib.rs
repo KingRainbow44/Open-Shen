@@ -65,6 +65,7 @@ fn build(r: &mut Registrar) {
     r.on_event(multistage::irodori_chess::on_dungeon_settled);
     r.on_event(multistage::irodori_chess::on_monster_died);
     r.on_event(multistage::mechanicus::on_dungeon_settled);
+    r.on_event(multistage::mechanicus::on_entered_scene);
     r.on_event(multistage::mechanicus::on_monster_died);
     r.on_event(scene_play::on_avatar_died);
     r.on_event(scene_play::on_clear_queued);
