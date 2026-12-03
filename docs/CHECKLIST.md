@@ -311,6 +311,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Cast: it lists the run's field 12, which 312 did not carry. 312 now lists each own cast member
   there by its own guid; a trial guest stays off the page until 082 open question 37 is answered
   (082, 11-30 L34-3 entries). Tests: FUT-11.
+- [ ] **AREA-PUSH** (fixed for rerun) Every account on client 4 was boxed into Aster's
+  limit region 32001 (red minimap, pushback, HP drain): the client kept scene play 2's battle
+  from a run the server lost to a restart. Its out-of-region report with no battle running now
+  gets an interrupt and a lost result (051 "Scene play battles", 12-03 entry). Tests: WLD-352.
 
 ## 2. Unbuilt work
 

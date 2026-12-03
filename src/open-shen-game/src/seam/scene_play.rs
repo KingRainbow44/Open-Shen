@@ -20,7 +20,10 @@ use open_shen_lua::ScriptEvent;
 use open_shen_player_core::item::{
     ActionReason, clip_to_stacks, flush_item_notifies, grant_with_stack_limit,
 };
-use open_shen_proto::game::{ActionReasonType, ScenePlayOutofRegionNotify};
+use open_shen_proto::game::{
+    ActionReasonType, ScenePlayBattleInterruptNotify, ScenePlayBattleResultNotify,
+    ScenePlayOutofRegionNotify,
+};
 use open_shen_resources::MpPlayGroupRow;
 use open_shen_types::{DropId, GroupId, ItemCount, ItemLimitType, SceneId, Uid};
 use open_shen_world_gadget::interact::{InteractReward, ItemLimit};
@@ -108,16 +111,52 @@ fn out_of_region(world: &mut World, ctx: &HandlerCtx, notify: ScenePlayOutofRegi
         debug!("mp play {play_id}: the out of region pull back is not built");
         return;
     }
+    let scene = scene_entity(world, MAIN_WORLD_SCENE);
+    let running = scene
+        .and_then(|scene| scene_play::battle(world, scene, play_id))
+        .is_some_and(|held| held.state.is_running());
+    if !running {
+        end_stale_battle(world, ctx.uid, play_id);
+        return;
+    }
     if open_play(world, owner, play_id).is_none() {
         return;
     }
-    let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) else {
+    let Some(scene) = scene else {
         return;
     };
 
     if let Err(error) = scene_play::force_back_to_born(world, scene, play_id, ctx.player) {
         debug!("scene play {play_id}: {} not pulled back: {error}", ctx.uid);
     }
+}
+
+/// Official ignores this, but a 7.2 client keeps a battle the server lost (restart, relog).
+fn end_stale_battle(world: &mut World, uid: Uid, play_id: u32) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(play_type) = data
+        .dungeon()
+        .mp_play_matches
+        .get(play_id)
+        .map(|row| row.play_type)
+    else {
+        return;
+    };
+    debug!("scene play {play_id}: {uid} reports leaving a battle not running, ending it");
+
+    let interrupt = ScenePlayBattleInterruptNotify {
+        play_id,
+        play_type,
+        interrupt_state: BattleState::Start.code(),
+        ..ScenePlayBattleInterruptNotify::default()
+    };
+    send(world, Recipient::Player(uid), interrupt);
+    let result = ScenePlayBattleResultNotify {
+        play_id,
+        play_type,
+        ..ScenePlayBattleResultNotify::default()
+    };
+    send(world, Recipient::Player(uid), result);
 }
 
 /// Official `tryGrantReward`: the roll, then `addItemBatchWithStackLimit`, listing its cut lines.
@@ -625,6 +664,8 @@ pub(super) fn unload(world: &mut World, uid: Uid, groups: &[GroupId]) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::Command;
+    use open_shen_types::ClientSeq;
     use open_shen_world_group::event::{GroupEvent, GroupEventHooks};
     use open_shen_world_scene::scene::get_or_spawn_scene;
 
@@ -832,6 +873,68 @@ mod tests {
 
         assert_eq!(first, Ok(()));
         assert!(second.is_err());
+    }
+
+    fn report_out_of_region(world: &mut World, player: Entity, play_id: u32) -> Vec<Outbound> {
+        let ctx = HandlerCtx {
+            uid: world.get::<PlayerUid>(player).unwrap().0,
+            player,
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        };
+        world.resource_mut::<Outbox>().take();
+        out_of_region(
+            world,
+            &ctx,
+            ScenePlayOutofRegionNotify {
+                play_id,
+                ..Default::default()
+            },
+        );
+        world.resource_mut::<Outbox>().take()
+    }
+
+    #[test]
+    fn an_out_of_region_with_no_battle_running_ends_the_client_s_battle() {
+        let (mut world, host, _) = world();
+        get_or_spawn_scene(&mut world, MAIN_WORLD_SCENE).unwrap();
+        let uid = world.get::<PlayerUid>(host).unwrap().0;
+
+        let sent = report_out_of_region(&mut world, host, PLAY);
+
+        let kinds: Vec<_> = sent.iter().map(|out| out.packet.kind()).collect();
+        let interrupt_kind = ScenePlayBattleInterruptNotify::KIND;
+        let result_kind = ScenePlayBattleResultNotify::KIND;
+        assert_eq!(kinds, [interrupt_kind, result_kind]);
+        assert!(sent.iter().all(|out| out.to == Recipient::Player(uid)));
+        let [interrupt, result] = <[Outbound; 2]>::try_from(sent).unwrap();
+        let interrupt = ScenePlayBattleInterruptNotify::try_from(interrupt.packet).unwrap();
+        let start = BattleState::Start.code();
+        let got = (
+            interrupt.play_id,
+            interrupt.play_type,
+            interrupt.interrupt_state,
+        );
+        assert_eq!(got, (PLAY, PLAY, start));
+        let result = ScenePlayBattleResultNotify::try_from(result.packet).unwrap();
+        let got = (result.play_id, result.play_type, result.is_win);
+        assert_eq!(got, (PLAY, PLAY, false));
+    }
+
+    #[test]
+    fn an_out_of_region_during_a_running_battle_ends_nothing() {
+        let (mut world, host, _) = world();
+        get_or_spawn_scene(&mut world, MAIN_WORLD_SCENE).unwrap();
+        open_by_gm(&mut world, host, PLAY).unwrap();
+        battle_by_gm(&mut world, host, PLAY, GmBattle::Direct).unwrap();
+
+        let sent = report_out_of_region(&mut world, host, PLAY);
+
+        let ended = [
+            ScenePlayBattleInterruptNotify::KIND,
+            ScenePlayBattleResultNotify::KIND,
+        ];
+        assert!(sent.iter().all(|out| !ended.contains(&out.packet.kind())));
     }
 
     #[cfg(feature = "feature-activity")]

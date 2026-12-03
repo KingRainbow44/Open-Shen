@@ -421,6 +421,13 @@ next `SceneInitFinished` there, and the GM `open` says so;
 `enableBattle`; the win and lose stop with no state check, as official `stopBattle`). The
 settle reaches 061's `MP_PLAY_*` kinds through `seam/watcher.rs`.
 
+`ScenePlayOutofRegionNotify` for a play with no battle running (official logs and ignores it)
+answers the reporter alone with `ScenePlayBattleInterruptNotify` (state Start) then a lost
+`ScenePlayBattleResultNotify`, as an interrupt ends a battle. A 7.2 client keeps a battle's limit
+region across a relog, so one whose battle the server lost to a restart or logout would otherwise
+stay boxed in the play's area. Unit tests cover the reply and its absence during a running battle;
+the client dropping the region is an in-game check (WLD-352).
+
 The play team entity, the born and safe point moves, the reborn point a revive uses and the
 direct-to-bag reward are under "Scene play battle team entity, born moves and rewards". Not built:
 cancelling the owner's match at the clear. Joins, their watchers and ability groups, the immediate
@@ -3475,3 +3482,8 @@ None.
 - [12-03-2026] (12:07:54) On `feat/game-waiting-builds-b`, docs only: WLD-202's Aster check loads
   group 133001413 with 034's `dynamicgroup reg 133001413` (official GM `DYNAMICGROUP REG`), so it
   no longer waits on a build. In-game check under WLD-202, not run.
+- [12-03-2026] (22:57:00) AREA-PUSH on `fix/game-area-pushback-and-heat-bar` (WLD-352): client 4
+  kept scene play 2's battle from a 21:13Z run (Start, never stopped: the server restarted
+  mid-battle) through relogs onto uids 28, 29 and 26, so its limit region 32001 boxed them all.
+  An out-of-region report with no battle running now ends the client's battle. Tests seen failing
+  first. In-game check under WLD-352, not run.
