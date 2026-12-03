@@ -104,8 +104,10 @@ pub(super) fn remove_server_buff(
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_resources::{ActionKind, ServerBuffParams, Site};
-    use open_shen_types::UnixMillis;
+    use open_shen_types::{EntityId, UnixMillis};
     use open_shen_world_combat::{CombatConfig, CreatureBuffs, ServerBuffs, add_team_buff};
+
+    use open_shen_world_scene::ids::InScene;
 
     use super::*;
 
@@ -178,7 +180,10 @@ mod tests {
     }
 
     fn spawn_kind(stage: &mut Stage, kind: EntityCategory) -> Entity {
-        stage.harness.world.spawn(EntityKind(kind)).id()
+        let world = &mut stage.harness.world;
+        let scene = world.get::<InScene>(stage.monster).unwrap().scene;
+        let id = EntityId::new(kind, 900).unwrap();
+        world.spawn((EntityKind(kind), InScene { scene, id })).id()
     }
 
     #[test]
@@ -259,12 +264,12 @@ mod tests {
     #[test]
     fn add_server_buff_on_a_non_creature_does_nothing() {
         let mut stage = clocked_stage();
+        turn_creature_buffs_on(&mut stage);
         let avatar = stage.avatar;
         let id = stage.ability(avatar, Vec::new(), &[]);
-        let player = stage.harness.player(OWNER);
-        let gadget = stage.harness.world.spawn(ChildOf(player)).id();
+        let npc = spawn_kind(&mut stage, EntityCategory::Npc);
         let ctx = ExecCtx {
-            target: gadget,
+            target: npc,
             ..hook_ctx(avatar, avatar, id, None)
         };
         let Site::Action(action) = add(HEAL_BUFF) else {
@@ -273,7 +278,8 @@ mod tests {
 
         add_server_buff(&mut stage.harness.world, &ctx, &action).unwrap();
 
-        assert_eq!(buffs(&stage, gadget), []);
+        assert_eq!(buffs(&stage, npc), []);
+        assert_eq!(creature_buffs(&stage, npc), []);
         assert_eq!(buffs(&stage, avatar), []);
     }
 
