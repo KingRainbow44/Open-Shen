@@ -524,8 +524,10 @@ pub(crate) fn capture(world: &mut World, monster: Entity);
   group reloads and relogs until its group refreshes. `apply` emits no `GadgetInteracted` for it.
 - Before leaving, its viewers get `LifeStateChangeNotify` dead, as official `interact` changes
   its life state with notify; 042's `Life` is not touched, so no kill flow runs.
-- Not built: the player `EnvAnimalEvent` and `MonsterDieEvent` official notifies (no consumer
-  yet).
+- The catcher gets one `DropHintNotify` of the items at the animal and `EnvAnimalCaught`
+  (official `notifyDropHint`, `EnvAnimalEvent`); the seam counts the catch under
+  `ITEM_LIMIT_ENV_ANIMAL`, as 048's gadget env animals. Not built: official's `MonsterDieEvent`
+  after a catch (no consumer yet).
 - `checkAndDisappearOnTime` (death once every player is far away) runs officially only from
   `SceneEnvAnimalComp::refreshEnvAnimal`, over the animals that scene component spawned; a group
   monster env animal never times out (human, 2026-11-19: keep official, no timeout for
@@ -1877,3 +1879,4 @@ feature each proves:
   `VISION_MEET` through `spawn_animal`, as official `createAnimal`. Test
   `a_drawn_gadget_or_monster_appears_met`, seen failing on a `todo!()` stub first. In-game check
   under WLD-286, not run.
+- [12-03-2026] (06:40:09) Monster env animal drop hint (WLD-285): see 048's entry of the same time.

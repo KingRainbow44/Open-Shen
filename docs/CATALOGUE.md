@@ -5580,7 +5580,11 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `without_the_rows_nothing_leaves_but_the_alive_time`,
     `the_rules_read_the_refresh_radius_and_time_and_the_fireworm_slots`,
     `rules_without_a_readable_refresh_radius_and_time_refuse_naming_the_const`,
-    `a_gadget_env_animal_without_a_gadget_row_starts_but_refuses_to_finish`
+    `a_gadget_env_animal_without_a_gadget_row_starts_but_refuses_to_finish`,
+    `a_caught_butterfly_hints_its_items_to_the_catcher_at_its_position`
+  - [ ] **In-game:** `spawn gadget 70590006` and catch the butterfly at once; the packet log has
+    one `DropHintNotify` to the catcher listing item 100072 at the butterfly's position, sent
+    before its `LifeStateChangeNotify`.
   - [x] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group places
     one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console spawns on
     the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s after the
@@ -5599,8 +5603,11 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `a_caught_env_animal_stays_gone_through_a_reload_until_a_refresh`,
     `a_monster_that_is_not_an_env_animal_refuses_with_fail`,
     `an_env_animal_without_a_monster_gather_row_refuses_with_fail`,
-    `an_env_animal_beyond_the_reject_distance_answers_distance_long`
+    `an_env_animal_beyond_the_reject_distance_answers_distance_long`,
+    `a_caught_env_animal_hints_its_items_to_the_catcher_at_its_position`
   - [x] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
+  - [ ] **In-game:** catch a lizard; the packet log has one `DropHintNotify` to the catcher listing
+    the Lizard Tail at the lizard's position, sent before its `LifeStateChangeNotify`.
   - [x] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
   - [x] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
     is still gone.

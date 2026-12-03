@@ -400,6 +400,10 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
         .get::<Gadget>(gadget)
         .and_then(|held| held.interact_id);
     let caught = caught(world, &plan);
+    // Official env animal comps hint the items before the death.
+    if caught.is_some() {
+        gather::hint_drop(world, gadget, plan.uid, plan.reward.items());
+    }
     match plan.effect {
         InteractEffect::None => {}
         InteractEffect::SetState(state) => {

@@ -868,7 +868,10 @@ enum Leave { Die, Escape, Timeout, Blink }   // LIFE_DEAD then VISION_DIE; VISIO
   spawn draw and 049's `on_weather_change` read `excludeWeathers`. The zone index is
   049's `EnvAnimalZone`, set by `createAnimal` (`setZoneIndex`) and read on the alive-time
   leave, which official skips at index 0.
-- Not built: the player `EnvAnimalEvent`, the drop hint notify and the item limit output record.
+- A catch emits `EnvAnimalCaught` (official `EnvAnimalEvent`), sends the catcher one
+  `DropHintNotify` of its items at the animal (official `notifyDropHint`, before the death), and
+  the seam counts it under `ITEM_LIMIT_ENV_ANIMAL` (official `checkAndRecordItemLimitOutputCount`),
+  for gadget and monster env animals alike.
 - Tests: the fireworm slots, `blinks_after` and the blink step as plain functions;
   the blink, the blink count running out and the blink outside a big world on a test world.
 
@@ -4206,3 +4209,10 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `lifeByOwnerIsAlive` or `lifeByOwnerV2` (`SubCreature::alive_by_owner`). Official 3.4 never
   reads the type itself, so the 7.2 field 126 stays unread and needs no client recovery. Docs
   only; no code changed.
+- [12-03-2026] (06:40:09) Env animal drop hint (WLD-284, WLD-285): a catch, gadget or monster env
+  animal, sends the catcher one `DropHintNotify` of its items at the animal before it dies, as
+  official `notifyDropHint` in both env animal comps. `EnvAnimalEvent` (`EnvAnimalCaught`) and the
+  output count were already built; the "Not built" line is reworded. Tests
+  `a_caught_butterfly_hints_its_items_to_the_catcher_at_its_position` and
+  `a_caught_env_animal_hints_its_items_to_the_catcher_at_its_position`, seen failing first.
+  In-game checks under WLD-284 and WLD-285, not run.
