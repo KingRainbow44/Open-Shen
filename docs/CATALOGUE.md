@@ -5189,7 +5189,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_one_off_killed_then_created_in_one_action_stays_dead`,
     `a_gadget_killed_through_its_hp_runs_the_die_effects_then_on_die_then_raises_its_death`,
     `a_hit_killing_two_one_offs_whose_first_trigger_refreshes_runs_both_deaths_once`
-  - [ ] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
+  - [x] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
   - [ ] **In-game:** break a destructible gadget whose group has an `ANY_GADGET_DIE` trigger by
     attacking it; the drop/effect appears and the trigger's suite change follows.
@@ -6382,7 +6382,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - [x] **In-game:** kill a hilichurl through a script or command kill; it plays its death
     animation, disappears, and its group raises `ANY_MONSTER_DIE` (a trigger watching it fires, the
     server log shows the trigger).
-  - [ ] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
+  - [x] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
     the whole animation plays from the `Die` disappear, with nothing cut short.
 - [x] **WLD-312** A script or command kill takes a monster with HP to zero through the death
   pipeline.
