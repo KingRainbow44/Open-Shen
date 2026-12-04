@@ -5,6 +5,7 @@ use open_shen_resources::{QuestExec, QuestExecType};
 use open_shen_types::{MainQuestId, QuestId, Retcode};
 use tracing::warn;
 
+use crate::cond::{CondCx, eval_conds};
 use crate::error::QuestError;
 use crate::exec::run_execs;
 use crate::gate::{Gate, Startabilities, Startability};
@@ -190,6 +191,25 @@ pub fn rollback_removes(world: &World, quest: QuestId) -> bool {
         .subs
         .get(quest)
         .is_some_and(|row| row.is_rewind && row.accept.is_none())
+}
+
+/// A rewind step whose accept conds fail now; a rollback's unforced re-accept drops it.
+pub fn rollback_refuses(world: &World, player: Entity, quest: QuestId) -> bool {
+    let data = tables(world);
+    let Some(row) = data.quest().subs.get(quest).filter(|row| row.is_rewind) else {
+        return false;
+    };
+    let Some(accept) = &row.accept else {
+        return false;
+    };
+    let cx = CondCx {
+        world,
+        player,
+        quest,
+        main: row.main,
+    };
+
+    !eval_conds(&cx, accept.cond_comb, &accept.conds)
 }
 
 pub fn parent_state(world: &World, player: Entity, main: MainQuestId) -> Option<ParentQuestState> {

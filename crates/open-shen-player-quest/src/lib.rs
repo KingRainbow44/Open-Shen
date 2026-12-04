@@ -61,7 +61,7 @@ use open_shen_resources::ResourcePack;
 
 pub use api::{
     accept, cancel_parent, check_state, clear_parent, force_accept, force_fail, force_finish,
-    is_quest_finished, parent_state, rollback_parent, rollback_removes, state,
+    is_quest_finished, parent_state, rollback_parent, rollback_refuses, rollback_removes, state,
 };
 pub use config::QuestConfig;
 pub use error::QuestError;

@@ -2031,3 +2031,11 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
     `TalkNeverBegins` 11103, 11201, 21012, 22028, 23012, 41131, 73108, 73272, 79000.
   - Wiki page `quest-chain-check.md` regenerated from the after run. No in-game check: the walk
     is a static tool.
+- [12-04-2026] (21:43:22) On `fix/game-quest-transmit-retcode`: `quest accept <id> --force` on a
+  rewind step whose accept conds fail now adds
+  `quest <id> is a rewind step whose accept conds fail: a relog or rollback drops it`
+  (`api::rollback_refuses`), after the rowless warning above. Official 3.4
+  `internalRollbackParentQuest` re-accepts a target with a `beginExec` unforced, and ours takes
+  that branch for every target, so the check covers every rewind step. Test
+  `forcing_a_rewind_step_whose_accept_conds_fail_warns_that_a_relog_drops_it`, seen failing on a
+  `todo!()` first. No in-game check: console reply text only.
