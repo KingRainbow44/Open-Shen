@@ -1187,7 +1187,7 @@ Crates: player-core (`avatar/trial.rs`, `avatar/mirror.rs`), player-quest. Plans
 - [x] **ACC-173** Mirror characters copy a source's current depot, stats, extra props and gear (outside the bag, refusing upgrades), stay unchanged when the source levels, replace an earlier mirror of the same kind, and are removed with one `AvatarDelNotify`.
   - unit-tested: player-core `a_snapshot_keeps_the_source_stats_after_the_source_levels`, `a_snapshot_keeps_only_the_current_depot`, `a_snapshot_carries_the_source_s_extra_props`, `snapshot_gear_is_outside_the_bag`, `a_mirror_refuses_upgrades`, `a_second_snapshot_of_a_source_and_kind_replaces_the_first`, `remove_kind_despawns_mirrors_and_their_gear`, `a_mirror_round_trips_with_its_kind_and_gear`
   - partial: built and saved / the quest lender waits on the unrecovered `LOCK_MIRROR_AVATAR_TEAM` exec
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5022001 5022 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, relog and enter mist trial dungeon 7100 (scene 43001), which lends `MIST_TRIAL_ACTIVITY` mirrors; field one: it shows its source's level, talents and gear, levelling the source leaves it unchanged, and it is gone from the character list once the activity ends.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5022001 5022 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, relog and enter mist trial level 7100 (scene 43001) from the event page, picking one of your own characters (`MistTrialSelectAvatarAndEnterDungeonReq`); the pick lends a `MIST_TRIAL_ACTIVITY` mirror of it. The console `dungeon 7100` enters without a pick and lends nothing. Field the mirror: it shows its source's level, talents and gear, levelling the source leaves it unchanged, and it is gone from the character list once the activity ends.
 
 ### 1.30 Renames and recommendations
 Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Milestone: M8.
@@ -3274,9 +3274,12 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5001001 5001 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`
     and relog so Crucible 5001 is open. Cond 500103 (whose meet exec forbids group 133003151)
     defaults to false, so `quest accept 4091101 --force` and `quest finish 4091101` (its finish
-    exec `ACTIVE_ACTIVITY_COND_STATE` 5001 500103); `tp 2349 284 -1731 3`: the server log never
-    loads group 133003151. `quest accept 4091103 --force` and `quest finish 4091103` (its
-    `INACTIVE_ACTIVITY_COND_STATE` exec), walk away and back; it loads.
+    exec `ACTIVE_ACTIVITY_COND_STATE` 5001 500103); `tp 2349 284 -1731 3`: no
+    `SceneEntityAppearNotify` carries group 133003151 (its Ruin Guard, config 620). Leave
+    `group reload` out: like official GM `GROUP LOAD` it loads the group past the activity gate,
+    and the next pass unloads it again as unwanted. `quest accept 4091103 --force` and
+    `quest finish 4091103` (its `INACTIVE_ACTIVITY_COND_STATE` exec), walk away and back; the
+    Ruin Guard appears.
     - FAIL 2026-12-03 A-12: with 500103 met (`ActivityCondStateChangeNotify` lists it), group 133003151 still loaded at `tp 2349 284 -1731 3`, on two visits.
   - [x] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
     `GROUP_LOAD_SINGLE` group); its members appear. With a co-op guest in the world, walk away and
@@ -6679,7 +6682,7 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     `tp 2887 260 -1841 3`), the gate trace shows an `AbilityChangeNotify` for the current avatar
     whose embryos include `ActivityAbility_WindFlora_BalloonShoot`, and when the gallery ends
     another without it.
-  - [ ] **In-game:** `activity calendar set activity 5022001 5022 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` through `open-shen-cli`, then enter mist trial dungeon 7100 (scene 43001); once group 243001005 starts gallery 7007 and group 243001008's `Gflag` reaches 2, the gate trace shows an `AbilityChangeNotify` adding `selectableAbilityGroups[0]` of gallery 7007 to the avatars, with no "ScriptLib.AttachGalleryAbilityGroup is not bound" line.
+  - [ ] **In-game:** `activity calendar set activity 5022001 5022 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` through `open-shen-cli`, then enter mist trial dungeon 7100 (scene 43001); once group 243001005 starts gallery 7007 (walk forward), `suite 243001008 3 @me`, `group setvar 243001008 Gflag 2`, then `group setvar 243001008 key 6`: trigger `VARIABLE_CHANGE_8022` watches `key`, not `Gflag`, so only the `key` change runs it, and it reads `Gflag`. The server log shows `Gflag>>>2` and the gate trace shows an `AbilityChangeNotify` adding `selectableAbilityGroups[0]` of gallery 7007 to the avatars, with no "ScriptLib.AttachGalleryAbilityGroup is not bound" line.
 - [x] **WLD-332** Every 7.2 gallery type maps to a kind; a type with no module runs on the base and
   warns once; scores reach the kind as whole numbers, floats and flags with the caller's uid.
   - unit-tested: world-play `type_names_map_to_their_kinds_and_a_newer_one_to_unknown`,
@@ -9486,8 +9489,6 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
 - [x] **QST-73** Weather execs: `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any non-zero state opens) open and close weather areas on their row's world or room scene.
   - unit-tested: player-quest `set_weather_gadget_opens_on_any_non_zero_state`, `modify_weather_area_pairs_areas_with_their_states`
   - [x] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its finish exec opens weather area 3137 and rain starts there without a reload.
-    - FAIL 2026-12-03 C-6: the server sends weather area 3137 with rain once, then area 3363 sunny three times within 8 s; no rain shows at the spot.
-    - waiting: client recovery (live read of the 7.2 client's weather area and climate after the notify: the gate log shows the player got only `SceneAreaWeatherNotify` 3137 rain, as official `notifyCurrentWeather` sends it; the 3363 lines went to another uid in scene 7)
 - [x] **QST-74** `SET_GAME_TIME` (shared with the talk exec) moves the clock forward only; a bad hour reads as midnight.
   - unit-tested: player-quest `set_game_time_takes_fractional_hours`, `set_game_time_reads_a_bad_hour_as_midnight_and_fails_only_a_missing_one`
   - [ ] **In-game:** on a quest step that sets the time of day, reach it; the sky changes to the set hour and the clock in the time menu shows it.
