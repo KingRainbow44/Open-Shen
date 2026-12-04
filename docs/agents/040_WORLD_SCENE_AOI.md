@@ -881,7 +881,7 @@ each proves:
   - Not built: official's dead-avatar refusal (life sits in world-combat, above this crate) and
     force syncs of other movable entities (official `Entity::isMovable`'s list is in
     hk4e-sources and was only deferred here; built below); both answer as above, the second with
-    `FAIL`. The 7.2 client sent only avatars in every recorded force sync.
+    `FAIL`. The 7.2 client sent only avatars in every force sync.
   - Tests (seen failing first): room 0 and 1 are both the lobby; a gadget moved into room 1 stays
     in sight of a never-moved player; a room move to 0 is ignored; a force sync moves the current
     avatar into the client's room, fails without a room in a room scene or for another entity,
@@ -968,9 +968,9 @@ each proves:
   keeps leaving both out.
 - [11-30-2026] (03:40:00) `VisionLevel::HalfRemote` (code 6, the 7.2 client's
   `VISION_LEVEL_HALF_REMOTE`) on `feat/world-gather-drops-misc`. Its range 400 and grid width 100
-  come from recorded official appears and disappears (`079#vision-level-grid-widths-and-ranges`).
+  are inferred server-only data (`079#vision-level-grid-widths-and-ranges`).
   `VisionTable::from_rows` still requires the six 3.4 levels; a half remote row the overlay lacks
-  takes the recorded spec, so the 7.2.0 pack starts unchanged. Tests
+  takes the inferred spec, so the 7.2.0 pack starts unchanged. Tests
   `half_remote_takes_the_recorded_spec_unless_a_row_names_it`, the radius and code tests extended.
 - [11-30-2026] `feat/proto-v72-gaps` (WLD-360): the eye point notify's region config and group ids
   reach the 7.2 client at 13 and 14, an agent guess (009, same date, 079 "Eye point region ids").

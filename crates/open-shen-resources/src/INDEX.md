@@ -859,7 +859,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   repeated key, an unknown field or rounds that cannot finish (`check`: in order, each seat 1
   to `PICK_SEAT_CHARACTERS_MAX` picks, no more than `count`) fail the load.
 - `server/gcg_pve_intention.rs`: `GcgPveIntentionRow`, the optional `Server/Gcg/PveIntention.json`
-  (recorded PvE intentions by game, round and character slot) read as
+  (server-only PvE intentions by game, round and character slot) read as
   `GcgTables::pve_intentions`; a repeated game, round and slot or an unknown field fails the load.
 - `server/group_link_default.rs`: The optional `Server/GroupLinksBundleDefault.json` overlay
   (`bundleId`, `isDefaultActivate`), written onto the group link bundle rows; a bundle the excel

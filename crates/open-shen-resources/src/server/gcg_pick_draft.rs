@@ -79,7 +79,7 @@ pub struct GcgPickRoundRow {
     pub round: u32,
     pub picker: GcgPicker,
     pub pick_num: u32,
-    /// Absent when no recorded round showed an expire time.
+    /// Absent when no round in the data showed an expire time.
     pub duration_s: Option<u32>,
 }
 
@@ -111,7 +111,7 @@ pub enum GcgPickSource {
     Unknown,
 }
 
-/// A candidate id and how many recorded drafts offered it.
+/// A candidate id and how many drafts in the data offered it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GcgPickSeen {

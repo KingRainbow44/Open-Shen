@@ -1519,8 +1519,8 @@ allowed:
   `7.2.0-wave97` also recipes 15, 18, 19, 21, 23, 24, 30 to 33 and 35 to 40, on the same
   numbering; recipes 16, 17, 20, 22, 25 to 29 and 34 have none (`079#strongbox-output-pools`).
 - Expiring materials: overlay `Server/MaterialDelete.json` (key `id`; `expireType`,
-  `expireTimeParam[3]`, `returnItemMap`, `roundType`, the 3.4 columns), empty until rows are
-  recovered from recorded play (`079#expiring-material-delete-rows`).
+  `expireTimeParam[3]`, `returnItemMap`, `roundType`, the 3.4 columns), empty until server-only
+  rows land (`079#expiring-material-delete-rows`).
 
 ## Tests
 

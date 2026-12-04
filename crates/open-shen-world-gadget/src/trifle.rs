@@ -25,7 +25,7 @@ use crate::gadget::{
 };
 use crate::monster::Monster;
 
-/// `[game.world.drop]`; `max_split_count` is official `MAX_SPLIT_COUNT`, 30 in recorded drops.
+/// `[game.world.drop]`; `max_split_count` is official `MAX_SPLIT_COUNT`, inferred as 30.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DropConfig {
     pub max_split_count: u32,

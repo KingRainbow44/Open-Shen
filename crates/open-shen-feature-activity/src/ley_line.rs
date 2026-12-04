@@ -394,7 +394,7 @@ fn teams_of(req: &LeyLineChallengeConfirmTeamReq) -> Vec<Vec<AvatarId>> {
     req.team_list.iter().map(team).collect()
 }
 
-/// The confirm names no boss, so the lowest boss with a recorded dungeon, else the tables' pick.
+/// The confirm names no boss, so the lowest boss with a dungeon in the pack, else the tables' pick.
 pub(crate) fn dungeon_for(
     tables: &LeyLineTables,
     schedule: &LeyLineScheduleRow,

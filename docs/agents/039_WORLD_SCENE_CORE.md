@@ -2135,7 +2135,7 @@ the feature each proves:
   as 0x0270_0001, which is `SCENE_ENTITY_ID` (the 7.2 0x9810_0001) at shift 21, so the gate's
   shift conversion gives those clients their own id. 6.5 and 6.6 share the 21-bit layout; no
   binary of either was checked (WLD-356).
-- Answered (human, 11-26-2026): keep the pick until a recording shows a `LevelTagDataNotify`
+- Answered (human, 11-26-2026): keep the pick until server-only data shows a `LevelTagDataNotify`
   dropping a tag. How official 7.2 treats a level tag in no `LevelTagGroupsExcelConfigData`
   series is not recovered. The 7.2 pack has 31 series covering 238 of 352 level tags, and 38 of the 58
   `QUEST_EXEC_CHANGE_SCENE_LEVEL_TAG` execs in its quests name a tag in none (137

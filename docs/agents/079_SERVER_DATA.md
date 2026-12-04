@@ -22,8 +22,8 @@ truely "server-side-only" resources problem.
 
 The hub for resources the server needs that neither the supplied pack nor the 7.2 client holds,
 because only the official server ever had them. Each entry says what is missing, who needs it, and
-which packets a recording of real play would have to hold to rebuild it, field by field. A
-future recovery tool reads this file as its spec.
+which packets official play would have to hold to rebuild it, field by field. A
+future tool reads this file as its spec.
 
 ## What belongs here
 
@@ -41,7 +41,7 @@ Not sure which? Write the entry, mark `Recoverable` as `unknown`, and say what w
 
 Every agent that meets a server-side-only gap adds an entry here in the same change, and links it
 from the owning plan's text (`079#<anchor>`). Append to the end of `## Entries`; never edit
-another agent's entry except to add a dated line under it. Keep it to what a recovery tool needs.
+another agent's entry except to add a dated line under it. Keep it to what such a tool needs.
 
 ```md
 ### <Resource name>
@@ -49,10 +49,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `NNN_NAME.md` (crate or file that reads it).
 - **Missing:** the table, script or field, and what the server does without it today.
 - **Why server-side:** why no client file carries it.
-- **Packets:** each message to record, with direction, the 7.2 cmd id if known (or "unmapped"),
-  and the in-game action that makes the server send it.
+- **Packets:** each message that carries it, with direction, the 7.2 cmd id if known (or
+  "unmapped"), and the in-game action that makes the server send it.
 - **Derivation:** which fields of each packet map to which resource field, and how many
-  recordings it takes (one per group, per level, per day of a schedule).
+  packet sets it takes (one per group, per level, per day of a schedule).
 - **Recoverable:** full | partial (say what stays a guess) | guess only | unknown.
 - **Recorded:** `[MM-DD-YYYY]` and plan or task.
 ```
@@ -80,7 +80,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-21-2026] (13:24:58) A dated line under the gadget controllers entry records the overlay in
   the 7.2.0-next pack, its elemental monument rows (all right) and the post-3.4 tablets it lacks.
 - [11-21-2026] (15:10:12) A dated line under the challenge settle entry records the
-  `isSuccessWhenNotSettled` best guess (047) and the recording that would settle it.
+  `isSuccessWhenNotSettled` best guess (047) and the packet set that would settle it.
 - [11-21-2026] (23:12:36) The scene climate areas entry (017, 039 and 053,
   `feat/script-scene-tips-level-tags`).
 - [11-22-2026] (00:09:02) The gadget play configs entry (051 and 053,
@@ -109,7 +109,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   on its 7.2 command id.
 - [11-22-2026] (10:40:55) The death zone and regional play configs entry (053 and 069,
   `feat/script-death-zones-bindings`).
-- [11-22-2026] (11:57:52) A dated line under the post-3.4 quest types entry: the recording that
+- [11-22-2026] (11:57:52) A dated line under the post-3.4 quest types entry: the packet set that
   would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
 - [11-22-2026] (12:08:41) The fleur fair dungeon params and section execs entry, and a dated
   line under the tower defense controller scripts entry for the Irodori chess modules (051, 053
@@ -132,10 +132,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-22-2026] (21:40:00) A second dated line under the vision level entry: the `LittleRemote`
   agent pick, range 160 and width 40 (040, `fix/world-gadget-lightlock-bullets`).
 - [11-22-2026] (21:43:22) A dated line under the post-3.4 quest types entry: the 7.2 client does
-  not run the mirror team execs, and the recordings that tell their readings apart (059,
+  not run the mirror team execs, and the packet sets that tell their readings apart (059,
   `feat/player-quest-mirror-avatar-team-execs`).
 - [11-22-2026] (21:47:45) A dated line under the quest accept data entry: the wrong-shape chain
-  audit and its recording moments (080, `docs/quest-accept-chain-audit`).
+  audit and its settling packets (080, `docs/quest-accept-chain-audit`).
 - [11-22-2026] (22:47:23) The gacha banners entry follows the official 3.4 config model: prob
   rules per item type, guarantee rules, wish and newbie configs, flash card chances (063,
   `feat/feature-gacha-hk4e-parity`).
@@ -223,13 +223,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-27-2026] (22:13:07) A dated line under the exhibition keys, series and displays entry: the
   exhibition score rows' display link (062, 051, `feat/feature-activity-hide-and-seek-score`).
 - [11-28-2026] (07:50:38) A dated line under the post-3.4 quest, talk and watcher server types
-  entry: the recordings that decide `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE`
+  entry: the packet sets that decide `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE`
   and `UNLOCK_AVATAR_TEAM_V2` (059, `feat/player-quest-post34-execs`).
 - [11-28-2026] (09:05:32) A dated line under the post-3.4 quest, talk and watcher server types
-  entry: `SET_MAP_LAYER_UNLOCK_STATE`'s scene is client data, so its recording only confirms
+  entry: `SET_MAP_LAYER_UNLOCK_STATE`'s scene is client data, so its packet set only confirms
   (059, `feat/proto-v72-map-layer-and-time-lock`).
 - [11-28-2026] (10:39:35) A dated line under the post-3.4 quest, talk and watcher server types
-  entry: the map layer group unlock and the relock of a default layer to record (059,
+  entry: the map layer group unlock and the relock of a default layer still to settle (059,
   `feat/proto-v72-map-layer-and-time-lock`).
 - [11-28-2026] (16:53:41) The hide and seek reply command ids entry (051,
   `feat/feature-home-coop-client-recovery`): the 7.2 client handles all eight candidates alike.
@@ -259,7 +259,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] (14:41:52) A dated line under the Stygian Onslaught entry: which records the
   detail carries (083, `feat/feature-activity-stygian-records`).
 - [11-29-2026] (13:29:07) Three dated lines under the GCG pick draft rules entry: the overlay
-  shape the pick draft reads, the wiki draft until a recording lands, and the load checks and
+  shape the pick draft reads, the wiki draft until a packet set lands, and the load checks and
   journey stage lists (074, `feat/feature-gcg-pick-draft`).
 - [11-29-2026] (16:40:00) The GCG Heated Battle Mode rules entry also wants the festival match
   rows' AI fallback (074, `feat/feature-gcg-pick-draft`).
@@ -304,7 +304,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   activity groups and summon flags entries: what the next pack's server group file defines and
   the fallbacks CMB-98, CMB-99, ACC-150 and WLD-265 are built on (`feat/ability-runtime-gaps`).
 - [11-30-2026] (05:31:21) A dated line under the home blueprint cooldown slots entry: the
-  cooldowns are built on the smallest slot until the recordings name each request's (075,
+  cooldowns are built on the smallest slot until the packet sets name each request's (075,
   `feat/home-gaps`).
 - [11-30-2026] (05:34:56) A dated line under the home group follow members entry: the follow map
   is built on the candidate key `follow_entity` (052, `feat/home-gaps`).
@@ -415,9 +415,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `monster_id`, `block_id`, `pose_id` and `born_type`; a `SceneGadgetInfo` gives `gadget_id`,
   `born_type`, `gadget_state` and `interact_id`, and its block comes from its group. Both give
   `group_id` and `config_id`, and the `SceneEntityInfo` around them gives `motion_info` pos and
-  rot. Members seen together after one `GroupSuiteNotify` form that suite. A group's `region`
+  rot. Members carried together after one `GroupSuiteNotify` form that suite. A group's `region`
   shapes are only bounded by the player positions at which its entities appeared or its suite
-  changed. One recording per group per suite, so a group needs every path through its puzzle
+  changed. One packet set per group per suite, so a group needs every path through its puzzle
   played once.
 - **Recoverable:** partial. Members, suites, positions and states are full; triggers, conditions,
   actions, regions and variables are guess only, from the order in which the packets above follow
@@ -429,7 +429,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (`feat/script-multistage-char-amusement-bindings`).
 - [11-22-2026] NPC groups no block lists (75 in scene 3, 301001007 with Madame Ping among them)
   have client `SceneNpcBorn` members but no init suite; 046 notifies suite 1 as a guess. One
-  `GroupSuiteNotify` (down, 22857) recorded near each such group's NPCs settles its suite.
+  `GroupSuiteNotify` (down, 22857) carried near each such group's NPCs settles its suite.
 - [11-22-2026] The guess above runs only with `[game.groups] unlisted_npc_born = true` (046 Open
   questions 3).
 - [11-26-2026] `[game.groups] unlisted_npc_born` is on by default (human answer 2026-11-26, 046
@@ -490,7 +490,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] PLT-164: against the official 3.4 server scripts, every 3.4 group the pack holds
   has all its triggers; 6 official groups are absent (scene 1019's 201019001 to 201019004, scene
   20136's 220136003 and 220136008), and none of the 1,374 listed but absent block scripts exists
-  in 3.4. What PLT-164 still lacks is post-3.4 only: the recordings above.
+  in 3.4. What PLT-164 still lacks is post-3.4 only: the packet sets above.
 - [11-30-2026] PLT-164: the pack holds the official 3.4 groups 201019001 to 201019004, 220136003
   and 220136008, plus 265 more group and 45 more block scripts and 191 more on-demand groups in 51
   block files; the 265 carry members and suites only. Scene 1019's four are in no block list (its
@@ -568,7 +568,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   dungeons and `MultistagePlaySettleNotify` (down, 23332) for plays, sent when the run passes.
 - **Derivation:** a module turns group variables and events into the same packets in every group
   that uses it, so diffing two groups that require the same module separates the module's part
-  from the group's. One recording per module, more for each branch it takes.
+  from the group's. One packet set per module, more for each branch it takes.
 - **Recoverable:** guess only. The packets show what the module did, never the code.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 - `[11-22-2026]` 051 (`feat/world-play-stage-a-kinds`): every Stage A gallery (balloon 1001,
@@ -657,7 +657,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** gadgets whose reactions match one of the 117 known controllers get that
   controller's name in the overlay (`gadgetId` to `script`). A reaction no known controller
   explains needs a new script, written from the observed state, prop and spawn sequence per
-  event. One recording per gadget id, plus one per event the controller handles (`OnTimer` needs
+  event. One packet set per gadget id, plus one per event the controller handles (`OnTimer` needs
   the gadget left alone long enough).
 - **Recoverable:** partial: the mapping for gadgets that reuse a known controller; new
   controllers are guess only.
@@ -683,7 +683,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   monster's controller is its 7.2 `MonsterExcelConfigData` `serverScript` (client data, the same
   11 rows the overlay lists, as official's own excel), run from `Scripts/Monster/<name>.lua`; the
   `Server/MonsterController.json` overlay stays unread. Only the scripts are server-side: a pack
-  without `Scripts/Monster/` runs no `OnDie`. To record one, kill a monster whose row names a
+  without `Scripts/Monster/` runs no `OnDie`. To see one, kill a monster whose row names a
   controller and read its death: `LifeStateChangeNotify` (down, 7450), then the drops'
   `SceneEntityAppearNotify` (down, 4469, born from the monster's position) and
   `DropHintNotify` (down, 24196); the drop on top of the excel `killDropId` and the script drop
@@ -717,12 +717,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   cells of 40 m from its light points 970 to 972, so on the 7.2 client the seal had left sight
   (`SceneEntityDisappearNotify` MISS) before each pickup and no bullet was made. The group's
   design therefore needs at least 3 cells at width 40 (range 120 or more); every other non-nearby
-  seed row is 4 cells (80/20, 1000/250, 4000/1000). A disappear of a 70950007 gadget recorded
+  seed row is 4 cells (80/20, 1000/250, 4000/1000). A disappear of a 70950007 gadget carried
   while walking away from it gives the official value (`fix/world-gadget-lightlock-bullets`).
-- [11-22-2026] Agent pick until that recording: `LittleRemote` seeded at range 160, width 40 (4
+- [11-22-2026] Agent pick until that packet set: `LittleRemote` seeded at range 160, width 40 (4
   cells), in the game's seed and the pack overlay (040, `fix/world-gadget-lightlock-bullets`).
-- `[11-30-2026]` 040 (`feat/world-gather-drops-misc`): recorded official appears and disappears
-  give `VISION_LEVEL_HALF_REMOTE` range 400 and grid width 100. `VisionLevel::HalfRemote` takes
+- `[11-30-2026]` 040 (`feat/world-gather-drops-misc`): `VISION_LEVEL_HALF_REMOTE` is
+  inferred at range 400 and grid width 100. `VisionLevel::HalfRemote` takes
   that spec unless `Server/VisionLevel.json` names the level; the other six rows stay open.
 - [11-30-2026] The pack's `Server/VisionLevel.json` carries the grid width and range of every
   level but `VISION_LEVEL_LITTLE_REMOTE`, which keeps its seed (range 160, width 40);
@@ -775,7 +775,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-23-2026] Open-world trees (`032_GAME_SEAM.md`, `seam/tree.rs`): `TreeDropExcelConfigData`
   names drop ids 21300001 to 21300034, one per 7.2 tree type, but `Server/DropTable.json` has
   only 21300001 to 21300017 (each one wood, 101301 to 101317), so trees of types 18 to 34 drop
-  nothing. To record: hit each newer tree type (`HitTreeNotify`, up, 27250, gives `tree_type`)
+  nothing. To settle: hit each newer tree type (`HitTreeNotify`, up, 27250, gives `tree_type`)
   and read the wood its `DropHintNotify` (down, 24196) and `ItemAddHintNotify` (down, 5662) name;
   the item and count fill that type's drop row.
 - [11-29-2026] Stygian Onslaught artifact domains (`083_FEATURE_LEY_LINE.md`): the statue drops of
@@ -787,7 +787,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] Pack wave60 seeds the statue drops of the 140 domains after 3.4 that had none
   (the 11 above among them) as equal fallbacks: each copies the official 3.4 statue tree of the
   same domain kind and level band, fills it from the domain's reward preview with equal weights,
-  and adds group rows for artifact sets 15027 to 15048. A recorded tree replaces the fallback.
+  and adds group rows for artifact sets 15027 to 15048. A server-only tree replaces the fallback.
   Dungeon 5116 (a test domain) has a statue cost but statue drop 0 and stays without one.
 - [12-03-2026] WLD-222: pack `7.2.0-wave98` adds the trees and leaves of official 4.0 data the
   pack lacked (293 drop rows, 107 sub rows), among them chest drops 1050256 to 1050269 and
@@ -936,12 +936,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-20-2026]` 049: bound now. The server reads `Server/DropSubfield.json` (`id`, `maxLevel`,
   `dropId`) and `Server/EntityDropSubfield.json` (`entityType`, `entityId`, `maxCount`,
   `subfields` of `name` and `dropSubfieldId`), both optional and absent from the 7.2.0 pack. The
-  7.2 ore veins reach them through their `SubfieldDrop_*` controller's `OnDie`. A recording also
+  7.2 ore veins reach them through their `SubfieldDrop_*` controller's `OnDie`. A packet set also
   gives `maxCount`: the breaks or hits after which an entity stops dropping. Still missing: the
   per-player `dailyMaxCount` (the day's drops before one player stops getting any).
 - `[11-20-2026]` 049: the daily count is not built yet. `dailyMaxCount` would join
   `Server/EntityDropSubfield.json` rows, 0 taking the 7.2 client's
-  `CONST_VALUE_DROP_SUBFIELD_PARAM` (9999, slot unconfirmed). To record it, one player breaks the
+  `CONST_VALUE_DROP_SUBFIELD_PARAM` (9999, slot unconfirmed). To see it, one player breaks the
   same entity kind (for example ore vein 70520001) across one server day, counting the breaks
   whose `DropHintNotify` (down, 24196) still names items; the count where drops stop is the row's
   value, and none stopping by a few hundred means the const.
@@ -953,8 +953,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Server/DropSubfield.json` (37 rows) and `Server/EntityDropSubfield.json` (58 rows), so the 3.4
   ore veins and crates drop. Every 3.4 row leaves `dailyMaxCount` empty (the const's 9999), so
   the daily count changes nothing on 3.4 rows. Still missing: rows for subfields and entities
-  newer than 3.4; recorded breaks per gadget and level exist, but the subfield each one fired
-  must be matched from the client's ability configs by hand.
+  newer than 3.4; for a break per gadget and level, the subfield it fired must be matched from the
+  client's ability configs by hand.
 
 ### Drop landing and spread constants
 
@@ -980,7 +980,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `ConstValueExcelConfigMgr::getKillDropSightRange()` and keeps each scene player whose current
   avatar is strictly closer than it in 3D (`getAvatarsInRange`, a dead avatar included). The
   getter's body and member are not in the 3.4 decompile, no 3.4 `CONST_VALUE_*` name matches, and
-  no 7.2 `ConstValueExcelConfigData` row holds it, so the value comes only from the recording
+  no 7.2 `ConstValueExcelConfigData` row holds it, so the value comes only from the packet set
   above. Surround drops wait on it.
 - `[11-20-2026]` 049: subfield drops stand in every player in the creature's scene for
   `getDropSurroundPlayers`, a superset of the unrecovered range; none in the scene drops nothing.
@@ -992,7 +992,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   from it), `dropChangeHp`, `Gadget::dropDie` and the subfield drop. When the scene owner is in
   simulation (`Player::getIsInSimulation`) the list is his current avatar alone, range unread.
   Our stand-ins (killer and engaged players, killer else world owner, every scene player) stay
-  until the range lands. The recording above settles the candidate: a co-op sharer past 100 or a
+  until the range lands. The packet set above settles the candidate: a co-op sharer past 100 or a
   non-sharer inside it rules it out.
 - `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): `[game.world.drop] max_split_count`
   defaults to 30, from 7.2 behaviour: a split line longer than 30 lands as 30 single pieces and
@@ -1018,7 +1018,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** the point in a day where a repeatable source stops giving an item, or gives
   less, is that item's cap for that limit type. One full day of farming per source kind, repeated
   on a second day to tell daily from total caps.
-- **Recoverable:** partial: caps that were hit during the recording.
+- **Recoverable:** partial: caps that were hit during the packet set.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 - `[11-28-2026]` 062: the op activity daily double limit (official `checkDropBonus`) uses 3.4's
   `LIMIT_CONST_VALUE_DAY_BONUS_COUNT` of 3, both bonus output switches on, as code constants
@@ -1028,7 +1028,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-29-2026]` 055: the drop row counts (`everydayLimit`, `historyLimit`, `activityLimit`) are
   applied from `Server/DropTable.json`, whose columns match the official 3.4 drop trees row for
   row; the rows newer than 3.4 (the equal fallbacks among them) carry none and are never counted.
-  To record: in the same farming session, the roll at which a newer source stops dropping
+  To settle: in the same farming session, the roll at which a newer source stops dropping
   anything at all (no `DropHintNotify`, no `ItemAddHintNotify`) gives its row's count.
 - `[11-30-2026]` 055: the limit types' own output counts (`OutputControlLimitData`'s count
   columns) and the caps' `isForbidAlert` are read (ACC-101). Not server data: the pack's
@@ -1046,7 +1046,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `activityLimit` are server-only `RewardExcelConfig` columns; official 3.4's rows carry them and
   the server reads them from `Server/RewardOutputControl.json`, which the 7.2.0 pack lacks, so
   every reward passes with only its limit type counted until a pack carries it. Rewards newer than
-  3.4 have no official row and stay uncounted. To record: a reward whose claim succeeds while no
+  3.4 have no official row and stay uncounted. To settle: a reward whose claim succeeds while no
   `ItemAddHintNotify` (down, 5662) follows, on a second claim or a claim under another source,
   gives its row's count or its source type.
 - `[12-01-2026]` 055: a parent quest's reward passes official `getParentQuestItemLimitType`,
@@ -1061,7 +1061,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   type differs from their activity's (official passes `QUEST` for a main naming an activity but no
   type). The reward rows of those mains keep their caps in `Server/RewardOutputControl.json` with
   no source type (`sourceType` 0 admits every limit type), so their rewards are not type-checked.
-  Not recordable: the type stays on the server.
+  Not in the packets: the type stays on the server.
 - `[12-01-2026]` 055: the pack carries `Server/RewardOutputControl.json`, official 3.4's rows
   (5,882; the 110 with `sourceType` 0 are the ones the line above names). Rewards newer than 3.4
   still have no row.
@@ -1071,8 +1071,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `ITEM_LIMIT_HOLIDAY_MEMORY_BOOK_REWARD`, `ITEM_LIMIT_MOON_NIGHT_CARD_REWARD`,
   `ITEM_LIMIT_SNEZHNAYA_BOOK_REWARD`, `ITEM_LIMIT_AVATAR_LINNEA_PLAY_REWARD`,
   `ITEM_LIMIT_ACTIVITY_MARIONETTE_PLAY_REWARD`) has a 3.4 code, and the client holds none, so the
-  take grants under no limit type until their codes and caps land. Not recordable: the type stays
-  on the server.
+  take grants under no limit type until their codes and caps land. Not in the packets: the type
+  stays on the server.
 
 ### Gather respawn and gather point lists
 
@@ -1088,7 +1088,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   config the client never receives.
 - **Packets:** `SceneEntityAppearNotify` (down, 4469) with `gather_gadget.item_id`, revisiting a
   picked point; `GadgetInteractRsp` (down, 20297) on pick-up; `PlayerGameTimeNotify` (down, 2518)
-  and the recording clock for elapsed time.
+  and the packet clock for elapsed time.
 - **Derivation:** match each observed respawn gap (picking a point to seeing it appear again) to
   one of the four periods, keyed by the gather row's save type, using only rows that carry one
   (159 of the 763 7.2 rows); that gives the save type's slot. The `config_id`s of gather gadgets
@@ -1100,9 +1100,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-203: official 3.4 group scripts carry no point list key; a tree's fruit gather
   (point type 3011) names the tree as `owner`, which the pack's scripts keep (8,219 `owner`
   entries). `GetGatherConfigIdList` now reads the list as those `owner` gathers (agent); a
-  recording of a struck tree's `GadgetStateNotify` (down, 4303) on its fruit would confirm it.
+  packet set of a struck tree's `GadgetStateNotify` (down, 4303) on its fruit would confirm it.
   The list keeps the group script's order, while official's loader order is unrecovered;
-  `ElementFlora02.lua` treats its first and second gather apart, so a recording of one would
+  `ElementFlora02.lua` treats its first and second gather apart, so a packet set of one would
   confirm the order too.
 - `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): built on official 3.4 data and the wiki.
   The 3.4 `GatherData` save types put iron chunks under `LOW`, white iron under `MID`, crystal
@@ -1248,7 +1248,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   removals in client `finishExec` or seeded `beginExec`. `seededFrom` names each field's seed file.
 - [11-20-2026] plan 058: a step's gain items arrive as it finishes, as `ItemAddHintNotify` (down,
   5662, reason `QUEST_ITEM`), `StoreItemChangeNotify` (down, 7608) and, for an avatar card,
-  `AvatarAddNotify` (down, 3231); recoverable in full. A recording of 35402's finish confirms or
+  `AvatarAddNotify` (down, 3231); recoverable in full. A packet set of 35402's finish confirms or
   replaces the seeded `1021`.
 - [11-21-2026] main 303 (the Statues of The Seven, 63 hidden steps 30302 to 30364, each finished
   by its own statue's talk and unlocking that statue's point and area) had no row for 30302,
@@ -1293,21 +1293,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step finish it follows.
 - [11-22-2026] agent pick (058's Progress, 11-22 21:52:40): the resource pack's
   `overlay/7.2.0/QuestAccept.json` gives 39805 and 39806 `Curated` rows waiting on 39801
-  finished, as 39802 does; not official. A recording of 398 replaces them.
+  finished, as 39802 does; not official. A packet set of 398 replaces them.
 - [11-22-2026] plan 080 audit: the rows that exist are mostly the wrong shape too. 27,726 of the
   28,227 `FanSeed` rows are the seed's order chain; 1,791 mains carry a finding, 910 of them one
   that client data settles offline (080's rules R0 to R6, rows `Curated`), and 881 only hints.
-  Those, and every finding the rules leave open, need recordings: per main, `QuestListNotify`
+  Those, and every finding the rules leave open, need packet sets: per main, `QuestListNotify`
   (down, 7876) at a login before the entrance and at a relog after each step finish,
   `QuestListUpdateNotify` (down, 24303) runs after each finish (equal `accept_time` marks
   co-accepted steps), `QuestProgressUpdateNotify` (down, 4955), `QuestDelNotify` (down, 21564) on
   each fail path, and the closing `NpcTalkReq` (up, 28616) or `AddQuestContentProgressReq` (up,
-  6284). 080's "Recording" has the moments and the derivation; its task C1 writes the per-main
-  recording list here.
+  6284). 080's "Settling packets" has the moments and the derivation; its task C1 writes the
+  per-main server-only data list here.
 - [11-22-2026] plan 058: hand-authored rows not yet seen in game are now `source: Inferred`;
   `Curated` keeps rows seen working in game or confirmed by the maintainer (human). Of main
   303's rows, 30302 and 30303 stay `Curated` and the other 61 are `Inferred`; the five ascension
-  rows stay `Curated`. A recording as described above turns an `Inferred` row `Curated`.
+  rows stay `Curated`. A packet set as described above turns an `Inferred` row `Curated`.
 - [11-23-2026] plan 074: the card game's level lock mains (`GCGLevelLockExcelConfigData`: 70666
   at Invokation level 2, 70667 at 4, 70668 at 6, 70669 at 9) have no accept row on their first
   steps 7066604, 7066704, 7066801 and 7066901. Official accepts them through
@@ -1326,8 +1326,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `startQuestId`, 27 of them in the 7.2.0 quest table) has an accept row, so unlocking a line
   spends the key and accepts nothing (official accepts it through
   `QUEST_COND_PERSONAL_LINE_UNLOCK`, param the line id). The cond and its line follow from the
-  client's `startQuestId` link, so the rows are offline `Inferred` overlay rows, not a recording;
-  a recording turns them `Curated`: the `UnlockPersonalLineRsp` (down, 27915) and the
+  client's `startQuestId` link, so the rows are offline `Inferred` overlay rows, not a packet set;
+  a packet set turns them `Curated`: the `UnlockPersonalLineRsp` (down, 27915) and the
   `QuestListUpdateNotify` (down, 24303) carrying the start step right after it.
 - [11-23-2026] plan 062: fungus plot quest 4008206 (dungeon 8111) has no `beginExec` in any
   source, only its seeded accept cond. Its partners spawn from group 247103001's
@@ -1376,7 +1376,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   first steps, which step each line accepts, and the official rows of 1102701, 1301901 and
   1302401 (lines 29, 28 and 27), which official 3.4 lacks. Every var cond of those 15 rows is one
   their line's `preQuestId` finish execs set, though not every such var is a cond (lines 2, 4, 7,
-  12, 23, 24 and 26 have none, line 3 one of two); a recording settles only which held at the
+  12, 23, 24 and 26 have none, line 3 one of two); a packet set settles only which held at the
   unlock: the `QuestGlobalVarNotify` (down, 2810) state before the `UnlockPersonalLineRsp` (down,
   27915). Official accepts inside the request handler, so the step's `QuestListUpdateNotify`
   (down, 24303) goes out just before the reply, not after it.
@@ -1419,7 +1419,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   either. Recoverable for the reworked and later mains as above.
 - [11-26-2026] plan 080 B3: 109 `Inferred` rows over 39 post-3.4 AQ mains from rules R1 to R4;
   R5 is withdrawn, since official 3.4 serializes 904 of the 1,048 `LOGIC_OR` talk steps it holds
-  rows for. Left for a recording: mains 601, 605, 4005, 4012, 4015, 5018, 5024, 6000, 6001, 6011,
+  rows for. Left for a packet set: mains 601, 605, 4005, 4012, 4015, 5018, 5024, 6000, 6001, 6011,
   6015, 6026 and 8022 (an anchor with no row, a step with two anchors, a talk needing a later step
   finished, a new hint, or a cycle), and every `ParallelTalk` group of a main official 3.4 does
   not hold. Recoverable per main: a `QuestListNotify` (down, 7876) after a relog while a talk
@@ -1436,26 +1436,26 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   2,084 mains whose 7.2 sub quest ids equal official's; 13 personal line first steps whose
   `Inferred` row already was official's row are now `Official`. Nothing new is missing.
 - [11-27-2026] plan 080 B4: 98 `Inferred` rows over 34 post-3.4 LQ mains from rules R1 to R4.
-  Left for a recording: mains 11035, 13031, 13032, 14045, 15000, 15006, 15019, 15024, 15032,
+  Left for a packet set: mains 11035, 13031, 13032, 14045, 15000, 15006, 15019, 15024, 15032,
   15046, 15050, 16003, 16004 and 16010 (an entrance with no row as the anchor, a step with
   several anchors, or a talk needing a later step finished), 13021 (7.2 reworked it), and every
   `ParallelTalk` group of the LQ mains official 3.4 does not hold. Recoverable per main as for B3.
 - [11-27-2026] plan 080 B5: 110 `Inferred` rows over 35 post-3.4 IQ and EQ mains from rules R1
-  to R4. Left for a recording: mains 24007 to 24010, 24012, 24018, 24022, 25018, 25019, 25021,
+  to R4. Left for a packet set: mains 24007 to 24010, 24012, 24018, 24022, 25018, 25019, 25021,
   25025, 25026, 25030, 40097, 40099, 40109, 40113, 40132, 40140, 40190, 40192 and 40197 (an
   anchor with no row, a step with several anchors, two steps anchoring each other, a talk needing
   a later step finished, or a new hint), 21034 and 21036 (7.2 reworked them), and every
   `ParallelTalk` group of the IQ and EQ mains official 3.4 does not hold. Recoverable per main as
-  for B3; an EQ main whose event has closed on official can no longer be recorded.
+  for B3; an EQ main whose event has closed on official is out of reach.
 - [11-27-2026] plan 080 B6: 293 `Inferred` rows over 125 post-3.4 WQ mains from rules R1 to R4,
-  in five batches by id. Left for a recording: the 97 mains 080's Progress (11-27, 03:05:09)
+  in five batches by id. Left for a packet set: the 97 mains 080's Progress (11-27, 03:05:09)
   lists (an entrance with no row as the anchor, a step with several anchors, a finding step with
   no row or no anchor, anchors looping back, an accept cycle the rules do not break, a fail on a
   rowless entrance, or rows that make a step fail at once), the ten WQ mains 7.2 reworked (800,
   71047, 71654, 72013, 72736, 73212, 73220, 73264, 73281 and 73287), and every `ParallelTalk`
   group of the WQ mains official 3.4 does not hold. Recoverable per main as for B3.
 - [11-27-2026] plan 080: the rows of mains 25032 (B5) and 75261 (B6) are withdrawn, as they
-  co-accept steps whose fail content waits on each other live; both are left for a recording,
+  co-accept steps whose fail content waits on each other live; both are left for a packet set,
   recoverable per main as for B3.
 - [11-27-2026] plan 080 B7: `finishCondComb` and `failCondComb` are server-only in 7.2 (no 7.2
   binout or excel row carries one), so a list of branch talks read AND and never held (24021's
@@ -1467,7 +1467,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   a `QuestListUpdateNotify` (down, 24303) finishing or failing the step in the same burst means
   `LOGIC_OR`; a step that stays live until every content is met means `LOGIC_AND`.
 - [11-27-2026] plan 080: 110 more `Inferred` rows over 20 mains B3 to B6 had left for a
-  recording (4012; 15006, 16003, 16010; 24008, 24018, 24022, 25018, 25019, 25025, 25026, 25030,
+  packet set (4012; 15006, 16003, 16010; 24008, 24018, 24022, 25018, 25019, 25025, 25026, 25030,
   40109, 40140; 74072, 74077, 74223, 75064, 75097, 76085): their anchors end on one accept cond,
   or the commission entrance they anchor on now carries its `QUEST_COND_DAILY_TASK_START` row.
   Still missing, recoverable per step as for B7: the comb of finish lists whose talks are the
@@ -1491,7 +1491,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (down, 24303) run after 7608501's finish shows whether 7608504 to 7608506 are accepted with
   7608502, and the burst after the outcome talk shows whether 7608503 finishes on it alone.
 - [11-28-2026] plan 080 B9 and B10: 229 `Inferred` rows over 43 mains B3 to B6 had left for a
-  recording, by two rules official 3.4's rows back (080, Offline rules, R7 and R8): anchors the
+  packet set, by two rules official 3.4's rows back (080, Offline rules, R7 and R8): anchors the
   rows chain are co-accepted with the first, and a step anchored on a step with no row waits on
   it live. B10's 18 mains still need their anchors' own accept data (mostly the entrance). Still
   missing, no offline rule: a talk gate needing a step finished that the rows accept after it
@@ -1551,8 +1551,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   70065, 74000, 74001, 74043, 74140, 74150, 74151, 75006, 75104 and 76653). Recoverable per main
   as for B13: the `QuestListUpdateNotify` (down, 24303) run after the step before the set
   finishes shows whether the whole set and the step after it are accepted in it.
-- [11-28-2026] plan 080 (human answer 2026-11-28): a row rebuilt from a recording is now
-  `source: Recorded`, not `Curated`. Where the lines above say a recording turns a row `Curated`,
+- [11-28-2026] plan 080 (human answer 2026-11-28): a server-only data row is now
+  `source: Recorded`, not `Curated`. Where the lines above say a packet set turns a row `Curated`,
   read `Recorded`; `Curated` keeps rows seen working in game or confirmed by the maintainer.
 - [11-29-2026] plan 059 (L29 note): 400809 (main 4008) finishes on `FINISH_PLOT` 400809,
   `TEAM_DEAD` and `LEAVE_SCENE_RANGE` with no `finishCondComb` in the 7.2 data or the seed, and
@@ -1578,7 +1578,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   per main as for B3:
   - 1,519 steps in 1,310 mains with no row (WQ 1,055, EQ 142, LQ 81, AQ 30, IQ 2), each step in
     `docs/wiki/missing-resources/quest-accept.md`. 119 of the EQ mains belong to an activity the
-    official schedule no longer runs, so they can no longer be recorded: 40090, 40097 to 40105,
+    official schedule no longer runs, so their data is out of reach: 40090, 40097 to 40105,
     40107 to 40119, 40123 to 40136, 40139 to 40141, 40144 to 40146, 40150, 40152 to 40154, 40157
     to 40168, 40171 to 40186, 40188 to 40198, 40203, 40205, 40206, 40210 to 40213, 40217 to
     40221, 40225 to 40233, 40236 to 40238, 40240 to 40243 and 40248 to 40252.
@@ -1626,10 +1626,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Server/QuestAccept.json` rows read all four, written onto a sub quest whose own lists are
   empty. Without them every list reads empty, so no fixed quest holds an NPC or place and none
   waits: the neutral fallback. Official 3.4 data holds the lists, so they are seeded into the pack
-  from 3.4 and need no recording. A quest newer than 3.4 keeps the fallback until a recording
+  from 3.4 and need no packet set. A quest newer than 3.4 keeps the fallback until a packet set
   settles it: `QuestListUpdateNotify` (down, 24303) of a step waiting on another main's step
   names the NPCs and places it lacks (`lacked_npc_list`, `lacked_place_list`), and the quest it
-  waits on. Recoverable: yes (3.4), partial past it (the waits a recording shows).
+  waits on. Recoverable: yes (3.4), partial past it (the waits a packet set shows).
 - [12-03-2026] plan 080 B15: 6 `Inferred` rows give R9's begin exec to post-3.4 steps whose rows,
   written after B12, opened no giving (080, "Item giving activation"). Still missing: the begin
   exec of 74179's entrance 7417902, whose `Recorded` row carries none, and the accept data of the
@@ -1654,7 +1654,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `StoreItemChangeNotify` (down, 7608) for the exec effects.
 - **Derivation:** for each type, the packets between its trigger (talk finish, quest start,
   watcher event) and the next player action, set against the type's parameters across several
-  rows, give its behaviour. One recording per type, three or more rows with different parameters
+  rows, give its behaviour. One packet set per type, three or more rows with different parameters
   to tell parameter roles apart.
 - **Recoverable:** guess only for the code; the observed effects are full.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
@@ -1672,15 +1672,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and 15037's 1503716, unlocks in mains that lend no team, to see whether one is still held.
 - [11-22-2026] (21:43:22) Static analysis of the 7.2 client found no code that runs any of the
   mirror team execs (059, `feat/player-quest-mirror-avatar-team-execs`), so only these
-  recordings settle them. Add `MirrorAvatarDataUpdateNotify` (down, 922 in the
-  maintainer-supplied 7.2 version dump) to every recording above.
+  packet sets settle them. Add `MirrorAvatarDataUpdateNotify` (down, 922 in the
+  maintainer-supplied 7.2 version dump) to every packet set above.
   - `UNLOCK_MIRROR_AVATAR_TEAM`, cross-main: while 6016's team lent at 601623 is still held,
     fail a step of another running main whose fail execs hold the unlock (773 of its 833 fail
     uses sit beside `ROLLBACK_QUEST`). Team
     packets and `AvatarDelNotify` there mean any held team is released; none, and the team
     leaving only at 6016's own unlock, mean a main releases only what it lent.
   - `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: enter 1345 through 7025 (unlock at 702511) or 7029
-    (702919), and 1349 through 7027 (702707); record `PlayerEnterSceneNotify` (down, 27748) and
+    (702919), and 1349 through 7027 (702707); watch `PlayerEnterSceneNotify` (down, 27748) and
     the avatar and team packets above at entry, then the same at the unlock step and on leaving.
     Packets at entry mean the dungeon lends the team (the `MIIDLGLEBDP` `SYNC` column, 059);
     repeat on a plot dungeon, 1321 through 7005 (700513), for the non-mirror case.
@@ -1696,14 +1696,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   finishing.
 - [11-28-2026] `SET_IS_GAME_TIME_LOCKED_V2`, `SET_MAP_LAYER_UNLOCK_STATE` and
   `UNLOCK_AVATAR_TEAM_V2` (059, `feat/player-quest-post34-execs`) keep two readings each.
-  - `SET_IS_GAME_TIME_LOCKED_V2`: through 40218, record `PlayerPropNotify` (down, 22660; prop
+  - `SET_IS_GAME_TIME_LOCKED_V2`: through 40218, watch `PlayerPropNotify` (down, 22660; prop
     10008) and `PlayerGameTimeNotify` (down, 2518) at 4021820's lock and 4021814's unlock, and
     the `GetGameTimeLockedQuestListRsp` (down, unmapped) the Paimon menu clock asks for between
     them and after. A prop change and a frozen game time with an empty list mean the 3.4 lock
     renamed; 40218 in the list means a per-main lock. Then finish 76096 past 7609618 and ask
     again: whether 76096 stays listed, and the prop stays 1, tells if a main's end releases it.
   - `SET_MAP_LAYER_UNLOCK_STATE`: through 7719213 (layer 3701 to 1) and 7714629 (layer 2901
-    to 0), record `SceneDataNotify` (down, 3377), `PlayerWorldSceneInfoListNotify` (down, 29592)
+    to 0), watch `SceneDataNotify` (down, 3377), `PlayerWorldSceneInfoListNotify` (down, 29592)
     and the next `PlayerEnterSceneNotify` (down, 27748): the scene whose `map_layer_info` gains
     or loses the layer, and which of its three lists moves.
   - `UNLOCK_AVATAR_TEAM_V2`: lock a team with the 3.4 `LOCK_AVATAR_TEAM` (12008's 1200802 path)
@@ -1712,23 +1712,23 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     that it releases only a V2 one.
 - [11-28-2026] `SET_MAP_LAYER_UNLOCK_STATE` is built (059,
   `feat/proto-v72-map-layer-and-time-lock`): the 7.2 client places each layer in a scene itself,
-  so the scene is not server data. Its recording above now checks the build: the layer in scene
+  so the scene is not server data. Its packet set above now checks the build: the layer in scene
   3's `unlock_map_layer_list`, and whether `unlock_map_layer_group_list` (never sent) moves.
 - [11-28-2026] (10:39:35) Groups are sent now (059, same branch): the asked-for ones and those of
-  the quest-unlocked layers. Add to the recording above: walk into a layer area of a locked group
-  and record `UnlockMapLayerGroupReq` (up, 27899), `UnlockMapLayerGroupRsp` (down, 5200) and the
+  the quest-unlocked layers. Add to the packet set above: walk into a layer area of a locked group
+  and watch `UnlockMapLayerGroupReq` (up, 27899), `UnlockMapLayerGroupRsp` (down, 5200) and the
   next `PlayerWorldSceneInfoListNotify`, for the retcode and whether the group is listed there.
   And through main 7013 (its "2401 0" on a layer only ever relocked, so one the client unlocks by
-  default), record the same three notifies: the packet, if any, that hides a default layer.
+  default), watch the same three notifies: the packet, if any, that hides a default layer.
 - [11-30-2026] Built on assumed readings (059 Progress 11-30 02:36:46, build-first sprint):
   `SET_IS_GAME_TIME_LOCKED_V2` as the 3.4 lock (reading (a)), `UNLOCK_AVATAR_TEAM_V2` releasing
   any quest lock (reading (a)), and the V2 lock and grants with `params[0]` unread. The
-  recordings above now check them; add for the V2 lock and grants, through 4012407 and 1303202,
+  packet sets above now check them; add for the V2 lock and grants, through 4012407 and 1303202,
   the `AvatarTeamUpdateNotify`, `SceneTeamUpdateNotify` and `AvatarAddNotify` at the step, to
   tell what `params[0]` (1 or 2) changes.
 - [11-30-2026] Mirror team execs built on assumed readings (059 Progress 11-30 02:40:41): the lock
   lends its trial list as a locked team (`0` locks the team as it stands), either unlock releases
-  any held loan. The recordings of 11-22 above check them; the `copy_from_avatar_type` of the
+  any held loan. The packet sets of 11-22 above check them; the `copy_from_avatar_type` of the
   922 notify there also says whether the official loan is mirror avatars or trial ones.
 - [11-30-2026] Mirror team readings narrowed (059 Progress 11-30 03:52:10): a loan ends with the
   main that lent it and goes at relog, and either unlock releases only its own main's loan.
@@ -1737,30 +1737,30 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (7617302 `['189','2','3']`, unlocked only by 7617303's fail exec) lock and never unlock on
   success. `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`'s 27 rows sit in mains 7005 to 7029 and 40250 to
   40251, which lend nothing, and name `DUNGEON_BIGWORLD_MIRROR` dungeons (1322, 1345, 1347, 1349)
-  or plot and summon ones, so it likely releases the mirror dungeon's team. Recording the
+  or plot and summon ones, so it likely releases the mirror dungeon's team. The packets of the
   `AvatarTeamUpdateNotify` and `SceneTeamUpdateNotify` at 75106's last step and as 76173 ends
   settles both.
 - [11-30-2026] Vehicle execs built on assumed readings (059 Progress 11-30 02:54:30):
   `ENTER_VEHICLE` summons and seats, `CREATE_VEHICLE` summons, `EXIT_VEHICLE` unseats,
-  `CLEAR_VEHICLE` kills the player's vehicles of a gadget. To check them, record through 75083
+  `CLEAR_VEHICLE` kills the player's vehicles of a gadget. To check them, watch through 75083
   (7508301), 15048 (1504806, 1504808) and 7012 (701257, 701220) the `SceneEntityAppearNotify`
   (down, 4469) of the vehicle, `VehicleInteractRsp` (26532) and `VehicleStaminaNotify` (3393) at
   the step, whether the server summons the vehicle or seats the player in one already standing.
-  At the clear, record `EntityFightPropChangeReasonNotify` (2257, its `change_hp_reason`),
+  At the clear, watch `EntityFightPropChangeReasonNotify` (2257, its `change_hp_reason`),
   `LifeStateChangeNotify` (7450) and `SceneEntityDisappearNotify` (1530): the HP reason rides on
   the first two, not on the disappear type. The clear is built with the 3.4
   `clearVehicleByUidAndConfigid`'s `ATTACK_BY_RECYCLE` (19); quest summons stay unsaved and a
   player past the enter distance stays on foot (059 Progress 11-30 03:52:10).
 - [11-30-2026] `NOTIFY_GROUP_LUA_TALK_FINISH` built on an assumed reading (060 Progress 11-30
   03:02:11): the group hears `EVENT_QUEST_FINISH` with the talk id. Its group Lua is server-held
-  too (079 "Server group, block and scene Lua"); recording the group's `GroupSuiteNotify` (down,
-  22857) and gadget state changes right after talks 4023011 and 7011602 shows what the
+  too (079 "Server group, block and scene Lua"); the packets of the group's `GroupSuiteNotify`
+  (down, 22857) and gadget state changes right after talks 4023011 and 7011602 shows what the
   event set off.
 - [11-30-2026] `NOTIFY_GROUP_LUA_TALK_FINISH`'s payload stays unchecked against group Lua: none of
   its 39 groups has real 7.2 group Lua in the pack (spawn-only groups, empty triggers), so
   `param1` the talk id and `param2` 1 are unverified. 46 of the 55 talk ids equal a sub quest id,
   so a group keyed on `EVENT_QUEST_FINISH` for that quest would fire when the talk ends, maybe
-  before the quest does. The recordings above settle it; a talk naming a group with no script is
+  before the quest does. The packet sets above settle it; a talk naming a group with no script is
   now skipped (060 Progress 11-30 03:52:10).
 - [11-30-2026] The rest of the post-3.4 execs the 059 triage names are built on assumed readings
   (059 Progress 11-30 12:15:34 and 13:20:21, 060 same times): `ACTIVATE_SCENERY` (the row's
@@ -1876,8 +1876,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] What the missing running-level check above costs (059 12-02): levels 17 and 22
   both name region 20238015, and no exec or step ends level 17. Once 501225 (5012) sets the
   region to 4, picking level 17 on the map before 5013 starts sends 1708 and puts it back at 3,
-  so 501302 (5013, waiting on it at 3) finishes at accept, before level 22 runs. A recording of 1708 for a region
-  at 4 whose first level still runs settles whether official checks the level.
+  so 501302 (5013, waiting on it at 3) finishes at accept, before level 22 runs. A packet set of
+  1708 for a region at 4 whose first level still runs settles whether official checks the level.
 - [12-02-2026] When the server adds the Beyond handbook's watchers
   (`BeyondHandbookWatcherExcelConfigData`, 073 "Beyond handbook watchers", QST-148). Built as every
   row not disused at every login. Record `WatcherAllDataNotify` (down, 329) at the login of a
@@ -1888,7 +1888,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   12-02): the first as `CLEAR_VEHICLE` on every vehicle gadget whose tag group holds the tag, the
   second as nothing. Still missing: whether official's clear reaches vehicles of the tag that are
   not the player's own, and what official sends after the account performance finishes. A
-  recording of 501249 finishing in scene 20238 with a saurian out (`SceneEntityDisappearNotify`,
+  packet set of 501249 finishing in scene 20238 with a saurian out (`SceneEntityDisappearNotify`,
   down) and of 501308 finishing (`QuestAbyssWarDataNotify`, down, 29802) settles both.
 - [12-02-2026] The Abyss war account values (types 1001 to 1006), reworked on
   `feat/player-quest-abyss-war-account` (059 12-02): the 7.2 client reads them from
@@ -1899,13 +1899,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   sends the notify after an account add, what the finish changes (a new start, the stages folded
   in), and the four-param `ADD_ABYSS_WAR_ACCOUNT_DATA` (`["1002", "1", "150,150", "-300,-200"]`,
   501313), which the client's stage layout reads as a stage index and two change ranges. A
-  recording of 501307 to 501313 finishing with the battle report page opened in 501308's talk
+  packet set of 501307 to 501313 finishing with the battle report page opened in 501308's talk
   (`QuestAbyssWarDataNotify`, down, 29802; `QuestAbyssWarAccountReq`, up, 7295;
   `QuestAbyssWarAccountRsp`, down, 7658) settles them.
 - [12-02-2026] The Abyss war map's mist areas (009 12-02 r93): the 7.2 client reads them from
   `QuestAbyssWarDataNotify` (29802)'s list at 4, each a mist index and whether it is open. No 7.2
   quest row uses `SET_ABYSS_WAR_MIST_AREA`, so nothing on the server opens one and the list goes
-  out empty. Still missing: which mist areas official opens, and when. A recording of
+  out empty. Still missing: which mist areas official opens, and when. A packet set of
   `QuestAbyssWarDataNotify` (down, 29802) through mains 5011 to 5013 settles it.
 - [12-03-2026] The quest check roll (059 12-03, QST-59): the 7.2 client asks for a check with
   command 1054 (the parent quest and the check id) and reads the reply 22650 (a value, a result
@@ -1957,7 +1957,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   task's id for a random task), members at offsets from the spot the task or exec gives, no NPCs,
   suites as any group. Random tasks (QST-128) and the pattern execs spawn wherever such a file
   exists; the rand task reward cap now reads `CONST_VALUE_RAND_TASK_REFRESH_PARAM` (060 open
-  question 4), so the cap needs no recording unless that slot pick proves wrong.
+  question 4), so the cap needs no packet set unless that slot pick proves wrong.
 - `[11-26-2026]` (`feat/player-quest-random-parent-quests`) What random quests still miss: the
   pattern scripts of patterns 1, 19, 23, 29 and 30, named by the `{PatternID}` samples of
   templates 30000 to 30007 and 30029, 30030, 30032 and 30033; without one, the encounter does not
@@ -1976,11 +1976,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   official fills each random step's `exclusive_npc_list` and `shared_npc_list` from random quest
   columns the 7.2 rows lack (placeholder text such as `{QuestNpcID}`, or NPC ids), and orders the
   steps waiting on a freed NPC by `exclusiveNpcPriority`, which the 7.2 rows carry. Official 3.4
-  data holds both lists, so they are seeded into the pack from 3.4 and need no recording.
+  data holds both lists, so they are seeded into the pack from 3.4 and need no packet set.
   Recoverable: yes (3.4).
 - [12-02-2026] (`feat/player-quest-exclusive-npc-occupancy`, QST-297) The random steps' rows read
   `exclusiveNpcList` and `sharedNpcList` as text or an id list; absent, both read empty and no
-  step occupies an NPC. The occupancy code waits on no recording.
+  step occupies an NPC. The occupancy code waits on no packet set.
 - [12-02-2026] (`feat/player-quest-exclusive-npc-wiring`, QST-297) The pack's random quest rows
   hold neither NPC list, so both are listed under Missing; QST-297's in-game check waits on them.
 - [12-03-2026] (`docs/stale-plan-lines-a21`) Plans line: `SpawnRandTask` dropped, as 032 and 060
@@ -2003,7 +2003,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** per city and adventure rank band, how often each `daily_task_id` is issued
   over many days, grouped by `poolId`, estimates `weight`; a task that never repeats within N
   days gives its cycle count; tasks issued only after a quest finished give satisfied conds and
-  finish actions. One recording per day per account; months of days on one account, or several
+  finish actions. One packet set per day per account; months of days on one account, or several
   accounts the recorder controls each day, for weights.
 - **Recoverable:** partial: weights are estimates; tags and conds are a guess unless a task only
   ever appears after one event.
@@ -2038,7 +2038,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `SURVIVE_IN_TIME` fails at its deadline; absent in 3.4). The exit-sight settle rule is official
   3.4 code and its column a 7.2 client column, so it is client recovery (047, 018). In-game, an exploding-barrel challenge counted 1/4 with no barrel
   exploded; the count most likely comes from the group or gadget controller Lua the pack lacks
-  ([Gadget and monster controllers](#gadget-and-monster-controllers)), which a recording would
+  ([Gadget and monster controllers](#gadget-and-monster-controllers)), which a packet set would
   confirm.
 - **Why server-side:** challenge progress is counted by the server from group events; the client
   only shows `ChallengeDataNotify`.
@@ -2060,18 +2060,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   5786) for the child index, or its absence.
 - `[11-26-2026]` 018 (`feat/resources-pack-seed-leftovers`): the exit-sight settle column is not a
   7.2 client column after all: the 7.2 `DungeonChallengeConfigData` has no obfuscated key, so it is
-  server data, and official 3.4 sets it on challenges 235 and 236 only. To record it, run a child
+  server data, and official 3.4 sets it on challenges 235 and 236 only. To see it, run a child
   challenge in co-op and walk every related player out of its group's sight:
   `DungeonChallengeFinishNotify` (down, 5786) for the child at that moment means the flag is on,
-  none means off. One recording per child challenge id.
+  none means off. One packet set per child challenge id.
 - `[11-26-2026]` 018 (`feat/resources-named-key-readers`): the exit-sight settle column is
-  seeded from the official 3.4 server rows (true on 235 and 236, pack format 2.14). A recording is
+  seeded from the official 3.4 server rows (true on 235 and 236, pack format 2.14). A packet set is
   still needed for challenges newer than 3.4: run the child in co-op, walk its related player out
   of the group's sight while another stays, and a `DungeonChallengeFinishNotify` (down, 5786) for
   the child at that moment means the flag is on.
 - `[11-28-2026]` 047 (`feat/world-group-challenge-flag-bytes`): the 7.2 client reads
   `isSuccessWhenNotSettled` from its own row byte and holds the pack's values, so only the
-  server's use of it is missing; the recording above (a father ending over the sandworm's running
+  server's use of it is missing; the packet set above (a father ending over the sandworm's running
   2012002) still settles it.
 - [12-02-2026] Partly settled: what raises each challenge's count is known per challenge id (the
   monster or gadget whose death, or the gadget whose state change, counts, in its own group or
@@ -2084,7 +2084,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   named other group (`challengeId`, `counts` of `event`, `param`, `state`, `paramIndex`,
   `otherGroup`). `paramIndex` is the condition's `ChallengeDataNotify` `param_index`; on
   `CHALLENGE_TRIGGER2_AVOID_TRIGGER1` 1 is the avoid counter and 0 the success counter, which
-  sends no data notify, so a recording can name only the avoid one. `otherGroup` is the member's
+  sends no data notify, so a packet set can name only the avoid one. `otherGroup` is the member's
   group id. World-group counts each such event on a running challenge unless its group's own
   triggers or Lua already counted it (047). Still missing: the server's use of
   `isSuccessWhenNotSettled` and the exit-sight flag of challenges newer than 3.4.
@@ -2104,12 +2104,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Packets:** `ServerMessageNotify` (down, 28577) with `index`, while playing a group whose
   script calls `SendServerMessageByLuaKey`.
 - **Derivation:** the `index` that follows the call is the `ServerMessageExcelConfigData` id for
-  that key. One recording per key; the 7.1-era scripts list the keys in use.
+  that key. One packet set per key; the 7.1-era scripts list the keys in use.
 - **Recoverable:** full for keys seen.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 - [11-30-2026] WLD-174: the official 3.4 server rows carry the keys of all 9 messages (1
   `GUEST_CHALLENGING` to 9 `HOMEOWRLD_DUPLICATE_GALLERY`, the same texts as 7.2's rows), so no
-  recording is needed. The server reads them from a `luaKeys` column on
+  packet set is needed. The server reads them from a `luaKeys` column on
   `ServerMessageExcelConfigData`, which the next pack seeds; until then the call answers -1.
 - [11-30-2026] WLD-174: the pack seeds the `luaKeys` column on every message row, so the call
   sends its message.
@@ -2127,7 +2127,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (down, 4469) timing for `CreateMonster`, `ClientScriptEventNotify` (up, 2568) and
   `CombatInvocationsNotify` (up, 5791) around `PlayerControlled` regions, camera and
   `CutSceneBeginNotify` (down, 21974) traffic for `EnterCurve` and `TrySetPlayerEyePoint`.
-- **Derivation:** one recording per function in a group whose 7.1-era script calls it, matched
+- **Derivation:** one packet set per function in a group whose 7.1-era script calls it, matched
   against the script's arguments.
 - **Recoverable:** guess only.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
@@ -2136,14 +2136,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the gadget's `arguments`); 3.4 has no body and the 7.2 protocol no curve message, so it stays a
   stub.
 - [11-30-2026] WLD-159: `EnterCurve` is bound to a neutral fallback (-1 for a uid not in the
-  scene, else 0, nothing sent); what official's native call does on top stays missing. A recording
+  scene, else 0, nothing sent); what official's native call does on top stays missing. A packet set
   of an ocean current entrance, with what follows its `SLC_EnterOceanCurrent` call, would settle
   it.
 - [11-30-2026] WLD-364: `TrySetPlayerEyePoint` acts as its Lua twin of the same name and arguments
   in the pack's `Common/TD_Lib.lua` (also copied into `Activity_ArenaChallengeMain.lua`): set the
   small region's eye point inside it, clear it outside the big one, and on `opt_type` 1 set the
   player's vision types (`{1}` on a clear) whatever the set or clear answered; only spheres and
-  cubes are tested. A recording of a group that calls it would settle whether official's native
+  cubes are tested. A packet set of a group that calls it would settle whether official's native
   call does more than its Lua twin.
 
 ### Gear start and stop values
@@ -2160,8 +2160,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `PROP_GEAR_STOP_VAL` (2002), while turning the gear. The appear carries neither (official
   `Creature::toClient` sends only `PROP_LEVEL`).
 - **Derivation:** the props carry the current value, clamped only when it reaches the maximum, so
-  the largest value recorded before the gear completes bounds the maximum; the current value is not
-  the maximum. One recording per gear gadget, turned to completion.
+  the largest value before the gear completes bounds the maximum; the current value is not
+  the maximum. One packet set per gear gadget, turned to completion.
 - **Recoverable:** `unknown`; partial if server-side: a bound on each maximum. Settled by
   decoding the 7.2 `misc.gear` block (e.g. 70900006 `JDELNJFEIPI`) through the 3.4 names.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
@@ -2219,9 +2219,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `begin_time` and `end_time` (Unix seconds) as `beginTime` and `endTime` in UTC;
   `is_open` flipping before `end_time` gives content close. A cond that meets only once or runs
   an effect on meeting shows as one `ActivityCondStateChangeNotify` followed by that effect. One
-  login per day of a schedule for windows; one recording per activity for conds and rewards.
-- **Recoverable:** partial: windows and conds of schedules live while recording; earlier
-  schedules cannot be recorded.
+  login per day of a schedule for windows; one packet set per activity for conds and rewards.
+- **Recoverable:** partial: windows and conds of schedules live in the packets; earlier
+  schedules are out of reach.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 - `[11-21-2026]` `defaultState` now reads inactive on `LOGIC_OR` rows (22 in 7.2) and active on
   the rest (062). A `LOGIC_OR` cond meeting while none of its items holds, seen as its id in an
@@ -2239,7 +2239,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   stages open on their rows' `openDay` instead), `NEW_ACTIVITY_ACTION_REGISTER_GROUP_BUNDLE`
   (no kind registers its bundles; 034's `grouplink` does by hand) and
   `NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH` (no region search play opens, so
-  `AddRegionSearchProgress` adds nothing, 053 and 069). A recording of a `VINTAGE` schedule's
+  `AddRegionSearchProgress` adds nothing, 053 and 069). A packet set of a `VINTAGE` schedule's
   `ActivityInfoNotify` `VintageActivityDetailInfo.present_stage_map` (field 3) gives each stage's
   `is_open` day; `GroupLinkChangeNotify` (down) after a cond meets gives the bundle a cond
   registers; `RegionSearchNotify` (down, 28985) after one gives the play.
@@ -2248,7 +2248,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   opens with `NEW_ACTIVITY_ACTION_OPEN_VINTAGE_CAMP_STAGE`'s effect and registers its first
   camp's bundle on its stage's `openDay`. `GroupLinkChangeNotify` (down, 22695) for bundles
   50790101 to 50790105 (activity 5079) and 20160107 to 20160121 (activity 2016) on each day of a
-  recorded schedule gives each registration's day; `VintageActivityDetailInfo.camp_stage_map`
+  given schedule gives each registration's day; `VintageActivityDetailInfo.camp_stage_map`
   (field 5 in 7.2) `is_open` gives each camp stage's.
 - `[11-22-2026]` `NewActivityCondGroupExcelConfigData` is missing too: official 3.4 resolves
   `NewActivityExcelConfigData.condGroupId` through it (`rewriteNewActivityCondGroupExcelConfig`,
@@ -2269,25 +2269,25 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-22-2026]` 059's `ACTIVITY_END` reads 062's `ActivityCalendar::schedule_ended`: a schedule
   missing from the operator calendar counts as ended (human answer, not official: official's
   excel held every past schedule). The 7.2 accepts waiting on 2013001 (101907, 102901 and
-  103001), 2005001 (200001) and 2003001 (800001) need no operator entry. A recording of one of
+  103001), 2005001 (200001) and 2003001 (800001) need no operator entry. A packet set of one of
   those quests entering `ServerCondMeetQuestListUpdateNotify` (down, 27761) on an account past
   the event still confirms the official end.
 - `[11-23-2026]` One more stand-in (062 "Char amusement stage records and effigy V2 rooms"):
   official opens char amusement stages with `NEW_ACTIVITY_ACTION_OPEN_CHAR_AMUSEMENT_STAGE`
   (its params the stage ids); here a stage opens on its row's `dayIndex`, for the detail's
   `is_open`, the entry check and the stage record. `ActivityInfoNotify` (down, 3191) on each day
-  of a recorded 5099, 5141 or 5232 schedule gives each stage's open day: `ActivityInfo`
+  in a given 5099, 5141 or 5232 schedule gives each stage's open day: `ActivityInfo`
   `char_amusement_info` (7.2 field 1849), its `stage_data_list` entries' `is_open` (field 2).
 - `[11-23-2026]` One more stand-in (062 "Lantern Rite salvage stages"): official opens a Lantern
   Rite salvage stage with `NEW_ACTIVITY_ACTION_LANV2_OPEN_SALVAGE_STAGE` (its param the stage id);
   here a stage opens once its `SalvageStageDataExcelConfigData` row's `unlockCondId` cond holds.
-  `ActivityInfoNotify` (down, 3191) of a recorded 2010 schedule, `lantern_rite_activity_info`
+  `ActivityInfoNotify` (down, 3191) in a given 2010 schedule, `lantern_rite_activity_info`
   (7.2 field 365), its `stage_info_list` (field 2) entries' `is_open` (field 2), gives each
   stage's opening; `GroupLinkChangeNotify` (down, 22695) for bundles 20104101 to 20104501 gives
   each registration's moment, against the quest and day that preceded it.
 - `[11-23-2026]` One more stand-in (062 "Effigy V2 level list"): official opens effigy challenge
   V2 levels with `NEW_ACTIVITY_ACTION_OPEN_EFFIGY_CHALLENGE_V2_STAGE`; here a level opens on its
-  row's `dayIndex`. `ActivityInfoNotify` (down, 3191) on each day of a recorded 5107 schedule,
+  row's `dayIndex`. `ActivityInfoNotify` (down, 3191) on each day of a given 5107 schedule,
   `effigy_challenge_info` (7.2 field 1504), its `level_data_list` entries' `is_level_open` (field
   3), gives each level's open day.
 - `[11-24-2026]` A partial stand-in for `NewActivityCondGroupExcelConfigData` (062's
@@ -2295,7 +2295,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   activity in its `BLOSSOM_REFRESH_COND_ACTIVITY_COND` params (2005041 with 2005, island blossom
   17) joins that activity's conds, since official `isActivityCondMeet` could only meet it if the
   activity's group held it. The group table itself is still missing; an
-  `ActivityCondStateChangeNotify` (down) of a recorded 2005 schedule that lists 2005041 confirms
+  `ActivityCondStateChangeNotify` (down) in a given 2005 schedule that lists 2005041 confirms
   the pairing.
 - `[11-24-2026]` The cond group table's resource is the optional
   `Server/NewActivityCondGroupExcelConfigData.json`: one row per group, `{"condGroupId": u32,
@@ -2324,7 +2324,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   opens the market and its stores with `NEW_ACTIVITY_ACTION_VINTAGE_OPEN_MARKET_CONTENT`,
   `VINTAGE_OPEN_MARKET_SHOP` (its param the store id) and `VINTAGE_OPEN_MARKET_SHOP_CONTENT`, and
   closes it with `VINTAGE_CLOSE_MARKET_CONTENT`, all `meetExec`s of the 2016 conds. Here no
-  store opens, so `open_store_list` stays empty. `ActivityInfoNotify` (down, 3191) of a recorded
+  store opens, so `open_store_list` stays empty. `ActivityInfoNotify` (down, 3191) in a given
   2016 schedule after each cond meets, `vintage_info` (7.2 field 1180), its `market_info`
   (field 6) `open_store_list` (field 7) entries' `store_id` (1) and `slot_count` (2), gives each
   store's opening cond and starting slots; the content flags have no 7.2 field.
@@ -2334,14 +2334,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   format 2.17, 036 and 062): `{"scheduleId", "activityId", "beginTime", "endTime"}`, times RFC
   3339 UTC, keyed by `scheduleId`. Multi serves each row as a pack calendar entry; an operator
   entry on the same schedule id replaces it. The table ships empty: still missing are every
-  official window, past schedules (which cannot be recorded) and content close before the end,
+  official window, past schedules (which are out of reach) and content close before the end,
   which has no column.
 - `[11-28-2026]` The resource pack's 7.2.0 overlay infers a row for each of the 164 7.x cond
   groups that still had none (526901 for Stygian Onslaught 5269 among them, so its conds 5269001
   to 5269005 meet): every 7.2 cond from the activity id times 1000 to the next thousand. Inferred,
   not official: the rule rebuilds 63 of the 69 groups of that id scheme the pack already holds,
   and on the other six adds client-only conds the official row leaves out. The packets above
-  still settle it: a cond of the range that never shows in a recorded activity's
+  still settle it: a cond of the range that never shows in any activity's
   `meet_cond_list` or `ActivityCondStateChangeNotify` while its items hold is not in the group.
 - `[11-28-2026]` 062: score rewards read `NewActivityItemLimitData`'s reward column from the
   optional `Server/NewActivityItemLimit` (018), not yet seeded. Seeded from the official 3.4
@@ -2353,7 +2353,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   conds, 2052008, 5269002, 5350013, 5350015, 5350017 and 5350018 among them.
 - [11-30-2026] 062 (FEA-286, FEA-267): the overlay's gear stage execs (conds 5082102 to 5082107)
   and `NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT` (cond 2017501, day 19 of 2017) now run. The gear
-  plays stay unreachable from the 7.2 client, so no recording of 5082 shows a level or picture
+  plays stay unreachable from the 7.2 client, so no packet set of 5082 shows a level or picture
   finish: neither start request has a command id, and 7.2 has neither finish (658 and 659 are
   base-schema only). Quest 7051502's key 101 needs that client recovery, not server data.
 - [11-30-2026] PLT-271: `Server/NewActivityCondExcelConfigData.json` carries the server columns of
@@ -2398,7 +2398,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Server/OpActivitySchedule.json` (`{"scheduleId", "activityId", "beginTime", "endTime"}`), pack
   format 2.18, times RFC 3339 UTC, keyed by `scheduleId` (018, 062 "Operation activities"); the
   game reads them, with no operator override. Both ship empty: still missing are every official
-  window, past schedules (which cannot be recorded), the bonus activity windows and the login
+  window, past schedules (which are out of reach), the bonus activity windows and the login
   reward entries.
 - [12-02-2026] Bonus activity windows: the optional `Server/BonusActivitySchedule.json`,
   `{"bonusActivityId", "beginTime", "endTime"}` keyed by `bonusActivityId` (a
@@ -2442,7 +2442,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** one `GachaInfo` per banner is a full `GachaBanner` row. The pool is every item
   id ever pulled on that banner together with the up lists; pity and rate rules come from the
   pull index at which each five-star and four-star arrives; token drops come from
-  `token_item_list` by rarity and repeat. The banner row takes one recording per banner window;
+  `token_item_list` by rarity and repeat. The banner row takes one packet set per banner window;
   the pool and rules take thousands of pulls. Guarantee rule ids (official `gacha_rule_id`) are
   not on the wire, yet they decide which pity counters carry over: give one rule the same id on
   every banner row that shares its counter (both character event rows, every rerun of a banner
@@ -2465,7 +2465,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `803`), `22` (Wanderlust Invocation, permanent schedule `893`) and `19` (the 1.0 Venti banner, an
   operator calendar entry), their `GachaPool` rows, two `GachaProbRule` rows from its `weights5` and
   `weights4`, and `GachaTokenDrop` rows from its starglitter and stardust amounts (063,
-  `feat/feature-gacha-permanent-banners`). A recording of `GetGachaInfoRsp` and `DoGachaRsp` on the
+  `feat/feature-gacha-permanent-banners`). A packet set of `GetGachaInfoRsp` and `DoGachaRsp` on the
   official server still replaces them.
 - [11-22-2026] (22:29:26) Written by a script, not official: 188 event banner rows, one per
   prefab, with their pools (Grasscutter `Banners.tsj` rows `A018` to `A108`; AstaPS
@@ -2477,8 +2477,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   gives each.
 - [11-22-2026] (22:30:13) Avatars in `GachaPool` rows and `GachaBanner` up and display lists
   are their `MATERIAL_AVATAR` card ids (`1036` for Chongyun), as official 3.4 `doGacha` adds the
-  pool item and sends it in `gacha_item`; a recording's `gacha_item.item_id` is the pool row's id as
-  it stands (063, `fix/feature-gacha-avatar-item-ids`).
+  pool item and sends it in `gacha_item`; a packet set's `gacha_item.item_id` is the pool row's id
+  as it stands (063, `fix/feature-gacha-avatar-item-ids`).
 - [11-22-2026] (22:47:23) Format 2.7 reshapes the overlay to the official 3.4 config model,
   Inferred where official held the rows in its database: `GachaProbRuleConfig` from the published
   base rates (five-star 0.6%, four-star 5.1%, weapon wish 0.7% and 6.0%, each split evenly
@@ -2494,8 +2494,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `304` to `306` (and `308` before them) for prefabs no source names. Their windows, the four-star
   up lists of `304` and `305` and the order of each phase's two character banners come from one
   `GetGachaInfoRsp` per official window (063, `feat/feature-gacha-all-banners`).
-- [11-23-2026] (15:29:44) `title_textmap` needs no recording: every banner title is a key of the 7.2
-  client's `ManualTextMapConfigData`, and each row's key is checked against it (063).
+- [11-23-2026] (15:29:44) `title_textmap` needs no packet set: every banner title is a key of the
+  7.2 client's `ManualTextMapConfigData`, and each row's key is checked against it (063).
 - [11-23-2026] (15:30:14) Prefabs are client data too: Vesna's is `A307` and Vodyanitsa's `A308`.
   Mitya's and the six five-star weapons' are still to be found in the 7.2 client (063).
 - [11-24-2026] (02:27:24) `displayUp4ItemList` is a panel list, not the up list: official 3.4 sends the
@@ -2534,7 +2534,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (down, 23165) at a season change; `BattlePassMissionUpdateNotify` (down, 9580) across resets.
 - **Derivation:** one login per season gives its window; which missions reset at the daily,
   weekly or season boundary gives their refresh type. A few days around each reset.
-- **Recoverable:** full for seasons live while recording.
+- **Recoverable:** full for seasons live in the packets.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Mail by reason
@@ -2550,8 +2550,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `item_list`, `send_time`, `expire_time` and `argument_list`.
 - **Derivation:** the `config_id` and items of each first-login mail form the first-login list;
   the `config_id` of an overflow mail, keyed by the action that overflowed (quest, chest,
-  activity), forms the reason map. One fresh account; one full-bag recording per reward source.
-- **Recoverable:** full for reasons recorded.
+  activity), forms the reason map. One fresh account; one full-bag packet set per reward source.
+- **Recoverable:** full for the reasons carried.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 - [11-30-2026] Overflow half settled from official 3.4: only two callers of
   `grantRewardsOrSendMail` exist. The Spiral Abyss first pass and commemorative rewards mail as
@@ -2559,7 +2559,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   delivery as the schedule's server column `overLimitMailId`, which 3.4's battle pass schedule
   table sets to 6 on every row. Next pack: seed `overLimitMailId` into
   `BattlePassScheduleExcelConfigData` (6 on the 3.4 ids and, as the equal fallback, on the 7.2-only
-  ones). No other 3.4 overflow is mailed, so the reason map stays empty and recording overflows
+  ones). No other 3.4 overflow is mailed, so the reason map stays empty and overflows in the packets
   is no longer needed. Still open: the first-login mails (`firstLogin`).
 - `[11-30-2026]` `feat/account-items-mail`: the mails by reason (FEA-77) need nothing more from
   the server: the birthday mail reads the client's own birthday mail table, and official 3.4's
@@ -2603,13 +2603,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` 076, `feat/gcg-engine-card-authoring` (GCG-81): slice 1 is authored from the 7.2
   card text (Cryo Hypostasis, Abyss Herald: Wicked Torrents, Hydro Hypostasis, Fatui Electro Cicin
   Mage, Dvalin, Golden Wolflord and five of their talents; 51 scripts); 71 of the 637
-  deck-buildable cards still name unwritten skills. Two readings a recording of each would settle:
+  deck-buildable cards still name unwritten skills. Two readings a packet set of each would settle:
   `Char_Skill_22037` ("Broken Ward") carries no text and is written empty, and which of Hydro
   Hypostasis' two "Hydro Crystal Core" passives (`Char_Skill_22084`, `Char_Skill_22086`) attaches
   the core and which reattaches it is a guess.
 - `[11-30-2026]` 076, `feat/gcg-engine-card-authoring-2` (GCG-81): slice 2 is authored from the
   7.2 card text (12 characters, 12 of their talents and Treacherous Torrent; 96 scripts); 46 of
-  the 637 deck-buildable cards still name unwritten skills. Readings a recording of each would
+  the 637 deck-buildable cards still name unwritten skills. Readings a packet set of each would
   settle: which of a kit's two same-named passives holds the rule (Rockbreaker Ax, Consecrated
   Fanged Beast, Millennial Pearl Seahorse), how the Energy Block cooldown counts Consecrated
   Fanged Beast's extra play, and which shields and damage reductions Rockbreaker Ax and
@@ -2617,14 +2617,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` 076, `feat/gcg-engine-card-authoring-3` (GCG-81): slice 3 is authored from the
   7.2 card text (nine Elemental Transfigurations and their blessings, five characters, seven
   talents; 106 scripts); 25 of the 637 deck-buildable cards still name unwritten skills. Readings a
-  recording of each would settle: how far Overloaded: Thunderstrike's Piercing grows, which
+  packet set of each would settle: how far Overloaded: Thunderstrike's Piercing grows, which
   character an "independent" Proliferated Organism or Half-Tulpa takes, and whether the blessings
   and Flamelord's Blessing read a card's current or printed cost.
 - [11-30-2026] GCG-81: the pack's `Server/Gcg/Skill/` now carries every script of slices 1 to 3,
   `Char_Skill_22081_Talent_1` and `Char_Skill_24063` included, with their review fixes.
 - `[11-30-2026]` 076, `feat/gcg-engine-card-authoring-4` (GCG-81): slice 4 is authored from the
   7.2 card text (eight characters, eight talents and Overload Blessing; 63 scripts); 8 of the 637
-  deck-buildable cards still name unwritten skills. Readings a recording of each would settle:
+  deck-buildable cards still name unwritten skills. Readings a packet set of each would settle:
   whether Blood-Bonded Shadow counts a skill's damage before or after shields, the Lord of Eroded
   Primal Fire's base damage (its text or its declared values), whether Pursuing Fire fires
   again after three more opposing switches, and which side a Seed of Skandha's Piercing and the
@@ -2634,7 +2634,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[12-01-2026]` 076, `feat/gcg-engine-card-authoring-5` (GCG-81): slice 5 is authored from the
   7.2 card text (Skirk, Columbina, All-Devouring Narwhal, Azhdaha, their four talents,
   Lunar-Crystallize and Moondrift Harmony; 47 scripts); every deck-buildable card now names only
-  written skills. Readings a recording of each would settle: whether Deep Devourer's Domain reads a
+  written skills. Readings a packet set of each would settle: whether Deep Devourer's Domain reads a
   card's current or original cost, what Dark Shadow does with nothing devoured, whether Moondew
   Cascade's part answers a Lunar reaction or Columbina's Normal Attack, where Lunar Domain's +2
   lands, whether a talent's choose row still takes a character whose card changed (Azhdaha's
@@ -2671,7 +2671,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Why server-side:** server config for the AI opponent; no 7.2 client table holds a tree, a
   protected priority or a think time.
 - **Packets:** `GCGMessagePackNotify` (down, 24089) against each post-3.4 NPC opponent, with the
-  recording clock between the AI's turn starting and its operation. Its opening and fallen-character
+  packet clock between the AI's turn starting and its operation. Its opening and fallen-character
   choices, kept hand cards and dice, and which card it plays or skips with which dice, give the
   deck's tree among the seven official files, its protected priorities and the card AI fields.
 - **Derivation:** the AI's chosen operation per board state, over many turns, picks the official
@@ -2697,7 +2697,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   own cards or that many summons are out, over many duels, marks its block; the delay between a
   PvE monster's turn opening and its operation, in a PvE duel, gives the monster think time.
 - `[11-30-2026]` 076, `feat/gcg-engine-gaps` (GCG-67): the skill AI columns and the monster
-  think time are official 3.4 table data, not recordings: 3.4's skill table holds 34 rows with a
+  think time are official 3.4 table data, not packet sets: 3.4's skill table holds 34 rows with a
   block (4.0 adds 17 more), and both 3.4 rules hold an adventure mode action delay of 3 s (official
   multiplies it by 1000 into `monster_think_time_ms`). The engine reads the skill columns from the
   new optional `Server/Gcg/SkillAi.json`, built on the assumed rows; the pack needs that file and
@@ -2727,13 +2727,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   cross-check; `AbilityChangeNotify` (down, 3232): `entity_id` and `ability_control_block`, sent
   for the traveler after switching to the element at a Statue of The Seven
   (`AvatarChangeElementTypeReq`, up, 9279).
-- **Derivation:** take the traveler's embryo list from the recording and the list this server
+- **Derivation:** take the traveler's embryo list from the packet set and the list this server
   builds for the same avatar, constellations, weapon and depot (where the group adds nothing);
-  the embryos only the recording has, in recorded order at the `SkillDepot` position, are the
+  the embryos only the packet set has, in packet order at the `SkillDepot` position, are the
   group's `targetAbilities`. Resolve each `ability_name_hash` by hashing every ability name in the
   7.2 client's `BinOutput/Ability` configs (056 lists the traveler ones present); each
   `ability_override_name_hash` should be `"Default"`'s, as official passes override 0 for depot
-  groups. `abilityGroupTargetType` follows the four other element groups. One recording per
+  groups. `abilityGroupTargetType` follows the four other element groups. One packet set per
   element and gender: six.
 - **Recoverable:** full when every hash resolves to a client ability name; partial otherwise (a
   hash can still be granted, `GrantedAbilities` is hash-only, but the server has no config for it).
@@ -2769,14 +2769,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `talent_id_list`, `inherent_proud_skill_list`, `core_proud_skill_level`, and the level and
   promote level in `prop_map` (4001, 1002); `AvatarDataNotify` (down, 20143) at login, whose
   `avatar_list` still holds the trial avatar or not, and `temp_avatar_guid_list`.
-- **Derivation:** one recording per trial id, at world level 0 (where the dynamic level equals
+- **Derivation:** one packet set per trial id, at world level 0 (where the dynamic level equals
   the row's): the weapon id and levels give `trialWeaponParamList`, the artifacts match
   `TrialReliquaryExcelConfigData` rows by item, level and props (a full match means the template
   flag, else the row's own list), the talents and proud skills index into the depot's lists.
   For `trialAvatarList`, relog during each sub quest between the grant and the removal and note
   whether `AvatarDataNotify` lists the trial avatar.
 - **Recoverable:** full for the loadout; partial for `trialAvatarList` (only the sub quests a
-  recording relogs in).
+  packet set relogs in).
 - **Recorded:** `[11-20-2026]` plans 056 and 059, `feat/player-core-trial-avatars`.
 - `[11-20-2026]` 059: the keep rule's stand-in is now the granting sub quest still finished in
   a running main, or still unfinished when its begin exec granted it (20101's 2010102, the one
@@ -2797,10 +2797,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   empty). Next pack: seed those columns into `TrialAvatarExcelConfigData` for the 189 ids, and
   add 3.4's 73 `TrialReliquaryExcelConfigData` rows the pack lacks (1441 to 10005), which the
   seeded lists name; a missing one fails the grant. The 7.2-only trial ids still need the
-  recordings above.
+  packet sets above.
 - [11-30-2026] ACC-172: the pack's trial rows carry official 3.4's loadout columns, and its
   `TrialReliquaryExcelConfigData` holds the 3.4 rows 1441 to 10005 they name. Trial ids newer than
-  3.4 take the template and still need the recordings above.
+  3.4 take the template and still need the packet sets above.
 
 ### Trial avatar combat force
 
@@ -2823,9 +2823,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GRANT_TRIAL_AVATAR` runs with that formal avatar in the party (306 to 308: Amber, Kaeya,
   Lisa).
 - **Derivation:** repeat the grant with the owned character at different levels, skill levels,
-  constellations and artifacts; each recording gives one side of the threshold where the trial
+  constellations and artifacts; each packet set gives one side of the threshold where the trial
   avatar stops being granted. Fit the V2 weights and the 0.9 ratio (likely a multiplier on one
-  side) to the thresholds; several recordings per character.
+  side) to the thresholds; several packet sets per character.
 - **Recoverable:** partial (thresholds bound the formula, the exact form stays a fit).
 - **Recorded:** `[11-20-2026]` plan 056, `feat/player-core-trial-avatars`.
 - [12-02-2026] Partly settled: 7.2 fields a granted trial avatar and benches the owned copy, a
@@ -2852,13 +2852,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   dynamic obstacles each query ran against.
 - **Derivation:** pair each request and reply by `query_id`; `scene_id`, `source_pos` and
   `destination_pos` with the reply's `corners` and `query_status` give one sampled path over the
-  mesh, and `ToTheMoonQueryPathRsp.index_list` the voxel cells it crossed. Many recordings per
+  mesh, and `ToTheMoonQueryPathRsp.index_list` the voxel cells it crossed. Many packet sets per
   scene only sample walkable corners; they do not rebuild the mesh.
 - **Recoverable:** unknown; settled by checking the 7.2 client assets for the scene nav meshes.
-  If they are absent, guess only (a mesh fitted to recorded corners).
+  If they are absent, guess only (a mesh fitted to the carried corners).
 - **Recorded:** `[11-20-2026]` plan 032, `feat/game-pathfinding-enter-scene`.
 - [11-20-2026] 009 batch 3: `ToTheMoonQueryPathReq` is 6111 on 7.2; its `FIRST_CAN_GO` (2)
-  candidates arrive in `destination_pos_list`, so record that list beside `destination_pos`.
+  candidates arrive in `destination_pos_list`, so watch that list beside `destination_pos`.
 
 ### Gate per-command frequency limits
 
@@ -2896,10 +2896,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `QUEST_EXEC_CHANGE_SCENE_LEVEL_TAG` on such a tag, with `QuestListUpdateNotify` (down, 24303)
   to tie the notify to the sub quest; the login `LevelTagDataNotify` of the same account after.
 - **Derivation:** `level_tag_id_list` before and after one change: a tag that drops out when the
-  new one goes in shares its subgroup; one that stays does not. One recording per quest line
+  new one goes in shares its subgroup; one that stays does not. One packet set per quest line
   (127 to 129, 137 to 138 and the like) settles that line's tags.
 - **Recoverable:** unknown; settled first by checking the 7.2 client for a second series table
-  or a series field on `LevelTagExcelConfigData`. If none, full from recordings.
+  or a series field on `LevelTagExcelConfigData`. If none, full from packet sets.
 - **Recorded:** `[11-20-2026]` plan 039, `feat/script-level-tag-and-reminders`.
 - [12-02-2026] Partly settled: the 7.2 server holds its own series for many of these tags. Changing
   to one drops the others of its set, one subgroup each: 92-93, 94-95, 96-97, 98-99, 108-110,
@@ -2927,7 +2927,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** the items and counts of the first-pass hint become the reward row's
   `rewardItemList`, keyed by the settled `dungeon_id`'s `firstPassRewardPreviewID`. One fresh
   account clear per dungeon.
-- **Recoverable:** full from recordings, if a fresh account reaches each dungeon.
+- **Recoverable:** full from packet sets, if a fresh account reaches each dungeon.
 - **Recorded:** `[11-21-2026]` plan 057, `feat/world-dungeon-core`.
 - [11-30-2026] The pack's `RewardExcelConfigData` holds reward 10102, the first pass reward of
   dungeons 4011 and 4015. The other 32 of the 33 ids (34 dungeons) still have no reward row.
@@ -2963,11 +2963,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   again after each `DungeonSettleNotify` (down, 26907) that reports a first pass.
 - **Derivation:** a dungeon in the point's `dungeonIds` (with a `DungeonExcelConfigData` row)
   that is missing from `dungeon_entry_list` is gated; the dungeon whose first pass makes it
-  appear in the next recording is its `prevDungeonId`. A dungeon listed on the fresh account has
+  appear in the next packet set is its `prevDungeonId`. A dungeon listed on the fresh account has
   none. One account cleared through every difficulty of each entrance in order.
-- **Recoverable:** unknown. One recording at entrance 38 (scene 3, dungeons 2020-2025), or a
+- **Recoverable:** unknown. One packet set at entrance 38 (scene 3, dungeons 2020-2025), or a
   client check of `DGINDCCGHIM`, settles whether the candidate is the column; if not, full for
-  the entrances a recording account clears through.
+  the entrances an account clears through.
 - **Recorded:** `[11-21-2026]` plan 050, `feat/game-dungeon-entry-info`.
 - `[11-28-2026]` 050 (`feat/world-dungeon-prev-difficulty-gate`): the gate is built and reads the
   row field `prevDungeonId` (absent is 0, no gate); official 3.4 sets it on no dungeon, so a
@@ -2988,7 +2988,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   day.
 - **Derivation:** the ban after the later force quit is `punish_end_time` minus the force quit
   time; the `MatchPunishExcelConfigData` row whose `punishTime` it equals is `times`, so the
-  recover count is N + 1 - `times` per reset crossed. Two recordings with different N and reset
+  recover count is N + 1 - `times` per reset crossed. Two packet sets with different N and reset
   counts settle it.
 - **Recoverable:** full, once the matched plays run (their minigames are stub-only).
 - **Recorded:** [11-21-2026] 071, `feat/feature-match`.
@@ -3010,15 +3010,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `GetBlossomBriefInfoListRsp` (down, 20090) from opening the map before and after it.
 - **Derivation:** a camp refresh after the offset draws the city's first section anew (its
   `circle_camp_id` sits in another `BlossomSectionOrder` section); one before it keeps the day's
-  first section. Two recordings of a refresh, one each side of the expected hour.
+  first section. Two packet sets of a refresh, one each side of the expected hour.
 - **Recoverable:** unknown. Settled by the 7.2 client's reader for `CONST_VALUE_NEXT_DAY`, or by
-  one recording.
+  one packet set.
 - **Recorded:** `[11-21-2026]` plan 069, `feat/feature-exploration-city`.
 - [12-02-2026] Settled: the offset is the daily reset hour. Official 3.4 reads the same
   `getTimeOffsetSec` for the player's daily refresh (`checkAndSetLastRefreshTime`), and the first
   60 s check after the 04:00 reset (official `Player::onTimer`) moves the camps of a `"04:00:00"`
   refresh without a relog, while a later `refreshTime` keeps its camps past it. Open Shen already
-  reads `DailyRules.reset_hour` there; nothing is left to record (069,
+  reads `DailyRules.reset_hour` there; nothing is left to settle (069,
   `feat/feature-blossom-refresh-rule`).
 
 ### Home furniture group configs
@@ -3035,7 +3035,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `SceneEntityAppearNotify` (down, 4469): the same entry; the group's members and positions.
 - **Derivation:** the group id that appears for each home scene with one piece of each of the ten
   group furniture placed gives `scene_group_map`; member positions relative to the piece bound
-  the radius and height. One recording per piece per home scene kind (exterior, room).
+  the radius and height. One packet set per piece per home scene kind (exterior, room).
 - **Recoverable:** unknown. Settled by finding whether the 7.2 client carries the
   `HomeworldGroup_*` json in its assets; if it does, it is client recovery for 052 instead.
 - **Recorded:** `[11-21-2026]` plan 052, `feat/world-home`.
@@ -3060,7 +3060,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   stay server-side; the rest is client recovery for 052 once the pack carries the folder
   (M8 recovery batch R5, `feat/m8-recovery-r5`).
 - [11-24-2026] In-game: a balloon gallery (376151, `HomeworldGroup_0006`) placed and saved stands
-  in edit mode only; no gadget or record board appears in the realm (052, B-7). One recording of
+  in edit mode only; no gadget or record board appears in the realm (052, B-7). One packet set of
   each group piece placed is enough to see its group id in `GroupSuiteNotify`.
 - [11-24-2026] The pack carries `Server/HomeworldGroup/HomeworldGroup_0001` to `_0008` with
   `sceneGroupMap` (scenes 2001 to 2005) and every unit's `groupConfigID`, and the exterior group
@@ -3082,9 +3082,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `HomeAvatarRewardEventNotify` (down, 748): placing a companion in a suite one of its events
     names, at several friendship levels and trust ranks; which events enter `pending_list`.
   - `AvatarFetterDataNotify` (down) and `HomeBasicInfoNotify` (down, 27499): the friendship level
-    and trust rank at the time of each recording.
+    and trust rank at the time of each packet set.
 - **Derivation:** an event that appears only from some friendship level or trust rank gives that
-  condition and its parameter; one recording per event per threshold crossed.
+  condition and its parameter; one packet set per event per threshold crossed.
 - **Recoverable:** partial (the condition kinds stay a guess until a threshold is seen).
 - **Recorded:** `[11-21-2026]` plan 075, `feat/feature-home`.
 - `[11-25-2026]` 052 (`feat/world-home-companion-summon`): official
@@ -3108,19 +3108,19 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `HomeExchangeWoodRsp` (down, 5942): exchanging up to and past the limit; the retcode of the
     refused one.
 - **Derivation:** the count at which the exchange is refused gives `exchange_limit` per wood;
-  `next_refresh_time` across a day start gives the refresh rule. One recording per wood.
+  `next_refresh_time` across a day start gives the refresh rule. One packet set per wood.
 - **Recoverable:** partial (the 7.2 response lost the limit and count fields, so the limit comes
   from the refusal point only).
 - **Recorded:** `[11-21-2026]` plan 075, `feat/feature-home`.
 - [11-24-2026] The 7.2 response did not lose them: `HomeExchangeWoodInfo` carries `exchange_limit`
-  at 14 and `exchanged_count` at 2 under obfuscated names, now mapped (075, B-4). A recording of
+  at 14 and `exchanged_count` at 2 under obfuscated names, now mapped (075, B-4). A packet set of
   `GetHomeExchangeWoodInfoRsp` gives every wood's limit directly, so this is recoverable in full.
 - `[11-24-2026]` Filled: the pack carries `Server/HomeWorldWood.json`, a server-only overlay table
   (source label `Extracted`) with `exchangeLimit`, `refreshType` and `materialList` for the 16
   woods 3.4 has (each 50, weekly), written onto `HomeWoodRow` (018) and enforced by 075's
   `wood.rs` with the weekly refresh. The 17 7.2-only woods (101318 to 101334) have no row and take
-  50, weekly, the official 3.4 value for every other wood (a human-approved seed, not a recorded
-  value); a `GetHomeExchangeWoodInfoRsp` recording of those woods' `exchange_limit` replaces it.
+  50, weekly, the official 3.4 value for every other wood (a human-approved seed, not server-only
+  data); a `GetHomeExchangeWoodInfoRsp` packet set of those woods' `exchange_limit` replaces it.
   The 7.2 client's `materialList` (eight materials) wins over the overlay's 3.4 list (five).
 - [12-02-2026] Settled: every 7.2 wood, the 7.2-only ones included, has an `exchange_limit` of 50
   with the weekly refresh, so the seed above is the 7.2 value and nothing is missing
@@ -3139,9 +3139,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `TribalChapterUpdateNotify` (down, 20150): accepting a tribal chapter's first quest, finishing
     its last, reaching its adventure rank, and opening the next chapter of a tribe.
 - **Derivation:** per row, the state against the account's quest chapter states, adventure rank
-  and tribe progress at login gives the rule; `start_time` against the recording time says whether
-  it is an unlock time. One recording per state seen, on accounts at different tribe progress.
-- **Recoverable:** partial (rows never seen in a state stay a guess).
+  and tribe progress at login gives the rule; `start_time` against the packet time says whether
+  it is an unlock time. One packet set per state, on accounts at different tribe progress.
+- **Recoverable:** partial (rows the packet set never shows in a state stay a guess).
 - **Recorded:** `[11-21-2026]` plan 058, `feat/player-quest-tribal-chapters`.
 
 ### Scene climate areas
@@ -3163,7 +3163,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `CUR_CLIMATE_TYPE` and 10035 `CUR_CLIMATE_METER`.
   - `CombatInvocationsNotify` (up, 5791): the player's own position at each change above.
 - **Derivation:** each area id seen gives an area and its climate type; the positions at which
-  prop 10037 changes bound its polygon and height range. One recording per area, walked across
+  prop 10037 changes bound its polygon and height range. One packet set per area, walked across
   its edge on several sides.
 - **Recoverable:** partial (ids and types full; polygon shapes are only bounded by the crossing
   points).
@@ -3204,13 +3204,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   whose values move only while one activity is open, or only inside listed dungeons, is
   `ACTIVITY` with that activity or `DUNGEON` with those dungeons; one written on the open world
   with no activity is `PERMANENT`. A write from a group that leaves the value unchanged shows the
-  group is not a writer. One recording per activity or dungeon.
-- **Recoverable:** partial (key pairs and series kinds from recordings; writer groups only by
+  group is not a writer. One packet set per activity or dungeon.
+- **Recoverable:** partial (key pairs and series kinds from packet sets; writer groups only by
   their absence; display formulas guess only).
 - **Recorded:** `[11-21-2026]` plans 053 and 062, `feat/script-exhibition-bindings`.
 - [11-26-2026] Series 10102 (hide and seek V3, activity 5111) and the 17 keys
   `V3_3/HideAndSeek_Gallery_V3` writes are seeded from the official 3.4 rows (062 "Exhibitions",
-  051 L19); a hide and seek round's settle cards are the recording that confirms them.
+  051 L19); a hide and seek round's settle cards are the packet set that confirms them.
 - [11-27-2026] The settle score lists (official `getSettleScoreVec`, the hide and seek settle's
   activity score, 062 and 051 Progress 11-27 22:13) need `ExhibitionScoreExcelConfig`'s server
   columns: each score row's `displayId` (its row counts only while that display's value is
@@ -3268,7 +3268,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   column. A later run's own value would replace it.
 - [12-03-2026] Plan 062: unobtainable on 7.2. The 7.2 client gives `InstableSprayEnterDungeonReq`,
   its reply, `InstableSprayLevelFinishNotify` and the team switch and both restart requests no
-  command id (009 12-03), so a 7.2 client never enters an instable spray level and no recording
+  command id (009 12-03), so a 7.2 client never enters an instable spray level and no packet set
   can hold these SGVs. The table stays official 3.4's.
 
 ### Gadget play configs
@@ -3297,14 +3297,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     (group 133001413). Seeing it at all proves that gadget had a play.
 - **Derivation:** `play_info` gives the config directly (`progress_stage_list` is
   `progress_stage`, first entry 0), and `mp_play_id` is its `crucible_info.mp_play_id`
-  (`GadgetCrucibleInfo`) in the same `SceneEntityAppearNotify`. One recording per gadget that has
+  (`GadgetCrucibleInfo`) in the same `SceneEntityAppearNotify`. One packet set per gadget that has
   a play; the values go under the gadget's `crucible_config` key.
 - **Recoverable:** partial (values from packets, key from AnimeGamesLua).
 - **Recorded:** `[11-22-2026]` plans 051 and 053, `feat/script-gadget-play-bindings`.
 - [11-30-2026] WLD-202: the official 3.4 server scripts hold one `crucible_config`, on a gadget of
   activity 5001's group 305001001, and no group of a 7.2 scene; the 4.0 values add none. The play
   itself is official `GadgetCruciblePlay`, an mp play battle keyed by `mp_play_id`, so the
-  recordings above stay the only source for 7.2 gadgets.
+  packet sets above stay the only source for 7.2 gadgets.
 - [11-30-2026] WLD-202 built: a group gadget's `crucible_config` now gives it the play, so a
   recovered config goes into its group script as the key above. Still missing: every 7.2
   gadget's values.
@@ -3342,7 +3342,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `WorktopOptionNotify` (down, 5287): the options each loaded `V3_1/PermissonOperator` group
     sets right after the change.
 - **Derivation:** which loaded listener groups react to a chain's change gives that chain's set;
-  one recording per chain with each listener group loaded.
+  one packet set per chain with each listener group loaded.
 - **Recoverable:** partial (every listener re-reads its own chain with `GetChainLevel`, so an
   extra event only repeats what it shows; the per-chain set stays a guess).
 - **Recorded:** `[11-21-2026]` plan 053, `feat/script-world-records-bindings`.
@@ -3350,7 +3350,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   block's group entry, `event_condition = { [3101] = { <chain ids> } }`, and only 3101 is
   supported there. Neither the official 3.4 block scripts nor the 4.0 values carry the key on any
   group, nor does the pack. The server now reads it and routes by it; a 3101 listener without one
-  keeps hearing every chain (agent fallback), so a recorded set lands as that key on the group
+  keeps hearing every chain (agent fallback), so a server-only set lands as that key on the group
   entry.
 
 ### Group link bundle server fields
@@ -3373,7 +3373,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     Innocence photo stages); `is_activated` there is `isDefaultActivate`.
   - `ItemAddHintNotify` (down, unmapped here) and `StoreItemChangeNotify` (down): items gained on
     finishing each `FINISH` bundle with a `rewardId`, against `rewardPreviewID`'s preview.
-- **Derivation:** `isDefaultActivate` is the first change notify's `is_activated`, one recording
+- **Derivation:** `isDefaultActivate` is the first change notify's `is_activated`, one packet set
   per bundle family. `dropID` is not readable from a packet; the items of several finishes per
   bundle bound its drop tree. `photoGroupVarName` needs a photo bundle whose mark hides while its
   group's `Act_GI_Photo_MonsterClear` is 1.
@@ -3385,11 +3385,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   twice, fails the load. The drops and the photo variable still have none.
 - [11-28-2026] Official 3.4 data sets `isDefaultActivate` on 153 of the 209 bundles it shares
   with 7.2 (017's entry of that date), which can seed the overlay for those; the post-3.4
-  bundles still need a recording.
+  bundles still need a packet set.
 - [11-28-2026] Seeded: pack format 2.21's `Server/GroupLinksBundleDefault.json` carries
   official 3.4's rows for those 209 bundles (153 `true`, 56 `false`), so a 3.4 bundle registers
   in its official state. The 355 post-3.4 bundles have no row and still start deactivated until
-  a recording fills them; the drops and the photo variable are unchanged.
+  a packet set fills them; the drops and the photo variable are unchanged.
 - [11-30-2026] `Server/GroupLinksBundleDefault.json` also sets bundles 53500101 to 53500108 active
   by default: 217 of the 564 7.2 bundles have an entry, 161 of them active, and the other 347 have
   none. `dropID` and `photoGroupVarName` are as before.
@@ -3424,13 +3424,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `ExpeditionActivityDetailInfo.content_close_time` (field 5 in 7.2) of activity 5017 or 5044
     while scheduled, and `is_content_closed` (4) turning true near the end.
 - **Derivation:** `content_close_time` minus the schedule's first reset day start, in days, minus
-  one gives the duration. One recording of either activity.
+  one gives the duration. One packet set of either activity.
 - **Recoverable:** full.
 - **Recorded:** `[11-22-2026]` plan 062, `feat/script-activity-world-event-bindings`.
 - [11-22-2026] Withdrawn: the 7.2 `ConstValueExcelConfigData` has
   `CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION` (7), the name official
   `getActivityExpeditionContentDuration` reads, so this is client data, not server-only. 062
-  reads it; nothing here needs recording.
+  reads it; nothing here needs a packet set.
 
 ### Summer time float signal order
 
@@ -3450,14 +3450,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `float_signal_id` is the next signal official picked.
   - `SummerTimeFloatSignalPositionNotify` (down, unmapped): the same id with its position.
 - **Derivation:** unlocking a zone's signals one by one and reading each next id orders the zone;
-  one recording per mist zone (three in 7.2), walked from its first signal.
+  one packet set per mist zone (three in 7.2), walked from its first signal.
 - **Recoverable:** full once the two notifies' 7.2 ids are recovered from the client; until then
   unknown.
 - **Recorded:** `[11-22-2026]` plan 053, `feat/script-activity-world-event-bindings`.
 - `[11-22-2026]` 062's `SUMMER_TIME` kind now registers every float signal's group, so the 60
   groups load and call `UnlockFloatSignal`; the order is still missing and the binding still
   answers -1 (`#activity-group-loading-execs`).
-- [12-02-2026] The order needs no recording: official 3.4 data fills it (12-03 line below). Only
+- [12-02-2026] The order needs no packet set: official 3.4 data fills it (12-03 line below). Only
   the two notifies' 7.2 ids stay open, a client recovery.
 - [12-03-2026] Filled from official 3.4 data: the pack's
   `ActivitySummerTimeFloatSignalExcelConfigData` rows carry `relativeOrder`, read as
@@ -3551,7 +3551,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `PlayerEnterSceneNotify` (down): the scene id entered from the draft of each schedule's
     stages gives `dungeon_id` through `DungeonExcelConfigData.sceneId`.
 - **Derivation:** `dungeon_id` is the `DUNGEON_CHAR_AMUSEMENT` dungeon of the entered scene, one
-  recording per schedule. The pool is the union of every level id seen in random runs, many runs
+  packet set per schedule. The pool is the union of every level id carried in random runs, many runs
   per schedule; the weights stay the level rows' own.
 - **Recoverable:** partial (`dungeon_id` full; the pool only as complete as the runs seen).
 - **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-multistage-char-amusement-bindings`.
@@ -3605,20 +3605,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   in the pack and in AstaPS-Resource, none maps a stage level to its dungeon or a dungeon to its
   card and curse pools, and no reference server loads it.
 - **Packets:**
-  - `PlayerEnterSceneNotify` (down, 27748, mapped): recorded right after
+  - `PlayerEnterSceneNotify` (down, 27748, mapped): sent right after
     `RoguelikeSelectAvatarAndEnterDungeonReq` (9347) for level 1, or after a level's
     `EnterRogueDungeonNextLevel` for the next. Its `scene_id`, 47001 to 47010, maps one to one to
     `dungeon_id` 3017 to 3026 through `DungeonExcelConfigData.sceneId`.
   - `RoguelikeDungeonActivityDetailInfo` in `GetActivityInfoRsp` (down, `ActivityInfo` 1468): the
     stage records after each level.
-  - Not recordable: `EnterRoguelikeDungeonNotify` (the dungeon's weight row, revise level, refresh
-    cost and cells) and `RoguelikeCardGachaNotify`; the 7.2 client has no such message (009
+  - Not in the packets: `EnterRoguelikeDungeonNotify` (the dungeon's weight row, revise level,
+    refresh cost and cells) and `RoguelikeCardGachaNotify`; the 7.2 client has no such message (009
     12-01), and no 7.2 message is known to carry a card draw (009 12-03).
-- **Derivation:** each recorded entry gives one `(stage, level) -> dungeon_id` from the mapped
+- **Derivation:** each entry gives one `(stage, level) -> dungeon_id` from the mapped
   `PlayerEnterSceneNotify` now, the stage and level being the ones the recorder entered; the row
   id and `revise_level_id` have no 7.2 message to come from. `weight`
   needs enough entries per stage level to estimate the split. The card pool ids stay a guess
-  (only drawn cards show); the curse and gadget counts need many recordings per dungeon.
+  (only drawn cards show); the curse and gadget counts need many packet sets per dungeon.
 - **Recoverable:** partial (the pack carries the row ids, dungeons and weights; pools and counts
   estimates; revise levels not, as the 7.2 client has no message carrying them).
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-roguelike-rogue-diary-bindings`.
@@ -3663,7 +3663,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   columns, the curse pools' `weight` and the stages' `ssrMaxRandCount`.
 - [12-01-2026] 009, `fix/proto-v72-roguelike-detail-artistry-open`: the packets list drops
   `EnterRoguelikeDungeonNotify` and `RoguelikeCardGachaNotify`, which the 7.2 client lacks; a
-  draw is recordable from `DoRoguelikeDungeonCardGachaRsp` (29382) and the stage records from the
+  draw shows in `DoRoguelikeDungeonCardGachaRsp` (29382) and the stage records from the
   detail, now mapped at `ActivityInfo` 1468.
 - [12-02-2026] Not a blocker: the pack carries every column (the 12-01 line); PRO-178 no longer
   names this entry.
@@ -3733,19 +3733,19 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   map gallery's `selectableAbilityGroups` (each group's `targetAbilities` in
   `BinOutput/AbilityGroup`), give the indexes of the hunter's three default skills, likewise for
   a prey; one round per camp covers the defaults, and one per selected skill the rest. A weaker
-  derivation without recordings: the `*_SwitchSkill_*` ability of each group names the skill's
+  derivation without packet sets: the `*_SwitchSkill_*` ability of each group names the skill's
   `skillID` in `ConfigAbility_Activity_HideAndSeek_V3.json` (for some groups only).
-- **Recoverable:** full for the default skills from recordings; partial from the client alone.
+- **Recoverable:** full for the default skills from packet sets; partial from the client alone.
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-hide-and-seek-bindings`.
 - [11-30-2026] WLD-386: the official 3.4 server rows carry the index of all 14
   `HideAndSeekSkillExcelConfigData` rows (ids and skill ids as 7.2's): 1 to 14 take 1, 2, 0, 3,
   4, 5, 7, 8, 6, 9, 10, 11, 12, 0. The next pack seeds them as `galleryAbilityGroupIndex`; no
-  recording is needed for the 3.4 table. The v4 table's skills (q207 picks) have none: a pick
+  packet set is needed for the 3.4 table. The v4 table's skills (q207 picks) have none: a pick
   takes the index of the 3.4 row with its `skillID` and camp, else its slot's default (agent),
   so the six v4-only skill ids stay unrecovered.
 - [11-30-2026] WLD-386, q207: the six v4-only skill ids are 20532, 20533, 20534, 20538, 20539 and
   20541; a player who picks one gets the slot default's ability group, not the card's, until q207
-  is confirmed and a recording of such a pick gives its index.
+  is confirmed and a packet set of such a pick gives its index.
 - [11-30-2026] The pack seeds `galleryAbilityGroupIndex` on the 3.4 table's 14 skills. Still
   missing: the six v4-only skill ids.
 - [12-02-2026] Unobtainable: a limited event that never reruns; FEA-275, WLD-347 and WLD-386 stay
@@ -3777,7 +3777,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     building points after each kill, build and card, once their command ids are recovered.
 - **Derivation:** the stage sequence and durations give the module's stage loop; the play
   index, rounds and initial points come from the first info notify and the group's `defs`. One
-  recording per map, more for each card and gear branch.
+  packet set per map, more for each card and gear branch.
 - **Recoverable:** not needed; the packets above would only check the plays against the
   modules.
 - **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-tower-defense-bindings`.
@@ -3789,11 +3789,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `FoundationNotify`, as above (053 batch 20, `feat/script-irodori-fleur-fair`).
 - `[11-27-2026]` 062's `CHESS` kind (FEA-345, `feat/feature-activity-chess-dungeons`) keeps the
   level, finished maps and map unlocks; a won chess dungeon reaches it only through the play's
-  settle (official `ChessMultistagePlay::onDungeonSettle`), so the same recording also shows the
+  settle (official `ChessMultistagePlay::onDungeonSettle`), so the same packet set also shows the
   activity's `chess_info` before and after a settle: the map joining the finished list, the teach
   flag and the exp (the settle's reward items, virtual 129 and 130).
 - `[11-30-2026]` 051's chess play (type 5) and 062's settle are built on the assumed module
-  (WLD-388, FEA-345, `feat/activity-kinds-b`): a recording also checks the play's
+  (WLD-388, FEA-345, `feat/activity-kinds-b`): a packet set also checks the play's
   `chess_info` (round, total round, escapes, each player's building points) against the level's
   `initialBuild` and `homeHP`, and the 0.6 co-op factor on a two-player kill's points. The
   settle's exp still waits on the exhibition settle scores (entry "Exhibition keys, series and
@@ -3925,7 +3925,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (1 to 3, `DeathRegionLevelExcelConfigData`) shows only in erosion values. The play config's names and
   var types come from `RegionalPlayInfoNotify`; its SGV names and limits stay a guess.
 - **Recoverable:** partial (defaults, group lists, and each play's name, type, vars and value
-  bounds from recordings; the play config's SGV names, `offeringID` and
+  bounds from packet sets; the play config's SGV names, `offeringID` and
   `isCanBeResetAfterRespawn` guess only).
 - **Recorded:** `[11-22-2026]` plans 053 and 069, `feat/script-death-zones-bindings`;
   `[11-23-2026]` plans 017, 053 and 069, `feat/resources-reward-plan-and-death-zone-overlays`
@@ -3941,7 +3941,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-23-2026] Without the overlay, 069 matches the zones from the client polygons: one zone per
   `DeathZone` polygon (zone id = polygon id, `polygonList` that id), `groupList` the death field
   groups inside it alone, and every zone closed at level 0 as a placeholder, so no death field
-  acts. A recording replaces them through the overlay: the fresh account's login
+  acts. A packet set replaces them through the overlay: the fresh account's login
   `DeathZoneInfoNotify` gives the real `isDefaultOpen` of each zone, `PlayerDeathZoneNotify`
   while walking checks the polygon-to-zone match 069 now walks too, and the switches give the
   group lists (above).
@@ -3953,7 +3953,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   missing: the rows of the plays newer than 3.4. The 7.2 client's abilities name two more var
   types, `DirtyWaterErosion` and `MoonFatigueValue`, whose plays (`playType`, `bindScene` or
   `bindPolygonType`, `varList` with `initValue`, `abilityGroupNameList`, `isTeam`) and var ids no
-  file holds; those vars read 0 and every write is refused. Their recording is the
+  file holds; those vars read 0 and every write is refused. Their packet set is the
   `RegionalPlayInfoNotify` above on entering the play's scene or region: name, type, var ids and
   starting values (`initValue` on a fresh account); the ability groups, `isTeam`, the value
   bounds and the play SGV names stay a guess (`feat/feature-exploration-regional-play-config`).
@@ -3962,7 +3962,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   6700) load, the ids from the 7.0 and 7.1 client enums (7.2's not read). Still missing: what
   starts each (`bindScene` or `bindPolygonType`), the vars' `initValue`, `abilityGroupNameList`,
   `isTeam` and the official maximums; 069 caps dirty water at `CONST_VALUE_DIRTY_WATER_PARAM` slot
-  0 and moon fatigue at 100 until a recording of `RegionalPlayInfoNotify` at the cap settles them
+  0 and moon fatigue at 100 until a packet set of `RegionalPlayInfoNotify` at the cap settles them
   (`feat/feature-exploration-newer-regional-plays`).
 - [12-02-2026] FEA-176: the live pack's `Server/ConfigRegionalPlay.json` carries the `DirtyWater`
   and `MoonFatigue` rows with their play and var types only. Still missing: what starts each, the
@@ -4015,7 +4015,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   region's chests finish it. The same `region_data_list` `is_open` per day recovers it.
 - [11-29-2026] Sweep: Fleur Fair 2003's Stage A gallery groups, 133003788 (balloon 1001) and
   133001591 (fall 2001), are `dynamic_load` and no cond or day exec row of the live pack loads
-  them, so the galleries cannot start though their common modules are in. A recording of the
+  them, so the galleries cannot start though their common modules are in. A packet set of the
   activity's `SceneEntityAppearNotify` sightings of those groups names the exec that loads them.
 - [11-30-2026] Not server data after all: official `BaseGallery::init` registers the gallery row's
   `groupId` list (7.2 client data) at the start and unregisters it at the end, which 051 now does
@@ -4054,7 +4054,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   besides the bounty gives `associatedMonsterGroupId` as those rows' shared `monsterGroupId`;
   none gives 0. `HuntingSuccessNotify` right after the bounty monster's death, with others of
   the group alive, gives `TARGET_MONSTER`; one only after the last monster of the group dies,
-  killed after the bounty, gives `ALL`. One recording per bounty config id.
+  killed after the bounty, gives `ALL`. One packet set per bounty config id.
 - **Recoverable:** full (both columns, one chase per bounty).
 - **Recorded:** `[11-22-2026]` plan 069, `feat/feature-exploration-hunting-rest`.
 
@@ -4074,11 +4074,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Why server-side:** the stages are player-made content official kept in its UGC service and
   never shipped; no custom dungeon table is in the 7.2 pack, AstaPS-Resource or
   CustomGCResources, and no reference server loads one.
-- **Packets:** none recordable on 7.2 today. Its numbering maps only `RemoveCustomDungeonRsp`
+- **Packets:** none carries it on 7.2 today. Its numbering maps only `RemoveCustomDungeonRsp`
   and `CustomDungeonAbstract` of the custom dungeon commands. Were the menu reachable (073's
   in-game check), `EnterCustomDungeonRsp` and `CustomDungeonUpdateNotify` (down, unmapped) would
   carry a stage's `CustomDungeon` (`room_list` of bricks, `setting`) as the player enters it.
-- **Derivation:** one recording per stage gives its rooms, bricks and setting; the brick and
+- **Derivation:** one packet set per stage gives its rooms, bricks and setting; the brick and
   room tables stay unknown beyond the ids seen.
 - **Recoverable:** unknown. Settled by 073's in-game check of whether the 7.2 client still
   offers the custom dungeon menu; if it does not, nothing is recoverable.
@@ -4101,7 +4101,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   choosing a plan, to tell the default from a choice.
 - **Derivation:** the options of a never-chosen account give the default plan per tier; one
   fresh account per season is enough, plus one choice to see which fields it changes.
-- **Recoverable:** full for seasons live while recording.
+- **Recoverable:** full for seasons live in the packets.
 - **Recorded:** `[11-23-2026]` plan 064, `fix/feature-shop-battle-pass-blank`; `[11-23-2026]`
   plans 064 and 017, `feat/resources-reward-plan-and-death-zone-overlays` (the overlay below).
 - [11-23-2026] `BattlePassSetRewardPlanReq` (25062) names a plan and no tier, so which tiers a choice
@@ -4110,7 +4110,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `BattlePassCurScheduleUpdateNotify`, settles it (`feat/proto-base-escoffier-and-reward-plan`).
 - [11-23-2026] The 3808 reply also carries bools at 12 and 15 that base lacks; the 7.2 client
   fires one event for 15 instead of reading the tier list and never reads 12. The same plan
-  choice recordings show when official sets each (`fix/proto-v72-client-recovered-ids-3`).
+  choice packet sets show when official sets each (`fix/proto-v72-client-recovered-ids-3`).
 - [11-23-2026] The data has a home: the optional `Server/BattlePassRewardPlan.json`, one row
   per `BattlePassScheduleExcelConfigData` id, `[{"scheduleId": 2101, "plan": 1, "options":
   [{"optionValue": 1, "optionFlag": false, "battlePassPlan": 1}]}]`. `plan` is the never-chosen
@@ -4121,8 +4121,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `server/reward_plan.rs`). A schedule the excel lacks, one listed twice, or a row without
   options fails the load.
 - [11-23-2026] A choice now lands on each `optionValue` the schedule offers, any value. Whether
-  official changes the notifies' field 12 (and 3) after a choice is unrecorded; 064 keeps the
-  row's `plan` there. The plan choice recording above, with the next
+  official changes the notifies' field 12 (and 3) after a choice is unknown; 064 keeps the
+  row's `plan` there. The plan choice packet set above, with the next
   `BattlePassCurScheduleUpdateNotify`, settles it (`fix/game-integration-n-review`).
 - [11-30-2026] The pack's `Server/BattlePassRewardPlan.json` holds schedule 7200: plan 2, options 1
   to 5 each on plan 2 with `optionFlag` false. Other schedules have none, and the reply's bools
@@ -4131,7 +4131,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   already held and the changed tiers (1 to 5) for a switch. The bools at 12 and 15 are unknown:
   they need reading beside the request (FEA-53), and Open Shen maps neither yet.
 - [11-30-2026] The 3808 reply's bools are mapped as base `unknown_02` (12, the same 7.2 field as
-  the notifies' 10 and 8) and `unknown_03` (15) (009, same date); the recording still says when
+  the notifies' 10 and 8) and `unknown_03` (15) (009, same date); the packet set still says when
   official sets each.
 
 ### Parent quest video keys
@@ -4156,13 +4156,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     26691): official 3.4 put `video_key` on each running `ParentQuest`. 7.2's `ParentQuest` maps
     no such field; whether an unmapped one carries the key is unknown.
 - **Derivation:** `video_key` of a response with retcode 0 is the key of its `parent_quest_id`;
-  one recording per main quest with an encrypted cutscene, made while the quest runs and the
+  one packet set per main quest with an encrypted cutscene, made while the quest runs and the
   cutscene plays. A key of 0 means the main has none.
 - **Recoverable:** full, once the 7.2 cmd id of the response is known.
 - **Recorded:** `[11-23-2026]` plans 059 and 017, `feat/player-quest-video-keys`.
 - [11-23-2026] 7.2 carries the key as decimal text: `GetParentQuestVideoKeyRsp` is 9768 (request
   2974) with the key text at 4 (base `video_key_text`) and `ParentQuest` holds it at 395; the
-  second strings, 3 and 773, are unmapped. A recording reads the key from that text.
+  second strings, 3 and 773, are unmapped. A packet set reads the key from that text.
 - [11-23-2026] 7.2 sends the key as text: the 9768 reply's string 4 (`ParentQuest` 395) is the
   decimal key and string 3 (773) the AES video key, as text, of cutscenes with encryption type 1,
   whose string 4 is then the audio key. Record both strings per parent quest; the AES key is
@@ -4273,8 +4273,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   score; the other is the team's sum. One failure per dungeon gives its base scores; the per
   level point table needs failures with teams that differ in one avatar's level, one talent, one
   weapon or one artifact at a time.
-- **Recoverable:** full for base scores per dungeon recorded; partial for the point table (levels
-  never recorded stay guesses).
+- **Recoverable:** full for base scores per dungeon carried; partial for the point table (levels
+  never carried stay guesses).
 - **Recorded:** `[11-23-2026]` plans 050 and 070, `fix/world-home-batch7-follow-ups`.
 - [11-29-2026] Sweep: the live pack carries official 3.4's `Server/StrengthenBasePoint.json`
   (`dungeonId`, `baseScores` of `strengthenPointType` and `baseScore`; 369 dungeons) and
@@ -4330,10 +4330,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (down, 4259) with its items after a claim.
 - **Derivation:** the field 12 delta (plus any field 2 delta past the max) right after one action
   is that source's amount, and a field 2 drop after a resin spend is what that resin released;
-  field 10 is the max outright (one recording per adventure rank band,
+  field 10 is the max outright (one packet set per adventure rank band,
   in case it varies). A claim's items, matched against the `DailyTaskRewardExcelConfigData`
   drops of the player's band, name the reward row. Field 4 across a reset gives the reset date.
-- **Recoverable:** full for amounts of the sources recorded and the max; sources never recorded
+- **Recoverable:** full for amounts of the sources carried and the max; sources never carried
   stay unknown.
 - **Recorded:** `[11-23-2026]` plan 060, `feat/feature-daily-encounter-points`.
 - [12-03-2026] Partly settled (QST-231, PLT-269, `fix/feature-natlan-official-values`): the
@@ -4361,21 +4361,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the character screen's recommendation pages.
 - **Derivation:** each entry's `avatar_id`, `type` and detail map straight to that avatar's
   config: a skill response's `skill_depot_id` and `skill_id_list` give the depot's order, the
-  reliquary and weapon responses their lists. One recording per avatar and depot (and element for
+  reliquary and weapon responses their lists. One packet set per avatar and depot (and element for
   the traveler); repeat per version, since the statistics move.
-- **Recoverable:** full for the avatars recorded, as of the recording date.
+- **Recoverable:** full for the avatars in the packet set, as of the packet date.
 - **Recorded:** `[11-24-2026]` plan 056, `fix/feature-achievement-handbook-domains-training`.
 - `[11-30-2026]` `feat/account-items-mail`: the 3.4 config is read from the optional
   `Server/GameplayRecommendation.json`, one row per avatar: `avatarId`, `skills`
   (`skillDepotId`, `skillIdList`), `reliquaries` and `elementReliquaries` (`elementType`,
   `equipType`, `mainProps` of `mainPropId` and `permillage`). It is still missing, and official
   3.4 data does not hold it, so the next pack ships none and every avatar stays refused until
-  recordings fill it as Derivation says.
+  packet sets fill it as Derivation says.
 - `[11-30-2026]` `feat/client-recovery-protocol-readers`: the main stats now also reach the 7.2
   character screen's `GetReliquaryRecommendationRsp` (9326), an entry per slot (per slot of the
   asked element for the travelers), from the same rows. Still missing: the artifact sets and
   weapons (7.2 recommends both; official 3.4 holds neither), and the reliquary responses'
-  7.2-only list of two uint32s per entry; a recording of 9326 per avatar would settle all three.
+  7.2-only list of two uint32s per entry; a packet set of 9326 per avatar would settle all three.
 - `[12-01-2026]` `feat/player-core-recommendation-variants`: the rows gain `weapons`
   (`elementType`, 0 for the plain list, `useWeaponId`, `weaponTier`), which answer the 7.2 weapon
   requests (1901, and 989 for the asked element) in row order; the set requests (802, 1929)
@@ -4412,12 +4412,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   character absent from a login list while its row is free waits on a quest that account has
   not finished. Each 12260 refusal adds the running quests of that moment as candidates for the
   character's `condQuestList`; the quest common to every refusal is the entry.
-- **Recoverable:** full for `preQuestId` of characters unlocked while recording; partial for
+- **Recoverable:** full for `preQuestId` of characters unlocked in the packets; partial for
   `condQuestList` (quests never running during an invite stay unknown).
 - **Recorded:** `[11-23-2026]` plan 074, `feat/feature-gcg-tavern-matching`.
 - `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: official 3.4's rules over both columns are
   built; the official 3.4 and 4.0 server rows carry neither column for any character, so a 7.2
-  recording is the only source left, and an empty one would confirm the built behaviour.
+  packet set is the only source left, and an empty one would confirm the built behaviour.
 
 ### Snezhnaya frigid
 
@@ -4450,8 +4450,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the next value change gives one delta for a known site config (`speed`, `priority`, interval
   `NCLCCLKGFMH`, mode `MEMACNMBBDG`) and resist set; a few minutes per level standing still, then
   swimming, then burning and wet, then near a warm point and a crystal, then with an energy
-  item used, separate each rule. One recording per zone level and mode.
-- **Recoverable:** full for the meter rules once each case is recorded; partial for the zones
+  item used, separate each rule. One packet set per zone level and mode.
+- **Recoverable:** full for the meter rules once each case is carried; partial for the zones
   (each an outline approximating the official shape).
 - **Recorded:** `[11-24-2026]` plan 045, `feat/world-ability-snezhnaya-cold`.
 - `[11-30-2026]` plan 045, `feat/combat-damage-shields-zones`: still missing, the meter values
@@ -4500,7 +4500,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `GCGDSCardNumChangeNotify` (down, 7436): gaining a card item, repeated until the count stops
     rising; `card_id` (2) and `num` (13).
 - **Derivation:** the highest `num` a card reaches while further grants of it are used gives its
-  limit. One recording per card kind (character, action, and each action card cap seen).
+  limit. One packet set per card kind (character, action, and each action card cap carried).
 - **Recoverable:** partial (a card never pushed to its cap keeps a guessed limit).
 - **Recorded:** `[11-24-2026]` plan 074, `feat/proto-v72-m8-recovery-r2`.
 - [11-24-2026] Filled: the pack carries `Server/Gcg/CardLimit.json`, a server-only overlay table
@@ -4544,14 +4544,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Without it `game.gcg.match_punish_secs` holds the list, empty by default: no punishment.
 - **Why server-side:** the 7.2 client's three match rows carry only `id`.
 - **Packets:**
-  - `PlayerGCGMatchDismissNotify` (down, 23926): a card game match the recording player refused
+  - `PlayerGCGMatchDismissNotify` (down, 23926): a card game match the player refused
     or let time out; `uid_list` (5), `match_id` (12), `reason` (6).
   - `PlayerStartMatchRsp` (down, 21663) to the next `PlayerStartMatchReq` (up, 20106) of the same
     card game match right after: `retcode` (3) and `punish_end_time` (14).
 - **Derivation:** `punish_end_time` minus the dismiss time is the entry at the refuse count so
-  far; refusing again and again walks the list until the ban stops growing. One recording per
+  far; refusing again and again walks the list until the ban stops growing. One packet set per
   list entry, per match row (1, 101, 102).
-- **Recoverable:** full for the entries reached while recording; the length is a guess once two
+- **Recoverable:** full for the entries reached in the packets; the length is a guess once two
   bans in a row are equal.
 - **Recorded:** `[11-24-2026]` plan 074, `feat/m8-recovery-r4`.
 
@@ -4569,13 +4569,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `FinishedParentQuestUpdateNotify` (down, 26691) and `QuestListUpdateNotify` (down, 24303) at
     login, for the account's finished quests at the time of each notify above.
 - **Derivation:** the earliest progress (finished parent quests, opened regions) after which a
-  guest of each value first appears; one recording per account stage around the Inazuma,
+  guest of each value first appears; one packet set per account stage around the Inazuma,
   Natlan and Snezhnaya archon chapters, over several weeks for the random draw.
 - **Recoverable:** partial: the condition is inferred from progress, not read.
 - **Recorded:** `[11-24-2026]` plan 074, `feat/m8-recovery-r4`.
 - `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: still missing. Built on an equal fallback: a
   value no quest row holds reads as no gate, as official 4.0's rows of 108, 205 and 212 carry no
-  open quest; a recording that pins a value to a quest or region replaces it.
+  open quest; a packet set that pins a value to a quest or region replaces it.
 
 ### Home block auto-gen configs
 
@@ -4593,7 +4593,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `HomeGetArrangementInfoRsp` (down, 8885): the same realm's
     arrangement, each piece's own position by guid.
 - **Derivation:** per block, the offset and rotation that take a piece's arrangement position to
-  its mark point position; two pieces of a block settle both. One recording per realm layout
+  its mark point position; two pieces of a block settle both. One packet set per realm layout
   (module) and room.
 - **Recoverable:** full, or nothing to recover if every block's center is the origin (the two
   positions then agree).
@@ -4628,13 +4628,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** a reseating shows as a changed seat list between two entries. The interval is
   above the longest game-time gap between two entries with the same seats (after the first one
   that reseated) and at or below the shortest gap with changed seats; entries spread over a few
-  game hours narrow it, one recording.
-- **Recoverable:** full, to the precision of the gaps recorded.
+  game hours narrow it, one packet set.
+- **Recoverable:** full, to the precision of the gaps carried.
 - **Recorded:** `[11-24-2026]` plan 074, `feat/feature-gcg-tavern-scene`.
 - `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: the constant is type 517, not 518 (518 is
   `CONST_VALUE_GCG_DUNGEON_SETTLE_DOWN_COUNT_TIME`, 600), and no official 3.4 to 4.0 server
   constant table carries 517, so official 3.4 reads 0 and never refuses, as built. A 7.2 server
-  value is still wanted; a recording that bounds it turns the gate on.
+  value is still wanted; a packet set that bounds it turns the gate on.
 
 ### Mist trial exhibition server keys
 
@@ -4694,7 +4694,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   from its medal watchers' `param[0]` (144001108, 144004063, 144001127, 144004065, 144001130,
   144002049 in the 7.2 watcher rows), which 062's `SUMMER_TIME` kind now does (FEA-342)
   (`feat/activity-kinds-d`).
-- [11-30-2026] Closed, nothing left to record: the six race groups' Lua is in the pack too; each
+- [11-30-2026] Closed, nothing left to settle: the six race groups' Lua is in the pack too; each
   requires the common `V1_6/BoatRace` module, whose start sets both sprint boat marks
   (`SetChallengeEventMark` 2011 and 2013), and the pack's official 2005 conds load the groups
   (062, FEA-342, `feat/activity-kinds-d`).
@@ -4729,8 +4729,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   server-only overlay table (source label `Extracted`) with 3.4's `endQuestList` (225 points) and
   `endMainCoop` (76 end points) for the 301 points 3.4 holds with the same graph columns as 7.2,
   written onto `CoopPointRow` (018, 060). The 114 points newer than 3.4 have no row, and the
-  quests' `coopPointList` is still missing; recordings as above fill both, and an excel column a
-  recording fills wins over the overlay's.
+  quests' `coopPointList` is still missing; packet sets as above fill both, and an excel column a
+  packet set fills wins over the overlay's.
 - `[11-30-2026]` The quests' `coopPointList` now has a home: the optional server table
   `Server/QuestCoopPoint.json`, `[{"subId", "coopPointList"}]`, read as official
   `quest_to_coop_point_map` (060, QST-134); a point the excel lacks or a repeated quest fails the
@@ -4795,18 +4795,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** the response retcode per rename id gives its type; each mail's `config_id`
   gives that mail column for the renamed avatar's row. One rename per row, one rejected rename
   per row for the fail mail.
-- **Recoverable:** partial (the fail mail and the type can be recorded; the two reset mails need
-  an operator's reset or a list change, so they stay a guess unless one happens on a recorded
+- **Recoverable:** partial (the fail mail and the type can be carried; the two reset mails need
+  an operator's reset or a list change, so they stay a guess unless one happens on a given
   account).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/player-avatar-leftovers`.
 - `[11-28-2026]` The audit and both resets are built (056, `feat/player-avatar-rename-audit`,
   q131). The row reads the three mails as `auditFailMailId`, `resetMailId` and `ipResetMailId`;
-  the 3.4 Wanderer row holds 90, 89 and 99, which the pack tool can seed, and the recordings
+  the 3.4 Wanderer row holds 90, 89 and 99, which the pack tool can seed, and the packet sets
   above give rows 3 and 4. A row without `auditFailMailId` never parks a rename, a fail whose
   `auditFailMailId` is 0 by then grants the rename item straight back, the login inappropriate
   name reset skips a row without `ipResetMailId`, and an operator reset whose mail column is 0
   sends no mail. Also server-side, the slot order of `CONST_VALUE_AVATAR_RENAME_COOL_DOWM` (7.2:
-  1, 1440, 3, 10080): record `ItemRenameAvatarRsp` for three item renames in a row on one
+  1, 1440, 3, 10080): watch `ItemRenameAvatarRsp` for three item renames in a row on one
   account, each answered after its verdict; the `cd_time` of the reply refused
   `AVATAR_RENAME_IN_CD` after the first two gives the interval and after the third the
   punishment, which leaves the window the other one of 1440 and 10080.
@@ -4837,7 +4837,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     a reopened page, to tell catches from kills on capture entries.
 - **Derivation:** open the page, catch or kill one known creature, reopen it, and diff both lists
   for that entry's codex id: the list that moved and by how much says which event feeds it. One
-  recording per event type (fish catch, net capture, hand catch, kill) on an unlocked entry of
+  packet set per event type (fish catch, net capture, hand catch, kill) on an unlocked entry of
   each count type (`CODEX_COUNT_TYPE_KILL`, `_CAPTURE`, `_FISH`).
 - **Recoverable:** full.
 - **Recorded:** `[11-25-2026]` plan 067, `feat/world-script-variable-bindings`.
@@ -4845,7 +4845,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   of a capture count animal moves neither list, so the server answers 3.4's counts, but with a
   capture entry's net catches in field 3 in place of its kills and a fish entry's catches in
   field 10 in place of its captures. Still to
-  record: one net capture and one fish catch on an unlocked entry, to confirm both.
+  settle: one net capture and one fish catch on an unlocked entry, to confirm both.
 
 ### Platform exclusive gliders
 
@@ -4860,21 +4860,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   excel nor its BinOutput carries an exclusive rule table.
 - **Packets:**
   - `AvatarWearFlycloakRsp` (down, 3624) answering `AvatarWearFlycloakReq` (up, 679) for each
-    glider the recorded account owns, worn on one avatar, on each platform recorded.
+    glider the account owns, worn on one avatar, on each platform.
   - `AvatarDataNotify` (down, 20143) in the login burst: `owned_flycloak_list` and each avatar's
     `wearing_flycloak_id`, before and after a login from another platform.
   - `PlayerLoginReq` (up, 23172): its `platform_type`, to tell which platform each run used.
 - **Derivation:** a glider whose wear answers 169 on platform P is exclusive to a platform other
   than P; one worn before a login from P and back at 140001 after it is the same. A glider worn
   with retcode 0 on P is not exclusive away from P. One wear per owned glider per platform.
-- **Recoverable:** partial (only gliders a recorded account owns; the owning platform stays a
-  guess unless it is recorded too).
+- **Recoverable:** partial (only gliders the account owns; the owning platform stays a
+  guess unless it is carried too).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/player-avatar-glider-and-buffs`.
 - [11-30-2026] Official 3.4 data holds the table: three rows, all `EXCLUSIVE_PSN`, rule 2001
   `EXCLUSIVE_RULE_FLYCLOAK` on glider 140003, rules 1001 and 1002 `EXCLUSIVE_RULE_WEAPON_AFFIX`
   on weapons 11412 and 15415. The server reads it as `Server/ExclusiveRule.json`
   (`{"id", "exclusivePlatform": "EXCLUSIVE_PSN", "ruleType", "objectId"}`). Next pack: write the
-  three 3.4 rows there. Gliders newer than 3.4 stay unruled unless a recording shows one refused.
+  three 3.4 rows there. Gliders newer than 3.4 stay unruled unless a packet set shows one refused.
 - [11-30-2026] ACC-285: the pack's `Server/ExclusiveRule.json` holds the three 3.4 rows. Still
   missing: a rule for any glider newer than 3.4.
 
@@ -4893,7 +4893,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   list has the flag; one held through several turns and never listed has not. The listed
   `target_card_guid`s also show which own characters its choose rules accept. Each card id
   needs one duel where it sits in the hand on a turn that opens.
-- **Recoverable:** full (for cards held in recorded duels).
+- **Recoverable:** full (for cards held in the duels carried).
 - **Recorded:** `[11-25-2026]` plan 076, `feat/gcg-engine-skill-preview`.
 - `[11-25-2026]` (21:12:40) Confirmed server-only for 7.2: the 7.2 card table's three obfuscated
   bool columns flag cards 111162, 112136, 116113 to 116117 and 301020, none a talent card, and the
@@ -4921,15 +4921,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   excel nor its BinOutput carries an exclusive rule table.
 - **Packets:**
   - `SceneTeamUpdateNotify` (down, 1144): each `SceneTeamAvatar`'s ability control block, on
-    scene entry, for a team whose avatar wears the weapon, on each platform recorded.
+    scene entry, for a team whose avatar wears the weapon, on each platform.
   - `AbilityChangeNotify` (down, 3232): the wearer's control block after `WearEquipReq` puts the
     weapon on.
   - `PlayerLoginReq` (up, 23172): its `platform_type`, to tell which platform each run used.
 - **Derivation:** the weapon's affix abilities are the `AddAbility` names of its affix rows'
   `openConfig`. A weapon whose wearer's embryo list lacks them on platform P has a rule excluding
   P; one whose list holds them on P has none against P. One wear per weapon per platform.
-- **Recoverable:** partial (only weapons a recorded account owns; the owning platform stays a
-  guess unless it is recorded too).
+- **Recoverable:** partial (only weapons the account owns; the owning platform stays a
+  guess unless it is carried too).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/combat-equip-affix-abilities`.
 - [11-30-2026] Official 3.4 data holds the two weapon rows (1001 on 11412, 1002 on 15415, both
   `EXCLUSIVE_PSN`); they ride in `Server/ExclusiveRule.json` with the glider row (079 "Platform
@@ -4967,18 +4967,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the distance at which boarding answers -1 is the enter distance; the avatar to boat distance at
   the forced `OUT` is the vehicle distance; the teleport length past which the rider gets off is
   the transfer distance. Each boundary matches one of the five values, which are all different,
-  so one recording of each check names its slot.
+  so one packet set of each check names its slot.
 - **Recoverable:** full.
 - **Recorded:** `[11-25-2026]` plan 048, `feat/world-vehicle-team-effects`.
 - `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): the enter distance is slot 0 (30 m);
   `enter` checks it. The other four stay open; official measures the summon from the request
-  position to the scene point, not from the avatar. To settle them, record the refusals the
+  position to the scene point, not from the avatar. To settle them, watch the refusals the
   entry lists, with the scene point position for the summons.
 - `[11-30-2026]` 048 (`feat/player-core-limits-and-vehicles`): the create distance is slot 3
   (50 m): the summon points' born points need more than the three smaller slots allow. The other three are built on a guess (`VehicleLimits`): the vehicle distance
   takes slot 4 and the create cooldown slot 2, the most lenient values left, and the transfer
   distance the slot left over, slot 1, which refuses more than official if official's is slot 4.
-  Still missing: which slot each of those three reads; a recording of each refusal the entry
+  Still missing: which slot each of those three reads; a packet set of each refusal the entry
   lists settles it.
 
 ### Expiring material delete rows
@@ -5007,12 +5007,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (`YYYY-MM-DD HH:MM:SS`). The return ratio of an item is its `return_item_map` count over the
   deleted count, from a take that deleted one material only; deletions of two different counts
   tell floor, round and ceil apart. A seed (`MATERIAL_HOME_SEED`) has no returns.
-- **Recoverable:** partial (only materials a recorded account obtains; ratios and the round type
+- **Recoverable:** partial (only materials the account obtains; ratios and the round type
   need takes of known counts, one material at a time).
 - **Recorded:** `[11-25-2026]` plan 055, `feat/proto-v72-item-recoveries`.
 - `[11-26-2026]` 018 (`feat/resources-pack-seed-leftovers`): the overlay now carries the official
   3.4 server's 98 rows (`source` `Extracted`): 3.4-era event materials, Transient Resin and three
-  seeds. Recordings are still needed for materials newer than 3.4 and to show whether the 7.2
+  seeds. Packet sets are still needed for materials newer than 3.4 and to show whether the 7.2
   server kept the 3.4 rows.
 - [11-30-2026] The overlay holds the 98 3.4 entries plus 132026 (`CountDown`, 86400 s) and 220139
   (`DateTime`, `2026-12-07 03:59:59`), both `Inferred`; the other materials newer than 3.4 still
@@ -5037,7 +5037,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   obtaining one it only opens the access card dialog (notify type 300) with the item's
   `AccessCardUpgradeExcelConfigData` texts. When the upgrade runs, what it consumes and whether the
   card's other ops run with it are server rules official 3.4 lacks.
-- **Packets:** with an account holding 121615, record obtaining 121630 and later each
+- **Packets:** with an account holding 121615, watch obtaining 121630 and later each
   121622:
   - `StoreItemChangeNotify` and `StoreItemDelNotify` (down) in the same tick: the card and the
     material removed, the next card added.
@@ -5047,7 +5047,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** the deleted card and material against the added card confirm the
   `UPGRADE_ITEM` params; a chain change in the same tick confirms the card's own ops run on
   upgrade; a material obtained without a card held shows whether it waits in the bag. One
-  recording per step of the chain (six).
+  packet set per step of the chain (six).
 - **Recoverable:** full (one account taken through the whole chain: 121630, then five 121622).
 - **Recorded:** `[11-25-2026]` plan 057, `feat/proto-v72-preview-and-session-recoveries`.
 
@@ -5066,7 +5066,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `SceneWeatherForcastRsp` (down, 2833): `forcast_climate_list` and `next_climate_time`.
 - **Derivation:** official puts the current climate first, then the forecast, so the count is the
   list length minus one. One response settles it.
-- **Recoverable:** unknown (settled once a recording shows the client asking for a forecast).
+- **Recoverable:** unknown (settled once a packet set shows the client asking for a forecast).
 - **Recorded:** `[11-25-2026]` plan 039, `feat/world-weather-forecast-refresh`.
 
 ### Natlan bounty fights and rewards
@@ -5095,7 +5095,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     win, and `GetHuntingV2OfferRsp` (down, 22591) before and after it (`cur_week_finished_count`,
     `next_refresh_time`).
 - **Derivation:** the start notify's monster config id against `HuntingV2Monster.id` gives the
-  row picked for each difficulty; the fail time minus the recording time gives the limit against
+  row picked for each difficulty; the fail time minus the packet time gives the limit against
   `limitTime`; the appear notify gives the spawn point, level and affixes per difficulty; the hint
   items per bundle and difficulty give the reward (one win of each of the 36 rows); the board's
   count and refresh time across a week give the cap and the refresh. The region groups' scripts
@@ -5151,9 +5151,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     the tribe's level and exp notify (down, 9664), after a donation.
 - **Derivation:** the info answers across refreshes give each tribe's rows and the refresh time;
   the hint items and the tribe exp change per donation give the pay; donating until a
-  `CITY_REPUTATION_DONATION_LIMIT` (7206) refusal gives the limit. One recording per tribe per
+  `CITY_REPUTATION_DONATION_LIMIT` (7206) refusal gives the limit. One packet set per tribe per
   refresh, over two refreshes.
-- **Recoverable:** partial (a row never offered to the recorded account stays a guess).
+- **Recoverable:** partial (a row never offered to the account stays a guess).
 - **Recorded:** `[11-25-2026]` plan 069, `feat/feature-exploration-natlan-bounties`.
 - [11-30-2026] For city 6: the info answer lists three rows (donation id at 7), 1001 first and
   the other two drawn each week from 1002 to 1013, and the time to the next weekly refresh at 14
@@ -5193,7 +5193,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Why server-side:** the 7.2 client's `GalleryExcelConfigData` carries none of them, not even
   under a scrambled name; hk4e-sources reads them from the server's gallery table.
 - **Packets:** from an autostart gallery draft or a matched gallery (every known row is an island
-  party one, a 2.8 activity, so a recording needs that activity running):
+  party one, a 2.8 activity, so a packet set needs that activity running):
   - `PlayerEnterSceneNotify` (down, 27748) with `ENTER_REASON_DRAFT_TRANSFER`, one per player, and
     the time it is sent.
   - `GalleryWillStartCountdownNotify` (down, 487): `gallery_id`, `end_time`, then the `is_end`
@@ -5202,16 +5202,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** each jump's `pos` matched against the `points` of the gallery's groups gives
   the transfer group and its config ids, in the order the players (by uid) were moved; `end_time`
   minus the first jump's send time is the timeout; groups whose entities appear before any player
-  arrives are the pre-register list. One recording per gallery, with as many players as the row
+  arrives are the pre-register list. One packet set per gallery, with as many players as the row
   has points to see the whole list.
-- **Recoverable:** partial (a list longer than the recorded party stays unseen).
+- **Recoverable:** partial (a list longer than the party stays unknown).
 - **Recorded:** `[11-25-2026]` plan 071, `feat/feature-match-matched-play-executors`.
 - [12-02-2026] Unobtainable: every row is an island party gallery, a limited event that never
   reruns; FEA-220 stays `blocked:` with that reason.
 - [12-03-2026] Plan 033 (world-scene `transfer_guard.rs`, WLD-426): the coin collect galleries
   (33001 to 33005) are not island party ones; official 3.4 data carries their transfer group and
   two config ids each, so a pack seeding these columns from it fills the coin collect transfer
-  guard's points. No recording needed for them.
+  guard's points. No packet set needed for them.
 - [12-03-2026] Plan 033: the 7.2 client has no command id for the coin collect prepare request,
   the skill choice request and its reply, the stage preparation notify or the interrupt request
   and its reply (009 12-03: none overrides the cmd id getter, none is in the message type table).
@@ -5243,13 +5243,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** a 7210 or 7203 answer, set against the tribe's level, max level and open state
   at that moment, names the request and the condition; the three info fields read against the
   tribe's bounty count, donations and refresh time across a week give what each one counts.
-- **Recoverable:** partial (a refusal no recorded action provokes stays unknown).
+- **Recoverable:** partial (a refusal no action in the packet set provokes stays unknown).
 - **Recorded:** `[11-25-2026]` plan 069, `feat/feature-exploration-tribal-reputation`.
 - `[11-29-2026]` The Natlan total reward claim is mapped (`TakeCityReputationTotalRewardReq`
   26462, `Rsp` 4144) with the city info it reads (`GetCityTribalReputationInfoReq` 5191, `Rsp`
   28423). Which retcodes official answers a claim not yet reached or already taken is a server
-  rule too: record 4144 after a claim of each kind beside 28423's taken list.
-- `[11-29-2026]` Until that recording, Open Shen answers a claim not reached with 7208, an
+  rule too: watch 4144 after a claim of each kind beside 28423's taken list.
+- `[11-29-2026]` Until that packet set, Open Shen answers a claim not reached with 7208, an
   already taken one with 7207, an unknown row or one of another city with -1 and a claim away
   from the player's own world with 512 (plan 069, `feat/feature-exploration-city-total-reward`).
 - [11-30-2026] The three info fields, across all six tribes: the sub-message at 213 holds 1 at
@@ -5261,7 +5261,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   protocol mapping yet.
 - [11-30-2026] The info's uint32 at 15 is `total_accept_request_num` by its 7.2 name and is mapped
   (009, same date); what the server counts in it, and the member at 213 and the hunt info's 4, stay
-  for the recording.
+  for the packet set.
 
 ### Distance check const slot order
 
@@ -5286,7 +5286,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown: an unmodified client offers an interaction only inside the gadget's
   trigger (50 m at most), so the request must be sent deliberately from farther away.
 - **Recorded:** `[11-26-2026]` plan 048, `feat/world-gadget-init-tags-and-distance-consts`.
-- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): settled by recorded official answers:
+- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): settled by server-only data:
   `DISTANCE_LONG` (520) starts at 50 m; accepts past it come from a lagging avatar position. The
   first slot (50) is the reject distance and the second (900) the log interval, as built.
 
@@ -5303,7 +5303,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   copy, and no client file carries the decrypt side.
 - **Packets:** `PlayerLoginRsp` (down) with `is_sc_open` and `sc_info`, and the next `PingReq`
   (up) carrying `sc_data`, both at a normal login.
-- **Derivation:** none from packets alone: a recorded `sc_info` and `sc_data` pair is ciphertext
+- **Derivation:** none from packets alone: a carried `sc_info` and `sc_data` pair is ciphertext
   under the table, so it can check a recovered table but not yield one.
 - **Recoverable:** unknown: settled only if the 7.2 client's report cipher turns out to be a
   standard cipher under a fixed key, from which the server table would follow.
@@ -5336,7 +5336,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** for a row newer than 3.4 only: a formula notify right after a used item confirms
   `FORMULA`; a used item answered without one marks the row not `FORMULA`. A row that appears
   unlocked after a quest finish with no item used is `QUEST` with that quest as param 1.
-- **Recoverable:** partial (rows only a quest or an activity unlocks need that quest recorded).
+- **Recoverable:** partial (rows only a quest or an activity unlocks need that quest carried).
 - **Recorded:** `[11-26-2026]` plan 068, `feat/feature-craft-unlocks-and-env-animal-codex`.
 - `[11-26-2026]` Seeded from official 3.4 (resource pack branch
   `feat/feature-craft-formula-unlock-method`); 068 `feat/feature-craft-formula-unlock-method`.
@@ -5356,12 +5356,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     with `card_list` (guid to card id).
   - `GCGMessagePackNotify` (down, 24089) through the whole duel: `GCGMsgDuelDataChange` (round),
     `GCGMsgPVEIntentionInfo` (`pve_intention_info`, GCGMessage case 1667: card guid to skill ids)
-    and `GCGMsgPVEIntentionChange` (case 1569, `RM`), recorded for any PvE activity level.
+    and `GCGMsgPVEIntentionChange` (case 1569, `RM`), carried for any PvE activity level.
 - **Derivation:** for each `GCGMsgPVEIntentionInfo`, the round is the last `DuelDataChange`
   round; each entry's guid maps to its slot in the monster side's character zone (`characterIndex`)
   and becomes the row `{gameId, round, characterIndex, skillIds}`. The first info of a round wins;
   a later one in the same round adds only slots the first lacked. Intentions depend on the
-  monster's dice, so one recording per game gives one plausible run; several fill rounds a short
+  monster's dice, so one packet set per game gives one plausible run; several fill rounds a short
   duel never reached.
 - **Recoverable:** partial (one observed run per game, not the generator).
 - **Recorded:** `[11-26-2026]` plans 076 and 037, `feat/feature-gcg-arena-pve-pick-design`.
@@ -5417,11 +5417,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `is_skip_match` false).
   - `ScenePlayOwnerInviteNotify` (down, 9925), `invite_cd` at 11: the same for a scene play's
     start with guests (`ScenePlayOwnerStartInviteReq`, 22320).
-- **Derivation:** `cd` is the const in seconds, the same in both notifies; one recording settles
+- **Derivation:** `cd` is the const in seconds, the same in both notifies; one packet set settles
   it. A guest's `MpPlayGuestReplyInviteRsp` answering `FAIL` just past `cd + 5` s confirms the
   grace.
-- **Recoverable:** full, from one recorded invite; no 7.2 mp play is current and scene plays open
-  only inside activities, so the recording waits on one that runs.
+- **Recoverable:** full, from one invite; no 7.2 mp play is current and scene plays open
+  only inside activities, so the packet set waits on one that runs.
 - **Recorded:** `[11-26-2026]` plan 071, `feat/feature-match-mp-play-owner-invite`;
   `[11-30-2026]` plan 071, `feat/activity-requests-misc` (the scene play start reads it too).
 
@@ -5445,7 +5445,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** take a single-mode step that is live with a state-driven content already met
   (an item count, a scene level tag, a quest global var) when the player logs into co-op. Marked:
   the co-op burst shows the old counters and the step unfinished, and the next solo login
-  finishes it. Unmarked: the co-op burst already shows it moved or finished. One recording per
+  finishes it. Unmarked: the co-op burst already shows it moved or finished. One packet set per
   step, and only steps that meet those terms can be told apart.
 - **Recoverable:** partial (steps with no state-driven content, or never live at a co-op login,
   stay a guess).
@@ -5468,16 +5468,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `SceneEntityAppearNotify` (down, 4469): entering the realm with a racing, seek or stake piece
     placed; every member of its group with its position and rotation.
   - `GroupSuiteNotify` (down, 22857): the same entry; the group id.
-- **Derivation:** record the entry twice with the group piece placed at two different poses. A
-  member whose recorded pose equals another member's pose both times (and differs from its own
+- **Derivation:** watch the entry twice with the group piece placed at two different poses. A
+  member whose carried pose equals another member's pose both times (and differs from its own
   script pose moved by the centre shift) follows that member: one map entry, follower to leader.
-  Compare with the candidate key's pairs. One pair of recordings per group piece.
-- **Recoverable:** partial (a follower whose leader sits at its own pose in both recordings stays
+  Compare with the candidate key's pairs. One pair of packet sets per group piece.
+- **Recoverable:** partial (a follower whose leader sits at its own pose in both packet sets stays
   a guess).
 - **Recorded:** `[11-27-2026]` plan 052, `feat/world-home-client-recovery`.
 - [11-30-2026] Built on the candidate key (052 Home groups): `follow_entity` on a monster, gadget
   or region fills the map (racing group 420010001: worktop 1004 follows gadget 1001, region
-  1005 gadget 1002), until a recording confirms the key; a refuted pair or an unkeyed coinciding
+  1005 gadget 1002), until a packet set confirms the key; a refuted pair or an unkeyed coinciding
   pair changes the loader's key.
 
 ### Home blueprint cooldown slots
@@ -5507,7 +5507,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-27-2026]` plan 075, `feat/world-home-client-recovery`.
 - [11-30-2026] Built on the equal fallback (075 Handlers): create, slot option, search and
   preview each wait the smallest filled slot (1 s in 7.2), never longer than the slot official
-  reads; the save to slot waits none, until a recording names each request's slot. A named
+  reads; the save to slot waits none, until a packet set names each request's slot. A named
   slot replaces the fallback for its request.
 
 ### GCG PvE affix skills
@@ -5522,7 +5522,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   27205) for the started duel: each character card of both sides with its HP and maximum HP
   tokens. Record one start of a level with a skill affix and one without it, same level.
 - **Derivation:** the HP and maximum HP difference per character card between the two starts is
-  the skill's effect: the side, the characters touched and the amount. One pair of recordings per
+  the skill's effect: the side, the characters touched and the amount. One pair of packet sets per
   skill id (eleven ids).
 - **Recoverable:** full, while a card game PvE activity is open on the official server.
 - **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-client-recovery`.
@@ -5550,7 +5550,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     Invokation level (through its profile) and the duel's `business_type`.
 - **Derivation:** the match request names how a run queues; the opponents' Invokation levels
   across many matches bound the level band; the time from queueing to `PlayerMatchSuccNotify`
-  only hints at the pool size. Dozens of recorded matches at a few Invokation levels.
+  only hints at the pool size. Dozens of matches at a few Invokation levels.
 - **Recoverable:** partial: the request and business type are full, the level band and pool size
   stay a guess.
 - **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-arena-duels`.
@@ -5604,7 +5604,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** the scene entry after a successful start fight gives an act row's `sceneId` and
   `dungeonId`, the run's level list its `levelId` and `actIndex`, the settle info's entries its
   `entries`; the appear notifies per act against `RoleCombatLevel` and the difficulty's pool
-  ids give the monster roll per act and difficulty, the row's `waves` (one recording per act, per
+  ids give the monster roll per act and difficulty, the row's `waves` (one packet set per act, per
   difficulty, per season); the scene scripts come from the group block entry
   (`079#server-group-block-and-scene-lua`); the 7853 sequence gives the opening coin and each
   payout; the hint items per reward row give the paid rewards (one take of each row).
@@ -5662,7 +5662,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (the run's `avatar_guid_list` at 11) and what a refresh draws, the events the event page lists
   and what an event detail decides, the cards each draw offers (the run's card block at 6), what
   a card, a draw again and a skip cost and change, how many refreshes and redraws a run has, and
-  the state the run moves to after each. Until a recording of these lands, 666, 25191, 6253 and
+  the state the run moves to after each. Until a packet set of these lands, 666, 25191, 6253 and
   26711 are refused (nothing offered) and 614 and 3156 answer
   `ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH`.
   Packets: each request with its reply and the 312 and 7853 (`CARD_COST`, `CHANCE_EFFECT`) that
@@ -5694,7 +5694,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `ActivityInfo` field 90, the mode's detail, with its resident info (13): the popular
     characters per schedule and the characters each schedule qualified, and its uint32 at 14,
     which the 7.2 client compares with each difficulty's unlock value (083 open question 5):
-    one recording from a player with a clear only in a past season tells whether it counts that
+    one packet set from a player with a clear only in a past season tells whether it counts that
     season.
   - The popular-character list notify (down, 8055, `LeyLineChallengePopularAvatarNotify`: the list at 6) at login and on
     opening the page.
@@ -5702,7 +5702,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     (down, 21710, `KKMDHKONBFL`: stage at 4, gallery info at 9, difficulty at 12, owner at 13,
     player list at 15 per the dump, player state at 11) through the prepare and battle stages.
     The list the exit dialog counts for a solo run (instance 0x20) is likely field 7 and
-    unproven, so the recording keeps 7, 11 and 15. Round 6: the exit dialog's
+    unproven, so the packet set keeps 7, 11 and 15. Round 6: the exit dialog's
     requests (up, 158 and 6042) and the reply after each, solo and in co-op: what each exit
     option does on the server (083 open question 14).
   - `SceneEntityAppearNotify` (down) in each boss's dungeon scene: the monsters, levels and
@@ -5716,7 +5716,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     items at 13), with `ItemAddHintNotify` (down) under `ACTION_REASON_LEY_LINE_CHALLENGE` (1202)
     and `_EXTRA` (1203).
 - **Derivation:** the appear notifies per boss and difficulty against `LeyLineLevel`'s level
-  config ids and `reviseLevel` give the spawn per fight (one recording per boss, per difficulty,
+  config ids and `reviseLevel` give the spawn per fight (one packet set per boss, per difficulty,
   per season); the scene scripts come from the group block entry
   (`079#server-group-block-and-scene-lua`); the gallery and challenge finish times against the
   settle's `cost_time` give the timing rule; the popular list is copied per season from 8055 and
@@ -5833,7 +5833,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - A refused pick (an avatar picked outside the pick stage, or one the player lacks) gives a
     nonzero retcode, which separates the retcode field from `avatar_id`.
 - **Derivation:** the candidate seen after each request is its reply's command id; its varint
-  equal to the picked avatar id is `avatar_id`, the other the retcode. One recording of a pick
+  equal to the picked avatar id is `avatar_id`, the other the retcode. One packet set of a pick
   and a ready settles both; a refused pick confirms the retcode field.
 - **Recoverable:** full.
 - **Recorded:** `[11-28-2026]` plan 051, `feat/feature-home-coop-client-recovery`.
@@ -5863,8 +5863,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - After killing each of those summons: the drop `SceneEntityAppearNotify`s (down) that follow
     its `LifeStateChangeNotify` (down), and any HP drop as its HP falls.
 - **Derivation:** a summon of a `KKIEMHEJMHG` row appearing elite, or dropping, names that key
-  as `isElite` or `hasDrop`; the control row must show neither. One recording per summon kind.
-- **Recoverable:** full for the rows recorded; a flag no 7.2 row sets stays unnamed, which
+  as `isElite` or `hasDrop`; the control row must show neither. One packet set per summon kind.
+- **Recoverable:** full for the rows carried; a flag no 7.2 row sets stays unnamed, which
   changes nothing.
 - **Recorded:** `[11-28-2026]` plan 048, `feat/world-ability-client-recovery`.
 - `[11-30-2026]` Both flags are applied when read: `isElite` spawns the summon elite (its
@@ -5910,12 +5910,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   time. Without a row a journey draft is closed (a match plays the wiki draft, next line). The
   pick groups' weights are not all 100: 196 of 682
   rows weigh 200 to 1500, and the ids fall in blocks by their thousands, so the candidate ids a
-  recording sees also say which blocks a draft draws from.
+  packet set sees also say which blocks a draft draws from.
 - `[11-30-2026]` 074 (`feat/gcg-modes-tavern`): the six random action cards per character are
   built as an agent pick, drawn from the seat's own groups' cards with no talent of a character
-  outside the deck; a recording's decks (the duel
+  outside the deck; a packet set's decks (the duel
   snapshot after a draft) would show the real pool.
-- `[11-29-2026]` 074 (`feat/feature-gcg-pick-draft`): until a recording lands, a Heated Battle
+- `[11-29-2026]` 074 (`feat/feature-gcg-pick-draft`): until a packet set lands, a Heated Battle
   Mode match without a row plays the Fandom wiki's draft (first 1, second 2, first 2, second 1,
   every group of the newest edition offered, no round time); the official round time, candidate
   count and the six random action cards per character are still wanted.
@@ -5924,7 +5924,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `count`) fails the load. The journey stage's candidates are client data, not server data:
   `ActivityJourneyGCGPickStageExcelConfigData`'s eight-id list `DKJKEBIACBM` holds pick group
   ids and a journey draft draws from it (agent); what its four-id and three-id lists mean is
-  still wanted, and a recording's `candidate_pick_list` against them settles it.
+  still wanted, and a packet set's `candidate_pick_list` against them settles it.
 
 ### Home blueprint save to slot
 
@@ -5934,7 +5934,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the field 4 (`is_copy_need_approval`), `create_time`, `is_allow_copy`, realm, scene and block
   it answers.
   Built on the human's answer (the first empty slot in table order, the searched code kept) until
-  a recording confirms it.
+  a packet set confirms it.
 - **Why server-side:** 3.4 has no such request, and the 7.2 client only stores the `slot_info`
   the reply names (075 "Client recovery"), so the choice lives on the official server.
 - **Packets:**
@@ -5949,7 +5949,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** the reply's `slot_id` against the gap names the slot rule; its `share_code`
   equal to the searched code means the code is kept, a new ten-digit code a new publish; field 4,
   `create_time` and `is_allow_copy` as answered. The delete and the third account's search show
-  whether deleting a saved slot touches the author's record. One recording settles it.
+  whether deleting a saved slot touches the author's record. One packet set settles it.
 - **Recoverable:** full.
 - **Recorded:** `[11-28-2026]` plan 075, `feat/feature-home-answered-decisions`.
 
@@ -5966,11 +5966,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `PlayerEyePointStateNotify` (down, 28986): entering a group region whose script sets a player
     eye point (a camera-led puzzle), in a group whose id and region config id differ in value.
 - **Derivation:** the value at 13 or 14 equal to the region's config id in the group's script is
-  `region_config_id`, the one equal to the group id `region_group_id`; one recording settles it.
+  `region_config_id`, the one equal to the group id `region_group_id`; one packet set settles it.
 - **Recoverable:** full.
 - **Recorded:** `[11-29-2026]` plan 009, `docs/proto-v72-recovery-batch-11-29`.
-- [11-30-2026] Built on an agent guess until a recording: 13 is mapped as `region_config_id`, 14
-  as `region_group_id` (009, same date); the recording above settles or swaps them.
+- [11-30-2026] Built on an agent guess until a packet set: 13 is mapped as `region_config_id`, 14
+  as `region_group_id` (009, same date); the packet set above settles or swaps them.
 - [12-02-2026] Settled: 7.2 sends `region_group_id` at 13 and `region_config_id` at 14, the reverse
   of the guess above. The v72 map keeps the guess until its overrides swap the two, a protocol build
   (`docs/server-data-new-cases`).
@@ -5990,7 +5990,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `[11-29-2026]` Agent pick: every festival `matchId` the match table lacks reads as a row with
     only its id, as 101 and 102 are, so every festival match 103 to 125 queues: 103
     (Reinforcements), the reruns' 105 to 107, and 104 and 108 to 125 (the pick modes; 116 is also
-    Automatic Artistry's, which stays closed as not built); a recorded row replaces it (074,
+    Automatic Artistry's, which stays closed as not built); a server-only row replaces it (074,
     `feat/gcg-engine-sprinting-stratagems`).
   - The AI fallback of a festival match: official forms a team with the AI seat once a unit has
     waited the rank config's `match_ai_time_limit` (or its lose streak reached
@@ -6031,7 +6031,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** the brief's game id per match id gives the match row's game; the snapshot names
   the cards each mode places and on whom; the packs around each mode's rule (the roll's faces,
   the revised costs once per round, the second action after a defeat) give the scripts' triggers
-  and effects. One recording per mode, a few duels each; the dismiss after refusals gives the
+  and effects. One packet set per mode, a few duels each; the dismiss after refusals gives the
   punish times as `079#gcg-match-punish-times` does.
 - **Recoverable:** partial: the game per match and the cards placed are full; the hidden cards'
   scripts only through their effects.
@@ -6053,8 +6053,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   on login while the activity is open; `IrodoriScanEntityRsp` (down, unmapped) carries the same
   pair for the current theme.
 - **Derivation:** `min_progress` to `minInspiration` and `max_progress` to `inspirationLimit` by
-  `theme_id`; one recording of an open Irodori covers every theme.
-- **Recoverable:** full: official 3.4's rows already hold them; a recording only confirms a later
+  `theme_id`; one packet set of an open Irodori covers every theme.
+- **Recoverable:** full: official 3.4's rows already hold them; a packet set only confirms a later
   version kept them.
 - **Recorded:** `[11-30-2026]` plan 062, FEA-358, `feat/activity-kinds-b`.
 - [11-30-2026] The pack's poetry rows carry `minInspiration` 4 and `inspirationLimit` 9, 17 and 8.
@@ -6071,7 +6071,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `buffQualityType`, `descParam` and text hashes only. The official 3.4 server table holds the
   names (`ActivityAbility_EnergyDisk_*`) for its 22 rows, ids 38 to 59, the same ids as the 7.2
   table; buffs 1 to 37 have a row in neither. A pack seed from it fills them.
-- **Packets:** none needed while the 3.4 table stands; a 7.2 recording would be
+- **Packets:** none needed while the 3.4 table stands; a 7.2 packet set would be
   `AbilityChangeNotify` (down, 3232) on the team entity at a loop challenge's begin with buffs
   worn, which no 7.2 client can do (no slab activity runs).
 - **Derivation:** seed `abilityName` on each buff row by id from the 3.4 table.
@@ -6086,7 +6086,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   still wanted.
 - `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: still missing. Omnipotent Guide, Practice and
   Reinforcements count as built on their card text, the equal fallback, with 510203 and 510302
-  left out (neutral: no text says what they do); a recording of each mode's start snapshot and
+  left out (neutral: no text says what they do); a packet set of each mode's start snapshot and
   packs replaces them.
 
 ### Crystal link level opens and difficulties
@@ -6117,7 +6117,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   carries. A buff whose group the pack lacks adds its row's `abilityName` (the same name) as one
   ability on the copies, the equal fallback. The pack carries 5067001's rows from the 3.4 table
   and gives 5123001 rows equal to 5189001's.
-- **Recoverable:** partial (the execs and 5123001's ratios need a recording).
+- **Recoverable:** partial (the execs and 5123001's ratios need a packet set).
 - **Recorded:** `[11-30-2026]` plan 062, `feat/activity-kinds-c-rest` (FEA-255).
 - [12-02-2026] Unobtainable: activities 5123 and 5189 are a limited event that never rerunss;
   FEA-255 stays `blocked:` with that reason.
@@ -6150,7 +6150,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] WLD-409, WLD-417: a pack's `Server/TeamAbilityZone.json` may also place
   `V7_2_DynamicAbility_IceCreature_SkillDisable_Team` by zone; the team entity then holds it
   inside those outlines without the group, and never twice should the group give it too.
-- [12-02-2026] Closed, nothing left to record: the pack's `BinOutput/AbilityGroup` defines
+- [12-02-2026] Closed, nothing left to settle: the pack's `BinOutput/AbilityGroup` defines
   `DynamicAbility_IceCreature_V7_2_Team`, a team group of
   `V7_2_DynamicAbility_IceCreature_SkillDisable_Team`, so areas 60 and 61 hold every group their
   rows name (WLD-409, `docs/wave77-unblocks`).
@@ -6201,7 +6201,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   leaves the server; `IrodoriEditFlowerCombinationRsp` (down, unmapped) only says whether an
   arrangement satisfied its theme.
 - **Derivation:** each level's `open_time` against the schedule's day starts and the chess open
-  cond's day gives `openDays`; one recording covers every level. The slot answers can only be
+  cond's day gives `openDays`; one packet set covers every level. The slot answers can only be
   confirmed one arrangement at a time from `is_can_take_reward`.
 - **Recoverable:** full from official 3.4's rows for all three; a later version's changes to
   the flower answers are guess only.
@@ -6250,7 +6250,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** for 1023 and 1024 only: listed on the first login, before any order, is a
   default unlock; first listed right after a sub quest's start, with no order completed between,
   gives that formula's `unlockQuest`.
-- **Recoverable:** full for the default unlocks; the quest unlocks only for quests a recorded
+- **Recoverable:** full for the default unlocks; the quest unlocks only for quests a given
   player accepts.
 - **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-stub-kinds-4` (FEA-285).
 - [12-01-2026] `BartenderBasicExcelConfigData`'s `sceneId`, the bar's room that the content close
@@ -6300,7 +6300,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   before and after it.
 - **Derivation:** the credit and token rise across one take are that reward's 109 and 110
   lines.
-- **Recoverable:** only while an Aster activity runs; a recording of one take per reward
+- **Recoverable:** only while an Aster activity runs; a packet set of one take per reward
   settles it.
 - **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-aster-bartender-runtime` (FEA-285).
 - [12-02-2026] Unobtainable: Aster is a limited event that never reruns; FEA-285 stays `blocked:`
@@ -6323,8 +6323,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   avatars only.
 - **Derivation:** the added embryo's `ability_name_hash` against the hashes of every ability name
   in the 7.2 client's ability configs gives the ability, and the pack's group files the group
-  naming it; one recording per activity, with each listed avatar in the team at least once.
-- **Recoverable:** partial: a post-3.4 activity's rows only as far as a recording fields the
+  naming it; one packet set per activity, with each listed avatar in the team at least once.
+- **Recoverable:** partial: a post-3.4 activity's rows only as far as a packet set fields the
   listed avatars.
 - **Recorded:** `[12-01-2026]` plan 062, `feat/world-ability-avatar-filter-groups` (FEA-369).
 - [12-01-2026] The pack's rows 1 to 9 carry the Aster name and rows 10 to 12 (activity 3001,
@@ -6379,10 +6379,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   alone, then `EntityFightPropUpdateNotify` (down, 23211) for it as a second, third and fourth
   player join the world.
 - **Derivation:** `FIGHT_PROP_CUR_ATTACK` after each join over the value alone, minus 1, is the
-  row's ATK percent for that player count; one recording per count from 2 to 4.
+  row's ATK percent for that player count; one packet set per count from 2 to 4.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 042, `fix/world-ability-entity-multiplayer-scaling` (CMB-6).
-- [12-01-2026] Closed, nothing left to record: the pack's `EntityMultiPlayerExcelConfigData` row
+- [12-01-2026] Closed, nothing left to settle: the pack's `EntityMultiPlayerExcelConfigData` row
   1 carries official 3.4's `FIGHT_PROP_ATTACK_MP_PERCENT` 0.1, 0.25 and 0.4 (CMB-6,
   `docs/wave76-unblocks`).
 
@@ -6402,7 +6402,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `FoundationRsp` (down, 20266); a second rotate sent at once.
 - **Derivation:** the notify's lone route point: its `rotation_speed` `w` in degrees is the speed,
   its yaw less the tower's yaw before is the angle; the second rotate's retcode (9266 or 0)
-  confirms the wait. One recording settles it.
+  confirms the wait. One packet set settles it.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 051, `feat/world-play-foundation-rotate` (WLD-387).
 
@@ -6422,7 +6422,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   follows; the item gained again until the notify stops.
 - **Derivation:** each fight prop the notify raises over its value before, divided by the gains so
   far and truncated as official, is a prop and its value per use; the use after which nothing
-  rises gives `maxCount`. One recording per item.
+  rises gives `maxCount`. One packet set per item.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 056, `feat/player-core-main-prop-guarantee` (ACC-299).
 
@@ -6444,7 +6444,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   heal.
 - **Derivation:** the HP delta over the volume drop is the HP per volume; a manual heal's delta
   over max HP is the percent; the interval between refill notifies is the tick and the step over
-  the max volume times the tick gives the full refill time. One recording of each settles it.
+  the max volume times the tick gives the full refill time. One packet set of each settles it.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 039, `feat/world-scene-spring-safe-point` (CMB-170, CMB-171).
 
@@ -6459,10 +6459,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   safe point every 15 s. That is why the switch stays off by default. A scene without a file
   holds everything.
 - **Why server-side:** a server scene script file; the client never loads it.
-- **Packets:** none carries the polygon. A recording only shows where official stops a player:
+- **Packets:** none carries the polygon. A packet set only shows where official stops a player:
   `PlayerEnterSceneNotify` (down) with enter reason `GM` and the scene row's safe point position,
   right after the avatar's last `EntityMoveInfo` outside the explored map.
-- **Derivation:** each recorded drag gives one point outside the area; a polygon needs many, so
+- **Derivation:** each drag gives one point outside the area; a polygon needs many, so
   only a rough outline follows.
 - **Recoverable:** guess only.
 - **Recorded:** `[12-01-2026]` plan 039, `feat/world-scene-spring-safe-point` (WLD-415).
@@ -6522,9 +6522,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** each `H5ActivityInfo` gives `begin_time`, `end_time`, `content_close_time`,
   `prefab_path`, `url` and `is_entrance_open` directly; the 7.2 schema maps no schedule or event
   id in it, so `H5ActivityIdsNotify`'s map (schedule id to event id) or the client's tab for the
-  link names them. One recording per schedule while it runs; past schedules cannot be recorded.
+  link names them. One packet set per schedule while it runs; past schedules are out of reach.
 - **Recoverable:** partial: the 7.2 command and field numbers for the ids are unrecovered, and
-  a recording gives only the link the region's server picked (official sends `url_cn` on an
+  a packet set gives only the link the region's server picked (official sends `url_cn` on an
   internal server, `url_os` otherwise).
 - **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-h5-events` (FEA-381).
 
@@ -6543,7 +6543,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   cond, standing in the maps' scene; `PlayerMatchSuccNotify` (down, 20579) of a formed team.
 - **Derivation:** the info notify's `match_param_list` is the unit's met limits, so an account
   meeting every cond lists the whole limit list; the success notify's
-  `general_match_info.match_param` is one drawn limit. One recording per activity schedule.
+  `general_match_info.match_param` is one drawn limit. One packet set per activity schedule.
 - **Recoverable:** full.
 - **Recorded:** `[12-02-2026]` plan 071, `feat/feature-match-general-match-start` (FEA-382).
 
@@ -6563,7 +6563,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   hide and seek activity, each day of its schedule; `PlayerStartMatchRsp` (down, 21663) to a start of match
   1001 before and after the play opens.
 - **Derivation:** the detail's `unlock_map_list` (4) per day gives which cond unlocks which map;
-  the start's retcode (1241 or 0) per day gives when the play opens and closes. One recording per
+  the start's retcode (1241 or 0) per day gives when the play opens and closes. One packet set per
   schedule day.
 - **Recoverable:** full.
 - **Recorded:** `[12-02-2026]` plan 071, `feat/feature-match-general-match-start` (FEA-382).
@@ -6640,7 +6640,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - The levels' groups as "Server group, block and scene Lua" derives them.
 - **Derivation:** the settle info's `score` against the progress values gives which key or
   progress Lua writes the score to; its `reason` gives the stop that counts as a success; the
-  watcher updates confirm the score the threshold reads. One recording per level of each play.
+  watcher updates confirm the score the threshold reads. One packet set per level of each play.
 - **Recoverable:** no (activity 2050 is a limited 7.0 event; the packets above apply only to a
   rerun).
 - **Recorded:** `[12-02-2026]` plan 062, `feat/world-play-ranked-match-level-watchers` (QST-145).
@@ -6675,7 +6675,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   one field the 7.2 client reads. Still missing: the reset day, whether the quest animals count,
   and whether official also sends the notify on a catch; the packets above settle them.
 - [12-02-2026] Login: the 7.2 client reads only the notify's retcode, so a login send of the count
-  would change nothing it shows; none is built until a recording shows official sending one.
+  would change nothing it shows; none is built until a packet set shows official sending one.
 
 ### On-gain chest drops
 
@@ -6822,7 +6822,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   settle.
 - **Why server-side:** the cond execs and the activity's server code; the 7.2 client's
   `ActivityPhotographPosExcelConfigData` gives each position's bundle, `openDay` and watcher only.
-- **Packets:** on each day of a recorded 5350 schedule (or another of the five):
+- **Packets:** on each day of a given 5350 schedule (or another of the five):
   - `ActivityInfoNotify` (down, 3191) and `GetActivityInfoRsp` (down, 26746) for the activity:
     `ActivityInfo.photo_info` (7.2 field 40), `PhotoActivityDetailInfo.photo_pos_data_list`
     (field 9) entries' `pos_id` (13), `is_open` (4) and `open_time` (11), and
@@ -6835,7 +6835,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   first notify with a position's `is_open` true, against the cond meets before it and its row's
   `openDay`, gives its opening (a cond exec, the open day, or open from the start). One login per
   day of a schedule.
-- **Recoverable:** full for a schedule live while recording; the others only by their shape.
+- **Recoverable:** full for a schedule live in the packets; the others only by their shape.
 - **Recorded:** `[12-02-2026]` plan 062, `feat/feature-activity-banner-and-reruns` (FEA-397).
 - `[12-02-2026]` `feat/world-gadget-phlogiston-ball`: built on the assumed answer, which stays
   assumed until 7.2 behaviour confirms it: the ball item's `ITEM_USE_ADD_PHLOGISTON` param 0 (20)
@@ -6857,7 +6857,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Endless Swarm or puzzle stage: the cards in each side's combat status and support zones before
   the first draw. One start per stage (44 Endless Swarm and 37 puzzle stage ids).
 - **Derivation:** the card ids in play at the start, minus the decks' own characters, are the
-  stage's rule cards; how a puzzle card ends the duel follows from a recorded win and loss of it.
+  stage's rule cards; how a puzzle card ends the duel follows from a carried win and loss of it.
 - **Recoverable:** partial: the card ids per stage are full; their effects need the skill configs.
 - **Recorded:** `[12-02-2026]` plan 074, `feat/gcg-engine-pve-infinite-puzzle-rules` (GCG-103).
 
@@ -6876,7 +6876,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** each `RedPointData` gives `red_point_type` and `content_id`; `is_show` true
   dates the trigger (or a daily refresh, or a level up), false the expire. The id is not sent, so
   a row per type and content id stands in for it; a notify at a level up bounds the level, and
-  one at the same second each day gives the daily refresh second. One recording across a point's
+  one at the same second each day gives the daily refresh second. One packet set across a point's
   window, plus a level up past it.
 - **Recoverable:** partial: the ids and exact levels are not on the wire, and the times only to
   the second a notify arrives.
@@ -6898,9 +6898,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   finished repair changes them. The diary's own messages are unmapped in 7.2.
 - **Derivation:** the embryos a card adds on the team entity or the avatars match the
   `targetAbilities` of one group in the client's rogue V2 ability group file; that group is the
-  card's. One recording per card held alone.
+  card's. One packet set per card held alone.
 - **Recoverable:** full from official 3.4's rows; filled. A later version's new or changed
-  cards would need a recording as above.
+  cards would need a packet set as above.
 - **Recorded:** `[12-03-2026]` plan 062, `feat/feature-activity-rogue-diary-scene` (FEA-283).
 - [12-03-2026] Filled: the pack carries official 3.4's ability group for every card.
 
@@ -6959,7 +6959,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the talks finished in between (talk 6980102 waits for 100002 at 2 and finishes it, 6980103
   waits for it at 3); the refresh rule from which anecdotes appear per area and reset day across
   several accounts and days, set against the refresh constant's slots.
-- **Recoverable:** partial: the states fully; the refresh rule a guess fitted to the recordings.
+- **Recoverable:** partial: the states fully; the refresh rule a guess fitted to the packet sets.
 - **Recorded:** `[12-03-2026]` plan 060, `feat/game-waiting-builds-a` (QST-102).
 - [12-03-2026] `feat/player-quest-anecdotes` (QST-301, PRO-324): the five messages are mapped on
   their 7.2 ids (29625, 20976, 7200, 28396, 3545) and the server answers `AnecdoteGetDataReq` and
@@ -6976,7 +6976,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   or a room such as 1057), which the client resolves through the scene table for its position.
   `KDINMCEGPIN`, `COFJMMANOEA`, `FEONHPFBAKO` and `JIOELEABOCH` name other anecdotes, meaning
   unconfirmed. Which anecdotes a player gets, which areas unlock and when the feature opens (guide
-  parent quest 72738 in `AnecdoteConstExcelConfigData`) stay server data: the recordings above, by
+  parent quest 72738 in `AnecdoteConstExcelConfigData`) stay server data: the packet sets above, by
   account progress, settle them. Agent fallbacks built in the same change: nothing before 72738 is
   finished, then every row whose places no started step holds (`QuestOccupied` read as a filter),
   the areas of the listed rows unlocked.
@@ -7002,7 +7002,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   its range; success against total minus the target column settles the rule; a repeat's reply
   shows whether a record is kept or rolled again.
 - **Recoverable:** partial: the bonus and success rules fully; the die's distribution a guess
-  fitted to the recordings.
+  fitted to the packet sets.
 - **Recorded:** `[12-03-2026]` plan 059, `feat/player-quest-check-and-rename` (QST-59, QST-286).
 
 ### GCG game opening setup

@@ -1368,7 +1368,7 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
    The official 3.4 reference decompile names the members (`None`, `Activated`, `Open`,
    `Closed`) but holds no enum body; only `None` = 0 shows, from `BaseScenePlay::activate`
    refusing any nonzero phase. The value never leaves the server (`ScenePlayInfo` carries only
-   `is_open`), so neither the 7.2 client nor a recorded packet holds it. Codes stay 0 to 3 until
+   `is_open`), so neither the 7.2 client nor any packet holds it. Codes stay 0 to 3 until
    a source with the enum body turns up; a change then needs a re-map of saved `phase` values.
 2. Load mp play 1's head group 305001001 though official 3.4 never does ("Mp play battle", the
    head group)? Its Lua expects its crucible gadget standing before the prepare (the prepare

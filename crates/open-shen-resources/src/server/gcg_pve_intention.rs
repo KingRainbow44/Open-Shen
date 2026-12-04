@@ -4,7 +4,7 @@ use crate::table::Row;
 
 pub(crate) const PVE_INTENTION_OVERLAY: &str = "Server/Gcg/PveIntention.json";
 
-/// A PvE monster's recorded intention for one round; `character_index` is its starting slot.
+/// A PvE monster's server-only intention for one round; `character_index` is its starting slot.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GcgPveIntentionRow {

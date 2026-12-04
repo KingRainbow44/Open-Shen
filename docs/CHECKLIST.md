@@ -171,8 +171,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   kind D12 and 13 steps, 7608502 among them, take `LOGIC_OR` in the resource pack's
   `fix/quest-finish-comb-var-branches` (080, 11-28 entry). Still open: the drink plot
   (`FINISH_PLOT` 7608504) comes during talk 7608502, before 7608504 to 7608506 are accepted, and
-  official 3.4 drops such progress as the server does, so their accept waits on a recording (079);
-  7608503's finish list still reads AND. Tests: QST-94.
+  official 3.4 drops such progress as the server does, so their accept waits on server-only data
+  (079); 7608503's finish list still reads AND. Tests: QST-94.
 - [ ] **L25-1** (fixed for rerun) Main 6008 never started after 600713 finished: the gate refused
   its exec `SET_OPEN_STATE_V2` (600802, open state 6001 to 1), which had no handler. It and
   `BATCH_SET_OPEN_STATE` are now recovered (059, 11-28 entry), so 6008 is startable. On 600713,
@@ -663,7 +663,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (the 7.2 client has no winter camp explore or battle reward request and no `WinterCampTriathlonRestartReq`: no client code reads the winter camp detail, 009 12-03): FEA-343
 - [ ] prerequisite (official 3.4 has no logic for the three Sea Lamp requests): PRO-174
 - [ ] prerequisite (the 7.2 client sends neither `GetActivityScheduleReq` nor `GetOpActivityInfoReq`, 062's live trace 11-29): FEA-228 (test)
-- [ ] prerequisite (the 7.2 client never sent 6391 in any recorded session): PRO-50 (test)
+- [ ] prerequisite (the 7.2 client never sent 6391 in any session): PRO-50 (test)
 - [ ] prerequisite (the 7.2 client never sends `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries): PRO-202 (test)
 - [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
 - [ ] prerequisite (PLT-281: a released 7.2.0 pack for the job to download and validate): PLT-178

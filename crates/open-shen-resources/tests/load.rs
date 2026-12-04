@@ -2216,7 +2216,7 @@ fn the_real_pack_carries_official_3_4_strengthen_points() {
     let resources = ResourcePack::load(&config, &[Area::Dungeon]).unwrap();
 
     let dungeon = resources.dungeon();
-    // The 369 official 3.4 rows; recorded dungeons newer than 3.4 append to them.
+    // The 369 official 3.4 rows; server-only dungeons newer than 3.4 append to them.
     assert!(dungeon.strengthen_bases.len() >= 369);
     assert_eq!(dungeon.strengthen_points.len(), 620);
     let base = dungeon.strengthen_bases.get(DungeonId(103)).unwrap();
@@ -4434,7 +4434,7 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     );
     assert!(drops.drops.get(hilichurl.drop_id).is_some());
 
-    // Rewards recorded after the seed append to its 15645 rows.
+    // Server-only rewards added after the seed append to its 15645 rows.
     assert!(drops.rewards.len() >= 15645);
     let archon = open_shen_resources::reward::items(&resources, RewardId(100351)).unwrap();
     let line = |item, count| ItemCount {
@@ -4861,7 +4861,7 @@ fn the_real_pack_group_link_bundles_match_the_7_2_data() {
     let rows: Vec<serde_json::Value> = read_rows(&pack, file, Presence::Required).unwrap();
     let off = rows.iter().filter(|row| row["isDefaultActivate"] == false);
     let off = off.count();
-    // The seed's 209 rows, 56 of them off; recorded bundles append to them.
+    // The seed's 209 rows, 56 of them off; server-only bundles append to them.
     assert!(rows.len() >= 209);
     assert_eq!(off, 56);
     assert_eq!(on, rows.len() - off);
@@ -5905,7 +5905,7 @@ fn the_real_pack_material_delete_rows_load_from_the_seed() {
     let file = "Server/MaterialDelete.json";
     let rows: Vec<serde_json::Value> = read_rows(&pack, file, Presence::Required).unwrap();
     assert_eq!(deletes.len(), rows.len());
-    // Recorded deletes append to the seed's 98 rows.
+    // Server-only deletes append to the seed's 98 rows.
     assert!(deletes.len() >= 98);
     let resin = deletes.get(ItemId(107012)).unwrap();
     assert_eq!(

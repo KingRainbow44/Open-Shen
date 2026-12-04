@@ -78,7 +78,7 @@ impl VisionSpec {
     }
 }
 
-/// Recorded from official appears and disappears; no pack row carries it yet.
+/// Inferred server-only spec; no pack row carries it yet.
 pub(crate) const RECORDED_HALF_REMOTE: VisionSpec = VisionSpec {
     grid_width_m: 100,
     range_m: 400,
@@ -89,7 +89,7 @@ pub(crate) const RECORDED_HALF_REMOTE: VisionSpec = VisionSpec {
 pub struct VisionTable([VisionSpec; LEVELS]);
 
 impl VisionTable {
-    /// Rejects a missing level or a zero width, as official; half remote has a recorded default.
+    /// Rejects a missing level or a zero width, as official; half remote has an inferred default.
     pub fn from_rows(rows: &[(VisionLevel, VisionSpec)]) -> Result<Self, AoiError> {
         let mut specs = [None; LEVELS];
         specs[VisionLevel::HalfRemote.index()] = Some(RECORDED_HALF_REMOTE);

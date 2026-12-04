@@ -2582,7 +2582,7 @@ None.
   `follow_entity` on a gadget or region as official `pos_follow_config_id_map`, and
   `overrideGroupParam` puts each follower on its leader's override position after the poses,
   keeping its rotation, skipped when the leader has none, as official. Built on the candidate
-  key, until a recording for 079 "Home group follow members" confirms it. Tests seen failing on
+  key, until server-only data for 079 "Home group follow members" confirms it. Tests seen failing on
   stubs first (the leader-without-override test passes on the stub, as it pins what must not
   change). In-game: one check, not run.
 - [11-30-2026] (06:07:42) On `feat/home-tanks-cooldowns-followers`, HOM-100 review: `pos_follow`

@@ -1957,7 +1957,7 @@ side) under the feature each proves:
   131603 is) would still spawn. Ours reads only the typed payload: a raw body is in the client's
   numbering (7.2 puts `pos` at 10, `rot` at 11), and reading it in the game server needs that
   version's codec, which 001 rules out ("the game server never sees a client version").
-  Answered (human, 11-21-2026): it stays unread until a recorded 7.2 session shows one.
+  Answered (human, 11-21-2026): it stays unread until a 7.2 session shows one.
 - Does the 7.2 client's damage formula read the area level `AreaLevelOverrideMixin` overrides?
   Partly recovered (Progress, 11-27-2026 and 11-28-2026 16:55:00): the reaction level
   coefficients read it, and so does `SetSystemValueToOverrideMap` (`ElementLevelCo`, level -1),
@@ -3560,7 +3560,7 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
 - [11-30-2026] CMB-54 on `feat/client-recovery-gameplay-readers`, build-first sprint, not built.
   The argument a 7.2 `GenerateElemBall` invoke rides under is chosen in the client's invoke code,
   which this static pass could not read, and the 7.2 config data does not show it. The human
-  answer (11-21-2026) keeps a raw body unread until a recorded 7.2 session shows one, so no code
+  answer (11-21-2026) keeps a raw body unread until a 7.2 session shows one, so no code
   changed and the prerequisite stays on the feature.
 - [11-30-2026] CMB-33 on `feat/client-recovery-gameplay-readers`, build-first sprint, built on the
   11-20 and 11-28 16:55 client reads, the remaining readers a documented guess.

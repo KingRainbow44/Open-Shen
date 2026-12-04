@@ -324,7 +324,7 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
    ("Reunion Gifts claims").
 3. The order of `CONST_VALUE_REUNION_PARAM`'s two 14s. Assumed: lost time, then duration.
 4. Whether official counts V2 goals met before the activation toward the Reunion Gifts.
-   Assumed: yes, as an already met watcher finishes when added. A recording of an activation on
+   Assumed: yes, as an already met watcher finishes when added. Server-only data of an activation on
    an account that has explored the three locales would settle it.
 
 ## Progress

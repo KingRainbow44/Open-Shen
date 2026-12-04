@@ -22,7 +22,7 @@
 > Their real init suite lives in server-only Lua (079 "Server group, block and scene Lua"), so
 > some of these NPCs may stand where the official server would only place them under a quest or
 > activity, or at another suite. Expect more NPCs than official, some maybe wrong; a
-> `GroupSuiteNotify` recording per group is what settles each suite. Set the key to `false` to
+> `GroupSuiteNotify` per group is what settles each suite. Set the key to `false` to
 > get only the groups a block lists.
 
 ## Scope
@@ -1877,7 +1877,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   040 to rewrite `LoadAnchor.pos` on every eye position change (Loading and unloading): 019
   reads `vision_level` and tasks the reload flag, 040 moves the anchor on every eye move.
 - [x] `MonsterRow.vision_level` in 017 under its rule, tests first; `WorldSpawnRow` is 049's.
-- [x] `VISION_LEVEL_HALF_REMOTE` (64 7.2 gadget rows): 040 carries the level at its recorded
+- [x] `VISION_LEVEL_HALF_REMOTE` (64 7.2 gadget rows): 040 carries the level at its inferred
   range and width (079#vision-level-grid-widths-and-ranges). `half_remote_level` stays for a level
   name 040 lacks (`RowLevel::Unknown`, none in 7.2), since dropping the key would refuse configs
   that set it (agent).
@@ -1970,7 +1970,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
    the decision at the top of this plan). The init suite of a `SceneNpcBorn` group no block lists
    (75 in scene 3, 301001007 with Madame Ping among them) still lives in Lua only official holds
    (079); suite 1 when the group's born entries list it stays a guess until a `GroupSuiteNotify`
-   recording settles each group's suite.
+   per group settles its suite.
 
 ## Progress
 
@@ -2708,7 +2708,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   candidate clears the pool row's `guest_ban_drop` with its drop, as official's fresh
   `MonsterParam` never copies it (only `Group::createMonster` from a group entry does).
 - [11-30-2026] (03:40:00) `VISION_LEVEL_HALF_REMOTE` rows fill at 040's new `HalfRemote` level
-  (range 400, width 100, recorded). `RowLevel::HalfRemote` became `RowLevel::Unknown`, a name 040
+  (range 400, width 100, inferred). `RowLevel::HalfRemote` became `RowLevel::Unknown`, a name 040
   lacks, which still takes `half_remote_level` and warns once; the half remote gadget test now
   names an unknown level (`a_gadget_of_an_unknown_level_fills_with_the_configured_level`) and
   `load_range_rounds_down_and_is_never_below_one` covers the new level

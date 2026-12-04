@@ -1576,7 +1576,7 @@ feature each proves:
   values 1, 1440, 3, 10080 as interval, window, limit and punishment (agent pick): the limit must
   be the 3 and the interval the 1, but the window and the punishment could be the other way round
   (three renames in a week locking one day, not three in a day locking a week). A rename reply's
-  `cd_time` after the limit-th rename on a recorded official account settles it.
+  `cd_time` after the limit-th rename on an official account settles it.
 - Should the statue let 7.2's normal avatars with candidate depots (10000117, 10000118) change
   element? Official 3.4 `avatarChangeElementType` refuses any avatar but
   `AVATAR_IDENTITY_MASTER`, and `check_change_element` does too.
@@ -1974,7 +1974,7 @@ feature each proves:
   `AbilityGroup_Other_PlayerElementAbility` holds the same 10 groups it has held since 6.7
   (Common, Wind, Rock, Electric and Grass per gender), and the client receives an avatar's
   abilities from the server as embryos, so only the official server holds the other three.
-  Recording spec in `079#traveler-pyro-hydro-and-cryo-ability-groups`; until recorded those
+  Server-only data spec in `079#traveler-pyro-hydro-and-cryo-ability-groups`; until it lands those
   depots grant nothing. The skill rows' missing `abilityName` is normal and
   not part of the gap: Electric 10602 and 10605 and Dendro 10117 and 10118 lack it too, and
   official 3.4 adds no skill `abilityName` to the `SkillDepot` list.
@@ -2235,8 +2235,8 @@ feature each proves:
   `AvatarInfo` 30 and the M4 task box now match what was built.
 - [11-22-2026] (21:43:22) From 059 (`feat/player-quest-mirror-avatar-team-execs`): the 7.2 client
   has no code that runs the mirror team execs, so `mirror.rs` still has no quest caller; 059's
-  Progress 21:43:22 and 079's post-3.4 quest types entry hold the findings and the recording that
-  would settle them.
+  Progress 21:43:22 and 079's post-3.4 quest types entry hold the findings and the server-only data
+  that would settle them.
 - [11-23-2026] (05:42:07) From 059's M8 sweep batch 15 (`feat/player-quest-m8-leaf-rows`):
   `rename.rs` written as designed under "Renames", saved at `AvatarCompBin` field 8 and listed in
   `AvatarDataNotify`. Not compiled yet (no compile slot). `ItemRenameAvatarReq` and the audit are

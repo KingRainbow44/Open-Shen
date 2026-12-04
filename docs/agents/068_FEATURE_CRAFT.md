@@ -953,7 +953,8 @@ proves:
    doubles the dish 65% of the time and caps 1000 cooks a week, with a data notify at the cap. The
    two disagree and the drop trees are server-side (`079#escoffier-cook-drops`), so nothing is
    picked. Agent recommendation: the const reading, a weighted pick of one drop id rolled through
-   `drop::roll`, once recordings fill the three trees; the limit waits on the data notify's fields.
+   `drop::roll`, once server-only data fills the three trees; the limit waits on the data notify's
+   fields.
 4. The client sends `AvatarEscoffierSkillCookReq` and 045's ability runtime raises
    `AbilityCookRequested` from `RequestEscoffierFood`; both called `ability_cook`, so a recovered
    rule would grant twice if both fire for one cook. Which one stays? Agent recommendation: the

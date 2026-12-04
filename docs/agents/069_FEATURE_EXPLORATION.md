@@ -814,7 +814,7 @@ pub fn finish_num(world: &World, player: Entity, city: CityId) -> u32;
 
     - 5191: own world (`NOT_IN_SELF_SCENE`) and a city with tribe rows (`FAIL` otherwise, as
       city reputation's info answers a city without a row; an agent pick, since 7203
-      `CITY_REPUTATION_NOT_OPEN_TRIBAL` may be official's answer and its request is unrecorded,
+      `CITY_REPUTATION_NOT_OPEN_TRIBAL` may be official's answer and its request is unknown,
       079), then one simple info per tribe of the city (the login notify's brief: tribe, level,
       `max_level`, `is_open`) and the taken ids of the city's rows. The city is echoed on every answer.
     - 26462, in this order: own world (`NOT_IN_SELF_SCENE`); a row with that id in that city
@@ -2728,7 +2728,7 @@ feature each proves:
   offerings 6, 8, 16 and 19 reward under them.
 - [x] The Natlan total reward: answer 5191 with the city's tribes and taken ids, and 26462 by the
   recovered claim rule (FEA-315); tests first. Built (Progress 11-29-2026 01:50:00); the
-  refusal retcodes stay agent picks until 079's recording names the official ones.
+  refusal retcodes stay agent picks until 079's server-only data names the official ones.
 - [x] Recovery: the open state ids of `OPEN_STATE_TRIBAL_REPUTATION_<TRIBE>` and their `_02` pair
   (Progress 11-24-2026 13:38:50); `open_state.rs` resolves all twelve, and the
   `tribal_open_when_unresolved` switch is removed (Progress 11-24-2026 19:59:15).
@@ -3493,7 +3493,7 @@ None.
   or one of another city (`FAIL`), a taken one (7207) and one the city's tribes at max level do
   not reach (7208), then pays the row's reward once under `CITY_REPUTATION_LEVEL`. Agent picks:
   the two retcodes, the check order and the reward reason (no 3.4 analogue); `079`'s entry keeps
-  the recording that would replace them. In-game check under FEA-315, not run.
+  the server-only data that would replace them. In-game check under FEA-315, not run.
 - [11-29-2026] (02:07:47) `feat/feature-exploration-city-total-reward` (FEA-315), review fixes:
   the 7.2 client's 4144 handler marks a row taken only on retcode 0 (009), so the claim's refusals
   keep echoing the id. 5191 keeps `FAIL` for a city with no tribe rows and 26462 runs no city open
