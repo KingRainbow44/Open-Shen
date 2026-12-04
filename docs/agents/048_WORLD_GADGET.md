@@ -1926,10 +1926,15 @@ On world-combat's `CreatureDied` for a gadget, in official `Gadget::onDie` order
    still raised. A one-off is recorded at the script kill itself (`record_oneoff_death`, official
    `Group::onGroupGadgetDieEvent` runs at the kill), so a create of it in that action is refused
    as official `Group::createGadget` refuses a dead one-off.
-   A script kill (`remove_member`) raises its `ANY_GADGET_DIE` at the kill instead and marks the
-   gadget `DeathRaised`, so step 4 only records it: official `Gadget::onDie` runs inside
-   `subCurHpToZero` and queues the event in the group's cache ahead of whatever the action does
-   next. A group whose option kills its worktop and then starts a gear whose state change starts
+   A script kill (`remove_member`) runs the death from the kill instead (`die_by_script`), as
+   official `Gadget::onDie` runs inside `subCurHpToZero`, and marks the gadget `ScriptDeath` so
+   the `CreatureDied` pass skips it. It queues, in official order (`dropDie` and the quest event,
+   then `OnDie`, then the group event), `GadgetDied`, then `GadgetDying` (the hooks with the
+   gadget still there, the gather refresh, `VISION_DIE` and the dead record), then
+   `ANY_GADGET_DIE`, all ahead of whatever the action does next (test
+   `a_script_kill_runs_the_die_effects_then_on_die_then_raises_its_death`). `OnDie` cannot run
+   inside the action's own Lua call, so a later line of that action does not see it yet. The HP
+   path above still runs the hooks ahead of the queued `GadgetDied`. A group whose option kills its worktop and then starts a gear whose state change starts
    a trigger challenge counting `ANY_GADGET_DIE` (group 133001565, challenge 201) so never counts
    the worktop (test `a_script_kill_before_the_challenge_it_leads_to_does_not_count_toward_it`).
 

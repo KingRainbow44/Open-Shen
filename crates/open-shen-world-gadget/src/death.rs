@@ -4,12 +4,12 @@ use open_shen_ecs::prelude::*;
 use open_shen_types::{ConfigId, DropId, EntityId, GadgetId, GroupId, ItemLimitType, Uid, Vec3};
 use open_shen_world_combat::CreatureDied;
 use open_shen_world_group::group::FromGroup;
-use open_shen_world_group::records::GroupRecords;
+use open_shen_world_group::records::{GroupRecords, record_oneoff_death};
 use open_shen_world_scene::aoi::room_of;
 use open_shen_world_scene::entity::{Transform, despawn_entities};
 use open_shen_world_scene::ids::InScene;
 
-use crate::gadget::{DIE, DeathRaised, Gadget, record_death, report_death};
+use crate::gadget::{DIE, Gadget, raise_death, record_death};
 use crate::gather::Gather;
 use crate::guest_ban::{GuestBanDrop, drop_players};
 
@@ -49,64 +49,112 @@ pub struct DieDrop {
     pub item_limit: ItemLimitType,
 }
 
+/// On a script-killed gadget: its death runs from the kill, so `CreatureDied` skips it.
+#[derive(Component)]
+pub(crate) struct ScriptDeath;
+
+/// Queued by a script kill behind its `GadgetDied`: the steps that need the gadget there.
+#[derive(Debug)]
+pub(crate) struct GadgetDying(Entity);
+
+impl Event for GadgetDying {
+    fn subject(&self) -> Option<Entity> {
+        Some(self.0)
+    }
+}
+
 /// World-combat's `CreatureDied`: a gadget killed through its HP runs the pipeline.
 pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
-    let (Some(gadget), Some(in_scene)) = (
-        world.get::<Gadget>(died.entity),
-        world.get::<InScene>(died.entity).copied(),
-    ) else {
+    if world.get::<ScriptDeath>(died.entity).is_some() {
+        return;
+    }
+    let ability = died.ability.as_ref().map(|ability| ability.name.clone());
+    let Some(event) = gadget_died(world, died.entity, died.killer, died.ban_drop, ability) else {
         return;
     };
-    let gadget_id = gadget.gadget_id;
-    let at = world
-        .get::<Transform>(died.entity)
-        .copied()
-        .unwrap_or_default();
+
+    let source_eid = event.entity_id;
     let from = world.get::<FromGroup>(died.entity).copied();
-    let raised = world.get::<DeathRaised>(died.entity).is_some();
-    let owner = died.killer.unwrap_or(world.resource::<WorldOwner>().uid);
-    let owners = drop_players(
-        world,
-        died.entity,
-        GuestBanDrop::GADGET_DIE_LUA,
-        vec![owner],
-    );
-    let event = GadgetDied {
+    emit(world, event);
+    leave(world, died.entity);
+    if let Some(from) = from {
+        raise_death(world, from, Some(source_eid), died.killer);
+    }
+}
+
+/// Official `Gadget::onDie` inside the kill: all of it queues ahead of what the caller does next.
+pub(crate) fn die_by_script(world: &mut World, gadget: Entity) {
+    let Some(event) = gadget_died(world, gadget, None, false, None) else {
+        return;
+    };
+
+    let source_eid = event.entity_id;
+    let from = world.get::<FromGroup>(gadget).copied();
+    if let Some(from) = from {
+        record_oneoff_death(world, from);
+    }
+    world.entity_mut(gadget).insert(ScriptDeath);
+
+    emit(world, event);
+    emit(world, GadgetDying(gadget));
+    if let Some(from) = from {
+        raise_death(world, from, Some(source_eid), None);
+    }
+}
+
+pub(crate) fn on_gadget_dying(world: &mut World, dying: &GadgetDying) {
+    leave(world, dying.0);
+}
+
+fn gadget_died(
+    world: &World,
+    gadget: Entity,
+    killer: Option<Uid>,
+    ban_drop: bool,
+    ability: Option<String>,
+) -> Option<GadgetDied> {
+    let gadget_id = world.get::<Gadget>(gadget)?.gadget_id;
+    let in_scene = world.get::<InScene>(gadget).copied()?;
+    let at = world.get::<Transform>(gadget).copied().unwrap_or_default();
+    let from = world.get::<FromGroup>(gadget).copied();
+    let owner = killer.unwrap_or(world.resource::<WorldOwner>().uid);
+    let owners = drop_players(world, gadget, GuestBanDrop::GADGET_DIE_LUA, vec![owner]);
+
+    Some(GadgetDied {
         scene: in_scene.scene,
         entity_id: in_scene.id,
         pos: at.pos,
         rot: at.rot,
-        room: room_of(world, died.entity),
-        killer: died.killer,
+        room: room_of(world, gadget),
+        killer,
         gadget_id,
         group_id: from.map_or(GroupId(0), |from| from.group_id),
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
         owners,
-        drop: world
-            .get::<DieDrop>(died.entity)
-            .copied()
-            .filter(|_| !died.ban_drop),
-        ability: died.ability.as_ref().map(|ability| ability.name.clone()),
-    };
-    emit(world, event);
+        drop: world.get::<DieDrop>(gadget).copied().filter(|_| !ban_drop),
+        ability,
+    })
+}
+
+/// `OnDie` with the gadget still there, a gather refresh, then out of the scene and its records.
+fn leave(world: &mut World, gadget: Entity) {
+    let from = world.get::<FromGroup>(gadget).copied();
     let hooks = world.resource::<GadgetDieHooks>().0.clone();
     for hook in hooks {
-        hook(world, died.entity);
+        hook(world, gadget);
     }
     // Official `GatherComp::setGatherTime`: a broken gather point respawns like a picked one.
     if let Some(from) = from
-        && world.get::<Gather>(died.entity).is_some()
+        && world.get::<Gather>(gadget).is_some()
     {
         let now = world.resource::<WallClock>().now();
         if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
             records.gather_refresh.insert(from.config_id, now);
         }
     }
-    despawn_entities(world, &[died.entity], DIE);
-    match from {
-        Some(from) if raised => record_death(world, died.entity, from),
-        Some(from) => report_death(world, died.entity, from, Some(in_scene.id), died.killer),
-        None => {}
+    despawn_entities(world, &[gadget], DIE);
+    if let Some(from) = from {
+        record_death(world, gadget, from);
     }
 }
 
@@ -128,7 +176,9 @@ mod tests {
 
     use super::*;
     use crate::gather::Gathered;
-    use crate::testing::{CRATE, GUEST, HP_CHEST, Harness, Log, ORE_VEIN, ORE_VEIN_POINT, OWNER};
+    use crate::testing::{
+        CRATE, GUEST, HP_CHEST, Harness, Log, ORE_VEIN, ORE_VEIN_POINT, OWNER, Sequence,
+    };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -308,6 +358,36 @@ mod tests {
             );
             assert_eq!(harness.log(), ["7 died 1 0"]);
         }
+    }
+
+    fn sequence_die_hook(world: &mut World, _: Entity) {
+        world
+            .resource_mut::<Sequence>()
+            .0
+            .push("die hook".to_owned());
+    }
+
+    #[test]
+    fn a_script_kill_runs_the_die_effects_then_on_die_then_raises_its_death() {
+        let (mut harness, _, gadget) = loaded(&crate_with_drop());
+        harness
+            .world
+            .resource_mut::<GadgetDieHooks>()
+            .0
+            .push(sequence_die_hook);
+        harness.sequence();
+
+        remove_member(&mut harness.world, gadget, RemoveMode::Kill);
+        harness.settle();
+
+        let steps = ["GadgetDied", "die hook", "7 died 1 0"];
+        let sequence = harness.sequence();
+        let seen: Vec<&str> = sequence
+            .iter()
+            .map(String::as_str)
+            .filter(|step| steps.contains(step))
+            .collect();
+        assert_eq!(seen, steps);
     }
 
     #[test]

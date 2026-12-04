@@ -20,9 +20,7 @@ use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::load::GroupLoadConfig;
 use open_shen_world_group::member;
 use open_shen_world_group::origin::inherit_origin_owner;
-use open_shen_world_group::records::{
-    DeathKind, on_member_died, record_deleted, record_oneoff_death,
-};
+use open_shen_world_group::records::{DeathKind, on_member_died, record_deleted};
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
 use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, viewers_of};
@@ -606,12 +604,7 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
         let outcome = kill(world, entity, HpReason::SubScript, None);
         // Its group already let it go, so a blocked kill must not leave it behind.
         if matches!(outcome, HpOutcome::Killed { .. }) {
-            if let Some(from) = world.get::<FromGroup>(entity).copied() {
-                record_oneoff_death(world, from);
-                let source_eid = world.get::<InScene>(entity).map(|in_scene| in_scene.id);
-                raise_death(world, from, source_eid, None);
-                world.entity_mut(entity).insert(DeathRaised);
-            }
+            crate::death::die_by_script(world, entity);
             return;
         }
     }
@@ -626,10 +619,6 @@ pub(crate) fn record_left(world: &mut World, entity: Entity) {
     on_member_died(world, entity, from, DeathKind::Removed);
     record_deleted(world, from);
 }
-
-/// On a script-killed gadget: its `ANY_GADGET_DIE` was raised at the kill, as official's is.
-#[derive(Component)]
-pub(crate) struct DeathRaised;
 
 /// Records the death and raises `ANY_GADGET_DIE` naming `killer`; the entity may be gone.
 pub(crate) fn report_death(
@@ -656,7 +645,7 @@ pub(crate) fn record_death(world: &mut World, entity: Entity, from: FromGroup) {
 }
 
 /// Queued in the group's event order: a script kill's lands before what its action does next.
-fn raise_death(
+pub(crate) fn raise_death(
     world: &mut World,
     from: FromGroup,
     source_eid: Option<EntityId>,
