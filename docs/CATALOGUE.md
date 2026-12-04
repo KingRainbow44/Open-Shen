@@ -8953,7 +8953,7 @@ Crates: feature-tower (`team.rs`, `progress.rs`), game seam (`tower.rs`). Plans:
   - [x] **In-game:** surrender inside a chamber; the run ends and the Abyss menu shows no run in progress. Unticked: `surrender` now finds the level the player heads into first, as `add_buff` does (11-30 02:29).
   - [x] **In-game:** surrender in a chamber; the run ends and the player returns to the spire. Unticked: as above.
   - [ ] **In-game:** surrender inside a chamber; the 7.2 client skips the failure dialog and reopens the chamber's team page, and the chamber can be entered again.
-  - [ ] **In-game:** in a floor 9 chamber press Exit, Reconfigure Party, Confirm; the team page opens and stays open, with no move to the spire for 30 s (dungeon 3665's fail countdown), and starting from it enters the chamber again with the new teams.
+  - [x] **In-game:** in a floor 9 chamber press Exit, Reconfigure Party, Confirm; the team page opens and stays open, with no move to the spire for 30 s (dungeon 3665's fail countdown), and starting from it enters the chamber again with the new teams.
     - FAIL 2026-12-04 B-40: after Reconfigure Party the client opens the team page inside the chamber, then the server's `PlayerEnterSceneNotify` back to scene 3 closes it; the player lands at the spire entrance with no team page.
 
 ### 8.16 Spiral Abyss: chamber runtime
