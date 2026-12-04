@@ -6455,7 +6455,8 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_summon_alive_by_its_summoner_dies_with_it`; world-group
     `an_unload_keeps_its_suite_monsters_alive_for_the_next_load`,
     `a_suite_change_leaves_its_members_to_come_back_on_reload`,
-    `a_script_removal_keeps_a_current_suite_member_dead_but_not_an_extra_one`; script-world-gadget
+    `a_script_removal_keeps_a_current_suite_member_dead_but_not_an_extra_one`; world-gadget
+    `a_persistent_gadget_killed_by_config_stays_dead_after_its_group_reloads`; script-world-gadget
     `a_policy_kill_keeps_a_suite_gadget_leaving_without_a_death_dead`; resources
     `a_7_2_summon_reads_its_alive_by_owner_key`,
     `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`
@@ -6465,8 +6466,9 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     (`RemoveEntityByConfigId`), walk away until the group unloads, then come back; the gadget stays
     gone until the group refreshes.
   - [ ] **In-game:** trigger a group whose script clears its gadgets with `KillGroupEntity` and a
-    `kill_policy`, walk away until the group unloads, then come back; its starting gadgets stay
-    gone until the group refreshes.
+    `kill_policy`, walk away until the group unloads, then come back; its starting gadgets with HP
+    stay gone until the group refreshes. One without HP stays put as official (only a living one
+    dies), such as 394001 of group 133301394, scene 3: no disappear is sent when its region runs.
 - [x] **WLD-318** The rest of official `Monster::onDie`: a monster whose excel row names a
   `serverScript` runs `Scripts/Monster/<name>.lua`'s `OnDie(context, element_type, strike_type)`
   after its death drops, still in the scene (the killing hit's element and strike 0, else 0 and

@@ -184,8 +184,8 @@ mod tests {
     use open_shen_world_combat::{
         CreatureLevel, FightProps, HpChange, HpReason, Life, change_hp, kill,
     };
-    use open_shen_world_group::api::spawn_by_config;
-    use open_shen_world_group::group::MemberKind;
+    use open_shen_world_group::api::{remove_by_config, spawn_by_config};
+    use open_shen_world_group::group::{Group, MemberKind};
     use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_group::spawn::{RemoveMode, remove_member};
     use open_shen_world_scene::team::current_avatar;
@@ -374,6 +374,22 @@ mod tests {
             );
             assert_eq!(harness.log(), ["7 died 1 0"]);
         }
+    }
+
+    #[test]
+    fn a_persistent_gadget_killed_by_config_stays_dead_after_its_group_reloads() {
+        let (mut harness, group, _) = loaded(&format!("gadget_id = {CRATE}, persistent = true"));
+        let config = ConfigId(1);
+
+        let mode = RemoveMode::KillIfAlive;
+        remove_by_config(&mut harness.world, group, MemberKind::Gadget, config, mode);
+        harness.settle();
+        let scene = harness.world.get::<Group>(group).unwrap().key.scene;
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let group = harness.load(scene, 7);
+
+        assert_eq!(harness.gadget(group, 1), None);
     }
 
     fn sequence_die_hook(world: &mut World, _: Entity) {
