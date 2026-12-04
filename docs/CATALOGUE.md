@@ -1475,7 +1475,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `a_spawn_ahead_lands_that_far_along_the_avatars_yaw`, `spawn_parses_monsters_with_a_level_and_gadgets_without`
   - see also: FEA-194, FEA-385
   - [ ] **In-game:** face open ground and type `spawn monster 28010101 1 --ahead 6 @<uid>`; a Golden Crab appears about six metres straight ahead of the avatar, so an aimed shot (R) without turning the camera has it under the crosshair.
-- [x] **ACC-319** `spawn gadget <id>` of a vehicle gadget (type `Vehicle` with a vehicle block) creates the target's own vehicle through official `createPlayerVehicle`, as `CreateVehicleReq` does: its `vehicle_info` names the owner, and a second one of the same gadget replaces the first.
+- [x] **ACC-321** `spawn gadget <id>` of a vehicle gadget (type `Vehicle` with a vehicle block) creates the target's own vehicle through official `createPlayerVehicle`, as `CreateVehicleReq` does: its `vehicle_info` names the owner, and a second one of the same gadget replaces the first.
   - unit-tested: game `a_spawned_vehicle_is_the_players_own_and_a_second_replaces_the_first`
   - see also: QST-171
   - [ ] **In-game:** `spawn gadget 45002001 @<uid>` in scene 3; the gate trace's `SceneEntityAppearNotify` carries `vehicle_info` with `owner_uid` the target's uid, and F boards the Sorush with `VehicleInteractReq` answered retcode 0.
