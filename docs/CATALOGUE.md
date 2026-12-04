@@ -4033,7 +4033,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `keep_rot_type_is_a_global_with_officials_two_members`
   - [x] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
-  - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (ACC-315; its
+  - [x] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (ACC-315; its
     - FAIL 2026-12-03 B-29: `group setvar` runs 4092 and the debug trigger of suite 3, but 4127 sends no `BeginCameraSceneLookNotify`.
     `VARIABLE_CHANGE_4127` trigger) with no tutorial or menu open; after 1 s the camera turns to
     gadget 4013 for 4 s. The delay runs on the dungeon's scene clock, which a paused client stops
@@ -10527,6 +10527,7 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
   - [x] **In-game:** on an account without achievements 81074 and 81075, summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`), board it, sail for over three minutes, then get off; 81074 completes on boarding and 81075 on getting off.
   - [ ] **In-game:** `spawn gadget 45002001` (a Sorush, vehicle type 3; the console makes it the player's own vehicle) and board it; hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
     - FAIL 2026-12-03 B-26: console-spawned Sorush has empty vehicle_info (no owner); no F prompt, no VehicleInteractReq. Fixed for rerun: `spawn gadget` of a vehicle gadget now creates the target's own vehicle, as `CreateVehicleReq` does, so its `vehicle_info` names the owner.
+    - FAIL 2026-12-04 B-36: the console Sorush now carries `vehicle_info` with the owner, but F sends no `VehicleInteractReq` and shows no prompt; one try ended in a client error -1-4302 dialog.
   - [x] **In-game:** in co-op, on two accounts without achievement 81076, each player summons a Waverider; the host boards the guest's, then the guest boards the host's; 81076 completes for both players on the guest's boarding.
   - [x] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
 - [x] **QST-172** Domain kinds: `FINISH_DUNGEON` (any run or the listed dungeons), `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads the passed dungeons), `MP_DUNGEON_TIMES` (co-op runs), `WEEKLY_BOSS_KILL` (any weekly boss domain run, or a listed open-world boss) and `WORLD_BOSS_REWARD` (each open-world boss chest take; with trace back its refresh starts at the lifetime takes).
