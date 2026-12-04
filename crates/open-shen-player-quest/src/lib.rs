@@ -121,6 +121,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_event::<event::QuestStateChanged>(on_quest_state_changed);
     registrar.on_event::<event::DailyTaskFinished>(personal_line::on_daily_task_finished);
     registrar.on_event::<event::ParentQuestStateChanged>(daily::on_parent_quest_changed);
+    registrar.on_event::<event::ParentQuestStateChanged>(anecdote::on_parent_quest_changed);
     registrar.on_event::<PlayerEvent>(on_player_event);
     registrar.on_event::<WallClockRewound>(time_var::on_clock_rewound);
     registrar.on_request(vars::on_update_quest_var);

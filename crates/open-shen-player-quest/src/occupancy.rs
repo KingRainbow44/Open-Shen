@@ -471,6 +471,15 @@ pub(crate) fn hold_unfinished(world: &mut World, player: Entity) {
     }
 }
 
+/// Whether a started step holds `place`; an anecdote has no main, so every holder counts.
+pub(crate) fn is_place_held(world: &World, player: Entity, place: u32) -> bool {
+    let held = world.get::<HeldNpcs>(player);
+    held.is_some_and(|held| {
+        held.occupancy
+            .is_place_occupied(place, MainQuestId::default())
+    })
+}
+
 /// Official `triggerPostQuest`'s test before it queues `unregisterResource`.
 pub(crate) fn frees_resources(world: &World, player: Entity, quest: QuestId) -> bool {
     let listed = quest_npcs(world, player, quest)
