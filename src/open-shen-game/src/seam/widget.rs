@@ -12,6 +12,7 @@ mod place;
 mod treasure_detector;
 
 pub(crate) use avatar_capture::settle as settle_avatar_catch;
+pub(crate) use capture::capture_by_console;
 #[cfg(feature = "feature-exploration")]
 pub(super) use light_stone::play_status_changed as light_stone_play_status_changed;
 

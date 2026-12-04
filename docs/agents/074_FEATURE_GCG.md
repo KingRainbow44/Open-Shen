@@ -1065,6 +1065,13 @@ pub fn set_deck(world: &mut World, player: Entity, uid: Uid, characters: &[u32],
   contents), `GCGDSDeckUpdateNotify` as after a save, and `GCGDSCurDeckChangeNotify` (official
   `setCurDeckId`) when the current deck moved.
 
+A console duel start (no official twin), behind 034's admin `gcg duel <level_type> <level_id>
+[config_id]`: `duel::start_by_console(world, player, uid, level_type, level_id, config_id)` runs
+`on_start_by_check_reward` on the request a cat, board or guest would send, from a context with no
+client sequence, so the reward, open state, unlock and deck checks all apply and a refusal answers
+the client. `duel::boss_of_level(tables, level_id) -> Option<u32>` names the boss whose normal or
+hard level it is, the `config_id` its cat sends.
+
 Week duels, official `startWeekLevel` and `GCGWeekChallenge::onSettle`:
 
 ```rust
@@ -3821,3 +3828,7 @@ proves:
   `too_few_legal_fillers_refuse_the_deck`,
   `writing_makes_the_deck_current_and_gives_only_the_missing_copies`, seen failing on `todo!()`
   stubs first. In-game check under ACC-311, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: `duel::start_by_console` and `boss_of_level` behind
+  034's admin `gcg duel` (ACC-313), so the boss duel of GCG-20 needs no cat. Test
+  `a_boss_level_names_its_boss_by_the_normal_or_hard_level`, written with the code, not seen
+  failing first. In-game check under ACC-313, not run.

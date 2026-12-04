@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::ActionReason;
 use open_shen_player_core::scene_progress;
+use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{ActionReasonType, GetAreaExplorePointReq, GetAreaExplorePointRsp};
 use open_shen_resources::{
     ExplorationTables, ResourcePack, ScenePoint, ScenePointKind, TransPointType,
@@ -286,6 +287,58 @@ pub(crate) fn on_get_area_explore_point(
     rsp
 }
 
+/// What the console's `areaexplore` sets an area to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GmExplore {
+    Points(u32),
+    Percent(u32),
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum GmExploreError {
+    #[error("{0} is no level 1 area of the current scene")]
+    NotHere(u32),
+    #[error("area {0} has no explore total")]
+    NoTotal(u32),
+    #[error("the player's world keeps no explore records here")]
+    NoRecords,
+}
+
+/// Official GM `AREA_EXPLORE` (no watchers, no notify); a percent is of the area's total.
+pub fn set_points_by_gm(
+    world: &mut World,
+    player: Entity,
+    area_id: u32,
+    to: GmExplore,
+) -> Result<u32, GmExploreError> {
+    let data = world.resource::<GameData>().0.clone();
+    let scene = WorldFacts::of(world, player).scene_id;
+    if crate::city::scene_of_area(&data, area_id) != Some(scene) {
+        return Err(GmExploreError::NotHere(area_id));
+    }
+
+    let points = match to {
+        GmExplore::Points(points) => points,
+        GmExplore::Percent(percent) => {
+            let total = data.exploration().explore_totals.get(area_id);
+            let total = total.ok_or(GmExploreError::NoTotal(area_id))?;
+            percent_points(total.total_exp, percent)
+        }
+    };
+    let owner = records_owner(world, player).ok_or(GmExploreError::NoRecords)?;
+    let mut entity = world.entity_mut(owner);
+    let mut explore = entity.entry::<AreaExplore>().or_default().into_mut();
+    explore.0.entry(area_id).or_default().points = points;
+
+    Ok(points)
+}
+
+/// Rounded up, so the area's percent reaches at least `percent`.
+fn percent_points(total_exp: u32, percent: u32) -> u32 {
+    let points = (u64::from(total_exp) * u64::from(percent)).div_ceil(100);
+    u32::try_from(points).unwrap_or(u32::MAX)
+}
+
 /// The big world's owner; in a home world only the owner, whose records came along.
 fn records_owner(world: &World, player: Entity) -> Option<Entity> {
     let owner = *world.resource::<WorldOwner>();
@@ -343,6 +396,40 @@ mod tests {
             area_id: AREA_1,
             ..ScenePoint::default()
         }
+    }
+
+    #[test]
+    fn a_percent_is_rounded_up_to_whole_points_of_the_total() {
+        assert_eq!(percent_points(25, 10), 3);
+        assert_eq!(percent_points(100, 10), 10);
+        assert_eq!(percent_points(100, 0), 0);
+        assert_eq!(percent_points(u32::MAX, 200), u32::MAX);
+    }
+
+    #[test]
+    fn a_gm_set_overwrites_the_points_of_an_area_in_the_current_scene_only() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        add_points(&mut harness.world, player, AREA_1, 40);
+        let facts = WorldFacts {
+            scene_id: SceneId(CITY_SCENE),
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(player).insert(facts);
+        let mut set = |area, to| set_points_by_gm(&mut harness.world, player, area, to);
+
+        assert_eq!(set(AREA_1, GmExplore::Points(7)), Ok(7));
+        assert_eq!(set(AREA_2, GmExplore::Percent(10)), Ok(3));
+        assert_eq!(
+            set(99, GmExplore::Points(1)),
+            Err(GmExploreError::NotHere(99))
+        );
+        assert_eq!(area_points(&harness.world, player, AREA_1), Some(7));
+        assert_eq!(area_points(&harness.world, player, AREA_2), Some(3));
+        let elsewhere = WorldFacts::default();
+        harness.world.entity_mut(player).insert(elsewhere);
+        let moved = set_points_by_gm(&mut harness.world, player, AREA_1, GmExplore::Points(1));
+        assert_eq!(moved, Err(GmExploreError::NotHere(AREA_1)));
     }
 
     #[test]

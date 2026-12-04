@@ -141,6 +141,8 @@ pub enum UnloadReason {
     Dead,
     /// A home scene's whole set reloading (official `reloadGroups`).
     Reloaded,
+    /// Official `unloadGroupByGm`.
+    Gm,
 }
 
 #[derive(Debug)]

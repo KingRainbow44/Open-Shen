@@ -2,7 +2,7 @@
 
 mod admit;
 mod apply;
-mod availability;
+pub(crate) mod availability;
 mod chat;
 mod home;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]

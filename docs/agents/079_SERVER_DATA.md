@@ -3901,9 +3901,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `ServerGlobalValueChangeNotify` (down, 21972), if group logic states reach the client this
     way (unverified): `SGV_DeathZoneState` on a group's monsters and gadgets, the group's zone
     state, set at its load and after each switch.
-  - `RegionalPlayInfoNotify` (down, 7103): `play_name` (13), `play_type` (9) and `var_list` (4)
-    of `type` (5) and `value` (2), when a play starts in its zone or scene (the Sumeru death zones,
-    Michiae Matsuri's scene 7).
+  - `RegionalPlayInfoNotify` (down, 7103): `play_name` (13), `play_type` (9), `is_enabled` (1),
+    `is_in_region` (14) and `var_list` (4) of `type` (5), `value` (2), `base_value` (11) and
+    `max_value` (15), when a play starts in its zone or scene (the Sumeru death zones, Michiae
+    Matsuri's scene 7); `max_value` is the var's official maximum.
 - **Derivation:** the login `DeathZoneInfoNotify` gives `isDefaultOpen` per zone id.
   `PlayerDeathZoneNotify` while walking the polygons confirms 069's polygon-to-zone mapping.
   Clearing a `V3_0/DeathFieldPlay` group shows which id closes, its `groupList` entry; the

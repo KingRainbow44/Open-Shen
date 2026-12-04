@@ -156,7 +156,7 @@ pub(crate) use facts::refresh as refresh_facts;
 pub(crate) use quest_entity::destroy_created;
 pub(crate) use rand_task::create_by_gm as create_rand_task_by_gm;
 #[cfg(feature = "feature-widget")]
-pub(crate) use widget::settle_avatar_catch;
+pub(crate) use widget::{capture_by_console, settle_avatar_catch};
 
 /// Registered last, so its subscribers run after every same-side subscriber.
 pub const PLUGIN: Plugin = Plugin {

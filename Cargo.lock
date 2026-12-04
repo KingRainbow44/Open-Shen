@@ -3039,6 +3039,7 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-resources",
  "open-shen-types",
+ "thiserror",
  "tracing",
 ]
 
@@ -3601,6 +3602,27 @@ dependencies = [
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",
  "open-shen-protobuf-fixtures-base",
+]
+
+[[package]]
+name = "open-shen-replay"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "clap",
+ "open-shen-crypto",
+ "open-shen-kcp",
+ "open-shen-proto",
+ "open-shen-proto-v72",
+ "open-shen-protobuf",
+ "open-shen-types",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "time",
+ "tokio",
+ "toml",
 ]
 
 [[package]]

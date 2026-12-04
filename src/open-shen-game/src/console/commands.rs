@@ -14,6 +14,8 @@ use open_shen_player_core::scene_progress::relock_points;
 use open_shen_player_quest::daily::set_by_gm;
 use open_shen_player_quest::exec_state::{ABYSS_WAR_STARTED, AbyssWarMap, set_abyss_war_state};
 use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
+#[cfg(feature = "feature-gcg")]
+use open_shen_proto::game::GCGLevelType;
 use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
 use open_shen_resources::{Lang, NameKind};
 use open_shen_transport::admin::{
@@ -32,6 +34,7 @@ use open_shen_world_scene::weather::{ClimateType, force_climate};
 use super::args::{ArgError, ArgReader, Names};
 use super::{AccountCall, Builtin, CommandSpec, SpecKind, TargetRule};
 use super::{combat, scene, time};
+use crate::coop::availability::{normal_quest_block, unlock_quest_block};
 use crate::runtime::RuntimeEnv;
 
 const GIVE_COUNT: RangeInclusive<u32> = 1..=1_000_000;
@@ -40,6 +43,7 @@ const ANNOUNCE_CHARS: RangeInclusive<usize> = 1..=500;
 const MAIL_ATTACHMENTS: RangeInclusive<usize> = 0..=10;
 pub(super) const SPAWN_COUNT: RangeInclusive<u32> = 1..=50;
 pub(super) const MONSTER_LEVEL: RangeInclusive<u32> = 1..=200;
+pub(super) const SPAWN_AHEAD_M: RangeInclusive<u32> = 0..=100;
 
 /// The client's prop names carry it; `prop` takes a name with or without it.
 const PROP_PREFIX: &str = "PROP_";
@@ -94,7 +98,8 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "spawn",
             aliases: &[],
-            usage: "spawn monster <id> [count [level [affix_id...]]] | spawn gadget <id> [count]",
+            usage: "spawn monster <id> [count [level [affix_id...]]] [--ahead <m>] \
+                | spawn gadget <id> [count] [--ahead <m>]",
             summary: "spawn monsters or gadgets at the player",
             node: Some("command.spawn"),
             target: TargetRule::Online,
@@ -156,6 +161,15 @@ pub fn stock() -> Vec<CommandSpec> {
                 check: check_report_args,
                 exec: quest_report_line,
             },
+        },
+        CommandSpec {
+            name: "questblock",
+            aliases: &[],
+            usage: QUEST_BLOCK_USAGE,
+            summary: "let the player into co-op past its co-op blocking quests, or restore the block",
+            node: Some("command.questblock"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(quest_block),
         },
         CommandSpec {
             name: "heal",
@@ -400,6 +414,16 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.grouplink"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(group_link),
+        },
+        #[cfg(feature = "feature-exploration")]
+        CommandSpec {
+            name: "areaexplore",
+            aliases: &[],
+            usage: AREA_EXPLORE_USAGE,
+            summary: "set the explore points or percent of a level 1 area of the player's scene",
+            node: Some("command.areaexplore"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(area_explore),
         },
         #[cfg(feature = "feature-widget")]
         CommandSpec {
@@ -680,6 +704,31 @@ fn chat_ban(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<St
     Ok(vec![format!("banned {uid} from chat until {end_secs}")])
 }
 
+const QUEST_BLOCK_USAGE: &str = "questblock unlock|normal";
+
+/// Official GM `QUEST BLOCK UNLOCK|NORMAL`; the unlock lasts until `normal` or a relog.
+fn quest_block(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let usage = || format!("usage: {QUEST_BLOCK_USAGE}");
+    let [mode] = args else {
+        return Err(usage());
+    };
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+
+    if mode.eq_ignore_ascii_case("unlock") {
+        unlock_quest_block(world, player);
+        return Ok(vec![format!(
+            "co-op of {uid} now ignores its blocking quests"
+        )]);
+    }
+    if mode.eq_ignore_ascii_case("normal") {
+        normal_quest_block(world, player);
+        return Ok(vec![format!(
+            "co-op of {uid} honours its blocking quests again"
+        )]);
+    }
+    Err(usage())
+}
+
 const TRAIN_USAGE: &str = "train call";
 
 /// The 7.2 call trigger gadget's `CallPlayerSnezhnayaTrain`, for a player with no gadget near.
@@ -877,6 +926,36 @@ fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     }
 }
 
+#[cfg(feature = "feature-exploration")]
+const AREA_EXPLORE_USAGE: &str = "areaexplore <area_id> <points>|<percent>%";
+
+/// Official GM `AREA_EXPLORE`; the client reads the points when a panel asks for them.
+#[cfg(feature = "feature-exploration")]
+fn area_explore(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let (area, to) = area_explore_arg(args)?;
+    let points = open_shen_feature_exploration::explore::set_points_by_gm(world, player, area, to)
+        .map_err(|error| error.to_string())?;
+    Ok(vec![format!("area {area} set to {points} explore points")])
+}
+
+#[cfg(feature = "feature-exploration")]
+fn area_explore_arg(
+    args: &[String],
+) -> Result<(u32, open_shen_feature_exploration::explore::GmExplore), String> {
+    use open_shen_feature_exploration::explore::GmExplore;
+
+    let usage = || format!("usage: {AREA_EXPLORE_USAGE}");
+    let [area, amount] = args else {
+        return Err(usage());
+    };
+    let area = area.parse().map_err(|_| usage())?;
+    let to = match amount.strip_suffix('%') {
+        Some(percent) => GmExplore::Percent(percent.parse().map_err(|_| usage())?),
+        None => GmExplore::Points(amount.parse().map_err(|_| usage())?),
+    };
+    Ok((area, to))
+}
+
 #[cfg(feature = "feature-gacha")]
 const GACHA_USAGE: &str = "gacha reload";
 
@@ -898,7 +977,7 @@ fn gacha_line(env: &RuntimeEnv, _: &[String]) -> Result<Vec<String>, String> {
 }
 
 #[cfg(feature = "feature-widget")]
-const WIDGET_USAGE: &str = "widget clearcd | widget catch <monster_id>";
+const WIDGET_USAGE: &str = "widget clearcd | widget catch <monster_id> | widget net <monster_id>";
 
 /// Linnea's `CaptureAnimalByAvatar` tags in the 7.2 data.
 #[cfg(feature = "feature-widget")]
@@ -909,6 +988,7 @@ const AVATAR_NET_TAGS: [u32; 3] = [1001, 1002, 1003];
 enum WidgetOp {
     ClearCooldowns,
     Catch(open_shen_types::MonsterId),
+    Net(open_shen_types::MonsterId),
 }
 
 /// For a cooldown left by a rewound clock, or a catch tested without Linnea's arrow.
@@ -920,6 +1000,7 @@ fn widget(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
             Ok(vec![format!("cleared {cleared} widget cooldown groups")])
         }
         WidgetOp::Catch(id) => avatar_catch(world, player, id),
+        WidgetOp::Net(id) => net_catch(world, player, id),
     }
 }
 
@@ -951,6 +1032,38 @@ fn avatar_catch(
     crate::seam::settle_avatar_catch(world, &requested)?;
 
     Ok(vec![format!("{uid} caught monster {monster}")])
+}
+
+/// The slotted net's `WidgetCaptureAnimalReq`, as the client sends it once its net hits the monster.
+#[cfg(feature = "feature-widget")]
+fn net_catch(
+    world: &mut World,
+    player: Entity,
+    monster: open_shen_types::MonsterId,
+) -> Result<Vec<String>, String> {
+    use open_shen_feature_widget::slot::WidgetSlots;
+    use open_shen_proto::game::WidgetCaptureAnimalReq;
+    use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::team::current_avatar;
+
+    let material = world
+        .get::<WidgetSlots>(player)
+        .and_then(|slots| slots.quick_use)
+        .ok_or("no gadget slotted")?;
+    let avatar = current_avatar(world, player).ok_or("no avatar on the field")?;
+    let target = nearest_in_view(world, player, avatar, monster)
+        .ok_or_else(|| format!("no monster {monster} in view"))?;
+    let entity_id = world.get::<InScene>(target).ok_or("the monster left")?.id;
+    let req = WidgetCaptureAnimalReq {
+        entity_id: entity_id.raw(),
+        material_id: material.0,
+        ..WidgetCaptureAnimalReq::default()
+    };
+
+    match crate::seam::capture_by_console(world, player, req) {
+        0 => Ok(vec![format!("net {} caught monster {monster}", material.0)]),
+        retcode => Err(format!("net {} refused: retcode {retcode}", material.0)),
+    }
 }
 
 /// The player's visible monster of that id closest to `avatar`.
@@ -993,13 +1106,21 @@ fn widget_arg(args: &[String]) -> Result<WidgetOp, String> {
             }
             Ok(WidgetOp::Catch(open_shen_types::MonsterId(monster)))
         }
+        [action, monster] if action.eq_ignore_ascii_case("net") => {
+            let monster: u32 = monster.parse().map_err(|_| usage())?;
+            if monster == 0 {
+                return Err(usage());
+            }
+            Ok(WidgetOp::Net(open_shen_types::MonsterId(monster)))
+        }
         _ => Err(usage()),
     }
 }
 
 #[cfg(feature = "feature-gcg")]
-const GCG_USAGE: &str =
-    "gcg week <guest_id...> | gcg deck <char_id,char_id,char_id> [action_card_id...]";
+const GCG_USAGE: &str = "gcg week <guest_id...> \
+    | gcg deck <char_id,char_id,char_id> [action_card_id...] \
+    | gcg duel const|week|world|boss|character|quest <level_id> [config_id]";
 
 #[cfg(feature = "feature-gcg")]
 #[derive(Debug, PartialEq, Eq)]
@@ -1009,6 +1130,11 @@ enum GcgOp {
         characters: Vec<u32>,
         cards: Vec<u32>,
     },
+    Duel {
+        level_type: GCGLevelType,
+        level_id: u32,
+        config_id: Option<u32>,
+    },
 }
 
 #[cfg(feature = "feature-gcg")]
@@ -1017,6 +1143,11 @@ fn gcg(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>
     match gcg_arg(args)? {
         GcgOp::Week(ids) => gcg_week(world, player, uid, &ids),
         GcgOp::Deck { characters, cards } => gcg_deck(world, player, uid, &characters, &cards),
+        GcgOp::Duel {
+            level_type,
+            level_id,
+            config_id,
+        } => gcg_duel(world, player, uid, level_type, level_id, config_id),
     }
 }
 
@@ -1064,6 +1195,48 @@ fn gcg_deck(
     )])
 }
 
+/// For a boss or other level whose cat or board the tester cannot reach; a boss needs no config.
+#[cfg(feature = "feature-gcg")]
+fn gcg_duel(
+    world: &mut World,
+    player: Entity,
+    uid: open_shen_types::Uid,
+    level_type: GCGLevelType,
+    level_id: u32,
+    config_id: Option<u32>,
+) -> Result<Vec<String>, String> {
+    use open_shen_feature_gcg::duel::{boss_of_level, start_by_console};
+
+    let config_id = match config_id {
+        Some(config_id) => config_id,
+        None if level_type == GCGLevelType::BOSS => {
+            let data = world.resource::<GameData>().0.clone();
+            boss_of_level(data.gcg(), level_id)
+                .ok_or_else(|| format!("{level_id} is no boss level"))?
+        }
+        None => 0,
+    };
+
+    start_by_console(world, player, uid, level_type, level_id, config_id);
+    Ok(vec![format!(
+        "sent the duel start of level {level_id} (config {config_id}); a refusal shows on the client"
+    )])
+}
+
+#[cfg(feature = "feature-gcg")]
+fn gcg_level_type(name: &str) -> Option<GCGLevelType> {
+    let level_type = match name.to_ascii_lowercase().as_str() {
+        "const" => GCGLevelType::CONST,
+        "week" => GCGLevelType::WEEK,
+        "world" => GCGLevelType::WORLD,
+        "boss" => GCGLevelType::BOSS,
+        "character" => GCGLevelType::CHARACTER,
+        "quest" => GCGLevelType::QUEST,
+        _ => return None,
+    };
+    Some(level_type)
+}
+
 #[cfg(feature = "feature-gcg")]
 fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
     let usage = || format!("usage: {GCG_USAGE}");
@@ -1079,6 +1252,23 @@ fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
     if action.eq_ignore_ascii_case("week") {
         return ids(rest).map(GcgOp::Week);
     }
+    if action.eq_ignore_ascii_case("duel") {
+        let (level_type, numbers) = rest.split_first().ok_or_else(usage)?;
+        let level_type = gcg_level_type(level_type).ok_or_else(usage)?;
+        return match ids(numbers)?[..] {
+            [level_id] => Ok(GcgOp::Duel {
+                level_type,
+                level_id,
+                config_id: None,
+            }),
+            [level_id, config_id] => Ok(GcgOp::Duel {
+                level_type,
+                level_id,
+                config_id: Some(config_id),
+            }),
+            _ => Err(usage()),
+        };
+    }
     if !action.eq_ignore_ascii_case("deck") {
         return Err(usage());
     }
@@ -1091,29 +1281,55 @@ fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
 }
 
 #[cfg(feature = "feature-home")]
-const HOME_USAGE: &str = "home unlock_module <module_id>";
+const HOME_USAGE: &str = "home unlock_module <module_id> | home level <trust_rank>";
 
-/// Official GM `HOME UNLOCK_MODULE`: no module row check, and the first realm when none is.
+#[cfg(feature = "feature-home")]
+#[derive(Debug, PartialEq, Eq)]
+enum HomeOp {
+    UnlockModule(open_shen_feature_home::unlock::HomeModuleId),
+    Level(u32),
+}
+
+/// Official GM `HOME UNLOCK_MODULE` (no module row check) and `HOME LEVEL` (the player's home).
 #[cfg(feature = "feature-home")]
 fn home(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     use open_shen_feature_home::unlock::unlock_module;
 
-    let module = home_arg(args)?;
-    unlock_module(world, player, module, false);
-    Ok(vec![format!("unlocked home module {}", module.0)])
+    match home_arg(args)? {
+        HomeOp::UnlockModule(module) => {
+            unlock_module(world, player, module, false);
+            Ok(vec![format!("unlocked home module {}", module.0)])
+        }
+        HomeOp::Level(level) => {
+            let data = world.resource::<GameData>().0.clone();
+            if data.home().levels.get(level).is_none() {
+                return Err(format!("no trust rank {level}"));
+            }
+            let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+            crate::seam::home::set_level_by_gm(world, uid, level);
+            Ok(vec![format!(
+                "setting trust rank {level} in {uid}'s home, if it is loaded"
+            )])
+        }
+    }
 }
 
 #[cfg(feature = "feature-home")]
-fn home_arg(args: &[String]) -> Result<open_shen_feature_home::unlock::HomeModuleId, String> {
+fn home_arg(args: &[String]) -> Result<HomeOp, String> {
+    use open_shen_feature_home::unlock::HomeModuleId;
+
     let usage = || format!("usage: {HOME_USAGE}");
-    let [action, module] = args else {
+    let [action, id] = args else {
         return Err(usage());
     };
-    if !action.eq_ignore_ascii_case("unlock_module") {
-        return Err(usage());
+    let id = id.parse().map_err(|_| usage())?;
+    if action.eq_ignore_ascii_case("unlock_module") {
+        Ok(HomeOp::UnlockModule(HomeModuleId(id)))
+    } else if action.eq_ignore_ascii_case("level") {
+        Ok(HomeOp::Level(id))
+    } else {
+        Err(usage())
     }
-    let module = module.parse().map_err(|_| usage())?;
-    Ok(open_shen_feature_home::unlock::HomeModuleId(module))
 }
 
 const WEATHER_USAGE: &str =
@@ -2036,6 +2252,14 @@ fn teleport(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgE
 
 /// A gadget has no level or affixes; level 0 travels for it.
 fn spawn(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgError> {
+    let ahead_m = args.option_u32("ahead")?.unwrap_or_default();
+    if !SPAWN_AHEAD_M.contains(&ahead_m) {
+        return Err(ArgError::OutOfRange {
+            what: "ahead",
+            min: i64::from(*SPAWN_AHEAD_M.start()),
+            max: i64::from(*SPAWN_AHEAD_M.end()),
+        });
+    }
     let (kind, name_kind, what) = match args.word("monster or gadget")? {
         "monster" => (SpawnKind::MONSTER, NameKind::Monster, "monster_id"),
         "gadget" => (SpawnKind::GADGET, NameKind::Gadget, "gadget_id"),
@@ -2058,6 +2282,7 @@ fn spawn(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgErro
         count,
         level,
         affixes,
+        ahead_m,
         ..SpawnOp::default()
     })))
 }
@@ -2343,6 +2568,7 @@ mod tests {
     use open_shen_types::{Uid, UnixMillis};
 
     use super::*;
+    use crate::coop::availability::QuestBlockUnlocked;
     use crate::runtime::testing::copy_dir;
 
     fn index() -> NameIndex {
@@ -2456,6 +2682,14 @@ mod tests {
         );
         let crowd = parse(spawn, "monster 21010101 51");
         assert!(matches!(crowd, Err(ArgError::OutOfRange { .. })));
+        let ahead = parse(spawn, "monster 28010101 --ahead 5 2");
+        let ahead_of = |op| match op {
+            Ok(admin_op::Op::Spawn(spawn)) => Some((spawn.count, spawn.ahead_m)),
+            _ => None,
+        };
+        assert_eq!(ahead_of(ahead), Some((2, 5)));
+        let far = parse(spawn, "gadget 70211101 --ahead 101");
+        assert!(matches!(far, Err(ArgError::OutOfRange { .. })));
     }
 
     #[test]
@@ -3312,7 +3546,7 @@ mod tests {
 
     #[cfg(feature = "feature-widget")]
     #[test]
-    fn widget_takes_clearcd_or_catch_and_one_monster_id() {
+    fn widget_takes_clearcd_or_catch_or_net_and_one_monster_id() {
         let parse = |line: &str| widget_arg(&super::super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("clearcd"), Ok(WidgetOp::ClearCooldowns));
@@ -3320,6 +3554,9 @@ mod tests {
         let caught = Ok(WidgetOp::Catch(open_shen_types::MonsterId(28021403)));
         assert_eq!(parse("catch 28021403"), caught);
         assert_eq!(parse("Catch 28021403"), caught);
+        let net = Ok(WidgetOp::Net(open_shen_types::MonsterId(28050101)));
+        assert_eq!(parse("net 28050101"), net);
+        assert_eq!(parse("NET 28050101"), net);
         let usage = Err(format!("usage: {WIDGET_USAGE}"));
         for refused in [
             "",
@@ -3329,6 +3566,9 @@ mod tests {
             "catch x",
             "catch 0",
             "catch 1 2",
+            "net",
+            "net 0",
+            "net 1 2",
         ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
@@ -3393,6 +3633,53 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "feature-exploration")]
+    #[test]
+    fn areaexplore_takes_an_area_and_points_or_a_percent() {
+        use open_shen_feature_exploration::explore::GmExplore;
+
+        let parse = |line: &str| area_explore_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("32 120"), Ok((32, GmExplore::Points(120))));
+        assert_eq!(parse("32 10%"), Ok((32, GmExplore::Percent(10))));
+        let usage = Err(format!("usage: {AREA_EXPLORE_USAGE}"));
+        for refused in ["", "32", "32 x", "32 %", "32 10%%", "x 10", "32 10 1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-gcg")]
+    #[test]
+    fn gcg_duel_takes_a_level_type_a_level_and_an_optional_config() {
+        let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
+        let duel = |level_type, level_id, config_id| {
+            Ok(GcgOp::Duel {
+                level_type,
+                level_id,
+                config_id,
+            })
+        };
+
+        assert_eq!(
+            parse("duel boss 220101"),
+            duel(GCGLevelType::BOSS, 220101, None)
+        );
+        assert_eq!(
+            parse("DUEL World 11001 3"),
+            duel(GCGLevelType::WORLD, 11001, Some(3))
+        );
+        let usage = Err(format!("usage: {GCG_USAGE}"));
+        for refused in [
+            "duel",
+            "duel boss",
+            "duel arena 1",
+            "duel boss x",
+            "duel boss 1 2 3",
+        ] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
     #[cfg(feature = "feature-gcg")]
     #[test]
     fn gcg_deck_takes_comma_separated_characters_then_action_cards() {
@@ -3422,13 +3709,21 @@ mod tests {
 
     #[cfg(feature = "feature-home")]
     #[test]
-    fn home_takes_unlock_module_and_an_id() {
+    fn home_takes_unlock_module_and_an_id_or_level_and_a_rank() {
         use open_shen_feature_home::unlock::HomeModuleId;
 
         let parse = |line: &str| home_arg(&super::super::args::tokenize(line).unwrap());
 
-        assert_eq!(parse("unlock_module 1"), Ok(HomeModuleId(1)));
-        assert_eq!(parse("UNLOCK_MODULE 4"), Ok(HomeModuleId(4)));
+        assert_eq!(
+            parse("unlock_module 1"),
+            Ok(HomeOp::UnlockModule(HomeModuleId(1)))
+        );
+        assert_eq!(
+            parse("UNLOCK_MODULE 4"),
+            Ok(HomeOp::UnlockModule(HomeModuleId(4)))
+        );
+        assert_eq!(parse("level 10"), Ok(HomeOp::Level(10)));
+        assert_eq!(parse("LEVEL 9"), Ok(HomeOp::Level(9)));
         let usage = Err(format!("usage: {HOME_USAGE}"));
         for refused in [
             "",
@@ -3436,6 +3731,9 @@ mod tests {
             "realm 1",
             "unlock_module x",
             "unlock_module 1 2",
+            "level",
+            "level x",
+            "level 9 10",
         ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
@@ -3526,6 +3824,29 @@ mod tests {
         assert_eq!(world.get::<ChatBlock>(player), Some(&ChatBlock::default()));
         for bad in ["", "0", "-5", "x", "60 60"] {
             let usage = Err(format!("usage: {CHATBAN_USAGE}"));
+            assert_eq!(run(&mut world, bad), usage, "{bad}");
+        }
+    }
+
+    #[test]
+    fn questblock_unlock_marks_the_player_and_normal_clears_it() {
+        let (mut world, player) = unborn_world();
+        let run = |world: &mut World, line: &str| {
+            quest_block(world, player, &super::super::args::tokenize(line).unwrap())
+        };
+
+        let unlocked = run(&mut world, "unlock");
+        let marked = world.get::<QuestBlockUnlocked>(player).is_some();
+        let normal = run(&mut world, "NORMAL");
+
+        let unlock_line = "co-op of 100000001 now ignores its blocking quests".to_owned();
+        assert_eq!(unlocked, Ok(vec![unlock_line]));
+        assert!(marked);
+        let normal_line = "co-op of 100000001 honours its blocking quests again".to_owned();
+        assert_eq!(normal, Ok(vec![normal_line]));
+        assert!(world.get::<QuestBlockUnlocked>(player).is_none());
+        for bad in ["", "on", "unlock normal"] {
+            let usage = Err(format!("usage: {QUEST_BLOCK_USAGE}"));
             assert_eq!(run(&mut world, bad), usage, "{bad}");
         }
     }

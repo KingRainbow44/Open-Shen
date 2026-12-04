@@ -231,12 +231,14 @@ pub enum CommandError {
 | `give` | `g` | `give <item_id> [count]` | `command.give` | Player | `GrantItems` | 055, or offline op |
 | `tp` | `teleport` | `tp <x> <y> <z> [scene_id]` | `command.tp` | Online | `Teleport` | 041 |
 | `spawn` | | `spawn monster <id> [count [level [affix_id...]]] \| spawn gadget <id> [count]` | `command.spawn` | Online | `Spawn` | 049, 048 |
+| `spawn` | | `spawn monster\|gadget <id> ... --ahead <m>` (0 to 100) | `command.spawn` | Online | `Spawn` | 049, 048 |
 | `prop` | `setprop` | `prop <prop_name> <value>` | `command.setprop` | Online | `SetProp` | 054 |
 | `unlockmap` | | `unlockmap` | `command.unlockmap` | Online | `UnlockMap` | 057 |
 | `lockpoint` | | `lockpoint <scene_id> <point_id...>` | `command.lockpoint` | Online | custom | 057 |
 | `godmode` | `god` | `godmode on\|off` | `command.godmode` | Online | `Godmode` | 042 |
 | `quest` | `q` | `quest accept\|finish <quest_id> [--force] \| quest clear <main_id>` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
 | `quest-report` | `questreport` | `quest-report --live [--json] [--main <id>]` | `command.questreport` | None | local | this game (058) |
+| `questblock` | | `questblock unlock\|normal` | `command.questblock` | Online | custom | 033 |
 | `heal` | `h` | `heal` | `command.heal` | Online | `Heal` | 042 |
 | `killall` | `kill_all_monster` | `killall [all\|group_id] [force]` | `command.killall` | Online | custom | 043, 049 |
 | `energy` | | `energy` | `command.energy` | Online | custom | 042 |
@@ -253,6 +255,7 @@ pub enum CommandError {
 | `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
 | `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert [forecasts] \| weather clear` | `command.weather` | Online | custom | 039, 049 |
 | `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
+| `areaexplore` | | `areaexplore <area_id> <points>\|<percent>%` | `command.areaexplore` | Online | custom | 069 (with `feature-exploration`) |
 | `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon chess <map_id> \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
 | `fungus` | | `fungus capture <fungus_id> \| cultivate <cultivate_id> <step>` | `command.fungus` | Online | custom | 062 |
 | `fungustrain` | | `fungustrain select <fungus_id,...> [<backup_id,...>] \| fungustrain backup <fungus_id> \| fungustrain clear <dungeon_id>` | `command.fungustrain` | Online | custom | 062, 051 (with `world-play`) |
@@ -264,17 +267,18 @@ pub enum CommandError {
 | `chess` | | `chess finishmap <map_id> \| chess clearmap \| chess level <level>` | `command.chess` | Online | custom | 062 |
 | `vintage` | | `vintage booth <entity_id> [<parent_index>:<config_id>:<slot>...] \| vintage hunt <stage_id>` | `command.vintage` | Online | custom | 062, 051 (with `world-play`) |
 | `wintercamp` | | `wintercamp snowman <entity_id> [<parent_index>:<config_id>:<slot>...]` | `command.wintercamp` | Online | custom | 062 (with `world-play`) |
-| `widget` | | `widget clearcd \| widget catch <monster_id>` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
+| `widget` | | `widget clearcd \| widget catch <monster_id> \| widget net <monster_id>` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
 | `train` | | `train call` | `command.train` | Online | custom | 045, 059 |
 | `abysswar` | | `abysswar start <level\|region> <id>` | `command.abysswar` | Online | custom | 059 |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gcg` | | `gcg deck <char_id,char_id,char_id> [action_card_id...]` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
+| `gcg` | | `gcg duel const\|week\|world\|boss\|character\|quest <level_id> [config_id]` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
 | `rolecombat` | | `rolecombat win \| rolecombat reset` | `command.rolecombat` | Online | custom | 082, 032 (with `feature-role-combat`) |
 | `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
 | `suite` | | `suite <group_id> <suite_id>` | `command.suite` | Online | custom | 046 |
 | `dynamicgroup` | | `dynamicgroup reg <group_id>` | `command.dynamicgroup` | Online | custom | 046 |
-| `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source] \| group droptag <group_id> <config_id> <drop_tag> [level]` | `command.group` | Online | custom | 046, 048 |
+| `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source] \| group droptag <group_id> <config_id> <drop_tag> [level] \| group setvar <group_id> <name> <value> \| group reload <group_id>` | `command.group` | Online | custom | 046, 048 |
 | `leveltag` | | `leveltag <level_tag_id>` | `command.leveltag` | Online | custom | 039 |
 | `dungeon` | | `dungeon <dungeon_id>` | `command.dungeon` | Online | custom | 050, 032 |
 | `dungeonteam` | | `dungeonteam <dungeon_id>` | `command.dungeonteam` | Online | custom | 050 |
@@ -446,6 +450,12 @@ the target's current avatar, with Linnea's net tags (1001 to 1003), at the neare
 id the target sees, and 072's seam settles it at once as her aimed shot would (FEA-385); no
 current avatar, no such monster in view or the seam's refusal (another avatar, a spent week, no
 bag room) is answered as an error, a catch as `<uid> caught monster <id>`.
+`widget net <monster_id>` is ours as well: the `WidgetCaptureAnimalReq` the client sends once the
+slotted gadget net hits, built from the quick use slot and the nearest monster of that id the
+target sees, handed to 072's handler (`capture_by_console`) as if from the target's client. Every
+check runs, the skill armed by the target's own quick use (Z) first among them; only the client's
+hit test is skipped. It answers `net <material> caught monster <id>` or `net <material> refused:
+retcode <n>`, and sends no `WidgetCaptureAnimalRsp`, as no request is pending.
 
 `gcg week <guest_id...>` (with `feature-gcg`) has no official GM twin (official `GCG
 REFRESH_WEEK_CHALLENGE` only rolls again): 074's `week::pin_guests` makes the ids, in order, the
@@ -463,6 +473,26 @@ character count, an unknown or repeated id, a copy past the limit, a talent with
 character, too few fillers). It answers `deck <slot> set and active (valid), <n> cards given:
 <card ids>`. Testers use it in place of the client's deck builder before a card or guest duel.
 
+`areaexplore <area_id> <points>|<percent>%` (with `feature-exploration`) is official GM
+`AREA_EXPLORE` through 069's `explore::set_points_by_gm`: a level 1 area of the target's current
+scene gets that many explore points, or that percent of its total rounded up (ours), answered as
+`area <id> set to <n> explore points`. Testers use it for an offering or reputation step gated on
+an area's exploration percent.
+
+`home level <trust_rank>` (with `feature-home`) is official GM `HOME LEVEL`
+(`HomeBasicComp::setLevelByGm`): a rank with a `HomeworldLevelExcelConfigData` row becomes the trust
+rank of the target's own home, its exp kept, through the seam's `home::set_level_by_gm` and 052's
+`root::set_level_by_gm` in the loaded home world (dropped with a warning when none is loaded, as
+the exp executor). A rank with no row answers `no trust rank <n>`, else `setting trust rank <n> in
+<uid>'s home, if it is loaded`. Testers use it for a realm depot or reward gated on the rank.
+
+`gcg duel const|week|world|boss|character|quest <level_id> [config_id]` (with `feature-gcg`) has
+no official GM twin: 074's `duel::start_by_console` hands the target's handler the
+`GCGStartChallengeByCheckRewardReq` a cat, board or guest would send, so every start check runs
+and a refusal reaches the client as that request's reply. A boss level without a config takes its
+boss (`duel::boss_of_level`). It answers `sent the duel start of level <id> (config <c>); a refusal
+shows on the client`. Testers use it for a boss whose cat they cannot reach.
+
 `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` has no official GM
 twin: it lets a tester fire an event the pack never raises (a quest whose `beginExec` naming the
 group is server-only data, so `EVENT_QUEST_START` never arrives). The group must be loaded in the
@@ -479,6 +509,19 @@ the gadget standing (`group <g> has no gadget <c> standing` otherwise). 048's `s
 drops the chest's `chest_drop_id`, sets the tag and, when given, the level the row is picked at;
 any chest but a common one is refused (`gadget <c> of group <g> is not a common chest`). It
 answers `chest <c> of group <g> now drops <drop_tag>`; the change lasts until the chest respawns.
+
+`group setvar <group_id> <name> <value>` is official GM `GROUP SETVAR` (`Group::setVariableValue`):
+046's `set_variable` on a variable the group's script declares, so its `VARIABLE_CHANGE` triggers
+run as if a script had written it. The group must be loaded in the target's scene. It answers
+`set <name> of group <g> to <value>`; an undeclared name answers world-group's error.
+
+`group reload <group_id>` is official GM `GROUP UNLOAD` (`unloadGroupByGm`) then `GROUP LOAD` in one
+call: a loaded group is unloaded with `UnloadReason::Gm`, which saves it, then `find_or_load_group`
+finishes that unload and loads it again from its save, so its `GROUP_LOAD` triggers run on the
+suites it was saved in. A group the scene would not load now (dead, a `dynamic_load` group not
+registered, a load strategy that refuses it) answers `group <g> does not load in the player's scene
+now`; else `reloaded group <g>`. Testers use it for a load trigger whose group loaded before the
+suite holding the trigger was reached.
 
 `leveltag <level_tag_id>` is official GM `LEVEL_TAG CHANGE` (`procLevelTag`):
 `changeToTargetLevelTag` with `is_check_cd` false, its default, so 039's `change_level_tag` on the
@@ -1061,12 +1104,13 @@ Unit tests:
   `time_shift_sums_day_hour_minute_and_second_groups`,
   `time_shift_refuses_a_bare_number_an_unknown_unit_or_an_overflow`,
   `time_reset_takes_no_arguments`.
-- `commands.rs` (with `feature-widget`): `widget_takes_clearcd_or_catch_and_one_monster_id`.
+- `commands.rs` (with `feature-widget`): `widget_takes_clearcd_or_catch_or_net_and_one_monster_id`.
 - `commands.rs` (with `feature-gcg`): `gcg_takes_week_and_one_or_more_guest_ids`.
 - `scene.rs`: `suite_takes_a_group_and_a_suite_id`, `leveltag_and_dungeon_take_one_id`,
   `dynamicgroup_takes_reg_and_a_group_id`,
   `group_event_takes_a_group_an_event_name_and_optional_params_and_source`,
-  `group_event_refuses_an_unknown_event_or_a_bad_param`.
+  `group_event_refuses_an_unknown_event_or_a_bad_param`,
+  `group_setvar_takes_a_group_a_variable_name_and_a_value`, `group_reload_takes_one_group`.
 - `tests/groups.rs` (the real group, gadget and script plugins):
   `killall_unlocks_the_camp_chest_through_the_death_pipeline`,
   `killall_runs_the_pipeline_for_monsters_spawned_without_hp`.
@@ -1767,3 +1811,38 @@ None.
   [action_card_id...]` over 074's `gm_deck::set_deck` (ACC-311), so the card duel checks skip the
   client's deck builder. Argument test `gcg_deck_takes_comma_separated_characters_then_action_cards`,
   written with the parser, not seen failing first. In-game check under ACC-311, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: the custom `areaexplore <area_id>
+  <points>|<percent>%` over 069's `explore::set_points_by_gm` (ACC-312). Argument test
+  `areaexplore_takes_an_area_and_points_or_a_percent`, written with the parser, not seen failing
+  first. In-game check under ACC-312, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: the custom `gcg duel <level_type> <level_id>
+  [config_id]` over 074's `duel::start_by_console` (ACC-313). Argument test
+  `gcg_duel_takes_a_level_type_a_level_and_an_optional_config`, written with the parser, not seen
+  failing first. In-game check under ACC-313, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: `spawn ... --ahead <m>` (ACC-314), `SpawnOp`'s new
+  `ahead_m`: the spawn lands that many metres along the avatar's yaw instead of at its feet, so a
+  tester whose camera cannot be turned still finds the animal under an aimed shot or a thrown net.
+  Tests `a_spawn_ahead_lands_that_far_along_the_avatars_yaw` and the `--ahead` lines of
+  `spawn_parses_monsters_with_a_level_and_gadgets_without`, written with the code, not seen failing
+  first. In-game check under ACC-314, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: `group setvar <group_id> <name> <value>` (official
+  GM `GROUP SETVAR`, ACC-315) and `group reload <group_id>` (official GM `GROUP UNLOAD` then `LOAD`,
+  ACC-316), for WLD-172's variable trigger and WLD-178's load trigger. Tests
+  `group_setvar_takes_a_group_a_variable_name_and_a_value`, `group_reload_takes_one_group`, seen
+  failing on `todo!()` first. In-game checks under ACC-315 and ACC-316, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: `home level <trust_rank>` (official GM `HOME
+  LEVEL`, ACC-317) beside `home unlock_module`, for FEA-376's trust rank limits. Test
+  `home_takes_unlock_module_and_an_id_or_level_and_a_rank`, seen failing on `todo!()` first.
+  In-game check under ACC-317, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: `widget net <monster_id>` (ACC-318), the slotted
+  net's capture request built for a monster that flees before a thrown net lands (FEA-195). Test
+  `widget_takes_clearcd_or_catch_or_net_and_one_monster_id`, seen failing first. In-game check under
+  ACC-318, not run.
+- [12-03-2026] On `fix/game-unassigned-fails-12-03`: `questblock unlock|normal` (node
+  `command.questblock`, Online, custom, ACC-319) is official GM `QUEST BLOCK UNLOCK|NORMAL`: unlock
+  marks the target so 033's `checkMpModeAvailability` skips the started `isMpBlock` quests (the
+  domain checks and home entry's quest check stay) and refreshes `IS_MP_MODE_AVAILABLE`; normal
+  drops the mark without a refresh. In memory, like official GM set values. Tests
+  `questblock_unlock_marks_the_player_and_normal_clears_it` and
+  `the_gm_quest_block_unlock_lifts_the_quest_block_until_normal`, seen failing on `todo!()` first.
+  In-game check under ACC-319, not run.

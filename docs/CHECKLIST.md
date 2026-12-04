@@ -311,6 +311,18 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Cast: it lists the run's field 12, which 312 did not carry. 312 now lists each own cast member
   there by its own guid; a trial guest stays off the page until 082 open question 37 is answered
   (082, 11-30 L34-3 entries). Tests: FUT-11.
+- [ ] **A-2** (fixed for rerun) Spiral Abyss floor 5 chamber 1 showed no monsters and `killall`
+  found none: the start device's action refreshes group 233401003 to suite 2, then starts its
+  monster tide, and the refresh asked from Lua ran only after the action, removing the tide's first
+  six monsters. A Lua refresh now switches at once, as official `setSuite` (046). Tests: WLD-133,
+  DUN-62.
+- [ ] **D-9 / D-10 / D-11** (reworded for rerun) Abyss war and quest check steps failed or never
+  moved: the runs were in the Serenitea Pot, where official single-mode steps do not move and
+  501105's and 501124's `LEAVE_SCENE` 20238 fail cond holds at accept; `quest finish 1918215`
+  needs the step live. The server matches official 3.4; the checks now set up scene 20238, the
+  big world and the live step. Tests: QST-286, QST-59.
+- [ ] **D-12** (reworded for rerun) FEA-267's runtime check named two notifies with no 7.2 command
+  id; it now reads the training info in `SceneGalleryInfoNotify`. Tests: FEA-267.
 - [ ] **AREA-PUSH** (fixed for rerun) Every account on client 4 was boxed into Aster's
   limit region 32001 (red minimap, pushback, HP drain): the client kept scene play 2's battle
   from a run the server lost to a restart. Its out-of-region report with no battle running now
@@ -383,10 +395,10 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.36** Map pins and map areas (4 tests): ACC-290, ACC-293, ACC-295
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-204, ACC-205
 - [ ] **ACC 1.40** Item, prop and character commands (1 test): ACC-220
-- [ ] **ACC 1.41** World and combat commands (3 tests): ACC-230, ACC-301, ACC-302
+- [ ] **ACC 1.41** World and combat commands (6 tests): ACC-230, ACC-301, ACC-302, ACC-314, ACC-315, ACC-316
 - [ ] **ACC 1.42** Quest commands (1 test): ACC-274
 - [ ] **ACC 1.43** Session, server and clock commands (1 test): ACC-239
-- [ ] **ACC 1.44** Feature commands (3 tests): ACC-244, ACC-276, ACC-311
+- [ ] **ACC 1.44** Feature commands (8 tests): ACC-244, ACC-276, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319
 - [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (6 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-21
 - [ ] **WLD 2.3** World and scene membership (3 tests): WLD-23, WLD-28, WLD-414
@@ -660,6 +672,8 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (the v72 `QuestRenameMiscReq` 9338 and its reply 27653 in the protocol, then their handler, 059 12-03): QST-59 (test)
 - [ ] build (the v72 quest check request 1054, its reply 22650, notify 20814 and `ParentQuest` field 7 in the protocol, then the check, 059 12-03): QST-59 (test), QST-286 (test)
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
+- [ ] client recovery (static: how the 7.2 client learns the fungus training runtime data with no `FungusFighterRuntimeDataNotify`): FEA-267 (test)
+- [ ] client recovery (static: whether the 7.2 client still holds projector gadget 70360275's model and use prompt, a white cube with no prompt on 12-03 D-3): WLD-410 (test)
 - [ ] client recovery (IDA: `ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
 - [ ] client recovery (IDA: the v72 `CoinCollectLevelData` has no `last_choose_skill_no`): FEA-285 (test)
 - [ ] client recovery (IDA: what fills the 7.2 roguelike page's counts of coins A and B, 132 and 133: the activity's `activity_coin_map` or the held items, as for 134): FEA-283 (test)

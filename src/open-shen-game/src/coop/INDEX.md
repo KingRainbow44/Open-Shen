@@ -40,7 +40,8 @@ and the world chat channel.
   its co-op is unavailable or it is already in co-op); a home kind goes to `home_apply.rs`.
 - `availability.rs`: Prop `IS_MP_MODE_AVAILABLE` (10018) after official `PlayerMpComp`: the
   login burst send at `RANK_MP`, the refresh on a changed scene presence or quest book, sent
-  only when it flips.
+  only when it flips; `QuestBlockUnlocked`, `unlock_quest_block` and `normal_quest_block`, the
+  GM `QUEST BLOCK UNLOCK|NORMAL` that `judge.rs`'s co-op check reads.
 - `chat.rs`: `Hint` and `hint`, the world chat channel's enter and leave system lines (official
   `notifyEnterWorldChatChannel` and `notifyLeaveWorldChatChannel`); `WORLD_CHANNEL`, `now` and
   `world_line`, the channel's `PlayerChatNotify`.

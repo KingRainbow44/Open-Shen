@@ -377,7 +377,7 @@ and info hooks, and the moderation callout.
   events routed to the owner's player side (here or through the locator), 075's first realm,
   unlocks and friend option (`set_enter_option`) into the loaded home world or
   `RuntimeEnv::home_pending` (the latest per `HomeFact`) for `apply_pending` after a restore,
-  the `AddHomeExp` executor (dropped with no home loaded), the `FurnitureMakeHelp` offline op
+  the `AddHomeExp` executor and the console's `set_level_by_gm` (both dropped with no home loaded), the `FurnitureMakeHelp` offline op
   handler (the help's own time) and 075's `SendFurnitureHelp` sent as that op through multi as
   the visitor, multi's answer handed to 075's `make::help_sent`, and
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,
@@ -1003,7 +1003,8 @@ and info hooks, and the moderation callout.
   spent week sends the refusal's `AvatarLinneaSkillCaptureNotify`),
   `can_capture_with`, `loot_with`, bag room, `avatar_net::spend`, then drops, trifles, quest's
   `AvatarCaptureAnimal`, the group capture events and `CAPTURE_DISAPPEAR`.
-- `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the
+- `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`; also the
+  console's `capture_by_console`, with no reply sent): the
   feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target
   (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance
   `DISTANCE_LONG`, which alone keep the skill armed, not a monster), `can_capture`, stock, `loot`

@@ -22,7 +22,7 @@ const MAX_HEADER_LEN: usize = HeaderForm::Checked.header_len();
 const FRG_LIMIT: usize = u8::MAX as usize + 1;
 
 /// One session's KCP state: Starlight's `Kcp` in message mode with `nodelay` and no cwnd.
-pub(crate) struct Control {
+pub struct Control {
     conv: u32,
     token: u32,
     form: Option<HeaderForm>,
@@ -283,7 +283,7 @@ impl Control {
         Duration::from_millis(self.rx_srtt.into())
     }
 
-    pub fn state(&self) -> LinkState {
+    pub(crate) fn state(&self) -> LinkState {
         if self.snd_buf.iter().any(|segment| segment.xmit >= DEAD_LINK) {
             LinkState::Dead
         } else {
