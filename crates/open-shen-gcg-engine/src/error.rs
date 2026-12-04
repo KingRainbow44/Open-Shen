@@ -47,6 +47,8 @@ pub enum OpError {
     NoRefresh,
     #[error("a character order must hold the side's characters, each once")]
     BadOrder,
+    #[error("card {0:?} cannot join the hand")]
+    CannotAdd(CardId),
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

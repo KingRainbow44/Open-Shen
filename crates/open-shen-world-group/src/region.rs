@@ -471,6 +471,15 @@ fn apply_move(world: &mut World, region: Entity, candidate: &Candidate, movement
         uid,
         ..ScriptEvent::default()
     };
+    debug!(
+        "{kind:?} for group {}: param1 {} param2 {} source_eid {} target_eid {} uid {}",
+        from.group_id,
+        evt.param1,
+        evt.param2,
+        region_id.raw(),
+        entity_id.raw(),
+        uid.map_or(0, |uid| uid.0),
+    );
     raise(
         world,
         GroupEvent::new(kind, GroupTarget::Group(from.group), evt),

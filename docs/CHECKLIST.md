@@ -208,6 +208,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   client finishes an offer on `GCGMsgDiscoverEnd` (`GCGMessage` case 230), which nothing sent. The
   pick's pack now opens with it, naming the picker and the picked card (076, 12-04 entries).
   Tests: GCG-71.
+- [ ] **C-21** (fixed for rerun) After the C-12 fix Lepine-Pauline's picked card stayed in the
+  middle of the 7.2 table and the turn hung: the pick was placed as a new guid. The picked offer
+  card itself now goes to the effect's place, the unpicked ones dropped (076, 12-04 entry).
+  Tests: GCG-71.
+- [ ] **C-17** (fixed for rerun) `gcg dice` left the old dice on the 7.2 table: the GM change now
+  names every slot as official `setDice` does, the emptied ones invalid. Tests: ACC-313.
+- [ ] **C-20** (built) `gcg hand <card_id>` puts an action card into the target's duel hand at once
+  (official GM `HAND`), so a single-card check needs no drawing. Tests: ACC-313, then GCG-71,
+  GCG-80.
 
 ## 2. Unbuilt work
 
@@ -389,7 +398,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.15** Home galleries and group records (8 tests): HOM-81
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
 - [ ] **GCG 12.4** Starting a duel (14 tests): GCG-102, GCG-103, GCG-106
-- [ ] **GCG 12.10** Duel rules engine (2 tests): GCG-57
+- [ ] **GCG 12.10** Duel rules engine (3 tests): GCG-57
 - [ ] **MP 13.1** Co-op availability and the co-op screen (9 tests): MP-1, MP-2, MP-6
 - [ ] **MP 13.2** Applying, accepting and joining a world (10 tests): MP-10, MP-12, MP-14, MP-18, MP-59, MP-73, MP-74
 - [ ] **MP 13.4** Leaving, kicking and the dissolve (1 test): MP-32
@@ -508,6 +517,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (the 7.2 client's arena page reads only a `NEW_ACTIVITY_ARENA_CHALLENGE_V5` activity, 047 12-04): DUN-8 (test), DUN-113 (test)
 - [ ] prerequisite (the 7.2 client has no winter camp gift, wish or accept request, 009 12-02): FEA-343
 - [ ] prerequisite (tower defense V4 activity 5313 is a limited one-off 6.4 event with no 7.2 schedule, and only it sets the towers' element level global value): CMB-128 (test)
+- [ ] prerequisite (Theater Mechanicus domain 7001 is a limited event play whose waves need route-bound pool tides, not built for a one-off event): WLD-348 (test), WLD-387 (test)
 - [ ] prerequisite (no 7.2 code drives the roguelike pages: the 7.2 client has no `RogueSwitchAvatarReq` or its reply (1365 is `UgcSetUpAvatarTeamReq`), no `SelectRoguelikeDungeonCardReq` or its reply, and nothing shows coins A and B, 009 12-04): FEA-283 (test), PRO-178 (test)
 - [ ] prerequisite (no 7.2 code drives the vintage pages: the 7.2 client lacks the camp notifies, `VintageHuntingStartGalleryReq`, the Vintage Market store requests and the market's store fields, 009 12-04): FEA-263 (test), FEA-340 (test), FEA-341 (test), PRO-175 (test)
 - [ ] prerequisite (no 7.2 code drives the fungus training pages: the 7.2 client lacks the training runtime's three requests and `FungusCultivateReq`, 009 12-04): FEA-267 (test), PRO-176 (test)
@@ -655,9 +665,9 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Platform exclusive weapon affixes", weapons newer than 3.4): CMB-153
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159 (test), WLD-364
 - [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39 (test), QST-59 (test), QST-76 (test), QST-221 (test), QST-77 (test), QST-102 (test), QST-145 (test), QST-286 (test), QST-71
-- [ ] server data (079 "Quest accept data"): QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
-- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40 (test), QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
-- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"): QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40 (test), QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
 - [ ] server data (079 "Quest accept data", the sub quests' exclusive NPC and place lists): QST-297 (test)
 - [ ] server data (079 "Quest check rolls"): QST-59 (test), QST-286 (test)

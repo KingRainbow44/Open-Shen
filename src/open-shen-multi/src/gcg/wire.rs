@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use open_shen_gcg_engine::{
     CardCatalog, CardGuid, CardPreview, CardSnapshot, CardTag, Controller, Cost, CostKind,
-    CostRevise, DamageElement, DieFace, Duel, DuelTime, HpChange, HpChangeKind, Msg, Operation,
-    Pack, Phase, PreviewCard, PreviewResult, ReactionPreview, SkillId, SkillPreview, SwitchPreview,
-    TokenPreview, Zone,
+    CostRevise, DICE_MAX, DamageElement, DieFace, Duel, DuelTime, HpChange, HpChangeKind, Msg,
+    Operation, Pack, Phase, PreviewCard, PreviewResult, ReactionPreview, Reason, SkillId,
+    SkillPreview, SwitchPreview, TokenPreview, Zone,
 };
 use open_shen_proto::game::{
     Discover, GCGActionType, GCGAttackCostInfo, GCGCard, GCGChangeOnstageInfo,
@@ -253,9 +253,27 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             after,
             reason,
         } => Out::AddDice(GCGMsgAddDice {
-            before_dice_map: side_map(before, |slot, _| changed(before, after, slot)),
-            dice_map: side_map(after, |slot, face| !before.contains(&(slot, face))),
+            before_dice_map: match reason {
+                Reason::Gm => side_map(before, |_, _| true),
+                _ => side_map(before, |slot, _| changed(before, after, slot)),
+            },
+            // Only the dice owner gets an `AddDice`; the opponent's copy is a `DiceCount`.
+            dice_map: match reason {
+                Reason::Gm => every_slot(after),
+                _ => side_map(after, |slot, face| !before.contains(&(slot, face))),
+            },
             change_count: count_change(before.len(), after.len()),
+            controller_id: controller.wire(),
+            reason: GCGReason(enum_value(reason.wire())),
+            ..GCGMsgAddDice::default()
+        }),
+        Msg::DiceCount {
+            controller,
+            before,
+            after,
+            reason,
+        } => Out::AddDice(GCGMsgAddDice {
+            change_count: count_change(*before, *after),
             controller_id: controller.wire(),
             reason: GCGReason(enum_value(reason.wire())),
             ..GCGMsgAddDice::default()
@@ -1047,6 +1065,16 @@ fn side_map(
         .collect()
 }
 
+/// Official GM `setDice` names each slot up to the dice limit, `INVALID` past the new dice.
+fn every_slot(dice: &[(u32, DieFace)]) -> BTreeMap<u32, GCGDiceSideType> {
+    let mut map = side_map(dice, |_, _| true);
+    for slot in 0..u32::try_from(DICE_MAX).expect("16 fits") {
+        map.entry(slot).or_insert(GCGDiceSideType::INVALID);
+    }
+
+    map
+}
+
 /// Whether `slot` holds a different face in `after` than in `before`.
 fn changed(before: &[(u32, DieFace)], after: &[(u32, DieFace)], slot: u32) -> bool {
     let face = |dice: &[(u32, DieFace)]| dice.iter().find(|die| die.0 == slot).map(|die| die.1);
@@ -1122,7 +1150,7 @@ fn enum_value(wire: u32) -> i32 {
 mod tests {
     use open_shen_gcg_engine::{
         ActionKind, CardId, CostItem, DamageDetail, DuelMode, DuelSetup, Element, FirstHand,
-        PlannedIntention, Reason, ReserveCard, SeatKind, TestCatalog, TokenKey,
+        PlannedIntention, ReserveCard, SeatKind, TestCatalog, TokenKey,
     };
     use open_shen_proto::game::{
         GCGOperationAttack, GCGOperationChangeCharacterIndex, GCGOperationDiscover,
@@ -1774,6 +1802,98 @@ mod tests {
         assert_eq!(gain.change_count, 1);
         assert_eq!(gain.dice_map, BTreeMap::from([(1, GCGDiceSideType::PYRO)]));
         assert!(gain.before_dice_map.is_empty());
+    }
+
+    #[test]
+    fn the_opponents_copy_of_a_dice_gain_reaches_the_7_2_client_as_its_count_alone() {
+        let pack = Pack {
+            action: ActionKind::Trigger,
+            controller: Some(Controller::B),
+            msgs: vec![Msg::DiceCount {
+                controller: Controller::B,
+                before: 1,
+                after: 3,
+                reason: Reason::Effect,
+            }],
+        };
+
+        let notify = pack_notify(&[pack], &test_catalog(), 0, 0);
+
+        let mut out = Vec::new();
+        Version::V72.encode(&notify.into(), &mut out).unwrap();
+        // packs 10 { messages 12 { add dice 11 { change 9: 2, controller 6: 2, reason 3: 1 } }
+        // action 2: 13, controller 13: 2 }
+        let golden = [
+            0x52, 0x0E, 0x62, 0x08, 0x5A, 0x06, 0x48, 0x02, 0x30, 0x02, 0x18, 0x01, 0x10, 0x0D,
+            0x68, 0x02,
+        ];
+        assert_eq!(out, golden);
+    }
+
+    #[test]
+    fn a_gm_dice_change_names_every_slot_with_the_emptied_ones_invalid() {
+        let pyro = DieFace::Of(Element::Pyro);
+        let anemo = DieFace::Of(Element::Anemo);
+        let set = Msg::AddDice {
+            controller: Controller::A,
+            before: vec![(0, pyro), (1, pyro), (2, anemo), (3, anemo)],
+            after: vec![(1, DieFace::Omni), (0, pyro)],
+            reason: Reason::Gm,
+        };
+
+        let gcg_message::Message::AddDice(set) = message(&set, &test_catalog(), 0) else {
+            panic!("add dice");
+        };
+
+        let before = BTreeMap::from([
+            (0, GCGDiceSideType::PYRO),
+            (1, GCGDiceSideType::PYRO),
+            (2, GCGDiceSideType::ANEMO),
+            (3, GCGDiceSideType::ANEMO),
+        ]);
+        assert_eq!(set.before_dice_map, before);
+        assert_eq!(set.dice_map.len(), 16);
+        assert_eq!(set.dice_map[&0], GCGDiceSideType::PYRO);
+        assert_eq!(set.dice_map[&1], GCGDiceSideType::PAIMON);
+        assert!(
+            (2..16).all(|slot| set.dice_map[&slot] == GCGDiceSideType::INVALID),
+            "{:?}",
+            set.dice_map
+        );
+        assert_eq!(set.change_count, -2);
+    }
+
+    #[test]
+    fn the_opponents_copy_of_a_gm_dice_change_names_no_slot() {
+        let set = Msg::AddDice {
+            controller: Controller::A,
+            before: vec![(0, DieFace::Omni)],
+            after: vec![(0, DieFace::Omni), (1, DieFace::Omni)],
+            reason: Reason::Gm,
+        };
+        let pack = Pack {
+            action: ActionKind::Trigger,
+            controller: Some(Controller::A),
+            msgs: vec![set],
+        };
+        let catalog = test_catalog();
+        let setup = DuelSetup {
+            rule: TestCatalog::RULE,
+            first: FirstHand::Fixed(Controller::A),
+            seats: [seat_setup(SeatKind::Built), seat_setup(SeatKind::Built)],
+            timers: None,
+            mode: DuelMode::default(),
+            last_round: None,
+        };
+        let duel = Duel::new(&catalog, setup, 1).unwrap();
+        let redacted = duel.render(&pack, Controller::B);
+
+        let gcg_message::Message::AddDice(set) = message(&redacted.msgs[0], &catalog, 0) else {
+            panic!("add dice");
+        };
+
+        assert!(set.dice_map.is_empty(), "{:?}", set.dice_map);
+        assert!(set.before_dice_map.is_empty());
     }
 
     #[test]

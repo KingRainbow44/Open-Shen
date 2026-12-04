@@ -3487,3 +3487,21 @@ None.
   mid-battle) through relogs onto uids 28, 29 and 26, so its limit region 32001 boxed them all.
   An out-of-region report with no battle running now ends the client's battle. Tests seen failing
   first. In-game check under WLD-352, not run.
+- [12-04-2026] (10:12:00) On `fix/world-scene-play-reborn-point`, docs only (C-22, WLD-413): a
+  wipe in the Oceanid battle revives at waypoint 180, as official. `Oceanid_Boss_1_4`'s all-dead
+  trigger calls `FailScenePlayBattle` at the last death, official `onBattleStop` sets the state to
+  stop at once, and `PlayerScenePlayComp::findNearestRebornPosRot` reads only a battle past init
+  up to start, so `rebornTeam` falls through to the nearest unlocked point. The check is reworded;
+  the Aster battle has no such trigger, so WLD-420's reborn point check stands.
+- [12-04-2026] (10:20:00) Same branch, docs only (WLD-413's ability group check): official
+  `onBattleInit` turns the world to co-op (`setIsInMpMode`), which only `internalQuitMpMode`
+  undoes, and official `setUpAvatarTeam` syncs the scene team only outside co-op, so a `team set`
+  after a battle's init sends `AvatarTeamUpdateNotify` alone and the field keeps the co-op team
+  until a relog. Ours matches; the check now sets the team on a fresh login before the battle.
+- [12-04-2026] (10:26:00) Same branch, docs only (C-24, WLD-348, WLD-387): dungeon 7001's waves
+  need route-bound pool tides (`AutoPoolMonsterTide` with a `point_array_id`), left unbuilt for
+  a limited event play; both wave checks are blocked and the domain is a known issue. Its build
+  HUD read 71582788:01, about -15 s as an unsigned count, for `begin_time` 2 and `begin_time_ms`
+  2047: both are on the scene clock as official 3.4 (`stage_begin_scene_time_`,
+  `getSceneTimeMs`), so this is no plain field error. Client recovery: the clock the 7.2 HUD
+  counts `begin_time_ms` against.

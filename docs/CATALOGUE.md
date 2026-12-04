@@ -1665,6 +1665,9 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - [ ] **In-game:** in a tavern NPC duel, during your Main turn, type `gcg hp <opponent's active char_id> 0 @<uid>` (unit-tested: game `gcg_hp_takes_a_character_and_an_hp_and_gcg_dice_takes_element_names`; gcg-engine `a_gm_hp_of_zero_defeats_the_active_character_into_its_die_select`; multi `a_gm_hp_names_the_character_by_id_on_the_callers_side_first`); the reply says `sent the change to duel <id>; ...`, the character's HP drops to 0 with its defeat shown, the opponent picks a new active character and your turn goes on. `gcg hp <your char_id> 3 @<uid>` shows that character at 3 HP at once.
   - [ ] **In-game:** in the same duel, during your Main turn, type `gcg dice pyro pyro pyro omni @<uid>` (unit-tested: gcg-engine `gm_dice_replace_the_operators_dice_sorted_and_refuse_more_than_sixteen`; multi `a_gm_change_reaches_both_seats_and_is_logged_for_the_replay`); your dice show one Omni and three Pyro at once, and a Pyro skill or card costing them is playable with those dice.
     - FAIL 2026-12-04 C-17: after `gcg dice pyro pyro pyro omni` the 7.2 client still shows eight dice (Omni, Pyro x3 and the four old Anemo and Hydro); the Pyro skill was playable.
+  - [ ] **In-game:** with eight rolled dice in your Main turn, type `gcg dice pyro pyro pyro omni @<uid>` (unit-tested: multi `a_gm_dice_change_names_every_slot_with_the_emptied_ones_invalid`); the dice counter shows 4 and only one Omni and three Pyro stay on the table, none of the old dice.
+  - [ ] **In-game:** in a PvP duel, type `gcg dice pyro pyro pyro omni @<uid>` for one player (unit-tested: multi `the_opponents_copy_of_a_gm_dice_change_names_no_slot`); the other player's table keeps showing the operator's dice count, never 0.
+  - [ ] **In-game:** in a tavern NPC duel, during your Main turn, type `gcg hand 322033 @<uid>` (unit-tested: game `gcg_hand_takes_one_card_id`; gcg-engine `a_gm_hand_card_joins_the_operators_hand_as_a_new_card`, `a_gm_hand_card_is_refused_when_unknown_or_the_hand_is_full`, `a_gm_hand_card_is_refused_unless_it_is_an_action_card`); Lepine-Pauline joins your hand at once and is playable; with a full hand of 10, or for a summon id, nothing changes and the server log shows the refusal.
   - [x] **In-game:** with boss 1's level unlocked (Invokation level 3 or more) and a valid deck (`gcg deck`), type `gcg duel boss 220101 @<uid>`; the reply names the level and its boss, and the duel table of dungeon 2162 loads at point 0 against that boss.
   - [ ] **In-game:** with quest 7066505 running (SMOKE path 14's setup, then `quest accept 7066503 --force @<uid>` and Prince's talk), type `gcg duel guide 0 7066505 @<uid>`; the duel table loads the group's current guide level (30101 on a fresh account).
 - [x] **ACC-244** `actdungeon effigy|effigy2|slab ...` runs the start checks the client no longer sends and enters the effigy, effigy V2 or slab loop dungeon (FEA-245, FEA-246, FEA-247).
@@ -1950,7 +1953,7 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
     `a_before_override_beats_the_last_valid_position_and_an_after_one_does_not`
   - [ ] **In-game:** let the whole party drown near the shore; it revives at the last spot on solid
     ground before the water, not at a waypoint.
-  - [ ] **In-game:** with 35101 live (its team-dead fail rolls back to 35100), `tp 1740 -1050 -1358
+  - [x] **In-game:** with 35101 live (its team-dead fail rolls back to 35100), `tp 1740 -1050 -1358
     3` and fall below scene 3's `die_y`; the team drops into the abyss and reloads at 35100's rewind
     point `Q351PlayerRewind1` (2739.7, 194.6, -1711.1), not at the tp destination, and 35100 runs
     again.
@@ -4599,7 +4602,7 @@ Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
     `a_paused_tide_refills_only_once_continued`,
     `an_ended_tide_stops_and_a_killed_one_takes_its_monsters_without_a_death`,
     `pool_monster_tides_start_pause_resume_end_and_clear_as_official`
-  - [ ] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437, y
+  - [x] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437, y
     231, z 1214); challenge 874 starts and its `AutoMonsterTide` sends slimes three at a time. When
     the challenge ends, won or failed, `KillMonsterTide` takes the slimes still alive away without
     death animations and none follows.
@@ -4634,7 +4637,7 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   refused, as official.
   - unit-tested: world-gadget `a_script_gadget_without_a_curve_at_its_level_is_refused`,
     `a_group_gadget_spawns_at_the_world_level_adjusted_level`
-  - [ ] **In-game:** at world level 0, walk to scene 3 group 133009054 (near x 3248, z 3); its fire
+  - [x] **In-game:** at world level 0, walk to scene 3 group 133009054 (near x 3248, z 3); its fire
     basin 54024 (`gadget-levels.md`) is not there, and the server log names the missing
     `GadgetCurveExcelConfigData` row for level 0.
 - [x] **WLD-211** A group script killing a gadget removes it at once; a gadget without HP dies
@@ -6366,8 +6369,11 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - plan: 047
   - unit-tested: world-gadget `a_challenge_counts_the_kill_of_the_last_member_in_sight`
   - [ ] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437, z
-    1214) and kill the last slime of challenge 874; the counter reaches its target as the slime
-    dies, before it disappears, and the challenge completes.
+    1214) and kill a slime of challenge 874's tide; as the slime dies, before it disappears, the
+    kill count (param 1) rises and the timer (param 2) gains 3 s. Challenge 874 is
+    `CHALLENGE_TRIGGER_IN_TIME_FLY` (`20, 4, 888, 3`): it completes only when the player reaches
+    the top region 247028 (enter region, tag 888) in time, never on the kills.
+    - FAIL 2026-12-04 C-23: each slime kill counted (1 to 15, before its `DIE` disappear) and added 3 s, but the challenge never completed; it failed at 65 s after all 15 died.
 - [x] **WLD-315** Killing a monster drops its loot around where it died for each drop owner (engaged
   players and the killer, else the world owner): the script `drop_id` or `drop_tag` row at its
   level, then the excel kill drop; Mora and masks go to the bag on pickup. A script
@@ -7135,6 +7141,10 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - [ ] **In-game:** enter a mechanicus dungeon (`dungeon 7001`), whose main group's
     `Common/TowerDefense_Challenge` inits the play; building points show and spend on placing a
     tower, and the waves come from its monster pool.
+    - blocked: prerequisite (dungeon 7001 is a Theater Mechanicus domain, a limited event play;
+      its waves come from route-bound pool tides (`AutoPoolMonsterTide` with a `point_array_id`),
+      not built for a one-off event, so the kill stage spawns nothing)
+    - FAIL 2026-12-04 C-24: building points show (400), but the kill stage spawns no wave: `AutoPoolMonsterTide` in group 242006033 refuses its `point_array_id` (pool tide monster routes are unbuilt).
   - [ ] **In-game:** in co-op, the owner enters `dungeon 7001` alone and a guest joins after the
     play starts; the guest's building points show the play's initial points and the guest can
     place a tower.
@@ -7196,11 +7206,14 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `a_rotation_turns_a_point_array_platform_in_place_and_raises_its_one_way_end`,
     `only_a_point_array_platform_rotates`
   - see also: FEA-345
-  - [ ] **In-game:** enter a mechanicus dungeon (`dungeon 7001`) and let its main group start the
+  - [x] **In-game:** enter a mechanicus dungeon (`dungeon 7001`) and let its main group start the
     play; the build stage's `MultistagePlayInfoNotify` carries `mechanicus_info` with stage 1,
     the round and each player's uid, and the kill stage's with stage 3.
   - [ ] **In-game:** in the same dungeon, clear the first wave; the card stage's info carries
     stage 2, and about 30 seconds later the second round's build stage starts.
+    - blocked: prerequisite (dungeon 7001 is a Theater Mechanicus domain, a limited event play;
+      its waves come from route-bound pool tides (`AutoPoolMonsterTide` with a `point_array_id`),
+      not built for a one-off event, so no first wave comes)
   - [ ] **In-game:** with the 5037 entry of FEA-345, enter chess dungeon 7401 and, in the build
     stage, place a tower on a foundation; the gate trace shows `FoundationReq` (21412) lock and
     build each answered by `FoundationRsp` (20266) retcode 0 and a `FoundationNotify` (27524) with
@@ -7543,13 +7556,13 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     `PrestartScenePlayBattle` starts it; submit Aster energy at BigAster 413001 and the progress
     bar moves with each submit. Fill the bar: the win shows, the Aster circle and the monster
     tide clear, and the reward gadget appears.
-  - [ ] **In-game:** during that battle run `sceneplay battle 2 3`; the client shows the win
+  - [x] **In-game:** during that battle run `sceneplay battle 2 3`; the client shows the win
     result, and the reward gadget appears in group 133001413 with the drop of the player's own
     world level. `sceneplay battle 2 1` again starts a new battle.
   - [ ] **In-game:** with a direct battle running, a second player applies to join; the apply is
     refused (1227), and once the battle ends the same apply is let in. A second player already in
     the world when the battle starts interrupts it within 5 s.
-  - [ ] **In-game:** `sceneplay close 2` during a battle; the battle is interrupted and the play's
+  - [x] **In-game:** `sceneplay close 2` during a battle; the battle is interrupted and the play's
     groups unload.
   - [ ] **In-game:** as a guest in another player's world, `sceneplay open 2` and `sceneplay close
     2` are refused for not being in the own world, and the host's play and battle are untouched.
@@ -7602,13 +7615,15 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     `a_gm_win_outside_lua_settles_the_statistic_watcher_before_reading_the_finished_ones`
   - plan: 051 ("Scene play battle joins"), 061
   - see also: WLD-352, QST-181
-  - [ ] **In-game:** at the Oceanid site, `sceneplay open 4`, then `sceneplay battle 4 1` alone;
+  - [x] **In-game:** at the Oceanid site, `sceneplay open 4`, then `sceneplay battle 4 1` alone;
     at the prepare the client gets a `WatcherChangeNotify` for each of 2040401 to 2040408, and after
     `sceneplay battle 4 2` the next login's `WatcherAllDataNotify` lists none of them.
-  - [ ] **In-game:** with Ganyu, Amber, Kaeya and Xiangling as the party, `sceneplay open 4` and
-    `sceneplay battle 4 1` at the Oceanid site; at the prepare Ganyu gains
-    `AbilityGroup_Activity_Endora_AvatarUpBuff`'s abilities and Amber, Kaeya and Xiangling (none
-    of rows 1 to 9's avatars) do not, and `sceneplay battle 4 2` takes them off.
+  - [ ] **In-game:** log in fresh (a battle's init turns the world to co-op until a relog, and a
+    co-op world's `team set` only edits the preset, as official), `team set 10000037 10000021
+    10000015 10000023`, then `sceneplay open 4` and `sceneplay battle 4 1` at the Oceanid site;
+    at the prepare Ganyu gains `AbilityGroup_Activity_Endora_AvatarUpBuff`'s abilities and
+    Amber, Kaeya and Xiangling (none of rows 1 to 9's avatars) do not, and `sceneplay battle 4 2`
+    takes them off.
   - [ ] **In-game:** two clients matched into play 4 (Oceanid); at the prepare both get the eight
     watchers, and the guest leaving the world mid-battle loses them while the host keeps them.
   - [ ] **In-game:** two clients matched into play 4 (Oceanid) with the battle started; the host
@@ -7618,7 +7633,10 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
   - [ ] **In-game:** at the Oceanid site, `sceneplay open 4`, then `sceneplay battle 4 1` alone
     and let the battle start; let the whole party die on the board. The battle fails: the client
     shows the lost result (`ScenePlayBattleResultNotify` not a win) and the revive puts the
-    player at the battle's reborn point.
+    player at the nearest unlocked waypoint (180), not the reborn point 112020: the Oceanid's
+    all-dead trigger stops the battle first, and official only reads the reborn point of a
+    battle up to its start (the Aster check under WLD-420 covers that point).
+    - FAIL 2026-12-04 C-22: the wipe gave the lost result, but the revive landed at waypoint 180 (1669.2 200.4 284.1), not reborn point 112020 (1694.3 203.0 287.9); the battle result went out before `WorldPlayerDieNotify`.
 - [x] **WLD-420** Scene play battle team entity, born moves and rewards: a battle with a team
   gadget gives each scene player a play team entity at the prestart (and a player entering a
   started battle its own), synced to the scene and in the scene entry's burst, holding its
@@ -7804,7 +7822,7 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - [ ] **In-game:** with `recompute_damage` on, melt a Cryo-affected hilichurl with Bennett's Pyro normal attack; the server's HP drop for that hit matches the doubled number the client shows, and the server log has no keep-the-client line for it.
 - [x] **CMB-27** Under recompute, damage mixins run in official `foreachMixin` order, and `ModifyDamageMixin` changes the attacker's hit (skipping an attack tag it does not list).
   - unit-tested: world-ability `modify_damage_mixin_changes_the_recomputed_damage`, `a_modify_damage_mixin_skips_an_attack_tag_it_does_not_list`
-  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a hilichurl with a physical normal attack while an ability holding a `ModifyDamageMixin` for normal attacks is up; the HP bar drops by the client's numbers and the server log has no "server damage" line.
+  - [x] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a hilichurl with a physical normal attack while an ability holding a `ModifyDamageMixin` for normal attacks is up; the HP bar drops by the client's numbers and the server log has no "server damage" line.
 - [x] **CMB-124** Under recompute, `ModifyBeHitDamageMixin` adds to the attack on the defender's side, reading neither damage percentage nor true damage.
   - unit-tested: world-ability `modify_be_hit_damage_adds_to_the_attack`, `modify_be_hit_damage_reads_neither_damage_percentage_nor_true_damage`
 - [x] **CMB-125** Under recompute, `MonsterDefendMixin` zeroes a hit the client blocked.
@@ -7844,7 +7862,7 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, set off Star Superconductor (Cryo plus Electro) where its team buff `TeamAbility_StarSuperconductor_Buff_AddHurt` lands on the active avatar, then hit a monster while it holds; the log says "a 7.2 damage mixin has no 3.4 hook" and the HP bar moves by the client's numbers.
 - [x] **CMB-133** Under recompute, a hit whose team holds `AreaLevelOverrideMixin` keeps the client's number (CMB-33 decides whether that can change).
   - unit-tested: world-ability `a_team_area_level_override_keeps_the_client_damage`
-  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a monster in The Grey's level 3 gallery, whose team ability holds `AreaLevelOverrideMixin`; the log says "the team's area level override is not modelled" and the HP bar moves by the client's numbers. Start the gallery with `gallery start 89305 @<uid>` on stdin.
+  - [x] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a monster in The Grey's level 3 gallery, whose team ability holds `AreaLevelOverrideMixin`; the log says "the team's area level override is not modelled" and the HP bar moves by the client's numbers. Start the gallery with `gallery start 89305 @<uid>` on stdin.
 - [x] **CMB-30** Recompute the attacks 7.2 now maps but the server does not model: anim event attacks (`hashed_anim_event_id`), gadget damage actions, `TriggerAttackTargetMapEvent` and `bulletWane`.
   - unit-tested: resources `a_named_bullet_wane_steps_as_official`, `an_unnamed_bullet_wane_is_one_only_before_any_candidate_step`, `trigger_attack_target_map_event_reads_its_attack_by_target_type`, `anim_events_and_gadget_damage_actions_read_their_attack_info`; world-combat `a_bullet_wane_scales_the_normal_hit_before_defense`; world-ability `an_anim_event_attack_resolves_from_the_attacker_config`, `a_gadget_damage_action_resolves_from_the_gadget_pattern`, `a_bullet_wane_applies_only_to_a_bullet_attacker`, `a_target_map_event_resolves_by_the_hit_target_type`
   - [x] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a hilichurl with Kamisato Ayaka's normal attacks (anim events `ATK01` on); the HP bar moves by the numbers the client shows and the log has no "keeps the client damage" line for them.
@@ -8981,7 +8999,6 @@ Crates: world-dungeon (`tower.rs`), feature-tower (`mirror.rs`), game seam (`tow
   - plan: 070; crates: feature-tower (`progress.rs`, `handlers.rs`), game seam (`tower.rs`)
   - unit-tested: feature-tower `an_entry_starts_the_upper_half_and_team_2_flips_it`, `a_stale_attempt_or_an_unchosen_team_keeps_the_half`, `passing_the_lower_half_keeps_it_until_the_next_entry`, `a_fail_in_the_lower_half_retries_the_level_from_the_upper_half`, `a_refused_entry_from_the_lower_half_keeps_it`
   - [x] **In-game:** pick two teams for floor 9 and enter chamber 1; clear the first half; the second half's monsters spawn with team 2 on the field. Clear it; the gate trace's `TowerCurLevelRecordChangeNotify` after the settle carries `is_upper_part` false, and chamber 2 starts with team 1.
-    - waiting: build (pack `7.2.0-wave99` carries the floor 9 to 12 chamber scripts, check pending; floors 1144 and 1145 have the same layout as floors 1142 and 1143)
   - [x] **In-game:** from the Abyss entrance (`tp 1639 197 -2660 3`) pick two teams for floor 5 and enter chamber 1 (dungeon 3341); clear both halves; the gate trace's `TowerCurLevelRecordChangeNotify` after the settle carries `is_upper_part` false, and chamber 2 starts with team 1. Fail chamber 2's second half and press Challenge Again; the retry starts with team 1.
 - [x] **DUN-65** Combat ends (`ServerCombatEndNotify`): the half change (`COMBAT_END_TOWER_HALF_LEVEL_END` 1), a tower level's settle (`COMBAT_END_TOWER_LEVEL_END` 2) and every dungeon settle (`COMBAT_END_DUNGEON_SETTLE` 3) join the player's unfinished list, sent whole on each end and after every scene entry until the client removes them (`ClientRemoveCombatEndModifierNotify`).
   - crates: world-dungeon (`combat_end.rs`, `tower.rs`), game seam (`dungeon.rs`)
@@ -9338,7 +9355,6 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
 - [x] **QST-52** Clock objective `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`): a window of game hours from its start day, wrapping midnight.
   - unit-tested: player-quest `game_time_tick_matches_a_window_that_wraps_midnight`, `game_time_tick_matches_a_plain_window_from_the_start_day_on`
   - [x] **In-game:** once main 464 runs, reach step 46405 (`GAME_TIME_TICK` window 18 to 6) at noon and set the clock to 20:00 from the time menu; the step finishes once the clock gets there, and not before.
-    - waiting: server data (079 "Quest accept data")
 - [x] **QST-53** Vehicle objective `ENTER_VEHICLE`: boarding the gadget `params[0]` names (any when 0), or riding it at the refresh; getting off never resets it.
   - unit-tested: player-quest `enter_vehicle_counts_its_vehicle_or_any_and_sets_while_one_is_ridden`
   - [x] **In-game:** type `quest accept 4003905 --force @<uid>`, then summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`) and board it; step 4003905 finishes as the avatar sits.
@@ -9413,7 +9429,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
     - waiting: server data (079 "Quest check rolls": the die, the bonuses and the success rule)
   - [ ] **In-game:** after check 1005 is taken, relog; the parent's check record comes back with `FinishedParentQuestNotify` and talk 1918238 or 1918239 (the same as before the relog) is still offered.
   - [x] **In-game:** on an account that never ran main 19182, outside the Serenitea Pot (a home world is multiplayer mode, where official single-mode steps do not move), `quest accept 1918220 --force @<uid>`, `quest accept 1918215 --force @<uid>` (a GM finish needs the step live), then `quest finish 1918215 @<uid>`; 1918220 fails (fail list `QUEST_CHECK_EQUAL` 1005 0 and `QUEST_STATE_EQUAL` 1918215 3), as no check result is recorded.
-  - [ ] **In-game:** on an account past 4022301 (finish exec `ACTIVATE_SCENERY` 10100102, so primary scenery 101001 runs), relog; main 71139 is not accepted, and a forced `quest accept 7113902 --force @<uid>` fails at its start (fail `SCENERY_STATE_EQUAL` 101001 2).
+  - [x] **In-game:** on an account past 4022301 (finish exec `ACTIVATE_SCENERY` 10100102, so primary scenery 101001 runs), relog; main 71139 is not accepted, and a forced `quest accept 7113902 --force @<uid>` fails at its start (fail `SCENERY_STATE_EQUAL` 101001 2).
   - [x] **In-game:** `lockpoint 3 1166 1167 1168 1169 1232 1233 1429 1359 1376 @<uid>`, then `quest accept 7509701 --force @<uid>` and `unlockmap @<uid>`; the step (`UNLOCK_ANY_TRANS_POINT` over nine points) finishes on the unlock (the nine are Natlan statues, `TOWER` points, which official 3.4 unlocks only from a quest exec or a group script: its `onUnlockTransPointReq` takes normal waypoints alone).
   - [ ] **In-game:** `quest accept 7066505 --force @<uid>` and win card game levels 30101, 30102, 30104 and 30105 in turn; the step (`GCG_GUIDE_PROGRESS` 1 at 4) finishes on the last win and not before.
   - [ ] **In-game:** `quest accept 7728001 --force @<uid>` and finish talk 6367703; the step finishes (`PLACE_NOT_OCCUPIED` 37210985, a place that lists no step).
@@ -9522,6 +9538,8 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
     - FAIL 2026-12-04 C-19: the group registers as 42702 starts, but entering its region logs `GetQuestState` with entity 0 as a bad argument, so its exam never starts and nothing of the group shows.
     - FAIL 2026-12-04 C-19: 42702 registers the group, but walking into region 148200 starts no exam; its `can_start` calls `GetQuestState(context, 0, 42702)`.
     - [12-04-2026] pack `7.2.0-wave102` carries the fix: the scripts of groups 133004148, 133004149 and 133001244 pass the entering avatar (`evt.target_eid`, or the challenge's `evt.source_eid`) to `GetQuestState` instead of entity 0; the check needs a rerun on that pack
+    - FAIL 2026-12-04 A-28: on pack `7.2.0-wave102` the group registers on 42702, but entering region 148200 still starts no exam: its `can_start` and `can_collect_coin` test `evt.source == tostring(EntityType.AVATAR)`, a field no region event carries (official, and the server, put the entering entity's type in `evt.param2`), so both are always false.
+    - [12-04-2026] the rerun needs a pack whose groups 133004148, 133004149 and 133001244 test `evt.param2 == EntityType.AVATAR` there instead; region enters and leaves now log their event args at debug (`EnterRegion for group 133004148: param1 148200 param2 1 ...`).
 - [x] **QST-72** Scene tag execs: `ADD_SCENE_TAG`, `DEL_SCENE_TAG` and `CHANGE_SCENE_LEVEL_TAG`, in the player's own world (the level tag switch is WLD-98).
   - [ ] **In-game:** once main 3021 runs, finish step 302115 (`CHANGE_SCENE_LEVEL_TAG` 69, scene 3, removing scene tag 1168); the area's terrain switches to the new layout without a reload.
     - waiting: server data (079 "Quest accept data")
@@ -9719,7 +9737,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_COND_MAIN_COOP_ENTER_SAVE_POINT`: play hangout 101401 (main 19001, Sister Victoria's Vexation) past save point 10202; the client sends `SaveMainCoopReq` with point 10202 and 1900104 is accepted once 1900103 has finished.
   - [ ] **In-game:** `QUEST_COND_MAIN_COOP_START`: finish 1902302 (`quest accept 1902302 --force @<uid>`, `quest finish 1902302 @<uid>`), then start hangout 103601 at point 1902303 from the hangout menu; the client sends `StartCoopPointReq` and 1902303 (main 19023, The Exorcist's Path) is accepted.
   - [ ] **In-game:** `QUEST_COND_PACK_HAVE_ITEM`: `quest accept 7010603 --force @<uid>` and `quest accept 7010604 --force @<uid>`, then `quest finish` each, then pick up item 100636 in the world; 7010606 (main 70106, Ah, Fresh Meat!) is accepted on the pick-up.
-  - [ ] **In-game:** `QUEST_COND_PLAYER_ENTER_REGION`: walk into region 103009 of group 133304103; 7305103 (main 73051) is accepted as the avatar enters, with nothing else sent.
+  - [x] **In-game:** `QUEST_COND_PLAYER_ENTER_REGION`: walk into region 103009 of group 133304103; 7305103 (main 73051) is accepted as the avatar enters, with nothing else sent.
   - [ ] **In-game:** `QUEST_COND_QUEST_VAR_EQUAL`: `quest accept 7000816 --force @<uid>` and play it until the client's quest Lua sets var 0 of main 70008 to 1; the client sends `QuestUpdateQuestVarReq` and 7000802 (Windbrew) is accepted once 7000816 has finished.
   - [ ] **In-game:** `QUEST_CONTENT_ABYSS_WAR_LEVEL_STATE_EQUAL`: with level 10 never started on the account (a running level finishes the step at accept), `tp -1791.5 172 8663.4 20238 @<uid>` (scene 20238: 501124's `LEAVE_SCENE` 20238 fail cond holds at accept anywhere else, as official), `quest accept 501124 --force @<uid>` (main 5011, The Surging Darkness), then `abysswar start level 10 @<uid>`; 501124 finishes.
     - FAIL 2026-12-03 D-9: accepted in the Serenitea Pot, so the `LEAVE_SCENE` 20238 fail cond failed 501124 at accept; a rerun with level 10 already running finished it at accept. Reworded.
@@ -9795,7 +9813,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": the scenery states)
   - [ ] **In-game:** `QUEST_CONTENT_SCENE_LEVEL_TAG_EQ`: `quest accept 7301715 --force @<uid>` (main 73017, Slumbering Roots) and play to the step that switches level tag 55; 7301715 finishes as the tag turns on.
   - [ ] **In-game:** `QUEST_CONTENT_SHOP_SELL_OUT`: `quest accept 7411101 --force @<uid>` (main 74111) and buy shop 1103 out; 7411101 finishes.
-  - [ ] **In-game:** `QUEST_CONTENT_SKILL`: `quest accept 35302 --force @<uid>` (main 353, Unexpected Power) and cast skill 10067; the client sends `EvtDoSkillSuccNotify` and 35302 finishes, a normal attack never.
+  - [x] **In-game:** `QUEST_CONTENT_SKILL`: `quest accept 35302 --force @<uid>` (main 353, Unexpected Power) and cast skill 10067; the client sends `EvtDoSkillSuccNotify` and 35302 finishes, a normal attack never.
   - [x] **In-game:** `QUEST_CONTENT_TEAM_DEAD`: `quest accept 400809 --force @<uid>` (main 4008, The Truth Shrouded in Shadow) and let the whole team fall; the client sends `AvatarDieAnimationEndReq` and 400809's progress becomes [0,1,1] (the second counter is the team wipe). 400809 stays open and only plot 400809 finishes it, as its three contents are ANDed: the list has no `finishCondComb`, which reads AND as official 3.4 (079 "Quest accept data").
   - [ ] **In-game:** `QUEST_CONTENT_TIME_VAR_PASS_REFRESH_POLICY`: `quest accept 7604603 --force @<uid>` (main 76046) and wait out refresh policy 990210; 7604603 finishes.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": refresh policies 990210, 200004 and 200005)
@@ -10142,7 +10160,7 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - unit-tested: player-quest `a_refresh_stamped_on_a_later_day_holds_until_that_day_has_passed`, `a_refresh_with_no_open_city_issues_nothing_and_retries`, `opening_the_first_city_issues_the_custom_pool_and_starts_each_task`, `a_player_visiting_another_world_never_refreshes`, `a_second_refresh_the_same_day_does_nothing`, `a_login_on_a_new_day_refreshes_and_sends_nothing_before_the_burst`, `the_daily_refresh_event_refreshes_and_tells_the_client`, `the_first_refresh_takes_the_custom_pool_in_id_order`, `generate_never_exceeds_the_daily_count`, `open_cities_need_their_quest_finished_and_match_the_filter`
   - [x] **In-game:** on an account that finished Mondstadt's commission quest, log in after the daily reset; the first refresh's four commissions show in the handbook and on the map.
   - [x] **In-game:** on an account with commissions open, log in after the daily reset and open the handbook's commission tab; each row's location pin centres the map on that commission's mark. Relog within a minute; the marks are still on the map.
-  - [ ] **In-game:** after the daily reset, open the commission list while commissions are blocked (no city's commission quest finished); it opens empty and the menu does not hang.
+  - [x] **In-game:** after the daily reset, open the commission list while commissions are blocked (no city's commission quest finished); it opens empty and the menu does not hang.
   - [x] **In-game:** on an account with commissions open, type `time shift +1d` on stdin and note the four commissions the reset gives, then `time reset` and relog; the handbook lists the same four commissions (no second daily refresh).
 - [x] **QST-114** Later refreshes draw from the common pool of `Server/DailyTaskPool.json` in official `generateDailyTask` order: satisfied tasks outside the exclude tags, by weight per sampled pool of a random city, the related tag narrowing, the city's backup list.
   - unit-tested: player-quest `a_refresh_past_the_custom_lists_issues_nothing_without_weights`, `the_common_pool_draws_one_weighted_task_per_sampled_pool_of_a_random_city`, `a_pool_with_no_weighted_task_falls_back_to_the_first_unpicked_backup`, `a_refresh_past_the_custom_lists_draws_the_common_pool`, `the_common_pool_fills_only_the_slots_the_custom_pool_left`, `an_unsatisfied_task_is_never_drawn`, `a_tag_a_picked_task_holds_at_the_same_packed_index_excludes_a_candidate`, `a_passed_related_tag_draw_narrows_a_later_pool_to_the_shared_tag`, `a_failed_related_tag_draw_keeps_the_whole_pool`, `the_none_comb_reads_only_the_first_cond_and_holds_with_none`, `the_and_comb_needs_every_cond`, `the_or_comb_needs_one_typed_cond`, `any_other_comb_never_holds`, `a_refresh_past_the_custom_lists_draws_the_common_pool_of_the_open_city`
@@ -10978,7 +10996,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     open, make a ten-pull on each; both go through and the wish screens behave as with the switch
     off.
   - [ ] **In-game:** with `[game.gacha] general_restrict = true` and a banner type's daily limit reached (or lowered in the pack), make one more wish on it; the client shows its 1410 message and no fate is charged.
-  - [ ] **In-game:** with `[game.gacha] general_restrict = true`, open the wish screen; the gate trace shows `GetGachaInfoRsp` on 1508 with 14 set, and the wish screen still opens every banner.
+  - [x] **In-game:** with `[game.gacha] general_restrict = true`, open the wish screen; the gate trace shows `GetGachaInfoRsp` on 1508 with 14 set, and the wish screen still opens every banner.
 - [x] **FEA-26** Wish state (pity, guarantees, path, records' counters) is saved in the `feature-gacha/gacha` save part and survives a relog.
   - unit-tested: feature-gacha `gacha_state_round_trips_through_the_save_part`, `gacha_part_matches_golden_bytes`, `a_save_without_the_part_loads_an_empty_state`, `schema_matches_the_lock_file`
   - [x] **In-game:** set an Epitomized Path wish item and pull until it shows 1/1, relog; the path dialog still shows the item at 1/1.
@@ -15739,12 +15757,13 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - [ ] **In-game:** with Beidou, use Tidecaller; she shows Surf Embrace with 2 Shield, and on your next turn she uses Wavestrider by herself and the turn passes to the opponent.
   - [x] **In-game:** play a card that grants a reroll in the Main phase; the reroll screen opens for the same side, and the duel returns to Main with that side still to act.
 - [x] **GCG-57** Each viewer sees a redacted board: the opponent's hand as card backs, dice as a count, no tuned faces or rerolled indices.
-  - unit-tested: gcg-engine `opponent_hand_cards_render_with_id_zero`, `a_henshin_in_the_opponents_hand_renders_as_a_card_back`, `opponent_dice_render_as_a_count`, `the_opponent_sees_neither_tuned_faces_nor_rerolled_indices`, `the_view_places_every_visible_card_and_no_deck_card`, `a_discover_offer_and_its_pick_show_only_to_the_picker`, `a_pending_discover_offer_is_in_the_view_and_hidden_from_the_opponent`; multi `a_picker_back_mid_discover_is_shown_the_offer_and_can_finish_the_pick`
+  - unit-tested: gcg-engine `opponent_hand_cards_render_with_id_zero`, `a_henshin_in_the_opponents_hand_renders_as_a_card_back`, `opponent_dice_render_as_a_count`, `the_opponent_sees_neither_tuned_faces_nor_rerolled_indices`, `the_opponent_sees_how_many_dice_came_but_not_their_slots_or_faces`, `the_view_places_every_visible_card_and_no_deck_card`, `a_discover_offer_and_its_pick_show_only_to_the_picker`, `a_pending_discover_offer_is_in_the_view_and_hidden_from_the_opponent`; multi `a_picker_back_mid_discover_is_shown_the_offer_and_can_finish_the_pick`, `the_opponents_copy_of_a_dice_gain_reaches_the_7_2_client_as_its_count_alone`
   - partial: a `Discover` offer and its pick show to the opponent as card backs / whether the 7.2 client draws the opponent's offer at all is not recovered
   - [x] **In-game:** with the opponent holding cards, watch their hand area; card backs show and no card face is revealed until played.
   - [x] **In-game:** duel weekly guest Chasca until she draws a Shadowhunt Shell; her hand shows only card backs (no blank card face), and the shell shows its element only once she plays it.
   - [ ] **In-game:** in a duel between two clients, play event card 332040 on one side with two characters sharing an element, weapon or faction (its `Discover` needs one such pair); the other side sees no offered card face while it picks, the picked card joins the hand as a card back, and neither client stalls.
   - [ ] **In-game:** in a duel between two clients, play event card 332040 as above, then relog and go back to the duel on the picking side before picking; the offer shows again with its card faces, the pick joins the hand, and the other side still sees only card backs.
+  - [ ] **In-game:** in a duel between two clients, let one side gain dice from a card effect, then tune a card on that side; the other side's count of its opponent's dice goes up by the dice gained and stays put after the tune, and no die face of that side shows.
 - [x] **GCG-58** Triggers, modifiers, shields and the End Phase's round counts run in official `foreachCardOnControllerId` order (the current controller's side first; per side the active character and its attachments in the order they came, the combat statuses, each benched character with its attachments, the summons, the supports), triggers before the rest of the skill, and both clients show them in the engine's order.
   - unit-tested: gcg-engine `board_order_is_officials_active_character_combat_statuses_then_the_bench`, `triggers_collect_from_the_current_sides_cards_first_whoever_the_event_is_about`, `triggered_effects_resolve_before_the_rest_of_the_skill`, `round_counts_tick_down_on_the_current_sides_board_first`
   - partial: a defeated benched character is skipped (the engine's in-play rule), where official visits it and leaves the refusal to the skill's own checks
@@ -15860,6 +15879,10 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** play Lepine-Pauline or Mystique Soup; the Select offer opens, and the picked card's effect runs at once and leaves no card behind.
     - FAIL 2026-12-04 C-21: the offer now closes on `discover_end` and the pick's effect lands, but the picked card stays in the middle of the table and the turn hangs; the server plays the pick as a new guid and never removes the offered ones.
     - FAIL 2026-12-04 C-12: Lepine-Pauline's pick runs on the server, but the client stays on Choose a card; the offered cards are never removed. Fixed for rerun: the 7.2 client finishes a Select offer on `GCGMsgDiscoverEnd` (`GCGMessage` case 230), which the pick's pack now opens with, naming the picked card.
+    - FAIL 2026-12-04 C-21: the offer closes and the effect lands, but the picked card stays big in the middle of the table and the turn hangs (no skill buttons, hand frozen); the server played the pick as a new guid. Fixed for rerun: the picked offer card itself goes to the effect's place under the guid it was offered with, and the unpicked ones are dropped.
+  - [ ] **In-game:** play Lepine-Pauline (in hand by `gcg hand 322033 @<uid>`) and pick an investment (unit-tested: gcg-engine `a_pick_places_the_offered_card_itself_and_drops_the_unpicked_ones`, `a_pick_into_the_hand_moves_the_offered_card_there`); the picked card leaves the middle of the table, the skill buttons come back and the hand fans again.
+    - First suspect if the rerun still shows the picked card stuck: the server sends its guid as `NewCard` twice, once with the offer and again on the pick.
+  - [ ] **In-game:** play Lepine-Pauline again and pick the investment already in your support zone, or pick with 4 supports out (unit-tested: gcg-engine `a_pick_whose_summon_is_already_out_burns_the_picked_card`, `a_pick_into_a_full_hand_burns_the_picked_card`); the picked card burns off the middle of the table and the turn goes on.
   - [ ] **In-game:** play Bona and Cocouik with no adventure spot; the Select offer shows adventure spots, the picked one appears in your support zone at 1 Adventure Experience, and a Technique used later that round raises it to 2.
   - [x] **In-game:** play Topyas's Support; you draw 2 cards, both combat status zones show Topyas's Goodwill, and each side's next card played draws or discards one card.
   - [ ] **In-game:** play Where Is the Unseen Razor? on an equipped weapon; the weapon card is back in your hand and the next weapon you play costs 2 dice less.
@@ -16938,7 +16961,7 @@ Crates: data, game (`save/envelope.rs`). Plans: 014, 015. Milestones: M1, M6 (My
 
 - [x] **PLT-124** SQLite (WAL, busy timeout, one file per server; an in-memory URL forces one connection) and Postgres backends run the same operations and migrations.
   - unit-tested: data `sqlite_and_postgres_url_schemes_select_their_backend`, `an_in_memory_sqlite_url_forces_a_single_connection`, `migrate_counts_every_migration_once_then_none`, `every_migration_file_has_a_row_in_the_migration_ledger`, `a_misspelt_database_key_is_rejected_instead_of_keeping_the_default`
-  - [ ] **In-game:** with dbgate on SQLite, log in on a new account, walk to a waypoint, log out, restart every server, log in again; the avatar spawns where it logged out.
+  - [x] **In-game:** with dbgate on SQLite, log in on a new account, walk to a waypoint, log out, restart every server, log in again; the avatar spawns where it logged out.
   - [ ] **In-game:** repeat the SQLite check (log in on a new account, walk to a waypoint, log out, restart every server, log in again) with dbgate on Postgres; the avatar spawns where it logged out.
 - [x] **PLT-125** MySQL (update-then-insert saves, deadlock retries, a named migration lock) and MongoDB (a collection per table, schema version stamp, transactions on a replica set or `mongos`; a standalone server accepted without them, one connect warning naming the races) backends, selected by the URL scheme behind the `mysql` and `mongodb` features.
   - unit-tested: data `mysql_and_mongodb_url_schemes_select_their_backend`, `a_mysql_database_with_a_64_character_name_migrates`, `a_mongodb_url_without_a_database_is_refused`, `a_standalone_mongodb_server_appends_trims_and_purges_without_transactions`, `a_hello_naming_a_replica_set_is_a_replica_set`, `a_hello_from_mongos_is_sharded`, `a_hello_with_neither_is_a_standalone_server`
@@ -17292,7 +17315,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 
 - [x] **PLT-200** The admin server serves the region's operator gRPC API: bearer tokens (32 bytes or more, compared in constant time) each bound to a permission set; a non-loopback listen needs TLS, and an empty `[admin.tls] dir` gets a generated ECDSA certificate (key mode 0600) whose fingerprint is logged.
   - unit-tested: admin `a_valid_bearer_token_is_accepted`, `a_wrong_token_and_a_missing_header_get_the_same_error`, `a_token_shorter_than_32_bytes_fails_startup`, `a_non_loopback_listen_without_tls_fails_the_config`, `an_empty_dir_gets_a_generated_pair_with_the_names`, `a_generated_key_file_is_mode_0600`, `a_key_placed_mid_write_is_never_overwritten`, `a_round_trip_over_tls_with_the_generated_certificate_as_ca`, `the_token_never_shows_in_debug_output`
-  - [ ] **In-game:** start a region with `[admin] listen = "0.0.0.0:22400"` and `[admin.tls] dir` empty; the log shows the generated certificate's fingerprint, and `open-shen-cli --endpoint https://localhost:22400 --ca <dir>/cert.pem server list` lists the region's servers with admin among them.
+  - [x] **In-game:** start a region with `[admin] listen = "0.0.0.0:22400"` and `[admin.tls] dir` empty; the log shows the generated certificate's fingerprint, and `open-shen-cli --endpoint https://localhost:22400 --ca <dir>/cert.pem server list` lists the region's servers with admin among them.
 - [x] **PLT-201** Every admin call checks the token's permission node (`admin.*` nodes, `command.<op>` with `.others` for another player, `command.quest.force` for a forced quest) and writes one audit row with its outcome, refusals included.
   - unit-tested: transport `each_op_needs_its_command_node`, `targeting_another_player_also_needs_the_others_node`, `a_forced_quest_accept_also_needs_the_force_node`, `a_star_minus_admin_set_refuses_every_admin_op`, `every_op_appends_one_audit_row_with_its_outcome`, `an_account_call_is_audited_with_its_account_and_never_the_password`; admin `a_token_without_the_node_is_denied_and_a_wrong_one_unauthenticated`, `a_request_refused_after_the_node_check_is_audited`
   - [ ] **In-game:** pick a quest whose main quest 058's startability gate blocks. With a token holding `command.quest` and `command.quest.others` but not `command.quest.force`, `open-shen-cli player quest <uid> accept <id> --force` answers permission denied naming `command.quest.force`; with `command.quest.force` added it prints `accepted quest <id>` and the quest shows in the log.

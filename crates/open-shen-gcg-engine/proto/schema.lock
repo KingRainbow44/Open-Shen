@@ -20,6 +20,8 @@ message DuelSetupBin
   field 10 last_round uint32 implicit
   field 11 mode_skip_redraw bool implicit
   field 12 mode_keep_deck_order bool implicit
+message GmAddHandBin
+  field 1 card uint32 implicit
 message GmSetDiceBin
   field 1 faces uint32 repeated
 message GmSetHpBin
@@ -39,6 +41,7 @@ message OperationBin
   field 11 change_character_index ChangeCharacterIndexBin implicit oneof op
   field 12 gm_set_hp GmSetHpBin implicit oneof op
   field 13 gm_set_dice GmSetDiceBin implicit oneof op
+  field 14 gm_add_hand GmAddHandBin implicit oneof op
 message PassBin
 message PhaseTimersBin
   field 1 turn_ms uint64 implicit
