@@ -245,6 +245,8 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
         combat_statuses,
         character_statuses,
         skip_reroll: game.is_ignore_dice_phase,
+        skip_redraw: game.is_ignore_redraw,
+        keep_deck_order: game.is_ignore_deck_shuffle,
         ..DuelMode::default()
     })
 }
@@ -791,6 +793,24 @@ mod tests {
             ..DuelMode::default()
         };
         assert_eq!(reinforcements, expected);
+    }
+
+    #[test]
+    fn a_guide_game_keeps_its_deck_order_and_dealt_hands() {
+        let game = GcgGameRow {
+            is_ignore_deck_shuffle: true,
+            is_ignore_redraw: true,
+            ..GcgGameRow::default()
+        };
+
+        let mode = duel_mode(&game);
+
+        let expected = DuelMode {
+            skip_redraw: true,
+            keep_deck_order: true,
+            ..DuelMode::default()
+        };
+        assert_eq!(mode, Ok(expected));
     }
 
     #[test]

@@ -34,6 +34,8 @@ impl DuelSetup {
             mode_automatic: self.mode.automatic,
             mode_discover_refreshes: self.mode.discover_refreshes,
             last_round: self.last_round.unwrap_or(0),
+            mode_skip_redraw: self.mode.skip_redraw,
+            mode_keep_deck_order: self.mode.keep_deck_order,
             ..Default::default()
         }
     }
@@ -72,6 +74,8 @@ impl DuelSetup {
                     .map(CardId)
                     .collect(),
                 skip_reroll: bin.mode_skip_reroll,
+                skip_redraw: bin.mode_skip_redraw,
+                keep_deck_order: bin.mode_keep_deck_order,
                 automatic: bin.mode_automatic,
                 discover_refreshes: bin.mode_discover_refreshes,
             },
@@ -396,6 +400,21 @@ mod tests {
             combat_statuses: vec![CardId(510_101)],
             character_statuses: vec![CardId(510_202)],
             skip_reroll: true,
+            ..DuelMode::default()
+        };
+
+        let bytes = setup.to_bin().encode_to_vec();
+
+        let decoded = proto::DuelSetupBin::decode(bytes.as_slice()).unwrap();
+        assert_eq!(DuelSetup::from_bin(decoded), Ok(setup));
+    }
+
+    #[test]
+    fn a_guide_game_s_kept_hands_and_deck_order_round_trip_through_the_setup_bin() {
+        let mut setup = golden_setup();
+        setup.mode = DuelMode {
+            skip_redraw: true,
+            keep_deck_order: true,
             ..DuelMode::default()
         };
 

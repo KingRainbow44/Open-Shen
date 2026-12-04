@@ -141,6 +141,7 @@ impl Duel {
         }
         self.change_phase_in_pack(Phase::Draw, Vec::new());
 
+        let redrawing = self.redrawing();
         let hands = [self.rule.first_hand, self.rule.second_hand];
         for (controller, count) in [self.first, self.first.other()].into_iter().zip(hands) {
             self.draw(
@@ -149,12 +150,29 @@ impl Duel {
             );
         }
 
-        self.open_pack(ActionKind::SpecialPhase, None);
-        self.change_phase_in_pack(Phase::Redraw, Controller::ALL.to_vec());
         self.set_clocks(|timers| timers.start_bonus_ms);
-        self.wait(Awaiting::Redraw { who: both() });
+        if redrawing.is_empty() {
+            self.finish_redraw();
+            return self.take_log();
+        }
+
+        self.open_pack(ActionKind::SpecialPhase, None);
+        self.change_phase_in_pack(Phase::Redraw, redrawing.iter().copied().collect());
+        self.wait(Awaiting::Redraw { who: redrawing });
 
         self.take_log()
+    }
+
+    /// Official `GCGPhaseDraw`: no redraw from an empty deck, nor any under `isIgnoreRedraw`.
+    fn redrawing(&self) -> BTreeSet<Controller> {
+        if self.skip_redraw {
+            return BTreeSet::new();
+        }
+
+        Controller::ALL
+            .into_iter()
+            .filter(|side| !self.fields[side.index()].deck.is_empty())
+            .collect()
     }
 
     /// Runs the default operation of each expired wait and returns each with its packs, in order.
@@ -822,7 +840,7 @@ mod tests {
     use crate::error::SetupError;
     use crate::ids::CardId;
     use crate::script::{Effect, Place, Side, Target};
-    use crate::setup::{DuelMode, DuelSetup};
+    use crate::setup::{DuelMode, DuelSetup, SeatKind};
     use crate::testing::{
         T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, setup, started, timed,
         to_main, with_card,
@@ -959,6 +977,79 @@ mod tests {
             refused,
             SetupError::UnplayableMode(vec![CardId(PER_CHARACTER)])
         );
+    }
+
+    /// Tutorial 30101's shape: fixed decks of characters and no action cards on both sides.
+    fn card_less_setup() -> DuelSetup {
+        let mut setup = setup();
+        for seat in &mut setup.seats {
+            seat.kind = SeatKind::Fixed;
+            seat.deck.cards.clear();
+        }
+
+        setup
+    }
+
+    #[test]
+    fn two_empty_decks_go_from_the_draw_straight_to_on_stage() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = Duel::new(&catalog, card_less_setup(), 1).unwrap();
+
+        let packs = duel.start(&catalog, T0);
+
+        assert_eq!(phase_changes(&packs), [Phase::Draw, Phase::OnStage]);
+        assert_eq!(duel.awaiting(), &Awaiting::SelectOnStage { who: both() });
+    }
+
+    #[test]
+    fn an_ignored_redraw_keeps_both_dealt_hands_and_goes_to_on_stage() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut setup = setup();
+        setup.mode.skip_redraw = true;
+        let mut duel = Duel::new(&catalog, setup, 1).unwrap();
+
+        let packs = duel.start(&catalog, T0);
+
+        assert_eq!(phase_changes(&packs), [Phase::Draw, Phase::OnStage]);
+        assert_eq!(duel.awaiting(), &Awaiting::SelectOnStage { who: both() });
+        for controller in Controller::ALL {
+            assert_eq!(duel.field(controller).hand.len(), 5);
+        }
+    }
+
+    #[test]
+    fn a_side_with_cards_redraws_alone_then_both_choose_a_character() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut setup = card_less_setup();
+        setup.seats[1] = crate::testing::setup().seats[1].clone();
+        let mut duel = Duel::new(&catalog, setup, 1).unwrap();
+
+        let packs = duel.start(&catalog, T0);
+        let allowed = msgs(&packs).into_iter().find_map(|msg| match msg {
+            Msg::PhaseChange {
+                after: Phase::Redraw,
+                allowed,
+                ..
+            } => Some(allowed.clone()),
+            _ => None,
+        });
+        let refused = duel.apply(
+            &catalog,
+            Controller::A,
+            Operation::Redraw { cards: Vec::new() },
+            T0,
+        );
+        duel.apply(
+            &catalog,
+            Controller::B,
+            Operation::Redraw { cards: Vec::new() },
+            T0,
+        )
+        .unwrap();
+
+        assert_eq!(allowed, Some(vec![Controller::B]));
+        assert!(refused.is_err());
+        assert_eq!(duel.awaiting(), &Awaiting::SelectOnStage { who: both() });
     }
 
     #[test]

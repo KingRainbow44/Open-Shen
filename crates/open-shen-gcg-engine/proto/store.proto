@@ -19,6 +19,9 @@ message DuelSetupBin {
   uint32 mode_discover_refreshes = 9;
   // The duel ends after this round's End Phase; 0 leaves it to the rule's round limit.
   uint32 last_round = 10;
+  // The guide games' `isIgnoreRedraw` and `isIgnoreDeckShuffle`.
+  bool mode_skip_redraw = 11;
+  bool mode_keep_deck_order = 12;
 }
 
 message SeatSetupBin {
