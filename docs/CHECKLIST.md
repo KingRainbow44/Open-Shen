@@ -494,7 +494,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.3** Father and child challenges (5 tests): DUN-13, DUN-14, DUN-15, DUN-111
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (7 tests): DUN-17, DUN-18, DUN-19, DUN-20, DUN-109, DUN-110
-- [ ] **DUN 8.8** Dungeon instances, levels and pass rules (8 tests): DUN-30, DUN-31, DUN-32, DUN-89, DUN-92, DUN-114
+- [ ] **DUN 8.8** Dungeon instances, levels and pass rules (9 tests): DUN-30, DUN-31, DUN-32, DUN-89, DUN-92, DUN-114
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (5 tests): DUN-34, DUN-36, DUN-37, DUN-38, DUN-118
 - [ ] **DUN 8.10** Settle and the result screen (1 test): DUN-41
 - [ ] **DUN 8.11** Reward tree (statue) claims (2 tests): DUN-42, DUN-44
