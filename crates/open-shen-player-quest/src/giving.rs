@@ -231,7 +231,7 @@ fn give(
     if record.gadget.is_some() && row.giving_type != GivingType::Gadget {
         return Err(Retcode::FAIL);
     }
-    if (WorldReads::of(world).location)(world, player).is_none() {
+    if (WorldReads::of(world).cur_scene)(world, player).is_none() {
         return Err(Retcode::FAIL);
     }
     let lines = offer
@@ -314,7 +314,7 @@ fn take_back(world: &mut World, player: Entity, giving: u32) -> Result<(), Retco
     if row.giving_type != GivingType::Gadget || !record.finished || empty {
         return Err(Retcode::FAIL);
     }
-    if (WorldReads::of(world).location)(world, player).is_none() {
+    if (WorldReads::of(world).cur_scene)(world, player).is_none() {
         return Err(Retcode::FAIL);
     }
 
@@ -512,6 +512,7 @@ mod tests {
     fn ready(harness: &mut Harness, held: u32) {
         harness.world.insert_resource(WorldReads {
             location: |_, _| Some((SceneId(3), Vec3::default())),
+            cur_scene: |_, _| Some(SceneId(3)),
             ..WorldReads::default()
         });
         let handlers = Handlers {
@@ -784,6 +785,21 @@ mod tests {
         );
         let changes: Vec<wire::GivingRecordChangeNotify> = of(&harness.sent());
         assert_eq!(changes.len(), 1);
+    }
+
+    #[test]
+    fn a_giving_during_an_unanswered_entry_is_taken_in_the_old_scene() {
+        let mut harness = Harness::new();
+        ready(&mut harness, 5);
+        harness.world.insert_resource(WorldReads {
+            cur_scene: |_, _| Some(SceneId(3)),
+            ..WorldReads::default()
+        });
+        activate(&mut harness.world, harness.player, GIVE_EXACT).unwrap();
+
+        let rsp = give(&mut harness, GIVE_EXACT, 2);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
     }
 
     #[test]
