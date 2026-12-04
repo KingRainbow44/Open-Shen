@@ -8679,6 +8679,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - [x] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge again on the result screen; a fresh run starts with the objective reset.
   - [x] **In-game:** clear a daily domain alone, claim the reward tree and press Continue challenge; the gate decodes `DungeonRestartReq` (7857), a fresh run starts with the objective reset, and no invite dialog shows.
   - [ ] **In-game:** in domain 1001 (steps under the script crate's `src/fns/force.rs`), light the Pyro monument, let the whole team die and pick the replay option; the wind currents are gone after the restart, and lighting the monument again brings them back and moves the quest on.
+    - FAIL 2026-12-04 A-31: the 7.2 die prompt in domain 1001 shows Abandon, Lower Difficulty and Retry from the Door (`OPT_REVIVE`) only; no replay option is offered.
 - [x] **DUN-87** A restart is refused for a daily run before its success, while a member is in transfer, or under `[game.dungeon] forbid_restart` (off by default).
   - unit-tested: world-dungeon `a_daily_restart_before_success_is_refused`, `a_restart_with_a_member_in_transfer_changes_nothing`, `forbidden_restart_is_refused_only_with_the_switch`
   - [ ] **In-game:** with `[game.dungeon] forbid_restart = true` and a pack edit setting `forbiddenRestart` on daily domain 4200's row (no 7.2 daily row sets it; the refusal needs the row flag and the switch), clear 4200 alone, claim and press Continue challenge; no fresh run starts.
