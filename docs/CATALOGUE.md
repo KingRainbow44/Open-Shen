@@ -3274,9 +3274,12 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5001001 5001 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`
     and relog so Crucible 5001 is open. Cond 500103 (whose meet exec forbids group 133003151)
     defaults to false, so `quest accept 4091101 --force` and `quest finish 4091101` (its finish
-    exec `ACTIVE_ACTIVITY_COND_STATE` 5001 500103); `tp 2349 284 -1731 3`: the server log never
-    loads group 133003151. `quest accept 4091103 --force` and `quest finish 4091103` (its
-    `INACTIVE_ACTIVITY_COND_STATE` exec), walk away and back; it loads.
+    exec `ACTIVE_ACTIVITY_COND_STATE` 5001 500103); `tp 2349 284 -1731 3`: no
+    `SceneEntityAppearNotify` carries group 133003151 (its Ruin Guard, config 620). Leave
+    `group reload` out: like official GM `GROUP LOAD` it loads the group past the activity gate,
+    and the next pass unloads it again as unwanted. `quest accept 4091103 --force` and
+    `quest finish 4091103` (its `INACTIVE_ACTIVITY_COND_STATE` exec), walk away and back; the
+    Ruin Guard appears.
     - FAIL 2026-12-03 A-12: with 500103 met (`ActivityCondStateChangeNotify` lists it), group 133003151 still loaded at `tp 2349 284 -1731 3`, on two visits.
   - [x] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
     `GROUP_LOAD_SINGLE` group); its members appear. With a co-op guest in the world, walk away and
