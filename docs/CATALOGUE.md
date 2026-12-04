@@ -6369,8 +6369,10 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - plan: 047
   - unit-tested: world-gadget `a_challenge_counts_the_kill_of_the_last_member_in_sight`
   - [ ] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437, z
-    1214) and kill the last slime of challenge 874; the counter reaches its target as the slime
-    dies, before it disappears, and the challenge completes.
+    1214) and kill a slime of challenge 874's tide; as the slime dies, before it disappears, the
+    kill count (param 1) rises and the timer (param 2) gains 3 s. Challenge 874 is
+    `CHALLENGE_TRIGGER_IN_TIME_FLY` (`20, 4, 888, 3`): it completes only when the player reaches
+    the top region 247028 (enter region, tag 888) in time, never on the kills.
 - [x] **WLD-315** Killing a monster drops its loot around where it died for each drop owner (engaged
   players and the killer, else the world owner): the script `drop_id` or `drop_tag` row at its
   level, then the excel kill drop; Mora and masks go to the bag on pickup. A script
@@ -7138,6 +7140,9 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - [ ] **In-game:** enter a mechanicus dungeon (`dungeon 7001`), whose main group's
     `Common/TowerDefense_Challenge` inits the play; building points show and spend on placing a
     tower, and the waves come from its monster pool.
+    - blocked: prerequisite (dungeon 7001 is a Theater Mechanicus domain, a limited event play;
+      its waves come from route-bound pool tides (`AutoPoolMonsterTide` with a `point_array_id`),
+      not built for a one-off event, so the kill stage spawns nothing)
   - [ ] **In-game:** in co-op, the owner enters `dungeon 7001` alone and a guest joins after the
     play starts; the guest's building points show the play's initial points and the guest can
     place a tower.
@@ -7204,6 +7209,9 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     the round and each player's uid, and the kill stage's with stage 3.
   - [ ] **In-game:** in the same dungeon, clear the first wave; the card stage's info carries
     stage 2, and about 30 seconds later the second round's build stage starts.
+    - blocked: prerequisite (dungeon 7001 is a Theater Mechanicus domain, a limited event play;
+      its waves come from route-bound pool tides (`AutoPoolMonsterTide` with a `point_array_id`),
+      not built for a one-off event, so no first wave comes)
   - [ ] **In-game:** with the 5037 entry of FEA-345, enter chess dungeon 7401 and, in the build
     stage, place a tower on a foundation; the gate trace shows `FoundationReq` (21412) lock and
     build each answered by `FoundationRsp` (20266) retcode 0 and a `FoundationNotify` (27524) with
@@ -7608,10 +7616,12 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
   - [ ] **In-game:** at the Oceanid site, `sceneplay open 4`, then `sceneplay battle 4 1` alone;
     at the prepare the client gets a `WatcherChangeNotify` for each of 2040401 to 2040408, and after
     `sceneplay battle 4 2` the next login's `WatcherAllDataNotify` lists none of them.
-  - [ ] **In-game:** with Ganyu, Amber, Kaeya and Xiangling as the party, `sceneplay open 4` and
-    `sceneplay battle 4 1` at the Oceanid site; at the prepare Ganyu gains
-    `AbilityGroup_Activity_Endora_AvatarUpBuff`'s abilities and Amber, Kaeya and Xiangling (none
-    of rows 1 to 9's avatars) do not, and `sceneplay battle 4 2` takes them off.
+  - [ ] **In-game:** log in fresh (a battle's init turns the world to co-op until a relog, and a
+    co-op world's `team set` only edits the preset, as official), `team set 10000037 10000021
+    10000015 10000023`, then `sceneplay open 4` and `sceneplay battle 4 1` at the Oceanid site;
+    at the prepare Ganyu gains `AbilityGroup_Activity_Endora_AvatarUpBuff`'s abilities and
+    Amber, Kaeya and Xiangling (none of rows 1 to 9's avatars) do not, and `sceneplay battle 4 2`
+    takes them off.
   - [ ] **In-game:** two clients matched into play 4 (Oceanid); at the prepare both get the eight
     watchers, and the guest leaving the world mid-battle loses them while the host keeps them.
   - [ ] **In-game:** two clients matched into play 4 (Oceanid) with the battle started; the host
@@ -7621,7 +7631,9 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
   - [ ] **In-game:** at the Oceanid site, `sceneplay open 4`, then `sceneplay battle 4 1` alone
     and let the battle start; let the whole party die on the board. The battle fails: the client
     shows the lost result (`ScenePlayBattleResultNotify` not a win) and the revive puts the
-    player at the battle's reborn point.
+    player at the nearest unlocked waypoint (180), not the reborn point 112020: the Oceanid's
+    all-dead trigger stops the battle first, and official only reads the reborn point of a
+    battle up to its start (the Aster check under WLD-420 covers that point).
 - [x] **WLD-420** Scene play battle team entity, born moves and rewards: a battle with a team
   gadget gives each scene player a play team entity at the prestart (and a player entering a
   started battle its own), synced to the scene and in the scene entry's burst, holding its
