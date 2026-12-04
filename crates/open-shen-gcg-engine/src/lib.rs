@@ -39,6 +39,7 @@ pub use catalog::{
 };
 pub use damage::DamageElement;
 pub use dice::{Cost, CostItem, CostKind, Dice, DieFace, Element, Payment, pay};
+pub use effect::DICE_MAX;
 pub use error::{AiError, CatalogError, OpError, SetupError, StoreError};
 pub use gm::GmChange;
 pub use ids::{CardGuid, CardId, Controller, DeckId, DuelTime, RuleId, SkillId, TokenKey};

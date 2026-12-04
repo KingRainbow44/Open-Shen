@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use open_shen_gcg_engine::{
     CardCatalog, CardGuid, CardPreview, CardSnapshot, CardTag, Controller, Cost, CostKind,
-    CostRevise, DamageElement, DieFace, Duel, DuelTime, HpChange, HpChangeKind, Msg, Operation,
-    Pack, Phase, PreviewCard, PreviewResult, ReactionPreview, SkillId, SkillPreview, SwitchPreview,
-    TokenPreview, Zone,
+    CostRevise, DICE_MAX, DamageElement, DieFace, Duel, DuelTime, HpChange, HpChangeKind, Msg,
+    Operation, Pack, Phase, PreviewCard, PreviewResult, ReactionPreview, Reason, SkillId,
+    SkillPreview, SwitchPreview, TokenPreview, Zone,
 };
 use open_shen_proto::game::{
     Discover, GCGActionType, GCGAttackCostInfo, GCGCard, GCGChangeOnstageInfo,
@@ -253,8 +253,14 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             after,
             reason,
         } => Out::AddDice(GCGMsgAddDice {
-            before_dice_map: side_map(before, |slot, _| changed(before, after, slot)),
-            dice_map: side_map(after, |slot, face| !before.contains(&(slot, face))),
+            before_dice_map: match reason {
+                Reason::Gm => side_map(before, |_, _| true),
+                _ => side_map(before, |slot, _| changed(before, after, slot)),
+            },
+            dice_map: match reason {
+                Reason::Gm => every_slot(after),
+                _ => side_map(after, |slot, face| !before.contains(&(slot, face))),
+            },
             change_count: count_change(before.len(), after.len()),
             controller_id: controller.wire(),
             reason: GCGReason(enum_value(reason.wire())),
@@ -1047,6 +1053,16 @@ fn side_map(
         .collect()
 }
 
+/// Official GM `setDice` names each slot up to the dice limit, `INVALID` past the new dice.
+fn every_slot(dice: &[(u32, DieFace)]) -> BTreeMap<u32, GCGDiceSideType> {
+    let mut map = side_map(dice, |_, _| true);
+    for slot in 0..u32::try_from(DICE_MAX).expect("16 fits") {
+        map.entry(slot).or_insert(GCGDiceSideType::INVALID);
+    }
+
+    map
+}
+
 /// Whether `slot` holds a different face in `after` than in `before`.
 fn changed(before: &[(u32, DieFace)], after: &[(u32, DieFace)], slot: u32) -> bool {
     let face = |dice: &[(u32, DieFace)]| dice.iter().find(|die| die.0 == slot).map(|die| die.1);
@@ -1122,7 +1138,7 @@ fn enum_value(wire: u32) -> i32 {
 mod tests {
     use open_shen_gcg_engine::{
         ActionKind, CardId, CostItem, DamageDetail, DuelMode, DuelSetup, Element, FirstHand,
-        PlannedIntention, Reason, ReserveCard, SeatKind, TestCatalog, TokenKey,
+        PlannedIntention, ReserveCard, SeatKind, TestCatalog, TokenKey,
     };
     use open_shen_proto::game::{
         GCGOperationAttack, GCGOperationChangeCharacterIndex, GCGOperationDiscover,
@@ -1774,6 +1790,39 @@ mod tests {
         assert_eq!(gain.change_count, 1);
         assert_eq!(gain.dice_map, BTreeMap::from([(1, GCGDiceSideType::PYRO)]));
         assert!(gain.before_dice_map.is_empty());
+    }
+
+    #[test]
+    fn a_gm_dice_change_names_every_slot_with_the_emptied_ones_invalid() {
+        let pyro = DieFace::Of(Element::Pyro);
+        let anemo = DieFace::Of(Element::Anemo);
+        let set = Msg::AddDice {
+            controller: Controller::A,
+            before: vec![(0, pyro), (1, pyro), (2, anemo), (3, anemo)],
+            after: vec![(1, DieFace::Omni), (0, pyro)],
+            reason: Reason::Gm,
+        };
+
+        let gcg_message::Message::AddDice(set) = message(&set, &test_catalog(), 0) else {
+            panic!("add dice");
+        };
+
+        let before = BTreeMap::from([
+            (0, GCGDiceSideType::PYRO),
+            (1, GCGDiceSideType::PYRO),
+            (2, GCGDiceSideType::ANEMO),
+            (3, GCGDiceSideType::ANEMO),
+        ]);
+        assert_eq!(set.before_dice_map, before);
+        assert_eq!(set.dice_map.len(), 16);
+        assert_eq!(set.dice_map[&0], GCGDiceSideType::PYRO);
+        assert_eq!(set.dice_map[&1], GCGDiceSideType::PAIMON);
+        assert!(
+            (2..16).all(|slot| set.dice_map[&slot] == GCGDiceSideType::INVALID),
+            "{:?}",
+            set.dice_map
+        );
+        assert_eq!(set.change_count, -2);
     }
 
     #[test]
