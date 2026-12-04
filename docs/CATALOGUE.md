@@ -4974,7 +4974,8 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `open-shen-cli activity calendar set activity 5053001 5053 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`,
     log in, `tp 1145 212 849 3` and defeat the treasure hoarders of group 133104674 until the camp's
     reward gadget (70210114) appears; interact with it. Reward 3031003's items arrive in the bag and
-    the gadget opens and goes; a second interact before it goes is refused.
+    the gadget opens (`GadgetStateNotify` 102) and disappears in the same flush, so a second interact
+    cannot be sent solo (the repeat take refusal is unit-tested only).
   - [ ] **In-game:** in co-op with a guest in the host's world, take a general reward gadget both
     players qualify for (one made by `CreateAsterMidGeneralRewardGadget`, once a 7.2 script calls
     it); it stays for the guest for 10 seconds and then goes, and a second take by the host is
