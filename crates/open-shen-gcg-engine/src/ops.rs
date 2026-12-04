@@ -474,6 +474,7 @@ impl Duel {
             controller: who,
             card,
         });
+        self.done_waiting(who);
         let mut actions = self.create_card(catalog, &pending.ctx, picked);
         actions.push(Action::Fire(selected));
         self.resolve(catalog, actions);
@@ -1888,6 +1889,33 @@ mod tests {
         };
         assert_eq!(packs[0].msgs.first(), Some(&end));
         assert_eq!(msgs(&packs).iter().filter(|msg| ***msg == end).count(), 1);
+    }
+
+    #[test]
+    fn a_pick_frees_the_pickers_seat_before_the_phase_leaves_discover() {
+        let (catalog, mut duel, offered, _) = discovering(0);
+
+        let pick = Operation::Discover { card: offered[1] };
+        let packs = duel.apply(&catalog, Controller::A, pick, T0).unwrap();
+
+        let sent = msgs(&packs);
+        let freed = sent
+            .iter()
+            .position(|msg| matches!(msg, Msg::UpdateController { allowed } if allowed.is_empty()));
+        let left = sent.iter().position(|msg| {
+            matches!(
+                msg,
+                Msg::PhaseChange {
+                    before: Phase::Discover,
+                    ..
+                }
+            )
+        });
+        assert!(freed.is_some(), "no seat freed: {sent:?}");
+        assert!(
+            freed < left,
+            "seat freed after the phase left Discover: {sent:?}"
+        );
     }
 
     #[test]

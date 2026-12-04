@@ -300,7 +300,7 @@ impl Duel {
         Some(deadline)
     }
 
-    /// One controller is done with a simultaneous wait; their timer stops.
+    /// A controller is done with its wait; their timer stops and their seat is freed.
     pub(crate) fn done_waiting(&mut self, who: Controller) {
         self.take_deadline(who);
         let left = match &mut self.awaiting {
@@ -312,6 +312,7 @@ impl Duel {
                 set.remove(&who);
                 set.iter().copied().collect()
             }
+            Awaiting::Discover { .. } => Vec::new(),
             _ => return,
         };
 

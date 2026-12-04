@@ -216,6 +216,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   7.2 table: the pick pack announced the offered guid as `NewCard` a second time, which resets a
   card the client already holds. The pick now only adds it to its place (076, Select). Tests:
   GCG-71.
+- [ ] **C-29** (fixed for rerun) Every Select pick still hung the 7.2 table: the client holds
+  the phase change out of Discover while the picker's seat is still allowed. The pick pack now
+  frees it with an empty `update_controller` right after `discover_end` (076, 12-04 entry).
+  Tests: GCG-71.
 - [ ] **C-17** (fixed for rerun) `gcg dice` left the old dice on the 7.2 table: the GM change now
   names every slot as official `setDice` does, the emptied ones invalid. Tests: ACC-313.
 - [ ] **C-20** (built) `gcg hand <card_id>` puts an action card into the target's duel hand at once
