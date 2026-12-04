@@ -242,17 +242,17 @@ async fn session_owner_finds_the_account_of_a_live_session_token() {
 }
 
 #[tokio::test]
-async fn issuing_a_combo_token_revokes_the_previous_one() {
+async fn another_devices_combo_login_leaves_this_devices_combo_live() {
     let (accounts, _) = setup("").await;
     let id = create(&accounts, "lumine").await;
-    let token = session(&accounts, "lumine").await;
-    let first = accounts.issue_combo(id, &token, NOW).await.unwrap();
+    let kicked = session(&accounts, "lumine").await;
+    let other = session(&accounts, "lumine").await;
+    let first = accounts.issue_combo(id, &kicked, NOW).await.unwrap();
     let first = first.secret.expose().to_owned();
     assert!(accounts.verify_combo(id, &first, NOW).await.is_ok());
-    assert!(accounts.verify_combo(id, &first, NOW).await.is_ok());
-    let second = accounts.issue_combo(id, &token, NOW).await.unwrap();
-    let result = accounts.verify_combo(id, &first, NOW).await;
-    assert!(matches!(result, Err(AccountError::TokenRejected)));
+
+    let second = accounts.issue_combo(id, &other, NOW).await.unwrap();
+    assert_eq!(accounts.verify_combo(id, &first, NOW).await.unwrap().id, id);
     let second = second.secret.expose();
     assert_eq!(accounts.verify_combo(id, second, NOW).await.unwrap().id, id);
 }

@@ -56,6 +56,8 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 
 ### Domains, bosses and the Spiral Abyss
 
+- **An arena challenge event's selector opens no page when you press F, so its levels cannot be
+  started.** None yet.
 - **Spiral Abyss floors 9 to 12 may not be clearable: their chamber scripts are new in pack
   `7.2.0-wave99` and not yet checked in game.** None yet. Floors 1 to 8 work. Floors 1144 and
   1145 have the same layout as floors 1142 and 1143.
