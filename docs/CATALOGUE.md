@@ -3101,16 +3101,17 @@ Crates: world-scene (`cutscene.rs`, `avatar_route.rs`). Plans: 039, 041, 053. Mi
     `the_timer_ends_a_waiting_cutscene_as_failed`, `another_cutscene_is_refused_while_one_waits`,
     `a_finish_for_another_cutscene_or_player_is_ignored`,
     `a_player_leaving_the_scene_counts_as_finished`
-  - [ ] **In-game:** at level 25 enter dungeon 2020 (Stormterror, door at scene 3 point 38,
-    `tp 2658 303 123 3`) and walk into the 20 m region of group 220025001 around x 11, z 74;
-    cutscene 200201 plays with its 60 s wait, and when it ends the group spawns Stormterror. (Group
+  - [ ] **In-game:** `dungeon 2002 @<uid>` (the plot Stormterror fight, scene 20018; the 7.2
+    weekly domain 2020's group 220025001 has no cutscene) and walk into the 20 m region of group
+    220018001 around x 11, z 74 (`tp 11 1 62 20018` lands in it); cutscene 200201 plays with its
+    60 s wait, and when it ends the group spawns Stormterror. (Group
     199002050's worktop in scene 9 is `dynamic_load` and nothing in 7.2 registers it.)
 - [x] **WLD-101** A waited player jumping in the scene mid-cutscene counts as finished, and the last
   one waited on sees the cutscene again after the short load.
   - unit-tested: world-scene `a_waited_player_jumping_in_the_scene_counts_as_finished`,
     `the_last_waited_player_jumping_in_the_scene_replays_the_cutscene`
-  - [ ] **In-game:** in dungeon 2020 (Stormterror), start cutscene 200201 by walking into the 20 m
-    region of group 220025001 around x 11, z 74 and, while it plays, `tp 11 2 74 20025`; after the
+  - [ ] **In-game:** in dungeon 2002 (WLD-100's setup), start cutscene 200201 by walking into the
+    20 m region of group 220018001 around x 11, z 74 and, while it plays, `tp 11 2 74 20018`; after the
     short loading screen the cutscene plays again, and its end still spawns Stormterror.
 - [x] **WLD-102** A script moves the avatar along a point array (`MoveAvatarByPointArray`): a lead
   point facing each array point, the script speed over the points' velocity, seen by every viewer
