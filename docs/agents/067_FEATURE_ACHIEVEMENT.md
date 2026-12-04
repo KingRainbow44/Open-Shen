@@ -564,10 +564,10 @@ each proves:
    caught and a capture entry its kills: the 7.2 server fills them differently, and how is not
    recovered (`079#codex-capture-and-fish-counts`). Build 3.4's counts anyway (nothing changes on
    the 7.2 page), put fish catches in the captured list as the 7.2 page reads it (agent guess,
-   capture entries still unknown), or wait for a recording? Recommended: wait for the recording.
-   Built (11-30, build-first sprint, agent reading): 3.4's counts, with a capture entry's
-   captures in field 3 in place of its kills and a fish entry's catches in field 10 in place of
-   its captures (Progress 11-30).
+   capture entries still unknown), or wait for server-only data? Recommended: wait for the
+   server-only data. Built (11-30, build-first sprint, agent reading): 3.4's counts, with a capture
+   entry's captures in field 3 in place of its kills and a fish entry's catches in field 10 in place
+   of its captures (Progress 11-30).
 
 ## Progress
 

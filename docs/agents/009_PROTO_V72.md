@@ -519,7 +519,7 @@ With missing fields:
 |---|---|---|
 | `GetPlayerTokenReq` (743, 24604) | 19 of 21 | `account_ext`, `psn_region`: not read; strings 1 and 5 in an unrecovered order |
 | `GetPlayerTokenRsp` (744, 27808) | 30 of 41 | `is_login_white_list`, `is_watchdog_uid`: not written; three large bools not told apart. Nine `unknown_*` |
-| `PlayerLoginReq` (1114, 23172) | 31 of 43 | Not read: `environment_error_code`, `checksum`, `ua_pc`, `extra_bin_data`, `security_library_version`, `security_library_md5`, `tracking_io_info`, `adjust_tracking_info`. Overwritten by the gate before the game reads the request (027): `country_code`, `client_port`, `target_home_param`, and `client_token`, which the gate fills with the session's KCP token; captured 7.2 logins carry none of its five candidates |
+| `PlayerLoginReq` (1114, 23172) | 31 of 43 | Not read: `environment_error_code`, `checksum`, `ua_pc`, `extra_bin_data`, `security_library_version`, `security_library_md5`, `tracking_io_info`, `adjust_tracking_info`. Overwritten by the gate before the game reads the request (027): `country_code`, `client_port`, `target_home_param`, and `client_token`, which the gate fills with the session's KCP token; 7.2 logins seen carry none of its five candidates |
 | `PlayerLoginRsp` (1115, 20835) | 32 of 44 | `is_new_player`: **written by the game and dropped on the 7.2 wire**; the client's unnamed bools 2 and 15 are not told apart (PRO-17, client recovery). Not written: `is_login_rsp_split`, `is_use_ability_hash`, `is_enable_client_hash_debug`. Eight `unknown_*` |
 | `PlayerEyePointStateNotify` (1095, 28986) | 9 of 12 | `region_config_id`, `region_entity_id`, `region_group_id`: **written by 040 and dropped on the 7.2 wire**; the client keys its eye points by 15 and leaves 13 and 14 unread (PRO-34, client recovery) |
 
@@ -638,7 +638,7 @@ Tool tests (bun, in `scripts/v72/`):
 - `a_message_reached_only_through_its_own_dump_pair_is_listed_apart`
 
 Golden tests in Open-Shen-Protocol `v72/tests/golden.rs`, against the version crate directly, with
-bytes built by hand from the v72 schema once it exists (no recorded traffic: recordings hold account
+bytes built by hand from the v72 schema once it exists (no real traffic: it holds account
 tokens):
 
 - `v72_ping_req_decodes_hand_built_bytes`
@@ -1157,7 +1157,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   small pitch and roll), not "only y"; the mapping is unchanged. The 7.2 client's life rule for a
   client gadget is `life_by_owner_type` (base field 500, AstaPS 126), unconfirmed for a 7.2
   create, so 3.4's `is_true_life_time_by_owner` stays unmapped and 048's `ByOwner` is inactive on
-  7.2 until a recording or a gate trace of a create carrying 126 confirms it. The 7.2 client id
+  7.2 until server-only data or a gate trace of a create carrying 126 confirms it. The 7.2 client id
   mark has two candidates (bit 31, or the index bits 0x300000), recorded in 048's Open questions
   for the human.
 - [11-19-2026] (23:12:50) Review fixes to the 22:23:51 recovery, each an `overrides.json` entry
@@ -3325,7 +3325,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     seen failing first.
   - Read but not decided: `AddNoGachaAvatarCardNotify` (ACC-129, PRO-60): the handler clones the
     notify and the card popup reads only `item_id` 13, the transfer list, `is_transfer_to_item`
-    and `reason`, never 12 or 2, so only a recording of a grant orders the two levels.
+    and `reason`, never 12 or 2, so only server-only data of a grant orders the two levels.
     `ChapterStateNotify` (PRO-164): the handler reads only the two nested messages' bools (8's
     as a flag for a log line, 11's to show a tip), not the level or the time.
     `GetCityReputationMapInfoRsp` (PRO-97): the handler copies the bools 2, 10 and 3 into the map
@@ -5544,7 +5544,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     pages). The effigy apply (0x151F44DB0) stores 1 to 5 in field order, which is not base's order
     (2 is `t_remain_use_time`), so the team chain module's order says nothing about 3 and 4. The
     kills text both pages fill as {0} and {1} keeps its template key out of every text map at hand.
-    A recording of one effigy or team chain run would settle both.
+    Server-only data of one effigy or team chain run would settle both.
   - `BargainSnapshot` 7 and 9, left unmapped. Every caller of the bargain module's record lookup
     (0x1485242D0) was read: the dialog setup (0x14834C3B0) reads the mood at 0x1C and the config's
     derived value at 0x28 for the slider, the offer reply (0x148522870), the result step
@@ -5556,8 +5556,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     (`price_low_limit` 12, `expected_price` 8), but neither 7.2 name (7 `HBKADCBMOCK`, 9
     `AMCMGAAIJJE`) appears in the 6.5, 6.6 or 7.0 name tables, whose names change every version,
     and AstaPS sets its two 7.0 names with no reader behind the choice. Official 3.4 sets
-    `price_low_limit` to `expected_price` minus the config's space, so a recording where the two
-    differ would settle both.
+    `price_low_limit` to `expected_price` minus the config's space, so server-only data where the
+    two differ would settle both.
   - PRO-148's partial line no longer says `AbilityAppliedModifier` 16, `AbilityAttachedModifier`
     6, `AbilityMixinRecoverInfo` 10 and `AbilityIdentifier` 1 stay bools: protocol main types all
     four as `ModifierSource` (`fix/proto-v72-modifier-source-rest`, in the batch 21 entry).
@@ -5718,8 +5718,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     the count. The commands stay blocked on the client lacking `ExpeditionStartReq`, so nothing
     is built either way.
   - Not settled: `PlayerEyePointStateNotify` 13 and 14 (PRO-34, WLD-360). The client never reads
-    them, so no trace can order them; a recording of the notify for a region with known config and
-    group ids would.
+    them, so no trace can order them; server-only data of the notify for a region with known config
+    and group ids would.
   - Not settled: `GetPlayerTokenRsp`'s white list and watchdog bools among 74, 646 and 1352
     (PLT-92). The reply's handler is virtualized; a trace of it shows nothing a static read could
     not. A live try that sets each bool in turn through the gate's live remap and compares the

@@ -2321,7 +2321,7 @@ engine keeps sending it). Known differences, kept by the human (11-26-2026): the
 (`InitOnStage`, `DieOnStage`, `SelectOnStage`, ticked in-game) where official `setOnStage` passes
 `DEFAULT` or `QUICKLY_ONSTAGE`; `SkillResult` sends `before_hp`, which official leaves unset and
 the 7.2 codec drops; `GCGCard.skill_limits_list` and `SkillLimitsChange` wait on stage 5 and on
-the 7.2 `GCGLimitsInfo` fields, which no recording has mapped.
+the 7.2 `GCGLimitsInfo` fields, which no server-only data has mapped.
 
 `CostRevise` is official `notifyCost`: each time a Main turn waits (`hand_turn`, after a fast
 action too) a `NotifyCost` pack carries one per side, `can_attack` (`GCGUtils::isCanAttack`), the
@@ -2732,7 +2732,7 @@ own and sends the whole map again. When the monster attacks it sends `GCGMsgPVEI
 attack-blocking modify stops, has its remaining skills removed the same way. A snapshot carries
 them in `GCGDuel.intention_list`. The 7.2 client draws them (`PveIntentionUpdate`,
 `RefreshDetailPVEIntention`). The generator itself reads the deck's adventure rule and the
-adventure rule table, neither of which the 7.2 client carries, so Open Shen replays recorded ones
+adventure rule table, neither of which the 7.2 client carries, so Open Shen replays server-only ones
 (human, 11-26-2026: build PvE intentions from server data and the 7.2 client).
 
 - Data: `Server/Gcg/PveIntention.json` (017, `GcgTables::pve_intentions`), one row per game,
@@ -2754,10 +2754,10 @@ adventure rule table, neither of which the 7.2 client carries, so Open Shen repl
 - Newcomers, as official `genOperation(false)`: `Field.round_planned` holds the characters that
   had their turn at an intention this round, the living ones at the roll. Each time the planned
   side's `Main` turn opens (`hand_turn`, after the cost notify), every living character outside
-  it joins it and takes its starting slot's row for the round, if one exists (the recording keeps a
-  revived monster's intention under the same round and slot); when one joined, a `SendMessage`
-  pack carries `PveIntentionInfo` with every current intention of that side, as official sends
-  the whole map again even when the newcomer got nothing.
+  it joins it and takes its starting slot's row for the round, if one exists (the server-only data
+  keeps a revived monster's intention under the same round and slot); when one joined, a
+  `SendMessage` pack carries `PveIntentionInfo` with every current intention of that side, as
+  official sends the whole map again even when the newcomer got nothing.
 - Blocking, as official `onCardModifiedBlockAttackCard` (`GCGModifyZone::onAddCard`): a card
   tagged `GCG_TAG_FORBIDDEN_ATTACK` (`isCardBlockAttack`, Frozen among them) attached to a
   character, created as its status, moved onto it or equipped, drops that character's remaining
@@ -2774,7 +2774,7 @@ adventure rule table, neither of which the 7.2 client carries, so Open Shen repl
   pick, else the default; every other wait plays the default operation (`doDefaultOp`).
 - Agent picks: the monster is the seat with a plan, since official makes every `PVE` game's NPC
   one but Open Shen has no generator; a game without rows keeps the tree. A round past the last
-  recorded row gives the monster no intention, so it passes, as official with none (open
+  server-only row gives the monster no intention, so it passes, as official with none (open
   question 5).
 - Not built: official empties the monster's deck when the game starts (`GCGCardZone::reset` in
   `onGameStart`); one 7.2 `PVE` deck holds cards, and the monster never plays its hand anyway.
@@ -3158,8 +3158,8 @@ proves; 037 (duel play) and 074 (player side) have their own:
    does Soulwind cut, whose is "this character", and when does the talent's +2 land? Answered
    (human, 11-26-2026): the next Normal Attack of the character that set Soulwind off, on any
    later turn, and the +2 lands on that attack.
-5. A PvE monster follows only its recorded intentions (official `GCGMonsterController`), and a
-   round past its last recorded row gives it none, so it passes every turn of that round, as
+5. A PvE monster follows only its server-only intentions (official `GCGMonsterController`), and a
+   round past its last server-only row gives it none, so it passes every turn of that round, as
    official would with an empty intention. Should a monster with no row for the round play the AI
    tree instead (dice still free), or keep passing until more runs are recorded?
 6. The engine reads official 3.4's `card_ai` XML with `quick-xml`, a dependency new to the
@@ -3255,7 +3255,7 @@ proves; 037 (duel play) and 074 (player side) have their own:
 - [11-23-2026] (05:46:52) Stage 4 (`feat/gcg-engine-ai`): `ai/` runtime, nodes and plan manager
   from the official `card_ai`, the reconstructed `default` tree, `decide` with the never-illegal
   property test, two AI moves in the replay log, and the multi AI seat on `decide`. Tavern deck
-  trees and pack loading of `AiTrees` stay open until recordings exist.
+  trees and pack loading of `AiTrees` stay open until server-only data exists.
 - [11-23-2026] (06:51:10) Review fixes of integration K, on `fix/game-integration-k-review`: a
   free switch-to-attack plan sent the skill's dice, so the engine refused it and the AI passed; it
   now sends none, and the plan checks the target's energy, both as official. The engine's tune no
@@ -3875,7 +3875,7 @@ proves; 037 (duel play) and 074 (player side) have their own:
   `is_need_preview` (every talent card), each flagged card played on a clone per own character
   official `isTargetValid` takes, no dice, no energy, no turn end; multi sends them as
   `play_card_list`. `play_card` now shares `checked_play` and `put_into_play` with the preview.
-  GCG-68 counts as built: the PvE intention rows stay recorded data (079), now blocking only its
+  GCG-68 counts as built: the PvE intention rows stay server-only data (079), now blocking only its
   checks. Tests seen failing first. In-game: one new GCG-68 check, not run.
 - [11-30-2026] Build-first sprint pass on `feat/gcg-engine-gaps`: GCG-65 and GCG-81 not built.
   GCG-65's reaction skills need Automatic Artistry's Elemental Mastery, ATK and automatic turns,
@@ -4047,8 +4047,8 @@ proves; 037 (duel play) and 074 (player side) have their own:
   only its side's own actions. A redraw or reroll granted as a turn opens is taken before that
   turn's action, as a Discover is. Tests added, each seen failing first. Agent pick: the Seed of
   Skandha belongs to the seeded side, as Beastly Corrosion does, so its Piercing and a reaction it
-  sets off count for that side and its Reaction listeners hear them; a recording would settle it
-  (079). In-game: two GCG-81 checks reworded, not run.
+  sets off count for that side and its Reaction listeners hear them; server-only data would settle
+  it (079). In-game: two GCG-81 checks reworded, not run.
 - [12-01-2026] GCG-81 slice 5 on `feat/gcg-engine-card-authoring-5`: the last 8 deck-buildable
   cards authored from their 7.2 text: Skirk, Columbina, All-Devouring Narwhal and Azhdaha with their
   talents, with Lunar-Crystallize (`Reaction_143`), Moondrift Harmony (211) and Moondrift (212)

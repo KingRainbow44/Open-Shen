@@ -776,7 +776,7 @@ Exceptions:
 | PRO-7 | The `v72` manifest entry has entity id shift 27, 27 index bits, `GetPlayerTokenReq` as ... | MAJOR | Server platform |
 | PRO-8 | `v72/client_codes.toml` holds 147 7.2-only enum codes (128 activity types, the ... | MAJOR | Server platform |
 | PRO-9 | `v72/name_translation.toml` lists the 7.2 obfuscated names with their base names, keyed ... | MAJOR | Server platform |
-| PRO-10 | Golden tests pin the 7.2 numbering with hand-built bytes (no recorded traffic, which ... | MAJOR | Server platform |
+| PRO-10 | Golden tests pin the 7.2 numbering with hand-built bytes (no real traffic, which ... | MAJOR | Server platform |
 | PRO-11 | Open-Shen-Protocol's `README.md` credits AstaPS for the numbers taken from it. | MAJOR | Server platform |
 | PRO-12 | The base additions for M1 are made by hand under the "Base gaps" rule with the lock ... | MAJOR | Server platform |
 | PRO-13 | Every gap an M1 command still has after the generator runs is recovered from the 7.2 ... | MAJOR | Server platform |
