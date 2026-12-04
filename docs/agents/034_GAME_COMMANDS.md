@@ -288,7 +288,7 @@ pub enum CommandError {
 | `mpplay` | | `mpplay open <play_id> \| close <play_id>` | `command.mpplay` | Online | custom | 071, 032 (with `world-play`) |
 | `sceneplay` | | `sceneplay open <play_id> \| close <play_id> \| battle <play_id> <1\|2\|3\|4> [progress]` | `command.sceneplay` | Online | custom | 051, 032 (with `world-play`) |
 | `gallery` | | `gallery start <gallery_id> \| gallery stop <gallery_id>` | `command.gallery` | Online | custom | 051 (with `world-play`) |
-| `dailytask` | | `dailytask set <daily_task_id...>` | `command.dailytask` | Online | custom | 060 |
+| `dailytask` | | `dailytask set <daily_task_id...> \| dailytask claim` | `command.dailytask` | Online | custom | 060 |
 | `daily` | | `daily refresh` | `command.daily` | Online | custom | 054 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
@@ -550,6 +550,11 @@ task <id>`) before anything changes, as is a target in another player's world. I
 the daily tasks of <uid> to <ids>`. Named `set` as requested, since official has no one-step
 form; official `CLEAR`, `REFRESH`, `ADD`, `FINISH`, `ADDSURE`, `ADDPOSSIBLE`, `SETVAR`,
 `RESETVAR`, `SET_CYCLE_REFRESH`, `SETWEIGHT` and `REMOVEWEIGHT` are not built (QST-275).
+`dailytask claim` is Katheryne's score reward talk (official `onFinishTalk`, whose simulation GM
+also calls `takeScoreReward`) through 060's `daily::claim_by_gm`: the day refreshes if due, then
+the reward is taken with every check (own world, the day's commissions finished, not taken yet)
+and `DailyTaskScoreRewardNotify` sent. It answers `claimed the daily score reward of <uid>`, or
+the refusal's retcode.
 
 `daily refresh` has no official GM twin: 054's `daily::force_refresh` runs the target's daily
 reset now (one `DailyRefresh` with `boundaries` 1, `bought_today` cleared, the monthly audit roll
@@ -1863,3 +1868,8 @@ None.
   requests. Tests `a_gm_cast_chooses_the_first_fish_or_the_named_one_as_if_cast_at_the_pool` and
   `a_gm_cast_keeps_officials_angler_state_and_bait_checks` (world-gadget, seen failing on `todo!()`
   first) and `fishing_takes_cast_a_bait_and_an_optional_fish`. In-game check under ACC-322, not run.
+- [12-04-2026] On `fix/game-quest-teleport-and-galleries` (D-21): `dailytask claim` takes the
+  day's commission score reward as Katheryne's talk does, for testers who cannot reach her claim
+  option (QST-275). Tests `a_gm_claim_takes_the_score_reward_once_the_day_is_done` (player-quest)
+  and `dailytask_takes_set_with_task_ids_or_a_bare_claim`, both seen failing on `todo!()` first.
+  In-game check under QST-275, not run.

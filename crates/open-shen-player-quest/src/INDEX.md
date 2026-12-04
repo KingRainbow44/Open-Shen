@@ -201,7 +201,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `DailyTaskTables::finish_execs` (vars, the sure pool and the possible pool queue) and the quest
   cycle counts, the score reward, vars with their conds and
   quest and talk execs, `NOTIFY_DAILY_TASK`, `filter_city` and `DailyTaskFilterCityReq`,
-  `set_by_gm` (the console's `dailytask set`, `SetTasksError`), the burst, and `world_notify` (the task list, sent by the game seam at the world enter). Encounter points: `earn_attendance` (own world, open state 4104 or 4105, its own day,
+  `set_by_gm` (the console's `dailytask set`, `SetTasksError`), `claim_by_gm` (its `dailytask claim`, the score talk's path), the burst, and `world_notify` (the task list, sent by the game seam at the world enter). Encounter points: `earn_attendance` (own world, open state 4104 or 4105, its own day,
   the amounts of `DailyTaskTables::attendance`, a chest by its level, `chest_tier`),
   `on_parent_quest_changed` (a finished non-commission parent), `on_items_lost` (spent resin
   releases the long-term store), `take_attendance_reward` (1334, 1335, a row 2 commission drop
