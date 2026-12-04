@@ -1344,7 +1344,10 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   `AllWidgetDataNotify`'s `sorush_widget_data` (`is_need_destroy` 4). The 3.4 server has no Sorush
   widget, so what the server creates and sends, and whether the client then boards on its own, need
   a read of the 7.2 client. A console-spawned Sorush owned by the player shows no board prompt.
-  Nothing built until then; QST-171's Sorush check waits on it.
+  Nothing built until then; QST-171's Sorush check waits on it. Narrowed 12-04 (Progress): the
+  client boards and leaves through `VehicleInteractReq` on its own and reads only the retcode of
+  `QuickUseWidgetRsp`; still open are which entity the server creates for the request (the
+  widget row names gadget 45002001) and the field numbers of the request's three extra bools.
 
 ## Progress
 
@@ -1920,3 +1923,32 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
     `a_class_official_builds_no_widget_for_has_no_kind` and the pack test
     `the_recovered_and_legacy_names_resolve_89_of_the_7_2_widgets`. In-game: FEA-201's check
     reworded for 220065, not run.
+- [12-04-2026] (02:47:15) On `fix/game-sorush-and-airflow` (B-36, QST-171), client recovery by
+  static read of the 7.2 client, no code change:
+  - The 9655 sender (0x14CCB1A20) fills `sorush_info` (1214) from a param of kind 4: `pos` and
+    `rot` from the param, `slot` from its uint32, plus three bools the param also carries (message
+    instance offsets 0x28, 0x29, 0x2A). The maintainer-supplied 7.2 version dump lists only `pos`
+    9, `rot` 12 and `slot` 5, so the bools' field numbers are not recovered. The same sender has a
+    seventh oneof member at 3166 the dump also lacks.
+  - The Sorush manager's use (0x1490E2500) sends that param with the bools at 0x28 and 0x29 clear
+    and the one at 0x2A set to the negated caller flag; when a Sorush of the player is already out
+    (0x1490E2400) it opens a confirm page instead, whose accept (0x14C748C10) sends the param with
+    0x29 set and 0x2A from the page.
+  - The `QuickUseWidgetRsp` handler (0x14CCB3720) has no Sorush branch: it reads the retcode
+    (682, 686 and 1598 have their own toasts, any other nonzero one the generic retcode popup)
+    and the material.
+  - Leaving a Sorush is the client's own `VehicleInteractReq` (sender 0x14B328CE0: entity 2,
+    `OUT`, seat 13, `is_need_destroy` 11), sent from the manager (0x1490E1AB0 keeps it,
+    0x1490E1C00 destroys it). Boarding is an ability action (0x14A5C6AA0) that sends
+    `VehicleInteractReq` `IN` for the vehicle entity the avatar holds, not the F prompt
+    (0x14A34C470, the skiff's path). A console Sorush with no prompt is therefore expected.
+  - On a `VehicleInteractRsp`-raised event with `OUT` for the local player the manager may move
+    the avatar back to a stored spot (0x1490E2150).
+  - The B-36 popup "-1-4302" is the client's generic popup for a reply with retcode -1 (also seen
+    on `QuestDestroyNpcRsp`, 059 12-01). The gate trace has no reply with -1 to that player between
+    02:17Z and 02:19:44Z, so its source stays unknown.
+  - Not built: what the server creates for the request (the widget row names gadget 45002001,
+    `distanceToAvatar` 1, `heightToAvatar` 2, `destroyDistance` 80) and whether the board action
+    needs the vehicle to come from that request are not readable statically. The server keeps
+    answering `INVALID_WIDGET_MATERIAL_ID` (220076 has no kind). QST-171's Sorush check names the
+    runtime read that settles it.
