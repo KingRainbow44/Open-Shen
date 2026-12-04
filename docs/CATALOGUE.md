@@ -8713,11 +8713,10 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - [ ] **In-game:** `dungeon 3001 @<uid>`, then `give 2026` (20 s); the maze countdown jumps up by 20 s, and with no other kill the run fails about 260 s after it started instead of 240 s. `give 2027` adds 15 s the same way.
     - blocked: prerequisite (a foggy maze the 7.2 client draws; items 2026 and 2027 relax only play type 1, L13-3)
 - [x] **DUN-92** Dungeons whose group scripts require a stubbed common Lua module pass by script (the group side is WLD-122).
-  - [ ] **In-game:** `dungeon 4400 @<uid>` (scene 40950, whose groups require `V2_0/ThunderHole`);
+  - [x] **In-game:** `dungeon 4400 @<uid>` (scene 40950, whose groups require `V2_0/ThunderHole`);
     the domain's challenge starts, and defeating its monsters finishes it and settles the run as
     passed, with no Lua error for the scene's groups in the server log.
-    - FAIL 2026-12-04 C-16: region 1003 of group 240950001 never fires its enter (spawned inside, walked out and back, teleported in); worktop 1001 keeps no option, so the challenge cannot start.
-  - [ ] **In-game:** `dungeon 4400 @<uid>`; the avatar spawns inside region 1003 of group
+  - [x] **In-game:** `dungeon 4400 @<uid>`; the avatar spawns inside region 1003 of group
     240950001, whose enter fires once per run (no `trigger_count`, so 1) and sets worktop 1001 to
     its default state with option 7. The worktop stands at the room's centre, 22 m from the region:
     `tp 0 0 2 40950`, and F there shows the option; picking it starts the challenge.
