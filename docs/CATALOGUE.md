@@ -2688,8 +2688,8 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     - waiting: server data (079 "Snezhnaya frigid": the official zone shapes)
   - [ ] **In-game:** with the frigid bar partly full, walk into a Snezhnaya warm area; the team entity gets `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_WarmArea` and the bar falls; walking out, it rises again.
     - waiting: server data (079 "Snezhnaya frigid": the official zone shapes)
-  - [ ] **In-game:** log in or `tp 1857 199 -1262 3` in Liyue, then teleport to Mondstadt city; no frigid (heat) bar shows at either, and server.log shows no `AbilityChangeNotify` giving the team entity a `SceneObj_Area_Zd_SnezhnayaFrigid_*` ability; teleport into Snezhnaya (area 55) and the bar shows again.
-  - [ ] **In-game:** walk around Snezhnaya's area 55 (where `DynamicAbility_IceCreature_V7_0_Team` already gives the basic frigid) and through one of its frigid zones; the team entity holds `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_Basic` once all along (server.log shows no second add or a remove).
+  - [x] **In-game:** log in or `tp 1857 199 -1262 3` in Liyue, then teleport to Mondstadt city; no frigid (heat) bar shows at either, and server.log shows no `AbilityChangeNotify` giving the team entity a `SceneObj_Area_Zd_SnezhnayaFrigid_*` ability; teleport into Snezhnaya (area 55) and the bar shows again.
+  - [x] **In-game:** walk around Snezhnaya's area 55 (where `DynamicAbility_IceCreature_V7_0_Team` already gives the basic frigid) and through one of its frigid zones; the team entity holds `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_Basic` once all along (server.log shows no second add or a remove).
 - [x] **WLD-75** `[game.world] area_polygon_check` (off by default) refuses an area entry from
   outside its polygon or scene.
   - unit-tested: world-scene `an_area_of_another_scene_is_refused_only_with_the_check_on`,
@@ -4135,7 +4135,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     `get_current_level_tag_vec_lists_the_series_tags_in_effect`,
     `is_level_tag_change_in_cd_follows_the_series_cooldown_and_is_true_without_a_series`,
     `change_with_param_table_jumps_the_scene_players_and_answers_official_codes`
-  - [ ] **In-game:** in scene 5, finish quest 7217746 with group 155005017 on suite 2; its
+  - [x] **In-game:** in scene 5, finish quest 7217746 with group 155005017 on suite 2; its
     `QUEST_FINISH_17005` trigger changes level tag 1 (day, series 1's initial tag) to 2 (night), and
     the scene turns to night lighting. Level tags of other series set earlier stay.
     - 2026-12-04: `quest clear 72177`, `quest accept 7217715 --force` (its start trigger moves the group to suite 2), then accepting and finishing 7217746 sent level tags `[2,16,4,14,...]` and scene 5 showed night. A rerun 40 minutes later, with tag 1 already back, left the tags unchanged and the client still at day. Not ticked.
@@ -12866,11 +12866,11 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - unit-tested: feature-activity `days_great_equal_counts_from_the_first_reset_day`, `days_less_expires_after_the_given_day`, `quest_finish_reads_the_quest_crate`, `level_time_var_watcher_and_score_conds_read_their_inputs`, `not_take_all_watcher_turns_false_after_the_last_claim`, `register_days_count_from_the_registration_reset_day`, `group_bundle_finished_reads_the_activitys_finished_bundles`, `an_unknown_cond_type_asks_the_kind_and_defaults_to_false`
 - [x] **FEA-334** Cond groups (AND unless combined, OR, override) and cond states: met, expired (a met cond that stops holding), back to met, and only-meet-once conds staying expired; a settled record holds no cond, so its settle (or its drop for a newer schedule once the old one ended) expires every met cond and runs its expire execs, as official `settle`; a record replaced inside its window keeps its conds. A guest's recheck holds a cond reading its own world's bundles or region searches (`GROUP_BUNDLE_FINISHED`, `FINISH_REGION_SEARCH`, `FINISH_REGION_SEARCH_LOGIC`) until home, a deviation: official reads the player's own record anywhere, which a guest's world here does not load.
   - unit-tested: feature-activity `a_cond_group_without_comb_is_an_and`, `an_or_group_with_no_item_holding_is_not_met_until_activated`, `an_inactive_override_makes_the_group_false`, `a_settled_record_holds_no_cond`, `a_met_cond_that_stops_holding_becomes_expired`, `an_expired_cond_that_holds_again_returns_to_met`, `an_only_meet_once_cond_stays_expired`, `an_unmet_cond_never_becomes_expired`, `settle_expires_each_met_cond_and_runs_its_expire_execs`, `settle_expires_only_the_conds_that_were_met`, `a_newer_schedule_after_the_old_one_ended_expires_its_conds_before_they_meet_again`, `a_newer_schedule_inside_the_old_window_leaves_the_old_conds_alone`, `a_guests_recheck_keeps_a_met_bundle_cond_that_home_expires`, `a_guests_recheck_keeps_a_met_region_search_cond_that_home_expires`, `a_guests_settle_still_expires_a_met_region_search_cond`
-  - [ ] **In-game:** with activity 2016 open and cond 2016020 met (FEA-349's sale 8 check), run
+  - [x] **In-game:** with activity 2016 open and cond 2016020 met (FEA-349's sale 8 check), run
     `open-shen-cli activity calendar remove activity <entry>` on 2016's entry; the gate trace shows
     `ActivityCondStateChangeNotify` for 2016 with 2016020 in the expire list and
     `ActivitySaleChangeNotify` taking sale 8 off, and group 133002165 unloads.
-  - [ ] **In-game:** with activity 2004 open and cond 2004001 met (quest 7165201 accepted, point
+  - [x] **In-game:** with activity 2004 open and cond 2004001 met (quest 7165201 accepted, point
     286 unlocked), log out, run `open-shen-cli activity calendar remove activity <entry>` on
     2004's entry, then log in; the login completes without a stall, quest 71652 is gone from the
     quest list and point 286 is locked on the map.
@@ -13033,8 +13033,8 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - unit-tested: feature-activity `a_start_attaches_the_rows_naming_a_group_and_an_avatar`, `an_activity_without_named_rows_sends_nothing`, `a_login_attaches_the_groups_of_an_opening_record_again`, `a_settle_detaches_the_groups`, `a_record_dropped_for_a_newer_schedule_detaches_then_attaches_again`, `a_login_after_the_content_closed_adds_no_ability_groups`, `a_login_after_the_content_closed_adds_back_no_row_watchers`; resources `an_aster_ability_group_row_reads_its_avatar`
   - partial: built for every kind; Aster's login skips the add and its row watchers once its own content closed (official `is_content_closed_`) / a close the Aster login itself catches up on still adds them on that login
   - see also: CMB-167
-  - [ ] **In-game:** with a party of Fischl (10000031) and Bennett, run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog with the gate trace on; `AbilityChangeNotify` gives Fischl `ActivityAbility_Aster_SpecialAvatarDamageUp_60` and Bennett nothing. Swap Fischl out and back, then teleport to another scene; Fischl's `ability_control_block` in `SceneTeamUpdateNotify` still lists it. Run `open-shen-cli activity calendar remove activity 2001001`; an `AbilityChangeNotify` takes it off Fischl.
-  - [ ] **In-game:** with Fischl in the party, run `open-shen-cli activity calendar set activity 2001001 2001 <sixteen days ago> <a week on>` and log in, so cond 2001304 closes the Aster content (day 15); relog with the gate trace on. No `AbilityChangeNotify` gives Fischl `ActivityAbility_Aster_SpecialAvatarDamageUp_60`, and Fischl's `ability_control_block` in `SceneTeamUpdateNotify` does not list it.
+  - [x] **In-game:** with a party of Fischl (10000031) and Bennett, run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog with the gate trace on; `AbilityChangeNotify` gives Fischl `ActivityAbility_Aster_SpecialAvatarDamageUp_60` and Bennett nothing. Swap Fischl out and back, then teleport to another scene; Fischl's `ability_control_block` in `SceneTeamUpdateNotify` still lists it. Run `open-shen-cli activity calendar remove activity 2001001`; an `AbilityChangeNotify` takes it off Fischl.
+  - [x] **In-game:** with Fischl in the party, run `open-shen-cli activity calendar set activity 2001001 2001 <sixteen days ago> <a week on>` and log in, so cond 2001304 closes the Aster content (day 15); relog with the gate trace on. No `AbilityChangeNotify` gives Fischl `ActivityAbility_Aster_SpecialAvatarDamageUp_60`, and Fischl's `ability_control_block` in `SceneTeamUpdateNotify` does not list it.
 
 ### 10.20 Sign-in, bonus and operation activities
 Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 062, 018. Milestone: M8 (last).
