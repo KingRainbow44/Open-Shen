@@ -9538,6 +9538,8 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
     - FAIL 2026-12-04 C-19: the group registers as 42702 starts, but entering its region logs `GetQuestState` with entity 0 as a bad argument, so its exam never starts and nothing of the group shows.
     - FAIL 2026-12-04 C-19: 42702 registers the group, but walking into region 148200 starts no exam; its `can_start` calls `GetQuestState(context, 0, 42702)`.
     - [12-04-2026] pack `7.2.0-wave102` carries the fix: the scripts of groups 133004148, 133004149 and 133001244 pass the entering avatar (`evt.target_eid`, or the challenge's `evt.source_eid`) to `GetQuestState` instead of entity 0; the check needs a rerun on that pack
+    - FAIL 2026-12-04 A-28: on pack `7.2.0-wave102` the group registers on 42702, but entering region 148200 still starts no exam: its `can_start` and `can_collect_coin` test `evt.source == tostring(EntityType.AVATAR)`, a field no region event carries (official, and the server, put the entering entity's type in `evt.param2`), so both are always false.
+    - [12-04-2026] the rerun needs a pack whose groups 133004148, 133004149 and 133001244 test `evt.param2 == EntityType.AVATAR` there instead; region enters and leaves now log their event args at debug (`EnterRegion for group 133004148: param1 148200 param2 1 ...`).
 - [x] **QST-72** Scene tag execs: `ADD_SCENE_TAG`, `DEL_SCENE_TAG` and `CHANGE_SCENE_LEVEL_TAG`, in the player's own world (the level tag switch is WLD-98).
   - [ ] **In-game:** once main 3021 runs, finish step 302115 (`CHANGE_SCENE_LEVEL_TAG` 69, scene 3, removing scene tag 1168); the area's terrain switches to the new layout without a reload.
     - waiting: server data (079 "Quest accept data")
