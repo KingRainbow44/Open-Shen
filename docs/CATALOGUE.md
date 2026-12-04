@@ -7134,6 +7134,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - [ ] **In-game:** enter a mechanicus dungeon (`dungeon 7001`), whose main group's
     `Common/TowerDefense_Challenge` inits the play; building points show and spend on placing a
     tower, and the waves come from its monster pool.
+    - FAIL 2026-12-04 C-24: building points show (400), but the kill stage spawns no wave: `AutoPoolMonsterTide` in group 242006033 refuses its `point_array_id` (pool tide monster routes are unbuilt).
   - [ ] **In-game:** in co-op, the owner enters `dungeon 7001` alone and a guest joins after the
     play starts; the guest's building points show the play's initial points and the guest can
     place a tower.
@@ -7195,7 +7196,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `a_rotation_turns_a_point_array_platform_in_place_and_raises_its_one_way_end`,
     `only_a_point_array_platform_rotates`
   - see also: FEA-345
-  - [ ] **In-game:** enter a mechanicus dungeon (`dungeon 7001`) and let its main group start the
+  - [x] **In-game:** enter a mechanicus dungeon (`dungeon 7001`) and let its main group start the
     play; the build stage's `MultistagePlayInfoNotify` carries `mechanicus_info` with stage 1,
     the round and each player's uid, and the kill stage's with stage 3.
   - [ ] **In-game:** in the same dungeon, clear the first wave; the card stage's info carries
