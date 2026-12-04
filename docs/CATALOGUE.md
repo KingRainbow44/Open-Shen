@@ -1491,6 +1491,8 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
     - FAIL 2026-12-04 B8: the server sent (493.8, 612.6, -1600.2), yet the avatar fell to y 441 and
       died `ABYSS`; revives at waypoint 7's `tranPos` (499, 609.3, -1646) fell too, while the
       born point, on gadget 76001, held. The floor of scene 20134 looks missing on the client.
+    - waiting: client recovery (a runtime read of the 7.2 client: which level scene it loads for
+      scene 20134; the server sends every field official does, 034 12-04)
 - [x] **ACC-223** `spawn monster|gadget <id> [count] [level]` spawns at the target, within the parser's bounds; `spawn monster <id> <count> <level> <affix_id...>` adds affixes as official GM `-X` does (in-game under WLD-264 and CMB-113).
   - unit-tested: game `spawn_parses_monsters_with_a_level_and_gadgets_without`, `a_spawn_count_or_monster_level_past_the_parsers_bounds_is_rejected`, `spawn_monster_takes_every_word_after_the_level_as_an_affix`, `a_spawned_monster_gets_the_ops_affixes_and_their_abilities_once`
   - [x] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear at the avatar.
@@ -10151,6 +10153,8 @@ Crates: player-quest (`giving.rs`), script-player-quest (`giving.rs`). Plans: 06
 - [x] **QST-108** Gadget givings: a group script activates a giving on a gadget (`ActiveGadgetItemGiving`, -1 unless a block group script lists that gadget), the gadget opens the item giving panel, a hand-in keeps the offer and raises `EVENT_GADGET_GIVING_FINISHED` on the group.
   - unit-tested: player-quest `a_gadget_giving_marks_its_gadget_and_refuses_a_finished_one_off`, `a_gadget_record_on_a_quest_giving_is_refused_and_a_gadget_giving_keeps_its_gadget`, `activate_gadget_starts_a_gadget_record_and_says_so`, `activate_gadget_refuses_a_finished_one_off_and_materials_not_taken_back`, `a_gadget_giving_keeps_the_offer_and_tells_its_group`, `a_deactivated_gadget_giving_is_told_without_its_gadget`, `a_gadget_record_on_a_quest_row_is_refused`; script-player-quest `active_gadget_item_giving_needs_the_groups_gadget_and_answers_official_codes`, `a_gadget_giving_needs_a_scripted_gadget_and_a_restartable_giving`, `a_gadget_giving_change_raises_its_event_on_the_group_in_the_players_scene`
   - [ ] **In-game:** enter dungeon 1139 (scene 20134), or `tp 499 613 -1606 20134` (group 220134001's block anchor); its `GROUP_LOAD` trigger activates gadget giving 10000101 on gadget 1001, and interacting with that gadget opens the item giving panel.
+    - waiting: client recovery (a runtime read of the 7.2 client: which level scene it loads for
+      scene 20134, whose floor ACC-222's run found missing, 034 12-04)
   - [ ] **In-game:** at that gadget, hand in an item; group 220134001's `EVENT_GADGET_GIVING_FINISHED` trigger sets gadget 1001 to state 101 or 102.
 - [x] **QST-109** Taking a gadget giving back (`TakeBackGivingItemReq`) returns its materials and raises `EVENT_GADGET_GIVING_TAKEBACK`; `GetGivingItemList` tells a script what the gadget holds.
   - unit-tested: player-quest `take_back_refuses_anything_but_a_finished_gadget_giving_holding_materials`, `take_back_returns_the_materials_and_tells_the_group`, `gadget_items_lists_a_gadget_rows_materials_in_item_order`; script-player-quest `get_giving_item_list_answers_a_table_and_an_empty_one_on_a_miss`
