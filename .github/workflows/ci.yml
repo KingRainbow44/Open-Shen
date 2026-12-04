@@ -72,6 +72,7 @@ jobs:
             REGION: ci
             REGION_DB_PASSWORD: ci
             PUBLIC_IP: 127.0.0.1
+            GATE_ADDRESS: 127.0.0.1:22102
             TURNSTILE_SECRET_FILE: /nonexistent/turnstile
             TURNSTILE_SITE_KEY: ci
             ADMIN_TOKEN: ci
