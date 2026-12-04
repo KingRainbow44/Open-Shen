@@ -10847,7 +10847,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     and the bag holds none left.
   - [x] **In-game:** open `1020 20` (the 1.0 weapon banner) and make a ten-pull; it takes 10
     Intertwined Fate and every five-star result is a weapon.
-  - [ ] **In-game:** (PRO-148 batch 34) on a fresh account, open Beginners' Wish, then Wanderlust
+  - [x] **In-game:** (PRO-148 batch 34) on a fresh account, open Beginners' Wish, then Wanderlust
     Invocation, and make a ten-pull on each; each ten-pull button shows its banner's fate, any
     wish count reads against Beginners' Wish's 20, Wanderlust Invocation shows no limit and both
     pulls go through. A swap of `DoGachaRsp` 7 and 11 or `GachaInfo` 15 and 12 would put the
