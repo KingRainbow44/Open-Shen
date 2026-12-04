@@ -8915,7 +8915,7 @@ Crates: feature-tower (`schedule.rs`, `record.rs`, `handlers.rs`). Plans: 070. M
 Crates: feature-tower (`team.rs`, `progress.rs`), game seam (`tower.rs`). Plans: 070, 050, 032. Milestones: M7.
 - [x] **DUN-57** `TowerTeamSelectReq` checks the teams (the floor's team count, no empty or oversized team, no avatar in both halves or outside the roster, the floor enterable) and starts the run at chamber 1.
   - unit-tested: feature-tower `teams_are_ordered_by_their_tower_team_id`, `a_team_count_other_than_the_floor_team_num_is_refused`, `an_empty_or_oversized_team_fails`, `an_avatar_in_both_halves_is_refused`, `an_avatar_outside_the_roster_is_refused`, `team_select_starts_the_run_at_the_first_level`, `a_locked_floor_answers_with_its_enterable_retcode`, `a_closed_tower_refuses_team_select`, `the_handler_answers_with_the_retcode`
-  - [ ] **In-game:** pick two teams for floor 9; the selection is accepted. Picking the same character in both teams is refused by the client or the server.
+  - [x] **In-game:** pick two teams for floor 9; the selection is accepted. Picking the same character in both teams is refused by the client or the server.
 - [x] **DUN-103** A second team select within 3 s is `FREQUENT`, and a select inside a level is refused and keeps the run.
   - unit-tested: feature-tower `a_second_select_within_three_seconds_is_too_frequent`, `a_select_inside_a_level_is_refused_and_keeps_the_run`
 - [x] **DUN-58** `TowerEnterLevelReq` enters the level (070's checks, then 050's entry with the level row's star conditions, monster level and buffs), with the first chosen team locked on the field.
