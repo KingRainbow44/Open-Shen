@@ -1861,13 +1861,13 @@ None.
   `team_takes_set_and_at_least_one_avatar`, seen failing on `todo!()` first. In-game check under
   ACC-320, not run.
 - [12-04-2026] On `fix/game-quest-teleport-and-galleries`: `fishing cast <bait_id> [fish_entity_id]`
-  (node `command.fishing`, Online, custom, ACC-322) is official GM `FISHING CAST`'s
+  (node `command.fishing`, Online, custom, ACC-323) is official GM `FISHING CAST`'s
   `castRodByGm`, for clients that cannot aim a cast: the angler's pool chooses the named fish, else
   its first, as if a cast landed on the pool, with the angler state (none or ended) and the bait
   checks kept and `FishChosenNotify` sent; the bite, the battle and the catch stay the client's
   requests. Tests `a_gm_cast_chooses_the_first_fish_or_the_named_one_as_if_cast_at_the_pool` and
   `a_gm_cast_keeps_officials_angler_state_and_bait_checks` (world-gadget, seen failing on `todo!()`
-  first) and `fishing_takes_cast_a_bait_and_an_optional_fish`. In-game check under ACC-322, not run.
+  first) and `fishing_takes_cast_a_bait_and_an_optional_fish`. In-game check under ACC-323, not run.
 - [12-04-2026] On `fix/game-quest-teleport-and-galleries` (D-21): `dailytask claim` takes the
   day's commission score reward as Katheryne's talk does, for testers who cannot reach her claim
   option (QST-275). Tests `a_gm_claim_takes_the_score_reward_once_the_day_is_done` (player-quest)

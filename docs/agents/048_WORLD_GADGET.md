@@ -4260,7 +4260,7 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   unticked in-game check under FEA-218; whether the console-started gallery's missing HUD also
   clears once the draft runs is part of that rerun.
 - [12-04-2026] On `fix/game-quest-teleport-and-galleries`: `cast_by_gm` is official
-  `FishPoolComp::castRodByGm` behind the console's `fishing cast` (034, ACC-322): the angler at a
+  `FishPoolComp::castRodByGm` behind the console's `fishing cast` (034, ACC-323): the angler at a
   pool in state none or ended with the bait held gets the named fish of the pool, else its first in
   entity id order, as chosen, its cast point the pool's position, and `FishChosenNotify`. Official
   refreshes an empty pool's stock first; that refresh is left out, and a pool with no fish answers
