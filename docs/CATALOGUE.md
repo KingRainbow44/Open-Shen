@@ -1867,6 +1867,20 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
   - [x] **In-game:** in co-op with the guest beside the host, the host runs `tp` to a spot in the
     same scene 30 m straight up and glides down, then does it again; on the guest's client the
     host's avatar and glider show at the new spot each time and stay drawn after landing (B-29).
+- [x] **WLD-428** An entry whose `PlayerEnterSceneNotify` the client has not answered yet (the 7.2
+  client holds it while a panel or dialog is open) leaves the player in its old scene at its last
+  known position, as official keeps the current scene and the avatar on it until
+  `EnterSceneReadyReq`: `NpcTalkReq`, `ItemGivingReq`, `TakeBackGivingItemReq` and the
+  current-avatar checks (equip, item use) answer as before the teleport meanwhile.
+  - unit-tested: world-scene `an_unanswered_goto_is_not_past_ready_until_the_client_answers`,
+    `a_move_out_of_the_world_is_past_ready`; player-quest
+    `npc_talk_during_an_unanswered_entry_is_answered_in_the_old_scene`,
+    `a_giving_during_an_unanswered_entry_is_taken_in_the_old_scene`
+  - [ ] **In-game:** raise the adventure rank with console `set_prop` (10013, as R-6 did) so a
+    panel opens, and before closing it run console `tp` to a spot in the same scene; while the gate
+    log shows the `PlayerEnterSceneNotify` still unanswered (no `EnterSceneReadyReq`), talk to an
+    NPC next to the avatar: `NpcTalkRsp` answers retcode 0 at once and the dialogue opens, and the
+    held teleport loads once the panel closes.
 - [x] **WLD-15** Walking up to a locked waypoint unlocks it (`UnlockTransPointReq`): own world only,
   a far reach answers `DISTANCE_LONG`, and the unlock event reaches the map and quests.
   - unit-tested: world-scene `check_point_reach_refuses_far_points`,

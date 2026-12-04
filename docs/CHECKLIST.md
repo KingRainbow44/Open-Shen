@@ -335,6 +335,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   transfer (170) until relog: the 7.2 client never answered the `PlayerEnterSceneNotify`. A quest
   transmit and a console `tp` now replace an entry the client never answered, as official
   `jumpToScene` never checks `isInTransfer`. Tests: QST-82, ACC-222.
+- [ ] **R-6** (fixed for rerun) A console `tp` in the same scene went unanswered for 76 s while a
+  panel held the 7.2 client's `PlayerEnterSceneNotify`, and `NpcTalkReq` answered -1 meanwhile.
+  As official, an unanswered entry now keeps the player in its old scene for the talk, giving and
+  current-avatar checks (041, 12-04 entry). Tests: WLD-428.
 - [ ] **D-19** (fixed for rerun) Balloon gallery 1001's record board started nothing: the board's
   `SceneGadgetInfo` lacked the script's `draft_id`, which official sends. Whether the console
   start's missing HUD also clears is part of the rerun. Tests: FEA-218, WLD-325, WLD-326, WLD-329.

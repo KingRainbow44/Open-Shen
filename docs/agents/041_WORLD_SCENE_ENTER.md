@@ -1525,3 +1525,21 @@ feature each proves:
   `presence_carries_the_owned_worlds_tag_ops_without_a_transient_dungeons`,
   `presence_keeps_the_loaded_own_world_tags_while_a_guest`,
   `a_home_owner_gets_the_tags_of_its_owned_world`. In-game: one WLD-77 check, unticked.
+- [12-04-2026] (02:18:47) WLD-428 on `fix/world-scene-same-scene-goto`. R-6 saw a console `tp`
+  in the same scene go unanswered for 76 s: the 7.2 client held the `PlayerEnterSceneNotify`
+  while a panel was open (it had just been raised from adventure rank 12 to 25) and sent
+  `EnterSceneReadyReq` with that token right after its dialog closed (`ClientLockGameTimeNotify`),
+  as the M7 domain panel did; the notify matched the answered ones field for field, so nothing on
+  the wire needs changing. Meanwhile `NpcTalkReq` answered -1, stricter than official: official
+  `onNpcTalkReq` and the giving handlers check `getCurScene`, and `isCurAvatarOnScene` reads the
+  avatar's `isOnScene`, and both hold the old scene until `enterSceneReady` (`disappearInCurScene`
+  or `leaveCurScene` run there). Fix: `past_enter_ready(world, player)` (an entry past `Notified`,
+  or `LeavingWorld`) replaces `is_entering` in the seam's `cur_avatar_on_scene`, and player-quest's
+  `WorldReads` gains `cur_scene` (the `ScenePresence` scene, official `getCurScene`) for the talk
+  and giving checks. `location` keeps reading nowhere mid-transfer, as official
+  `isNotInSceneRange` checks `isInTransfer`. Tests seen failing first: world-scene
+  `an_unanswered_goto_is_not_past_ready_until_the_client_answers`,
+  `a_move_out_of_the_world_is_past_ready`; player-quest
+  `npc_talk_during_an_unanswered_entry_is_answered_in_the_old_scene`,
+  `a_giving_during_an_unanswered_entry_is_taken_in_the_old_scene`. In-game: one WLD-428 check,
+  unticked.
