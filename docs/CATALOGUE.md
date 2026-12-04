@@ -640,7 +640,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   - unit-tested: player-core
     `a_gained_phlogiston_item_adds_its_param_times_the_count_up_to_the_limit`
   - see also: WLD-416, ACC-305
-  - [ ] **In-game:** in Natlan, run `give 120961 2` then `give 120961 5`; the item never shows in
+  - [x] **In-game:** in Natlan, run `give 120961 2` then `give 120961 5`; the item never shows in
     the bag, the first `PlayerPropNotify` sets prop 10054 to 40 and the second to 100, each with
     a `ServerGlobalValueChangeNotify` setting the team entity's `SGV_PlayerTeam_Phlogiston` to the
     same value, and the phlogiston bar fills to match (ACC-305).
