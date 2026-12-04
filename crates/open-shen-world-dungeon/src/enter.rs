@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_types::{DungeonId, PointId, Retcode, SceneId, SceneType, Uid, Vec3};
 use open_shen_world_combat::all_avatars_dead;
 use open_shen_world_group::challenge::SceneDungeonType;
+use open_shen_world_group::event::raise;
 use open_shen_world_scene::enter::{
     Entering, ScenePresence, TransferDest, TransferReason, begin_transfer,
     begin_transfer_replacing, can_transfer, can_transfer_replacing, set_return_location,
@@ -25,7 +26,7 @@ use crate::events::DungeonLeft;
 use crate::instance::{DungeonPhase, DungeonScene, create, dungeon_of, reset, start};
 use crate::level_config::keep_dropped_level_configs;
 use crate::revive::revives_left;
-use crate::settle::{DungeonOutcome, FailReason, settle};
+use crate::settle::{DungeonOutcome, FailReason, settle_with};
 use crate::tower::TowerRun;
 
 /// Where a quit without a `ReturnPoint` lands, with a warning.
@@ -517,14 +518,14 @@ fn settle_lone_run(world: &mut World, player: Entity, scene: Entity, reason: Qui
         return false;
     }
 
-    let outcome = match reason {
-        QuitReason::DieOption => DungeonOutcome::Fail(FailReason::Quit),
+    let (outcome, by_quit) = match reason {
+        QuitReason::DieOption => (DungeonOutcome::Fail(FailReason::Quit), false),
         QuitReason::Client
         | QuitReason::CountdownElapsed
         | QuitReason::Reset
-        | QuitReason::AllDied => DungeonOutcome::Cancel,
+        | QuitReason::AllDied => (DungeonOutcome::Cancel, true),
     };
-    settle(world, scene, outcome);
+    settle_with(world, scene, outcome, by_quit, raise);
     true
 }
 
@@ -734,6 +735,7 @@ mod tests {
     use crate::config::DungeonConfig;
     use crate::events::DungeonStarted;
     use crate::pass::PassInput;
+    use crate::settle::settle;
     use crate::testing::*;
 
     #[derive(Resource, Default)]

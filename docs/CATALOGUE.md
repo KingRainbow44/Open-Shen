@@ -8939,11 +8939,12 @@ Crates: feature-tower (`team.rs`, `progress.rs`), game seam (`tower.rs`). Plans:
   - [ ] **In-game:** pick a blessing in a chamber; it applies to the team, and picking again is refused.
   - [x] **In-game:** pick a blessing in a chamber, fail it and retry; the retry offers the blessing choice again and the old pick is not on the team. Unticked: a failed chamber's settle and challenge finish now also carry the strengthen advice on floors whose dungeon has a base row (DUN-41).
   - [ ] **In-game:** enter chamber 1 of a floor and note the blessings offered; surrender, pick the teams again, relog and enter chamber 1 again; the same blessings show. After the daily reset (admin-set clock) and reopening the Abyss menu, chamber 1 rolls a new offer.
-- [x] **DUN-60** `TowerSurrenderReq` inside a chamber cancels the level and resets the run (outside a level it only resets the run), and returns the player to the spire.
-  - unit-tested: feature-tower `surrender_in_a_level_cancels_it_and_resets_the_run`, `surrender_outside_a_level_only_resets_the_run`; world-dungeon `surrender_settles_the_level_as_a_cancel`, `surrender_off_a_tower_level_is_refused`, `a_quit_request_leaves_a_tower_level_at_once`, `a_surrender_during_the_retry_transfer_cancels_the_fresh_level`
+- [x] **DUN-60** `TowerSurrenderReq` inside a chamber cancels the level and resets the run (outside a level it only resets the run), and returns the player to the spire on the level's fail countdown (official surrender sets no quit reason).
+  - unit-tested: feature-tower `surrender_in_a_level_cancels_it_and_resets_the_run`, `surrender_outside_a_level_only_resets_the_run`; world-dungeon `surrender_settles_the_level_as_a_cancel`, `surrender_closes_the_level_on_the_fail_countdown`, `surrender_off_a_tower_level_is_refused`, `a_quit_request_leaves_a_tower_level_at_once`, `a_surrender_during_the_retry_transfer_cancels_the_fresh_level`
   - [ ] **In-game:** surrender inside a chamber; the run ends and the Abyss menu shows no run in progress. Unticked: `surrender` now finds the level the player heads into first, as `add_buff` does (11-30 02:29).
   - [ ] **In-game:** surrender in a chamber; the run ends and the player returns to the spire. Unticked: as above.
   - [ ] **In-game:** surrender inside a chamber; the 7.2 client skips the failure dialog and reopens the chamber's team page, and the chamber can be entered again.
+  - [ ] **In-game:** in a floor 9 chamber press Exit, Reconfigure Party, Confirm; the team page opens and stays open, with no move to the spire for 30 s (dungeon 3665's fail countdown), and starting from it enters the chamber again with the new teams.
 
 ### 8.16 Spiral Abyss: chamber runtime
 Crates: world-dungeon (`tower.rs`), feature-tower (`mirror.rs`), game seam (`tower.rs`), script-world-dungeon. Plans: 050, 070. Milestones: M7.

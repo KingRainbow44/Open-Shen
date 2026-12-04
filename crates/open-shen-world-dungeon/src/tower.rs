@@ -1748,6 +1748,21 @@ mod tests {
         assert_eq!(instance.phase, cancelled);
     }
 
+    // Official surrender sets no quit reason, so the level waits its fail countdown.
+    #[test]
+    fn surrender_closes_the_level_on_the_fail_countdown() {
+        let mut harness = Harness::new();
+        enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
+        let player = harness.player(OWNER);
+        let now = harness.world.resource::<WallClock>().now();
+
+        surrender(&mut harness.world, player).unwrap();
+        harness.settle();
+
+        let result = &harness.events::<DungeonSettled>()[0].result;
+        assert_eq!(result.close_at, now.saturating_add(Duration::from_secs(20)));
+    }
+
     #[test]
     fn a_quit_request_leaves_a_tower_level_at_once() {
         let mut harness = Harness::new();

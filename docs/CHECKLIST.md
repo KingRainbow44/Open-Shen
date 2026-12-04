@@ -501,7 +501,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
 - [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (13 tests): DUN-52, DUN-53, DUN-54, DUN-102, DUN-55, DUN-56, DUN-115
-- [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (7 tests): DUN-57, DUN-58, DUN-59, DUN-60
+- [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (8 tests): DUN-57, DUN-58, DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (8 tests): DUN-62, DUN-63, DUN-64, DUN-66, DUN-117
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-69, DUN-70
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (14 tests): QST-3, QST-4, QST-8, QST-9, QST-10, QST-13, QST-18, QST-16
