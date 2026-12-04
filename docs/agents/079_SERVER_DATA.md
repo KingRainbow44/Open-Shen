@@ -2513,6 +2513,9 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   banners and the weapon banner, 318 displaying four-star 15427) and their pools in `GachaPool`.
   A banner window is not a pack resource, so an operator calendar entry opens each. The pity, wish
   and radiance values and the other banners' official rows are still missing.
+- [12-04-2026] Their prefabs, `GachaShowPanel_A316` to `A318`, are not in the 7.2 client, so the
+  game leaves rows 316 to 318 out at load and their calendar entries stay closed (063, FEA-15).
+  The rows stay in the pack for a client that ships the prefabs.
 - [11-30-2026] Chronicled wish fallback for the next pack (FEA-31), from the Fandom wiki's
   "Chronicled Wish" page, not official: the character event rates (0.6% five-star, 5.1%
   four-star, the five-star at 90 and a four-star every 10, so the character event's
