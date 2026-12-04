@@ -172,6 +172,11 @@ pub enum Msg {
         controller: Controller,
         characters: Vec<CardGuid>,
     },
+    /// The side's Select offer is over, `card` the offered one it picked (7.2 `discover_end`).
+    DiscoverEnd {
+        controller: Controller,
+        card: CardGuid,
+    },
     /// A side's Discover refreshes left (7.2 `discover_refresh_count`).
     DiscoverRefreshCount {
         controller: Controller,

@@ -97,6 +97,8 @@ impl TokenKey {
     pub const ATTACH_ANEMO: Self = Self(15);
     pub const COUNTER: Self = Self(16);
     pub const SET_DAMAGE_ELEMENT: Self = Self(17);
+    /// The id a henshin turned the card into; the 7.2 client draws the card by it, not its id.
+    pub const HENSHIN_CARD_ID: Self = Self(18);
     /// Nightsoul points; the client's `GCGTokenType` skips 24 and 25.
     pub const NYX_VALUE: Self = Self(27);
     /// Mavuika's Fighting Spirit, as the 7.1 client numbers `GCG_TOKEN_SPECIAL_ENERGY`.

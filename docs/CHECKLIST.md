@@ -348,6 +348,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   before `DungeonSettleNotify`; official settles the dungeon first, and now so do we. Tests: FEA-267.
 - [ ] **D-21** (built) `dailytask claim` takes the day's commission score reward as Katheryne's
   talk does, so PRO-239's `DailyTaskScoreRewardNotify` can be seen. Tests: QST-275, then PRO-239.
+- [ ] **C-9** (fixed for rerun) After Seats Sacred and Secular the table kept drawing Furina's
+  summon as Salon Members: the 7.2 client draws a henshin card by its `GCG_TOKEN_HENSHIN_CARD_ID`
+  token (18) and ignores the id in `GCGMsgCardHenshin`. Every henshin now sets that token to the
+  new id (076, 12-04 entry). Tests: GCG-80.
+- [ ] **C-12** (fixed for rerun) Lepine-Pauline's Select offer never closed on the 7.2 table: the
+  client finishes an offer on `GCGMsgDiscoverEnd` (`GCGMessage` case 230), which nothing sent. The
+  pick's pack now opens with it, naming the picker and the picked card (076, 12-04 entries).
+  Tests: GCG-71.
 
 ## 2. Unbuilt work
 
