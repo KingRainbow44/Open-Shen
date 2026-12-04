@@ -13,6 +13,7 @@ services:
         environment:
             OPEN_SHEN__RESOURCES__PATH: /pack
             OPEN_SHEN__GATE__ADVERTISE_HOST: ${PUBLIC_IP:-127.0.0.1}
+            OPEN_SHEN__SDK__GATE_ADDRESS: ${PUBLIC_IP:-127.0.0.1}:22102
             OPEN_SHEN__SDK__DATABASE__URL: sqlite:///data/accounts.db
             OPEN_SHEN__DBGATE__DATABASE__URL: sqlite:///data/region-dev.db
         stop_grace_period: 100s

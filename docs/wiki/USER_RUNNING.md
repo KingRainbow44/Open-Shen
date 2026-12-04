@@ -58,6 +58,10 @@ mount `resources/open-shen.compose.toml` and set the rest from the environment.
   `OPEN_SHEN__SERVER__REGION='"123"'`.
 - Secrets (database passwords, the NATS token) belong in environment variables or the env files
   below, never in the TOML file. The server never logs an environment value.
+- `[sdk] gate_address` is the gate sdk names when the 7.2 client asks before its login, as
+  `ip:port`. The dev and all-in-one compose files set it from `PUBLIC_IP`, the deployment from
+  `GATE_ADDRESS` in `deploy.env` (any one region's `PUBLIC_IP:GATE_1_PORT`). Left unset, sdk
+  answers 404 and the client tries official addresses instead.
 
 ## Keys and the patched client
 
@@ -289,6 +293,11 @@ does not work here, since every copy needs its own id and every gate its own por
 
 ## Troubleshooting
 
+- **The client stops right after the password login, the Start button grey.** sdk refused the
+  login because its `x-rpc-device_id` header never arrived; sdk's log warns that a login was
+  refused without it. A proxy in front of sdk has to pass headers holding an underscore: Caddy
+  2.11 needs `expected_underscore_headers x-rpc-device_id` in its global `servers` block (the
+  shipped `Caddyfile` has it), nginx needs `underscores_in_headers on`.
 - **The client stays on the region list.** Dispatch has no live gate to offer for the region, or
   does not know the region. Check `docker compose ps` in the region project, and that the region
   is in `DISPATCH_REGIONS`; dispatch ignores a region it has no entry for.

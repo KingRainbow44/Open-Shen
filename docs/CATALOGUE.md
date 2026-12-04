@@ -17427,6 +17427,10 @@ Crates: `resources/` (Dockerfile, compose files, Caddyfile, nats.conf, keys over
 - [x] **PLT-230** Caddy is the HTTP origin: dispatch's paths to dispatch, the rest to sdk, `CF-Connecting-IP` stripped and the `x-rpc-device_id` header let through Caddy's underscore filter.
   - unit-tested: open-shen `the_caddyfile_routes_every_dispatch_path`, `the_caddyfile_strips_cf_connecting_ip`, `the_caddyfile_lets_the_device_id_header_through`
   - [ ] **In-game:** with the dev stack up, point the patched client at `http://127.0.0.1:8080` and log in with an account password; the login passes instead of failing with -3001.
+- [x] **PLT-315** Every compose stack sets `[sdk] gate_address`: `${PUBLIC_IP:-127.0.0.1}:22102` in the dev stack and the all-in-one container, the required `GATE_ADDRESS` (one region's `PUBLIC_IP:GATE_1_PORT`) for the deployment's global sdk, so the 7.2 client's `getGateAddress` gets a gate, not a 404.
+  - unit-tested: open-shen `every_sdk_answers_get_gate_address_with_the_gate_it_publishes`
+  - see also: PLT-49
+  - [ ] **In-game:** with `RUST_LOG=debug` and the dev stack up, point the patched client at `http://127.0.0.1:8080` and log in; sdk's log shows `GET /dispatch/dispatch/getGateAddress -> 200 OK` before the password login, and the login reaches the world.
 - [x] **PLT-231** `dev-hub-override.yml` binds the hub folder so a server run with `cargo run` on the host joins the dev stack without root.
   - [ ] **In-game:** follow DEV_SETUP's "Running one server from `cargo run`" for the game: stop the game container, start `open-shen-game` on the host, log in; the avatar spawns and the host game's log shows the player.
 - [x] **PLT-232** The deployment: a global stack (`deploy-compose.yml`: NATS with token auth and the 10 MiB payload, the accounts Postgres, sdk, dispatch, Caddy on 80 and 443) and one Compose project per region (`region-compose.yml`: its Postgres, node, dbgate, game, gate, multi, admin), with the registration page behind `registration-override.yml`.

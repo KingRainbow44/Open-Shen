@@ -395,6 +395,25 @@ fn the_caddyfile_lets_the_device_id_header_through() {
 }
 
 #[test]
+fn every_sdk_answers_get_gate_address_with_the_gate_it_publishes() {
+    let port = GateConfig::default().listen.port();
+    let local_gate = format!("${{PUBLIC_IP:-127.0.0.1}}:{port}");
+    let with_a_gate = [
+        ("resources/dev-compose.yml", DEV_COMPOSE, "open-shen-sdk"),
+        ("src/docker-compose.yml", SOLO_COMPOSE, "open-shen"),
+    ];
+    for (name, compose, binary) in with_a_gate {
+        let sdk = service_running(compose, binary);
+        let address = setting(&sdk, "OPEN_SHEN__SDK__GATE_ADDRESS");
+        assert_eq!(address, Some(local_gate.as_str()), "{name}");
+    }
+
+    let global_sdk = service_running(DEPLOY_COMPOSE, "open-shen-sdk");
+    let address = setting(&global_sdk, "OPEN_SHEN__SDK__GATE_ADDRESS");
+    assert!(address.is_some_and(|value| value.starts_with("${GATE_ADDRESS:?")));
+}
+
+#[test]
 fn stop_grace_period_exceeds_the_shutdown_bounds() {
     for (name, compose, config) in COMPOSE_FILES {
         let graces = grace_periods(compose);

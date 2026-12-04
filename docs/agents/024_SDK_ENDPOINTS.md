@@ -884,7 +884,9 @@ reference dispatch answers the 7.2 client with (the client copy was not recovere
 sdk plugins carry no `getGateAddress` string). Unset, the path answers 404. Agent picks: a config
 key rather than reading `[gate]` (a lone sdk has no gate section; gates of several regions would
 need dispatch's table), retcode 0 (hk4e-api sends its fail code beside `"OK"`), the region
-ignored.
+ignored. Every shipped compose file sets it: the dev and all-in-one stacks to
+`${PUBLIC_IP:-127.0.0.1}:22102`, the deployment's global sdk to the required `GATE_ADDRESS`
+(one region's gate, since one sdk serves every region).
 
 ### Failure handling
 
@@ -1082,6 +1084,8 @@ proves:
 - [x] The free pay page's checkout path routed explicitly, the fallback kept; test
   `the_checkout_path_is_the_pay_page_without_an_order_marker`.
 - [x] `gate.rs`: `[sdk] gate_address` and `getGateAddress`, tests first.
+- [x] `headers.rs`: `DeviceId::for_login`, the absent-header warning on the four logins; the
+  compose files set `[sdk] gate_address` (test `every_sdk_answers_get_gate_address_with_the_gate_it_publishes`).
 
 ## Open questions
 
@@ -1213,3 +1217,10 @@ proves:
     prompt is the gate's (PLT-255).
   - DONE in part, kept open: "Record the in-game checks" is done (CATALOGUE 14.4); the endpoint
     sweep is PLT-40's first in-game check and waits on a client run (not run here).
+- [12-03-2026] (23:53:24) Split stack logins stalling after `appLoginByPassword` (HTTP 200, no
+  combo login): reproduced natively with a proxy that drops underscore headers, which answers
+  `-3001` for the password login and refuses the cached `verifySToken` too; the stack's own
+  proxy config predated the shipped `Caddyfile`'s `expected_underscore_headers`. Through a proxy
+  that passes the header, the shipped `open-shen.compose.toml` split stack and the all-in-one
+  example config both log a fresh account in through sdk, dispatch and gate. Added the
+  absent-header warning and `gate_address` in every compose file (it was in the example only).
