@@ -1626,7 +1626,7 @@ Crates: game (`console/`), admin, sdk, player-core. Plans: 034, 035. Milestones:
 - [x] **ACC-325** `clock <hour>[:<minute>]` moves the target's in-world game clock (the one `PlayerGameTimeNotify` carries) forward to the next such time of day, never back and even while the time is locked, as official GM `PLAYER CHANGE_GAME_TIME`; a co-op guest, who does not own its scene, is refused.
   - plan: 034, 039
   - unit-tested: world-scene `a_gm_time_set_moves_a_locked_clock_to_the_next_such_minute_and_refuses_a_guest`; game `clock_reads_an_hour_or_an_hour_and_minute_of_the_day`
-  - [ ] **In-game:** in the big world at daytime, type `clock 22:00 @<uid>` on stdin; the reply says `set the game clock to 22:00 of day <n>`, and without a relog the sky turns to night and the time on the Paimon menu's clock reads 22:00.
+  - [x] **In-game:** in the big world at daytime, type `clock 22:00 @<uid>` on stdin; the reply says `set the game clock to 22:00 of day <n>`, and without a relog the sky turns to night and the time on the Paimon menu's clock reads 22:00.
   - [ ] **In-game:** with a second client joined as a co-op guest, type `clock 6 @<guest uid>`; the reply says the guest does not own its scene and the host's clock is unchanged.
 
 ### 1.44 Feature commands
@@ -1655,6 +1655,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - unit-tested: game `fishing_takes_cast_a_bait_and_an_optional_fish`; world-gadget `a_gm_cast_chooses_the_first_fish_or_the_named_one_as_if_cast_at_the_pool`, `a_gm_cast_keeps_officials_angler_state_and_bait_checks`
   - see also: FEA-177, WLD-290
   - [ ] **In-game:** with `openstate 1410 1 @<uid>`, rod 200900 and bait 111023, `tp 1856 198 -1265 3 @<uid>`, enter fishing at pool 1002 and take the rod out, then type `fishing cast 111023 @<uid>`; the reply says `fish <entity id> chose bait 111023`, the gate trace shows `FishChosenNotify` with that fish, and the client's `FishBiteReq`, `FishBattleBeginReq` and `FishBattleEndReq` follow with retcode 0, the catch landing in the bag.
+    - FAIL 2026-12-04 A-33: the chosen fish gets no `FishBiteReq` while no bobber is out (no client cast); it escapes after 60 s.
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1
@@ -5250,7 +5251,7 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
   - [ ] **In-game:** on a pack of format 2.12 or later, open the level 21 common Mondstadt chest at
     scene 3 group 133007023 config 344; its 3 Anemo Sigils (305, `autoEnterBag` true in the
     material excel) go straight to the bag with a drop hint and leave no trifle.
-  - [ ] **In-game:** on a pack edit putting an `autoEnterBag` material (305) in a hilichurl drop row, restart, `spawn monster 21010101 1` and kill it; the material goes straight to the bag with a drop hint and leaves no trifle, while the rest falls.
+  - [x] **In-game:** on a pack edit putting an `autoEnterBag` material (305) in a hilichurl drop row, restart, `spawn monster 21010101 1` and kill it; the material goes straight to the bag with a drop hint and leaves no trifle, while the rest falls.
 - [x] **WLD-255** Elemental skills that make particles drop `ceil(baseEnergy * ratio / per_ball)`
   balls per scene player (owner-only), each pickup filling the picker's burst; more than 20 is
   refused and big-world-only balls skip dungeons.
@@ -8727,7 +8728,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
     - 2026-12-04 A-31: domain 1001 sets `forbiddenRestart`, and its 7.2 die prompt offers only Abandon Challenge, Lower Difficulty and Retry from the Door of Resurrection (`OPT_REVIVE`), so the check moved to dungeon 8.
 - [x] **DUN-87** A restart is refused for a daily run before its success, while a member is in transfer, or under `[game.dungeon] forbid_restart` (off by default).
   - unit-tested: world-dungeon `a_daily_restart_before_success_is_refused`, `a_restart_with_a_member_in_transfer_changes_nothing`, `forbidden_restart_is_refused_only_with_the_switch`
-  - [ ] **In-game:** with `[game.dungeon] forbid_restart = true` and a pack edit setting `forbiddenRestart` on daily domain 4200's row (no 7.2 daily row sets it; the refusal needs the row flag and the switch), clear 4200 alone, claim and press Continue challenge; no fresh run starts.
+  - [x] **In-game:** with `[game.dungeon] forbid_restart = true` and a pack edit setting `forbiddenRestart` on daily domain 4200's row (no 7.2 daily row sets it; the refusal needs the row flag and the switch), clear 4200 alone, claim and press Continue challenge; no fresh run starts.
 - [x] **DUN-88** The die prompt's replay is refused while a co-op run still has revives left.
   - unit-tested: world-dungeon `replay_is_refused_while_a_co_op_run_has_revives_left`
 - [x] **DUN-29** A co-op restart asks every player (official `startRestartInviteFlow`, the owner agreed), tells each answer to the others, ends on a no or a player leaving, and restarts once all agreed.
@@ -9464,7 +9465,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [x] **In-game:** on an account past 4022301 (finish exec `ACTIVATE_SCENERY` 10100102, so primary scenery 101001 runs), relog; main 71139 is not accepted, and a forced `quest accept 7113902 --force @<uid>` fails at its start (fail `SCENERY_STATE_EQUAL` 101001 2).
   - [x] **In-game:** `lockpoint 3 1166 1167 1168 1169 1232 1233 1429 1359 1376 @<uid>`, then `quest accept 7509701 --force @<uid>` and `unlockmap @<uid>`; the step (`UNLOCK_ANY_TRANS_POINT` over nine points) finishes on the unlock (the nine are Natlan statues, `TOWER` points, which official 3.4 unlocks only from a quest exec or a group script: its `onUnlockTransPointReq` takes normal waypoints alone).
   - [ ] **In-game:** `quest accept 7066505 --force @<uid>` and win card game levels 30101, 30102, 30104 and 30105 in turn; the step (`GCG_GUIDE_PROGRESS` 1 at 4) finishes on the last win and not before.
-  - [ ] **In-game:** `quest accept 7728001 --force @<uid>` and finish talk 6367703; the step finishes (`PLACE_NOT_OCCUPIED` 37210985, a place that lists no step).
+  - [x] **In-game:** `quest accept 7728001 --force @<uid>` and finish talk 6367703; the step finishes (`PLACE_NOT_OCCUPIED` 37210985, a place that lists no step).
   - [x] **In-game:** with levels 6 and 7 never started on the account, `tp -1791.5 172 8663.4 20238 @<uid>` (scene 20238: 501105's `LEAVE_SCENE` 20238 fail cond holds at accept anywhere else, as official), `quest accept 501105 --force @<uid>`, then `abysswar start level 6 @<uid>` and `abysswar start level 7 @<uid>`; the step stays open after the first and finishes on the second (both levels at state 3, running).
   - [ ] **In-game:** with feature-craft loaded, with recipe 2603 learned, run main 76033 to 7603303 (no `--force`: the gate opens it) and cook an ordinary or delicious Nod-Krai Hot Dog at the pot by the lighthouse (a suspicious one leaves 7603303 open by design); the step (`FINISH_ANY_FOOD_COOK` 133601030 30001, 108880 or 108881) finishes. Cooking it at another pot leaves the step open.
   - [x] **In-game:** `quest accept 7500007 --force @<uid>` and name the little one; the client sends `QuestRenameMiscReq` (9338), the step (`MISC_RENAME_COMPLETE` 2) finishes and the little one shows the new name.
@@ -9996,7 +9997,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - plan: 080 (task B11)
   - partial: Archon, story and event mains only, and 080 C2 (11-30) gives rowless steps 079's `Recorded` rows, AQ and LQ mains among those now rowed on every step / world quest, hangout, event and commission entrances, hidden steps and the 22 mains the batch rule held back wait on server-only data (079); the 1,012 world quest mains whose entrance still has no row are in 079's open list (080 C1)
   - unit-tested: player-quest `accept_text` (15 tests)
-  - [ ] **In-game:** on a pack built with the B11 rows, `quest accept 600713 --force @<uid>` then `quest finish 600713 @<uid>`; main 6008 (The Dark Side of Memory) starts on its own at 600801, and played to its end each objective can be finished and the quest leaves the log.
+  - [x] **In-game:** on a pack built with the B11 rows, `quest accept 600713 --force @<uid>` then `quest finish 600713 @<uid>`; main 6008 (The Dark Side of Memory) starts on its own at 600801, and played to its end each objective can be finished and the quest leaves the log.
     - FAIL 2026-11-28 L25-1: 600713 finished (state 3, `FinishedParentQuestUpdateNotify` for 6007) but nothing of 6008 followed; `quest-report --live --main 6008` gave `Unsupported(Exec(SetOpenStateV2))`. Fixed for rerun: 600802's finish exec `SET_OPEN_STATE_V2` and its sibling `BATCH_SET_OPEN_STATE` are recovered (QST-217), so 6008 has no block left.
   - [x] **In-game:** on a pack built with the B11 rows, `quest accept 1402911 --force @<uid>` then `quest finish 1402911 @<uid>`; main 14030 (The Truth of What Was) starts on its own at 1403001, and played to its end each objective can be finished and the quest leaves the log.
   - [ ] **In-game:** on a fresh account, reach main 10004 (A Dry Well Doth Not Reflect the Stars); its entrance 1000401 is accepted on its own.
@@ -11764,7 +11765,7 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
     at other camps, with no relog.
 - [x] **FEA-129** Blossom refresh conds: 7.2's `UNLOCK_ANY_AREA_IN_CITY` holds once any level 1 area of the city is unlocked (and the unlock reruns the refresh), a scene tag cond only while its tag is on, an activity cond only when every pair is met (and its change reruns the refresh).
   - unit-tested: feature-exploration `a_city_area_cond_holds_once_any_level_1_area_of_the_city_is_unlocked`, `unlocking_a_city_area_places_its_city_area_refresh_at_once`, `an_area_unlock_outside_every_city_area_cond_does_not_refresh`, `a_due_refresh_with_no_free_camp_sends_nothing`, `a_scene_tag_cond_holds_only_while_its_tag_is_on`, `an_activity_cond_holds_only_when_every_pair_is_met_and_an_empty_one_holds`, `a_refresh_activity_cond_change_refreshes_and_another_cond_does_not`
-  - [ ] **In-game:** at adventure rank 18 or more, with no Sumeru area unlocked, open the Sumeru
+  - [x] **In-game:** at adventure rank 18 or more, with no Sumeru area unlocked, open the Sumeru
     map: no ley line blossom shows there. Unlock a Sumeru area (finish hidden quest 303's talk
     30318, which unlocks area 20, or run `unlockmap @<uid>`); without a relog the gate trace shows
     a `BlossomBriefInfoNotify` (4404) and Sumeru's Wealth and Revelation blossoms (refresh rows 26
