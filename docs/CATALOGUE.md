@@ -8794,7 +8794,7 @@ Crates: world-dungeon (`statue.rs`), world-gadget (statue claims), game seam (`i
   - [x] **In-game:** clear a domain with at least 40 Original Resin and pick "Use 40 Original Resin to claim 2 times" at the reward tree; the resin drops by 40 and the reward list shows twice the panel's amounts.
   - [x] **In-game:** clear a domain alone and claim the reward tree; the reward panel opens with Exit and Continue challenge, and exiting gives no "You have not claimed the rewards" warning.
   - [x] **In-game:** after claiming the reward tree, the reward menu lists what was obtained and offers leaving (back to the domain door) and challenging again (the domain restarts).
-  - [ ] **In-game:** clear a domain and claim its reward tree; the reward panel lists what reached the bag, with Exit and Continue challenge, and leaving warns of no unclaimed rewards.
+  - [x] **In-game:** clear a domain and claim its reward tree; the reward panel lists what reached the bag, with Exit and Continue challenge, and leaving warns of no unclaimed rewards.
   - [x] **In-game:** as above in co-op with two 7.2 clients; each player's own claim opens their reward panel.
   - [x] **In-game:** clear a post-3.4 artifact domain (dungeon 5063) and claim its reward tree with original resin; the reward list shows artifacts of the sets its entry panel previews, with Mora and EXP items.
 - [x] **DUN-43** Stand-in resins claim three rolls where the row costs exactly 20 Original Resin: one Condensed, Fragile or Transient Resin, or the day's resin purchase in Primogems (counted as that day's purchase, the next price rising).
