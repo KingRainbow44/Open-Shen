@@ -21,6 +21,8 @@ const DOCKERFILE: &str = include_str!("../../../resources/Dockerfile");
 const DOCKERIGNORE: &str = include_str!("../../../resources/Dockerfile.dockerignore");
 const NATS_CONF: &str = include_str!("../../../resources/nats.conf");
 const IMAGE_WORKFLOW: &str = include_str!("../../../.github/workflows/image.yml");
+const RELEASE_WORKFLOW: &str = include_str!("../../../.github/workflows/release.yml");
+const USER_RUNNING: &str = include_str!("../../../docs/wiki/USER_RUNNING.md");
 const DISPATCH_ROUTER: &str = include_str!("../../open-shen-dispatch/src/http.rs");
 const DEV_KEYS: &str = include_str!("../../../resources/dev-keys-override.yml");
 const DEPLOY_KEYS: &str = include_str!("../../../resources/deploy-keys-override.yml");
@@ -65,6 +67,12 @@ const KEYS_OVERRIDES: [(&str, &str, &str); 3] = [
 ];
 /// The binaries that load the key set from `[crypto] keys_dir`.
 const KEY_READERS: [&str; 3] = ["open-shen-sdk", "open-shen-dispatch", "open-shen-gate"];
+/// The release workflow's archives, named in `USER_RUNNING.md`'s quick start.
+const RELEASE_ARCHIVES: [&str; 3] = [
+    "open-shen-linux-x86_64.tar.gz",
+    "open-shen-windows-x86_64.zip",
+    "openshen-windows-x86_64.zip",
+];
 const CLI_ENTRYPOINT: &str = "entrypoint: [\"open-shen-cli\"]";
 const REGIONAL_BINARIES: [&str; 5] = [
     "open-shen-node",
@@ -222,6 +230,20 @@ fn ignore_patterns() -> Vec<&'static str> {
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .collect()
+}
+
+fn assert_actions_pinned(workflow_lines: &[&str]) {
+    let actions: Vec<&str> = workflow_lines
+        .iter()
+        .filter_map(|line| line.trim_start_matches("- ").strip_prefix("uses: "))
+        .collect();
+    assert!(!actions.is_empty());
+    for action in actions {
+        let pin = action.split_once('@').map_or("", |(_, pin)| pin);
+        let sha = pin.split_whitespace().next().unwrap_or("");
+        let pinned = sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit());
+        assert!(pinned, "{action} is not pinned by commit SHA");
+    }
 }
 
 #[test]
@@ -462,15 +484,28 @@ fn the_image_workflow_builds_resources_dockerfile_on_version_tags() {
         assert!(lines.contains(&expected), "{expected}");
     }
     assert!(!IMAGE_WORKFLOW.contains("pull_request") && !IMAGE_WORKFLOW.contains("branches"));
-    let actions: Vec<&str> = lines
-        .iter()
-        .filter_map(|line| line.trim_start_matches("- ").strip_prefix("uses: "))
-        .collect();
-    assert!(!actions.is_empty());
-    for action in actions {
-        let pin = action.split_once('@').map_or("", |(_, pin)| pin);
-        let sha = pin.split_whitespace().next().unwrap_or("");
-        let pinned = sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit());
-        assert!(pinned, "{action} is not pinned by commit SHA");
+    assert_actions_pinned(&lines);
+}
+
+#[test]
+fn the_release_workflow_attaches_the_quick_start_archives_on_version_tags() {
+    let lines: Vec<&str> = RELEASE_WORKFLOW.lines().map(str::trim).collect();
+    for expected in [
+        "tags: [\"v*.*.*\"]",
+        "contents: write",
+        "submodule update --init --recursive",
+    ] {
+        assert!(lines.contains(&expected), "{expected}");
     }
+    assert!(!RELEASE_WORKFLOW.contains("pull_request") && !RELEASE_WORKFLOW.contains("branches"));
+
+    for archive in RELEASE_ARCHIVES {
+        let entry = format!("archive: {archive}");
+        assert!(lines.contains(&entry.as_str()), "{entry}");
+        assert!(
+            USER_RUNNING.contains(&format!("`{archive}`")),
+            "quick start names {archive}"
+        );
+    }
+    assert_actions_pinned(&lines);
 }
