@@ -388,8 +388,10 @@ pub struct IssuedToken { pub secret: TokenSecret, pub expires_at: UnixMillis }
 - `Session`: issued by password logins (024), proves the account to the sdk, lives
   `session_token_ttl_secs`, many per account (one per device).
 - `Combo`: issued by the combo granter login against a live session token, proves the account to
-  the gate, lives `combo_token_ttl_secs` (1 day), one per account (issuing deletes older ones),
-  and stays reusable until it expires, so a reconnect needs no new login.
+  the gate, lives `combo_token_ttl_secs` (1 day), one per combo login (issuing leaves the
+  account's others live, so another device's login does not refuse this one's), and stays
+  reusable until it expires, so a reconnect needs no new login. One live game session per
+  account is the game's relogin kick, not the token.
 
 Only hashes are stored, so a leaked database holds no live token (agent). A token check is
 `store.token(kind, &secret.hash())`, then `row.account_id == claimed && row.expires_at > now`.
@@ -565,8 +567,8 @@ impl LoginLimiter {
 
 `login_session` and `issue_combo` run the same `check_not_deleted` after the token check, so a
 banned account gets its session and combo tokens; `verify_combo` runs the full `standing` check
-(`check_active`), which refuses a ban too. `issue_combo`: `login_session` first, then
-`delete_tokens(account, Combo)` and insert a fresh one.
+(`check_active`), which refuses a ban too. `issue_combo`: `login_session` first, then insert a
+fresh one.
 The combo granter request carries the session token and the account id; both must match
 (`TokenRejected` otherwise).
 
@@ -1214,7 +1216,7 @@ Integration tests in `src/open-shen-sdk/tests/` (`accounts.rs`, `audit.rs`, `bro
 - `a_wrong_password_is_rejected_and_issues_no_token`
 - `a_session_token_logs_in_until_it_expires`
 - `session_owner_finds_the_account_of_a_live_session_token`
-- `issuing_a_combo_token_revokes_the_previous_one`
+- `another_devices_combo_login_leaves_this_devices_combo_live`
 - `a_combo_token_of_another_account_is_rejected`
 - `verify_token_over_the_broker_returns_the_account_with_its_permissions`
 - `verify_token_with_an_expired_combo_answers_token_error`
@@ -1627,3 +1629,12 @@ In-game checks live in `docs/CATALOGUE.md` (14, Platform) under the feature each
     untested wiring.
   - STALE, removed: the plan-wide "Full gate" task; every change merged to main runs the gate
     (AGENTS.md), so it marks nothing left to build.
+- [12-04-2026] (10:10:00) A-22 on `fix/sdk-relogin-token`: a client kicked by another device's
+  login, back at the title, was refused `GetPlayerTokenReq` with 12 until a restart. The gate
+  sends the client's `account_token`, the combo token, to `verify_combo`; `issue_combo` deleted
+  every combo of the account, so the other device's own granter login at the title revoked the
+  kicked client's fresh one, which that client keeps presenting. `issue_combo` no longer deletes:
+  each combo lives its TTL, a ban, delete or expiry still refuses it (`TOKEN_ERROR`, 12 at the
+  gate), and the game's relogin kick keeps one live session. Test
+  `another_devices_combo_login_leaves_this_devices_combo_live` replaces
+  `issuing_a_combo_token_revokes_the_previous_one`.

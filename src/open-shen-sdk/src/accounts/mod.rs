@@ -263,6 +263,7 @@ impl Accounts {
         Ok(token.account_id)
     }
 
+    /// Leaves the account's other combos live: a kicked device logs in again with its own.
     pub async fn issue_combo(
         &self,
         account: AccountId,
@@ -270,7 +271,6 @@ impl Accounts {
         now: UnixMillis,
     ) -> Result<IssuedToken, AccountError> {
         self.login_session(account, session, now).await?;
-        self.store.delete_tokens(account, TokenKind::Combo).await?;
         self.issue(account, TokenKind::Combo, self.ttl.combo, now)
             .await
     }
