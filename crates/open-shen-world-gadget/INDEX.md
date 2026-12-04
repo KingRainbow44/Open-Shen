@@ -491,8 +491,9 @@ monster weapons and the monster death pipeline.
   `WeaponGadget::init` for every weapon (field, monster, equip part): props at level 1 and full
   HP, then the gadget config's abilities. `AvatarEquipChangeNotify` is the game seam's; the
   weapon's scene info is player-core's.
-- `src/worktop.rs`: `Worktop`, `set_options`, `del_option`, the `SelectWorktopOptionReq` handler
-  and `WorktopSelected`. Options start as the script's `worktop_config.init_options`, and are
+- `src/worktop.rs`: `Worktop`, `set_options`, `del_option`, the `SelectWorktopOptionReq` handler,
+  `select_by_gm` (the same checks and events with no response, for the GM `worktop`) and
+  `WorktopSelected`. Options start as the script's `worktop_config.init_options`, and are
   saved only when the gadget is `persistent` and the config `is_persistent`.
 - `src/world_spawns.rs`: `overlay_groups`, 049's `WorldSpawns` overlay: each 017
   `WorldSpawnRow` of a block with no scripted group becomes 046's `OverlayGroup`, one suite
