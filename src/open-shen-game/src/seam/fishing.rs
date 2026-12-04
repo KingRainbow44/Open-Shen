@@ -541,7 +541,7 @@ fn exit_fishing(world: &mut World, ctx: &HandlerCtx, _: ExitFishingReq) -> ExitF
 
 pub(crate) const FISHING_USAGE: &str = "fishing cast <bait_id> [fish_entity_id]";
 
-/// Official GM `FISHING CAST`, for testers who cannot aim; the bite onward stays the client's.
+/// Official GM `FISHING CAST`, mid-cast too to skip the wait; the bite onward stays the client's.
 pub(crate) fn console(
     world: &mut World,
     player: Entity,

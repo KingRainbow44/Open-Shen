@@ -1658,13 +1658,14 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
 - [x] **ACC-320** `team set <avatar_id...>` replaces the target's current field team with owned avatars in the order given, the first leading, through the Party Setup's `SetUpAvatarTeamReq` checks (safe state, team size, distinct and living avatars); an avatar the target does not own is refused by id.
   - unit-tested: game `team_guids_follow_the_given_order_and_refuse_an_avatar_not_owned`, `team_takes_set_and_at_least_one_avatar`
   - [x] **In-game:** out of combat in the open world, type `team set 10000034 @<uid>` (Noelle); the reply says `set the team of <uid> to 10000034`, the party bar shows Noelle alone and she is on the field. `team set 10000030 10000021 @<uid>` (Zhongli, Amber) shows both, Zhongli on the field.
-- [x] **ACC-323** `fishing cast <bait_id> [fish_entity_id]` (official GM `FISHING CAST`, `castRodByGm`) makes the target's fishing pool choose the named fish, else its first, as if a cast landed on the pool, for a client that cannot aim; the angler must be at a pool and not mid-cast, and hold the bait, and the bite, battle and catch stay the client's requests with every check.
+- [x] **ACC-323** `fishing cast <bait_id> [fish_entity_id]` (official GM `FISHING CAST`, `castRodByGm`) makes the target's fishing pool choose the named fish, else its first, as if a cast landed on the pool; with the rod already cast it chooses at once at the bobber, skipping the wait, since the 7.2 client bites only with a bobber out. The angler must be at a pool with no fish chosen and no battle running, and hold the bait, and the bite, battle and catch stay the client's requests with every check.
   - plan: 034, 048
-  - unit-tested: game `fishing_takes_cast_a_bait_and_an_optional_fish`; world-gadget `a_gm_cast_chooses_the_first_fish_or_the_named_one_as_if_cast_at_the_pool`, `a_gm_cast_keeps_officials_angler_state_and_bait_checks`
+  - unit-tested: game `fishing_takes_cast_a_bait_and_an_optional_fish`; world-gadget `a_gm_cast_chooses_the_first_fish_or_the_named_one_as_if_cast_at_the_pool`, `a_gm_cast_while_the_rod_is_cast_chooses_at_once_at_the_bobber`, `a_gm_cast_refuses_a_chosen_fish_or_a_battle_and_keeps_the_bait_checks`
   - see also: FEA-177, WLD-290
-  - [ ] **In-game:** with `openstate 1410 1 @<uid>`, rod 200900 and bait 111023, `tp 1856 198 -1265 3 @<uid>`, enter fishing at pool 1002 and take the rod out, then type `fishing cast 111023 @<uid>`; the reply says `fish <entity id> chose bait 111023`, the gate trace shows `FishChosenNotify` with that fish, and the client's `FishBiteReq`, `FishBattleBeginReq` and `FishBattleEndReq` follow with retcode 0, the catch landing in the bag.
+  - [ ] **In-game:** with `openstate 1410 1 @<uid>`, rod 200900 and bait 111023, `tp 1856 198 -1265 3 @<uid>`, face the water, enter fishing at pool 1002 (Start Fishing), hold and release MouseLeft to cast the rod, then type `fishing cast 111023 @<uid>` while the bobber is out; the reply says `fish <entity id> chose bait 111023`, the gate trace shows `FishChosenNotify` with that fish, and the client's `FishBiteReq`, `FishBattleBeginReq` and `FishBattleEndReq` follow with retcode 0, the catch landing in the bag.
     - FAIL 2026-12-04 A-33: the chosen fish gets no `FishBiteReq` while no bobber is out (no client cast); it escapes after 60 s.
     - FAIL 2026-12-04 A-33: after a real client cast (`FishCastRodReq` retcode 0) the GM refuses with 11002, so neither order reaches a bite.
+    - FAIL 2026-12-04 A-33 (rerun): with the bobber out the GM refused `FISH_STATE_ERROR` (11002); now it chooses at once.
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1
@@ -3435,18 +3436,22 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     and NPC 2326 stands by its gadgets; walking away until it unloads sends a `GroupUnloadNotify`
     naming it.
 - [x] **WLD-118** `[game.groups] unlisted_npc_born` (on by default, human answer 2026-11-26) also
-  names, at suite 1, the `SceneNpcBorn` groups no block lists, so their NPCs (Madame Ping) stand
-  in the world; `false` leaves them out.
+  names, at suite 1, the `SceneNpcBorn` groups no block lists, so the 7.2 client builds their
+  NPCs; `false` leaves them out.
   - unit-tested: world-group
     `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_by_default`,
     `scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off`; game
     `unlisted_npc_born_groups_stay_on_unless_switched_off`
   - waiting: server data (079 "Server group, block and scene Lua")
   - [ ] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with no
-    `unlisted_npc_born` key under `[game.groups]`, type `tp -484 211 364 3 @<uid>` on stdin; the
-    `GroupSuiteNotify` after the scene enter holds `301001007: 1` and Madame Ping (NPC 2093) stands
-    there with her name tag.
     - FAIL 2026-12-04 A-34: the suite notify holds `301001007: 1`, but the client keeps NPC 2093 inactive at its spot: no model, no name tag.
+    `unlisted_npc_born` key under `[game.groups]`, on an account with Liyue's area open, type
+    `tp -484 211 364 3 @<uid>` on stdin; the `GroupSuiteNotify` after the scene enter holds
+    `301001007: 1` and the client builds an NPC 2093 entity at its `SceneNpcBorn` spot
+    (-484.4 210.0 364.5). That entity stays inactive, no model and no name tag: 301001007 is
+    activity 1001's (Sea Lamp) group, not Madame Ping's everyday stand.
+    - FAIL 2026-12-04 A-34: the entity was built but inactive, and on an account with Liyue
+      locked not built at all; the check expected her shown.
 - [x] **WLD-119** A despawned scene's groups are saved while their members exist and drop at once.
   - unit-tested: world-group `a_despawned_scene_drops_its_groups_without_touching_a_live_copy`,
     `a_despawned_scene_drops_its_groups_at_once`,

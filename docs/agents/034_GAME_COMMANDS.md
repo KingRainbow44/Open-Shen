@@ -2066,3 +2066,6 @@ None.
   `worktop_reads_a_gadget_entity_id_by_its_category_else_a_config_id` and world-gadget's
   `a_gm_select_runs_the_request_checks_and_raises_select_option`, seen failing on `todo!()`
   first. In-game checks under ACC-327 and ACC-328, not run.
+- [12-04-2026] On `fix/game-fishing-cast-mid-rod` (A-33): `fishing cast` also acts while the
+  target's rod is cast and no fish is chosen, choosing at once at the bobber (048), since the 7.2
+  client bites only with a bobber out. The ACC-323 check now casts the rod first; not run.

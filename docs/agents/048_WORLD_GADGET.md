@@ -4294,3 +4294,11 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   entity id order, as chosen, its cast point the pool's position, and `FishChosenNotify`. Official
   refreshes an empty pool's stock first; that refresh is left out, and a pool with no fish answers
   `FISH_GONE_AWAY`, as a named fish not of the pool does.
+- [12-04-2026] On `fix/game-fishing-cast-mid-rod` (A-33): the 7.2 client ignores
+  `FishChosenNotify` while no bobber is out, so `cast_by_gm` also takes an angler in state cast:
+  the fish is chosen at once at the bobber's cast point, skipping the server's wait, and the bait
+  is the GM's. Choose, bite and QTE stay `FISH_STATE_ERROR`; none and ended keep official's
+  choice at the pool. Official refuses the cast state, which leaves the 7.2 client no window. Tests
+  `a_gm_cast_while_the_rod_is_cast_chooses_at_once_at_the_bobber` (seen failing on the old
+  refusal first) and `a_gm_cast_refuses_a_chosen_fish_or_a_battle_and_keeps_the_bait_checks`.
+  In-game check under ACC-323 reworded to cast first, not run.
