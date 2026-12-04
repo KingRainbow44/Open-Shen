@@ -4704,7 +4704,7 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   (`GadgetTalkChangeNotify`).
   - unit-tested: world-gadget `a_group_gadget_spawns_and_appears_with_its_script_talk_state`,
     `a_talk_state_change_notifies_the_viewers_once`
-  - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
+  - [x] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
     (`talk_state = 6800004`); it offers the talk that state names, not its default one.
 - [x] **WLD-215** Gear gadgets keep start and stop values clamped to their maxima
   (`EntityPropNotify` on a change) and tick every second for their controller.
@@ -4809,7 +4809,7 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - waiting: server data (079 "Drop trees": the trees newer than official 4.0 data)
   - [x] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as `解谜低级蒙德`); it
     plays the open animation, fades, and its loot falls around it.
-  - [ ] **In-game:** open the level 21 common Mondstadt chest at scene 3 group 133007023 config 344
+  - [x] **In-game:** open the level 21 common Mondstadt chest at scene 3 group 133007023 config 344
     (`解谜低级蒙德`, drop 52010400); its 3 Anemo Sigils (305, `autoEnterBag` in the material excel, or
     `autoPick` in `Server/DropMaterial.json` on a pack without that column) go straight to the bag
     while the rest falls.
@@ -5267,7 +5267,7 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     answer 2026-11-26; false on other later materials), `Server/DropMaterial.json` only on a pack
     without it; `max_split_count` defaults to 30, from 7.2 behaviour, as official 3.4's value is
     not in its decompile (079 "Drop landing and spread constants")
-  - [ ] **In-game:** on a pack of format 2.12 or later, open the level 21 common Mondstadt chest at
+  - [x] **In-game:** on a pack of format 2.12 or later, open the level 21 common Mondstadt chest at
     scene 3 group 133007023 config 344; its 3 Anemo Sigils (305, `autoEnterBag` true in the
     material excel) go straight to the bag with a drop hint and leave no trifle.
   - [x] **In-game:** on a pack edit putting an `autoEnterBag` material (305) in a hilichurl drop row, restart, `spawn monster 21010101 1` and kill it; the material goes straight to the bag with a drop hint and leaves no trifle, while the rest falls.
@@ -8829,8 +8829,7 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
 - [x] **DUN-94** A row with `isBanDieOptionReviveAfterSettle` refuses the die prompt's revive after the settle with `RETCODE_CUR_DUNGEON_SETTLED`, before any other check (official `handlePlayerReviveInDungeon`).
   - unit-tested: world-dungeon `revive_after_the_settle_is_refused_where_the_row_bans_it`, `revive_after_the_settle_goes_through_where_the_row_allows_it`, `a_banned_row_still_revives_before_the_settle`
   - [ ] **In-game:** on a pack edit giving dungeon 4069 (scene 47716, a `DUNGEON_STAMINA_FIGHT` row with the flag and 10 revives) a `DUNGEON_COND_IN_TIME` pass cond, restart, `dungeon 4069 @<uid>` with `godmode off`, then `kill self @<uid>` at once (scene 47716 holds no monsters, and the pass cond's timer runs from the instance's creation, so no challenge needs starting); leave the die prompt up until the timer settles the run as failed about 61 s after entry, then pick revive; the client shows the settled refusal and the team stays down.
-    - FAIL 2026-12-04 DUN-94: after `kill self` no `DungeonPlayerDieNotify` is sent; `AvatarDieAnimationEndReq` revives the team in place, so no die prompt shows.
-    - FAIL 2026-12-04 A-19: `kill self` sent no `DungeonPlayerDieNotify`; the die animation end re-entered the team in place, alive, with no prompt.
+    - FAIL 2026-12-04 A-35: `DungeonPlayerDieNotify` (wait 30) reaches the client after `kill self`, but no die prompt shows, so revive cannot be picked after the settle.
 - [x] **DUN-35** The die prompt's give up fails the dungeon and quits (at once with `is_quit_immediately`, else on the fail countdown, as official counts no give up as a quit); a player who gave up and came back gets the prompt again; replay restarts once the whole team is down. The 7.2 strengthen prompt's Leave Domain is a plain quit (`PlayerQuitDungeonReq`) and settles as cancelled, as official 3.4 settles every quit request.
   - unit-tested: world-dungeon `giving_up_at_once_fails_the_dungeon_and_quits`, `giving_up_not_at_once_fails_the_dungeon_and_leaves_on_the_fail_countdown`, `a_quit_request_with_the_whole_team_down_settles_as_cancelled`, `a_player_who_gave_up_and_came_back_gets_the_die_prompt_again`, `replay_restarts_once_the_whole_team_is_down`
   - [x] **In-game:** let monsters defeat the whole party in Valley of Remembrance I (5008); the all-dead prompt shows the strengthen advice (DUN-41) with "Leave Domain?" and "Revive". Pick "Leave Domain?": the 7.2 client sends `PlayerQuitDungeonReq` with `is_quit_immediately`, the domain settles as cancelled (result 3) and the loading screen takes the player straight to the entrance, as official `handlePlayerQuitDungeon` does for every quit request.
@@ -8847,9 +8846,7 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
   - [x] **In-game:** `dungeon 8 @<uid>` (scene 20006) with `godmode off`; walk on to way point 3 (it lists group 220006002), kill some of that group's monsters but not all, then let them defeat the whole party and pick revive; the party comes back at way point 3 and the monsters killed before the death stand again at full HP.
 - [x] **DUN-119** A whole party with no HP left after the run has settled gets no die prompt: the player quits the dungeon at once (official `procAfterAvatarDie`'s `quitCurDungeon(ALL_DIED)`).
   - unit-tested: world-dungeon `an_all_dead_team_in_a_settled_run_quits_without_a_prompt`
-  - [ ] **In-game:** on DUN-94's pack edit of dungeon 4069 (a `DUNGEON_COND_IN_TIME` pass cond), `dungeon 4069 @<uid>` with `godmode off`, let the timer fail the run with the party alive (about 61 s after entry; no challenge needs starting), then type `kill self @<uid>` before the quit countdown ends; no die prompt shows and the loading screen takes the player to the entrance.
-    - FAIL 2026-12-04 DUN-119: after the timer fail settle, `kill self` revives the team in place in scene 47716 instead of quitting to the entrance.
-    - FAIL 2026-12-04 A-19: after the failed settle, `kill self` re-entered the team in place, alive, instead of quitting to the entrance.
+  - [x] **In-game:** on DUN-94's pack edit of dungeon 4069 (a `DUNGEON_COND_IN_TIME` pass cond), `dungeon 4069 @<uid>` with `godmode off`, let the timer fail the run with the party alive (about 61 s after entry; no challenge needs starting), then type `kill self @<uid>` before the quit countdown ends; no die prompt shows and the loading screen takes the player to the entrance.
 - [x] **DUN-38** `DungeonPlayerDieNotify` names the murderer on 7.2: its entity id (7.2 field 4) and its monster or gadget id (official `setMurdererEntityProtoInfo`).
   - unit-tested: world-dungeon `the_die_notify_names_the_murderer_and_its_monster`; proto-v72 `v72_dungeon_player_die_notify_names_the_murderer_at_4`
   - [x] **In-game:** let a domain's monsters defeat the whole party, the last hit landing from a monster or from a gadget whose owner is still in the scene when the prompt opens; the gate trace's `DungeonPlayerDieNotify` carries `die_type` `KILL_BY_MONSTER`, the last hitter's `murderer_entity_id` (a gadget's owner) and its `monster_id` (or `gadget_id`). A murderer gone by then is named nowhere, as official `onAllAvatarDie` finds no entity for it. The 7.2 die prompt names no killer: in dungeon 5008 `DungeonEndDialog` shows "Challenge Failed", the strengthen advice bars (DUN-41) and the 30 s countdown; in dungeon 8 the revive prompt shows "Beware of enemies!" with the killer's monster tip.
@@ -10450,7 +10447,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - [x] **In-game:** with achievement 81023 (`TALK_NUM`, 10000) open, note its count, then finish one talk with any NPC; the count rises by one.
   - [x] **In-game:** with achievement 81155 (`UNLOCK_SCENE_POINT` scene 3, point 351) open, walk up to domain entry 351 in scene 3 (area 17) until it unlocks; 81155 completes.
   - [x] **In-game:** on an account that unlocked domain entry 351 while 81155 was not yet counted, relog; 81155 shows complete.
-  - [ ] **In-game:** with `[game.world] climate_meter` on and push tip 1107 not yet shown (global watcher 1107, `ENTER_CLIMATE_AREA` 8), walk into a Tatarasuna climate area (`TatariRegion`, type 8); tip 1107 enters the tips list.
+  - [x] **In-game:** with `[game.world] climate_meter` on and push tip 1107 not yet shown (global watcher 1107, `ENTER_CLIMATE_AREA` 8), walk into a Tatarasuna climate area (`TatariRegion`, type 8); tip 1107 enters the tips list.
   - [ ] **In-game:** on a pack edit adding watchers 1200101 to 1200106 (activity 2001's `WORLD_GATHER` rows) to activity 2001's `watcherId` and pointing 1200101's param at a gather group the pack holds (302001005 is not in it), restart and run `open-shen-cli activity calendar set activity 2001001 2001 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; gather a point in that group; watcher 1200101 moves by one.
 - [x] **QST-236** The 3.4 gadget kinds that had no entry on main move their watchers as official (1 row each; `PLATFORM_START_MOVE` and `INTERACT_GADGET_WITH_INTERACT_ID` are QST-245): `GADGET_INTERACTABLE` (a script's `SetGadgetEnableInteract` turning gadget p0 interactable adds one for the world owner, official `Gadget::setEnableInteract`) and `KILL_GADGETS_BY_SPECIFIC_SKILL` (a gadget killed by a change carrying an ability adds one for every player in its scene when p0's abilities, p1's gadgets and p2's groups each list it or are empty, official `Gadget::onDie`).
   - unit-tested: world-gadget `turning_interact_on_tells_the_watchers_once`, `a_gadget_killed_by_an_ability_names_it_on_its_death`; world-combat `creature_died_carries_the_killing_change_s_ability`; player-watcher `gadget_interactable_counts_its_gadget_turning_interactable`, `kill_gadgets_by_specific_skill_counts_a_kill_every_filled_param_lists`
@@ -12371,7 +12368,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     Under `RUST_LOG=open_shen_script=debug` the log shows the group's `TD_DeathFieldStandard
     GroupLoad` line with death zone state 1 (its zone from the `ConfigDeathZone` overlay), then its
     line that it set `SGV_DeathZoneState` from that state.
-  - [ ] **In-game:** pack edit: set `"isDefaultOpen": true` on zone 330111 (level 3) in
+  - [x] **In-game:** pack edit: set `"isDefaultOpen": true` on zone 330111 (level 3) in
     `Server/ConfigDeathZone.json`, restart and log in with a fresh account (a held zone keeps
     its saved state), then `tp -644 135 3750 3` into it (scene 3); the team gets
     `DeathZone_AbilityGroup` and `SGV_DeathZone_ErosionLevel` (base plus extra erosion over 10,
@@ -12387,7 +12384,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     `is_enabled` false notify. Relog standing inside the zone: `PlayerDeathZoneNotify` with zone
     330111 comes on entry, before the first `RegionalPlayInfoNotify`, which comes with
     `is_in_region` true.
-  - [ ] **In-game:** pack edit: zone 330111 open on a fresh account as in the first death zone
+  - [x] **In-game:** pack edit: zone 330111 open on a fresh account as in the first death zone
     play check; let the team fall inside it with the extra erosion above 0 and revive; before
     the revive transfer `RegionalPlayInfoNotify` shows `DeathZoneExtraErosion` (3001) at 0 and
     `SGV_DeathZone_ErosionLevel` drops to the base's level.
@@ -12427,7 +12424,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
 - [x] **FEA-398** Death zone erosion by level (official `getDeathZoneErosionConfig`, `updateBaseErosionVar`, `updateExtraErosionVarOnTimer`): a zone's level picks its `DeathRegionLevelExcelConfigData` row for the base erosion and the erosion per tick of the death zone play.
   - unit-tested: resources `death_region_levels_read_the_scrambled_7_2_keys_level_0_included`; feature-exploration `erosion_config_reads_the_zones_level_row`, `the_extra_var_tops_out_at_what_the_base_leaves_under_the_limit`, `a_new_base_cuts_the_extra_to_stay_under_the_limit`, `the_timer_grows_the_extra_to_its_max_and_wears_it_off_to_0`, `the_death_zone_extra_erosion_tops_out_at_what_the_base_leaves`, `the_timer_grows_the_extra_inside_and_wears_it_off_outside`, `the_timer_does_nothing_without_the_level_row_it_reads`
   - see also: FEA-176
-  - [ ] **In-game:** pack edit: set `"isDefaultOpen": true` on zone 330111 (level 3) in
+  - [x] **In-game:** pack edit: set `"isDefaultOpen": true` on zone 330111 (level 3) in
     `Server/ConfigDeathZone.json`, restart and log in with a fresh account (a held zone keeps
     its saved state), then `tp -644 135 3750 3` into it (scene 3); the client gets a
     `RegionalPlayInfoNotify` for the death zone play with `DeathZoneBaseErosion` (3000) at the
