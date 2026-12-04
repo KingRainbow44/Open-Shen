@@ -15336,7 +15336,7 @@ Crates: feature-gcg (`lib.rs`, `progress.rs`, `login.rs`). Plans: 074, 054, 059.
   - [x] **In-game:** at Invokation level 1 or more, open the level screen and claim level 1's reward (7.2: `GCGGrowthLevelTakeRewardReq` 5850, `GCGGrowthLevelTakeRewardRsp` 25925); the reward lands in the bag, the level shows as claimed, and it stays claimed after a relog.
 - [x] **GCG-5** The login burst (rank 6800, after the open checks, slot and tavern character unlocks) sends basic data, the level challenges, the deck system (owned backs and fields, then the default id 0), the tavern, the weekly guests and an active duel's brief.
   - unit-tested: feature-gcg `the_deck_system_notify_lists_the_default_back_and_field_after_the_owned_ones`, `every_gcg_save_message_encoding_matches_the_golden_bytes`, `a_player_without_saved_card_game_parts_loads_none_of_them`
-  - [ ] **In-game:** log in fresh and watch the data burst; the collection, level and challenge screens show correct data without any client error.
+  - [x] **In-game:** log in fresh and watch the data burst; the collection, level and challenge screens show correct data without any client error.
   - [x] **In-game:** log in and open a deck's design settings; the default card back and field show as unlocked, with no lock.
 
 ### 12.2 Card collection
@@ -15713,7 +15713,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - [ ] **In-game:** open the card game handbook's weekly guest page after a card game reward of Lucky Coins this week; the progress bar shows this week's Lucky Coins out of the level's weekly cap (2400 at level 1).
     - blocked: human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap, which 3.4 lacks)
     - partial: the bar reads the `GCGWeekRewardExcelConfigData` row at or below the notify's `uint32` at 15 and the count of that row's first item in the `ItemParam` list at 4, against the item's `EIJJFPIGGEL` (074 "Weekly guests") / nothing is sent at 4 or 15
-  - [ ] **In-game:** on an account at Invokation level 1, open 3308 and then the weekly guest list; the week is rolled and the list shows four guests without a relog. A level-up to 2 then only sends `GCGGrowthLevelNotify` (`give 146 300`): levels 1 to 3 share one `GCGWeekRefresh` row, so the list does not change.
+  - [x] **In-game:** on an account at Invokation level 1, open 3308 and then the weekly guest list; the week is rolled and the list shows four guests without a relog. A level-up to 2 then only sends `GCGGrowthLevelNotify` (`give 146 300`): levels 1 to 3 share one `GCGWeekRefresh` row, so the list does not change.
   - [x] **In-game:** reach Invokation level 4 mid-week; all four guests show unlocked at once.
   - [x] **In-game:** stay logged in across the Monday reset; the list shows a new week's guests.
   - [x] **In-game:** `time shift` past the next Monday reset and open the weekly guest list (a new week's guests), then `time reset` and relog; the list still shows those guests, not a third roll.
