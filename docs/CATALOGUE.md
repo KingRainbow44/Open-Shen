@@ -6780,9 +6780,11 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     group 133004067); the gate trace shows an `AbilityChangeNotify` adding
     `ActivityAbility_CoinCollect_RocketJump` and `ActivityAbility_CoinCollect_Range_Eff` (skill 1,
     the level's first) to the avatars at the start and one taking them off when it ends.
-  - [ ] **In-game:** start coin collect level 1 as above, then teleport to a waypoint away from
-    the course; the gallery stops and the gate trace shows an `AbilityChangeNotify` taking both
-    groups off the avatars.
+  - [ ] **In-game:** start coin collect level 1 as above with its course group loaded (a console
+    `gallery start 33001` loads none: run `dynamicgroup reg 133004067 @<uid>` first), then
+    teleport to a waypoint over 100 m from the course (its region 67004 around 2249 216 -891); the
+    group's leave region trigger stops the gallery and the gate trace shows an
+    `AbilityChangeNotify` taking both groups off the avatars.
 - [x] **WLD-340** Handball: a script places the ball of a running handball gallery
   (`SetHandballGalleryBallPosAndRot`), shown in its info.
   - unit-tested: world-play `a_ball_set_on_a_running_handball_gallery_fills_its_info`,
