@@ -13854,7 +13854,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     for 2009 carries `winter_camp_info` with explore 1 (its `total_progress` the gadget count of
     group 133001061), battle 1 and race 1, and `GroupLinkAllNotify` lists bundles 20090102,
     20090201 and 20090301 (the 7.2 client has no events page for 2009, R12-1).
-  - [ ] **In-game:** with the stages started as above, win the challenge of battle 1's bundle
+  - [x] **In-game:** with the stages started as above, win the challenge of battle 1's bundle
     20090201 at index 1; the gate trace shows `GroupLinkDeleteNotify` for 20090201 and a
     `GroupLinkChangeNotify` for battle 2's bundle, and after a relog `battle_info` reads id 2.
   - [x] **In-game:** with the entry beginning 19 days before today, finish quest 4002615 and
