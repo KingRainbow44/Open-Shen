@@ -38,9 +38,10 @@ for Windows.
   `console = "shown"`.
 - `win/memprotect.rs`: Rebuilds the head of a hooked `NtProtectVirtualMemory` from
   `NtQuerySection`, on Windows and under Wine; an intact stub is left alone.
-- `win/mod.rs`: `DllMain`, the init thread (config, log, keys, memprotect, hooks) and the failure
-  path: every other thread suspended over repeated snapshots, `MessageBoxW` naming the failure,
-  `TerminateProcess(1)`; a watchdog ends the process if the box has not shown within 5 s.
+- `win/mod.rs`: The `.drectve` holding the `Astrolabe.dll` forwarders, `DllMain`, the init thread
+  (config, log, keys, memprotect, hooks) and the failure path: every other thread suspended over
+  repeated snapshots, `MessageBoxW` naming the failure, `TerminateProcess(1)`; a watchdog ends the
+  process if the box has not shown within 5 s.
 - `win/security.rs`: `ServerKeyLoad` register stub swapping the 268-byte server key body, the
   `SignCheck` detour reporting valid, the `SdkRsaEncrypt` detour passing our SDK key XML.
 - `win/winhttp.rs`: `WinHttpConnect`, `WinHttpOpenRequest` and `WinHttpCloseHandle` detours: a
