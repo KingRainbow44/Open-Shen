@@ -3904,3 +3904,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   before the reply too. Tests `a_second_transmit_replaces_an_entry_the_client_never_answered`
   (pack) and `a_second_teleport_replaces_an_entry_the_client_never_answered`; in-game check
   under QST-82, not run.
+- [12-04-2026] (05:00:00) QST-77, static read of the 7.2 client (009 12-04): the Abyss war battle
+  report page opens only from the client's own talk perform (its UI trigger interaction, or a
+  script's show context call, each with a stage number), then sends `QuestAbyssWarAccountReq`
+  itself. No server message opens it, so 501308's talk needs nothing beyond the answer `on_account`
+  already gives.

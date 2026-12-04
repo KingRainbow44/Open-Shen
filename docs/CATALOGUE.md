@@ -9587,7 +9587,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** `quest accept 501308 --force @<uid>` and `quest finish 501308 @<uid>` (`FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE` between its region and level execs); the server logs no missing handler for the step, sends `QuestAbyssWarDataNotify` (29802) with regions 20238017 and 20238001, level 24 at state 4 and the account list at 12 unchanged, and the 7.2 client shows no error.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
   - [ ] **In-game:** on an account past 501101, `quest accept 501308 --force @<uid>` and play its talk; when the 7.2 Abyss war battle report page opens it sends `QuestAbyssWarAccountReq` (7295), the server answers `QuestAbyssWarAccountRsp` (7658) with retcode 0 and every account value, and the page shows types 1002 to 1004 at those values without counting up, 1005 and 1006 by their `QuestAbyssWarAccountIndexExcelConfigData` text and 1001 as the erosion rate.
-    - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": the value each report counts from and its stages), client recovery (IDA: which client action in 501308's talk opens the battle report page; it opens through the client's show-context action with a stage number, not found in the pack)
+    - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": the value each report counts from and its stages); the talk's own client perform opens the page, no server message does (009 12-04)
   - [ ] **In-game:** `quest accept 702903 --force` and `quest finish 702903` (`ENABLE_HOLY_SOIL_MAP_REGION` `["1003"]`, `DISABLE_HOLY_SOIL_MAP_REGION` `["1002"]`); the map shows holy soil region 1003 and not 1002.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types"), client recovery (IDA: no base message carries the holy soil regions, so nothing is sent)
 
@@ -12186,13 +12186,9 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     shows `OfferingPariSearchResultNotify` (7387) naming a 70590084 point not yet got, with
     `hint_radius` 80 and the centre within 50 of it, then `OfferingPariSearchRsp` (22277) with
     retcode 0, and the map draws the circle around that point; a second press draws the same one.
-    - waiting: client recovery (IDA: the Si Long page's own Reveal thresholds on
-      `JDCCOJLEIBP` (13), not settled)
   - [ ] **In-game:** after that hint, gather its point; the gate trace shows
     `OfferingPariSearchFinishNotify` (21119) with offering 8 and the point's group and config, and
     the circle leaves the map.
-    - waiting: client recovery (IDA: the Si Long page's own Reveal thresholds on
-      `JDCCOJLEIBP` (13), not settled)
   - [ ] **In-game:** with every hint gadget of offering 6 got, take the Amrita Pool's finish
     reward; `OfferingPariTakeFinishRewardRsp` (6529) carries item 210160 with retcode 0, a second
     take answers 7087 (`OFFERING_PARI_FINISH_REWARD_HAS_TAKEN`), and after a relog
@@ -12825,11 +12821,11 @@ Crates: feature-ugc. Plans: 073. Milestone: M8 (last).
   - partial: the 7.2 numbering maps only `is_ugc_feature_closed`, so a 7.2 client sees publishing and share links open; the starred notify has no 7.2 command id and is dropped at the gate
   - [x] **In-game:** log in; the gate trace shows `UgcNotify` (27319) once in the login burst and no undecodable frame.
 - [x] **FEA-222** The music game and UGC dungeon write requests answer their not-open retcodes (`GetUgcReq` `UGC_DATA_NOT_FOUND`, `SaveUgcReq` `UGC_NOT_OPEN`, the starred dungeon and room ops, candidate team create, shop buy and every other UGC dungeon editor write (enter, add, save, delete, edit, room, team, import, shop, tower, buff, chest, publish, like) `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`), echoing the requests' identifying fields.
-  - unit-tested: feature-ugc `every_write_request_answers_its_features_not_open_retcode`, `answers_echo_the_requests_identifying_fields`, `every_ugc_dungeon_editor_write_answers_edit_closed_and_echoes_its_ids`
-  - partial: the UGC dungeon editor's enter, add, save data, deployment, import, publish, setting change, edit room and shop gadget info requests decode on their 7.2 ids (009 12-03), and the enter, edit room and assemble buff replies reach a 7.2 client / the other editor writes and replies are answered on base commands only
+  - unit-tested: feature-ugc `every_write_request_answers_its_features_not_open_retcode`, `answers_echo_the_requests_identifying_fields`, `every_ugc_dungeon_editor_write_answers_edit_closed_and_echoes_its_ids`; proto-v72 `v72_ugc_set_up_avatar_team_req_is_1365_with_the_team_at_6_and_the_current_avatar_at_5`
+  - partial: the UGC dungeon editor's enter, add, save data, deployment, import, publish, setting change, edit room and shop gadget info requests decode on their 7.2 ids (009 12-03), the team set up on 1365 (009 12-04), and the enter, edit room and assemble buff replies reach a 7.2 client / the other editor writes and replies are answered on base commands only
   - [ ] **In-game:** open the music game beatmap browser from its event or gadget; the list opens
-    empty and closes normally, with no endless loading indicator. Runnable once the 7.2 numbering
-    maps the brief, state and update requests FEA-223 answers on base commands.
+    empty and closes normally, with no endless loading indicator. The brief and update requests
+    FEA-223 answers decode on their 7.2 ids (009 12-04); the 7.2 client sends no state check.
   - [ ] **In-game:** open the UGC dungeon editor entry if present; it opens or refuses with a
     message, never hangs; note in plan 073 which requests the client sent (server log at `debug!`).
     A menu that hangs switches the login `UgcNotify` to `is_ugc_feature_closed: true`; repeat the
@@ -12842,14 +12838,18 @@ Crates: feature-ugc. Plans: 073. Milestone: M8 (last).
       editor requests and replies, whose shapes a static read cannot tell apart, 009 12-03)
 - [ ] **FEA-223** The other UGC requests (music game brief, state and update, read requests answered success with empty contents; the custom dungeon `custom.rs`, every request answered not open as official) and each 7.2-only request the in-game checks find.
   - plan: 073 (tasks "Give the other requests a base `command`", "Add each 7.2-only request")
-  - unit-tested: feature-ugc `read_requests_answer_success_with_nothing_in_them`, `a_brief_lookup_by_guid_finds_nothing`, `custom_dungeon_reads_answer_not_open_with_nothing_in_them`, `beatmap_publish_and_delete_answer_ugc_not_open`, `every_custom_dungeon_write_answers_not_open_and_echoes_its_ids`
-  - partial: every request of 073's answer table (the UGC dungeon writes under FEA-222) / answered on base commands 1928 to 1969 only, as no 7.2 request of them has a known cmd id / the 7.2-only requests wait on the in-game checks
+  - unit-tested: feature-ugc `read_requests_answer_success_with_nothing_in_them`, `a_brief_lookup_by_guid_finds_nothing`, `custom_dungeon_reads_answer_not_open_with_nothing_in_them`, `beatmap_publish_and_delete_answer_ugc_not_open`, `every_custom_dungeon_write_answers_not_open_and_echoes_its_ids`; proto-v72 `v72_get_ugc_brief_info_req_is_26369_with_the_type_at_12_and_the_guid_at_4`, `v72_get_ugc_brief_info_rsp_takes_the_guid_at_13`, `v72_check_ugc_update_req_is_23153_with_the_type_at_6`, `v72_del_ugc_req_is_7662_with_the_guid_at_5_and_the_type_at_14`, `v72_del_ugc_rsp_is_8483_with_the_type_at_13_the_retcode_at_4_and_the_guid_at_11`
+  - partial: every request of 073's answer table (the UGC dungeon writes under FEA-222); the music game brief (26369, reply 24012), update check (23153, reply 8003) and delete (7662, reply 8483) on their 7.2 ids (009 12-04) / the state check, publish and custom dungeon requests on base commands only, as the 7.2 client has no command for them / the 7.2-only requests wait on the in-game checks
   - blocked: prerequisite (the 7.2 client has no counterpart of the custom dungeon list, enter and save requests, 073 Progress 11-28 11:10)
-  - waiting: client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`; 073 Progress 11-28 11:10)
+  - blocked: prerequisite (the 7.2 client has no `RemoveCustomDungeonReq`, `CheckUgcStateReq` or `PublishUgcReq` command: no class with a command has their shape and sender, and 8483, the dump's publish reply, is the delete reply, 009 12-04)
   - blocked: server data (079 "Custom dungeon tables and stages": no 7.2 packet carries them)
   - [ ] **In-game:** open the custom dungeon (Divine Ingenuity) menu if the 7.2 client still offers
     it; it shows its not-open refusal or opens empty, never a spinner, and creating or entering a
     stage shows a refusal message.
+  - [ ] **In-game:** on the music arranger page, search a beatmap by guid, play one from the search
+    and delete a saved one; the gate trace shows `GetUgcBriefInfoReq` on 26369, `CheckUgcUpdateReq`
+    on 23153 and `DelUgcReq` on 7662 decoded, the search shows its not found message, the beatmap
+    plays, and the delete shows the refusal toast with the beatmap kept.
 ### 10.19 The activity calendar and the events menu
 Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs`, `record.rs`, `kind.rs`, `stubs.rs`), script-feature-activity (`activity.rs`), game (`seam/activity.rs`), multi (calendar). Plans: 062, 036, 035, 053, 059. Milestone: M8 (last).
 
@@ -13189,7 +13189,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
 - [x] **FEA-246** Effigy challenge V2 (Hypostatic Symphony: Dissonant Verse): `EffigyChallengeV2EnterDungeonReq` (or `actdungeon effigy2`) enters the normal or challenge dungeon by difficulty; the gallery applies the difficulty's T uses and the room skill's team ability group while the host is in, and a won room moves its `EFFIGY_CHALLENGE_V2_FINISH_ROOM` watchers up to its difficulty; the detail lists every level open from its day.
   - unit-tested: feature-activity `start_effigy_v2_enters_the_normal_or_the_challenge_dungeon_by_difficulty`, `effigy_v2_difficulty_needs_a_challenge_dungeon_and_a_difficulty_up_to_the_highest`, `a_finished_room_moves_its_watchers_up_to_its_difficulty`, `a_room_off_a_v2_level_dungeon_moves_nothing`, `the_detail_lists_every_level_open_from_its_day`; script-feature-activity `effigy_v2_difficulty_reads_the_challenge_dungeon_context_only`
   - partial: the room's 7.2 gallery info is unmapped; `EffigyChallengeV2ChooseSkillReq` is answered on the base schema (no 7.2 command id)
-  - waiting: client recovery (IDA: the 7.2 command id of `EffigyChallengeV2EnterDungeonReq`, answered on the base schema, q369 assumed; the console enters)
+  - blocked: prerequisite (the 7.2 client lacks `EffigyChallengeV2EnterDungeonReq` as a command: its class has no cmd id, so its one sender's message is dropped, 009 12-04; answered on the base schema, q369 assumed; the console enters)
   - unit-tested: feature-activity `a_skill_of_an_open_level_is_kept_as_its_last_and_resends_the_info`, `a_skill_of_a_closed_or_unknown_level_or_off_its_list_is_refused_with_the_pick_echoed`, `a_skill_without_the_open_content_echoes_nothing`
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
@@ -14139,9 +14139,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     spring room and send `RogueSwitchAvatarReq` with the backstage copy and one onstage copy, the
     backstage one current; the reply answers 0 and lists the other copy backstage, and the field
     team changes to those two led by the former backstage copy.
-    - blocked: human decision (062 open question: a 7.2 `RogueSwitchAvatarReq` naming no dungeon
-      or room takes the player's room, built on the assumed answer)
-    - blocked: prerequisite (the 7.2 client has no `RogueSwitchAvatarRsp`, 009 12-04)
+    - blocked: prerequisite (the 7.2 client has no `RogueSwitchAvatarReq` or its reply: 1365 is
+      `UgcSetUpAvatarTeamReq`, 009 12-04)
   - [ ] **In-game:** start stage 1 with two avatars, let one fall and hurt the other, walk into
     the spring room and heal there; the fallen copy revives and both copies' HP fill, the
     spring's group hears `EVENT_ROGUE_CELL_STATE_CHANGE` with `FINISH` and a second heal there is
@@ -15490,9 +15489,8 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - unit-tested: multi `operations_map_onto_the_engines_and_a_technique_is_an_attack`; gcg-engine `a_technique_of_a_card_on_the_active_character_runs_when_used_not_on_entering_play`, `a_technique_raises_after_technique_about_its_holder_with_its_card_as_the_cur_card`
   - unit-tested: gcg-engine `a_discover_refresh_spends_one_and_waits_on_a_new_offer_of_the_same_size`, `a_discover_refresh_with_none_left_or_outside_a_discover_is_refused`, `a_discover_offer_can_be_refreshed_only_while_its_picker_has_a_refresh`, `a_character_order_change_is_refused_outside_the_preparation`, `a_refreshed_offer_shows_its_cards_to_the_picker_and_only_the_count_to_the_opponent`, `the_preparation_reorders_a_side_and_refuses_a_list_that_is_not_its_zone`, `an_automatic_duel_opens_its_preparation_with_no_hand_or_dice`, `an_automatic_artistry_mode_round_trips_through_the_setup_bin`; multi `a_discover_phase_change_lists_the_allowed_side_and_offers_its_cards`, `a_discover_refresh_and_its_count_map_to_their_7_2_message_cases`, `a_character_order_maps_to_the_change_character_index_message`, `an_automatic_artistry_game_plays_automatic_with_its_refreshes`
   - [ ] **In-game:** in an Automatic Artistry duel with a discover offer up, press refresh; a new offer of the same size shows and the refresh count drops by one, while the opponent sees only the count.
-    - waiting: server data (079 "Automatic Artistry runs": the reward offers, the refresh count); client recovery (IDA: which overall column is the refresh count, the player field's count 623)
+    - waiting: server data (079 "Automatic Artistry runs": the reward offers, the refresh count; the client reads the count only from the player field's 623, and no client code reads the overall table's columns, 009 12-04)
   - [ ] **In-game:** in an Automatic Artistry duel's preparation, move a character left with the lineup controls; the order changes on both sides and the battle starts from the new leftmost character.
-    - waiting: client recovery (IDA: which phase takes op 3: built on the preparation, 15; whether op 3's and `change_character_index`'s list holds card guids or slot indices: built as guids)
   - [ ] **In-game:** with Xianyun, use her Burst and equip the Starwicker it creates, then use Adeptal Assistance from the client; it heals 2, Soaring on the Wind appears, Starwicker shows one usage left, and the next Normal Attack deals 1 more and 1 Anemo after it.
 
 ### 12.6 Duel hosting in multi
@@ -15766,7 +15764,7 @@ Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plan
   - [ ] **In-game:** in an Automatic Artistry duel, trigger Bloom three times; the Dendro Core status counts 3 and one random opposing character takes 1 Piercing.
     - waiting: client recovery (a runtime read of the 7.2 client: activity 5230's detail at 1700 maps only its mode open flag, and what the `ABC` page sends to start is not recovered)
   - [ ] **In-game:** in an Automatic Artistry battle whose side holds an artifact raising Elemental Mastery, the table shows that side's Elemental Mastery from the battle's start and lowers it once the artifact's holder falls; the other side's stays at 0.
-    - waiting: server data (079 "Automatic Artistry runs": the lineups, without which no seated character holds the mode's artifacts); client recovery (IDA: when the client expects `element_mastery_change`: sent at the battle start and after each automatic turn, a 0 never sent first)
+    - waiting: server data (079 "Automatic Artistry runs": the lineups, without which no seated character holds the mode's artifacts)
   - [ ] **In-game:** end an Automatic Artistry battle; the settle page shows the battle's result.
     - waiting: client recovery (a runtime read of the 7.2 client: `GCGSettleNotify`'s Automatic Artistry detail, 7.2 1843: only the client's scripts read its two uint32s, so the settle carries none)
   - [ ] **In-game:** with activity 5230 open on an `ABC` schedule (two clients), finish one Automatic Artistry duel that one side wins; the activity page's "Play 10 matches" challenge (watcher 1523001) shows 1 of 10 for both, and "Win 7 times" (1523002) 1 of 7 for the winner only.
@@ -17656,7 +17654,7 @@ Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Mileston
   - [x] **In-game:** enter a group whose script shows a long template reminder (204, 212 or 214) and then revokes it; the reminder closes at once instead of staying up for its hour, which needs `ShowTemplateReminderNotify` on 23631 with `is_revoke` at 15 (`is_need_cache` is 12).
 - [ ] **PRO-45** `StopReminderNotify` stops a script reminder on the 7.2 client. 4838 (reminder at 14) is mapped, but whether 4838 stops a reminder or shows a second one is unsettled, so the mapping is unconfirmed and nothing sends it.
   - unit-tested: proto-v72 `v72_stop_reminder_notify_takes_4838_with_the_reminder_at_14`
-  - waiting: client recovery (IDA: the real 7.2 stop reminder notify)
+  - blocked: prerequisite (the 7.2 client has no stop reminder notify: no 7.2 handler stops a reminder, 009 11-29 and 12-04)
   - [ ] **In-game:** once 009 q6 is settled, enter a group whose script shows a reminder and then stops it; the reminder closes when the server sends `StopReminderNotify` on 4838.
 - [x] **PRO-198** The game clock requests, replies and notifies decode on their 7.2 ids: `ClientSetGameTimeReq` (792) answered by `ClientSetGameTimeRsp` (3517), `ChangeGameTimeRsp` (4965), `PlayerGameTimeNotify` (2518), `PlayerGameTimeByLuaNotify` (25690). Behaviour: WLD-89, WLD-94, WLD-177.
   - [x] **In-game:** change the time from the Paimon menu clock; the gate trace shows `ClientSetGameTimeReq` (792) answered by `ClientSetGameTimeRsp` (3517) and `PlayerGameTimeNotify` (2518), none undecodable, and the sky follows the new hour.
@@ -18055,7 +18053,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - [ ] **In-game:** `openstate 800 1`, `give 315 400` so Mondstadt reaches level 2 with its level rewards unclaimed, then open the map; Mondstadt's reputation entry shows its reward mark. Claim both level rewards on the reputation page and reopen the map; the mark is gone.
   - [ ] **In-game:** in Natlan, `openstate 5006 1`, `give 319 500` so the Hookwalker tribe (1) reaches level 1 with its level reward unclaimed, then open the map; the Natlan reputation entry shows its reward mark. Claim the level reward on the tribe page and reopen the map; the mark is gone.
   - [ ] **In-game:** `openstate 800 1`, take and finish one Mondstadt bounty so a reputation level reward is ready, then open the map; the reputation entry shows the new request and bounty marks and the reward dot.
-    - waiting: client recovery (IDA: `GetCityReputationMapInfoRsp` bools 2, 3 and 10; live trace 11-28: opening the map calls none of their getters, 009)
+    - waiting: client recovery (a runtime read of the 7.2 client: only the client's scripts reach the getters of `GetCityReputationMapInfoRsp` bools 2, 3 and 10, 009 12-04; live trace 11-28: opening the map calls none of them)
 - [x] **PRO-167** `GetCityReputationInfoRsp` (21262) carries `CityReputationInfo`'s taken and finished parent quest lists.
   - unit-tested: proto-v72 `v72_city_reputation_quest_info_carries_the_finished_list_at_6_and_the_taken_list_at_8`
   - unblocked: `CityReputationQuestInfo.finished_parent_quest_list` is 6 and `taken_parent_quest_reward_list` 8, nothing left to build
@@ -18413,12 +18411,10 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - partial: `lantern_rite.rs` answers it (FEA-285 part 5) / it never reaches the server from the 7.2 client
   - [ ] **In-game:** with the Lantern Rite fireworks event scheduled, reform a firework on its page; the gate trace shows `LanternRiteDoFireworksReformReq` decoded, never undecodable.
     - blocked: prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq` as a command, 009 12-01)
-- [x] **PRO-178** The roguelike and rogue diary requests `EquipRoguelikeRuneReq`, `TriggerRoguelikeRuneReq`, `UpgradeRoguelikeShikigamiReq`, `StartRogueDiaryPlayReq` and `RogueSwitchAvatarReq`: the server answers them on the base schema; the 7.2 client has no command for the first four (only the roguelike detail info holds the two rune list names and only the stage info's rune record the rune id's, 009 11-27 third pass) and sends `RogueSwitchAvatarReq` on 1365 with only the onstage list (6) and the current avatar (5) (009 12-01).
-  - partial: every request is answered by its handler (FEA-283; the rune trigger and `RogueSwitchAvatarReq` by the game seam with world-dungeon, else the closed-activity stub; a 7.2 `RogueSwitchAvatarReq` naming no dungeon or room takes the player's room, 062 open question) / `RogueSwitchAvatarRsp` has no 7.2 command id
-  - unit-tested: proto-v72 `v72_rogue_switch_avatar_req_takes_the_onstage_list_at_6_and_the_current_avatar_at_5`
-  - [ ] **In-game:** in a running roguelike level, swap an avatar on the team page; the gate trace shows `RogueSwitchAvatarReq` decoded on 1365 with the onstage guids after the swap and the current avatar's guid.
-    - blocked: human decision (062 open question: a 7.2 `RogueSwitchAvatarReq` naming no dungeon or room takes the player's room, built on the assumed answer)
-    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`: no code builds 9347, and its one handler takes it from the server, 009 12-01)
+- [x] **PRO-178** The roguelike and rogue diary requests `EquipRoguelikeRuneReq`, `TriggerRoguelikeRuneReq`, `UpgradeRoguelikeShikigamiReq`, `StartRogueDiaryPlayReq` and `RogueSwitchAvatarReq`: the server answers them on the base schema; the 7.2 client has no command for the first four (only the roguelike detail info holds the two rune list names and only the stage info's rune record the rune id's, 009 11-27 third pass) and none for `RogueSwitchAvatarReq` either: 1365, once mapped to it, is `UgcSetUpAvatarTeamReq` (009 12-04).
+  - partial: every request is answered by its handler (FEA-283; the rune trigger and `RogueSwitchAvatarReq` by the game seam with world-dungeon, else the closed-activity stub) / none of the five has a 7.2 command id
+  - [ ] **In-game:** in a running roguelike level, swap an avatar on the team page; the gate trace shows `RogueSwitchAvatarReq` decoded, never undecodable.
+    - blocked: prerequisite (the 7.2 client lacks `RogueSwitchAvatarReq` as a command: 1365 is `UgcSetUpAvatarTeamReq`, 009 12-04)
   - [ ] **In-game:** with a rogue diary event scheduled, start a run from its page; the gate trace shows `StartRogueDiaryPlayReq` decoded, never undecodable.
     - blocked: prerequisite (the 7.2 client has no such message: `StartRogueDiaryPlayReq`, 009
       12-01)
@@ -18443,7 +18439,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - see also: FEA-362
   - [ ] **In-game:** with activity 5002 scheduled, start trial index 1, then close the client inside dungeon 6131 and log in again while the server still holds the player; the gate trace shows `TrialAvatarInDungeonIndexNotify` (27918) sent with 1 at field 12 before the entry, and the client shows no error (neither 7.2 nor 7.0 handles it).
   - [ ] **In-game:** with activity 5002 scheduled, pass trial index 1 and claim its reward, then open the event page; the trial shows as passed and its reward as claimed, and no other trial state (owned, skip) changes.
-    - waiting: client recovery (IDA: the 7.2 number of `passed_dungeon`: no reader found)
+    - blocked: prerequisite (no 7.2 code reads `TrialAvatarActivityRewardDetailInfo`'s bools at 13, 4 and 10, so which is `passed_dungeon` cannot be told, 009 12-04)
   - [ ] **In-game:** with activity 5002 scheduled, pass trial index 1 without claiming, then open the
     event page; its reward shows as claimable with a red dot. Claim it; the dot clears and the
     reward shows as claimed.
@@ -18640,7 +18636,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - unit-tested: proto-v72 `v72_gcg_operation_req_carries_its_op_seq_at_15`, `v72_gcg_message_pack_carries_its_action_trans_id_at_10`, `v72_gcg_phase_change_takes_its_phases_at_11_and_8_and_offers_a_discover_at_14`, `v72_gcg_settle_option_req_reads_the_option_at_2_and_its_rsp_at_9`, `v72_gcg_operation_req_carries_the_redirect_uid_at_2`
   - partial: `GCGOperationReq.redirect_uid` recovered (2), nothing reads it; `GCGMsgNoDamageSkillResult`'s target (4) and element (3) mapped; `GCGMsgSkillResult`'s `before_hp` (5), `last_hp` (10) and `flag` (9), `GCGLimitsInfo`'s `limit_type` (4) and `limit_value` (13) and `Discover.is_can_refresh` (2) mapped (009 progress 11-28-2026); `allow_controller_map` and `card_limits_change_map` have no 7.2 field (009 progress 11-27-2026) / `GCGMsgSkillResult`'s `src_card_guid`, `result_seq` and `from_result_seq` and the same three of the no damage result are unmapped
   - unit-tested: proto-v72 `v72_gcg_no_damage_skill_result_names_its_target_at_4_and_its_element_at_3`, `v72_gcg_skill_result_puts_the_hp_before_at_5_the_hp_after_at_10_and_the_flag_at_9`, `v72_gcg_limits_info_puts_the_limit_type_at_4_and_its_value_at_13`, `v72_gcg_discover_offer_says_whether_it_can_refresh_at_2`
-  - waiting: client recovery (IDA: the readers of `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s seq and source fields)
+  - blocked: prerequisite (no 7.2 code reads either result's 2 or the skill result's 12 and the no damage result's 7, and their 7 and 5 reach only a script getter, so the seq and source fields cannot be told apart, 009 12-04)
   - [x] **In-game:** in a duel, hit the opposing active character with a skill that leaves it alive, then open the duel history; the entry shows its HP before and after the hit (7.2: `GCGMsgSkillResult` with `before_hp` at 5 and `last_hp` at 10).
   - [x] **In-game:** in a duel, defeat the opposing active character with a skill, then open the duel history; the entry marks the character defeated (7.2: `last_hp` 0 at 10).
   - [ ] **In-game:** with an opponent's active character under Cryo, use a skill that attaches Pyro without damage, then open the duel history; the entry names the opponent's character and Pyro (7.2: `GCGMsgNoDamageSkillResult` 1663 with the target at 4 and the element at 3).

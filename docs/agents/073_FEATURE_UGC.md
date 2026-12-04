@@ -346,3 +346,9 @@ None.
   editor messages mapped on their 7.2 ids in the protocol repository with goldens (009 12-03),
   so a 7.2 client's enter, add, save data, deployment, import, publish, setting change, edit room
   and shop gadget info requests decode. The other editor messages wait on a runtime read.
+- [12-04-2026] (05:00:00) Client recovery on `fix/proto-client-recovery-12-04b` (FEA-222,
+  FEA-223), mapped in the protocol repository with goldens (009 12-04): `GetUgcBriefInfoReq`
+  26369, `CheckUgcUpdateReq` 23153, `DelUgcReq` 7662 and `DelUgcRsp` 8483 (the dump's
+  `PublishUgcRsp`) now decode on a 7.2 client, and 1365 is `UgcSetUpAvatarTeamReq`. The 7.2
+  client has no `PublishUgcReq`, `CheckUgcStateReq` or `RemoveCustomDungeonReq`; they stay on base
+  commands. The answers in the table above are unchanged.
