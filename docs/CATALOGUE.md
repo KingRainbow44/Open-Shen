@@ -14970,6 +14970,7 @@ Crates: world-home (`fish.rs`), game seam `home_world.rs`. Plans: 052. Milestone
 - [x] **HOM-57** The fish farming reply and request (`HomeUpdateFishFarmingInfoRsp`, `HomeGetFishFarmingInfoReq`).
   - partial: `HomeUpdateFishFarmingInfoRsp` is 7.2 21303, the reply the fish page itself listens for, and is sent (009 11-28) / `HomeGetFishFarmingInfoReq` has no 7.2 id, and needs none: the 7.2 client handles no `HomeGetFishFarmingInfoRsp` (9614 is in none of its dispatchers) and reads the ponds from `HomeFishFarmingInfoNotify`
   - [ ] **In-game:** in the own realm, put a fish in a pond from the fish page and confirm; the gate trace shows `HomeUpdateFishFarmingInfoReq` (7256) answered on `HomeUpdateFishFarmingInfoRsp` (21303) with retcode 0, and the fish page closes or refreshes without an error toast.
+    - waiting: client recovery (a runtime read of the 7.2 client: on an account with open state 66 `OPEN_STATE_GUIDE_EXITMULTIPLAYER` closed, the realm shows the leave co-op guide hint by F2 and no F prompt at all, while the realm's world prop 2 = 1 is official `HomeWorld::notifyAllWorldPropData`; read the running guide in the realm, then `openstate 66 1 @<uid>`, re-enter and look for the pond, door and Tubby prompts)
 
 ### 11.10 Picture frames and custom furniture
 Crates: world-home (`frames.rs`, `custom_tree.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
