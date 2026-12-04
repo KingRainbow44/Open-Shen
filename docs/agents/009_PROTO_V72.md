@@ -8246,8 +8246,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     (0xDC), 74 (0xDD) and 1 (0xDE); both handlers (0x1507E8DE0, 0x151236B00) pass the reply to
     virtualized code, and no native code reads any of them. Blocked; the guessed names stay.
   - `AttachAbilityStateResistance` (CMB-168): the action registry's static constructor
-    (0x149A98990) adds the action's class to the server-sent set at 0x149A989F3, as it does
-    `ChangePhlogiston` at 0x149A997E1, so each run goes out as an ability invoke.
+    (0x149A98990) adds the action's class at 0x149A989F3, but to the type set it stores at static
+    0x11B20, not to the one the action base's run sends by (0x11AF0, where `ChangePhlogiston` goes
+    at 0x149A997E1). Corrected 12-04 (14:30) below: alone, the client never sends it.
   - Chapters and finished quests (QST-25, QST-21): see 058 12-04. The chapter notify's helper
     (0x150A91400) runs a type 15 UI trigger per state; no page lists finished quests statically.
   - DreamIsland (WLD-179): the 7.2 `ClientSceneTagConfigData` gives tags 1036 to 1043 client-side
@@ -8255,3 +8256,19 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `!DI_PP01 && !DI_PP02 && !DI_PP03`); 1035 has none. The default-valid `DI_` tags are 1012, 1014,
     1017 and 1020, so the server need not set 1035 to 1043. Whether the 7.2 install ships the
     `PP02` block stays a runtime read.
+- [12-04-2026] (14:30:00) `docs/client-dream-scene-and-resistance`, static analysis of the 7.2
+  client (CMB-168, B-48). No protocol change.
+  - `AttachAbilityStateResistance` is config class IKEGEMPNAOO (TypeInfo 0x1458CF360): its reader
+    (0x150916CD0) fills a list of eight-byte flags at 0x60 and two four-byte fields at 0x68 and
+    0x6C, the shape of `resistanceBuffDebuffs`, `durationRatio` and `resistanceListID`; its `PAAJFONCCPP` returns false, so the client runs it, and its local
+    run (0x150916980) hands it to the ability component (0x14A61D9B0). It does not override the
+    action base's run (0x14C57FE60).
+  - That run sends an invoke entry (0x14EF670D0) only past one gate: either the type is in the
+    static set at 0x11AF0 (filled at 0x149A99357 to 0x149A99918, `ChangePhlogiston` included), or
+    0x14D2D30D0 returns true. IKEGEMPNAOO's only registry entry is the set at 0x11B20 (filled at
+    0x149A989CA to 0x149A98E22), whose reader is not traced. 0x14D2D30D0 reads a flag the entity
+    manager sets when it creates another player's avatar (0x1507CC021) and clears when none is
+    left (0x1507DC210), or a second scene flag (+249 of the object at static 0x45760).
+  - So alone the 7.2 client never sends the action, whatever the modifier change's
+    `is_mute_remote`; with a co-op partner in the scene every run its authority passes
+    (0x1534CA820) goes out. The 12-04 note above that each run goes out is corrected.

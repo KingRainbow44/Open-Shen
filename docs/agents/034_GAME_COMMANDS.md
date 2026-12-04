@@ -2015,3 +2015,13 @@ None.
   rotation; ours sent a zero rotation and now keeps it. Test
   `a_teleport_in_the_current_scene_lands_on_the_spot_facing_the_avatars_way`, seen failing first.
   In-game check under ACC-222, failed once, rerun not run.
+- [12-04-2026] (14:20:00) On `docs/client-dream-scene-and-resistance`, B8's missing floor in
+  scene 20134 (ACC-222, QST-108), read against official and the 7.2 client. The server owes no
+  field: `SceneTagConfigData` gives 20134 no tag in 3.4 or 7.2 (its neighbours 20133, 20136 and
+  20139 have `DI_` tags, default ones sent), official `fillSceneDataNotify` drops the scene row's
+  own `Level_DreamDungeon_Mona` from `level_config_name_list` as ours does, no map layer row names
+  the scene, and `PlayerEnterSceneNotify` carries every field official `Player` sets (`is_skip_ui`
+  only for `ENTER_REASON_LUA_SKIP_UI`). Nothing else the server sends names a level, so whether
+  the 7.2 install still ships the row's `Level_DreamIsland_Mona01` is a runtime read: the client
+  recovery line in `docs/CHECKLIST.md` section 4 names the Unity scene loader RVAs to trace. No
+  code change.
