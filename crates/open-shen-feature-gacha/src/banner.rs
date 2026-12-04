@@ -1,7 +1,7 @@
 //! Banner definitions from the overlay, permanent or run by operator `GachaBanner` entries.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::{DecodeError, Message};
@@ -28,6 +28,9 @@ const COND_PLAYER_LEVEL_GREAT_EQUAL: u32 = 14;
 const PERMANENT_END: UnixMillis = UnixMillis(1_924_992_000_000);
 /// `GachaShowPanel_A316` is the first prefab seen failing to load in the 7.2 client.
 const FIRST_PREFAB_NOT_IN_CLIENT: u32 = 316;
+
+/// Every world builds its own `BannerSet`, so without this each login logs the same rows again.
+static REPORTED_UNSHIPPED: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
 
 /// One open banner: a calendar or permanent entry over its validated row, overrides applied.
 pub struct Banner<'a> {
@@ -85,6 +88,8 @@ pub struct BannerSet {
     /// From `gacha reload`; `None` reads the pack's own.
     reloaded: Option<Arc<GachaTables>>,
     valid: BTreeSet<u32>,
+    /// Left out for a prefab the 7.2 client lacks; their calendar entries close quietly.
+    unshipped: BTreeSet<u32>,
     /// By schedule id; an operator entry on the same id replaces the default, window and all.
     permanent: BTreeMap<u32, BannerEntry>,
     /// By prob rule id; empty when the pack lacks the gacha constants.
@@ -93,25 +98,32 @@ pub struct BannerSet {
 }
 
 impl BannerSet {
-    /// Each row that fails validation is dropped with `warn!`.
+    /// Each row that fails validation is dropped with `warn!`, an unshipped one once per process.
     pub fn build(data: Arc<ResourcePack>) -> Self {
         Self::over(data, None)
     }
 
     fn over(data: Arc<ResourcePack>, reloaded: Option<Arc<GachaTables>>) -> Self {
         let tables = reloaded.as_deref().unwrap_or_else(|| data.gacha());
+        let mut unshipped = BTreeSet::new();
         let valid: BTreeSet<u32> = tables
             .banners
             .iter()
             .filter(|row| {
                 let checked = check_row(&data, tables, row).and_then(|()| check_prefabs(row));
-                match checked {
-                    Ok(()) => true,
-                    Err(error) => {
-                        warn!("gacha banner {} dropped: {error}", row.id);
-                        false
-                    }
+                let Err(error) = checked else {
+                    return true;
+                };
+
+                let prefab = matches!(error, BannerError::PrefabNotInClient(_));
+                if prefab {
+                    unshipped.insert(row.id);
                 }
+                if !prefab || first_report(row.id) {
+                    warn!("gacha banner {} dropped: {error}", row.id);
+                }
+
+                false
             })
             .map(|row| row.id)
             .collect();
@@ -123,6 +135,7 @@ impl BannerSet {
             data,
             reloaded,
             valid,
+            unshipped,
             permanent,
             parents,
             dynamic_up_base: consts.map_or(0.0, |consts| consts.dynamic_up_base),
@@ -349,6 +362,8 @@ pub enum BannerError {
     PrefabNotInClient(String),
     #[error("banner row {0} does not exist or was dropped")]
     MissingRow(u32),
+    #[error("banner row {0} was left out, its prefab is not in the 7.2 client")]
+    Unshipped(u32),
     #[error("condition kind {kind} with params {params:?} is not a level or quest condition")]
     Condition { kind: u32, params: Vec<u32> },
     #[error("payload: {0}")]
@@ -382,6 +397,10 @@ pub fn apply_banner_windows(
         match read_entry(set, raw) {
             Ok(entry) => {
                 windows.by_schedule.insert(id, entry);
+            }
+            Err(error @ BannerError::Unshipped(_)) => {
+                debug!("gacha banner entry {id} closed: {error}");
+                windows.closed.insert(id);
             }
             Err(error) => {
                 error!("gacha banner entry {id} closed: {error}");
@@ -457,6 +476,10 @@ fn refused_rows(rows: &[(u32, BannerError)]) -> String {
 }
 
 fn read_entry(set: &BannerSet, raw: RawBannerEntry) -> Result<BannerEntry, BannerError> {
+    if set.unshipped.contains(&raw.ref_id) {
+        return Err(BannerError::Unshipped(raw.ref_id));
+    }
+
     let tables = set.tables();
     let row = tables.banners.get(raw.ref_id);
     let row = row
@@ -616,6 +639,13 @@ fn check_row(
         }
     }
     check_draws(rule, pool, &row.up)
+}
+
+fn first_report(row: u32) -> bool {
+    let mut reported = REPORTED_UNSHIPPED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    reported.insert(row)
 }
 
 fn check_prefabs(row: &GachaBannerRow) -> Result<(), BannerError> {
@@ -785,6 +815,33 @@ mod tests {
         apply_banner_windows(&mut world, 1, entries);
 
         assert_eq!(open(&world, NOW, 60), [(12, SPECIAL)]);
+    }
+
+    #[test]
+    fn an_entry_on_a_row_left_out_for_its_prefab_is_unshipped_not_missing() {
+        let data = pack_with(|row| {
+            if row.id == CHARACTER {
+                row.prefab_path = "GachaShowPanel_A316".to_owned();
+            }
+        });
+        let world = world_over(data);
+        let set = world.resource::<BannerSet>();
+
+        let unshipped = read_entry(set, entry(SCHEDULE, CHARACTER));
+        let broken = read_entry(set, entry(11, BROKEN));
+        let absent = read_entry(set, entry(12, 99));
+
+        assert!(matches!(unshipped, Err(BannerError::Unshipped(CHARACTER))));
+        assert!(matches!(broken, Err(BannerError::MissingRow(BROKEN))));
+        assert!(matches!(absent, Err(BannerError::MissingRow(99))));
+    }
+
+    #[test]
+    fn an_unshipped_row_is_reported_once_per_process() {
+        let row = 4_000_000_001;
+
+        assert!(first_report(row));
+        assert!(!first_report(row));
     }
 
     #[test]
