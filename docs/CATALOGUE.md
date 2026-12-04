@@ -11541,7 +11541,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     (official 3.4 raises it only on a perfect, quality 3, cook).
 - [x] **FEA-102** Auto-cooking at full proficiency rolls dish qualities by the weight vector with no minigame; below full it is refused.
   - unit-tested: feature-craft `auto_cooking_below_max_proficiency_is_refused`, `auto_cooking_at_max_proficiency_answers_perfect_with_the_rolled_dishes`, `auto_qualities_follow_the_weight_vector`
-  - [ ] **In-game:** on a recipe at full proficiency, auto-cook five; five dishes arrive with no
+  - [x] **In-game:** on a recipe at full proficiency, auto-cook five; five dishes arrive with no
     minigame. On a recipe below full, the auto option is refused.
 - [x] **FEA-103** Character specialties: the selected character's specialty replaces dishes at each quality's percent, and `CookAddBonusProb` talents of the team and the assist scale that percent.
   - unit-tested: feature-craft `an_unknown_assist_avatar_is_refused_first`, `a_specialty_replaces_dishes_of_every_quality_at_that_qualitys_percent`, `a_specialty_with_an_unknown_dish_replaces_nothing`, `add_bonus_prob_scales_the_specialty_percent_by_the_largest_ratio`, `add_bonus_prob_counts_team_talents_of_the_team_and_solo_ones_of_the_assist`, `the_assists_specialty_is_cooked_by_the_req`, `cook_add_bonus_prob_reads_its_ratio_filters_and_team_target`, `cook_prob_multi_output_reads_every_param_from_row_462301`, `effects_of_other_features_and_malformed_rows_are_skipped`
@@ -11555,13 +11555,13 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - [ ] **In-game:** select a character whose cooking talent widens the perfect zone, open a recipe; the gate trace shows `PlayerCookArgsRsp` with a non-zero ratio and the perfect zone is wider than with another character.
 - [x] **FEA-298** A character that cannot cook (`CookCanNotCook`, the 7.2 row 522301) is refused before anything is paid.
   - unit-tested: feature-craft `an_avatar_that_cannot_cook_is_refused`, `cook_can_not_cook_takes_no_params_from_row_522301`
-  - [ ] **In-game:** select the Raiden Shogun at a cooking pot and cook; the cook is refused and no ingredient is taken.
+  - [x] **In-game:** select the Raiden Shogun at a cooking pot and cook; the cook is refused and no ingredient is taken.
 - [x] **FEA-104** Cook watchers: `DO_COOK` counts dishes at or above (or, flagged, below) its quality, `SKILLED_AT_RECIPE` counts recipes reaching full proficiency, `UNLOCK_RECIPE` and `UNLOCK_SPECIFIC_RECIPE_OR` count learned recipes, and watchers added late count what is already there.
   - unit-tested: feature-craft `a_cook_counts_its_dishes_toward_do_cook`, `reaching_full_proficiency_counts_toward_skilled_at_recipe`, `do_cook_counts_cooks_at_or_above_its_quality`, `do_cook_with_its_below_flag_counts_only_cooks_under_its_quality`, `a_learned_recipe_counts_toward_unlock_recipe`, `a_specific_recipe_watcher_counts_its_listed_recipes_unlocked`, `an_unlock_recipe_watcher_added_late_counts_default_and_learned_recipes`, `a_skilled_at_recipe_watcher_added_late_counts_only_maxed_recipes`
   - plan: 068 (the watchers task box is unticked; the reports are built)
-  - [ ] **In-game:** cook any recipe manually and miss both the good and the perfect zone; a
+  - [x] **In-game:** cook any recipe manually and miss both the good and the perfect zone; a
     suspicious dish arrives and hidden achievement 81017 (`DO_COOK` below quality 2) completes.
-  - [ ] **In-game:** cook a recipe until its proficiency is full; the count of achievement 80011
+  - [x] **In-game:** cook a recipe until its proficiency is full; the count of achievement 80011
     (`SKILLED_AT_RECIPE`, 10 recipes) rises by one.
   - [x] **In-game:** run `give 109440 1` and use it; recipe 2009 is learned, achievement 81044
     (`UNLOCK_SPECIFIC_RECIPE_OR` 2009) completes and the count of achievement 80008
