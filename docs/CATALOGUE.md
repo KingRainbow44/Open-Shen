@@ -4140,9 +4140,15 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     suite 3, which holds the drum portal); use the drum portal (gadget 71016); a short loading
     screen plays and the avatar lands near x 337.5, z 305.9 facing yaw -82.7, the level tag now 17
     (`ChangeToTargetLevelTagWithParamTable`).
-    - waiting: client recovery (a runtime read of the 7.2 client: scene 9 draws neither islands nor
-      sea after `tp`, with its default tags 1012, 1014, 1017 and 1020 sent)
+    - waiting: client recovery (a runtime read of the 7.2 client in scene 9: whether its
+      `DreamIsland_LevelStreaming` blocks are in the 7.2 install at all, else which tags draw them.
+      The server sends what official does: the four `isDefaultValid` tags, then each level tag's
+      add and remove lists. Scene tags 1035 to 1043 (`DreamIsland_All_WithoutAnyChange` and the
+      four `_BaseTerrain` and `_BaseGrass` quadrants) are set by no level tag, quest exec, script
+      or default flag in the 7.2 or 3.4 tables, and 3.4's `SceneDataNotify` names no level config
+      for a world scene, b276 12-03)
     - FAIL 2026-12-03 B-17: scene 9 has no ground at the spot (the avatar falls into the abyss); 4006809 sets level tag 16 and scene tag 1015, 4007010 stays unstarted.
+    - FAIL 2026-12-03 D-14: same as B-17 on another account.
 - [x] **WLD-180** Cutscene calls (`PlayCutScene`, `PlayCutSceneWithParam`) play a cutscene for the
   scene, with or without a wait, and raise `EVENT_CUTSCENE_END` on the group.
   - unit-tested: script `a_cutscene_goes_to_the_scene_and_a_second_is_refused_while_one_waits`,
@@ -4684,7 +4690,7 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   - unit-tested: world-gadget `create_stores_the_projector_on_its_group_and_destroy_leaves_it`, `a_screen_carries_the_projector_its_group_held_when_it_was_created`, `create_raises_the_screen_and_destroy_lowers_it_each_only_once`, `an_unknown_op_a_missing_entity_and_another_gadget_type_are_refused`, `an_entity_that_is_not_a_gadget_does_not_exist`, `a_projector_whose_group_is_gone_is_refused`, `a_home_world_refuses_before_the_owner_check`, `a_guest_operates_the_projector_unless_strict_projector_owner_is_on`; game `a_preset_world_carries_the_group_gather_drop_interact_log_and_projector_sections`
   - [ ] **In-game:** `tp 2988 336 -1083 1` to the projector of scene 1's group 111101178 (config 178001, gadget 70360275) and use it to show its screen, then to hide it; the gate trace shows 1140 answered on 6901 with `retcode` 0 each time and `GadgetStateNotify` with state 201, then 0.
     - FAIL 2026-12-03 D-3: group 111101178 is dynamic-load and only spawns after `dynamicgroup reg`; the projector is then a white cube with no use prompt.
-    - waiting: client recovery (static: whether the 7.2 client still holds the model and use prompt of gadget 70360275; the client picks the model from `gadget_id` alone, which the appear carries)
+    - blocked: prerequisite (no live 7.2 scene places a projector: 70360275 is the only `Projector` gadget, and its one placement is group 111101178 of scene 1, the excel's `NotUse` test scene, a `dynamic_load` group nothing registers; the 7.2 client draws it there as a white cube with no prompt, b276 12-03)
   - [ ] **In-game:** at the same projector, use it to show its screen; the screen (config 178002, gadget 70360278) appears, and the gate trace shows its `SceneEntityAppearNotify` with `screen_info` `live_id` 1 and `projector_entity_id` the projector's entity id.
 - [x] **WLD-427** A `UIInteractGadget`'s menu option (`GadgetInteractReq.ui_interact_id`) raises
   `EVENT_SELECT_UIINTERACT` on its group with the option as `param1`, answered
@@ -10330,9 +10336,8 @@ Crates: player-watcher (`client.rs`, `stage.rs`). Plans: 061. Milestones: M5, M8
   - [ ] **In-game:** `OPEN_INSTRUMENT_WIDGET_PAGE` (code 24) and `OPEN_TEAM_SIDE_SELECT_DIALOG` (code 5031) have no 7.2 pack row; once one is listed, open that page and the row finishes.
 - [x] **QST-149** A live `COMBAT_CONFIG_COMMON` watcher grants its ability group (official `processAbilityGroupOnAddWatcher`) to every formal and trial avatar, limited to avatars with its feature tag when set, on add, removal (a delete too) and a new avatar; a watcher with no group grants nothing.
   - unit-tested: player-watcher `a_combat_watcher_grants_its_ability_group_while_live`, `deleting_a_combat_watcher_takes_its_grant_back`, `a_feature_tag_limits_the_grant_to_avatars_holding_it`, `an_empty_group_param_grants_nothing`
-  - [ ] **In-game:** finish quest 35101, which gates the first combat tutorial (global row 1001, a `COMBAT_CONFIG_COMMON` client watcher with no ability group); its tip appears in the tips list.
-    - FAIL 2026-12-03 B-15: `WatcherChangeNotify` adds 1001, but after a fight the client reports nothing and the Tutorials archive stays empty.
-    - waiting: client recovery (runtime: the 7.2 client's 682 handler arms an added watcher as its 329 handler does, as official sends it; why 1001's `LevelAbility_Combat_Watcher:watcher_test_modifier` trigger reports nothing after a fight is unread)
+  - [ ] **In-game:** finish quest 35403, which gates the Pyro tutorial (global row 1004, a `COMBAT_CONFIG_COMMON` client watcher on `LevelAbility_Combat_Watcher:Watcher_EleReaction_Fire`, no ability group), then put Pyro on a monster with an avatar's attack; the client sends `WatcherEventNotify` for 1004 and tip 1004 appears in the tips list.
+    - FAIL 2026-12-03 B-15: `WatcherChangeNotify` adds 1001, but after a fight the client reports nothing and the Tutorials archive stays empty. Fixed for rerun: the check was wrong, the server matches official. Row 1001's `watcher_test_modifier` holds no `WatcherSystemMixin` in the 7.2 config, and official 3.x has its only one commented out, so no client ever reports 1001; the 7.2 client's 682 handler arms an added watcher with the same calls as its 329 handler. The check now uses row 1004, whose modifier reports it.
   - [x] **In-game:** log in with a team holding an avatar whose feature tags include 1055 and one without; achievement 82003's watcher (group `Achievement_Avatar_Shooter`) puts `Avatar_Common_Achievement_Listener` in the first's scene-entry abilities only (an `AbilityChangeNotify` carries it only for a watcher added mid-session).
 - [x] **QST-150** Multi-stage combat watchers (`COMBAT_MULTICOND_CONFIG_COMMON`, `WatcherEventStageNotify`): each listed stage adds to its count, and progress is the lowest (AND) or highest (OR) stage count.
   - unit-tested: player-watcher `and_logic_progress_is_the_lowest_stage_count`, `or_logic_progress_is_the_highest_stage_count`, `a_stage_outside_the_set_is_dropped`, `an_unknown_logic_keeps_the_count_but_not_the_progress`, `every_stage_reported_finishes_an_and_watcher`, `a_stage_report_leaves_other_kinds_alone`
@@ -10345,7 +10350,7 @@ Crates: player-watcher (`global.rs`, `push_tips.rs`, `world_watcher.rs`), resour
   - unit-tested: player-watcher `a_global_watcher_is_enabled_when_its_quest_predicate_holds`, `a_row_with_no_predicate_is_live_from_login`, `a_dormant_global_watcher_at_its_target_retires_on_login`, `a_global_watcher_with_no_progress_retires_when_enabled`, `a_finished_global_watcher_is_never_added_again`, `a_disabled_global_watcher_keeps_its_progress`
   - [ ] **In-game:** finish quest 35725, which gates global row 1026 (an `ENTER_AIRFLOW` client watcher), then ride an airflow without relogging; the gate trace shows `WatcherChangeNotify` with 1026 in its new list and tip 1026 enters the tips list.
     - FAIL 2026-12-03 B-11: `WatcherChangeNotify` adds 1026, but riding a spawned airflow (70690004, 40200001) sends no `WatcherEventNotify`, and no tip shows.
-    - waiting: client recovery (runtime: the 7.2 client's 682 handler arms an added watcher as its 329 handler does, as official sends it; whether a spawned airflow fires `ENTER_AIRFLOW` or only a scene airflow does is unread)
+    - waiting: client recovery (a runtime read of the 7.2 client: whether its avatar airflow component's enter step runs in a console-spawned `AirflowField`, and whether the watcher module's trigger-type count holds type 5 after the 682. Read statically, b276 12-03: 682 arms an added watcher with the same calls as 329, a type 5 watcher only counts its type, and the airflow enter sends `WatcherEventTypeNotify` (type 5, param 1, not `WatcherEventNotify`) when that count holds 5 and the player's stamina props 10011 plus 10012 are above 0, at most once per a short cooldown)
   - [x] **In-game:** finish quest 35725, relog, then ride an airflow; the burst's `WatcherAllDataNotify` lists 1026 and tip 1026 enters the tips list.
 - [x] **QST-238** Global watchers gated on a current avatar predicate (avatar id, weapon type or element of the formal avatar) or a card game level predicate are live at login while it holds; a switch of the current avatar turns the old avatar's rows off and the new one's on, and a card game level-up turns on each reached level's rows, stopping at the first level no row names, as official.
   - unit-tested: player-watcher `a_current_avatar_row_is_off_without_a_matching_current_avatar`, `a_current_avatar_row_is_live_at_login_while_a_bow_user_leads`, `switching_the_current_avatar_turns_its_rows_on_and_off`, `a_card_game_level_row_is_live_at_login_from_its_level`, `a_card_game_level_up_turns_on_the_rows_of_the_level_reached`, `a_level_up_past_a_level_no_row_names_stops_there_as_official`
@@ -13637,8 +13642,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     have no 7.2 command id, so the server logs each as absent from v72.
     - FAIL 2026-12-03 D-12: the two notifies the check named are not 7.2 packets; the training
       info reached the client only in `SceneGalleryInfoNotify`. Reworded.
-    - waiting: client recovery (static: how the 7.2 client learns the fighting, backup and round
-      runtime data with no `FungusFighterRuntimeDataNotify`)
+    - waiting: client recovery (a runtime read of the 7.2 client: whether its fungus page shows
+      the running fighters, backups and round from `ActivityInfo.fungus_fighter_info`'s
+      `training_dungeon_progress_detail_list`, the only 7.2 carrier of that data, which 3.4 fills
+      with snapshots only, 062 12-03)
   - [ ] **In-game:** with the same run, let fungus 1 fall, then run `fungustrain backup 5`;
     fungus 5 appears on the first point. A second `fungustrain backup 5` and a second
     `fungustrain select 1,2 5` do nothing: the console still prints its line, but no fungus
