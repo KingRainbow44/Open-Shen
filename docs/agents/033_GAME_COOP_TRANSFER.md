@@ -349,6 +349,21 @@ target_nickname, is_agreed, reason }`. As official, the result only notifies: th
 `JoinPlayerSceneReq { target_uid }` the guest's client sends after an agreed notify
 (`onJoinPlayerSceneReq`) moves it.
 
+The 7.2 client checks one more thing before it sends that request, recovered from its result
+handler (R-1, 12-04): its function ban `BAN_GOTO_MULTIPLAYER` must be clear, or it shows a toast and
+sends nothing, so the agreed guest never moves. The client sets that ban for every quest step it
+was told is `Unfinished` whose row has a `banType` (all four groups, `BAN_GROUP_COMMON`,
+`_TRANSPORT_ONLY`, `_TRANSPORT_MAP` and `_TRANSPOR_GOTO_SCENE`, include it), and lifts it when the
+step finishes or fails; 203 steps of the 7.2 binout carry one, among them Prologue Act I's 35302 to
+35312. Official 3.4 never reads `banType`, so the apply is asked and agreed as usual and the guest's
+client drops it. Beyond official, `[game.coop] refuse_quest_banned_apply` (off by default) refuses
+such an apply in `guest_is_free`, right after the co-op availability check, with
+`RET_MP_QUEST_BLOCK_MP` (1206) as for an `isMpBlock` step, and so the matched recheck too.
+`SubQuestRow.ban_type` reads the column; `SubQuest.client_mp_ban` carries it, set where
+`mp_block` is (`Quest::onStart` and the load), so the check walks the book without a table lookup.
+Unit-tested: the row reads `banType`, an accepted and a loaded step carry it, and the apply is
+refused only with the option on and only while such a step is `Unfinished`. In-game: MP-10.
+
 Times, in `[game.coop]`:
 
 | Key | Value | Source |
@@ -357,6 +372,7 @@ Times, in `[game.coop]`:
 | `apply_ttl_ms` | 15000 | 5 s past the 7.2 client's apply prompt timeout, recovered at runtime: with two 7.2 clients the host's prompt auto-rejects after 10 s (the run-out check in `coop/INDEX.md`, 11-20); the margin lets that decline land before the expiry instead of being answered `FAIL` (margin size: agent pick) |
 | `enter_ttl_ms` | 60000 | official `getValidAllowEnterPlayerNum`: an allowance is valid while `timestamp + 60 > now` |
 | `refuse_home_apply_run_out` | true | beyond official: a home visitor whose owner never answered gets a refusal when its 10 s wait runs out (human, on by default) |
+| `refuse_quest_banned_apply` | false | beyond official: an apply from a player with an `Unfinished` `banType` quest step is refused with 1206 instead of being agreed and then dropped by the 7.2 client (above; stricter than official, so off) |
 
 `enter_ttl` runs from accept to arrival and covers the save and the gate's retries.
 
@@ -2675,3 +2691,14 @@ the feature each proves:
   stay unbuilt, and the 1251 listing condition (`MP_IS_NOT_IN_TRANSFER_GUARD`) has no starter on
   a 7.2 server. The transfer guard stays built for a later caller; 079 "Gallery transfer points
   and timeout" notes the same.
+- [12-04-2026] (06:04:38) R-1 on `fix/multi-coop-join-stall`: a guest whose account was partway
+  through Prologue Act I's quest 353 (steps 35302 and 35312 running) got an agreed
+  `PlayerApplyEnterMpResultNotify` and never sent `JoinPlayerSceneReq`. Not a server fault: the
+  7.2 client's result handler sends the request only while its `BAN_GOTO_MULTIPLAYER` function
+  ban is clear, and it bans that for every running step with a `banType` (Applying and accepting,
+  above). Official 3.4 never reads the column, so the server stays as it was by default;
+  `[game.coop] refuse_quest_banned_apply` (off) refuses such an apply with 1206 instead. The
+  reverse join worked because the ban only holds the guest's own client. Tests seen failing first:
+  `only_an_unfinished_step_with_a_ban_group_bans_the_clients_join`,
+  `a_running_ban_group_quest_refuses_an_apply_only_with_the_option_on`. In-game check under MP-10,
+  not run.

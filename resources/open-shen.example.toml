@@ -191,6 +191,9 @@ apply_ttl_ms = 15000
 enter_ttl_ms = 60000
 # Refuse a realm visitor whose owner never answered when its 10 s wait runs out (official: nothing).
 refuse_home_apply_run_out = true
+# Refuse a Request to Join while a quest step the 7.2 client bans co-op for runs (official: the
+# host is asked and agrees, then the guest's client stays put).
+refuse_quest_banned_apply = false
 
 [game.console]
 chat = true

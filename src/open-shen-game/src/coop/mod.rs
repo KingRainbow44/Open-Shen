@@ -110,6 +110,7 @@ pub struct CoopTimes {
     pub apply_ttl: Duration,
     pub enter_ttl: Duration,
     pub refuse_home_apply_run_out: bool,
+    pub refuse_quest_banned_apply: bool,
 }
 
 impl From<&CoopSection> for CoopTimes {
@@ -119,6 +120,7 @@ impl From<&CoopSection> for CoopTimes {
             apply_ttl: Duration::from_millis(section.apply_ttl_ms),
             enter_ttl: Duration::from_millis(section.enter_ttl_ms),
             refuse_home_apply_run_out: section.refuse_home_apply_run_out,
+            refuse_quest_banned_apply: section.refuse_quest_banned_apply,
         }
     }
 }
