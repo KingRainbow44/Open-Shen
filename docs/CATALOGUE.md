@@ -12152,11 +12152,15 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - [x] **In-game:** with Aranara collection 1 finished as above, relog, then use Aranyaka from the
     bag; the login `AranaraCollectionDataNotify` lists collection 1 as finished and the Aranara
     catalog shows entry 1.
-  - [ ] **In-game:** away from Vanarana, accept with `--force` and finish steps 7309001, 7309201 and
-    7309301 (each sets one Aranara collection collectable), then `tp -238 241 3470 3` so group
-    133301087 (scene 3, `V3_0/AranaraCollection`) loads; mailbox gadget 87001 shows state 203 (201
-    for one page, 202 for two), and picking worktop option 75 on gadget 87002 collects them and
-    resets it to 0.
+  - [ ] **In-game:** away from Vanarana, accept steps 7309001, 7309201 and 7309301 with `--force`
+    (none has a finish cond, so each finishes at its accept and sets one Aranara collection
+    collectable), then `tp -238 241 3470 3` so group 133301087 (scene 3,
+    `V3_0/AranaraCollection`) loads; mailbox gadget 87001 appears at state 0 and the group load's
+    `GadgetStateNotify` right after it sets 203 (201 for one page, 202 for two) with option 75 on
+    gadget 87002. Picking that option collects them and resets the mailbox with a
+    `GadgetStateNotify` whose body has no `gadget_state` (the trace leaves a 0 out).
+    - 2026-12-04 A-30: the gate trace held both notifies (16:09:42 and 16:09:48); the proof had
+      looked for 203 on the appear and for a written 0.
 - [x] **FEA-171** Group link bundles: an open activity registers its bundles (or the `grouplink` console command), each with its map mark and groups; the owner and a joining guest get `GroupLinkAllNotify` (rank 5800, after the owner's first scene init); a settled or removed activity drops its bundles and their marks.
   - unit-tested: feature-exploration `register_needs_the_row_an_open_activity_and_no_bundle_held`, `a_registered_bundle_takes_the_row_defaults_and_asks_for_its_groups`, `a_default_activated_bundle_registers_active_with_no_activate_call`, `an_activity_settle_drops_its_bundles_and_its_finished_set`, `clear_unregisters_every_bundle_at_once_and_forgets_the_finished_sets`, `login_drops_bundles_of_closed_activities_and_asks_for_the_rest_again`, `a_relogin_keeps_every_bundle_and_asks_for_no_group`, `the_world_notify_lists_the_owners_bundles_and_nothing_for_a_player_without_any`
   - partial: the mark shown at register reads `isDefaultShowMark` (the column official 3.4 marks as the default mark, 069), and `isDefaultActivate` the `Server/GroupLinksBundleDefault.json` overlay, seeded from official 3.4 for the 209 bundles it shares with 7.2 (153 active, pack format 2.21), and bundles 53500101 to 53500108 active by default too (217 bundles, 161 active) / the other 347 post-3.4 bundles have no row and start deactivated
