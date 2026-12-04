@@ -2032,7 +2032,7 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
   - unit-tested: world-scene `the_last_player_leaving_a_dungeon_despawns_it`,
     `a_dungeon_stays_while_a_player_is_on_the_way_in`,
     `despawning_a_scene_keeps_avatars_but_removes_monsters`
-  - [ ] **In-game:** enter a domain alone, leave it, then enter it again; the domain starts fresh
+  - [x] **In-game:** enter a domain alone, leave it, then enter it again; the domain starts fresh
     with its monsters back.
 - [x] **WLD-29** Each player's position reaches the others every 5 s while two or more are in the
   world (`WorldPlayerLocationNotify`, `ScenePlayerLocationNotify`).
@@ -8574,7 +8574,7 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - [ ] **In-game:** start a challenge that guards a gadget's HP (`CHALLENGE_GUARD_HP`) and let the monsters hit it below the limit; the challenge fails.
 - [x] **DUN-10** `CHALLENGE_MONSTER_DAMAGE_COUNT` adds whole damage the active avatar deals to the group's monsters (not monster-on-monster hits, avatar hurts or other groups) and succeeds at its target.
   - unit-tested: world-group `monster_damage_count_adds_whole_damage_and_meets_at_its_target`, `monster_damage_count_reads_and_shows_its_target`, `an_avatar_hitting_a_group_monster_counts_toward_its_damage_challenge`, `a_damage_challenge_ignores_monster_hits_avatar_hurts_and_other_groups`
-  - [ ] **In-game:** start a `CHALLENGE_MONSTER_DAMAGE_COUNT` challenge from its group's script and hit the group's monsters; the banner's damage total rises with each hit by the active avatar, not with hits between monsters, and the success banner shows once it reaches the target.
+  - [x] **In-game:** start a `CHALLENGE_MONSTER_DAMAGE_COUNT` challenge from its group's script and hit the group's monsters; the banner's damage total rises with each hit by the active avatar, not with hits between monsters, and the success banner shows once it reaches the target.
 - [x] **DUN-11** Trigger and Lua conditions: a trigger condition counts only its tag (untagged counts untagged and zero-tagged), Lua progress adds and meets at its limit. `CHALLENGE_TRIGGER2_AVOID_TRIGGER1` fails when its avoid trigger reaches its limit; its goal trigger at its limit leaves it running for the group's own `StopChallenge` to win, as official 3.4 (the avoid trigger starts unmet, and a challenge succeeds by its conditions only when all are met).
   - unit-tested: world-group `a_trigger_condition_counts_only_its_tag`, `an_untagged_trigger_condition_counts_untagged_and_zero_tagged_triggers`, `the_avoid_trigger_breaks_on_its_first_fire`, `a_trigger_starting_at_its_limit_fails_to_init`, `lua_progress_adds_and_meets_at_its_limit`, `a_trigger_count_challenge_counts_its_tagged_trigger`, `lua_progress_completes_a_lua_count_challenge`, `an_avoid_trigger_challenge_meeting_its_goal_waits_for_its_script_to_win`, `an_avoid_trigger_challenge_fails_when_its_avoid_trigger_reaches_its_limit`
     - FAIL 2026-12-04 A-23: rerun on a `save` 0 account, the three hilichurls killed one at a time: no banner, and neither the first nor the second kill sends a `ChallengeDataNotify` count; the third ends it `FAIL`.
