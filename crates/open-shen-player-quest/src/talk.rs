@@ -168,7 +168,7 @@ pub(crate) fn on_npc_talk(
     req: wire::NpcTalkReq,
 ) -> wire::NpcTalkRsp {
     let reads = WorldReads::of(world);
-    let talked = if (reads.location)(world, ctx.player).is_none() {
+    let talked = if (reads.cur_scene)(world, ctx.player).is_none() {
         Err(Retcode::FAIL)
     } else if !(reads.cur_avatar_on_scene)(world, ctx.player) {
         Err(Retcode::AVATAR_NOT_ON_SCENE)
@@ -563,6 +563,7 @@ mod tests {
     fn in_scene(harness: &mut Harness) {
         harness.world.insert_resource(WorldReads {
             location: |_, _| Some((SceneId(3), Vec3::default())),
+            cur_scene: |_, _| Some(SceneId(3)),
             ..WorldReads::default()
         });
     }
@@ -787,10 +788,30 @@ mod tests {
     }
 
     #[test]
+    fn npc_talk_during_an_unanswered_entry_is_answered_in_the_old_scene() {
+        let mut harness = Harness::new();
+        with_talk_handlers(&mut harness);
+        harness.world.insert_resource(WorldReads {
+            cur_scene: |_, _| Some(SceneId(3)),
+            ..WorldReads::default()
+        });
+        let req = wire::NpcTalkReq {
+            talk_id: TALK_FINISH.0,
+            ..Default::default()
+        };
+
+        let ctx = harness.ctx();
+        let rsp = on_npc_talk(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    }
+
+    #[test]
     fn npc_talk_with_the_current_avatar_off_the_scene_is_refused_and_changes_nothing() {
         let mut harness = Harness::with_live_quest();
         harness.world.insert_resource(WorldReads {
             location: |_, _| Some((SceneId(3), Vec3::default())),
+            cur_scene: |_, _| Some(SceneId(3)),
             cur_avatar_on_scene: |_, _| false,
             ..WorldReads::default()
         });
@@ -1150,6 +1171,7 @@ mod tests {
     fn talks_to_gadgets(harness: &mut Harness) {
         harness.world.insert_resource(WorldReads {
             location: |_, _| Some((SceneId(3), Vec3::default())),
+            cur_scene: |_, _| Some(SceneId(3)),
             talk_gadget: |_, _, entity| match entity {
                 GADGET => Some((GroupId(133107249), ConfigId(249014))),
                 LOOSE => Some((GroupId(0), ConfigId(0))),
