@@ -6195,7 +6195,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   - [ ] **In-game:** walk towards a hilichurl camp and away again; the hilichurls appear in their
     script poses with their clubs as you approach and vanish once out of range.
 - [x] **WLD-372** Group monsters spawn with their AI open, so they notice the avatar and attack.
-  - [ ] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI
+  - [x] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI
     opened).
 - [x] **WLD-373** Group monsters carry their script and row affixes (an elite's shield and affix
   effects).
