@@ -524,18 +524,22 @@ mod tests {
         let seen: Vec<String> = harness
             .sequence()
             .into_iter()
-            .filter(|line| !line.starts_with("7 ") && line != "CreatureDied")
+            .filter(|line| line != "CreatureDied")
             .collect();
         let hit_death = [
             "MonsterDied",
             "hook Some(Fire) Ok(())",
             "BossKilledByHate",
+            "7 before 1 1 0",
+            "7 died 1 0 1 1",
             "SubfieldDropped",
         ];
         let script_death = [
             "MonsterDied",
             "hook None Ok(())",
             "BossKilledByHate",
+            "7 before 2 1 0",
+            "7 died 2 0 1 0",
             "SubfieldDropped",
         ];
         assert_eq!(seen, [hit_death, script_death].concat());
