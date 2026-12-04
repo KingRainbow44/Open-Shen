@@ -417,7 +417,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
 - [ ] **ACC 1.33** Quest team locks and scene teams (2 tests): ACC-187
 - [ ] **ACC 1.34** Elemental resonance and team counters (6 tests): ACC-190, ACC-191, ACC-298
-- [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
+- [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (2 tests): ACC-193, ACC-195
 - [ ] **ACC 1.36** Map pins and map areas (4 tests): ACC-290, ACC-293, ACC-295
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-204, ACC-205
 - [ ] **ACC 1.40** Item, prop and character commands (1 test): ACC-220
@@ -500,9 +500,9 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.11** Reward tree (statue) claims (2 tests): DUN-42, DUN-44
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
-- [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (12 tests): DUN-52, DUN-53, DUN-54, DUN-102, DUN-55, DUN-56, DUN-115
-- [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (7 tests): DUN-57, DUN-58, DUN-59, DUN-60
-- [ ] **DUN 8.16** Spiral Abyss: chamber runtime (7 tests): DUN-62, DUN-63, DUN-64, DUN-66, DUN-117
+- [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (13 tests): DUN-52, DUN-53, DUN-54, DUN-102, DUN-55, DUN-56, DUN-115
+- [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (8 tests): DUN-57, DUN-58, DUN-59, DUN-60
+- [ ] **DUN 8.16** Spiral Abyss: chamber runtime (8 tests): DUN-62, DUN-63, DUN-64, DUN-66, DUN-117
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-69, DUN-70
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (14 tests): QST-3, QST-4, QST-8, QST-9, QST-10, QST-13, QST-18, QST-16
 - [ ] **QST 9.2** The quest log, variables and quest notifies (11 tests): QST-20, QST-22, QST-25, QST-296, QST-27, QST-28, QST-29

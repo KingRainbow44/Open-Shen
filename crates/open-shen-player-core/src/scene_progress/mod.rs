@@ -443,9 +443,12 @@ pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> Unlocked
     };
 
     for (id, config) in &file.points {
-        let unlockable = can_be_unlocked(config)
-            && !is_held(world, player, scene, *id)
-            && !is_quest_door(&data, scene, *id, config);
+        let opens = can_be_unlocked(config) && !is_quest_door(&data, scene, *id, config);
+        // Official unfreezes an already unlocked point too; the client builds its door from it.
+        if opens && config.group_limit {
+            unfreeze_group_limit(world, player, scene, *id);
+        }
+        let unlockable = opens && !is_held(world, player, scene, *id);
         if unlockable && record(world, player, scene, *id) {
             unlocked.points.push(*id);
         }
@@ -785,7 +788,7 @@ pub(crate) mod tests {
     use open_shen_types::{AvatarId, DungeonId, ElementType, GadgetId, MonsterId, QuestId, Vec3};
 
     use super::*;
-    use crate::basic::testing::{Harness, UID};
+    use crate::basic::testing::{Harness, NOW, UID, test_pack};
 
     pub(crate) const TEYVAT: SceneId = SceneId(3);
     /// A second world scene, locked until a quest opens it.
@@ -1263,6 +1266,31 @@ pub(crate) mod tests {
                 area_id: 1,
             }
         );
+    }
+
+    #[test]
+    fn unlock_all_unfreezes_a_group_limited_door_even_one_already_unlocked() {
+        let mut tables = scene_tables();
+        let points = tables.points.get_mut(&TEYVAT).unwrap();
+        points.points.get_mut(&DOMAIN).unwrap().group_limit = true;
+        let mut pack = test_pack();
+        pack.set_scene(tables);
+        let mut harness = Harness::restored_on(pack, &SaveEnvelope::default(), NOW, true);
+        let player = harness.player;
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, DOMAIN));
+        harness.sent();
+
+        let unlocked = unlock_all(&mut harness.world, player, TEYVAT);
+
+        assert!(!unlocked.points.contains(&DOMAIN));
+        let unfrozen = UnfreezeGroupLimitNotify {
+            scene_id: TEYVAT.0,
+            point_id: DOMAIN.0,
+            ..UnfreezeGroupLimitNotify::default()
+        };
+        assert!(harness.sent().contains(&unfrozen.into()));
+        let points = scene_points(&harness.world, player, TEYVAT).unwrap();
+        assert!(points.group_unlimit.contains(&DOMAIN));
     }
 
     #[test]

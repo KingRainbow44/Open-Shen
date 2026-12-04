@@ -418,7 +418,7 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
         .is_some_and(|instance| instance.phase == DungeonPhase::Running);
     if running {
         // Raised now: world-group's despawning hook drops the groups right after this one.
-        settle_with(world, scene, DungeonOutcome::Cancel, raise_now);
+        settle_with(world, scene, DungeonOutcome::Cancel, false, raise_now);
         crate::tower::keep_despawned(world, scene);
     }
 }

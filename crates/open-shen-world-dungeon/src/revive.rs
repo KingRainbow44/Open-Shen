@@ -714,7 +714,7 @@ mod tests {
     }
 
     #[test]
-    fn giving_up_not_at_once_fails_the_dungeon_and_leaves_on_the_quit_countdown() {
+    fn giving_up_not_at_once_fails_the_dungeon_and_leaves_on_the_fail_countdown() {
         let mut harness = Harness::new();
         harness.enter(OWNER, FIGHT);
         all_dead(&mut harness, OWNER);
@@ -728,9 +728,10 @@ mod tests {
         assert_eq!(rsp.retcode, 0);
         let gave_up = DungeonPhase::Settled(DungeonOutcome::Fail(FailReason::Quit));
         assert_eq!(harness.instance().phase, gave_up);
+        harness.advance(Duration::from_secs(3));
         assert!(harness.entering(OWNER).is_none());
 
-        harness.advance(Duration::from_secs(3));
+        harness.advance(Duration::from_secs(17));
 
         let entering = harness.entering(OWNER).unwrap();
         assert_eq!(entering.reason, TransferReason::DungeonQuit);

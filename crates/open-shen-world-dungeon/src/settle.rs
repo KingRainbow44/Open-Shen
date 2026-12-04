@@ -71,14 +71,15 @@ impl Event for DungeonSettled {}
 
 /// Settles an unsettled instance once, `Created` too as official; a second call is ignored.
 pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome) {
-    settle_with(world, scene, outcome, raise);
+    settle_with(world, scene, outcome, false, raise);
 }
 
-/// `settle`, its groups' event raised through `raise_event`.
+/// `settle` with its groups' event raised through `raise_event`; `by_quit` for a lone exit.
 pub(crate) fn settle_with(
     world: &mut World,
     scene: Entity,
     outcome: DungeonOutcome,
+    by_quit: bool,
     raise_event: fn(&mut World, GroupEvent),
 ) {
     let now_ms = scene_ms(world, scene);
@@ -111,7 +112,7 @@ pub(crate) fn settle_with(
         }
     }
 
-    let countdown = countdown(&instance, outcome);
+    let countdown = countdown(&instance, outcome, by_quit);
     let use_time =
         Duration::from_millis(now_ms.saturating_sub(instance.started_ms.unwrap_or(now_ms)));
     let result = SettleResult {
@@ -156,13 +157,13 @@ fn settle_event(scene: Entity, outcome: DungeonOutcome) -> GroupEvent {
     GroupEvent::new(EventType::DungeonSettle, GroupTarget::Scene(scene), evt)
 }
 
-/// Official `settle`: a fail by a lone player's quit waits the quit countdown.
-fn countdown(instance: &DungeonScene, outcome: DungeonOutcome) -> Duration {
+/// Official `settle`: only a lone player's own exit waits the quit countdown, never a give up.
+fn countdown(instance: &DungeonScene, outcome: DungeonOutcome, by_quit: bool) -> Duration {
     let countdowns = instance.def.countdowns;
     match outcome {
         DungeonOutcome::Success => countdowns.success,
-        DungeonOutcome::Fail(FailReason::Quit) | DungeonOutcome::Cancel => countdowns.quit,
-        DungeonOutcome::Fail(_) => countdowns.fail,
+        _ if by_quit => countdowns.quit,
+        DungeonOutcome::Fail(_) | DungeonOutcome::Cancel => countdowns.fail,
     }
 }
 

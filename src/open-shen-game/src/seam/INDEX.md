@@ -861,7 +861,8 @@ and info hooks, and the moderation callout.
   and the skill ban after it (world-ability's `set_allow_use_skill`), the `SelectTowerBuff` (lasting unless the buff row is immediate) and
   `SurrenderTowerLevel` executors, `TowerEnterFailed` to
   070's `on_enter_failed` (the team stays locked for a level still live), the unlock on
-  `DungeonLeft`, and `settle_detail`: 070's `TowerSettle` from
+  `DungeonLeft` or on any arrival outside a tower level (a relog leaves one without
+  `DungeonLeft`), and `settle_detail`: 070's `TowerSettle` from
   `DungeonSettled` and 050's `tower::outcome` with the team's values read at settle, the hurt
   marks and `level_fight` (the dungeon statistic with damage taken truncated per avatar), its
   `TowerLevelEndNotify` in `DungeonSettleNotify.tower_level_end_notify`. Mirror avatars as

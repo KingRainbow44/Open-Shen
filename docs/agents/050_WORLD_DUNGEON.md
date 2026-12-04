@@ -2672,3 +2672,17 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   is false; otherwise it opens a confirm dialog or sends the unmapped empty request 7067, which
   the revive dialogs send too. DUN-85's char master check waits on a runtime read of which path
   that row takes. No server change.
+- [12-04-2026] (07:05:00) On `fix/world-dungeon-daily-domain-door`: the settle countdown follows
+  official 3.4 `DungeonScene::settle` more closely. Official picks the quit countdown only when the
+  lone player's quit reason is one of three (mask `0x2802`); the others, and no reason at all,
+  wait the fail countdown. A die option give up (`Fail(Quit)`) and a tower surrender (official
+  `surrenderTowerProgress` settles `CANCEL` with no quit reason) now wait the fail countdown; a
+  lone player's own quit request keeps the quit countdown. The numeric value of
+  `DUNGEON_QUIT_REASON_DIE_OPTION` is not in the 3.4 sources; it is read as outside the mask
+  because the 7.2 client gives up on its own 22 ms after an Abyss death and then offers Challenge
+  Again under an "Abandon in N second(s)" count, which a 3 s close would make unusable (B-41).
+  The 7.2 surrender with `is_reconfigure_party` reopens the team page inside the chamber, which
+  the 3 s close shut (B-40). Unit tests: world-dungeon
+  `giving_up_not_at_once_fails_the_dungeon_and_leaves_on_the_fail_countdown`,
+  `surrender_closes_the_level_on_the_fail_countdown`. In-game checks under DUN-60 and DUN-62, not
+  run.
