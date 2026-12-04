@@ -11090,9 +11090,10 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - crates: player-watcher, game (`seam/watcher.rs`)
   - [ ] **In-game:** in co-op, defeat the open-world weekly boss of scene 3 group 133002259 (config
     954) with battle pass mission 73020 open on both players; each mission counts one.
-  - [ ] **In-game:** with battle pass mission 73004 (`MONSTER_DIE` 29020101 or 29020102, co-op
-    allowed) open, defeat Stormterror in its domain; the mission completes. In co-op, the guest's
-    mission moves too.
+  - [ ] **In-game:** with battle pass mission 73003 (`MONSTER_DIE` of 61 bosses, Andrius 29020102
+    among them, co-op allowed, 10 to finish; schedule 7200 lists it, while 73004 is disused) open,
+    defeat Andrius (scene 3 group 133002259 config 954, as above); the mission's progress rises by
+    one. In co-op, the guest's mission moves too.
 - [x] **FEA-48** `TakeBattlePassMissionPointReq` takes a finished mission's points once, daily points capped at the cycle limit; the missions notify, then the schedule, even when nothing was taken. Points carry over levels; the last level keeps its leftover but takes no more.
   - unit-tested: feature-shop `finished_missions_give_their_points_once`, `daily_points_stop_at_the_cycle_cap_but_schedule_points_do_not`, `an_unfinished_mission_gives_no_points`, `a_mission_point_claim_taking_nothing_still_resends_the_schedule`, `a_mission_point_claim_notifies_the_missions_then_the_schedule`, `points_carry_over_level_boundaries`, `the_last_level_keeps_its_leftover_but_takes_no_more`
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
