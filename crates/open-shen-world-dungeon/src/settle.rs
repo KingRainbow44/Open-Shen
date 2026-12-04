@@ -156,12 +156,12 @@ fn settle_event(scene: Entity, outcome: DungeonOutcome) -> GroupEvent {
     GroupEvent::new(EventType::DungeonSettle, GroupTarget::Scene(scene), evt)
 }
 
-/// Official `settle`: a fail by a lone player's quit waits the quit countdown.
+/// Official `settle`: a lone player's quit waits the quit countdown, a give up is no quit.
 fn countdown(instance: &DungeonScene, outcome: DungeonOutcome) -> Duration {
     let countdowns = instance.def.countdowns;
     match outcome {
         DungeonOutcome::Success => countdowns.success,
-        DungeonOutcome::Fail(FailReason::Quit) | DungeonOutcome::Cancel => countdowns.quit,
+        DungeonOutcome::Cancel => countdowns.quit,
         DungeonOutcome::Fail(_) => countdowns.fail,
     }
 }
