@@ -10147,13 +10147,14 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, on the day after the first commissions, open the handbook; its commission tab lists four commissions of one open city and the map shows them.
 - [x] **QST-115** A commission starts: its scene groups register as dynamic groups (WLD-114) with the level's revise level (WLD-375), and its quest tasks are accepted through `DAILY_TASK_START`; the next day's refresh cancels yesterday's quest task and unregisters its groups.
   - unit-tested: player-quest `a_refresh_the_next_day_cancels_the_quest_task_and_unregisters_scene_groups`
-  - [ ] **In-game:** on a day whose commissions include a monster commission, travel to its marker; its monsters spawn there, and defeating them ticks the commission.
+  - [x] **In-game:** on a day whose commissions include a monster commission, travel to its marker; its monsters spawn there, and defeating them ticks the commission.
 - [x] **QST-116** Commission progress counts only in the owner's own world and the task's groups, by its finish type (monster and gadget deaths, chests, challenges), with `DailyTaskProgressNotify` before the reward; the reward lands under the daily cap, and one past the cap is withheld with a message.
   - unit-tested: player-quest `a_kill_outside_the_task_groups_never_counts`, `kills_in_another_world_never_count`, `finishing_a_task_notifies_progress_before_the_reward`, `a_reward_past_the_daily_max_is_withheld_with_a_message`
-  - [ ] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the commission completes and its reward lands in the bag.
+  - [x] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the commission completes and its reward lands in the bag.
 - [x] **QST-117** A finished commission's groups unregister 1800 s later, or at once when the player leaves.
   - unit-tested: player-quest `a_finished_task_s_groups_unregister_after_the_delay`, `leaving_unregisters_a_finished_task_s_groups_at_once`
   - [ ] **In-game:** finish a monster commission, relog at once and go back to its marker; its groups are gone without waiting the 30 minutes.
+    - FAIL 2026-12-04 C-15: commission 10102 finished (8/8, reward in the bag), relog at once and back at the marker; group 133001306's gadgets (configs 3241, 3242) appear again, and the camp group 133001034 it replaced does not come back.
 - [x] **QST-118** The daily bonus: with four of the day's commissions done, Katheryne's reward talk (or `TakeDailyTaskScoreRewardReq`) takes the score reward once.
   - unit-tested: player-quest `the_score_reward_needs_enough_finished_tasks_and_is_taken_once`, `finishing_the_score_talk_takes_the_score_reward_once`
   - [x] **In-game:** with four of today's commissions done and no quest step holding Katheryne (NPC 1512: while Windtrace, activity 5023, is open its step 7066001 holds her, so play that talk to its end first), from waypoint 10 (scene 3, x 2281, z -868, Mondstadt city) walk to her at the Adventurers' Guild; her options include the gold "Claim Daily Commission Reward" (talk 2010137), and finishing it lands the daily bonus in the bag once. Talking to her again offers only the grey one (talk 2010138, already claimed).
@@ -11646,7 +11647,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     daily reset.
 - [x] **FEA-117** Forge watchers: `DO_FORGE` counts items taken, `FORGE_WEAPON` counts a take holding a weapon of its rank.
   - unit-tested: feature-craft `a_claim_counts_the_items_taken_toward_do_forge`, `forge_weapon_counts_a_take_holding_a_weapon_of_its_rank`
-  - [ ] **In-game:** forge and collect a 4-star weapon (forge row 13001, weapon 11406); achievement
+  - [x] **In-game:** forge and collect a 4-star weapon (forge row 13001, weapon 11406); achievement
     80007 (`FORGE_WEAPON` rank 4) completes.
 - [x] **FEA-118** Crafting and converting at the alchemy table (`CombineReq`, open state 30): pays materials and Mora and grants the result (a convert row with the convert reason, a drop-only convert just its drops); a zero count, an unknown avatar, a closed table or a huge talented count is refused without paying.
   - unit-tested: feature-craft `combining_pays_materials_and_mora_and_grants_the_result`, `a_zero_count_and_an_unknown_avatar_are_refused_in_official_order`, `a_convert_row_grants_with_the_convert_reason`, `a_drop_only_convert_grants_only_the_dropped_items`, `a_huge_count_with_a_talented_avatar_is_refused_without_paying`, `a_closed_alchemy_table_is_refused`
