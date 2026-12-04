@@ -580,11 +580,6 @@ pub fn switch_avatar(
 ) -> Result<Vec<Guid>, Retcode> {
     let (activity, mut detail) = roguelike_detail(world, player).ok_or(Retcode::FAIL)?;
     let stage = running_level_mut(&mut detail.stages).ok_or(Retcode::FAIL)?;
-    // The 7.2 request has no dungeon or room, so zeros mean the player's own room (assumed).
-    let (dungeon_id, cell_id) = match (dungeon_id, cell_id) {
-        (0, 0) => (stage.dungeon_id, stage.cur_cell_id),
-        named => named,
-    };
     if world.get::<InRoguelikeLevel>(player).is_none() || stage.dungeon_id != dungeon_id {
         return Err(Retcode::FAIL);
     }
@@ -1392,7 +1387,7 @@ mod tests {
     }
 
     #[test]
-    fn a_switch_naming_no_dungeon_or_room_takes_the_players_room() {
+    fn a_switch_must_name_the_running_dungeon() {
         let (mut harness, _, copies) = in_level_with(2);
         let player = harness.player;
         let [a, b] = [copies[0], copies[1]];
@@ -1400,16 +1395,14 @@ mod tests {
             switch_avatar(world, player, dungeon_id, cell_id, &[b], b)
         };
 
-        enter_cell(&mut harness.world, player, group(NORMAL)).unwrap();
-        assert_eq!(switch(&mut harness.world, 0, 0), Err(Retcode::FAIL));
-
         enter_cell(&mut harness.world, player, group(SPRING)).unwrap();
         assert_eq!(
             switch(&mut harness.world, DUNGEON + 1, SPRING),
             Err(Retcode::FAIL)
         );
         assert_eq!(switch(&mut harness.world, 0, SPRING), Err(Retcode::FAIL));
-        assert_eq!(switch(&mut harness.world, 0, 0), Ok(vec![a]));
+        assert_eq!(switch(&mut harness.world, 0, 0), Err(Retcode::FAIL));
+        assert_eq!(switch(&mut harness.world, DUNGEON, SPRING), Ok(vec![a]));
     }
 
     fn edit_stage(harness: &mut Harness, edit: impl FnOnce(&mut RoguelikeStageBin)) {

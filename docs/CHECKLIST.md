@@ -592,7 +592,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] human decision (051 "Hide and seek skill pick, end team and client info": assumptions q207, the v4 skill table, and q208, the 3.4 info to other clients, to confirm): WLD-347, WLD-386 (test)
 - [ ] human decision (053 open question: bind `StopReminder` and `SetLimitOptimization` with nothing sent, no 7.2 command reaching either): WLD-160 (test), WLD-365 (test)
 - [ ] human decision (061 open question 3, assumed: world watcher `condId` gates nothing server-side): QST-291 (test)
-- [ ] human decision (062 open question: a 7.2 `RogueSwitchAvatarReq` naming no dungeon or room takes the player's room, built on the assumed answer): FEA-283 (test), PRO-178 (test)
 - [ ] human decision (066 open question 1: retire FEA-92): FEA-92
 - [ ] human decision (068 Q3): FEA-106
 - [ ] human decision (071 open question 2: load the Crucible's head group 305001001, which official 3.4 never registers; built on the assumed answer behind `[game.groups] mp_play_head_groups`, off by default): FEA-386 (test), FEA-387 (test)
@@ -655,11 +654,16 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (PRO-159: the 7.2 client starts an arena level with `CheckArenaChallengeLevelReq` and `EnterArenaChallengeLevelReq`, not `StartArenaChallengeLevelReq`, DUN-113): FEA-285 (test)
 - [ ] prerequisite (the 7.2 client has no winter camp gift, wish or accept request, 009 12-02): FEA-343
 - [ ] prerequisite (tower defense V4 activity 5313 is a limited one-off 6.4 event with no 7.2 schedule, and only it sets the towers' element level global value): CMB-128 (test)
-- [ ] prerequisite (no 7.2 code drives the roguelike pages: the 7.2 client has no `RogueSwitchAvatarRsp`, no `SelectRoguelikeDungeonCardReq` or its reply, and nothing shows coins A and B, 009 12-04): FEA-283 (test)
+- [ ] prerequisite (no 7.2 code drives the roguelike pages: the 7.2 client has no `RogueSwitchAvatarReq` or its reply (1365 is `UgcSetUpAvatarTeamReq`), no `SelectRoguelikeDungeonCardReq` or its reply, and nothing shows coins A and B, 009 12-04): FEA-283 (test), PRO-178 (test)
 - [ ] prerequisite (no 7.2 code drives the vintage pages: the 7.2 client lacks the camp notifies, `VintageHuntingStartGalleryReq`, the Vintage Market store requests and the market's store fields, 009 12-04): FEA-263 (test), FEA-340 (test), FEA-341 (test), PRO-175 (test)
 - [ ] prerequisite (no 7.2 code drives the fungus training pages: the 7.2 client lacks the training runtime's three requests and `FungusCultivateReq`, 009 12-04): FEA-267 (test), PRO-176 (test)
 - [ ] prerequisite (the 7.2 client lacks the gacha activity's create robot, reset, next stage and element messages as commands, 009 12-04): FEA-346 (test)
 - [ ] prerequisite (the 7.2 client lacks the summer time float signal notifies as commands, 009 12-04): FEA-268 (test)
+- [ ] prerequisite (the 7.2 client lacks the effigy V2 entry request as a command: its class has no cmd id, 009 12-04; built on the base schema, q369 assumed): FEA-246
+- [ ] prerequisite (the 7.2 client lacks `RemoveCustomDungeonReq`, `CheckUgcStateReq` and `PublishUgcReq` as commands, 009 12-04): FEA-223
+- [ ] prerequisite (no 7.2 code reads `TrialAvatarActivityRewardDetailInfo`'s bools at 13, 4 and 10, so which is `passed_dungeon` cannot be told, 009 12-04): PRO-308 (test)
+- [ ] prerequisite (no 7.2 code reads the skill results' seq and source fields apart: their 2 and 12 or 7 have no reader, their 7 or 5 only a script getter, 009 12-04): PRO-143
+- [ ] prerequisite (the 7.2 client has no stop reminder notify: no 7.2 handler stops a reminder, 009 11-29 and 12-04): PRO-45
 - [ ] server data (079 "Activity group loading execs": a limited event that never reruns): WLD-331, FEA-256
 - [ ] server data (079 "Aster mission rewards": a limited event that never reruns): FEA-285 (test)
 - [ ] server data (079 "Char amusement overall server fields": a limited event that never reruns): WLD-346, FEA-249
@@ -685,25 +689,15 @@ queued: builds, client recovery by method, then server data.
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
 - [ ] client recovery (the 7.2 schema does not list `RoguelikeGadgetInfo`'s fields, so the operators' room info goes out at the base numbers): FEA-283 (test)
-- [ ] client recovery (IDA: the 7.2 command id of the effigy V2 entry request, built on the base schema, q369 assumed): FEA-246
-- [ ] client recovery (IDA: the Si Long page's own Reveal thresholds on `OfferingPariDetailData`'s `JDCCOJLEIBP` (13)): FEA-173 (test)
-- [ ] client recovery (IDA: `GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader; live trace 11-28: the map does not call their getters): PRO-97
-- [ ] client recovery (IDA: `TrialAvatarActivityRewardDetailInfo.passed_dungeon`: no 7.2 reader found): PRO-308 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: a screen listing finished quests or finished world quests; the parent reader keeps them like any other and the quest log has no completed tab, 058 12-03): QST-21 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which page the `ChapterStateNotify` handler's UI helper opens; no list screen keeps the states, 058 12-03): QST-25 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether a console-spawned `AirflowField` runs the avatar's airflow enter step, which sends `WatcherEventTypeNotify` type 5 while a type 5 watcher is armed, 12-03 B-11): QST-151 (test)
 - [ ] client recovery (a runtime read of the 7.2 client in scene 9: whether its `DreamIsland_LevelStreaming` blocks ship in 7.2, else which of tags 1035 to 1043, which nothing sets, draw them): WLD-179 (test)
-- [ ] client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 cmd ids of the other UGC dungeon editor requests and replies, whose shapes a static read cannot tell apart, 009 12-03): FEA-222 (test)
 - [ ] client recovery (IDA: the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
-- [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, holy soil, events items, weapon modes; and which client action opens the Abyss war battle report page in 501308's talk): QST-77 (test), QST-102 (test)
-- [ ] client recovery (IDA: when the client expects Automatic Artistry's `element_mastery_change`: sent at the battle start and after each automatic turn): GCG-65 (test)
+- [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, holy soil, events items, weapon modes): QST-77 (test), QST-102 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: what Frostbite's shown token `ABC_ATK_DOWN` should hold while its stacks sit in `LIFE`; the card info proxy reads only 1003, 076 12-03): GCG-65 (test)
-- [ ] client recovery (IDA: which phase takes op 3: built on the Automatic Artistry preparation, 15; whether its list holds card guids or slot indices: built as guids): GCG-30 (test)
-- [ ] client recovery (IDA: which overall column is the Automatic Artistry refresh count, the player field's count 623): GCG-30 (test)
 
-- [ ] client recovery (IDA: the readers of `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s seq and source fields): PRO-143
-- [ ] client recovery (IDA: the real 7.2 stop reminder notify): PRO-45
 - [ ] client recovery (IDA: what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
 - [ ] client recovery (IDA: the Wonderland play messages main lacks, with those plays): QST-145 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 widget config of 220133, which the pack's `ConfigWidgetNew` lacks, 059 12-03): QST-59 (test)
@@ -738,6 +732,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: whether the server adds `ChangePhlogistonMixin`'s `Add` mode `interval * speed` per tick, 045 12-03): ACC-305 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own, 045 12-03): ACC-305
 - [ ] client recovery (a runtime read of the 7.2 client: the overridden area level's readers left untraced, the reaction level coefficient's owner rule and the area level refresh's listeners, 045 12-03): CMB-33 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: only the client's scripts reach the getters of `GetCityReputationMapInfoRsp` bools 2, 3 and 10, 009 12-04; live trace 11-28: the map does not call them): PRO-97
 - [ ] client recovery (the scene NPC born files, which the live pack lacks: the 7.2 client's `BinOutput/Scene/SceneNpcBorn`, each entry's NPC, room and position, read for a daily NPC's born positions): QST-297 (test)
 - [ ] client recovery (the Snezhnaya train curves, which no pack carries yet: the 7.2 client's LevelDesign curves written to `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, which the server reads; statically still unread: what a route line holds and which overall column is the called train, 045 "Snezhnaya trains"): CMB-173 (test)
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)

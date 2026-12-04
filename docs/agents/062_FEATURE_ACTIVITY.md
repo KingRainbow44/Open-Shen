@@ -6092,9 +6092,8 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   coin B to the cached coins, coin C to them up to the stage's `maxCoin`, and the difficulty's
   count and uncapped coins to the settle info's `finished_challenge_cell_num_map`. Coin A is
   emptied when a run starts, passes or fails (official `clearCoinA`).
-- `RogueSwitchAvatarReq` (1246, base schema; 7.2 1365 carries only the onstage list and the
-  current avatar, 009 12-01, so a request naming neither dungeon nor room takes the running
-  level's dungeon and the player's room, open question): a spring room of the running level, one to four copies onstage, the current one among them
+- `RogueSwitchAvatarReq` (1246, base schema; the 7.2 client has no command for it, 1365 being
+  `UgcSetUpAvatarTeamReq`, 009 12-04): a spring room of the running level, one to four copies onstage, the current one among them
   (`CAN_NOT_FIND_AVATAR`), each a fielded or waiting copy (`FAIL`), a waiting one alive
   (`AVATAR_NOT_ALIVE`), none twice (`DUPLICATE_AVATAR`). The listed copies field with the
   current one leading, the waiting ones that came on leave the backstage list and the fielded
@@ -8832,6 +8831,9 @@ most need an operator calendar entry, set through admin:
   with both 0 take the running level's dungeon and the player's room and run official's spring
   checks there? Without it the 7.2 client can never switch. Built meanwhile on that assumed
   answer; a request naming either keeps official's comparison (FEA-283, PRO-178).
+  Moot (12-04-2026): 1365 is `UgcSetUpAvatarTeamReq`, sent by the UGC dungeon team pages, and the
+  7.2 client has no `RogueSwitchAvatarReq` (009 12-04). The zero fallback is removed; the switch
+  keeps official's comparison.
 
 ## Progress
 
@@ -10734,3 +10736,8 @@ most need an operator calendar entry, set through admin:
   now queues the fungus notify behind it. Test
   `the_final_settle_notify_waits_until_the_dungeon_settle_is_delivered`, seen failing first. The
   FEA-267 8102 check already names this order.
+- [12-04-2026] FEA-283 and PRO-178 on `fix/proto-client-recovery-12-04b`: 1365 is
+  `UgcSetUpAvatarTeamReq`, not `RogueSwitchAvatarReq` (009 12-04, protocol 18ff95a), so
+  `switch_avatar` no longer reads a request naming neither dungeon nor room as the player's room;
+  it compares both as official does. Test `a_switch_must_name_the_running_dungeon` replaces the
+  fallback's and failed first. `RogueSwitchAvatarReq` has no 7.2 command id.

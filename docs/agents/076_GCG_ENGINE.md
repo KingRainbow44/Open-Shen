@@ -4197,3 +4197,11 @@ proves; 037 (duel play) and 074 (player side) have their own:
     1006 (`GCG_TOKEN_ABC_ATK_DOWN`), and no named card game class loads 1006, so what Frostbite's
     shown token should hold stays a runtime read. The op 3 phase and its list's contents were not
     reached.
+- [12-04-2026] (05:00:00) GCG-65 and GCG-30, static read of the 7.2 client (009 12-04):
+  - The client applies `element_mastery_change` whenever it arrives, so the battle start and
+    per-turn sends fit. At duel load it takes each side's Elemental Mastery from the 7.2
+    `GCGPlayerField` uint32 at 62, which base lacks; mapping it would let a duel open with it.
+  - Op 3's list is the character zone's card guids after the swap, gated client-side only by the
+    phase's `allow_controller_map`; the preparation-only, guid build fits. The refresh count is
+    read only from the player field's 623, and no client code reads the overall table's columns,
+    so which column holds it stays with 079 "Automatic Artistry runs".
