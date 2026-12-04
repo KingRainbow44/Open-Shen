@@ -379,7 +379,8 @@ Crates: player-core (`basic/props.rs`, `basic/open_state.rs`, `basic/cond.rs`, `
   - unit-tested: player-core `default_states_open_on_first_login`, `a_state_with_level_and_quest_conds_opens_only_when_both_hold`, `recheck_by_kind_skips_states_without_that_kind`, `set_sends_a_one_entry_change_notify`, `set_many_sends_one_update_notify_of_every_stored_state`, `a_missing_row_reads_open_as_official`
   - [x] **In-game:** log in with a fresh account; the paimon menu and the menus opened by default are usable without any quest.
   - [x] **In-game:** on a fresh account before main 353 finishes, `openstate 900 1 @<uid>` and relog; the Paimon menu has no Shop. Then `openstate 1 1 @<uid>` and relog; the Shop entry shows and opens the mall (the 7.2 entry needs open states 1 and 900, 054 Progress 12-04).
-  - [ ] **In-game:** on a fresh account, play main 353 to its end (35311's finish exec opens state 1) and main 358 through talk 35801 (it finishes 2010001, whose quest cond opens 900); the Paimon menu shows Shop after that talk and not before.
+  - [ ] **In-game:** on a fresh account, `quest accept 35311 --force @<uid>` and `quest finish 35311 @<uid>` (its finish exec opens state 1), then relog; the Paimon menu has no Shop. Then `quest accept 35801 --force @<uid>` and `quest finish 35801 @<uid>` (hidden 2010001 starts once 35801 is finished), `talk finish 35801 @<uid>` (2010001 finishes on the talk, and its quest cond opens 900), then relog; the Paimon menu shows Shop.
+    - 2026-12-04 A-29: talk 35801's NPC 1006 does not show for a forced 358 on a fresh account, and playing 351 to 358 by hand is too slow, so the talk runs from the console (ACC-324).
 - [x] **ACC-258** The client opens a state itself (`SetOpenStateReq`) only for a row that allows it, with its conditions met and a value of 0 or 1.
   - unit-tested: player-core `set_open_state_req_refuses_a_row_without_allow_client_open`, `strict_client_open_needs_the_conds_and_a_value_of_zero_or_one`
 - [x] **ACC-71** Shared player conditions (`CondTable`): each kind has one evaluator, an unregistered kind is false, a city reputation condition passes its level.
@@ -1577,6 +1578,9 @@ Crates: game (`console/`), player-quest. Plans: 034, 058. Milestone: M5.
   - [x] **In-game:** on a fresh account, skip the opening with `quest accept 35606 --force` and
     `quest finish 35606`; with the starting glider equipped, jump off a ledge and glide, and the
     glider opens.
+- [x] **ACC-324** `talk finish <talk_id>` finishes a talk as the client's `NpcTalkReq` does, with no NPC: its finish execs in order, then the quests whose `COMPLETE_TALK` accept cond or content counts it; an unknown talk or a bad line is refused, and a talk setting its gadget's state fails.
+  - unit-tested: game `talk_finish_runs_the_talks_execs_and_finishes_the_step_waiting_on_it`
+  - [ ] **In-game:** on a fresh account, `quest accept 35801 --force @<uid>` and `quest finish 35801 @<uid>`, then `talk finish 35801 @<uid>`; the reply says `finished talk 35801`, and the gate trace shows hidden quest 2010001 finished and `OpenStateChangeNotify` opening state 900.
 - [x] **ACC-235** `quest-report --live [--json] [--main <id>]` prints the live quest gate report as text or JSON (also for uid 0 through the admin path); without `--live` it is refused.
   - unit-tested: game `a_quest_report_op_for_uid_zero_returns_the_rendered_report`, `a_quest_report_for_one_main_keeps_only_that_main`, `quest_report_without_live_is_refused`
   - [x] **In-game:** send the server contact `quest-report --live`; the reply lists the main, startable and blocked counts. `quest-report --live --main 357` lists only 357's reasons.
@@ -8698,8 +8702,9 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - unit-tested: world-dungeon `restart_resets_in_place_and_keeps_the_scene_entity`, `restart_starts_the_groups_over`, `restart_locks_the_unlocked_forces`, `a_lone_restart_needs_no_invite`
   - [x] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge again on the result screen; a fresh run starts with the objective reset.
   - [x] **In-game:** clear a daily domain alone, claim the reward tree and press Continue challenge; the gate decodes `DungeonRestartReq` (7857), a fresh run starts with the objective reset, and no invite dialog shows.
-  - [ ] **In-game:** in domain 1001 (steps under the script crate's `src/fns/force.rs`), light the Pyro monument, let the whole team die and pick the replay option; the wind currents are gone after the restart, and lighting the monument again brings them back and moves the quest on.
     - FAIL 2026-12-04 A-31: the 7.2 die prompt in domain 1001 shows Abandon, Lower Difficulty and Retry from the Door (`OPT_REVIVE`) only; no replay option is offered.
+  - [ ] **In-game:** `dungeon 8 @<uid>` (scene 20006, a row without `forbiddenRestart`) with `godmode off`; pick option 2 on worktop gadget 84 of group 220006007 (at 214 46 178), whose `UnlockForce` 1 opens the wind currents with reminder 1030001, then let the whole team die and pick the die prompt's replay (`DungeonDieOptionReq` `OPT_REPLAY`); the currents are gone after the restart, and option 2 brings them back.
+    - 2026-12-04 A-31: domain 1001 sets `forbiddenRestart`, and its 7.2 die prompt offers only Abandon Challenge, Lower Difficulty and Retry from the Door of Resurrection (`OPT_REVIVE`), so the check moved to dungeon 8.
 - [x] **DUN-87** A restart is refused for a daily run before its success, while a member is in transfer, or under `[game.dungeon] forbid_restart` (off by default).
   - unit-tested: world-dungeon `a_daily_restart_before_success_is_refused`, `a_restart_with_a_member_in_transfer_changes_nothing`, `forbidden_restart_is_refused_only_with_the_switch`
   - [ ] **In-game:** with `[game.dungeon] forbid_restart = true` and a pack edit setting `forbiddenRestart` on daily domain 4200's row (no 7.2 daily row sets it; the refusal needs the row flag and the switch), clear 4200 alone, claim and press Continue challenge; no fresh run starts.
@@ -12153,12 +12158,16 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - [x] **In-game:** with Aranara collection 1 finished as above, relog, then use Aranyaka from the
     bag; the login `AranaraCollectionDataNotify` lists collection 1 as finished and the Aranara
     catalog shows entry 1.
-  - [ ] **In-game:** away from Vanarana, accept with `--force` and finish steps 7309001, 7309201 and
-    7309301 (each sets one Aranara collection collectable), then `tp -238 241 3470 3` so group
-    133301087 (scene 3, `V3_0/AranaraCollection`) loads; mailbox gadget 87001 shows state 203 (201
-    for one page, 202 for two), and picking worktop option 75 on gadget 87002 collects them and
-    resets it to 0.
     - FAIL 2026-12-04 A-30: after the three steps (each finished at its forced accept) the group loads mailbox 87001 at state 0, not 203.
+  - [ ] **In-game:** away from Vanarana, accept steps 7309001, 7309201 and 7309301 with `--force`
+    (none has a finish cond, so each finishes at its accept and sets one Aranara collection
+    collectable), then `tp -238 241 3470 3` so group 133301087 (scene 3,
+    `V3_0/AranaraCollection`) loads; mailbox gadget 87001 appears at state 0 and the group load's
+    `GadgetStateNotify` right after it sets 203 (201 for one page, 202 for two) with option 75 on
+    gadget 87002. Picking that option collects them and resets the mailbox with a
+    `GadgetStateNotify` whose body has no `gadget_state` (the trace leaves a 0 out).
+    - 2026-12-04 A-30: the gate trace held both notifies (16:09:42 and 16:09:48); the proof had
+      looked for 203 on the appear and for a written 0.
 - [x] **FEA-171** Group link bundles: an open activity registers its bundles (or the `grouplink` console command), each with its map mark and groups; the owner and a joining guest get `GroupLinkAllNotify` (rank 5800, after the owner's first scene init); a settled or removed activity drops its bundles and their marks.
   - unit-tested: feature-exploration `register_needs_the_row_an_open_activity_and_no_bundle_held`, `a_registered_bundle_takes_the_row_defaults_and_asks_for_its_groups`, `a_default_activated_bundle_registers_active_with_no_activate_call`, `an_activity_settle_drops_its_bundles_and_its_finished_set`, `clear_unregisters_every_bundle_at_once_and_forgets_the_finished_sets`, `login_drops_bundles_of_closed_activities_and_asks_for_the_rest_again`, `a_relogin_keeps_every_bundle_and_asks_for_no_group`, `the_world_notify_lists_the_owners_bundles_and_nothing_for_a_player_without_any`
   - partial: the mark shown at register reads `isDefaultShowMark` (the column official 3.4 marks as the default mark, 069), and `isDefaultActivate` the `Server/GroupLinksBundleDefault.json` overlay, seeded from official 3.4 for the 209 bundles it shares with 7.2 (153 active, pack format 2.21), and bundles 53500101 to 53500108 active by default too (217 bundles, 161 active) / the other 347 post-3.4 bundles have no row and start deactivated

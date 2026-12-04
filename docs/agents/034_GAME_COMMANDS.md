@@ -239,6 +239,7 @@ pub enum CommandError {
 | `quest` | `q` | `quest accept\|finish <quest_id> [--force] \| quest clear <main_id>` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
 | `quest-report` | `questreport` | `quest-report --live [--json] [--main <id>]` | `command.questreport` | None | local | this game (058) |
 | `questblock` | | `questblock unlock\|normal` | `command.questblock` | Online | custom | 033 |
+| `talk` | | `talk finish <talk_id>` | `command.talk` | Online | custom | 060 |
 | `heal` | `h` | `heal` | `command.heal` | Online | `Heal` | 042 |
 | `killall` | `kill_all_monster` | `killall [all\|group_id] [force]` | `command.killall` | Online | custom | 043, 049 |
 | `energy` | | `energy` | `command.energy` | Online | custom | 042 |
@@ -340,6 +341,15 @@ the locked point list, and there is a scene-wide `POINT <scene_id> REVERT`
 (`revertUnlockAllPointByGm`). `lockpoint` diverges on purpose: it only drops the unlock record,
 so the client's handling of a running step at the door stays as for an account that never ran
 `unlockmap` (057 names the client question). Named after the request (agent).
+
+`talk finish <talk_id>` runs 060's `on_talk`, what the client's `NpcTalkReq` runs (official
+`PlayerTalkComp::onTalk`), for a tester who cannot reach the talk's NPC: the finish execs in data
+order, then the `COMPLETE_TALK` accept conds and contents. Its begin conds go unchecked, as the
+request leaves them to the client. The 3.4 GM table has no talk finish (only `SALESMAN
+CLEARTALK`, which clears a salesman's records), so the name follows the request (agent). No NPC entity is passed,
+so a `TALK_EXEC_SET_GADGET_STATE`, which needs the talked-to gadget, fails and stops the talk
+there as official does, answering `talk <id> stopped at a failing finish exec`; a talk with no
+row answers `no talk <id>`, a finished one `finished talk <id>`.
 
 `avatar add <avatar_id>` is official GM `AVATAR ADD` (`procAvatar`): 056's `obtain` with
 `ActionReasonType::GM` and `AddNotify::Send`, official `addFormalAvatar` with `is_notify` set, so
@@ -1121,7 +1131,9 @@ Unit tests:
   `godmode_on_and_off_insert_and_remove_the_marker_on_the_player`,
   `a_custom_op_runs_its_registered_function`,
   `a_battle_pass_product_reaches_the_paid_track_unlock`,
-  `an_op_owned_by_another_server_is_wrong_server`.
+  `an_op_owned_by_another_server_is_wrong_server`,
+  `talk_finish_runs_the_talks_execs_and_finishes_the_step_waiting_on_it` (`commands.rs`'s `talk`
+  on the quest plugin's world).
 - `serve.rs` (in-process broker, paused time): `a_command_for_a_uid_not_here_is_not_here`,
   `run_command_checks_the_tokens_permissions`, `an_announcement_reaches_every_online_player_once`,
   `a_custom_op_for_a_game_without_it_is_unknown_command`,
@@ -1245,6 +1257,8 @@ feature each proves:
   full map tripped the settle guard and left achievement 80031 at 0/23); compile and gate.
 - [x] `commands.rs`: the argument test, then the stock `daily refresh` custom command over 054's
   `daily::force_refresh`.
+- [x] `commands.rs`: the stock `talk finish` custom command over 060's `on_talk`, its test in
+  `exec.rs`'s quest world.
 
 ## Open questions
 
@@ -1932,3 +1946,8 @@ None.
   `kill_self_takes_the_current_avatar_last_so_its_death_marks_the_wipe` and
   `kill_self_under_godmode_says_the_team_is_still_up`, seen failing on `todo!()` first. In-game
   check under ACC-322, not run.
+- [12-04-2026] (16:36:51) On `fix/game-talk-finish-command`: `talk finish <talk_id>` (node
+  `command.talk`, Online, custom, ACC-324) runs 060's `on_talk` with no NPC entity, so a tester
+  can finish talk 35801 (ACC-70) without NPC 1006. Test
+  `talk_finish_runs_the_talks_execs_and_finishes_the_step_waiting_on_it`, seen failing on
+  `todo!()` first. In-game check under ACC-324, not run.
