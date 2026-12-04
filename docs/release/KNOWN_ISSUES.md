@@ -17,6 +17,11 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 
 ### Account and login
 
+- **After a server restart, an old "Server restarting" or "-1-4302" message can pop up again
+  minutes after you are back in the world, and confirming it returns you to the login screen.**
+  After a server restart, close the game and start it again rather than logging back in from the
+  message; if one shows anyway, confirm it and log in again.
+
 ### The world
 
 ### Characters, combat and upgrades
