@@ -13693,7 +13693,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     fungus 5 appears on the first point. A second `fungustrain backup 5` and a second
     `fungustrain select 1,2 5` do nothing: the console still prints its line, but no fungus
     spawns.
-  - [ ] **In-game:** with the same run (the pack's 8101 to 8105 rows carry official 3.4's
+  - [x] **In-game:** with the same run (the pack's 8101 to 8105 rows carry official 3.4's
     `transferPointConfigId` 2006), win the first round; the avatar is moved to point 2006 with
     enter reason 88, and the next `ActivityInfoNotify` for 2017 lists 8102 in `training_dungeon_progress_detail_list` at
     round 2.
@@ -13702,7 +13702,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     gate trace shows the dungeon's settle as a success, then
     `FungusFighterTrainingGallerySettleNotify` with `is_final_settle` and the score. The same on 8105 with battle pass schedule 3200 open and a
     score of 1000 finishes mission 76806.
-  - [ ] **In-game:** with a snapshot left on 8102, run `fungustrain clear 8102` outside the dungeon;
+  - [x] **In-game:** with a snapshot left on 8102, run `fungustrain clear 8102` outside the dungeon;
     the next `ActivityInfoNotify` for 2017 no longer lists 8102's progress, and the same command
     inside a running round is refused.
 - [x] **FEA-268** Summer time (2005) float signal groups register while the activity is open; `UnlockFloatSignal` unlocks a signal by its official 3.4 zone order, disabling the earlier signals of its zone (an anchor its whole zone) and keeping the last and next signal ids in the save.
@@ -13807,7 +13807,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - blocked: prerequisite (the 7.2 client has no explore or battle reward request and no `WinterCampTriathlonRestartReq`: no client code reads the winter camp detail, 009 12-03)
   - blocked: prerequisite (the 7.2 client has no gift, wish or accept request: their data sits only in command-less classes, 009 12-02)
   - blocked: prerequisite (the 7.2 client has no `WinterCampEditSnowmanCombinationReq`, 009 12-01)
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
     <today>T00:00:00Z 2027-01-01T00:00:00Z`, then `quest accept 4002615 --force @<uid>` and
     `quest finish 4002615` (cond 2009005), and relog; the gate trace's `GetActivityInfoRsp` entry
     for 2009 carries `winter_camp_info` with explore 1 (its `total_progress` the gadget count of
