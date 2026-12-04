@@ -331,6 +331,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   times: some of the pack's frigid zone outlines reach into Mondstadt, Liyue, Fontaine and
   Natlan. A zone now holds nothing inside a level 1 area whose team groups give no zone ability
   (045 "Team ability zones", 12-03 entry). Tests: WLD-417.
+- [ ] **D-18** (fixed for rerun) A same-scene quest teleport (200908) left the player stuck in
+  transfer (170) until relog: the 7.2 client never answered the `PlayerEnterSceneNotify`. A quest
+  transmit and a console `tp` now replace an entry the client never answered, as official
+  `jumpToScene` never checks `isInTransfer`. Tests: QST-82, ACC-222.
 - [ ] **FEA-267 progress** (built for rerun) The 7.2 fungus training progress list stayed empty
   in 8101 (D2 00:44 read): the running run is now listed in `fungus_fighter_info` and the info
   resent on every runtime change. Tests: FEA-267.
@@ -479,7 +483,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.3** Accept conditions (2 tests): QST-32, QST-261
 - [ ] **QST 9.4** Quest objectives (contents) (12 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
 - [ ] **QST 9.5** Quest effects (execs) (25 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-222, QST-77, QST-71
-- [ ] **QST 9.6** Quest entities, quest teleports and world routes (5 tests): QST-79, QST-81, QST-82, QST-84
+- [ ] **QST 9.6** Quest entities, quest teleports and world routes (6 tests): QST-79, QST-81, QST-82, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (134 tests): QST-85, QST-87, QST-88, QST-224, QST-225, QST-286, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-284, QST-285, QST-299
 - [ ] **QST 9.8** NPC talks (5 tests): QST-97, QST-99, QST-100, QST-257, QST-294
 - [ ] **QST 9.9** Bargains (3 tests): QST-103, QST-104, QST-105
