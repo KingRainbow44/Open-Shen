@@ -9202,19 +9202,19 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [ ] **In-game:** take two random quests whose steps share an exclusive NPC; the second waits until the first ends, then starts.
     - waiting: server data (079 "Random tasks and encounter quests": the steps' exclusive and shared NPC lists)
   - [ ] **In-game:** accept two fixed quests of different mains whose steps list the same exclusive NPC; the second step waits unstarted until the first ends, then starts, and a third step listing that NPC, still waiting, is sent again (`QuestListUpdateNotify`) right after.
-    - blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
+    - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** accept two fixed quests of different mains whose steps list the same exclusive place; the second waits until the first ends, then starts.
-    - blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
+    - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** with a quest whose step lists an NPC as shared running, start a step of another main listing that NPC as exclusive; the first quest leaves the log, comes back unstarted, and starts once the exclusive step ends.
-    - blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
+    - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** with a step holding an exclusive NPC running, relog; a step of another main listing that NPC still waits until the first ends.
-    - blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
+    - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** with a step holding a daily NPC (`isDaily`) its share config does not place running, take a step of another main listing that NPC; it waits until the first ends.
-    - blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists); client recovery (the pack's scene NPC born files)
+    - waiting: client recovery (the pack's scene NPC born files); the step lists are in the live pack's `Server/QuestAccept.json` (12-04)
   - [ ] **In-game:** with a step holding an exclusive NPC running, open in the quest log a fixed quest of another main, not yet accepted, whose step lists that NPC; the client sends `GetQuestLackingResourceReq` for it, the reply lists the NPC with the holding step in `lacked_npc_map`, and the tracker shows the lacking hint.
-    - waiting: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
+    - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** with a step holding an exclusive NPC running, accept a fixed quest of another main whose step lists that NPC; its `QuestListUpdateNotify` quest carries the NPC with the holding step in `lacking_resource_info`, the quest log shows the lacking hint without sending `GetQuestLackingResourceReq`, and once the holder ends the step starts and is sent without the lists.
-    - waiting: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
+    - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
 - [x] **QST-17** A login registers a quest's dynamic groups again and restarts the time-var check timer, as official 3.4: the login rollback re-accepts each main's last live rewind step, whose begin exec registers its groups again, and the owner's login then clears the dynamic saves nothing registered (QST-71); official has no spawn-time re-registration.
   - unit-tested: player-quest `login_runs_the_begin_exec_of_the_live_rewind_step_again`, `login_rolls_a_parent_back_to_its_last_live_rewind_step`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`; world-group `a_login_clears_the_save_of_a_dynamic_group_left_unregistered`
   - [x] **In-game:** in main 427 at step 42702 (group 133004148 of scene 3 loaded), relog; the group is still there after the login and 42702 is still the current step.
@@ -16224,8 +16224,8 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - [ ] **In-game:** B runs a direct scene play battle (`sceneplay open 2`, then `sceneplay battle 2 1` at the Aster site); A refreshes the co-op list and B is not listed; after `sceneplay battle 2 2` B is listed again.
   - [ ] **In-game:** B and a guest start a coin collect draft and agree; while the transfer guard
     runs, A refreshes the co-op list and B is not listed; once the play ends B is listed again.
-    - blocked: prerequisite (no play here starts a transfer guard; waiting on the coin collect
-      multistage play, WLD-426)
+    - blocked: prerequisite (no 7.2 client starts a coin collect play, the guard's only starter:
+      its requests have no command id, 009 12-03; the guard itself is built, WLD-426, 12-04)
 - [x] **MP-8** The directory drops stale updates: every listing and removal carries a per-uid version led by the login epoch, removals leave a tombstone, and node's offline status ends a login's listing, so a logged-out player is never relisted; a disconnected owner is unlisted until it logs in again.
   - unit-tested: game `a_disconnected_owner_is_unlisted_until_it_logs_in_again`; multi `an_update_older_than_the_listing_is_dropped`, `a_late_update_does_not_relist_a_removed_player`, `a_late_update_after_a_versioned_remove_is_not_listed`, `an_offline_ends_its_login_and_keeps_a_newer_logins_listing`, `a_tombstone_expires_with_the_listing_ttl`, `listings_expire_after_the_ttl_without_a_refresh`; game `each_status_counts_up_within_the_login_epoch`, `a_new_epoch_restarts_the_count_and_the_same_epoch_keeps_it`
   - [x] **In-game:** with B alone and entering freely, force-close B's client; A refreshes the co-op list a few seconds later and again after two minutes, and B is listed neither time.
