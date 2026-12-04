@@ -6339,8 +6339,9 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
     `a_monster_missing_from_the_next_ai_sync_leaves_both_sets`,
     `an_ai_sync_needs_no_authority_over_the_monster`,
     `an_ai_sync_drops_a_monster_the_notify_path_added`
-  - [ ] **In-game:** walk into a camp whose script watches `EVENT_MONSTER_BATTLE` (the server log
-    shows the trigger); it fires once as the hilichurls notice the avatar.
+  - [ ] **In-game:** walk into a camp whose script watches `EVENT_MONSTER_BATTLE`; as the
+    hilichurls notice the avatar, the debug server log shows `scene <scene> group <group> trigger
+    <config id> <name> fired on MonsterBattle` exactly once.
 - [x] **WLD-308** A player stays in combat while a monster is alert to any of its avatars (for
   stamina), until the alert ends, it leaves or re-enters the scene, or the monster despawns.
   - unit-tested: world-gadget `a_player_is_in_alert_while_a_monster_is_alert_to_one_of_its_avatars`,
@@ -6396,8 +6397,9 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_monster_killed_through_its_hp_dies_then_runs_the_pipeline_for_its_killer`,
     `a_hit_past_its_hp_kills_the_monster_and_credits_the_attacker`
   - [ ] **In-game:** have a group script kill a monster whose group watches
-    `EVENT_SPECIFIC_MONSTER_HP_CHANGE`; the server log shows that trigger with the new percent 0
-    before the `ANY_MONSTER_DIE` one.
+    `EVENT_SPECIFIC_MONSTER_HP_CHANGE`; the debug server log shows `... fired on
+    SpecificMonsterHpChange (params <config id> <old> 0)` before any `... fired on AnyMonsterDie`
+    line.
 - [x] **WLD-313** Killed camp monsters stay dead until their group's refresh (a camp's locked chest
   unlocking: WLD-227).
   - unit-tested: world-group `one_off_dead_monsters_are_not_respawned_by_a_refresh`,
@@ -6493,7 +6495,8 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - [x] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
     drops beside it, and hitting it further drops no second one.
   - [ ] **In-game:** fight a monster whose group script watches `EVENT_SPECIFIC_MONSTER_HP_CHANGE`;
-    the server log shows the trigger each time its HP crosses a tenth.
+    the debug server log shows `... fired on SpecificMonsterHpChange (params <config id> <old>
+    <new>)` each time its HP crosses a tenth.
   - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it, leave until its camp
     unloads, return and hit it below 60 percent again; no second particle drops.
 - [x] **WLD-320** Killing a monster whose ability carries `ServerFinishWatcherMixin` steps the
