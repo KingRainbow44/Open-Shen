@@ -9494,8 +9494,8 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - unit-tested: player-quest `lock_and_unlock_force_move_each_listed_force`, `the_player_world_scene_execs_refuse_what_cannot_lock`
 - [x] **QST-64** Element execs: `CHANGE_AVATAR_ELEMET` (the traveler's element, see ACC-148) and `CHANGE_SKILL_DEPOT` (`params[0]` indexes the current avatar's candidate depots).
   - unit-tested: player-quest `change_avatar_elemet_needs_an_element_and_a_current_avatar`, `change_avatar_elemet_asks_the_world_to_swap_the_current_avatar_s_depot`, `change_skill_depot_picks_the_candidate_at_the_index`
-  - [ ] **In-game:** in Act I's 352, finish the step at the Statue of The Seven; the traveler's skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
-  - [ ] **In-game:** in 2001, finish step 200102; the traveler's skill bar shows the Anemo skill and burst of candidate depot 504.
+  - [x] **In-game:** in Act I's 352, finish the step at the Statue of The Seven; the traveler's skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
+  - [x] **In-game:** in 2001, finish step 200102; the traveler's skill bar shows the Anemo skill and burst of candidate depot 504.
 - [x] **QST-65** Feature execs: `MODIFY_ARANARA_COLLECTION_STATE` (with feature-exploration) and `ACTIVE_ACTIVITY_COND_STATE` and `INACTIVE_ACTIVITY_COND_STATE` (with feature-activity).
   - unit-tested: player-quest `modify_aranara_collection_state_asks_for_type_id_and_state`, `activity_cond_state_execs_ask_for_the_activity_and_its_cond`
   - [ ] **In-game:** blocked until 7.2's activity cond groups are recovered (079) and main 40011 is startable; then, with activity 2005 scheduled around now, finish step 4001120 (finish execs on 2005005 and 2005010); an `ActivityCondStateChangeNotify` lists both conds met.
