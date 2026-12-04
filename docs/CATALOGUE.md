@@ -5213,7 +5213,7 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     `a_fake_trifle_plans_no_reward`, `a_trifle_dies_and_leaves_once_its_lifetime_ends`,
     `a_trifle_without_a_lifetime_outlives_the_default_one`,
     `picking_up_a_trifle_or_a_fake_one_tells_the_picker_its_item`
-  - [ ] **In-game:** open a chest and leave its drops lying; after 600 s they vanish.
+  - [x] **In-game:** open a chest and leave its drops lying; after 600 s they vanish.
   - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
     particle lies on the ground and touching it removes it (no energy until 042).
 - [x] **WLD-254** The `autoEnterBag` flag comes from official data; `MAX_SPLIT_COUNT` is the
@@ -15800,7 +15800,7 @@ Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plan
   - [x] **In-game:** start a tavern card duel on a rule 2 level; the table loads and round 1 starts instead of the challenge panel staying up with 12114.
 - [x] **GCG-60** Melt and Vaporize add 2 to the hit.
   - unit-tested: gcg-engine `melt_and_vaporize_add_two_to_the_hit_either_way_round`
-  - [ ] **In-game:** in a duel, hit a Cryo-affected character with Pyro (or Hydro with Pyro); the client shows Melt (Vaporize) and the hit deals 2 more.
+  - [x] **In-game:** in a duel, hit a Cryo-affected character with Pyro (or Hydro with Pyro); the client shows Melt (Vaporize) and the hit deals 2 more.
 - [x] **GCG-61** Frozen stops the target attacking until the round ends and breaks on Physical or Pyro for 2 more.
   - unit-tested: gcg-engine `frozen_adds_one_and_stops_the_target_attacking_until_the_round_ends`, `frozen_breaks_on_physical_or_pyro_damage_for_two_more_and_not_on_hydro`
   - [x] **In-game:** freeze the opposing active character (Cryo onto Hydro or back); the client shows the Frozen status, the frozen character cannot use a skill that round, and the status is gone in the next round.
@@ -15897,6 +15897,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
     - FAIL 2026-12-04 C-21: the offer closes and the effect lands, but the picked card stays big in the middle of the table and the turn hangs (no skill buttons, hand frozen); the server played the pick as a new guid. Fixed for rerun: the picked offer card itself goes to the effect's place under the guid it was offered with, and the unpicked ones are dropped.
   - [ ] **In-game:** play Lepine-Pauline (in hand by `gcg hand 322033 @<uid>`) and pick an investment (unit-tested: gcg-engine `a_pick_places_the_offered_card_itself_and_drops_the_unpicked_ones`, `a_pick_into_the_hand_moves_the_offered_card_there`, `a_pick_adds_the_offered_card_without_a_second_new_card`); the picked card leaves the middle of the table, the skill buttons come back and the hand fans again.
     - FAIL 2026-12-04 C-25: on MAIN257 the picked card still stays big in the middle of the table, no skill buttons, the hand stays bunched; the pick pack sends the picked guid as `new_card` again after the offer pack did. Fixed for rerun: the pick pack only adds the offered guid to its place (`add_cards`), with no second `new_card`; the 7.2 client's `new_card` handler resets a card it already holds.
+    - FAIL 2026-12-04 C-29: on MAIN260 the pick pack no longer re-sends the picked card, but the client still hangs after the pick (picked card big beside the middle, no skill buttons, no turn banner); the unpicked offers are never removed. Chiori's Fluttering Hasode pick hangs the same way.
   - [ ] **In-game:** play Lepine-Pauline again and pick Energy Mechanism while the plan from the first pick is out (unit-tested: gcg-engine `create_card_places_each_kind_and_refreshes_a_copy_already_there`); the picked card leaves the middle of the table, its random plan joins the support zone, or refreshes the one out when it is the same plan, and the turn goes on.
     - FAIL 2026-12-04 C-25: picking Energy Mechanism with its support from the first pick out adds a second support (4 out) instead of burning, and the client hangs as on the first pick. Not a bug in the support count: the picked investment is an event that makes one of 3 plans at random and leaves, never a support itself; the first pick made 302228, the second 302226, so a new support was right. The hang is the first pick's, fixed for rerun.
   - [ ] **In-game:** use Chiori's Fluttering Hasode again until its offer holds the Tamoto already out, and pick it (unit-tested: gcg-engine `a_pick_whose_summon_is_already_out_burns_the_picked_card`, `a_pick_into_a_full_hand_burns_the_picked_card`); the picked card burns off the middle of the table, the Tamoto out keeps its place with its usages refreshed and the turn goes on.
