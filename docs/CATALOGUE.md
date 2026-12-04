@@ -534,7 +534,7 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
   - [ ] **In-game:** claim a domain's reward statue, an achievement reward and a Statue of The Seven level reward; each arrives as before (types 27, 68 and 4, which only count).
   - [ ] **In-game:** use a chest material from the bag, chop a tree and catch a fish; each gives its items as before (types 53, 1501 and 2102, which only count).
   - [x] **In-game:** break a wooden crate or another breakable open world gadget that drops items; its drops land and pick up as before (type 22 or its drop tag's, which no 3.4 row forbids).
-  - [ ] **In-game:** win a card game duel finishing one of its challenges; the challenge reward arrives (type 3303, which no 3.4 row forbids).
+  - [x] **In-game:** win a card game duel finishing one of its challenges; the challenge reward arrives (type 3303, which no 3.4 row forbids).
   - [ ] **In-game:** catch a crab or a bird with a capture net (a capture whose monster row names a trifle item); the trifle lands at the monster and picks up into the bag (it counts under its tag row's 2300 or 2303, which no 3.4 row forbids).
   - [ ] **In-game:** open Lantern Rite activity 2010 with an activity calendar entry and finish one of its salvage stages' group link bundles (rewards 2010401 and 2010402 roll drops); the reward arrives with `ItemAddHintNotify.reason` 1131 (`LANTERN_RITE_GROUP_REWARD`), where a bundle of any other activity hints 1107.
   - [x] **In-game:** pack edit: add `{"itemLimitType": 32, "itemType": "ITEM_VIRTUAL", "indexValue": 202, "outputLimit": 1, "isForbidOutput": true}` to `Server/ItemLimit.json`, restart, then kill the hilichurls of an open world camp whose group entries name only a `drop_tag` (no `drop_id`, which would roll under the scene's type 22); their Mora never drops (no Mora on the ground or in the add hint) while their other drops land as before, and with the row removed the Mora drops again.
@@ -1682,7 +1682,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - plan: 074
   - unit-tested: game `gcg_duel_takes_a_level_type_a_level_and_an_optional_config`; feature-gcg `a_boss_level_names_its_boss_by_the_normal_or_hard_level`
   - see also: GCG-20
-  - [ ] **In-game:** in a tavern NPC duel, during your Main turn, type `gcg hp <opponent's active char_id> 0 @<uid>` (unit-tested: game `gcg_hp_takes_a_character_and_an_hp_and_gcg_dice_takes_element_names`; gcg-engine `a_gm_hp_of_zero_defeats_the_active_character_into_its_die_select`; multi `a_gm_hp_names_the_character_by_id_on_the_callers_side_first`); the reply says `sent the change to duel <id>; ...`, the character's HP drops to 0 with its defeat shown, the opponent picks a new active character and your turn goes on. `gcg hp <your char_id> 3 @<uid>` shows that character at 3 HP at once.
+  - [x] **In-game:** in a tavern NPC duel, during your Main turn, type `gcg hp <opponent's active char_id> 0 @<uid>` (unit-tested: game `gcg_hp_takes_a_character_and_an_hp_and_gcg_dice_takes_element_names`; gcg-engine `a_gm_hp_of_zero_defeats_the_active_character_into_its_die_select`; multi `a_gm_hp_names_the_character_by_id_on_the_callers_side_first`); the reply says `sent the change to duel <id>; ...`, the character's HP drops to 0 with its defeat shown, the opponent picks a new active character and your turn goes on. `gcg hp <your char_id> 3 @<uid>` shows that character at 3 HP at once.
   - [x] **In-game:** in the same duel, during your Main turn, type `gcg dice pyro pyro pyro omni @<uid>` (unit-tested: gcg-engine `gm_dice_replace_the_operators_dice_sorted_and_refuse_more_than_sixteen`; multi `a_gm_change_reaches_both_seats_and_is_logged_for_the_replay`); your dice show one Omni and three Pyro at once, and a Pyro skill or card costing them is playable with those dice.
   - [x] **In-game:** with eight rolled dice in your Main turn, type `gcg dice pyro pyro pyro omni @<uid>` (unit-tested: multi `a_gm_dice_change_names_every_slot_with_the_emptied_ones_invalid`); the dice counter shows 4 and only one Omni and three Pyro stay on the table, none of the old dice.
   - [ ] **In-game:** in a PvP duel, type `gcg dice pyro pyro pyro omni @<uid>` for one player (unit-tested: multi `the_opponents_copy_of_a_gm_dice_change_names_no_slot`); the other player's table keeps showing the operator's dice count, never 0.
@@ -6204,7 +6204,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   - [ ] **In-game:** walk towards a hilichurl camp and away again; the hilichurls appear in their
     script poses with their clubs as you approach and vanish once out of range.
 - [x] **WLD-372** Group monsters spawn with their AI open, so they notice the avatar and attack.
-  - [ ] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI
+  - [x] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI
     opened).
 - [x] **WLD-373** Group monsters carry their script and row affixes (an elite's shield and affix
   effects).
@@ -7980,7 +7980,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
     `owned_world_round_trips_without_a_transient_dungeons_tag_ops`; resources
     `a_statue_point_reads_its_area_gadget_and_tower_type`; game
     `an_unlock_sends_the_moved_pool_then_the_max_apart`
-  - [ ] **In-game:** with the gate trace on, unlock a Statue of The Seven; two `PlayerPropNotify`
+  - [x] **In-game:** with the gate trace on, unlock a Statue of The Seven; two `PlayerPropNotify`
     follow, `CUR_SPRING_VOLUME` (10003) first, then `MAX_SPRING_VOLUME` (10002), each up by its
     volume times 100.
   - [ ] **In-game:** heal at a statue until the pool drops, then wait a minute nearby; with the
@@ -9312,7 +9312,7 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
     after q. Accepting q on foot leaves it unaccepted.
 - [x] **QST-261** The accept cond `IS_DAYTIME` (3 steps of main 20742) holds at any hour: the 3.4 data names it, and official `checkCond` has no case for it, so its `default:` holds.
   - unit-tested: player-quest `is_daytime_holds_whatever_its_param`, `an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint`
-  - [ ] **In-game:** with main 20742's parent accepted, set the clock in the Paimon menu to 00:00 and meet the step before 2074201; 2074201 is accepted in the next `QuestListUpdateNotify`, as it is at noon.
+  - [x] **In-game:** with main 20742's parent accepted, set the clock in the Paimon menu to 00:00 and meet the step before 2074201; 2074201 is accepted in the next `QuestListUpdateNotify`, as it is at noon.
 - [x] **QST-40** Finish and fail lists mixing `PRESENT_AT_SPECIFIC_SCENE` or `ITEM_NUM_*` with other contents follow the right comb: the `finishCondComb` and `failCondComb` of `Server/QuestAccept.json` fill a list the 7.2 binout leaves `LOGIC_NONE`, and a list with neither reads AND, as 3.4 (human, 11-21).
   - partial: the comb is read from the pack / the 7.2 data and the pack carry none for the 112 finish and 17 fail lists that mix them, so all read AND (16 `ENTER_ROOM` plus `PRESENT_AT_SPECIFIC_SCENE` lists wait for a fresh room entry; 303804 needs all four scenes); 3.4 data has the same steps with other contents and no comb
   - unit-tested: resources `an_accept_row_fills_only_the_combs_the_binout_left_none`, `a_misspelt_comb_key_is_refused`; player-quest `the_post_3_4_multi_content_fail_lists_read_logic_or`
