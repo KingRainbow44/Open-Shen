@@ -41,7 +41,7 @@ use crate::model::{
 };
 use crate::pve::{self, GcgPveHooks, PveStage, PveView};
 use crate::week::{self, WeekFinish};
-use crate::{arena, pick, scene, tavern, unlock, watchers};
+use crate::{arena, guide, pick, scene, tavern, unlock, watchers};
 
 /// `CONST_VALUE_GCG_DUNGEON_ID`'s `DUNGEON_GCG` entry; 2163 and 2164 are replay and watch.
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
@@ -196,6 +196,8 @@ pub struct StartView<'a> {
     pub creating_duel: bool,
     pub invite: Option<GcgTavernInvite>,
     pub quest_running: &'a dyn Fn(QuestId) -> bool,
+    /// The guide group of `config_id`'s quest, for a guide start.
+    pub guide_group: Option<u32>,
     pub week: &'a WeekState,
     pub scene: &'a TavernScene,
 }
@@ -236,6 +238,7 @@ pub fn plan_start(
     let reads_conds = !matches!(
         business,
         BusinessType::Quest
+            | BusinessType::GuideGroup
             | BusinessType::TavernChallenge
             | BusinessType::WeekChallenge
             | BusinessType::ConstChallenge
@@ -247,7 +250,8 @@ pub fn plan_start(
         return Err(StartError::Locked(game_id));
     }
     let deck = deck::duel_deck(view.sys, game, tables, limits)?;
-    if business == BusinessType::Quest && !(view.quest_running)(QuestId(config_id)) {
+    let quest_level = matches!(business, BusinessType::Quest | BusinessType::GuideGroup);
+    if quest_level && !(view.quest_running)(QuestId(config_id)) {
         return Err(StartError::QuestNotRunning(config_id));
     }
     let character = tables.character_levels.get(config_id);
@@ -276,7 +280,7 @@ pub fn plan_start(
     })
 }
 
-/// The level a kind's own gate lets start: a quest's row level, the invited tavern level.
+/// The level a kind's gate lets start: a quest's or guide group's level, the invited tavern one.
 fn start_level(
     view: &StartView<'_>,
     business: BusinessType,
@@ -290,6 +294,18 @@ fn start_level(
             let row = rows.find(|row| row.quest_id == config_id);
             row.map(|row| GameId(row.level_id))
                 .ok_or(StartError::UnknownQuest(config_id))
+        }
+
+        BusinessType::GuideGroup => {
+            let progress = &view.challenges.guide_progress;
+            let current = view
+                .guide_group
+                .and_then(|group| guide::current_level(progress, tables, group));
+            // Level 0 is a first start or a continue; a restart names the level it plays again.
+            match current {
+                Some(current) if level_id == GameId(0) || level_id == current => Ok(current),
+                _ => Err(StartError::UnknownQuest(config_id)),
+            }
         }
 
         BusinessType::TavernChallenge => {
@@ -609,6 +625,7 @@ fn create_level(
     let tavern = player.get::<GcgTavern>().cloned().unwrap_or_default();
     let open = |id| is_open(world, ctx.player, id);
     let quest_running = |quest| quest_state(world, ctx.player, quest) == QuestState::Unfinished;
+    let guide_quest = data.quest().subs.get(QuestId(level.config_id));
     let view = StartView {
         sys: &sys,
         progress: &progress,
@@ -617,6 +634,7 @@ fn create_level(
         creating_duel: player.contains::<GcgDuelLink>() && !player.contains::<GcgActiveDuel>(),
         invite: player.get::<GcgTavernInvite>().copied(),
         quest_running: &quest_running,
+        guide_group: guide_quest.and_then(guide::group_of_quest),
         week: &tavern.week,
         scene: &tavern.scene,
     };
@@ -645,6 +663,13 @@ fn create_level(
     plan.forbid_finish_challenges =
         forbidden_challenges(world, ctx.player, &challenges, plan.game_id);
 
+    let level = match level.level_type {
+        GCGLevelType::GUIDE_GROUP => GcgPreLevel {
+            level_id: plan.game_id,
+            ..level
+        },
+        _ => level,
+    };
     world.entity_mut(ctx.player).insert(level);
     create_duel(world, ctx, plan, start);
 
@@ -1157,8 +1182,12 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         .cloned()
         .unwrap_or_default();
     let (result, week_finish) = settle_challenges(world, player, &mut ch, settle, data.gcg());
-    world.entity_mut(player).insert(ch);
     let business = BusinessType::from_wire(settle.business_type);
+    if business == Some(BusinessType::GuideGroup) {
+        let progress = &mut ch.guide_progress;
+        guide::on_settle(progress, data.gcg(), settle.game_id, settle.is_win);
+    }
+    world.entity_mut(player).insert(ch);
     let detail = match business {
         Some(BusinessType::Arena) if ends_active => {
             arena::on_settle(world, player, settle.is_win).map(SettleDetail::ArenaSettle)
@@ -1428,15 +1457,27 @@ fn restart_level(world: &mut World, ctx: &HandlerCtx) -> Retcode {
     }
 }
 
-/// Official `continueLevel` moves on only through a guide group, which is not built.
-fn continue_level(world: &World, ctx: &HandlerCtx) -> Retcode {
-    let level = world.get::<GcgPreLevel>(ctx.player);
-    if level.is_some_and(|level| level.level_type == GCGLevelType::GUIDE_GROUP) {
-        debug!("{} continues a guide group, not built", ctx.uid);
-        return Retcode::FAIL;
-    }
+/// Official `continueLevel`: only a guide group moves on, to its quest's current level.
+fn continue_level(world: &mut World, ctx: &HandlerCtx) -> Retcode {
+    let level = world.get::<GcgPreLevel>(ctx.player).copied();
+    let Some(level) = level.filter(|level| level.level_type == GCGLevelType::GUIDE_GROUP) else {
+        return Retcode::GCG_UNSUPPORT_SETTLE_OPTION;
+    };
+    let next = GcgPreLevel {
+        level_id: GameId(0),
+        ..level
+    };
 
-    Retcode::GCG_UNSUPPORT_SETTLE_OPTION
+    match create_level(world, ctx, next, None) {
+        Ok(()) => Retcode::SUCC,
+        Err(error) => {
+            debug!(
+                "{} cannot continue guide group quest {}: {error}",
+                ctx.uid, level.config_id
+            );
+            error.retcode()
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1456,8 +1497,8 @@ pub(crate) mod tests {
     use crate::model::{DeckSlot, GcgCardId, GcgPve};
     use crate::pve::GcgPveHooks;
     use crate::testing::{
-        Harness, INFINITE_SCHEDULE, INFINITE_STAGE, PUZZLE_SCHEDULE, PUZZLE_STAGE, PVE_CHALLENGE,
-        PVE_SCHEDULE, UID,
+        GUIDE_GROUP, Harness, INFINITE_SCHEDULE, INFINITE_STAGE, PUZZLE_SCHEDULE, PUZZLE_STAGE,
+        PVE_CHALLENGE, PVE_SCHEDULE, UID,
     };
 
     #[test]
@@ -1575,6 +1616,7 @@ pub(crate) mod tests {
             creating_duel: false,
             invite: None,
             quest_running: &never,
+            guide_group: None,
             week: &week,
             scene: &TavernScene::default(),
         };
@@ -1617,6 +1659,7 @@ pub(crate) mod tests {
             creating_duel: false,
             invite: None,
             quest_running: &never,
+            guide_group: None,
             week: &WeekState::default(),
             scene: &scene,
         };
@@ -1666,6 +1709,7 @@ pub(crate) mod tests {
                 creating_duel: false,
                 invite: None,
                 quest_running: &never,
+                guide_group: None,
                 week: &WeekState::default(),
                 scene: &TavernScene::default(),
             };
@@ -1694,6 +1738,7 @@ pub(crate) mod tests {
                 creating_duel: false,
                 invite: None,
                 quest_running: &never,
+                guide_group: None,
                 week: &WeekState::default(),
                 scene: &TavernScene::default(),
             };
@@ -1734,6 +1779,7 @@ pub(crate) mod tests {
                 creating_duel: false,
                 invite: None,
                 quest_running: &never,
+                guide_group: None,
                 week: &WeekState::default(),
                 scene: &TavernScene::default(),
             };
@@ -1772,6 +1818,7 @@ pub(crate) mod tests {
             creating_duel: true,
             invite: None,
             quest_running: &never,
+            guide_group: None,
             week: &WeekState::default(),
             scene: &TavernScene::default(),
         };
@@ -1793,6 +1840,7 @@ pub(crate) mod tests {
             creating_duel: true,
             invite: None,
             quest_running: &never,
+            guide_group: None,
             week: &WeekState::default(),
             scene: &TavernScene::default(),
         };
@@ -1815,6 +1863,7 @@ pub(crate) mod tests {
             creating_duel: true,
             invite: None,
             quest_running: &never,
+            guide_group: None,
             week: &WeekState::default(),
             scene: &TavernScene::default(),
         };
@@ -1843,6 +1892,7 @@ pub(crate) mod tests {
             creating_duel: false,
             invite: Some(invite),
             quest_running: &|_| true,
+            guide_group: None,
             week: &WeekState::default(),
             scene: &TavernScene::default(),
         };
@@ -1880,6 +1930,7 @@ pub(crate) mod tests {
                 creating_duel: false,
                 invite: None,
                 quest_running: &quest_running,
+                guide_group: None,
                 week: &WeekState::default(),
                 scene: &TavernScene::default(),
             };
@@ -1914,6 +1965,53 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_guide_start_plays_its_quest_s_current_level_while_the_quest_runs() {
+        let sys = valid_deck_owner();
+        let progress = GcgProgress::default();
+        let group = open_shen_resources::GcgGameGroupRow {
+            id: 4,
+            level_list: vec![1, 2],
+        };
+        let tables = GcgTables {
+            game_groups: Table::from_rows("groups", vec![group]).unwrap(),
+            ..start_tables()
+        };
+        let plan = |place, guide_group, running: bool, level| {
+            let challenges = GcgChallenges {
+                guide_progress: [(4, place)].into(),
+                ..unlocked()
+            };
+            let quest_running = move |quest: QuestId| running && quest == QuestId(QUEST);
+            let view = StartView {
+                sys: &sys,
+                progress: &progress,
+                challenges: &challenges,
+                is_open: &all_open,
+                creating_duel: false,
+                invite: None,
+                quest_running: &quest_running,
+                guide_group,
+                week: &WeekState::default(),
+                scene: &TavernScene::default(),
+            };
+            let guide = GCGLevelType::GUIDE_GROUP;
+            plan_start(&view, guide, GameId(level), QUEST, &tables, &limits())
+        };
+        let unknown = Err(StartError::UnknownQuest(QUEST));
+
+        let started = plan(1, Some(4), true, 0).unwrap();
+        assert_eq!(started.business, BusinessType::GuideGroup);
+        assert_eq!(started.game_id, GameId(2));
+        let restarted = plan(1, Some(4), true, 2).map(|plan| plan.game_id);
+        assert_eq!(restarted, Ok(GameId(2)));
+        assert_eq!(plan(1, Some(4), true, 1), unknown);
+        assert_eq!(plan(2, Some(4), true, 0), unknown);
+        assert_eq!(plan(0, None, true, 0), unknown);
+        let idle = plan(1, Some(4), false, 0);
+        assert_eq!(idle, Err(StartError::QuestNotRunning(QUEST)));
+    }
+
+    #[test]
     fn a_character_start_needs_the_invite_of_its_character_and_level() {
         let sys = valid_deck_owner();
         let challenges = unlocked();
@@ -1933,6 +2031,7 @@ pub(crate) mod tests {
                 creating_duel: false,
                 invite,
                 quest_running: &never,
+                guide_group: None,
                 week: &WeekState::default(),
                 scene: &TavernScene::default(),
             };
@@ -1987,6 +2086,7 @@ pub(crate) mod tests {
                     ..GcgTavernInvite::default()
                 }),
                 quest_running: &quest_running,
+                guide_group: None,
                 week: &WeekState::default(),
                 scene: &TavernScene::default(),
             };
@@ -3410,19 +3510,25 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_guide_level_starts_without_the_reward_check() {
+    fn a_guide_start_skips_the_reward_check_and_needs_its_quest_s_group() {
         let mut harness = Harness::new();
         with_valid_deck(&mut harness);
         with_unfinished_reward_of_unknown_item(&mut harness, 1);
 
         let ctx = harness.ctx(9);
-        let req = check_reward_req(GCGLevelType::GUIDE_GROUP, 1);
+        let req = check_reward_req(GCGLevelType::GUIDE_GROUP, 0);
         on_start_by_check_reward(&mut harness.world, &ctx, req);
         harness.settle();
 
-        assert!(check_reward_answers(&mut harness).is_empty());
-        assert_eq!(harness.captured().creates.len(), 1);
-        assert_eq!(link_state(&harness), Some(LinkState::Creating));
+        let answers = check_reward_answers(&mut harness);
+        let no_group = (
+            Retcode::GCG_QUEST_ID_ERROR,
+            GCGLevelType::GUIDE_GROUP,
+            0,
+            33,
+        );
+        assert_eq!(answers, [no_group]);
+        assert!(harness.captured().creates.is_empty());
     }
 
     #[test]
@@ -3570,6 +3676,43 @@ pub(crate) mod tests {
 
         assert_eq!(continued, Retcode::GCG_UNSUPPORT_SETTLE_OPTION);
         assert!(harness.captured().creates.is_empty());
+    }
+
+    #[test]
+    fn continue_after_a_guide_level_starts_its_quest_s_current_level() {
+        let mut harness = Harness::new();
+        play_world_one(&mut harness);
+        let guide = GcgPreLevel {
+            level_type: GCGLevelType::GUIDE_GROUP,
+            level_id: GameId(1),
+            config_id: 33,
+        };
+        harness.world.entity_mut(harness.player).insert(guide);
+
+        let continued = settle_option_answer(&mut harness, GCGSettleOption::OPT_CONTINUE, true);
+
+        assert_eq!(continued, Retcode::GCG_QUEST_ID_ERROR);
+        assert!(harness.captured().creates.is_empty());
+    }
+
+    #[test]
+    fn a_won_guide_level_moves_its_group_on_and_a_lost_one_does_not() {
+        let mut harness = Harness::new();
+        let settle = |is_win| Settle {
+            business_type: u32::try_from(BusinessType::GuideGroup.wire().0).unwrap(),
+            game_id: GameId(1),
+            is_win,
+            ..Settle::default()
+        };
+        let guide_progress = |harness: &Harness| {
+            let challenges = harness.world.get::<GcgChallenges>(harness.player);
+            challenges.map(|challenges| challenges.guide_progress.clone())
+        };
+
+        apply_settle(&mut harness.world, UID, &settle(false));
+        assert_eq!(guide_progress(&harness), Some([].into()));
+        apply_settle(&mut harness.world, UID, &settle(true));
+        assert_eq!(guide_progress(&harness), Some([(GUIDE_GROUP, 1)].into()));
     }
 
     #[test]

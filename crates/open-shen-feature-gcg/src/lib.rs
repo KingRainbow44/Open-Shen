@@ -6,6 +6,7 @@ pub mod deck;
 pub mod duel;
 pub mod festival;
 pub mod gm_deck;
+mod guide;
 pub mod intent;
 pub mod invite;
 pub mod items;

@@ -11,11 +11,11 @@ use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarTables, ConstValueRow, ConstValues, GcgArenaScheduleRow, GcgArenaValueRow,
     GcgCardFaceRow, GcgCardRow, GcgChallengeRow, GcgCharRow, GcgDeckCosmeticRow, GcgDeckStorageRow,
-    GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgPointMotionType, GcgPveAffixRow,
-    GcgPveChallengeRow, GcgPveInfiniteScoreRow, GcgPveLevel, GcgPveStageRow, GcgSceneConstNpcRow,
-    GcgSceneDistributionRow, GcgScenePointRow, GcgTables, GcgWorldLevelRow, ItemTables, ItemUse,
-    ItemUseOp, LocalTime, MaterialRow, OpenStateRow, QuestTables, ResourcePack, SceneRow,
-    SceneTables, Table, WatcherTables, WeaponTables,
+    GcgGameGroupRow, GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgPointMotionType,
+    GcgPveAffixRow, GcgPveChallengeRow, GcgPveInfiniteScoreRow, GcgPveLevel, GcgPveStageRow,
+    GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgTables, GcgWorldLevelRow,
+    ItemTables, ItemUse, ItemUseOp, LocalTime, MaterialRow, OpenStateRow, QuestTables,
+    ResourcePack, SceneRow, SceneTables, Table, WatcherTables, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, ItemCount, ItemId, ItemType, RewardId, SceneId, SceneType, Uid, UnixMillis,
@@ -59,6 +59,8 @@ pub(crate) const INFINITE_SCHEDULE: u32 = 5_148_001;
 pub(crate) const PUZZLE_SCHEDULE: u32 = 5_152_001;
 pub(crate) const INFINITE_STAGE: u32 = 1001;
 pub(crate) const PUZZLE_STAGE: u32 = 1002;
+/// A guide group of game 1 alone.
+pub(crate) const GUIDE_GROUP: u32 = 1;
 /// The challenge of PvE affix 101.
 const PVE_ROUND_LIMIT: u32 = 16;
 
@@ -174,6 +176,7 @@ pub(crate) fn gcg_tables() -> GcgTables {
         pve_infinite_stages: stages(INFINITE_STAGE, INFINITE_SCHEDULE),
         pve_infinite_scores: Table::from_rows("infinite scores", infinite_scores()).unwrap(),
         pve_puzzle_stages: stages(PUZZLE_STAGE, PUZZLE_SCHEDULE),
+        game_groups: Table::from_rows("guide groups", vec![guide_group()]).unwrap(),
         limits: GcgLimits {
             deck_size: 4,
             character_count: 2,
@@ -181,6 +184,13 @@ pub(crate) fn gcg_tables() -> GcgTables {
             round_limit: 15,
         },
         ..GcgTables::default()
+    }
+}
+
+fn guide_group() -> GcgGameGroupRow {
+    GcgGameGroupRow {
+        id: GUIDE_GROUP,
+        level_list: vec![1],
     }
 }
 
