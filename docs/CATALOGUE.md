@@ -7979,6 +7979,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
   - [ ] **In-game:** with a dead party member and a hurt current avatar, walk onto Mondstadt's
     unlocked Statue of The Seven; the dead member revives with a statue message, and after about
     2 s the current avatar's HP rises to the auto heal percent set in the statue's menu.
+    - FAIL 2026-12-04 B-44: the dead member revives and the HP rises to 50% about 3 s later, but no statue message shows (no Text or SimpleText tip, none in six shots).
   - [ ] **In-game:** on a fresh account, open a Statue of The Seven's menu; auto heal shows
     switched on.
     - FAIL 2026-12-03 B-4: no statue found; points 3, 4 and 7 show locked waypoints, so the menu was never opened.
@@ -8455,7 +8456,7 @@ Crates: world-ability (`exec/actions/climate.rs`, `exec/mixins/climate.rs`), wor
 Crates: script-world-ability. Plans: 053, 044. Milestones: M3, M8.
 - [x] **CMB-117** `SetIsAllowUseSkill` locks or unlocks skills for every player of the calling scene (0 as official, a repeat sends nothing).
   - unit-tested: script-world-ability `the_skill_lock_reaches_only_players_in_the_frame_scene`, `the_skill_lock_skips_a_player_standing_in_another_scene`, `locking_skills_twice_returns_0_and_sends_once`
-  - [ ] **In-game:** finish the challenge of domain scene 33401 (group 233401003); its `CHALLENGE_SUCCESS` action calls `SetIsAllowUseSkill(context, 0)` and the elemental skill and burst buttons grey out and do nothing.
+  - [x] **In-game:** finish the challenge of domain scene 33401 (group 233401003); its `CHALLENGE_SUCCESS` action calls `SetIsAllowUseSkill(context, 0)` and the elemental skill and burst buttons grey out and do nothing.
 - [x] **CMB-118** `AddEntityGlobalFloatValueByConfigId` and `ByEntityId` (to each creature's authority player in the scene), `AddTeamEntityGlobalFloatValue` and `SetTeamEntityGlobalFloatValue` (each named player's team entity) send `ServerUpdateGlobalValueNotify` only.
   - unit-tested: script-world-ability `by_config_id_adds_on_each_own_creature_through_its_authority_player`, `by_entity_id_adds_on_each_scene_creature_and_refuses_an_empty_key`, `creature_calls_skip_an_authority_player_standing_in_another_scene`, `team_calls_add_or_set_on_each_named_player_team_entity_in_this_scene`, `team_calls_skip_a_player_standing_in_another_scene`
   - [ ] **In-game:** in group 133212135 (scene 3, near x -3856, z -2181), turn a reflector of the light puzzle; the dragon-head shooter 135008 fires again (`_CHECK_FIRE_BULLET` added on it).
@@ -8976,7 +8977,7 @@ Crates: world-dungeon (`tower.rs`), feature-tower (`mirror.rs`), game seam (`tow
   - [x] **In-game:** from the Abyss entrance (scene 3 point 45, `tp 1639 197 -2660 3`) run floor 1 to chamber 3, whose offers always include heal blessing 19 (lasting type immediate); with the party hurt, pick it, then fall off the chamber's edge; the party heals at the pick and not again after the fall.
 - [x] **DUN-64** Half change on two-team floors (official `forceSetUpTowerTeam`, the script's `TowerMirrorTeamSetUp`): `TowerMiddleLevelChangeTeamNotify`, the second team to the born point with its skills banned until the second half, the speed check restarted; `TowerCountTimeStatus` counts the half's time.
   - unit-tested: world-dungeon `set_up_team_moves_to_the_born_point_and_hands_the_team_over`, `set_up_team_refuses_team_0_one_past_the_chosen_and_an_empty_one`, `set_up_team_is_refused_off_a_tower_level`, `set_up_team_restarts_the_speed_check`, `count_time_adds_each_started_span_to_the_total`, `count_time_refuses_a_stop_before_a_start_and_a_second_start`; script-world-dungeon `tower_count_time_status_answers_official_codes`, `tower_mirror_team_set_up_is_minus_1_off_a_tower_level`, `tower_mirror_team_set_up_answers_0_for_a_chosen_team`
-  - [ ] **In-game:** on floor 9 or above, clear the first half of a chamber; the second team appears at the start with its skills greyed out until the second half begins, then usable.
+  - [x] **In-game:** on floor 9 or above, clear the first half of a chamber; the second team appears at the start with its skills greyed out until the second half begins, then usable.
   - [x] **In-game:** from the Abyss entrance (scene 3 point 45, `tp 1639 197 -2660 3`) pick two teams for floor 5 and enter chamber 1 (dungeon 3341, scene 33401); finish the first half's challenge. Group 233401003's `TowerMirrorTeamSetUp(2)` brings the half change: the second team stands at the chamber start and the first team is gone from the field.
 - [x] **DUN-117** The run's record names its half (official `cur_tower_team_id`): every entry the dungeon accepts, a retry included, starts the upper half, a refused one keeps the half; the half change to team 2 makes `TowerCurLevelRecord.is_upper_part` false until the next entry, so a pass of the second half sends the run with it false.
   - plan: 070; crates: feature-tower (`progress.rs`, `handlers.rs`), game seam (`tower.rs`)
