@@ -75,7 +75,7 @@ full check and its tags.
 4. Teleport to another waypoint in the same scene, then use each field avatar's skill; every skill
    plays (WLD-5).
 5. Add a custom map pin, relog, then open the map; the pin is still there (ACC-197).
-6. `tp 2683 200 -1642 3` (Mondstadt city); the city loads with its NPCs and the client does not
+6. `tp 2260 222 -900 3` (Mondstadt city); the city loads with its NPCs and the client does not
    stall on the loading screen (WLD-58's check, in Mondstadt).
 7. Let the whole team die near the unlocked waypoint and press revive; the team revives on that
    waypoint (WLD-20).
@@ -150,7 +150,8 @@ Setup: Amber and Kaeya in the team (path 7), and `avatar add 10000014` (Barbara)
 
 Setup: `give 202 1000000`, `give 104003 40`, `give 104111 1`, `give 104112 3`, `give 113011 2`,
 `give 100055 13`, `give 112011 24`, `give 104301 3`, `give 1121 3`, `give 104013 5`,
-`give 11301 2`, `give 51110 2`; Amber owned (path 7).
+`give 11301 2`, `give 51110 2`, `give 102 120000` (ascension 2 needs adventure rank 25); Amber
+owned (path 7).
 
 1. Level Amber with Hero's Wit to 20 and ascend her; the cap rises, the materials and Mora leave
    the bag, and the attributes page shows the new base stats (ACC-131, ACC-133). Level and ascend
