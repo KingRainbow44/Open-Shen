@@ -474,9 +474,14 @@ mod tests {
     }
 
     fn detected(limits: LimitsConfig) -> SessionCore {
+        detected_at(limits, Instant::now())
+    }
+
+    /// The token request opens the rate window, so `now` is that window's start.
+    fn detected_at(limits: LimitsConfig, now: Instant) -> SessionCore {
         let (shared, _commands) = shared(limits);
         let mut core = core(&shared);
-        let actions = process_inbound(&mut core, client_frame(&token_request(), 1), Instant::now());
+        let actions = process_inbound(&mut core, client_frame(&token_request(), 1), now);
         assert!(matches!(
             actions[..],
             [InboundAction::Forward(Packet::GetPlayerTokenReq(_), _)]
@@ -583,9 +588,9 @@ mod tests {
 
     #[test]
     fn a_flood_tells_the_client_in_a_server_log_before_the_judging_frame() {
-        let mut core = detected(one_second_of(2));
-        core.handle.uid.set(Uid(7)).unwrap();
         let start = Instant::now();
+        let mut core = detected_at(one_second_of(2), start);
+        core.handle.uid.set(Uid(7)).unwrap();
         for seq in 1..=3 {
             let actions = process_inbound(&mut core, client_frame(&ping(seq), seq), start);
             assert!(server_logs(&actions).is_empty());

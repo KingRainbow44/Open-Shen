@@ -20,9 +20,11 @@ wiki.
   `./open-shen.toml`), the `OPEN_SHEN__SECTION__KEY` overlay and its quoting, `[game.debug]`,
   `[metrics]`. `DEV_SETUP.md`: toolchain, gate, pack, keys, the all-in-one and the dev
   stack, one server from `cargo run` against it, connecting the client. `USER_RUNNING.md`:
-  modes, ports, the private key overrides, accounts and registration, the first administrator
-  and permission sets, the deployment stacks and the admin server's certificate, adding regions,
-  operating (maintenance windows and the audit log through the CLI) and troubleshooting.
+  modes, a quick start with the release's all-in-one binary, the published image (`docker run`
+  of the all-in-one), ports, the private key overrides, accounts and registration, the first
+  administrator and permission sets, the deployment stacks and the admin server's certificate,
+  adding regions, operating (maintenance windows and the audit log through the CLI) and
+  troubleshooting.
   `missing-resources/`: pack data the community can fill, `chest-drops.md` (chests with no
   `chest_drop_id` or `drop_tag`), `chest-empty-drop-rows.md` (chests on an empty drop row) and
   `empty-drop-rows.md`, and `gadget-levels.md` (script gadgets with no level and no level 0
