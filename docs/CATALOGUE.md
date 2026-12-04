@@ -9210,6 +9210,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
 - [x] **QST-20** Live quest changes reach the client: `QuestListUpdateNotify`, `QuestDelNotify`, `FinishedParentQuestUpdateNotify`, `CancelFinishParentQuestNotify` and `QuestProgressUpdateNotify` (progress before the finish).
   - unit-tested: player-quest `progress_is_notified_before_the_finish`, `a_matched_content_notifies_even_when_its_counter_keeps_its_value`
   - [x] **In-game:** accept a quest step that counts (collect or defeat several of something) and make one count; the quest tracker shows the count rise, and the gate trace shows `QuestProgressUpdateNotify` on 4955 with the counter at 6.
+  - [ ] **In-game:** `quest accept 99902 --force` then `quest finish 99902`; the session stays connected and the quest list shows the unlocked quests.
 - [x] **QST-209** A step's fail counters show on the client (`QuestProgressUpdateNotify.fail_progress_list`).
   - unit-tested: player-quest `progress_is_notified_before_the_finish`
   - see also: PRO-92
