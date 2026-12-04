@@ -4869,7 +4869,7 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - unit-tested: world-gadget `boss_and_blossom_chests_refuse_to_open_until_their_kinds_are_built`,
     `a_boss_chest_table_wins_over_the_blossom_flag`
   - see also: DUN-44
-  - [ ] **In-game:** defeat a Mondstadt world boss and touch its chest (gadget 70210106, a
+  - [x] **In-game:** defeat a Mondstadt world boss and touch its chest (gadget 70210106, a
     `boss_chest` table); it opens through the boss chest claim, for its resin with the boss drop,
     never as a free common chest.
 - [x] **WLD-231** A client-made chest outside any group opens into the drop it was given.
@@ -5013,7 +5013,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
 - [x] **WLD-241** Boss chests outside dungeons take Original Resin only: the 7.2 client's boss
   chest dialog offers no Condensed Resin or other stand-in, as human answer 11-24 has it.
   - unit-tested: game `an_open_world_boss_chest_takes_original_resin_only_with_condensed_resin_held`
-  - [ ] **In-game:** with 60 Original Resin and Condensed Resin held, defeat the Electro Hypostasis
+  - [x] **In-game:** with 60 Original Resin and Condensed Resin held, defeat the Electro Hypostasis
     (scene 3, group 133001313) and touch its chest; the start answers retcode 0 and the dialog
     offers only 'Use Original Resin' (40), with no Condensed Resin row; claiming with it takes 40
     Original Resin and grants the rewards. With 30 Original Resin and Condensed Resin held the
