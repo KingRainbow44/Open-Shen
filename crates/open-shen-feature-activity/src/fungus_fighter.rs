@@ -21,7 +21,7 @@ use tracing::warn;
 
 use crate::calendar::schedule_day_index;
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
-use crate::fungus_training::{content_closed, progress_detail};
+use crate::fungus_training::{content_closed, progress_detail, running_data};
 use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::info::activity_info;
 use crate::kind::ActivityKind;
@@ -578,7 +578,11 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             ..FungusTrainingDungeonDetail::default()
         });
 
-    let progress = detail.training_snapshots.values().map(progress_detail);
+    let mut runs = detail.training_snapshots.clone();
+    if let Some(running) = running_data(world, player) {
+        runs.insert(running.dungeon_id, running);
+    }
+    let progress = runs.values().map(progress_detail);
 
     Some(Detail::FungusFighterInfo(FungusFighterDetailInfo {
         training_dungeon_progress_detail_list: progress.collect(),

@@ -331,6 +331,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   times: some of the pack's frigid zone outlines reach into Mondstadt, Liyue, Fontaine and
   Natlan. A zone now holds nothing inside a level 1 area whose team groups give no zone ability
   (045 "Team ability zones", 12-03 entry). Tests: WLD-417.
+- [ ] **FEA-267 progress** (built for rerun) The 7.2 fungus training progress list stayed empty
+  in 8101 (D2 00:44 read): the running run is now listed in `fungus_fighter_info` and the info
+  resent on every runtime change. Tests: FEA-267.
 
 ## 2. Unbuilt work
 
@@ -681,7 +684,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the summer time float signal notifies have no 7.2 command id): FEA-268 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: a screen listing finished quests or finished world quests; the parent reader keeps them like any other and the quest log has no completed tab, 058 12-03): QST-21 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which page the `ChapterStateNotify` handler's UI helper opens; no list screen keeps the states, 058 12-03): QST-25 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: whether its fungus page shows the running training run from `ActivityInfo.fungus_fighter_info`'s progress list, the only 7.2 carrier, 062 12-03): FEA-267 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether a console-spawned `AirflowField` runs the avatar's airflow enter step, which sends `WatcherEventTypeNotify` type 5 while a type 5 watcher is armed, 12-03 B-11): QST-151 (test)
 - [ ] client recovery (a runtime read of the 7.2 client in scene 9: whether its `DreamIsland_LevelStreaming` blocks ship in 7.2, else which of tags 1035 to 1043, which nothing sets, draw them): WLD-179 (test)
 - [ ] client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
