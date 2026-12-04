@@ -10148,13 +10148,14 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, on the day after the first commissions, open the handbook; its commission tab lists four commissions of one open city and the map shows them.
 - [x] **QST-115** A commission starts: its scene groups register as dynamic groups (WLD-114) with the level's revise level (WLD-375), and its quest tasks are accepted through `DAILY_TASK_START`; the next day's refresh cancels yesterday's quest task and unregisters its groups.
   - unit-tested: player-quest `a_refresh_the_next_day_cancels_the_quest_task_and_unregisters_scene_groups`
-  - [ ] **In-game:** on a day whose commissions include a monster commission, travel to its marker; its monsters spawn there, and defeating them ticks the commission.
+  - [x] **In-game:** on a day whose commissions include a monster commission, travel to its marker; its monsters spawn there, and defeating them ticks the commission.
 - [x] **QST-116** Commission progress counts only in the owner's own world and the task's groups, by its finish type (monster and gadget deaths, chests, challenges), with `DailyTaskProgressNotify` before the reward; the reward lands under the daily cap, and one past the cap is withheld with a message.
   - unit-tested: player-quest `a_kill_outside_the_task_groups_never_counts`, `kills_in_another_world_never_count`, `finishing_a_task_notifies_progress_before_the_reward`, `a_reward_past_the_daily_max_is_withheld_with_a_message`
-  - [ ] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the commission completes and its reward lands in the bag.
+  - [x] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the commission completes and its reward lands in the bag.
 - [x] **QST-117** A finished commission's groups unregister 1800 s later, or at once when the player leaves.
   - unit-tested: player-quest `a_finished_task_s_groups_unregister_after_the_delay`, `leaving_unregisters_a_finished_task_s_groups_at_once`
   - [ ] **In-game:** finish a monster commission, relog at once and go back to its marker; its groups are gone without waiting the 30 minutes.
+    - FAIL 2026-12-04 C-15: commission 10102 finished (8/8, reward in the bag), relog at once and back at the marker; group 133001306's gadgets (configs 3241, 3242) appear again, and the camp group 133001034 it replaced does not come back.
 - [x] **QST-118** The daily bonus: with four of the day's commissions done, Katheryne's reward talk (or `TakeDailyTaskScoreRewardReq`) takes the score reward once.
   - unit-tested: player-quest `the_score_reward_needs_enough_finished_tasks_and_is_taken_once`, `finishing_the_score_talk_takes_the_score_reward_once`
   - [x] **In-game:** with four of today's commissions done and no quest step holding Katheryne (NPC 1512: while Windtrace, activity 5023, is open its step 7066001 holds her, so play that talk to its end first), from waypoint 10 (scene 3, x 2281, z -868, Mondstadt city) walk to her at the Adventurers' Guild; her options include the gold "Claim Daily Commission Reward" (talk 2010137), and finishing it lands the daily bonus in the bag once. Talking to her again offers only the grey one (talk 2010138, already claimed).
@@ -10181,7 +10182,7 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - plan: 060, 034
   - crates: player-quest (`daily.rs`), game (console `commands.rs`)
   - [x] **In-game:** run `dailytask set 43211`, then relog; step 2402101 of main 24021 stays in the quest log and Chalmet offers talk 2402101.
-  - [ ] **In-game:** with the day's commissions finished (`dailytask set` four ids, then `quest finish` each one's steps), run `dailytask claim @<uid>`; the reply names the claim, the gate trace shows `DailyTaskScoreRewardNotify` (26619) and the reward in the bag, and a second `dailytask claim` is refused with `DAILY_TAKS_HAS_TAKEN`.
+  - [x] **In-game:** with the day's commissions finished (`dailytask set` four ids, then `quest finish` each one's steps), run `dailytask claim @<uid>`; the reply names the claim, the gate trace shows `DailyTaskScoreRewardNotify` (26619) and the reward in the bag, and a second `dailytask claim` is refused with `DAILY_TAKS_HAS_TAKEN`.
 
 ### 9.14 Encounter points
 Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`). Plans: 060. Milestone: M8.
@@ -11541,7 +11542,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     (official 3.4 raises it only on a perfect, quality 3, cook).
 - [x] **FEA-102** Auto-cooking at full proficiency rolls dish qualities by the weight vector with no minigame; below full it is refused.
   - unit-tested: feature-craft `auto_cooking_below_max_proficiency_is_refused`, `auto_cooking_at_max_proficiency_answers_perfect_with_the_rolled_dishes`, `auto_qualities_follow_the_weight_vector`
-  - [ ] **In-game:** on a recipe at full proficiency, auto-cook five; five dishes arrive with no
+  - [x] **In-game:** on a recipe at full proficiency, auto-cook five; five dishes arrive with no
     minigame. On a recipe below full, the auto option is refused.
 - [x] **FEA-103** Character specialties: the selected character's specialty replaces dishes at each quality's percent, and `CookAddBonusProb` talents of the team and the assist scale that percent.
   - unit-tested: feature-craft `an_unknown_assist_avatar_is_refused_first`, `a_specialty_replaces_dishes_of_every_quality_at_that_qualitys_percent`, `a_specialty_with_an_unknown_dish_replaces_nothing`, `add_bonus_prob_scales_the_specialty_percent_by_the_largest_ratio`, `add_bonus_prob_counts_team_talents_of_the_team_and_solo_ones_of_the_assist`, `the_assists_specialty_is_cooked_by_the_req`, `cook_add_bonus_prob_reads_its_ratio_filters_and_team_target`, `cook_prob_multi_output_reads_every_param_from_row_462301`, `effects_of_other_features_and_malformed_rows_are_skipped`
@@ -11555,13 +11556,13 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - [ ] **In-game:** select a character whose cooking talent widens the perfect zone, open a recipe; the gate trace shows `PlayerCookArgsRsp` with a non-zero ratio and the perfect zone is wider than with another character.
 - [x] **FEA-298** A character that cannot cook (`CookCanNotCook`, the 7.2 row 522301) is refused before anything is paid.
   - unit-tested: feature-craft `an_avatar_that_cannot_cook_is_refused`, `cook_can_not_cook_takes_no_params_from_row_522301`
-  - [ ] **In-game:** select the Raiden Shogun at a cooking pot and cook; the cook is refused and no ingredient is taken.
+  - [x] **In-game:** select the Raiden Shogun at a cooking pot and cook; the cook is refused and no ingredient is taken.
 - [x] **FEA-104** Cook watchers: `DO_COOK` counts dishes at or above (or, flagged, below) its quality, `SKILLED_AT_RECIPE` counts recipes reaching full proficiency, `UNLOCK_RECIPE` and `UNLOCK_SPECIFIC_RECIPE_OR` count learned recipes, and watchers added late count what is already there.
   - unit-tested: feature-craft `a_cook_counts_its_dishes_toward_do_cook`, `reaching_full_proficiency_counts_toward_skilled_at_recipe`, `do_cook_counts_cooks_at_or_above_its_quality`, `do_cook_with_its_below_flag_counts_only_cooks_under_its_quality`, `a_learned_recipe_counts_toward_unlock_recipe`, `a_specific_recipe_watcher_counts_its_listed_recipes_unlocked`, `an_unlock_recipe_watcher_added_late_counts_default_and_learned_recipes`, `a_skilled_at_recipe_watcher_added_late_counts_only_maxed_recipes`
   - plan: 068 (the watchers task box is unticked; the reports are built)
-  - [ ] **In-game:** cook any recipe manually and miss both the good and the perfect zone; a
+  - [x] **In-game:** cook any recipe manually and miss both the good and the perfect zone; a
     suspicious dish arrives and hidden achievement 81017 (`DO_COOK` below quality 2) completes.
-  - [ ] **In-game:** cook a recipe until its proficiency is full; the count of achievement 80011
+  - [x] **In-game:** cook a recipe until its proficiency is full; the count of achievement 80011
     (`SKILLED_AT_RECIPE`, 10 recipes) rises by one.
   - [x] **In-game:** run `give 109440 1` and use it; recipe 2009 is learned, achievement 81044
     (`UNLOCK_SPECIFIC_RECIPE_OR` 2009) completes and the count of achievement 80008
@@ -11606,7 +11607,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - unit-tested: feature-craft `a_locked_compound_unlocks_once_and_notifies`
 - [x] **FEA-111** Each processing request counts one toward `DO_COMPOUND`.
   - unit-tested: feature-craft `each_processing_request_counts_one_do_compound`
-  - [ ] **In-game:** on an account whose Adventurer Handbook lists target 60017, start processing at
+  - [x] **In-game:** on an account whose Adventurer Handbook lists target 60017, start processing at
     the cooking pot three times; the target completes.
 - [x] **FEA-112** Forging (`ForgeStartReq`, open state 37) pays materials, Mora and forge points and opens a queue; a closed forge is refused.
   - unit-tested: feature-craft `a_closed_forge_is_refused`, `starting_pays_materials_mora_and_points_and_opens_a_queue`, `queue_ids_restart_at_one_once_every_queue_is_collected`, `no_queue_id_past_the_highest_live_one_is_refused_before_paying`
@@ -11647,7 +11648,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     daily reset.
 - [x] **FEA-117** Forge watchers: `DO_FORGE` counts items taken, `FORGE_WEAPON` counts a take holding a weapon of its rank.
   - unit-tested: feature-craft `a_claim_counts_the_items_taken_toward_do_forge`, `forge_weapon_counts_a_take_holding_a_weapon_of_its_rank`
-  - [ ] **In-game:** forge and collect a 4-star weapon (forge row 13001, weapon 11406); achievement
+  - [x] **In-game:** forge and collect a 4-star weapon (forge row 13001, weapon 11406); achievement
     80007 (`FORGE_WEAPON` rank 4) completes.
 - [x] **FEA-118** Crafting and converting at the alchemy table (`CombineReq`, open state 30): pays materials and Mora and grants the result (a convert row with the convert reason, a drop-only convert just its drops); a zero count, an unknown avatar, a closed table or a huge talented count is refused without paying.
   - unit-tested: feature-craft `combining_pays_materials_and_mora_and_grants_the_result`, `a_zero_count_and_an_unknown_avatar_are_refused_in_official_order`, `a_convert_row_grants_with_the_convert_reason`, `a_drop_only_convert_grants_only_the_dropped_items`, `a_huge_count_with_a_talented_avatar_is_refused_without_paying`, `a_closed_alchemy_table_is_refused`
@@ -18338,7 +18339,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [x] **In-game:** convert a material at an Alchemy bench; the gate trace shows `CombineReq` (3580), `CombineDataNotify` (24832) at login, none undecodable, and the product reaches the bag.
 - [x] **PRO-321** `PlayerCookReq` (7106) carries the pot it cooks at: its scene group id at 2 (`cooking_gadget_group_id`, base 6) and its config id in that group at 13 (`cooking_gadget_config_id`, base 5). feature-craft's cook reads them for the quest pot's `FoodCooked` (068). Behaviour: FEA-101.
   - unit-tested: proto-v72 `v72_player_cook_req_takes_the_pot_group_at_2_and_its_config_at_13`
-  - [ ] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` on 7106 with the pot's group id as `cooking_gadget_group_id` and its config id as `cooking_gadget_config_id`, and no unknown fields.
+  - [x] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` on 7106 with the pot's group id as `cooking_gadget_group_id` and its config id as `cooking_gadget_config_id`, and no unknown fields.
 - [x] **PRO-265** Cooking decodes on their 7.2 ids: `PlayerCookReq` (7106), `PlayerCookRsp` (8867), `PlayerCookArgsRsp` (6026), `CookDataNotify` (3732), `CookRecipeDataNotify` (3020). Behaviour: FEA-101, FEA-297, FEA-98.
   - [x] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` (7106) answered on 8867, `CookDataNotify` (3732) and `CookRecipeDataNotify` (3020), none undecodable, and the dish reaches the bag.
 - [x] **PRO-266** The rest of the processing messages decode on their 7.2 ids: `CompoundDataNotify` (23233), `GetCompoundDataRsp` (23550), `PlayerCompoundMaterialBoostRsp` (23127), `PlayerCompoundMaterialReq` (22579), `PlayerCompoundMaterialRsp` (1895). Behaviour: FEA-107.
