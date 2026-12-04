@@ -8591,6 +8591,11 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
 - [x] **DUN-9** `CHALLENGE_GUARD_HP` fails when the guarded gadget falls below its percent or dies, and at begin without its gadget.
   - unit-tested: world-group `guard_hp_breaks_below_its_percent`, `guard_hp_fails_at_begin_without_its_gadget`, `guard_hp_breaks_when_its_gadget_dies`, `a_guarded_gadget_falling_below_its_limit_fails_the_challenge`, `a_guarded_gadget_dying_fails_the_challenge`
   - [ ] **In-game:** start a challenge that guards a gadget's HP (`CHALLENGE_GUARD_HP`) and let the monsters hit it below the limit; the challenge fails.
+    - 2026-12-04 B9: not in dungeon 5106 (scene 40606, group 240606011's challenge 187): the
+      avatar falls from the born point into the abyss. The server sends the scene Lua's
+      `born_pos` as official; 40606's level is a test one (every dungeon on it is
+      `DUNGEON_STATE_TEST` and in no entry), so the 7.2 client has no floor there (050, 12-04).
+      The other 7.2 group starting one is 133210421 (scene 3, challenge 251, quest 72146).
 - [x] **DUN-10** `CHALLENGE_MONSTER_DAMAGE_COUNT` adds whole damage the active avatar deals to the group's monsters (not monster-on-monster hits, avatar hurts or other groups) and succeeds at its target.
   - unit-tested: world-group `monster_damage_count_adds_whole_damage_and_meets_at_its_target`, `monster_damage_count_reads_and_shows_its_target`, `an_avatar_hitting_a_group_monster_counts_toward_its_damage_challenge`, `a_damage_challenge_ignores_monster_hits_avatar_hurts_and_other_groups`
   - [ ] **In-game:** start a `CHALLENGE_MONSTER_DAMAGE_COUNT` challenge from its group's script and hit the group's monsters; the banner's damage total rises with each hit by the active avatar, not with hits between monsters, and the success banner shows once it reaches the target.
