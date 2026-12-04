@@ -377,6 +377,8 @@ Crates: player-core (`basic/props.rs`, `basic/open_state.rs`, `basic/cond.rs`, `
 - [x] **ACC-70** Open states: the default states open on first login, a state with level and quest conditions opens once both hold (rechecked by condition kind), `set` sends a one-entry change and `set_many` one update of every stored state.
   - unit-tested: player-core `default_states_open_on_first_login`, `a_state_with_level_and_quest_conds_opens_only_when_both_hold`, `recheck_by_kind_skips_states_without_that_kind`, `set_sends_a_one_entry_change_notify`, `set_many_sends_one_update_notify_of_every_stored_state`, `a_missing_row_reads_open_as_official`
   - [x] **In-game:** log in with a fresh account; the paimon menu and the menus opened by default are usable without any quest.
+  - [ ] **In-game:** on a fresh account before main 353 finishes, `openstate 900 1 @<uid>` and relog; the Paimon menu has no Shop. Then `openstate 1 1 @<uid>` and relog; the Shop entry shows and opens the mall (the 7.2 entry needs open states 1 and 900, 054 Progress 12-04).
+  - [ ] **In-game:** on a fresh account, play main 353 to its end (35311's finish exec opens state 1) and main 358 through talk 35801 (it finishes 2010001, whose quest cond opens 900); the Paimon menu shows Shop after that talk and not before.
 - [x] **ACC-258** The client opens a state itself (`SetOpenStateReq`) only for a row that allows it, with its conditions met and a value of 0 or 1.
   - unit-tested: player-core `set_open_state_req_refuses_a_row_without_allow_client_open`, `strict_client_open_needs_the_conds_and_a_value_of_zero_or_one`
 - [x] **ACC-71** Shared player conditions (`CondTable`): each kind has one evaluator, an unregistered kind is false, a city reputation condition passes its level.
