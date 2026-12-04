@@ -3362,7 +3362,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   - unit-tested: world-group `a_weathers_group_loads_only_where_the_climate_is_listed`
   - [ ] **In-game:** `tp 2510 264 -1569 1` to group 111101113 (scene 1, no weather area there); the
     debug log shows `group 111101113 weathers [0] at climate 0: passes`, and nothing appears as its
-    suite 1 is empty. Whether the 7.2 client can enter scene 1, a `NotUse` test scene, is
+    suite 1 is empty. Whether the 7.2 client can enter scene 1, the excel's test scene, is
     unverified.
   - [ ] **In-game:** walk to (-4364, 224, -3816) in scene 3; the debug log shows
     `group 133217118 weathers [0] at climate 1: held back`, as weather area 3118 is sunny there.
@@ -4778,7 +4778,7 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   - unit-tested: world-gadget `create_stores_the_projector_on_its_group_and_destroy_leaves_it`, `a_screen_carries_the_projector_its_group_held_when_it_was_created`, `create_raises_the_screen_and_destroy_lowers_it_each_only_once`, `an_unknown_op_a_missing_entity_and_another_gadget_type_are_refused`, `an_entity_that_is_not_a_gadget_does_not_exist`, `a_projector_whose_group_is_gone_is_refused`, `a_home_world_refuses_before_the_owner_check`, `a_guest_operates_the_projector_unless_strict_projector_owner_is_on`; game `a_preset_world_carries_the_group_gather_drop_interact_log_and_projector_sections`
   - [ ] **In-game:** `tp 2988 336 -1083 1` to the projector of scene 1's group 111101178 (config 178001, gadget 70360275) and use it to show its screen, then to hide it; the gate trace shows 1140 answered on 6901 with `retcode` 0 each time and `GadgetStateNotify` with state 201, then 0.
     - FAIL 2026-12-03 D-3: group 111101178 is dynamic-load and only spawns after `dynamicgroup reg`; the projector is then a white cube with no use prompt.
-    - blocked: prerequisite (no live 7.2 scene places a projector: 70360275 is the only `Projector` gadget, and its one placement is group 111101178 of scene 1, the excel's `NotUse` test scene, a `dynamic_load` group nothing registers; the 7.2 client draws it there as a white cube with no prompt, b276 12-03)
+    - blocked: prerequisite (no live 7.2 scene places a projector: 70360275 is the only `Projector` gadget, and its one placement is group 111101178 of scene 1, the excel's test scene, a `dynamic_load` group nothing registers; the 7.2 client draws it there as a white cube with no prompt, b276 12-03)
   - [ ] **In-game:** at the same projector, use it to show its screen; the screen (config 178002, gadget 70360278) appears, and the gate trace shows its `SceneEntityAppearNotify` with `screen_info` `live_id` 1 and `projector_entity_id` the projector's entity id.
     - FAIL 2026-12-03 D-3: no use prompt on the projector (see the item above).
     - waiting: client recovery (see the item above)
