@@ -280,7 +280,8 @@ Order, from the official `GCGPhaseMgr::getNextPhase`: `Start, Draw, OnStage, Dic
 `Main` repeats until both passed, then `End`, then `Dice` again. `Redraw`, `Reroll` and `Die` are
 special phases entered from inside another and returned from; `Fin` is terminal.
 
-- Start: shuffle decks, decide `first` (`FirstHand::Random` or fixed). Official Start also waits
+- Start: shuffle decks (not with the game row's `isIgnoreDeckShuffle`, as official
+  `GCGPhaseStart` skips it), decide `first` (`FirstHand::Random` or fixed). Official Start also waits
   for each client's start confirm on the rule's `initTimeOut`; 037 runs that wait before
   `Duel::start` (its Init step), so the engine has none. `Duel::start` announces no change to
   `Start`: its first pack is the `FIRST_HAND` perform and the change from `Start` to `Draw`, as
@@ -290,7 +291,12 @@ special phases entered from inside another and returned from; `Fin` is terminal.
   `GCGInitFinishReq`. The 7.2 client applies no pushed phase change while it loads, so 037
   starts the duel at the first ask (074, duel start).
 - Draw: the first side draws the rule's `firstDrawNum`, the other `secondDrawNum` (5 and 5 in
-  7.2), then `Redraw` for both. A redraw returns the chosen cards, shuffles, and draws cards
+  7.2), then `Redraw` for each side whose deck held cards before the draw, as official
+  `GCGPhaseDraw::onPhaseEnter` marks a side with an empty deck done, and for neither with the
+  game row's `isIgnoreRedraw` (official `onInit` allows nobody then). With no side left the duel
+  goes straight on to `OnStage`, sending no `Redraw` change: the guide games 30101 and 30102
+  have no action cards in 3.4 or 7.2, and 30101 to 30105 set both flags. Their starting field
+  cards and preset active characters are server-only (`079#gcg-game-opening-setup`). A redraw returns the chosen cards, shuffles, and draws cards
   whose id was not returned first, as official `GCGActionRedraw` with `is_redraw_same` off. Each
   side done with a shared wait (redraw, opening character, reroll, defeat replacement) sends
   `UpdateController` with the sides still allowed, as official `markControllerDone` calls
@@ -2138,6 +2144,8 @@ pub struct DuelMode {
     pub combat_statuses: Vec<CardId>,
     pub character_statuses: Vec<CardId>,
     pub skip_reroll: bool,
+    pub skip_redraw: bool,                     // the game row's `isIgnoreRedraw`
+    pub keep_deck_order: bool,                 // the game row's `isIgnoreDeckShuffle`
 }
 pub enum FirstHand { Random, Fixed(Controller) }
 pub struct SeatSetup {
@@ -4229,3 +4237,15 @@ proves; 037 (duel play) and 074 (player side) have their own:
   `a_pick_opens_its_pack_with_the_discover_end_naming_the_picked_card` and multi's
   `a_discover_end_names_the_picker_and_the_picked_card`. GCG-71's check is fixed for rerun, not
   run.
+- [12-04-2026] (10:30:00) R-3 rerun: guide game 30101 stalled on an empty Switch Hand. Its decks
+  (30001, 30101) hold no action cards in 3.4 or 7.2, so the data is not stripped; official
+  `GCGPhaseDraw` marks a side with an empty deck done and allows nobody under the game row's
+  `isIgnoreRedraw`, and `GCGPhaseStart` skips the shuffle under `isIgnoreDeckShuffle`. Built:
+  `DuelMode::skip_redraw` and `keep_deck_order` (setup bin fields 11 and 12), a side with an
+  empty deck never redraws, and with no side redrawing the start goes from `Draw` to `OnStage`.
+  `RULES_REVISION` is 28. Agent pick: the 7.2 game row's two scrambled flags `CMPDMHLLKPF` and
+  `PPJGIDMKFIE` are read as `isIgnoreDeckShuffle` and `isIgnoreRedraw` in that order; which is
+  which is not recovered, and every 3.4 and 7.2 row sets both or neither. The guide games'
+  starting field cards and preset active characters are server-only
+  (`079#gcg-game-opening-setup`). Tests seen failing first except multi's
+  `a_guide_game_keeps_its_deck_order_and_dealt_hands`. In-game checks under GCG-113, not run.

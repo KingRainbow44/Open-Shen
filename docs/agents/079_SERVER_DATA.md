@@ -7004,3 +7004,24 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the bonus and success rules fully; the die's distribution a guess
   fitted to the recordings.
 - **Recorded:** `[12-03-2026]` plan 059, `feat/player-quest-check-and-rename` (QST-59, QST-286).
+
+### GCG game opening setup
+
+- **Plans:** `076_GCG_ENGINE.md` ("Phases and turns"), `074_FEATURE_GCG.md` (card game guide).
+- **Missing:** official `GCGGameExcelConfigData`'s `initCardList` and `initEnemyCardList` (cards
+  each side starts with on its field, official `initGround`) and `initOnstageCharacterIndex` and
+  `enemyInitOnstageCharacterIndex` (a side's active character set at the start, 1-based, which
+  takes that side out of the opening character choice). Neither the 3.4 nor the 7.2 client rows
+  carry them; today every game starts with empty fields and both sides choose their character.
+  The guide games 30101 to 30105 are the likeliest users.
+- **Why server-side:** server-only columns of the game row; the client only sees their effect on
+  the opening board.
+- **Packets:** `GCGAskDuelRsp` (down, 27205) and the first `GCGMessagePackNotify` packs of a
+  started game, for each of the guide games 30101, 30102, 30104 and 30105 and any other game id
+  seen: the cards in each side's summon, support and combat status zones before the first draw,
+  each side's active character, and whether the `ON_STAGE` phase change allows that side.
+- **Derivation:** field cards present before the draw, minus a mode's own statuses, are the
+  side's init card list, in zone order; an active character set before `ON_STAGE`, with that
+  side left out of the phase's allowed list, gives its index plus 1. One start per game id.
+- **Recoverable:** full for the games recorded.
+- **Recorded:** `[12-04-2026]` plan 076, `fix/feature-gcg-guide-redraw` (GCG-113).
