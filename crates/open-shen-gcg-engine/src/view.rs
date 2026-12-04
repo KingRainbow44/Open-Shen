@@ -345,13 +345,13 @@ mod tests {
         let seen_by_b = new_cards(Controller::B);
         let seen_by_a = new_cards(Controller::A);
 
-        assert_eq!(seen_by_b.len(), 3);
+        assert_eq!(seen_by_b.len(), 2);
         assert!(
             seen_by_b
                 .iter()
                 .all(|card| card.id == CardId(0) && !card.show)
         );
-        assert_eq!(seen_by_a.len(), 3);
+        assert_eq!(seen_by_a.len(), 2);
         assert!(
             seen_by_a
                 .iter()

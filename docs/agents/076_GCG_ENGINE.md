@@ -1211,11 +1211,14 @@ Select, official Discover (agent):
   in `Zone::Removed` and queued (`Duel.discovers`); the next turn opening changes to
   `Phase::Discover` (wire 12) and waits `Awaiting::Discover { who, offered }`.
 - `Operation::Discover { card }` (`GCGOperationDiscover.card_guid`, `DiscoverBin` in the store)
-  places the picked card itself at `place` with the effect's context (`NewCard` and `AddCards`
-  under its offered guid), drops the unpicked ones, then opens the turn again; the default
-  operation, and so the AI, picks the first offered card. A pick with no room (its copy already
-  there and refreshed, a full zone or hand, no living status target) burns as an overdraw does:
-  `MoveCard` from `Removed` to its place, `failed` naming it.
+  places the picked card itself at `place` with the effect's context (`AddCards` under its
+  offered guid, its starting tokens as `TokenChange`s from 0, and no second `NewCard`: the 7.2
+  client's `NewCard` handler resets a card it already holds, the offer's), drops the unpicked
+  ones, then opens the turn again; the default operation, and so the AI, picks the first offered
+  card. A pick with no room (its copy already there and refreshed, a full zone or hand, no living
+  status target) burns as a discard: `MoveCard` from `Hand` to `Removed`, `failed` naming it. The
+  7.2 table's `MoveCard` view knows only deck to hand and hand to deck, support or no zone; a move
+  out of no zone logs an error and leaves the card where it is.
 - The phase change into `Phase::Discover` shows each offered card (`Msg::NewCard`) and carries
   them in `Msg::PhaseChange.offered`, which `open-shen-multi` sends as the phase change's
   `GCGPhaseDetail` discover offer; a Discover reached in the End Phase waits for the next turn

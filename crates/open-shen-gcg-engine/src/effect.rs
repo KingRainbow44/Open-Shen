@@ -1784,7 +1784,7 @@ impl Duel {
         let owner = self.owner(target);
         for id in self.mode_character_statuses.clone() {
             let card = self.add_card(id, owner, Zone::Modify);
-            self.place_created(owner, Zone::Modify, Some(target), card);
+            self.place_created(owner, Zone::Modify, Some(target), card, None);
             self.mode_cards.push(card);
         }
     }
@@ -2282,7 +2282,7 @@ impl Duel {
                     return Vec::new();
                 }
                 let Some(character) = self.living(catalog, ctx, on).into_iter().next() else {
-                    self.burn_pick(offered, owner, Zone::Modify);
+                    self.burn_pick(offered, owner);
                     return Vec::new();
                 };
                 (self.owner(character), Zone::Modify, Some(character))
@@ -2318,7 +2318,7 @@ impl Duel {
             if prepare.is_some() {
                 self.cards.get_mut(&existing).expect("in play").prepares = prepare;
             }
-            self.burn_pick(offered, controller, zone);
+            self.burn_pick(offered, controller);
             return actions;
         }
         let limit = match zone {
@@ -2327,7 +2327,7 @@ impl Duel {
             _ => usize::MAX,
         };
         if zone_cards.len() >= limit {
-            self.burn_pick(offered, controller, zone);
+            self.burn_pick(offered, controller);
             return actions;
         }
 
@@ -2336,7 +2336,7 @@ impl Duel {
         let state = self.cards.get_mut(&card).expect("just added");
         state.tokens.extend(tokens.into_iter().chain(overrides));
         state.prepares = prepare;
-        self.place_created(controller, zone, holder, card);
+        self.place_created(controller, zone, holder, card, offered);
         if let Some(holder) = holder {
             self.on_attached(catalog, holder, card);
         }
@@ -2552,14 +2552,13 @@ impl Duel {
     ) -> Vec<Action> {
         let limit = usize::try_from(self.rule.hand_limit).expect("a hand limit fits usize");
         if self.fields[owner.index()].hand.len() >= limit {
-            self.burn_pick(offered, owner, Zone::Hand);
+            self.burn_pick(offered, owner);
             return Vec::new();
         }
 
         let card = self.take_or_add(offered, id, owner, Zone::Hand);
         self.fields[owner.index()].hand.push(card);
-        let snapshot = self.snapshot(card);
-        self.emit(Msg::NewCard { card: snapshot });
+        self.announce(card, offered);
         self.emit(Msg::AddCards {
             controller: owner,
             zone: Zone::Hand,
@@ -2599,8 +2598,7 @@ impl Duel {
         };
         let card = self.take_or_add(offered, id, owner, Zone::Deck);
         self.fields[owner.index()].deck.insert(slot, card);
-        let snapshot = self.snapshot(card);
-        self.emit(Msg::NewCard { card: snapshot });
+        self.announce(card, offered);
         self.emit(Msg::AddCards {
             controller: owner,
             zone: Zone::Deck,
@@ -2675,16 +2673,40 @@ impl Duel {
         card
     }
 
-    /// A Select pick with no room left, burned as an overdraw so the 7.2 table lets it go.
-    fn burn_pick(&mut self, offered: Option<CardGuid>, controller: Controller, to: Zone) {
+    /// Shows a created card; a Select pick went out with its offer, so only its tokens follow.
+    fn announce(&mut self, card: CardGuid, offered: Option<CardGuid>) {
+        if offered.is_none() {
+            let snapshot = self.snapshot(card);
+            self.emit(Msg::NewCard { card: snapshot });
+            return;
+        }
+
+        let tokens: Vec<(TokenKey, i32)> = self.cards[&card]
+            .tokens
+            .iter()
+            .map(|(token, value)| (*token, *value))
+            .collect();
+        for (token, after) in tokens {
+            self.emit(Msg::TokenChange {
+                card,
+                token,
+                before: 0,
+                after,
+                reason: Reason::Effect,
+            });
+        }
+    }
+
+    /// A Select pick with no room, burned as a discard; 7.2 moves cards only out of deck or hand.
+    fn burn_pick(&mut self, offered: Option<CardGuid>, controller: Controller) {
         let Some(card) = offered else {
             return;
         };
 
         self.emit(Msg::MoveCard {
             controller,
-            from: Zone::Removed,
-            to,
+            from: Zone::Hand,
+            to: Zone::Removed,
             cards: vec![card],
             failed: vec![card],
             reason: Reason::Effect,
@@ -2697,6 +2719,7 @@ impl Duel {
         zone: Zone,
         holder: Option<CardGuid>,
         card: CardGuid,
+        offered: Option<CardGuid>,
     ) {
         let field = &mut self.fields[controller.index()];
         match zone {
@@ -2705,8 +2728,7 @@ impl Duel {
             Zone::Assist => field.supports.push(card),
             _ => {}
         }
-        let snapshot = self.snapshot(card);
-        self.emit(Msg::NewCard { card: snapshot });
+        self.announce(card, offered);
 
         let Some(character) = holder else {
             self.emit(Msg::AddCards {

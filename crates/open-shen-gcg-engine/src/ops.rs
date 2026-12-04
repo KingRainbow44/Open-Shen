@@ -1911,6 +1911,61 @@ mod tests {
     }
 
     #[test]
+    fn a_pick_adds_the_offered_card_without_a_second_new_card() {
+        let (catalog, mut duel, offered, _) = discovering(0);
+
+        let pick = Operation::Discover { card: offered[1] };
+        let packs = duel.apply(&catalog, Controller::A, pick, T0).unwrap();
+
+        let sent = msgs(&packs);
+        let announced =
+            |msg: &&Msg| matches!(msg, Msg::NewCard { card } if card.guid == offered[1]);
+        let added =
+            |msg: &&Msg| matches!(msg, Msg::AddCards { cards, .. } if cards == &[offered[1]]);
+        assert!(!sent.iter().any(announced));
+        assert!(sent.iter().any(added));
+    }
+
+    #[test]
+    fn a_picked_card_shows_its_starting_tokens_as_token_changes() {
+        let (event, doll) = (900_020, 900_021);
+        let body = r#""on_use": [{"type": "Discover", "cards": [900021], "offer": 1,
+            "place": {"type": "Summon", "side": "Own"}}]"#;
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            doll,
+            GcgCardType::Summon,
+            r#""usage": {"count": 2}"#,
+        );
+        let catalog = with_card(catalog, event, GcgCardType::Event, body).build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 1);
+        let card = add_to_hand(&mut duel, Controller::A, event);
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let Awaiting::Discover { offered, .. } = duel.awaiting().clone() else {
+            panic!("no discover wait: {:?}", duel.awaiting());
+        };
+
+        let pick = Operation::Discover { card: offered[0] };
+        let packs = duel.apply(&catalog, Controller::A, pick, T0).unwrap();
+
+        let usage = Msg::TokenChange {
+            card: offered[0],
+            token: TokenKey::LIFE,
+            before: 0,
+            after: 2,
+            reason: Reason::Effect,
+        };
+        assert!(msgs(&packs).contains(&&usage));
+    }
+
+    #[test]
     fn a_pick_into_the_hand_moves_the_offered_card_there() {
         let (event, doll) = (900_020, 900_021);
         let body = r#""on_use": [{"type": "Discover", "cards": [900021], "offer": 1,
@@ -1932,10 +1987,13 @@ mod tests {
         };
 
         let pick = Operation::Discover { card: offered[0] };
-        duel.apply(&catalog, Controller::A, pick, T0).unwrap();
+        let packs = duel.apply(&catalog, Controller::A, pick, T0).unwrap();
 
+        let announced =
+            |msg: &&Msg| matches!(msg, Msg::NewCard { card } if card.guid == offered[0]);
         assert!(duel.field(Controller::A).hand.contains(&offered[0]));
         assert_eq!(duel.card(offered[0]).unwrap().zone, Zone::Hand);
+        assert!(!msgs(&packs).iter().any(announced));
     }
 
     #[test]
@@ -1950,8 +2008,8 @@ mod tests {
 
         let burned = Msg::MoveCard {
             controller: Controller::A,
-            from: Zone::Removed,
-            to: Zone::Summon,
+            from: Zone::Hand,
+            to: Zone::Removed,
             cards: vec![offered[1]],
             failed: vec![offered[1]],
             reason: Reason::Effect,
@@ -1990,8 +2048,8 @@ mod tests {
 
         let burned = Msg::MoveCard {
             controller: Controller::A,
-            from: Zone::Removed,
-            to: Zone::Hand,
+            from: Zone::Hand,
+            to: Zone::Removed,
             cards: vec![offered[0]],
             failed: vec![offered[0]],
             reason: Reason::Effect,
