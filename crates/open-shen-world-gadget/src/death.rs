@@ -82,8 +82,8 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     }
 }
 
-/// Official `Gadget::onDie` inside the kill: all of it queues ahead of what the caller does next.
-pub(crate) fn die_by_script(world: &mut World, gadget: Entity) {
+/// Official `onDie` inside a script kill: all of it queues ahead of what the caller does next.
+pub fn die_by_script(world: &mut World, gadget: Entity) {
     let Some(event) = gadget_died(world, gadget, None, false, None) else {
         return;
     };

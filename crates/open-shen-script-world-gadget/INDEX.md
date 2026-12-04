@@ -42,7 +42,7 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   at most 100 values), `NotifyQuestWorktopSelection` (the context player and a worktop gadget,
   then player-quest's `WORKTOP_SELECT` trigger).
 - `src/hp.rs`: `SetGadgetHp`, `SetMonsterHp` (world-combat's `change_hp` by `ByLua`, -1 below
-  `FLT_EPSILON`), `GetGadgetHpPercent` (float, -1.0 on a miss), `GetMonsterHpPercent`,
+  `FLT_EPSILON`; a kill runs world-gadget's `die_by_script`), `GetGadgetHpPercent` (float, -1.0 on a miss), `GetMonsterHpPercent`,
   `GetMonsterHp` (both ceiled), `LockMonsterHp` and `UnlockMonsterHp` (the `Base` slot of
   `HpGuards::invincible`, own group).
 - `src/lib.rs`: `PLUGIN` (`script-world-gadget`), the installer pushed into 046's

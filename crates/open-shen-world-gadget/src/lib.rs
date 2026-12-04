@@ -77,7 +77,7 @@ use tracing::debug;
 pub use ability::{AbilityGadget, SubCreature, spawn_at_avatar};
 pub use client::{ClientGadget, ClientGadgetLife};
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
-pub use death::{DieDrop, GadgetDieHooks, GadgetDied};
+pub use death::{DieDrop, GadgetDieHooks, GadgetDied, die_by_script};
 pub use equip_parts::EquipPart;
 pub use error::{
     BlossomChestError, GadgetError, NoEnvAnimalRefresh, PlayError, SpawnError, SubfieldError,

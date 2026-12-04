@@ -1317,8 +1317,8 @@ mod tests {
         assert_eq!(dead, [(MemberKind::Gadget, ConfigId(1))]);
     }
 
-    /// Group 133001565's barrel challenge: the option kills the worktop, then starts the gear.
-    fn barrel_group() -> String {
+    /// Group 133001565's barrel challenge: `script_kill` takes the worktop, then the gear starts.
+    fn barrel_group(script_kill: &str) -> String {
         format!(
             "gadgets = {{\n\
                {{ config_id = 1, gadget_id = {WORKTOP}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }},\n\
@@ -1339,7 +1339,7 @@ mod tests {
              suites = {{ {{ gadgets = {{ 1, 2, 3 }}, \
                triggers = {{ \"option\", \"gear\", \"died\", \"won\" }}, rand_weight = 100 }} }}\n\
              function action_option(context, evt)\n\
-               ScriptLib.KillEntityByConfigId(context, {{ config_id = 1 }})\n\
+               {script_kill}\n\
                ScriptLib.SetGadgetStateByConfigId(context, 2, GadgetState.GearStart)\n\
                return 0\n\
              end\n\
@@ -1353,7 +1353,16 @@ mod tests {
 
     #[test]
     fn a_script_kill_before_the_challenge_it_leads_to_does_not_count_toward_it() {
-        let source = barrel_group();
+        barrel_challenge("ScriptLib.KillEntityByConfigId(context, { config_id = 1 })");
+    }
+
+    #[test]
+    fn a_script_hp_kill_before_the_challenge_it_leads_to_does_not_count_toward_it() {
+        barrel_challenge("ScriptLib.SetGadgetHp(context, 0, 1, 0.000001)");
+    }
+
+    fn barrel_challenge(script_kill: &str) {
+        let source = barrel_group(script_kill);
         let mut harness = Harness::new(&[(7, source.as_str())]);
         let own = harness.load(7);
         let (worktop, barrel) = (

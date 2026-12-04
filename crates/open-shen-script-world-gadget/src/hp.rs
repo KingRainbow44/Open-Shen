@@ -4,7 +4,10 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, IntoLua, Lua, Table, Value};
 use open_shen_script::{Ret, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, GroupId};
-use open_shen_world_combat::{FightProps, HpChange, HpGuards, HpReason, PileSlot, change_hp};
+use open_shen_world_combat::{
+    FightProps, HpChange, HpGuards, HpOutcome, HpReason, PileSlot, change_hp,
+};
+use open_shen_world_gadget::die_by_script;
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::member;
 use tracing::debug;
@@ -104,6 +107,9 @@ fn set_hp_percent(world: &mut World, entity: Entity, percent: f32) {
     let delta = props.max_hp() * percent / 100.0 - props.cur_hp();
     let outcome = change_hp(world, entity, HpChange::new(delta, HpReason::ByLua));
     debug!("script HP of {entity} to {percent}%: {outcome:?}");
+    if matches!(outcome, HpOutcome::Killed { .. }) {
+        die_by_script(world, entity);
+    }
 }
 
 /// 0 without max HP, as official.
