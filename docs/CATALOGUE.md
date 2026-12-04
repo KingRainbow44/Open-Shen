@@ -3279,7 +3279,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `a_load_that_picks_another_suite_cleans_the_saved_state`,
     `a_load_that_keeps_the_saved_suite_keeps_the_saved_state`,
     `a_saved_suite_the_script_lacks_loads_no_suite_and_cleans_the_saved_state`
-  - [ ] **In-game:** defeat the Electro Hypostasis of group 133001313 (scene 3, near x 1309, z
+  - [x] **In-game:** defeat the Electro Hypostasis of group 133001313 (scene 3, near x 1309, z
     -1942, `refresh_id = 1003`, 5 minutes), walk away until the group unloads, return after 5
     minutes; the boss is back.
   - [ ] **In-game:** at group 133008064 (scene 3, near x 1213, z -885, `refresh_id = 101000`, daily
