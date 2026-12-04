@@ -5196,9 +5196,9 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_hit_killing_two_one_offs_whose_first_trigger_refreshes_runs_both_deaths_once`
   - [x] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
-  - [ ] **In-game:** break a destructible gadget whose group has an `ANY_GADGET_DIE` trigger by
+  - [x] **In-game:** break a destructible gadget whose group has an `ANY_GADGET_DIE` trigger by
     attacking it; the drop/effect appears and the trigger's suite change follows.
-  - [ ] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
+  - [x] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
     disappears and its ore drops. The 7.2 vein has 99999 HP and breaks when its `Gather_Ore` shield
     runs `KillSelf`; the ore is its controller's subfield drop (`src/subfield.rs`).
 - [x] **WLD-250** Ore veins and other subfield sources drop their subfield items (iron chunks,
@@ -7780,7 +7780,7 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
   - [x] **In-game:** reading the gate trace, `spawn monster 26140105 1 90` (a `Golem_Centaur` row, `mpPropID` 106) alone, then again with one co-op guest in the world; the second one's appear info carries 1.7 times the first one's `FIGHT_PROP_MAX_HP` and 1.15 times its `FIGHT_PROP_CUR_ATTACK`.
 - [x] **CMB-7** Gadgets get props as official `Gadget::assignProp`: the prop row's curve-scaled bases, else the config's flat props, else copied from their creator (base layer and level); a gadget with HP starts alive at full HP under its config's lock and invincible piles.
   - unit-tested: world-combat `a_prop_row_scales_each_base_by_its_curve`, `a_prop_row_without_a_curve_at_the_level_fails_as_official_assign_prop`, `a_config_property_gives_flat_props`, `a_creator_property_gadget_takes_its_props_from_the_creator`, `a_creator_property_gadget_copies_the_creators_unbuffed_props_and_level`, `a_gadget_with_hp_starts_alive_at_full_hp_under_its_config_piles`, `a_gadget_at_zero_hp_has_props_but_no_life`, `a_gadget_without_props_is_left_alone`
-  - [ ] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each still reacts to the interaction or the hit.
+  - [x] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each still reacts to the interaction or the hit.
 - [x] **CMB-8** Appear infos carry live fight props and life state: an avatar or monster keeps its life state, a gadget or NPC without life appears with life state 0 and no HP bar.
   - unit-tested: world-combat `appear_info_carries_live_hp_and_life_state`, `a_gadget_or_npc_without_life_appears_with_life_none`, `an_avatar_or_monster_without_life_keeps_the_default_life_state`
   - [x] **In-game:** walk to a hilichurl camp; every hilichurl shows an HP bar once hit.
@@ -9831,7 +9831,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
     - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
       no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [x] **In-game:** `QUEST_CONTENT_ENTER_ROOM`: `quest accept 1200202 --force @<uid>` (main 12002, Calm Before the Storm) while standing at the door (-539.5, 229, 362.5 in the scene); the forced accept moves the player into room 1034 by itself (`PlayerEnterSceneNotify`, no `PersonalSceneJumpReq`, so there is no door to walk through), and 1200202 finishes as the room's `PostEnterScene` is handled.
-  - [ ] **In-game:** `QUEST_CONTENT_ENTER_VEHICLE`: `quest accept 7902714 --force @<uid>` (main 79027, The Final Treasure) and board a Waverider (gadget 45001001); the client sends `VehicleInteractReq` and 7902714 finishes.
+  - [x] **In-game:** `QUEST_CONTENT_ENTER_VEHICLE`: `quest accept 7902714 --force @<uid>` (main 79027, The Final Treasure) and board a Waverider (gadget 45001001); the client sends `VehicleInteractReq` and 7902714 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_EVENTS_ITEM_STATUS`: `quest accept 400207 --force @<uid>` (main 4002, When All Return to the Waters) and collect the event items its param lists; 400207 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_EXHIBITION_ACCUMULATE_GT_EQ`: `quest accept 7402526 --force @<uid>` (main 74025, Game of the Rich) and reach exhibition 13502001's count; 7402526 finishes.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": the exhibition rows of 13502001 to 13505001)
