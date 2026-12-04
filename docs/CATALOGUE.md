@@ -5583,8 +5583,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [ ] **In-game:** with `open_shen_world_gadget=debug`, make a Magbeast gecko (ability
     `ConfigAbility_Monster_Magbeast_Gecko`) end itself, as when it flees; nothing drops where it
     vanishes, while one killed by hits drops its loot.
-    - blocked: server data (079 "Kill-self creature flag": whether a creature that ends itself
-      drops; the client never reads the flag)
+    - waiting: server data (079 "Kill-self creature flag": whether a creature that ends itself
+      drops; the client never reads the flag, 12-04)
 - [x] **WLD-267** Monster equip parts: a shield or weapon dropped or thrown leaves the monster's
   info, and a gadget created onto an equip part (a slime bomb) shows for every viewer
   (`TriggerCreateGadgetToEquipPartNotify`).
@@ -7070,7 +7070,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `an_unknown_or_missing_update_type_is_refused`; script-world-play
     `a_score_table_keeps_strings_and_whole_number_lists`; feature-activity
     `the_hide_and_seek_keys_name_series_10102_of_activity_5111`
-  - blocked: bug L4-3, bug H26-2, bug H26-3, bug L19-3
+  - blocked: bug H26-2, bug H26-3, bug L19-3 (L4-3 closed, 12-04)
   - see also: FEA-275
   - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`;
@@ -8006,7 +8006,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
     volume times 100.
   - [ ] **In-game:** heal at a statue until the pool drops, then wait a minute nearby; with the
     gate trace on, `CUR_SPRING_VOLUME` climbs back every 15 s.
-    - blocked: server data (079 "Spring const slots": the refill time and tick)
+    - waiting: server data (079 "Spring const slots": the refill time and tick, 12-04)
 - [x] **CMB-171** `SpringUseReq` heals the named avatar from the pool at a statue (official
   `onSpringUseReq`): the requester's avatar, a big world scene, the player's level 1 area with a
   statue (`NO_SPRING_IN_AREA`), its `TOWER` point not forbidding the spring, within 50 m
@@ -8021,7 +8021,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
   - [ ] **In-game:** with a hurt avatar, use the heal at a Statue of The Seven; the client sends
     `SpringUseReq` (21317) with the avatar's guid, `SpringUseRsp` (4882) answers 0 with the guid,
     the avatar's HP rises and `CUR_SPRING_VOLUME` drops by the same amount times 100.
-    - blocked: server data (079 "Spring const slots": the manual heal's percent)
+    - waiting: server data (079 "Spring const slots": the manual heal's percent, 12-04)
 - [x] **CMB-172** Walking onto a Statue of The Seven (`EnterTransPointRegionNotify`) revives the
   dead field avatars but the current one at the hurt revive percent, with the
   `AVATAR_REVIVE_BY_STATUE` message in the main scene; while the current avatar stays within
