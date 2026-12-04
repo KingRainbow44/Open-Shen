@@ -989,7 +989,7 @@ changes nothing:
 | Op | Call | Output |
 |---|---|---|
 | `GrantItems` | `item::grant(.., ActionReason::Gm)` | `gave 1000 x 202 to 100000001` |
-| `Teleport` | `begin_transfer(.., TransferDest::Pos { .. }, TransferReason::Gm)` | `teleported to scene 3 (x, y, z)` |
+| `Teleport` | `begin_transfer(.., TransferDest::Pos { .. }, TransferReason::Gm)`, keeping the avatar's rotation as official GM `GOTO` does | `teleported to scene 3 (x, y, z)` |
 | `Spawn` | `spawn_monster` (its `affixes` joining the excel's, official GM `-X`) or `spawn_gadget` at the `CurrentAvatar`'s `Transform`, `count` times; a failure despawns the earlier ones, a monster's weapons too | `spawned 3 x 21010101` |
 | `SetProp` | bounds check, then `set_prop`, a currency or debt prop, or a stamina prop (below) | `set PROP_PLAYER_LEVEL to 60`, the value read back |
 | `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` (every point but the doors a quest owns) for every scene of 017's scene table, summing the points and areas, each of its `Unlocked::events` emitted from its own `defer` call so the settle guard drops none, then `scene_progress::open_all` | `unlocked 312 points, 94 areas, 40 map areas` |
@@ -2003,3 +2003,15 @@ None.
   `unlocking_constellations_adds_only_the_missing_and_refuses_fewer_or_past_the_depot` and
   `talent_reads_unlock_an_avatar_and_a_count_up_to_six`, seen failing on `todo!()` first. In-game
   checks under ACC-326, not run.
+- [12-04-2026] (18:45:00) On `fix/game-tp-inside-dungeon`: B8 saw `tp 494 613 -1601` inside
+  dungeon 1139 (scene 20134) leave the avatar in a void. The server is not at fault on the
+  position: a same-scene `tp` is a `Pos` transfer of reason `GM` that keeps the dungeon, sent as
+  `ENTER_GOTO` with the requested spot, and the avatar's `SceneEntityAppearNotify` carries it.
+  The avatar then fell to y 441 (scene `die_y` 450) and died `ABYSS`; revives at waypoint 7's
+  `tranPos` (499, 609.3, -1646), official's revive spot, fell too, while the born point, on
+  checkpoint gadget 76001, held. No gadget forms that floor, so the 7.2 client seems not to draw
+  the level there; the scene row is in use (`Level_DreamIsland_Mona01`), unlike L13-3's maze.
+  Official GM `GOTO` (`transToPos`) jumps within the current scene keeping the avatar's
+  rotation; ours sent a zero rotation and now keeps it. Test
+  `a_teleport_in_the_current_scene_lands_on_the_spot_facing_the_avatars_way`, seen failing first.
+  In-game check under ACC-222, failed once, rerun not run.

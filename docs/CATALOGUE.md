@@ -1481,9 +1481,16 @@ Crates: game (`console/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
 Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 035, 046. Milestones: M2, M3, M5.
 
 - [x] **ACC-222** `tp <x> <y> <z> [scene]` teleports the target; outside a scene it is refused, and so is a scene in a world the transfer cannot reach (a home: the reply names it instead of "teleported"). An entry whose `PlayerEnterSceneNotify` the client never answered is replaced, not refused with `IN_TRANSFER` (170).
-  - unit-tested: game `tp_parses_a_position_and_an_optional_scene`, `teleport_and_spawn_outside_a_scene_are_rejected`, `a_teleport_into_a_home_is_refused_rather_than_reported_done`, `a_second_teleport_replaces_an_entry_the_client_never_answered`
+  - unit-tested: game `tp_parses_a_position_and_an_optional_scene`, `teleport_and_spawn_outside_a_scene_are_rejected`, `a_teleport_into_a_home_is_refused_rather_than_reported_done`, `a_second_teleport_replaces_an_entry_the_client_never_answered`, `a_teleport_in_the_current_scene_lands_on_the_spot_facing_the_avatars_way`
   - [x] **In-game:** type `tp 2000 250 -1000 3 @<uid>` on stdin; the loading screen runs and the avatar stands at that spot in Teyvat.
   - [x] **In-game:** in Teyvat, type `tp 798.4 319.3 108.7 2001 @<uid>` on stdin; the reply says the home cannot be reached by a teleport, no `PlayerEnterSceneNotify` is sent, and the avatar can still move and `tp` within Teyvat.
+  - [ ] **In-game:** type `dungeon 1139 @<uid>`, then, with no puzzle solved, `tp 494 613 -1601 @<uid>`;
+    `PlayerEnterSceneNotify` and the avatar's `SceneEntityAppearNotify` carry (494, 613, -1601)
+    with the avatar's own facing, and a script reading the avatar's position shows it standing
+    beside gadget 1001 of group 220134001, not falling to an `ABYSS` death.
+    - FAIL 2026-12-04 B8: the server sent (493.8, 612.6, -1600.2), yet the avatar fell to y 441 and
+      died `ABYSS`; revives at waypoint 7's `tranPos` (499, 609.3, -1646) fell too, while the
+      born point, on gadget 76001, held. The floor of scene 20134 looks missing on the client.
 - [x] **ACC-223** `spawn monster|gadget <id> [count] [level]` spawns at the target, within the parser's bounds; `spawn monster <id> <count> <level> <affix_id...>` adds affixes as official GM `-X` does (in-game under WLD-264 and CMB-113).
   - unit-tested: game `spawn_parses_monsters_with_a_level_and_gadgets_without`, `a_spawn_count_or_monster_level_past_the_parsers_bounds_is_rejected`, `spawn_monster_takes_every_word_after_the_level_as_an_affix`, `a_spawned_monster_gets_the_ops_affixes_and_their_abilities_once`
   - [x] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear at the avatar.

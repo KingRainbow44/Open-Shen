@@ -221,6 +221,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **C-20** (built) `gcg hand <card_id>` puts an action card into the target's duel hand at once
   (official GM `HAND`), so a single-card check needs no drawing. Tests: ACC-313, then GCG-71,
   GCG-80.
+- [ ] **B8** (not a server position bug) `tp 494 613 -1601` inside dungeon 1139 (scene 20134)
+  dropped the avatar to an `ABYSS` death, and so did revives at waypoint 7: the server sent the
+  typed spot; the 7.2 client seems to draw no floor there (034, 12-04 entry). Rerun after a walk
+  from the born point instead of `tp`. Tests: ACC-222, QST-108.
 
 ## 2. Unbuilt work
 
