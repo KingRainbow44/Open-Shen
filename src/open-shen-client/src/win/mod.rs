@@ -56,6 +56,12 @@ const SUSPEND_PASSES: usize = 8;
 /// Room for every thread id, so the list does not grow once threads are suspended.
 const THREAD_ID_CAPACITY: usize = 1024;
 
+// The `Astrolabe.dll` forwarders from `build.rs`, as `#pragma comment(linker)` emits them.
+core::arch::global_asm!(include_str!(concat!(
+    env!("OUT_DIR"),
+    "/astrolabe_forwarders.s"
+)));
+
 /// The client calls this as it loads the DLL in place of its own `Astrolabe.dll`.
 ///
 /// # Safety

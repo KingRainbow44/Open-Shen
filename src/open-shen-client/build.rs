@@ -35,10 +35,10 @@ fn main() {
     let password = public_half(&keys_dir, "password");
     fs::write(out_dir.join("sdk_key.xml"), sdk_key_xml(&password)).expect("OUT_DIR is writable");
 
-    forward_astrolabe_exports();
+    forward_astrolabe_exports(&out_dir);
 }
 
-fn forward_astrolabe_exports() {
+fn forward_astrolabe_exports(out_dir: &Path) {
     println!("cargo::rerun-if-changed=src/proxy.rs");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
@@ -49,9 +49,14 @@ fn forward_astrolabe_exports() {
         Ok("msvc"),
         "openshen.dll builds for an msvc Windows target only"
     );
-    for name in proxy::ASTROLABE_EXPORTS {
-        println!("cargo::rustc-cdylib-link-arg={}", proxy::export_arg(name));
-    }
+
+    // link.exe takes a forwarder from `.drectve` but not from its command line.
+    let directives: String = proxy::ASTROLABE_EXPORTS
+        .iter()
+        .map(|name| format!(" {}", proxy::export_arg(name)))
+        .collect();
+    let asm = format!(".section .drectve,\"yn\"\n.ascii \"{directives}\"\n");
+    fs::write(out_dir.join("astrolabe_forwarders.s"), asm).expect("OUT_DIR is writable");
 }
 
 fn public_half(dir: &Path, stem: &str) -> PublicKey {
