@@ -321,7 +321,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (8 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-370, WLD-219
 - [ ] **WLD 4.2** Chests and search points (7 tests): WLD-225, WLD-226, WLD-227, WLD-229
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (5 tests): WLD-234, WLD-236
-- [ ] **WLD 4.4** Gathering, trees and ore (7 tests): WLD-244, WLD-416, WLD-247, WLD-249, WLD-250
+- [ ] **WLD 4.4** Gathering, trees and ore (9 tests): WLD-244, WLD-416, WLD-247, WLD-249, WLD-250
 - [ ] **WLD 4.5** Ground drops and energy particles (9 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257, WLD-252
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (7 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-371
 - [ ] **WLD 4.7** Platforms, routes and seelies (11 tests): WLD-271, WLD-272, WLD-273, WLD-274, WLD-277, WLD-278, WLD-275
@@ -331,7 +331,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.12** Vehicles (5 tests): WLD-291, WLD-294, WLD-295, WLD-424, WLD-400
 - [ ] **WLD 5.1** Monster spawn, names and levels (5 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304
 - [ ] **WLD 5.2** Alert and engaged players (1 test): WLD-307
-- [ ] **WLD 5.3** Monster death and drops (11 tests): WLD-312, WLD-314, WLD-317, WLD-318, WLD-319, WLD-411, WLD-315
+- [ ] **WLD 5.3** Monster death and drops (12 tests): WLD-311, WLD-312, WLD-314, WLD-317, WLD-318, WLD-319, WLD-411, WLD-315
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
 - [ ] **WLD 6.1** Galleries (timed minigames) (3 tests): WLD-328, WLD-334, WLD-418
 - [ ] **WLD 6.3** Multistage plays (11 tests): WLD-345, WLD-387, WLD-419

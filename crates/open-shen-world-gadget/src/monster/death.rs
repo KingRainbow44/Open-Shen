@@ -35,7 +35,7 @@ use crate::monster::{
 #[derive(Clone, Debug, PartialEq)]
 pub struct MonsterDied {
     pub scene: Entity,
-    /// Gone from the scene by the time subscribers run; drops name it as their source.
+    /// Gone from the scene by `ANY_MONSTER_DIE`; drops name it as their source.
     pub entity_id: EntityId,
     /// Where it stood, or its born position after an abyss death; the drops land here.
     pub pos: Vec3,
@@ -118,7 +118,7 @@ enum Leave {
     Queued,
 }
 
-/// Queued by a script kill behind its `MonsterDied`: `OnDie`, then the monster leaves.
+/// Queued behind a death's `MonsterDied`: `OnDie`, then the monster leaves.
 #[derive(Debug)]
 pub(crate) struct MonsterDying {
     monster: Entity,
@@ -343,7 +343,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
             ban_drop: died.ban_drop,
             hit_element: died.hit_element,
         };
-        die(world, died.entity, death, Leave::Now);
+        die(world, died.entity, death, Leave::Queued);
     }
 }
 
@@ -521,10 +521,10 @@ mod tests {
             .filter(|line| !line.starts_with("7 ") && line != "CreatureDied")
             .collect();
         let hit_death = [
-            "hook Some(Fire) Ok(())",
             "MonsterDied",
-            "SubfieldDropped",
+            "hook Some(Fire) Ok(())",
             "BossKilledByHate",
+            "SubfieldDropped",
         ];
         let script_death = [
             "MonsterDied",

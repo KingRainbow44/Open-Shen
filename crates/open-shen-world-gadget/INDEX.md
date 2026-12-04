@@ -108,11 +108,11 @@ monster weapons and the monster death pipeline.
   parts limit (official `convertCustomTreeInfo`, `checkCustomTreeInfo`).
 - `src/death.rs`: `GadgetDied` (room, killer, owners: the killer else the world owner, the
   script's drop and its item limit type, the killing ability's name) and `DieDrop` (the
-  script's `drop_id` with official `getGadgetItemLimitType`, resolved at spawn), the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
-  gadget killed through its HP: the event, `GadgetDieHooks` (053's controller `OnDie`) while the
-  gadget is still there, a gather point's refresh time, `VISION_DIE`, then `ANY_GADGET_DIE`
-  naming the killer; a script kill's `die_by_script` queues `GadgetDied`, `GadgetDying` (hooks to
-  dead record) and `ANY_GADGET_DIE` at the kill, marking it `ScriptDeath` for the pass to skip.
+  script's `drop_id` with official `getGadgetItemLimitType`, resolved at spawn), the official `Gadget::onDie` order, one routine for world-combat's `CreatureDied`
+  and a script kill's `die_by_script` (marked `ScriptDeath` for the pass to skip): the event,
+  then `GadgetDying` queued behind it (`GadgetDieHooks`, 053's controller `OnDie`, while the
+  gadget is still there, a gather point's refresh time, `VISION_DIE`, the dead record), then
+  `ANY_GADGET_DIE` naming the killer.
 - `src/echo_shell.rs`: Official `EchoShellComp`: `EchoShell` (the script's first argument, shown
   as `shell_info`), the owner-only check and `ShellAct` (a picked shell dies out of its group, a
   played one raises `EVENT_ECHO_SHELL_INTERACT`); the seam asks the activity in between.
@@ -227,9 +227,10 @@ monster weapons and the monster death pipeline.
   `guest_ban.rs`), `BossKilledByHate` (the monster's group and config, engaged
   players and the killer, skipped on a `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, the
   summoner's slot freed (`summon.rs`), and
-  `on_creature_died`, world-combat's `CreatureDied` subscriber. A boss chest's boss reports its
+  `on_creature_died`, world-combat's `CreatureDied` subscriber, which queues `MonsterDying` as a
+  script kill does. A boss chest's boss reports its
   death to `boss_chest` before `MonsterDied`; `MonsterDieHooks` (053's controller `OnDie`) run
-  right after `MonsterDied`, the monster still in the scene, with the killing hit's element; its
+  right after `MonsterDied`'s subscribers, the monster still in the scene, with the killing hit's element; its
   `kill_self_type` is
   `ANY_MONSTER_DIE`'s `param2` and its `HpReason` both death events' `param3`.
 - `src/monster/env_animal.rs`: Official `MonsterEnvAnimalComp`: an env animal's plan (its

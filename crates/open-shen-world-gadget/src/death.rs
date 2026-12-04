@@ -19,7 +19,7 @@ use crate::monster::death::Death as MonsterDeath;
 #[derive(Clone, Debug, PartialEq)]
 pub struct GadgetDied {
     pub scene: Entity,
-    /// Gone from the scene by the time subscribers run; the drop names it as its source.
+    /// Still in the scene while subscribers run, gone by `ANY_GADGET_DIE`; the drop's source.
     pub entity_id: EntityId,
     pub pos: Vec3,
     pub rot: Vec3,
@@ -55,7 +55,7 @@ pub struct DieDrop {
 #[derive(Component)]
 pub(crate) struct ScriptDeath;
 
-/// Queued by a script kill behind its `GadgetDied`: the steps that need the gadget there.
+/// Queued behind a death's `GadgetDied`: the steps that need the gadget there.
 #[derive(Debug)]
 pub(crate) struct GadgetDying(Entity);
 
@@ -75,13 +75,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         return;
     };
 
-    let source_eid = event.entity_id;
-    let from = world.get::<FromGroup>(died.entity).copied();
-    emit(world, event);
-    leave(world, died.entity);
-    if let Some(from) = from {
-        raise_death(world, from, Some(source_eid), died.killer);
-    }
+    die(world, died.entity, event);
 }
 
 /// Official `onDie` for what a script took from `old_hp` to zero, ahead of its next step.
@@ -95,17 +89,23 @@ pub fn die_by_script(world: &mut World, gadget: Entity, reason: HpReason, old_hp
         return;
     };
 
-    let source_eid = event.entity_id;
-    let from = world.get::<FromGroup>(gadget).copied();
-    if let Some(from) = from {
+    if let Some(from) = world.get::<FromGroup>(gadget).copied() {
         record_oneoff_death(world, from);
     }
     world.entity_mut(gadget).insert(ScriptDeath);
 
+    die(world, gadget, event);
+}
+
+/// Official `Gadget::onDie` order: `dropDie` and the quest event, `OnDie`, then the group event.
+fn die(world: &mut World, gadget: Entity, event: GadgetDied) {
+    let (source_eid, killer) = (event.entity_id, event.killer);
+    let from = world.get::<FromGroup>(gadget).copied();
+
     emit(world, event);
     emit(world, GadgetDying(gadget));
     if let Some(from) = from {
-        raise_death(world, from, Some(source_eid), None);
+        raise_death(world, from, Some(source_eid), killer);
     }
 }
 
@@ -389,6 +389,36 @@ mod tests {
         harness.settle();
 
         let steps = ["GadgetDied", "die hook", "7 died 1 0"];
+        let sequence = harness.sequence();
+        let seen: Vec<&str> = sequence
+            .iter()
+            .map(String::as_str)
+            .filter(|step| steps.contains(step))
+            .collect();
+        assert_eq!(seen, steps);
+    }
+
+    #[test]
+    fn a_gadget_killed_through_its_hp_runs_the_die_effects_then_on_die_then_raises_its_death() {
+        let (mut harness, _, gadget) = loaded(&crate_with_drop());
+        let avatar = current_avatar(&harness.world, harness.player(OWNER)).unwrap();
+        harness
+            .world
+            .resource_mut::<GadgetDieHooks>()
+            .0
+            .push(sequence_die_hook);
+        harness.sequence();
+
+        kill(
+            &mut harness.world,
+            gadget,
+            HpReason::SubAvatar,
+            Some(avatar),
+        );
+        harness.settle();
+
+        let died = format!("7 died 1 {}", OWNER.0);
+        let steps = ["GadgetDied", "die hook", died.as_str()];
         let sequence = harness.sequence();
         let seen: Vec<&str> = sequence
             .iter()

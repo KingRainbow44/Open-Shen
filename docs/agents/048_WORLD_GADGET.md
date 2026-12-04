@@ -1934,7 +1934,10 @@ On world-combat's `CreatureDied` for a gadget, in official `Gadget::onDie` order
    `ANY_GADGET_DIE`, all ahead of whatever the action does next (test
    `a_script_kill_runs_the_die_effects_then_on_die_then_raises_its_death`). `OnDie` cannot run
    inside the action's own Lua call, so a later line of that action does not see it yet. The HP
-   path above still runs the hooks ahead of the queued `GadgetDied`. `SetGadgetHp` taking a
+   path above queues the same three through the same routine (`die`), so its `OnDie` also runs
+   after the drop and before `ANY_GADGET_DIE` (test
+   `a_gadget_killed_through_its_hp_runs_the_die_effects_then_on_die_then_raises_its_death`).
+   `SetGadgetHp` taking a
    gadget to zero HP is a script kill too (official `setCurHpPercent` ends in `onDie`). A kill
    then an unload of the same group in one action runs the whole death and still delivers
    `ANY_GADGET_DIE` to the unloading group, all of it queued ahead of the unload's finish (agent:
