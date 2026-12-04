@@ -2282,7 +2282,7 @@ impl Duel {
                     return Vec::new();
                 }
                 let Some(character) = self.living(catalog, ctx, on).into_iter().next() else {
-                    self.burn_pick(offered, owner, Zone::Modify);
+                    self.burn_pick(offered, owner);
                     return Vec::new();
                 };
                 (self.owner(character), Zone::Modify, Some(character))
@@ -2318,7 +2318,7 @@ impl Duel {
             if prepare.is_some() {
                 self.cards.get_mut(&existing).expect("in play").prepares = prepare;
             }
-            self.burn_pick(offered, controller, zone);
+            self.burn_pick(offered, controller);
             return actions;
         }
         let limit = match zone {
@@ -2327,7 +2327,7 @@ impl Duel {
             _ => usize::MAX,
         };
         if zone_cards.len() >= limit {
-            self.burn_pick(offered, controller, zone);
+            self.burn_pick(offered, controller);
             return actions;
         }
 
@@ -2552,7 +2552,7 @@ impl Duel {
     ) -> Vec<Action> {
         let limit = usize::try_from(self.rule.hand_limit).expect("a hand limit fits usize");
         if self.fields[owner.index()].hand.len() >= limit {
-            self.burn_pick(offered, owner, Zone::Hand);
+            self.burn_pick(offered, owner);
             return Vec::new();
         }
 
@@ -2697,16 +2697,16 @@ impl Duel {
         }
     }
 
-    /// A Select pick with no room left, burned as an overdraw so the 7.2 table lets it go.
-    fn burn_pick(&mut self, offered: Option<CardGuid>, controller: Controller, to: Zone) {
+    /// A Select pick with no room, burned as a discard; 7.2 moves cards only out of deck or hand.
+    fn burn_pick(&mut self, offered: Option<CardGuid>, controller: Controller) {
         let Some(card) = offered else {
             return;
         };
 
         self.emit(Msg::MoveCard {
             controller,
-            from: Zone::Removed,
-            to,
+            from: Zone::Hand,
+            to: Zone::Removed,
             cards: vec![card],
             failed: vec![card],
             reason: Reason::Effect,

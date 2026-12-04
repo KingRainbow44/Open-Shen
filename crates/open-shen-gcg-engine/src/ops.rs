@@ -2008,8 +2008,8 @@ mod tests {
 
         let burned = Msg::MoveCard {
             controller: Controller::A,
-            from: Zone::Removed,
-            to: Zone::Summon,
+            from: Zone::Hand,
+            to: Zone::Removed,
             cards: vec![offered[1]],
             failed: vec![offered[1]],
             reason: Reason::Effect,
@@ -2048,8 +2048,8 @@ mod tests {
 
         let burned = Msg::MoveCard {
             controller: Controller::A,
-            from: Zone::Removed,
-            to: Zone::Hand,
+            from: Zone::Hand,
+            to: Zone::Removed,
             cards: vec![offered[0]],
             failed: vec![offered[0]],
             reason: Reason::Effect,
