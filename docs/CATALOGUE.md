@@ -6203,7 +6203,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
 - [x] **WLD-373** Group monsters carry their script and row affixes (an elite's shield and affix
   effects).
   - unit-tested: world-gadget `affixes_merge_into_a_sorted_set_without_padding`
-  - [ ] **In-game:** find an elite with affixes (shielded mage or an abyss herald); its shield and
+  - [x] **In-game:** find an elite with affixes (shielded mage or an abyss herald); its shield and
     affix effects show.
 - [x] **WLD-374** Spawning a group monster raises `ANY_MONSTER_LIVE` (`param2` 1 for script and tide
   spawns).
