@@ -1646,6 +1646,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - unit-tested: game `fishing_takes_cast_a_bait_and_an_optional_fish`; world-gadget `a_gm_cast_chooses_the_first_fish_or_the_named_one_as_if_cast_at_the_pool`, `a_gm_cast_keeps_officials_angler_state_and_bait_checks`
   - see also: FEA-177, WLD-290
   - [ ] **In-game:** with `openstate 1410 1 @<uid>`, rod 200900 and bait 111023, `tp 1856 198 -1265 3 @<uid>`, enter fishing at pool 1002 and take the rod out, then type `fishing cast 111023 @<uid>`; the reply says `fish <entity id> chose bait 111023`, the gate trace shows `FishChosenNotify` with that fish, and the client's `FishBiteReq`, `FishBattleBeginReq` and `FishBattleEndReq` follow with retcode 0, the catch landing in the bag.
+    - FAIL 2026-12-04 A-33: the chosen fish gets no `FishBiteReq` while no bobber is out (no client cast); it escapes after 60 s.
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1
