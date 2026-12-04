@@ -55,11 +55,13 @@ fn transmit(
     let state = main.and_then(|main| parent_state(world, player, main));
     let main = running_parent(main, state).map_err(Refusal::Fail)?;
 
-    let point = world
+    let scripts = world
         .get_resource::<QuestScripts>()
-        .and_then(|scripts| transmit_point(scripts, main, quest, PointId(point_id)))
-        .map(|transmit| transmit.point.clone())
-        .ok_or(Refusal::Fail("no such transmit point"))?;
+        .ok_or(Refusal::Fail("no quest scripts loaded"))?;
+    let point = transmit_point(scripts, main, quest, PointId(point_id))
+        .map_err(Refusal::Fail)?
+        .point
+        .clone();
     let dest = destination(&point).ok_or(Refusal::Fail("transmit point never placed"))?;
 
     let Resolved::Here(at) = resolve(world, player, &dest).map_err(Refusal::Transfer)? else {
@@ -113,12 +115,21 @@ fn transmit_point(
     main: MainQuestId,
     quest: QuestId,
     point_id: PointId,
-) -> Option<&TransmitPointScript> {
-    let script = scripts.parents().get(&main)?.quest.get(&quest)?;
-    script
-        .transmit_points
-        .iter()
-        .find(|point| point.point_id == point_id)
+) -> Result<&TransmitPointScript, &'static str> {
+    let parent = scripts
+        .parents()
+        .get(&main)
+        .ok_or("the parent has no share config")?;
+    parent
+        .quest
+        .get(&quest)
+        .and_then(|script| {
+            script
+                .transmit_points
+                .iter()
+                .find(|point| point.point_id == point_id)
+        })
+        .ok_or("no such transmit point")
 }
 
 #[cfg(test)]
@@ -169,6 +180,7 @@ mod tests {
         let scripts = scripts();
         let found = |main, quest, point_id| {
             transmit_point(&scripts, main, quest, PointId(point_id))
+                .ok()
                 .map(|transmit| (transmit.point.scene_id, transmit.point.name.to_string()))
         };
 
@@ -181,6 +193,18 @@ mod tests {
         assert_eq!(found(MAIN, QuestId(35723), 1), None);
         assert_eq!(found(MAIN, QuestId(35724), 1), None);
         assert_eq!(found(MainQuestId(358), QuestId(35801), 1), None);
+    }
+
+    #[test]
+    fn a_parent_with_no_share_config_is_told_apart_from_a_missing_point() {
+        let scripts = scripts();
+        let refused = |main, quest| transmit_point(&scripts, main, quest, PointId(1)).err();
+
+        let unlisted = refused(MAIN, QuestId(35724));
+        let unconfigured = refused(MainQuestId(75145), QuestId(7514502));
+
+        assert_eq!(unlisted, Some("no such transmit point"));
+        assert_eq!(unconfigured, Some("the parent has no share config"));
     }
 
     #[test]
