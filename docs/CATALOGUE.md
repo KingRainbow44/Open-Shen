@@ -9202,19 +9202,19 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [ ] **In-game:** take two random quests whose steps share an exclusive NPC; the second waits until the first ends, then starts.
     - waiting: server data (079 "Random tasks and encounter quests": the steps' exclusive and shared NPC lists)
   - [ ] **In-game:** accept two fixed quests of different mains whose steps list the same exclusive NPC; the second step waits unstarted until the first ends, then starts, and a third step listing that NPC, still waiting, is sent again (`QuestListUpdateNotify`) right after.
-    - blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
+    - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** accept two fixed quests of different mains whose steps list the same exclusive place; the second waits until the first ends, then starts.
-    - blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
+    - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** with a quest whose step lists an NPC as shared running, start a step of another main listing that NPC as exclusive; the first quest leaves the log, comes back unstarted, and starts once the exclusive step ends.
-    - blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
+    - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** with a step holding an exclusive NPC running, relog; a step of another main listing that NPC still waits until the first ends.
-    - blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
+    - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** with a step holding a daily NPC (`isDaily`) its share config does not place running, take a step of another main listing that NPC; it waits until the first ends.
-    - blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists); client recovery (the pack's scene NPC born files)
+    - waiting: client recovery (the pack's scene NPC born files); the step lists are in the live pack's `Server/QuestAccept.json` (12-04)
   - [ ] **In-game:** with a step holding an exclusive NPC running, open in the quest log a fixed quest of another main, not yet accepted, whose step lists that NPC; the client sends `GetQuestLackingResourceReq` for it, the reply lists the NPC with the holding step in `lacked_npc_map`, and the tracker shows the lacking hint.
-    - waiting: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
+    - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** with a step holding an exclusive NPC running, accept a fixed quest of another main whose step lists that NPC; its `QuestListUpdateNotify` quest carries the NPC with the holding step in `lacking_resource_info`, the quest log shows the lacking hint without sending `GetQuestLackingResourceReq`, and once the holder ends the step starts and is sent without the lists.
-    - waiting: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
+    - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
 - [x] **QST-17** A login registers a quest's dynamic groups again and restarts the time-var check timer, as official 3.4: the login rollback re-accepts each main's last live rewind step, whose begin exec registers its groups again, and the owner's login then clears the dynamic saves nothing registered (QST-71); official has no spawn-time re-registration.
   - unit-tested: player-quest `login_runs_the_begin_exec_of_the_live_rewind_step_again`, `login_rolls_a_parent_back_to_its_last_live_rewind_step`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`; world-group `a_login_clears_the_save_of_a_dynamic_group_left_unregistered`
   - [x] **In-game:** in main 427 at step 42702 (group 133004148 of scene 3 loaded), relog; the group is still there after the login and 42702 is still the current step.
