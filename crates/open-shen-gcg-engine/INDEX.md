@@ -119,7 +119,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   Weapon, Arcane Legend and Technique script, per talent and per guest or GCG-81 authored
   character's skills, played on a table against the pack's catalog; golden tests of the official
   damage order on pack cards.
-- `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
+- `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start` (no opening redraw
+  for an empty deck or under `isIgnoreRedraw`), `Duel::tick` and
   the phase steps from opening to round end (the round turning in a `PhaseExit` pack after the
   End Phase draws), round start and end phase triggers, Electric Shock after the End Phase
   triggers, the `Reroll`
@@ -150,13 +151,14 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind` (`Built` or `Fixed`), `DeckList`,
   `FirstHand`, `PhaseTimers` (official turn time and bonus pools), `PlannedIntention` (a PvE
   seat's recorded intentions), `ReserveCard` (an Endless Swarm reserve entry), `DuelMode` (the
-  game row's Heated Battle Mode combat and character statuses and `isIgnoreDicePhase`) and
+  game row's Heated Battle Mode combat and character statuses, `isIgnoreDicePhase`,
+  `isIgnoreRedraw` and `isIgnoreDeckShuffle`) and
   `DuelSetup::last_round`.
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
   `Outcome`, `DuelStats`; `Duel::new` checks decks and the mode's cards, places characters,
-  shuffles, then puts the mode's cards in both sides' combat statuses and on every character;
-  draws stop at the rule's hand limit and the rest leave play; only a phase draw or a redraw
-  opens its own `Draw` pack, an effect's draws join the open one.
+  shuffles (not under `isIgnoreDeckShuffle`), then puts the mode's cards in both sides' combat
+  statuses and on every character; draws stop at the rule's hand limit and the rest leave play;
+  only a phase draw or a redraw opens its own `Draw` pack, an effect's draws join the open one.
 - `src/store.rs`: `DuelSetup` and `Operation` to and from their store messages, and the replay
   tests.
 - `src/tag.rs`: `CardTag::wire`, a tag name's client `GCGTagType` value, and the test pinning it.

@@ -118,7 +118,7 @@ fn the_balloon_gallery_names_its_exterior_groups_and_record_type() {
     assert_eq!(config.units[&ItemId(376152)], 6001);
     let record = record_type(home, GroupId(420010006));
     assert_eq!(record, GroupRecordType::Balloon);
-    assert_eq!(home.block_centers.len(), 9);
+    assert_eq!(home.block_centers.len(), 10);
 }
 
 #[test]
