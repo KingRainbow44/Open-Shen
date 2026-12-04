@@ -442,9 +442,10 @@ Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall),
    records no death cause for challenges; its `UnnaturalCount` is never composed (047).
 7. Raise `MONSTER_DIE_BEFORE_LEAVE_SCENE { param1: config_id, param2: killer uid, param3:
    die reason, param4: monster type code, source_eid }`, with no `uid`.
-8. Leave the scene at once: `despawn_entities(.., VisionContext { kind: VISION_DIE, .. })` for the
-   monster and its weapons, inside the death handling, with no delay (official calls its
-   leave-scene with `VISION_DIE` here). The client plays the death animation from the `Die`
+8. Leave the scene: `despawn_entities(.., VisionContext { kind: VISION_DIE, .. })` for the
+   monster and its weapons (official calls its leave-scene with `VISION_DIE` here). The leave
+   runs from the queued `MonsterDying` (below), with step 4 before it and step 9 after it, behind
+   the death's events and with no timer. The client plays the death animation from the `Die`
    disappear; queued group events carry the entity id by value.
 9. Group records and tides: 046 `on_member_died(member, Killed)` (official tide counters update
    after the monster left the scene).
@@ -479,7 +480,10 @@ refilled the slot; `records.dead` waits for the settle, so a same-action create 
 respawns a non-one-off, gadgets alike.
 Still open: step 4 and step 6's cause. A monster already
 gone is left alone, so a second kill does nothing. `Silent` removes the monster and its weapons
-with `VISION_MISS` and no events. Every leave also takes the living summons alive by the monster,
+with `VISION_MISS` and no events. A removal of any mode leaves a monster dead and waiting for its
+queued `MonsterDying` in the scene, so steps 4, 8 and 9 still run once (official ran them before
+any trigger could remove it; test
+`a_hit_killing_two_monsters_whose_first_trigger_refreshes_runs_both_deaths_once`). Every leave also takes the living summons alive by the monster,
 with the same vision type (official `onBeforeLeaveScene`).
 
 A kill-self of type `Disappear` skips only `BossKilledByHate` in step 3. Official's
