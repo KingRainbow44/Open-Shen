@@ -2151,3 +2151,13 @@ its permission node).
   opt-in apply refusal walks the book as the `isMpBlock` check does. Tests
   `a_sub_quest_reads_its_ban_group_and_none_without_one` and
   `a_loaded_quest_carries_whether_its_row_has_a_ban_group`, seen failing first.
+- [12-04-2026] (21:02:18) on `fix/game-quest-rewind-restore` (B-49, QST-18): a relog with 100009
+  GM-accepted ran the rewind, then the re-accept refused 100009 on its accept cond (100015
+  finished), so 100009 left the book. No server change: official 3.4 `internalRollbackParentQuest`
+  removes a live target with a `beginExec` (100009 has one) and calls `acceptQuest(id, false)`,
+  whose `internalAcceptQuest` refuses when `canAcceptQuest` fails, and `canAcceptQuest` checks
+  `accept_cond`; nothing restores the saved step as it stood. QST-18's check now reaches 100009
+  through its accept cond. Tests
+  `a_login_drops_a_gm_accepted_rewind_step_whose_accept_conds_do_not_hold` and
+  `a_login_accepts_a_gm_accepted_rewind_step_again_while_its_accept_conds_hold`, the first seen
+  failing with the re-accept switched to the GM source.

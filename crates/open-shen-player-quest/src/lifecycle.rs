@@ -2060,6 +2060,33 @@ mod tests {
         assert!(states.iter().all(|&(quest, _)| quest != ROLLBACK_FIGHT));
     }
 
+    /// Official `internalRollbackParentQuest` re-accepts unforced, so a GM accept's skip is lost.
+    #[test]
+    fn a_login_drops_a_gm_accepted_rewind_step_whose_accept_conds_do_not_hold() {
+        let mut harness = Harness::new();
+        harness.handlers(TestHandlers::Refuse);
+        harness.push(accept_op(REWIND, AcceptSource::Gm));
+        assert!(harness.book().quest(REWIND).is_some());
+
+        harness.login();
+
+        assert!(harness.book().quest(REWIND).is_none());
+    }
+
+    #[test]
+    fn a_login_accepts_a_gm_accepted_rewind_step_again_while_its_accept_conds_hold() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Gm));
+        harness.clear_events();
+
+        harness.login();
+
+        let state = harness.book().quest(REWIND).map(|quest| quest.state);
+        let accepted_again = (REWIND, QuestState::Unstarted);
+        assert_eq!(state, Some(QuestState::Unfinished));
+        assert!(harness.quest_states().contains(&accepted_again));
+    }
+
     #[test]
     fn login_leaves_a_parent_with_no_live_rewind_step_alone() {
         let mut harness = Harness::new();
