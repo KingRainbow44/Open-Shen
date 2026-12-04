@@ -608,6 +608,9 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
         if matches!(outcome, HpOutcome::Killed { .. }) {
             if let Some(from) = world.get::<FromGroup>(entity).copied() {
                 record_oneoff_death(world, from);
+                let source_eid = world.get::<InScene>(entity).map(|in_scene| in_scene.id);
+                raise_death(world, from, source_eid, None);
+                world.entity_mut(entity).insert(DeathRaised);
             }
             return;
         }
@@ -624,6 +627,10 @@ pub(crate) fn record_left(world: &mut World, entity: Entity) {
     record_deleted(world, from);
 }
 
+/// On a script-killed gadget: its `ANY_GADGET_DIE` was raised at the kill, as official's is.
+#[derive(Component)]
+pub(crate) struct DeathRaised;
+
 /// Records the death and raises `ANY_GADGET_DIE` naming `killer`; the entity may be gone.
 pub(crate) fn report_death(
     world: &mut World,
@@ -632,6 +639,11 @@ pub(crate) fn report_death(
     source_eid: Option<EntityId>,
     killer: Option<Uid>,
 ) {
+    record_death(world, entity, from);
+    raise_death(world, from, source_eid, killer);
+}
+
+pub(crate) fn record_death(world: &mut World, entity: Entity, from: FromGroup) {
     // A script kill settles after its action, so a create in that action may hold the slot.
     let refilled =
         member(world, from.group, from.kind, from.config_id).is_some_and(|other| other != entity);
@@ -641,7 +653,15 @@ pub(crate) fn report_death(
         DeathKind::Killed
     };
     on_member_died(world, entity, from, death);
+}
 
+/// Queued in the group's event order: a script kill's lands before what its action does next.
+fn raise_death(
+    world: &mut World,
+    from: FromGroup,
+    source_eid: Option<EntityId>,
+    killer: Option<Uid>,
+) {
     let evt = ScriptEvent {
         param1: from.config_id.0.into(),
         source_eid,

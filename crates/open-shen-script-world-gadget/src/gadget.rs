@@ -725,12 +725,13 @@ mod tests {
     use open_shen_resources::key_hash;
     use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
     use open_shen_world_ability::dynamic_value;
-    use open_shen_world_combat::Life;
+    use open_shen_world_combat::{HpReason, Life, kill};
     use open_shen_world_gadget::gather::Gather;
     use open_shen_world_gadget::worktop::Worktop;
     use open_shen_world_gadget::{
         Gear, Interactable, TalkState, gadget_state, set_state, state_begin_time,
     };
+    use open_shen_world_group::challenge::{ChallengeIndex, is_running};
     use open_shen_world_group::consts::EventType;
     use open_shen_world_group::group::{FromGroup, Group, MemberKind};
     use open_shen_world_group::records::GroupRecords;
@@ -738,7 +739,9 @@ mod tests {
     use open_shen_world_scene::ids::InScene;
 
     use crate::controller::execute_gadget_lua;
-    use crate::testing::{FLOWER, FLOWER_POINT, GEAR, Harness, OWNER, PLAIN, WORKTOP};
+    use crate::testing::{
+        FLOWER, FLOWER_POINT, GEAR, Harness, OWNER, PLAIN, TRIGGER_IN_TIME, WORKTOP,
+    };
 
     fn own_group(body: &str) -> String {
         format!(
@@ -1312,5 +1315,64 @@ mod tests {
         let records = harness.world.get::<GroupRecords>(own).unwrap();
         let dead: Vec<_> = records.dead.iter().copied().collect();
         assert_eq!(dead, [(MemberKind::Gadget, ConfigId(1))]);
+    }
+
+    /// Group 133001565's barrel challenge: the option kills the worktop, then starts the gear.
+    fn barrel_group() -> String {
+        format!(
+            "gadgets = {{\n\
+               {{ config_id = 1, gadget_id = {WORKTOP}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }},\n\
+               {{ config_id = 2, gadget_id = {GEAR}, pos = {{ x = 151, y = 0, z = 150 }}, level = 1 }},\n\
+               {{ config_id = 3, gadget_id = {PLAIN}, pos = {{ x = 152, y = 0, z = 150 }}, level = 1 }},\n\
+             }}\n\
+             triggers = {{\n\
+               {{ config_id = 100, name = \"option\", event = EventType.EVENT_LUA_NOTIFY, \
+                  source = \"\", action = \"action_option\", trigger_count = 0 }},\n\
+               {{ config_id = 101, name = \"gear\", event = EventType.EVENT_GADGET_STATE_CHANGE, \
+                  source = \"\", action = \"action_gear\", trigger_count = 0 }},\n\
+               {{ config_id = 102, name = \"died\", event = EventType.EVENT_ANY_GADGET_DIE, \
+                  source = \"\", action = \"\", trigger_count = 0, tag = \"874\" }},\n\
+               {{ config_id = 103, name = \"won\", event = EventType.EVENT_CHALLENGE_SUCCESS, \
+                  source = \"874\", action = \"action_won\" }},\n\
+             }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1, 2, 3 }}, \
+               triggers = {{ \"option\", \"gear\", \"died\", \"won\" }}, rand_weight = 100 }} }}\n\
+             function action_option(context, evt)\n\
+               ScriptLib.KillEntityByConfigId(context, {{ config_id = 1 }})\n\
+               ScriptLib.SetGadgetStateByConfigId(context, 2, GadgetState.GearStart)\n\
+               return 0\n\
+             end\n\
+             function action_gear(context, evt)\n\
+               ScriptLib.ActiveChallenge(context, 874, {TRIGGER_IN_TIME}, 15, 2, 874, 1)\n\
+               return 0\n\
+             end\n\
+             function action_won(context, evt) Record(context, 'won') return 0 end\n"
+        )
+    }
+
+    #[test]
+    fn a_script_kill_before_the_challenge_it_leads_to_does_not_count_toward_it() {
+        let source = barrel_group();
+        let mut harness = Harness::new(&[(7, source.as_str())]);
+        let own = harness.load(7);
+        let (worktop, barrel) = (
+            harness.gadget(own, 1).unwrap(),
+            harness.gadget(own, 3).unwrap(),
+        );
+        harness.give_hp(worktop, 10.0);
+        harness.give_hp(barrel, 10.0);
+
+        harness.notify(own);
+
+        assert_eq!(harness.gadget(own, 1), None);
+        assert!(is_running(&harness.world, own, ChallengeIndex(874)));
+        assert!(harness.log().is_empty());
+
+        kill(&mut harness.world, barrel, HpReason::SubAvatar, None);
+        harness.settle();
+
+        assert!(!is_running(&harness.world, own, ChallengeIndex(874)));
+        assert_eq!(harness.log(), ["won"]);
     }
 }

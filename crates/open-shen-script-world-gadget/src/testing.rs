@@ -10,12 +10,13 @@ use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::Command;
 use open_shen_resources::{
-    AbilityTables, AreaPolygon, DropSubfieldId, DropSubfieldRow, DropTables, EntitySubfieldRow,
-    EnvironmentZone, EnvironmentZones, GadgetConfigs, GadgetControllerRow, GadgetRow, GadgetTables,
-    GatherRow, ItemTables, MonsterRow, MonsterTables, PlatformPoint, PointArray, ResourcePack,
-    RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
-    SubfieldDrops, SubfieldEntityType, SubfieldEntry, Table as ResourceTable, VehicleConfig,
-    VehicleStamina, VehicleType, ZONE_AMBUSH_MONSTER,
+    AbilityTables, AreaPolygon, DropSubfieldId, DropSubfieldRow, DropTables, DungeonChallengeRow,
+    DungeonTables, EntitySubfieldRow, EnvironmentZone, EnvironmentZones, GadgetConfigs,
+    GadgetControllerRow, GadgetRow, GadgetTables, GatherRow, ItemTables, MonsterRow, MonsterTables,
+    PlatformPoint, PointArray, ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays,
+    SceneRoute, SceneRoutes, SceneRow, SceneTables, SubfieldDrops, SubfieldEntityType,
+    SubfieldEntry, Table as ResourceTable, VehicleConfig, VehicleStamina, VehicleType,
+    ZONE_AMBUSH_MONSTER,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityId, FightProp, GadgetId, GroupId, ItemId, MonsterId, SceneId,
@@ -53,6 +54,8 @@ pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
 pub(crate) const SKIFF: GadgetId = GadgetId(45001001);
 /// The gather row that makes `FLOWER` a gather point.
 pub(crate) const FLOWER_POINT: u32 = 1001;
+/// 7.2's challenge 201, a `CHALLENGE_TRIGGER_IN_TIME`.
+pub(crate) const TRIGGER_IN_TIME: u32 = 201;
 /// Scene 3's point array 900: points 1 to 3 along x, point 2 turned 90 degrees.
 pub(crate) const POINT_ARRAY: u32 = 900;
 
@@ -196,6 +199,16 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
     pack.set_drops(DropTables {
         subfields: subfields(),
         ..DropTables::default()
+    });
+    let barrels = DungeonChallengeRow {
+        id: TRIGGER_IN_TIME,
+        challenge_type: "CHALLENGE_TRIGGER_IN_TIME".to_owned(),
+        ..DungeonChallengeRow::default()
+    };
+    pack.set_dungeon(DungeonTables {
+        challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", vec![barrels])
+            .unwrap(),
+        ..DungeonTables::default()
     });
     pack
 }

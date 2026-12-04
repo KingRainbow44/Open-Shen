@@ -9,7 +9,7 @@ use open_shen_world_scene::aoi::room_of;
 use open_shen_world_scene::entity::{Transform, despawn_entities};
 use open_shen_world_scene::ids::InScene;
 
-use crate::gadget::{DIE, Gadget, report_death};
+use crate::gadget::{DIE, DeathRaised, Gadget, record_death, report_death};
 use crate::gather::Gather;
 use crate::guest_ban::{GuestBanDrop, drop_players};
 
@@ -63,6 +63,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         .copied()
         .unwrap_or_default();
     let from = world.get::<FromGroup>(died.entity).copied();
+    let raised = world.get::<DeathRaised>(died.entity).is_some();
     let owner = died.killer.unwrap_or(world.resource::<WorldOwner>().uid);
     let owners = drop_players(
         world,
@@ -102,8 +103,10 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         }
     }
     despawn_entities(world, &[died.entity], DIE);
-    if let Some(from) = from {
-        report_death(world, died.entity, from, Some(in_scene.id), died.killer);
+    match from {
+        Some(from) if raised => record_death(world, died.entity, from),
+        Some(from) => report_death(world, died.entity, from, Some(in_scene.id), died.killer),
+        None => {}
     }
 }
 

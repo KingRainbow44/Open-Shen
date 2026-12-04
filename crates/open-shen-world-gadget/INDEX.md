@@ -111,7 +111,7 @@ monster weapons and the monster death pipeline.
   script's `drop_id` with official `getGadgetItemLimitType`, resolved at spawn), the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
   gadget killed through its HP: the event, `GadgetDieHooks` (053's controller `OnDie`) while the
   gadget is still there, a gather point's refresh time, `VISION_DIE`, then `ANY_GADGET_DIE`
-  naming the killer.
+  naming the killer (a script kill's already raised at the kill, `DeathRaised`).
 - `src/echo_shell.rs`: Official `EchoShellComp`: `EchoShell` (the script's first argument, shown
   as `shell_info`), the owner-only check and `ShellAct` (a picked shell dies out of its group, a
   played one raises `EVENT_ECHO_SHELL_INTERACT`); the seam asks the activity in between.
@@ -161,7 +161,8 @@ monster weapons and the monster death pipeline.
   (`insert_config_tags`, shared with monsters);
   `spawn_gadget_as` appears with another vision type than `VISION_BORN`),
   046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
-  gadget's HP to zero), `report_death`, `record_left` (dead record through world-group's
+  gadget's HP to zero and raises its `ANY_GADGET_DIE` there, marking it `DeathRaised`),
+  `report_death` (`record_death`, then the event), `record_left` (dead record through world-group's
   `record_deleted`, current suite only), `leave_dead` and `leave_dead_as`
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
   `SceneGadgetInfo` hook (with `gadget_talk_state`, `ClientGadgetInfo` for a client gadget, and

@@ -1926,6 +1926,12 @@ On world-combat's `CreatureDied` for a gadget, in official `Gadget::onDie` order
    still raised. A one-off is recorded at the script kill itself (`record_oneoff_death`, official
    `Group::onGroupGadgetDieEvent` runs at the kill), so a create of it in that action is refused
    as official `Group::createGadget` refuses a dead one-off.
+   A script kill (`remove_member`) raises its `ANY_GADGET_DIE` at the kill instead and marks the
+   gadget `DeathRaised`, so step 4 only records it: official `Gadget::onDie` runs inside
+   `subCurHpToZero` and queues the event in the group's cache ahead of whatever the action does
+   next. A group whose option kills its worktop and then starts a gear whose state change starts
+   a trigger challenge counting `ANY_GADGET_DIE` (group 133001565, challenge 201) so never counts
+   the worktop (test `a_script_kill_before_the_challenge_it_leads_to_does_not_count_toward_it`).
 
 ### Ability executors (`ability.rs`)
 
