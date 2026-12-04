@@ -2065,3 +2065,9 @@ each proves:
   35311's finish exec `SET_OPEN_STATE 1 1`; row 1 allows a client open, but no 7.2 client sent one
   in the test logs. The server already does both, so no code change: the fresh test accounts had
   neither quest done, and the lane set 900 without 1. Two in-game checks under ACC-70, not run.
+- [12-04-2026] (09:30:00) Lane A9's "total_tick_time went back about 130 s across a relog"
+  (CMB-143): the trace shows it did not. The relog's `PlayerLoginRsp.total_tick_time` was 802.39,
+  the last ping's value, and the next ping read 804.85. The 964.28 `penalty_finish_time` it was set
+  against counts the player clock, as official `Avatar::getPlayerTime`: `player_time` was 934.28 s
+  at the meal while the client's tick time had stalled near 793 for almost two minutes with the
+  player clock running. No code change; an unticked check under ACC-15.
