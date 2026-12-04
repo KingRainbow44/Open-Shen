@@ -208,6 +208,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Custom(combat::hp),
         },
         CommandSpec {
+            name: "kill",
+            aliases: &[],
+            usage: "kill self",
+            summary: "let the whole field team fall, as if a monster killed it",
+            node: Some("command.kill"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(combat::kill_creature),
+        },
+        CommandSpec {
             name: "serverbuff",
             aliases: &[],
             usage: "serverbuff add|del <buff_id>",

@@ -419,7 +419,9 @@ coop mode (`MP_IN_MP_MODE` unless `isAllowHostInMpMode`, and then only in the ow
 open state (`OFFERING_NOT_OPEN`) and the activity (`ACTIVITY_CLOSE`, no activity being built).
 The cap is the highest `OfferingVersion.levelLimit`, else the last level row; a Michiae cap reads
 as reached. `PlayerOfferingReq { offering_id }`: a continuous offering levels while the items
-last (none at all still succeeds); otherwise the next `OfferingLevelUp` row's
+last (none at all still succeeds) and while each level's explore gate holds; a gated next level
+refuses the request with `OFFERING_LEVEL_LIMIT`. The gate is post-3.4 (`FGPPGFADOCH` areas,
+pooled, at each `LAEPNAIGBIH` percent; only continuous 7.2 offerings carry it); otherwise the next `OfferingLevelUp` row's
 `consumeItemConfigVec` is paid for one level, and an `isAutoTakeReward` level grants its reward in
 the reply. A successful offer also resends `PlayerOfferingDataNotify` with every offering (official
 `notifyAllData`): the 7.2 client's reply handlers read only the retcode and its offering panel
@@ -3776,3 +3778,10 @@ None.
   without exploring. Tests `a_percent_is_rounded_up_to_whole_points_of_the_total`,
   `a_gm_set_overwrites_the_points_of_an_area_in_the_current_scene_only`, seen failing on
   `todo!()` stubs first. In-game check under ACC-312, not run.
+- [12-03-2026] On `fix/game-dungeon-start-and-wavebinder`: the post-3.4 offering level explore
+  gate (in-game fail B-32 took offering 10 from 0 to 4 at 10%). `OfferingLevelRow` reads
+  `explore_area_list` and `explore_percent_list`; `offer_continuous` stops below a gated level and
+  refuses a gated first one with `OFFERING_LEVEL_LIMIT` (agent pick, no 7.2 retcode names the
+  gate). Tests `a_continuous_offering_stops_below_a_levels_explore_percent`,
+  `a_continuous_offering_whose_next_level_is_unexplored_is_refused`, seen failing on a `todo!()`
+  stub first. FEA-143's check reworded to offer at 10% then 30%, not run.

@@ -10715,3 +10715,9 @@ most need an operator calendar entry, set through admin:
   `CondKind::TreasureHuntV4RegionDone` read. Agent picks recorded in the design and in
   `079#activity-group-loading-execs`; the region groups are `079#server-group-block-and-scene-lua`.
   Tests seen failing on `todo!()` first. In-game check under FEA-402, not run.
+- [12-03-2026] (18:55:30) Tester finding on PLT-288 (Wavebinder stays out of the events menu after
+  an operator entry ended schedule 5357001 and was removed): no server change. The ended entry
+  settled the record; the pack row then reopened the same schedule id with a begin before the
+  record's end, and official `processIsOngoingActivity` keeps a settled record of the same
+  schedule settled (only `updateAllConds`), as step 3 above says. PLT-288's check is reworded to
+  move the window without ending it, on an account whose 5357 record was never closed.

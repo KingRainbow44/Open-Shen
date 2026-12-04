@@ -1,12 +1,12 @@
-//! The custom `killall`, `energy`, `hp` and `serverbuff` commands.
+//! The custom `killall`, `kill self`, `energy`, `hp` and `serverbuff` commands.
 
 use open_shen_ecs::prelude::{Entity, ObjectGuid, SignalQueue, World};
 use open_shen_player_core::intent::{AddServerBuff, DelServerBuff};
 use open_shen_proto::game::PropChangeReason;
-use open_shen_types::{GroupId, LifeState};
+use open_shen_types::{GroupId, LifeState, PlayerDieType};
 use open_shen_world_combat::{
-    Blocked, EnergyGain, HpOutcome, HpReason, Life, add_energy, add_special_energy, kill,
-    original_player, set_hp_ratio,
+    Blocked, EnergyGain, HpOutcome, HpReason, Life, add_energy, add_special_energy,
+    all_avatar_die_as, kill, original_player, set_hp_ratio,
 };
 use open_shen_world_gadget::{Monster, MonsterKind, kill_monster};
 use open_shen_world_group::group::FromGroup;
@@ -19,6 +19,7 @@ use open_shen_world_scene::team::{current_avatar, on_field};
 const KILL_ALL_USAGE: &str = "usage: killall [all|group_id] [force]";
 const SERVER_BUFF_USAGE: &str = "usage: serverbuff add|del <buff_id>";
 const HP_USAGE: &str = "usage: hp <percent from 1 to 100>";
+const KILL_USAGE: &str = "usage: kill self";
 
 /// Which monsters `killall` kills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,6 +166,21 @@ pub(super) fn hp(
         "set {} avatars to {percent}% of their max HP",
         living.len()
     )])
+}
+
+/// Official GM `KILL SELF`: `allAvatarDie` with `KILL_BY_MONSTER`, so the die prompt shows.
+pub(super) fn kill_creature(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    if !matches!(args, [word] if word.eq_ignore_ascii_case("self")) {
+        return Err(KILL_USAGE.to_owned());
+    }
+
+    let died = all_avatar_die_as(world, player, HpReason::SubGm, PlayerDieType::KillByMonster);
+    died.map_err(|_| "the player has no current avatar in a scene".to_owned())?;
+    Ok(vec!["the field team is down".to_owned()])
 }
 
 /// Pushes player-core's `AddServerBuff` or `DelServerBuff` for the current avatar.
@@ -394,6 +410,43 @@ mod tests {
             assert_eq!(hp(&mut world, player, &args(line)), usage);
         }
         assert_eq!(hp_of(&world, current), 1000.0);
+    }
+
+    #[test]
+    fn kill_self_drops_the_living_field_team_as_killed_by_a_monster() {
+        let (mut world, player, scene) = world();
+        let current = present(&mut world, player, scene, SceneKind::Dungeon);
+        let off_field = avatar(&mut world, player, scene, 2, Some(1));
+        let benched = avatar(&mut world, player, scene, 3, None);
+
+        let killed = kill_creature(&mut world, player, &args(&["self"]));
+
+        assert_eq!(killed, Ok(vec!["the field team is down".to_owned()]));
+        for avatar in [current, off_field] {
+            let life = world.get::<Life>(avatar).unwrap();
+            assert_eq!(life.state, LifeState::Dead);
+            assert_eq!(life.die_type, PlayerDieType::KillByMonster);
+        }
+        assert!(alive(&world, benched));
+    }
+
+    #[test]
+    fn kill_takes_only_self_and_needs_a_current_avatar_in_a_scene() {
+        let (mut world, player, scene) = world();
+        let usage = Err(KILL_USAGE.to_owned());
+
+        for line in [&[][..], &["all"], &["self", "self"]] {
+            assert_eq!(kill_creature(&mut world, player, &args(line)), usage);
+        }
+        let refused = kill_creature(&mut world, player, &args(&["SELF"]));
+        assert_eq!(
+            refused,
+            Err("the player has no current avatar in a scene".to_owned())
+        );
+
+        let current = present(&mut world, player, scene, SceneKind::Dungeon);
+        assert!(kill_creature(&mut world, player, &args(&["SELF"])).is_ok());
+        assert!(!alive(&world, current));
     }
 
     /// A monster of `scene` with 500 HP, in group `group` when given.

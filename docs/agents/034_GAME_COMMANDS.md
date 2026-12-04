@@ -243,6 +243,7 @@ pub enum CommandError {
 | `killall` | `kill_all_monster` | `killall [all\|group_id] [force]` | `command.killall` | Online | custom | 043, 049 |
 | `energy` | | `energy` | `command.energy` | Online | custom | 042 |
 | `hp` | | `hp <percent>` | `command.hp` | Online | custom | 042, 043 |
+| `kill` | | `kill self` | `command.kill` | Online | custom | 043 |
 | `serverbuff` | | `serverbuff add\|del <buff_id>` | `command.serverbuff` | Online | custom | 054's intent, 043 |
 | `kick` | | `kick` | `command.kick` | Online | `Kick` | node (035) |
 | `list` | `online` | `list` | `command.list` | None | `OnlineCount` | node (035) |
@@ -386,6 +387,12 @@ max HP`; a dead avatar stays down and the bench is untouched. Official GM `HP [a
 <delta>` changes one avatar's HP by a flat delta through `Creature::changeCurHp`; this command
 exists to bring a whole team under 043's no-hurt revive cut (CMB-134), so it has no official
 twin, and the flat-delta form is not built.
+
+`kill self` is official GM `KILL SELF`: 043's `all_avatar_die_as` with `PLAYER_DIE_KILL_BY_MONSTER`
+(official `allAvatarDie(PLAYER_DIE_KILL_BY_MONSTER)`), so every living field avatar falls with its
+HP kept and the dungeon's die prompt, revive and settle rules run as for a real wipe; it replies
+`the field team is down`, and with no current avatar in a scene it refuses. Official `KILL`'s
+`ENTITY`, `MONSTER`, `PARTNER` and `GADGET` forms are not built (`killall` covers `MONSTER ALL`).
 
 `serverbuff add <buff_id>` pushes player-core's `AddServerBuff` intent (054) for the target's
 current avatar with `secs` 0, so the seam's executor (032) runs 043's `add_server_buff`
@@ -1854,3 +1861,11 @@ None.
   `team_guids_follow_the_given_order_and_refuse_an_avatar_not_owned` and
   `team_takes_set_and_at_least_one_avatar`, seen failing on `todo!()` first. In-game check under
   ACC-320, not run.
+- [12-03-2026] (18:54:12) On `fix/game-dungeon-start-and-wavebinder`: `kill self` (node
+  `command.kill`, Online, custom, ACC-322) is official GM `KILL SELF`, 043's new
+  `all_avatar_die_as` with `PLAYER_DIE_KILL_BY_MONSTER`. No dungeon challenge start command: official
+  GM has none (challenges start from group Lua; `group event` raises the event that does), and
+  dungeon 4069's `DUNGEON_COND_IN_TIME` timer already runs from the instance's creation. Tests
+  `kill_self_drops_the_living_field_team_as_killed_by_a_monster` and
+  `kill_takes_only_self_and_needs_a_current_avatar_in_a_scene`, seen failing on `todo!()` first.
+  In-game check under ACC-322, not run.

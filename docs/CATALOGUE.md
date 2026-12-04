@@ -536,7 +536,7 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
   - [ ] **In-game:** pack edit: add `{"itemLimitType": 32, "itemType": "ITEM_VIRTUAL", "indexValue": 202, "outputLimit": 1, "isForbidOutput": true}` to `Server/ItemLimit.json`, restart, then kill the hilichurls of an open world camp whose group entries name only a `drop_tag` (no `drop_id`, which would roll under the scene's type 22); their Mora never drops (no Mora on the ground or in the add hint) while their other drops land as before, and with the row removed the Mora drops again.
   - [x] **In-game:** pack edit: set `"everydayLimit": 1` on `Server/DropTable.json` row 23010101, restart, then `give 115020 3` and use the Adventurer's Ore Bundles one at a time; the first two each add 25 Mystic Enhancement Ore and 30000 Mora, the third is used up and adds nothing (official refuses only past twice the cap), and after the next daily reset one more bundle adds them again.
   - [x] **In-game:** send the server contact `mail Keepsake Keepsake 101501:8`, claim it, then `mail Keepsake Keepsake 101501:5` and claim that; the bag holds 10 Torn Page: Toki Alley Tales (Prologue), its `globalItemLimit`, and a third such mail claims without adding any.
-  - [ ] **In-game:** pack edit: set `"everydayLimit": 1` on `Server/DropTable.json` row 1050163 (the `chest_drop_id` of scene 3 group 133104629's chests, gadget 70210101, near 162 201 689), restart, then open three of them in one day; the first two give their items, the third stays closed and unopened (the interaction is refused and its state stays), and after the next daily reset it opens.
+  - [ ] **In-game:** pack edit: set `"everydayLimit": 1` on `Server/DropTable.json` row 1050163 (the `chest_drop_id` of scene 3 group 133104629's chests, gadget 70210101, near 162 201 689), restart, then open 629001 (162 201 689) and 629006 (153 201 732), which the group's triggers bring in. The chain's third chest is always a drop 1001905 one (629010 to 629012), so type `suite 133104629 1 @<uid>` and open 629003 (153.976 201.622 732.291, config 629003 in its `SceneEntityAppearNotify`); the first two give their items, the third stays closed and unopened (the interaction is refused and its state stays), and after the next daily reset it opens.
   - [ ] **In-game:** pack edit: add `"everydayLimit": 1` to the `itemLimitType` 40 (`GATHER`) row of `Server/OutputControlLimit.json`, restart, then pick three Sweet Flowers in one day; the first two arrive, the third stays in the world and nothing is added, and after the next daily reset one picks again.
   - [ ] **In-game:** pack edit: set the first slot of `CONST_VALUE_OUTPUT_LIMIT_SWITCH` in `ExcelBinOutput/ConstValueExcelConfigData.json` to `"1"`, add `{"itemLimitType": 32, "itemType": "ITEM_VIRTUAL", "indexValue": 202, "outputLimit": 1}` (no `isForbidOutput`) to `Server/ItemLimit.json`, restart, then kill the hilichurls of an open world camp whose group entries name only a `drop_tag`; their Mora never drops while their other drops land, and with the switch emptied again the Mora drops (the row alone only counts).
   - [ ] **In-game:** pack edit: in `Server/RewardOutputControl.json`, set the `sourceType` of reward 200002 (Adventure Rank 2's reward, 8, `PLAYER_LEVEL_UPGRADE`) to 68 (the achievement type), restart, then on a fresh account reach Adventure Rank 2 and claim its reward in the Adventurer Handbook; the claim succeeds and nothing arrives, and with the pack's own row (8) on another fresh account the rewards arrive.
@@ -1372,7 +1372,7 @@ Crates: player-core (`scene_progress/chains.rs`, `scene_progress/trees.rs`), gam
 - [x] **ACC-271** A guest entering the world gets the owner's chain levels (`SceneOwnerGadgetChainLevelNotify` 29077, `is_enter_world` set) on its first scene init there.
   - unit-tested: player-core `a_guest_entering_gets_the_owner_s_levels_flagged_as_the_world_enter`
   - partial: sent on the guest's world enter / not resent to guests when the owner's levels change (7.2 only, no official 3.4 rule)
-  - [ ] **In-game:** as the host, raise a chain level (a chain worktop or the console), then have a second client join; the guest's gate trace shows `SceneOwnerGadgetChainLevelNotify` (29077) with the host's levels and `is_enter_world` true right after its scene init, and the chain-gated worktops show the host's level to the guest.
+  - [ ] **In-game:** as the host, raise a chain level (a chain worktop or the console) before any guest has joined since the host's world last left co-op (official keeps the world multiplayer after the last guest leaves, even across a held relog, so the offering then answers `MP_IN_MP_MODE` until the host leaves co-op from its own co-op menu), then have a second client join; the guest's gate trace shows `SceneOwnerGadgetChainLevelNotify` (29077) with the host's levels and `is_enter_world` true right after its scene init, and the chain-gated worktops show the host's level to the guest.
   - see also: FEA-142, FEA-200, WLD-188
 - [x] **ACC-201** Hitting a tree remembers it, drops wood by its chance after the cooldown (least recently hit trees forgotten), and saves the wood types obtained (the in-game tree check is the seam's tree item under WLD).
   - unit-tested: player-core `a_new_tree_is_remembered_and_its_first_hit_drops`, `a_hit_inside_the_cooldown_since_the_last_drop_is_ignored`, `the_chance_follows_the_trees_drops_and_holds_at_the_last`, `a_full_memory_forgets_the_least_recently_hit_tree`, `obtained_wood_types_round_trip`
@@ -1497,6 +1497,10 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `hp_sets_the_living_field_avatars_and_leaves_the_bench_and_the_drowned`, `hp_takes_one_percent_from_1_to_100`
   - see also: CMB-134
   - [x] **In-game:** with a full-HP team, type `hp 50 @<uid>` on stdin; the reply says `set <n> avatars to 50% of their max HP` and every team member's HP bar is at half.
+- [x] **ACC-322** `kill self` (official GM `KILL SELF`) lets every living field avatar fall with `PLAYER_DIE_KILL_BY_MONSTER`, as official `allAvatarDie`, so the dungeon die prompt, revive and settle rules all run; refused with no current avatar in a scene.
+  - unit-tested: game `kill_self_drops_the_living_field_team_as_killed_by_a_monster`, `kill_takes_only_self_and_needs_a_current_avatar_in_a_scene`
+  - see also: DUN-94, DUN-119
+  - [ ] **In-game:** with `godmode off`, type `dungeon 4382 @<uid>`, then `kill self @<uid>`; the reply says `the field team is down`, every portrait greys out and the die prompt offers revive.
 - [x] **ACC-226** `heal` revives and refills every field avatar.
   - unit-tested: game `heal_restores_every_team_avatar`, `heal_takes_no_arguments`
   - [x] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply says `healed <n> avatars` and every team member's HP bar is full again.
@@ -1528,7 +1532,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-315** `group setvar <group> <name> <value>` sets a declared variable of a group loaded in the target's scene (official GM `GROUP SETVAR`), raising its `VARIABLE_CHANGE`.
   - unit-tested: game `group_setvar_takes_a_group_a_variable_name_and_a_value`
   - see also: WLD-172
-  - [ ] **In-game:** in scene 20128 near group 220128004, type `group setvar 220128004 big_west 4 @<uid>`; the reply says `set big_west of group 220128004 to 4`, and after 1 s the camera turns to gadget 4013 for 4 s (its `VARIABLE_CHANGE_4127` trigger).
+  - [ ] **In-game:** in scene 20128 near group 220128004, type `group setvar 220128004 big_west 4 @<uid>`; the reply says `set big_west of group 220128004 to 4`, and after 1 s the camera turns to gadget 4013 for 4 s (its `VARIABLE_CHANGE_4127` trigger; with no tutorial or menu open, which pauses the scene clock the delay runs on).
 - [x] **ACC-316** `group reload <group>` unloads a group of the target's scene and loads it again from its save (official GM `GROUP UNLOAD` then `GROUP LOAD`), so its `GROUP_LOAD` triggers run on the suites it was saved in.
   - unit-tested: game `group_reload_takes_one_group`
   - see also: WLD-178
@@ -4029,8 +4033,10 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
   - [x] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
   - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (ACC-315; its
-    `VARIABLE_CHANGE_4127` trigger); after 1 s the camera turns to gadget 4013 for 4 s.
     - FAIL 2026-12-03 B-29: `group setvar` runs 4092 and the debug trigger of suite 3, but 4127 sends no `BeginCameraSceneLookNotify`.
+    `VARIABLE_CHANGE_4127` trigger) with no tutorial or menu open; after 1 s the camera turns to
+    gadget 4013 for 4 s. The delay runs on the dungeon's scene clock, which a paused client stops
+    (official `SceneTimer`), so a popup holds the look until it closes.
 - [x] **WLD-173** Scene sounds (`ScenePlaySound`, `ScenePlayerSoundNotify`), environment effects
   (`SetEnvironmentEffectState`, `LuaEnvironmentEffectNotify`), interact options
   (`SetPlayerInteractOption`, `LuaSetOptionNotify`), perform operations
@@ -8707,7 +8713,7 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
   - unit-tested: world-dungeon `revive_is_refused_inside_the_interval`, `revive_is_refused_when_none_are_left`, `revive_is_refused_once_the_team_lives_again`, `revive_counts_a_field_avatar_neither_alive_nor_dead_as_dead`, `a_refused_transfer_spends_no_revive`
 - [x] **DUN-94** A row with `isBanDieOptionReviveAfterSettle` refuses the die prompt's revive after the settle with `RETCODE_CUR_DUNGEON_SETTLED`, before any other check (official `handlePlayerReviveInDungeon`).
   - unit-tested: world-dungeon `revive_after_the_settle_is_refused_where_the_row_bans_it`, `revive_after_the_settle_goes_through_where_the_row_allows_it`, `a_banned_row_still_revives_before_the_settle`
-  - [ ] **In-game:** on a pack edit giving dungeon 4069 (scene 47716, a `DUNGEON_STAMINA_FIGHT` row with the flag and 10 revives) a `DUNGEON_COND_IN_TIME` pass cond, restart, `dungeon 4069 @<uid>`, let the whole team die and the timer settle the run as failed while the die prompt shows, then pick revive; the client shows the settled refusal and the team stays down.
+  - [ ] **In-game:** on a pack edit giving dungeon 4069 (scene 47716, a `DUNGEON_STAMINA_FIGHT` row with the flag and 10 revives) a `DUNGEON_COND_IN_TIME` pass cond, restart, `dungeon 4069 @<uid>` with `godmode off`, then `kill self @<uid>` at once (scene 47716 holds no monsters, and the pass cond's timer runs from the instance's creation, so no challenge needs starting); leave the die prompt up until the timer settles the run as failed about 61 s after entry, then pick revive; the client shows the settled refusal and the team stays down.
 - [x] **DUN-35** The die prompt's give up fails the dungeon and quits (at once with `is_quit_immediately`, else on the quit countdown); a player who gave up and came back gets the prompt again; replay restarts once the whole team is down. The 7.2 strengthen prompt's Leave Domain is a plain quit (`PlayerQuitDungeonReq`) and settles as cancelled, as official 3.4 settles every quit request.
   - unit-tested: world-dungeon `giving_up_at_once_fails_the_dungeon_and_quits`, `giving_up_not_at_once_fails_the_dungeon_and_leaves_on_the_quit_countdown`, `a_quit_request_with_the_whole_team_down_settles_as_cancelled`, `a_player_who_gave_up_and_came_back_gets_the_die_prompt_again`, `replay_restarts_once_the_whole_team_is_down`
   - [x] **In-game:** let monsters defeat the whole party in Valley of Remembrance I (5008); the all-dead prompt shows the strengthen advice (DUN-41) with "Leave Domain?" and "Revive". Pick "Leave Domain?": the 7.2 client sends `PlayerQuitDungeonReq` with `is_quit_immediately`, the domain settles as cancelled (result 3) and the loading screen takes the player straight to the entrance, as official `handlePlayerQuitDungeon` does for every quit request.
@@ -8723,7 +8729,7 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
   - [ ] **In-game:** `dungeon 8 @<uid>` (scene 20006) with `godmode off`; walk on to way point 3 (it lists group 220006002), kill some of that group's monsters but not all, then let them defeat the whole party and pick revive; the party comes back at way point 3 and the monsters killed before the death stand again at full HP.
 - [x] **DUN-119** A whole party with no HP left after the run has settled gets no die prompt: the player quits the dungeon at once (official `procAfterAvatarDie`'s `quitCurDungeon(ALL_DIED)`).
   - unit-tested: world-dungeon `an_all_dead_team_in_a_settled_run_quits_without_a_prompt`
-  - [ ] **In-game:** on DUN-94's pack edit of dungeon 4069 (a `DUNGEON_COND_IN_TIME` pass cond), `dungeon 4069 @<uid>` with `godmode off`, let the timer fail the run with the party alive, then let the monsters defeat the whole party before the quit countdown ends; no die prompt shows and the loading screen takes the player to the entrance.
+  - [ ] **In-game:** on DUN-94's pack edit of dungeon 4069 (a `DUNGEON_COND_IN_TIME` pass cond), `dungeon 4069 @<uid>` with `godmode off`, let the timer fail the run with the party alive (about 61 s after entry; no challenge needs starting), then type `kill self @<uid>` before the quit countdown ends; no die prompt shows and the loading screen takes the player to the entrance.
 - [x] **DUN-38** `DungeonPlayerDieNotify` names the murderer on 7.2: its entity id (7.2 field 4) and its monster or gadget id (official `setMurdererEntityProtoInfo`).
   - unit-tested: world-dungeon `the_die_notify_names_the_murderer_and_its_monster`; proto-v72 `v72_dungeon_player_die_notify_names_the_murderer_at_4`
   - [ ] **In-game:** let a domain's monsters defeat the whole party; the die prompt names the monster that landed the last hit. Unticked: the die notify now also carries the strengthen advice (DUN-41).
@@ -10300,7 +10306,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - plan: 061 (task "032 routes into `feed`")
   - [ ] **In-game:** with hidden achievement 81005 (`SIT_DOWN_IN_POINT` scene 3, `SitPointOnStatue_ForAchievement`) open, sit on the seat in the hands of Mondstadt's Statue of the Anemo Archon (scene 3, near 2318, 270, -755); 81005 completes. Sitting on any other bench leaves it open.
     - FAIL 2026-12-03 B-14: SLOW, the seat marker shows on the palm but no Sit prompt appears.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2011001 2011 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (activity 2011 lists watcher 12011305, `CAPTURE_ENV_ANIMAL_REACH_NUM` 28050105, 8), relog, `spawn monster 28050105 1` and catch the wisp; the watcher moves by one, and catching a lizard leaves it.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2011001 2011 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (activity 2011 lists watcher 12011305, `CAPTURE_ENV_ANIMAL_REACH_NUM` 28050105, 8), relog, `spawn monster 28050105 1` and catch the wisp by hand (its interact prompt; `widget catch` is Linnea's net and refuses any other avatar); the watcher moves by one, and catching a lizard leaves it.
 - [x] **QST-252** `TELEPORT_WITH_CERTAIN_PORTAL` moves its watcher as official `jumpToScene`: a transfer to scene point p0 of the main world scene (3) adds one when it starts.
   - unit-tested: world-scene `a_transfer_to_a_point_tells_who_jumped_where`; player-watcher `teleport_with_certain_portal_counts_its_point_in_the_main_scene_only`
   - [x] **In-game:** with hidden achievement 81004 (`TELEPORT_WITH_CERTAIN_PORTAL` 25) open, walk into the portal of scene 3 point 25 (gadget 70110003, area 1); 81004 completes.
@@ -11747,15 +11753,17 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     the group load trigger. With `openstate 1406 1` and `give 107010 70`, offer the Frostbearing
     Tree (offering 1) up to level 8, then `tp 1934 198 -1266 3` and back so the group reloads; its
     `GetOfferingLevel` puts gadget 191001 in state 902 (903 at level 12).
-- [x] **FEA-143** Post-3.4 offering actions (`GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR`, `IMPROVE_TPS_STAMINA`, the open state rows' `actionVec`) and the post-3.4 offerings' open state ids.
-  - unit-tested: feature-exploration `a_level_up_sets_its_quest_global_var`, `a_unique_item_is_granted_only_while_none_is_held`, `a_level_up_raises_the_tps_stamina_limit_and_leaves_the_current`, `an_offering_opening_runs_its_open_state_actions`, `another_open_state_runs_no_offering_actions`, `an_unlock_point_takes_the_row_scene_unless_it_names_one`, `post_3_4_offering_names_resolve_to_their_7_2_ids`; resources `an_offering_level_row_without_a_level_reads_level_zero`, `offering_version_and_open_state_rows_read_their_7_2_keys`; player-core `prop_ids_match_the_client_prop_type_numbers`, `a_first_login_starts_tps_stamina_full_at_its_base_limit`, `the_tps_stamina_bound_is_the_7_2_tps_limit_plus_its_extra`, `stamina_rules_read_the_7_2_const_values`
+- [x] **FEA-143** Post-3.4 offering actions (`GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR`, `IMPROVE_TPS_STAMINA`, the open state rows' `actionVec`) and the post-3.4 offerings' open state ids. A post-3.4 level row's explore gate (its areas pooled at its percent) stops a continuous offering below it, and refuses it with `OFFERING_LEVEL_LIMIT` when the next level is gated.
+  - unit-tested: feature-exploration `a_continuous_offering_stops_below_a_levels_explore_percent`, `a_continuous_offering_whose_next_level_is_unexplored_is_refused`, `a_level_up_sets_its_quest_global_var`, `a_unique_item_is_granted_only_while_none_is_held`, `a_level_up_raises_the_tps_stamina_limit_and_leaves_the_current`, `an_offering_opening_runs_its_open_state_actions`, `another_open_state_runs_no_offering_actions`, `an_unlock_point_takes_the_row_scene_unless_it_names_one`, `post_3_4_offering_names_resolve_to_their_7_2_ids`; resources `an_offering_level_row_without_a_level_reads_level_zero`, `an_offering_level_row_reads_its_explore_gate`, `offering_version_and_open_state_rows_read_their_7_2_keys`; player-core `prop_ids_match_the_client_prop_type_numbers`, `a_first_login_starts_tps_stamina_full_at_its_base_limit`, `the_tps_stamina_bound_is_the_7_2_tps_limit_plus_its_extra`, `stamina_rules_read_the_7_2_const_values`
   - [x] **In-game:** at adventure rank 28 or more run `openstate 6004 1` (offering 10, the first
     Nod-Krai shrine); cutscene 188 plays, the client gets `OpenStateChangeNotify` with 6013 at 1,
     and waypoint 1708 of scene 3 shows unlocked on the map.
-  - [ ] **In-game:** with offering 10 open, `give 308 60` and offer twice at its shrine (scene 3,
-    by waypoint 1708); the gadget 220123 shows once in the bag after level 1 and is not granted a
-    second time at level 2, and level 2 sends `QuestGlobalVarNotify` with 7603901 at 1.
     - FAIL 2026-12-03 B-32: at 10% Paha Isle exploration one offer (120 sigils) went 0 -> 4; the per-level exploration gate (30, 50, 70%) is not enforced.
+  - [ ] **In-game:** with offering 10 open and exactly 60 Luna Sigils (308) held, `tp 3713 234.5 9183 3`,
+    `areaexplore 70 10% @<uid>` and offer at the shrine; `PlayerOfferingRsp` says level 1 (level 2
+    needs 30%), 30 sigils are left and the gadget 220123 shows in the bag. Then
+    `areaexplore 70 30% @<uid>` and offer again: level 2, `QuestGlobalVarNotify` with 7603901 at 1,
+    and no second 220123.
   - [x] **In-game:** run `openstate 4004 1` and `give 302 30`, then offer at the Fountain of Lucine
     (offering 7); it rises to level 1 instead of answering `OFFERING_NOT_OPEN`.
   - [ ] **In-game:** run `openstate 7011 1` and `give 107036 3`, then offer at the altar of
@@ -13422,7 +13430,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5017001 5017 <begin> <end>`,
     with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month later (both
     like `2026-11-22T05:00:00Z`), log in, then `tp -2302 225 -4228 3`; group 133209058 (scene 3)
-    loads with its three puzzle gadgets. Turn all three, defeat both monster waves; the reward of
+    loads with its three puzzle gadgets. An account that held 5017 before needs a schedule id it
+    never held (say 5017003) here and in the checks below: setting a held schedule again keeps its
+    record, closed content included, as official. Turn all three, defeat both monster waves; the reward of
     3007401 arrives and the server log has no `FinishExpeditionChallenge` failure.
     - FAIL 2026-12-04 A-11: with 5017001 open since 2026-12-03T21:00Z, relog and `tp -2302 225 -4228 3`; group 133209058 does not load (`group reload` says it does not load in the scene now).
   - [ ] **In-game:** with the same entry, after the next 04:00 reset, `tp -2612 200 -4089 3`; group
@@ -13447,7 +13457,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - crates: feature-activity (`expedition_path.rs`, `expedition.rs`, `assist.rs`), resources, transport, multi, game (console, `seam/activity.rs`, `save/offline.rs`, `multi/social.rs`)
   - see also: FEA-258
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5017001 5017 <begin> <end>`,
-    with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month later, log
+    with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month later (a
+    schedule id the account never held, as FEA-258 says), log
     in with the gate trace on; `ActivityInfoNotify` (or `GetActivityInfoRsp`) for 5017 lists seven
     paths on seven distinct marks, the difficulty 1 path locked under the current challenge, and
     the expedition page shows them.
@@ -17129,8 +17140,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - unit-tested: resources `a_schedule_row_reads_its_window_as_utc_instants`, `an_empty_table_reads_as_no_schedules`, `a_zone_less_time_or_an_unknown_field_is_refused`, `a_schedule_id_given_twice_fails_the_load`; multi `a_schedule_row_is_a_pack_activity_entry`, `a_row_naming_an_unknown_activity_or_an_empty_window_is_returned_not_loaded`, `an_operator_entry_on_a_pack_schedule_id_replaces_it_and_its_removal_restores_it`, `an_operator_entry_of_another_kind_leaves_the_pack_entry_with_its_id`, `pack_entries_are_served_until_an_operator_entry_takes_their_id`
   - partial: the table (pack format 2.17), multi's pack entries and the operator override, and the table holds 14 schedules (activities 2052, 5002, 5119, 5148, 5269, 5294, 5299, 5338, 5350, 5352, 5353, 5354, 5356, 6015) / the other activities have none
   - waiting: server data (079 "Activity schedules and conditions")
-  - [ ] **In-game:** add a `Server/ActivitySchedule.json` row `{"scheduleId": 5357001, "activityId": 5357, "beginTime": <a day ago>, "endTime": <a month ahead>}` (times like `2026-11-26T04:00:00Z`) to the pack, restart multi and the game with no operator entry for schedule 5357001, log in; the events menu lists Wavebinder. Run `open-shen-cli activity calendar set activity 5357001 5357 <two days ago> <a minute ago>`; it leaves the menu without a restart. Run `open-shen-cli activity calendar remove activity 5357001`; it is back.
     - FAIL 2026-12-03 A-9: after the operator entry ended Wavebinder and was removed, the schedule notify reopened 5357001 but `GetActivityInfoRsp` kept 5357 out (also after a relog); the menu never listed it again.
+  - [ ] **In-game:** add a `Server/ActivitySchedule.json` row `{"scheduleId": 5357001, "activityId": 5357, "beginTime": <a day ago>, "endTime": <a month ahead>}` (times like `2026-11-26T04:00:00Z`) to the pack, restart multi and the game with no operator entry for schedule 5357001, log in; the events menu lists Wavebinder. Run `open-shen-cli activity calendar set activity 5357001 5357 <the row's begin> <two months ahead>`; without a restart `ActivityScheduleInfoNotify` and 5357's `ActivityInfoNotify` carry the new end. Run `open-shen-cli activity calendar remove activity 5357001`; both carry the row's end again and Wavebinder stays listed. Use an account whose 5357 record was never closed on 5357001: an entry that ends the schedule settles the record, and official keeps a settled record of the same schedule settled when its window comes back (FEA-225).
   - plan: 036, 062
   - see also: FEA 10.19
 
