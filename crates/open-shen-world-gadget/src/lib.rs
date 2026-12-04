@@ -393,6 +393,10 @@ fn set_member_state(world: &mut World, gadget: Entity, state: u32) {
 
 fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
     persist::forget_on_refresh(world, entity);
+    // A despawn here would drop its queued `OnDie`, `VISION_DIE` and records.
+    if world.get::<death::Dying>(entity).is_some() {
+        return;
+    }
     if world.get::<Monster>(entity).is_some() {
         monster::remove_member(world, entity, mode);
     } else {

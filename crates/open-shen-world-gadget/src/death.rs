@@ -55,6 +55,10 @@ pub struct DieDrop {
 #[derive(Component)]
 pub(crate) struct ScriptDeath;
 
+/// On a dead gadget or monster until its queued leave runs; a group removal leaves it to that.
+#[derive(Component)]
+pub(crate) struct Dying;
+
 /// Queued behind a death's `GadgetDied`: the steps that need the gadget there.
 #[derive(Debug)]
 pub(crate) struct GadgetDying(Entity);
@@ -75,6 +79,9 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         return;
     };
 
+    if let Some(from) = world.get::<FromGroup>(died.entity).copied() {
+        record_oneoff_death(world, from);
+    }
     die(world, died.entity, event);
 }
 
@@ -102,6 +109,7 @@ fn die(world: &mut World, gadget: Entity, event: GadgetDied) {
     let (source_eid, killer) = (event.entity_id, event.killer);
     let from = world.get::<FromGroup>(gadget).copied();
 
+    world.entity_mut(gadget).insert(Dying);
     emit(world, event);
     emit(world, GadgetDying(gadget));
     if let Some(from) = from {
@@ -426,6 +434,86 @@ mod tests {
             .filter(|step| steps.contains(step))
             .collect();
         assert_eq!(seen, steps);
+    }
+
+    fn config_die_hook(world: &mut World, gadget: Entity) {
+        let config = world
+            .get::<FromGroup>(gadget)
+            .map_or(0, |from| from.config_id.0);
+        world
+            .resource_mut::<Log>()
+            .0
+            .push(format!("die hook {config}"));
+    }
+
+    #[test]
+    fn a_hit_killing_two_one_offs_whose_first_trigger_refreshes_runs_both_deaths_once() {
+        let crates = (1..=2).map(|config| {
+            format!(
+                "{{ config_id = {config}, gadget_id = {CRATE}, isOneoff = true, \
+                   pos = {{ x = 150, y = 0, z = {} }}, level = 1 }}",
+                149 + config
+            )
+        });
+        let source = format!(
+            "gadgets = {{ {} }}\n\
+             triggers = {{ {{ config_id = 11, name = \"died\", \
+               event = EventType.EVENT_ANY_GADGET_DIE, source = \"\", \
+               action = \"action_died\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1, 2 }}, triggers = {{ \"died\" }}, rand_weight = 100 }}, \
+               {{ triggers = {{ \"died\" }}, rand_weight = 100 }} }}\n\
+             function action_died(context, evt) \
+               Record(context, \"died \" .. evt.param1) \
+               if evt.param1 == 1 then Refresh(context, 2) Record(context, \"refreshed\") end end\n",
+            crates.collect::<Vec<_>>().join(", ")
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let (first, second) = (
+            harness.gadget(group, 1).unwrap(),
+            harness.gadget(group, 2).unwrap(),
+        );
+        let ids = [harness.entity_id(first), harness.entity_id(second)];
+        harness
+            .world
+            .resource_mut::<GadgetDieHooks>()
+            .0
+            .push(config_die_hook);
+        harness.log();
+        harness.sent::<SceneEntityDisappearNotify>();
+
+        kill(&mut harness.world, first, HpReason::SubAbility, None);
+        kill(&mut harness.world, second, HpReason::SubAbility, None);
+        harness.settle();
+
+        assert_eq!(
+            harness.log(),
+            [
+                "die hook 1",
+                "7 died 1",
+                "7 refreshed",
+                "die hook 2",
+                "7 died 2"
+            ]
+        );
+        let gone: Vec<(Vec<u32>, VisionType)> = harness
+            .sent::<SceneEntityDisappearNotify>()
+            .into_iter()
+            .map(|(_, notify)| (notify.entity_list, notify.disappear_type))
+            .collect();
+        let died = ids.map(|id| (vec![id.raw()], VisionType::DIE));
+        assert_eq!(gone, died);
+        assert_eq!(
+            (harness.gadget(group, 1), harness.gadget(group, 2)),
+            (None, None)
+        );
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        let oneoff: Vec<_> = records.oneoff_dead.keys().copied().collect();
+        let both = [1, 2].map(|config| (MemberKind::Gadget, ConfigId(config)));
+        assert_eq!(oneoff, both);
     }
 
     #[test]

@@ -5174,7 +5174,8 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `die_hooks_run_while_the_dead_gadget_is_still_there`,
     `a_create_after_a_script_kill_in_one_action_is_not_recorded_dead`,
     `a_one_off_killed_then_created_in_one_action_stays_dead`,
-    `a_gadget_killed_through_its_hp_runs_the_die_effects_then_on_die_then_raises_its_death`
+    `a_gadget_killed_through_its_hp_runs_the_die_effects_then_on_die_then_raises_its_death`,
+    `a_hit_killing_two_one_offs_whose_first_trigger_refreshes_runs_both_deaths_once`
   - [ ] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
   - [ ] **In-game:** break a destructible gadget whose group has an `ANY_GADGET_DIE` trigger by
@@ -6452,7 +6453,8 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   `serverScript` runs `Scripts/Monster/<name>.lua`'s `OnDie(context, element_type, strike_type)`
   after its death drops, still in the scene (the killing hit's element and strike 0, else 0 and
   5), and `ScriptLib.DropSubfield` drops from the context monster.
-  - unit-tested: world-gadget `die_hooks_run_after_the_kill_event_while_the_monster_is_in_the_scene`;
+  - unit-tested: world-gadget `die_hooks_run_after_the_kill_event_while_the_monster_is_in_the_scene`,
+    `a_hit_killing_two_monsters_whose_first_trigger_refreshes_runs_both_deaths_once`;
     script-world-gadget
     `a_monster_controllers_on_die_runs_in_the_scene_and_one_without_runs_nothing`,
     `on_die_takes_the_killing_hits_element_or_the_no_hurt_defaults`; world-combat

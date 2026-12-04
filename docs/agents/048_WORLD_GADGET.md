@@ -1923,9 +1923,9 @@ On world-combat's `CreatureDied` for a gadget, in official `Gadget::onDie` order
 4. `on_member_died(Killed)` (046), then raise `ANY_GADGET_DIE { param1: config_id, source_eid,
    uid: killer }`. A script kill settles after its action, so when a create in that action has
    refilled the slot the death is recorded as `Removed` (no dead or one-off record) and the event
-   still raised. A one-off is recorded at the script kill itself (`record_oneoff_death`, official
-   `Group::onGroupGadgetDieEvent` runs at the kill), so a create of it in that action is refused
-   as official `Group::createGadget` refuses a dead one-off.
+   still raised. A one-off is recorded at the kill itself, HP or script (`record_oneoff_death`,
+   official `Group::onGroupGadgetDieEvent` runs at the kill), so a create of it in that action is
+   refused as official `Group::createGadget` refuses a dead one-off.
    A script kill (`remove_member`) runs the death from the kill instead (`die_by_script`), as
    official `Gadget::onDie` runs inside `subCurHpToZero`, and marks the gadget `ScriptDeath` so
    the `CreatureDied` pass skips it. It queues, in official order (`dropDie` and the quest event,
@@ -1937,6 +1937,11 @@ On world-combat's `CreatureDied` for a gadget, in official `Gadget::onDie` order
    path above queues the same three through the same routine (`die`), so its `OnDie` also runs
    after the drop and before `ANY_GADGET_DIE` (test
    `a_gadget_killed_through_its_hp_runs_the_die_effects_then_on_die_then_raises_its_death`).
+   Until `GadgetDying` runs, the dead gadget is marked `Dying`, and a group removal of any mode
+   (a refresh, a suite change, `KillEntityByConfigId`) leaves it to that queued leave, so a hit
+   killing two members whose first trigger removes the second still runs the second's `OnDie`,
+   `VISION_DIE` and dead record once (official ran them before any trigger; test
+   `a_hit_killing_two_one_offs_whose_first_trigger_refreshes_runs_both_deaths_once`).
    `SetGadgetHp` taking a
    gadget to zero HP is a script kill too (official `setCurHpPercent` ends in `onDie`). A kill
    then an unload of the same group in one action runs the whole death and still delivers
