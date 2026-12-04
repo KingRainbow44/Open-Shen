@@ -14,7 +14,8 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   `proto/schema.lock`.
 - `proto/store.proto`: `BannerOverridesBin`, a `GachaBanner` calendar entry's payload.
 - `src/banner.rs`: `Banner`, `BannerSet` (rows validated once per world, draws and guarantee
-  rules included, so a loaded banner always finishes a pull; the official parent prob rows derived
+  rules included, so a loaded banner always finishes a pull; a row whose prefab the 7.2 client
+  lacks, `GachaShowPanel_A316` on, left out; the official parent prob rows derived
   from the client's gacha constants; `rules_of` and `wish_config`; `permanentScheduleId` rows open
   with no calendar entry), `BannerEntry`, `BannerCond` (3.4 level and quest condition codes),
   `BannerOverrides` (an `up4` override also shows as `display_up4` unless that is overridden too),

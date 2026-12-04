@@ -10864,11 +10864,14 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     pulls go through. A swap of `DoGachaRsp` 7 and 11 or `GachaInfo` 15 and 12 would put the
     fate's item id in the limit and the limit in the ten-pull cost item.
 - [x] **FEA-15** Beginners' Wish gives Noelle in its first ten-pull and leaves the wish menu after 20 wishes, Wanderlust Invocation staying.
-  - unit-tested: feature-gacha `a_beginner_ten_pull_hands_out_its_specified_avatar_and_leaves_the_daily_count`, `the_beginner_banner_takes_its_first_ten_cost_once_and_leaves_the_list_after_20_wishes`
+  - unit-tested: feature-gacha `a_beginner_ten_pull_hands_out_its_specified_avatar_and_leaves_the_daily_count`, `the_beginner_banner_takes_its_first_ten_cost_once_and_leaves_the_list_after_20_wishes`, `prefabs_before_the_first_one_the_client_lacks_ship`, `a_banner_whose_prefab_the_client_lacks_is_dropped`
   - [x] **In-game:** on a fresh account, make one ten-pull on Beginners' Wish; Noelle is among the
     ten results.
   - [x] **In-game:** on a fresh account, make two ten-pulls on Beginners' Wish, then reopen the wish
     menu; Beginners' Wish is gone and Wanderlust Invocation stays.
+  - [ ] **In-game:** (R-9) with calendar entries open on banners 316, 317 and 318 beside the
+    others, open the wish menu on a fresh account and page through every banner; no "Failed to
+    load resources" popup shows, every listed banner renders, and none of the three is listed.
 - [x] **FEA-16** Every wish screen moves the gacha random on and a wish must echo it: a stale random charges nothing, and a refusal still carries the moved-on random the next wish may echo.
   - unit-tested: feature-gacha `each_gacha_info_moves_the_random_on`, `a_wish_with_a_stale_random_charges_nothing`, `a_refused_wish_answers_the_stored_random_and_the_next_wish_may_echo_it`, `a_spawned_player_has_a_random_to_echo`
   - [x] **In-game:** open the wish menu, close it, open it again, then make a single pull on

@@ -26,6 +26,8 @@ const COND_QUEST_FINISH: u32 = 4;
 const COND_PLAYER_LEVEL_GREAT_EQUAL: u32 = 14;
 /// Grasscutter's end time for its permanent banners, 2031-01-01 UTC.
 const PERMANENT_END: UnixMillis = UnixMillis(1_924_992_000_000);
+/// `GachaShowPanel_A316` is the first prefab seen failing to load in the 7.2 client.
+const FIRST_PREFAB_NOT_IN_CLIENT: u32 = 316;
 
 /// One open banner: a calendar or permanent entry over its validated row, overrides applied.
 pub struct Banner<'a> {
@@ -101,11 +103,14 @@ impl BannerSet {
         let valid: BTreeSet<u32> = tables
             .banners
             .iter()
-            .filter(|row| match check_row(&data, tables, row) {
-                Ok(()) => true,
-                Err(error) => {
-                    warn!("gacha banner {} dropped: {error}", row.id);
-                    false
+            .filter(|row| {
+                let checked = check_row(&data, tables, row).and_then(|()| check_prefabs(row));
+                match checked {
+                    Ok(()) => true,
+                    Err(error) => {
+                        warn!("gacha banner {} dropped: {error}", row.id);
+                        false
+                    }
                 }
             })
             .map(|row| row.id)
@@ -340,6 +345,8 @@ pub enum BannerError {
     BadGuarantee(u32),
     #[error("the row has no {0:?} up list to override")]
     NoUpToOverride(Rarity),
+    #[error("prefab {0} is not in the 7.2 client")]
+    PrefabNotInClient(String),
     #[error("banner row {0} does not exist or was dropped")]
     MissingRow(u32),
     #[error("condition kind {kind} with params {params:?} is not a level or quest condition")]
@@ -611,6 +618,22 @@ fn check_row(
     check_draws(rule, pool, &row.up)
 }
 
+fn check_prefabs(row: &GachaBannerRow) -> Result<(), BannerError> {
+    let paths = [&row.prefab_path, &row.preview_prefab_path];
+    match paths.into_iter().find(|path| !client_ships(path)) {
+        Some(path) => Err(BannerError::PrefabNotInClient(path.clone())),
+        None => Ok(()),
+    }
+}
+
+/// Any shape but `GachaShowPanel_A<n>`, bare or under `UI_Tab_`, is taken as shipped.
+fn client_ships(path: &str) -> bool {
+    let panel = path.strip_prefix("UI_Tab_").unwrap_or(path);
+    let number = panel.strip_prefix("GachaShowPanel_A");
+    let number = number.and_then(|number| number.parse::<u32>().ok());
+    number.is_none_or(|number| number < FIRST_PREFAB_NOT_IN_CLIENT)
+}
+
 /// The params `guarantee`'s kind reads are set, and its pull lands on a drawn item type.
 fn rule_drawable(
     guarantee: &GuaranteeRule,
@@ -730,6 +753,38 @@ mod tests {
         );
 
         assert_eq!(open(&world, NOW, 60), [(12, CHARACTER)]);
+    }
+
+    #[test]
+    fn prefabs_before_the_first_one_the_client_lacks_ship() {
+        assert!(client_ships("GachaShowPanel_A308"));
+        assert!(client_ships("UI_Tab_GachaShowPanel_A315"));
+        assert!(!client_ships("GachaShowPanel_A316"));
+        assert!(!client_ships("UI_Tab_GachaShowPanel_A318"));
+        assert!(client_ships("GachaShowPanel_B001"));
+        assert!(client_ships(""));
+    }
+
+    #[test]
+    fn a_banner_whose_prefab_the_client_lacks_is_dropped() {
+        let data = pack_with(|row| {
+            if row.id == CHARACTER {
+                row.prefab_path = "GachaShowPanel_A316".to_owned();
+            }
+            if row.id == WEAPON {
+                row.preview_prefab_path = "UI_Tab_GachaShowPanel_A318".to_owned();
+            }
+        });
+        let mut world = world_over(data);
+
+        let entries = [
+            entry(SCHEDULE, CHARACTER),
+            entry(11, WEAPON),
+            entry(12, SPECIAL),
+        ];
+        apply_banner_windows(&mut world, 1, entries);
+
+        assert_eq!(open(&world, NOW, 60), [(12, SPECIAL)]);
     }
 
     #[test]
