@@ -6228,7 +6228,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
     `a_player_count_change_leaves_dungeon_monsters_alone`,
     `a_player_leaving_rescales_monsters_back`, `a_dying_monster_is_not_rescaled`
   - see also: MP-24, MP-26
-  - [ ] **In-game:** in co-op, damage a hilichurl, then a guest joins; the hilichurl's HP bar shows
+  - [x] **In-game:** in co-op, damage a hilichurl, then a guest joins; the hilichurl's HP bar shows
     the rescaled maximum.
     - 2026-12-01: unticked for a rerun; rescaling now reads `EntityMultiPlayerExcelConfigData`.
 - [x] **WLD-304** Summons alive by their owner leave the scene with it.
@@ -7682,9 +7682,9 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
 - [x] **CMB-6** Monsters rescale for co-op: the `EntityMultiPlayerExcelConfigData` percent column (every `mpPropID`, 101-109 included) for the player count, rescaled with the HP ratio kept when players join or leave, and the official adjusted monster level formula.
   - unit-tested: world-combat `a_two_player_monster_gets_the_first_mp_percent_column`, `a_monster_naming_a_10x_mp_row_scales_by_the_player_count`, `refresh_mp_props_rescales_and_keeps_the_hp_ratio`, `refresh_mp_props_ignores_a_monster_without_an_mp_row`, `adjusted_level_follows_the_official_formula`, `a_non_positive_adjusted_level_falls_back_to_the_base_level`; resources `the_real_pack_finds_every_monsters_mp_prop_among_the_entity_multi_player_rows`
   - see also: MP-24, MP-26
-  - [ ] **In-game:** reading the gate trace, note a hilichurl's `FIGHT_PROP_MAX_HP` in its appear info while alone, then let a co-op guest join; its `EntityFightPropUpdateNotify` raises max HP by the two-player MP percent (1.5 times) and `FIGHT_PROP_CUR_ATTACK` 1.1 times, the HP bar keeps the same fraction, and the values fall back once the guest leaves.
+  - [x] **In-game:** reading the gate trace, note a hilichurl's `FIGHT_PROP_MAX_HP` in its appear info while alone, then let a co-op guest join; its `EntityFightPropUpdateNotify` raises max HP by the two-player MP percent (1.5 times) and `FIGHT_PROP_CUR_ATTACK` 1.1 times, the HP bar keeps the same fraction, and the values fall back once the guest leaves.
     - 2026-12-01: unticked for a rerun; the percents now come from `EntityMultiPlayerExcelConfigData`. The pack's row 1 carries official 3.4's ATK percents 0.1, 0.25 and 0.4.
-  - [ ] **In-game:** reading the gate trace, `spawn monster 26140105 1 90` (a `Golem_Centaur` row, `mpPropID` 106) alone, then again with one co-op guest in the world; the second one's appear info carries 1.7 times the first one's `FIGHT_PROP_MAX_HP` and 1.15 times its `FIGHT_PROP_CUR_ATTACK`.
+  - [x] **In-game:** reading the gate trace, `spawn monster 26140105 1 90` (a `Golem_Centaur` row, `mpPropID` 106) alone, then again with one co-op guest in the world; the second one's appear info carries 1.7 times the first one's `FIGHT_PROP_MAX_HP` and 1.15 times its `FIGHT_PROP_CUR_ATTACK`.
 - [x] **CMB-7** Gadgets get props as official `Gadget::assignProp`: the prop row's curve-scaled bases, else the config's flat props, else copied from their creator (base layer and level); a gadget with HP starts alive at full HP under its config's lock and invincible piles.
   - unit-tested: world-combat `a_prop_row_scales_each_base_by_its_curve`, `a_prop_row_without_a_curve_at_the_level_fails_as_official_assign_prop`, `a_config_property_gives_flat_props`, `a_creator_property_gadget_takes_its_props_from_the_creator`, `a_creator_property_gadget_copies_the_creators_unbuffed_props_and_level`, `a_gadget_with_hp_starts_alive_at_full_hp_under_its_config_piles`, `a_gadget_at_zero_hp_has_props_but_no_life`, `a_gadget_without_props_is_left_alone`
   - [ ] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each still reacts to the interaction or the hit.
@@ -10481,6 +10481,7 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
   - unit-tested: player-watcher `kill_group_monster_counts_kills_in_the_listed_groups`, `kill_group_specific_monster_needs_group_and_config`, `battle_for_monster_die_or_counts_every_listed_kill`, `battle_for_monster_die_and_waits_for_every_listed_monster`, `battle_for_monster_die_and_keeps_its_kills_while_dormant`; game `a_death_to_a_monster_s_gadget_counts_as_the_monster`
   - [ ] **In-game:** in co-op, both players stand by monster 21011501 and fight it until it has turned on each of them, then one kills it; achievement 82055 (`BATTLE_FOR_MONSTER_DIE_OR`, or its siblings 82056 and 82057 once it is done) progresses for both players. Official 3.4 credits only the killer, the players in the monster's alert set and those it killed, so a console `killall` of a fresh spawn moves it for the `killall` target alone.
     - FAIL 2026-11-30 L32-3: in co-op a 21011501 kill moved 82056 and 82057 (82055 was already finished on both) only for the killer, or for the world owner on a console kill, never for both players. Fixed for rerun: official 3.4 credits only the killer, the players on the monster's alert set and those it killed, and the run never showed the second player on that set; the check now has both players fight it first, so a second player still left out points at the alert set itself.
+    - FAIL 2026-12-04 B-34: the guest killed a spawned 21011501 that only it had alerted (00:37:45Z); no `AchievementUpdateNotify` for 82056/82057 went to the guest (or the host).
   - [x] **In-game:** kill one of monsters 26040101 to 26040104, relog, then kill the rest; achievement 82091 (`BATTLE_FOR_MONSTER_DIE_AND`) completes.
 - [x] **QST-167** Monster death kinds: `MONSTER_DIE` and `MONSTER_CATEGORY_DIE` (the handbook category code; a co-op kill only with the row's co-op flag), `MP_KILL_MONSTER_NUM` and `MP_KILL_MONSTER_ID_NUM` (describe ids, monster ids) and `KILL_MONSTER_IN_AREA` (the script areas and describe ids).
   - unit-tested: player-watcher `monster_die_counts_a_co_op_kill_only_when_the_row_allows_it`, `monster_category_die_counts_its_category_and_a_co_op_kill_only_when_allowed`, `the_mp_kill_kinds_read_the_describe_id_and_the_monster_id`, `kill_monster_in_area_needs_a_listed_area_and_describe_id`
@@ -11710,6 +11711,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     - FAIL 2026-12-03 B-8: the panel stayed at level 2 and "60 / 10" after replies with levels 3
       and 4 (the Fountain of Lucine likewise until reopened). Fixed for rerun: a successful offer
       now resends `PlayerOfferingDataNotify`, which the 7.2 client's panel redraws from.
+    - FAIL 2026-12-03 B-31: rerun on e7b5597f7: two offers (Notify then Rsp, levels 9 and 10) leave the panel at 8 and "370 / 10" until reopened.
 - [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
   - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_7_2_code`
   - [x] **In-game:** on a fresh account with `openstate 2000 1`, `tp -2465.5 448.8 -4422.1 3` and
@@ -11746,7 +11748,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
   - [ ] **In-game:** with offering 10 open, `give 308 60` and offer twice at its shrine (scene 3,
     by waypoint 1708); the gadget 220123 shows once in the bag after level 1 and is not granted a
     second time at level 2, and level 2 sends `QuestGlobalVarNotify` with 7603901 at 1.
-    - FAIL 2026-12-03 B-9: Construct stays greyed until Paha Isle exploration reaches 10%, so no offer can be sent.
+    - FAIL 2026-12-03 B-32: at 10% Paha Isle exploration one offer (120 sigils) went 0 -> 4; the per-level exploration gate (30, 50, 70%) is not enforced.
   - [x] **In-game:** run `openstate 4004 1` and `give 302 30`, then offer at the Fountain of Lucine
     (offering 7); it rises to level 1 instead of answering `OFFERING_NOT_OPEN`.
   - [ ] **In-game:** run `openstate 7011 1` and `give 107036 3`, then offer at the altar of
@@ -16126,7 +16128,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - unit-tested: world-scene `a_co_op_revive_in_the_same_scene_keeps_the_share`, `a_co_op_move_to_another_world_scene_keeps_the_share`, `a_co_op_domain_fields_the_team_and_leaving_it_brings_the_share_back`, `a_co_op_entry_keeps_the_share_led_by_its_first_when_the_lead_is_outside_it`, `a_co_op_domain_on_the_candidate_lock_brings_the_share_back_after_a_switch_inside`, `a_kept_share_is_cut_to_its_lead_once_a_third_player_has_joined`, `leaving_the_world_drops_the_share`, `an_entry_keeps_the_share_led_by_its_first_when_the_current_avatar_is_outside_it`, `an_entry_fields_the_team_solo_or_without_a_share_that_fits_it`; game `a_co_op_host_revived_after_its_share_died_fields_the_share_again`, `a_co_op_wipe_whose_other_avatar_a_statue_revived_still_revives_the_team`, `an_entry_led_by_a_share_without_the_teams_lead_hands_the_lead_to_it`, `an_entry_whose_field_holds_the_teams_lead_leaves_the_lead_alone`, `a_host_left_alone_on_its_picked_pair_fields_its_selected_team_again_through_a_relog`
   - [x] **In-game:** alone in your world, open the Paimon menu and watch the clock in the time menu stand still; once a guest has joined, open it again and the clock keeps running; after the guest leaves and you pick Return to Single-Player, it stands still again.
   - see also: WLD-20, WLD-303, CMB-6
-  - [ ] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
+  - [x] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
   - [ ] **In-game:** in co-op, let the guest's whole team die next to the host's unlocked Statue of The Seven; about 5 s later the guest still loads at a waypoint with its co-op share standing.
   - [ ] **In-game:** in co-op, the guest fields two avatars of a three-avatar party, enters a co-op domain on its own field team (no lobby picks), switches inside to the avatar outside that pair, then leaves; back in the host's world the guest fields the same pair, led by the first of the two, and switching between them works.
   - [x] **In-game:** in co-op, the host picks a different pair in Party Setup, then the guest leaves; the host's party bar grows back to its selected team's four, the picked pair first, and a teleport and a `relog` of the host keep all four.
@@ -17634,7 +17636,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - partial: forwarded whole, so 7.2 peers keep `EvtAvatarEnterFocusNotify`'s `fast_focus`, `can_move`, `show_cross_hair` as unknown fields, while other versions and the server's own reads miss them
   - [ ] **In-game:** in co-op, the host fires a charged shot at a monster and uses a dash skill; the gate trace shows `EvtBulletHitNotify` with `single_bullet_id` at 15 and the monster at 1, `EvtRushMoveNotify` with `rush_to_pos` at 15, and `EvtAnimatorStateChangedNotify` with `to_state_hash` at 5 and `layer` at 9, and the guest sees the hit and the dash.
   - [x] **In-game:** in co-op, the host aims a bow; the gate trace shows `EvtAvatarEnterFocusNotify` with its set flags among 2, 4, 5, 7, 11, 12 and 13, `unknown_01` at 1 (-1 so far) and nothing unknown, the guest's copy carries the same `unknown_01`, and the guest sees the host aim.
-  - [ ] **In-game:** in co-op, lead a monster the host controls behind a wall; the gate trace shows `EntityAiSyncNotify` entries with `has_path_to_target` at 10 going false and no unknown fields.
+  - [x] **In-game:** in co-op, lead a monster the host controls behind a wall; the gate trace shows `EntityAiSyncNotify` entries with `has_path_to_target` at 10 going false and no unknown fields.
 - [x] **PRO-50** `AbilityInvocationFixedNotify` (6391) carries its six invoke fields (`invoke1st` to `invoke6th` at 13, 11, 15, 12, 7 and 10).
   - unit-tested: proto-v72 `v72_ability_invocation_fixed_notify_carries_its_six_invokes`
   - blocked: prerequisite (the 7.2 client never sent 6391 in any recorded session)
