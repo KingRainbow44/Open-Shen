@@ -216,6 +216,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   7.2 table: the pick pack announced the offered guid as `NewCard` a second time, which resets a
   card the client already holds. The pick now only adds it to its place (076, Select). Tests:
   GCG-71.
+- [ ] **C-29** (fixed for rerun) Every Select pick still hung the 7.2 table: the client holds
+  the phase change out of Discover while the picker's seat is still allowed. The pick pack now
+  frees it with an empty `update_controller` right after `discover_end` (076, 12-04 entry).
+  Tests: GCG-71.
 - [ ] **C-17** (fixed for rerun) `gcg dice` left the old dice on the 7.2 table: the GM change now
   names every slot as official `setDice` does, the emptied ones invalid. Tests: ACC-313.
 - [ ] **C-20** (built) `gcg hand <card_id>` puts an action card into the target's duel hand at once
@@ -577,6 +581,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 widget config of 220133, which the pack's `ConfigWidgetNew` lacks, 059 12-03): QST-59 (test)
 - [ ] client recovery (the version dump, then IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: trace RVA 0xBDB6C30, the `AvatarChangeAnimHashReq` builder, with its caller while switching avatars and walking, sprinting and standing; caller 0xA9B2FA0 is an animator state event, 0x10FF4490 the humanoid move tick, 009 12-04): ACC-297 (test)
+- [ ] client recovery (a runtime read of the 7.2 client at worktop 102001 of group 133314102, gadget 70350082, which appears with `is_enable_interact` and option 177 but shows no prompt while worktops of 70360001 do: read its gadget row's flag at offset 0x68 (`AEJOIFBFFLF`, set on no other `Challengestarter_01` worktop), whether its interaction component lists option 177, and whether its field (`CircleR1.5`, `AllAvatars`) reports the avatar inside, C-27): DUN-14 (test), DUN-15 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: trace RVAs 0x13A39630 (the dungeon quit) and 0x8287380 (its dialog test, read the return) while picking Leave Domain in dungeon 10001; a char master row sends `PlayerQuitDungeonReq` once the quit runs, so no call means the pause menu never reaches it, 009 12-04): DUN-85 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the command a running hide and seek play's leave flow sends, `PlayerGetForceQuitBanInfoReq`; no static candidate is left, 009 12-03): FEA-331 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: how the duel page shows a side's reserve from `GCGPlayerField.waiting_list`, an entry, a defeated character leaving the zone and a side with no character on stage until its pick): GCG-16 (test), GCG-103 (test)

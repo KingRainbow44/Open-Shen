@@ -1320,3 +1320,12 @@ each proves:
     traced.
   DUN-7's frozen check moves to dungeon 4011's challenge 6 (group 240014003); DUN-11's and DUN-3's
   133108125 checks read the packets only.
+- [12-04-2026] (18:50:00) C-27 (DUN-14, DUN-15): sandworm worktop 102001 of group 133314102
+  (gadget 70350082) shows no interaction prompt on the 7.2 client. Server side checked: the group
+  loads, its `GROUP_LOAD` gives the worktop state 0 and option 177, and the appear carries
+  `is_enable_interact` and option 177, the same shape as the 70360001 worktops that show a prompt;
+  option 177 exists in the client's option table. The 7.2 gadget rows differ: 70350082 alone of
+  the `SceneObj_Property_Stages_Prop_Challengestarter_01` worktops sets the row flag at offset
+  0x68 (`AEJOIFBFFLF`), and its gadget config's field is `CircleR1.5` over `AllAvatars` where the
+  working worktops use `CircleR2H2` over `LocalAvatar`. Not settled statically; client recovery
+  (runtime read) recorded in `docs/CHECKLIST.md`, DUN-14 and DUN-15 wait on it.

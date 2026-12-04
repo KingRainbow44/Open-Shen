@@ -1214,7 +1214,10 @@ Select, official Discover (agent):
   places the picked card itself at `place` with the effect's context (`AddCards` under its
   offered guid, its starting tokens as `TokenChange`s from 0, and no second `NewCard`: the 7.2
   client's `NewCard` handler resets a card it already holds, the offer's), drops the unpicked
-  ones, then opens the turn again; the default operation, and so the AI, picks the first offered
+  ones (the 7.2 offer page animates them off itself on `DiscoverEnd`, so no `RemoveCards`),
+  frees the picker's seat with an empty `UpdateController` right after `DiscoverEnd` (the 7.2
+  client holds the phase change out of Discover while its own seat is still allowed), then opens
+  the turn again; the default operation, and so the AI, picks the first offered
   card. A pick with no room (its copy already there and refreshed, a full zone or hand, no living
   status target) burns as a discard: `MoveCard` from `Hand` to `Removed`, `failed` naming it. The
   7.2 table's `MoveCard` view knows only deck to hand and hand to deck, support or no zone; a move
@@ -4310,3 +4313,17 @@ proves; 037 (duel play) and 074 (player side) have their own:
   `addNewCard`, cost revise and message pack only). Unmerged before this, so no logged room holds
   a refused change and `RULES_REVISION` stays 29. Seen failing first: gcg-engine's
   `a_gm_hand_card_is_refused_unless_it_is_an_action_card`. In-game check under ACC-313, not run.
+- [12-04-2026] (18:45:00) C-29 (GCG-71): after C-25 every Select pick still hung the 7.2 table
+  (Lepine-Pauline and Chiori's Fluttering Hasode alike). Static reading of the 7.2 client: the
+  `discover_end` message hands the picked guid to the offer page, which shows the picked card
+  and animates each unpicked offer off by itself; the phase change message waits, before it
+  leaves a phase, until that phase's page reports ready, and the Discover page reports not ready
+  for as long as the local seat is still allowed in the phase's allow map, which only
+  `update_controller` rewrites. The pick pack left Discover with the picker still allowed, so
+  the queue stopped there. Built: `discover` frees the picker's seat (`done_waiting`, an empty
+  `UpdateController`, official `notifyControllerDone`) right after `DiscoverEnd`; no
+  `RemoveCards` for the unpicked offers, which are in no zone. No operation list changes outcome,
+  so `RULES_REVISION` stays 29. Agent pick: the seat is freed after `DiscoverEnd`, not before it;
+  either reaches the client before the phase change. Seen failing first:
+  `a_pick_frees_the_pickers_seat_before_the_phase_leaves_discover`. In-game check under GCG-71,
+  not run.
