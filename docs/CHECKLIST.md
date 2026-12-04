@@ -601,7 +601,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 1,175 fixed chests): WLD-224
 - [ ] server data (079 "Chest drop tags", official rows for the seed's tags and the tags newer than official 4.0 data): WLD-222
 - [ ] server data (079 "Codex capture and fish counts"): QST-241 (test)
-- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` of the hangouts newer than 3.4 but 19058, 19075, 19093, 19152, 19153, 19158, 19180 and 19184, and the ends of 28 of the 114 points newer than 3.4): QST-232, QST-134
+- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` of the hangouts newer than 3.4 but 19058, 19075, 19093, 19152, 19153, 19158, 19180 and 19184, and the ends of 26 of the 114 points newer than 3.4, 12-04): QST-232, QST-134
 - [ ] server data (079 "Daily commission pools", the tags and conds of the 165 tasks newer than 3.4 and the weights of five): QST-114, PLT-270
 - [ ] server data (079 "Death zone and regional play configs"): FEA-176
 - [ ] server data (079 "Drop landing and spread constants"): WLD-252
