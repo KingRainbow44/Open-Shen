@@ -263,7 +263,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   per-receiver `SyncTeamEntityNotify` builders.
 - `src/testing.rs`: Test harness: a world from the real plugin, players, avatars, outbox reads.
 - `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time`,
-  `force_set_game_time` and `skip_game_time` (with `PlayerGameTimeByLuaNotify`), `ChangeGameTimeReq`,
+  `force_set_game_time`, `set_game_time_by_gm` (official GM `CHANGE_GAME_TIME`, refused to a guest)
+  and `skip_game_time` (with `PlayerGameTimeByLuaNotify`), `ChangeGameTimeReq`,
   the 7.2 wait-until clock's `ClientSetGameTimeReq`, the hour timer and the 10 s time sync, and a new
   owner's `FirstLogin` clock at `CONST_VALUE_INIT_GAME_TIME` (07:18 in 7.2), with game time and
   weather locked; the hour and each time set run the forecast refresh. `set_client_lock` (official

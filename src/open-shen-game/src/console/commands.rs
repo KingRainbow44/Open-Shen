@@ -34,6 +34,7 @@ use open_shen_world_ability::PlayerTrainCalled;
 use open_shen_world_gadget::on_weather_change;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::forecast::force_forecast;
+use open_shen_world_scene::time::{MINUTES_PER_DAY, set_game_time_by_gm};
 use open_shen_world_scene::weather::{ClimateType, force_climate};
 
 use super::args::{ArgError, ArgReader, Names};
@@ -293,6 +294,15 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.time"),
             target: TargetRule::None,
             kind: SpecKind::Op(time::parse),
+        },
+        CommandSpec {
+            name: "clock",
+            aliases: &[],
+            usage: CLOCK_USAGE,
+            summary: "move the player's in-world clock forward to a time of day",
+            node: Some("command.clock"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(clock),
         },
         CommandSpec {
             name: "suite",
@@ -913,6 +923,44 @@ fn daily_arg(args: &[String]) -> Result<(), String> {
         [action] if action.eq_ignore_ascii_case("refresh") => Ok(()),
         _ => Err(format!("usage: {DAILY_USAGE}")),
     }
+}
+
+const CLOCK_USAGE: &str = "clock <hour>[:<minute>]";
+const MINUTES_PER_HOUR: u32 = 60;
+
+/// Official GM `PLAYER CHANGE_GAME_TIME`: forward to the next such minute, even when locked.
+fn clock(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let minute_of_day = clock_minute(args)?;
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+
+    let minutes = set_game_time_by_gm(world, player, minute_of_day)
+        .map_err(|error| format!("game time of {uid} not set: {error}"))?;
+    let day = minutes / u64::from(MINUTES_PER_DAY);
+    let (hour, minute) = (
+        minute_of_day / MINUTES_PER_HOUR,
+        minute_of_day % MINUTES_PER_HOUR,
+    );
+
+    Ok(vec![format!(
+        "set the game clock to {hour:02}:{minute:02} of day {day}"
+    )])
+}
+
+/// The one `<hour>[:<minute>]` word as a minute of the day, 00:00 to 23:59.
+fn clock_minute(args: &[String]) -> Result<u32, String> {
+    let usage = || format!("usage: {CLOCK_USAGE}");
+    let [time] = args else {
+        return Err(usage());
+    };
+    let (hour, minute) = time.split_once(':').unwrap_or((time, "0"));
+    let (Ok(hour), Ok(minute)) = (hour.parse::<u32>(), minute.parse::<u32>()) else {
+        return Err(usage());
+    };
+    if hour >= MINUTES_PER_DAY / MINUTES_PER_HOUR || minute >= MINUTES_PER_HOUR {
+        return Err(usage());
+    }
+
+    Ok(hour * MINUTES_PER_HOUR + minute)
 }
 
 /// Official GM `AVATAR ADD`: an owned id is refused, not turned into constellation items.
@@ -3822,6 +3870,20 @@ mod tests {
         assert_eq!(parse("CLAIM"), Ok(DailyTaskAction::Claim));
         let usage = Err(format!("usage: {DAILYTASK_USAGE}"));
         for refused in ["", "set", "add 43211", "set x", "set 43211 -1", "claim 1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn clock_reads_an_hour_or_an_hour_and_minute_of_the_day() {
+        let parse = |line: &str| clock_minute(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("0"), Ok(0));
+        assert_eq!(parse("7"), Ok(420));
+        assert_eq!(parse("06:30"), Ok(390));
+        assert_eq!(parse("23:59"), Ok(1439));
+        let usage = Err(format!("usage: {CLOCK_USAGE}"));
+        for refused in ["", "24", "12:60", "7:", ":30", "x", "-1", "7:30 2", "7.5"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }

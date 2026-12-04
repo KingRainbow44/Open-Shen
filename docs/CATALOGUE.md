@@ -1612,6 +1612,11 @@ Crates: game (`console/`), admin, sdk, player-core. Plans: 034, 035. Milestones:
   - unit-tested: player-core `a_forced_refresh_pulls_a_later_saved_boundary_back_and_refreshes_once`; game `daily_takes_only_refresh`
   - see also: ACC-86, FEA-151
   - [x] **In-game:** on an account whose server log shows `daily reset of ... was at ... ms, after now; held` at login, type `daily refresh @<uid>` on stdin; the reply names that later reset, and the gate trace shows `InvestigationQuestDailyNotify` (20737) again right away, which the client acks with 22957; a `tp` to a waypoint after that sends none.
+- [x] **ACC-325** `clock <hour>[:<minute>]` moves the target's in-world game clock (the one `PlayerGameTimeNotify` carries) forward to the next such time of day, never back and even while the time is locked, as official GM `PLAYER CHANGE_GAME_TIME`; a co-op guest, who does not own its scene, is refused.
+  - plan: 034, 039
+  - unit-tested: world-scene `a_gm_time_set_moves_a_locked_clock_to_the_next_such_minute_and_refuses_a_guest`; game `clock_reads_an_hour_or_an_hour_and_minute_of_the_day`
+  - [ ] **In-game:** in the big world at daytime, type `clock 22:00 @<uid>` on stdin; the reply says `set the game clock to 22:00 of day <n>`, and without a relog the sky turns to night and the time on the Paimon menu's clock reads 22:00.
+  - [ ] **In-game:** with a second client joined as a co-op guest, type `clock 6 @<guest uid>`; the reply says the guest does not own its scene and the host's clock is unchanged.
 
 ### 1.44 Feature commands
 Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, feature-home, feature-activity, world-play. Plans: 034, 069, 072, 074, 075, 062, 051. Milestone: M8.

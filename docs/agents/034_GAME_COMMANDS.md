@@ -283,6 +283,7 @@ pub enum CommandError {
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
 | `rolecombat` | | `rolecombat win \| rolecombat reset` | `command.rolecombat` | Online | custom | 082, 032 (with `feature-role-combat`) |
 | `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
+| `clock` | | `clock <hour>[:<minute>]` | `command.clock` | Online | custom | 039 |
 | `suite` | | `suite <group_id> <suite_id>` | `command.suite` | Online | custom | 046 |
 | `dynamicgroup` | | `dynamicgroup reg <group_id>` | `command.dynamicgroup` | Online | custom | 046 |
 | `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source] \| group droptag <group_id> <config_id> <drop_tag> [level] \| group setvar <group_id> <name> <value> \| group reload <group_id>` | `command.group` | Online | custom | 046, 048 |
@@ -350,6 +351,17 @@ CLEARTALK`, which clears a salesman's records), so the name follows the request 
 so a `TALK_EXEC_SET_GADGET_STATE`, which needs the talked-to gadget, fails and stops the talk
 there as official does, answering `talk <id> stopped at a failing finish exec`; a talk with no
 row answers `no talk <id>`, a finished one `finished talk <id>`.
+
+`clock <hour>[:<minute>]` is official GM `PLAYER CHANGE_GAME_TIME <game_time> <extra_days>`
+(`procPlayer`), `PlayerBasicComp::forceSetGameTime`, through 039's `set_game_time_by_gm`: the
+world's game clock, the one `ChangeGameTimeReq` and `PlayerGameTimeNotify` carry, goes forward to
+the next such minute of the day, never back, even when the time is locked; the forecast refresh,
+the game time quest contents and `PlayerGameTimeNotify` follow as for the request. As official, a
+player who does not own the scene it stands in is refused, so a co-op guest cannot move the
+host's clock (`game time of <uid> not set: <uid> does not own the scene it is in`). The time is
+`H` or `H:MM`, 00:00 to 23:59, and official's `extra_days` is left out (agent). It answers `set the
+game clock to HH:MM of day <n>`. Named `clock` as requested, since `time` is the region's wall
+clock (agent).
 
 `avatar add <avatar_id>` is official GM `AVATAR ADD` (`procAvatar`): 056's `obtain` with
 `ActionReasonType::GM` and `AddNotify::Send`, official `addFormalAvatar` with `is_notify` set, so
@@ -1120,7 +1132,9 @@ Unit tests:
   `avatar_add_takes_an_english_avatar_name`,
   `avatar_add_refuses_a_player_still_on_the_born_screen`,
   `avatar_add_refuses_an_owned_or_unknown_avatar_and_a_bad_line`,
-  `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line`.
+  `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line`; argument test
+  `clock_reads_an_hour_or_an_hour_and_minute_of_the_day`. Its world is tested where it lives:
+  world-scene's `a_gm_time_set_moves_a_locked_clock_to_the_next_such_minute_and_refuses_a_guest`.
 - `exec.rs` (test world built with the real owning plugins and a test resource pack):
   `a_rejected_grant_leaves_the_bag_unchanged`, `heal_restores_every_team_avatar`,
   `a_currency_prop_grants_or_pays_the_difference`,
@@ -1259,6 +1273,8 @@ feature each proves:
   `daily::force_refresh`.
 - [x] `commands.rs`: the stock `talk finish` custom command over 060's `on_talk`, its test in
   `exec.rs`'s quest world.
+- [x] `commands.rs`: the argument test, then the stock `clock` custom command over 039's
+  `set_game_time_by_gm`, tested in world-scene.
 
 ## Open questions
 
@@ -1951,3 +1967,9 @@ None.
   can finish talk 35801 (ACC-70) without NPC 1006. Test
   `talk_finish_runs_the_talks_execs_and_finishes_the_step_waiting_on_it`, seen failing on
   `todo!()` first. In-game check under ACC-324, not run.
+- [12-04-2026] (17:32:00) On `feat/game-clock-and-const-commands`: `clock <hour>[:<minute>]`
+  (node `command.clock`, Online, custom, ACC-325), official GM `PLAYER CHANGE_GAME_TIME` through
+  world-scene's new `set_game_time_by_gm`, so a tester can reach night-only content (QST-286).
+  Tests `a_gm_time_set_moves_a_locked_clock_to_the_next_such_minute_and_refuses_a_guest` and
+  `clock_reads_an_hour_or_an_hour_and_minute_of_the_day`, seen failing on `todo!()` first. In-game
+  checks under ACC-325, not run.
