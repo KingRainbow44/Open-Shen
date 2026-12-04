@@ -56,6 +56,8 @@ pub(crate) const SKIFF: GadgetId = GadgetId(45001001);
 pub(crate) const FLOWER_POINT: u32 = 1001;
 /// 7.2's challenge 201, a `CHALLENGE_TRIGGER_IN_TIME`.
 pub(crate) const TRIGGER_IN_TIME: u32 = 201;
+/// 7.2's challenge 1, a `CHALLENGE_KILL_COUNT`.
+pub(crate) const KILL_COUNT: u32 = 1;
 /// Scene 3's point array 900: points 1 to 3 along x, point 2 turned 90 degrees.
 pub(crate) const POINT_ARRAY: u32 = 900;
 
@@ -205,9 +207,17 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         challenge_type: "CHALLENGE_TRIGGER_IN_TIME".to_owned(),
         ..DungeonChallengeRow::default()
     };
+    let kills = DungeonChallengeRow {
+        id: KILL_COUNT,
+        challenge_type: "CHALLENGE_KILL_COUNT".to_owned(),
+        ..DungeonChallengeRow::default()
+    };
     pack.set_dungeon(DungeonTables {
-        challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", vec![barrels])
-            .unwrap(),
+        challenges: ResourceTable::from_rows(
+            "DungeonChallengeConfigData.json",
+            vec![kills, barrels],
+        )
+        .unwrap(),
         ..DungeonTables::default()
     });
     pack

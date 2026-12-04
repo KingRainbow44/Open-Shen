@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ConfigId, DropId, EntityId, GadgetId, GroupId, ItemLimitType, Uid, Vec3};
-use open_shen_world_combat::CreatureDied;
+use open_shen_world_combat::{CreatureDied, HpReason};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::records::{GroupRecords, record_oneoff_death};
 use open_shen_world_scene::aoi::room_of;
@@ -12,6 +12,8 @@ use open_shen_world_scene::ids::InScene;
 use crate::gadget::{DIE, Gadget, raise_death, record_death};
 use crate::gather::Gather;
 use crate::guest_ban::{GuestBanDrop, drop_players};
+use crate::monster::Monster;
+use crate::monster::death::Death as MonsterDeath;
 
 /// A gadget killed through its HP; ids are 0 outside any group.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,7 +51,7 @@ pub struct DieDrop {
     pub item_limit: ItemLimitType,
 }
 
-/// On a script-killed gadget: its death runs from the kill, so `CreatureDied` skips it.
+/// On a script-killed gadget or monster: its death runs from the kill, so `CreatureDied` skips it.
 #[derive(Component)]
 pub(crate) struct ScriptDeath;
 
@@ -82,8 +84,13 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     }
 }
 
-/// Official `onDie` inside a script kill: all of it queues ahead of what the caller does next.
-pub fn die_by_script(world: &mut World, gadget: Entity) {
+/// Official `onDie` for what a script took from `old_hp` to zero, ahead of its next step.
+pub fn die_by_script(world: &mut World, gadget: Entity, reason: HpReason, old_hp: f32) {
+    if world.get::<Monster>(gadget).is_some() {
+        let death = MonsterDeath::by_script(None, reason);
+        crate::monster::death::die_by_script(world, gadget, death, old_hp);
+        return;
+    }
     let Some(event) = gadget_died(world, gadget, None, false, None) else {
         return;
     };

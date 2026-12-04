@@ -603,8 +603,8 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
     if crate::is_alive(world, entity) {
         let outcome = kill(world, entity, HpReason::SubScript, None);
         // Its group already let it go, so a blocked kill must not leave it behind.
-        if matches!(outcome, HpOutcome::Killed { .. }) {
-            crate::death::die_by_script(world, entity);
+        if let HpOutcome::Killed { real_delta } = outcome {
+            crate::death::die_by_script(world, entity, HpReason::SubScript, -real_delta);
             return;
         }
     }

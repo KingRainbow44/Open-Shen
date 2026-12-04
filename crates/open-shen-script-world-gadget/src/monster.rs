@@ -830,7 +830,9 @@ mod tests {
     use open_shen_resources::key_hash;
     use open_shen_types::{ConfigId, EntityCategory, EntityId, SceneId, Vec3};
     use open_shen_world_ability::dynamic_value;
+    use open_shen_world_combat::{HpReason, kill};
     use open_shen_world_gadget::Monster;
+    use open_shen_world_group::challenge::{ChallengeIndex, is_running};
     use open_shen_world_group::consts::EventType;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
@@ -841,7 +843,7 @@ mod tests {
     use open_shen_world_scene::info::build_entity_info;
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
-    use crate::testing::{AMBUSH_AREA, HILI, Harness, PLAIN};
+    use crate::testing::{AMBUSH_AREA, HILI, Harness, KILL_COUNT, PLAIN};
 
     fn own_group(body: &str) -> String {
         let monster = |config: u32, extra: &str| {
@@ -1462,5 +1464,67 @@ mod tests {
         );
         harness.notify(own);
         assert_eq!(harness.log(), ["0"]);
+    }
+
+    /// Monsters 10 and 11; the call runs `script_kill` on 10, then starts a one-kill challenge.
+    fn kill_count_group(script_kill: &str) -> String {
+        format!(
+            "monsters = {{\n\
+               {{ config_id = 10, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }},\n\
+               {{ config_id = 11, monster_id = {HILI}, pos = {{ x = 151, y = 0, z = 150 }}, level = 1 }},\n\
+             }}\n\
+             triggers = {{\n\
+               {{ config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOTIFY, \
+                  source = \"\", action = \"action_call\", trigger_count = 0 }},\n\
+               {{ config_id = 101, name = \"won\", event = EventType.EVENT_CHALLENGE_SUCCESS, \
+                  source = \"1\", action = \"action_won\" }},\n\
+             }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 10, 11 }}, triggers = {{ \"call\", \"won\" }}, \
+               rand_weight = 100 }} }}\n\
+             function action_call(context, evt)\n\
+               {script_kill}\n\
+               ScriptLib.ActiveChallenge(context, 1, {KILL_COUNT}, 7, 1, 0, 0)\n\
+               return 0\n\
+             end\n\
+             function action_won(context, evt) Record(context, 'won') return 0 end\n"
+        )
+    }
+
+    #[test]
+    fn a_script_kill_before_the_challenge_its_action_starts_does_not_count_toward_it() {
+        kill_count_challenge(
+            "ScriptLib.KillEntityByConfigId(context, { config_id = 10, \
+               entity_type = EntityType.MONSTER })",
+        );
+    }
+
+    #[test]
+    fn a_script_hp_kill_before_the_challenge_its_action_starts_does_not_count_toward_it() {
+        kill_count_challenge("ScriptLib.SetMonsterHp(context, 0, 10, 0.000001)");
+    }
+
+    fn kill_count_challenge(script_kill: &str) {
+        let source = kill_count_group(script_kill);
+        let mut harness = Harness::new(&[(7, source.as_str())]);
+        let own = harness.load(7);
+        let (first, second) = (
+            harness.monster(own, 10).unwrap(),
+            harness.monster(own, 11).unwrap(),
+        );
+        harness.give_hp(first, 10.0);
+        harness.give_hp(second, 10.0);
+
+        harness.notify(own);
+
+        assert_eq!(harness.monster(own, 10), None);
+        assert!(is_running(&harness.world, own, ChallengeIndex(1)));
+        assert!(harness.log().is_empty());
+
+        kill(&mut harness.world, second, HpReason::SubAvatar, None);
+        harness.settle();
+
+        assert!(!is_running(&harness.world, own, ChallengeIndex(1)));
+        assert_eq!(harness.log(), ["won"]);
     }
 }

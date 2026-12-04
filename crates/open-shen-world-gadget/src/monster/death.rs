@@ -9,7 +9,7 @@ use open_shen_types::{
     ConfigId, DropId, ElementType, EntityId, GroupId, ItemLimitType, MonsterId, Uid, Vec3,
 };
 use open_shen_world_ability::dynamic_value;
-use open_shen_world_combat::{Blocked, CreatureDied, HpOutcome, HpReason};
+use open_shen_world_combat::{Blocked, CreatureDied, FightProps, HpOutcome, HpReason};
 use open_shen_world_group::challenge;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -20,10 +20,12 @@ use open_shen_world_scene::aoi::room_of;
 use open_shen_world_scene::entity::{BornPos, Transform, despawn_entities};
 use open_shen_world_scene::ids::InScene;
 
+use crate::death::ScriptDeath;
 use crate::gadget::DIE;
 use crate::guest_ban::{GuestBanDrop, drop_players};
 use crate::item_limit::death_drop;
 use crate::monster::hate::{engaged_players, in_monster_scene};
+use crate::monster::hp_drop::raise_hp_change;
 use crate::monster::summon::on_summon_died;
 use crate::monster::{
     BanExcelDrop, ClimateArea, KillScore, Monster, MonsterKind, leaving_with, summons_alive_by,
@@ -88,7 +90,7 @@ pub struct MonsterDieHooks(pub Vec<fn(&mut World, Entity, Option<ElementType>)>)
 
 /// How a monster died, as official `ChangeHpContext` carries it into `onDie`.
 #[derive(Clone, Copy, Debug)]
-struct Death {
+pub(crate) struct Death {
     killer: Option<Uid>,
     reason: HpReason,
     kill_self_type: KillSelfType,
@@ -97,34 +99,80 @@ struct Death {
     hit_element: Option<ElementType>,
 }
 
+impl Death {
+    pub(crate) fn by_script(killer: Option<Uid>, reason: HpReason) -> Self {
+        Self {
+            killer,
+            reason,
+            kill_self_type: KillSelfType::None,
+            ban_drop: false,
+            hit_element: None,
+        }
+    }
+}
+
+/// When the steps that need the monster still there run: inline, or queued behind its effects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Leave {
+    Now,
+    Queued,
+}
+
+/// Queued by a script kill behind its `MonsterDied`: `OnDie`, then the monster leaves.
+#[derive(Debug)]
+pub(crate) struct MonsterDying {
+    monster: Entity,
+    hit_element: Option<ElementType>,
+}
+
+impl Event for MonsterDying {
+    fn subject(&self) -> Option<Entity> {
+        Some(self.monster)
+    }
+}
+
 /// Official `killSuiteEntity`: HP to zero when it has some, else the pipeline at once.
 pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
     // The killer's player entity stands in as the source, so `CreatureDied` names its uid.
     let source = killer.and_then(|uid| world.resource::<PlayerIndex>().get(uid));
     let outcome = open_shen_world_combat::kill(world, monster, HpReason::SubScript, source);
+    let death = Death::by_script(killer, HpReason::SubScript);
     match outcome {
-        // The pipeline waits for the settle; official records a one-off at the kill.
-        HpOutcome::Killed { .. } => {
-            if let Some(from) = world.get::<FromGroup>(monster).copied() {
-                record_oneoff_death(world, from);
-            }
-            return;
-        }
-        HpOutcome::Unchanged(Blocked::Dead) => return,
-        _ => {}
+        HpOutcome::Killed { real_delta } => die_by_script(world, monster, death, -real_delta),
+        HpOutcome::Unchanged(Blocked::Dead) => {}
+        _ => die(world, monster, death, Leave::Now),
     }
-
-    let death = Death {
-        killer,
-        reason: HpReason::SubScript,
-        kill_self_type: KillSelfType::None,
-        ban_drop: false,
-        hit_element: None,
-    };
-    kill_monster_as(world, monster, death);
 }
 
-fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
+/// Official `onChangeHp` then `Monster::onDie` inside a script kill from `old_hp` to zero.
+pub(crate) fn die_by_script(world: &mut World, monster: Entity, death: Death, old_hp: f32) {
+    let max_hp = world
+        .get::<FightProps>(monster)
+        .map_or(0.0, FightProps::max_hp);
+    world.entity_mut(monster).insert(ScriptDeath);
+    raise_hp_change(world, monster, (old_hp, 0.0, max_hp));
+
+    if let Some(from) = world.get::<FromGroup>(monster).copied() {
+        record_oneoff_death(world, from);
+    }
+    die(world, monster, death, Leave::Queued);
+}
+
+pub(crate) fn on_monster_dying(world: &mut World, dying: &MonsterDying) {
+    run_die_hooks(world, dying.monster, dying.hit_element);
+    let from = world.get::<FromGroup>(dying.monster).copied();
+    leave(world, dying.monster, from);
+}
+
+fn run_die_hooks(world: &mut World, monster: Entity, hit_element: Option<ElementType>) {
+    let hooks = world.resource::<MonsterDieHooks>().0.clone();
+    for hook in hooks {
+        hook(world, monster, hit_element);
+    }
+}
+
+/// Official `Monster::onDie`; `when` says if `OnDie` and the leaving run inline or queued.
+fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
     let Death {
         killer,
         reason,
@@ -206,9 +254,15 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
     };
     crate::boss_chest::on_boss_died(world, monster, died.level, &died.owners);
     emit(world, died);
-    let hooks = world.resource::<MonsterDieHooks>().0.clone();
-    for hook in hooks {
-        hook(world, monster, hit_element);
+    match when {
+        Leave::Now => run_die_hooks(world, monster, hit_element),
+        Leave::Queued => emit(
+            world,
+            MonsterDying {
+                monster,
+                hit_element,
+            },
+        ),
     }
     if kill_self_type != KillSelfType::Disappear {
         let hated = BossKilledByHate {
@@ -241,20 +295,12 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
     if let Some(from) = from {
         challenge::on_monster_died(world, from);
     }
-    let leaving = leaving_with(world, monster);
-    despawn_entities(world, &leaving, DIE);
+    if when == Leave::Now {
+        leave(world, monster, from);
+    }
     let Some(from) = from else {
         return;
     };
-    // A script kill settles after its action, so a create in that action may hold the slot.
-    let refilled =
-        member(world, from.group, from.kind, from.config_id).is_some_and(|other| other != monster);
-    let death = if refilled {
-        DeathKind::Removed
-    } else {
-        DeathKind::Killed
-    };
-    on_member_died(world, monster, from, death);
     let died = ScriptEvent {
         uid: killer,
         ..event(kill_self_type.code().into())
@@ -266,9 +312,30 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
     );
 }
 
+/// Out of the scene with its weapons, then out of its group's records and tides.
+fn leave(world: &mut World, monster: Entity, from: Option<FromGroup>) {
+    let leaving = leaving_with(world, monster);
+    despawn_entities(world, &leaving, DIE);
+    let Some(from) = from else {
+        return;
+    };
+
+    // A script kill settles after its action, so a create in that action may hold the slot.
+    let refilled =
+        member(world, from.group, from.kind, from.config_id).is_some_and(|other| other != monster);
+    let death = if refilled {
+        DeathKind::Removed
+    } else {
+        DeathKind::Killed
+    };
+    on_member_died(world, monster, from, death);
+}
+
 /// World-combat's `CreatureDied`: a monster killed through its HP runs the pipeline.
 pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
-    if world.get::<Monster>(died.entity).is_some() {
+    if world.get::<Monster>(died.entity).is_some()
+        && world.get::<ScriptDeath>(died.entity).is_none()
+    {
         let death = Death {
             killer: died.killer,
             reason: died.reason,
@@ -276,7 +343,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
             ban_drop: died.ban_drop,
             hit_element: died.hit_element,
         };
-        kill_monster_as(world, died.entity, death);
+        die(world, died.entity, death, Leave::Now);
     }
 }
 
@@ -453,15 +520,19 @@ mod tests {
             .into_iter()
             .filter(|line| !line.starts_with("7 ") && line != "CreatureDied")
             .collect();
-        let one_death = |element: &str| {
-            [
-                format!("hook {element} Ok(())"),
-                "MonsterDied".to_owned(),
-                "SubfieldDropped".to_owned(),
-                "BossKilledByHate".to_owned(),
-            ]
-        };
-        assert_eq!(seen, [one_death("Some(Fire)"), one_death("None")].concat());
+        let hit_death = [
+            "hook Some(Fire) Ok(())",
+            "MonsterDied",
+            "SubfieldDropped",
+            "BossKilledByHate",
+        ];
+        let script_death = [
+            "MonsterDied",
+            "hook None Ok(())",
+            "BossKilledByHate",
+            "SubfieldDropped",
+        ];
+        assert_eq!(seen, [hit_death, script_death].concat());
     }
 
     #[test]

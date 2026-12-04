@@ -155,6 +155,7 @@ fn build(r: &mut Registrar) {
     r.on_event(ability::on_creature_died);
     r.on_event(vehicle::on_creature_died);
     r.on_event(monster::death::on_creature_died);
+    r.on_event(monster::death::on_monster_dying);
     r.on_event(death::on_creature_died);
     r.on_event(death::on_gadget_dying);
     r.on_event(snezhnaya_train::on_train_called);

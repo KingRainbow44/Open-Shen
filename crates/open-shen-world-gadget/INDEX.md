@@ -219,8 +219,8 @@ monster weapons and the monster death pipeline.
   despawns), read by `player_in_alert` for world-combat's `StaminaHooks`. Both paths skip a
   monster official `isLogIgnored` holds for: no AI config, or `aibeta.friendliness` above 0.
 - `src/monster/death.rs`: `kill_monster` (official `killSuiteEntity`: a monster with HP goes to
-  zero through world-combat's `kill` with `SubScript`, a one-off recorded dead at once; one without
-  runs the pipeline), the official
+  zero through world-combat's `kill` with `SubScript` and `die_by_script` runs the death there,
+  `OnDie` and the leave queued as `MonsterDying`; one without runs the pipeline), the official
   `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (room,
   script `drop` and `drop_tag`, monster level, excel `kill_drop`, script climate area, drop owners:
   engaged players and the killer, else the world owner, and each drop's owners after

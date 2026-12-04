@@ -107,8 +107,8 @@ fn set_hp_percent(world: &mut World, entity: Entity, percent: f32) {
     let delta = props.max_hp() * percent / 100.0 - props.cur_hp();
     let outcome = change_hp(world, entity, HpChange::new(delta, HpReason::ByLua));
     debug!("script HP of {entity} to {percent}%: {outcome:?}");
-    if matches!(outcome, HpOutcome::Killed { .. }) {
-        die_by_script(world, entity);
+    if let HpOutcome::Killed { real_delta } = outcome {
+        die_by_script(world, entity, HpReason::ByLua, -real_delta);
     }
 }
 

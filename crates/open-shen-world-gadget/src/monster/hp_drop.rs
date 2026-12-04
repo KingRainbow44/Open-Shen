@@ -11,6 +11,7 @@ use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::ids::InScene;
 
+use crate::death::ScriptDeath;
 use crate::guest_ban::{GuestBanDrop, drop_players};
 use crate::monster::death::drop_owners;
 use crate::monster::summon::BanAllDrop;
@@ -40,21 +41,34 @@ pub struct MonsterHpDropped {
 
 impl Event for MonsterHpDropped {}
 
-/// Official `Monster::onChangeHp`: `SPECIFIC_MONSTER_HP_CHANGE` when the tens digit changes.
+/// World-combat's `HpRatioChanged`; a script kill raised its killing change's event at the kill.
 pub(crate) fn on_hp_percent_changed(world: &mut World, changed: &HpRatioChanged) {
-    let monster = changed.entity;
+    let killed = changed.cur_hp <= 0.0;
+    if killed && world.get::<ScriptDeath>(changed.entity).is_some() {
+        return;
+    }
+    let hp = (changed.old_hp, changed.cur_hp, changed.max_hp);
+    raise_hp_change(world, changed.entity, hp);
+}
+
+/// Official `Monster::onChangeHp` on `(old, cur, max)` HP: `SPECIFIC_MONSTER_HP_CHANGE` per ten.
+pub(crate) fn raise_hp_change(
+    world: &mut World,
+    monster: Entity,
+    (old_hp, cur_hp, max_hp): (f32, f32, f32),
+) {
     let (Some(state), Some(from)) = (
         world.get::<Monster>(monster),
         world.get::<FromGroup>(monster).copied(),
     ) else {
         return;
     };
-    if changed.max_hp < f32::EPSILON {
+    if max_hp < f32::EPSILON {
         return;
     }
     let kind = state.kind.code();
-    let old = percent(changed.old_hp, changed.max_hp) as u32;
-    let new = percent(changed.cur_hp, changed.max_hp) as u32;
+    let old = percent(old_hp, max_hp) as u32;
+    let new = percent(cur_hp, max_hp) as u32;
     if old / BAND == new / BAND {
         return;
     }
