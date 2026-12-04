@@ -494,7 +494,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.3** Father and child challenges (5 tests): DUN-13, DUN-14, DUN-15, DUN-111
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (7 tests): DUN-17, DUN-18, DUN-19, DUN-20, DUN-109, DUN-110
-- [ ] **DUN 8.8** Dungeon instances, levels and pass rules (8 tests): DUN-30, DUN-31, DUN-32, DUN-89, DUN-92, DUN-114
+- [ ] **DUN 8.8** Dungeon instances, levels and pass rules (9 tests): DUN-30, DUN-31, DUN-32, DUN-89, DUN-92, DUN-114
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (5 tests): DUN-34, DUN-36, DUN-37, DUN-38, DUN-118
 - [ ] **DUN 8.10** Settle and the result screen (1 test): DUN-41
 - [ ] **DUN 8.11** Reward tree (statue) claims (2 tests): DUN-42, DUN-44
@@ -564,7 +564,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.5** Region list and dispatch (4 tests): PLT-56, PLT-57, PLT-60, PLT-61
 - [ ] **PLT 14.6** KCP (6 tests): PLT-62, PLT-64, PLT-65, PLT-66, PLT-251, PLT-254
 - [ ] **PLT 14.7** Gate sessions: frames, keys, version and limits (9 tests): PLT-73, PLT-75, PLT-83, PLT-84, PLT-313
-- [ ] **PLT 14.8** Gate login, routing and kicks (9 tests): PLT-87, PLT-255, PLT-256, PLT-257, PLT-258, PLT-90, PLT-95, PLT-97
+- [ ] **PLT 14.8** Gate login, routing and kicks (10 tests): PLT-87, PLT-255, PLT-256, PLT-257, PLT-258, PLT-90, PLT-95, PLT-97
 - [ ] **PLT 14.9** Node: the region registry and login arbitration (5 tests): PLT-100, PLT-102, PLT-107, PLT-109
 - [ ] **PLT 14.10** Dbgate: the region's database door (5 tests): PLT-111, PLT-116, PLT-117, PLT-118, PLT-119
 - [ ] **PLT 14.11** Storage backends and the save blob (3 tests): PLT-125

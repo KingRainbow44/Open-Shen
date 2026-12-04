@@ -1,6 +1,7 @@
 //! `PlayerLoginReq`: node's arbitration, the tunnel open batch and parking until it goes out.
 
 use std::net::IpAddr;
+use std::time::Duration;
 
 use metrics::counter;
 use open_shen_proto::Packet;
@@ -13,6 +14,7 @@ use open_shen_transport::proto::{
 use open_shen_transport::tunnel::{OutFrame, OutboundBatch, SessionId, TunnelError, TunnelTx};
 use open_shen_transport::{BrokerError, Context, ServerId};
 use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid};
+use tokio::time::Instant;
 use tracing::{debug, warn};
 
 use crate::metrics::{LOGINS, TRANSFERS};
@@ -30,6 +32,8 @@ use crate::throttle::Throttle;
 
 /// Packets held between `PlayerLoginReq` and the open batch; one more closes the session.
 pub(crate) const MAX_PARKED: usize = 64;
+
+const NO_GAME_RETRY_INTERVAL: Duration = Duration::from_secs(1);
 
 impl Routing {
     pub(super) fn on_login_request(
@@ -66,9 +70,9 @@ impl Routing {
         let (deps, context) = (self.deps.clone(), self.context.clone());
         let uid = logged_in_uid(out.handle());
         let session = out.handle().id;
+        let until = self.deadline.unwrap_or_else(Instant::now);
         self.pending = Some(Box::pin(async move {
-            let intent = login_begin_req::Intent::Fresh(true);
-            Step::LoginAnswered(begin_login(&deps, &context, uid, session, intent).await)
+            Step::LoginAnswered(begin_fresh_login(&deps, &context, uid, session, until).await)
         }));
         self.login = Some(CachedLogin {
             request,
@@ -301,6 +305,29 @@ pub(super) async fn begin_login(
         abort_login(deps, context, uid, answer.login_epoch).await;
     }
     Ok(answer)
+}
+
+/// Node's answer, asked again while no game has registered yet (a restart) until `until`.
+async fn begin_fresh_login(
+    deps: &RoutingDeps,
+    context: &Context,
+    uid: Uid,
+    session: SessionId,
+    until: Instant,
+) -> Result<LoginBeginRsp, BrokerError> {
+    loop {
+        let intent = login_begin_req::Intent::Fresh(true);
+        let answer = begin_login(deps, context, uid, session, intent).await?;
+        let no_game = matches!(
+            answer.outcome,
+            LoginOutcome::NO_GAME_SERVER | LoginOutcome::NODE_RECOVERING
+        );
+        if !no_game || Instant::now() + NO_GAME_RETRY_INTERVAL >= until {
+            return Ok(answer);
+        }
+
+        tokio::time::sleep(NO_GAME_RETRY_INTERVAL).await;
+    }
 }
 
 pub(super) async fn abort_login(deps: &RoutingDeps, context: &Context, uid: Uid, epoch: u64) {
@@ -711,24 +738,30 @@ mod tests {
         assert_eq!(closed, Some(CloseReason::LoginUnfinished));
     }
 
-    #[tokio::test]
-    async fn node_recovering_answers_fail_and_waits_for_a_retry() {
+    #[tokio::test(start_paused = true)]
+    async fn node_recovering_past_the_deadline_answers_fail_and_waits_for_a_retry() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let (requests, _node) = node(&bus, LoginOutcome::NODE_RECOVERING).await;
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
+        let deadline = harness.routing.deadline().unwrap();
         assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
-        assert_eq!(harness.step().await, None);
+        let step = harness.routing.next_step().await;
+        assert!(Instant::now() < deadline);
+        assert!(Instant::now() + 2 * NO_GAME_RETRY_INTERVAL >= deadline);
+        assert_eq!(harness.step_with(step), None);
         assert_eq!(
             login_retcode(harness.packets().await),
             (Retcode::FAIL, ClientSeq(3))
         );
         assert!(matches!(harness.routing.phase, Phase::AwaitLogin));
+        let asked = requests.lock().unwrap().len();
         assert_eq!(harness.client(login("combo"), ClientSeq(6)), None);
         assert!(harness.has_pending());
-        assert_eq!(harness.step().await, None);
-        assert_eq!(requests.lock().unwrap().len(), 2);
+        let step = harness.routing.next_step().await;
+        assert_eq!(harness.step_with(step), None);
+        assert_eq!(requests.lock().unwrap().len(), asked + 1);
     }
 
     #[tokio::test]
@@ -754,6 +787,30 @@ mod tests {
         assert_eq!(harness.step().await, None);
         let (retcode, _) = login_retcode(harness.packets().await);
         assert_eq!(retcode, Retcode::FAIL);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_login_before_any_game_registers_is_asked_again_until_one_does() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let outcome = |asked| match asked {
+            1 => LoginOutcome::NODE_RECOVERING,
+            2 => LoginOutcome::NO_GAME_SERVER,
+            _ => LoginOutcome::GRANTED,
+        };
+        let (requests, _node) = node_answering(&bus, outcome).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+
+        let asked = Instant::now();
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        let Step::LoginAnswered(Ok(answer)) = harness.routing.next_step().await else {
+            panic!("expected node's answer");
+        };
+
+        assert_eq!(answer.outcome, LoginOutcome::GRANTED);
+        assert_eq!(requests.lock().unwrap().len(), 3);
+        assert!(asked.elapsed() >= 2 * NO_GAME_RETRY_INTERVAL);
     }
 
     #[tokio::test]
