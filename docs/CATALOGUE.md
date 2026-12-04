@@ -1948,7 +1948,7 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
     `a_before_override_beats_the_last_valid_position_and_an_after_one_does_not`
   - [ ] **In-game:** let the whole party drown near the shore; it revives at the last spot on solid
     ground before the water, not at a waypoint.
-  - [ ] **In-game:** with 35101 live (its team-dead fail rolls back to 35100), `tp 1740 -1050 -1358
+  - [x] **In-game:** with 35101 live (its team-dead fail rolls back to 35100), `tp 1740 -1050 -1358
     3` and fall below scene 3's `die_y`; the team drops into the abyss and reloads at 35100's rewind
     point `Q351PlayerRewind1` (2739.7, 194.6, -1711.1), not at the tp destination, and 35100 runs
     again.
