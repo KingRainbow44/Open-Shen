@@ -1202,7 +1202,7 @@ fn widget_arg(args: &[String]) -> Result<WidgetOp, String> {
 #[cfg(feature = "feature-gcg")]
 const GCG_USAGE: &str = "gcg week <guest_id...> \
     | gcg deck <char_id,char_id,char_id> [action_card_id...] \
-    | gcg duel const|week|world|boss|character|quest <level_id> [config_id] \
+    | gcg duel const|week|world|boss|character|quest|guide <level_id> [config_id] \
     | gcg hp <char_id|card_guid> <hp> \
     | gcg dice <cryo|hydro|pyro|electro|anemo|geo|dendro|omni...>";
 
@@ -1364,6 +1364,7 @@ fn gcg_level_type(name: &str) -> Option<GCGLevelType> {
         "boss" => GCGLevelType::BOSS,
         "character" => GCGLevelType::CHARACTER,
         "quest" => GCGLevelType::QUEST,
+        "guide" => GCGLevelType::GUIDE_GROUP,
         _ => return None,
     };
     Some(level_type)
@@ -3829,6 +3830,10 @@ mod tests {
         assert_eq!(
             parse("DUEL World 11001 3"),
             duel(GCGLevelType::WORLD, 11001, Some(3))
+        );
+        assert_eq!(
+            parse("duel guide 0 7066505"),
+            duel(GCGLevelType::GUIDE_GROUP, 0, Some(7066505))
         );
         let usage = Err(format!("usage: {GCG_USAGE}"));
         for refused in [

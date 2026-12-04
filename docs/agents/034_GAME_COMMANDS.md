@@ -275,7 +275,7 @@ pub enum CommandError {
 | `abysswar` | | `abysswar start <level\|region> <id>` | `command.abysswar` | Online | custom | 059 |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gcg` | | `gcg deck <char_id,char_id,char_id> [action_card_id...]` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
-| `gcg` | | `gcg duel const\|week\|world\|boss\|character\|quest <level_id> [config_id]` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
+| `gcg` | | `gcg duel const\|week\|world\|boss\|character\|quest\|guide <level_id> [config_id]` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gcg` | | `gcg hp <char_id\|card_guid> <hp>` | `command.gcg` | Online | custom | 076, 037 (with `feature-gcg`) |
 | `gcg` | | `gcg dice <cryo\|hydro\|pyro\|electro\|anemo\|geo\|dendro\|omni...>` | `command.gcg` | Online | custom | 076, 037 (with `feature-gcg`) |
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
@@ -498,11 +498,12 @@ rank of the target's own home, its exp kept, through the seam's `home::set_level
 the exp executor). A rank with no row answers `no trust rank <n>`, else `setting trust rank <n> in
 <uid>'s home, if it is loaded`. Testers use it for a realm depot or reward gated on the rank.
 
-`gcg duel const|week|world|boss|character|quest <level_id> [config_id]` (with `feature-gcg`) has
+`gcg duel const|week|world|boss|character|quest|guide <level_id> [config_id]` (with `feature-gcg`) has
 no official GM twin: 074's `duel::start_by_console` hands the target's handler the
 `GCGStartChallengeByCheckRewardReq` a cat, board or guest would send, so every start check runs
 and a refusal reaches the client as that request's reply. A boss level without a config takes its
-boss (`duel::boss_of_level`). It answers `sent the duel start of level <id> (config <c>); a refusal
+boss (`duel::boss_of_level`); `guide 0 <quest_id>` plays that quest's current guide level, as
+Diona's talk does for 7066505. It answers `sent the duel start of level <id> (config <c>); a refusal
 shows on the client`. Testers use it for a boss whose cat they cannot reach.
 
 `gcg hp <char_id|card_guid> <hp>` and `gcg dice <element...>` (with `feature-gcg`) act inside the

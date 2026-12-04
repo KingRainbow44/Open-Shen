@@ -461,7 +461,8 @@ NPC duel (world, boss, character, quest, guide levels):
    (`OPEN_STATE_NOT_OPEN`), then its `GCGWorldLevelExcelConfigData` row in `world_unlocked` and a
    reward row whose `condList` holds (`GCG_WORLD_LEVEL_LOCKED`, a level without either is
    locked); a boss level (official `startBossLevel`) needs 3306 open, then the level in
-   `boss_unlocked[config_id]` (`GCG_BOSS_LEVEL_LOCKED`, 12121). A refusal answers the start
+   `boss_unlocked[config_id]` (`GCG_BOSS_LEVEL_LOCKED`, 12121); a guide level (official
+   `startGuideLevel`) is the next one of its guide group, below. A refusal answers the start
    request's own reply with the retcode at once. Whether
    076 can play every card of the deck is multi's check: an unplayable deck comes back as the
    create reply's retcode (step 4).
@@ -552,11 +553,34 @@ NPC duel (world, boss, character, quest, guide levels):
     `FAIL` with no level started. The created duel briefs and enters dungeon 2162 as in step 1;
     from inside it the seam's `EnterDungeon` runs 050's `restart` with `RestartReason::Reenter`,
     the instance reset in place, where official enters a newly created copy. `Continue` is
-    `GCG_UNSUPPORT_SETTLE_OPTION` (12118) but on a guide group level (official
-    `continueGuideLevel`, not built, `FAIL`). Agent: `GcgPreLevel` is runtime only though official
+    `GCG_UNSUPPORT_SETTLE_OPTION` (12118) but after a guide group level, where it starts the
+    group's next level (official `continueGuideLevel`, below). Agent: `GcgPreLevel` is runtime only though official
     saves it, since a relog leaves the duel table a restart needs; official's
     `DUNGEON_RESULT_NONE` check is not built, as dungeon 2162 settles only when left, and 12116
     covers the running duel.
+
+Card game guide (GCG-113, `guide.rs`, official `GCGLevelChallenge` guide calls). The 7.2
+client's start after Diona's talk is `GCGStartChallengeByCheckRewardReq { level_type: GUIDE_GROUP,
+config_id: <quest>, level_id: 0 }`; the continue is `GCGSettleOptionReq { OPT_CONTINUE }`, answered
+by `GCGSettleOptionRsp` before the next duel's brief, as a restart.
+
+- `guide::group_of_quest(&SubQuestRow) -> Option<u32>`: official keeps a quest list per
+  `GCGGameGroupExcelConfigData` row (3.4: group 1, quest 7066505), a column the 7.2 client lacks.
+  Client recovery: the group is the first `params[0]` of the quest's `GCG_GUIDE_PROGRESS` finish
+  step (7.2 7066505: group 1, count 4), which gives the same pair. `StartView::guide_group`
+  carries it for `config_id`'s quest.
+- `guide::current_level(progress, tables, group) -> Option<GameId>`: official `getGuideLevel`,
+  the group's `levelList[progress]`, none past the end. A start with level 0 plays it; a restart
+  names its level, which must still be it; anything else is `GCG_QUEST_ID_ERROR` (12132). The
+  quest must be running (`GCG_QUEST_NEED_UNFINISHED`, 12133); level conds and the reward check
+  are skipped. `GcgPreLevel` records the level played, as official `startLevel` does.
+- `guide::on_settle(progress, tables, level, won)`: official `onGuideLevelSettle`, a `GUIDE_GROUP`
+  settle's win of the group's current level adds 1 to `GcgChallenges::guide_progress` (saved as
+  `GcgGuideBin`). Player-quest's `GCG_GUIDE_PROGRESS` content sets the won level's place, so
+  7066505 finishes on the fourth level, 30105.
+- Continue starts the last guide level's quest with level 0. Agent: it runs the start's quest
+  check too, where official `continueGuideLevel` does not; the quest only ends on the group's last
+  win, after which there is no level to continue to.
 
 Give up: `GiveUpDuel` (official `tryGiveUpGame`) is pushed where official 3.4 calls it, and multi
 ends the duel with the give-up end reason and the settle follows as in step 9:
@@ -2413,7 +2437,13 @@ Unit tests:
 - `a_check_reward_start_is_answered_with_its_own_reply_once_created`
 - `a_check_reward_start_of_level_0_answers_fail_and_starts_nothing`
 - `a_reward_the_bag_refuses_answers_the_check_reward_start_at_once`
-- `a_guide_level_starts_without_the_reward_check`
+- `a_guide_start_skips_the_reward_check_and_needs_its_quest_s_group`
+- `a_guide_start_plays_its_quest_s_current_level_while_the_quest_runs`
+- `continue_after_a_guide_level_starts_its_quest_s_current_level`
+- `a_won_guide_level_moves_its_group_on_and_a_lost_one_does_not`
+- `a_quest_belongs_to_the_group_its_guide_progress_step_counts`,
+  `the_current_level_is_the_first_one_not_won_and_none_past_the_last`,
+  `only_a_won_current_level_moves_its_group_on` (`guide.rs`)
 - `week_refresh_and_scene_rows_read_their_scrambled_keys` (017)
 - `a_week_guest_takes_the_level_of_the_highest_cond_reached` (017)
 - `the_week_refresh_row_is_the_highest_at_or_below_the_level` (017)
@@ -3858,3 +3888,11 @@ proves:
   `the_7_2_puzzle_start_starts_its_stage_s_duel` and
   `a_7_2_stage_start_without_its_activity_open_creates_nothing_and_answers_nothing`, seen failing
   on `todo!()` stubs first. One in-game check under GCG-103, not run.
+- [12-04-2026] (06:05:13) GCG-113 on `fix/gcg-guide-group-start`: the card game guide starts.
+  A `GUIDE_GROUP` start (`config_id` the quest, no level) plays its quest's group's current level
+  (`guide.rs`, "A duel, end to end"), continue on the settle screen plays the next, and a won
+  guide level moves the saved group progress on; the console's `gcg duel guide 0 <quest_id>` does
+  the same start. Tests listed under Tests, seen failing on `todo!()` stubs first but for
+  `a_guide_start_skips_the_reward_check_and_needs_its_quest_s_group` and
+  `continue_after_a_guide_level_starts_its_quest_s_current_level`, whose quest names no group and
+  never reaches them. Three in-game checks under GCG-113 and one under ACC-313, not run.
