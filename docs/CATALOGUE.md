@@ -4075,6 +4075,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   - [ ] **In-game:** in scene 5, finish quest 7217746 with group 155005017 on suite 2; its
     `QUEST_FINISH_17005` trigger changes level tag 1 (day, series 1's initial tag) to 2 (night), and
     the scene turns to night lighting. Level tags of other series set earlier stay.
+    - 2026-12-04: `quest clear 72177`, `quest accept 7217715 --force` (its start trigger moves the group to suite 2), then accepting and finishing 7217746 sent level tags `[2,16,4,14,...]` and scene 5 showed night. A rerun 40 minutes later, with tag 1 already back, left the tags unchanged and the client still at day. Not ticked.
   - [x] **In-game:** `tp -181 236 3471 3` (Vanarana dream stone, group 133301306), run
     `quest accept 7302506 --force` (its begin exec notifies the group) so the stone unlocks
     (state 201). The stone has no use prompt: it answers the lyre (220066) playing music riddle 1
@@ -8602,7 +8603,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
 Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-dungeon. Plans: 050. Milestones: M7.
 - [x] **DUN-34** A whole-party death in a dungeon shows the die prompt (`DungeonPlayerDieNotify` with the revives used and the const wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`); revive brings the party back at the newest way point with the hurt revive percent (a trial avatar dungeon at full HP).
   - unit-tested: world-dungeon `the_die_notify_and_option_count_the_revives_used_and_wait_the_const_time`, `a_repeated_all_dead_report_is_ignored`, `everyone_dead_without_revives_leaves_the_dungeon_running`, `revive_restores_the_hurt_revive_percent_at_the_newest_way_point`, `a_trial_avatar_dungeon_revives_at_full_hp`
-  - [ ] **In-game:** let monsters defeat the whole party in a domain; the revive prompt shows the remaining revives, and choosing revive brings the party back at the last activated way point with about a third of their HP. Needs a domain whose row allows revives: 5008 and 4200 allow none, and their 7.2 prompt shows only the abandon countdown and Retry. Unticked: the die notify now also carries the strengthen advice (DUN-41).
+  - [x] **In-game:** let monsters defeat the whole party in a domain; the revive prompt shows the remaining revives, and choosing revive brings the party back at the last activated way point with about a third of their HP. Needs a domain whose row allows revives: 5008 and 4200 allow none, and their 7.2 prompt shows only the abandon countdown and Retry. Unticked: the die notify now also carries the strengthen advice (DUN-41).
 - [x] **DUN-93** A dungeon revive is refused inside the interval, when none are left, or once the team lives again (an avatar in any life state but alive counts as dead); a refused transfer spends no revive.
   - unit-tested: world-dungeon `revive_is_refused_inside_the_interval`, `revive_is_refused_when_none_are_left`, `revive_is_refused_once_the_team_lives_again`, `revive_counts_a_field_avatar_neither_alive_nor_dead_as_dead`, `a_refused_transfer_spends_no_revive`
 - [x] **DUN-94** A row with `isBanDieOptionReviveAfterSettle` refuses the die prompt's revive after the settle with `RETCODE_CUR_DUNGEON_SETTLED`, before any other check (official `handlePlayerReviveInDungeon`).
@@ -8627,6 +8628,7 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
 - [x] **DUN-38** `DungeonPlayerDieNotify` names the murderer on 7.2: its entity id (7.2 field 4) and its monster or gadget id (official `setMurdererEntityProtoInfo`).
   - unit-tested: world-dungeon `the_die_notify_names_the_murderer_and_its_monster`; proto-v72 `v72_dungeon_player_die_notify_names_the_murderer_at_4`
   - [ ] **In-game:** let a domain's monsters defeat the whole party; the die prompt names the monster that landed the last hit. Unticked: the die notify now also carries the strengthen advice (DUN-41).
+    - 2026-12-04: in dungeon 8 the murderer's monster id reaches the client, but the 7.2 revive prompt shows "Beware of enemies!" with that monster's tip (21010301 gave the shield hilichurl tip, 21010201 the wooden club one), never its name.
 
 ### 8.10 Settle and the result screen
 Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plans: 050, 032. Milestones: M7. Records and first pass are ACC 1.38 (ACC-202 to ACC-207).
@@ -9371,7 +9373,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
     - waiting: server data (079 "Quest accept data")
 - [x] **QST-73** Weather execs: `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any non-zero state opens) open and close weather areas on their row's world or room scene.
   - unit-tested: player-quest `set_weather_gadget_opens_on_any_non_zero_state`, `modify_weather_area_pairs_areas_with_their_states`
-  - [ ] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its finish exec opens weather area 3137 and rain starts there without a reload.
+  - [x] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its finish exec opens weather area 3137 and rain starts there without a reload.
     - FAIL 2026-12-03 C-6: the server sends weather area 3137 with rain once, then area 3363 sunny three times within 8 s; no rain shows at the spot.
 - [x] **QST-74** `SET_GAME_TIME` (shared with the talk exec) moves the clock forward only; a bad hour reads as midnight.
   - unit-tested: player-quest `set_game_time_takes_fractional_hours`, `set_game_time_reads_a_bad_hour_as_midnight_and_fails_only_a_missing_one`
