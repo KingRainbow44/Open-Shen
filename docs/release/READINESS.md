@@ -89,11 +89,11 @@ checks.
 | 4. World: groups and scripts | 112 | | | |
 | 5. World: gadgets, monsters and NPCs | 120 | | | |
 | 6. World play: galleries and seal battles | 23 | | | |
-| 7. Avatars and team | 68 | | | |
-| 8. Combat, reactions, death and revive | 192 | | | |
+| 7. Avatars and team | 68 | pass, known issues: 51 READY, 16 with issues, 0 not ready, 1 pointer | | ACC-129, PRO-60, ACC-150, ACC-177 |
+| 8. Combat, reactions, death and revive | 192 | fail: CMB-31 and CMB-54 not built (a golden test and a payload the 7.2 client never sends, neither seen by players); 163 READY, 27 with issues | | CMB-99, CMB-116, CMB-164, CMB-170, CMB-171, CMB-172, CMB-173 |
 | 9. Inventory and character upgrades | 75 | | | |
-| 10. Quests | 206 | | | |
-| 11. Daily commissions | 21 | | | |
+| 10. Quests | 206 | pass, known issues: 143 READY, 62 with issues, 0 not ready, 1 pointer | | QST-25, QST-26, QST-87, QST-91 to QST-96, QST-102, QST-134, QST-137, QST-232, QST-276 to QST-285, QST-297, QST-299, QST-301 |
+| 11. Daily commissions | 21 | pass, known issues: 19 READY, 2 with issues, 0 not ready | | QST-114 |
 | 12. Domains, ley lines and bosses | 131 | | | |
 | 13. Spiral Abyss | 35 | | | |
 | 14. Card game (TCG) | 130 | | | |

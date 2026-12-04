@@ -21,7 +21,33 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 
 ### Characters, combat and upgrades
 
+- **The new character pop-up shows no level or ascension.** The character itself joins at the
+  level the card grants; check it on the character screen.
+- **The Traveler's Pyro and Hydro elements may lack some of their abilities.** Use another element.
+- **The Training Guide and the recommended artifacts are empty for characters released after
+  version 3.4.** None yet.
+- **A team-wide buff shows no icon on the party list.** The buff still applies.
+- **On a new account, the Statues of The Seven show as locked waypoints with no statue.** Play the
+  Prologue: its statue step still works.
+- **A Statue of The Seven's healing pool refills, and its manual heal restores, by placeholder
+  amounts.** None yet.
+- **Snezhnaya's cold and the Snezhnaya train calls may not behave as on the live game.** None yet.
+
 ### Quests and commissions
+
+- **About one main quest in five is never offered on its own**, mostly world quests, Hangout
+  Events and story quests added after version 3.4. None yet.
+- **A quest added after version 3.4 may stop at a step and not move on.** Note the quest and its
+  step and report them.
+- **A character's Story Quest added after version 3.4 takes the Story Key but does not start.** Do
+  not unlock those.
+- **A Hangout Event added after version 3.4 may not record the ending you reach.** None yet.
+- **Every anecdote is open at once, and they do not rotate.** None yet.
+- **Two quests that need the same NPC or place can run at the same time.** Finish one before
+  taking the other.
+- **A locked story chapter shows no level or date requirement, and Tribal Chronicles show no
+  locked chapters.** None yet.
+- **Commissions tied to events or achievements are never drawn.** None yet.
 
 ### Domains, bosses and the Spiral Abyss
 
@@ -260,52 +286,6 @@ feature not built, or failing its smoke step, gets an entry too.
   Lua) Check: with quest 39004 finished, walk into the ring of group 133007230's seal 973 (`tp 2566
   210 311 3`) and lose that first battle, then start it ...
 
-### Avatars and team
-
-- ACC-129, blocked: prerequisite (the 7.2 new character card shows no level or ascension: a runtime
-  read of the 7.2 client drew the same card with 12 and 2 forced to 90 and 6, 009 12-01) Check: on
-  an account without Xiangling, `give 3005 1` (the Xiangling card, level 15 by its use params); the
-  new character card shows level 15 and ...
-- PRO-60, blocked: prerequisite (no 7.2 reader tells 12 and 2 apart: each lands in its own field of
-  the 7.2 notify, and a runtime read of the 7.2 client drew the same card with them forced to 90 and
-  6, 009 12-01) Feature: `AddNoGachaAvatarCardNotify` (8119) carries the granted card's
-  `initial_level` and ...
-
-### Combat, reactions, death and revive
-
-- CMB-128, blocked: prerequisite (tower defense V4 activity 5313, the towers' only play, is a
-  limited one-off 6.4 event with no 7.2 schedule; `spawn gadget 73115001` or `73115003` places a
-  shooter or trap tower, but its element level ... Check: with `[game.combat] recompute_damage =
-  true` and `open_shen_world_combat=debug`, upgrade a `TowerDefenceV4` shooter or trap tower to an
-  ...
-- CMB-131, FAIL 2026-12-03 A-5: Amber's aimed shot with Sharpshooter's Oath logged "a canHitHead
-  attack" instead, as every aimed bow shot does. Check: with `[game.combat] recompute_damage = true`
-  and `open_shen_world_combat=debug`, equip Starcaller's Watch (weapon 14517, whose ...
-- CMB-30, FAIL 2026-12-03 A-5: Amber's charged shot proves nothing here: it is `canHitHead`, so it
-  keeps the client's number before the wane step. Check: with the same switch and log level, fire
-  Tighnari's fully charged shot (its `Tighnari_AimingArrow_BeforeFission_Material` bullet carries
-  ...
-- CMB-170, blocked: server data (079 "Spring const slots": the refill time and tick) Check: heal at
-  a statue until the pool drops, then wait a minute nearby; with the gate trace on,
-  `CUR_SPRING_VOLUME` climbs back every 15 s.
-- CMB-171, blocked: server data (079 "Spring const slots": the manual heal's percent) Check: with a
-  hurt avatar, use the heal at a Statue of The Seven; the client sends `SpringUseReq` (21317) with
-  the avatar's guid, `SpringUseRsp` ...
-- CMB-172, FAIL 2026-12-03 B-4: no statue found; points 3, 4 and 7 show locked waypoints, so the
-  menu was never opened. Check: on a fresh account, open a Statue of The Seven's menu; auto heal
-  shows switched on.
-- CMB-54, blocked: prerequisite (a 7.2 session that sends a raw `GenerateElemBall` body) Feature: A
-  7.2 ball payload sent under `ABILITY_NONE` (as an `AvatarSkillStart` does) still spawns ...
-- CMB-164, FAIL 2026-12-03 D-15: the trace shows type 2 for all four avatars, but the party list
-  shows no buff icon on any of them. Check: with the gate trace on, run `serverbuff add 500301` (a
-  team buff); the trace shows `ServerBuffChangeNotify` adding 500301 with type 2 to ...
-- PRO-50, blocked: prerequisite (the 7.2 client never sent 6391 in any recorded session) Feature:
-  `AbilityInvocationFixedNotify` (6391) carries its six invoke fields (`invoke1st` to ...
-- PRO-202, blocked: prerequisite (the 7.2 client never sends `EvtBeingHitsCombineNotify` or
-  `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries) Check: fight a
-  hilichurl camp with a bow user and a melee user for a minute; the gate trace shows
-  `EvtBeingHitsCombineNotify` (8440) and ...
-
 ### Inventory and character upgrades
 
 - ACC-101, FAIL 2026-12-04 A-16: the third chest drops nothing but still opens (`GadgetStateNotify`
@@ -316,100 +296,6 @@ feature not built, or failing its smoke step, gets an entry too.
   which the server leaves undecoded; it grants 104112 (the first option) and `UseItemRsp` has no
   `option_idx`. Check: run `give 115013 1`, open it from the bag and pick the second option; the
   chest leaves the bag, one item 104122 lands in it, and ...
-
-### Quests
-
-- QST-297, blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place
-  lists) Check: accept two fixed quests of different mains whose steps list the same exclusive NPC;
-  the second step waits unstarted until the first ends ...
-- QST-297, blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place
-  lists) Check: accept two fixed quests of different mains whose steps list the same exclusive
-  place; the second waits until the first ends, then starts.
-- QST-297, blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place
-  lists) Check: with a quest whose step lists an NPC as shared running, start a step of another main
-  listing that NPC as exclusive; the first quest leaves ...
-- QST-297, blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place
-  lists) Check: with a step holding an exclusive NPC running, relog; a step of another main listing
-  that NPC still waits until the first ends.
-- QST-297, blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place
-  lists); client recovery (the pack's scene NPC born files) Check: with a step holding a daily NPC
-  (`isDaily`) its share config does not place running, take a step of another main listing that NPC;
-  it waits ...
-- QST-58, blocked: prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`,
-  `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`, FEA-358) Check: `quest accept 7269102 --force`
-  (`IRODORI_POETRY_REACH_MIN_PROGRESS` 1) and scan poetry theme 1 far enough; the step finishes.
-  Then ...
-- QST-260, blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
-  no code builds 9347, and its one handler takes it from the server, 009 12-01) Check: `quest accept
-  4002012 --force @<uid>` (main 40020) and enter the roguelike dungeon at stage 1; 4002012 finishes
-  as the dungeon is entered.
-- QST-59, FAIL 2026-12-03 D-11: run in the Serenitea Pot, and `quest finish 1918215` was refused as
-  1918215 was not live; 1918220 stayed open. Reworded. Check: on an account that never ran main
-  19182, outside the Serenitea Pot (a home world is multiplayer mode, where official single-mode
-  steps do ...
-- QST-59, FAIL 2026-12-03 D-9: accepted in the Serenitea Pot, so the `LEAVE_SCENE` 20238 fail cond
-  failed the step at accept. Reworded. Check: with levels 6 and 7 never started on the account, `tp
-  -1791.5 172 8663.4 20238 @<uid>` (scene 20238: 501105's `LEAVE_SCENE` 20238 fail cond ...
-- QST-286, FAIL 2026-12-03 D-9: accepted in the Serenitea Pot, so the `LEAVE_SCENE` 20238 fail cond
-  failed 501124 at accept; a rerun with level 10 already running finished it at accept. Reworded.
-  Check: `QUEST_CONTENT_ABYSS_WAR_LEVEL_STATE_EQUAL`: with level 10 never started on the account (a
-  running level finishes the step at accept) ...
-- QST-286, FAIL 2026-12-03 D-10: run in the Serenitea Pot; the region started but single-mode 501302
-  did not move there, as official. Reworded. Check:
-  `QUEST_CONTENT_ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL`: outside the Serenitea Pot (a home world is
-  multiplayer mode, where official single-mode ...
-- QST-286, blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
-  no code builds 9347, and its one handler takes it from the server, 009 12-01) Check:
-  `QUEST_CONTENT_ENTER_ROGUE_DUNGEON`: `quest accept 4002012 --force @<uid>` (main 40020, A Tricky
-  Situation) and enter the roguelike dungeon ...
-- QST-286, blocked: prerequisite (the 7.2 client has no flower edit request, so only the GM finish
-  raises it, 059, 009 12-01) Check: `QUEST_CONTENT_IRODORI_FINISH_FLOWER_COMBINATION`: `quest accept
-  7268702 --force @<uid>` (main 72687, The Floral Courtyard: Part I) and ...
-- QST-286, blocked: prerequisite (the 7.2 client has no `IrodoriFillPoetryReq`, 059, 009 12-02)
-  Check: `QUEST_CONTENT_IRODORI_POETRY_FINISH_FILL_POETRY`: `quest accept 7269104 --force @<uid>`
-  (main 72691, Irodori Poetry: Part I) and fill ...
-- QST-286, blocked: prerequisite (the 7.2 client has no `IrodoriScanEntityReq`, 059, 009 12-02)
-  Check: `QUEST_CONTENT_IRODORI_POETRY_REACH_MIN_PROGRESS`: `quest accept 7269102 --force @<uid>`
-  (main 72691, Irodori Poetry: Part I) and scan ...
-- QST-286, FAIL 2026-12-03 C-5: with all nine listed points locked and the client holding the new
-  point list, standing at Natlan point 1167 never sends `UnlockTransPointReq`; the waypoint stays
-  lit and 7509701 stays at state 2. Check: `QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT`: `lockpoint 3 1166
-  1167 1168 1169 1232 1233 1429 1359 1376 @<uid>`, then ...
-- QST-94, FAIL 2026-11-28 L24-1: step 7608502 stuck at [1,0] after talk 7608502; the finish talks
-  7608502/7608511 are exclusive by global vars and the drink plot 7608504 was reported before its
-  step was accepted. Fixed for rerun in part ... Check: start main 76085 (A Toast Beneath the Moon)
-  at its first step (`quest accept 7608501 --force @<uid>` if nothing offers it) and play it to ...
-- QST-276, blocked: human decision (080 q253, dialog branch combs) Check: main 24011: `quest accept
-  2401108 --force @<uid>` and talk to the step's NPC; the dialog offers talk 2401111 or 2401112, and
-  2401108 ...
-- QST-280, FAIL 2026-11-28 L25-1: 600713 finished (state 3, `FinishedParentQuestUpdateNotify` for
-  6007) but nothing of 6008 followed; `quest-report --live --main 6008` gave
-  `Unsupported(Exec(SetOpenStateV2))`. Fixed for rerun: 600802's ... Check: on a pack built with the
-  B11 rows, `quest accept 600713 --force @<uid>` then `quest finish 600713 @<uid>`; main 6008 (The
-  Dark Side of ...
-- QST-299, blocked: human decision (R9 adds its begin exec to a `Recorded` row, 7417902's; built on
-  the coordinator's assumed answer) Check: on 7.2.0-wave92 or later, `quest accept 7417902 --force
-  @<uid>`; giving 7417902 opens (`GivingRecordChangeNotify`) and handing in its items ...
-- QST-294, FAIL 2026-12-03 B-5: Amber is only in the dynamic group 133001072, which a fresh account
-  never loads; no MeetNpcReq. Check: on a fresh account, `tp 1568 276.5 -1033.8 3` and `dynamicgroup
-  reg 133001072` (Amber's group there is `dynamic_load`, loaded only by an ...
-- QST-294, FAIL 2026-12-03 B-30: Amber (NPC 1002) spawns beside the avatar with no name label; the
-  client sends no `MeetNpcReq`, relog `MetNpcIdListNotify` is empty. Open, no server cause found:
-  Knotty (1029) beside her sent none either, so ... Check: on a fresh account, `tp 1568 276.5
-  -1033.8 3` and `dynamicgroup reg 133001072` (Amber's group there is `dynamic_load`, loaded only by
-  an ...
-- QST-102, blocked: server data (079 "Anecdote states and refresh": the refresh rule; QST-301 opens
-  every anecdote until it is recovered) Check: with NPC 9801, finish talk 6980101 of anecdote 100001
-  (`FINISH_ANECDOTE` `["100001"]`); the talk ends, and anecdote 100001 reads finished.
-- QST-301, blocked: server data (079 "Anecdote states and refresh": the refresh rule; every anecdote
-  opens at once on the fallback) Check: log in and go to anecdote 100001's spot in Mondstadt (2267,
-  236, -732); the client sends `AnecdoteGetDataReq` (29625), takes ...
-- QST-301, blocked: server data (079 "Anecdote states and refresh": the refresh rule; every anecdote
-  opens at once on the fallback) Check: finish talk 6980101; `AnecdoteInfoUpdateNotify` (7200)
-  carries 100001 at state 3, the talk is no longer offered, and after a relog it stays ...
-- QST-301, blocked: server data (079 "Anecdote states and refresh": which anecdotes official opens
-  together) Check: with every anecdote open, visit an NPC two anecdotes share (9801 in 100001 and
-  100002); the client draws it once and offers both opening ...
 
 ### Domains, ley lines and bosses
 
