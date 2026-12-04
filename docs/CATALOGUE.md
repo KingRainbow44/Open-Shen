@@ -4892,12 +4892,12 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `a_blossom_chest_claim_short_of_resin_or_condensed_resin_is_resin_not_enough`
   - waiting: server data (079 "Boss and blossom chests": the drop rows)
   - see also: FEA-132
-  - [ ] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375 (scene 3),
+  - [x] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375 (scene 3),
     `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears as
     its blossom chest row's gadget (70210109 on a Mora blossom, 70210110 on an experience one),
     not the script's 70210106. Open it with at least 20 Original Resin; the resin drops by 20, the
     rewards reach the bag once and the chest fades.
-  - [ ] **In-game:** at the same blossom, with under 20 Original Resin and no Condensed Resin,
+  - [x] **In-game:** at the same blossom, with under 20 Original Resin and no Condensed Resin,
     defeat its monsters and try to claim; the claim is refused, the resin count is unchanged and
     the chest stays.
 - [x] **WLD-234** Condensed, Fragile or Transient Resin, or the day's resin price in Primogems,
