@@ -37,9 +37,12 @@ use open_shen_types::{
 };
 use open_shen_world_ability::{InstancedModifierId, ModifierScope};
 use open_shen_world_combat::{BuffId, FightProps, HpGuards, Life, refresh};
-use open_shen_world_group::group::{GroupIndex, GroupKey, GroupOrigin, MemberKind};
+use open_shen_world_group::group::{Group, GroupIndex, GroupKey, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
+use open_shen_world_group::suite::{
+    ChestRecords, RefreshRequest, SuiteRef, refresh as refresh_group,
+};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
 use open_shen_world_scene::aoi::{
     Visibility, VisionLevel, VisionSpec, VisionTable, activate_view, set_anchor,
@@ -337,7 +340,38 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             path: "probe".into(),
             message: error.to_string(),
         })?;
-    vm.install_global("RecordSent", Value::Function(record_sent))
+    vm.install_global("RecordSent", Value::Function(record_sent))?;
+
+    let refresh = vm
+        .lua()
+        .create_function(|_, (context, suite): (Table, u32)| {
+            let group_id: u32 = context.get("group_id")?;
+            host(&context, |world: &mut World| {
+                refresh_probe(world, group_id, suite)
+            })
+        })
+        .map_err(|error| LuaError::Runtime {
+            path: "probe".into(),
+            message: error.to_string(),
+        })?;
+    vm.install_global("Refresh", Value::Function(refresh))
+}
+
+/// The Lua probe `Refresh(context, suite)`: the caller's group to `suite`, as `RefreshGroup`.
+fn refresh_probe(world: &mut World, group_id: u32, suite: u32) {
+    let mut groups = world.query::<(Entity, &Group)>();
+    let group = groups
+        .iter(world)
+        .find(|(_, held)| held.key.group == GroupId(group_id))
+        .map(|(group, _)| group)
+        .expect("the probe runs inside a loaded group");
+    let request = RefreshRequest {
+        suite: SuiteRef::Index(suite),
+        exclude_current: false,
+        chest_records: ChestRecords::Clear,
+    };
+
+    refresh_group(world, group, request).expect("the test script holds the suite");
 }
 
 /// The kinds still in the outbox, left there for the harness.

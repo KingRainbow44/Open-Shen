@@ -20,7 +20,7 @@ use open_shen_world_scene::aoi::room_of;
 use open_shen_world_scene::entity::{BornPos, Transform, despawn_entities};
 use open_shen_world_scene::ids::InScene;
 
-use crate::death::ScriptDeath;
+use crate::death::{Dying, ScriptDeath};
 use crate::gadget::DIE;
 use crate::guest_ban::{GuestBanDrop, drop_players};
 use crate::item_limit::death_drop;
@@ -35,7 +35,7 @@ use crate::monster::{
 #[derive(Clone, Debug, PartialEq)]
 pub struct MonsterDied {
     pub scene: Entity,
-    /// Gone from the scene by the time subscribers run; drops name it as their source.
+    /// Gone from the scene by `ANY_MONSTER_DIE`; drops name it as their source.
     pub entity_id: EntityId,
     /// Where it stood, or its born position after an abyss death; the drops land here.
     pub pos: Vec3,
@@ -118,7 +118,7 @@ enum Leave {
     Queued,
 }
 
-/// Queued by a script kill behind its `MonsterDied`: `OnDie`, then the monster leaves.
+/// Queued behind a death's `MonsterDied`: `OnDie`, then the monster leaves.
 #[derive(Debug)]
 pub(crate) struct MonsterDying {
     monster: Entity,
@@ -256,13 +256,16 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
     emit(world, died);
     match when {
         Leave::Now => run_die_hooks(world, monster, hit_element),
-        Leave::Queued => emit(
-            world,
-            MonsterDying {
-                monster,
-                hit_element,
-            },
-        ),
+        Leave::Queued => {
+            world.entity_mut(monster).insert(Dying);
+            emit(
+                world,
+                MonsterDying {
+                    monster,
+                    hit_element,
+                },
+            );
+        }
     }
     if kill_self_type != KillSelfType::Disappear {
         let hated = BossKilledByHate {
@@ -336,6 +339,9 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     if world.get::<Monster>(died.entity).is_some()
         && world.get::<ScriptDeath>(died.entity).is_none()
     {
+        if let Some(from) = world.get::<FromGroup>(died.entity).copied() {
+            record_oneoff_death(world, from);
+        }
         let death = Death {
             killer: died.killer,
             reason: died.reason,
@@ -343,7 +349,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
             ban_drop: died.ban_drop,
             hit_element: died.hit_element,
         };
-        die(world, died.entity, death, Leave::Now);
+        die(world, died.entity, death, Leave::Queued);
     }
 }
 
@@ -518,21 +524,80 @@ mod tests {
         let seen: Vec<String> = harness
             .sequence()
             .into_iter()
-            .filter(|line| !line.starts_with("7 ") && line != "CreatureDied")
+            .filter(|line| line != "CreatureDied")
             .collect();
         let hit_death = [
-            "hook Some(Fire) Ok(())",
             "MonsterDied",
-            "SubfieldDropped",
+            "hook Some(Fire) Ok(())",
             "BossKilledByHate",
+            "7 before 1 1 0",
+            "7 died 1 0 1 1",
+            "SubfieldDropped",
         ];
         let script_death = [
             "MonsterDied",
             "hook None Ok(())",
             "BossKilledByHate",
+            "7 before 2 1 0",
+            "7 died 2 0 1 0",
             "SubfieldDropped",
         ];
         assert_eq!(seen, [hit_death, script_death].concat());
+    }
+
+    fn config_die_hook(world: &mut World, monster: Entity, _: Option<ElementType>) {
+        let config = world
+            .get::<FromGroup>(monster)
+            .map_or(0, |from| from.config_id.0);
+        world
+            .resource_mut::<Sequence>()
+            .0
+            .push(format!("die hook {config}"));
+    }
+
+    #[test]
+    fn a_hit_killing_two_monsters_whose_first_trigger_refreshes_runs_both_deaths_once() {
+        let source = camp(HILI).replace(
+            "function action_died(context, evt) ",
+            "function action_died(context, evt) \
+               if evt.param1 == 1 then Refresh(context, 1) end ",
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let hit = [1, 2].map(|config| harness.monster(group, config).unwrap());
+        let ids = hit.map(|monster| harness.entity_id(monster));
+        harness
+            .world
+            .resource_mut::<MonsterDieHooks>()
+            .0
+            .push(config_die_hook);
+        harness.sequence();
+        harness.sent::<SceneEntityDisappearNotify>();
+
+        for monster in hit {
+            open_shen_world_combat::kill(&mut harness.world, monster, HpReason::SubAvatar, None);
+        }
+        harness.settle();
+
+        let hooks: Vec<String> = harness
+            .sequence()
+            .into_iter()
+            .filter(|line| line.starts_with("die hook"))
+            .collect();
+        assert_eq!(hooks, ["die hook 1", "die hook 2"]);
+        let gone: Vec<(Vec<u32>, VisionType)> = harness
+            .sent::<SceneEntityDisappearNotify>()
+            .into_iter()
+            .map(|(_, notify)| (notify.entity_list, notify.disappear_type))
+            .collect();
+        assert_eq!(gone, ids.map(|id| (vec![id.raw()], VisionType::DIE)));
+        let respawned = [1, 2].map(|config| harness.monster(group, config));
+        assert!(respawned.iter().all(Option::is_some), "{respawned:?}");
+        assert_ne!(respawned, hit.map(Some));
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.is_empty(), "{:?}", records.dead);
     }
 
     #[test]

@@ -5184,9 +5184,13 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_gadget_killed_through_its_hp_dies_for_its_killer_and_names_its_drop`,
     `die_hooks_run_while_the_dead_gadget_is_still_there`,
     `a_create_after_a_script_kill_in_one_action_is_not_recorded_dead`,
-    `a_one_off_killed_then_created_in_one_action_stays_dead`
-  - [x] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
+    `a_one_off_killed_then_created_in_one_action_stays_dead`,
+    `a_gadget_killed_through_its_hp_runs_the_die_effects_then_on_die_then_raises_its_death`,
+    `a_hit_killing_two_one_offs_whose_first_trigger_refreshes_runs_both_deaths_once`
+  - [ ] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
+  - [ ] **In-game:** break a destructible gadget whose group has an `ANY_GADGET_DIE` trigger by
+    attacking it; the drop/effect appears and the trigger's suite change follows.
   - [ ] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
     disappears and its ore drops. The 7.2 vein has 99999 HP and breaks when its `Gather_Ore` shield
     runs `KillSelf`; the ore is its controller's subfield drop (`src/subfield.rs`).
@@ -6376,7 +6380,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - [x] **In-game:** kill a hilichurl through a script or command kill; it plays its death
     animation, disappears, and its group raises `ANY_MONSTER_DIE` (a trigger watching it fires, the
     server log shows the trigger).
-  - [x] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
+  - [ ] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
     the whole animation plays from the `Die` disappear, with nothing cut short.
 - [x] **WLD-312** A script or command kill takes a monster with HP to zero through the death
   pipeline.
@@ -6460,7 +6464,8 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   `serverScript` runs `Scripts/Monster/<name>.lua`'s `OnDie(context, element_type, strike_type)`
   after its death drops, still in the scene (the killing hit's element and strike 0, else 0 and
   5), and `ScriptLib.DropSubfield` drops from the context monster.
-  - unit-tested: world-gadget `die_hooks_run_after_the_kill_event_while_the_monster_is_in_the_scene`;
+  - unit-tested: world-gadget `die_hooks_run_after_the_kill_event_while_the_monster_is_in_the_scene`,
+    `a_hit_killing_two_monsters_whose_first_trigger_refreshes_runs_both_deaths_once`;
     script-world-gadget
     `a_monster_controllers_on_die_runs_in_the_scene_and_one_without_runs_nothing`,
     `on_die_takes_the_killing_hits_element_or_the_no_hurt_defaults`; world-combat

@@ -431,7 +431,7 @@ Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall),
    `Monster::onDie` raises `MonsterBeKilledByHateListEvent` with `getEngagedPlayerOnScene` for
    every death whose kill-self type is not `Disappear`).
 4. Monster controller Lua `OnDie` when the monster's script defines it: `MonsterDieHooks`, run
-   right after `MonsterDied` is emitted while the monster is still in the scene; 053 calls
+   right after `MonsterDied`'s subscribers while the monster is still in the scene; 053 calls
    `OnDie(context, element_type, strike_type)` on `Scripts/Monster/<serverScript>.lua` (Progress,
    11-25-2026).
 5. Monsters it summoned that live by their owner die (official `subCurHpToZero` with
@@ -442,9 +442,10 @@ Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall),
    records no death cause for challenges; its `UnnaturalCount` is never composed (047).
 7. Raise `MONSTER_DIE_BEFORE_LEAVE_SCENE { param1: config_id, param2: killer uid, param3:
    die reason, param4: monster type code, source_eid }`, with no `uid`.
-8. Leave the scene at once: `despawn_entities(.., VisionContext { kind: VISION_DIE, .. })` for the
-   monster and its weapons, inside the death handling, with no delay (official calls its
-   leave-scene with `VISION_DIE` here). The client plays the death animation from the `Die`
+8. Leave the scene: `despawn_entities(.., VisionContext { kind: VISION_DIE, .. })` for the
+   monster and its weapons (official calls its leave-scene with `VISION_DIE` here). The leave
+   runs from the queued `MonsterDying` (below), with step 4 before it and step 9 after it, behind
+   the death's events and with no timer. The client plays the death animation from the `Die`
    disappear; queued group events carry the entity id by value.
 9. Group records and tides: 046 `on_member_died(member, Killed)` (official tide counters update
    after the monster left the scene).
@@ -469,14 +470,20 @@ counted at once, so a challenge its action starts next does not count it (test
 `a_script_kill_before_the_challenge_its_action_starts_does_not_count_toward_it`). Step 4 and
 steps 8 and 9 need the monster there and no Lua call running, so they queue as `MonsterDying`
 behind `MonsterDied`; the group events queue ahead of whatever the action does next. An HP change
-earlier in the same action still raises its event at the settle, after the death's.
+earlier in the same action still raises its event at the settle, after the death's. A death
+through its HP (`CreatureDied`) queues `MonsterDying` the same way, so `OnDie` follows the drops
+there too (test `die_hooks_run_after_the_kill_event_while_the_monster_is_in_the_scene`); only a
+script kill of a monster without HP still runs steps 4, 8 and 9 inline.
 As the gadget path, a one-off is recorded dead at the kill (`createMonster` then refuses it in the
 same action), and `MonsterDying` passes `DeathKind::Removed` when a create in that action
 refilled the slot; `records.dead` waits for the settle, so a same-action create or suite add
 respawns a non-one-off, gadgets alike.
 Still open: step 4 and step 6's cause. A monster already
 gone is left alone, so a second kill does nothing. `Silent` removes the monster and its weapons
-with `VISION_MISS` and no events. Every leave also takes the living summons alive by the monster,
+with `VISION_MISS` and no events. A removal of any mode leaves a monster dead and waiting for its
+queued `MonsterDying` in the scene, so steps 4, 8 and 9 still run once (official ran them before
+any trigger could remove it; test
+`a_hit_killing_two_monsters_whose_first_trigger_refreshes_runs_both_deaths_once`). Every leave also takes the living summons alive by the monster,
 with the same vision type (official `onBeforeLeaveScene`).
 
 A kill-self of type `Disappear` skips only `BossKilledByHate` in step 3. Official's
@@ -1607,8 +1614,8 @@ feature each proves:
     trimmed, none when blank); the pack's `Scripts/Monster/<name>.lua` holds the script. The
     `Server/MonsterController.json` overlay names the same 11 rows and stays unread (agent pick:
     the excel column is official's source). world-gadget's `MonsterDieHooks` run right after
-    `MonsterDied` is emitted, while the monster is still in the scene, before `BossKilledByHate`,
-    the summons and the leave (official: after `dropDie` and the play hooks, before the
+    `MonsterDied`'s subscribers, while the monster is still in the scene, before
+    `BossKilledByHate`'s and the leave (official: after `dropDie` and the play hooks, before the
     `MonsterDieEvent` and the hate list event). Each hook gets the monster and the killing hit's
     element: world-combat's `HpChange` and `CreatureDied` carry `hit_element`, set only by a hit.
     053's hook calls `OnDie(context, element_type, strike_type)`: the hit's element and strike 0
