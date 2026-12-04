@@ -6450,7 +6450,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`
   - [ ] **In-game:** let a Cryo Cicin Mage summon her cicins, then kill her; the cicins die with
     her.
-  - [ ] **In-game:** trigger a group whose script removes one of its starting gadgets by config
+  - [x] **In-game:** trigger a group whose script removes one of its starting gadgets by config
     (`RemoveEntityByConfigId`), walk away until the group unloads, then come back; the gadget stays
     gone until the group refreshes.
   - [ ] **In-game:** trigger a group whose script clears its gadgets with `KillGroupEntity` and a
