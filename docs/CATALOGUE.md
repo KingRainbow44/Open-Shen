@@ -13394,7 +13394,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5017001 5017 <begin> <end>`,
     with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month later (both
     like `2026-11-22T05:00:00Z`), log in, then `tp -2302 225 -4228 3`; group 133209058 (scene 3)
-    loads with its three puzzle gadgets. Turn all three, defeat both monster waves; the reward of
+    loads with its three puzzle gadgets. An account that held 5017 before needs a schedule id it
+    never held (say 5017003) here and in the checks below: setting a held schedule again keeps its
+    record, closed content included, as official. Turn all three, defeat both monster waves; the reward of
     3007401 arrives and the server log has no `FinishExpeditionChallenge` failure.
   - [ ] **In-game:** with the same entry, after the next 04:00 reset, `tp -2612 200 -4089 3`; group
     133209052 has loaded, and group 133209058 is still there.
@@ -13417,7 +13419,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - crates: feature-activity (`expedition_path.rs`, `expedition.rs`, `assist.rs`), resources, transport, multi, game (console, `seam/activity.rs`, `save/offline.rs`, `multi/social.rs`)
   - see also: FEA-258
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5017001 5017 <begin> <end>`,
-    with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month later, log
+    with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month later (a
+    schedule id the account never held, as FEA-258 says), log
     in with the gate trace on; `ActivityInfoNotify` (or `GetActivityInfoRsp`) for 5017 lists seven
     paths on seven distinct marks, the difficulty 1 path locked under the current challenge, and
     the expedition page shows them.
