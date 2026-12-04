@@ -15783,9 +15783,11 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - unit-tested: gcg-engine `draw_takes_the_top_cards_or_with_a_filter_the_matching_ones`, `a_discover_waits_for_its_owner_then_creates_the_chosen_card_and_resumes`, `transfer_modify_card_moves_an_attached_card_to_another_character`
   - [ ] **In-game:** steal a card with Kinich's talent or Yumkasaurus; the opponent's costliest hand card leaves their hand, a copy joins yours and the opponent draws 1.
   - [ ] **In-game:** play Lepine-Pauline or Mystique Soup; the Select offer opens, and the picked card's effect runs at once and leaves no card behind.
+    - FAIL 2026-12-04 C-12: Lepine-Pauline's pick runs on the server, but the client stays on Choose a card; the offered cards are never removed.
   - [ ] **In-game:** play Bona and Cocouik with no adventure spot; the Select offer shows adventure spots, the picked one appears in your support zone at 1 Adventure Experience, and a Technique used later that round raises it to 2.
-  - [ ] **In-game:** play Topyas's Support; you draw 2 cards, both combat status zones show Topyas's Goodwill, and each side's next card played draws or discards one card.
+  - [x] **In-game:** play Topyas's Support; you draw 2 cards, both combat status zones show Topyas's Goodwill, and each side's next card played draws or discards one card.
   - [ ] **In-game:** play Where Is the Unseen Razor? on an equipped weapon; the weapon card is back in your hand and the next weapon you play costs 2 dice less.
+    - FAIL 2026-12-04 C-11: the discount status is created, but the equipped weapon stays on the character and never returns to the hand.
   - [ ] **In-game:** play Kid Kujirai; at the next round's start you gain an Omni die and the card moves to the opponent's support zone on both clients.
 - [x] **GCG-72** Card effects on HP: maximum HP raises, heals, revives with Satiated, and random buffs.
   - unit-tested: gcg-engine `heal_restores_hp_up_to_the_maximum_and_counts_the_healing`, `revive_brings_back_only_defeated_characters_with_its_hp`
