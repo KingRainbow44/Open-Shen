@@ -7892,7 +7892,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
   - [ ] **In-game:** with a two-avatar team, let the current avatar die; once its die animation ends, the other avatar is switched in on the same spot.
 - [x] **CMB-42** A whole-team death shows the revive screen naming the murderer (`WorldPlayerDieNotify` with the monster or gadget id); `WorldPlayerReviveReq` revives the team with the hurt revive percent (about a third of max HP) at the revive destination.
   - unit-tested: world-combat `the_revive_rules_read_the_const_table`, `team_death_carries_the_last_avatar_die_type`, `an_entry_with_every_avatar_dead_revives_all_at_the_hurt_percent`; game `a_team_downed_alone_waits_for_the_revive_button`
-  - [ ] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl, and pressing revive loads the team at the nearest unlocked waypoint, or at the born point when none is unlocked, with no error.
+  - [x] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl, and pressing revive loads the team at the nearest unlocked waypoint, or at the born point when none is unlocked, with no error.
   - [ ] **In-game:** unlock a waypoint, then let the whole team die to a hilichurl near it and press revive; the loading screen clears on that waypoint, not the born point.
   - [x] **In-game:** let the whole team die to monsters and press revive; after the loading screen every avatar stands with about a third of its max HP.
   - [x] **In-game:** let the whole team die in the open world and press revive; you stand at the statue alive, the party portraits are in colour, and you can move and attack.
