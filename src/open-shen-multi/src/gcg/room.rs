@@ -375,6 +375,9 @@ impl Room {
                     .map(|face| DieFace::from_wire(*face))
                     .collect::<Option<_>>()?,
             },
+            gcg_gm_req::Change::Hand(hand) => GmChange::AddHand {
+                card: CardId(hand.card_id),
+            },
         };
 
         Some(change)
@@ -832,7 +835,7 @@ fn op_retcode(error: &OpError) -> Retcode {
         OpError::Finished => Retcode::GCG_GAME_NOT_RUNNING,
         OpError::NotYourTurn => Retcode::GCG_OP_NOT_ALLOW,
         OpError::WrongPhase(_) => Retcode::GCG_OP_NOT_MATCH_PHASE,
-        OpError::BadCard(_) | OpError::BadTarget | OpError::BadOrder => {
+        OpError::BadCard(_) | OpError::BadTarget | OpError::BadOrder | OpError::CannotAdd(_) => {
             Retcode::GCG_OPERATION_PARAM_ERROR
         }
         OpError::CannotPay => Retcode::GCG_SELECT_DICE_NOT_MATCH,

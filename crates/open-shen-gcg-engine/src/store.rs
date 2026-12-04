@@ -222,6 +222,10 @@ impl Operation {
                 faces: faces.iter().map(|face| face.wire()).collect(),
                 ..Default::default()
             }),
+            Self::Gm(GmChange::AddHand { card }) => Op::GmAddHand(proto::GmAddHandBin {
+                card: card.0,
+                ..Default::default()
+            }),
         };
 
         proto::OperationBin {
@@ -269,6 +273,9 @@ impl Operation {
             }),
             Op::GmSetDice(bin) => Self::Gm(GmChange::SetDice {
                 faces: faces("faces", bin.faces)?,
+            }),
+            Op::GmAddHand(bin) => Self::Gm(GmChange::AddHand {
+                card: CardId(bin.card),
             }),
         };
 
@@ -513,6 +520,9 @@ mod tests {
             }),
             Operation::Gm(GmChange::SetDice {
                 faces: vec![DieFace::Omni, DieFace::Of(Element::Pyro)],
+            }),
+            Operation::Gm(GmChange::AddHand {
+                card: CardId(330_001),
             }),
         ];
         for op in ops {

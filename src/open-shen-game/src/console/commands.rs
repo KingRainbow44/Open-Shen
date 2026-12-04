@@ -24,7 +24,7 @@ use open_shen_transport::admin::{
     UnlockMapOp, admin_op,
 };
 #[cfg(feature = "feature-gcg")]
-use open_shen_transport::proto::{GcgGmDice, GcgGmHp, GcgGmReq, gcg_gm_req};
+use open_shen_transport::proto::{GcgGmDice, GcgGmHand, GcgGmHp, GcgGmReq, gcg_gm_req};
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, MainQuestId, PointId, SceneId};
 use open_shen_world_ability::PlayerTrainCalled;
@@ -1204,7 +1204,8 @@ const GCG_USAGE: &str = "gcg week <guest_id...> \
     | gcg deck <char_id,char_id,char_id> [action_card_id...] \
     | gcg duel const|week|world|boss|character|quest|guide <level_id> [config_id] \
     | gcg hp <char_id|card_guid> <hp> \
-    | gcg dice <cryo|hydro|pyro|electro|anemo|geo|dendro|omni...>";
+    | gcg dice <cryo|hydro|pyro|electro|anemo|geo|dendro|omni...> \
+    | gcg hand <card_id>";
 
 #[cfg(feature = "feature-gcg")]
 #[derive(Debug, PartialEq, Eq)]
@@ -1226,6 +1227,8 @@ enum GcgOp {
     },
     /// `GCGDiceSideType` values.
     Dice(Vec<u32>),
+    /// An action card id.
+    Hand(u32),
 }
 
 #[cfg(feature = "feature-gcg")]
@@ -1254,10 +1257,17 @@ fn gcg(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>
             };
             gcg_change(world, player, uid, gcg_gm_req::Change::Dice(dice))
         }
+        GcgOp::Hand(card_id) => {
+            let hand = GcgGmHand {
+                card_id,
+                ..GcgGmHand::default()
+            };
+            gcg_change(world, player, uid, gcg_gm_req::Change::Hand(hand))
+        }
     }
 }
 
-/// Official GM `TOKEN`, `KILL` and `DICE` in the target's duel; multi's refusal is only logged.
+/// Official GM `TOKEN`, `KILL`, `DICE` and `HAND` in the target's duel; refusals are only logged.
 #[cfg(feature = "feature-gcg")]
 fn gcg_change(
     world: &mut World,
@@ -1428,6 +1438,12 @@ fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
     if action.eq_ignore_ascii_case("dice") {
         let faces: Option<Vec<u32>> = rest.iter().map(|name| gcg_die(name)).collect();
         return faces.map(GcgOp::Dice).ok_or_else(usage);
+    }
+    if action.eq_ignore_ascii_case("hand") {
+        return match ids(rest)?[..] {
+            [card_id] => Ok(GcgOp::Hand(card_id)),
+            _ => Err(usage()),
+        };
     }
     if !action.eq_ignore_ascii_case("deck") {
         return Err(usage());
@@ -3868,6 +3884,19 @@ mod tests {
             "dice fire",
             "dice 3",
         ] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-gcg")]
+    #[test]
+    fn gcg_hand_takes_one_card_id() {
+        let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("hand 322033"), Ok(GcgOp::Hand(322033)));
+        assert_eq!(parse("HAND 311101"), Ok(GcgOp::Hand(311101)));
+        let usage = Err(format!("usage: {GCG_USAGE}"));
+        for refused in ["hand", "hand x", "hand 322033 322033"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }

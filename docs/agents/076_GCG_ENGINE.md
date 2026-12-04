@@ -391,14 +391,19 @@ pub enum OpError {
 revisable). An `OpError` changes nothing and produces no pack; the host answers the client's
 `GCGOperationRsp` with the matching retcode.
 
-`Operation::Gm` (`GmChange`, `gm.rs`) is the console's change (official multi GM `TOKEN`, `KILL`
-and `DICE`), never sent by a client: `apply` runs it before any turn check or clock stop, and the
-host logs it like any operation, so a replay repeats it. `SetHp` caps at the max HP; 0 is refused
-outside a Main wait and otherwise defeats as a hit does (`WouldBeDefeated` guard, `CharDie`,
-`CharacterDefeated`, die select or the end), then `hand_turn` reopens the turn as after a played
-card. `SetDice` replaces the operator's dice (at most 16, sorted). Both send `GCG_REASON_GM` and a
-fresh `NotifyCost` in a Main wait. `Duel::character_named` reads a console's number as a character
-guid, else a character id on the caller's side, then the other.
+`Operation::Gm` (`GmChange`, `gm.rs`) is the console's change (official multi GM `TOKEN`, `KILL`,
+`DICE` and `HAND`), never sent by a client: `apply` runs it before any turn check or clock stop,
+and the host logs it like any operation, so a replay repeats it. `SetHp` caps at the max HP; 0 is
+refused outside a Main wait and otherwise defeats as a hit does (`WouldBeDefeated` guard,
+`CharDie`, `CharacterDefeated`, die select or the end), then `hand_turn` reopens the turn as after
+a played card. `SetDice` replaces the operator's dice (at most 16, sorted); wire names every slot
+up to 16 in `dice_map`, the emptied ones `INVALID`, and every old one in `before_dice_map`, as
+official `setDice`; the opponent's copy, its dice hidden, names no slot. `AddHand` (official
+`onGMCreateHand`) puts a new card of the id into the operator's hand with `NewCard` and
+`AddCards`; an id that is no action card (official takes any known card) or a full hand is
+`OpError::CannotAdd`. All send `GCG_REASON_GM` and a fresh `NotifyCost` in a Main wait.
+`Duel::character_named` reads a console's number as a character guid, else a character id on the
+caller's side, then the other.
 
 ### Resolution
 
@@ -1206,8 +1211,11 @@ Select, official Discover (agent):
   in `Zone::Removed` and queued (`Duel.discovers`); the next turn opening changes to
   `Phase::Discover` (wire 12) and waits `Awaiting::Discover { who, offered }`.
 - `Operation::Discover { card }` (`GCGOperationDiscover.card_guid`, `DiscoverBin` in the store)
-  creates the picked card at `place` with the effect's context, then opens the turn again; the
-  default operation, and so the AI, picks the first offered card.
+  places the picked card itself at `place` with the effect's context (`NewCard` and `AddCards`
+  under its offered guid), drops the unpicked ones, then opens the turn again; the default
+  operation, and so the AI, picks the first offered card. A pick with no room (its copy already
+  there and refreshed, a full zone or hand, no living status target) burns as an overdraw does:
+  `MoveCard` from `Removed` to its place, `failed` naming it.
 - The phase change into `Phase::Discover` shows each offered card (`Msg::NewCard`) and carries
   them in `Msg::PhaseChange.offered`, which `open-shen-multi` sends as the phase change's
   `GCGPhaseDetail` discover offer; a Discover reached in the End Phase waits for the next turn
@@ -4253,3 +4261,49 @@ proves; 037 (duel play) and 074 (player side) have their own:
   starting field cards and preset active characters are server-only
   (`079#gcg-game-opening-setup`). Tests seen failing first except multi's
   `a_guide_game_keeps_its_deck_order_and_dealt_hands`. In-game checks under GCG-113, not run.
+- [12-04-2026] (14:30:00) C-21 (GCG-71): after the C-12 fix the 7.2 table closed the offer but
+  kept the picked card big in the middle and hung the turn; the server had placed the pick as a
+  new guid. Static reading of the 7.2 client: the `discover_end` message object (0x149F3C470)
+  hands its picked guid list to the discover page, which then holds that card on the table; the
+  7.2 discover effect kinds (`GCG_DISCOVER_EFFECT_ADD_TO_HAND`, `ADD_TO_ONSTAGE`, `ADD_TO_DECK`)
+  name moving the offered card. Built: `discover` places the picked guid itself through
+  `create_card` (`Created::picked`, `NewCard` and `AddCards` as official `moveCard` shows a known
+  card) and drops the unpicked ones from the duel without a message, as a refresh does.
+  `RULES_REVISION` is 29. Agent picks: no `RemoveCards` for the unpicked cards (they are in no
+  zone); a pick that refreshes a copy already there, or meets a full zone or hand, stays outside
+  every zone, which official does not show. Tests seen failing first:
+  `a_pick_places_the_offered_card_itself_and_drops_the_unpicked_ones`,
+  `a_pick_into_the_hand_moves_the_offered_card_there`. In-game check under GCG-71, not run.
+- [12-04-2026] (14:30:00) C-17 (ACC-313): `gcg dice` left the old dice on the 7.2 table, since its
+  `AddDice` named only the changed slots and the client empties a slot only when told. Official
+  GM `setDice` names every slot up to the dice limit, `INVALID` past the new dice, and the whole
+  old vector as `before_dice_map`; wire now does so for a `GCG_REASON_GM` change. Seen failing
+  first: multi's `a_gm_dice_change_names_every_slot_with_the_emptied_ones_invalid`. In-game check
+  under ACC-313, not run.
+- [12-04-2026] (14:30:00) C-20 (ACC-313): `GmChange::AddHand` (official GM `HAND`,
+  `onGMCreateHand`) adds a hand card (store bin field 14, transport `GcgGmHand`); 034's
+  `gcg hand <card_id>` sends it. Unit-tested in gcg-engine's
+  `a_gm_hand_card_joins_the_operators_hand_as_a_new_card` and
+  `a_gm_hand_card_is_refused_when_unknown_or_the_hand_is_full` (written with the code, not seen
+  failing first) and game's `gcg_hand_takes_one_card_id` (seen failing first). In-game check under
+  ACC-313, not run.
+- [12-04-2026] (16:00:00) C-21 review (GCG-71): a pick that `create_card` could not place
+  (copy refreshed, summon, support or hand full, no living status target) still sat on the 7.2
+  table with no message after `DiscoverEnd`. `burn_pick` now sends it as a burned overdraw
+  (`MoveCard` from `Removed`, `failed` naming it); the card stays in `Zone::Removed`, so no
+  operation list changes outcome and `RULES_REVISION` stays 29. Agent pick: the overdraw shape,
+  the one the engine already sends for a card with no room. Tests seen failing first:
+  `a_pick_whose_summon_is_already_out_burns_the_picked_card`,
+  `a_pick_into_a_full_hand_burns_the_picked_card`. In-game check under GCG-71, not run.
+- [12-04-2026] (16:00:00) C-17 review (ACC-313): the opponent's copy of a GM `AddDice` comes
+  with `before` and `after` emptied, so wire's every-slot map sent it 16 `INVALID` slots, which
+  may show the operator with no dice. A GM change with both sides empty now sends an empty
+  `dice_map`. Seen failing first: multi's `the_opponents_copy_of_a_gm_dice_change_names_no_slot`.
+  In-game check under ACC-313, not run.
+- [12-04-2026] (16:00:00) C-20 review (ACC-313): `gcg hand` took any catalog id, though its usage
+  names an action card. `GmChange::AddHand` now refuses anything but an Event, Modify or Assist
+  card; official `onGMCreateHand` checks only the hand size, so this is stricter than official on
+  a tester command. No `AddHandCard` trigger fires, as official `onGMCreateHand` fires none (its
+  `addNewCard`, cost revise and message pack only). Unmerged before this, so no logged room holds
+  a refused change and `RULES_REVISION` stays 29. Seen failing first: gcg-engine's
+  `a_gm_hand_card_is_refused_unless_it_is_an_action_card`. In-game check under ACC-313, not run.

@@ -208,6 +208,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   client finishes an offer on `GCGMsgDiscoverEnd` (`GCGMessage` case 230), which nothing sent. The
   pick's pack now opens with it, naming the picker and the picked card (076, 12-04 entries).
   Tests: GCG-71.
+- [ ] **C-21** (fixed for rerun) After the C-12 fix Lepine-Pauline's picked card stayed in the
+  middle of the 7.2 table and the turn hung: the pick was placed as a new guid. The picked offer
+  card itself now goes to the effect's place, the unpicked ones dropped (076, 12-04 entry).
+  Tests: GCG-71.
+- [ ] **C-17** (fixed for rerun) `gcg dice` left the old dice on the 7.2 table: the GM change now
+  names every slot as official `setDice` does, the emptied ones invalid. Tests: ACC-313.
+- [ ] **C-20** (built) `gcg hand <card_id>` puts an action card into the target's duel hand at once
+  (official GM `HAND`), so a single-card check needs no drawing. Tests: ACC-313, then GCG-71,
+  GCG-80.
 
 ## 2. Unbuilt work
 
@@ -508,6 +517,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (the 7.2 client's arena page reads only a `NEW_ACTIVITY_ARENA_CHALLENGE_V5` activity, 047 12-04): DUN-8 (test), DUN-113 (test)
 - [ ] prerequisite (the 7.2 client has no winter camp gift, wish or accept request, 009 12-02): FEA-343
 - [ ] prerequisite (tower defense V4 activity 5313 is a limited one-off 6.4 event with no 7.2 schedule, and only it sets the towers' element level global value): CMB-128 (test)
+- [ ] prerequisite (Theater Mechanicus domain 7001 is a limited event play whose waves need route-bound pool tides, not built for a one-off event): WLD-348 (test), WLD-387 (test)
 - [ ] prerequisite (no 7.2 code drives the roguelike pages: the 7.2 client has no `RogueSwitchAvatarReq` or its reply (1365 is `UgcSetUpAvatarTeamReq`), no `SelectRoguelikeDungeonCardReq` or its reply, and nothing shows coins A and B, 009 12-04): FEA-283 (test), PRO-178 (test)
 - [ ] prerequisite (no 7.2 code drives the vintage pages: the 7.2 client lacks the camp notifies, `VintageHuntingStartGalleryReq`, the Vintage Market store requests and the market's store fields, 009 12-04): FEA-263 (test), FEA-340 (test), FEA-341 (test), PRO-175 (test)
 - [ ] prerequisite (no 7.2 code drives the fungus training pages: the 7.2 client lacks the training runtime's three requests and `FungusCultivateReq`, 009 12-04): FEA-267 (test), PRO-176 (test)

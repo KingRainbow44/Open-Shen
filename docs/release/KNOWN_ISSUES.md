@@ -103,6 +103,11 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **After an offering at the Fountain of Lucine, the open panel keeps the old level and sigil
   count.** Close the panel and open it again; the new level shows and its reward can be claimed.
 
+### Events
+
+- **In a Theater Mechanicus domain no enemy waves come, and the build countdown shows a huge
+  number such as 71582788:01.** None yet.
+
 ### Co-op, friends and chat
 
 - **Request to Join does nothing after the host accepts while you are in the middle of some story

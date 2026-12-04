@@ -62,8 +62,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `gm_deck::set_deck`, a test hook writing and activating a filled deck;
   `gcg duel <level_type> <level_id> [config_id]` (with feature-gcg) is custom, 074's
   `duel::start_by_console`, the start request a cat or board would send;
-  `gcg hp <char_id|card_guid> <hp>` and `gcg dice <element...>` (with feature-gcg) are official
-  multi GM `TOKEN`/`KILL` and `DICE`, `GcgGmReq` on `gcg.duel.gm` for the target's active duel
+  `gcg hp <char_id|card_guid> <hp>`, `gcg dice <element...>` and `gcg hand <card_id>` (with
+  feature-gcg) are official multi GM `TOKEN`/`KILL`, `DICE` and `HAND`, `GcgGmReq` on `gcg.duel.gm` for the target's active duel
   through `multi::gcg::gm_duel`, a refusal only logged;
   `home unlock_module <module_id>` (with
   feature-home) is custom, official GM `HOME UNLOCK_MODULE` through 075's `unlock_module`,
