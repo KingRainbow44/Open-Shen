@@ -10181,7 +10181,7 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - plan: 060, 034
   - crates: player-quest (`daily.rs`), game (console `commands.rs`)
   - [x] **In-game:** run `dailytask set 43211`, then relog; step 2402101 of main 24021 stays in the quest log and Chalmet offers talk 2402101.
-  - [ ] **In-game:** with the day's commissions finished (`dailytask set` four ids, then `quest finish` each one's steps), run `dailytask claim @<uid>`; the reply names the claim, the gate trace shows `DailyTaskScoreRewardNotify` (26619) and the reward in the bag, and a second `dailytask claim` is refused with `DAILY_TAKS_HAS_TAKEN`.
+  - [x] **In-game:** with the day's commissions finished (`dailytask set` four ids, then `quest finish` each one's steps), run `dailytask claim @<uid>`; the reply names the claim, the gate trace shows `DailyTaskScoreRewardNotify` (26619) and the reward in the bag, and a second `dailytask claim` is refused with `DAILY_TAKS_HAS_TAKEN`.
 
 ### 9.14 Encounter points
 Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`). Plans: 060. Milestone: M8.
