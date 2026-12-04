@@ -13,3 +13,5 @@ static audit, the smoke paths and the player-facing known issues.
   sub-area map and the assumptions behind it.
 - `SMOKE.md`: One 10 to 20 minute smoke path per MAJOR component on a release candidate, from a
   fresh account through its setup commands, each step citing the catalogue check it reuses.
+- `READINESS.md`: The static readiness criteria, the snapshot counts of open lines per MAJOR
+  component and the results table (Static, Smoke, Known issues) the auditors fill.
