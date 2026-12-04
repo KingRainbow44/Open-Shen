@@ -8921,7 +8921,7 @@ Crates: feature-tower (`team.rs`, `progress.rs`), game seam (`tower.rs`). Plans:
 - [x] **DUN-58** `TowerEnterLevelReq` enters the level (070's checks, then 050's entry with the level row's star conditions, monster level and buffs), with the first chosen team locked on the field.
   - unit-tested: feature-tower `entering_answers_the_offers_and_the_level_to_enter`, `entering_needs_a_run`, `a_run_a_rollover_marked_cannot_enter`, `the_handlers_answer_with_the_retcodes`; world-dungeon `an_entry_during_the_transfer_names_the_level_on_the_way`; game `the_level_plan_takes_the_level_conds_and_the_buff_rows`
   - [x] **In-game:** pick teams for a floor and enter chamber 1; the chamber loads with the first team and the blessing choice shows the offered blessings.
-  - [ ] **In-game:** pick two teams for floor 9 and enter chamber 1; the first team is on the field, and quitting the Abyss gives back the normal party.
+  - [x] **In-game:** pick two teams for floor 9 and enter chamber 1; the first team is on the field, and quitting the Abyss gives back the normal party.
 - [x] **DUN-104** A double press on a chamber's enter loads it once.
   - [x] **In-game:** press enter on a chamber twice in quick succession; the chamber loads once, and finishing it still records its stars and opens the next chamber.
 - [x] **DUN-105** A refused Abyss entry goes back to the level still live, else to the chosen teams, and leaves the old run running.
