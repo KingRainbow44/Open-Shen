@@ -16468,7 +16468,7 @@ Crates: crypto, `resources/keys/`. Plans: 004, 025, 026. Milestones: M0, M1.
 ### 14.3 Accounts and the account login
 Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs`, `http/register.rs`, `broker.rs`), data, bootstrap. Plans: 023, 024, 014. Milestones: M1, M6.
 
-- [x] **PLT-20** Password login (`appLoginByPassword`, both fields RSA-encrypted) answers a session token; a wrong password answers 3208, undecryptable fields -10, a deleted account 3203, a missing `x-rpc-device_id` header a parameter error.
+- [x] **PLT-20** Password login (`appLoginByPassword`, both fields RSA-encrypted) answers a session token; a wrong password answers 3208, undecryptable fields -10, a deleted account 3203, a missing `x-rpc-device_id` header a parameter error (an absent one is warned of in sdk's log, throttled, as on every login: a proxy that drops it stalls the 7.2 client after its password login).
   - unit-tested: sdk `passport_login_with_encrypted_credentials_returns_a_session_token`, `passport_login_with_a_wrong_password_answers_3208`, `passport_login_with_undecryptable_fields_answers_minus_10`, `passport_login_for_a_deleted_account_answers_3203`, `passport_login_without_a_device_header_answers_parameter_error`, `a_wrong_password_is_rejected_and_issues_no_token`, `an_encrypted_password_is_revealed_with_the_password_key_file`
   - [x] **In-game:** log in with username and password; the client passes the account screen and reaches the server select or door screen without an error dialog.
 - [x] **PLT-21** `sdk.password_transport` chooses RSA-only or RSA-or-plain passwords.

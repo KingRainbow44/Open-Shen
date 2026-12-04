@@ -63,7 +63,8 @@ and the registration page.
   that holds misses too, `X-Rl`/`X-Ttl` pause), `is_local`, `read_reply`.
 - `src/http/granter.rs`: `POST {P}/combo/granter/login/v2/login` and `/login`, the session token
   for a combo token.
-- `src/http/headers.rs`: `DeviceId`, the `x-rpc-device_id` header the login handlers require.
+- `src/http/headers.rs`: `DeviceId`, the `x-rpc-device_id` header the login handlers require;
+  `for_login` warns (throttled) when it is absent, as behind a proxy that drops it.
 - `src/http/luckycat.rs`: `POST {P}/mdk/luckycat/luckycat/createOrder` (a `freetopup<unix ms>`
   order with the same `session_token` and cluster `default`), `pay_page` (`static/free_pay.html`
   at `CHECKOUT_PATH`, the 7.2 client's checkout page) and `pay_page_or_unknown`, the router's

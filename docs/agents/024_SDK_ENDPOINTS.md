@@ -252,11 +252,16 @@ pub struct DeviceId(String);
 impl DeviceId { pub fn parse(raw: &str) -> Option<Self>; }
 
 impl DeviceId { pub fn from_headers(headers: &HeaderMap) -> Option<Self>; }
+/// `from_headers`, warning (power-of-two throttled) when the header is absent, not malformed.
+impl DeviceId { pub(crate) fn for_login(headers: &HeaderMap, path: &str) -> Option<Self>; }
 ```
 
 The shield and ma-passport logins require the header (absent, repeated or malformed: shield
 `NetworkAtRisk`, ma-passport `ParameterError`, as Starlight does); the granter login and every
-other handler ignore the headers. No handler reads `x-rpc-language` or `x-rpc-client_type`, so
+other handler ignore the headers. The four logins read it through `for_login`: a proxy that drops
+headers holding an underscore (Caddy 2.11 unless `expected_underscore_headers` lists it) refuses
+every login with a 200, and the 7.2 client then stalls after its password login with nothing in
+the log, so an absent header warns (agent). No handler reads `x-rpc-language` or `x-rpc-client_type`, so
 no `ClientHeaders` type was built (agent).
 
 ### Endpoint groups

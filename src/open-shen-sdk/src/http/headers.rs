@@ -1,6 +1,12 @@
-use axum::http::HeaderMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 
+use axum::http::HeaderMap;
+use tracing::warn;
+
+const HEADER: &str = "x-rpc-device_id";
 const MAX_DEVICE_ID_LEN: usize = 128;
+
+static MISSING: AtomicU32 = AtomicU32::new(0);
 
 /// The `x-rpc-device_id` header: 1 to 128 bytes of `[A-Za-z0-9_-]`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,11 +21,24 @@ impl DeviceId {
 
     /// `None` when the header is absent, repeated or malformed.
     pub fn from_headers(headers: &HeaderMap) -> Option<Self> {
-        let mut values = headers.get_all("x-rpc-device_id").iter();
+        let mut values = headers.get_all(HEADER).iter();
         let (Some(value), None) = (values.next(), values.next()) else {
             return None;
         };
         Self::parse(value.to_str().ok()?)
+    }
+
+    /// `from_headers` for a login; an absent header is warned of, a proxy dropping it refuses all.
+    pub(crate) fn for_login(headers: &HeaderMap, path: &str) -> Option<Self> {
+        let device = Self::from_headers(headers);
+        if device.is_none() && !headers.contains_key(HEADER) {
+            let count = MISSING.fetch_add(1, Ordering::Relaxed) + 1;
+            if count == 1 || count.is_power_of_two() {
+                warn!("{path} refused without {HEADER} ({count} so far); does a proxy drop it?");
+            }
+        }
+
+        device
     }
 
     pub fn as_str(&self) -> &str {
