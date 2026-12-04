@@ -35,7 +35,7 @@ pub struct CharacterDef {
     pub element: Option<Element>,
     pub skills: Vec<SkillId>,
     pub tags: Vec<CardTag>,
-    /// Its row's Automatic Artistry and Fighting Spirit tokens, placed on its card at setup.
+    /// Its row's Automatic Artistry, Fighting Spirit and Serpent's Subtlety, set at setup.
     pub starting_tokens: BTreeMap<TokenKey, i32>,
     /// `isRemoveAfterDie`: once defeated it leaves the character zone.
     pub remove_after_die: bool,
