@@ -288,6 +288,7 @@ pub enum CommandError {
 | `suite` | | `suite <group_id> <suite_id>` | `command.suite` | Online | custom | 046 |
 | `dynamicgroup` | | `dynamicgroup reg <group_id>` | `command.dynamicgroup` | Online | custom | 046 |
 | `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source] \| group droptag <group_id> <config_id> <drop_tag> [level] \| group setvar <group_id> <name> <value> \| group reload <group_id> \| group suite <group_id> <suite_id>` | `command.group` | Online | custom | 046, 048 |
+| `worktop` | | `worktop <config_id\|entity_id> <option_id>` | `command.worktop` | Online | custom | 048, 046 |
 | `leveltag` | | `leveltag <level_tag_id>` | `command.leveltag` | Online | custom | 039 |
 | `dungeon` | | `dungeon <dungeon_id>` | `command.dungeon` | Online | custom | 050, 032 |
 | `dungeonteam` | | `dungeonteam <dungeon_id>` | `command.dungeonteam` | Online | custom | 050 |
@@ -602,6 +603,20 @@ extra suite, it replaces the group's main suite. A suite the script lacks answer
 does not exist`; else `refreshed group <g> to suite <s>`, or, when the current suite bans a refresh
 and 046 defers it, `group <g> stays on suite <m> (ban_refresh); its next refresh goes to suite
 <s>`. Testers asked for it (lane C8) to put a group back on a suite a quest exec left.
+
+`worktop <config_id|entity_id> <option_id>` selects a worktop option for the target as if its
+client sent `SelectWorktopOptionReq`: 048's `select_by_gm` runs the request's own checks (the gadget
+visible to the target and within reach, a worktop, the guest rule, the option offered) and on
+success raises `EVENT_SELECT_OPTION` on the gadget's group and emits `WorktopSelected` for quests
+and watchers; no `SelectWorktopOptionRsp` is sent. A number whose category bits name a gadget
+(`4 << 27`, the 7.2 client's layout) is an entity id; any other is a config id, resolved among the
+worktops of the target's scene: none answers `no worktop <c> in the player's scene`, more than one
+lists their entity ids to pick from. A refusal answers `worktop <e> refused option <o>:
+<retcode>`; else `selected option <o> on worktop <e> (config <c> of group <g>): raised
+EVENT_SELECT_OPTION`, or `... which is in no group: no event raised`. Official GM `GROUP
+WORKTOP_SELECT <group_id> <config_id> <option_id>` calls `WorktopComp::selectOption` directly, past
+the visibility and distance checks; this one keeps them, as asked (lane A13's A-32, a worktop
+whose prompt the 7.2 client does not draw).
 
 `leveltag <level_tag_id>` is official GM `LEVEL_TAG CHANGE` (`procLevelTag`):
 `changeToTargetLevelTag` with `is_check_cd` false, its default, so 039's `change_level_tag` on the
@@ -1204,7 +1219,9 @@ Unit tests:
   `group_event_takes_a_group_an_event_name_and_optional_params_and_source`,
   `group_event_refuses_an_unknown_event_or_a_bad_param`,
   `group_setvar_takes_a_group_a_variable_name_and_a_value`, `group_reload_takes_one_group`,
-  `group_suite_takes_a_group_and_a_suite_id`.
+  `group_suite_takes_a_group_and_a_suite_id`,
+  `worktop_reads_a_gadget_entity_id_by_its_category_else_a_config_id` (its world path in
+  world-gadget's `a_gm_select_runs_the_request_checks_and_raises_select_option`).
 - `tests/groups.rs` (the real group, gadget and script plugins):
   `killall_unlocks_the_camp_chest_through_the_death_pipeline`,
   `killall_runs_the_pipeline_for_monsters_spawned_without_hp`.
@@ -1218,7 +1235,7 @@ feature each proves:
   ACC-227, ACC-229, ACC-237, ACC-238, ACC-239, ACC-242, ACC-272.
 - `combat.rs`: ACC-224, ACC-225.
 - `time.rs`: ACC-240.
-- `scene.rs`: ACC-232, ACC-233, ACC-291, ACC-327.
+- `scene.rs`: ACC-232, ACC-233, ACC-291, ACC-327, ACC-328.
 
 ## References
 
@@ -1308,6 +1325,8 @@ feature each proves:
   `unlock_constellations`, tested in player-core.
 - [x] `scene.rs`: the argument test, then `group suite` over 046's `refresh` with
   `SuiteRef::Index`.
+- [x] `scene.rs`: the argument test, then the stock `worktop` custom command over 048's
+  `select_by_gm`, tested in world-gadget.
 
 ## Open questions
 
@@ -2027,3 +2046,13 @@ None.
   rotation; ours sent a zero rotation and now keeps it. Test
   `a_teleport_in_the_current_scene_lands_on_the_spot_facing_the_avatars_way`, seen failing first.
   In-game check under ACC-222, failed once, rerun not run.
+- [12-04-2026] (14:40:00) On `feat/game-gm-group-suite-worktop`, two tester aids (lane C8, lane
+  A13's A-32): `group suite <group_id> <suite_id>` (official GM `GROUP REFRESH <group> <suite>`,
+  046's `refresh` with `SuiteRef::Index`, ACC-327) and `worktop <config_id|entity_id>
+  <option_id>` (node `command.worktop`, Online, custom, ACC-328) over 048's new `select_by_gm`,
+  which runs `SelectWorktopOptionReq`'s checks and events without the response. Official GM
+  `GROUP WORKTOP_SELECT` skips the visibility and reach checks; this one keeps them, as asked.
+  Tests `group_suite_takes_a_group_and_a_suite_id`,
+  `worktop_reads_a_gadget_entity_id_by_its_category_else_a_config_id` and world-gadget's
+  `a_gm_select_runs_the_request_checks_and_raises_select_option`, seen failing on `todo!()`
+  first. In-game checks under ACC-327 and ACC-328, not run.

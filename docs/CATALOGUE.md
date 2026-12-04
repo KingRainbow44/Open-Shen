@@ -1559,6 +1559,10 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `group_suite_takes_a_group_and_a_suite_id`
   - see also: ACC-232, WLD-124
   - [ ] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load`), `dynamicgroup reg 133004441 @<uid>`, then `group suite 133004441 1 @<uid>`; the reply says `refreshed group 133004441 to suite 1` and challenge worktop 441004 appears with its start option. `group suite 133004441 4 @<uid>` answers `group 133004441: suite 4 does not exist`.
+- [x] **ACC-328** `worktop <config_id|entity_id> <option>` selects a worktop option for the target as its client's `SelectWorktopOptionReq` would, every check of the request kept (visible, within reach, a worktop, the guest rule, the option offered): `EVENT_SELECT_OPTION` on the gadget's group and the quest and watcher event follow. A gadget entity id (7.2 layout) or a config id unique among the scene's worktops names it.
+  - unit-tested: game `worktop_reads_a_gadget_entity_id_by_its_category_else_a_config_id`; world-gadget `a_gm_select_runs_the_request_checks_and_raises_select_option`
+  - see also: ACC-327, WLD-280
+  - [ ] **In-game:** after ACC-327's check, stand by worktop 441004 and type `worktop 441004 177 @<uid>`; the reply says `selected option 177 on worktop <entity id> (config 441004 of group 133004441): raised EVENT_SELECT_OPTION`, the worktop vanishes, challenge 233 starts and monsters 441001 and 441003 appear. `worktop 441004 177 @<uid>` again answers `no worktop 441004 in the player's scene`.
 - [x] **ACC-233** `leveltag <id>` switches a level tag in the target's own world; `dungeon <id>` enters a domain and leaving returns the player where it was.
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
   - see also: WLD-98
