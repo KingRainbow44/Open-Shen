@@ -3135,7 +3135,7 @@ Crates: world-scene (`cutscene.rs`, `avatar_route.rs`). Plans: 039, 041, 053. Mi
     `the_timer_ends_a_waiting_cutscene_as_failed`, `another_cutscene_is_refused_while_one_waits`,
     `a_finish_for_another_cutscene_or_player_is_ignored`,
     `a_player_leaving_the_scene_counts_as_finished`
-  - [ ] **In-game:** `dungeon 2002 @<uid>` (the plot Stormterror fight, scene 20018; the 7.2
+  - [x] **In-game:** `dungeon 2002 @<uid>` (the plot Stormterror fight, scene 20018; the 7.2
     weekly domain 2020's group 220025001 has no cutscene) and walk into the 20 m region of group
     220018001 around x 11, z 74 (`tp 11 1 62 20018` lands in it); cutscene 200201 plays with its
     60 s wait, and when it ends the group spawns Stormterror. (Group
