@@ -133,6 +133,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_notify(abyss_war::on_set_limit_region);
     registrar.on_request(abyss_war::on_account);
     registrar.on_request(anecdote::on_get_data);
+    registrar.on_request(anecdote::on_finish);
     registrar.on_request(rename::on_rename_avatar);
     registrar.on_request(rename::on_rename_misc);
     registrar.on_request(check::on_check);
