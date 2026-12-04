@@ -8057,7 +8057,7 @@ Crates: world-combat (`buff.rs`, `creature_buff.rs`, `satiation.rs`, `persist.rs
   - unit-tested: world-combat `an_extended_buff_keeps_its_uid_and_runs_longer`, `a_stacked_buff_is_held_twice`
 - [x] **CMB-141** A team buff goes to every field avatar of its player and follows team changes.
   - unit-tested: world-combat `a_team_buff_goes_to_every_field_avatar_of_its_player`, `a_team_change_moves_the_team_buffs_with_the_field`, `a_team_copy_stays_pending_across_a_trip_off_the_field`
-  - [ ] **In-game:** eat a dish that buffs the whole party's ATK, then swap a new member into the field team at a party setup; the new member shows the buff icon too.
+  - [x] **In-game:** eat a dish that buffs the whole party's ATK, then swap a new member into the field team at a party setup; the new member shows the buff icon too.
 - [x] **CMB-142** Buffs expire on the player's game clock; a buff without a time never does.
   - unit-tested: world-combat `a_buff_expires_on_the_players_game_clock`, `a_buff_without_a_time_never_expires`
   - [x] **In-game:** eat an ATK-boosting dish and wait out its duration; the buff icon goes and the attributes page drops the bonus.
