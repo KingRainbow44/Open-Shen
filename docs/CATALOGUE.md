@@ -5904,7 +5904,9 @@ Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
   - [ ] **In-game:** at the pond of pool 1002
     (`tp 1850 196 -1271 3`), cast straight onto a fish; it flees, and no cast draws it for 10 s.
   - [ ] **In-game:** enter fishing at the pond of pool 1002 (`tp 1850 196 -1271 3`) with the
-    traveler outside the team, then walk more than 50 m away; fishing ends and the team the enter
+    traveler outside the team, then `tp` to a spot 60 to 90 m from the pond (the 7.2 rod-ready mode
+    locks walking, so the server's 50 m check is reached by teleport); within a second the server
+    ends fishing and the team the enter
     swapped comes back.
 
 ### 4.12 Vehicles
