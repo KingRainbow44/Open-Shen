@@ -21,10 +21,9 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   minutes after you are back in the world, and confirming it returns you to the login screen.**
   After a server restart, close the game and start it again rather than logging back in from the
   message; if one shows anyway, confirm it and log in again.
-- **Logging in during the first few minutes after a server restart can fail with error
-  "-1-4302".** Confirm the message and log in again a minute later.
-- **After "Account has logged in on another device", logging back in from the title screen fails
-  with error "12-4301".** Close the game, start it again and log in.
+- **On a new account, the Paimon menu shows no Shop and no Party Setup until the story opens
+  them**, as on the live game. Play on through the story. A server operator can open them at once
+  with `openstate` (open states 1 and 900).
 
 ### The world
 
@@ -70,9 +69,9 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   3.4.** None yet.
 - **In a character challenge domain, such as Jean's, Leave Domain on the pause menu only closes
   the menu.** Relog to leave the domain.
-- **In domain 4400 the key never offers Start, so its challenge can't begin.** None yet.
-- **Some world challenges that start when you walk into an area, such as defeating a set of camp
-  leaders, show no challenge banner and may not count their kills.** None yet.
+- **A world challenge in an area that the game never loads on its own shows no challenge banner
+  when a server operator loads the area by command.** None needed: normal play never reaches
+  these areas.
 
 ### Card game
 
@@ -84,24 +83,17 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   these cards out of your deck for now.
 - **Where Is the Unseen Razor? leaves the weapon on the character instead of returning it to your
   hand.** None yet.
-- **After accepting a random card game match, both players can land back in the Cat's Tail.**
-  Relog to return to the unfinished duel.
-- **The card game arena page can say "This event has finished" while the arena is open.** None
-  yet.
 - **The weekly guest page's Lucky Coin progress bar stays empty.** None yet.
-- **An opponent's hand can show a blank card face, such as Chasca's drawn Shadowhunt Shell.** None
-  needed: it shows properly once played.
-- **After Furina plays Seats Sacred and Secular, her summon can still look like Salon Members.**
-  None yet.
 
 ### Wishes, shop, battle pass and mail
 
 - **Only the standard wish and Beginners' Wish show unless the server operator has opened an
   event wish.** Ask the server operator. The Chronicled Wish, Mitya's wish and a few five-star
   weapon wishes can't be opened at all yet.
+- **The two character event wishes and the weapon event wish of banners 316 to 318 never show,
+  even when the server operator opens them: the game lacks their banner art.** None yet.
 - **The Battle Pass stays closed unless the server operator has started a season.** Ask the server
   operator.
-- **A mail sent to every player may not show in a mailbox you already have open.** Relog.
 - **Paimon's Bargains may sell a different month's characters than the official servers.** None
   needed.
 - **Pick-one shop goods that need the treasure hunt regions finished can't be bought.** None yet.
@@ -140,10 +132,6 @@ feature not built, or failing its smoke step, gets an entry too.
 
 ### Account, login and onboarding
 
-- ACC-16, FAIL 2026-12-03 A-3: every ping failed the tick time check after the restart; the saved
-  pivot sat ahead of the clock after an earlier `time shift`. Check: with `[game.login_save]
-  ping_checks = true`, play a minute, log out, wait for the save, close and restart the client, log
-  in and play a ...
 - ACC-17, blocked: server data (079 "Security channel decrypt tables": a server white-box key no
   packet carries) Feature: The security channel report on `PingReq` is checked as official ...
 - ACC-76, FAIL 2026-11-26 L15-5 rerun: with `quest_id` 21023 in the hint the Obtained popup still
@@ -188,14 +176,6 @@ feature not built, or failing its smoke step, gets an entry too.
   4096) at login, sent no `CheckSegmentCRCReq` and crashed within six seconds, three logins out of
   three. Check: put `[["0", "1000", "x"]]` in `trees/1.json`, set `[game.segment_crc] dir =
   "trees"`, restart the game server and log in; the gate trace ...
-- PLT-250, FAIL 2026-12-03 A-1: the stop reply had no `region_info`; the 7.2 client threw a
-  `NullReferenceException` in its region-dispatch coroutine and stayed on "Preparing to download
-  resources". Fixed for rerun: every non-success reply ... Feature: Runtime maintenance: a
-  `maintenance/<region>` sdk setting (listed at start, every 60 s ...
-- PLT-250, FAIL 2026-12-03 A-1: the window set (`ok`), but the 7.2 client booted under it stopped at
-  "Preparing to download resources" with a `NullReferenceException` right after
-  `SetServerDispatchConfig`; no maintenance dialog. The reply ... Feature: Runtime maintenance: a
-  `maintenance/<region>` sdk setting (listed at start, every 60 s ...
 - PLT-77, blocked: server data (079 "Gate per-command frequency limits": no packet carries them)
   Check: add `[gate.limits.cmd_frequency.PingReq]` with `discard_packet_freq_limit = 0.1` and log
   in; the session stays up, the gate warns ...
@@ -214,10 +194,6 @@ feature not built, or failing its smoke step, gets an entry too.
 - PLT-180, blocked: human decision (018 open question: where the maintainer-supplied map data set
   comes from and which overlay tables it seeds) Feature: The pack carries the maintainer-supplied
   map data set, with the overlay tables it seeds ...
-- PLT-288, FAIL 2026-12-03 A-9: after the operator entry ended Wavebinder and was removed, the
-  schedule notify reopened 5357001 but `GetActivityInfoRsp` kept 5357 out (also after a relog); the
-  menu never listed it again. Feature: Activity schedule entries come from the pack (a
-  `Server/ActivitySchedule` table loaded by ...
 
 ### World: scenes, movement, teleports and map
 
@@ -244,10 +220,6 @@ feature not built, or failing its smoke step, gets an entry too.
 
 ### World: groups and scripts
 
-- WLD-110, FAIL 2026-12-03 A-12: with 500103 met (`ActivityCondStateChangeNotify` lists it), group
-  133003151 still loaded at `tp 2349 284 -1731 3`, on two visits. Check: run `open-shen-cli activity
-  calendar set activity 5001001 5001 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog so
-  Crucible 5001 is ...
 - WLD-160, blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command
   reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29) Check: in scene 9,
   interact with conch gadget 81001 of group 199001081 (`EchoConch.lua`) so its reminder plays, then
@@ -256,14 +228,6 @@ feature not built, or failing its smoke step, gets an entry too.
   reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29) Check: `tp 1882 196 -1551
   3` and start arena level 1, difficulty 2 at the selector of control group 133001101, which loads
   group 133001111 ...
-- WLD-172, FAIL 2026-12-03 B-29: `group setvar` runs 4092 and the debug trigger of suite 3, but 4127
-  sends no `BeginCameraSceneLookNotify`. `VARIABLE_CHANGE_4127` trigger) with no tutorial or menu
-  open; after 1 s the camera turns to gadget ... Check: in scene 20128, set group 220128004's
-  `big_west` variable to 4 (ACC-315; its
-- WLD-173, FAIL 2026-11-27 MAIN71: the host got the three `LuaEnvironmentEffectNotify` as official
-  sends them, but no rain showed. The host stood in weather area 3151 (cloudy, priority 5000), which
-  the hide and seek gallery groups open at ... Check: go to group 133212022 (scene 3, near x -3696,
-  z -1759) before its monster has died; when the group loads, the heavy rain effect shows ...
 - WLD-174, FAIL 2026-12-03 D-6: Start Game sends `GadgetInteractReq` with field 15 = 1 unmapped and
   gets 829 (`GADGET_INTERACT_COND_NOT_MEET`); no gallery starts. Fixed for rerun: the 7.2 protocol
   maps field 15 as `ui_interact_id` (PRO-99). Check: in the own realm with "Leisure Device: On the
@@ -272,11 +236,6 @@ feature not built, or failing its smoke step, gets an entry too.
   a console `suite 6` before a reload did not run it either. Check: with quest 7303709 finished,
   load group 133301038 (scene 3, near x -676, z 4027) for the first time; its load trigger removes
   scene tags ...
-- WLD-179, FAIL 2026-11-28 L23-5: quest accept 7302525 --force started the quest, but group
-  133301306's EVENT_QUEST_START trigger never ran and the stone stayed locked. Fixed for rerun: the
-  check was wrong, the server matches official. ... Check: `tp -181 236 3471 3` (Vanarana dream
-  stone, group 133301306), run `quest accept 7302506 --force` (its begin exec notifies the group) so
-  the ...
 - WLD-179, FAIL 2026-11-29 L23-5 rerun (MAIN121, uid 9): `quest accept 7302506 --force` reached the
   group (`action_CheckUnlock`) and the stone was at 201, but F gave no prompt at 1 to 3 m and the
   client sent no `AraraDreamStone` notify. ... Check: `tp -181 236 3471 3` (Vanarana dream stone,
@@ -315,15 +274,6 @@ feature not built, or failing its smoke step, gets an entry too.
 - WLD-422, blocked: server data (079 "Kill-self creature flag": whether a creature that ends itself
   drops; the client never reads the flag) Check: with `open_shen_world_gadget=debug`, make a
   Magbeast gecko (ability `ConfigAbility_Monster_Magbeast_Gecko`) end itself, as when it flees ...
-- WLD-267, FAIL 2026-11-27 L21-4: after the join both clients got the Mitachurl's appear with no
-  `weapon_list` and both drew the shield again. Resolved as procedure: the shield seen was the
-  Mitachurl's own regrown one (17:06:19); look ... Check: break a shield Mitachurl's shield until it
-  drops, then have a co-op guest join and walk up at once; the guest sees the Mitachurl without ...
-- WLD-286, FAIL 2026-11-29 L29-6: on MAIN120-OPT no butterfly came back in the almost 3 minutes
-  after `weather clear`. Fixed for rerun: official 3.4 behaves the same (`createAnimal` counts an
-  empty draw, `onWeatherChange` releases no slot) ... Check: `tp -358 202 -695 3 @<uid>` (butterfly
-  zone 165, cap 5, 600 s refresh, sunny weather area 2000), then `weather rain @<uid>`; the reply
-  says ...
 - WLD-291, FAIL 2026-12-03 B-2: before unlocking, F unlocks the waypoint (no summon is offered); the
   summoned boat was not seen on screen. Check: at the Waverider waypoint 1003 (`tp 4887 440 4703 3`)
   before unlocking it, the prompt offers only "Waverider Waypoint" (the 7.2 client ...
@@ -390,19 +340,12 @@ feature not built, or failing its smoke step, gets an entry too.
   reply, since the 7.2 reply handler raises its ... Check: with the offering panel of the
   Frostbearing Tree (offering 1) open, offer twice; after each offer the panel shows the new level
   and the ...
-- FEA-143, FAIL 2026-12-03 B-32: at 10% Paha Isle exploration one offer (120 sigils) went 0 -> 4;
-  the per-level exploration gate (30, 50, 70%) is not enforced. Check: at adventure rank 28 or more
-  run `openstate 6004 1` (offering 10, the first Nod-Krai shrine); cutscene 188 plays, the client
-  gets ...
 - FEA-143, FAIL 2026-12-03 B-9: no scene 3 gadget for offering 19 was found to offer at. Check: run
   `openstate 7011 1` and `give 107036 3`, then offer at the altar of offering 19 (scene 3); the gate
   trace shows `PlayerPropNotify` with ...
 - FEA-148, FAIL 2026-12-03 B-7: the chest raised area 3 to 1 explore point, but no way into the
   reputation page was found on this client. Check: open a common chest in Mondstadt, then the city's
   reputation page; the exploration progress rose.
-- FEA-152, FAIL 2026-11-27 L22-3: after the unload the Rsp says `is_alive` true with the refresh
-  time set; the page shows no respawn line. Check: defeat an Enemies tab monster whose group
-  refreshes on a timer, walk away until the group unloads, then open its Enemies tab entry; the ...
 - FEA-152, FAIL 2026-12-03 B-23: SLOW, after a Teyvat relog the Rsp marks the killed scene 5 places
   defeated with their refresh time, but the entry picked (Bathysmal Vishap, 38) has living places
   too, and boss 37's monsters do not spawn on ... Check: defeat an Enemies tab monster in another
@@ -431,29 +374,13 @@ feature not built, or failing its smoke step, gets an entry too.
 - QST-148, FAIL 2026-12-03 B-16: SLOW, the login half passes; the Wonderlands pages have no data, so
   nothing can be subscribed or edited. Check: log in; `WatcherAllDataNotify` lists the Beyond
   handbook rows 120013 and 120016 (073's `handbook.rs` adds them at login). Open the ...
-- QST-149, FAIL 2026-12-03 B-15: `WatcherChangeNotify` adds 1001, but after a fight the client
-  reports nothing and the Tutorials archive stays empty. Fixed for rerun: the check was wrong, the
-  server matches official. Row 1001's ... Check: finish quest 35403, which gates the Pyro tutorial
-  (global row 1004, a `COMBAT_CONFIG_COMMON` client watcher on ...
 - QST-151, FAIL 2026-12-03 B-11: `WatcherChangeNotify` adds 1026, but riding a spawned airflow
   (70690004, 40200001) sends no `WatcherEventNotify`, and no tip shows. Check: finish quest 35725,
   which gates global row 1026 (an `ENTER_AIRFLOW` client watcher), then ride an airflow without
   relogging; the gate trace ...
-- QST-152, FAIL 2026-12-03 B-27: burst lists catalog 2 with 9013-9026 finished (server half OK);
-  guide book page not found on screen. Check: log in on an account past the Deshret guide's first
-  watchers (catalog 2, sync watchers 9013 to 9058 and 10046); the burst's ...
 - QST-291, blocked: human decision (061 open question 3: what `condId` gates) Check: finish quest
   7600341 on an account that has not; world watcher 100001001 reaches 1 of 1: the gate trace shows
   `UpdateWorldWatcherNotify` ...
-- QST-166, FAIL 2026-11-30 L32-3: in co-op a 21011501 kill moved 82056 and 82057 (82055 was already
-  finished on both) only for the killer, or for the world owner on a console kill, never for both
-  players. Fixed for rerun: official 3.4 ... Check: in co-op, both players stand by monster 21011501
-  and fight it until it has turned on each of them, then one kills it; achievement 82055 ...
-- QST-166, FAIL 2026-12-04 B-34: the guest killed a spawned 21011501 that only it had alerted
-  (00:37:45Z); no `AchievementUpdateNotify` for 82056/82057 went to the guest (or the host). Not a
-  kill: the server log shows the monster's ... Check: in co-op, both players stand by monster
-  21011501 and fight it until it has turned on each of them, then one kills it; achievement 82055
-  ...
 - QST-168, FAIL 2026-11-27 L21: on MAIN72 nothing stood at the spot; group 133213151 loaded with no
   25100101, as the check ran no setup. Resolved as procedure: the check now adds suite 2 by command,
   the path that spawned it and began ... Check: in co-op, the guest runs `tp -3815 336 -3096 3` in

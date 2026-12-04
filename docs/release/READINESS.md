@@ -81,9 +81,10 @@ checks.
 
 ## Release candidate builds
 
-The smoke ran on these main builds of 2026-12-04, each on the live pack `7.2.0-gacha-next`
-with the release configuration: MAIN246 `cdd6ee806`, MAIN247 `7c73740f6`, MAIN248 `f10559134`,
-MAIN249 `76cf02506`, MAIN250 `fdd872067`, MAIN251 `8266b66b0`.
+The smoke and the blocker reruns ran on these main builds of 2026-12-04, each on the live pack
+`7.2.0-gacha-next` with the release configuration: MAIN246 `cdd6ee806`, MAIN247 `7c73740f6`,
+MAIN248 `f10559134`, MAIN249 `76cf02506`, MAIN250 `fdd872067`, MAIN251 `8266b66b0`, MAIN252
+`2cc5d2c9a`, MAIN253 `f49736494`, MAIN254 `5839afa9f`, MAIN255 `da18b4580`.
 
 ## Release blockers
 
@@ -98,19 +99,15 @@ The `R-<n>` failures the smoke raised, and where each stands.
 | R-5 | 11 | Anecdote talk 6987810 replayed at Katheryne on every visit. | Fixed, verified in-game on MAIN249 (QST-301). |
 | R-6 | 11 | Katheryne offered no daily commission reward. | Fixed, verified in-game on MAIN249 (QST-118). |
 | R-7 | 17 | The open Fountain of Lucine panel kept the old level after an offer. | Minor, open. Listed in `KNOWN_ISSUES.md`. |
-| R-8 | 2 | Stale disconnect dialogs came back after a server restart and logged the player out. | Known, open. Listed in `KNOWN_ISSUES.md`. |
-
-A second failure was filed under R-2 during path 15 and is R-9 from now on: every opening of the
-wish menu showed "Failed to load resources" and three banners showed "Loading failed". Their
-prefabs, `GachaShowPanel_A316` to `A318`, are not in the 7.2 client; the game now leaves out a
-banner whose prefab the client lacks (FEA-15). Fixed, not yet rerun in-game.
+| R-8 | 2 | Stale disconnect dialogs came back after a server restart and logged the player out. | Known, open: seen again on MAIN250. Listed in `KNOWN_ISSUES.md`. |
+| R-9 | 15 | Every opening of the wish menu showed "Failed to load resources" and three banners showed "Loading failed" (filed under R-2 during path 15). | Fixed, verified in-game on MAIN253: their prefabs, `GachaShowPanel_A316` to `A318`, are not in the 7.2 client, so the game leaves those banners out, and the menu opens clean on a fresh account (FEA-15). The three banners not shown are listed in `KNOWN_ISSUES.md`. |
 
 ## Results
 
 | Component | Features | Static | Smoke | Known issues |
 |---|---|---|---|---|
 | 1. Account, login and onboarding | 101 | | pass on MAIN246, except two halves not judged mid-prologue: no rank 2 reward entry on the adventure rank page (ACC-77), and a relog lands on the prologue's rewind point (ACC-1) | |
-| 2. Server platform | 291 | | pass: steps 1, 2 and 4 on MAIN246, step 3 on MAIN249 (A-22: the replaced client needs a restart to log in again), step 5 on MAIN250 after R-4 | |
+| 2. Server platform | 291 | | pass: steps 1, 2 and 4 on MAIN246, step 3 on MAIN249 and its relogin from the title on MAIN252 after the A-22 fix (ACC-11), step 5 on MAIN250 after R-4; a login during a restart waits for the game on MAIN253 (PLT-90) | |
 | 3. World: scenes, movement, teleports and map | 193 | | pass on MAIN246 and MAIN247, step 2 on MAIN248 on a played-through prologue | |
 | 4. World: groups and scripts | 112 | | pass on MAIN246, step 1 under path 10 | |
 | 5. World: gadgets, monsters and NPCs | 120 | | pass on MAIN246; step 4's archer HP loss not judged (god mode on) | |
@@ -123,7 +120,7 @@ banner whose prefab the client lacks (FEA-15). Fixed, not yet rerun in-game.
 | 12. Domains, ley lines and bosses | 131 | pass, known issues: 115 ready, 15 with issues, 0 not ready; DUN-89, DUN-91, DUN-94, DUN-119 and PRO-98 fail only on command or test setups | pass on MAIN248; step 3's revisit half not runnable (the reward screen holds the player at the tree) | DUN-44, DUN-85, FEA-132, WLD-233, WLD-239 |
 | 13. Spiral Abyss | 35 | pass, known issues: 32 ready, 3 with issues, 0 not ready; floors 9 to 12 chamber scripts new in pack wave99, cleared in-game on MAIN251 (DUN-117) | pass on MAIN248 on floor 1; floors 9 to 12 on MAIN251 after R-2 | DUN-59, DUN-117 |
 | 14. Card game (TCG) | 130 | pass, known issues: 107 ready, 22 with issues, 1 not ready (GCG-103) | pass: steps 2 to 5 on MAIN246, step 1 on MAIN251 after R-3 | GCG-42, GCG-45, GCG-57, GCG-65, GCG-71, GCG-80, GCG-102, GCG-103, GCG-104 |
-| 15. Wishes | 37 | pass, known issues: 31 ready, 5 with issues, 1 not ready (FEA-7) | pass on MAIN246, with the wish menu's "Failed to load resources" and three banners that fail to load (not rerun) | FEA-2, FEA-7, FEA-31 |
+| 15. Wishes | 37 | pass, known issues: 31 ready, 5 with issues, 1 not ready (FEA-7) | pass on MAIN246; the wish menu on MAIN253 after R-9 (FEA-15) | FEA-2, FEA-7, FEA-31 |
 | 16. Shop, battle pass and mail | 64 | pass, known issues: 57 ready, 7 with issues, 0 not ready | pass on MAIN248 | FEA-35, FEA-43, FEA-74, FEA-377 |
 | 17. Exploration | 78 | | pass on MAIN246 and MAIN247 with R-7 at step 5; step 4's server half passed, its map percentage not seen (the Fontaine map stayed fogged) | |
 | 18. Achievements, watchers and the Archive | 101 | | pass on MAIN246 | |
