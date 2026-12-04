@@ -1183,3 +1183,8 @@ message PhotoPosBin {
   bool is_view = 2;
   bool is_finish = 3;
 }
+
+// `ActivityRecordBin.detail` of an arena challenge; official `ArenaChallengeSchduleBin`.
+message ArenaChallengeDetailBin {
+  bool is_finish_any_level = 1;
+}
