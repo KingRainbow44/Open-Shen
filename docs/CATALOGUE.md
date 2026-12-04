@@ -6193,7 +6193,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
     `a_player_count_change_leaves_dungeon_monsters_alone`,
     `a_player_leaving_rescales_monsters_back`, `a_dying_monster_is_not_rescaled`
   - see also: MP-24, MP-26
-  - [ ] **In-game:** in co-op, damage a hilichurl, then a guest joins; the hilichurl's HP bar shows
+  - [x] **In-game:** in co-op, damage a hilichurl, then a guest joins; the hilichurl's HP bar shows
     the rescaled maximum.
     - 2026-12-01: unticked for a rerun; rescaling now reads `EntityMultiPlayerExcelConfigData`.
 - [x] **WLD-304** Summons alive by their owner leave the scene with it.
@@ -7637,9 +7637,9 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
 - [x] **CMB-6** Monsters rescale for co-op: the `EntityMultiPlayerExcelConfigData` percent column (every `mpPropID`, 101-109 included) for the player count, rescaled with the HP ratio kept when players join or leave, and the official adjusted monster level formula.
   - unit-tested: world-combat `a_two_player_monster_gets_the_first_mp_percent_column`, `a_monster_naming_a_10x_mp_row_scales_by_the_player_count`, `refresh_mp_props_rescales_and_keeps_the_hp_ratio`, `refresh_mp_props_ignores_a_monster_without_an_mp_row`, `adjusted_level_follows_the_official_formula`, `a_non_positive_adjusted_level_falls_back_to_the_base_level`; resources `the_real_pack_finds_every_monsters_mp_prop_among_the_entity_multi_player_rows`
   - see also: MP-24, MP-26
-  - [ ] **In-game:** reading the gate trace, note a hilichurl's `FIGHT_PROP_MAX_HP` in its appear info while alone, then let a co-op guest join; its `EntityFightPropUpdateNotify` raises max HP by the two-player MP percent (1.5 times) and `FIGHT_PROP_CUR_ATTACK` 1.1 times, the HP bar keeps the same fraction, and the values fall back once the guest leaves.
+  - [x] **In-game:** reading the gate trace, note a hilichurl's `FIGHT_PROP_MAX_HP` in its appear info while alone, then let a co-op guest join; its `EntityFightPropUpdateNotify` raises max HP by the two-player MP percent (1.5 times) and `FIGHT_PROP_CUR_ATTACK` 1.1 times, the HP bar keeps the same fraction, and the values fall back once the guest leaves.
     - 2026-12-01: unticked for a rerun; the percents now come from `EntityMultiPlayerExcelConfigData`. The pack's row 1 carries official 3.4's ATK percents 0.1, 0.25 and 0.4.
-  - [ ] **In-game:** reading the gate trace, `spawn monster 26140105 1 90` (a `Golem_Centaur` row, `mpPropID` 106) alone, then again with one co-op guest in the world; the second one's appear info carries 1.7 times the first one's `FIGHT_PROP_MAX_HP` and 1.15 times its `FIGHT_PROP_CUR_ATTACK`.
+  - [x] **In-game:** reading the gate trace, `spawn monster 26140105 1 90` (a `Golem_Centaur` row, `mpPropID` 106) alone, then again with one co-op guest in the world; the second one's appear info carries 1.7 times the first one's `FIGHT_PROP_MAX_HP` and 1.15 times its `FIGHT_PROP_CUR_ATTACK`.
 - [x] **CMB-7** Gadgets get props as official `Gadget::assignProp`: the prop row's curve-scaled bases, else the config's flat props, else copied from their creator (base layer and level); a gadget with HP starts alive at full HP under its config's lock and invincible piles.
   - unit-tested: world-combat `a_prop_row_scales_each_base_by_its_curve`, `a_prop_row_without_a_curve_at_the_level_fails_as_official_assign_prop`, `a_config_property_gives_flat_props`, `a_creator_property_gadget_takes_its_props_from_the_creator`, `a_creator_property_gadget_copies_the_creators_unbuffed_props_and_level`, `a_gadget_with_hp_starts_alive_at_full_hp_under_its_config_piles`, `a_gadget_at_zero_hp_has_props_but_no_life`, `a_gadget_without_props_is_left_alone`
   - [ ] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each still reacts to the interaction or the hit.
@@ -11657,6 +11657,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     - FAIL 2026-12-03 B-8: the panel stayed at level 2 and "60 / 10" after replies with levels 3
       and 4 (the Fountain of Lucine likewise until reopened). Fixed for rerun: a successful offer
       now resends `PlayerOfferingDataNotify`, which the 7.2 client's panel redraws from.
+    - FAIL 2026-12-03 B-31: rerun on e7b5597f7: two offers (Notify then Rsp, levels 9 and 10) leave the panel at 8 and "370 / 10" until reopened.
 - [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
   - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_7_2_code`
   - [x] **In-game:** on a fresh account with `openstate 2000 1`, `tp -2465.5 448.8 -4422.1 3` and
@@ -11693,7 +11694,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
   - [ ] **In-game:** with offering 10 open, `give 308 60` and offer twice at its shrine (scene 3,
     by waypoint 1708); the gadget 220123 shows once in the bag after level 1 and is not granted a
     second time at level 2, and level 2 sends `QuestGlobalVarNotify` with 7603901 at 1.
-    - FAIL 2026-12-03 B-9: Construct stays greyed until Paha Isle exploration reaches 10%, so no offer can be sent.
+    - FAIL 2026-12-03 B-32: at 10% Paha Isle exploration one offer (120 sigils) went 0 -> 4; the per-level exploration gate (30, 50, 70%) is not enforced.
   - [x] **In-game:** run `openstate 4004 1` and `give 302 30`, then offer at the Fountain of Lucine
     (offering 7); it rises to level 1 instead of answering `OFFERING_NOT_OPEN`.
   - [ ] **In-game:** run `openstate 7011 1` and `give 107036 3`, then offer at the altar of
