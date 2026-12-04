@@ -14,6 +14,8 @@ wiki.
   and waiting.
 - `agents/`: Agent plan documents, named `<NUM>_<SUMMARY>.md`. `README.md` defines the file format;
   `000_INIT.md` lists every plan, `001_ARCHITECTURE.md` is the design contract.
+- `release/`: The first public playtest release's component list, readiness audit, smoke paths
+  and known issues.
 - `wiki/`: Human guides. `CONFIGURATION.md`: config file resolution (`--config`, `OPEN_SHEN_CONFIG`,
   `./open-shen.toml`), the `OPEN_SHEN__SECTION__KEY` overlay and its quoting, `[game.debug]`,
   `[metrics]`. `DEV_SETUP.md`: toolchain, gate, pack, keys, the all-in-one and the dev
