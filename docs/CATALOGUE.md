@@ -640,7 +640,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   - unit-tested: player-core
     `a_gained_phlogiston_item_adds_its_param_times_the_count_up_to_the_limit`
   - see also: WLD-416, ACC-305
-  - [ ] **In-game:** in Natlan, run `give 120961 2` then `give 120961 5`; the item never shows in
+  - [x] **In-game:** in Natlan, run `give 120961 2` then `give 120961 5`; the item never shows in
     the bag, the first `PlayerPropNotify` sets prop 10054 to 40 and the second to 100, each with
     a `ServerGlobalValueChangeNotify` setting the team entity's `SGV_PlayerTeam_Phlogiston` to the
     same value, and the phlogiston bar fills to match (ACC-305).
@@ -1237,7 +1237,7 @@ Crates: player-core (`team/presets.rs`, `team/mod.rs`, `team/active.rs`), game (
 - [x] **ACC-178** A first login has four teams with the traveler in team one, on the field; the selected team and its lead survive a relog, and broken saved teams fall back the official way (unknown team to the first, an empty one to the born avatar, stale guids dropped).
   - unit-tested: player-core `a_first_login_has_four_teams_with_the_traveler_in_team_one`, `teams_round_trip_with_their_active_team`, `an_unknown_current_team_falls_back_to_the_first`, `an_empty_current_team_gets_the_born_avatar`, `a_preset_guid_that_no_longer_resolves_is_dropped_on_spawn`, `repeated_and_surplus_guids_leave_the_team_on_spawn`
   - [x] **In-game:** finish the born screen with a fresh account; the traveler stands on the field and the party setup screen shows four teams with the traveler in team one.
-  - [ ] **In-game:** log out and in again; the party setup screen still shows team one selected with the traveler, and the traveler is on the field.
+  - [x] **In-game:** log out and in again; the party setup screen still shows team one selected with the traveler, and the traveler is on the field.
 - [x] **ACC-179** Setting up a team (`SetUpAvatarTeamReq`) after official `checkIsInSafeStateForChangeTeam` (not in a dungeon, a transfer, a quest lock, with a living lead): the current team takes the field led by the chosen avatar, another team is only saved.
   - unit-tested: player-core `setting_up_the_current_team_fields_it_and_notifies_the_team`, `setting_up_another_team_leaves_the_field_alone`, `a_set_up_is_refused_in_the_official_order`, `a_current_team_needs_a_living_lead`, `the_current_team_can_be_set_up_while_a_trial_avatar_leads`
   - [ ] **In-game:** with two avatars owned, open the party setup screen, put both in team one and confirm; both join the field and the chosen one leads.
@@ -3303,7 +3303,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `a_gadget_of_an_unknown_level_fills_with_the_configured_level`; world-gadget
     `a_half_remote_gadget_takes_its_own_level_over_the_configured_fallback`; game
     `member_levels_map_each_gadget_row_by_its_level_name`
-  - [ ] **In-game:** approach Natlan group 133705086 (scene 3, `tp 7820 191 7979 3`), whose gadget
+  - [x] **In-game:** approach Natlan group 133705086 (scene 3, `tp 7820 191 7979 3`), whose gadget
     73172047 is a `VISION_LEVEL_HALF_REMOTE` row; it appears about 400 m out, and the server log
     holds no unknown vision level warning.
 - [x] **WLD-109** A group refreshes by its `refresh_id` policy (minutes, daily at 04:00 in the
@@ -9698,7 +9698,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** `quest accept 501101 --force` and `quest finish 501101` (`ADD_ABYSS_WAR_ACCOUNT_DATA` on types 1001, 1002, 1003, 1005 and 1006), then `quest accept 501103 --force` and `quest finish 501103` (`SET_ABYSS_WAR_LEVEL_STATE` `["106", "1"]`); each add sends `QuestAbyssWarDataNotify` (29802) with the account list at 12 (1001 at 18, 1005 and 1006 at 1, 1002 and 1003 within their ranges), the last one level 106 in state 1, and the Abyss war map shows level 106 in state 1.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
   - [ ] **In-game:** log in on an account with no Abyss war state; the login burst sends an empty `QuestAbyssWarDataNotify` (29802) and the client shows no error and the 7.2 Abyss war map still opens.
-  - [ ] **In-game:** `quest accept 501104 --force @<uid>` and `quest finish 501104 @<uid>` (`SET_ABYSS_WAR_LEVEL_STATE` `["1", "4"]`); the server sends `QuestAbyssWarDataNotify` (29802) listing level 1 at state 4 (finished). Relog; the login burst sends it again with level 1 at state 4, and the 7.2 Abyss war map shows level 1 finished.
+  - [x] **In-game:** `quest accept 501104 --force @<uid>` and `quest finish 501104 @<uid>` (`SET_ABYSS_WAR_LEVEL_STATE` `["1", "4"]`); the server sends `QuestAbyssWarDataNotify` (29802) listing level 1 at state 4 (finished). Relog; the login burst sends it again with level 1 at state 4, and the 7.2 Abyss war map shows level 1 finished.
   - [ ] **In-game:** `quest accept 501308 --force @<uid>` and `quest finish 501308 @<uid>` (`FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE` between its region and level execs); the server logs no missing handler for the step, sends `QuestAbyssWarDataNotify` (29802) with regions 20238017 and 20238001, level 24 at state 4 and the account list at 12 unchanged, and the 7.2 client shows no error.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
   - [ ] **In-game:** on an account past 501101, `quest accept 501308 --force @<uid>` and play its talk; when the 7.2 Abyss war battle report page opens it sends `QuestAbyssWarAccountReq` (7295), the server answers `QuestAbyssWarAccountRsp` (7658) with retcode 0 and every account value, and the page shows types 1002 to 1004 at those values without counting up, 1005 and 1006 by their `QuestAbyssWarAccountIndexExcelConfigData` text and 1001 as the erosion rate.
