@@ -197,8 +197,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA-267 progress** (built for rerun) The 7.2 fungus training progress list stayed empty
   in 8101 (D2 00:44 read): the running run is now listed in `fungus_fighter_info` and the info
   resent on every runtime change. Tests: FEA-267.
-- [ ] **B8 fishing aid** (built) `fishing cast <bait_id>` chooses a pool fish server-side for a
-  client that cannot aim (official GM `FISHING CAST`), so the catch checks can run. Tests: ACC-323,
+- [ ] **B8 fishing aid** (fixed for rerun) `fishing cast <bait_id>` chooses a pool fish
+  server-side (official GM `FISHING CAST`), so the catch checks can run. The 7.2 client bites only
+  with a bobber out (A-33), so it now also chooses at once while the rod is cast. Tests: ACC-323,
   then FEA-177, WLD-290.
 - [ ] **A-17** (fixed for rerun) The final `FungusFighterTrainingGallerySettleNotify` went out
   before `DungeonSettleNotify`; official settles the dungeon first, and now so do we. Tests: FEA-267.

@@ -165,7 +165,7 @@ pub fn cast(world: &mut World, player: Entity, cast: Cast, has_bait: bool) -> Re
     Ok(filter(world, pool, uid, Filter::Cast))
 }
 
-/// Official `castRodByGm`: `target`, else the pool's first fish, takes a cast landed on the pool.
+/// Official `castRodByGm`, `target` else the first fish; also mid-cast, as 7.2 bites only then.
 pub fn cast_by_gm(
     world: &mut World,
     player: Entity,
@@ -176,7 +176,10 @@ pub fn cast_by_gm(
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let pool = angling_pool(world, uid).ok_or(Retcode::NOT_IN_FISHING)?;
     let angler = angler_of(world, pool, uid).ok_or(Retcode::NOT_IN_FISHING)?;
-    if !matches!(angler.state, FishState::None | FishState::End) {
+    if !matches!(
+        angler.state,
+        FishState::None | FishState::Cast | FishState::End
+    ) {
         return Err(Retcode::FISH_STATE_ERROR);
     }
     if !has_bait {
@@ -188,7 +191,10 @@ pub fn cast_by_gm(
         .ok_or(Retcode::FISH_GONE_AWAY)?;
 
     let now = now_s(world);
-    let cast_pos = position(world, pool).unwrap_or_default();
+    let cast_pos = match angler.state {
+        FishState::Cast => angler.cast_pos,
+        _ => position(world, pool).unwrap_or_default(),
+    };
     with_angler(world, pool, uid, |angler| {
         angler.set_state(FishState::Choose, now);
         angler.cast_pos = cast_pos;
@@ -808,22 +814,43 @@ mod tests {
     }
 
     #[test]
-    fn a_gm_cast_keeps_officials_angler_state_and_bait_checks() {
+    fn a_gm_cast_while_the_rod_is_cast_chooses_at_once_at_the_bobber() {
+        let (mut world, player, pool) = angling();
+        let bobber = Vec3::new(12.0, 0.0, 21.0);
+        with_angler(&mut world, pool, ANGLER, |angler| {
+            angler.set_state(FishState::Cast, 0);
+            angler.cast_pos = bobber;
+        });
+
+        let fish = cast_by_gm(&mut world, player, BAIT, true, None);
+
+        assert_eq!(fish, Ok(EntityId::from_raw(0x0200_0001)));
+        assert_eq!(chosen(&mut world), [0x0200_0001]);
+        let angler = angler_of(&world, pool, ANGLER).unwrap();
+        assert_eq!((angler.state, angler.cast_pos), (FishState::Choose, bobber));
+        assert_eq!(check_bite(&world, player), Ok(BAIT));
+    }
+
+    #[test]
+    fn a_gm_cast_refuses_a_chosen_fish_or_a_battle_and_keeps_the_bait_checks() {
         let (mut world, player, pool) = angling();
         let stranger = EntityId::from_raw(0x0200_0009);
 
         let no_bait = cast_by_gm(&mut world, player, BAIT, false, None);
         let no_such_fish = cast_by_gm(&mut world, player, BAIT, true, Some(stranger));
-        with_angler(&mut world, pool, ANGLER, |angler| {
-            angler.set_state(FishState::Cast, 0)
-        });
-        let mid_cast = cast_by_gm(&mut world, player, BAIT, true, None);
+        let mut busy = Vec::new();
+        for state in [FishState::Choose, FishState::Bite, FishState::Qte] {
+            with_angler(&mut world, pool, ANGLER, |angler| {
+                angler.set_state(state, 0)
+            });
+            busy.push(cast_by_gm(&mut world, player, BAIT, true, None));
+        }
         let outsider = world.spawn(PlayerUid(OTHER)).id();
         let not_angling = cast_by_gm(&mut world, outsider, BAIT, true, None);
 
         assert_eq!(no_bait, Err(Retcode::ITEM_COUNT_NOT_ENOUGH));
         assert_eq!(no_such_fish, Err(Retcode::FISH_GONE_AWAY));
-        assert_eq!(mid_cast, Err(Retcode::FISH_STATE_ERROR));
+        assert_eq!(busy, [Err(Retcode::FISH_STATE_ERROR); 3]);
         assert_eq!(not_angling, Err(Retcode::NOT_IN_FISHING));
         assert!(chosen(&mut world).is_empty());
     }
