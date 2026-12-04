@@ -2387,7 +2387,13 @@ impl Duel {
 
     /// Card `guid` takes the id `to`, keeping all it holds, with one `CardHenshin`.
     fn henshin_card(&mut self, catalog: &CardCatalog, guid: CardGuid, to: CardId) {
-        self.cards.get_mut(&guid).expect("changing card exists").id = to;
+        let card = self.cards.get_mut(&guid).expect("changing card exists");
+        card.id = to;
+        card.tokens.insert(
+            TokenKey::HENSHIN_CARD_ID,
+            i32::try_from(to.0).unwrap_or_default(),
+        );
+
         let skills = match (catalog.character(to), catalog.card(to)) {
             (Some(character), _) => character.skills.clone(),
             (None, Some(card)) => card.skills.clone(),
@@ -5899,9 +5905,13 @@ mod tests {
             skills: vec![SkillId(OTHER_SUMMON * 10)],
         };
         let after = [duel.cards[&own].id, duel.cards[&summon].id];
+        let marked = [own, summon].map(|card| token(&duel, card, TokenKey::HENSHIN_CARD_ID));
         run(&mut duel, &catalog, own, henshin);
+        let unmarked = [own, summon].map(|card| token(&duel, card, TokenKey::HENSHIN_CARD_ID));
 
         assert_eq!(after, [CardId(1202), CardId(OTHER_SUMMON)]);
+        assert_eq!(marked, [Some(1202), Some(900_004)]);
+        assert_eq!(unmarked, [Some(1201), Some(900_002)]);
         assert_eq!(
             (state.hp, state.energy, state.attachments),
             (6, 1, vec![status])

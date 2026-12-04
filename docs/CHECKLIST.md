@@ -331,6 +331,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   times: some of the pack's frigid zone outlines reach into Mondstadt, Liyue, Fontaine and
   Natlan. A zone now holds nothing inside a level 1 area whose team groups give no zone ability
   (045 "Team ability zones", 12-03 entry). Tests: WLD-417.
+- [ ] **C-9** (fixed for rerun) After Seats Sacred and Secular the table kept drawing Furina's
+  summon as Salon Members: the 7.2 client draws a henshin card by its `GCG_TOKEN_HENSHIN_CARD_ID`
+  token (18) and ignores the id in `GCGMsgCardHenshin`. Every henshin now sets that token to the
+  new id (076, 12-04 entry). Tests: GCG-80.
 
 ## 2. Unbuilt work
 

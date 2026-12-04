@@ -1470,8 +1470,10 @@ its guid and registers each id of its skill list for that guid; two smaller read
 0x149EF56E0) take the controller and guid of a 1594 card. So a henshin sends the same guid with
 the new id and the new card's skills. Base gains `GCGMsgCardHenshin` (field 35 of `GCGMessage`)
 and v72 maps it at 1594 (protocol repository); multi's wire sends `Msg::CardHenshin` as it.
-Not recovered: the record writer files a card under the value of its token 18 instead of its id
-when it carries one; nothing here sends token 18.
+The table's own card view draws a card by its token 18, `GCG_TOKEN_HENSHIN_CARD_ID`, when that
+is set and not 0, else by its recorded id; the 1594 handler (0x1477AAEA0) reads only token
+18, the guid and the two skill lists, never the card's id. So every henshin also sets token 18 to
+the new id (12-04 entry); without it a summon keeps its old art and name.
 
 The engine needs (agent, unless an official source is named):
 
@@ -4197,3 +4199,10 @@ proves; 037 (duel play) and 074 (player side) have their own:
     1006 (`GCG_TOKEN_ABC_ATK_DOWN`), and no named card game class loads 1006, so what Frostbite's
     shown token should hold stays a runtime read. The op 3 phase and its list's contents were not
     reached.
+- [12-04-2026] (03:10:00) C-9 (GCG-80): after Seats Sacred and Secular the 7.2 table kept drawing
+  the summon as Salon Members. Static reading of the 7.2 client: the `card_henshin` handler takes
+  the new id from the card's token 18 (`GCG_TOKEN_HENSHIN_CARD_ID`) and the card view draws by
+  that token, falling back to its recorded id. `henshin_card` now sets token 18 to the new id
+  (`TokenKey::HENSHIN_CARD_ID`), back to the old id on the switch back; unit-tested in
+  `henshin_turns_the_owners_cards_into_their_pair_keeping_what_they_hold`. GCG-80's check is
+  fixed for rerun, not run.
