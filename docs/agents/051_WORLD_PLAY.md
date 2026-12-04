@@ -3487,3 +3487,9 @@ None.
   mid-battle) through relogs onto uids 28, 29 and 26, so its limit region 32001 boxed them all.
   An out-of-region report with no battle running now ends the client's battle. Tests seen failing
   first. In-game check under WLD-352, not run.
+- [12-04-2026] (10:12:00) On `fix/world-scene-play-reborn-point`, docs only (C-22, WLD-413): a
+  wipe in the Oceanid battle revives at waypoint 180, as official. `Oceanid_Boss_1_4`'s all-dead
+  trigger calls `FailScenePlayBattle` at the last death, official `onBattleStop` sets the state to
+  stop at once, and `PlayerScenePlayComp::findNearestRebornPosRot` reads only a battle past init
+  up to start, so `rebornTeam` falls through to the nearest unlocked point. The check is reworded;
+  the Aster battle has no such trigger, so WLD-420's reborn point check stands.

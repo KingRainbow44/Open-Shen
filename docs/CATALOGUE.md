@@ -7618,7 +7618,9 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
   - [ ] **In-game:** at the Oceanid site, `sceneplay open 4`, then `sceneplay battle 4 1` alone
     and let the battle start; let the whole party die on the board. The battle fails: the client
     shows the lost result (`ScenePlayBattleResultNotify` not a win) and the revive puts the
-    player at the battle's reborn point.
+    player at the nearest unlocked waypoint (180), not the reborn point 112020: the Oceanid's
+    all-dead trigger stops the battle first, and official only reads the reborn point of a
+    battle up to its start (the Aster check under WLD-420 covers that point).
 - [x] **WLD-420** Scene play battle team entity, born moves and rewards: a battle with a team
   gadget gives each scene player a play team entity at the prestart (and a player entering a
   started battle its own), synced to the scene and in the scene entry's burst, holding its
