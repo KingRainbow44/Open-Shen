@@ -15798,6 +15798,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** steal a card with Kinich's talent or Yumkasaurus; the opponent's costliest hand card leaves their hand, a copy joins yours and the opponent draws 1.
   - [ ] **In-game:** play Lepine-Pauline or Mystique Soup; the Select offer opens, and the picked card's effect runs at once and leaves no card behind.
     - FAIL 2026-12-04 C-12: Lepine-Pauline's pick runs on the server, but the client stays on Choose a card; the offered cards are never removed.
+    - waiting: build (the protocol's `GCGMsgDiscoverEnd`, `GCGMessage` case 230: the 7.2 client finishes a Select offer on it, 076 12-04 entry)
   - [ ] **In-game:** play Bona and Cocouik with no adventure spot; the Select offer shows adventure spots, the picked one appears in your support zone at 1 Adventure Experience, and a Technique used later that round raises it to 2.
   - [x] **In-game:** play Topyas's Support; you draw 2 cards, both combat status zones show Topyas's Goodwill, and each side's next card played draws or discards one card.
   - [ ] **In-game:** play Where Is the Unseen Razor? on an equipped weapon; the weapon card is back in your hand and the next weapon you play costs 2 dice less.

@@ -4206,3 +4206,11 @@ proves; 037 (duel play) and 074 (player side) have their own:
   (`TokenKey::HENSHIN_CARD_ID`), back to the old id on the switch back; unit-tested in
   `henshin_turns_the_owners_cards_into_their_pair_keeping_what_they_hold`. GCG-80's check is
   fixed for rerun, not run.
+- [12-04-2026] (03:20:00) C-12 (GCG-71): Lepine-Pauline's Select offer never closed on the 7.2
+  table; C-12 saw `phase_change` out of Discover leave it open. Static reading of the 7.2 client:
+  the offer page is finished by its `GCGMessage` case 230 handler (0x149F3C670), `discover_end`,
+  three uint32s: 11 (not read by the handler, the controller in other dumps), 3 (kept, never
+  read) and 6, the card guid it hands to the discover page. Not built here: base and v72 lack
+  `GCGMsgDiscoverEnd`, a protocol repository change this task was not given. Then `discover`
+  emits it in the pick's pack with the picked guid at 6 and the picker at 11; its place in the
+  pack is not recovered. GCG-71's check waits on that build.
