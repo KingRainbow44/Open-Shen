@@ -7995,8 +7995,11 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
     `born_data_gives_the_avatar_its_team_and_the_nickname`
   - waiting: client recovery (what the 7.2 client needs to draw a statue: on a fresh account the `TOWER` points 3, 4 and 7 of scene 3 show no statue and no prompt at their `tranPos`, with every city at level 1 in `GetSceneAreaRsp`)
   - [ ] **In-game:** with a dead party member and a hurt current avatar, walk onto Mondstadt's
-    unlocked Statue of The Seven; the dead member revives with a statue message, and after about
+    unlocked Statue of The Seven; the dead member revives and at once an info message reads
+    "<member> received the statue's blessing and has been healed" (the 7.2 client's
+    `MsgAvatarReviveByStatue` text, the name from the message's `int_param`), and after about
     2 s the current avatar's HP rises to the auto heal percent set in the statue's menu.
+    - FAIL 2026-12-04 B-44: revive and heal seen, no message found; the scan matched only "Revive", "Statue" and "Restor", and the first shot came 2.5 s after the message was sent.
   - [ ] **In-game:** on a fresh account, open a Statue of The Seven's menu; auto heal shows
     switched on.
     - FAIL 2026-12-03 B-4: no statue found; points 3, 4 and 7 show locked waypoints, so the menu was never opened.
