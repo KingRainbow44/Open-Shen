@@ -424,8 +424,10 @@ refuses the request with `OFFERING_LEVEL_LIMIT`. The gate is post-3.4 (`FGPPGFAD
 pooled, at each `LAEPNAIGBIH` percent; only continuous 7.2 offerings carry it); otherwise the next `OfferingLevelUp` row's
 `consumeItemConfigVec` is paid for one level, and an `isAutoTakeReward` level grants its reward in
 the reply. A successful offer also resends `PlayerOfferingDataNotify` with every offering (official
-`notifyAllData`): the 7.2 client's reply handlers read only the retcode and its offering panel
-redraws from that notify, unlike official 3.4, which sent the reply alone. A level up runs `NOTIFY_GROUP` (`NotifyOfferingGroup`, `EVENT_OFFERING_LEVELUP` with
+`notifyAllData`, which official 3.4 does not send here) on a zero-delay timer, so it follows the
+reply: the 7.2 reply handler raises its level change event and runs the offering's own handler
+only when the reply's level is above the one it holds, so a notify sent first hid both (B-31).
+Which of these redraws the open panel is a client recovery (FEA-140's panel check). A level up runs `NOTIFY_GROUP` (`NotifyOfferingGroup`, `EVENT_OFFERING_LEVELUP` with
 the offering and level), rechecks `CondKind::OfferingLevel`, then emits `OfferingLevelChanged {
 uid, offering_id, level }` (official `OfferingLevelupEvent`), reported as `TRIGGER_OFFERING_LEVEL`
 (level reached or passed; dropped until player-watcher has the leaf). `TakeOfferingLevelRewardReq`:
