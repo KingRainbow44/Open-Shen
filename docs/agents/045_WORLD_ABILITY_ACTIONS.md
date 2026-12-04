@@ -3917,3 +3917,9 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
   `a_zone_holds_nothing_in_an_area_whose_groups_give_no_zone_ability`,
   `a_zone_holds_in_an_area_whose_groups_give_another_zone_ability`,
   `crossing_into_an_admitting_area_without_moving_gives_the_zone`.
+- [12-04-2026] (16:55:00) CMB-168 on `fix/world-dungeon-die-killer`, docs only: an in-game run of
+  Bennett's burst sent its `isGhost` modifier (added by `AttachToStateIDMixin`, arriving with
+  `is_mute_remote`) only as a modifier change, with no invoke for its
+  `AttachAbilityStateResistance`, so the 12-01 note that every run goes out does not hold here.
+  The check now casts Noelle's burst, whose `Invincible` comes from `ApplyModifier`. Which runs
+  the client skips is a runtime read.
