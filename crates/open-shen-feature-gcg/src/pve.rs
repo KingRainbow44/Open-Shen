@@ -58,7 +58,7 @@ impl Default for GcgPveHooks {
     }
 }
 
-/// The 7.2 PvE activities whose stages `GCGStartChallengeReq` starts by stage id (agent pick).
+/// The 7.2 PvE stage activities; a stage id stands where a game's level id would.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PveStage {
     /// Endless Swarm: each defeated enemy card scores.
@@ -72,6 +72,13 @@ impl PveStage {
             GCGLevelType::PVE_INFINITE => Some(Self::Infinite),
             GCGLevelType::PVE_PUZZLE => Some(Self::Puzzle),
             _ => None,
+        }
+    }
+
+    pub const fn level_type(self) -> GCGLevelType {
+        match self {
+            Self::Infinite => GCGLevelType::PVE_INFINITE,
+            Self::Puzzle => GCGLevelType::PVE_PUZZLE,
         }
     }
 

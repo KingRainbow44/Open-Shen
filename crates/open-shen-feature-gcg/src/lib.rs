@@ -93,6 +93,8 @@ fn build(r: &mut Registrar) {
     r.login_notify(login::RANK, pick::on_login);
     r.on_notify(duel::on_start);
     r.on_notify(duel::on_start_by_check_reward);
+    r.on_notify(duel::on_start_infinite);
+    r.on_notify(duel::on_start_puzzle);
     r.on_request(duel::on_init_finish);
     r.on_request(duel::on_prepare);
     r.on_notify(duel::on_ask);

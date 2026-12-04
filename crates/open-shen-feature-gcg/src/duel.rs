@@ -20,9 +20,9 @@ use open_shen_proto::game::{
     GCGDSCardProficiencyNotify, GCGDuelPrepareReq, GCGDuelPrepareRsp, GCGEndReason,
     GCGGameBriefData, GCGGameBriefDataNotify, GCGInitFinishReq, GCGInitFinishRsp,
     GCGLevelChallengeFinishNotify, GCGLevelType, GCGOperationReq, GCGOperationRsp,
-    GCGPVEStartGameReq, GCGSettleNotify, GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp,
-    GCGStartChallengeByCheckRewardReq, GCGStartChallengeByCheckRewardRsp, GCGStartChallengeReq,
-    GCGStartChallengeRsp, ItemParam,
+    GCGPVEInfiniteStartGameReq, GCGPVEPuzzleStartGameReq, GCGPVEStartGameReq, GCGSettleNotify,
+    GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp, GCGStartChallengeByCheckRewardReq,
+    GCGStartChallengeByCheckRewardRsp, GCGStartChallengeReq, GCGStartChallengeRsp, ItemParam,
 };
 use open_shen_resources::{GcgChallengeRow, GcgCharacterLevelRow, GcgGameRow, GcgTables, reward};
 use open_shen_types::{ClientSeq, DungeonId, ItemCount, PointId, QuestId, Retcode, SceneType, Uid};
@@ -425,6 +425,29 @@ fn check_unlocked(
 
 pub fn on_start(world: &mut World, ctx: &HandlerCtx, req: GCGStartChallengeReq) {
     start_duel(world, ctx, StartRequest::Challenge(req));
+}
+
+pub fn on_start_infinite(world: &mut World, ctx: &HandlerCtx, req: GCGPVEInfiniteStartGameReq) {
+    start_stage(world, ctx, PveStage::Infinite, req.level_id);
+}
+
+pub fn on_start_puzzle(world: &mut World, ctx: &HandlerCtx, req: GCGPVEPuzzleStartGameReq) {
+    start_stage(world, ctx, PveStage::Puzzle, req.level_id);
+}
+
+/// The 7.2 stage pages' own starts; unanswered, as their replies are not identified.
+fn start_stage(world: &mut World, ctx: &HandlerCtx, stage: PveStage, stage_id: u32) {
+    let level = GcgPreLevel {
+        level_type: stage.level_type(),
+        level_id: GameId(stage_id),
+        config_id: 0,
+    };
+    if let Err(error) = create_level(world, ctx, level, None) {
+        debug!(
+            "{} cannot start {stage:?} stage {stage_id}: {error}",
+            ctx.uid
+        );
+    }
 }
 
 /// Official `onGCGStartChallengeByCheckRewardReq`: a reward the bag would refuse refuses it.
@@ -2738,6 +2761,62 @@ pub(crate) mod tests {
         let pve = harness.world.get::<GcgPve>(harness.player).unwrap();
         let running = pve.running.as_ref().map(|duel| duel.choice.level_id);
         assert_eq!(running, Some(INFINITE_STAGE));
+    }
+
+    fn start_infinite(harness: &mut Harness) {
+        with_valid_deck(harness);
+        let req = GCGPVEInfiniteStartGameReq {
+            level_id: INFINITE_STAGE,
+            ..GCGPVEInfiniteStartGameReq::default()
+        };
+
+        let ctx = harness.ctx(9);
+        on_start_infinite(&mut harness.world, &ctx, req);
+        harness.settle();
+    }
+
+    #[test]
+    fn the_7_2_endless_swarm_start_starts_its_stage_s_duel_unanswered() {
+        let mut harness = Harness::new();
+        with_stages_open(&mut harness);
+        start_infinite(&mut harness);
+
+        let create = harness.captured().creates.remove(0);
+        on_created(&mut harness.world, UID, created(create.plan.clone()));
+
+        assert_eq!(create.plan.business, BusinessType::PveInfinite);
+        assert!(start_answers(&mut harness).is_empty());
+        let pve = harness.world.get::<GcgPve>(harness.player).unwrap();
+        let running = pve.running.as_ref().map(|duel| duel.choice.level_id);
+        assert_eq!(running, Some(INFINITE_STAGE));
+    }
+
+    #[test]
+    fn the_7_2_puzzle_start_starts_its_stage_s_duel() {
+        let mut harness = Harness::new();
+        with_stages_open(&mut harness);
+        with_valid_deck(&mut harness);
+        let req = GCGPVEPuzzleStartGameReq {
+            level_id: PUZZLE_STAGE,
+            ..GCGPVEPuzzleStartGameReq::default()
+        };
+
+        let ctx = harness.ctx(9);
+        on_start_puzzle(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        let create = harness.captured().creates.remove(0);
+        assert_eq!(create.plan.business, BusinessType::PvePuzzle);
+    }
+
+    #[test]
+    fn a_7_2_stage_start_without_its_activity_open_creates_nothing_and_answers_nothing() {
+        let mut harness = Harness::new();
+
+        start_infinite(&mut harness);
+
+        assert!(harness.captured().creates.is_empty());
+        assert!(harness.sent().is_empty());
     }
 
     #[test]
