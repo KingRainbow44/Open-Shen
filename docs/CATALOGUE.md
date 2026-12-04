@@ -1664,6 +1664,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - see also: FEA-177, WLD-290
   - [ ] **In-game:** with `openstate 1410 1 @<uid>`, rod 200900 and bait 111023, `tp 1856 198 -1265 3 @<uid>`, enter fishing at pool 1002 and take the rod out, then type `fishing cast 111023 @<uid>`; the reply says `fish <entity id> chose bait 111023`, the gate trace shows `FishChosenNotify` with that fish, and the client's `FishBiteReq`, `FishBattleBeginReq` and `FishBattleEndReq` follow with retcode 0, the catch landing in the bag.
     - FAIL 2026-12-04 A-33: the chosen fish gets no `FishBiteReq` while no bobber is out (no client cast); it escapes after 60 s.
+    - FAIL 2026-12-04 A-33: after a real client cast (`FishCastRodReq` retcode 0) the GM refuses with 11002, so neither order reaches a bite.
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1
@@ -3429,7 +3430,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `scene_enter_done_sends_an_empty_suite_notify_without_npc_groups`,
     `only_a_group_with_npcs_sends_a_suite_notify_on_load`,
     `a_listed_npc_born_group_without_lua_npcs_is_notified_like_an_npc_group`
-  - [ ] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, type
+  - [x] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, type
     `tp 2005 281 1606 3 @<uid>`; group 133101350 loads, its `GroupSuiteNotify` holds `133101350: 1`
     and NPC 2326 stands by its gadgets; walking away until it unloads sends a `GroupUnloadNotify`
     naming it.
@@ -3445,6 +3446,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `unlisted_npc_born` key under `[game.groups]`, type `tp -484 211 364 3 @<uid>` on stdin; the
     `GroupSuiteNotify` after the scene enter holds `301001007: 1` and Madame Ping (NPC 2093) stands
     there with her name tag.
+    - FAIL 2026-12-04 A-34: the suite notify holds `301001007: 1`, but the client keeps NPC 2093 inactive at its spot: no model, no name tag.
 - [x] **WLD-119** A despawned scene's groups are saved while their members exist and drop at once.
   - unit-tested: world-group `a_despawned_scene_drops_its_groups_without_touching_a_live_copy`,
     `a_despawned_scene_drops_its_groups_at_once`,
@@ -5187,7 +5189,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_one_off_killed_then_created_in_one_action_stays_dead`,
     `a_gadget_killed_through_its_hp_runs_the_die_effects_then_on_die_then_raises_its_death`,
     `a_hit_killing_two_one_offs_whose_first_trigger_refreshes_runs_both_deaths_once`
-  - [ ] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
+  - [x] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
   - [ ] **In-game:** break a destructible gadget whose group has an `ANY_GADGET_DIE` trigger by
     attacking it; the drop/effect appears and the trigger's suite change follows.
@@ -6380,7 +6382,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - [x] **In-game:** kill a hilichurl through a script or command kill; it plays its death
     animation, disappears, and its group raises `ANY_MONSTER_DIE` (a trigger watching it fires, the
     server log shows the trigger).
-  - [ ] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
+  - [x] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
     the whole animation plays from the `Die` disappear, with nothing cut short.
 - [x] **WLD-312** A script or command kill takes a monster with HP to zero through the death
   pipeline.
@@ -7887,7 +7889,7 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - [x] **In-game:** with `[game.combat] recompute_damage = true`, `open_shen_world_combat=debug` and `open_shen_world_ability=debug`, Bloom a Hydro-affected hilichurl with Dendro, let one core burst on it, then hit another core with Electro so its Hyperbloom bullet hits; the HP bar drops by the client's numbers and the server log has "ElementAbility_OverGrow_Mushroom keeps the client damage: a level element ability" for the burst and the same line naming an `Element_OverGrow_Electric_Bullet_*` ability for the bullet, and no "server damage" line for either hit.
 - [x] **CMB-131** Under recompute, a listed damage mixin with an unread key or predicate, and any `ModifyDamageCountMixin`, keeps the client's number.
   - unit-tested: world-ability `a_listed_damage_mixin_with_an_unread_key_keeps_the_client_damage`, `a_modify_damage_count_mixin_keeps_the_client_damage`
-  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, equip Starcaller's Watch (weapon 14517, whose `Weapon_Catalyst_Figurines` buff hides its 7 m predicate under an unnamed key) on Citlali, raise a shield with her skill or pick up a crystallize shard with her (the passive's trigger) so the buff lands, then hit a hilichurl within 7 m with her normal attack; the HP bar moves by the client's number and the log says "a damage mixin hides a field". An aimed bow shot cannot show this: every one is `canHitHead`, which keeps the client's number before the mixins run.
+  - [x] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, equip Starcaller's Watch (weapon 14517, whose `Weapon_Catalyst_Figurines` buff hides its 7 m predicate under an unnamed key) on Citlali, raise a shield with her skill or pick up a crystallize shard with her (the passive's trigger) so the buff lands, then hit a hilichurl within 7 m with her normal attack; the HP bar moves by the client's number and the log says "a damage mixin hides a field". An aimed bow shot cannot show this: every one is `canHitHead`, which keeps the client's number before the mixins run.
     - FAIL 2026-12-03 A-5: Amber's aimed shot with Sharpshooter's Oath logged "a canHitHead attack" instead, as every aimed bow shot does.
 - [x] **CMB-132** Under recompute, a 7.2 mixin with no 3.4 hook that changes, absorbs or rejects hits (audited over the whole 7.2 pack) keeps the client's number.
   - unit-tested: world-ability `a_7_2_damage_mixin_without_a_3_4_hook_keeps_the_client_damage`, `every_7_2_defender_mixin_without_a_3_4_hook_keeps_the_client_damage`, `every_7_2_attacker_mixin_without_a_3_4_hook_keeps_the_client_damage`
@@ -9223,7 +9225,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
 - [x] **QST-20** Live quest changes reach the client: `QuestListUpdateNotify`, `QuestDelNotify`, `FinishedParentQuestUpdateNotify`, `CancelFinishParentQuestNotify` and `QuestProgressUpdateNotify` (progress before the finish).
   - unit-tested: player-quest `progress_is_notified_before_the_finish`, `a_matched_content_notifies_even_when_its_counter_keeps_its_value`
   - [x] **In-game:** accept a quest step that counts (collect or defeat several of something) and make one count; the quest tracker shows the count rise, and the gate trace shows `QuestProgressUpdateNotify` on 4955 with the counter at 6.
-  - [ ] **In-game:** `quest accept 99902 --force` then `quest finish 99902`; the session stays connected and the quest list shows the unlocked quests.
+  - [x] **In-game:** `quest accept 99902 --force` then `quest finish 99902`; the session stays connected and the quest list shows the unlocked quests.
 - [x] **QST-209** A step's fail counters show on the client (`QuestProgressUpdateNotify.fail_progress_list`).
   - unit-tested: player-quest `progress_is_notified_before_the_finish`
   - see also: PRO-92
@@ -9441,7 +9443,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - unit-tested: player-quest `pattern_group_clear_monster_needs_the_pattern_and_the_quest_s_own_parent`, `open_chest_with_gadget_id_counts_a_listed_chest_of_scene_3_in_its_city`, `unlock_trans_point_with_type_counts_a_plain_point_of_its_type_and_city`, `unlock_trans_point_with_type_refreshes_to_the_city_s_saved_unlocks_of_its_type`
   - see also: QST-16, QST-222
   - [ ] **In-game:** take a random quest of mains 30000 to 30033 in scene 3 and defeat its pattern group's monsters; the step finishes.
-  - [ ] **In-game:** with a pack edit giving a live step `OPEN_CHEST_WITH_GADGET_ID` with `params[0]` 0 and the gadget id of a nearby Mondstadt common chest in `param_str`, open that chest; the step finishes.
+  - [x] **In-game:** with a pack edit giving a live step `OPEN_CHEST_WITH_GADGET_ID` with `params[0]` 0 and the gadget id of a nearby Mondstadt common chest in `param_str`, open that chest; the step finishes.
   - [ ] **In-game:** with a pack edit giving a live step `UNLOCK_TRANS_POINT_WITH_TYPE` `[1, 1]` (a Mondstadt statue), activate a locked Mondstadt Statue of The Seven; the step finishes, and a relog shows it still finished.
 - [x] **QST-289** The 3.4 domain objectives no 7.2 quest row uses, as official 3.4 drives them: `DUNGEON_OPEN_STATUE` (a reward tree claimed in the dungeon `params[0]`, DUN-42) and `FINISH_DAILY_DUNGEON` and `FINISH_WEEKLY_DUNGEON` (a successful settle of any dungeon whose row type is `DUNGEON_DAILY_FIGHT` or `DUNGEON_WEEKLY_FIGHT`, whatever the params; 7.2 has no weekly fight row).
   - plan: 059 (the M7 dungeon content rows)
