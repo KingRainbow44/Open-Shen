@@ -83,7 +83,8 @@ pub enum SpawnError {
 #[derive(Resource, Clone, Copy)]
 pub struct MemberBuilders {
     pub spawn: fn(&mut World, &SpawnSpec) -> Result<Entity, SpawnError>,
-    pub revert: fn(&mut World, Entity, &GadgetScript),
+    /// False when it cannot revert in place, as official `revertInitState`'s -1; it is rebuilt.
+    pub revert: fn(&mut World, Entity, &GadgetScript) -> bool,
     pub remove: fn(&mut World, Entity, RemoveMode),
     /// Whether `KillIfAlive` kills it; official kills only a `LIFE_ALIVE` creature with HP.
     pub alive: fn(&World, Entity) -> bool,
