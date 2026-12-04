@@ -1301,3 +1301,22 @@ each proves:
   detail of theirs is read, whatever the server fills; only 5214 is a V5 activity. Not fixed: the
   old arenas need a 7.2 page the client lacks, and the V5 arena (its detail, 5214) is not built.
   The arena in-game checks of DUN-8 and DUN-113 are blocked on it; KNOWN_ISSUES has the entry.
+- [12-04-2026] (09:06:37) `fix/script-player-quest-quest-state-entity-zero`, C-18 (DUN-7) and A-23
+  (DUN-11): no banner over correct packets at groups 133004441 (challenge 6) and 133108125
+  (111168). Not the server's:
+  - The begin notify carries what official `fillBeginNotify` fills. The 7.2 client's handler
+    (module `CHGOOIEBJNI`, `AKCPKJAEMFB`) reads no group state: it takes a slot, looks the row
+    up and raises its UI event; nothing there needs the group loaded or a data notify first.
+  - Order: the three A-23 runs `tp`'d into the region, so the begin went out between
+    `EnterSceneDoneRsp` and `PostEnterSceneReq`. Official 3.4 does the same
+    (`Scene::entityAppear` runs `checkRegion` at scene entry), so nothing to change. C-18's
+    begins came minutes after the scene load, from the worktop option.
+  - The same 12-04 log has a banner shown for trigger-count challenge 2010064 in group 133003050,
+    also `dynamic_load` with `business` type 4, so neither the type nor `dynamic_load` hides
+    it. That group is in bundle 20160107, which the client knew from `GroupLinkAllNotify`.
+  - Official 3.4 never loads either group: no group link bundle, region, quest, activity or cond
+    in the 3.4 or 7.2 data names them, so only `dynamicgroup reg` loads
+    them and there is no official run to compare. What else the client's UI wants for them was not
+    traced.
+  DUN-7's frozen check moves to dungeon 4011's challenge 6 (group 240014003); DUN-11's and DUN-3's
+  133108125 checks read the packets only.

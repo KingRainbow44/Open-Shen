@@ -218,6 +218,17 @@ Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 4242))";
     }
 
     #[test]
+    fn get_quest_state_reads_entity_0_as_no_avatar_not_the_context_player() {
+        let mut harness =
+            Harness::new("Record(context, ScriptLib.GetQuestState(context, 0, 90101))");
+        harness.accept(OWNER);
+        let scene = harness.scene();
+        harness.owned(OWNER, EntityCategory::Avatar, scene);
+
+        assert_eq!(harness.call(), ["0"]);
+    }
+
+    #[test]
     fn get_quest_state_by_uid_needs_the_player_in_the_frame_scene() {
         let mut harness = Harness::new(
             "Record(context, ScriptLib.GetQuestStateByUid(context, 1, 90101))\n\
