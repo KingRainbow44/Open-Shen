@@ -9001,7 +9001,7 @@ Crates: feature-tower (`settle.rs`, `reward.rs`, `watchers.rs`), game seam (`tow
   - unit-tested: feature-tower `a_stale_attempt_changes_nothing`
 - [x] **DUN-69** A failed chamber keeps the records and the level, so it can be entered again with the same teams.
   - unit-tested: feature-tower `a_failed_level_keeps_the_records_and_the_level`
-  - [ ] **In-game:** fail a chamber by letting the timer run out; the failure screen shows and the chamber can be entered again with the same teams.
+  - [x] **In-game:** fail a chamber by letting the timer run out; the failure screen shows and the chamber can be entered again with the same teams.
 - [x] **DUN-70** A pass past the entrance floors counts every team avatar's reveal once and merges the level's fight into the period summary.
   - unit-tested: feature-tower `a_pass_on_a_schedule_floor_updates_the_summary`, `a_pass_past_the_entrance_counts_every_team_avatar_once`, `a_pass_on_an_entrance_floor_counts_no_reveal`, `a_pass_past_the_entrance_merges_the_level_fight_into_the_summary`
   - [ ] **In-game:** pass a floor 9 chamber, then move the clock past the period's close (admin-set clock), log in and open the Abyss record; the finished period's reveal list counts each avatar of that team once.
