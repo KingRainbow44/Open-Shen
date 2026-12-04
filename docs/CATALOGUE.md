@@ -7971,7 +7971,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
     `owned_world_round_trips_without_a_transient_dungeons_tag_ops`; resources
     `a_statue_point_reads_its_area_gadget_and_tower_type`; game
     `an_unlock_sends_the_moved_pool_then_the_max_apart`
-  - [ ] **In-game:** with the gate trace on, unlock a Statue of The Seven; two `PlayerPropNotify`
+  - [x] **In-game:** with the gate trace on, unlock a Statue of The Seven; two `PlayerPropNotify`
     follow, `CUR_SPRING_VOLUME` (10003) first, then `MAX_SPRING_VOLUME` (10002), each up by its
     volume times 100.
   - [ ] **In-game:** heal at a statue until the pool drops, then wait a minute nearby; with the
@@ -8257,7 +8257,7 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
 - [x] **CMB-88** Talents: `ModifyAbility` specials land in the server override map (those under 7.2's unnamed `Hexenzirkel` condition left out), `UnlockTalentParam` in the talent params; under `[game.ability] use_server_override_map` (off) the server's overrides win.
   - unit-tested: world-ability `a_talent_modify_ability_resolves_percent_params`, `a_modify_ability_with_the_unnamed_condition_is_left_out`, `an_ability_granted_after_init_gets_only_the_server_talent_override`, `a_talent_change_refreshes_only_the_server_overrides`, `a_talent_removed_off_scene_rebuilds_the_server_overrides`, `a_talent_change_in_scene_only_overwrites_the_server_overrides`, `an_unlock_talent_param_lands_in_talent_params`, `a_talent_change_after_init_refreshes_the_owner`, `server_overrides_sync_over_the_client_ones_only_under_the_switch`
   - [x] **In-game:** with `[game.ability] use_server_override_map = true`, unlock Bennett's second constellation through admin commands and drop him below 70% HP; Energy Recharge on the attributes page rises by 30%.
-  - [ ] **In-game:** unlock a constellation through admin commands while that avatar is on the field, then use its skill and burst; both play and hit, and the server log has no `AbilityInvocationFailNotify`.
+  - [x] **In-game:** unlock a constellation through admin commands while that avatar is on the field, then use its skill and burst; both play and hit, and the server log has no `AbilityInvocationFailNotify`.
 - [x] **CMB-169** `AbilityOverrideExcelConfigData`: each row's `paramValueList` values are added to the specials its `paramNameList` names (after a talent's `ModifyAbility` change), as official `getAbilitySpecial`, in the server override map of each ability instance the server grants; lists of two lengths fail the pack load, as official. Read only under `[game.ability] use_server_override_map` (off).
   - partial: server-granted abilities get the row's values / an ability the client adds never gets them, where official applies them to every ability
   - unit-tested: resources `ability_overrides_key_each_named_param_by_ability_and_special`, `name_and_value_lists_of_two_lengths_fail_the_table`; world-ability `an_ability_override_row_adds_after_the_talent_change`, `an_ability_override_row_seeds_an_entity_without_talents`
@@ -9302,7 +9302,7 @@ Crates: player-quest (`cond.rs`, `cond/`), game (seam `quest.rs` reads). Plans: 
     after q. Accepting q on foot leaves it unaccepted.
 - [x] **QST-261** The accept cond `IS_DAYTIME` (3 steps of main 20742) holds at any hour: the 3.4 data names it, and official `checkCond` has no case for it, so its `default:` holds.
   - unit-tested: player-quest `is_daytime_holds_whatever_its_param`, `an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint`
-  - [ ] **In-game:** with main 20742's parent accepted, set the clock in the Paimon menu to 00:00 and meet the step before 2074201; 2074201 is accepted in the next `QuestListUpdateNotify`, as it is at noon.
+  - [x] **In-game:** with main 20742's parent accepted, set the clock in the Paimon menu to 00:00 and meet the step before 2074201; 2074201 is accepted in the next `QuestListUpdateNotify`, as it is at noon.
 - [x] **QST-40** Finish and fail lists mixing `PRESENT_AT_SPECIFIC_SCENE` or `ITEM_NUM_*` with other contents follow the right comb: the `finishCondComb` and `failCondComb` of `Server/QuestAccept.json` fill a list the 7.2 binout leaves `LOGIC_NONE`, and a list with neither reads AND, as 3.4 (human, 11-21).
   - partial: the comb is read from the pack / the 7.2 data and the pack carry none for the 112 finish and 17 fail lists that mix them, so all read AND (16 `ENTER_ROOM` plus `PRESENT_AT_SPECIFIC_SCENE` lists wait for a fresh room entry; 303804 needs all four scenes); 3.4 data has the same steps with other contents and no comb
   - unit-tested: resources `an_accept_row_fills_only_the_combs_the_binout_left_none`, `a_misspelt_comb_key_is_refused`; player-quest `the_post_3_4_multi_content_fail_lists_read_logic_or`
