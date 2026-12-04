@@ -17740,7 +17740,7 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
   - [x] **In-game:** after login, walk up to monsters, a chest and a mounted gadget; each appears where it stands and the gate log shows no decode error on `SceneEntityAppearNotify`, which needs the moved `SceneEntityInfo` family numbered right for 7.2.
 - [x] **PRO-36** `SceneEntityAiInfo` carries `is_ai_open` at 11 and `monster_route` at 9, so monsters react and walk their script routes.
   - unit-tested: proto-v72 `v72_scene_entity_ai_info_reads_is_ai_open_at_11`, `v72_scene_entity_ai_info_carries_the_monster_route_at_9`
-  - [ ] **In-game:** log in next to monsters; they notice the avatar, react and attack, which needs `SceneEntityAiInfo.is_ai_open` read at 11.
+  - [x] **In-game:** log in next to monsters; they notice the avatar, react and attack, which needs `SceneEntityAiInfo.is_ai_open` read at 11.
   - [ ] **In-game:** walk up to a monster whose group script set it a point array route; it walks the route from its first appear, which needs `SceneEntityAiInfo.monster_route` read at 9.
 - [x] **PRO-37** `MonsterAlertChangeNotify` (1568) carries the monster list, `is_alert` and the avatar's entity id.
   - unit-tested: proto-v72 `v72_monster_alert_change_notify_takes_the_client_numbering`
