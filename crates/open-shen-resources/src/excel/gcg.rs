@@ -557,6 +557,11 @@ pub struct GcgGameRow {
     pub mode_type: GcgFestivalMode,
     /// No reroll after the roll: 7.2 sets it on festival, journey AI and puzzle games.
     pub is_ignore_dice_phase: bool,
+    /// Set with `is_ignore_redraw` on every row; which scrambled key is which is unrecovered.
+    #[serde(alias = "CMPDMHLLKPF")]
+    pub is_ignore_deck_shuffle: bool,
+    #[serde(alias = "PPJGIDMKFIE")]
+    pub is_ignore_redraw: bool,
 }
 
 impl Row for GcgGameRow {
@@ -1880,6 +1885,22 @@ mod tests {
         assert!(festival.is_ignore_dice_phase);
         assert_eq!(plain.mode_type, GcgFestivalMode::None);
         assert!(!plain.is_ignore_dice_phase);
+    }
+
+    #[test]
+    fn a_guide_game_row_reads_its_skipped_shuffle_and_redraw() {
+        let json = r#"{"CMPDMHLLKPF": true, "PPJGIDMKFIE": true, "cardGroupId": 30001,
+            "enemyCardGroupId": 30101, "gameType": "PVE", "guideName": "Tutorial_1_1",
+            "id": 30101, "initHand": "SELF", "ruleId": 2}"#;
+        let plain = r#"{"id": 9, "oppoPlayerNameTextMapHash": 255702933, "ruleId": 2}"#;
+
+        let guide: GcgGameRow = serde_json::from_str(json).unwrap();
+        let plain: GcgGameRow = serde_json::from_str(plain).unwrap();
+
+        assert!(guide.is_ignore_deck_shuffle);
+        assert!(guide.is_ignore_redraw);
+        assert!(!plain.is_ignore_deck_shuffle);
+        assert!(!plain.is_ignore_redraw);
     }
 
     #[test]
