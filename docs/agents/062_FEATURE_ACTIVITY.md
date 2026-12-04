@@ -4094,7 +4094,8 @@ message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage 
 - `start_training` fills the context from the dungeon's snapshot when there is one (rand index,
   pool, round), as official `fillTrainingDungeonContext`.
 - Detail: `training_dungeon_progress_detail_list`, one per snapshot (official
-  `FungusTrainingShapshotData::toClient`), without the pool previews.
+  `FungusTrainingShapshotData::toClient`), the running run standing in for its dungeon's
+  snapshot (7.2, under "Client recovery" below), without the pool previews.
 - Content close (`ActivityKind::on_content_closed`, official `onContentClosed`'s `clearAll`):
   the runtime clears with the empty runtime data sent, every snapshot goes and the info is sent;
   the spawned fungus stay, as official.
@@ -4116,8 +4117,12 @@ message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage 
   the runtime data's only body, in one place: `FungusFighterDetailInfo`'s
   `training_dungeon_progress_detail_list` (7.2 field 7), which reaches the client only as
   `ActivityInfo.fungus_fighter_info` (1343). No 7.2 message wraps it alone, so the 7.2 client can
-  learn the fighters, backups and round only from the activity info; whether official 7.2 lists
-  the running run there (3.4 lists only snapshots) is unread, so the server keeps 3.4's list.
+  learn the fighters, backups and round only from the activity info. A runtime read (12-03) showed
+  the 7.2 client's list empty through a whole run in 8101 and no training HUD, so the detail lists
+  the running run over its dungeon's snapshot, and every runtime data send (entry, select, backup,
+  death, round, leave, close) also sends the activity info (agent pick on the coordinator's
+  direction, 12-04; 3.4 lists only snapshots and sends no info with the runtime data). The info
+  the snapshot save sends reads the run already moved to its next round.
 - Not built: `FungusFighterRestartTrainingDungeonReq` (050's dungeon restart is a stub), the
   snapshot re-entry at the transfer point (official `getTrainingDungeonEnterOpt`; the entry uses
   the born point), the pool previews (official `findMonsterPoolPreviewByPoolId`), the lone
@@ -4139,7 +4144,8 @@ message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage 
   `a_round_lost_or_after_the_dungeon_settled_only_removes_the_fungus`,
   `a_defend_round_won_keeps_the_gadget_life_and_ends_the_run`,
   `clear_snapshot_is_refused_while_running`, `start_training_resumes_from_the_snapshot`,
-  `the_detail_lists_each_snapshot_as_progress`; game seam
+  `the_detail_lists_each_snapshot_as_progress`,
+  `every_runtime_change_resends_the_activity_info_listing_the_running_run`; game seam
   `a_score_update_keeps_named_fields_and_times_a_buff_from_the_scene_clock` and
   `the_console_parses_each_request_and_refuses_a_bad_line`; script-feature-activity
   `valid_backup_fungus_lists_the_running_picks_alive_backups`; resources `the_7_2_dungeon_and_camp_rows_read_their_named_fields` gains the runtime columns.
@@ -10721,3 +10727,10 @@ most need an operator calendar entry, set through admin:
   record's end, and official `processIsOngoingActivity` keeps a settled record of the same
   schedule settled (only `updateAllConds`), as step 3 above says. PLT-288's check is reworded to
   move the window without ending it, on an account whose 5357 record was never closed.
+- [12-04-2026] On `fix/game-quest-teleport-and-galleries` (A-17): official 3.4
+  `onFungusFighterTrainingGallerySettleEvent` settles the dungeon, whose `playerSettle` sends
+  `DungeonSettleNotify`, before it sends the final `FungusFighterTrainingGallerySettleNotify`; ours
+  sent the fungus notify first, as the dungeon notify waits on the queued `DungeonSettled`. The seam
+  now queues the fungus notify behind it. Test
+  `the_final_settle_notify_waits_until_the_dungeon_settle_is_delivered`, seen failing first. The
+  FEA-267 8102 check already names this order.

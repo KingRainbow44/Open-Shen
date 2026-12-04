@@ -11,7 +11,7 @@ use open_shen_player_core::basic::daily::force_refresh;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::scene_progress::relock_points;
-use open_shen_player_quest::daily::set_by_gm;
+use open_shen_player_quest::daily::{claim_by_gm, set_by_gm};
 use open_shen_player_quest::exec_state::{ABYSS_WAR_STARTED, AbyssWarMap, set_abyss_war_state};
 use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
 use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
@@ -54,6 +54,7 @@ pub fn stock() -> Vec<CommandSpec> {
     #[cfg_attr(
         not(any(
             feature = "feature-activity",
+            feature = "feature-exploration",
             feature = "feature-gacha",
             feature = "feature-role-combat",
             feature = "world-play"
@@ -348,7 +349,7 @@ pub fn stock() -> Vec<CommandSpec> {
             name: "dailytask",
             aliases: &[],
             usage: DAILYTASK_USAGE,
-            summary: "replace the player's commissions with these daily task ids",
+            summary: "replace the player's commissions, or claim the day's score reward",
             node: Some("command.dailytask"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(daily_task),
@@ -503,6 +504,16 @@ pub fn stock() -> Vec<CommandSpec> {
         node: Some("command.actdungeon"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(act_dungeon),
+    });
+    #[cfg(feature = "feature-exploration")]
+    specs.push(CommandSpec {
+        name: "fishing",
+        aliases: &[],
+        usage: crate::seam::fishing::FISHING_USAGE,
+        summary: "choose a pool fish for the target's next bite, as a cast at the pool would",
+        node: Some("command.fishing"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(crate::seam::fishing::console),
     });
     #[cfg(feature = "feature-activity")]
     specs.push(CommandSpec {
@@ -799,12 +810,26 @@ fn abyss_war_arg(args: &[String]) -> Result<(AbyssWarMap, u32), String> {
     Ok((map, id))
 }
 
-const DAILYTASK_USAGE: &str = "dailytask set <daily_task_id...>";
+const DAILYTASK_USAGE: &str = "dailytask set <daily_task_id...> | dailytask claim";
 
-/// Official GM `DAILYTASK CLEAR` then `ADD`, kept as today's refresh so a relog holds them.
+#[derive(Debug, PartialEq, Eq)]
+enum DailyTaskAction {
+    Set(Vec<u32>),
+    Claim,
+}
+
+/// Official GM `DAILYTASK CLEAR` then `ADD` as today's refresh; `claim` is Katheryne's score talk.
 fn daily_task(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let ids = daily_task_arg(args)?;
+    let action = daily_task_arg(args)?;
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let DailyTaskAction::Set(ids) = action else {
+        let items = claim_by_gm(world, player)
+            .map_err(|retcode| format!("the score reward of {uid} was refused: {retcode:?}"))?;
+        return Ok(vec![format!(
+            "claimed the daily score reward of {uid}: {} item lines",
+            items.len()
+        )]);
+    };
     set_by_gm(world, player, &ids).map_err(|error| error.to_string())?;
 
     let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
@@ -814,18 +839,20 @@ fn daily_task(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     )])
 }
 
-fn daily_task_arg(args: &[String]) -> Result<Vec<u32>, String> {
+fn daily_task_arg(args: &[String]) -> Result<DailyTaskAction, String> {
     let usage = || format!("usage: {DAILYTASK_USAGE}");
-    let Some((action, ids)) = args.split_first().filter(|(_, ids)| !ids.is_empty()) else {
+    let Some((action, ids)) = args.split_first() else {
         return Err(usage());
     };
-    if !action.eq_ignore_ascii_case("set") {
+    if action.eq_ignore_ascii_case("claim") && ids.is_empty() {
+        return Ok(DailyTaskAction::Claim);
+    }
+    if !action.eq_ignore_ascii_case("set") || ids.is_empty() {
         return Err(usage());
     }
 
-    ids.iter()
-        .map(|id| id.parse().map_err(|_| usage()))
-        .collect()
+    let ids = ids.iter().map(|id| id.parse().map_err(|_| usage()));
+    ids.collect::<Result<_, _>>().map(DailyTaskAction::Set)
 }
 
 const DAILY_USAGE: &str = "daily refresh";
@@ -3729,13 +3756,16 @@ mod tests {
     }
 
     #[test]
-    fn dailytask_takes_set_and_one_or_more_task_ids() {
+    fn dailytask_takes_set_with_task_ids_or_a_bare_claim() {
         let parse = |line: &str| daily_task_arg(&super::super::args::tokenize(line).unwrap());
 
-        assert_eq!(parse("set 43211"), Ok(vec![43211]));
-        assert_eq!(parse("SET 43211 43060"), Ok(vec![43211, 43060]));
+        assert_eq!(parse("set 43211"), Ok(DailyTaskAction::Set(vec![43211])));
+        let two = DailyTaskAction::Set(vec![43211, 43060]);
+        assert_eq!(parse("SET 43211 43060"), Ok(two));
+        assert_eq!(parse("claim"), Ok(DailyTaskAction::Claim));
+        assert_eq!(parse("CLAIM"), Ok(DailyTaskAction::Claim));
         let usage = Err(format!("usage: {DAILYTASK_USAGE}"));
-        for refused in ["", "set", "add 43211", "set x", "set 43211 -1"] {
+        for refused in ["", "set", "add 43211", "set x", "set 43211 -1", "claim 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }

@@ -259,6 +259,7 @@ pub enum CommandError {
 | `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
 | `areaexplore` | | `areaexplore <area_id> <points>\|<percent>%` | `command.areaexplore` | Online | custom | 069 (with `feature-exploration`) |
 | `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon chess <map_id> \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
+| `fishing` | | `fishing cast <bait_id> [fish_entity_id]` | `command.fishing` | Online | custom | 048, 069 (with `feature-exploration`) |
 | `fungus` | | `fungus capture <fungus_id> \| cultivate <cultivate_id> <step>` | `command.fungus` | Online | custom | 062 |
 | `fungustrain` | | `fungustrain select <fungus_id,...> [<backup_id,...>] \| fungustrain backup <fungus_id> \| fungustrain clear <dungeon_id>` | `command.fungustrain` | Online | custom | 062, 051 (with `world-play`) |
 | `expedition` | | `expedition start <path_id> <avatar_id...> \| recall <path_id> \| reward <path_id>` | `command.expedition` | Online | custom | 062 |
@@ -290,7 +291,7 @@ pub enum CommandError {
 | `mpplay` | | `mpplay open <play_id> \| close <play_id>` | `command.mpplay` | Online | custom | 071, 032 (with `world-play`) |
 | `sceneplay` | | `sceneplay open <play_id> \| close <play_id> \| battle <play_id> <1\|2\|3\|4> [progress]` | `command.sceneplay` | Online | custom | 051, 032 (with `world-play`) |
 | `gallery` | | `gallery start <gallery_id> \| gallery stop <gallery_id>` | `command.gallery` | Online | custom | 051 (with `world-play`) |
-| `dailytask` | | `dailytask set <daily_task_id...>` | `command.dailytask` | Online | custom | 060 |
+| `dailytask` | | `dailytask set <daily_task_id...> \| dailytask claim` | `command.dailytask` | Online | custom | 060 |
 | `daily` | | `daily refresh` | `command.daily` | Online | custom | 054 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
@@ -572,6 +573,11 @@ task <id>`) before anything changes, as is a target in another player's world. I
 the daily tasks of <uid> to <ids>`. Named `set` as requested, since official has no one-step
 form; official `CLEAR`, `REFRESH`, `ADD`, `FINISH`, `ADDSURE`, `ADDPOSSIBLE`, `SETVAR`,
 `RESETVAR`, `SET_CYCLE_REFRESH`, `SETWEIGHT` and `REMOVEWEIGHT` are not built (QST-275).
+`dailytask claim` is Katheryne's score reward talk (official `onFinishTalk`, whose simulation GM
+also calls `takeScoreReward`) through 060's `daily::claim_by_gm`: the day refreshes if due, then
+the reward is taken with every check (own world, the day's commissions finished, not taken yet)
+and `DailyTaskScoreRewardNotify` sent. It answers `claimed the daily score reward of <uid>`, or
+the refusal's retcode.
 
 `daily refresh` has no official GM twin: 054's `daily::force_refresh` runs the target's daily
 reset now (one `DailyRefresh` with `boundaries` 1, `bought_today` cleared, the monthly audit roll
@@ -1891,3 +1897,16 @@ None.
   `gcg_hp_takes_a_character_and_an_hp_and_gcg_dice_takes_element_names`, the engine's `gm` tests
   and multi's `gm` room and replay tests, seen failing on `todo!()` stubs first. In-game checks
   under ACC-313, not run.
+- [12-04-2026] On `fix/game-quest-teleport-and-galleries`: `fishing cast <bait_id> [fish_entity_id]`
+  (node `command.fishing`, Online, custom, ACC-323) is official GM `FISHING CAST`'s
+  `castRodByGm`, for clients that cannot aim a cast: the angler's pool chooses the named fish, else
+  its first, as if a cast landed on the pool, with the angler state (none or ended) and the bait
+  checks kept and `FishChosenNotify` sent; the bite, the battle and the catch stay the client's
+  requests. Tests `a_gm_cast_chooses_the_first_fish_or_the_named_one_as_if_cast_at_the_pool` and
+  `a_gm_cast_keeps_officials_angler_state_and_bait_checks` (world-gadget, seen failing on `todo!()`
+  first) and `fishing_takes_cast_a_bait_and_an_optional_fish`. In-game check under ACC-323, not run.
+- [12-04-2026] On `fix/game-quest-teleport-and-galleries` (D-21): `dailytask claim` takes the
+  day's commission score reward as Katheryne's talk does, for testers who cannot reach her claim
+  option (QST-275). Tests `a_gm_claim_takes_the_score_reward_once_the_day_is_done` (player-quest)
+  and `dailytask_takes_set_with_task_ids_or_a_bare_claim`, both seen failing on `todo!()` first.
+  In-game check under QST-275, not run.

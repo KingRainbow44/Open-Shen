@@ -903,6 +903,33 @@ fn a_listed_transmit_point_answers_fail_until_its_parent_runs() {
 }
 
 #[test]
+fn a_second_transmit_replaces_an_entry_the_client_never_answered() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(STORMTERROR_FIGHT);
+    let req = QuestTransmitReq {
+        point_id: 1,
+        quest_id: STORMTERROR_FIGHT.0,
+        ..QuestTransmitReq::default()
+    };
+    let token = |prologue: &Prologue| {
+        let entering = prologue.world.get::<Entering>(prologue.player());
+        entering.map(|entering| entering.token)
+    };
+
+    let first: QuestTransmitRsp = prologue.request(req.clone());
+    let unanswered = token(&prologue);
+    let again: QuestTransmitRsp = prologue.request(req);
+
+    assert_eq!(
+        (first.retcode, again.retcode),
+        (Retcode::SUCC.0, Retcode::SUCC.0)
+    );
+    assert!(token(&prologue).is_some());
+    assert_ne!(token(&prologue), unanswered);
+}
+
+#[test]
 fn a_drowned_hilichurl_dies_and_a_drowned_boss_lives() {
     let Some(pack) = pack_dir() else {
         return;

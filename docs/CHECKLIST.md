@@ -331,6 +331,23 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   times: some of the pack's frigid zone outlines reach into Mondstadt, Liyue, Fontaine and
   Natlan. A zone now holds nothing inside a level 1 area whose team groups give no zone ability
   (045 "Team ability zones", 12-03 entry). Tests: WLD-417.
+- [ ] **D-18** (fixed for rerun) A same-scene quest teleport (200908) left the player stuck in
+  transfer (170) until relog: the 7.2 client never answered the `PlayerEnterSceneNotify`. A quest
+  transmit and a console `tp` now replace an entry the client never answered, as official
+  `jumpToScene` never checks `isInTransfer`. Tests: QST-82, ACC-222.
+- [ ] **D-19** (fixed for rerun) Balloon gallery 1001's record board started nothing: the board's
+  `SceneGadgetInfo` lacked the script's `draft_id`, which official sends. Whether the console
+  start's missing HUD also clears is part of the rerun. Tests: FEA-218, WLD-325, WLD-326, WLD-329.
+- [ ] **FEA-267 progress** (built for rerun) The 7.2 fungus training progress list stayed empty
+  in 8101 (D2 00:44 read): the running run is now listed in `fungus_fighter_info` and the info
+  resent on every runtime change. Tests: FEA-267.
+- [ ] **B8 fishing aid** (built) `fishing cast <bait_id>` chooses a pool fish server-side for a
+  client that cannot aim (official GM `FISHING CAST`), so the catch checks can run. Tests: ACC-323,
+  then FEA-177, WLD-290.
+- [ ] **A-17** (fixed for rerun) The final `FungusFighterTrainingGallerySettleNotify` went out
+  before `DungeonSettleNotify`; official settles the dungeon first, and now so do we. Tests: FEA-267.
+- [ ] **D-21** (built) `dailytask claim` takes the day's commission score reward as Katheryne's
+  talk does, so PRO-239's `DailyTaskScoreRewardNotify` can be seen. Tests: QST-275, then PRO-239.
 
 ## 2. Unbuilt work
 
@@ -391,7 +408,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.41** World and combat commands (8 tests): ACC-222, ACC-230, ACC-301, ACC-302, ACC-314, ACC-315, ACC-316, ACC-322
 - [ ] **ACC 1.42** Quest commands (1 test): ACC-274
 - [ ] **ACC 1.43** Session, server and clock commands (1 test): ACC-239
-- [ ] **ACC 1.44** Feature commands (9 tests): ACC-244, ACC-276, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319, ACC-320
+- [ ] **ACC 1.44** Feature commands (10 tests): ACC-244, ACC-276, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319, ACC-320, ACC-323
 - [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (6 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-21
 - [ ] **WLD 2.3** World and scene membership (3 tests): WLD-23, WLD-28, WLD-414
@@ -476,14 +493,14 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.3** Accept conditions (2 tests): QST-32, QST-261
 - [ ] **QST 9.4** Quest objectives (contents) (12 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
 - [ ] **QST 9.5** Quest effects (execs) (25 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-222, QST-77, QST-71
-- [ ] **QST 9.6** Quest entities, quest teleports and world routes (5 tests): QST-79, QST-81, QST-82, QST-84
+- [ ] **QST 9.6** Quest entities, quest teleports and world routes (6 tests): QST-79, QST-81, QST-82, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (134 tests): QST-85, QST-87, QST-88, QST-224, QST-225, QST-286, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-284, QST-285, QST-299
 - [ ] **QST 9.8** NPC talks (5 tests): QST-97, QST-99, QST-100, QST-257, QST-294
 - [ ] **QST 9.9** Bargains (3 tests): QST-103, QST-104, QST-105
 - [ ] **QST 9.10** Item giving (5 tests): QST-106, QST-107, QST-108
 - [ ] **QST 9.11** Sumeru deduction pages (2 tests): QST-110, QST-111
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
-- [ ] **QST 9.13** Daily commissions (5 tests): QST-115, QST-116, QST-117, QST-118, QST-120
+- [ ] **QST 9.13** Daily commissions (6 tests): QST-115, QST-116, QST-117, QST-118, QST-120, QST-275
 - [ ] **QST 9.16** Story co-op (hangouts) (6 tests): QST-130, QST-135, QST-232, QST-134, QST-298
 - [ ] **QST 9.14** Encounter points (3 tests): QST-123, QST-125, QST-231
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
@@ -504,7 +521,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (10 tests): FEA-176, FEA-173
 - [ ] **FEA 10.16** Gadgets (widgets) (21 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
-- [ ] **FEA 10.17** Matching and drafts (11 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
+- [ ] **FEA 10.17** Matching and drafts (12 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (8 tests): FEA-250, FEA-254, FEA-367, FEA-368
 - [ ] **FEA 10.22** Open-world activities (31 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-348, FEA-356, FEA-359, FEA-362, FEA-365, FEA-285
@@ -681,7 +698,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the summer time float signal notifies have no 7.2 command id): FEA-268 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: a screen listing finished quests or finished world quests; the parent reader keeps them like any other and the quest log has no completed tab, 058 12-03): QST-21 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which page the `ChapterStateNotify` handler's UI helper opens; no list screen keeps the states, 058 12-03): QST-25 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: whether its fungus page shows the running training run from `ActivityInfo.fungus_fighter_info`'s progress list, the only 7.2 carrier, 062 12-03): FEA-267 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether a console-spawned `AirflowField` runs the avatar's airflow enter step, which sends `WatcherEventTypeNotify` type 5 while a type 5 watcher is armed, 12-03 B-11): QST-151 (test)
 - [ ] client recovery (a runtime read of the 7.2 client in scene 9: whether its `DreamIsland_LevelStreaming` blocks ship in 7.2, else which of tags 1035 to 1043, which nothing sets, draw them): WLD-179 (test)
 - [ ] client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223

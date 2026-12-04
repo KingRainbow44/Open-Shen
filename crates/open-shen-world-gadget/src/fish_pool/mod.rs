@@ -29,8 +29,8 @@ use angler::exit_pool;
 use upkeep::{disperse, refresh_daily, tick};
 
 pub use angler::{
-    begin_battle, bite, cast, check_battle_end, check_bite, check_enter, empty_after_catch, enter,
-    exit, finish_battle, start, take_catch,
+    begin_battle, bite, cast, cast_by_gm, check_battle_end, check_bite, check_enter,
+    empty_after_catch, enter, exit, finish_battle, start, take_catch,
 };
 
 const TICK_EVERY: Duration = Duration::from_secs(1);

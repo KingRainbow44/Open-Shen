@@ -37,7 +37,7 @@ use open_shen_world_gadget::{
     create_player_vehicle, spawn_gadget, spawn_monster,
 };
 use open_shen_world_scene::enter::{
-    Resolved, ScenePresence, TransferDest, TransferReason, begin_transfer, resolve,
+    Resolved, ScenePresence, TransferDest, TransferReason, begin_transfer_replacing, resolve,
 };
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 use open_shen_world_scene::location::PlayerLocation;
@@ -191,7 +191,8 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
             "scene {scene_id} is in the {world_of} of {owner}, which a teleport cannot reach"
         )));
     }
-    begin_transfer(world, player, dest, TransferReason::Gm).map_err(ExecError::Rejected)?;
+    begin_transfer_replacing(world, player, dest, TransferReason::Gm)
+        .map_err(ExecError::Rejected)?;
 
     let (x, y, z) = (op.x, op.y, op.z);
     Ok(vec![format!(
@@ -680,7 +681,7 @@ mod tests {
     };
     use open_shen_world_gadget::Vehicle;
     use open_shen_world_scene::aoi::{PlayerView, ViewState};
-    use open_shen_world_scene::enter::LeavingWorld;
+    use open_shen_world_scene::enter::{Entering, LeavingWorld};
     use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::peer::Peer;
@@ -1645,6 +1646,42 @@ mod tests {
 
         assert!(matches!(ran, Err(ExecError::Custom(_))), "{ran:?}");
         assert!(world.get::<LeavingWorld>(player).is_none());
+    }
+
+    #[test]
+    fn a_second_teleport_replaces_an_entry_the_client_never_answered() {
+        let uid = Uid(100_000_001);
+        let registry = crate::coop::testing::registry();
+        let mut world = crate::coop::testing::world(&registry, uid);
+        let world_scene = SceneRow {
+            id: SceneId(3),
+            scene_type: SceneType::World,
+            ..SceneRow::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_scene(SceneTables {
+            scenes: Table::from_rows("scenes", vec![world_scene]).unwrap(),
+            ..SceneTables::default()
+        });
+        world.insert_resource(GameData(Arc::new(pack)));
+        let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
+        let teleport = |x| {
+            op(admin_op::Op::Teleport(TeleportOp {
+                scene_id: 3,
+                x,
+                ..TeleportOp::default()
+            }))
+        };
+        let token = |world: &World| world.get::<Entering>(player).map(|entering| entering.token);
+
+        exec(&mut world, player, &teleport(10.0)).unwrap();
+        let first = token(&world);
+        let again = exec(&mut world, player, &teleport(20.0));
+
+        assert!(again.is_ok(), "{again:?}");
+        let entering = world.get::<Entering>(player).unwrap();
+        assert_eq!(entering.dest.pos.x, 20.0);
+        assert_ne!(Some(entering.token), first);
     }
 
     #[cfg(feature = "feature-shop")]

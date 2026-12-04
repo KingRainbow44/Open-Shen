@@ -1012,6 +1012,12 @@ pub(crate) fn take_score_reward(
     Ok(items)
 }
 
+/// The console's `dailytask claim`: Katheryne's score talk, refresh then `takeScoreReward`.
+pub fn claim_by_gm(world: &mut World, player: Entity) -> Result<Vec<ItemCount>, Retcode> {
+    try_refresh(world, player, Tell::Client);
+    take_score_reward(world, player)
+}
+
 /// Encounter points for `source`, only in the player's own world with the page open.
 pub fn earn_attendance(world: &mut World, player: Entity, source: PointSource) {
     if !WorldFacts::of(world, player).in_own_world || !attendance_open(world, player) {
@@ -1951,6 +1957,32 @@ mod tests {
 
         assert_eq!(early, Err(Retcode::DAILY_TASK_NOT_FINISH));
         assert!(taken.is_ok());
+    }
+
+    #[test]
+    fn a_gm_claim_takes_the_score_reward_once_the_day_is_done() {
+        let mut harness = refreshed();
+        let player = harness.player;
+        let finish_num = DailyConsts::of(&tables(&harness.world)).finish_num;
+        let finished = |harness: &mut Harness, num: u32| {
+            let mut held = harness.world.get_mut::<DailyTasks>(harness.player).unwrap();
+            held.finished_num = num;
+        };
+
+        finished(&mut harness, finish_num - 1);
+        let early = claim_by_gm(&mut harness.world, player);
+        let untaken = tasks(&harness).score_taken;
+        finished(&mut harness, finish_num);
+        let taken = claim_by_gm(&mut harness.world, player);
+        let notified = of::<wire::DailyTaskScoreRewardNotify>(&harness.sent()).len();
+        let again = claim_by_gm(&mut harness.world, player);
+
+        assert_eq!(early, Err(Retcode::DAILY_TASK_NOT_FINISH));
+        assert!(!untaken);
+        assert!(taken.is_ok());
+        assert!(tasks(&harness).score_taken);
+        assert_eq!(notified, 1);
+        assert_eq!(again, Err(Retcode::DAILY_TAKS_HAS_TAKEN));
     }
 
     #[test]
