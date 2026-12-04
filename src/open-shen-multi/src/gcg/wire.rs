@@ -257,9 +257,9 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
                 Reason::Gm => side_map(before, |_, _| true),
                 _ => side_map(before, |slot, _| changed(before, after, slot)),
             },
-            // The opponent's copy comes with both sides emptied; it names no slot.
+            // Only the dice owner gets an `AddDice`; the opponent's copy is a `DiceCount`.
             dice_map: match reason {
-                Reason::Gm if !(before.is_empty() && after.is_empty()) => every_slot(after),
+                Reason::Gm => every_slot(after),
                 _ => side_map(after, |slot, face| !before.contains(&(slot, face))),
             },
             change_count: count_change(before.len(), after.len()),
