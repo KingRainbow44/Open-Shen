@@ -1940,13 +1940,18 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
   - [x] **In-game:** unlock a waypoint, let the whole team die near it and press revive; the team
     revives on that waypoint.
 - [x] **WLD-21** A drowning or abyss death revives at the last valid ground position; a gallery or
-  dungeon revive override wins over it when set before.
+  dungeon revive override wins over it when set before, and a held quest rewind position wins over
+  both (official `findRebornPositionRotation` reads the quest move first).
   - unit-tested: world-scene `only_drowning_and_the_abyss_are_no_hurt_deaths`,
     `a_revivable_no_hurt_death_revives_at_the_last_valid_position`,
     `a_last_valid_position_where_the_player_stands_is_not_a_revive_spot`,
     `a_before_override_beats_the_last_valid_position_and_an_after_one_does_not`
   - [ ] **In-game:** let the whole party drown near the shore; it revives at the last spot on solid
     ground before the water, not at a waypoint.
+  - [ ] **In-game:** with 35101 live (its team-dead fail rolls back to 35100), `tp 1740 -1050 -1358
+    3` and fall below scene 3's `die_y`; the team drops into the abyss and reloads at 35100's rewind
+    point `Q351PlayerRewind1` (2739.7, 194.6, -1711.1), not at the tp destination, and 35100 runs
+    again.
 - [x] **WLD-22** The map and its waypoint list open on request (`GetScenePointReq`,
   `GetSceneAreaReq`, `GetMapAreaReq`) with the world owner's unlocks, and every scene entry resends
   the player's map marks (`AllMarkPointNotify`).
@@ -7881,7 +7886,8 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
   - [x] **In-game:** let the whole team die, revive at a statue; for about five seconds after the loading screen no monster hit lowers HP.
 - [x] **CMB-40** An avatar out of the scene's bounds (official `Avatar::checkPosition`) drops the field team into the abyss with its HP kept; a team already dead is not killed twice; a fight or none move out of the bounds kills nobody (official `Entity::setMotionInfo` checks no position for it). Where it revives is WLD-21.
   - unit-tested: world-combat `an_avatar_out_of_bounds_drops_the_field_team_into_the_abyss_with_its_hp`, `a_team_already_dead_is_not_drowned_twice`, `a_team_killed_by_monsters_keeps_its_death_when_drowned`, `a_team_whose_current_avatar_is_in_no_scene_fails_and_lives`; world-scene `an_own_avatar_fight_or_none_move_out_of_bounds_reports_nothing`, `fight_and_none_moves_move_nothing_and_reach_only_the_later_handlers`
-  - [x] **In-game:** with a full-HP team, `tp 1740 -1050 -1358 3` (under the terrain, just above scene 3's `die_y` of -1100) and fall; once the avatar passes -1100 the team drops into the abyss and loads back in at the tp destination, each avatar a tenth of its max HP down (CMB-134); a scene entry makes its destination the last valid position (official `Player::enterSceneDone`), so the drop repeats until the team is dead.
+  - [x] **In-game:** on a uid with no live quest step that rolls back on a team death (WLD-21), with a full-HP team, `tp 1740 -1050 -1358 3` (under the terrain, just above scene 3's `die_y` of -1100) and fall; once the avatar passes -1100 the team drops into the abyss and loads back in at the tp destination, each avatar a tenth of its max HP down (CMB-134); a scene entry makes its destination the last valid position (official `Player::enterSceneDone`), so the drop repeats until the team is dead.
+    - 2026-12-04 A-25: on uid 39 the team reloaded at Stormbearer Point instead: 35101 was live, its team-dead fail rolled back to 35100, and the revive went to that step's rewind point `Q351PlayerRewind1`, as official (WLD-21).
   - [ ] **In-game:** in Enkanomiya (scene 5, `die_y` 105), jump off a platform's edge with a full-HP team and keep attacking while falling; the team drops into the abyss.
 - [x] **CMB-176** A monster moved out of the scene's bounds (official `Monster::checkPosition`: its move other than a fight or none one, force sync or forced position) dies in the abyss and drops its loot at its born position; a boss, a monster with no excel row and a dead monster are left as they are, and the move is not applied.
   - unit-tested: world-combat `a_monster_out_of_bounds_dies_in_the_abyss`, `a_boss_out_of_bounds_is_left_alive`, `a_dead_monster_out_of_bounds_dies_only_once`; world-scene `an_out_of_bounds_move_reports_a_monster_and_an_avatar_apart`, `a_monster_fight_or_none_move_out_of_bounds_reports_nothing`, `a_monster_moved_forced_or_force_synced_in_bounds_reports_nothing`, `a_gadget_out_of_bounds_reports_nothing`, `a_forced_position_out_of_bounds_reports_a_monster_and_moves_nothing`, `a_monster_force_sync_out_of_bounds_reports_it_and_stays_put`, `a_force_sync_to_a_nan_position_reports_like_one_out_of_bounds`; world-gadget `a_monster_dead_in_the_abyss_drops_at_its_born_position`; game `a_monster_with_no_excel_row_is_spared_like_a_boss`
