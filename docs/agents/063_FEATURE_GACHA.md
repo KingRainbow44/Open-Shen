@@ -261,6 +261,16 @@ lists go through the same draw checks, so a loaded banner never answers a wish
 `GACHA_INAVAILABLE` at random. A prob rule whose rows do not sum to 10000 loads with `warn!`, as
 official logs "total_prob is not 10000" and rolls on.
 
+A row whose prefab the 7.2 client lacks is dropped the same way (`PrefabNotInClient`): the client
+shows its panel as "Loading failed" and asks to download resources again on every opening of the
+wish menu. The 7.2 client lists its prefabs nowhere a server can read (its excel and binary name
+none; the art sits in encrypted asset bundles), so the line is the first prefab seen failing
+there: a `GachaShowPanel_A<n>` prefab, or its `UI_Tab_` preview, numbered 316 or more is left
+out, and any other shape is kept (agent). `A316` to `A318` fail in the client; `A309` to `A315`
+are unchecked (FEA-7). `check_reload` does not apply it, so `gacha reload` of a pack holding such
+rows still loads the rest. Unit tested: `client_ships` on both sides of the line and a dropped row
+staying closed under its calendar entry; the menu itself is an in-game check (FEA-15).
+
 ### Banner rows at runtime
 
 A banner's window is runtime state: the calendar entry lives in multi's store and reaches every
@@ -1351,3 +1361,14 @@ In-game checks live in `docs/CATALOGUE.md` (10.1 Wishes) under the feature each 
   `a_maxed_five_star_on_a_card_change_pack_lists_the_stella_fortuna_then_its_starglitter` and
   `a_maxed_four_star_on_a_card_change_pack_lists_only_its_starglitter`, seen failing first on
   the stub. FEA-19's three ticked duplicate checks unticked, as the code behind them changed.
+- [12-04-2026] (b311, `fix/feature-gacha-banner-prefab`, R-9, FEA-15) Every opening of the wish
+  menu asked to download resources again and banners 316 to 318 showed "Loading failed". Their
+  titles (`A0243`, `A0245`, `A021`), gacha types and up items are all in the 7.2 client's data;
+  their prefabs `GachaShowPanel_A316` to `A318` are not, while `A308` and below render. No client
+  table or binary string lists the prefabs, so `BannerSet` leaves out a row whose prefab or
+  preview is `A316` or later (`PrefabNotInClient`, "Banners" above); the rows stay in the pack.
+  Agent picks: the line at the first prefab seen failing rather than a list of the three, any
+  other prefab shape kept, and `check_reload` not applying it. Tests
+  `prefabs_before_the_first_one_the_client_lacks_ship` and
+  `a_banner_whose_prefab_the_client_lacks_is_dropped`, seen failing on `todo!()` stubs first; the
+  fixture rows now use prefab `A022`. In-game check under FEA-15 unticked.

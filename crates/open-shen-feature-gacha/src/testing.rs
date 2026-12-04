@@ -264,8 +264,8 @@ fn banner(id: u32, gacha_type: GachaType, pool_id: u32, prob_rule_id: u32) -> Ga
         up: Vec::new(),
         rules: Vec::new(),
         display_up4: Vec::new(),
-        prefab_path: format!("GachaShowPanel_A{id}"),
-        preview_prefab_path: format!("UI_Tab_GachaShowPanel_A{id}"),
+        prefab_path: "GachaShowPanel_A022".to_owned(),
+        preview_prefab_path: "UI_Tab_GachaShowPanel_A022".to_owned(),
         title_textmap: format!("UI_GACHA_SHOW_PANEL_A{id}_TITLE"),
         record_url: "http://localhost:8080/gacha/record?s={schedule}&t={type}".to_owned(),
         prob_url: "http://localhost:8080/gacha/details?banner={banner}&up5={up5}&up4={up4}"
