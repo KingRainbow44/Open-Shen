@@ -1678,6 +1678,8 @@ pub fn play_cut_scene(world: &mut World, scene: Entity, cutscene: CutScene)
   the dead field avatars but the current one at `CONST_VALUE_HURT_REVIVE_HP_PERCENT` (unless
   `isForbidAvatarRevive`), each with `ShowMessageNotify` `AVATAR_REVIVE_BY_STATUE` in the main
   scene only, and records the point and time; leaving the region or the scene forgets them.
+  The 7.2 client shows that message as its `MsgAvatarReviveByStatue` text, naming the avatar
+  whose id `int_param` carries (client recovery: the message handler and its text key).
   Each second a player whose
   current avatar stands within 30 m on the plane of that point, unlocked by the player, is
   revived again, and once `CONST_VALUE_SPRING_AUTO_RECOVER_DELAY` has passed and the owner's
