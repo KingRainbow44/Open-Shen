@@ -105,8 +105,6 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **Paimon's Bargains may sell a different month's characters than the official servers.** None
   needed.
 - **Pick-one shop goods that need the treasure hunt regions finished can't be bought.** None yet.
-- **Opening the wish menu shows a "Failed to load resources" message, and three banners show
-  "Loading failed".** None yet. The other banners and their wishes work.
 
 ### Exploration, achievements and the Archive
 

@@ -100,9 +100,10 @@ The `R-<n>` failures the smoke raised, and where each stands.
 | R-7 | 17 | The open Fountain of Lucine panel kept the old level after an offer. | Minor, open. Listed in `KNOWN_ISSUES.md`. |
 | R-8 | 2 | Stale disconnect dialogs came back after a server restart and logged the player out. | Known, open. Listed in `KNOWN_ISSUES.md`. |
 
-A second failure was filed under R-2 during path 15: every opening of the wish menu shows "Failed
-to load resources" and three banners show "Loading failed". It was not rerun; it is listed in
-`KNOWN_ISSUES.md`.
+A second failure was filed under R-2 during path 15 and is R-9 from now on: every opening of the
+wish menu showed "Failed to load resources" and three banners showed "Loading failed". Their
+prefabs, `GachaShowPanel_A316` to `A318`, are not in the 7.2 client; the game now leaves out a
+banner whose prefab the client lacks (FEA-15). Fixed, not yet rerun in-game.
 
 ## Results
 
