@@ -20,9 +20,7 @@ use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::load::GroupLoadConfig;
 use open_shen_world_group::member;
 use open_shen_world_group::origin::inherit_origin_owner;
-use open_shen_world_group::records::{
-    DeathKind, on_member_died, record_deleted, record_oneoff_death,
-};
+use open_shen_world_group::records::{DeathKind, on_member_died, record_deleted};
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
 use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, viewers_of};
@@ -605,10 +603,8 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
     if crate::is_alive(world, entity) {
         let outcome = kill(world, entity, HpReason::SubScript, None);
         // Its group already let it go, so a blocked kill must not leave it behind.
-        if matches!(outcome, HpOutcome::Killed { .. }) {
-            if let Some(from) = world.get::<FromGroup>(entity).copied() {
-                record_oneoff_death(world, from);
-            }
+        if let HpOutcome::Killed { real_delta } = outcome {
+            crate::death::die_by_script(world, entity, HpReason::SubScript, -real_delta);
             return;
         }
     }
@@ -632,6 +628,11 @@ pub(crate) fn report_death(
     source_eid: Option<EntityId>,
     killer: Option<Uid>,
 ) {
+    record_death(world, entity, from);
+    raise_death(world, from, source_eid, killer);
+}
+
+pub(crate) fn record_death(world: &mut World, entity: Entity, from: FromGroup) {
     // A script kill settles after its action, so a create in that action may hold the slot.
     let refilled =
         member(world, from.group, from.kind, from.config_id).is_some_and(|other| other != entity);
@@ -641,7 +642,15 @@ pub(crate) fn report_death(
         DeathKind::Killed
     };
     on_member_died(world, entity, from, death);
+}
 
+/// Queued in the group's event order: a script kill's lands before what its action does next.
+pub(crate) fn raise_death(
+    world: &mut World,
+    from: FromGroup,
+    source_eid: Option<EntityId>,
+    killer: Option<Uid>,
+) {
     let evt = ScriptEvent {
         param1: from.config_id.0.into(),
         source_eid,

@@ -461,9 +461,17 @@ step 4, `BossKilledByHate`, step 5, and `param3` on both events, the `HpReason` 
 `CreatureDied`;
 `kill_monster` is official `killSuiteEntity`: a monster with HP goes to zero through world-combat's
 `kill` with `SubScript` (official `subCurHpToZero`), so `SPECIFIC_MONSTER_HP_CHANGE` and the HP
-drops see it and the pipeline runs from `CreatureDied`; one without HP runs the pipeline at once.
+drops see it; one without HP runs the pipeline at once. Official runs `onDie` inside
+`subCurHpToZero`, so a script kill (`kill_monster`, or `SetMonsterHp` to zero through 048's
+`die_by_script`) runs it from the kill, marked `ScriptDeath` for the `CreatureDied` pass to skip:
+`SPECIFIC_MONSTER_HP_CHANGE` for the killing change, then steps 3 to 10 with the challenge kill
+counted at once, so a challenge its action starts next does not count it (test
+`a_script_kill_before_the_challenge_its_action_starts_does_not_count_toward_it`). Step 4 and
+steps 8 and 9 need the monster there and no Lua call running, so they queue as `MonsterDying`
+behind `MonsterDied`; the group events queue ahead of whatever the action does next. An HP change
+earlier in the same action still raises its event at the settle, after the death's.
 As the gadget path, a one-off is recorded dead at the kill (`createMonster` then refuses it in the
-same action), and the deferred pipeline passes `DeathKind::Removed` when a create in that action
+same action), and `MonsterDying` passes `DeathKind::Removed` when a create in that action
 refilled the slot; `records.dead` waits for the settle, so a same-action create or suite add
 respawns a non-one-off, gadgets alike.
 Still open: step 4 and step 6's cause. A monster already

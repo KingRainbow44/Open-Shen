@@ -77,7 +77,7 @@ use tracing::debug;
 pub use ability::{AbilityGadget, SubCreature, spawn_at_avatar};
 pub use client::{ClientGadget, ClientGadgetLife};
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
-pub use death::{DieDrop, GadgetDieHooks, GadgetDied};
+pub use death::{DieDrop, GadgetDieHooks, GadgetDied, die_by_script};
 pub use equip_parts::EquipPart;
 pub use error::{
     BlossomChestError, GadgetError, NoEnvAnimalRefresh, PlayError, SpawnError, SubfieldError,
@@ -155,7 +155,9 @@ fn build(r: &mut Registrar) {
     r.on_event(ability::on_creature_died);
     r.on_event(vehicle::on_creature_died);
     r.on_event(monster::death::on_creature_died);
+    r.on_event(monster::death::on_monster_dying);
     r.on_event(death::on_creature_died);
+    r.on_event(death::on_gadget_dying);
     r.on_event(snezhnaya_train::on_train_called);
     r.on_event(client::on_owner_died);
     r.on_event(client::on_left_scene);
