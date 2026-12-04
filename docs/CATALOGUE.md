@@ -1519,7 +1519,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-315** `group setvar <group> <name> <value>` sets a declared variable of a group loaded in the target's scene (official GM `GROUP SETVAR`), raising its `VARIABLE_CHANGE`.
   - unit-tested: game `group_setvar_takes_a_group_a_variable_name_and_a_value`
   - see also: WLD-172
-  - [ ] **In-game:** in scene 20128 near group 220128004, type `group setvar 220128004 big_west 4 @<uid>`; the reply says `set big_west of group 220128004 to 4`, and after 1 s the camera turns to gadget 4013 for 4 s (its `VARIABLE_CHANGE_4127` trigger).
+  - [ ] **In-game:** in scene 20128 near group 220128004, type `group setvar 220128004 big_west 4 @<uid>`; the reply says `set big_west of group 220128004 to 4`, and after 1 s the camera turns to gadget 4013 for 4 s (its `VARIABLE_CHANGE_4127` trigger; with no tutorial or menu open, which pauses the scene clock the delay runs on).
 - [x] **ACC-316** `group reload <group>` unloads a group of the target's scene and loads it again from its save (official GM `GROUP UNLOAD` then `GROUP LOAD`), so its `GROUP_LOAD` triggers run on the suites it was saved in.
   - unit-tested: game `group_reload_takes_one_group`
   - see also: WLD-178
@@ -4015,7 +4015,9 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
   - [x] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
   - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (ACC-315; its
-    `VARIABLE_CHANGE_4127` trigger); after 1 s the camera turns to gadget 4013 for 4 s.
+    `VARIABLE_CHANGE_4127` trigger) with no tutorial or menu open; after 1 s the camera turns to
+    gadget 4013 for 4 s. The delay runs on the dungeon's scene clock, which a paused client stops
+    (official `SceneTimer`), so a popup holds the look until it closes.
 - [x] **WLD-173** Scene sounds (`ScenePlaySound`, `ScenePlayerSoundNotify`), environment effects
   (`SetEnvironmentEffectState`, `LuaEnvironmentEffectNotify`), interact options
   (`SetPlayerInteractOption`, `LuaSetOptionNotify`), perform operations
