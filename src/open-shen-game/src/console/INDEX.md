@@ -16,7 +16,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
   login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, `split_reply` (500-character
   messages, at most 10), `contact_profile`, `ChatFrontend`.
-- `combat.rs`: Custom `killall` (`KillScope`, `kill_monsters`: the monsters in the player's view,
+- `combat.rs`: Custom `kill self` (official GM `KILL SELF`, world-combat's `all_avatar_die_as`
+  with `KILL_BY_MONSTER`), `killall` (`KillScope`, `kill_monsters`: the monsters in the player's view,
   or in a dungeon, with `all` or a group id the scene's or that group's, partners spared, through
   world-combat's `kill`, under `SUB_KILL_SELF` past limbo with `force`, or world-gadget's
   `kill_monster` for one without HP), `energy` (field
@@ -25,7 +26,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time, or its
   `DelServerBuff`).
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
-  `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `heal`, `killall`, `energy`, `hp`, `serverbuff`,
+  `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `heal`, `killall`, `energy`, `hp`, `kill`, `serverbuff`,
   `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `suite`, `dynamicgroup`, `group`,
   `leveltag`, `dungeon`, `dungeonteam`, `dailytask`, `daily`, `permission`,
   `openstate`, `relog`, `chatban`, `avatar`, `weather`, `grouplink`, `widget`, `train`, `abysswar`, `gcg`,

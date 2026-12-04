@@ -249,6 +249,17 @@ pub fn all_avatars_dead(world: &World, player: Entity) -> bool {
 
 /// Official `allAvatarDie`: each living field avatar dead with its HP kept, `reason`'s die type.
 pub fn all_avatar_die(world: &mut World, player: Entity, reason: HpReason) -> Result<(), Retcode> {
+    let die_type = forced_die_type(reason).unwrap_or_default();
+    all_avatar_die_as(world, player, reason, die_type)
+}
+
+/// `all_avatar_die` under its own die type; official GM `KILL SELF` passes `KILL_BY_MONSTER`.
+pub fn all_avatar_die_as(
+    world: &mut World,
+    player: Entity,
+    reason: HpReason,
+    die_type: PlayerDieType,
+) -> Result<(), Retcode> {
     let current = current_avatar(world, player);
     if current.is_none_or(|current| world.get::<InScene>(current).is_none()) {
         return Err(Retcode::FAIL);
@@ -261,7 +272,6 @@ pub fn all_avatar_die(world: &mut World, player: Entity, reason: HpReason) -> Re
         return Ok(());
     }
 
-    let die_type = forced_die_type(reason).unwrap_or_default();
     // Official's context has reason `NONE`, which `HpReason` lacks.
     let change = HpChange {
         die_type,
