@@ -495,7 +495,7 @@ impl Duel {
     ) -> CardGuid {
         let guid = self.add_card(def.id, owner, Zone::Character);
         let card = self.cards.get_mut(&guid).expect("just added");
-        card.tokens.clone_from(&def.abc_tokens);
+        card.tokens.clone_from(&def.starting_tokens);
         card.character = Some(CharacterState {
             element: def.element,
             hp,
@@ -883,6 +883,36 @@ mod tests {
         );
         assert_eq!(duel.awaiting(), &Awaiting::Nothing);
         assert!(duel.end(None, EndReason::Disconnected).is_empty());
+    }
+
+    #[test]
+    fn a_character_shows_its_rows_fighting_spirit_from_the_duel_start() {
+        let catalog = CardCatalog::for_tests()
+            .row_tokens(
+                1101,
+                &[
+                    ("GCG_TOKEN_MAX_SPECIAL_ENERGY", 6),
+                    ("GCG_TOKEN_SPECIAL_ENERGY", 0),
+                ],
+            )
+            .row_tokens(
+                1201,
+                &[
+                    ("GCG_TOKEN_MAX_SKIRK_SPECIAL_ENERGY", 7),
+                    ("GCG_TOKEN_SKIRK_SPECIAL_ENERGY", 0),
+                ],
+            )
+            .build();
+        let duel = Duel::new(&catalog, setup(), 1).unwrap();
+        let characters = &duel.field(Controller::A).characters;
+
+        let mavuika = duel.snapshot(characters[0]).tokens;
+        let skirk = duel.snapshot(characters[1]).tokens;
+
+        assert!(mavuika.contains(&(TokenKey::SPECIAL_ENERGY, 0)));
+        assert!(mavuika.contains(&(TokenKey::MAX_SPECIAL_ENERGY, 6)));
+        assert!(skirk.contains(&(TokenKey::SKIRK_SPECIAL_ENERGY, 0)));
+        assert!(skirk.contains(&(TokenKey::MAX_SKIRK_SPECIAL_ENERGY, 7)));
     }
 
     #[test]

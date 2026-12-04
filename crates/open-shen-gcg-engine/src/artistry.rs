@@ -370,7 +370,7 @@ impl Duel {
         }
 
         let row = match state.character {
-            Some(_) => catalog.character(state.id).map(|def| &def.abc_tokens),
+            Some(_) => catalog.character(state.id).map(|def| &def.starting_tokens),
             None => catalog.card(state.id).map(|def| &def.abc_tokens),
         };
         row.and_then(|tokens| tokens.get(&key))

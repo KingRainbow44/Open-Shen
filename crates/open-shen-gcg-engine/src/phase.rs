@@ -570,10 +570,10 @@ impl Duel {
                 skill,
                 self.skill_cost(catalog, who, active, skill, cost).cost,
             ));
-            // The same checks `attack` makes, short of the dice.
+            // The checks `attack` makes, short of the cost: the 7.2 client refuses a short one.
             let direct = def.tag != Some(SkillTag::Passive) && !def.not_active;
             let runnable = def.run != SkillRun::Unwritten;
-            if direct && runnable && can_attack && self.may_use(catalog, source, skill) {
+            if direct && runnable && can_attack && self.play_when_holds(catalog, source, skill) {
                 usable_skills.push(skill);
             }
         }
@@ -2234,6 +2234,31 @@ mod tests {
         let tunes: Vec<(CardGuid, crate::dice::DieFace)> =
             hand[1..].iter().map(|&card| (card, ice)).collect();
         assert_eq!(revise.tunes, tunes);
+    }
+
+    #[test]
+    fn a_cost_revise_lists_a_burst_short_of_fighting_spirit_for_the_client_to_refuse() {
+        let burst_cost = [
+            (CostKind::Element(Element::Cryo), 3),
+            (CostKind::SpecialEnergy, 3),
+        ];
+        let catalog = CardCatalog::for_tests()
+            .skill(
+                11013,
+                "Effect_Damage_Ice_5",
+                SkillTag::Burst,
+                &burst_cost,
+                0,
+            )
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let active = duel.active(Controller::A).unwrap();
+        let tokens = &mut duel.cards.get_mut(&active).unwrap().tokens;
+        tokens.insert(TokenKey::SPECIAL_ENERGY, 1);
+
+        let revise = duel.cost_revise(&catalog, Controller::A);
+
+        assert!(revise.usable_skills.contains(&SkillId(11013)));
     }
 
     #[test]

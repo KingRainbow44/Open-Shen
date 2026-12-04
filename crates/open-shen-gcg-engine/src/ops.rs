@@ -856,12 +856,22 @@ impl Duel {
         actions
     }
 
-    /// The `play_when` of `skill`'s script, read on `source`, the character or Technique card.
+    /// `play_when_holds`, with the Fighting Spirit and Serpent's Subtlety the cost asks for.
     pub(crate) fn may_use(&self, catalog: &CardCatalog, source: CardGuid, skill: SkillId) -> bool {
         self.holds_special_energy(catalog, source, skill)
-            && catalog.script(skill).is_none_or(|script| {
-                self.holds(catalog, &ScriptCtx::new(source, skill), &script.play_when)
-            })
+            && self.play_when_holds(catalog, source, skill)
+    }
+
+    /// The `play_when` of `skill`'s script, read on `source`, the character or Technique card.
+    pub(crate) fn play_when_holds(
+        &self,
+        catalog: &CardCatalog,
+        source: CardGuid,
+        skill: SkillId,
+    ) -> bool {
+        catalog.script(skill).is_none_or(|script| {
+            self.holds(catalog, &ScriptCtx::new(source, skill), &script.play_when)
+        })
     }
 
     /// Whether `source` holds the Fighting Spirit and Serpent's Subtlety `skill`'s cost asks for.

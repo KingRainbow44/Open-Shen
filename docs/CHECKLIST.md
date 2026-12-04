@@ -205,6 +205,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   before `DungeonSettleNotify`; official settles the dungeon first, and now so do we. Tests: FEA-267.
 - [ ] **D-21** (built) `dailytask claim` takes the day's commission score reward as Katheryne's
   talk does, so PRO-239's `DailyTaskScoreRewardNotify` can be seen. Tests: QST-275, then PRO-239.
+- [ ] **C-32** (fixed for rerun) Mavuika as the opening active character: the 7.2 client refused
+  every action ("Character has insufficient Fighting Spirit") until her Fighting Spirit token was
+  sent. Her row's starting tokens (Fighting Spirit 0, gauge 6) are now on her card from the duel
+  start, and a burst short of it is listed usable for the client's own check, as energy is.
+  Tests: GCG-80.
 - [ ] **C-17** (fixed for rerun) `gcg dice` left the old dice on the 7.2 table: the GM change now
   names every slot as official `setDice` does, the emptied ones invalid. Tests: ACC-313.
 - [ ] **C-20** (built) `gcg hand <card_id>` puts an action card into the target's duel hand at once
