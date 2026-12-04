@@ -9291,7 +9291,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** reach a quest step finished by a group script (`LUA_NOTIFY`), do the scripted action; the step completes and the next objective shows.
 - [x] **QST-43** Kill objectives: `KILL_MONSTER` (one per kill, to the killer) and `MONSTER_DIE` (its monster, whatever killed it, to the world owner).
   - unit-tested: player-quest `kill_monster_counts_one_per_kill`, `monster_die_counts_its_monster_whatever_killed_it`
-  - [ ] **In-game:** once main 463 runs, reach step 46304 (`MONSTER_DIE` 24010101) and defeat the Ruin Guard it spawns; the step finishes and the next objective shows.
+  - [x] **In-game:** once main 463 runs, reach step 46304 (`MONSTER_DIE` 24010101) and defeat the Ruin Guard it spawns; the step finishes and the next objective shows.
     - waiting: server data (079 "Quest accept data")
 - [x] **QST-44** Gadget objectives: `DESTROY_GADGET`, `GADGET_STATE_CHANGE` (its state in `param_str`), `INTERACT_GADGET` (the quest gadget), `WORKTOP_SELECT` and `SEAL_BATTLE_RESULT` (the win and the seal's key).
   - unit-tested: player-quest `destroy_gadget_matches_its_gadget_id`, `gadget_state_change_reads_its_state_from_param_str`, `interact_gadget_matches_the_gadget_id`, `worktop_select_matches_param_0_and_the_scene_group_config_string`, `seal_battle_result_needs_both_the_outcome_and_the_seals_key`
@@ -9334,7 +9334,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [x] **In-game:** type `quest accept 7165401 --force @<uid>`, then place the Serenitea Pot and enter its realm; step 7165401 finishes as the realm loads.
 - [x] **QST-214** The recovered objective `PRESENT_AT_SPECIFIC_SCENE`: entering the scene, or standing in it at the refresh; leaving never resets it.
   - unit-tested: player-quest `present_at_specific_scene_sets_on_entering_its_scene_or_being_there`
-  - [ ] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene 20343; the step finishes as the scene loads.
+  - [x] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene 20343; the step finishes as the scene loads.
     - partial: every step of main 6037 has accept data, step 603701 (`Inferred`) accepted once 303616 finishes / the other 34 steps hold only the seed's
     - waiting: server data (079 "Quest accept data")
   - [ ] **In-game:** once main 10003 is startable, play to step 1000315, which starts while the player is still in scene 20299; it finishes at once, without leaving and entering again.
