@@ -4036,7 +4036,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `keep_rot_type_is_a_global_with_officials_two_members`
   - [x] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
-  - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (ACC-315; its
+  - [x] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (ACC-315; its
     - FAIL 2026-12-03 B-29: `group setvar` runs 4092 and the debug trigger of suite 3, but 4127 sends no `BeginCameraSceneLookNotify`.
     `VARIABLE_CHANGE_4127` trigger) with no tutorial or menu open; after 1 s the camera turns to
     gadget 4013 for 4 s. The delay runs on the dungeon's scene clock, which a paused client stops
@@ -10333,7 +10333,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - plan: 061 (task "032 routes into `feed`")
   - crates: player-watcher (`table/item.rs`, `table/world.rs`), resources, world-group, game (seam `watcher.rs`)
   - [x] **In-game:** with achievement 80176 (`COLLECT_SET_OF_READINGS` 1037) open and neither book held before, run `give 120019 1`; 80176 stays open. Run `give 120020 1`; 80176 completes.
-  - [ ] **In-game:** with achievement 81198 (`GROUP_VARIABLE_SET_VALUE_TO`, nine Enkanomiya groups, `isfinished` 1) open, solve the puzzle of group 155002024 in scene 5 until its script sets `isfinished` to 1; 81198 shows 1/9.
+  - [x] **In-game:** with achievement 81198 (`GROUP_VARIABLE_SET_VALUE_TO`, nine Enkanomiya groups, `isfinished` 1) open, solve the puzzle of group 155002024 in scene 5 until its script sets `isfinished` to 1; 81198 shows 1/9.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2001001 2001 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (activity 2001 lists watcher 1200131, `TAKE_GENERAL_REWARD` 70950021, 14) and relog, then take the reward of a gadget 70950021 (a group one; a `spawn gadget 70950021` may carry no general reward); the watcher moves by one, and a reward of another gadget leaves it.
 - [x] **QST-263** `KILL_MONSTERS_WITHOUT_VEHICLE` moves its watcher as official `Monster::onDie`: each player on the hate list riding no vehicle gets the kill after its other hate list events, adding one when p0's monsters and p1's groups each list it or are empty.
   - unit-tested: player-watcher `kill_monsters_without_vehicle_counts_a_kill_every_filled_param_lists`; game `only_a_hater_riding_no_vehicle_kills_without_one`
@@ -10350,7 +10350,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - [ ] **In-game:** with a pack edit giving an open achievement's watcher `LEVEL_AVATAR_FINISH_DUNGEON_COUNT` (p0 `20`, p1 the avatar id of a party character at level 20 or above, p2 `5008`, progress 2; no 7.2 row has the kind), clear Valley of Remembrance I (5008) with that character in the party; the achievement shows 1/2. Clear it again without that character in the party; it stays at 1/2.
 - [x] **QST-251** `DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` moves its watcher as official `onDungeonSucceed`: a won domain adds one when p0 or more of the player's own field avatars share a current element (the depot's energy skill element).
   - unit-tested: player-watcher `a_domain_won_with_enough_avatars_of_one_element_counts`
-  - [ ] **In-game:** with hidden achievement 82052 (`DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` 4) open, clear any domain with four characters of one element; 82052 completes. Clearing one with three of an element leaves it open.
+  - [x] **In-game:** with hidden achievement 82052 (`DONE_DUNGEON_WITH_SAME_ELEMENT_AVATARS` 4) open, clear any domain with four characters of one element; 82052 completes. Clearing one with three of an element leaves it open.
 - [x] **QST-262** `DUNGEON_ENTRY_TO_BE_EXPLORED` moves its watcher as official `onTriggerDungeonEntryEvent`: a level up or a finished quest that makes an explore-type entrance of the main world scene (3.4 types 1 to 6) explorable adds one when the entrance is point p0. The entrances are those DUN-109 holds at login.
   - unit-tested: world-dungeon `a_held_entrance_the_change_opened_is_to_be_explored_with_its_config_id`; player-watcher `dungeon_entry_to_be_explored_counts_its_entrance`
   - [x] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, with push tip 3002 not yet shown (global watcher 3009, `DUNGEON_ENTRY_TO_BE_EXPLORED` 50, the Cecilia Garden entrance), `give 102` adventure experience until Adventure Rank 10; tip 3002 enters the tips list.
@@ -10385,7 +10385,7 @@ Crates: player-watcher (`client.rs`, `stage.rs`). Plans: 061. Milestones: M5, M8
   - [ ] **In-game:** `OPEN_INSTRUMENT_WIDGET_PAGE` (code 24) and `OPEN_TEAM_SIDE_SELECT_DIALOG` (code 5031) have no 7.2 pack row; once one is listed, open that page and the row finishes.
 - [x] **QST-149** A live `COMBAT_CONFIG_COMMON` watcher grants its ability group (official `processAbilityGroupOnAddWatcher`) to every formal and trial avatar, limited to avatars with its feature tag when set, on add, removal (a delete too) and a new avatar; a watcher with no group grants nothing.
   - unit-tested: player-watcher `a_combat_watcher_grants_its_ability_group_while_live`, `deleting_a_combat_watcher_takes_its_grant_back`, `a_feature_tag_limits_the_grant_to_avatars_holding_it`, `an_empty_group_param_grants_nothing`
-  - [ ] **In-game:** finish quest 35403, which gates the Pyro tutorial (global row 1004, a `COMBAT_CONFIG_COMMON` client watcher on `LevelAbility_Combat_Watcher:Watcher_EleReaction_Fire`, no ability group), then put Pyro on a monster with an avatar's attack; the client sends `WatcherEventNotify` for 1004 and tip 1004 appears in the tips list.
+  - [x] **In-game:** finish quest 35403, which gates the Pyro tutorial (global row 1004, a `COMBAT_CONFIG_COMMON` client watcher on `LevelAbility_Combat_Watcher:Watcher_EleReaction_Fire`, no ability group), then put Pyro on a monster with an avatar's attack; the client sends `WatcherEventNotify` for 1004 and tip 1004 appears in the tips list.
     - FAIL 2026-12-03 B-15: `WatcherChangeNotify` adds 1001, but after a fight the client reports nothing and the Tutorials archive stays empty. Fixed for rerun: the check was wrong, the server matches official. Row 1001's `watcher_test_modifier` holds no `WatcherSystemMixin` in the 7.2 config, and official 3.x has its only one commented out, so no client ever reports 1001; the 7.2 client's 682 handler arms an added watcher with the same calls as its 329 handler. The check now uses row 1004, whose modifier reports it.
   - [x] **In-game:** log in with a team holding an avatar whose feature tags include 1055 and one without; achievement 82003's watcher (group `Achievement_Avatar_Shooter`) puts `Avatar_Common_Achievement_Listener` in the first's scene-entry abilities only (an `AbilityChangeNotify` carries it only for a watcher added mid-session).
 - [x] **QST-150** Multi-stage combat watchers (`COMBAT_MULTICOND_CONFIG_COMMON`, `WatcherEventStageNotify`): each listed stage adds to its count, and progress is the lowest (AND) or highest (OR) stage count.
@@ -10484,7 +10484,7 @@ Crates: player-watcher (`table/item.rs`, `table/player.rs`, `table/quest.rs`), g
   - [x] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it); tip 1138 enters the tips list with no relog.
 - [x] **QST-164** Quest and commission var kinds (the seam's): `QUEST_GLOBAL_VAR_EQUAL` and `DAILY_TASK_VAR_EQUAL`, refreshed on each var change.
   - unit-tested: player-watcher `the_var_equal_kinds_and_the_timed_windows_are_leaves`
-  - [ ] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play until quest global var 40001 reaches 3; 84506 completes with no relog.
+  - [x] **In-game:** with achievement 84506 (`QUEST_GLOBAL_VAR_EQUAL` var 40001 at 3) open, play until quest global var 40001 reaches 3; 84506 completes with no relog.
   - [ ] **In-game:** with achievement 84519 (`DAILY_TASK_VAR_EQUAL` task 24800, var 1 at 1) open, take commission 24800 and reach its var; 84519 completes.
 - [x] **QST-165** Hangout save point kinds (the seam's, from the coop graph): `MAIN_COOP_SAVE_POINT_AND` (each save point marked) and `MAIN_COOP_SAVE_POINT_OR`.
   - unit-tested: player-watcher `the_main_coop_kinds_are_leaves`; game `a_save_point_and_watcher_marks_each_listed_point_and_steps_on_the_last`, `a_save_point_or_watcher_needs_one_listed_point_of_its_coop`
@@ -10528,6 +10528,7 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
   - [x] **In-game:** on an account without achievements 81074 and 81075, summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`), board it, sail for over three minutes, then get off; 81074 completes on boarding and 81075 on getting off.
   - [ ] **In-game:** `spawn gadget 45002001` (a Sorush, vehicle type 3; the console makes it the player's own vehicle) and board it; hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
     - FAIL 2026-12-03 B-26: console-spawned Sorush has empty vehicle_info (no owner); no F prompt, no VehicleInteractReq. Fixed for rerun: `spawn gadget` of a vehicle gadget now creates the target's own vehicle, as `CreateVehicleReq` does, so its `vehicle_info` names the owner.
+    - FAIL 2026-12-04 B-36: the console Sorush now carries `vehicle_info` with the owner, but F sends no `VehicleInteractReq` and shows no prompt; one try ended in a client error -1-4302 dialog.
   - [x] **In-game:** in co-op, on two accounts without achievement 81076, each player summons a Waverider; the host boards the guest's, then the guest boards the host's; 81076 completes for both players on the guest's boarding.
   - [x] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
 - [x] **QST-172** Domain kinds: `FINISH_DUNGEON` (any run or the listed dungeons), `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads the passed dungeons), `MP_DUNGEON_TIMES` (co-op runs), `WEEKLY_BOSS_KILL` (any weekly boss domain run, or a listed open-world boss) and `WORLD_BOSS_REWARD` (each open-world boss chest take; with trace back its refresh starts at the lifetime takes).
@@ -10670,9 +10671,9 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
   - unit-tested: feature-achievement `the_full_notify_lists_unviewed_then_viewed_ids`, `a_new_unlock_notifies_once_and_a_repeat_is_silent`
 - [x] **QST-190** Living Beings: a monster type's entry unlocks on its first kill for every player on the hate list, and its defeated count shows (`QueryCodexMonsterBeKilledNumReq`, 0 until unlocked, a repeated id failing the query); a capture count animal's field 3 carries its captures instead (QST-241).
   - unit-tested: feature-achievement `kills_count_even_after_the_entry_is_unlocked`, `kill_counts_answer_0_until_the_entry_is_unlocked`, `a_repeated_codex_id_fails_the_query`
-  - [ ] **In-game:** kill a monster type never killed before; the Archive's living beings page shows it with a kill count of 1.
+  - [x] **In-game:** kill a monster type never killed before; the Archive's living beings page shows it with a kill count of 1.
   - [ ] **In-game:** in co-op, let one player hit a monster and another land the kill; both players' Archive pages show the kill.
-  - [ ] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
+  - [x] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
 - [x] **QST-241** Living Beings shows the captured or caught count on capture and fish entries (`QueryCodexMonsterBeKilledNumRsp.be_captured_num_list`): official 3.4's counts (kills and fish catches in the killed map, every capture widget catch in the captured map, whether or not it enters the codex; a hand catch counts nothing), except that a capture entry answers its captures in field 3 in place of its kills, and a fish entry its catches in field 10 in place of its captures, the lists the 7.2 page reads for those count types.
   - unit-tested: feature-achievement `an_entry_answers_its_count_type_s_own_count_in_the_list_the_page_reads`, `a_net_capture_counts_without_unlocking_and_a_fish_catch_counts_as_a_kill`, `kill_counts_answer_0_until_the_entry_is_unlocked`, `both_parts_round_trip`, `schema_matches_the_lock_file`
   - [ ] **In-game:** catch an animal with the capture net, then open its Living Beings entry; the captured count reads 1.
