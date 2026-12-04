@@ -6366,8 +6366,10 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - plan: 047
   - unit-tested: world-gadget `a_challenge_counts_the_kill_of_the_last_member_in_sight`
   - [ ] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437, z
-    1214) and kill the last slime of challenge 874; the counter reaches its target as the slime
-    dies, before it disappears, and the challenge completes.
+    1214) and kill a slime of challenge 874's tide; as the slime dies, before it disappears, the
+    kill count (param 1) rises and the timer (param 2) gains 3 s. Challenge 874 is
+    `CHALLENGE_TRIGGER_IN_TIME_FLY` (`20, 4, 888, 3`): it completes only when the player reaches
+    the top region 247028 (enter region, tag 888) in time, never on the kills.
 - [x] **WLD-315** Killing a monster drops its loot around where it died for each drop owner (engaged
   players and the killer, else the world owner): the script `drop_id` or `drop_tag` row at its
   level, then the excel kill drop; Mora and masks go to the bag on pickup. A script
