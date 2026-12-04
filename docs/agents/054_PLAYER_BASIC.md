@@ -2057,3 +2057,17 @@ each proves:
   birthday mail as official `tryGrantBirthdayBenefit` (065 System mails); `BirthdayBenefit`, the
   calendar year last mailed, saves in `BasicCompBin.birthday_benefit_year` (20, lock blessed), and
   `daily.rs` gains `local_date`, the local calendar date at midnight.
+- [12-04-2026] (09:20:00) `fix/player-core-paimon-menu-shop`, client recovery (7.2 client, static):
+  the Paimon menu's Shop entry (entry type 10, the mall) shows only with open state 1
+  (`OPEN_STATE_PAIMON`, which every menu entry caches) and 900 (`OPEN_STATE_SHOP_TYPE_MALL`) both
+  open, the mall function not forbidden by the region and the player not in a special scene. 900
+  opens on quest 2010001 (accepted when 35801 finishes, finished by talk 35801) and 1 only from
+  35311's finish exec `SET_OPEN_STATE 1 1`; row 1 allows a client open, but no 7.2 client sent one
+  in the test logs. The server already does both, so no code change: the fresh test accounts had
+  neither quest done, and the lane set 900 without 1. Two in-game checks under ACC-70, not run.
+- [12-04-2026] (09:30:00) Lane A9's "total_tick_time went back about 130 s across a relog"
+  (CMB-143): the trace shows it did not. The relog's `PlayerLoginRsp.total_tick_time` was 802.39,
+  the last ping's value, and the next ping read 804.85. The 964.28 `penalty_finish_time` it was set
+  against counts the player clock, as official `Avatar::getPlayerTime`: `player_time` was 934.28 s
+  at the meal while the client's tick time had stalled near 793 for almost two minutes with the
+  player clock running. No code change; an unticked check under ACC-15.
