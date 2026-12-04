@@ -211,14 +211,14 @@ pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<
         if !held {
             continue;
         }
+        let mut returned = None;
         if let Some(action) = &script.action {
             let target = TriggerCall {
                 trigger: &script.name,
                 function: action,
             };
             match call_action(world, group, target, &event.evt) {
-                Ok(0) => {}
-                Ok(result) => debug!("{action} returned {result}"),
+                Ok(result) => returned = Some(result),
                 Err(error) => {
                     log_call_failure(world, &error, action);
                     continue;
@@ -236,6 +236,13 @@ pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<
             trigger_config_id: script.config_id,
             trigger_name: script.name.as_str().into(),
         };
+        let (scene, group_id) = (fired_event.scene_id, fired_event.group_id);
+        let (kind, evt) = (event.kind, &event.evt);
+        debug!(
+            "scene {scene} group {group_id} trigger {} {} fired on {kind:?} \
+             (params {} {} {}), action returned {returned:?}",
+            script.config_id, script.name, evt.param1, evt.param2, evt.param3,
+        );
         let tag = script.tag.as_deref().unwrap_or_default();
         crate::challenge::on_trigger_fired(world, group, script.event, tag);
         if let Some(mut table) = world.get_mut::<TriggerTable>(group)
