@@ -3521,8 +3521,11 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [ ] **In-game:** at a group whose script refreshes to its end suite once a puzzle is solved,
     solve it, walk away until the group unloads and return; the group stays on its end suite.
 - [x] **WLD-125** A suite change keeps gadgets shared with the new suite, resets variables except
-  no-refresh ones, and raises `GROUP_REFRESH` once the new members exist.
-  - unit-tested: world-group `set_suite_keeps_gadgets_shared_with_the_new_suite`,
+  no-refresh ones, and raises `GROUP_REFRESH` once the new members exist. A shared worktop is
+  rebuilt instead (official `WorktopComp` cannot revert), so its `GADGET_CREATE` runs again.
+  - unit-tested: world-gadget `a_suite_refresh_rebuilds_a_kept_worktop_with_its_script_options`,
+    `revert_to_script_restores_state_and_refuses_a_worktop`; world-group
+    `set_suite_keeps_gadgets_shared_with_the_new_suite`,
     `set_suite_resets_variables_except_no_refresh_ones`,
     `group_refresh_is_raised_after_the_new_members_exist`,
     `a_lua_refresh_reads_the_suite_queued_earlier_in_the_same_call`,
@@ -3530,6 +3533,9 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot (group
     133001249, scene 3, near x 1212, z -1696); once the step finishes only the one opened chest
     stands there, no second chest appears beside it.
+  - [ ] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
+    `group suite 133004441 1` again while worktop 441004 stands; the worktop disappears and
+    reappears with option 177, and `worktop 441004 177` starts challenge 233.
   - [ ] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
     133001249, scene 3, near x 1212, z -1696), walk away until group 133001249 unloads and return;
     the opened quest chest 2883 is gone and the world chest 2884 stands alone at the spot.
@@ -4690,7 +4696,8 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
     `a_spawned_gadget_starts_its_state_clock_at_the_spawn`,
     `a_state_change_restarts_the_state_clock`, `setting_the_current_state_keeps_the_state_clock`,
     `resetting_to_the_current_state_restarts_the_clock_and_sends_nothing`,
-    `set_interactable_sends_the_unchanged_state`, `revert_to_script_restores_state_and_options`,
+    `set_interactable_sends_the_unchanged_state`,
+    `revert_to_script_restores_state_and_refuses_a_worktop`,
     `a_state_change_on_a_missing_entity_is_an_error`,
     `gadget_state_values_match_the_official_table`, `the_7_1_extra_gadget_states_are_listed`
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.

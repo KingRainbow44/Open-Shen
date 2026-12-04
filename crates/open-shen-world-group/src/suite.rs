@@ -227,7 +227,7 @@ fn set_handling(world: &mut World, group: Entity, handling: Handling) {
     }
 }
 
-/// Official `cleanSuite`: gadgets of the new suite stay and revert, the rest goes silently.
+/// Official `cleanSuite`: gadgets of the new suite revert in place, the rest goes silently.
 fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, chest: ChestRecords) {
     let kept: BTreeSet<ConfigId> = if script.init_config.is_flow() {
         script
@@ -267,7 +267,9 @@ fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, che
                 if script.init_config.is_flow() {
                     gadget.state = (builders.state)(world, entity).map(i64::from);
                 }
-                (builders.revert)(world, entity, &gadget);
+                if !(builders.revert)(world, entity, &gadget) {
+                    remove_member(world, entity, RemoveMode::Silent);
+                }
             }
             _ => remove_member(world, entity, RemoveMode::Silent),
         }

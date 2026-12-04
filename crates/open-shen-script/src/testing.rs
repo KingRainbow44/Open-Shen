@@ -108,7 +108,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.init_world(|world, _| {
             world.insert_resource(MemberBuilders {
                 spawn: test_spawn,
-                revert: |_, _, _| {},
+                revert: |_, _, _| true,
                 remove: test_remove,
                 alive: test_alive,
                 state: |_, _| None,

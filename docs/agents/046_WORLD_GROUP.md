@@ -816,7 +816,9 @@ to suite 1 on a later load.
 3. Clean: records clean per `chest` first (dead lists and gadget parts cleared, one-off records
    kept; chest records kept with `Keep`), so a kept chest's revert reads the cleaned
    `opened_chests`; then every gadget whose config id is in suite `n` stays and is reset to its
-   script state by 048's builder hook `revert`; every other member is removed without die events;
+   script state by 048's builder hook `revert`, unless the hook refuses (a worktop: official
+   `WorktopComp` has no `revertInitState`), when it is removed and step 5 builds it again with its
+   `GADGET_CREATE`; every other member is removed without die events;
    triggers of the old main and extra suites go; `extra` is emptied; monster tides are cleared
    (agent: their members were just removed).
 4. Variables reset to their script values, except `no_refresh` ones.

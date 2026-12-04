@@ -123,6 +123,7 @@ const TEST_PLUGIN: Plugin = Plugin {
                     world.resource_mut::<Log>().0.push(line);
                     let state = gadget.state.and_then(|state| u32::try_from(state).ok());
                     test_set_state(world, entity, state.unwrap_or_default());
+                    true
                 },
                 remove: test_remove,
                 alive: test_alive,

@@ -75,17 +75,6 @@ pub fn del_option(world: &mut World, gadget: Entity, option: u32) -> Result<(), 
     Ok(())
 }
 
-/// Replaces the options, notifying when they differ; suite refreshes take the script's.
-pub(crate) fn reset_options(world: &mut World, gadget: Entity, options: BTreeSet<u32>) {
-    let Ok(mut worktop) = worktop_mut(world, gadget) else {
-        return;
-    };
-    if worktop.options != options {
-        worktop.options = options;
-        notify_options(world, gadget);
-    }
-}
-
 fn worktop_mut(world: &mut World, gadget: Entity) -> Result<Mut<'_, Worktop>, GadgetError> {
     if world.get::<Gadget>(gadget).is_none() {
         return Err(GadgetError::NotAGadget(gadget));

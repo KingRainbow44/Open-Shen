@@ -17,7 +17,7 @@ use crate::gadget::{
     Gadget, GadgetStateComp, Interactable, StateBeginTime, TalkState, now_s, script_start,
 };
 use crate::persist::forget_parts;
-use crate::worktop::{Worktop, reset_options};
+use crate::worktop::Worktop;
 
 /// Quest content `GADGET_STATE_CHANGE`; ids are 0 for a gadget outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,8 +188,13 @@ pub(crate) fn write_interactable(world: &mut World, gadget: Entity, value: Inter
     }
 }
 
-/// 046's suite refresh revert: script state and options, saved parts dropped, opened chests kept.
-pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript) {
+/// 046's suite refresh revert: script state, saved parts dropped, opened chests kept.
+pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript) -> bool {
+    // Official `WorktopComp` has no `revertInitState`, so a worktop is rebuilt instead.
+    if world.get::<Worktop>(gadget).is_some() {
+        return false;
+    }
+
     // Official `revertInitState` never reruns `GatherComp::initByConfig`, so no gather row here.
     let mut start = (
         script_start(world, script).0,
@@ -212,14 +217,8 @@ pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript
     } else if interact_changed {
         notify_state(world, gadget);
     }
-    if world.get::<Worktop>(gadget).is_some() {
-        let options = script
-            .worktop_config
-            .as_ref()
-            .map(|config| config.init_options.clone())
-            .unwrap_or_default();
-        reset_options(world, gadget, options);
-    }
+
+    true
 }
 
 pub(crate) fn notify_state(world: &mut World, gadget: Entity) {
@@ -253,6 +252,7 @@ mod tests {
     use open_shen_resources::{ActionKind, ConfigTypeName, GadgetStateParams};
     use open_shen_types::Vec3;
     use open_shen_world_ability::InstancedAbilityId;
+    use open_shen_world_group::suite::{ChestRecords, set_suite};
 
     use super::*;
     use crate::consts::GadgetState;
@@ -476,7 +476,7 @@ mod tests {
     }
 
     #[test]
-    fn revert_to_script_restores_state_and_options() {
+    fn revert_to_script_restores_state_and_refuses_a_worktop() {
         let (mut harness, group) = harness();
         let gear = harness.gadget(group, 1).unwrap();
         let worktop = harness.gadget(group, 2).unwrap();
@@ -487,15 +487,16 @@ mod tests {
             .world
             .get::<open_shen_world_group::group::Group>(group);
         let script = held.unwrap().script.clone();
-        for config in [1, 2] {
+        let reverted = [1, 2].map(|config| {
             let gadget = harness.gadget(group, config).unwrap();
             let entry = script
                 .gadgets
                 .iter()
                 .find(|g| g.config_id.0 == config)
                 .unwrap();
-            revert_to_script(&mut harness.world, gadget, entry);
-        }
+            revert_to_script(&mut harness.world, gadget, entry)
+        });
+        assert_eq!(reverted, [true, false]);
         assert_eq!(
             gadget_state(&harness.world, gear),
             Some(GadgetState::GEAR_STOP)
@@ -505,6 +506,23 @@ mod tests {
             Some(&Interactable::Enabled)
         );
         let options = &harness.world.get::<Worktop>(worktop).unwrap().options;
+        assert_eq!(options, &BTreeSet::from([5, 9]));
+    }
+
+    #[test]
+    fn a_suite_refresh_rebuilds_a_kept_worktop_with_its_script_options() {
+        let (mut harness, group) = harness();
+        let gear = harness.gadget(group, 1).unwrap();
+        let worktop = harness.gadget(group, 2).unwrap();
+        crate::worktop::set_options(&mut harness.world, worktop, &[5]).unwrap();
+
+        set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.gadget(group, 1), Some(gear));
+        assert!(harness.world.get_entity(worktop).is_err());
+        let rebuilt = harness.gadget(group, 2).unwrap();
+        let options = &harness.world.get::<Worktop>(rebuilt).unwrap().options;
         assert_eq!(options, &BTreeSet::from([9]));
     }
 
