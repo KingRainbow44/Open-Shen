@@ -1473,14 +1473,14 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-222** `tp <x> <y> <z> [scene]` teleports the target; outside a scene it is refused, and so is a scene in a world the transfer cannot reach (a home: the reply names it instead of "teleported").
   - unit-tested: game `tp_parses_a_position_and_an_optional_scene`, `teleport_and_spawn_outside_a_scene_are_rejected`, `a_teleport_into_a_home_is_refused_rather_than_reported_done`
   - [x] **In-game:** type `tp 2000 250 -1000 3 @<uid>` on stdin; the loading screen runs and the avatar stands at that spot in Teyvat.
-  - [ ] **In-game:** in Teyvat, type `tp 798.4 319.3 108.7 2001 @<uid>` on stdin; the reply says the home cannot be reached by a teleport, no `PlayerEnterSceneNotify` is sent, and the avatar can still move and `tp` within Teyvat.
+  - [x] **In-game:** in Teyvat, type `tp 798.4 319.3 108.7 2001 @<uid>` on stdin; the reply says the home cannot be reached by a teleport, no `PlayerEnterSceneNotify` is sent, and the avatar can still move and `tp` within Teyvat.
 - [x] **ACC-223** `spawn monster|gadget <id> [count] [level]` spawns at the target, within the parser's bounds; `spawn monster <id> <count> <level> <affix_id...>` adds affixes as official GM `-X` does (in-game under WLD-264 and CMB-113).
   - unit-tested: game `spawn_parses_monsters_with_a_level_and_gadgets_without`, `a_spawn_count_or_monster_level_past_the_parsers_bounds_is_rejected`, `spawn_monster_takes_every_word_after_the_level_as_an_affix`, `a_spawned_monster_gets_the_ops_affixes_and_their_abilities_once`
   - [x] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear at the avatar.
 - [x] **ACC-314** `spawn monster|gadget <id> ... --ahead <m>` spawns that many metres (0 to 100) in front of the avatar, along its facing, instead of at its feet.
   - unit-tested: game `a_spawn_ahead_lands_that_far_along_the_avatars_yaw`, `spawn_parses_monsters_with_a_level_and_gadgets_without`
   - see also: FEA-194, FEA-385
-  - [ ] **In-game:** face open ground and type `spawn monster 28010101 1 --ahead 6 @<uid>`; a Golden Crab appears about six metres straight ahead of the avatar, so an aimed shot (R) without turning the camera has it under the crosshair.
+  - [x] **In-game:** face open ground and type `spawn monster 28010101 1 --ahead 6 @<uid>`; a Golden Crab appears about six metres straight ahead of the avatar, so an aimed shot (R) without turning the camera has it under the crosshair.
 - [x] **ACC-321** `spawn gadget <id>` of a vehicle gadget (type `Vehicle` with a vehicle block) creates the target's own vehicle through official `createPlayerVehicle`, as `CreateVehicleReq` does: its `vehicle_info` names the owner, and a second one of the same gadget replaces the first.
   - unit-tested: game `a_spawned_vehicle_is_the_players_own_and_a_second_replaces_the_first`
   - see also: QST-171
@@ -1502,6 +1502,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `kill_self_drops_the_living_field_team_as_killed_by_a_monster`, `kill_takes_only_self_and_needs_a_current_avatar_in_a_scene`
   - see also: DUN-94, DUN-119
   - [ ] **In-game:** with `godmode off`, type `dungeon 4382 @<uid>`, then `kill self @<uid>`; the reply says `the field team is down`, every portrait greys out and the die prompt offers revive.
+    - FAIL 2026-12-04 C-14: only the field avatar goes down; after its die animation the server revives it in place and no die prompt shows.
 - [x] **ACC-226** `heal` revives and refills every field avatar.
   - unit-tested: game `heal_restores_every_team_avatar`, `heal_takes_no_arguments`
   - [x] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply says `healed <n> avatars` and every team member's HP bar is full again.
@@ -1613,14 +1614,14 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
 - [x] **ACC-318** `widget net <monster_id>` sends the slotted gadget net's capture request (`WidgetCaptureAnimalReq`) at the nearest such monster the target sees, as its client does when the net hits; every server check runs, the skill armed by the target's own quick use first.
   - unit-tested: game `widget_takes_clearcd_or_catch_or_net_and_one_monster_id`
   - see also: FEA-195
-  - [ ] **In-game:** `give 220043 2 @<uid>`, slot the net, `spawn monster 28050101 1 --ahead 6 @<uid>`, press Z once, then type `widget net 28050101 @<uid>`; the reply says `net 220043 caught monster 28050101`, the wisp vanishes and its loot lands in the bag. Without pressing Z first the reply is `net 220043 refused: retcode` with `ITEM_IN_COOLDOWN`'s number.
+  - [x] **In-game:** `give 220043 2 @<uid>`, slot the net, `spawn monster 28050101 1 --ahead 6 @<uid>`, press Z once, then type `widget net 28050101 @<uid>`; the reply says `net 220043 caught monster 28050101`, the wisp vanishes and its loot lands in the bag. Without pressing Z first the reply is `net 220043 refused: retcode` with `ITEM_IN_COOLDOWN`'s number.
 - [x] **ACC-319** `questblock unlock|normal` (official GM `QUEST BLOCK UNLOCK|NORMAL`): `unlock` lets the target's co-op checks pass its started co-op-blocking quests (the domain checks stay, home entry still refuses), refreshing `IS_MP_MODE_AVAILABLE`; `normal` restores the block without a refresh, as official. In memory only, so a relog restores it too.
   - unit-tested: game `questblock_unlock_marks_the_player_and_normal_clears_it`, `the_gm_quest_block_unlock_lifts_the_quest_block_until_normal`
   - see also: MP-1, MP-2
   - [ ] **In-game:** on an account whose Co-Op Mode says to complete a quest first, type `questblock unlock @<uid>`; the reply says `co-op of <uid> now ignores its blocking quests`, the Co-Op Mode button loses its red badge, and a join request to another player goes through.
 - [x] **ACC-320** `team set <avatar_id...>` replaces the target's current field team with owned avatars in the order given, the first leading, through the Party Setup's `SetUpAvatarTeamReq` checks (safe state, team size, distinct and living avatars); an avatar the target does not own is refused by id.
   - unit-tested: game `team_guids_follow_the_given_order_and_refuse_an_avatar_not_owned`, `team_takes_set_and_at_least_one_avatar`
-  - [ ] **In-game:** out of combat in the open world, type `team set 10000034 @<uid>` (Noelle); the reply says `set the team of <uid> to 10000034`, the party bar shows Noelle alone and she is on the field. `team set 10000030 10000021 @<uid>` (Zhongli, Amber) shows both, Zhongli on the field.
+  - [x] **In-game:** out of combat in the open world, type `team set 10000034 @<uid>` (Noelle); the reply says `set the team of <uid> to 10000034`, the party bar shows Noelle alone and she is on the field. `team set 10000030 10000021 @<uid>` (Zhongli, Amber) shows both, Zhongli on the field.
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1
@@ -1629,7 +1630,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - plan: 052
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`; world-home `a_gm_level_keeps_the_exp_and_moves_everything_a_level_up_does`, `a_gm_level_without_a_row_changes_nothing`
   - see also: FEA-376
-  - [ ] **In-game:** in your own realm, type `home level 9 @<uid>`; the reply says `setting trust rank 9 in <uid>'s home, if it is loaded`, the Trust Rank page shows rank 9 at once, and Tubby's realm depot shows the goods limits of rank 9.
+  - [x] **In-game:** in your own realm, type `home level 9 @<uid>`; the reply says `setting trust rank 9 in <uid>'s home, if it is loaded`, the Trust Rank page shows rank 9 at once, and Tubby's realm depot shows the goods limits of rank 9.
 - [x] **ACC-289** `gcg week <guest_id...>` pins the target's weekly guests for this week, in order (the first unlocking first), refusing an id that is no weekly guest, a repeated id or more than the week holds; the guest list is notified as a refresh (GCG-42).
   - plan: 074
   - unit-tested: game `gcg_takes_week_and_one_or_more_guest_ids`; feature-gcg `a_pin_refuses_an_unknown_repeated_or_extra_guest_and_keeps_the_week`, `a_pin_refreshes_to_the_given_guests_in_order_and_unlocks_the_due_ones`
@@ -1638,7 +1639,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - plan: 074
   - unit-tested: game `gcg_deck_takes_comma_separated_characters_then_action_cards`; feature-gcg `the_named_cards_come_first_then_owned_fillers_then_the_lowest_ids`, `fillers_skip_events_talents_and_cards_without_a_deck_card_row`, `a_named_talent_with_its_character_is_kept_and_without_it_refused`, `a_deck_with_the_wrong_characters_or_too_many_cards_is_refused`, `too_few_legal_fillers_refuse_the_deck`, `writing_makes_the_deck_current_and_gives_only_the_missing_copies`
   - see also: GCG-68, GCG-80, GCG-81
-  - [ ] **In-game:** with the deck system open (3304), type `gcg deck 1101,1301,1501 311101 @<uid>`; the reply says `deck <slot> set and active (valid), ...` with 30 card ids starting 311101, and without a relog the Invokation decks page shows that slot as the active deck holding characters 1101, 1301 and 1501 and those cards, marked complete. Then `gcg week 294 @<uid>` and a duel with weekly guest 294 seats that deck.
+  - [x] **In-game:** with the deck system open (3304), type `gcg deck 1101,1301,1501 311101 @<uid>`; the reply says `deck <slot> set and active (valid), ...` with 30 card ids starting 311101, and without a relog the Invokation decks page shows that slot as the active deck holding characters 1101, 1301 and 1501 and those cards, marked complete. Then `gcg week 294 @<uid>` and a duel with weekly guest 294 seats that deck.
 - [x] **ACC-312** `areaexplore <area_id> <points>|<percent>%` sets the explore points of a level 1 area of the target's current scene (official GM `AREA_EXPLORE`), a percent being of the area's total, rounded up; an area of another scene is refused.
   - plan: 069
   - unit-tested: game `areaexplore_takes_an_area_and_points_or_a_percent`; feature-exploration `a_percent_is_rounded_up_to_whole_points_of_the_total`, `a_gm_set_overwrites_the_points_of_an_area_in_the_current_scene_only`
@@ -1648,9 +1649,9 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - plan: 074
   - unit-tested: game `gcg_duel_takes_a_level_type_a_level_and_an_optional_config`; feature-gcg `a_boss_level_names_its_boss_by_the_normal_or_hard_level`
   - see also: GCG-20
-  - [ ] **In-game:** with boss 1's level unlocked (Invokation level 3 or more) and a valid deck (`gcg deck`), type `gcg duel boss 220101 @<uid>`; the reply names the level and its boss, and the duel table of dungeon 2162 loads at point 0 against that boss.
   - [ ] **In-game:** in a tavern NPC duel, during your Main turn, type `gcg hp <opponent's active char_id> 0 @<uid>` (unit-tested: game `gcg_hp_takes_a_character_and_an_hp_and_gcg_dice_takes_element_names`; gcg-engine `a_gm_hp_of_zero_defeats_the_active_character_into_its_die_select`; multi `a_gm_hp_names_the_character_by_id_on_the_callers_side_first`); the reply says `sent the change to duel <id>; ...`, the character's HP drops to 0 with its defeat shown, the opponent picks a new active character and your turn goes on. `gcg hp <your char_id> 3 @<uid>` shows that character at 3 HP at once.
   - [ ] **In-game:** in the same duel, during your Main turn, type `gcg dice pyro pyro pyro omni @<uid>` (unit-tested: gcg-engine `gm_dice_replace_the_operators_dice_sorted_and_refuse_more_than_sixteen`; multi `a_gm_change_reaches_both_seats_and_is_logged_for_the_replay`); your dice show one Omni and three Pyro at once, and a Pyro skill or card costing them is playable with those dice.
+  - [x] **In-game:** with boss 1's level unlocked (Invokation level 3 or more) and a valid deck (`gcg deck`), type `gcg duel boss 220101 @<uid>`; the reply names the level and its boss, and the duel table of dungeon 2162 loads at point 0 against that boss.
 - [x] **ACC-244** `actdungeon effigy|effigy2|slab ...` runs the start checks the client no longer sends and enters the effigy, effigy V2 or slab loop dungeon (FEA-245, FEA-246, FEA-247).
   - unit-tested: game `actdungeon_parses_each_kind_and_refuses_a_bad_line`
   - see also: FEA-249, FEA-254, FEA-266, FEA-275
