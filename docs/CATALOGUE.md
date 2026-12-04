@@ -9304,14 +9304,14 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
     - waiting: server data (079 "Quest accept data")
 - [x] **QST-42** Group script objectives: `LUA_NOTIFY` (its key), `TRIGGER_FIRE` (the trigger excel id the seam raises) and `CLEAR_GROUP_MONSTER`.
   - unit-tested: player-quest `lua_notify_matches_its_param_str_key`, `trigger_fire_matches_its_trigger_excel_id`, `clear_group_monster_matches_its_group`; game `a_fired_trigger_raises_its_trigger_excel_id`
-  - [ ] **In-game:** reach a quest step finished by a group script (`LUA_NOTIFY`), do the scripted action; the step completes and the next objective shows.
+  - [x] **In-game:** reach a quest step finished by a group script (`LUA_NOTIFY`), do the scripted action; the step completes and the next objective shows.
 - [x] **QST-43** Kill objectives: `KILL_MONSTER` (one per kill, to the killer) and `MONSTER_DIE` (its monster, whatever killed it, to the world owner).
   - unit-tested: player-quest `kill_monster_counts_one_per_kill`, `monster_die_counts_its_monster_whatever_killed_it`
   - [ ] **In-game:** once main 463 runs, reach step 46304 (`MONSTER_DIE` 24010101) and defeat the Ruin Guard it spawns; the step finishes and the next objective shows.
     - waiting: server data (079 "Quest accept data")
 - [x] **QST-44** Gadget objectives: `DESTROY_GADGET`, `GADGET_STATE_CHANGE` (its state in `param_str`), `INTERACT_GADGET` (the quest gadget), `WORKTOP_SELECT` and `SEAL_BATTLE_RESULT` (the win and the seal's key).
   - unit-tested: player-quest `destroy_gadget_matches_its_gadget_id`, `gadget_state_change_reads_its_state_from_param_str`, `interact_gadget_matches_the_gadget_id`, `worktop_select_matches_param_0_and_the_scene_group_config_string`, `seal_battle_result_needs_both_the_outcome_and_the_seals_key`
-  - [ ] **In-game:** on a quest step that asks to destroy a gadget, break it; the objective ticks.
+  - [x] **In-game:** on a quest step that asks to destroy a gadget, break it; the objective ticks.
   - [ ] **In-game:** at 20101's harp step (2010152) use the harp (gadget 70700016); it vanishes, the step completes and the next objective shows.
 - [x] **QST-45** Item objectives: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`, `USE_ITEM` and `USE_WIDGET` (the widget's material).
   - unit-tested: player-quest `obtain_item_progress_is_the_held_count`, `item_less_than_flips_back_when_items_return`, `obtain_various_item_adds_and_takes_back_any_listed_item`, `use_widget_counts_one_per_use_of_its_material`
@@ -9337,8 +9337,8 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - unit-tested: player-quest `quest_state_equal_completes_when_the_named_quest_finishes`, `add_quest_progress_adds_its_count_to_the_matching_id`, `a_global_var_write_moves_its_contents`
 - [x] **QST-50** Region objectives: a step's scene range registers with world-scene on start and again on every scene entry; walking into it or out of it (`LEAVE_SCENE_RANGE`, centred on the 7.2 `param_str` point or a named dummy point) moves the step, and a step that fails on leaving rolls back to its checkpoint.
   - unit-tested: player-quest `a_scene_range_reads_its_centre_from_param_str`, `a_named_scene_range_centres_on_the_scenes_dummy_point`, `a_leave_scene_range_on_a_named_point_is_startable`, `a_running_plain_or_room_range_quest_is_one_to_arm_again`; game `the_dummy_point_read_finds_the_scenes_named_point`
-  - [ ] **In-game:** accept a quest that asks to enter a region and walk into it; the objective ticks and the next step starts.
-  - [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and rolls back to its checkpoint marker.
+  - [x] **In-game:** accept a quest that asks to enter a region and walk into it; the objective ticks and the next step starts.
+  - [x] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and rolls back to its checkpoint marker.
   - [x] **In-game:** in Archon quest 1022, once step 102205 runs, log out and back in, then walk more than 50 m from the `Q102204Lily` point; the step fails and the quest rolls back to 102204.
 - [x] **QST-51** Scene objectives: `LEAVE_SCENE`, `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM` and `SCENE_LEVEL_TAG_EQ`, in the owner's own world or room.
   - unit-tested: player-quest `leave_scene_sets_on_entering_any_other_scene`, `enter_my_world_counts_only_the_owners_own_world`, `enter_my_world_scene_needs_its_scene_in_the_owners_world`, `enter_room_needs_its_scene_as_the_owners_room`; game `only_the_owners_own_big_world_or_room_is_their_world`
