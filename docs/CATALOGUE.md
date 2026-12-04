@@ -12969,7 +12969,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - [ ] **In-game:** with the Lantern Rite (2045) open as above, earn some of item 190; the Lantern Rite page shows the new token count at once, and the gate trace shows `ActivityCoinInfoNotify` for 2045 carrying item 190 at that count. Pay a pick with it; a second `ActivityCoinInfoNotify` carries what is left, and a relog's `GetActivityInfoRsp` lists 2045 with the same count in its `activity_coin_map`.
 - [x] **FEA-236** Push tips: `TryRecordActivityPushTips` records an opening activity's tip once and lists every recorded tip as `START` in its info.
   - unit-tested: feature-activity `a_recorded_push_tip_rides_the_activity_info_as_started`, `a_push_tip_is_recorded_once`, `an_unknown_push_tip_or_one_of_a_closed_activity_is_refused`; script-feature-activity `try_record_activity_push_tips_answers_0_once_and_minus_one_after`, `try_record_activity_push_tips_is_minus_one_for_an_unknown_tip_or_a_closed_activity`
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2014001 2014
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2014001 2014
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (`SUMMER_TIME_2_8`), then `tp 320 121 307 9`. There
     run `open-shen-cli player quest <uid> accept 4007010 --force` and `player quest <uid> finish
     4007010`, whose finish moves group 199001071 to suite 3, the only suite with the region. Walk
@@ -13575,7 +13575,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-265** Luminance stone challenge (5079): the lowest stage on start, its bundle registered from its day; finishing the stage's bundle (`TryFinishLuminanceStoneChallengeStage`) moves to the next, and at the highest the final gallery; the final gallery keeps the best score and moves `LUMINANCE_STONE_CHALLENGE_SCORE_REACH`.
   - unit-tested: feature-activity `a_started_record_is_at_the_lowest_stage`, `finishing_the_current_stages_bundle_moves_to_the_next_stage`, `a_bundle_of_another_stage_or_no_stage_is_refused`, `the_final_stage_completes_the_final_gallery_once`, `a_settled_record_refuses_the_finish`, `a_record_without_a_stage_gets_the_lowest_at_login`, `a_record_without_a_stage_gets_the_lowest_at_the_daily_refresh`, `the_current_stage_registers_its_bundle_from_its_day`, `the_stage_conds_read_the_current_stage`, `the_final_gallery_keeps_the_best_score_and_resends_the_record`, `a_score_counts_only_from_the_final_gallery_of_the_final_stage_at_home`, `a_quit_counts_once_the_final_gallery_is_complete`, `the_score_watcher_counts_a_best_at_or_over_its_target`; script-feature-activity `try_finish_luminance_stage_takes_an_unloaded_group_of_the_stage_by_id`, `try_finish_luminance_stage_is_minus_one_without_the_frames_group`, `try_finish_luminance_stage_moves_the_stage_for_the_frames_group`, `try_finish_luminance_stage_is_minus_one_for_another_stage_or_no_bundle`
   - see also: WLD-341
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5079001 5079 <begin> <end>`
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5079001 5079 <begin> <end>`
     with `<begin>` before today's 04:00 reset and `<end>` a month later, and log in; the map marks
     stage 1's bundle 50790101 (group 166001606, scene 6).
   - [ ] **In-game:** run `open-shen-cli activity calendar set
