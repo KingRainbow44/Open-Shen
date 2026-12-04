@@ -438,7 +438,7 @@ fn the_image_workflow_builds_resources_dockerfile_on_version_tags() {
         "tags: [\"v*.*.*\"]",
         "file: resources/Dockerfile",
         "push: true",
-        "submodules: recursive",
+        "submodule update --init --recursive",
     ] {
         assert!(lines.contains(&expected), "{expected}");
     }

@@ -14,10 +14,24 @@ jobs:
         steps:
             # v7.0.1
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-              with:
-                  submodules: recursive
-                  # A token that reads the protocol repository, needed only while it is private.
-                  token: ${{ secrets.PROTOCOL_REPO_TOKEN || github.token }}
+            # As in ci.yml: the private protocol repository by deploy key, else by token.
+            - env:
+                  PROTOCOL_DEPLOY_KEY: ${{ secrets.PROTOCOL_DEPLOY_KEY }}
+                  PROTOCOL_REPO_TOKEN: ${{ secrets.PROTOCOL_REPO_TOKEN || github.token }}
+              run: |
+                  if [ -n "$PROTOCOL_DEPLOY_KEY" ]; then
+                      install -m 700 -d ~/.ssh
+                      printf '%s\n' "$PROTOCOL_DEPLOY_KEY" > ~/.ssh/protocol
+                      chmod 600 ~/.ssh/protocol
+                      ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
+                      git -c url."git@github.com:".insteadOf="https://github.com/" \
+                          -c core.sshCommand="ssh -i ~/.ssh/protocol -o IdentitiesOnly=yes" \
+                          submodule update --init --recursive
+                  else
+                      auth=$(printf 'x-access-token:%s' "$PROTOCOL_REPO_TOKEN" | base64 -w0)
+                      git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" \
+                          submodule update --init --recursive
+                  fi
             # v4.4.1
             - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
             # v4.8.0
