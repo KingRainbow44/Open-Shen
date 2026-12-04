@@ -21,7 +21,7 @@ use crate::table::{SessionHandle, SessionLease, SessionTable};
 use crate::throttle::Throttle;
 
 /// A full inbox means the session task is stuck; the udp task closes it rather than wait.
-pub(crate) const INBOX_CAPACITY: usize = 1024;
+pub(crate) const INBOX_CAPACITY: usize = 8192;
 const UPDATE_INTERVAL: Duration = Duration::from_millis(10);
 const REJECTIONS_INTERVAL: Duration = Duration::from_secs(1);
 const RECV_BUFFER: usize = 64 * 1024;
