@@ -1338,6 +1338,13 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
 - Official 3.4's `WidgetClientCollector::onClientReport` decompiles to -1 (`FAIL`) after a
   successful collect as well as without `is_client_collect`; Open Shen answers `SUCC` to a
   collect. Follow official and answer `FAIL` to every collector report?
+- Client recovery (12-04, B-36): the Sorush widget (220076 and 220079, `ConfigWidgetSorush`,
+  gadgets 45002001 and 45002002, tags `ActionPanel` and `FlyAttach`) is the 7.2 client's way to a
+  Sorush ride, through `QuickUseWidgetReq`'s `sorush_info` (pos 9, rot 12, slot 5), with
+  `AllWidgetDataNotify`'s `sorush_widget_data` (`is_need_destroy` 4). The 3.4 server has no Sorush
+  widget, so what the server creates and sends, and whether the client then boards on its own, need
+  a read of the 7.2 client. A console-spawned Sorush owned by the player shows no board prompt.
+  Nothing built until then; QST-171's Sorush check waits on it.
 
 ## Progress
 
