@@ -354,7 +354,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (23 tests): ACC-149, QST-158, QST-167, QST-175, FEA-123, FEA-124, FEA-125, FEA-141, FEA-142, FEA-143, FEA-144, FEA-148, FEA-151, FEA-152, FEA-153, PRO-95, PRO-98
 - [ ] **Batch 11** Achievements and watchers (open world) (50 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270, QST-166, FEA-195, QST-292
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (12 tests): WLD-170, WLD-173, WLD-184, WLD-327, WLD-330, WLD-339, WLD-381, WLD-382, QST-148, FEA-222, FEA-252, PRO-115
-- [ ] **Batch 13** Gadgets and widgets (29 tests): WLD-154, WLD-169, WLD-172, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-194, FEA-385, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244, FEA-197, WLD-410, FEA-372
+- [ ] **Batch 13** Gadgets and widgets (30 tests): WLD-154, WLD-169, WLD-172, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-194, FEA-385, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244, FEA-197, WLD-410, FEA-372, ACC-321
 - [ ] **Batch 14** Shop, gacha, battle pass (16 tests): FEA-10, FEA-36, FEA-38, FEA-40, FEA-355, PRO-140, QST-255, FEA-375, FEA-376, FEA-378, FEA-379, QST-145, FEA-399, FEA-377
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (34 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-184, WLD-188, WLD-167, WLD-321, FEA-287, FEA-176, WLD-203, WLD-364, WLD-340
 - [ ] **Batch 16** Other (54 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, PRO-83, PRO-132, PRO-140, ACC-290, QST-129, PRO-60, CMB-132
@@ -598,6 +598,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (a handler: `RefreshRoguelikeDungeonCardReq` has no 7.2 command id and no base one): FEA-283 (test)
 - [ ] prerequisite (a handler: `RogueHealAvatarsReq` has no 7.2 command id and no base one): FEA-283 (test), QST-181 (test)
 - [ ] prerequisite (no 7.2 group or console command removes a seal mid-battle outside Lua): WLD-391 (test)
+- [ ] prerequisite (no live 7.2 scene places a projector: 70360275's only placement is test scene 1, where the 7.2 client draws a white cube with no prompt, 12-03 D-3): WLD-410 (test)
 - [ ] prerequisite (no 7.2 reader tells `AddNoGachaAvatarCardNotify` 12 and 2 apart, and the 7.2 new character card shows no level, 009 12-01): PRO-60, ACC-129 (test)
 - [ ] prerequisite (no seen 7.2 `ToTheMoonQueryPathReq` is option 2; every one is `NORMAL`): PRO-32 (test)
 - [ ] prerequisite (no seen 7.2 path query uses option 3): PRO-32 (test)
@@ -661,8 +662,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
-- [ ] client recovery (static: how the 7.2 client learns the fungus training runtime data with no `FungusFighterRuntimeDataNotify`): FEA-267 (test)
-- [ ] client recovery (static: whether the 7.2 client still holds projector gadget 70360275's model and use prompt, a white cube with no prompt on 12-03 D-3): WLD-410 (test)
 - [ ] client recovery (IDA: `ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
 - [ ] client recovery (IDA: the v72 `CoinCollectLevelData` has no `last_choose_skill_no`): FEA-285 (test)
 - [ ] client recovery (IDA: what fills the 7.2 roguelike page's counts of coins A and B, 132 and 133: the activity's `activity_coin_map` or the held items, as for 134): FEA-283 (test)
@@ -682,7 +681,9 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the summer time float signal notifies have no 7.2 command id): FEA-268 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: a screen listing finished quests or finished world quests; the parent reader keeps them like any other and the quest log has no completed tab, 058 12-03): QST-21 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which page the `ChapterStateNotify` handler's UI helper opens; no list screen keeps the states, 058 12-03): QST-25 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: scene 9 draws neither islands nor sea after `tp`, with its default tags sent): WLD-179 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: whether its fungus page shows the running training run from `ActivityInfo.fungus_fighter_info`'s progress list, the only 7.2 carrier, 062 12-03): FEA-267 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: whether a console-spawned `AirflowField` runs the avatar's airflow enter step, which sends `WatcherEventTypeNotify` type 5 while a type 5 watcher is armed, 12-03 B-11): QST-151 (test)
+- [ ] client recovery (a runtime read of the 7.2 client in scene 9: whether its `DreamIsland_LevelStreaming` blocks ship in 7.2, else which of tags 1035 to 1043, which nothing sets, draw them): WLD-179 (test)
 - [ ] client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 cmd ids of the other UGC dungeon editor requests and replies, whose shapes a static read cannot tell apart, 009 12-03): FEA-222 (test)
 - [ ] client recovery (IDA: the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)

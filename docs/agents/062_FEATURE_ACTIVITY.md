@@ -4112,8 +4112,12 @@ message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage 
 - Client recovery: neither `FungusFighterRuntimeDataNotify` nor `FungusFighterTrainingInfoNotify`
   has a 7.2 command id, so the gate drops both for a 7.2 session (older clients still get them);
   the training info reaches the 7.2 client only in `SceneGalleryInfoNotify`'s
-  `fungus_fighter_training_info`. How the 7.2 client learns the runtime data (fighters, backups,
-  round) is unknown.
+  `fungus_fighter_training_info`. The 7.2 export (12-03) carries `FungusTrainingProgressDetail`,
+  the runtime data's only body, in one place: `FungusFighterDetailInfo`'s
+  `training_dungeon_progress_detail_list` (7.2 field 7), which reaches the client only as
+  `ActivityInfo.fungus_fighter_info` (1343). No 7.2 message wraps it alone, so the 7.2 client can
+  learn the fighters, backups and round only from the activity info; whether official 7.2 lists
+  the running run there (3.4 lists only snapshots) is unread, so the server keeps 3.4's list.
 - Not built: `FungusFighterRestartTrainingDungeonReq` (050's dungeon restart is a stub), the
   snapshot re-entry at the transfer point (official `getTrainingDungeonEnterOpt`; the entry uses
   the born point), the pool previews (official `findMonsterPoolPreviewByPoolId`), the lone

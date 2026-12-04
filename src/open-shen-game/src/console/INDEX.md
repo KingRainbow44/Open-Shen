@@ -90,7 +90,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
   spawn, prop, godmode, quest, heal, custom), `ExecError` and its `AdminError` mapping. The
   grant runs under `ItemLimitType::GM`, as official GM does, and its reply names what each line
-  lost. `prop` sets every prop:
+  lost. A spawned vehicle gadget is world-gadget's `create_player_vehicle`, owned by the
+  target. `prop` sets every prop:
   a currency by granting or paying the difference, a debt through `CurrencyDebt`, persist stamina
   through world-combat's `change_avatar_stamina` on the current avatar (`change_stamina` without
   one) and temporary stamina as given. `godmode` inserts or removes
