@@ -6333,7 +6333,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `the_killer_owns_the_kill_and_rides_on_any_monster_die`,
     `both_death_events_carry_the_die_reason`, `a_second_kill_of_the_same_monster_does_nothing`,
     `a_dead_creature_that_is_no_monster_is_left_to_its_own_pipeline`
-  - [ ] **In-game:** kill a hilichurl through a script or command kill; it plays its death
+  - [x] **In-game:** kill a hilichurl through a script or command kill; it plays its death
     animation, disappears, and its group raises `ANY_MONSTER_DIE` (a trigger watching it fires, the
     server log shows the trigger).
   - [ ] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
@@ -6351,7 +6351,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   unlocking: WLD-227).
   - unit-tested: world-group `one_off_dead_monsters_are_not_respawned_by_a_refresh`,
     `a_saved_suite_inside_its_refresh_period_is_kept`
-  - [ ] **In-game:** kill every monster of a camp, leave until the camp unloads, return; the camp
+  - [x] **In-game:** kill every monster of a camp, leave until the camp unloads, return; the camp
     stays empty until its refresh time.
 - [x] **WLD-314** A challenge counts a kill before the monster leaves.
   - plan: 047
@@ -6377,7 +6377,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_ban_excel_drop_monster_names_its_script_drop_but_no_kill_drop`,
     `a_ban_excel_drop_monster_drops_nothing_as_its_hp_falls`
   - waiting: server data (079 "Monster drop tags")
-  - [ ] **In-game:** kill a group hilichurl whose script gives only a `drop_tag` (most camps in
+  - [x] **In-game:** kill a group hilichurl whose script gives only a `drop_tag` (most camps in
     Mondstadt); it drops Mora and masks.
   - [ ] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall
     around where it died, picking the Mora and masks adds them to the bag, and picking the particles
@@ -8464,13 +8464,13 @@ Crates: world-group (`challenge/`), world-dungeon, script-world-dungeon, feature
 Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2, M3. The challenge `ScriptLib` functions are WLD-189.
 - [x] **DUN-1** A group script starts a challenge (`DungeonChallengeBeginNotify` with its composed `param_list`), its progress shows through `ChallengeDataNotify`, and it finishes with `DungeonChallengeFinishNotify` and the group's success or fail event.
   - unit-tested: world-group `a_timed_kill_challenge_succeeds_on_its_last_kill`, `a_run_names_its_trans_no_on_its_start_and_finish_events`, `kill_count_in_time_splits_time_group_and_count`, `param_index_matches_the_official_table_for_every_type`, `trigger_in_time_pads_missing_params_with_defaults`, `trigger_in_time_fly_pads_its_time_group_with_the_own_group`, `guard_hp_adds_its_time_dec_only_past_four_params`
-  - [ ] **In-game:** start an open-world "defeat all opponents within the time limit" challenge in Mondstadt; the timer banner appears, the kill counter rises with each kill and the success banner shows after the last one.
+  - [x] **In-game:** start an open-world "defeat all opponents within the time limit" challenge in Mondstadt; the timer banner appears, the kill counter rises with each kill and the success banner shows after the last one.
   - [ ] **In-game:** at scene 3 x -3822, z -3096 (`tp -3822 335 -3096 3`), run `quest accept 7215906 --force` and `quest finish 7215906`, which refresh group 133213151 to suite 2 with its lone Kairagi: Dancing Thunder; attacking it starts challenge 180 (one kill in 120 s), and killing it shows the success banner, not the fail banner.
 - [x] **DUN-73** A challenge start is refused for an index already running in the group, an unknown id, a type `compose` does not build (`ELEMENT_TRIAL` refused as official, a plain `FATHER_SUCC_IN_TIME` start too: fathers start through DUN-13, `SHEILD_ABSORB_DAMAGE_COUNT` while `recompute_damage` is off, DUN-79) or a condition reading past the script's params.
   - unit-tested: world-group `starting_an_index_already_in_the_group_is_refused`, `unknown_ids_and_unsupported_types_are_refused`, `every_challenge_type_in_the_7_2_table_composes_or_is_refused_by_name`, `a_condition_reading_past_the_params_is_refused`, `element_trial_is_unsupported`, `a_shield_absorb_challenge_is_refused_while_recompute_damage_is_off`
 - [x] **DUN-2** A challenge's time limit runs on a 200 ms scene-clock timer: it fails once when the time runs out, and the script's duration calls add to or replace the deadline.
   - unit-tested: world-group `a_challenge_fails_once_when_its_time_runs_out`, `add_duration_moves_the_deadline_and_set_duration_replaces_it`, `in_time_breaks_at_its_deadline`, `in_time_reports_the_seconds_left_rounded_to_the_nearest`, `set_duration_leaves_exactly_the_given_seconds`, `a_negative_duration_change_shortens_the_in_time_deadline`
-  - [ ] **In-game:** start the same challenge and let the timer run out; the fail banner shows and the group's challenge gadget resets.
+  - [x] **In-game:** start the same challenge and let the timer run out; the fail banner shows and the group's challenge gadget resets.
 - [x] **DUN-3** A script stop raises its event without a record, a pause finishes with a pause banner and event, and a suite change fails the running challenges while events are muted.
   - unit-tested: world-group `a_script_stop_raises_its_event_but_sets_no_record`, `pause_finishes_with_a_pause_banner_and_event`, `a_suite_change_fails_the_running_challenges_while_events_are_muted`
   - [ ] **In-game:** start group 133108125's trigger-count challenge (DUN-11's check), then run `suite 133108125 1 @<uid>` while it runs; the challenge banner closes as failed and no success follows.
@@ -8498,7 +8498,7 @@ Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2,
 Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2, M3.
 - [x] **DUN-6** Kill conditions: kill count (its group, or every monster with group 0), kill a given config, kill fast (a slow kill breaks it), unnatural count, and time relax by kills (`TIME_INC`, `TIME_DEC`, capped); a challenge counts only its own group's deaths.
   - unit-tested: world-group `kill_count_counts_only_its_group`, `a_zero_group_kill_count_counts_every_monster`, `unnatural_count_starts_met_and_counts_its_group_to_its_limit`, `kill_fast_breaks_when_a_kill_is_too_slow`, `kill_monster_is_met_by_its_config_only`, `time_inc_relaxes_the_challenge_for_each_kill_of_its_group`, `time_dec_counts_only_monsters_of_the_challenge_group`, `time_inc_moves_the_in_time_deadline`, `a_capped_relax_never_leaves_more_than_the_limit`, `all_time_is_met_at_its_deadline`, `a_dec_relax_brings_the_all_time_deadline_forward_and_can_meet_it`, `a_challenge_only_counts_deaths_of_its_own_group`
-  - [ ] **In-game:** `dungeon 4011 @<uid>` (scene 40014) and start its challenge; group 240014002's `CHALLENGE_KILL_COUNT_FAST` (challenge 5) allows 15 s between kills: kill steadily and it keeps running, then wait more than 15 s before the next kill and it fails.
+  - [x] **In-game:** `dungeon 4011 @<uid>` (scene 40014) and start its challenge; group 240014002's `CHALLENGE_KILL_COUNT_FAST` (challenge 5) allows 15 s between kills: kill steadily and it keeps running, then wait more than 15 s before the next kill and it fails.
 - [x] **DUN-7** Team conditions: `SURVIVE` fails only once the whole team is dead (any life state but alive counts as dead), `DIE_LESS` fails one past its limit, `FROZEN_LESS` counts only the active avatar turning frozen; a player away from the group neither dies nor freezes into it, a guest near it does.
   - unit-tested: world-group `survive_breaks_only_when_the_whole_team_is_dead`, `die_less_breaks_on_one_more_than_allowed`, `frozen_less_breaks_at_its_limit`, `a_survive_challenge_fails_only_once_the_whole_team_is_dead`, `a_survive_challenge_counts_an_avatar_neither_alive_nor_dead_as_dead`, `each_death_counts_toward_die_less_and_one_past_its_limit_fails`, `only_an_avatar_turning_frozen_counts_toward_frozen_less`, `a_player_away_from_the_group_neither_dies_nor_freezes_into_its_challenges`, `a_guest_near_the_group_dies_and_freezes_into_its_challenges`
   - [ ] **In-game:** in scene 40021 (`tp 0 1 0 40021`), pick option 186 on worktop 9001 of group 240021009; group 240021019's `CHALLENGE_SURVIVE` (challenge 3, 300 s) starts as the first wave monster appears. Losing one avatar keeps it running, losing the whole team fails it.
@@ -8790,7 +8790,7 @@ Crates: world-dungeon (`statue.rs`), world-gadget (statue claims), game seam (`i
   - [x] **In-game:** clear a domain with at least 40 Original Resin and pick "Use 40 Original Resin to claim 2 times" at the reward tree; the resin drops by 40 and the reward list shows twice the panel's amounts.
   - [x] **In-game:** clear a domain alone and claim the reward tree; the reward panel opens with Exit and Continue challenge, and exiting gives no "You have not claimed the rewards" warning.
   - [x] **In-game:** after claiming the reward tree, the reward menu lists what was obtained and offers leaving (back to the domain door) and challenging again (the domain restarts).
-  - [ ] **In-game:** clear a domain and claim its reward tree; the reward panel lists what reached the bag, with Exit and Continue challenge, and leaving warns of no unclaimed rewards.
+  - [x] **In-game:** clear a domain and claim its reward tree; the reward panel lists what reached the bag, with Exit and Continue challenge, and leaving warns of no unclaimed rewards.
   - [x] **In-game:** as above in co-op with two 7.2 clients; each player's own claim opens their reward panel.
   - [x] **In-game:** clear a post-3.4 artifact domain (dungeon 5063) and claim its reward tree with original resin; the reward list shows artifacts of the sets its entry panel previews, with Mora and EXP items.
 - [x] **DUN-43** Stand-in resins claim three rolls where the row costs exactly 20 Original Resin: one Condensed, Fragile or Transient Resin, or the day's resin purchase in Primogems (counted as that day's purchase, the next price rising).
