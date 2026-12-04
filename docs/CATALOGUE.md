@@ -8981,7 +8981,6 @@ Crates: world-dungeon (`tower.rs`), feature-tower (`mirror.rs`), game seam (`tow
   - plan: 070; crates: feature-tower (`progress.rs`, `handlers.rs`), game seam (`tower.rs`)
   - unit-tested: feature-tower `an_entry_starts_the_upper_half_and_team_2_flips_it`, `a_stale_attempt_or_an_unchosen_team_keeps_the_half`, `passing_the_lower_half_keeps_it_until_the_next_entry`, `a_fail_in_the_lower_half_retries_the_level_from_the_upper_half`, `a_refused_entry_from_the_lower_half_keeps_it`
   - [x] **In-game:** pick two teams for floor 9 and enter chamber 1; clear the first half; the second half's monsters spawn with team 2 on the field. Clear it; the gate trace's `TowerCurLevelRecordChangeNotify` after the settle carries `is_upper_part` false, and chamber 2 starts with team 1.
-    - waiting: build (pack `7.2.0-wave99` carries the floor 9 to 12 chamber scripts, check pending; floors 1144 and 1145 have the same layout as floors 1142 and 1143)
   - [x] **In-game:** from the Abyss entrance (`tp 1639 197 -2660 3`) pick two teams for floor 5 and enter chamber 1 (dungeon 3341); clear both halves; the gate trace's `TowerCurLevelRecordChangeNotify` after the settle carries `is_upper_part` false, and chamber 2 starts with team 1. Fail chamber 2's second half and press Challenge Again; the retry starts with team 1.
 - [x] **DUN-65** Combat ends (`ServerCombatEndNotify`): the half change (`COMBAT_END_TOWER_HALF_LEVEL_END` 1), a tower level's settle (`COMBAT_END_TOWER_LEVEL_END` 2) and every dungeon settle (`COMBAT_END_DUNGEON_SETTLE` 3) join the player's unfinished list, sent whole on each end and after every scene entry until the client removes them (`ClientRemoveCombatEndModifierNotify`).
   - crates: world-dungeon (`combat_end.rs`, `tower.rs`), game seam (`dungeon.rs`)
@@ -9338,7 +9337,6 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
 - [x] **QST-52** Clock objective `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`): a window of game hours from its start day, wrapping midnight.
   - unit-tested: player-quest `game_time_tick_matches_a_window_that_wraps_midnight`, `game_time_tick_matches_a_plain_window_from_the_start_day_on`
   - [x] **In-game:** once main 464 runs, reach step 46405 (`GAME_TIME_TICK` window 18 to 6) at noon and set the clock to 20:00 from the time menu; the step finishes once the clock gets there, and not before.
-    - waiting: server data (079 "Quest accept data")
 - [x] **QST-53** Vehicle objective `ENTER_VEHICLE`: boarding the gadget `params[0]` names (any when 0), or riding it at the refresh; getting off never resets it.
   - unit-tested: player-quest `enter_vehicle_counts_its_vehicle_or_any_and_sets_while_one_is_ridden`
   - [x] **In-game:** type `quest accept 4003905 --force @<uid>`, then summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`) and board it; step 4003905 finishes as the avatar sits.
