@@ -2131,3 +2131,14 @@ its permission node).
     read.
   - QST-21: finished parents go through the reader above like any other; no static trace found a
     screen listing them. A runtime read of the 7.2 client settles both.
+- [12-04-2026] Static client pass on `fix/proto-client-recovery-12-04c` (QST-21, QST-25), docs
+  only.
+  - QST-25: the UI helper (RVA `0x10A91400`) opens no page. It builds a UI trigger interaction
+    (type 15) whose UI name is picked per state (1, 2 and 3 each have their own) and whose text
+    is the chapter's title, and runs it: a title card shown as the notify arrives. In state 2 it
+    also posts UI event 653 for one configured chapter. QST-25's check now looks for the end card
+    as the last quest finishes, with no relog.
+  - QST-21: no static trace ties a page to finished parents. The candidates are the Archive's
+    codex quest page (setup RVA `0x75B44C0`, update `0x75BACC0`) and the two quest review pages
+    (V2 setup `0xE587500`; v1 setup `0x77216F0`, update `0x7722F80`); the waiting line names the
+    runtime read.

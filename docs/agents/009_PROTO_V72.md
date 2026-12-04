@@ -8144,3 +8144,43 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     (0x153D34E00, a uint64 and a uint64 list), which handles no repeated uint64 and retcode reply,
     so 7.2 has no `RogueSwitchAvatarRsp`. Whether 1365 is a roguelike message at all is for 062's
     open question.
+- [12-04-2026] (04:10:00) `fix/proto-client-recovery-12-04c`, static read of the 7.2 client for
+  the waiting runtime reads (GCG-103, PRO-319, DUN-85, ACC-297, PLT-92, PRO-13, CMB-168, QST-21,
+  QST-25, WLD-179).
+  - Card game stage starts (GCG-103, PRO-319): `GCGStartChallengeReq` (28796) is built only by
+    0x1512CCBA0, from closures of the check reward reply's handler (0x1512C33D0); the check reward
+    request's sender (0x1505D6480) is never passed level type 12 or 13. The Endless Swarm main
+    page's start (0x151B1C700) sends 23044 through the activity module (0x14ED2C1D0) and the
+    puzzle main page's (0x1488BE9E0) sends 20762 (0x151D971D0), each with one `uint32`, the
+    picked stage's level row id, at 2 and at 6. Base adds `GCGPVEInfiniteStartGameReq` (2103) and
+    `GCGPVEPuzzleStartGameReq` (2104), names guessed; v72 maps them with goldens
+    `v72_gcg_pve_infinite_start_game_req_is_23044_with_the_stage_at_2` and
+    `v72_gcg_pve_puzzle_start_game_req_is_20762_with_the_stage_at_6`. Replies are not
+    identifiable: the retcode and level id shaped candidates (2459, 27932, 1176, 5385, 25765,
+    4622) have toast-only handlers. The Endless Swarm page's reader (0x14CDAEFE0) confirms
+    `level_best_score_map` as stage row id to best score.
+  - `GCGPVEStartGameRsp`: blocked. Nothing waits on 330's reply and every candidate only toasts,
+    so the client cannot tell its id. `is_gcg_pve_mode_open` (offset 0x20 in all three details):
+    the `GCG_PVE` hard page reads it through 0x1517A1450 (returns true when it is unset) into the
+    page's "activity ended" setter (0x1519D4CC0), whose native body ignores the argument; the
+    Endless Swarm detail getter's four callers never read it. Sent true, which is safe.
+  - Leave Domain (DUN-85): the dungeon quit (0x153A39630) takes the confirm dialog and empty
+    7067 path only when 0x148287380 is true: dungeon state 5, or state 1 on a `DUNGEON_BEYOND`
+    (105) row. A char master row (93) sends `PlayerQuitDungeonReq` straight away, so the seen
+    menu close means the pause menu never reached the quit; the waiting line names the trace.
+  - `AvatarChangeAnimHashReq` (ACC-297): the builder (0x14BDB6C30) is called by an animator
+    state event (0x14A9B2FA0, gated by a flag at 0x20) and by the humanoid move component's tick
+    (0x150FF4490, call at 0x150FF59BA); which avatar triggers it is asset data, a runtime read.
+  - `GetPlayerTokenRsp` (PLT-92, PRO-13): the reply's bools are 646 (0xC4), 11 (0xC5), 1352
+    (0xDC), 74 (0xDD) and 1 (0xDE); both handlers (0x1507E8DE0, 0x151236B00) pass the reply to
+    virtualized code, and no native code reads any of them. Blocked; the guessed names stay.
+  - `AttachAbilityStateResistance` (CMB-168): the action registry's static constructor
+    (0x149A98990) adds the action's class to the server-sent set at 0x149A989F3, as it does
+    `ChangePhlogiston` at 0x149A997E1, so each run goes out as an ability invoke.
+  - Chapters and finished quests (QST-25, QST-21): see 058 12-04. The chapter notify's helper
+    (0x150A91400) runs a type 15 UI trigger per state; no page lists finished quests statically.
+  - DreamIsland (WLD-179): the 7.2 `ClientSceneTagConfigData` gives tags 1036 to 1043 client-side
+    expressions over the `DI_` tags (1038 `DreamIsland_0_0_BaseTerrain` is
+    `!DI_PP01 && !DI_PP02 && !DI_PP03`); 1035 has none. The default-valid `DI_` tags are 1012, 1014,
+    1017 and 1020, so the server need not set 1035 to 1043. Whether the 7.2 install ships the
+    `PP02` block stays a runtime read.
