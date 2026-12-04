@@ -391,10 +391,11 @@ max HP`; a dead avatar stays down and the bench is untouched. Official GM `HP [a
 exists to bring a whole team under 043's no-hurt revive cut (CMB-134), so it has no official
 twin, and the flat-delta form is not built.
 
-`kill self` is official GM `KILL SELF`: 043's `all_avatar_die_as` with `PLAYER_DIE_KILL_BY_MONSTER`
-(official `allAvatarDie(PLAYER_DIE_KILL_BY_MONSTER)`), so every living field avatar falls with its
-HP kept and the dungeon's die prompt, revive and settle rules run as for a real wipe; it replies
-`the field team is down`, and with no current avatar in a scene it refuses. Official `KILL`'s
+`kill self` takes every living field avatar to 0 HP through the damage path (`SUB_KILL_SELF`,
+killed by a monster, current avatar last), so the dungeon's die prompt, revive and settle rules run
+as for a real wipe. Official GM `KILL SELF` (`allAvatarDie`) keeps HP, which slips a dungeon team
+back in place with no prompt, so this deliberately differs. It replies `the field team is down`,
+refuses under godmode and with no current avatar in a scene. Official `KILL`'s
 `ENTITY`, `MONSTER`, `PARTNER` and `GADGET` forms are not built (`killall` covers `MONSTER ALL`).
 
 `serverbuff add <buff_id>` pushes player-core's `AddServerBuff` intent (054) for the target's
