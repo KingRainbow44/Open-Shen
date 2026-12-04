@@ -476,7 +476,9 @@ Tests: `scripts.rs` `a_point_resolves_by_name_in_its_scene_or_from_its_placed_fo
   `isRefreshSingleModeOnly` (official `internalRefreshQuestProgress`; the flag is server data read
   from `Server/QuestAccept.json`, 079#quest-single-mode-refresh-flag); roll back every main with a step in the book to its highest-order
   live `isRewind` step, a main with none left alone (official `tryRollbackAllParentQuest`, the
-  checkpoint return players see after logging out mid-quest); accept with no event
+  checkpoint return players see after logging out mid-quest, so while prologue main 351 is live
+  on 35100 every login lands on `Q351PlayerRewind1` in scene 3, whatever the saved spot, until
+  35102 moves the point to `Q351PlayerRewind2` and 351 finishing ends it); accept with no event
   (`tryAcceptQuestByCond(QUEST_COND_NONE)`) the entrances of every main with no parent
   (`QuestTables::entrances_of`, official `findParentQuestEntrance`) and every child of the
   others, skipping finished non-repeatable parents, with every check run before the first accept
@@ -2161,3 +2163,11 @@ its permission node).
   `a_login_drops_a_gm_accepted_rewind_step_whose_accept_conds_do_not_hold` and
   `a_login_accepts_a_gm_accepted_rewind_step_again_while_its_accept_conds_hold`, the first seen
   failing with the re-accept switched to the GM source.
+- [12-04-2026] (22:16:00) on `fix/player-core-login-position`: new accounts (A16) always log in
+  at 2739.7 194.6 -1711.1 in scene 3, whatever their last teleport. Not a save bug: the login
+  rollback of prologue main 351 (live on rewind step 35100) moves the entry to
+  `Q351PlayerRewind1` over the saved spot. Official 3.4 does the same: `tryRollbackAllParentQuest`
+  rolls back every live parent with a `min_rewind_quest`, and `movePosAfterRollbackQuest` sets
+  `is_move_pos_on_login_`. No server change; already pinned by
+  `a_lower_mains_rewind_point_takes_the_login_before_a_later_mains_room_point`. Relog-in-zone
+  checks need an account with 351 finished (or no live main with a rewind point).
