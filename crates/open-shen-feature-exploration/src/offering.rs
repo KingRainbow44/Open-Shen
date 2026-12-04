@@ -1,6 +1,7 @@
 //! Offering trees and shrines, official `PlayerOfferingComp`: offered items raise a level.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
@@ -190,9 +191,9 @@ pub(crate) fn on_offering(
             let offering_data = client_data(data.exploration(), req.offering_id, &record, got);
             rsp.offering_data = Some(offering_data);
 
-            // The 7.2 client's panel redraws from this notify, not from the reply.
+            // Sent before the reply, it hides the level rise from the 7.2 client's reply handler.
             if outcome.retcode == Retcode::SUCC {
-                notify_all(world, ctx.player);
+                notify_after_reply(world, ctx.player);
             }
         }
         Err(retcode) => rsp.retcode = retcode.0,
@@ -698,6 +699,21 @@ fn client_data(
     }
 }
 
+/// A zero-delay timer, so the notify leaves on the next tick, after the reply.
+fn notify_after_reply(world: &mut World, player: Entity) {
+    let resend = TimerSpec {
+        clock: Clock::Wall,
+        delay: Duration::ZERO,
+        repeat: Repeat::Once,
+        owner: player,
+        callback: |world, fired| notify_all(world, fired.owner),
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, resend) {
+        warn!("offering data resend not scheduled: {error:?}");
+    }
+}
+
 /// Official `notifyAllData`.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let offerings = world.get::<Offerings>(player).cloned().unwrap_or_default();
@@ -802,16 +818,21 @@ mod tests {
     }
 
     #[test]
-    fn a_paid_offering_resends_every_offerings_data_and_a_refusal_none() {
+    fn a_paid_offering_resends_every_offerings_data_after_the_reply_and_a_refusal_none() {
         let mut harness = Harness::new();
         harness.open_offerings();
         harness.give(FRUIT, 3);
+        let now = harness.world.resource::<WallClock>().now();
 
         harness.offer(OFFERING_STEP);
+        let with_reply = harness.sent_of::<PlayerOfferingDataNotify>();
+        harness.advance_to(now.0);
         let paid = harness.sent_of::<PlayerOfferingDataNotify>();
         harness.offer(OFFERING_STEP);
+        harness.advance_to(now.0);
         let refused = harness.sent_of::<PlayerOfferingDataNotify>();
 
+        assert!(with_reply.is_empty(), "{with_reply:?}");
         let [notify] = &paid[..] else {
             panic!("one notify expected, got {paid:?}");
         };
