@@ -719,8 +719,8 @@ each proves:
   fail or pause event for: `CLIENT` (the activities' client stops) or `EXIT_VIEW` (`clear` on the
   last viewer leaving). The names are known (`NONE`, `SCRIPT` = 1, `EXIT_VIEW`, `CLIENT`), the
   order of the last two is not. Built as if `EXIT_VIEW` raises its events (the view-exit fail
-  keeps raising `CHALLENGE_FAIL`); settle with the 3.4 server binary's enum, or a recording of a
-  walk-out fail and whether the group's fail trigger runs.
+  keeps raising `CHALLENGE_FAIL`); settle with the 3.4 server binary's enum, or server-only data of
+  a walk-out fail and whether the group's fail trigger runs.
 
 - The 7.2 `DungeonChallengeConfigData` flags 42 rows `isSuccessWhenNotSettled` (the sandworm's
   2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a column 3.4 lacks. Answered
@@ -1291,3 +1291,13 @@ each proves:
   (every life state but alive is dead). The world-group test harness's `team` puts each member
   on the field in slot order. Test
   `a_survive_challenge_counts_an_avatar_neither_alive_nor_dead_as_dead`, seen failing first.
+- [12-04-2026] (10:05:00) A-20, why F on the arena selector opens no page. The 7.2 selector
+  70360146 (`SceneObj_Area_Md_Property_Prop_NoChestChallenge_01`) opens interaction
+  `UI/open_activity_arena_challenge_page`, a `UI_TRIGGER` for `ArenaChallengePageContext` (the
+  `ClientLockGameTimeNotify` on F is that trigger). In the 7.2 client that context is the V5 arena
+  page: its constructor takes the `ArenaChallengeV5` module (131) and `SetupView` (0x14C686F90)
+  asks for the activity of type `NEW_ACTIVITY_ARENA_CHALLENGE_V5` (5102) and returns with nothing
+  shown when there is none. Schedules 5019001, 5034001, 5085001 and 5151001 are type 1402, so no
+  detail of theirs is read, whatever the server fills; only 5214 is a V5 activity. Not fixed: the
+  old arenas need a 7.2 page the client lacks, and the V5 arena (its detail, 5214) is not built.
+  The arena in-game checks of DUN-8 and DUN-113 are blocked on it; KNOWN_ISSUES has the entry.

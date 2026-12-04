@@ -1540,7 +1540,7 @@ Events entry, and none goes out while 4700 is closed.
    0x1B4) inlined: against `NONE` (0x149D70E08, 0x149D77B3C, 0x149D80468), against 3 in the
    settle handler (0x149D704E5) and against 1 on the page that shows field 8 (0x14BD741A0). No
    read found in the module's or the Theater pages' code tests 2, so the state after a pick is
-   not settled statically; a recording of an official run's 312 after a pick and after a won
+   not settled statically; server-only data of a run's 312 after a pick and after a won
    act settles 6 and 9. Round 6: the read against 3 at 0x149D704E5 is in the module's
    `OnNotify` (0x149D70290) on `LevelLoadFinish`, not a settle handler: when the module's check
    of the loaded scene's id (0x149D70F90) fails, a state other than `READY_ENTER_FIGHT` sets the
@@ -1677,13 +1677,13 @@ Events entry, and none goes out while 4700 is closed.
 24. Agent pick (follow-up): 312 lists every act of the run with a row from the cast pick on,
     rather than only the acts reached. Nothing static settles it: the client's new act flag is
     skipped while the run's field 7 is 0, which Open Shen did not send before L31-2, so it is no
-    evidence either way. A recording of a run's 312 settles it. Official lists only the tarot
+    evidence either way. Server-only data of a run's 312 settles it. Official lists only the tarot
     acts at 10, each added when the run reaches it; the regular acts show only as the level at
     2. Not rebuilt yet.
 25. Open (follow-up): the act's bool at 11 is left unset. The apply counts the acts with it set,
     not those with `is_finish`, into the module's cleared count, so with it unset that count
     stays 0 however many acts are won. Setting it on a finished act would make that count follow
-    the won acts, if 11 means "cleared"; what it means is not recovered, and a recording of a
+    the won acts, if 11 means "cleared"; what it means is not recovered, and server-only data of a
     run's 312 after a won act settles it. The FUT-11 act 2 check is where it shows. Round 5:
     that count (the module's 0x1EC, the acts with 11 plus the run's list at 15) is written by the
     apply and read nowhere in native code, and 20120's summary keeps 11 apart from `is_finish`
@@ -1692,7 +1692,7 @@ Events entry, and none goes out while 4700 is closed.
 26. Open (follow-up): the run's `level_id` at 2 stays 0 while the current act at 14 names the
     act's level. If 2 is the current act's level, a page keyed on it disagrees with 14 today, and
     setting it to `cur_level`'s `level_id` would fix that; if it is something else, setting it
-    would break that. A recording of a run's 312 settles it. Round 5: the apply stores it at
+    would break that. Server-only data of a run's 312 settles it. Round 5: the apply stores it at
     0x1F4; its getter (0x149D838F0) has no native caller, but page code reads the field inlined
     (see 4), and two pages look it up as an id among the act list's entries (0x148ED5F00). That
     fits "the current act's level", but the entry's id (instance 0x24) is not tied to an act
@@ -1733,7 +1733,7 @@ Events entry, and none goes out while 4700 is closed.
     entrance in scene 1004, where they entered it; whether official does that, or keeps the
     player in the lounge for the next season, is not on the client. Answered (q333 assumed): the
     lounge's 29278 quits it through 050's `quit`, as leaving it normally, back to the entrance.
-    A recording of a season end while standing in the lounge would confirm it. It quits only
+    Server-only data of a season end while standing in the lounge would confirm it. It quits only
     once the season is over (no current season, or the run's season is no longer current): the
     client's season end runs only from the detail apply, and Open Shen sends no detail (11 or
     163), so it cannot fire here, while late duplicates still reach the lounge (the act end page's
@@ -1750,7 +1750,7 @@ Events entry, and none goes out while 4700 is closed.
     lounge entry after a run. Built on the assumed answer (q362): 163
     (`RoleCombatScheduleDetailNotify`, the detail at 8) at each of those moments and after a
     surrender, while 4700 is open and a season is current, carrying 1 and 15 as 28867 does; its
-    other fields stay unset until a recording of an official 163 settles them.
+    other fields stay unset until server-only data of an official 163 settles them.
 31. Open (entry path): what the Events sub page's goto button runs. Its handlers bind through
     delegates whose targets are filled at run time. Live trace wanted: hook `OCNPGOPEEKC`'s
     `HFFPFDFELOJ`, `DPOMGAONAPG`, `PEHIGEANNNJ`, `NMGFAGGJGAE`, `GKAFGGMLNJB` and `IEEBOHKKCDJ`
@@ -1778,15 +1778,15 @@ Events entry, and none goes out while 4700 is closed.
 33. Open (round 7, QST-240): whether the 7.2 Moon reactions (`MOON_SHOCK` 40, `MOON_OVERGROW` 41,
     `MOON_CRYSTALLIZE_WATER` 42) count toward the Electro-Charged, Bloom and Crystallize targets,
     and the Star ones (44, 45, 47, 48) toward Superconduct and Swirl. The target text names only
-    the 3.4 reactions and no client code reads the codes, so they count toward none. A recording
-    of an act whose reaction target finished, with the 7.2 reaction metas of the act, settles it.
-    The `SWIRL_*_ACCUMULATE` codes (21 to 24) count toward nothing either: the Theater ability's
+    the 3.4 reactions and no client code reads the codes, so they count toward none. Server-only
+    data of an act whose reaction target finished, with the 7.2 reaction metas of the act, settles
+    it. The `SWIRL_*_ACCUMULATE` codes (21 to 24) count toward nothing either: the Theater ability's
     reaction mixin does not list them, and whether a player's Swirl ever reports one is untested.
 34. Agent pick (round 7, QST-240): a reaction target's count starts over on every arrival in the
     act, a restart's rejoin included, as a retry is a fresh attempt; 677's target list carries
     only the reaction targets the server counts, so the client shows its row's own value for the
     others; a target's coin at 4 is the act row's entry keyed by the target's id, since
-    `Server/RoleCombatAct.json`'s entries are recorded from the same settle list, and the target
+    `Server/RoleCombatAct.json`'s entries follow the same settle list, and the target
     row's own coin (`IIMMOBMABBK`) when no entry names it, the value the page shows by default;
     the act's pay withholds the entry coin of a reaction target 677 reports unfinished. A
     finished reaction target with no entry adds nothing to the pay: its row coin is shown only.

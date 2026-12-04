@@ -704,7 +704,7 @@ client's ordinary arrangement save, which 052 validates. Each call answers its r
   (before the slot checks); the search after "in the own home" (before the code checks; the save
   to slot reads none); the preview after edit mode (before the empty code check). Which slot of
   `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (5, 10, 1, 3 in 7.2) each reads is server data (079 "Home
-  blueprint cooldown slots"); until a recording names them, each reads the smallest filled slot
+  blueprint cooldown slots"); until server-only data names them, each reads the smallest filled slot
   (1 s), never longer than the one official reads (built on the equal fallback).
 - Not built: the audit refusal (`HOME_BLUEPRINT_CAN_NOT_CREATE_IN_AUDIT`), which needs an audit
   service.
@@ -1180,7 +1180,7 @@ create, option, search and preview cooldowns is server data, not a client value:
 through getters whose bodies are not in the sources, and the 7.2 client never reads the constant
 for these requests (its search sender 0x14CB63A40 and save sender 0x14F093BC0 send without a time
 check). [079 "Home blueprint cooldown slots"](079_SERVER_DATA.md#home-blueprint-cooldown-slots)
-says how a recording settles it; until then the cooldowns read the smallest slot (Handlers).
+says how server-only data settles it; until then the cooldowns read the smallest slot (Handlers).
 `PlayerApplyCreateBlueprintNotify` is
 7.2 9827 (009 11-28), sent to the owner by the owner-confirm apply (Handlers).
 
@@ -1218,7 +1218,7 @@ answered, and the slot row (0x1511220D0) for the shown state; note what B's slot
 the saved slot, whose field 4 is unset. The trace checks only how the 7.2 client
 takes our answer: which empty slot official fills and whether official kept the searched code
 are not on the client, and [079 "Home blueprint save to slot"](079_SERVER_DATA.md#home-blueprint-save-to-slot)
-says how a recording settles them. The same trace shows whether the slot row offers a copy
+says how server-only data settles them. The same trace shows whether the slot row offers a copy
 toggle on a saved slot: the slot answers `is_allow_copy` true whatever the author sets later,
 and a toggle sent for it is refused by multi's owner check (`FAIL`). The copy option stays as
 built until the trace shows that toggle.
@@ -1282,7 +1282,8 @@ marked blocked in the crate's `INDEX.md`.
    Answered (human, 11-28-2026): "First empty slot, keep the searched code (recommended)", with
    the note "Note to verify with a client trace (and potentially capture)". Built as Handlers
    describes; the trace is under Client recovery ("Live trace wanted, the save to slot") and the
-   recording is [079 "Home blueprint save to slot"](079_SERVER_DATA.md#home-blueprint-save-to-slot).
+   server-only data is
+   [079 "Home blueprint save to slot"](079_SERVER_DATA.md#home-blueprint-save-to-slot).
    Both still to run.
 2. Official caps the `FurnitureMakeHelp` ops queued for one owner at 10 (`onHelpPlayer` sets
    `OfflineOpData.max_length`), so a crowd of visitors cannot fill the owner's queue. Ours queues
@@ -1651,7 +1652,7 @@ marked blocked in the crate's `INDEX.md`.
   Handlers describes: `LookupPurpose::Save`, `first_empty_slot`, `SlotOrigin` (saved as
   `BlueprintSlotBin.saved_from_other`, field 8, lock blessed) sent as `is_save_from_other`, and a
   saved slot's delete kept local. The verification is recorded, not run: the client trace is
-  "Live trace wanted, the save to slot" (a HOM-76 in-game check), the recording is 079 "Home
+  "Live trace wanted, the save to slot" (a HOM-76 in-game check), the server-only data is 079 "Home
   blueprint save to slot". Nothing the 7.2 client shows contradicts the answer: its reply handler
   fills whichever empty slot the reply names and its slot row hides the code of a saved slot.
   Tests `saving_needs_the_own_home_a_well_formed_new_code_and_an_empty_slot`,
@@ -1811,6 +1812,6 @@ marked blocked in the crate's `INDEX.md`.
   `now < last + cd` in whole seconds at official's place in each order, and stamp only a request
   that goes on (a create as its layout goes to multi). Built on the equal fallback: each reads the
   smallest slot of `CONST_VALUE_HOME_BLUEPRINT_CD_LIMIT` (1 s in 7.2), never longer than the slot
-  official reads, until 079 "Home blueprint cooldown slots" names them from a recording. The
+  official reads, until 079 "Home blueprint cooldown slots" names them from server-only data. The
   save to slot waits none. Four tests seen failing on stubs first; one
   create test now waits out the cooldown between its two creates. In-game: one check, not run.

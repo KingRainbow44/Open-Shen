@@ -1553,7 +1553,7 @@ puzzle stages" below).
   packet either one receives after 330 goes out.
   Blocked 12-04-2026: the 7.2 client alone cannot tell the id, as nothing in it waits on the
   reply and every candidate only toasts; it stays unmapped (009 12-04).
-- Not built: the affixes' effects (the skill affixes wait on their recording).
+- Not built: the affixes' effects (the skill affixes wait on server-only data).
   `GCGPVEStartGameRsp` has no 7.2 id (live trace above); it only matters for a refusal's toast.
 
 **Endless Swarm and puzzle stages (GCG-103, activity types `GCG_PVE_INFINITE` 3803 and
@@ -2138,7 +2138,7 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     reads as such an id-only row too (`GcgTables` load, `with_named_matches`), so 103 to 125
     queue and their schedules' pages open once their mode is built. Their server columns
     (`ai_game_id`, the punish times, the scores) stay server data (same 079 entry), and a
-    recorded row replaces the id-only one.
+    server-only row replaces the id-only one.
   - With no reroll the change to `Dice` allows no seat, as the 7.2 client sets up a reroll only
     for an allowed seat (agent; official 3.4 has no such game). Omnipotent Guide's fixed faces
     come before any other card's (an elemental artifact's `Effect_Fix_<El>_2`), as its text

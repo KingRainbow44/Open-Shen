@@ -44,6 +44,6 @@ file's `areaId` only when no 7.2 area holds it.
 
 **What a fix looks like:** a `scene<scene>_environment.json` per scene, in the shape above, holding
 every 7.2 zone with its polygon, height range, `envType`, `animalMaxNum` and `refreshTime`, taken
-from the official 7.2 data or recorded against the 7.2 client (where butterflies, crabs and
+from the official 7.2 data or inferred against the 7.2 client (where butterflies, crabs and
 fireflies appear on their own). The fix belongs in the resource pack repository, which builds the
 pack's `Scripts/`.

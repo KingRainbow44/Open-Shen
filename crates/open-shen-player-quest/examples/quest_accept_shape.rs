@@ -53,8 +53,8 @@ fn render(data: &ResourcePack, found: &[ShapeFinding]) -> String {
 client data official reads. Plan 080 (`docs/agents/080_QUEST_ACCEPT_AUDIT.md`) defines each kind
 and the rule that reshapes it.
 
-**Derived** findings are settled offline by 080's rules; **Hint** findings only pick what to
-record on the official server. **Blocking** means the step can never finish and a `finishParent`
+**Derived** findings are settled offline by 080's rules; **Hint** findings only pick what
+server-only data to look for. **Blocking** means the step can never finish and a `finishParent`
 step waits on it, so the main never ends. The anchor is the step the rules co-accept the step
 with. A finding on a row that official 3.4 holds the same is not a fix to make: 080's Progress
 lists the mains where that is so (1014, 1015 and 2009).

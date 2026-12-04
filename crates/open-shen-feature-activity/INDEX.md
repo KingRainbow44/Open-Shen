@@ -428,7 +428,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `LanternRiteDoFireworksReformReq` answer. The challenge galleries are not built.
 - `src/ley_line.rs`: The `LEY_LINE_CHALLENGE` kind (plan 083, Stygian Onslaught):
   `current_schedule`, `level_for`, `validate_teams`, `popular_is_stale`, `dungeon_for` and
-  `start_ley_line` (20391's checks, then the lowest boss with a recorded dungeon in
+  `start_ley_line` (20391's checks, then the lowest boss with a server-only dungeon in
   `Server/LeyLineFight.json`, else the difficulty's dungeon, else the season's first, at the
   level's revise level, `LeyLineFight` on the scene), `record_clear`, `kept_clears` (per player
   in the `feature-activity/ley-line-clears` save part, so a new season's schedule keeps them),

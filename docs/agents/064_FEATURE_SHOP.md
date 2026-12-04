@@ -485,14 +485,14 @@ schedule as AstaPS sends (its one schedule, 6700, has index 1), and plans 2 to 4
 2000 to 4800, whose index `BattlePassRewardPlanExcelConfigData` keys its plans by. The notifies'
 own plan stays unset, as AstaPS sends it.
 
-The recorded default has a home: 017 reads the optional `Server/BattlePassRewardPlan.json` onto
+The server-only default has a home: 017 reads the optional `Server/BattlePassRewardPlan.json` onto
 `BattlePassScheduleRow::reward_plan`, one row per schedule id: `{"scheduleId": 2101, "plan": 1,
 "options": [{"optionValue": 1, "optionFlag": false, "battlePassPlan": 1}, ...]}`. The option
 fields carry the base proto's `BattlePassRewardPlanOption` names (`option_value`, `option_flag`,
 `battle_pass_plan`), not the 7.2 wire numbers. A schedule with a row sends the row's options in
 its order instead of the five plan 1 options, a chosen plan still winning its tier (keyed by the
 option's 1-based position, which with options listed by band is the band), and both notifies' `battle_pass_plan` carries the row's `plan`, also
-after a choice: what official sends there once a plan is chosen is unrecorded
+after a choice: what official sends there once a plan is chosen is unknown
 (`079#battle-pass-reward-plans`), so it is kept. Claims on any schedule pay from the plans its
 options are drawn with (`reward_plan_options`, the one source for the track and the claims), the
 row's until the player chooses. A schedule without a row keeps everything above unchanged. A row
@@ -985,7 +985,7 @@ recharge) under the feature each proves:
   in both the options and the claims, a level's track pays at most one plan's list, the plan
   reply goes out before the schedule notify, and `grant_product` refuses an unknown product
   before the refreshes.
-- [x] A schedule's recorded default plan from 017's optional `Server/BattlePassRewardPlan.json`
+- [x] A schedule's server-only default plan from 017's optional `Server/BattlePassRewardPlan.json`
   (Battle pass, Reward plans): its options and the notifies' plan, claims from its plans until
   one is chosen; tests first.
 - [x] Tester fixes: every refresh but the login's notifies the schedule, so a season set or
@@ -1182,7 +1182,7 @@ recharge) under the feature each proves:
   option's `option_value`, so a plan row whose options are not 1 to 5 drew and paid the row's plan
   forever; the choice now goes to the option values the schedule offers and the reply lists them.
   `row_plans`, `claimable_plans` and `plan_on_tier` are gone: the claims read `reward_plan_options`.
-  The notifies' `battle_pass_plan` keeps the row's `plan` after a choice (unrecorded, 079). A
+  The notifies' `battle_pass_plan` keeps the row's `plan` after a choice (unknown, 079). A
   calendar fetch, which every spawn makes, sent every unchanged pass in the world a schedule notify;
   only one that moves the running season does now. A mission point claim taking nothing now sends
   the schedule notify before `FAIL`, as official `takeMissionPoint`. Tests:

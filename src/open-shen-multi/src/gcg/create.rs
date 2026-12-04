@@ -339,7 +339,7 @@ fn stage_rounds(tables: &GcgTables, game_id: u32) -> Option<u32> {
         .map(|stage| stage.rounds)
 }
 
-/// The game's recorded PvE intentions, for its NPC side (076 "PvE intentions").
+/// The game's PvE intentions from the pack, for its NPC side (076 "PvE intentions").
 fn planned_intentions(tables: &GcgTables, game_id: u32) -> Vec<PlannedIntention> {
     tables
         .pve_intentions

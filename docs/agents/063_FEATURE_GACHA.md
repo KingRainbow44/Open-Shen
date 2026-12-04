@@ -813,7 +813,7 @@ rows `GACHA_TYPE_SPECIAL_ACTIVITY_AVATAR`, weapon rows `GACHA_TYPE_ACTIVITY_WEAP
 the pack's one `GachaWishConfig` row: `GACHA_TYPE_ACTIVITY_WEAPON`, `GACHA_ITEM_PARENT_S5`,
 `wishMaxProgress` 1, the 7.2 rule (AstaPS's 1); official 3.4 and Grasscutter's `GachaBanner.java`
 default took 2. The row is authored, not recovered: the 7.2 server's own value is the
-`wish_max_progress` of a recorded `GetGachaInfoRsp` (`079#gacha-banners-and-pools`).
+server-only `wish_max_progress` of `GetGachaInfoRsp` (`079#gacha-banners-and-pools`).
 Sort ids (agent): 10000 character, 9900 wish-2, 9800 weapon, all below the Beginners' Wish. Every
 banner the 7.2 client ships art for is a row, open or not; adding rows never changes which banners
 the calendar shows. Rows `302` and `304` to `308` are hand-written, Inferred, for prefabs the
@@ -1044,12 +1044,12 @@ In-game checks live in `docs/CATALOGUE.md` (10.1 Wishes) under the feature each 
 - [x] Rows for the prefabs the 7.2 client ships past every source (`302`, `304` to `306`, `308`),
   inferred from their art; the calendar's open banners unchanged.
 - [x] Banner titles: every row's `titleTextmap` checked against the 7.2 client's
-  `ManualTextMapConfigData`, so no title needs a recording.
+  `ManualTextMapConfigData`, so no title needs server-only data.
 - [x] Vesna's banner: prefab `A307`, her art and Vodyanitsa's four-stars, title `A0250`.
 - [ ] Mitya and the six five-star weapons without a row: in the 7.2 client, open a test row on
   each prefab from `GachaShowPanel_A309` (and `UI_Tab_GachaShowPanel_A309`) up until one fails to
   load, note whose art each carries, the four-stars and, on a weapon panel, the two five-stars;
-  then add their rows. Client data, no recording. Blocked: needs the 7.2 client rendering each
+  then add their rows. Client data, not server-only. Blocked: needs the 7.2 client rendering each
   panel (FEA-7).
 - [ ] Four-star up lists of `304` and `305`: name the three four-stars their art shows. Blocked:
   the four-stars show only in the panel art (11-24-2026 12:00:00 entry, FEA-8).
@@ -1070,7 +1070,7 @@ In-game checks live in `docs/CATALOGUE.md` (10.1 Wishes) under the feature each 
 - [x] Pack repository: `tool/scripts/gacha_hk4e.py` reshapes the 7.2.0 overlay, format 2.7 with
   the new overlay keys, merged only after the server change above.
 - [x] Epitomized Path on weapon event rows: the pack repository's `GachaWishConfig` row (one Fate
-  Point in 7.2, two in 3.4); 079's recording of `wish_max_progress` replaces it.
+  Point in 7.2, two in 3.4); 079's server-only `wish_max_progress` replaces it.
 - [x] The 400 record's own totals and daily count (official keeps one; 400 shares the 301 record
   here) and the `GachaRestrictConfigData` restrictions, which the design answers as always false
   today; design both against `player_gacha_comp.cpp` first.
@@ -1258,11 +1258,11 @@ In-game checks live in `docs/CATALOGUE.md` (10.1 Wishes) under the feature each 
   run's title. Not built: four-star up lists for `304` and `305` (not identified). In-game checks
   are unticked on the crate's `INDEX.md`.
 - [11-23-2026] (15:29:44) Banner titles after the 3.2 rows: the 7.2 text map is client data and
-  ships in the excel dump, so no recording is needed. Every row's `titleTextmap` is a key of the 7.2
-  `ManualTextMapConfigData` (the rows already carry the character-keyed `A0{n}` titles, Skirk's
-  `UI_GACHA_SHOW_PANEL_A0236_TITLE` among them), and each coloured title matches its five-star's
-  element. The pack repository's overlay README says where the keys come from. In-game check
-  unticked on the crate's `INDEX.md`.
+  ships in the excel dump, so no server-only data is needed. Every row's `titleTextmap` is a key of
+  the 7.2 `ManualTextMapConfigData` (the rows already carry the character-keyed `A0{n}` titles,
+  Skirk's `UI_GACHA_SHOW_PANEL_A0236_TITLE` among them), and each coloured title matches its
+  five-star's element. The pack repository's overlay README says where the keys come from. In-game
+  check unticked on the crate's `INDEX.md`.
 - [11-23-2026] (15:30:14) Banner prefabs for characters and weapons without a row, searched in the
   7.2 client: its asset bundles are encrypted and the binary carries no prefab names, so the only
   evidence is the art of the prefabs already opened in the client. `A307` carries an Anemo

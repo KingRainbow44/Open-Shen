@@ -1745,9 +1745,9 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   `interact_reason` `ENTER_SCENE`. A team switch hides the avatar with no entry running, so it
   gets nobody off. Official skips the check on a client relogin; a login's entry is never
   same-scene here, so the same holds.
-- The slots: `enter_m` (slot 0, 30 m) and `create_m` (slot 3, 50 m) are recorded. Of the three
+- The slots: `enter_m` (slot 0, 30 m) and `create_m` (slot 3, 50 m) are inferred. Of the three
   left (`[5, 1, 10]`), `ride_m` takes 10 m (slot 4) and `create_cd_s` 1 s (slot 2), the most
-  lenient values the recorded checks leave, so neither refuses more than official;
+  lenient values the inferred checks leave, so neither refuses more than official;
   `transfer_m` takes the slot left over (slot 1, 5 m), which refuses more than official if
   official's transfer distance is slot 4 (`079#vehicle-const-slot-order`).
 - Built since: `VehicleDashEvent` as `VehicleDashEnded` (`vehicle.rs`) and `VehicleFriendsEvent`
@@ -2527,7 +2527,7 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `VehicleInteractReq`, the leave and death cleanup, the appear info and the avatar's
   `cur_vehicle_info`, 017's vehicle block, the seam's `CreateVehicleReq` and 053's
   `CreateVehicle`, as designed under "Player vehicles"; tests first.
-- [x] The enter distance check: slot 0 of `CONST_VALUE_VEHICLE_CONFIG`, recorded
+- [x] The enter distance check: slot 0 of `CONST_VALUE_VEHICLE_CONFIG`, inferred
   (`VehicleLimits.enter_m`, avatar to vehicle in 3D, `FAIL` past it, as official `enterVehicle`).
 - [x] The create distance and cooldown checks in `CreateVehicleReq`, the exit on a far teleport
   and the exit when the rider drifts away, on guessed slots for the four getters other than the
@@ -4092,11 +4092,11 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
     `save_types_take_their_const_slots_and_none_takes_no_policy` and
     `a_low_save_type_point_skips_the_flat_period_for_the_next_day_begin`, the first and last seen
     failing first.
-  - The enter distance check of `enter` (WLD-294), slot 0 of `CONST_VALUE_VEHICLE_CONFIG` from
-    recorded boardings; the other four getters wait. Tests
+  - The enter distance check of `enter` (WLD-294), slot 0 of `CONST_VALUE_VEHICLE_CONFIG`, as
+    inferred; the other four getters wait. Tests
     `a_vehicle_past_the_enter_distance_refuses_the_boarder` and
     `vehicle_limits_read_only_the_recorded_enter_slot`, written with the check.
-  - `CONST_VALUE_DISTANCE_CHECK`'s slot order (WLD-218) is settled by recorded official answers,
+  - `CONST_VALUE_DISTANCE_CHECK`'s slot order (WLD-218) is settled by server-only data,
     as built; the live pack's 3.4 subfield rows make ore veins drop (WLD-250).
   - Boss chests outside dungeons take original resin only (WLD-241): pinned by the seam test
     `an_open_world_boss_chest_takes_original_resin_only_with_condensed_resin_held`, which passes on
@@ -4128,7 +4128,7 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
 - [11-30-2026] (16:40:00) WLD-294 ticked as built on `feat/player-core-limits-and-vehicles`,
   build-first sprint: the create distance and cooldown (`check_create`,
   `start_create_cooldown`), the ride distance exit (`check_ride_distance`) and the transfer exit
-  (`exit_on_far_transfer`), as "Player vehicles" says. The create distance's slot is recorded,
+  (`exit_on_far_transfer`), as "Player vehicles" says. The create distance's slot is inferred,
   the other three guessed as "Player vehicles" says (`079#vehicle-const-slot-order`), so the
   in-game checks carry the server data blocker. Tests
   `a_summon_past_the_create_distance_on_the_ground_is_a_bad_position`,
@@ -4143,7 +4143,7 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   - The ride check skips the moves official `setMotionInfo` never checks (`NONE`, `FIGHT`,
     `LAND_SPEED`, a `FALL_ON_GROUND` at x and z 0) and any vehicle with no `seats`
     (`VehicleConfig.has_seats`); forced exits carry `interact_reason` `SPEED_CHECK` (ride) and
-    `ENTER_SCENE` (transfer). The slot comments and docs state the recorded and guessed slots.
+    `ENTER_SCENE` (transfer). The slot comments and docs state the inferred and guessed slots.
   - Tests `a_fight_or_none_move_or_a_landing_at_zero_never_trips_the_ride_distance` and
     `a_seatless_vehicle_s_rider_never_trips_the_ride_distance` seen failing on the code before
     the fix, as were the reason asserts added to the ride and transfer tests.

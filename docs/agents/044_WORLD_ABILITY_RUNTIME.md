@@ -967,7 +967,7 @@ name map, and the local id numbering treats them as described above.
 Unit tests:
 
 - `binout/ability.rs` (resources): `config_hashes_match_the_client_embryo_hashes` (`AbilityHash::of`
-  `"Default"` and of an avatar ability compared with the client's embryo hashes from a recording),
+  `"Default"` and of an avatar ability compared with the 7.2 client's embryo hashes),
   `modifier_local_ids_follow_byte_order_of_names`, `a_hash_collision_fails_the_load`,
   `local_id_round_trips_for_every_tag`, `an_ability_action_local_id_packs_config_and_action`
   (`AbilityAction { config: 0, action: 1 }` is 513),
@@ -979,7 +979,7 @@ Unit tests:
   `try_trigger_trampoline_jump_numbers_fail_before_success`,
   `a_list_of_lists_numbers_each_inner_list_in_order`, `an_empty_nested_list_numbers_nothing`,
   `a_kind_missing_from_the_3_4_table_uses_its_recovered_order`,
-  `a_predicated_action_local_id_matches_the_recording` (golden id from a recorded session),
+  `a_predicated_action_local_id_matches_the_recording` (golden id from a 7.2 client session),
   `the_cryo_traveler_embryo_hashes_match_the_config_hashes` (the 7.2 Cryo traveler's 15 embryo
   name hashes),
   `invoke_site_finds_a_nested_action`, `a_modifier_reads_its_duration_and_properties`.
@@ -1727,7 +1727,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   (`crates/open-shen-resources/src/binout/`), the crate, `values.rs`, `grant.rs`, `instance.rs` to
   `props.rs`, `invoke.rs` and `meta.rs`, `init.rs` and `sync.rs`, `team.rs` and `group.rs`
   (`crates/open-shen-world-ability/src/`), and the 056 grant order. Left open: the embryo hash
-  golden test (its vectors come from the formula, not a recording); the nested list task, since
+  golden test (its vectors come from the formula, not 7.2 packets); the nested list task, since
   7.2-only types are numbered in key order and none is recovered from the 7.2 client or listed as
   unrecoverable; the traced local id bring-up; the 7.2 dungeon ability key (`DGMMHCBBEJK` is still
   only a candidate); `entityTags.initTags`, which `binout/entity.rs` does not read; the `INDEX.md`

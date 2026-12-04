@@ -258,7 +258,7 @@ impl Duel {
                 reason: Reason::Default,
             });
             let picks = self.redraw_picks(who, &cards);
-            // Official 3.4 sends these in the `Redraw` pack; 7.2 was only seen with a `Draw` one.
+            // Official 3.4 sends these in the `Redraw` pack; 7.2 carries a `Draw` one.
             self.open_pack(ActionKind::Draw, Some(who));
             self.draw_cards(who, picks, Reason::Default);
         }

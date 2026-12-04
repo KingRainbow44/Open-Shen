@@ -36,7 +36,7 @@ reference.
 Round 1 maps the detail, the team confirm and its reply, the settle notify and the popular list,
 and builds the season, the confirm into a dungeon and the clear records (see "Protocol mapping"
 and "Progress"). The overlay round loads the mode's three server resources and reads the popular
-list and each boss's recorded dungeon from them.
+list and each boss's server-only dungeon from them.
 
 ## The client module
 
@@ -738,9 +738,10 @@ pub(crate) fn on_set_reliquary(
 - Unit (overlay round): `popular_is_stale` (same set in another order, both empty, an empty
   sent list, a missing or an extra character); a confirm carrying the season's list or none
   passes and a past season's is refused with 14293; 8055 at login, at the daily refresh and on a
-  mid-session opening carries the current season's list, and stays empty without a row; a confirm enters the lowest boss's recorded dungeon over the tables, a
-  difficulty without a recorded dungeon and another season's rows keep the tables' pick. 017:
-  the three overlays' fixture rows, their absence, a repeated key and an unknown field.
+  mid-session opening carries the current season's list, and stays empty without a row; a confirm
+  enters the lowest boss's server-only dungeon over the tables, a difficulty without a server-only
+  dungeon and another season's rows keep the tables' pick. 017: the three overlays' fixture rows,
+  their absence, a repeated key and an unknown field.
 - Unit (domain pick round): feature-activity
   `a_picked_domain_is_resent_in_the_detail_and_kept_through_a_relog`,
   `a_domain_outside_the_table_is_refused_and_the_pick_kept`,
@@ -878,7 +879,7 @@ later round, once a fight can finish), with a friend's profile showing that clea
 and time this season. From the overlay round (blocked: server data,
 `079#stygian-onslaught-bosses-and-rewards`): on a pack carrying `Server/LeyLinePopularAvatar.json`
 for the season, the page shows its popular characters and a confirm from it is not refused as
-stale; on a pack carrying `Server/LeyLineFight.json`, a confirm enters the recorded dungeon.
+stale; on a pack carrying `Server/LeyLineFight.json`, a confirm enters the server-only dungeon.
 Since L25-2: a teleport out of the domain reaching 26544 as a failure, and
 the intro quest's talk taking its cond-met branch once a pack carries group 526901. From the
 domain pick round: a domain picked on the page answered with 2624 retcode 0 and shown as picked,
@@ -902,8 +903,8 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
    handler and sender semantics, recorded in the protocol's `names.toml` with their evidence.
 2. Which reply answers which request: the 21 requests and 29 handlers do not pair by cmd id.
    Round 1 pairs 20391 with 28510 on its handler's evidence alone (see "Protocol mapping"); the
-   rest needs the reply handlers' callers or a recording. Round 6: the replies 1139, 8502, 25898,
-   26896 and 29523 carry only a retcode and their handlers only show a non-zero one
+   rest needs the reply handlers' callers or server-only data. Round 6: the replies 1139, 8502,
+   25898, 26896 and 29523 carry only a retcode and their handlers only show a non-zero one
    (0x15291E240, 0x1529193A0, 0x1529185A0, 0x15291CF50, 0x15291D790), so none of them can be
    paired statically; the exit dialog's 158 and 6042 (question 14) are among the requests they
    may answer. The "raises" names in "The client module" are the 7.2 notify enum's own members
@@ -940,22 +941,23 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
    the detail's field 13) is at least the row's `BIHODGKAKBP` (instance 0x28): 3 on difficulty
    4, 4 on 5, 5 on 6, absent (0) on 1 to 3. A missing resident info returns false outright,
    before any compare, so with none sent every difficulty that reaches this check is locked;
-   4 and 5 stay locked, as seen, and 1 to 3 being open means they do not reach it. Field 14 reads as the highest difficulty cleared (clearing 3 opens 4); whether it
-   counts this season's clears or every season's is not in the client, so neither is built. A
-   recording of a 5269 detail from a player with a past-season clear only settles it (079).
-   Records round: the resident info's parser (0x15293E460) confirms 14 at instance 0x40 (tag
-   112); the difficulty rows' limit texts (`NPKIMCBNCBL`) are text keys the pack holds no text
-   for, so the season rule is still not on the client. Not built. Unlock round: built as the
-   hardest difficulty cleared this season (agent pick, q344 banked, one constant to flip), the
-   server refusing a confirm below the threshold with 14273 ("Difficulty unlock"); a recording
-   settles the season rule (`079#stygian-onslaught-bosses-and-rewards`). Unlock fixes: the
-   dropdown (0x154169C80) asks the check for every row, 1 to 3 included, so no resident info
-   locks them too; the detail now always carries one ("Difficulty unlock"). Answered in part
-   (wave 2): official counts past seasons' hardest clear at 14, so this season alone is wrong.
-   Whether this season's clears count at once, only from a later season, or after a resident
-   info notify (28464, which this server does not send) is still open. Wave 2 built every
-   season's, at once (agent pick); the wave 2 fixes follow the evidence instead: past seasons'
-   clears only, this season's from the next season ("Difficulty unlock").
+   4 and 5 stay locked, as seen, and 1 to 3 being open means they do not reach it. Field 14 reads as
+   the highest difficulty cleared (clearing 3 opens 4); whether it counts this season's clears or
+   every season's is not in the client, so neither is built. Server-only data of a 5269 detail from
+   a player with a past-season clear only settles it (079). Records round: the resident info's
+   parser (0x15293E460) confirms 14 at instance 0x40 (tag 112); the difficulty rows' limit texts
+   (`NPKIMCBNCBL`) are text keys the pack holds no text for, so the season rule is still not on the
+   client. Not built. Unlock round: built as the hardest difficulty cleared this season (agent pick,
+   q344 banked, one constant to flip), the server refusing a confirm below the threshold with 14273
+   ("Difficulty unlock"); server-only data settles the season rule
+   (`079#stygian-onslaught-bosses-and-rewards`). Unlock fixes: the dropdown (0x154169C80) asks the
+   check for every row, 1 to 3 included, so no resident info locks them too; the detail now always
+   carries one ("Difficulty unlock"). Answered in part (wave 2): official counts past seasons'
+   hardest clear at 14, so this season alone is wrong. Whether this season's clears count at once,
+   only from a later season, or after a resident info notify (28464, which this server does not
+   send) is still open. Wave 2 built every season's, at once (agent pick); the wave 2 fixes follow
+   the evidence instead: past seasons' clears only, this season's from the next season ("Difficulty
+   unlock").
 6. Answered (orchestrator assumption, q272): the popular-character list is sent empty. Overlay
    round: sent from the pack's `Server/LeyLinePopularAvatar.json` row for the season, still
    empty without one.
@@ -1126,7 +1128,7 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   `Server/LeyLineFight.json`, `Server/LeyLinePopularAvatar.json` and
   `Server/LeyLineReliquaryDrop.json` loaded into `LeyLineTables`. 8055 at login carries the
   season's popular list and a confirm is stale (14293) only when its list differs from it as a
-  set; a confirm enters the lowest boss's recorded dungeon before the tables' pick. Without the
+  set; a confirm enters the lowest boss's server-only dungeon before the tables' pick. Without the
   files nothing changes. Not built: the detail's resident info (unmapped), spawning the fights'
   monsters or starting their challenges, and the claim drops (the claim is unbuilt, its domain
   key untrusted); the fight rows' round or team index is not in the shape yet.

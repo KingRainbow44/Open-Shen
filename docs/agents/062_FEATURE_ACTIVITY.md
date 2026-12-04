@@ -10710,7 +10710,7 @@ most need an operator calendar entry, set through admin:
   sees a round end. This is 7.2 behaviour, not a recovery gap: no 7.2 client can reach the
   instable spray kind's entry, rounds or settle (`INSTABLE_SPRAY_REACH_SCORE` included), a blocker
   that cannot be obtained, and 079 "Instable spray buff gacha" records the same for its
-  recording. The coin collect prepare, skill choice, stage preparation and interrupt likewise
+  packets. The coin collect prepare, skill choice, stage preparation and interrupt likewise
   have no 7.2 command, so the coin collect play stays unbuilt (033 and 079 "Gallery transfer
   points and timeout").
 - [12-03-2026] (04:00:12) On `fix/feature-activity-trial-copy-recall`: the crystal link kind no

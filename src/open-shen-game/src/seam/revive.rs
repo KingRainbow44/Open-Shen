@@ -30,7 +30,7 @@ use tracing::debug;
 
 use super::scene::owner_or;
 
-/// Neither 3.4's server nor the 7.2 client holds it; the official wait is unrecorded.
+/// Neither 3.4's server nor the 7.2 client holds it; the official wait is unknown.
 const MP_REVIVE_WAIT: Duration = Duration::from_secs(5);
 
 /// On a player downed in a co-op world, whose 7.2 down screen has no revive button.

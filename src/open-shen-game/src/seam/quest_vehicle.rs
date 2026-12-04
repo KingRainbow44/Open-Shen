@@ -19,7 +19,7 @@ use super::quest_exec::own_world;
 
 const VEHICLE_CONFIG: &str = "CONST_VALUE_VEHICLE_CONFIG";
 
-/// Recorded boardings put official `getEnterVehicleMaxDistance` in slot 0 (30 m in 7.2).
+/// Inferred: official `getEnterVehicleMaxDistance` is slot 0 (30 m in 7.2).
 const ENTER_SLOT: usize = 0;
 
 pub(super) fn register(r: &mut Registrar) {

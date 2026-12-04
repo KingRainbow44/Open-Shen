@@ -4090,7 +4090,7 @@ the feature each proves:
   `GetCoinCollectGalleryPlayerSkillInfo` would send `recharge_speed_faster` as 0 until 018 maps
   the key from the client; 051's gallery player count counts only the uid set players in the
   scene at the start (official `getPlayerCount`), interrupt included; the handball ball's running
-  check is tested; 079's instable spray recording names dungeons 9100 to 9102 and scenes 35910
+  check is tested; 079's instable spray entry names dungeons 9100 to 9102 and scenes 35910
   to 35912.
 - [11-21-2026] (23:19:22) `open-shen-script-feature-exploration` binds `CreateBlossomChestByGroupId`
   (`blossom.rs`, over 069's `chest_plan` and world-gadget's `blossom_chest::create`),

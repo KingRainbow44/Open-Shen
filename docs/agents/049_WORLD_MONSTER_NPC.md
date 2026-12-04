@@ -1035,7 +1035,7 @@ feature each proves:
 2. Answered (human, 2026-11-19): `PLATFORM_ARRIVAL` for a routed monster is a hook world-gadget
    installs into world-group's handler (`MemberBuilders::arrival_point`), see Progress.
 3. Answered (human, 11-21-2026): the seeded `Server/EntityDropSubfield.json` rows keep each row's
-   count of subfield names as `maxCount` (see Progress) until 079#subfield-drops is recorded. The
+   count of subfield names as `maxCount` (see Progress) until 079#subfield-drops lands. The
    fan-made seeds have none, the loader requires it, and official 0 means the entity never drops.
 4. What makes the 7.2 client give monster 20020101 of group 133001112 its named top bar? Every
    `SceneMonsterInfo` field the 7.2 class carries already matches official 3.4 (see Progress), so

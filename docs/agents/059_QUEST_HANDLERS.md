@@ -1015,7 +1015,7 @@ Unit tests, each in the file of the handler group:
 - `exec.rs`: `a_failing_exec_logs_and_the_rest_still_run`, `execs_run_in_data_order`,
   `a_failing_exec_is_counted_per_main_quest_and_type`,
   `clones_of_quest_exec_failures_record_into_one_table`.
-- Recovered entries: one test per recovered type against its recorded evidence (the param shape
+- Recovered entries: one test per recovered type against its evidence (the param shape
   and comparison), in the file of its group; `every_post_3_4_entry_is_marked_recovered` and
   `no_3_4_entry_is_marked_recovered` in `cond.rs`.
 - `exec/quest.rs`: `add_quest_progress_moves_the_matching_content`,
@@ -1119,13 +1119,13 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   every type found ambiguous, with why.
   - [x] `LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM` and
     `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`: built on assumed readings (Progress 11-30 02:40:41; the
-    11-22 readings stay open until 079's recordings check them; the loan scoping of Progress 11-30
-    03:52:10 replaces the "any held team" unlock).
+    11-22 readings stay open until 079's server-only data checks them; the loan scoping of Progress
+    11-30 03:52:10 replaces the "any held team" unlock).
   - [x] Exec `ENTER_VEHICLE` (23 uses, no 3.4 source): built on an assumed reading with
     `CREATE_VEHICLE`, `EXIT_VEHICLE` and `CLEAR_VEHICLE` (Progress 11-30 02:54:30).
   - [x] Execs `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (Progress 11-28 06:59:43).
   - [x] Execs `SET_IS_GAME_TIME_LOCKED_V2` and `UNLOCK_AVATAR_TEAM_V2`: built on reading (a)
-    each, the assumed answer (Progress 11-28 07:50:38 and 11-30 02:36:46; the 079 recordings
+    each, the assumed answer (Progress 11-28 07:50:38 and 11-30 02:36:46; the 079 server-only data
     still check it).
   - [x] Exec `SET_MAP_LAYER_UNLOCK_STATE` and the 7.2 `GetGameTimeLockedQuestListReq` (Progress
     11-28 09:05:32).
@@ -1198,8 +1198,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   relocked, for example 2401 in main 7013 and 4301 in 77318) cannot hide it through
   `MapLayerInfo`, which only adds to the client's default set. How does the official server
   relock one? Until answered the relock is kept on the server (a no-op when the layer was never
-  quest-unlocked) and nothing is sent for it (Progress 11-28 10:39:35; the recording that decides
-  it is in `079#post-34-quest-talk-and-watcher-server-types`).
+  quest-unlocked) and nothing is sent for it (Progress 11-28 10:39:35; the server-only data that
+  decides it is in `079#post-34-quest-talk-and-watcher-server-types`).
 
 ## Progress
 
@@ -1981,7 +1981,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     player's own formal avatars (7.2 `MirrorAvatarInfo.copy_from_avatar_type`), or lets the
     player pick, and which `SnapshotKind` a quest mirror carries, are server behaviour. Not
     recovered: no entry, its mains stay blocked;
-    `079#post-34-quest-talk-and-watcher-server-types` names the recording that would settle it.
+    `079#post-34-quest-talk-and-watcher-server-types` names the server-only data that would settle
+    it.
   - `LOCK_DUNGEON_MIRROR_AVATAR_TEAM`: no use in the 7.2 data. Not built.
   - `UNLOCK_MIRROR_AVATAR_TEAM` (1,106 uses in 183 mains: 833 fail execs, 773 of them in a
     fail list that also holds `ROLLBACK_QUEST`, and 273 finish execs; never a param): only 12 of
@@ -2128,7 +2129,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - Client evidence cannot settle them: an exec runs only on the server (official
     `Quest::execAction`), so the 7.2 client holds the type names and its handling of the
     resulting notifies, not the effect. Its code was not examined on either branch; the 079
-    recording settles all three.
+    server-only data settles all three.
   - 058's "Lent avatars" now notes the cross-main release against its pop at parent end.
 - [11-22-2026] (20:25:09) Quest chests, designed then built on `fix/world-scene-quest-entity-miss`
   (the human's live finding: 38003 asked for chest 70211021 with `chest_drop_id` 1010500 by the
@@ -2177,8 +2178,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     on the `DUNGEON_BIGWORLD_MIRROR` dungeons 1222, 1314, 1344, 1345 and 1349, `ALLOW` on 1246,
     1322 and some plot and challenge dungeons. What it controls is unread; it is the likeliest
     place a dungeon lends its mirror team, since no exec does.
-  - Result: none of the three recovered, no code changed, their mains stay blocked. The recording
-    that decides them is the 21:43:22 line of
+  - Result: none of the three recovered, no code changed, their mains stay blocked. The server-only
+    data that decides them is the 21:43:22 line of
     `079#post-34-quest-talk-and-watcher-server-types`.
 - [11-22-2026] (21:43:58) Human answer for `ACTIVITY_END`: a schedule missing from the operator
   calendar counts as ended (not official; official's excel never lacked a row). It overrides the
@@ -2229,7 +2230,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   (`[3_352000004:734.661,268.536,13724.780,0.000,10.000,0.000]`, whose id after the scene is not
   pinned to a table) or a bare name (`Q7508301`), and nothing says whether it creates the vehicle
   or seats the player in one the quest made. Recovery needs the 7.2 client's handler or 079's
-  recording of a quest that runs it (75083, 40206).
+  server-only data of a quest that runs it (75083, 40206).
 - [11-23-2026] (04:56:02) From 072's `feat/feature-widget-rest`:
   `QuestTrigger::CaptureSucc { monster_id, material_id }` (official `CaptureSuccEvent`) moves
   `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST` and `CAPTURE_USE_CAPTURETAG_LIST` (official
@@ -2535,7 +2536,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `UNLOCK_AVATAR_TEAM_V2` stays as its precedent: 40 of the 45 mains using it lock no team at
     all. `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` write value 2 (6001 and 6002), which the
     3.4 flag sibling cannot hold; `SET_MAP_LAYER_UNLOCK_STATE` has no 7.2 message the protocol
-    names yet. The 079 recording still decides them.
+    names yet. The 079 server-only data still decides them.
   - Tests: one per cond in its file (holds, fails, short params), the accepts on an item change,
     a global var write and a quest start in `trigger.rs`, resources' post quest index, and a
     real-pack test that evaluates every talk begin cond of the three most used recovered kinds on
@@ -2794,8 +2795,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     quests blocked"), so it stays; whether it should turn opt-in (001 principle 3), unblocking
     the 396 mains, is an open question below.
   - Not recovered, as before: `UNLOCK_MIRROR_AVATAR_TEAM` and `DEL_SCENE_TEMP_RES` (seen on
-    600713; the 11-22 and 11-20 entries' two readings, the 079 recording decides), and the rest
-    above, whose systems no plan builds or whose readings earlier entries list.
+    600713; the 11-22 and 11-20 entries' two readings, the 079 server-only data decides), and the
+    rest above, whose systems no plan builds or whose readings earlier entries list.
   - Tests: each exec's write, value 2 and notify; the batch's order, its uneven and bad lists
     writing nothing. The exec table test covers the two new entries. In-game: under QST-217,
     6008's 600802 (6001 to 1), 6024's 602410 and 6022's 602220 batch, by forced accepts.
@@ -2852,9 +2853,9 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     nothing here takes while the V2 locks are unrecovered. The client runs no quest exec
     (11-22 21:43:22), and its team packets after an unlock are the existing lock's.
   - `UNLOCK_MIRROR_AVATAR_TEAM`: nothing new; the 11-22 18:19:34 and 21:43:22 readings stand.
-  - `079#post-34-quest-talk-and-watcher-server-types` gains the recordings that decide the first
-    three. quest-report's gate on the 7.2.0-wave52 pack with every plugin: startable mains 2,068
-    before and after, as no code changed. These four alone block 64 mains (25
+  - `079#post-34-quest-talk-and-watcher-server-types` gains the server-only data that decides the
+    first three. quest-report's gate on the 7.2.0-wave52 pack with every plugin: startable mains
+    2,068 before and after, as no code changed. These four alone block 64 mains (25
     `UNLOCK_MIRROR_AVATAR_TEAM`, 13 `UNLOCK_AVATAR_TEAM_V2`, 11 `SET_MAP_LAYER_UNLOCK_STATE`, 4
     `SET_IS_GAME_TIME_LOCKED_V2`, the rest two or more of them). No in-game check is added:
     nothing was built.

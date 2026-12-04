@@ -394,13 +394,13 @@ fn destroy(world: &mut World, vehicle: Entity, reason: HpReason) {
 const VEHICLE_CONFIG: &str = "CONST_VALUE_VEHICLE_CONFIG";
 const PHLOGISTON_LIMIT: &str = "CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT";
 
-/// Recorded boardings put official `getEnterVehicleMaxDistance` in slot 0 (30 m in 7.2).
+/// Inferred: official `getEnterVehicleMaxDistance` is slot 0 (30 m in 7.2).
 const ENTER_SLOT: usize = 0;
 
-/// Recorded summons put official `getCreateVehicleMaxDistance` in slot 3 (50 m in 7.2).
+/// Inferred: official `getCreateVehicleMaxDistance` is slot 3 (50 m in 7.2).
 const CREATE_SLOT: usize = 3;
 
-/// Guessed, as is the cooldown: the most lenient slots the recorded checks leave.
+/// Guessed, as is the cooldown: the most lenient slots the inferred checks leave.
 const RIDE_SLOT: usize = 4;
 const CREATE_CD_SLOT: usize = 2;
 

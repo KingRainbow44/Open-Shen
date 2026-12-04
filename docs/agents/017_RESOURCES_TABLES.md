@@ -457,7 +457,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 8+ | `ShopExcelConfigData`, `ShopGoodsExcelConfigData`; `AchievementExcelConfigData`; `GCG*` tables | excel | Shop, Achievement, Gcg |
 | 8+ | `BinOutput/GCG` (074, 076); `BinOutput/Widget`, `BinOutput/WidgetNew` (072) | binout | Gcg (GCG), Item (widgets) |
 | 8+ | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` (063) | overlay, seedable, no local source; rows carry no window, banner windows are operator calendar entries in multi (063, 036) | Gacha |
-| 8+ | `Server/RoleCombatAct` (082) | overlay, optional, recorded from official acts (079) | RoleCombat |
+| 8+ | `Server/RoleCombatAct` (082) | overlay, optional, server-only acts (079) | RoleCombat |
 
 `DialogExcelConfigData` (93 MB) and `BinOutput/Talk` (57,643 files) are client presentation and
 are not loaded.
@@ -492,7 +492,7 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   6,770 gadget rows in 7.2) as the name string read, empty when absent, which means Normal.
   `VisionLevel` is 040's and sits above this crate, so 046, 048 and 049 (monster spawn) map the
   name with `VisionLevel::from_name`; `VISION_LEVEL_HALF_REMOTE` (64 gadget rows, no monster row)
-  is 040's `HalfRemote`, at its recorded range and width.
+  is 040's `HalfRemote`, at its inferred range and width.
 - `GatherRow.save_type` (`saveType`, 159 of 763 7.2 rows): `GatherSaveType`, `None` when absent
   or unknown; 048 maps it to a refresh policy.
 - `GatherRow.extra_item_ids` (`extraItemIdVec`, 6 of 763 7.2 rows): items granted one each with
