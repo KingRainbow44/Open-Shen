@@ -24,13 +24,14 @@ OPEN_SHEN_PACK=/srv/open-shen/pack/7.2 docker compose -f src/docker-compose.yml 
 
 This takes you from nothing to logged in, with every server in one process on your own machine.
 
-1. **The server.** From the Open Shen release page, download the `open-shen` binary and the
-   release's source archive. Unpack the archive and put the binary in its root folder, beside
-   `resources/`: the server looks for its keys in `resources/keys/`, relative to the folder you
-   start it from. On Linux, make the binary executable (`chmod +x open-shen`).
+1. **The server.** From the Open Shen release page, download `open-shen-linux-x86_64.tar.gz`
+   (Linux) or `open-shen-windows-x86_64.zip` (Windows) and unpack it. Its folder holds the
+   `open-shen` binary (`open-shen.exe` on Windows) beside `resources/`, which carries the example
+   config and the keys: the server looks for its keys in `resources/keys/`, relative to the
+   folder you start it from.
 2. **The resource pack.** Download the 7.2.0 pack from the releases of `Open-Shen-Resources`. The
    server reads the `.zip` as it is; unpacking it is optional.
-3. **The config.** Copy `resources/open-shen.example.toml` to `open-shen.toml` in the same root
+3. **The config.** Copy `resources/open-shen.example.toml` to `open-shen.toml` in the unpacked
    folder, and set `[resources] path` to the pack: the `.zip` file, or the unpacked folder holding
    `pack.toml`. Relative paths are taken from the folder you start the server in.
 4. **Run it** from that folder:
@@ -39,17 +40,19 @@ This takes you from nothing to logged in, with every server in one process on yo
    ./open-shen
    ```
 
-   With no `--config`, it reads `./open-shen.toml` (`--config <path>` or `OPEN_SHEN_CONFIG` name
-   another file; [CONFIGURATION.md](CONFIGURATION.md)). The first start loads the pack, which
+   On Windows, run `.\open-shen.exe`. With no `--config`, it reads `./open-shen.toml`
+   (`--config <path>` or `OPEN_SHEN_CONFIG` name another file;
+   [CONFIGURATION.md](CONFIGURATION.md)). The first start loads the pack, which
    takes a while, and logins are refused until the log shows `game serving tunnels at`. The
    SQLite databases land in `data/`, created on first start. Stop it with Ctrl+C, which saves
    every player first.
-5. **The client.** Players connect with the 7.2 client and the Open Shen patch, `openshen.dll`,
-   from the same release page.
+5. **The client.** Players connect with the 7.2 client and the Open Shen patch,
+   `openshen-windows-x86_64.zip` from the same release page, which holds `openshen.dll` and
+   `config.example.toml`.
    In the client's Unity data folder, move `Plugins/Astrolabe.dll` beside the game executable as
    `AstrolabeOrig.dll`, then copy `openshen.dll` into `Plugins/` as `Astrolabe.dll`. Copy the
-   patch's `config.example.toml` (`src/open-shen-client/` in the source archive) beside the
-   executable as `config.toml`. Move `AstrolabeOrig.dll` back before an official update.
+   patch's `config.example.toml` beside the executable as `config.toml`. Move
+   `AstrolabeOrig.dll` back before an official update.
 6. **Log in.** Start the game and log in with any name and password: the example config sets
    `[sdk] auto_create = true`, so an unknown name becomes a new account with the password typed.
 

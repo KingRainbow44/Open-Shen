@@ -925,6 +925,24 @@ mod tests {
     }
 
     #[test]
+    fn a_gm_accept_past_the_gate_starts_a_step_whose_npc_and_place_another_main_holds() {
+        let mut harness = Harness::new();
+        place_held_npc(&mut harness);
+        accept(&mut harness, HOLDER_QUEST, AcceptSource::Gm);
+
+        for waiter in [WAITER_QUEST, PLACE_WAITER] {
+            harness.push(QuestOp::Accept {
+                quest: waiter,
+                source: AcceptSource::Gm,
+                gate: Gate::Skip,
+            });
+        }
+
+        assert_eq!(state(&harness, WAITER_QUEST), Some(QuestState::Unfinished));
+        assert_eq!(state(&harness, PLACE_WAITER), Some(QuestState::Unfinished));
+    }
+
+    #[test]
     fn a_fixed_step_waits_on_a_place_another_main_holds_and_starts_once_it_is_freed() {
         let mut harness = Harness::new();
 

@@ -95,7 +95,7 @@ checks.
 | 10. Quests | 206 | pass, known issues: 143 READY, 62 with issues, 0 not ready, 1 pointer | | QST-25, QST-26, QST-87, QST-91 to QST-96, QST-102, QST-134, QST-137, QST-232, QST-276 to QST-285, QST-297, QST-299, QST-301 |
 | 11. Daily commissions | 21 | pass, known issues: 19 READY, 2 with issues, 0 not ready | | QST-114 |
 | 12. Domains, ley lines and bosses | 131 | pass, known issues: 115 ready, 15 with issues, 0 not ready; DUN-89, DUN-91, DUN-94, DUN-119 and PRO-98 fail only on command or test setups | | DUN-44, DUN-85, FEA-132, WLD-233, WLD-239 |
-| 13. Spiral Abyss | 35 | pass, known issues: 32 ready, 3 with issues, 0 not ready; release blocker R-2, floors 9 to 12 start no challenge (DUN-117) | | DUN-59, DUN-117 |
+| 13. Spiral Abyss | 35 | pass, known issues: 32 ready, 3 with issues, 0 not ready; floors 9 to 12 chamber scripts new in pack wave99, check pending (DUN-117) | | DUN-59, DUN-117 |
 | 14. Card game (TCG) | 130 | pass, known issues: 107 ready, 22 with issues, 1 not ready (GCG-103) | | GCG-42, GCG-45, GCG-57, GCG-65, GCG-71, GCG-80, GCG-102, GCG-103, GCG-104 |
 | 15. Wishes | 37 | pass, known issues: 31 ready, 5 with issues, 1 not ready (FEA-7) | | FEA-2, FEA-7, FEA-31 |
 | 16. Shop, battle pass and mail | 64 | pass, known issues: 57 ready, 7 with issues, 0 not ready | | FEA-35, FEA-43, FEA-74, FEA-377 |

@@ -17,6 +17,11 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 
 ### Account and login
 
+- **After a server restart, an old "Server restarting" or "-1-4302" message can pop up again
+  minutes after you are back in the world, and confirming it returns you to the login screen.**
+  After a server restart, close the game and start it again rather than logging back in from the
+  message; if one shows anyway, confirm it and log in again.
+
 ### The world
 
 ### Characters, combat and upgrades
@@ -51,8 +56,9 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 
 ### Domains, bosses and the Spiral Abyss
 
-- **Spiral Abyss floors 9 to 12 can't be cleared: the chamber's challenge never starts.** None
-  yet. Floors 1 to 8 work.
+- **Spiral Abyss floors 9 to 12 may not be clearable: their chamber scripts are new in pack
+  `7.2.0-wave99` and not yet checked in game.** None yet. Floors 1 to 8 work. Floors 1144 and
+  1145 have the same layout as floors 1142 and 1143.
 - **Retrying a failed Spiral Abyss chamber may not let you confirm the blessing you picked
   before.** Pick another blessing.
 - **Weekly bosses added after version 3.4, such as The Knave, give no reward: their chest won't

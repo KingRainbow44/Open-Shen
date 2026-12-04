@@ -13,7 +13,7 @@ use open_shen_proto::game::{
     WearEquipRsp,
 };
 use open_shen_types::{Guid, ItemId};
-use open_shen_world_scene::enter::{ScenePresence, is_entering};
+use open_shen_world_scene::enter::{ScenePresence, past_enter_ready};
 use open_shen_world_scene::team::{CurrentAvatar, OnField, renew_weapon_id};
 use tracing::warn;
 
@@ -28,7 +28,7 @@ pub(super) fn register(r: &mut Registrar) {
 
 /// Official `PlayerAvatarComp::isCurAvatarOnScene`.
 pub(super) fn cur_avatar_on_scene(world: &World, player: Entity) -> bool {
-    if world.get::<ScenePresence>(player).is_none() || is_entering(world, player) {
+    if world.get::<ScenePresence>(player).is_none() || past_enter_ready(world, player) {
         return false;
     }
     let Some(mut current) = world.try_query_filtered::<Entity, With<CurrentAvatar>>() else {

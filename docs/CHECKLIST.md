@@ -335,6 +335,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   transfer (170) until relog: the 7.2 client never answered the `PlayerEnterSceneNotify`. A quest
   transmit and a console `tp` now replace an entry the client never answered, as official
   `jumpToScene` never checks `isInTransfer`. Tests: QST-82, ACC-222.
+- [ ] **R-6** (fixed for rerun) A console `tp` in the same scene went unanswered for 76 s while a
+  panel held the 7.2 client's `PlayerEnterSceneNotify`, and `NpcTalkReq` answered -1 meanwhile.
+  As official, an unanswered entry now keeps the player in its old scene for the talk, giving and
+  current-avatar checks (041, 12-04 entry). Tests: WLD-428.
 - [ ] **D-19** (fixed for rerun) Balloon gallery 1001's record board started nothing: the board's
   `SceneGadgetInfo` lacked the script's `draft_id`, which official sends. Whether the console
   start's missing HUD also clears is part of the rerun. Tests: FEA-218, WLD-325, WLD-326, WLD-329.
@@ -356,6 +360,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   client finishes an offer on `GCGMsgDiscoverEnd` (`GCGMessage` case 230), which nothing sent. The
   pick's pack now opens with it, naming the picker and the picked card (076, 12-04 entries).
   Tests: GCG-71.
+- [ ] **R-6** (rerun with the setup reworded) Katheryne offered no daily reward talk: Windtrace's
+  step 7066001 held her, and its talk was refused while a same-scene `ENTER_GOTO` the client never
+  answered left the player entering. The daily data matches what the 7.2 client reads (060,
+  12-04 entry); the check now finishes any quest talk holding her first. Tests: QST-118.
 
 ## 2. Unbuilt work
 
@@ -368,10 +376,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 Setup batches first, then the rest by sub-area.
 
 - [ ] **Batch 1** Co-op / second client (268 tests): ACC-20, ACC-250, ACC-44, ACC-69, ACC-186, WLD-78, WLD-110, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-276, WLD-308, CMB-77, CMB-104, DUN-84, QST-84, QST-129, QST-130, QST-168, QST-171, FEA-47, FEA-135, FEA-161, FEA-165, FEA-219, HOM-23, HOM-43, HOM-55, HOM-61, HOM-64, HOM-66, HOM-69, HOM-82, GCG-42, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, ACC-271, CMB-163, DUN-111, WLD-261, ACC-42, GCG-41, QST-16, WLD-406, MP-63, MP-17, MP-22, MP-24, MP-71, MP-37, MP-38, MP-39, MP-42, PLT-153, WLD-70, GCG-102, HOM-42, CMB-166, HOM-77, WLD-49, WLD-72, WLD-258, GCG-106, QST-166, QST-222, FEA-174, FEA-176, GCG-104, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, CMB-6, WLD-302, WLD-303, FEA-285, WLD-326, WLD-413, PRO-81, FEA-380, PRO-261, FEA-382, FEA-383, DUN-116, FEA-216, FEA-328, FEA-388, FEA-389, FEA-390, FEA-393, FEA-394, DUN-45, FEA-391, WLD-418, HOM-109, WLD-291, WLD-102, FEA-171, FEA-275, GCG-46, PLT-103, WLD-347, ACC-305, ACC-306, WLD-420, ACC-310, MP-73, MP-74, MP-12, MP-10, GCG-44, WLD-47, MP-75, CMB-177, WLD-404 (its two checks need three clients)
-- [ ] **Batch 2** Fresh account (28 tests): ACC-89, ACC-169, WLD-95, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-246, PLT-133, PLT-141, PLT-224, FEA-174, QST-281, QST-294, CMB-172, WLD-291, FEA-176, FEA-398
+- [ ] **Batch 2** Fresh account (29 tests): ACC-89, ACC-169, WLD-95, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-246, PLT-133, PLT-141, PLT-224, FEA-174, QST-281, QST-294, CMB-172, WLD-291, FEA-176, FEA-398, FEA-403
 - [ ] **Batch 3** Needs a pack edit (94 tests): WLD-87, WLD-117, WLD-118, WLD-190, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, PRO-128, QST-287, QST-288, DUN-21, ACC-101, QST-240, QST-269, FEA-176, QST-181, QST-237, WLD-113, WLD-221, WLD-222, WLD-254, WLD-305, DUN-94, QST-39, QST-253, QST-254, QST-236, QST-246, FEA-137, FEA-138, FEA-220, HOM-108, GCG-104, FEA-234, QST-160, QST-167, FEA-381, FEA-318, WLD-62, WLD-324, QST-231, FEA-51, ACC-121, FEA-398, DUN-119, FEA-400, GCG-22
 - [ ] **Batch 4** Needs time shift / reset (49 tests): ACC-86, ACC-205, WLD-173, WLD-177, WLD-178, WLD-238, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-128, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, PLT-138, PLT-35, FUT-11, FUT-12, ACC-101, FEA-173, QST-114, FEA-266
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (198 tests): DUN-8, FEA-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-236, FEA-264, FEA-265, FEA-269, FEA-356, PRO-302, FEA-272, FEA-344, FEA-263, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358, FEA-279, FEA-280, FEA-342, FEA-284, FEA-334, FEA-255, WLD-343, WLD-388, WLD-389, FEA-346, FEA-283, PRO-159, PRO-320, FEA-369, GCG-65, FEA-267, FEA-343, FEA-285, ACC-173, QST-235, QST-236, QST-270, QST-263, QST-181, QST-271, FEA-367, FEA-368, WLD-325, WLD-326, WLD-329, PRO-173, FEA-228, FEA-234, FEA-380, FEA-382, FEA-384, FEA-216, FEA-328, FEA-388, FEA-393, FEA-394, WLD-110, FEA-391, FEA-392, FEA-395, FEA-396, FEA-397, WLD-349, WLD-331, FEA-172, FEA-224, FEA-235, FEA-246, FEA-249, FEA-256, FEA-266, FEA-401, WLD-425, PRO-182
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (199 tests): DUN-8, FEA-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-236, FEA-264, FEA-265, FEA-269, FEA-356, PRO-302, FEA-272, FEA-344, FEA-263, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358, FEA-279, FEA-280, FEA-342, FEA-284, FEA-334, FEA-255, WLD-343, WLD-388, WLD-389, FEA-346, FEA-283, PRO-159, PRO-320, FEA-369, GCG-65, FEA-267, FEA-343, FEA-285, ACC-173, QST-235, QST-236, QST-270, QST-263, QST-181, QST-271, FEA-367, FEA-368, WLD-325, WLD-326, WLD-329, PRO-173, FEA-228, FEA-234, FEA-380, FEA-382, FEA-384, FEA-216, FEA-328, FEA-388, FEA-393, FEA-394, WLD-110, FEA-391, FEA-392, FEA-395, FEA-396, FEA-397, WLD-349, WLD-331, FEA-172, FEA-224, FEA-235, FEA-246, FEA-249, FEA-256, FEA-266, FEA-401, WLD-425, PRO-182, FEA-403
 - [ ] **Batch 6** Serenitea Pot (own realm) (32 tests): WLD-333, WLD-174, WLD-77, HOM-8, HOM-28, HOM-46, HOM-47, HOM-55, HOM-56, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-83, HOM-84, PRO-135, PRO-138, PRO-139, HOM-77, HOM-57, HOM-21, HOM-80 (one of its checks needs a realm saved by a build before its virtual pieces were mapped), WLD-427
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-40, GCG-41 (two of its checks need a pre-7.2 client), GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (11 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
@@ -388,7 +396,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 19** Packet checks (read the gate trace) (125 tests): ACC-263, ACC-283, WLD-50, WLD-412, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-40, PRO-193, PRO-196, PRO-43, PRO-199, PRO-200, PRO-47, PRO-48, PRO-56, PRO-57, PRO-59, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-229, PRO-231, PRO-232, PRO-233, PRO-235, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-118, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, HOM-77, PRO-105, DUN-65, WLD-65, PRO-163, PRO-165, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-314, PRO-26, PRO-34, CMB-52, CMB-71, PRO-321, QST-291, FEA-371, PRO-322, PRO-323, FEA-243, CMB-164, QST-295, ACC-288, WLD-105, PRO-127, CMB-38
 - [ ] **ACC 1.1** Logging in and the login burst (4 tests): ACC-248, ACC-12, ACC-18
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
-- [ ] **ACC 1.3** Leaving, saving and offline grants (3 tests): ACC-37, ACC-39, ACC-40
+- [ ] **ACC 1.3** Leaving, saving and offline grants (4 tests): ACC-34, ACC-37, ACC-39, ACC-40
 - [ ] **ACC 1.5** Game server startup and configuration (1 test): ACC-52
 - [ ] **ACC 1.6** Profile: nickname, signature, birthday, name cards and pictures (1 test): ACC-57
 - [ ] **ACC 1.8** Player props, stamina and open states (4 tests): ACC-66, ACC-67, ACC-69
@@ -414,7 +422,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-204, ACC-205
 - [ ] **ACC 1.40** Item, prop and character commands (1 test): ACC-220
 - [ ] **ACC 1.41** World and combat commands (8 tests): ACC-222, ACC-230, ACC-301, ACC-302, ACC-314, ACC-315, ACC-316, ACC-322
-- [ ] **ACC 1.42** Quest commands (1 test): ACC-274
+- [ ] **ACC 1.42** Quest commands (3 tests): ACC-234, ACC-274
 - [ ] **ACC 1.43** Session, server and clock commands (1 test): ACC-239
 - [ ] **ACC 1.44** Feature commands (11 tests): ACC-244, ACC-276, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319, ACC-320, ACC-323
 - [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5, WLD-12
@@ -563,7 +571,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.12** The broker: in-process, hub and NATS (1 test): PLT-131
 - [ ] **PLT 14.13** The gate to game tunnel (1 test): PLT-143
 - [ ] **PLT 14.14** Game engine core: ECS, signals, timers and persistence (2 tests): PLT-151, PLT-263
-- [ ] **PLT 14.15** The Lua VM (3 tests): PLT-157, PLT-161, PLT-160
+- [ ] **PLT 14.15** The Lua VM (4 tests): PLT-157, PLT-161, PLT-160, PLT-164
 - [ ] **PLT 14.16** The resource pack (4 tests): PLT-165, PLT-167, PLT-176
 - [ ] **PLT 14.17** The protocol toolchain and client versions (4 tests): PLT-188, PLT-190, PLT-191
 - [ ] **PLT 14.18** Shared types (1 test): PLT-196
@@ -696,6 +704,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
 ### Waiting
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
+- [ ] build (pack `7.2.0-wave99` carries the floor 9 to 12 chamber scripts, check pending): DUN-117 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
 - [ ] client recovery (the 7.2 schema does not list `RoguelikeGadgetInfo`'s fields, so the operators' room info goes out at the base numbers): FEA-283 (test)
@@ -821,7 +830,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Scene environment zones": the animal zones of scene 3's level-1 areas with none in the pack, official shapes for the fitted ones, and every scene but 3, 4 and 9): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
-- [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, PLT-164 (test), CMB-83 (test), DUN-12 (test), DUN-117 (test), FEA-377 (test), FEA-402 (test)
+- [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, PLT-164 (test), CMB-83 (test), DUN-12 (test), FEA-377 (test), FEA-402 (test)
 - [ ] server data (079 "Sign-in, bonus and op activity schedules", every window but bonus activities 50001 to 50003): FEA-243, FEA-364, WLD-397 (test), PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test), WLD-417 (test)
 - [ ] server data (079 "Snezhnaya train calls"): CMB-173 (test)

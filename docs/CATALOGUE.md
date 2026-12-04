@@ -214,6 +214,7 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
   - unit-tested: game `shutdown_moves_every_present_player_to_save_wait`, `the_drain_resends_a_backing_off_save_at_once`, `the_drain_keeps_resending_until_dbgate_recovers`, `shutdown_reports_aggregates_still_unsaved_at_the_deadline`, `the_audit_drain_gives_up_at_the_save_drain_deadline`
   - [x] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server shutdown prompt, the log names no player lost, and after a restart the avatar spawns where it stood.
   - [x] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log in; the chest is opened and its rewards are in the bag.
+  - [ ] **In-game:** log in, restart the server, confirm the "Server restarting" prompt and log in again, then play 10 minutes; the gate trace of the new session shows no `ServerDisconnectClientNotify` and no close before the player's own (a prompt the client shows again from the old connection is a client issue, R-8, listed in `docs/release/KNOWN_ISSUES.md`).
 - [x] **ACC-35** A leave whose snapshot fails is aborted while the client is connected: nothing is saved, the player stays online and re-enters its scene.
   - unit-tested: game `an_aborted_leave_saves_nothing_and_keeps_the_player_online`, `an_aborted_leave_keeps_the_session_and_reenters_the_scene`
 - [x] **ACC-252** A held player (no client) whose leave aborts is held again once, then dropped unsaved and reported lost.
@@ -1556,9 +1557,11 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 ### 1.42 Quest commands
 Crates: game (`console/`), player-quest. Plans: 034, 058. Milestone: M5.
 
-- [x] **ACC-234** `quest accept <id> [--force]` (alias `q`) accepts a sub quest, the gate skipped with `--force`; for a rewind step with no accept row the reply adds that a relog or rollback drops it (QST-207).
-  - unit-tested: game `a_quest_op_accepts_and_finishes_into_the_quest_book`, `a_blocked_main_is_accepted_only_when_forced`, `quest_parses_accept_and_finish_with_force_for_accept_only`, `forcing_a_rewind_step_with_no_accept_row_warns_that_a_relog_drops_it`
+- [x] **ACC-234** `quest accept <id> [--force]` (alias `q`) accepts a sub quest, the gate skipped with `--force`, which also starts the step at once under its chapter's adventure rank or with an NPC or place another main holds; for a rewind step with no accept row the reply adds that a relog or rollback drops it (QST-207).
+  - unit-tested: game `a_quest_op_accepts_and_finishes_into_the_quest_book`, `a_blocked_main_is_accepted_only_when_forced`, `quest_parses_accept_and_finish_with_force_for_accept_only`, `forcing_a_rewind_step_with_no_accept_row_warns_that_a_relog_drops_it`; player-quest `a_gm_accept_past_the_gate_starts_under_its_chapters_level_and_marks_no_lock`, `a_gm_accept_honouring_the_gate_waits_for_its_chapters_level`, `a_gm_accept_past_the_gate_starts_a_step_whose_npc_and_place_another_main_holds`
   - [x] **In-game:** on an account at the end of main quest 353, type `quest accept 35501 @<uid>` on stdin; the reply says `accepted quest 35501` and the quest log shows 355 started.
+  - [ ] **In-game:** at adventure rank 25 (under chapter 1203's 30), `tp -3579 200 -2712 3 @<uid>`, `quest clear 2009 @<uid>`, then `quest accept 200908 --force @<uid>`; the gate trace shows `QuestListUpdateNotify` for 200908 with state 1 then state 2 in the same batch, and the client sends `QuestTransmitReq` for 200908 point 1 (D-22).
+  - [ ] **In-game:** at adventure rank 25, `quest clear 2009 @<uid>`, then `quest accept 200908 @<uid>` without `--force`; 200908 stays at state 1 and the server log says it waits for its chapter's level.
 - [x] **ACC-273** `quest finish <id|title>` finishes a running sub quest; a title lists its sub quests, a quest not running is refused.
   - unit-tested: game `finishing_a_quest_that_is_not_running_is_refused`, `finishing_by_quest_name_lists_the_sub_quests`
   - [x] **In-game:** with a sub quest running, type `quest finish <its id> @<uid>` on stdin; the reply says it finished and the quest log moves on to the next step.
@@ -1867,6 +1870,20 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
   - [x] **In-game:** in co-op with the guest beside the host, the host runs `tp` to a spot in the
     same scene 30 m straight up and glides down, then does it again; on the guest's client the
     host's avatar and glider show at the new spot each time and stay drawn after landing (B-29).
+- [x] **WLD-428** An entry whose `PlayerEnterSceneNotify` the client has not answered yet (the 7.2
+  client holds it while a panel or dialog is open) leaves the player in its old scene at its last
+  known position, as official keeps the current scene and the avatar on it until
+  `EnterSceneReadyReq`: `NpcTalkReq`, `ItemGivingReq`, `TakeBackGivingItemReq` and the
+  current-avatar checks (equip, item use) answer as before the teleport meanwhile.
+  - unit-tested: world-scene `an_unanswered_goto_is_not_past_ready_until_the_client_answers`,
+    `a_move_out_of_the_world_is_past_ready`; player-quest
+    `npc_talk_during_an_unanswered_entry_is_answered_in_the_old_scene`,
+    `a_giving_during_an_unanswered_entry_is_taken_in_the_old_scene`
+  - [ ] **In-game:** raise the adventure rank with console `set_prop` (10013, as R-6 did) so a
+    panel opens, and before closing it run console `tp` to a spot in the same scene; while the gate
+    log shows the `PlayerEnterSceneNotify` still unanswered (no `EnterSceneReadyReq`), talk to an
+    NPC next to the avatar: `NpcTalkRsp` answers retcode 0 at once and the dialogue opens, and the
+    held teleport loads once the panel closes.
 - [x] **WLD-15** Walking up to a locked waypoint unlocks it (`UnlockTransPointReq`): own world only,
   a far reach answers `DISTANCE_LONG`, and the unlock event reaches the map and quests.
   - unit-tested: world-scene `check_point_reach_refuses_far_points`,
@@ -8960,7 +8977,7 @@ Crates: world-dungeon (`tower.rs`), feature-tower (`mirror.rs`), game seam (`tow
   - plan: 070; crates: feature-tower (`progress.rs`, `handlers.rs`), game seam (`tower.rs`)
   - unit-tested: feature-tower `an_entry_starts_the_upper_half_and_team_2_flips_it`, `a_stale_attempt_or_an_unchosen_team_keeps_the_half`, `passing_the_lower_half_keeps_it_until_the_next_entry`, `a_fail_in_the_lower_half_retries_the_level_from_the_upper_half`, `a_refused_entry_from_the_lower_half_keeps_it`
   - [ ] **In-game:** pick two teams for floor 9 and enter chamber 1; clear the first half; the second half's monsters spawn with team 2 on the field. Clear it; the gate trace's `TowerCurLevelRecordChangeNotify` after the settle carries `is_upper_part` false, and chamber 2 starts with team 1.
-    - blocked: server data (079 "Server group, block and scene Lua": the floor 9 to 12 chambers' group triggers)
+    - waiting: build (pack `7.2.0-wave99` carries the floor 9 to 12 chamber scripts, check pending; floors 1144 and 1145 have the same layout as floors 1142 and 1143)
   - [ ] **In-game:** from the Abyss entrance (`tp 1639 197 -2660 3`) pick two teams for floor 5 and enter chamber 1 (dungeon 3341); clear both halves; the gate trace's `TowerCurLevelRecordChangeNotify` after the settle carries `is_upper_part` false, and chamber 2 starts with team 1. Fail chamber 2's second half and press Challenge Again; the retry starts with team 1.
 - [x] **DUN-65** Combat ends (`ServerCombatEndNotify`): the half change (`COMBAT_END_TOWER_HALF_LEVEL_END` 1), a tower level's settle (`COMBAT_END_TOWER_LEVEL_END` 2) and every dungeon settle (`COMBAT_END_DUNGEON_SETTLE` 3) join the player's unfinished list, sent whole on each end and after every scene entry until the client removes them (`ClientRemoveCombatEndModifierNotify`).
   - crates: world-dungeon (`combat_end.rs`, `tower.rs`), game seam (`dungeon.rs`)
@@ -9060,7 +9077,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - unit-tested: player-quest `re_accepting_a_repeatable_parent_tells_the_client_its_children_were_cleared`, `a_step_waiting_on_the_finish_step_leaves_with_its_finished_repeatable_parent`
   - see also: QST-115
   - [ ] **In-game:** on a pack with the entrance row of Fontaine commission 43060 (main 24015), on a day whose commissions include it, play it to the end through talk step 2401504; the commission shows completed and no new 24015 step appears in the quest log, also after a relog.
-    - waiting: server data (079 "Server group, block and scene Lua": first step 2401508 waits on dynamic groups 133403169 and 133403174, which the pack lacks; 133403279 is in block 3403, on demand)
+    - waiting: server data (079 "Server group, block and scene Lua": first step 2401508 waits on dynamic groups 133403169, 133403279 and 133403174; the pack lacks 133403174, the other two are in block 3403, on demand)
 - [x] **QST-206** Clearing a main (official GM `QUEST CLEAR FATHER`, console `quest clear`, see ACC-234) removes its steps and accepts its entrance again, with no live parent needed.
   - unit-tested: player-quest `clearing_a_parent_removes_its_steps_and_accepts_its_entrance_again`, `clearing_a_main_needs_only_its_row_not_a_live_parent`, `clearing_a_finished_parent_tells_the_client_its_child_states_are_gone`
   - [x] **In-game:** with main 354 past 35402, `quest clear 354`; its steps leave the quest log and 35401 is accepted again, also after a relog.
@@ -9788,7 +9805,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - unit-tested: player-quest `an_unknown_or_unsupported_cond_holds_as_official_s_default`, `strict_unsupported_cond_reads_an_unknown_or_unsupported_cond_false`, `an_unsupported_or_unknown_accept_cond_holds_and_is_no_touchpoint`; game `a_game_table_with_only_the_tunnel_loads_every_section_default`
   - [x] **In-game:** on a pack whose `Server/QuestAccept.json` row for 2074202 adds `{"type": "QUEST_COND_ACHIEVEMENT_STATE_EQUAL", "param": [1, 1]}` to its `acceptCond`, `quest accept 2074201 --force @<uid>` (its `GAME_TIME_TICK` 6 to 18 finishes it at once in the in-game day), then `quest finish 2074201 @<uid>` only if 2074201 is still running; the client's quest data holds 2074202 running at once, its `QuestListUpdateNotify` in the same burst as the one finishing 2074201 (main 20742 is `QUEST_HIDDEN`, so the quest log lists neither), and the server log warns `quest 2074201 accepted past its gate` with `Unsupported(Cond(AchievementStateEqual))` among the reasons (the cond's own line is debug level).
   - [x] **In-game:** the same pack with `[game.quest] strict_unsupported_cond = true`, on a fresh account: `quest accept 2074201 --force @<uid>`, then `quest finish 2074201 @<uid>` only if 2074201 is still running; the client's quest data holds 2074201 finished and no 2074202.
-- [x] **QST-288** Group var writers: `Server/GroupQuestVarWriter.json`, an optional server resource holding group var writes (`groupId`, `event`, `configId`, `param`, `varId`, `op`, `value`), sets or adds to a quest global var when its event fires on its group (a gadget entering a state, a monster or gadget dying, a monster or gadget appearing, the group loading); the write goes to the world owner, as official group Lua's quest writes go to the scene owner, through the same setter as an exec, so `QuestGlobalVarNotify` and the global var accepts and contents follow. The 7.2.0 pack's file holds 31 writes on 28 groups, each with a script; of the 26 groups `QuestGlobalVarConfigData` lists, 133611645 still has no script to load.
+- [x] **QST-288** Group var writers: `Server/GroupQuestVarWriter.json`, an optional server resource holding group var writes (`groupId`, `event`, `configId`, `param`, `varId`, `op`, `value`), sets or adds to a quest global var when its event fires on its group (a gadget entering a state, a monster or gadget dying, a monster or gadget appearing, the group loading); the write goes to the world owner, as official group Lua's quest writes go to the scene owner, through the same setter as an exec, so `QuestGlobalVarNotify` and the global var accepts and contents follow. The 7.2.0 pack's file holds 31 writes on 28 groups, each with a script; all 26 groups `QuestGlobalVarConfigData` lists have a script to load.
   - plan: 080 (Design, "Group var writers"), 017
   - unit-tested: resources `group_var_writer_rows_are_keyed_by_group`, `every_event_name_parses`, `a_group_var_writer_with_a_field_the_resource_lacks_is_refused`, `a_param_on_an_event_other_than_gadget_state_fails_the_load`, `a_member_on_group_load_fails_the_load`, `rows_of_one_group_keep_file_order`, `a_pack_without_group_var_writers_loads_them_empty`, `group_var_writers_load_by_group`, `a_group_var_writer_with_an_unknown_field_fails_the_load`; script-player-quest `a_gadget_entering_the_row_s_state_sets_the_owner_s_global_var`, `another_state_or_another_gadget_writes_nothing`, `an_add_row_adds_its_value_each_time_it_fires`, `death_live_and_create_rows_match_the_member_the_event_names`, `a_row_fires_only_on_its_own_event_kind`, `a_group_load_row_writes_as_the_group_loads`, `a_guest_s_event_writes_the_owner_s_var_and_leaves_the_guest_s`
   - [x] **In-game:** on a pack whose `Server/GroupQuestVarWriter.json` holds `{"groupId": 610301006, "event": "group_load", "configId": 0, "param": 0, "varId": 7006702, "op": "set", "value": 1}` and which has a script for group 610301006 in a block scene 103 lists (the 7.2.0 pack has the script, members only, in block 910301, but not the row), `quest accept 7006731 --force @<uid>` (main 70067), enter scene 103 and walk to the group; as it loads, the gate trace shows `QuestGlobalVarNotify` with key 7006702 and value 1, and 7006731's global var objective counts as met.
@@ -10139,7 +10156,8 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - [ ] **In-game:** finish a monster commission, relog at once and go back to its marker; its groups are gone without waiting the 30 minutes.
 - [x] **QST-118** The daily bonus: with four of the day's commissions done, Katheryne's reward talk (or `TakeDailyTaskScoreRewardReq`) takes the score reward once.
   - unit-tested: player-quest `the_score_reward_needs_enough_finished_tasks_and_is_taken_once`, `finishing_the_score_talk_takes_the_score_reward_once`
-  - [ ] **In-game:** with four of today's commissions done, from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne (NPC 1512) at the Adventurers' Guild and finish her reward talk 2010137; the daily bonus lands in the bag, and talking to her again offers no reward talk.
+  - [ ] **In-game:** with four of today's commissions done and no quest step holding Katheryne (NPC 1512: while Windtrace, activity 5023, is open its step 7066001 holds her, so play that talk to its end first), from waypoint 6 (scene 3, x 2683, z -1642) walk to her at the Adventurers' Guild; her options include the gold "Claim Daily Commission Reward" (talk 2010137), and finishing it lands the daily bonus in the bag once. Talking to her again offers only the grey one (talk 2010138, already claimed).
+    - FAIL 2026-12-04 R-6: no reward option; Katheryne opened Windtrace's talk 7066001 instead (its greeting "Welcome, adventurer..."), and its one `NpcTalkReq` came back -1: a same-scene `ENTER_GOTO` the client never answered with `EnterSceneReadyReq` had left the player entering, with no location, so 7066001 kept holding her. The daily data sent matched what the 7.2 client reads (060, 12-04 entry).
 - [x] **QST-119** The commission screen's city filter (`DailyTaskFilterCityReq`) must name an open city and is kept for the next refreshes.
   - unit-tested: player-quest `the_filter_city_must_exist_and_be_open`, `the_filter_city_rsp_echoes_the_requested_city_on_success_and_refusal`
   - see also: PRO-100
@@ -10863,7 +10881,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     and the bag holds none left.
   - [x] **In-game:** open `1020 20` (the 1.0 weapon banner) and make a ten-pull; it takes 10
     Intertwined Fate and every five-star result is a weapon.
-  - [ ] **In-game:** (PRO-148 batch 34) on a fresh account, open Beginners' Wish, then Wanderlust
+  - [x] **In-game:** (PRO-148 batch 34) on a fresh account, open Beginners' Wish, then Wanderlust
     Invocation, and make a ten-pull on each; each ten-pull button shows its banner's fate, any
     wish count reads against Beginners' Wish's 20, Wanderlust Invocation shows no limit and both
     pulls go through. A swap of `DoGachaRsp` 7 and 11 or `GachaInfo` 15 and 12 would put the
@@ -12045,15 +12063,15 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - partial: the pick (26913, answered on 8205), the start (1078), success (5171), fail (20770: give up, time limit, leaving the scene, a new week at the rollover) and offer update (23694) notifies, the monster spawned at the region's center at a level the world level lifts, the tribe's reward per difficulty and the weekly cap of 3, the official ones / the fail on leaving the region or an avatar's death, the ongoing notify (25214), the regions' group scripts
   - [ ] **In-game:** take a Natlan bounty, go to its region, pick a difficulty at the board and
     defeat the bounty monster; the bounty succeeds and its reward arrives once.
-    - waiting: server data (079 "Natlan bounty fights and rewards": the group scripts the live pack lacks for 6 of the 12 regions; the other 6 carry members only)
+    - waiting: server data (079 "Natlan bounty fights and rewards": all 12 region groups carry members only, no triggers)
   - [ ] **In-game:** start a bounty fight and let its time limit run out, or give it up from the
     tribe's hunter page; the fight fails, the monster disappears and the bounty shows as not taken.
-    - waiting: server data (079 "Natlan bounty fights and rewards": the group scripts the live pack lacks for 6 of the 12 regions; the other 6 carry members only)
+    - waiting: server data (079 "Natlan bounty fights and rewards": all 12 region groups carry members only, no triggers)
   - [ ] **In-game:** win bounties until the board's weekly count stops rising at 3; taking another
     is refused until the next week.
   - [ ] **In-game:** at world level 8, pick a hard bounty; the bounty monster's level is near that
     of the region's other monsters, not its row's base level.
-    - waiting: server data (079 "Natlan bounty fights and rewards": the group scripts the live pack lacks for 6 of the 12 regions; the other 6 carry members only)
+    - waiting: server data (079 "Natlan bounty fights and rewards": all 12 region groups carry members only, no triggers)
 - [x] **FEA-353** Natlan reputation donations: the tribe donation page's rows, a donation paying its cost for the tribe's reward, and the limit.
   - plan: 069
   - crates: feature-exploration (`natlan_donation.rs`), resources
@@ -12870,6 +12888,16 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
     run `open-shen-cli activity calendar set activity 5006001 5006 <begin> <end>` with `<begin>`
     about a minute from now and `<end>` a month later; Events Overview drops it. Once `<begin>`
     passes, without relogging, Events Overview lists it again from its first day.
+- [x] **FEA-403** An activity's quests and their NPC holds live only while it is open on the calendar: an `ACTIVITY_COND` accept (and a cond `ACCEPT_QUEST` exec) reads only an opening record, so a cond whose `defaultState` is true accepts nothing without an entry, and settle or the removal of its entry expires the met conds, whose `CANCEL_QUEST` expire execs drop the quests and free their NPCs (official `checkCond`, `settle`, `execAction`). None of the pack's 14 schedules opens a quest that holds Katheryne or another city service NPC; an event intro quest holds one only while an operator entry opens its event.
+  - unit-tested: game `a_record_holds_a_cond_state_only_while_opening`, `a_settled_record_holds_no_cond_state_inside_its_window`; player-quest `an_activity_cond_reads_the_state_its_mode_names`; feature-activity `settle_expires_each_met_cond_and_runs_its_expire_execs`, `removing_an_open_entry_tells_the_client_it_finished`, `a_met_cond_plans_its_meet_execs_and_an_expired_one_its_expire_execs`
+  - [ ] **In-game:** on a fresh account with commissions open and today's four done, with no
+    operator calendar entry for 5023 (`open-shen-cli activity calendar` lists none), talk to
+    Katheryne (NPC 1512) in Mondstadt; she offers the daily commission reward talk, no Windtrace
+    greeting shows, and the quest list holds no 7066001.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5023001 5023 <yesterday>
+    <a week on>`; the gate trace shows 7066001 accepted. Run `open-shen-cli activity calendar
+    remove activity 5023001` without relogging; the trace shows main 70660 removed, and Katheryne
+    offers the daily commission reward talk again.
 - [x] **FEA-225** Records follow the calendar: an opening entry creates a record and adds its watchers (again after a relog), a new schedule replaces the old record, an edited window moves it, and a closed entry settles it once (a settled record stays settled when its window is extended).
   - unit-tested: feature-activity `an_entry_opening_creates_a_record_and_adds_its_watchers`, `a_new_schedule_of_the_same_activity_replaces_the_old_record`, `an_edited_window_of_the_same_schedule_moves_the_held_record`, `a_closed_entry_settles_the_record_once_and_removes_its_watchers`, `a_settled_record_is_removed_at_the_login_after_its_schedule_leaves_the_calendar`, `an_ended_record_stays_settled_when_its_window_is_extended`, `a_window_cut_into_the_past_stays_settled_when_extended_again`, `a_login_before_the_first_calendar_keeps_every_record`, `refresh_during_login_sends_nothing`, `refresh_after_login_sends_schedule_before_info`, `only_the_start_notify_marks_the_activity_starting`, `a_relog_re_adds_the_watchers_of_open_records`
   - [x] **In-game:** with Wavebinder's entry set (`open-shen-cli activity calendar set activity 5357001 5357 ...`), set the same entry again with a later end while logged in; the gate trace shows `ActivityScheduleInfoNotify` with the new end before the activity's `ActivityInfoNotify`, without a relog.
@@ -17043,8 +17071,10 @@ Crates: lua. Plans: 019, 046, 053, 079. Milestone: M2.
 - [x] **PLT-164** The pack carries every 7.2 group, block and scene script and every `Common/` module body.
   - partial: the 7.1-era script set loads, every `Common/` module body (the two misspelt copies removed), the official 3.4 groups 201019001 to 201019004, 220136003 and 220136008, and 7,672 group and 130 block scripts new in 7.2, with 70 listed blocks gaining 1,376 groups that load on demand, plus 265 more group and 45 more block scripts and 191 more on-demand groups in 51 blocks, and every group script but 419 placed in a block (on demand only when pack data names the group) / the new groups' triggers, regions and variables, the 419 group scripts in no block, and the block scripts the scene files list but the pack lacks
   - unit-tested: resources `the_real_pack_loads_without_errors`
+  - unit-tested: world-group `a_listed_block_the_pack_lacks_is_missing_and_the_others_still_load`; lua `a_missing_block_is_not_reported_and_a_broken_one_is`
+  - [ ] **In-game:** boot the release config on the live pack; the game log shows one `WARN` naming how many listed block scripts the pack lacks and the first scenes, and no `script not found` `ERROR` line for a block. Then log in to scene 3; the log shows one `WARN` naming the player, scene 3 and its blocks without a script.
   - [ ] **In-game:** `quest accept 2401508 --force @<uid>` (Fontaine commission 43060, main 24015); its dynamic groups 133403169, 133403279 and 133403174 load, their gadgets appear and the step plays to its end.
-    - waiting: server data (079 "Server group, block and scene Lua": the pack lacks 133403169 and 133403174)
+    - waiting: server data (079 "Server group, block and scene Lua": the pack lacks 133403174)
 
 ### 14.16 The resource pack
 Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 018, 079. Milestones: M1, M2, then each consuming plan's milestone.

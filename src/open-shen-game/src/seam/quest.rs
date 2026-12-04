@@ -111,6 +111,7 @@ pub(super) fn register_gcg(r: &mut Registrar) {
 fn world_reads() -> WorldReads {
     WorldReads {
         location,
+        cur_scene,
         level_tags,
         gadget_state: group_gadget_state,
         game_minutes: |world| Some(game_minutes(world)),
@@ -576,6 +577,13 @@ fn location(world: &World, player: Entity) -> Option<(SceneId, Vec3)> {
     }
     let pos = world.get::<PlayerLocation>(player)?.pos;
     Some((presence.scene_id, pos))
+}
+
+/// Official `getCurScene`: an unanswered entry keeps the presence, a goto keeps it throughout.
+fn cur_scene(world: &World, player: Entity) -> Option<SceneId> {
+    world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id)
 }
 
 /// Official `getCurLevelTagIdVec`: the owner's level tags that belong to the player's scene.

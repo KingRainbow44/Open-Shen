@@ -3258,7 +3258,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert!(scene.world_area_shapes[&SceneId(1)].level1.is_empty());
     assert_eq!(scene.weather_areas.len(), 85);
     assert_eq!(scene.environment_zones.len(), 3);
-    assert_eq!(scene.climate_areas.len(), 29);
+    assert_eq!(scene.climate_areas.len(), 30);
     assert_eq!(scene.climate_areas[&SceneId(20114)].areas, [(1, 3)].into());
     assert_eq!(scene.climate_areas[&SceneId(3)].areas.len(), 15);
     assert_eq!(

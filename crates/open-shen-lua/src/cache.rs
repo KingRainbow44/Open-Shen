@@ -245,7 +245,7 @@ fn compile_one(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::{GroupId, SceneId};
+    use open_shen_types::{BlockId, GroupId, SceneId};
 
     use super::*;
     use crate::vm::{ChunkKey, Vm, VmLimits};
@@ -332,6 +332,21 @@ mod tests {
         assert!(matches!(loaded, Err(LuaError::Syntax { .. })));
         let reported = cache.reported.lock().unwrap();
         assert!(reported.contains("Gadget/broken.lua"));
+    }
+
+    #[test]
+    fn a_missing_block_is_not_reported_and_a_broken_one_is() {
+        let cache = cache(&[("Scene/3/scene3_block3002.lua", "groups = {")]);
+        let mut vm = vm(&cache);
+
+        let missing = vm.load_block(SceneId(3), BlockId(3001));
+        let broken = vm.load_block(SceneId(3), BlockId(3002));
+        assert!(matches!(missing, Err(LuaError::NotFound { .. })));
+        assert!(matches!(broken, Err(LuaError::Syntax { .. })));
+
+        let reported = cache.reported.lock().unwrap();
+        assert!(!reported.contains("Scene/3/scene3_block3001.lua"));
+        assert!(reported.contains("Scene/3/scene3_block3002.lua"));
     }
 
     #[test]

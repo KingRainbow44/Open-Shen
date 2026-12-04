@@ -245,7 +245,10 @@ Accept (`internalAcceptQuest`):
 Start (`internalStartQuest`, then `Quest::onStart`), only from `Unstarted`; while the main's
 chapter (`MainQuestRow.chapter_id`) needs a higher adventure rank (`canStartQuest`), the quest stays
 `Unstarted` and the login start pass and every level-up (official `onPlayerLevelup`) try it
-again:
+again. A GM accept past the gate (`force_accept` with `Gate::Skip`, 034's `quest accept --force`)
+starts at once past both waits, the chapter level and a held NPC or place, and leaves its chapter
+unmarked; official GM `QUEST ACCEPT` waits as any accept does, so this is ours, and an accept
+without `--force` keeps both waits (fail D-22):
 1. `state = Unfinished`, `start_time_secs`, `start_game_minutes`.
 2. Notify `QuestListUpdateNotify { quest }`.
 3. Run `beginExec` in data order (059).
