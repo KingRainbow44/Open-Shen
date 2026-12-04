@@ -9380,10 +9380,10 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** on an account that never ran main 19182, outside the Serenitea Pot (a home world is multiplayer mode, where official single-mode steps do not move), `quest accept 1918220 --force @<uid>`, `quest accept 1918215 --force @<uid>` (a GM finish needs the step live), then `quest finish 1918215 @<uid>`; 1918220 fails (fail list `QUEST_CHECK_EQUAL` 1005 0 and `QUEST_STATE_EQUAL` 1918215 3), as no check result is recorded.
     - FAIL 2026-12-03 D-11: run in the Serenitea Pot, and `quest finish 1918215` was refused as 1918215 was not live; 1918220 stayed open. Reworded.
   - [ ] **In-game:** on an account past 4022301 (finish exec `ACTIVATE_SCENERY` 10100102, so primary scenery 101001 runs), relog; main 71139 is not accepted, and a forced `quest accept 7113902 --force @<uid>` fails at its start (fail `SCENERY_STATE_EQUAL` 101001 2).
-  - [ ] **In-game:** `lockpoint 3 1166 1167 1168 1169 1232 1233 1429 1359 1376 @<uid>`, then `quest accept 7509701 --force @<uid>` and `unlockmap @<uid>`; the step (`UNLOCK_ANY_TRANS_POINT` over nine points) finishes on the unlock (the nine are Natlan statues, `TOWER` points, which official 3.4 unlocks only from a quest exec or a group script: its `onUnlockTransPointReq` takes normal waypoints alone).
+  - [x] **In-game:** `lockpoint 3 1166 1167 1168 1169 1232 1233 1429 1359 1376 @<uid>`, then `quest accept 7509701 --force @<uid>` and `unlockmap @<uid>`; the step (`UNLOCK_ANY_TRANS_POINT` over nine points) finishes on the unlock (the nine are Natlan statues, `TOWER` points, which official 3.4 unlocks only from a quest exec or a group script: its `onUnlockTransPointReq` takes normal waypoints alone).
   - [ ] **In-game:** `quest accept 7066505 --force @<uid>` and win card game levels 30101, 30102, 30104 and 30105 in turn; the step (`GCG_GUIDE_PROGRESS` 1 at 4) finishes on the last win and not before.
   - [ ] **In-game:** `quest accept 7728001 --force @<uid>` and finish talk 6367703; the step finishes (`PLACE_NOT_OCCUPIED` 37210985, a place that lists no step).
-  - [ ] **In-game:** with levels 6 and 7 never started on the account, `tp -1791.5 172 8663.4 20238 @<uid>` (scene 20238: 501105's `LEAVE_SCENE` 20238 fail cond holds at accept anywhere else, as official), `quest accept 501105 --force @<uid>`, then `abysswar start level 6 @<uid>` and `abysswar start level 7 @<uid>`; the step stays open after the first and finishes on the second (both levels at state 3, running).
+  - [x] **In-game:** with levels 6 and 7 never started on the account, `tp -1791.5 172 8663.4 20238 @<uid>` (scene 20238: 501105's `LEAVE_SCENE` 20238 fail cond holds at accept anywhere else, as official), `quest accept 501105 --force @<uid>`, then `abysswar start level 6 @<uid>` and `abysswar start level 7 @<uid>`; the step stays open after the first and finishes on the second (both levels at state 3, running).
     - FAIL 2026-12-03 D-9: accepted in the Serenitea Pot, so the `LEAVE_SCENE` 20238 fail cond failed the step at accept. Reworded.
   - [ ] **In-game:** with feature-craft loaded, with recipe 2603 learned, run main 76033 to 7603303 (no `--force`: the gate opens it) and cook an ordinary or delicious Nod-Krai Hot Dog at the pot by the lighthouse (a suspicious one leaves 7603303 open by design); the step (`FINISH_ANY_FOOD_COOK` 133601030 30001, 108880 or 108881) finishes. Cooking it at another pot leaves the step open.
   - [ ] **In-game:** `quest accept 7500007 --force @<uid>` and name the little one; the client sends `QuestRenameMiscReq` (9338), the step (`MISC_RENAME_COMPLETE` 2) finishes and the little one shows the new name.
@@ -11643,11 +11643,12 @@ Crates: feature-exploration (`city.rs`), script-feature-exploration (`owner.rs`)
   - [ ] **In-game:** with the Mondstadt statue at level 2 or more, teleport to scene 3 near
     (2033, 238, -674), group 133002223; its wind current (config 2081, gadget 70220011, excel
     type `AmberWind`) still appears above the two slimes and lifts a glider.
+    - FAIL 2026-12-04 D-20: the gadget is sent and listed by the client, but no wind column shows and a glider dropped onto it sinks without a lift.
 - [x] **FEA-125** Statue level watchers (`TRIGGER_CITY_LEVEL_UP`) count levels reached, also before the watcher existed, and finish the handbook's statue targets.
   - unit-tested: feature-exploration `a_city_watcher_added_after_its_level_counts_it_at_once`, `a_city_level_up_moves_a_live_city_watcher`, `a_city_watcher_steps_only_on_the_level_it_names`, `a_city_level_up_finishes_the_handbook_target_of_that_level`, `a_city_target_already_met_finishes_when_its_watcher_is_added`
   - [x] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
     level shows as met.
-  - [ ] **In-game:** with the Mondstadt statue already at level 10, relog so the achievement
+  - [x] **In-game:** with the Mondstadt statue already at level 10, relog so the achievement
     watchers load, then open the achievements; 80032 shows as complete.
 - [x] **FEA-126** Scripts read the host's statue level (`GetHostCityLevel`); no 7.2 group script calls it, so it has no in-game check.
   - unit-tested: script-feature-exploration `get_host_city_level_reads_the_owners_city_and_minus_one_without_it`
@@ -18096,7 +18097,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - [x] **In-game:** run `grouplink register 20160112 2016`, then walk into a region search area; the gate trace shows `GroupLinkAllNotify` (4929), `GroupLinkChangeNotify` (22695) and `RegionSearchNotify` (28985), none undecodable, and the map shows the link mark.
 - [x] **PRO-247** City levelling and exploration progress decode on their 7.2 ids: `LevelupCityReq` (9518), `LevelupCityRsp` (2872), `GetAreaExplorePointRsp` (9854). Behaviour: FEA-121.
   - unit-tested: proto-v72 `v72_levelup_city_req_takes_the_client_numbering_on_9518`, `v72_levelup_city_rsp_takes_the_client_numbering_on_2872`, `v72_get_area_explore_point_rsp_takes_the_client_numbering_on_9854`
-  - [ ] **In-game:** level up a Statue of the Seven with Oculi; the gate trace shows `LevelupCityReq` (9518) answered on 2872 and `GetAreaExplorePointRsp` (9854), none undecodable, and the statue level rises.
+  - [x] **In-game:** level up a Statue of the Seven with Oculi; the gate trace shows `LevelupCityReq` (9518) answered on 2872 and `GetAreaExplorePointRsp` (9854), none undecodable, and the statue level rises.
 - [x] **PRO-248** The Aranara collection snapshot decodes on their 7.2 ids: `AranaraCollectionDataNotify` (21372). Behaviour: FEA-170.
   - unit-tested: proto-v72 `v72_aranara_collection_data_notify_is_21372_with_collection_suite_list_at_2`
   - [ ] **In-game:** log in with Aranara collection entries found; the gate trace shows `AranaraCollectionDataNotify` (21372), never undecodable, and the Aranyaka lists them.
