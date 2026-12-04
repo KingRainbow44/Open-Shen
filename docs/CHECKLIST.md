@@ -333,13 +333,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 and the roguelike team size, spring and shikigami kinds of FEA-283 included; the kinds left wait on 073's custom dungeons, a play that adds activity score (the GM add of ACC-300 already moves `ACTIVITY_SCORE_EXCEED_VALUE`) and the 062 plays, or the parts of them main lacks, of the other 19 battle pass kinds)
-- [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the puzzles' own win conditions, engine rules; the stage start request, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open` wait on client recovery in section 4)
-- [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
-
-
-
-- [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
-
 
 ## 3. Test batches
 
@@ -350,7 +343,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 3** Needs a pack edit (93 tests): WLD-87, WLD-117, WLD-118, WLD-190, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, PRO-128, QST-287, QST-288, DUN-21, ACC-101, QST-240, QST-269, FEA-176, QST-181, QST-237, WLD-113, WLD-221, WLD-222, WLD-254, WLD-305, DUN-94, QST-39, QST-253, QST-254, QST-236, QST-246, FEA-137, FEA-138, FEA-220, HOM-108, GCG-104, FEA-234, QST-160, QST-167, FEA-381, FEA-318, WLD-62, WLD-324, QST-231, FEA-51, ACC-121, FEA-398, DUN-119, FEA-400
 - [ ] **Batch 4** Needs time shift / reset (49 tests): ACC-86, ACC-205, WLD-173, WLD-177, WLD-178, WLD-238, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-128, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, PLT-138, PLT-35, FUT-11, FUT-12, ACC-101, FEA-173, QST-114, FEA-266
 - [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (195 tests): DUN-8, FEA-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-236, FEA-264, FEA-265, FEA-269, FEA-356, PRO-302, FEA-272, FEA-344, FEA-263, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358, FEA-279, FEA-280, FEA-342, FEA-284, FEA-334, FEA-255, WLD-343, WLD-388, WLD-389, FEA-346, FEA-283, PRO-159, PRO-320, FEA-369, GCG-65, FEA-267, FEA-343, FEA-285, ACC-173, QST-235, QST-236, QST-270, QST-263, QST-181, QST-271, FEA-367, FEA-368, WLD-325, WLD-326, WLD-329, PRO-173, FEA-228, FEA-234, FEA-380, FEA-382, FEA-384, FEA-216, FEA-328, FEA-388, FEA-393, FEA-394, WLD-110, FEA-391, FEA-392, FEA-395, FEA-396, FEA-397, WLD-349, WLD-331, FEA-172, FEA-224, FEA-235, FEA-246, FEA-249, FEA-256, FEA-266, FEA-401, WLD-425
-- [ ] **Batch 6** Serenitea Pot (own realm) (31 tests): WLD-333, WLD-174, WLD-77, HOM-8, HOM-28, HOM-46, HOM-47, HOM-55, HOM-56, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-83, HOM-84, PRO-135, PRO-138, PRO-139, HOM-77, HOM-57, HOM-21, HOM-80 (one of its checks needs a realm saved by a build before its virtual pieces were mapped)
+- [ ] **Batch 6** Serenitea Pot (own realm) (32 tests): WLD-333, WLD-174, WLD-77, HOM-8, HOM-28, HOM-46, HOM-47, HOM-55, HOM-56, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-83, HOM-84, PRO-135, PRO-138, PRO-139, HOM-77, HOM-57, HOM-21, HOM-80 (one of its checks needs a realm saved by a build before its virtual pieces were mapped), WLD-427
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-40, GCG-41 (two of its checks need a pre-7.2 client), GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (11 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
 - [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (20 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241, PRO-97, FEA-160, FEA-162
@@ -549,7 +542,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (4 tests): PLT-225, PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236
-- [ ] **PRO 15.1** Codec crate and generator (2 tests): PRO-8
+- [ ] **PRO 15.1** Codec crate and generator (3 tests): PRO-8, PRO-15
 - [ ] **PRO 15.2** Session and login (1 test): PRO-18
 - [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-26
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
@@ -662,11 +655,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
 ### Waiting
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
-- [ ] build (the v72 `GadgetInteractReq` field 15 as `ui_interact_id` in the protocol): WLD-427 (test)
-- [ ] build (the v72 `RegionalPlayInfoNotify` fields 1 and 14 and `RegionalPlayVar` fields 11 and 15 in the protocol): FEA-176 (test)
 
-- [ ] build (the v72 `QuestRenameMiscReq` 9338 and its reply 27653 in the protocol, then their handler, 059 12-03): QST-59 (test)
-- [ ] build (the v72 quest check request 1054, its reply 22650, notify 20814 and `ParentQuest` field 7 in the protocol, then the check, 059 12-03): QST-59 (test), QST-286 (test)
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
 - [ ] client recovery (static: how the 7.2 client learns the fungus training runtime data with no `FungusFighterRuntimeDataNotify`): FEA-267 (test)
 - [ ] client recovery (static: whether the 7.2 client still holds projector gadget 70360275's model and use prompt, a white cube with no prompt on 12-03 D-3): WLD-410 (test)
