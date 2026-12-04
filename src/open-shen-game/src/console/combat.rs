@@ -5,8 +5,8 @@ use open_shen_player_core::intent::{AddServerBuff, DelServerBuff};
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{GroupId, LifeState, PlayerDieType};
 use open_shen_world_combat::{
-    Blocked, EnergyGain, HpOutcome, HpReason, Life, add_energy, add_special_energy,
-    all_avatar_die_as, kill, original_player, set_hp_ratio,
+    Blocked, EnergyGain, FightProps, HpChange, HpOutcome, HpReason, Life, add_energy,
+    add_special_energy, all_avatars_dead, change_hp, kill, original_player, set_hp_ratio,
 };
 use open_shen_world_gadget::{Monster, MonsterKind, kill_monster};
 use open_shen_world_group::group::FromGroup;
@@ -168,7 +168,7 @@ pub(super) fn hp(
     )])
 }
 
-/// Official GM `KILL SELF`: `allAvatarDie` with `KILL_BY_MONSTER`, so the die prompt shows.
+/// A real wipe at 0 HP; official GM `KILL SELF` keeps HP, so a dungeon team just slips back.
 pub(super) fn kill_creature(
     world: &mut World,
     player: Entity,
@@ -177,9 +177,30 @@ pub(super) fn kill_creature(
     if !matches!(args, [word] if word.eq_ignore_ascii_case("self")) {
         return Err(KILL_USAGE.to_owned());
     }
+    let current = current_avatar(world, player)
+        .filter(|current| world.get::<InScene>(*current).is_some())
+        .ok_or("the player has no current avatar in a scene")?;
 
-    let died = all_avatar_die_as(world, player, HpReason::SubGm, PlayerDieType::KillByMonster);
-    died.map_err(|_| "the player has no current avatar in a scene".to_owned())?;
+    // Last, so the current avatar's death is the one `AvatarDied` marks as the wipe.
+    let mut field: Vec<Entity> = on_field(world, player)
+        .into_iter()
+        .filter(|avatar| *avatar != current)
+        .collect();
+    field.push(current);
+    for avatar in field {
+        let hp = world
+            .get::<FightProps>(avatar)
+            .map_or(0.0, FightProps::cur_hp);
+        let change = HpChange {
+            die_type: PlayerDieType::KillByMonster,
+            ..HpChange::new(-hp, HpReason::SubKillSelf)
+        };
+        change_hp(world, avatar, change);
+    }
+
+    if !all_avatars_dead(world, player) {
+        return Err("godmode kept the field team alive".to_owned());
+    }
     Ok(vec!["the field team is down".to_owned()])
 }
 
@@ -234,8 +255,8 @@ enum BuffChange {
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::{
-        Outbox, PLUGIN_API, PlayerIndex, Plugin, PropMap, PropSource, PropSources, Registrar,
-        Resource, Schedule, SettleLimits, SignalQueue, WallClock, settle, spawn_object,
+        Avatar, Event, Outbox, PLUGIN_API, PlayerIndex, Plugin, PropMap, PropSource, PropSources,
+        Registrar, Resource, Schedule, SettleLimits, SignalQueue, WallClock, settle, spawn_object,
         spawn_player,
     };
     use open_shen_proto::game::MonsterBornType;
@@ -244,7 +265,8 @@ mod tests {
         Uid, UnixMillis,
     };
     use open_shen_world_combat::{
-        CreatureDied, DieRecords, FightProps, HpGuards, Life, PileSlot, refresh, set_hp_ratio,
+        AvatarDied, CreatureDied, DieRecords, FightProps, GmInvincible, HpGuards, Life, PileSlot,
+        ReviveRules, refresh, set_hp_ratio, team_death,
     };
     use open_shen_world_gadget::{Monster, MonsterKind};
     use open_shen_world_group::group::{FromGroup, MemberKind};
@@ -412,12 +434,22 @@ mod tests {
         assert_eq!(hp_of(&world, current), 1000.0);
     }
 
+    /// Godmode and `AvatarDied` look for the `Avatar` every real avatar carries.
+    fn mark_avatars(world: &mut World, avatars: &[Entity]) {
+        let avatar_id = open_shen_types::AvatarId(10_000_021);
+        for &avatar in avatars {
+            world.entity_mut(avatar).insert(Avatar { avatar_id });
+        }
+    }
+
     #[test]
-    fn kill_self_drops_the_living_field_team_as_killed_by_a_monster() {
+    fn kill_self_takes_the_living_field_team_to_zero_hp_as_killed_by_a_monster() {
         let (mut world, player, scene) = world();
+        world.init_resource::<ReviveRules>();
         let current = present(&mut world, player, scene, SceneKind::Dungeon);
         let off_field = avatar(&mut world, player, scene, 2, Some(1));
         let benched = avatar(&mut world, player, scene, 3, None);
+        mark_avatars(&mut world, &[current, off_field, benched]);
 
         let killed = kill_creature(&mut world, player, &args(&["self"]));
 
@@ -426,8 +458,45 @@ mod tests {
             let life = world.get::<Life>(avatar).unwrap();
             assert_eq!(life.state, LifeState::Dead);
             assert_eq!(life.die_type, PlayerDieType::KillByMonster);
+            assert_eq!(hp_of(&world, avatar), 0.0);
         }
         assert!(alive(&world, benched));
+        assert_eq!(hp_of(&world, benched), 1000.0);
+        let death = team_death(&world, player);
+        assert_eq!(death.die_type, PlayerDieType::KillByMonster);
+        assert!(!death.revivable_after_all_dead);
+    }
+
+    #[test]
+    fn kill_self_takes_the_current_avatar_last_so_its_death_marks_the_wipe() {
+        let (mut world, player, scene) = world();
+        let current = present(&mut world, player, scene, SceneKind::Dungeon);
+        let off_field = avatar(&mut world, player, scene, 2, Some(1));
+        mark_avatars(&mut world, &[current, off_field]);
+
+        kill_creature(&mut world, player, &args(&["self"])).unwrap();
+
+        let wiped: Vec<(Guid, bool)> = events::<AvatarDied>(&mut world)
+            .into_iter()
+            .map(|died| (died.avatar, died.team_wiped))
+            .collect();
+        assert_eq!(
+            wiped,
+            [(Guid::new(UID, 2), false), (Guid::new(UID, 1), true)]
+        );
+    }
+
+    #[test]
+    fn kill_self_under_godmode_says_the_team_is_still_up() {
+        let (mut world, player, scene) = world();
+        let current = present(&mut world, player, scene, SceneKind::Dungeon);
+        mark_avatars(&mut world, &[current]);
+        world.entity_mut(player).insert(GmInvincible);
+
+        let refused = kill_creature(&mut world, player, &args(&["self"]));
+
+        assert_eq!(refused, Err("godmode kept the field team alive".to_owned()));
+        assert!(alive(&world, current));
     }
 
     #[test]
@@ -565,27 +634,31 @@ mod tests {
         view.visible.insert(monster, id);
     }
 
-    /// Every `CreatureDied` waiting in the queue.
     fn deaths(world: &mut World) -> Vec<CreatureDied> {
-        #[derive(Resource, Default)]
-        struct Seen(Vec<CreatureDied>);
+        events(world)
+    }
 
-        fn record(world: &mut World, died: &CreatureDied) {
-            world.resource_mut::<Seen>().0.push(died.clone());
+    /// Every `E` waiting in the queue.
+    fn events<E: Event + Clone>(world: &mut World) -> Vec<E> {
+        #[derive(Resource)]
+        struct Seen<E: Send + Sync + 'static>(Vec<E>);
+
+        fn record<E: Event + Clone>(world: &mut World, event: &E) {
+            world.resource_mut::<Seen<E>>().0.push(event.clone());
         }
 
         let mut registrar = Registrar::new();
         registrar.add(Plugin {
-            name: "deaths",
+            name: "events",
             api: PLUGIN_API,
-            build: |r| r.on_event(record),
+            build: |r| r.on_event(record::<E>),
         });
         let registry = registrar.finish().unwrap();
-        world.init_resource::<Seen>();
+        world.insert_resource(Seen::<E>(Vec::new()));
 
         let limits = SettleLimits::default();
         settle(world, registry.routes(), &mut Schedule::default(), limits);
-        world.remove_resource::<Seen>().unwrap().0
+        world.remove_resource::<Seen<E>>().unwrap().0
     }
 
     #[test]

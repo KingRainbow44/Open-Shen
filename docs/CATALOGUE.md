@@ -1498,12 +1498,13 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `hp_sets_the_living_field_avatars_and_leaves_the_bench_and_the_drowned`, `hp_takes_one_percent_from_1_to_100`
   - see also: CMB-134
   - [x] **In-game:** with a full-HP team, type `hp 50 @<uid>` on stdin; the reply says `set <n> avatars to 50% of their max HP` and every team member's HP bar is at half.
-- [x] **ACC-322** `kill self` (official GM `KILL SELF`) lets every living field avatar fall with `PLAYER_DIE_KILL_BY_MONSTER`, as official `allAvatarDie`, so the dungeon die prompt, revive and settle rules all run; refused with no current avatar in a scene.
-  - unit-tested: game `kill_self_drops_the_living_field_team_as_killed_by_a_monster`, `kill_takes_only_self_and_needs_a_current_avatar_in_a_scene`
+- [x] **ACC-322** `kill self` takes every living field avatar's HP to 0 with `PLAYER_DIE_KILL_BY_MONSTER`, the current avatar last, so the team is not revivable after all dead and the die prompt, revive and settle rules all run as for a real wipe (official GM `KILL SELF`'s `allAvatarDie` keeps HP, which only slips a dungeon team back); refused with no current avatar in a scene, and under godmode.
+  - unit-tested: game `kill_self_takes_the_living_field_team_to_zero_hp_as_killed_by_a_monster`, `kill_self_takes_the_current_avatar_last_so_its_death_marks_the_wipe`, `kill_self_under_godmode_says_the_team_is_still_up`, `kill_takes_only_self_and_needs_a_current_avatar_in_a_scene`
   - see also: DUN-94, DUN-119
   - [ ] **In-game:** with `godmode off`, type `dungeon 4382 @<uid>`, then `kill self @<uid>`; the reply says `the field team is down`, every portrait greys out and the die prompt offers revive.
     - FAIL 2026-12-04 ACC-322: the team falls, but no `DungeonPlayerDieNotify` follows; the client's `AvatarDieAnimationEndReq` revives the team in place with no prompt.
     - FAIL 2026-12-04 C-14: only the field avatar goes down; after its die animation the server revives it in place and no die prompt shows.
+    - FAIL 2026-12-04 A-19: in dungeons 4069 and 4382 no `DungeonPlayerDieNotify` came; the die animation end re-entered the team in place, alive.
 - [x] **ACC-226** `heal` revives and refills every field avatar.
   - unit-tested: game `heal_restores_every_team_avatar`, `heal_takes_no_arguments`
   - [x] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply says `healed <n> avatars` and every team member's HP bar is full again.
@@ -8735,6 +8736,7 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
   - unit-tested: world-dungeon `revive_after_the_settle_is_refused_where_the_row_bans_it`, `revive_after_the_settle_goes_through_where_the_row_allows_it`, `a_banned_row_still_revives_before_the_settle`
   - [ ] **In-game:** on a pack edit giving dungeon 4069 (scene 47716, a `DUNGEON_STAMINA_FIGHT` row with the flag and 10 revives) a `DUNGEON_COND_IN_TIME` pass cond, restart, `dungeon 4069 @<uid>` with `godmode off`, then `kill self @<uid>` at once (scene 47716 holds no monsters, and the pass cond's timer runs from the instance's creation, so no challenge needs starting); leave the die prompt up until the timer settles the run as failed about 61 s after entry, then pick revive; the client shows the settled refusal and the team stays down.
     - FAIL 2026-12-04 DUN-94: after `kill self` no `DungeonPlayerDieNotify` is sent; `AvatarDieAnimationEndReq` revives the team in place, so no die prompt shows.
+    - FAIL 2026-12-04 A-19: `kill self` sent no `DungeonPlayerDieNotify`; the die animation end re-entered the team in place, alive, with no prompt.
 - [x] **DUN-35** The die prompt's give up fails the dungeon and quits (at once with `is_quit_immediately`, else on the quit countdown); a player who gave up and came back gets the prompt again; replay restarts once the whole team is down. The 7.2 strengthen prompt's Leave Domain is a plain quit (`PlayerQuitDungeonReq`) and settles as cancelled, as official 3.4 settles every quit request.
   - unit-tested: world-dungeon `giving_up_at_once_fails_the_dungeon_and_quits`, `giving_up_not_at_once_fails_the_dungeon_and_leaves_on_the_quit_countdown`, `a_quit_request_with_the_whole_team_down_settles_as_cancelled`, `a_player_who_gave_up_and_came_back_gets_the_die_prompt_again`, `replay_restarts_once_the_whole_team_is_down`
   - [x] **In-game:** let monsters defeat the whole party in Valley of Remembrance I (5008); the all-dead prompt shows the strengthen advice (DUN-41) with "Leave Domain?" and "Revive". Pick "Leave Domain?": the 7.2 client sends `PlayerQuitDungeonReq` with `is_quit_immediately`, the domain settles as cancelled (result 3) and the loading screen takes the player straight to the entrance, as official `handlePlayerQuitDungeon` does for every quit request.
@@ -8752,6 +8754,7 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
   - unit-tested: world-dungeon `an_all_dead_team_in_a_settled_run_quits_without_a_prompt`
   - [ ] **In-game:** on DUN-94's pack edit of dungeon 4069 (a `DUNGEON_COND_IN_TIME` pass cond), `dungeon 4069 @<uid>` with `godmode off`, let the timer fail the run with the party alive (about 61 s after entry; no challenge needs starting), then type `kill self @<uid>` before the quit countdown ends; no die prompt shows and the loading screen takes the player to the entrance.
     - FAIL 2026-12-04 DUN-119: after the timer fail settle, `kill self` revives the team in place in scene 47716 instead of quitting to the entrance.
+    - FAIL 2026-12-04 A-19: after the failed settle, `kill self` re-entered the team in place, alive, instead of quitting to the entrance.
 - [x] **DUN-38** `DungeonPlayerDieNotify` names the murderer on 7.2: its entity id (7.2 field 4) and its monster or gadget id (official `setMurdererEntityProtoInfo`).
   - unit-tested: world-dungeon `the_die_notify_names_the_murderer_and_its_monster`; proto-v72 `v72_dungeon_player_die_notify_names_the_murderer_at_4`
   - [ ] **In-game:** let a domain's monsters defeat the whole party; the die prompt names the monster that landed the last hit. Unticked: the die notify now also carries the strengthen advice (DUN-41).
