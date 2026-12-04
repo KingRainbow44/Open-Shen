@@ -9,8 +9,8 @@ use open_shen_feature_activity::fungus_training::{
 };
 use open_shen_lua::{MonsterScript, ScriptEvent};
 use open_shen_proto::game::{
-    FungusFighterTrainingInfoNotify, GalleryStopReason, SceneGalleryFungusFighterTrainingInfo,
-    SceneGalleryInfo, scene_gallery_info,
+    FungusFighterTrainingGallerySettleNotify, FungusFighterTrainingInfoNotify, GalleryStopReason,
+    SceneGalleryFungusFighterTrainingInfo, SceneGalleryInfo, scene_gallery_info,
 };
 use open_shen_resources::{NewActivityType, key_hash};
 use open_shen_types::{ConfigId, DungeonId, EntityId, GroupId, Retcode, Uid, Vec3};
@@ -79,6 +79,24 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_left_scene);
     r.on_event(on_monster_died);
     r.on_event(on_gallery_settled);
+    r.on_event(send_final_settle);
+}
+
+/// Queued behind `DungeonSettled`, so `DungeonSettleNotify` goes first as in official `settle`.
+#[derive(Debug)]
+struct FinalSettle {
+    uid: Uid,
+    notify: FungusFighterTrainingGallerySettleNotify,
+}
+
+impl Event for FinalSettle {}
+
+fn send_final_settle(world: &mut World, settled: &FinalSettle) {
+    send(
+        world,
+        Recipient::Player(settled.uid),
+        settled.notify.clone(),
+    );
 }
 
 /// Official `updatePlayerScore`: each named field, a buff's start the scene time, then the notify.
@@ -311,7 +329,7 @@ fn apply_round(world: &mut World, uid: Uid, scene: Entity, settled: RoundSettled
         RoundOutcome::Unsettled => {}
         RoundOutcome::Won(notify) => {
             settle(world, scene, DungeonOutcome::Success);
-            send(world, Recipient::Player(uid), notify);
+            emit(world, FinalSettle { uid, notify });
         }
         RoundOutcome::Lost => settle(world, scene, DungeonOutcome::Fail(FailReason::Script)),
         RoundOutcome::NextRound { group, point } => {
@@ -470,6 +488,8 @@ fn use_backup(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), R
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::signal;
+
     use super::*;
 
     fn update(pairs: &[(&str, i64)]) -> ScoreUpdate {
@@ -561,5 +581,48 @@ mod tests {
             assert_eq!(parse(refused), usage, "{refused}");
         }
         assert!(parse("backup x").is_err());
+    }
+
+    #[test]
+    fn the_final_settle_notify_waits_until_the_dungeon_settle_is_delivered() {
+        const UID: Uid = Uid(100_000_001);
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_world_play::PLUGIN);
+        registrar.add(open_shen_feature_activity::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        let registry = registrar.finish().unwrap();
+        let mut world = World::new();
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        let scene = world.spawn_empty().id();
+        let notify = FungusFighterTrainingGallerySettleNotify {
+            settle_round: 3,
+            is_final_settle: true,
+            ..FungusFighterTrainingGallerySettleNotify::default()
+        };
+        let won = RoundSettled {
+            outcome: RoundOutcome::Won(notify.clone()),
+            removed: Vec::new(),
+        };
+
+        apply_round(&mut world, UID, scene, won);
+        let before = world.resource_mut::<Outbox>().take();
+        let mut react = Schedule::default();
+        signal::settle(
+            &mut world,
+            registry.routes(),
+            &mut react,
+            SettleLimits::default(),
+        );
+        let after = world.resource_mut::<Outbox>().take();
+
+        assert!(before.is_empty());
+        let sent: Vec<_> = after
+            .into_iter()
+            .filter_map(|outbound| {
+                FungusFighterTrainingGallerySettleNotify::try_from(outbound.packet).ok()
+            })
+            .collect();
+        assert_eq!(sent, vec![notify]);
     }
 }

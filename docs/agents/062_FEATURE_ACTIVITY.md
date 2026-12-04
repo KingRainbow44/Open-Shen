@@ -10721,3 +10721,10 @@ most need an operator calendar entry, set through admin:
   `CondKind::TreasureHuntV4RegionDone` read. Agent picks recorded in the design and in
   `079#activity-group-loading-execs`; the region groups are `079#server-group-block-and-scene-lua`.
   Tests seen failing on `todo!()` first. In-game check under FEA-402, not run.
+- [12-04-2026] On `fix/game-quest-teleport-and-galleries` (A-17): official 3.4
+  `onFungusFighterTrainingGallerySettleEvent` settles the dungeon, whose `playerSettle` sends
+  `DungeonSettleNotify`, before it sends the final `FungusFighterTrainingGallerySettleNotify`; ours
+  sent the fungus notify first, as the dungeon notify waits on the queued `DungeonSettled`. The seam
+  now queues the fungus notify behind it. Test
+  `the_final_settle_notify_waits_until_the_dungeon_settle_is_delivered`, seen failing first. The
+  FEA-267 8102 check already names this order.

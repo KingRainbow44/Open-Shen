@@ -344,6 +344,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **B8 fishing aid** (built) `fishing cast <bait_id>` chooses a pool fish server-side for a
   client that cannot aim (official GM `FISHING CAST`), so the catch checks can run. Tests: ACC-322,
   then FEA-177, WLD-290.
+- [ ] **A-17** (fixed for rerun) The final `FungusFighterTrainingGallerySettleNotify` went out
+  before `DungeonSettleNotify`; official settles the dungeon first, and now so do we. Tests: FEA-267.
 
 ## 2. Unbuilt work
 
