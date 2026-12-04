@@ -8059,7 +8059,7 @@ Crates: world-combat (`buff.rs`, `creature_buff.rs`, `satiation.rs`, `persist.rs
   - [ ] **In-game:** eat a dish that buffs the whole party's ATK, then swap a new member into the field team at a party setup; the new member shows the buff icon too.
 - [x] **CMB-142** Buffs expire on the player's game clock; a buff without a time never does.
   - unit-tested: world-combat `a_buff_expires_on_the_players_game_clock`, `a_buff_without_a_time_never_expires`
-  - [ ] **In-game:** eat an ATK-boosting dish and wait out its duration; the buff icon goes and the attributes page drops the bonus.
+  - [x] **In-game:** eat an ATK-boosting dish and wait out its duration; the buff icon goes and the attributes page drops the bonus.
 - [x] **CMB-63** Team buffs pause on leaving a scene (leave-scene ones dropped) and resume on entry; persistent buffs save their remaining time; `del_all_buffs` clears the team and every field avatar.
   - unit-tested: world-combat `leaving_a_scene_pauses_team_buffs_and_drops_the_leave_scene_ones`, `deleting_all_buffs_clears_the_team_and_every_field_avatar`, `persistent_buffs_save_their_remaining_time_and_resume_on_entry`, `the_pending_modifier_set_survives_a_relog`, `a_running_buff_time_is_encoded_again_on_every_snapshot`
   - [x] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the attributes page shows the dish's ATK bonus once and the buff icon is still there.
