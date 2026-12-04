@@ -1664,6 +1664,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - see also: FEA-177, WLD-290
   - [ ] **In-game:** with `openstate 1410 1 @<uid>`, rod 200900 and bait 111023, `tp 1856 198 -1265 3 @<uid>`, enter fishing at pool 1002 and take the rod out, then type `fishing cast 111023 @<uid>`; the reply says `fish <entity id> chose bait 111023`, the gate trace shows `FishChosenNotify` with that fish, and the client's `FishBiteReq`, `FishBattleBeginReq` and `FishBattleEndReq` follow with retcode 0, the catch landing in the bag.
     - FAIL 2026-12-04 A-33: the chosen fish gets no `FishBiteReq` while no bobber is out (no client cast); it escapes after 60 s.
+    - FAIL 2026-12-04 A-33: after a real client cast (`FishCastRodReq` retcode 0) the GM refuses with 11002, so neither order reaches a bite.
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1
@@ -3429,7 +3430,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `scene_enter_done_sends_an_empty_suite_notify_without_npc_groups`,
     `only_a_group_with_npcs_sends_a_suite_notify_on_load`,
     `a_listed_npc_born_group_without_lua_npcs_is_notified_like_an_npc_group`
-  - [ ] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, type
+  - [x] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, type
     `tp 2005 281 1606 3 @<uid>`; group 133101350 loads, its `GroupSuiteNotify` holds `133101350: 1`
     and NPC 2326 stands by its gadgets; walking away until it unloads sends a `GroupUnloadNotify`
     naming it.
@@ -3445,6 +3446,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `unlisted_npc_born` key under `[game.groups]`, type `tp -484 211 364 3 @<uid>` on stdin; the
     `GroupSuiteNotify` after the scene enter holds `301001007: 1` and Madame Ping (NPC 2093) stands
     there with her name tag.
+    - FAIL 2026-12-04 A-34: the suite notify holds `301001007: 1`, but the client keeps NPC 2093 inactive at its spot: no model, no name tag.
 - [x] **WLD-119** A despawned scene's groups are saved while their members exist and drop at once.
   - unit-tested: world-group `a_despawned_scene_drops_its_groups_without_touching_a_live_copy`,
     `a_despawned_scene_drops_its_groups_at_once`,
@@ -9441,7 +9443,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - unit-tested: player-quest `pattern_group_clear_monster_needs_the_pattern_and_the_quest_s_own_parent`, `open_chest_with_gadget_id_counts_a_listed_chest_of_scene_3_in_its_city`, `unlock_trans_point_with_type_counts_a_plain_point_of_its_type_and_city`, `unlock_trans_point_with_type_refreshes_to_the_city_s_saved_unlocks_of_its_type`
   - see also: QST-16, QST-222
   - [ ] **In-game:** take a random quest of mains 30000 to 30033 in scene 3 and defeat its pattern group's monsters; the step finishes.
-  - [ ] **In-game:** with a pack edit giving a live step `OPEN_CHEST_WITH_GADGET_ID` with `params[0]` 0 and the gadget id of a nearby Mondstadt common chest in `param_str`, open that chest; the step finishes.
+  - [x] **In-game:** with a pack edit giving a live step `OPEN_CHEST_WITH_GADGET_ID` with `params[0]` 0 and the gadget id of a nearby Mondstadt common chest in `param_str`, open that chest; the step finishes.
   - [ ] **In-game:** with a pack edit giving a live step `UNLOCK_TRANS_POINT_WITH_TYPE` `[1, 1]` (a Mondstadt statue), activate a locked Mondstadt Statue of The Seven; the step finishes, and a relog shows it still finished.
 - [x] **QST-289** The 3.4 domain objectives no 7.2 quest row uses, as official 3.4 drives them: `DUNGEON_OPEN_STATUE` (a reward tree claimed in the dungeon `params[0]`, DUN-42) and `FINISH_DAILY_DUNGEON` and `FINISH_WEEKLY_DUNGEON` (a successful settle of any dungeon whose row type is `DUNGEON_DAILY_FIGHT` or `DUNGEON_WEEKLY_FIGHT`, whatever the params; 7.2 has no weekly fight row).
   - plan: 059 (the M7 dungeon content rows)
