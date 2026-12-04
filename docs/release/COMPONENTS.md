@@ -3143,7 +3143,7 @@ Exceptions:
 | ACC-289 | `gcg week <guest_id...>` pins the target's weekly guests for this week, in order (the ... | SMALL | Console and GM commands |
 | ACC-311 | `gcg deck <char_id,char_id,char_id> [action_card_id...]` writes a test deck on the ... | SMALL | Console and GM commands |
 | ACC-312 | `areaexplore <area_id> <points>\|<percent>%` sets the explore points of a level 1 area of ... | SMALL | Console and GM commands |
-| ACC-313 | `gcg duel const\|week\|world\|boss\|character\|quest <level_id> [config_id]` starts a ... | SMALL | Console and GM commands |
+| ACC-313 | `gcg duel const\|week\|world\|boss\|character\|quest\|guide <level_id> [config_id]` starts a ... | SMALL | Console and GM commands |
 | ACC-244 | `actdungeon effigy\|effigy2\|slab ...` runs the start checks the client no longer sends ... | SMALL | Console and GM commands |
 | ACC-276 | `actdungeon amusement <stage_id>` enters the char amusement dungeon on its first level's ... | SMALL | Console and GM commands |
 | ACC-277 | `actdungeon fungus <dungeon>` and `actdungeon fungusplot <dungeon> <fungus...>` enter the ... | SMALL | Console and GM commands |
