@@ -208,6 +208,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   client finishes an offer on `GCGMsgDiscoverEnd` (`GCGMessage` case 230), which nothing sent. The
   pick's pack now opens with it, naming the picker and the picked card (076, 12-04 entries).
   Tests: GCG-71.
+- [ ] **C-21** (fixed for rerun) After the C-12 fix Lepine-Pauline's picked card stayed in the
+  middle of the 7.2 table and the turn hung: the pick was placed as a new guid. The picked offer
+  card itself now goes to the effect's place, the unpicked ones dropped (076, 12-04 entry).
+  Tests: GCG-71.
+- [ ] **C-17** (fixed for rerun) `gcg dice` left the old dice on the 7.2 table: the GM change now
+  names every slot as official `setDice` does, the emptied ones invalid. Tests: ACC-313.
+- [ ] **C-20** (built) `gcg hand <card_id>` puts an action card into the target's duel hand at once
+  (official GM `HAND`), so a single-card check needs no drawing. Tests: ACC-313, then GCG-71,
+  GCG-80.
 
 ## 2. Unbuilt work
 

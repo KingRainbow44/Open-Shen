@@ -82,7 +82,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/gm.rs`: `GmChange`, the console's changes as `Operation::Gm` (logged, so a replay repeats
   them; no client sends one, and none waits for a turn): `SetHp` (official GM `TOKEN`, capped at
   the max HP, 0 only in a Main wait, defeating as a hit does, then the turn reopens as after a
-  played card) and `SetDice` (official GM `DICE`, at most 16, sorted), each with
+  played card), `SetDice` (official GM `DICE`, at most 16, sorted) and `AddHand` (official GM
+  `HAND`, a new hand card, refused for an unknown id or a full hand), each with
   `GCG_REASON_GM` and a fresh `NotifyCost` in a Main wait; `Duel::character_named`, a character's
   guid or else its id, own side first.
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
