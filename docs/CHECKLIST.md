@@ -391,7 +391,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.36** Map pins and map areas (4 tests): ACC-290, ACC-293, ACC-295
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-204, ACC-205
 - [ ] **ACC 1.40** Item, prop and character commands (1 test): ACC-220
-- [ ] **ACC 1.41** World and combat commands (7 tests): ACC-230, ACC-301, ACC-302, ACC-314, ACC-315, ACC-316, ACC-321
+- [ ] **ACC 1.41** World and combat commands (7 tests): ACC-230, ACC-301, ACC-302, ACC-314, ACC-315, ACC-316, ACC-322
 - [ ] **ACC 1.42** Quest commands (1 test): ACC-274
 - [ ] **ACC 1.43** Session, server and clock commands (1 test): ACC-239
 - [ ] **ACC 1.44** Feature commands (8 tests): ACC-244, ACC-276, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319

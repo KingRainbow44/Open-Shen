@@ -1488,7 +1488,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `hp_sets_the_living_field_avatars_and_leaves_the_bench_and_the_drowned`, `hp_takes_one_percent_from_1_to_100`
   - see also: CMB-134
   - [x] **In-game:** with a full-HP team, type `hp 50 @<uid>` on stdin; the reply says `set <n> avatars to 50% of their max HP` and every team member's HP bar is at half.
-- [x] **ACC-321** `kill self` (official GM `KILL SELF`) lets every living field avatar fall with `PLAYER_DIE_KILL_BY_MONSTER`, as official `allAvatarDie`, so the dungeon die prompt, revive and settle rules all run; refused with no current avatar in a scene.
+- [x] **ACC-322** `kill self` (official GM `KILL SELF`) lets every living field avatar fall with `PLAYER_DIE_KILL_BY_MONSTER`, as official `allAvatarDie`, so the dungeon die prompt, revive and settle rules all run; refused with no current avatar in a scene.
   - unit-tested: game `kill_self_drops_the_living_field_team_as_killed_by_a_monster`, `kill_takes_only_self_and_needs_a_current_avatar_in_a_scene`
   - see also: DUN-94, DUN-119
   - [ ] **In-game:** with `godmode off`, type `dungeon 4382 @<uid>`, then `kill self @<uid>`; the reply says `the field team is down`, every portrait greys out and the die prompt offers revive.

@@ -1854,10 +1854,10 @@ None.
   `the_gm_quest_block_unlock_lifts_the_quest_block_until_normal`, seen failing on `todo!()` first.
   In-game check under ACC-319, not run.
 - [12-03-2026] (18:54:12) On `fix/game-dungeon-start-and-wavebinder`: `kill self` (node
-  `command.kill`, Online, custom, ACC-321) is official GM `KILL SELF`, 043's new
+  `command.kill`, Online, custom, ACC-322) is official GM `KILL SELF`, 043's new
   `all_avatar_die_as` with `PLAYER_DIE_KILL_BY_MONSTER`. No dungeon challenge start command: official
   GM has none (challenges start from group Lua; `group event` raises the event that does), and
   dungeon 4069's `DUNGEON_COND_IN_TIME` timer already runs from the instance's creation. Tests
   `kill_self_drops_the_living_field_team_as_killed_by_a_monster` and
   `kill_takes_only_self_and_needs_a_current_avatar_in_a_scene`, seen failing on `todo!()` first.
-  In-game check under ACC-321, not run.
+  In-game check under ACC-322, not run.
