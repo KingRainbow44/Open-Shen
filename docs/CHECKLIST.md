@@ -775,7 +775,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 152, 155, 162, 168, 172, 2017, 3665, 3666, 3668, 3689 to 3694, 4457, 4513, 4662, 4667, 4668, 4686, 4690, 4691, 4694, 4697, 4698, 4702, 4705, 4706, 4718, 5021 and 5025): DUN-41
 - [ ] server data (079 "Duplicate character conversion": the rows of characters newer than the table): ACC-127 (test), FEA-19 (test)
 - [ ] server data (079 "Encounter point amounts", the quest types but `WQ` and `IQ`, the collected object and event sources, the reward row and the long-term reset): QST-231, PLT-269
-- [ ] server data (079 "Escoffier cook drops", trees 21600017 and 21600018 and the weekly cap): FEA-106
+- [ ] server data (079 "Escoffier cook drops", tree 21600018 and the weekly cap, 12-04): FEA-106
 - [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 108900 to 108904, 108930, 108966, 132026 and 220139): ACC-124
 - [ ] server data (079 "Fish catch drops", the fish newer than 3.4): FEA-318
 - [ ] server data (079 "General match limit lists", 079 "Hide and seek play open and map unlock execs"): FEA-382
@@ -794,7 +794,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
 - [ ] server data (079 "Gadget play configs"): WLD-202 (test)
 - [ ] server data (079 "Gallery and activity ability groups", the 335 of the 575 gallery names the pack does not define): WLD-331
-- [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and the weapons of 73 of the 124 avatars): ACC-177 (test)
+- [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and the weapons of 63 of the 124 avatars, 12-04): ACC-177 (test)
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
 - [ ] server data (079 "Group link bundle server fields", all but the 219 bundle defaults the pack holds): FEA-171, FEA-172

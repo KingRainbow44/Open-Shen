@@ -3283,7 +3283,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         .zones
         .iter()
         .filter(|zone| zone.zone_bits & ZONE_ANIMAL != 0);
-    assert_eq!(animals.count(), 354);
+    assert_eq!(animals.count(), 357);
     // Zones 79 and 90 say areas 4 and 5; the 7.2 level-1 polygons around them are 3 and 9.
     let meadow = Vec3::new(2154.0, 282.0, -282.0);
     let beach = Vec3::new(434.0, 201.0, -343.0);
@@ -4395,7 +4395,7 @@ fn the_real_pack_drop_overlays_match_the_seed() {
 
     let drops = resources.drops();
     // The last 16 are the seeded 7.2 strongbox recipes' drops.
-    assert_eq!(drops.drops.len(), 13823 + 1885 + 1251 + 16);
+    assert_eq!(drops.drops.len(), 13823 + 1885 + 1252 + 16);
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
     let empty = drops.drops.iter().filter(|row| row.entries.is_empty());
     assert_eq!(empty.count(), 1464);
