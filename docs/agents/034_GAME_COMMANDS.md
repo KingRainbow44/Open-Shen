@@ -1891,3 +1891,16 @@ None.
   `gcg_hp_takes_a_character_and_an_hp_and_gcg_dice_takes_element_names`, the engine's `gm` tests
   and multi's `gm` room and replay tests, seen failing on `todo!()` stubs first. In-game checks
   under ACC-313, not run.
+- [12-03-2026] (21:57:55) On `fix/game-kill-self-whole-team`: `kill self` no longer calls
+  `all_avatar_die_as`. Official GM `KILL SELF` (`allAvatarDie`) keeps each avatar's HP, so after
+  the die animation `isRevivableAfterAllDead` holds and a dungeon team only slips back
+  (`reviveBySlip`) with no prompt, and a settled run slips back instead of quitting, which is
+  what ACC-322, DUN-94 and DUN-119 saw in-game. The command now takes each living
+  field avatar to 0 HP through 043's `change_hp` under `SUB_KILL_SELF` (past limbo) with
+  `PLAYER_DIE_KILL_BY_MONSTER`, the current avatar last so its `AvatarDied` marks the wipe, and
+  refuses when godmode keeps the team up; the die prompt, DUN-94 and DUN-119 then follow a real
+  wipe. 043's `all_avatar_die_as`, left unused, folded back into `all_avatar_die`. Tests
+  `kill_self_takes_the_living_field_team_to_zero_hp_as_killed_by_a_monster`,
+  `kill_self_takes_the_current_avatar_last_so_its_death_marks_the_wipe` and
+  `kill_self_under_godmode_says_the_team_is_still_up`, seen failing on `todo!()` first. In-game
+  check under ACC-322, not run.
