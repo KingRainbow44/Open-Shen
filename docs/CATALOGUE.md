@@ -2430,7 +2430,7 @@ Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
     `vision_level_names_parse_from_script_strings`,
     `without_a_vision_table_ranged_entities_are_never_candidates`
   - [ ] **In-game:** with quest 390 at the Stormterror's Lair seals (after 39004), go to group 133007229's seal (scene 3, near x 2858, z 291) and touch light point 971 (near x 2974, z 352), 2 to 3 cells of 40 m from the seal; the seal stays in sight and the orb gadget 70950005 spawns and floats around the avatar. The pack's `Server/VisionLevel.json` holds `VISION_LEVEL_LITTLE_REMOTE` at range 160, width 40.
-  - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise still shows trees, chests and monsters as they come in range.
+  - [x] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise still shows trees, chests and monsters as they come in range.
   - [x] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and monsters ahead appear as they come in range (the vision table is preset).
 - [x] **WLD-63** A present but empty vision file, or one whose rows name an unknown level, miss a
   level or give a zero width, fails the start with `GameError::Vision` (only a missing file falls
@@ -17090,7 +17090,7 @@ Crates: lua. Plans: 019, 046, 053, 079. Milestone: M2.
   - [ ] **In-game:** walk to a hilichurl camp whose group writes `monsters = { [94009] = {..} }` (scene 1 group 111101094, or scene 3 group 133002118's gadgets); its members spawn.
 - [x] **PLT-162** A broken group script fails only that group: the rest of the area loads and the server logs one error naming the file and line.
   - unit-tested: lua `a_missing_required_module_fails_with_its_name`, `a_syntax_error_inside_an_inlined_module_names_the_module`, `with_no_constant_known_every_group_still_extracts`
-  - [ ] **In-game:** with a deliberately broken copy of one group script in the pack, log in and walk to it; the rest of the area loads, that group's entities are absent, and the server log has one `error!` naming the file and line.
+  - [x] **In-game:** with a deliberately broken copy of one group script in the pack, log in and walk to it; the rest of the area loads, that group's entities are absent, and the server log has one `error!` naming the file and line.
 - [x] **PLT-163** Idle compiled groups are evicted from the cache and re-extracted on next use.
   - unit-tested: lua `evict_idle_drops_only_entries_unused_for_the_idle_time`, `evict_idle_keeps_a_group_a_live_vm_still_holds`, `a_group_script_read_after_an_eviction_is_extracted_again_and_left_unkept`
 - [x] **PLT-164** The pack carries every 7.2 group, block and scene script and every `Common/` module body.
@@ -17471,7 +17471,7 @@ Crates: open-shen (facade, `all_in_one/`, `bin/open-shen.rs`). Plans: 022, 030, 
 - [x] **PLT-226** The all-in-one runs multi with the example's `[multi]` services and admin (loopback, plaintext) when `[admin]` is present.
   - unit-tested: open-shen `plan_servers_starts_admin_in_services_only_when_its_section_is_present`, `a_non_loopback_admin_listen_without_tls_is_bad_config`, `admin_tokens_that_its_run_would_refuse_are_bad_config`, `the_example_admin_section_loads_once_uncommented`, `a_multi_section_listing_no_service_is_bad_config`
   - [x] **In-game:** in the all-in-one with the example's `[multi]`, log in, open the mailbox and the friend list; both answer at once instead of timing out, and the log shows multi serving its services and no social or mail request timing out.
-  - [ ] **In-game:** with `[admin]` uncommented in the example file (loopback) and `OPEN_SHEN_ADMIN_TOKEN` set to a 32-byte token, start the all-in-one and run `open-shen-cli server list` with the same variable; it lists the region's servers with admin among them, and the log shows admin listening on `127.0.0.1:22400` (plaintext).
+  - [x] **In-game:** with `[admin]` uncommented in the example file (loopback) and `OPEN_SHEN_ADMIN_TOKEN` set to a 32-byte token, start the all-in-one and run `open-shen-cli server list` with the same variable; it lists the region's servers with admin among them, and the log shows admin listening on `127.0.0.1:22400` (plaintext).
 - [x] **PLT-227** The published `open-shen` crate re-exports the logic crates and servers behind Cargo features matching the game crate's, with a changelog naming the plugin API version, so a custom game binary can be built from `GameBuilder::stock()` with features added or left out.
   - unit-tested: open-shen `every_server_library_is_a_feature_in_all_servers`, `facade_features_match_the_game_crate_features`, `every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider`, `changelog_names_the_current_plugin_api`
   - [ ] **In-game:** build a custom game binary with `GameBuilder::stock().without(open_shen::feature::gacha::PLUGIN)`, run it in place of the stock game server and log in; the avatar spawns, walking and the bag work, and opening the wish menu shows no banner (record what it shows) with no gacha handler in the server log.
