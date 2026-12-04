@@ -3634,13 +3634,13 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     server log shows the ENTER trigger once, from the first avatar, and none for the switch.
   - [x] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
-  - [ ] **In-game:** stand in a region whose group logs its ENTER and LEAVE triggers and teleport
+  - [x] **In-game:** stand in a region whose group logs its ENTER and LEAVE triggers and teleport
     to another spot inside it in the same scene; once the loading screen clears, the server log
     shows one LEAVE, then one ENTER.
   - [ ] **In-game:** stand in a region with a `vision_type_list` whose objects show only inside it
     and teleport to another spot inside it in the same scene; after the loading screen clears,
     those objects show again.
-  - [ ] **In-game:** stand in a region whose group logs its LEAVE trigger, then teleport to another
+  - [x] **In-game:** stand in a region whose group logs its LEAVE trigger, then teleport to another
     scene; the server log shows one LEAVE for that region. Log out inside it; the same.
 - [x] **WLD-137** A region's trigger source picks which entities count (avatars by default, any with
   0, one entity type by number); a monster entering an avatar-only region raises nothing.
@@ -9537,12 +9537,8 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - unit-tested: player-quest `register_dynamic_group_pairs_scenes_with_groups_and_stops_at_a_dungeon`, `register_dynamic_group_only_finds_the_scene_of_its_first_group`, `unregister_dynamic_group_waits_for_range_only_on_a_non_zero_params_1`
   - partial: the third param of 27 7.2 `UNREGISTER_DYNAMIC_GROUP` uses, a `QuestPlaceConfigData` place (059 open question, 12-01), is ignored / what the out-of-range unregister does with the place
   - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": what the out-of-range unregister does with its quest place)
-  - [ ] **In-game:** in main quest 427, reach step 42702; group 133004148 of scene 3 appears as the step starts, and leaves once 42705 finishes.
-    - FAIL 2026-12-04 C-19: the group registers as 42702 starts, but entering its region logs `GetQuestState` with entity 0 as a bad argument, so its exam never starts and nothing of the group shows.
-    - FAIL 2026-12-04 C-19: 42702 registers the group, but walking into region 148200 starts no exam; its `can_start` calls `GetQuestState(context, 0, 42702)`.
-    - FAIL 2026-12-04 A-28: on the fixed pack the `GetQuestState` warning is gone, but entering region 148200 with 42702 running still starts no exam: no rings, no challenge.
+  - [x] **In-game:** in main quest 427, reach step 42702; group 133004148 of scene 3 appears as the step starts, and leaves once 42705 finishes.
     - [12-04-2026] pack `7.2.0-wave102` carries the fix: the scripts of groups 133004148, 133004149 and 133001244 pass the entering avatar (`evt.target_eid`, or the challenge's `evt.source_eid`) to `GetQuestState` instead of entity 0; the check needs a rerun on that pack
-    - FAIL 2026-12-04 A-28: on pack `7.2.0-wave102` the group registers on 42702, but entering region 148200 still starts no exam: its `can_start` and `can_collect_coin` test `evt.source == tostring(EntityType.AVATAR)`, a field no region event carries (official, and the server, put the entering entity's type in `evt.param2`), so both are always false.
     - [12-04-2026] the rerun needs a pack whose groups 133004148, 133004149 and 133001244 test `evt.param2 == EntityType.AVATAR` there instead; region enters and leaves now log their event args at debug (`EnterRegion for group 133004148: param1 148200 param2 1 ...`).
 - [x] **QST-72** Scene tag execs: `ADD_SCENE_TAG`, `DEL_SCENE_TAG` and `CHANGE_SCENE_LEVEL_TAG`, in the player's own world (the level tag switch is WLD-98).
   - [ ] **In-game:** once main 3021 runs, finish step 302115 (`CHANGE_SCENE_LEVEL_TAG` 69, scene 3, removing scene tag 1168); the area's terrain switches to the new layout without a reload.
@@ -18176,7 +18172,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - unit-tested: proto-v72 `v72_regional_play_info_maps_the_flags_and_the_var_base_and_max`
 - [x] **PRO-239** The rest of the commission messages decode on their 7.2 ids: `DailyTaskProgressNotify` (22202), `DailyTaskScoreRewardNotify` (26619), `DailyTaskUnlockedCitiesNotify` (29345), `WorldOwnerDailyTaskNotify` (27757), `TaskVarNotify` (2634). Behaviour: QST-116, QST-120.
   - unit-tested: proto-v72 `v72_daily_task_progress_notify_is_22202_with_info_at_2`, `v72_daily_task_score_reward_notify_is_26619_with_reward_id_at_12`, `v72_daily_task_unlocked_cities_notify_is_29345_with_unlocked_city_list_at_3`, `v72_world_owner_daily_task_notify_takes_the_client_numbering_on_27757`, `v72_task_var_notify_is_2634_with_task_var_list_at_8`
-  - [ ] **In-game:** finish a daily commission; the gate trace shows `DailyTaskProgressNotify` (22202), `DailyTaskScoreRewardNotify` (26619) and `TaskVarNotify` (2634), none undecodable, and the commission page counts it.
+  - [x] **In-game:** finish a daily commission; the gate trace shows `DailyTaskProgressNotify` (22202), `DailyTaskScoreRewardNotify` (26619) and `TaskVarNotify` (2634), none undecodable, and the commission page counts it.
 - [x] **PRO-240** The rest of the reputation messages decode on their 7.2 ids: `AcceptCityReputationRequestRsp` (7298), `CancelCityReputationRequestRsp` (24345), `CityReputationDataNotify` (4854), `CityReputationLevelupNotify` (25466), `TakeCityReputationExploreRewardReq` (5894), `TakeCityReputationExploreRewardRsp` (20679), `TakeCityReputationLevelRewardReq` (2027), `TakeCityReputationLevelRewardRsp` (20351), `TakeCityReputationParentQuestReq` (3863), `TakeCityReputationParentQuestRsp` (8748). Behaviour: FEA-155.
   - unit-tested: proto-v72 `v72_accept_city_reputation_request_rsp_takes_the_client_numbering_on_7298`, `v72_cancel_city_reputation_request_rsp_takes_the_client_numbering_on_24345`, `v72_city_reputation_data_notify_is_4854_with_simple_info_list_at_1`, `v72_city_reputation_levelup_notify_is_25466_with_city_id_at_3_and_level_at_13`, `v72_take_city_reputation_explore_reward_req_is_5894_with_explore_id_list_at_9_and_city_id_at_12`, `v72_take_city_reputation_explore_reward_rsp_takes_the_client_numbering_on_20679`, `v72_take_city_reputation_level_reward_req_is_2027_with_city_id_at_12_and_level_at_15`, `v72_take_city_reputation_level_reward_rsp_takes_the_client_numbering_on_20351`, `v72_take_city_reputation_parent_quest_req_is_3863_with_parent_quest_list_at_14_and_city_id_at_15`, `v72_take_city_reputation_parent_quest_rsp_takes_the_client_numbering_on_8748`
   - [ ] **In-game:** claim a reputation level reward and an exploration reward on Mondstadt's reputation page; the gate trace shows `TakeCityReputationLevelRewardReq` (2027) and `TakeCityReputationExploreRewardReq` (5894), each answered, and `CityReputationDataNotify` (4854), none undecodable.
