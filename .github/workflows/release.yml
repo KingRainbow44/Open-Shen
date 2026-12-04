@@ -40,7 +40,7 @@ jobs:
                   PROTOCOL_REPO_TOKEN: ${{ secrets.PROTOCOL_REPO_TOKEN || github.token }}
               run: |
                   if [ -n "$PROTOCOL_DEPLOY_KEY" ]; then
-                      install -m 700 -d ~/.ssh
+                      mkdir -p ~/.ssh
                       printf '%s\n' "$PROTOCOL_DEPLOY_KEY" > ~/.ssh/protocol
                       chmod 600 ~/.ssh/protocol
                       ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
