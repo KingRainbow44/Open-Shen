@@ -15883,6 +15883,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
     - First suspect if the rerun still shows the picked card stuck: the server sends its guid as `NewCard` twice, once with the offer and again on the pick.
     - FAIL 2026-12-04 C-25: on MAIN257 the picked card still stays big in the middle of the table, no skill buttons, the hand stays bunched; the pick pack sends the picked guid as `new_card` again after the offer pack did.
   - [ ] **In-game:** play Lepine-Pauline again and pick the investment already in your support zone, or pick with 4 supports out (unit-tested: gcg-engine `a_pick_whose_summon_is_already_out_burns_the_picked_card`, `a_pick_into_a_full_hand_burns_the_picked_card`); the picked card burns off the middle of the table and the turn goes on.
+    - FAIL 2026-12-04 C-25: picking Energy Mechanism with its support from the first pick out adds a second support (4 out) instead of burning, and the client hangs as on the first pick.
   - [ ] **In-game:** play Bona and Cocouik with no adventure spot; the Select offer shows adventure spots, the picked one appears in your support zone at 1 Adventure Experience, and a Technique used later that round raises it to 2.
   - [x] **In-game:** play Topyas's Support; you draw 2 cards, both combat status zones show Topyas's Goodwill, and each side's next card played draws or discards one card.
   - [ ] **In-game:** play Where Is the Unseen Razor? on an equipped weapon; the weapon card is back in your hand and the next weapon you play costs 2 dice less.
