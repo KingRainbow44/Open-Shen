@@ -13390,6 +13390,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     like `2026-11-22T05:00:00Z`), log in, then `tp -2302 225 -4228 3`; group 133209058 (scene 3)
     loads with its three puzzle gadgets. Turn all three, defeat both monster waves; the reward of
     3007401 arrives and the server log has no `FinishExpeditionChallenge` failure.
+    - FAIL 2026-12-04 A-11: with 5017001 open since 2026-12-03T21:00Z, relog and `tp -2302 225 -4228 3`; group 133209058 does not load (`group reload` says it does not load in the scene now).
   - [ ] **In-game:** with the same entry, after the next 04:00 reset, `tp -2612 200 -4089 3`; group
     133209052 has loaded, and group 133209058 is still there.
   - [x] **In-game:** with the same entry, run `open-shen-cli activity calendar remove activity
@@ -13404,6 +13405,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `ScriptLib.ExpeditionChallengeEnterRegion` failure and the gate log drops
     `ExpeditionChallengeEnterRegionNotify` for the 7.2 client. Finish the challenge, then walk out
     and in again; nothing more is dropped for it.
+    - FAIL 2026-12-04 A-11: with 5017001 open since 2026-12-03T21:00Z, group 133209058 never loads at `tp -2302 225 -4228 3` (`group reload` says it does not load); see A-11.
 - [x] **FEA-259** Expedition paths, assists and their requests.
   - unit-tested: feature-activity `opening_draws_the_days_paths_onto_free_marks`, `a_difficulty_one_path_waits_for_the_days_challenge`, `a_new_day_keeps_started_paths_and_draws_again`, `a_start_takes_the_avatars_and_counts_against_the_day`, `a_start_is_refused_in_official_order`, `the_bonus_probability_weighs_level_and_element`, `a_started_path_finishes_after_its_hours`, `a_recall_frees_the_path_and_the_count`, `the_reward_pays_the_level_and_fetches_a_new_path`, `a_candidate_already_a_path_stays_a_candidate_and_takes_no_mark`, `the_reward_level_follows_the_thresholds`, `the_detail_lists_the_paths_and_the_count`, `each_finished_path_counts_and_moves_the_finish_watcher`, `a_settled_expedition_stops_its_timer_and_finishes_no_path`, `an_avatar_on_any_path_is_held_until_the_path_lets_it_go`, `an_assisted_start_lends_the_friends_shown_avatar_to_the_bonus`, `an_assist_needs_a_friends_shown_avatar_not_already_out`, `a_finished_assisted_path_tells_the_friend`, `an_assist_uid_without_its_avatar_is_neither_kept_nor_told`, `the_assist_list_keeps_the_newest_hundred`, `the_recall_and_reward_requests_answer_their_path`, `a_taken_reward_answers_the_level_paid`; player-core `an_avatar_on_an_expedition_path_cannot_go_on_an_expedition`; resources `expedition_path_rows_read_their_elements_rewards_and_scrambled_refresh_count`; game `expedition_parses_start_recall_and_reward_and_refuses_a_bad_line`, `offline_op_kind_numbers_match_the_oneof_field_numbers`; multi `op_kinds_are_the_oneof_field_numbers`
   - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq`, `ExpeditionRecallReq`, `ExpeditionTakeRewardReq` and `GetExpeditionAssistInfoListReq`, 009 12-03)
