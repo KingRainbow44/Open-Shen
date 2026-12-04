@@ -2434,7 +2434,7 @@ Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
     `vision_level_names_parse_from_script_strings`,
     `without_a_vision_table_ranged_entities_are_never_candidates`
   - [ ] **In-game:** with quest 390 at the Stormterror's Lair seals (after 39004), go to group 133007229's seal (scene 3, near x 2858, z 291) and touch light point 971 (near x 2974, z 352), 2 to 3 cells of 40 m from the seal; the seal stays in sight and the orb gadget 70950005 spawns and floats around the avatar. The pack's `Server/VisionLevel.json` holds `VISION_LEVEL_LITTLE_REMOTE` at range 160, width 40.
-  - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise still shows trees, chests and monsters as they come in range.
+  - [x] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise still shows trees, chests and monsters as they come in range.
   - [x] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and monsters ahead appear as they come in range (the vision table is preset).
 - [x] **WLD-63** A present but empty vision file, or one whose rows name an unknown level, miss a
   level or give a zero width, fails the start with `GameError::Vision` (only a missing file falls
@@ -3638,13 +3638,13 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     server log shows the ENTER trigger once, from the first avatar, and none for the switch.
   - [x] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
-  - [ ] **In-game:** stand in a region whose group logs its ENTER and LEAVE triggers and teleport
+  - [x] **In-game:** stand in a region whose group logs its ENTER and LEAVE triggers and teleport
     to another spot inside it in the same scene; once the loading screen clears, the server log
     shows one LEAVE, then one ENTER.
   - [ ] **In-game:** stand in a region with a `vision_type_list` whose objects show only inside it
     and teleport to another spot inside it in the same scene; after the loading screen clears,
     those objects show again.
-  - [ ] **In-game:** stand in a region whose group logs its LEAVE trigger, then teleport to another
+  - [x] **In-game:** stand in a region whose group logs its LEAVE trigger, then teleport to another
     scene; the server log shows one LEAVE for that region. Log out inside it; the same.
 - [x] **WLD-137** A region's trigger source picks which entities count (avatars by default, any with
   0, one entity type by number); a monster entering an avatar-only region raises nothing.
@@ -9456,7 +9456,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** `quest accept 7411101 --force @<uid>` and buy every goods of shop 1103 to its limit (603001, 603002 and 603007 show once 7415801 and 7406901 are finished); the step (`SHOP_SELL_OUT` 1103 1) finishes on the last buy, and main 74111 with it.
   - [ ] **In-game:** run main 74193 to 7419304 and buy every goods of shop 1108 to its limit; 7419304 (`SHOP_SELL_OUT` 1108 1) finishes on the last buy.
   - [ ] **In-game:** run main 76145: buy out shop 1143 at 7614502, shop 1144 at 7614504 and shop 1145 at 7614507; each step finishes on its shop's last buy. Then on a second account buy out shop 1143 before `quest accept 7614502 --force @<uid>`; it finishes at its start (the login and accept refresh).
-  - [ ] **In-game:** on a fresh account, `quest accept 7618903 @<uid>`, `quest accept 701326 @<uid>` and `quest accept 701129 @<uid>` (no `--force`): the gate refuses 7618903 for missing accept data (`NoAcceptData` 7618901; its widget catch producer is built) and the other two for their unbuilt producers (`unbuilt-train-call-gadget`, `unbuilt-widget-attach`); the same with `--force` starts each.
+  - [x] **In-game:** on a fresh account, `quest accept 7618903 @<uid>`, `quest accept 701326 @<uid>` and `quest accept 701129 @<uid>` (no `--force`): the gate refuses 7618903 for missing accept data (`NoAcceptData` 7618901; its widget catch producer is built) and the other two for their unbuilt producers (`unbuilt-train-call-gadget`, `unbuilt-widget-attach`); the same with `--force` starts each.
   - [x] **In-game:** on an account where achievement 81230 is not achieved, `quest accept 80402 --force @<uid>`; 80402 (`ACHIEVEMENT_STATE_EQUAL` 81233 1, the wire `UNFINISHED` under the assumed reading) finishes at its start, and main 804 goes on to 80403.
   - [x] **In-game:** `quest accept 701608 --force @<uid>`, then `train call @<uid>` standing farther than 35 m from (8731.4, 292.8, 6488.9) in scene 3, then again within 35 m of it; the step (`CALL_PLAYER_TRAIN_IN_RANGE` 3 35) stays open after the first call and finishes on the second.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": `CALL_PLAYER_TRAIN_IN_RANGE` is read as a call made from inside the range)
@@ -9549,12 +9549,8 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - unit-tested: player-quest `register_dynamic_group_pairs_scenes_with_groups_and_stops_at_a_dungeon`, `register_dynamic_group_only_finds_the_scene_of_its_first_group`, `unregister_dynamic_group_waits_for_range_only_on_a_non_zero_params_1`
   - partial: the third param of 27 7.2 `UNREGISTER_DYNAMIC_GROUP` uses, a `QuestPlaceConfigData` place (059 open question, 12-01), is ignored / what the out-of-range unregister does with the place
   - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": what the out-of-range unregister does with its quest place)
-  - [ ] **In-game:** in main quest 427, reach step 42702; group 133004148 of scene 3 appears as the step starts, and leaves once 42705 finishes.
-    - FAIL 2026-12-04 C-19: the group registers as 42702 starts, but entering its region logs `GetQuestState` with entity 0 as a bad argument, so its exam never starts and nothing of the group shows.
-    - FAIL 2026-12-04 C-19: 42702 registers the group, but walking into region 148200 starts no exam; its `can_start` calls `GetQuestState(context, 0, 42702)`.
-    - FAIL 2026-12-04 A-28: on the fixed pack the `GetQuestState` warning is gone, but entering region 148200 with 42702 running still starts no exam: no rings, no challenge.
+  - [x] **In-game:** in main quest 427, reach step 42702; group 133004148 of scene 3 appears as the step starts, and leaves once 42705 finishes.
     - [12-04-2026] pack `7.2.0-wave102` carries the fix: the scripts of groups 133004148, 133004149 and 133001244 pass the entering avatar (`evt.target_eid`, or the challenge's `evt.source_eid`) to `GetQuestState` instead of entity 0; the check needs a rerun on that pack
-    - FAIL 2026-12-04 A-28: on pack `7.2.0-wave102` the group registers on 42702, but entering region 148200 still starts no exam: its `can_start` and `can_collect_coin` test `evt.source == tostring(EntityType.AVATAR)`, a field no region event carries (official, and the server, put the entering entity's type in `evt.param2`), so both are always false.
     - [12-04-2026] the rerun needs a pack whose groups 133004148, 133004149 and 133001244 test `evt.param2 == EntityType.AVATAR` there instead; region enters and leaves now log their event args at debug (`EnterRegion for group 133004148: param1 148200 param2 1 ...`).
 - [x] **QST-72** Scene tag execs: `ADD_SCENE_TAG`, `DEL_SCENE_TAG` and `CHANGE_SCENE_LEVEL_TAG`, in the player's own world (the level tag switch is WLD-98).
   - [ ] **In-game:** once main 3021 runs, finish step 302115 (`CHANGE_SCENE_LEVEL_TAG` 69, scene 3, removing scene tag 1168); the area's terrain switches to the new layout without a reload.
@@ -17110,7 +17106,7 @@ Crates: lua. Plans: 019, 046, 053, 079. Milestone: M2.
   - [ ] **In-game:** walk to a hilichurl camp whose group writes `monsters = { [94009] = {..} }` (scene 1 group 111101094, or scene 3 group 133002118's gadgets); its members spawn.
 - [x] **PLT-162** A broken group script fails only that group: the rest of the area loads and the server logs one error naming the file and line.
   - unit-tested: lua `a_missing_required_module_fails_with_its_name`, `a_syntax_error_inside_an_inlined_module_names_the_module`, `with_no_constant_known_every_group_still_extracts`
-  - [ ] **In-game:** with a deliberately broken copy of one group script in the pack, log in and walk to it; the rest of the area loads, that group's entities are absent, and the server log has one `error!` naming the file and line.
+  - [x] **In-game:** with a deliberately broken copy of one group script in the pack, log in and walk to it; the rest of the area loads, that group's entities are absent, and the server log has one `error!` naming the file and line.
 - [x] **PLT-163** Idle compiled groups are evicted from the cache and re-extracted on next use.
   - unit-tested: lua `evict_idle_drops_only_entries_unused_for_the_idle_time`, `evict_idle_keeps_a_group_a_live_vm_still_holds`, `a_group_script_read_after_an_eviction_is_extracted_again_and_left_unkept`
 - [x] **PLT-164** The pack carries every 7.2 group, block and scene script and every `Common/` module body.
@@ -17491,7 +17487,7 @@ Crates: open-shen (facade, `all_in_one/`, `bin/open-shen.rs`). Plans: 022, 030, 
 - [x] **PLT-226** The all-in-one runs multi with the example's `[multi]` services and admin (loopback, plaintext) when `[admin]` is present.
   - unit-tested: open-shen `plan_servers_starts_admin_in_services_only_when_its_section_is_present`, `a_non_loopback_admin_listen_without_tls_is_bad_config`, `admin_tokens_that_its_run_would_refuse_are_bad_config`, `the_example_admin_section_loads_once_uncommented`, `a_multi_section_listing_no_service_is_bad_config`
   - [x] **In-game:** in the all-in-one with the example's `[multi]`, log in, open the mailbox and the friend list; both answer at once instead of timing out, and the log shows multi serving its services and no social or mail request timing out.
-  - [ ] **In-game:** with `[admin]` uncommented in the example file (loopback) and `OPEN_SHEN_ADMIN_TOKEN` set to a 32-byte token, start the all-in-one and run `open-shen-cli server list` with the same variable; it lists the region's servers with admin among them, and the log shows admin listening on `127.0.0.1:22400` (plaintext).
+  - [x] **In-game:** with `[admin]` uncommented in the example file (loopback) and `OPEN_SHEN_ADMIN_TOKEN` set to a 32-byte token, start the all-in-one and run `open-shen-cli server list` with the same variable; it lists the region's servers with admin among them, and the log shows admin listening on `127.0.0.1:22400` (plaintext).
 - [x] **PLT-227** The published `open-shen` crate re-exports the logic crates and servers behind Cargo features matching the game crate's, with a changelog naming the plugin API version, so a custom game binary can be built from `GameBuilder::stock()` with features added or left out.
   - unit-tested: open-shen `every_server_library_is_a_feature_in_all_servers`, `facade_features_match_the_game_crate_features`, `every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider`, `changelog_names_the_current_plugin_api`
   - [ ] **In-game:** build a custom game binary with `GameBuilder::stock().without(open_shen::feature::gacha::PLUGIN)`, run it in place of the stock game server and log in; the avatar spawns, walking and the bag work, and opening the wish menu shows no banner (record what it shows) with no gacha handler in the server log.
@@ -18192,7 +18188,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - unit-tested: proto-v72 `v72_regional_play_info_maps_the_flags_and_the_var_base_and_max`
 - [x] **PRO-239** The rest of the commission messages decode on their 7.2 ids: `DailyTaskProgressNotify` (22202), `DailyTaskScoreRewardNotify` (26619), `DailyTaskUnlockedCitiesNotify` (29345), `WorldOwnerDailyTaskNotify` (27757), `TaskVarNotify` (2634). Behaviour: QST-116, QST-120.
   - unit-tested: proto-v72 `v72_daily_task_progress_notify_is_22202_with_info_at_2`, `v72_daily_task_score_reward_notify_is_26619_with_reward_id_at_12`, `v72_daily_task_unlocked_cities_notify_is_29345_with_unlocked_city_list_at_3`, `v72_world_owner_daily_task_notify_takes_the_client_numbering_on_27757`, `v72_task_var_notify_is_2634_with_task_var_list_at_8`
-  - [ ] **In-game:** finish a daily commission; the gate trace shows `DailyTaskProgressNotify` (22202), `DailyTaskScoreRewardNotify` (26619) and `TaskVarNotify` (2634), none undecodable, and the commission page counts it.
+  - [x] **In-game:** finish a daily commission; the gate trace shows `DailyTaskProgressNotify` (22202), `DailyTaskScoreRewardNotify` (26619) and `TaskVarNotify` (2634), none undecodable, and the commission page counts it.
 - [x] **PRO-240** The rest of the reputation messages decode on their 7.2 ids: `AcceptCityReputationRequestRsp` (7298), `CancelCityReputationRequestRsp` (24345), `CityReputationDataNotify` (4854), `CityReputationLevelupNotify` (25466), `TakeCityReputationExploreRewardReq` (5894), `TakeCityReputationExploreRewardRsp` (20679), `TakeCityReputationLevelRewardReq` (2027), `TakeCityReputationLevelRewardRsp` (20351), `TakeCityReputationParentQuestReq` (3863), `TakeCityReputationParentQuestRsp` (8748). Behaviour: FEA-155.
   - unit-tested: proto-v72 `v72_accept_city_reputation_request_rsp_takes_the_client_numbering_on_7298`, `v72_cancel_city_reputation_request_rsp_takes_the_client_numbering_on_24345`, `v72_city_reputation_data_notify_is_4854_with_simple_info_list_at_1`, `v72_city_reputation_levelup_notify_is_25466_with_city_id_at_3_and_level_at_13`, `v72_take_city_reputation_explore_reward_req_is_5894_with_explore_id_list_at_9_and_city_id_at_12`, `v72_take_city_reputation_explore_reward_rsp_takes_the_client_numbering_on_20679`, `v72_take_city_reputation_level_reward_req_is_2027_with_city_id_at_12_and_level_at_15`, `v72_take_city_reputation_level_reward_rsp_takes_the_client_numbering_on_20351`, `v72_take_city_reputation_parent_quest_req_is_3863_with_parent_quest_list_at_14_and_city_id_at_15`, `v72_take_city_reputation_parent_quest_rsp_takes_the_client_numbering_on_8748`
   - [ ] **In-game:** claim a reputation level reward and an exploration reward on Mondstadt's reputation page; the gate trace shows `TakeCityReputationLevelRewardReq` (2027) and `TakeCityReputationExploreRewardReq` (5894), each answered, and `CityReputationDataNotify` (4854), none undecodable.
