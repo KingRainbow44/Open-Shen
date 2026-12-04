@@ -694,7 +694,7 @@ fn auto_pool_monster_tide(
     (index, group_id, pools, point_array, _, affix, params): PoolTideArgs,
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
-    // Route-bound pool tides are unbuilt; no 7.2 script asks for one.
+    // Route-bound pool tides are unbuilt, though tower defense group 242006033 asks for one.
     if point_array != 0 {
         return Err(ScriptError::BadArgument {
             name: "point_array_id",

@@ -257,12 +257,23 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
                 Reason::Gm => side_map(before, |_, _| true),
                 _ => side_map(before, |slot, _| changed(before, after, slot)),
             },
-            // The opponent's copy comes with both sides emptied; it names no slot.
+            // Only the dice owner gets an `AddDice`; the opponent's copy is a `DiceCount`.
             dice_map: match reason {
-                Reason::Gm if !(before.is_empty() && after.is_empty()) => every_slot(after),
+                Reason::Gm => every_slot(after),
                 _ => side_map(after, |slot, face| !before.contains(&(slot, face))),
             },
             change_count: count_change(before.len(), after.len()),
+            controller_id: controller.wire(),
+            reason: GCGReason(enum_value(reason.wire())),
+            ..GCGMsgAddDice::default()
+        }),
+        Msg::DiceCount {
+            controller,
+            before,
+            after,
+            reason,
+        } => Out::AddDice(GCGMsgAddDice {
+            change_count: count_change(*before, *after),
             controller_id: controller.wire(),
             reason: GCGReason(enum_value(reason.wire())),
             ..GCGMsgAddDice::default()
@@ -1791,6 +1802,32 @@ mod tests {
         assert_eq!(gain.change_count, 1);
         assert_eq!(gain.dice_map, BTreeMap::from([(1, GCGDiceSideType::PYRO)]));
         assert!(gain.before_dice_map.is_empty());
+    }
+
+    #[test]
+    fn the_opponents_copy_of_a_dice_gain_reaches_the_7_2_client_as_its_count_alone() {
+        let pack = Pack {
+            action: ActionKind::Trigger,
+            controller: Some(Controller::B),
+            msgs: vec![Msg::DiceCount {
+                controller: Controller::B,
+                before: 1,
+                after: 3,
+                reason: Reason::Effect,
+            }],
+        };
+
+        let notify = pack_notify(&[pack], &test_catalog(), 0, 0);
+
+        let mut out = Vec::new();
+        Version::V72.encode(&notify.into(), &mut out).unwrap();
+        // packs 10 { messages 12 { add dice 11 { change 9: 2, controller 6: 2, reason 3: 1 } }
+        // action 2: 13, controller 13: 2 }
+        let golden = [
+            0x52, 0x0E, 0x62, 0x08, 0x5A, 0x06, 0x48, 0x02, 0x30, 0x02, 0x18, 0x01, 0x10, 0x0D,
+            0x68, 0x02,
+        ];
+        assert_eq!(out, golden);
     }
 
     #[test]

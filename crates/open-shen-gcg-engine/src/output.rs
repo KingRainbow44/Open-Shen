@@ -256,11 +256,18 @@ pub enum Msg {
         selected: Vec<u32>,
         reason: Reason,
     },
-    /// Each die's client slot and face; `before` and `after` are emptied for the opponent.
+    /// Each die's client slot and face; the opponent gets a `DiceCount` in its place.
     AddDice {
         controller: Controller,
         before: Vec<(u32, DieFace)>,
         after: Vec<(u32, DieFace)>,
+        reason: Reason,
+    },
+    /// The opponent's `AddDice`: how many dice were held before and after, no slot or face.
+    DiceCount {
+        controller: Controller,
+        before: usize,
+        after: usize,
         reason: Reason,
     },
     TokenChange {

@@ -158,11 +158,14 @@ fn render_msg(msg: Msg, viewer: Controller) -> Msg {
             faces: Vec::new(),
         },
         Msg::AddDice {
-            controller, reason, ..
-        } if controller != viewer => Msg::AddDice {
             controller,
-            before: Vec::new(),
-            after: Vec::new(),
+            before,
+            after,
+            reason,
+        } if controller != viewer => Msg::DiceCount {
+            controller,
+            before: before.len(),
+            after: after.len(),
             reason,
         },
         Msg::CostRevise { controller, .. } if controller != viewer => Msg::CostRevise {
@@ -207,7 +210,7 @@ mod tests {
     use crate::dice::{Dice, Element};
     use crate::ids::SkillId;
     use crate::ops::Operation;
-    use crate::output::ActionKind;
+    use crate::output::{ActionKind, Reason};
     use crate::testing::{T0, TestCatalog, give_omni, in_main, setup, started, with_card};
 
     #[test]
@@ -438,6 +441,37 @@ mod tests {
     }
 
     #[test]
+    fn the_opponent_sees_how_many_dice_came_but_not_their_slots_or_faces() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = in_main(&catalog, [0, 0]);
+        let pyro = DieFace::Of(Element::Pyro);
+        let gain = Msg::AddDice {
+            controller: Controller::B,
+            before: vec![(0, DieFace::Omni)],
+            after: vec![(0, DieFace::Omni), (1, pyro), (2, pyro)],
+            reason: Reason::Effect,
+        };
+        let pack = Pack {
+            action: ActionKind::Trigger,
+            controller: Some(Controller::B),
+            msgs: vec![gain],
+        };
+
+        let seen_by_a = duel.render(&pack, Controller::A);
+
+        assert_eq!(
+            seen_by_a.msgs,
+            [Msg::DiceCount {
+                controller: Controller::B,
+                before: 1,
+                after: 3,
+                reason: Reason::Effect,
+            }]
+        );
+        assert_eq!(duel.render(&pack, Controller::B), pack);
+    }
+
+    #[test]
     fn a_played_card_shows_its_id_to_the_opponent() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = in_main(&catalog, [0, 0]);
@@ -574,7 +608,12 @@ mod tests {
             packs
                 .iter()
                 .flat_map(|pack| duel.render(pack, viewer).msgs)
-                .filter(|msg| matches!(msg, Msg::AddDice { .. } | Msg::DiceReroll { .. }))
+                .filter(|msg| {
+                    matches!(
+                        msg,
+                        Msg::AddDice { .. } | Msg::DiceCount { .. } | Msg::DiceReroll { .. }
+                    )
+                })
                 .collect()
         };
         let opponent = [
@@ -587,7 +626,12 @@ mod tests {
         ));
         assert!(matches!(
             &opponent[1][..],
-            [Msg::AddDice { before, after, .. }] if before.is_empty() && after.is_empty()
+            [Msg::DiceCount {
+                controller: Controller::A,
+                before: 3,
+                after: 3,
+                ..
+            }]
         ));
         let own = seen_by(&tuned, Controller::A);
         let shown = |msg: &Msg| matches!(msg, Msg::AddDice { before, .. } if before.len() == 3);
