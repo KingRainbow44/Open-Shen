@@ -3106,16 +3106,17 @@ Crates: world-scene (`cutscene.rs`, `avatar_route.rs`). Plans: 039, 041, 053. Mi
     `the_timer_ends_a_waiting_cutscene_as_failed`, `another_cutscene_is_refused_while_one_waits`,
     `a_finish_for_another_cutscene_or_player_is_ignored`,
     `a_player_leaving_the_scene_counts_as_finished`
-  - [ ] **In-game:** at level 25 enter dungeon 2020 (Stormterror, door at scene 3 point 38,
-    `tp 2658 303 123 3`) and walk into the 20 m region of group 220025001 around x 11, z 74;
-    cutscene 200201 plays with its 60 s wait, and when it ends the group spawns Stormterror. (Group
+  - [ ] **In-game:** `dungeon 2002 @<uid>` (the plot Stormterror fight, scene 20018; the 7.2
+    weekly domain 2020's group 220025001 has no cutscene) and walk into the 20 m region of group
+    220018001 around x 11, z 74 (`tp 11 1 62 20018` lands in it); cutscene 200201 plays with its
+    60 s wait, and when it ends the group spawns Stormterror. (Group
     199002050's worktop in scene 9 is `dynamic_load` and nothing in 7.2 registers it.)
 - [x] **WLD-101** A waited player jumping in the scene mid-cutscene counts as finished, and the last
   one waited on sees the cutscene again after the short load.
   - unit-tested: world-scene `a_waited_player_jumping_in_the_scene_counts_as_finished`,
     `the_last_waited_player_jumping_in_the_scene_replays_the_cutscene`
-  - [ ] **In-game:** in dungeon 2020 (Stormterror), start cutscene 200201 by walking into the 20 m
-    region of group 220025001 around x 11, z 74 and, while it plays, `tp 11 2 74 20025`; after the
+  - [ ] **In-game:** in dungeon 2002 (WLD-100's setup), start cutscene 200201 by walking into the
+    20 m region of group 220018001 around x 11, z 74 and, while it plays, `tp 11 2 74 20018`; after the
     short loading screen the cutscene plays again, and its end still spawns Stormterror.
 - [x] **WLD-102** A script moves the avatar along a point array (`MoveAvatarByPointArray`): a lead
   point facing each array point, the script speed over the points' velocity, seen by every viewer
@@ -6793,10 +6794,12 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     group 133004067); the gate trace shows an `AbilityChangeNotify` adding
     `ActivityAbility_CoinCollect_RocketJump` and `ActivityAbility_CoinCollect_Range_Eff` (skill 1,
     the level's first) to the avatars at the start and one taking them off when it ends.
-  - [ ] **In-game:** start coin collect level 1 as above, then teleport to a waypoint away from
-    the course; the gallery stops and the gate trace shows an `AbilityChangeNotify` taking both
-    groups off the avatars.
     - 2026-12-04: started with `gallery start 33001`, the level's group 133004067 (`dynamic_load`) never loads and `group reload` refuses it, so a teleport 480 m away leaves the gallery running; the start from the activity page was not tried.
+  - [ ] **In-game:** start coin collect level 1 as above with its course group loaded (a console
+    `gallery start 33001` loads none: run `dynamicgroup reg 133004067 @<uid>` first), then
+    teleport to a waypoint over 100 m from the course (its region 67004 around 2249 216 -891); the
+    group's leave region trigger stops the gallery and the gate trace shows an
+    `AbilityChangeNotify` taking both groups off the avatars.
 - [x] **WLD-340** Handball: a script places the ball of a running handball gallery
   (`SetHandballGalleryBallPosAndRot`), shown in its info.
   - unit-tested: world-play `a_ball_set_on_a_running_handball_gallery_fills_its_info`,
@@ -11100,9 +11103,10 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - crates: player-watcher, game (`seam/watcher.rs`)
   - [ ] **In-game:** in co-op, defeat the open-world weekly boss of scene 3 group 133002259 (config
     954) with battle pass mission 73020 open on both players; each mission counts one.
-  - [ ] **In-game:** with battle pass mission 73004 (`MONSTER_DIE` 29020101 or 29020102, co-op
-    allowed) open, defeat Stormterror in its domain; the mission completes. In co-op, the guest's
-    mission moves too.
+  - [ ] **In-game:** with battle pass mission 73003 (`MONSTER_DIE` of 61 bosses, Andrius 29020102
+    among them, co-op allowed, 10 to finish; schedule 7200 lists it, while 73004 is disused) open,
+    defeat Andrius (scene 3 group 133002259 config 954, as above); the mission's progress rises by
+    one. In co-op, the guest's mission moves too.
 - [x] **FEA-48** `TakeBattlePassMissionPointReq` takes a finished mission's points once, daily points capped at the cycle limit; the missions notify, then the schedule, even when nothing was taken. Points carry over levels; the last level keeps its leftover but takes no more.
   - unit-tested: feature-shop `finished_missions_give_their_points_once`, `daily_points_stop_at_the_cycle_cap_but_schedule_points_do_not`, `an_unfinished_mission_gives_no_points`, `a_mission_point_claim_taking_nothing_still_resends_the_schedule`, `a_mission_point_claim_notifies_the_missions_then_the_schedule`, `points_carry_over_level_boundaries`, `the_last_level_keeps_its_leftover_but_takes_no_more`
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, finish a mission and
@@ -13050,6 +13054,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - see also: CMB-167
   - [x] **In-game:** with a party of Fischl (10000031) and Bennett, run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog with the gate trace on; `AbilityChangeNotify` gives Fischl `ActivityAbility_Aster_SpecialAvatarDamageUp_60` and Bennett nothing. Swap Fischl out and back, then teleport to another scene; Fischl's `ability_control_block` in `SceneTeamUpdateNotify` still lists it. Run `open-shen-cli activity calendar remove activity 2001001`; an `AbilityChangeNotify` takes it off Fischl.
   - [x] **In-game:** with Fischl in the party, run `open-shen-cli activity calendar set activity 2001001 2001 <sixteen days ago> <a week on>` and log in, so cond 2001304 closes the Aster content (day 15); relog with the gate trace on. No `AbilityChangeNotify` gives Fischl `ActivityAbility_Aster_SpecialAvatarDamageUp_60`, and Fischl's `ability_control_block` in `SceneTeamUpdateNotify` does not list it.
+  - [ ] **In-game:** with a party of Fischl (10000031) and Bennett, run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` with the gate trace on; at the set an `AbilityChangeNotify` gives Fischl `ActivityAbility_Aster_SpecialAvatarDamageUp_60` and Bennett nothing. Relog: the login `SceneTeamUpdateNotify` lists it in Fischl's `ability_control_block` (a login sends no `AbilityChangeNotify` for it). Swap Fischl out and back, then teleport to another scene; Fischl's `ability_control_block` in `SceneTeamUpdateNotify` still lists it. Run `open-shen-cli activity calendar remove activity 2001001`; an `AbilityChangeNotify` takes it off Fischl.
 
 ### 10.20 Sign-in, bonus and operation activities
 Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 062, 018. Milestone: M8 (last).
