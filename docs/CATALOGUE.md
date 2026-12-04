@@ -136,7 +136,7 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
 - [x] **ACC-15** The highest client total tick time seen on any ping is kept with the saved pivot and sent back in `PlayerLoginRsp.total_tick_time`, whether or not the ping checks are on.
   - unit-tested: game `ping_checks_off_still_track_the_highest_tick_time`, `the_highest_tick_time_seen_is_kept`, `the_login_response_carries_the_highest_total_tick_time_seen`; player-core `a_tick_pivot_moved_alone_reaches_the_next_save`
   - [x] **In-game:** with `ping_checks` left off, play a minute and log out; set `[game.login_save] ping_checks = true`, restart the game server, log in and play a minute; the log shows no `total_tick_time` failure.
-  - [ ] **In-game:** eat a dish, then log out and back in at once; `PlayerLoginRsp.total_tick_time` equals the last `PingReq` value before the logout and no later ping is lower. Satiation times count the player clock (`PlayerTimeNotify.player_time`), which keeps running while the client's tick time stalls, so they read ahead of it (CMB-143).
+  - [x] **In-game:** eat a dish, then log out and back in at once; `PlayerLoginRsp.total_tick_time` equals the last `PingReq` value before the logout and no later ping is lower. Satiation times count the player clock (`PlayerTimeNotify.player_time`), which keeps running while the client's tick time stalls, so they read ahead of it (CMB-143).
 - [x] **ACC-16** With `[game.login_save] ping_checks` on, each ping runs the total tick time check and the timescale check on the gate's `sent_ms`; failures are counted in `open_shen_game_ping_check_failures_total` and the ping is still answered.
   - unit-tested: game `a_clock_moved_back_behind_the_pivot_takes_a_new_pivot`, `a_tick_time_ahead_of_the_wall_clock_past_the_delay_is_a_tick_time_failure`, `a_tick_time_behind_the_pivot_is_a_tick_time_failure`, `a_client_counting_on_from_the_saved_total_passes_against_the_saved_pivot`, `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_sent_ms_going_back_is_a_ue_time_failure`, `a_ping_check_failure_still_answers_the_ping`
   - [x] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five minutes; the session stays open and the log shows no `total_tick_time` failure.
@@ -378,7 +378,7 @@ Crates: player-core (`basic/props.rs`, `basic/open_state.rs`, `basic/cond.rs`, `
 - [x] **ACC-70** Open states: the default states open on first login, a state with level and quest conditions opens once both hold (rechecked by condition kind), `set` sends a one-entry change and `set_many` one update of every stored state.
   - unit-tested: player-core `default_states_open_on_first_login`, `a_state_with_level_and_quest_conds_opens_only_when_both_hold`, `recheck_by_kind_skips_states_without_that_kind`, `set_sends_a_one_entry_change_notify`, `set_many_sends_one_update_notify_of_every_stored_state`, `a_missing_row_reads_open_as_official`
   - [x] **In-game:** log in with a fresh account; the paimon menu and the menus opened by default are usable without any quest.
-  - [ ] **In-game:** on a fresh account before main 353 finishes, `openstate 900 1 @<uid>` and relog; the Paimon menu has no Shop. Then `openstate 1 1 @<uid>` and relog; the Shop entry shows and opens the mall (the 7.2 entry needs open states 1 and 900, 054 Progress 12-04).
+  - [x] **In-game:** on a fresh account before main 353 finishes, `openstate 900 1 @<uid>` and relog; the Paimon menu has no Shop. Then `openstate 1 1 @<uid>` and relog; the Shop entry shows and opens the mall (the 7.2 entry needs open states 1 and 900, 054 Progress 12-04).
   - [ ] **In-game:** on a fresh account, play main 353 to its end (35311's finish exec opens state 1) and main 358 through talk 35801 (it finishes 2010001, whose quest cond opens 900); the Paimon menu shows Shop after that talk and not before.
 - [x] **ACC-258** The client opens a state itself (`SetOpenStateReq`) only for a row that allows it, with its conditions met and a value of 0 or 1.
   - unit-tested: player-core `set_open_state_req_refuses_a_row_without_allow_client_open`, `strict_client_open_needs_the_conds_and_a_value_of_zero_or_one`
@@ -2431,7 +2431,7 @@ Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
     `without_a_vision_table_ranged_entities_are_never_candidates`
   - [ ] **In-game:** with quest 390 at the Stormterror's Lair seals (after 39004), go to group 133007229's seal (scene 3, near x 2858, z 291) and touch light point 971 (near x 2974, z 352), 2 to 3 cells of 40 m from the seal; the seal stays in sight and the orb gadget 70950005 spawns and floats around the avatar. The pack's `Server/VisionLevel.json` holds `VISION_LEVEL_LITTLE_REMOTE` at range 160, width 40.
   - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise still shows trees, chests and monsters as they come in range.
-  - [ ] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and monsters ahead appear as they come in range (the vision table is preset).
+  - [x] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and monsters ahead appear as they come in range (the vision table is preset).
 - [x] **WLD-63** A present but empty vision file, or one whose rows name an unknown level, miss a
   level or give a zero width, fails the start with `GameError::Vision` (only a missing file falls
   back to the seed).
@@ -3629,7 +3629,7 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     `leaving_the_scene_inside_a_region_raises_leave_region`,
     `a_region_loaded_around_a_hidden_avatar_waits_for_it_to_show`,
     `a_region_loaded_around_a_standing_avatar_enters_it_on_the_next_pass`
-  - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
+  - [x] **In-game:** step into the start region of a seelie; it starts moving along its route.
   - [x] **In-game:** stand in a region whose group logs its ENTER trigger and switch avatars; the
     server log shows the ENTER trigger once, from the first avatar, and none for the switch.
   - [x] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
@@ -4846,7 +4846,7 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - unit-tested: world-gadget `a_chest_carries_its_scripts_autopick`; game
     `an_auto_pick_chest_takes_the_whole_roll_when_the_bag_takes_it`,
     `an_auto_pick_chest_drops_its_roll_when_the_bag_refuses_any_of_it`
-  - [ ] **In-game:** open the `autopick = true` chest at scene 3 group 133003032 config 4212 (gadget
+  - [x] **In-game:** open the `autopick = true` chest at scene 3 group 133003032 config 4212 (gadget
     70211131); its loot goes straight to the bag with nothing on the ground. Fill the material bag
     to its kind limit less one and open another auto-pick chest whose loot holds two new materials;
     the full-bag notice shows and the loot falls around it instead.
@@ -8699,6 +8699,7 @@ Crates: world-dungeon (`enter.rs`, `handlers.rs`, `restart.rs`), game seam (`dun
   - [x] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge again on the result screen; a fresh run starts with the objective reset.
   - [x] **In-game:** clear a daily domain alone, claim the reward tree and press Continue challenge; the gate decodes `DungeonRestartReq` (7857), a fresh run starts with the objective reset, and no invite dialog shows.
   - [ ] **In-game:** in domain 1001 (steps under the script crate's `src/fns/force.rs`), light the Pyro monument, let the whole team die and pick the replay option; the wind currents are gone after the restart, and lighting the monument again brings them back and moves the quest on.
+    - FAIL 2026-12-04 A-31: the 7.2 die prompt in domain 1001 shows Abandon, Lower Difficulty and Retry from the Door (`OPT_REVIVE`) only; no replay option is offered.
 - [x] **DUN-87** A restart is refused for a daily run before its success, while a member is in transfer, or under `[game.dungeon] forbid_restart` (off by default).
   - unit-tested: world-dungeon `a_daily_restart_before_success_is_refused`, `a_restart_with_a_member_in_transfer_changes_nothing`, `forbidden_restart_is_refused_only_with_the_switch`
   - [ ] **In-game:** with `[game.dungeon] forbid_restart = true` and a pack edit setting `forbiddenRestart` on daily domain 4200's row (no 7.2 daily row sets it; the refusal needs the row flag and the switch), clear 4200 alone, claim and press Continue challenge; no fresh run starts.
@@ -9445,7 +9446,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** run main 76145: buy out shop 1143 at 7614502, shop 1144 at 7614504 and shop 1145 at 7614507; each step finishes on its shop's last buy. Then on a second account buy out shop 1143 before `quest accept 7614502 --force @<uid>`; it finishes at its start (the login and accept refresh).
   - [ ] **In-game:** on a fresh account, `quest accept 7618903 @<uid>`, `quest accept 701326 @<uid>` and `quest accept 701129 @<uid>` (no `--force`): the gate refuses 7618903 for missing accept data (`NoAcceptData` 7618901; its widget catch producer is built) and the other two for their unbuilt producers (`unbuilt-train-call-gadget`, `unbuilt-widget-attach`); the same with `--force` starts each.
   - [x] **In-game:** on an account where achievement 81230 is not achieved, `quest accept 80402 --force @<uid>`; 80402 (`ACHIEVEMENT_STATE_EQUAL` 81233 1, the wire `UNFINISHED` under the assumed reading) finishes at its start, and main 804 goes on to 80403.
-  - [ ] **In-game:** `quest accept 701608 --force @<uid>`, then `train call @<uid>` standing farther than 35 m from (8731.4, 292.8, 6488.9) in scene 3, then again within 35 m of it; the step (`CALL_PLAYER_TRAIN_IN_RANGE` 3 35) stays open after the first call and finishes on the second.
+  - [x] **In-game:** `quest accept 701608 --force @<uid>`, then `train call @<uid>` standing farther than 35 m from (8731.4, 292.8, 6488.9) in scene 3, then again within 35 m of it; the step (`CALL_PLAYER_TRAIN_IN_RANGE` 3 35) stays open after the first call and finishes on the second.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": `CALL_PLAYER_TRAIN_IN_RANGE` is read as a call made from inside the range)
   - [ ] **In-game:** `quest accept 701129 --force @<uid>` with widget 220133 in the bag, then put it in the gadget slot; the step (`SPECIFIC_WIDGET_ATTACHED` 220133) finishes on that slot change, and at its start when the widget already sits there.
     - waiting: client recovery (a runtime read of the 7.2 client: its widget config of 220133, which the pack's `ConfigWidgetNew` lacks, so feature-widget refuses to slot it; 701608's hint ties it to the train, 059 12-03)
@@ -9539,6 +9540,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** in main quest 427, reach step 42702; group 133004148 of scene 3 appears as the step starts, and leaves once 42705 finishes.
     - FAIL 2026-12-04 C-19: the group registers as 42702 starts, but entering its region logs `GetQuestState` with entity 0 as a bad argument, so its exam never starts and nothing of the group shows.
     - FAIL 2026-12-04 C-19: 42702 registers the group, but walking into region 148200 starts no exam; its `can_start` calls `GetQuestState(context, 0, 42702)`.
+    - FAIL 2026-12-04 A-28: on the fixed pack the `GetQuestState` warning is gone, but entering region 148200 with 42702 running still starts no exam: no rings, no challenge.
     - [12-04-2026] pack `7.2.0-wave102` carries the fix: the scripts of groups 133004148, 133004149 and 133001244 pass the entering avatar (`evt.target_eid`, or the challenge's `evt.source_eid`) to `GetQuestState` instead of entity 0; the check needs a rerun on that pack
     - FAIL 2026-12-04 A-28: on pack `7.2.0-wave102` the group registers on 42702, but entering region 148200 still starts no exam: its `can_start` and `can_collect_coin` test `evt.source == tostring(EntityType.AVATAR)`, a field no region event carries (official, and the server, put the entering entity's type in `evt.param2`), so both are always false.
     - [12-04-2026] the rerun needs a pack whose groups 133004148, 133004149 and 133001244 test `evt.param2 == EntityType.AVATAR` there instead; region enters and leaves now log their event args at debug (`EnterRegion for group 133004148: param1 148200 param2 1 ...`).
@@ -9729,7 +9731,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [x] **In-game:** plot: `quest accept 45107 --force @<uid>` (main 451) and walk into the marker; the cutscene plays, the client sends `AddQuestContentProgressReq` with content type `FINISH_PLOT` and param 45107, and 45107 finishes.
   - [x] **In-game:** Lua notify: `quest accept 45103 --force @<uid>` (main 451) and do what the objective asks at group 133004256; the group's Lua raises key `133004256`, the progress shows 1 of 1 and 45103 finishes.
   - [ ] **In-game:** `QUEST_COND_ACTIVITY_COND`: with activity cond 2002508 met in the calendar, relog; 4133126 (main 41331, Qingce's Lanterns) is accepted by the login refresh and its plot can be played.
-  - [ ] **In-game:** `QUEST_COND_ACTIVITY_END`: at adventure rank 20 or more, with schedule 5016001 past its end in the calendar, relog; 4140204 (main 41402, Perfect Shot) is accepted and its plot can be played.
+  - [x] **In-game:** `QUEST_COND_ACTIVITY_END`: at adventure rank 20 or more, with schedule 5016001 past its end in the calendar, relog; 4140204 (main 41402, Perfect Shot) is accepted and its plot can be played.
   - [ ] **In-game:** `QUEST_COND_ARANARA_COLLECTION_STATE_EQ`: `quest accept 7323401 --force @<uid>` and `quest finish 7323401 @<uid>`, then finish the step whose exec `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection type 1 id 9 to state 2; 7323402 is accepted as the state changes.
   - [x] **In-game:** `QUEST_COND_DAILY_TASK_START`: `dailytask set 27700 @<uid>`, then finish 2070401 (`quest accept 2070401 --force @<uid>`, `quest finish 2070401 @<uid>`); 2070402 is accepted, as the commission is held.
   - [ ] **In-game:** `QUEST_COND_DAILY_TASK_VAR_EQ`: `dailytask set 42350 42340 @<uid>`, finish 2303801 (`quest accept 2303801 --force @<uid>`, `quest finish 2303801 @<uid>`), then play commission 42340 until its var 1 is 1; 2303802 (main 23038, Good Medicine Is Difficult to Make) is accepted and its item giving opens.
@@ -9749,7 +9751,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QuestAbyssWarSetLimitRegionReq`: stand in scene 20238 (501116 fails on leaving it), `quest accept 501116 --force @<uid>` (main 5011, waiting on limit region 20238005), open the 7.2 Abyss war map and start level 6; once the map shows it running, the client sends `QuestAbyssWarSetLimitRegionReq` (1708) with 20238005, the server answers `QuestAbyssWarDataNotify` (29802) with region 20238005 at state 3 (start) and 501116 finishes. Pick level 6 on the map again; no second 29802 follows. Then walk out of the region for 5 s; the client sends 1708 with 0 and nothing changes.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
   - [x] **In-game:** `QUEST_CONTENT_ACHIEVEMENT_STATE_EQUAL`: on an account where achievement 81230 is not achieved, `quest accept 80402 --force @<uid>` (main 804); 80402 (`ACHIEVEMENT_STATE_EQUAL` 81233 1, the wire `UNFINISHED` under the assumed reading) finishes at its start.
-  - [ ] **In-game:** `QUEST_CONTENT_ACTIVITY_END`: `quest accept 7551201 --force @<uid>` (main 75512) with schedule 5328001 past its end in the calendar, then relog; 7551201 finishes at the login refresh.
+  - [x] **In-game:** `QUEST_CONTENT_ACTIVITY_END`: `quest accept 7551201 --force @<uid>` (main 75512) with schedule 5328001 past its end in the calendar, then relog; 7551201 finishes at the login refresh.
   - [ ] **In-game:** `QUEST_CONTENT_ACTIVITY_TRIGGER_UPDATE`: with activity 5082 open, `quest accept 7051502 --force @<uid>` (main 70515, Evermotion Mechanical Painting: Finale) and play the activity's step that counts key 101; 7051502 finishes.
   - [x] **In-game:** `QUEST_CONTENT_ANY_MANUAL_TRANSPORT`: `quest accept 7228722 --force @<uid>` (main 72287, Mushounin) and teleport to any waypoint from the map; the client sends `SceneTransToPointReq` and 7228722 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_AVATAR_CAPTURE_ANIMAL`: with feature-widget loaded, `quest accept 7618903 --force @<uid>` (main 76189, Animal Research: Chic Badgers), then as Linnea (10000130) out of combat take an aimed shot at the Chic Badger (28021403); the server log shows the `CaptureAnimalByAvatar` invoke run, the badger vanishes and 7618903 finishes.
@@ -12156,6 +12158,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     133301087 (scene 3, `V3_0/AranaraCollection`) loads; mailbox gadget 87001 shows state 203 (201
     for one page, 202 for two), and picking worktop option 75 on gadget 87002 collects them and
     resets it to 0.
+    - FAIL 2026-12-04 A-30: after the three steps (each finished at its forced accept) the group loads mailbox 87001 at state 0, not 203.
 - [x] **FEA-171** Group link bundles: an open activity registers its bundles (or the `grouplink` console command), each with its map mark and groups; the owner and a joining guest get `GroupLinkAllNotify` (rank 5800, after the owner's first scene init); a settled or removed activity drops its bundles and their marks.
   - unit-tested: feature-exploration `register_needs_the_row_an_open_activity_and_no_bundle_held`, `a_registered_bundle_takes_the_row_defaults_and_asks_for_its_groups`, `a_default_activated_bundle_registers_active_with_no_activate_call`, `an_activity_settle_drops_its_bundles_and_its_finished_set`, `clear_unregisters_every_bundle_at_once_and_forgets_the_finished_sets`, `login_drops_bundles_of_closed_activities_and_asks_for_the_rest_again`, `a_relogin_keeps_every_bundle_and_asks_for_no_group`, `the_world_notify_lists_the_owners_bundles_and_nothing_for_a_player_without_any`
   - partial: the mark shown at register reads `isDefaultShowMark` (the column official 3.4 marks as the default mark, 069), and `isDefaultActivate` the `Server/GroupLinksBundleDefault.json` overlay, seeded from official 3.4 for the 209 bundles it shares with 7.2 (153 active, pack format 2.21), and bundles 53500101 to 53500108 active by default too (217 bundles, 161 active) / the other 347 post-3.4 bundles have no row and start deactivated
