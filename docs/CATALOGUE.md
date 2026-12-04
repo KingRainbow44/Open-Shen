@@ -18165,7 +18165,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
 - [x] **PRO-324** The anecdote messages decode on their 7.2 ids: `AnecdoteGetDataReq` (29625) answered on 20976 (retcode 10, infos 7, area 2, reward 8, wish 14), `AnecdoteInfoUpdateNotify` (7200, infos 2), `AnecdoteFinishNotify` (28396, entries 13) and `AnecdoteDelNotify` (3545, ids 14, reason 3), with `AnecdoteInfo` (id 13, state 9, finish count 6). Behaviour: QST-301.
   - partial: `AnecdoteWishInfo`'s NPC and time (6, 14) are told apart by a guess, and `AnecdoteRewardInfo` maps only its list at 1
   - unit-tested: proto-v72 `v72_anecdote_get_data_req_is_29625_and_empty`, `v72_anecdote_get_data_rsp_is_20976_with_the_infos_at_7_and_the_area_at_2`, `v72_anecdote_info_update_notify_is_7200_with_the_finish_count_at_6`, `v72_anecdote_finish_notify_is_28396_with_its_entries_at_13`, `v72_anecdote_del_notify_is_3545_with_the_ids_at_14_and_the_reason_at_3`
-  - [ ] **In-game:** log in with the gate trace on; `AnecdoteGetDataReq` (29625) is answered on 20976, never undecodable, and the client shows no error.
+  - [x] **In-game:** log in with the gate trace on; `AnecdoteGetDataReq` (29625) is answered on 20976, never undecodable, and the client shows no error.
 
 ### 15.13 Map, exploration, reputation and commissions
 Crates: proto, feature-exploration, script-feature-exploration, player-core, player-quest, world-play, game. Plans: 009, 060, 069, 051. Milestones: M5, M8.
@@ -18236,7 +18236,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - [x] **In-game:** walk across a world area border in co-op; the gate trace shows `EnterWorldAreaReq` (1142) answered on 2758, `SceneAreaWeatherNotify` (25995) as the weather area changes, and the guest's map shows the host from `WorldPlayerLocationNotify` (486) and `ScenePlayerLocationNotify` (20584).
 - [x] **PRO-207** Death zones decode on their 7.2 ids: `DeathZoneInfoNotify` (6911). Behaviour: FEA-174, FEA-176.
   - unit-tested: proto-v72 `v72_death_zone_info_notify_is_6911_with_death_zone_info_list_at_6`
-  - [ ] **In-game:** walk into a death zone (a corrosion or abyss zone); the gate trace shows `DeathZoneInfoNotify` (6911), never undecodable, and the zone's warning shows.
+  - [x] **In-game:** walk into a death zone (a corrosion or abyss zone); the gate trace shows `DeathZoneInfoNotify` (6911), never undecodable, and the zone's warning shows.
 - [x] **PRO-325** `RegionalPlayInfoNotify` (7103) carries `is_enabled` at 1 and `is_in_region` at 14, and each `RegionalPlayVar` its `base_value` at 11 and `max_value` at 15 beside `value` at 2. Behaviour: FEA-176.
   - unit-tested: proto-v72 `v72_regional_play_info_maps_the_flags_and_the_var_base_and_max`
 - [x] **PRO-239** The rest of the commission messages decode on their 7.2 ids: `DailyTaskProgressNotify` (22202), `DailyTaskScoreRewardNotify` (26619), `DailyTaskUnlockedCitiesNotify` (29345), `WorldOwnerDailyTaskNotify` (27757), `TaskVarNotify` (2634). Behaviour: QST-116, QST-120.
