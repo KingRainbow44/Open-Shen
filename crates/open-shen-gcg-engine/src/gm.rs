@@ -1,6 +1,6 @@
 //! Console changes to a running duel: official GM `TOKEN`, `KILL`, `DICE` and `HAND`.
 
-use crate::catalog::CardCatalog;
+use crate::catalog::{CardCatalog, CardKind};
 use crate::dice::{Dice, DieFace};
 use crate::effect::DICE_MAX;
 use crate::error::OpError;
@@ -125,15 +125,20 @@ impl Duel {
         Ok(())
     }
 
-    /// Official `onGMCreateHand`; an id the catalog lacks is refused as its null card is.
+    /// Official `onGMCreateHand` narrowed to action cards; official takes any known card.
     fn gm_add_hand(
         &mut self,
         catalog: &CardCatalog,
         who: Controller,
         id: CardId,
     ) -> Result<(), OpError> {
+        let kind = catalog.card(id).map(|card| card.kind);
+        let action = matches!(
+            kind,
+            Some(CardKind::Event | CardKind::Modify | CardKind::Assist)
+        );
         let limit = usize::try_from(self.rule.hand_limit).expect("a hand limit fits usize");
-        if catalog.card(id).is_none() || self.fields[who.index()].hand.len() >= limit {
+        if !action || self.fields[who.index()].hand.len() >= limit {
             return Err(OpError::CannotAdd(id));
         }
 
@@ -367,6 +372,25 @@ mod tests {
 
         assert_eq!(unknown, Err(OpError::CannotAdd(CardId(999_999))));
         assert_eq!(full, Err(OpError::CannotAdd(CardId(900_021))));
+    }
+
+    #[test]
+    fn a_gm_hand_card_is_refused_unless_it_is_an_action_card() {
+        let catalog = CardCatalog::for_tests()
+            .card(900_021, GcgCardType::Summon, &[], &[])
+            .card(900_022, GcgCardType::State, &[], &[])
+            .card(900_023, GcgCardType::Assist, &[], &[])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let add = |card| Operation::Gm(GmChange::AddHand { card: CardId(card) });
+
+        let summon = duel.apply(&catalog, Controller::A, add(900_021), T0);
+        let status = duel.apply(&catalog, Controller::A, add(900_022), T0);
+        let support = duel.apply(&catalog, Controller::A, add(900_023), T0);
+
+        assert_eq!(summon, Err(OpError::CannotAdd(CardId(900_021))));
+        assert_eq!(status, Err(OpError::CannotAdd(CardId(900_022))));
+        assert!(support.is_ok());
     }
 
     #[test]

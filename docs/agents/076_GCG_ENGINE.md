@@ -400,9 +400,10 @@ a played card. `SetDice` replaces the operator's dice (at most 16, sorted); wire
 up to 16 in `dice_map`, the emptied ones `INVALID`, and every old one in `before_dice_map`, as
 official `setDice`; the opponent's copy, its dice hidden, names no slot. `AddHand` (official
 `onGMCreateHand`) puts a new card of the id into the operator's hand with `NewCard` and
-`AddCards`; an id the catalog lacks or a full hand is `OpError::CannotAdd`. All send
-`GCG_REASON_GM` and a fresh `NotifyCost` in a Main wait. `Duel::character_named` reads a
-console's number as a character guid, else a character id on the caller's side, then the other.
+`AddCards`; an id that is no action card (official takes any known card) or a full hand is
+`OpError::CannotAdd`. All send `GCG_REASON_GM` and a fresh `NotifyCost` in a Main wait.
+`Duel::character_named` reads a console's number as a character guid, else a character id on the
+caller's side, then the other.
 
 ### Resolution
 
@@ -4295,3 +4296,10 @@ proves; 037 (duel play) and 074 (player side) have their own:
   may show the operator with no dice. A GM change with both sides empty now sends an empty
   `dice_map`. Seen failing first: multi's `the_opponents_copy_of_a_gm_dice_change_names_no_slot`.
   In-game check under ACC-313, not run.
+- [12-04-2026] (16:00:00) C-20 review (ACC-313): `gcg hand` took any catalog id, though its usage
+  names an action card. `GmChange::AddHand` now refuses anything but an Event, Modify or Assist
+  card; official `onGMCreateHand` checks only the hand size, so this is stricter than official on
+  a tester command. No `AddHandCard` trigger fires, as official `onGMCreateHand` fires none (its
+  `addNewCard`, cost revise and message pack only). Unmerged before this, so no logged room holds
+  a refused change and `RULES_REVISION` stays 29. Seen failing first: gcg-engine's
+  `a_gm_hand_card_is_refused_unless_it_is_an_action_card`. In-game check under ACC-313, not run.

@@ -524,7 +524,7 @@ use them to defeat a character or set a roll without playing rounds for it (lane
 `gcg hand <card_id>` (with `feature-gcg`) is official multi GM `HAND`: through the same
 `gcg.duel.gm` request it puts a new card of that id into the target's hand in the running duel
 (`NewCard` and `AddCards`, `GCG_REASON_GM`, then a fresh `NotifyCost` in a Main turn), refused when
-the id is no card or the hand is full. Testers use it for a single-card check instead of drawing to
+the id is no action card or the hand is full. Testers use it for a single-card check instead of drawing to
 the card (lane C's C-20).
 
 `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` has no official GM
