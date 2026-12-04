@@ -549,6 +549,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   excel), and 24 lack some (scene 3 lacks 3010 to 3012, 3519, 3526, 3612, 3613 and 3701 to 3703).
   The startup load now logs them as one `WARN` with the count and first scenes, each block at
   debug, and one `WARN` when a player enters such a scene (`fix/world-scene-missing-block-log`).
+- [12-04-2026] Pack wave100 adds 59 group scripts, members and suites only, 58 of them in a block
+  of their scene (scene 1164, which has no block script, keeps 201164005 out). Among them are
+  133611645, so all 26 groups whose Lua writes a global var have a script, and 133403169 (block
+  3403, on demand); scene 20302 gains its listed block 20302. Still missing: 133403174 and the new
+  groups' triggers, regions and variables.
 
 ### Common Lua module bodies
 
@@ -5124,6 +5129,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `CADGKKNAGKF[2]` reward (240 of its exp item and 3 of 105002), all as built. Still missing: the
   region groups above, what fails a fight on leaving the region or an avatar's death, when the
   ongoing notify is sent, and which `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot holds the cap.
+- [12-04-2026] Pack wave100 carries 133502310 (block 3502), so all 12 region groups have a
+  script, members only. Still missing: every region group's triggers, what fails a fight on
+  leaving the region or an avatar's death, when the ongoing notify is sent, and the cap's slot.
 
 ### Natlan donation rules
 
