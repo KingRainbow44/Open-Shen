@@ -4597,7 +4597,7 @@ Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
     `a_paused_tide_refills_only_once_continued`,
     `an_ended_tide_stops_and_a_killed_one_takes_its_monsters_without_a_death`,
     `pool_monster_tides_start_pause_resume_end_and_clear_as_official`
-  - [ ] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437, y
+  - [x] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437, y
     231, z 1214); challenge 874 starts and its `AutoMonsterTide` sends slimes three at a time. When
     the challenge ends, won or failed, `KillMonsterTide` takes the slimes still alive away without
     death animations and none follows.
@@ -6366,6 +6366,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - [ ] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437, z
     1214) and kill the last slime of challenge 874; the counter reaches its target as the slime
     dies, before it disappears, and the challenge completes.
+    - FAIL 2026-12-04 C-23: each slime kill counted (1 to 15, before its `DIE` disappear) and added 3 s, but the challenge never completed; it failed at 65 s after all 15 died.
 - [x] **WLD-315** Killing a monster drops its loot around where it died for each drop owner (engaged
   players and the killer, else the world owner): the script `drop_id` or `drop_tag` row at its
   level, then the excel kill drop; Mora and masks go to the bag on pickup. A script
@@ -7541,13 +7542,13 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     `PrestartScenePlayBattle` starts it; submit Aster energy at BigAster 413001 and the progress
     bar moves with each submit. Fill the bar: the win shows, the Aster circle and the monster
     tide clear, and the reward gadget appears.
-  - [ ] **In-game:** during that battle run `sceneplay battle 2 3`; the client shows the win
+  - [x] **In-game:** during that battle run `sceneplay battle 2 3`; the client shows the win
     result, and the reward gadget appears in group 133001413 with the drop of the player's own
     world level. `sceneplay battle 2 1` again starts a new battle.
   - [ ] **In-game:** with a direct battle running, a second player applies to join; the apply is
     refused (1227), and once the battle ends the same apply is let in. A second player already in
     the world when the battle starts interrupts it within 5 s.
-  - [ ] **In-game:** `sceneplay close 2` during a battle; the battle is interrupted and the play's
+  - [x] **In-game:** `sceneplay close 2` during a battle; the battle is interrupted and the play's
     groups unload.
   - [ ] **In-game:** as a guest in another player's world, `sceneplay open 2` and `sceneplay close
     2` are refused for not being in the own world, and the host's play and battle are untouched.
@@ -7600,7 +7601,7 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     `a_gm_win_outside_lua_settles_the_statistic_watcher_before_reading_the_finished_ones`
   - plan: 051 ("Scene play battle joins"), 061
   - see also: WLD-352, QST-181
-  - [ ] **In-game:** at the Oceanid site, `sceneplay open 4`, then `sceneplay battle 4 1` alone;
+  - [x] **In-game:** at the Oceanid site, `sceneplay open 4`, then `sceneplay battle 4 1` alone;
     at the prepare the client gets a `WatcherChangeNotify` for each of 2040401 to 2040408, and after
     `sceneplay battle 4 2` the next login's `WatcherAllDataNotify` lists none of them.
   - [ ] **In-game:** with Ganyu, Amber, Kaeya and Xiangling as the party, `sceneplay open 4` and
@@ -7617,6 +7618,7 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     and let the battle start; let the whole party die on the board. The battle fails: the client
     shows the lost result (`ScenePlayBattleResultNotify` not a win) and the revive puts the
     player at the battle's reborn point.
+    - FAIL 2026-12-04 C-22: the wipe gave the lost result, but the revive landed at waypoint 180 (1669.2 200.4 284.1), not reborn point 112020 (1694.3 203.0 287.9); the battle result went out before `WorldPlayerDieNotify`.
 - [x] **WLD-420** Scene play battle team entity, born moves and rewards: a battle with a team
   gadget gives each scene player a play team entity at the prestart (and a player entering a
   started battle its own), synced to the scene and in the scene entry's burst, holding its
