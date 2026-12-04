@@ -629,6 +629,9 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   Areas 10, 16, 21, 25 to 32, 36 to 40, 42 to 49, 51 to 61 and 70 to 77 hold no `ZONE_ANIMAL`
   zone (area 9 has only the moved zones), and every scene but 3, 4 and 9 still has no
   environment file.
+- [12-04-2026] 049: pack `7.2.0-wave101` adds three fitted `ZONE_ANIMAL` zones: two mountain
+  zones in area 6 and a crab zone in area 34. The areas without one and the other scenes stay as
+  above.
 
 ### Gadget and monster controllers
 
@@ -4215,6 +4218,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   start at which that count returns to 0.
 - [12-03-2026] FEA-106: pack `7.2.0-wave98` holds tree 21600016 (dishes 108558 and 108823,
   weight 5000 each). Still missing: trees 21600017 and 21600018 and the weekly cap.
+- [12-04-2026] FEA-106: pack `7.2.0-wave101` holds tree 21600017 too (dishes 108822 at weight
+  3333 and 108825 at 6666). Still missing: tree 21600018 and the weekly cap.
 
 ### Fish catch drops
 
@@ -4395,6 +4400,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - [12-03-2026] ACC-177: pack `7.2.0-wave98`'s `Server/GameplayRecommendation.json` gives 51 of its
   124 rows `weapons` (13 before), each a weapon of the avatar's type at tiers 1 to 3. Still
   missing: every skill order, every artifact set and the other 73 avatars' weapons.
+- [12-04-2026] ACC-177: pack `7.2.0-wave101` gives 61 of the 124 rows `weapons`. Still missing:
+  every skill order, every artifact set and the other 63 avatars' weapons.
 
 ### GCG tavern character quests
 
