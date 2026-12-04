@@ -1,0 +1,81 @@
+name: release
+
+on:
+    push:
+        tags: ["v*.*.*"]
+
+permissions:
+    contents: write
+
+jobs:
+    archive:
+        strategy:
+            matrix:
+                include:
+                    - os: ubuntu-latest
+                      archive: open-shen-linux-x86_64.tar.gz
+                      package: -p open-shen --bin open-shen
+                      files: target/release/open-shen
+                      resources: resources/open-shen.example.toml resources/keys
+                    - os: windows-latest
+                      archive: open-shen-windows-x86_64.zip
+                      package: -p open-shen --bin open-shen
+                      files: target/release/open-shen.exe
+                      resources: resources/open-shen.example.toml resources/keys
+                    - os: windows-latest
+                      archive: openshen-windows-x86_64.zip
+                      package: -p open-shen-client
+                      files: target/release/openshen.dll src/open-shen-client/config.example.toml
+                      resources: ""
+        runs-on: ${{ matrix.os }}
+        defaults:
+            run:
+                shell: bash
+        steps:
+            # v7.0.1
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+            # As in ci.yml: the private protocol repository by deploy key, else by token.
+            - env:
+                  PROTOCOL_DEPLOY_KEY: ${{ secrets.PROTOCOL_DEPLOY_KEY }}
+                  PROTOCOL_REPO_TOKEN: ${{ secrets.PROTOCOL_REPO_TOKEN || github.token }}
+              run: |
+                  if [ -n "$PROTOCOL_DEPLOY_KEY" ]; then
+                      install -m 700 -d ~/.ssh
+                      printf '%s\n' "$PROTOCOL_DEPLOY_KEY" > ~/.ssh/protocol
+                      chmod 600 ~/.ssh/protocol
+                      ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
+                      git -c url."git@github.com:".insteadOf="https://github.com/" \
+                          -c core.sshCommand="ssh -i ~/.ssh/protocol -o IdentitiesOnly=yes" \
+                          submodule update --init --recursive
+                  else
+                      auth=$(printf 'x-access-token:%s' "$PROTOCOL_REPO_TOKEN" | base64 -w0)
+                      git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" \
+                          submodule update --init --recursive
+                  fi
+            - run: rustup toolchain install
+            - run: cargo build --release --locked ${{ matrix.package }}
+            # The server reads its keys from resources/keys/, so the archive keeps that layout.
+            - env:
+                  ARCHIVE: ${{ matrix.archive }}
+                  FILES: ${{ matrix.files }}
+                  RESOURCES: ${{ matrix.resources }}
+              run: |
+                  folder=${ARCHIVE%%.*}
+                  mkdir "$folder"
+                  cp $FILES "$folder/"
+                  if [ -n "$RESOURCES" ]; then
+                      cp -r --parents $RESOURCES "$folder/"
+                  fi
+                  case "$ARCHIVE" in
+                      *.zip) 7z a -tzip "$ARCHIVE" "$folder" ;;
+                      *) tar -czf "$ARCHIVE" "$folder" ;;
+                  esac
+            # Every matrix job races to create the release; the losers find it already there.
+            - env:
+                  GH_TOKEN: ${{ github.token }}
+                  ARCHIVE: ${{ matrix.archive }}
+              run: |
+                  gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
+                      || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+                      || gh release view "$GITHUB_REF_NAME" > /dev/null
+                  gh release upload "$GITHUB_REF_NAME" "$ARCHIVE" --clobber
