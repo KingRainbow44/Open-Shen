@@ -13117,7 +13117,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in and open Events Overview; the gate trace
     shows `GetActivityInfoRsp`'s 5107 entry with `effigy_challenge_info` (7.2 field 1504) listing
     every level, those whose `dayIndex` has come open. The 7.2 client draws no page for 5107 (062).
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 0` and win the
     room; the gate trace shows `ActivityUpdateWatcherNotify` for that room's finish watcher (the 7.2
     5107 page never draws, R12-1).
@@ -13128,7 +13128,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     entity and `SceneGalleryInfoNotify` as monsters die; the timer and kill UI run (their 7.2 fields
     stay empty until 009 maps `SceneGalleryEffigyChallengeV2Info`), and a win settles the room and
     the gate trace shows `ActivityUpdateWatcherNotify` for its finish watcher.
-  - [ ] **In-game:** alone, start a V2 room the same way, then leave the domain mid-fight; in the
+  - [x] **In-game:** alone, start a V2 room the same way, then leave the domain mid-fight; in the
     open world the gate trace shows the team entity's ability change without the room skill's
     ability, and the skill's effect no longer triggers.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
