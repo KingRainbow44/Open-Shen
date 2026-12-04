@@ -5,7 +5,9 @@ use std::ops::RangeInclusive;
 use open_shen_ecs::prelude::{
     Entity, GameData, ObjectGuid, PlayerUid, Recipient, WallClock, World, emit, send,
 };
-use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, by_id, count, obtain};
+use open_shen_player_core::avatar::{
+    AddNotify, ObtainOutcome, by_id, count, obtain, unlock_constellations,
+};
 use open_shen_player_core::basic::ChatBlock;
 use open_shen_player_core::basic::daily::force_refresh;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
@@ -429,6 +431,15 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.avatar"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(avatar),
+        },
+        CommandSpec {
+            name: "talent",
+            aliases: &[],
+            usage: TALENT_USAGE,
+            summary: "unlock an owned avatar's constellations up to a count, free",
+            node: Some("command.talent"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(talent),
         },
         CommandSpec {
             name: "team",
@@ -1002,6 +1013,56 @@ fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
         ObtainOutcome::Created { .. } => Ok(vec![format!("added avatar {}", id.0)]),
         outcome => Err(format!("avatar {} not added: {outcome:?}", id.0)),
     }
+}
+
+const TALENT_USAGE: &str = "talent unlock <avatar_id> <count>";
+
+/// The constellation count a talent line may ask for; a 7.2 skill depot lists six talents.
+const MAX_CONSTELLATIONS: u32 = 6;
+
+/// Official GM `TALENT UNLOCK <talent_id>` on each of the current depot's first `count` talents.
+fn talent(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let data = world.resource::<GameData>().0.clone();
+    // The world never learns the caller's language, so names are English.
+    let names = Names {
+        index: data.names(),
+        lang: Lang::En,
+        quests: data.quest(),
+    };
+    let (id, count) = talent_args(args, &names)?;
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let avatar = by_id(world, player, id).ok_or_else(|| format!("{uid} has no avatar {}", id.0))?;
+
+    let unlocked = unlock_constellations(world, avatar, count)
+        .map_err(|error| format!("avatar {} of {uid}: {error}", id.0))?;
+
+    Ok(vec![format!(
+        "unlocked {} constellations of avatar {}, {count} in all",
+        unlocked.len(),
+        id.0
+    )])
+}
+
+/// The avatar, by id or English name, and the constellation count of `unlock <avatar> <count>`.
+fn talent_args(args: &[String], names: &Names<'_>) -> Result<(AvatarId, usize), String> {
+    let usage = || format!("usage: {TALENT_USAGE}");
+    let [unlock, rest @ ..] = args else {
+        return Err(usage());
+    };
+    if !unlock.eq_ignore_ascii_case("unlock") || rest.len() != 2 {
+        return Err(usage());
+    }
+
+    let mut reader = ArgReader::new(rest);
+    let id = reader
+        .id("avatar_id", NameKind::Avatar, names)
+        .map_err(|error| error.to_string())?;
+    let count = reader.u32("count").map_err(|error| error.to_string())?;
+    if count > MAX_CONSTELLATIONS {
+        return Err(format!("count must be in 0..={MAX_CONSTELLATIONS}"));
+    }
+
+    Ok((AvatarId(id), count as usize))
 }
 
 const TEAM_USAGE: &str = "team set <avatar_id...>";
@@ -2845,6 +2906,7 @@ mod tests {
             row(NameKind::Monster, 21010101, "Hilichurl"),
             row(NameKind::Gadget, 70211101, "Chest"),
             row(NameKind::Scene, 3, "BigWorld"),
+            row(NameKind::Avatar, 10000032, "Bennett"),
         ];
         NameIndex::from_rows(BTreeMap::from([(Lang::En, english)]))
     }
@@ -3884,6 +3946,38 @@ mod tests {
         assert_eq!(parse("23:59"), Ok(1439));
         let usage = Err(format!("usage: {CLOCK_USAGE}"));
         for refused in ["", "24", "12:60", "7:", ":30", "x", "-1", "7:30 2", "7.5"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn talent_reads_unlock_an_avatar_and_a_count_up_to_six() {
+        let (index, quests) = (index(), QuestTables::default());
+        let names = Names {
+            index: &index,
+            lang: Lang::En,
+            quests: &quests,
+        };
+        let parse = |line: &str| talent_args(&super::super::args::tokenize(line).unwrap(), &names);
+
+        assert_eq!(parse("unlock 10000032 6"), Ok((AvatarId(10000032), 6)));
+        assert_eq!(parse("UNLOCK bennett 0"), Ok((AvatarId(10000032), 0)));
+        assert_eq!(
+            parse("unlock 10000032 7"),
+            Err("count must be in 0..=6".to_owned())
+        );
+        assert_eq!(
+            parse("unlock 10000032 x"),
+            Err("count must be a number, got x".to_owned())
+        );
+        let usage = Err(format!("usage: {TALENT_USAGE}"));
+        for refused in [
+            "",
+            "unlock",
+            "unlock 10000032",
+            "lock 10000032 1",
+            "unlock 1 2 3",
+        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }
