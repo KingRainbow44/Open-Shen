@@ -3910,3 +3910,12 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   script's show context call, each with a stage number), then sends `QuestAbyssWarAccountReq`
   itself. No server message opens it, so 501308's talk needs nothing beyond the answer `on_account`
   already gives.
+- [12-04-2026] (21:39:57) On `fix/game-quest-transmit-retcode` (V3): `QuestTransmitReq` for
+  7514502 point 1 answered -1 because the pack has no `Q75145ShareConfig.lua` (the 7.1-era set
+  lacks it, 75142 too), so no transmit point is found. Official 3.4 `onQuestTransmitReq` answers
+  -1 the same way when `findParentQuestScriptConfig` or `findTransmitPointConfig` finds nothing
+  (and when the world or scene lookup fails); only `jumpToScene` gives its own retcode. The
+  retcode stays; the refusal log now tells a parent with no share config from a missing point.
+  The config is client recovery (the 7.2 client holds it, as 058's 11-19 note says), not 079
+  data. Test `a_parent_with_no_share_config_is_told_apart_from_a_missing_point`, seen failing
+  on a `todo!()` first. In-game: QST-82's 7514502 check, waiting on that recovery.

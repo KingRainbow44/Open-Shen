@@ -15,7 +15,8 @@ use open_shen_player_core::item::{
 use open_shen_player_core::scene_progress::{open_all, unlock_all};
 use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{
-    Gate, QuestError, clear_parent, force_accept, force_finish, rollback_removes, state,
+    Gate, QuestError, clear_parent, force_accept, force_finish, rollback_refuses, rollback_removes,
+    state,
 };
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
@@ -465,6 +466,10 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
             if rollback_removes(world, quest) {
                 lines.push(format!(
                     "quest {quest} is a rewind step with no accept row: a relog or rollback drops it"
+                ));
+            } else if rollback_refuses(world, player, quest) {
+                lines.push(format!(
+                    "quest {quest} is a rewind step whose accept conds fail: a relog or rollback drops it"
                 ));
             }
             Ok(lines)
@@ -1175,6 +1180,10 @@ mod tests {
     const BLOCKED: QuestId = QuestId(90201);
     /// Main 903's only step: a rewind step with no accept row.
     const ROWLESS_REWIND: QuestId = QuestId(90301);
+    /// Main 905's only step: a rewind step accepted once `FIRST` is finished.
+    const CONDED_REWIND: QuestId = QuestId(90501);
+    /// Main 906's only step: a rewind step with no accept conds.
+    const FREE_REWIND: QuestId = QuestId(90601);
     /// Main 904's only step, finished by `TALK`, which saves itself as finished.
     const TALKED_STEP: QuestId = QuestId(90401);
     const TALK: TalkId = TalkId(90401);
@@ -1218,6 +1227,10 @@ mod tests {
             is_rewind: true,
             ..sub_quest(ROWLESS_REWIND, 903, 1, Vec::new())
         };
+        let rewind = |id, main, conds| SubQuestRow {
+            is_rewind: true,
+            ..sub_quest(id, main, 1, conds)
+        };
         let talked = QuestContent {
             kind: TypeName::Known(QuestContentType::CompleteTalk),
             params: vec![i64::from(TALK.0)],
@@ -1229,16 +1242,25 @@ mod tests {
         };
         let subs = vec![
             sub_quest(FIRST, 901, 1, Vec::new()),
-            sub_quest(NEXT, 901, 2, vec![after_first]),
+            sub_quest(NEXT, 901, 2, vec![after_first.clone()]),
             blocked,
             rowless_rewind,
             talked_step,
+            rewind(CONDED_REWIND, 905, vec![after_first]),
+            rewind(FREE_REWIND, 906, Vec::new()),
         ];
         let main = |id| MainQuestRow {
             id: MainQuestId(id),
             ..MainQuestRow::default()
         };
-        let mains = vec![main(901), main(902), main(903), main(904)];
+        let mains = vec![
+            main(901),
+            main(902),
+            main(903),
+            main(904),
+            main(905),
+            main(906),
+        ];
         let mut quests = QuestTables::new(
             Table::from_rows("mains", mains).unwrap(),
             Table::from_rows("subs", subs).unwrap(),
@@ -1396,6 +1418,21 @@ mod tests {
             "quest 90301 is a rewind step with no accept row: a relog or rollback drops it",
         ];
         assert_eq!(forced.unwrap(), lines);
+    }
+
+    #[test]
+    fn forcing_a_rewind_step_whose_accept_conds_fail_warns_that_a_relog_drops_it() {
+        let mut quests = QuestWorld::new();
+
+        let refused = quests.run(QuestAction::ACCEPT, CONDED_REWIND, true);
+        let free = quests.run(QuestAction::ACCEPT, FREE_REWIND, true);
+
+        let lines = [
+            "accepted quest 90501",
+            "quest 90501 is a rewind step whose accept conds fail: a relog or rollback drops it",
+        ];
+        assert_eq!(refused.unwrap(), lines);
+        assert_eq!(free, reply("accepted quest 90601"));
     }
 
     #[test]
