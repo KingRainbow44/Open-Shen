@@ -79,28 +79,53 @@ checks.
 | Friends and chat | 39 | 1 | 43 | 14 | 0 | 1 | 0 | 0 | 0 |
 | Resin, cooking, forging and crafting | 44 | 1 | 33 | 21 | 0 | 2 | 0 | 2 | 0 |
 
+## Release candidate builds
+
+The smoke ran on these main builds of 2026-12-04, each on the live pack `7.2.0-gacha-next`
+with the release configuration: MAIN246 `cdd6ee806`, MAIN247 `7c73740f6`, MAIN248 `f10559134`,
+MAIN249 `76cf02506`, MAIN250 `fdd872067`, MAIN251 `8266b66b0`.
+
+## Release blockers
+
+The `R-<n>` failures the smoke raised, and where each stands.
+
+| ID | Smoke path | What failed | State |
+|---|---|---|---|
+| R-1 | 19 | Request to Join did nothing after the host agreed. | Known, opt-in setting. The 7.2 client itself drops the join while one of the guest's `banType` quest steps runs (its "Priority quest" toast), as official; seen on MAIN248. `[game.coop] refuse_quest_banned_apply`, off by default, refuses such an apply up front (MP-10). Listed in `KNOWN_ISSUES.md`. |
+| R-2 | 13 | Spiral Abyss floors 9 to 12 had no chamber scripts. | Fixed, verified in-game on MAIN251: floors 9 to 12 cleared with three stars, both halves of each chamber with the team change (DUN-117). |
+| R-3 | 14 | The card game guide duel never started (12114), then stuck on an empty redraw. | Fixed, verified in-game on MAIN251: guide levels 30101, 30102, 30104 and 30105 played through and quest 7066505 finished (GCG-113). |
+| R-4 | 2 | Every boot logged about 1235 `script not found` ERROR lines. | Fixed, verified on MAIN250: one WARN at boot instead. |
+| R-5 | 11 | Anecdote talk 6987810 replayed at Katheryne on every visit. | Fixed, verified in-game on MAIN249 (QST-301). |
+| R-6 | 11 | Katheryne offered no daily commission reward. | Fixed, verified in-game on MAIN249 (QST-118). |
+| R-7 | 17 | The open Fountain of Lucine panel kept the old level after an offer. | Minor, open. Listed in `KNOWN_ISSUES.md`. |
+| R-8 | 2 | Stale disconnect dialogs came back after a server restart and logged the player out. | Known, open. Listed in `KNOWN_ISSUES.md`. |
+
+A second failure was filed under R-2 during path 15: every opening of the wish menu shows "Failed
+to load resources" and three banners show "Loading failed". It was not rerun; it is listed in
+`KNOWN_ISSUES.md`.
+
 ## Results
 
 | Component | Features | Static | Smoke | Known issues |
 |---|---|---|---|---|
-| 1. Account, login and onboarding | 101 | | | |
-| 2. Server platform | 291 | | | |
-| 3. World: scenes, movement, teleports and map | 193 | | | |
-| 4. World: groups and scripts | 112 | | | |
-| 5. World: gadgets, monsters and NPCs | 120 | | | |
-| 6. World play: galleries and seal battles | 23 | | | |
-| 7. Avatars and team | 68 | pass, known issues: 51 READY, 16 with issues, 0 not ready, 1 pointer | | ACC-129, PRO-60, ACC-150, ACC-177 |
-| 8. Combat, reactions, death and revive | 192 | fail: CMB-31 and CMB-54 not built (a golden test and a payload the 7.2 client never sends, neither seen by players); 163 READY, 27 with issues | | CMB-99, CMB-116, CMB-164, CMB-170, CMB-171, CMB-172, CMB-173 |
-| 9. Inventory and character upgrades | 75 | | | |
-| 10. Quests | 206 | pass, known issues: 143 READY, 62 with issues, 0 not ready, 1 pointer | | QST-25, QST-26, QST-87, QST-91 to QST-96, QST-102, QST-134, QST-137, QST-232, QST-276 to QST-285, QST-297, QST-299, QST-301 |
-| 11. Daily commissions | 21 | pass, known issues: 19 READY, 2 with issues, 0 not ready | | QST-114 |
-| 12. Domains, ley lines and bosses | 131 | pass, known issues: 115 ready, 15 with issues, 0 not ready; DUN-89, DUN-91, DUN-94, DUN-119 and PRO-98 fail only on command or test setups | | DUN-44, DUN-85, FEA-132, WLD-233, WLD-239 |
-| 13. Spiral Abyss | 35 | pass, known issues: 32 ready, 3 with issues, 0 not ready; floors 9 to 12 chamber scripts new in pack wave99, check pending (DUN-117) | | DUN-59, DUN-117 |
-| 14. Card game (TCG) | 130 | pass, known issues: 107 ready, 22 with issues, 1 not ready (GCG-103) | | GCG-42, GCG-45, GCG-57, GCG-65, GCG-71, GCG-80, GCG-102, GCG-103, GCG-104 |
-| 15. Wishes | 37 | pass, known issues: 31 ready, 5 with issues, 1 not ready (FEA-7) | | FEA-2, FEA-7, FEA-31 |
-| 16. Shop, battle pass and mail | 64 | pass, known issues: 57 ready, 7 with issues, 0 not ready | | FEA-35, FEA-43, FEA-74, FEA-377 |
-| 17. Exploration | 78 | | | |
-| 18. Achievements, watchers and the Archive | 101 | | | |
-| 19. Co-op | 78 | | | |
-| 20. Friends and chat | 39 | | | |
-| 21. Resin, cooking, forging and crafting | 44 | pass, known issues: 43 ready, 0 with issues, 1 not ready (FEA-106) | | FEA-106 |
+| 1. Account, login and onboarding | 101 | | pass on MAIN246, except two halves not judged mid-prologue: no rank 2 reward entry on the adventure rank page (ACC-77), and a relog lands on the prologue's rewind point (ACC-1) | |
+| 2. Server platform | 291 | | pass: steps 1, 2 and 4 on MAIN246, step 3 on MAIN249 (A-22: the replaced client needs a restart to log in again), step 5 on MAIN250 after R-4 | |
+| 3. World: scenes, movement, teleports and map | 193 | | pass on MAIN246 and MAIN247, step 2 on MAIN248 on a played-through prologue | |
+| 4. World: groups and scripts | 112 | | pass on MAIN246, step 1 under path 10 | |
+| 5. World: gadgets, monsters and NPCs | 120 | | pass on MAIN246; step 4's archer HP loss not judged (god mode on) | |
+| 6. World play: galleries and seal battles | 23 | | pass on MAIN246; step 3's countdown not seen (the `tp` spot is 1 m from the target) | |
+| 7. Avatars and team | 68 | pass, known issues: 51 READY, 16 with issues, 0 not ready, 1 pointer | pass on MAIN247 | ACC-129, PRO-60, ACC-150, ACC-177 |
+| 8. Combat, reactions, death and revive | 192 | fail: CMB-31 and CMB-54 not built (a golden test and a payload the 7.2 client never sends, neither seen by players); 163 READY, 27 with issues | pass on MAIN247 and MAIN248 | CMB-99, CMB-116, CMB-164, CMB-170, CMB-171, CMB-172, CMB-173 |
+| 9. Inventory and character upgrades | 75 | | pass on MAIN246 | |
+| 10. Quests | 206 | pass, known issues: 143 READY, 62 with issues, 0 not ready, 1 pointer | pass on MAIN246, step 3 on MAIN248 | QST-25, QST-26, QST-87, QST-91 to QST-96, QST-102, QST-134, QST-137, QST-232, QST-276 to QST-285, QST-297, QST-299, QST-301 |
+| 11. Daily commissions | 21 | pass, known issues: 19 READY, 2 with issues, 0 not ready | pass: steps 1 to 3 and 5 on MAIN246 and MAIN247, step 4 on MAIN249 after R-5 and R-6 | QST-114 |
+| 12. Domains, ley lines and bosses | 131 | pass, known issues: 115 ready, 15 with issues, 0 not ready; DUN-89, DUN-91, DUN-94, DUN-119 and PRO-98 fail only on command or test setups | pass on MAIN248; step 3's revisit half not runnable (the reward screen holds the player at the tree) | DUN-44, DUN-85, FEA-132, WLD-233, WLD-239 |
+| 13. Spiral Abyss | 35 | pass, known issues: 32 ready, 3 with issues, 0 not ready; floors 9 to 12 chamber scripts new in pack wave99, cleared in-game on MAIN251 (DUN-117) | pass on MAIN248 on floor 1; floors 9 to 12 on MAIN251 after R-2 | DUN-59, DUN-117 |
+| 14. Card game (TCG) | 130 | pass, known issues: 107 ready, 22 with issues, 1 not ready (GCG-103) | pass: steps 2 to 5 on MAIN246, step 1 on MAIN251 after R-3 | GCG-42, GCG-45, GCG-57, GCG-65, GCG-71, GCG-80, GCG-102, GCG-103, GCG-104 |
+| 15. Wishes | 37 | pass, known issues: 31 ready, 5 with issues, 1 not ready (FEA-7) | pass on MAIN246, with the wish menu's "Failed to load resources" and three banners that fail to load (not rerun) | FEA-2, FEA-7, FEA-31 |
+| 16. Shop, battle pass and mail | 64 | pass, known issues: 57 ready, 7 with issues, 0 not ready | pass on MAIN248 | FEA-35, FEA-43, FEA-74, FEA-377 |
+| 17. Exploration | 78 | | pass on MAIN246 and MAIN247 with R-7 at step 5; step 4's server half passed, its map percentage not seen (the Fontaine map stayed fogged) | |
+| 18. Achievements, watchers and the Archive | 101 | | pass on MAIN246 | |
+| 19. Co-op | 78 | | pass: two players on MAIN246 and MAIN247 (R-1 known); four players on MAIN249, every step including the join request popup and a co-op domain; step 4's reward claim not run, and a leaving guest can land at its spot in the host's world | |
+| 20. Friends and chat | 39 | | pass on MAIN247 and MAIN248; step 4's unread badge not seen | |
+| 21. Resin, cooking, forging and crafting | 44 | pass, known issues: 43 ready, 0 with issues, 1 not ready (FEA-106) | pass on MAIN248 | FEA-106 |
