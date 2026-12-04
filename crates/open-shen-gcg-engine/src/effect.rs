@@ -17,7 +17,7 @@ const SUMMONS_MAX: usize = 4;
 /// Official `GCGRule` `assit_zone_max_size`.
 pub(crate) const SUPPORTS_MAX: usize = 4;
 /// Official `GCGRule` `max_dice_num`.
-const DICE_MAX: usize = 16;
+pub(crate) const DICE_MAX: usize = 16;
 
 impl Duel {
     /// Runs one script effect; what it sets off comes back to go first.
