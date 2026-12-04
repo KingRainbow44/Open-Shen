@@ -3975,12 +3975,11 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `ShowReminder` and the reminder shows. Waits on 048's platforms (the trigger is
     `EVENT_PLATFORM_REACH_POINT`) and on its quest: the group is `dynamic_load` and loads only once
     a quest registers it (058 calling 046's `register_dynamic_group`).
-  - [ ] **In-game:** with group 133001041 registered by its quest, teleport or log in within 50 m of
+  - [x] **In-game:** with group 133001041 registered by its quest, teleport or log in within 50 m of
     (1411, 235, -1472) so the group loads with the avatar inside; its `GROUP_LOAD` trigger calls
     `ShowReminderRadius` with radius 50 and the reminder shows. Walking in from farther away shows
     nothing: the trigger runs once, at load. Waits on its quest: the group is `dynamic_load` (058
     calling 046's `register_dynamic_group`).
-    - FAIL 2026-12-03 B-22: SLOW, the load sends `DungeonShowReminderNotify` 70501061, but the screen was missed and the group would not load a second time (needs `group reload`).
   - [ ] **In-game:** with photograph group 133003101 (scene 3, `dynamic_load`) loaded by its
     group-link bundle, as in FEA-198's test, `tp 2404 313 -1686 3` and pick the photo worktop's
     option on gadget 101001; reminder 600158 shows, from `ShowReminderByUid`.
@@ -4003,7 +4002,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     calls `AssignPlayerShowTemplateReminder` with template reminder 160 (3 s) and the reminder
     shows. Needs Lantern Rite scheduled with its salvage bundle 20104102 open, which loads the
     `dynamic_load` group.
-  - [ ] **In-game:** in the scene 20154 boss dungeon, stand outside region 1008 of group 220154001
+  - [x] **In-game:** in the scene 20154 boss dungeon, stand outside region 1008 of group 220154001
     (28 m around x 0, z -1.5) when monster 1001 starts its battle; warning reminder 214 shows, and
     walking into region 1008 clears it at once (`RevokePlayerShowTemplateReminder`, `is_revoke` at
     15 on 23631, sent to the whole scene).
@@ -4025,6 +4024,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
   - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (ACC-315; its
     `VARIABLE_CHANGE_4127` trigger); after 1 s the camera turns to gadget 4013 for 4 s.
+    - FAIL 2026-12-03 B-29: `group setvar` runs 4092 and the debug trigger of suite 3, but 4127 sends no `BeginCameraSceneLookNotify`.
 - [x] **WLD-173** Scene sounds (`ScenePlaySound`, `ScenePlayerSoundNotify`), environment effects
   (`SetEnvironmentEffectState`, `LuaEnvironmentEffectNotify`), interact options
   (`SetPlayerInteractOption`, `LuaSetOptionNotify`), perform operations
@@ -4093,7 +4093,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     `the_current_group_weather_is_the_climate_at_the_group_position`,
     `modify_climate_polygon_answers_official_codes_and_changes_the_type`,
     `close_climate_area_closes_a_configured_area_only`
-  - [ ] **In-game:** defeat Andrius in Wolvendom (scene 3, group 133002259, near x 1982, z -239)
+  - [x] **In-game:** defeat Andrius in Wolvendom (scene 3, group 133002259, near x 1982, z -239)
     while standing in the arena; its script closes weather area 4 and the arena's cloudy sky gives
     way to the surrounding weather without a reload.
   - [x] **In-game:** from outside the Chasm (area 2004 side), walk into the 15 m ring at its
@@ -4116,7 +4116,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     shows its after state with the avatar on the same spot. Waits on `GetHostQuestState`
     (player-quest bindings).
     - FAIL 2026-12-03 B-18: SLOW, the group loads on suite 1, where `GROUP_LOAD_38004` is not; a console `suite 6` before a reload did not run it either.
-  - [ ] **In-game:** in the Scaramouche weekly boss domain (scene 20154, group 220154001), reach
+  - [x] **In-game:** in the Scaramouche weekly boss domain (scene 20154, group 220154001), reach
     phase two, where the script swaps scene tag 1179 for 1180, then leave and enter the domain
     again; the arena is back in its phase one state.
 - [x] **WLD-179** Level tag calls change to a target level tag with official's per-series cooldown
@@ -9969,6 +9969,7 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
     (Amber's group there is `dynamic_load`, loaded only by an activity condition), then walk up
     to Amber (NPC 1002, first meeting 21) until her name shows; the gate trace shows `MeetNpcReq` answered by `MeetNpcRsp` with first meeting 21 and retcode 0, and after a relog `MetNpcIdListNotify` lists 21.
     - FAIL 2026-12-03 B-5: Amber is only in the dynamic group 133001072, which a fresh account never loads; no MeetNpcReq.
+    - FAIL 2026-12-03 B-30: Amber (NPC 1002) spawns beside the avatar with no name label; the client sends no `MeetNpcReq`, relog `MetNpcIdListNotify` is empty.
 - [x] **QST-227** The 3.4 talk execs `SET_GADGET_STATE` (347 7.2 talks) and `TRANSFER` (no 7.2 use) run as official: `SET_GADGET_STATE` sets the talk state of the gadget talked to (the `NpcTalkReq` entity), which must be the gadget the talk row's `extraLoadMarkId` names (config, then group), with `GadgetTalkChangeNotify`, then a non-zero state raises `EVENT_GADGETTALK_DONE` (source the talk id) on its group; a bad state, no such gadget or another one fails the talk, and a gadget off any group gets the state and fails the talk. `TRANSFER` does nothing, as 3.4 has no case for it. Mains 11019, 13024, 74217, 75121, 76089 and 79029 no longer wait on it (76089's only such talk, 6865001, names group 0 and fails as official).
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `set_gadget_state_sets_the_state_of_the_gadget_the_row_names`, `set_gadget_state_fails_on_a_bad_state_no_gadget_or_one_the_row_does_not_name`, `set_gadget_state_on_a_gadget_off_any_group_sets_the_state_then_fails_the_talk`, `npc_talk_hands_the_talked_to_entity_to_the_finish_execs`, `transfer_changes_nothing_and_lets_the_talk_go_on`; resources `a_talk_row_keeps_its_typed_execs_and_drops_the_padding`
@@ -10376,6 +10377,7 @@ Crates: player-watcher (`global.rs`, `push_tips.rs`, `world_watcher.rs`), resour
 - [x] **QST-152** Finishing a global watcher starts its push tips; a catalog's watchers are told as they finish (`CataLogNewFinishedGlobalWatcherNotify`) and listed in the burst (`CataLogFinishedGlobalWatcherAllDataNotify`), so the guide book shows them done.
   - unit-tested: player-watcher `finishing_a_global_watcher_starts_its_push_tips`, `the_burst_lists_each_catalogs_finished_global_watchers`, `finishing_a_catalogs_global_watcher_tells_the_client`
   - [ ] **In-game:** log in on an account past the Deshret guide's first watchers (catalog 2, sync watchers 9013 to 9058 and 10046); the burst's `CataLogFinishedGlobalWatcherAllDataNotify` lists catalog type 2 with the finished ones, and the guide book shows those entries done.
+    - FAIL 2026-12-03 B-27: burst lists catalog 2 with 9013-9026 finished (server half OK); guide book page not found on screen.
   - [x] **In-game:** unlock waypoint 547 in scene 3 (global row 9013, `TRIGGER_UNLOCK_SPECIFIC_TRANS_POINT`) on an account that has not; the gate trace shows `CataLogNewFinishedGlobalWatcherNotify` with catalog type 2 and 9013.
   - [x] **In-game:** on a fresh account, obtain material 220008 (global row 7001, an `OBTAIN_MATERIAL_NUM` watcher with no predicate); tip 7001 enters the tips list. Relog; the tip is still listed and the burst's `WatcherAllDataNotify` no longer lists 7001.
 - [x] **QST-153** Tips list (`PushTipsAllDataNotify` in the burst, `PushTipsChangeNotify` on a change): opening and closing a tip (`PushTipsReadFinishReq`) clears its new mark for good.
@@ -11697,12 +11699,11 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
       now resends `PlayerOfferingDataNotify`, which the 7.2 client's panel redraws from.
 - [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
   - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_7_2_code`
-  - [ ] **In-game:** on a fresh account with `openstate 2000 1`, `tp -2465.5 448.8 -4422.1 3` and
+  - [x] **In-game:** on a fresh account with `openstate 2000 1`, `tp -2465.5 448.8 -4422.1 3` and
     `suite 133220200 2` (the tree is in suite 2, which quest 201310's finish loads), then talk to
     the Sacred Sakura for the first time; its new mark clears and stays cleared after a relog.
   - [ ] **In-game:** pack edit: run `openstate 2000 1` and `give 304 75`, load the tree as the
     check above does, offer at the Sacred Sakura up to level 3 and claim its level 2 and 3 rewards from the offering menu; both pay
-    - FAIL 2026-12-03 B-3: the Sacred Sakura (group 133220200 suite 2) never spawns; quest 201310 stays not live, so no first talk.
     their items (the pack's `Server/RewardOutputControl.json` rows for 211002 and 211003 carry
     `sourceType` 2002, `EXPLORATION_LINE_LEVEL_REWARD`). Then set both rows' `sourceType` to 89
     (`SNOW_MOUNTAIN_TREE_LEVEL`) and restart; the same on another account claims both and nothing
@@ -11719,7 +11720,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     the Grand Narukami Shrine; it climbs to level 3, the client gets `GadgetChainLevelChangeNotify`
     with chain 100002 at 2, and after a relog `GadgetChainLevelUpdateNotify` still carries chain
     100002 at 2.
-  - [ ] **In-game:** at `tp 1291 300 -1049 3` (scene 3, Dragonspine) run `quest accept 7014118
+  - [x] **In-game:** at `tp 1291 300 -1049 3` (scene 3, Dragonspine) run `quest accept 7014118
     --force` then `quest finish 7014118`, which moves group 133008191 to suite 3, the only one with
     the group load trigger. With `openstate 1406 1` and `give 107010 70`, offer the Frostbearing
     Tree (offering 1) up to level 8, then `tp 1934 198 -1266 3` and back so the group reloads; its
@@ -12462,9 +12463,9 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [ ] **In-game:** as Linnea, on an account whose five nets this week are spent, take an aimed shot at a crab out of combat; the server sends `AvatarLinneaSkillCaptureNotify` (5923) with retcode 14780, the 7.2 client shows the spent-nets hint and the crab stays.
 - [x] **FEA-195** The `CAPTURE_ANIMAL` watcher (achievements 80127 to 80129, 81182, 81183), as official `CaptureAnimalWatcher`: a capture adds one when the net is p0 (0 any), p3 lists the monster, one of p2's tags is among the net's tags the monster also has, and p1 lists the monster row's describe id (each list empty for any). Built on the assumed answer to 072 Q1: the slots as the 7.2 rows fill them, and p1, empty on every row, read as the describe ids.
   - unit-tested: player-watcher `capture_animal_counts_a_capture_with_its_net_and_a_matching_tag`, `capture_animal_counts_only_a_listed_monster`, `capture_animal_reads_p1_as_describe_ids_and_skips_a_monster_with_none`
-  - [ ] **In-game:** with achievement 80127 (`CAPTURE_ANIMAL` net 220043, tag 1002) open, `give 220043 2`, slot the net and catch a wisp (monster 28050101); 80127 completes. A catch with no net slotted is refused and moves nothing.
-    - FAIL 2026-12-03 B-12: SLOW, the thrown net never lands on a spawned wisp or bird (they flee at once); `widget catch` serves only Linnea.
+  - [x] **In-game:** with achievement 80127 (`CAPTURE_ANIMAL` net 220043, tag 1002) open, `give 220043 2`, slot the net and catch a wisp (monster 28050101); 80127 completes. A catch with no net slotted is refused and moves nothing.
   - [ ] **In-game:** with hidden achievements 81182 (wisps) and 81183 (birds) open, catch a bird (monster 28030401) with the net; 81183 completes and 81182 stays open until a wisp is caught.
+    - FAIL 2026-12-03 B-28: the bird catch completes 81183, but two wisp 28050101 catches never complete 81182 (no update for it).
 - [x] **FEA-196** One-off gather point detectors: a quick use searches the nearest available one-off gather point (own world, held hint answered `PREV_DETECTED_GATHER_NOT_FOUND`, nearby radius, all collected), a find pays, starts the group and stores a hint circle with the scene it was found in, a miss keeps the item and starts the fail cooldown; gathering the point clears the hint; a reported hint clear reaches only a detector, and a flag meant for another kind is ignored.
   - unit-tested: feature-widget `a_find_pays_starts_the_group_and_answers_the_hint`, `a_miss_keeps_the_item_and_starts_the_fail_cooldown`, `a_valid_hint_answers_prev_detected_with_that_hint`, `outside_the_own_world_the_hint_is_never_read`, `nearby_and_no_avatar_answer_without_data`, `every_point_got_answers_all_collected`, `a_find_clears_the_other_hints_of_its_hint_group`, `a_detector_asks_for_the_gather_point_and_a_miss_uses_the_fail_cooldown`, `a_hint_left_by_the_last_detector_can_still_be_cleared`, `clearing_a_missing_hint_is_refused`, `a_hint_is_stored_and_sent_with_its_radius`, `a_hint_is_sent_with_the_scene_it_was_found_in`, `collecting_the_hinted_point_clears_the_hint`, `a_reported_clear_sends_the_hint_back_invalid`, `a_flag_meant_for_another_kind_is_ignored`
   - see also: PRO-152
