@@ -938,6 +938,8 @@ pub fn set_options(world: &mut World, gadget: Entity, options: &[u32]) -> Result
 pub fn del_option(world: &mut World, gadget: Entity, option: u32) -> Result<(), GadgetError>;
 fn select_option(world: &mut World, ctx: &HandlerCtx, req: SelectWorktopOptionReq)
     -> SelectWorktopOptionRsp;
+pub fn select_by_gm(world: &mut World, player: Entity, gadget: EntityId, option: u32)
+    -> Result<WorktopSelected, Retcode>;
 ```
 
 - Options start as the script's `worktop_config.init_options` (official
@@ -957,6 +959,8 @@ fn select_option(world: &mut World, ctx: &HandlerCtx, req: SelectWorktopOptionRe
   `Retcode::WORKTOP_OPTION_NOT_EXIST` (official 3.4 order). Then raise
   `SELECT_OPTION { param1: config_id, param2: option, uid }` and emit `WorktopSelected`. The
   response comes after the triggers' notifies (`on_request`).
+- `select_by_gm` runs that request path for 034's `worktop` command, every check kept, and
+  returns the `WorktopSelected` it emitted instead of sending a response.
 
 ### Projectors (`projector.rs`)
 
@@ -2274,7 +2278,8 @@ Unit tests:
   `selecting_a_missing_option_returns_worktop_option_not_exist`,
   `selecting_beyond_the_reject_distance_returns_distance_long`,
   `selecting_an_option_raises_select_option_with_config_and_option`,
-  `a_worktop_starts_with_its_scripts_init_options`.
+  `a_worktop_starts_with_its_scripts_init_options`,
+  `a_gm_select_runs_the_request_checks_and_raises_select_option`.
 - `client.rs`: `a_client_gadget_keeps_the_clients_entity_id`,
   `a_hit_from_a_client_gadget_answers_for_its_monster_owner`,
   `a_hilichurl_arrow_takes_the_avatars_hp`, `a_bad_client_gadget_is_dropped` (outside the

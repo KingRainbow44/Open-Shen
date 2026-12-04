@@ -29,7 +29,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `team`, `heal`, `killall`, `energy`, `hp`, `serverbuff`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `heal`, `killall`, `energy`, `hp`, `kill`, `serverbuff`,
-  `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `clock`, `suite`, `dynamicgroup`, `group`,
+  `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `clock`, `suite`, `dynamicgroup`, `group`, `worktop`,
   `leveltag`, `dungeon`, `dungeonteam`, `dailytask`, `daily`, `permission`,
   `openstate`, `relog`, `chatban`, `avatar`, `talent`, `weather`, `grouplink`, `widget`, `train`, `abysswar`, `gcg`,
   `home`, `actdungeon`, `activity`, `fungus`, `fungustrain`, `expedition`, `mpplay`, `sceneplay`, `gallery`, `hideandseek`, `rankedmatch`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
@@ -141,7 +141,10 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   <drop_tag> [level]` (no official twin, world-gadget's `set_chest_drop_tag` on a standing common
   chest of such a group), `group setvar <group_id> <name> <value>` (official GM `GROUP SETVAR`,
   world-group's `set_variable`), `group reload <group_id>` (official GM `GROUP UNLOAD` then `LOAD`:
-  `unload_group` then `find_or_load_group`), `leveltag <id>` (official GM `LEVEL_TAG CHANGE`, no cooldown, the
+  `unload_group` then `find_or_load_group`), `group suite <group_id> <suite_id>` (official GM
+  `GROUP REFRESH`, world-group's `refresh` to that suite, script `RefreshGroup`'s path), `worktop
+  <config_id|entity_id> <option_id>` (world-gadget's `select_by_gm`, every check of
+  `SelectWorktopOptionReq`; a config id must be unique among the scene's worktops), `leveltag <id>` (official GM `LEVEL_TAG CHANGE`, no cooldown, the
   target's own world only), `dungeon <id>` (official GM `DUNGEON`, the seam's `enter_by_gm`),
   `dungeonteam <id>` (no official twin, world-dungeon's `candidate::form_by_gm` on the host) and
   `randtask <id>` (official GM `RANDTASK TRYCREATE`, the seam's `create_rand_task_by_gm`).

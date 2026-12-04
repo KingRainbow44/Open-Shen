@@ -334,6 +334,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Custom(scene::group),
         },
         CommandSpec {
+            name: "worktop",
+            aliases: &[],
+            usage: scene::WORKTOP_USAGE,
+            summary: "select a worktop option as the player's client would, triggers included",
+            node: Some("command.worktop"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(scene::worktop),
+        },
+        CommandSpec {
             name: "leveltag",
             aliases: &[],
             usage: scene::LEVEL_TAG_USAGE,

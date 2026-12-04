@@ -5,7 +5,7 @@ use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
     Retcode, SelectWorktopOptionReq, SelectWorktopOptionRsp, WorktopOptionNotify,
 };
-use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, Uid};
+use open_shen_types::{ClientSeq, ConfigId, EntityId, GadgetId, GroupId, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
@@ -119,7 +119,7 @@ pub(crate) fn select_option(
     req: SelectWorktopOptionReq,
 ) -> SelectWorktopOptionRsp {
     let retcode = match select(world, ctx, &req) {
-        Ok(()) => Retcode::SUCC,
+        Ok(_) => Retcode::SUCC,
         Err(retcode) => retcode,
     };
     SelectWorktopOptionRsp {
@@ -130,11 +130,34 @@ pub(crate) fn select_option(
     }
 }
 
+/// `SelectWorktopOptionReq`'s checks and events, minus the response, for the GM `worktop`.
+pub fn select_by_gm(
+    world: &mut World,
+    player: Entity,
+    gadget: EntityId,
+    option: u32,
+) -> Result<WorktopSelected, Retcode> {
+    let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+    let ctx = HandlerCtx {
+        uid,
+        player,
+        client_seq: ClientSeq::default(),
+        sent_ms: None,
+    };
+    let req = SelectWorktopOptionReq {
+        gadget_entity_id: gadget.raw(),
+        option_id: option,
+        ..SelectWorktopOptionReq::default()
+    };
+
+    select(world, &ctx, &req)
+}
+
 fn select(
     world: &mut World,
     ctx: &HandlerCtx,
     req: &SelectWorktopOptionReq,
-) -> Result<(), Retcode> {
+) -> Result<WorktopSelected, Retcode> {
     let id = EntityId::from_raw(req.gadget_entity_id);
     let gadget =
         crate::interact::visible_gadget(world, ctx.player, id).ok_or(Retcode::ENTITY_NOT_EXIST)?;
@@ -171,7 +194,7 @@ fn select(
         option: req.option_id,
     };
     emit(world, selected);
-    Ok(())
+    Ok(selected)
 }
 
 #[cfg(test)]
@@ -318,6 +341,31 @@ mod tests {
             option: 4,
         };
         assert_eq!(harness.events::<WorktopSelected>(), [selected]);
+    }
+
+    #[test]
+    fn a_gm_select_runs_the_request_checks_and_raises_select_option() {
+        let (mut harness, worktop, _) = harness();
+        set_options(&mut harness.world, worktop, &[4]).unwrap();
+        harness.log();
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(worktop);
+
+        let refused = select_by_gm(&mut harness.world, player, id, 2);
+        assert_eq!(refused, Err(Retcode::WORKTOP_OPTION_NOT_EXIST));
+
+        let selected = select_by_gm(&mut harness.world, player, id, 4);
+        harness.settle();
+        let expected = WorktopSelected {
+            uid: OWNER,
+            gadget_id: WORKTOP,
+            group_id: GroupId(7),
+            config_id: ConfigId(1),
+            option: 4,
+        };
+        assert_eq!(selected, Ok(expected));
+        assert_eq!(harness.log(), ["7 selected 1 4"]);
+        assert_eq!(harness.events::<WorktopSelected>(), [expected]);
     }
 
     #[test]

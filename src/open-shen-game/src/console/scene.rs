@@ -1,21 +1,24 @@
-//! The custom scene and group commands: `suite`, `dynamicgroup`, `group`, `leveltag`, `dungeon`,
-//! `dungeonteam`.
+//! The custom scene, group and worktop commands: `suite`, `dynamicgroup`, `group`, `worktop`,
+//! `leveltag`, `dungeon`, `dungeonteam`.
 
-use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World, WorldOwner};
+use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, With, World, WorldOwner};
 use open_shen_lua::ScriptEvent;
-use open_shen_types::{ConfigId, DungeonId, GroupId};
+use open_shen_types::{ConfigId, DungeonId, EntityCategory, EntityId, GroupId};
 use open_shen_world_dungeon::candidate::form_by_gm;
 use open_shen_world_gadget::chest::set_chest_drop_tag;
+use open_shen_world_gadget::worktop::{Worktop, select_by_gm};
 use open_shen_world_group::api::{find_group, find_or_load_group, member};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{DynamicGroups, register_dynamic_group};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
-use open_shen_world_group::group::MemberKind;
+use open_shen_world_group::group::{FromGroup, MemberKind};
 use open_shen_world_group::load::{UnloadReason, unload_group};
-use open_shen_world_group::suite::add_extra_suite;
+use open_shen_world_group::suite::{
+    ChestRecords, RefreshRequest, SuiteRef, add_extra_suite, refresh,
+};
 use open_shen_world_group::variable::set_variable;
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::ids::LevelTagId;
+use open_shen_world_scene::ids::{InScene, LevelTagId};
 use open_shen_world_scene::tags::change_level_tag;
 
 pub(super) const SUITE_USAGE: &str = "suite <group_id> <suite_id>";
@@ -23,7 +26,9 @@ pub(super) const DYNAMIC_GROUP_USAGE: &str = "dynamicgroup reg <group_id>";
 pub(super) const GROUP_USAGE: &str = "group event <group_id> <EVENT_NAME> [param1] [param2] \
                                       [param3] [source] | group droptag <group_id> <config_id> \
                                       <drop_tag> [level] | group setvar <group_id> <name> <value> | \
-                                      group reload <group_id>";
+                                      group reload <group_id> | group suite <group_id> \
+                                      <suite_id>";
+pub(super) const WORKTOP_USAGE: &str = "worktop <config_id|entity_id> <option_id>";
 pub(super) const LEVEL_TAG_USAGE: &str = "leveltag <level_tag_id>";
 pub(super) const DUNGEON_USAGE: &str = "dungeon <dungeon_id>";
 pub(super) const DUNGEON_TEAM_USAGE: &str = "dungeonteam <dungeon_id>";
@@ -104,6 +109,13 @@ struct SetVarArgs {
     value: i64,
 }
 
+/// `worktop`'s first argument: a gadget entity id by its category bits, else a config id.
+#[derive(Debug, PartialEq, Eq)]
+enum WorktopRef {
+    Entity(EntityId),
+    Config(ConfigId),
+}
+
 /// A Lua event on a group loaded in the player's scene, or `droptag` on one of its chests.
 pub(super) fn group(
     world: &mut World,
@@ -115,6 +127,7 @@ pub(super) fn group(
         Some("droptag") => return drop_tag(world, player, args),
         Some("setvar") => return set_var(world, player, args),
         Some("reload") => return reload(world, player, args),
+        Some("suite") => return refresh_suite(world, player, args),
         _ => {}
     }
 
@@ -219,6 +232,100 @@ fn reload(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
     })?;
 
     Ok(vec![format!("reloaded group {}", group_id.0)])
+}
+
+/// Official GM `GROUP REFRESH <group_id> <suite>`: script `RefreshGroup`'s path to that suite.
+fn refresh_suite(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    let (group_id, suite) = group_suite_args(args)?;
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or("the player is in no scene")?
+        .scene;
+    let group = find_group(world, scene, group_id)
+        .ok_or_else(|| format!("group {} is not loaded in the player's scene", group_id.0))?;
+
+    let request = RefreshRequest {
+        suite: SuiteRef::Index(suite),
+        exclude_current: false,
+        chest_records: ChestRecords::Clear,
+    };
+    let now = refresh(world, group, request).map_err(|error| error.to_string())?;
+    if now != suite {
+        return Ok(vec![format!(
+            "group {} stays on suite {now} (ban_refresh); its next refresh goes to suite {suite}",
+            group_id.0
+        )]);
+    }
+
+    Ok(vec![format!(
+        "refreshed group {} to suite {suite}",
+        group_id.0
+    )])
+}
+
+/// `SelectWorktopOptionReq`'s path with every check; official GM `WORKTOP_SELECT` skips reach.
+pub(super) fn worktop(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    let (target, option) = worktop_args(args)?;
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or("the player is in no scene")?
+        .scene;
+    let id = match target {
+        WorktopRef::Entity(id) => id,
+        WorktopRef::Config(config) => worktop_by_config(world, scene, config)?,
+    };
+
+    let selected = select_by_gm(world, player, id, option)
+        .map_err(|retcode| format!("worktop {} refused option {option}: {retcode:?}", id.raw()))?;
+    let worktop = id.raw();
+    if selected.group_id.0 == 0 {
+        return Ok(vec![format!(
+            "selected option {option} on worktop {worktop}, which is in no group: no event raised"
+        )]);
+    }
+
+    Ok(vec![format!(
+        "selected option {option} on worktop {worktop} (config {} of group {}): raised {}",
+        selected.config_id.0,
+        selected.group_id.0,
+        EventType::SelectOption.lua_name()
+    )])
+}
+
+/// The one worktop of `scene` with that config id; several are listed for the caller to pick.
+fn worktop_by_config(
+    world: &mut World,
+    scene: Entity,
+    config: ConfigId,
+) -> Result<EntityId, String> {
+    let mut worktops = world.query_filtered::<(&InScene, &FromGroup), With<Worktop>>();
+    let mut found: Vec<EntityId> = worktops
+        .iter(world)
+        .filter(|(in_scene, from)| in_scene.scene == scene && from.config_id == config)
+        .map(|(in_scene, _)| in_scene.id)
+        .collect();
+    found.sort_unstable();
+
+    match found.as_slice() {
+        [] => Err(format!("no worktop {} in the player's scene", config.0)),
+        [id] => Ok(*id),
+        several => {
+            let ids: Vec<String> = several.iter().map(|id| id.raw().to_string()).collect();
+            Err(format!(
+                "worktop {} matches entities {}; give one of them",
+                config.0,
+                ids.join(", ")
+            ))
+        }
+    }
 }
 
 /// Official GM `LEVEL_TAG CHANGE` without its cooldown check; the tags are the owner's.
@@ -384,6 +491,36 @@ fn reload_args(args: &[String]) -> Result<GroupId, String> {
     group.parse().map(GroupId).map_err(|_| usage())
 }
 
+fn group_suite_args(args: &[String]) -> Result<(GroupId, u32), String> {
+    let usage = || format!("usage: {GROUP_USAGE}");
+    let [_, group, suite] = args else {
+        return Err(usage());
+    };
+
+    let group = group.parse().map(GroupId).map_err(|_| usage())?;
+    let suite = suite.parse().map_err(|_| usage())?;
+
+    Ok((group, suite))
+}
+
+fn worktop_args(args: &[String]) -> Result<(WorktopRef, u32), String> {
+    let usage = || format!("usage: {WORKTOP_USAGE}");
+    let [target, option] = args else {
+        return Err(usage());
+    };
+
+    let target: u32 = target.parse().map_err(|_| usage())?;
+    let option = option.parse().map_err(|_| usage())?;
+    let entity = EntityId::from_raw(target);
+    let target = if entity.category() == Some(EntityCategory::Gadget) {
+        WorktopRef::Entity(entity)
+    } else {
+        WorktopRef::Config(ConfigId(target))
+    };
+
+    Ok((target, option))
+}
+
 fn one_id(args: &[String], usage: &str) -> Result<u32, String> {
     let [id] = args else {
         return Err(format!("usage: {usage}"));
@@ -539,6 +676,56 @@ mod tests {
         assert_eq!(parse("reload 133301038"), Ok(GroupId(133_301_038)));
         assert_eq!(parse("RELOAD 133301038"), Ok(GroupId(133_301_038)));
         for refused in ["reload", "reload x", "reload 133301038 6"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn group_suite_takes_a_group_and_a_suite_id() {
+        let parse = |line: &str| group_suite_args(&tokenize(line).unwrap());
+        let usage = Err(format!("usage: {GROUP_USAGE}"));
+
+        assert_eq!(parse("suite 133004441 1"), Ok((GroupId(133_004_441), 1)));
+        assert_eq!(parse("SUITE 133004441 3"), Ok((GroupId(133_004_441), 3)));
+        for refused in [
+            "suite",
+            "suite 133004441",
+            "suite x 1",
+            "suite 133004441 x",
+            "suite 133004441 -1",
+            "suite 133004441 1 2",
+        ] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn worktop_reads_a_gadget_entity_id_by_its_category_else_a_config_id() {
+        let parse = |line: &str| worktop_args(&tokenize(line).unwrap());
+        let usage = Err(format!("usage: {WORKTOP_USAGE}"));
+        let gadget = EntityId::new(EntityCategory::Gadget, 42).unwrap();
+        let monster = EntityId::new(EntityCategory::Monster, 42).unwrap();
+
+        assert_eq!(
+            parse("441004 177"),
+            Ok((WorktopRef::Config(ConfigId(441_004)), 177))
+        );
+        assert_eq!(
+            parse(&format!("{} 177", gadget.raw())),
+            Ok((WorktopRef::Entity(gadget), 177))
+        );
+        assert_eq!(
+            parse(&format!("{} 177", monster.raw())),
+            Ok((WorktopRef::Config(ConfigId(monster.raw())), 177))
+        );
+        for refused in [
+            "",
+            "441004",
+            "x 177",
+            "441004 x",
+            "441004 -1",
+            "441004 177 1",
+        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }
