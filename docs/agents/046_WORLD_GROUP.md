@@ -317,6 +317,7 @@ pub struct SceneGroups {
     pub load_mesh: GroupLoadMesh,
     pub replaces: HashMap<GroupId, Vec<GroupId>>,      // from groups_replacement.lua
     pub replaced_by: HashMap<GroupId, Vec<GroupId>>,   // the same edges, reversed
+    pub missing_blocks: Vec<BlockId>,                   // listed, but no script in the pack
 }
 // Both directions are kept: a reload asks "is this one replaced", a load "whom do I replace".
 
@@ -359,6 +360,10 @@ pub fn load_scene_scripts(vm: &mut Vm, scenes: &[SceneId], levels: &MemberLevels
 
 The startup `Vm` (019) loads every scene and block script once per process into an
 `Arc<SceneGroups>` cache in the game server; `init_world` clones the handle map into the world.
+A listed block the pack has no script for is kept in `missing_blocks`: the load logs it at debug,
+then one `WARN` per boot with the count and the first scenes (the 7.2 pack lacks many, 079 "Server
+group, block and scene Lua"), and `load_around_anchors` warns once when a player enters such a
+scene. A block that fails to compile or extract still logs its `ERROR`.
 The load mesh is built once with it, as the official server builds it at config load:
 
 - Origin and size (official `rewriteGridMapBeginPosAndSize`, unit 1000 m): on each axis the
@@ -2770,3 +2775,6 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   calls `PlayerWorld::onLogout`), so the plays stay lost in the `Leaving` hooks. An owner whose
   extract fails and who re-enters (`LeaveAborted`) stays in its world without its started plays.
   Docs only; no code changed.
+- [12-04-2026] Missing block scripts: listed blocks the pack lacks no longer log one `ERROR` each
+  at boot; `SceneGroups::missing_blocks`, one summary `WARN`, a `WARN` on entering such a scene
+  ("Block and scene scripts"; `fix/world-scene-missing-block-log`).

@@ -17054,6 +17054,8 @@ Crates: lua. Plans: 019, 046, 053, 079. Milestone: M2.
 - [x] **PLT-164** The pack carries every 7.2 group, block and scene script and every `Common/` module body.
   - partial: the 7.1-era script set loads, every `Common/` module body (the two misspelt copies removed), the official 3.4 groups 201019001 to 201019004, 220136003 and 220136008, and 7,672 group and 130 block scripts new in 7.2, with 70 listed blocks gaining 1,376 groups that load on demand, plus 265 more group and 45 more block scripts and 191 more on-demand groups in 51 blocks, and every group script but 419 placed in a block (on demand only when pack data names the group) / the new groups' triggers, regions and variables, the 419 group scripts in no block, and the block scripts the scene files list but the pack lacks
   - unit-tested: resources `the_real_pack_loads_without_errors`
+  - unit-tested: world-group `a_listed_block_the_pack_lacks_is_missing_and_the_others_still_load`; lua `a_missing_block_is_not_reported_and_a_broken_one_is`
+  - [ ] **In-game:** boot the release config on the live pack; the game log shows one `WARN` naming how many listed block scripts the pack lacks and the first scenes, and no `script not found` `ERROR` line for a block. Then log in to scene 3; the log shows one `WARN` naming the player, scene 3 and its blocks without a script.
   - [ ] **In-game:** `quest accept 2401508 --force @<uid>` (Fontaine commission 43060, main 24015); its dynamic groups 133403169, 133403279 and 133403174 load, their gadgets appear and the step plays to its end.
     - waiting: server data (079 "Server group, block and scene Lua": the pack lacks 133403169 and 133403174)
 
