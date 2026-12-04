@@ -425,6 +425,22 @@ message GcgBackToDuelReq { uint32 duel_id = 1; uint32 verify_code = 2; uint32 ui
 message GcgBackToDuelRsp { int32 retcode = 1; }
 message GcgGiveUpReq { uint32 duel_id = 1; uint32 verify_code = 2; uint32 uid = 3; }
 message GcgGiveUpRsp { int32 retcode = 1; }
+// The console's change to the uid's seat (official GM TOKEN HP and DICE); logged like an operation.
+message GcgGmHp {
+  uint32 card = 1;                 // a character's guid, else a character id, the uid's side first
+  uint32 hp = 2;                   // capped at the max HP; 0 defeats, only in a Main turn
+}
+message GcgGmDice { repeated uint32 faces = 1; }   // GCGDiceSideType values, at most 16
+message GcgGmReq {
+  uint32 duel_id = 1;
+  uint32 verify_code = 2;
+  uint32 uid = 3;
+  oneof change {
+    GcgGmHp hp = 4;
+    GcgGmDice dice = 5;
+  }
+}
+message GcgGmRsp { int32 retcode = 1; }
 
 // The operator's answer; the game replies with it as GCGOperationRsp after the packets.
 message GcgOperationAnswer { uint32 op_seq = 1; int32 retcode = 2; }

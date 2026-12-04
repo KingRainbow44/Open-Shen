@@ -253,10 +253,10 @@ fn challenges(bins: &[Vec<u8>]) -> Vec<GcgDuelChallenge> {
 mod tests {
     use std::time::Duration;
 
-    use open_shen_gcg_engine::CardCatalog;
+    use open_shen_gcg_engine::{CardCatalog, TestCatalog};
 
     use super::*;
-    use crate::gcg::room::tests::{pvp, redraw, round_challenge, times};
+    use crate::gcg::room::tests::{gm_hp, pvp, redraw, round_challenge, times};
 
     fn restored(
         bin: RoomBin,
@@ -395,6 +395,20 @@ mod tests {
             seat,
             Seat::Player { link: Link::Disconnected { since }, .. } if *since == later
         )));
+    }
+
+    #[test]
+    fn a_replayed_snapshot_repeats_a_gm_change() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        let id = TestCatalog::deck().characters[0].0;
+        room.gm(Uid(1), &gm_hp(id, 2), &catalog, now).unwrap();
+
+        let restored = replay(room_bin(&room), &catalog, now).unwrap();
+
+        assert_eq!(restored.ops, room.ops);
+        assert_eq!(restored.ask(Uid(1), &catalog), room.ask(Uid(1), &catalog));
     }
 
     #[test]

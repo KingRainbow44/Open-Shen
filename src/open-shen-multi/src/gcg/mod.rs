@@ -22,8 +22,8 @@ use open_shen_transport::catalogue::multi;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     CreateGcgDuelReq, CreateGcgDuelRsp, GcgAskDuelReq, GcgAskDuelRsp, GcgBackToDuelReq,
-    GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp, GcgInitFinishNotify, GcgOperateNotify,
-    GcgPickCallReq, GcgPickCallRsp,
+    GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp, GcgGmReq, GcgGmRsp, GcgInitFinishNotify,
+    GcgOperateNotify, GcgPickCallReq, GcgPickCallRsp,
 };
 use open_shen_transport::{Broker, ClockOffset, FailStatus, Sender, ServerId};
 use tokio::sync::{Semaphore, mpsc, oneshot};
@@ -67,6 +67,10 @@ enum Command {
     GiveUp {
         request: GcgGiveUpReq,
         reply: oneshot::Sender<GcgGiveUpRsp>,
+    },
+    Gm {
+        request: GcgGmReq,
+        reply: oneshot::Sender<GcgGmRsp>,
     },
     PickCall {
         request: GcgPickCallReq,
@@ -298,6 +302,17 @@ async fn serve(
     .await?;
 
     let to = served.clone();
+    let gm = move |request: GcgGmReq, _| {
+        let to = to.clone();
+        async move {
+            let (reply, answer) = oneshot::channel();
+            let shard = to.of(request.duel_id)?;
+            ask(shard, Command::Gm { request, reply }, answer).await
+        }
+    };
+    serve_rpc(broker, &multi::GCG_DUEL_GM, tag, &limit, tasks, gm).await?;
+
+    let to = served.clone();
     let pick_call = move |request: GcgPickCallReq, from: Sender| {
         let to = to.clone();
         async move {
@@ -399,6 +414,9 @@ async fn handle(shard: &mut Shard, command: Command) {
         Command::GiveUp { request, reply } => {
             let answered = shard.give_up(&request).await;
             let _ = reply.send(answered);
+        }
+        Command::Gm { request, reply } => {
+            let _ = reply.send(shard.gm(&request).await);
         }
         Command::PickCall {
             request,
