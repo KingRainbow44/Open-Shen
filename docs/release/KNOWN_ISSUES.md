@@ -21,6 +21,10 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   minutes after you are back in the world, and confirming it returns you to the login screen.**
   After a server restart, close the game and start it again rather than logging back in from the
   message; if one shows anyway, confirm it and log in again.
+- **Logging in during the first few minutes after a server restart can fail with error
+  "-1-4302".** Confirm the message and log in again a minute later.
+- **After "Account has logged in on another device", logging back in from the title screen fails
+  with error "12-4301".** Close the game, start it again and log in.
 
 ### The world
 
@@ -58,9 +62,6 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 
 - **An arena challenge event's selector opens no page when you press F, so its levels cannot be
   started.** None yet.
-- **Spiral Abyss floors 9 to 12 may not be clearable: their chamber scripts are new in pack
-  `7.2.0-wave99` and not yet checked in game.** None yet. Floors 1 to 8 work. Floors 1144 and
-  1145 have the same layout as floors 1142 and 1143.
 - **Retrying a failed Spiral Abyss chamber may not let you confirm the blessing you picked
   before.** Pick another blessing.
 - **Weekly bosses added after version 3.4, such as The Knave, give no reward: their chest won't
@@ -69,6 +70,9 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   3.4.** None yet.
 - **In a character challenge domain, such as Jean's, Leave Domain on the pause menu only closes
   the menu.** Relog to leave the domain.
+- **In domain 4400 the key never offers Start, so its challenge can't begin.** None yet.
+- **Some world challenges that start when you walk into an area, such as defeating a set of camp
+  leaders, show no challenge banner and may not count their kills.** None yet.
 
 ### Card game
 
@@ -101,18 +105,30 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **Paimon's Bargains may sell a different month's characters than the official servers.** None
   needed.
 - **Pick-one shop goods that need the treasure hunt regions finished can't be bought.** None yet.
+- **Opening the wish menu shows a "Failed to load resources" message, and three banners show
+  "Loading failed".** None yet. The other banners and their wishes work.
 
 ### Exploration, achievements and the Archive
+
+- **After an offering at the Fountain of Lucine, the open panel keeps the old level and sigil
+  count.** Close the panel and open it again; the new level shows and its reward can be claimed.
 
 ### Co-op, friends and chat
 
 - **Request to Join does nothing after the host accepts while you are in the middle of some story
   quest steps**, parts of the Prologue among them. The game keeps you in your own world during
   those steps. Finish the step, then join; others can still join you.
+- **After leaving a co-op world you can land in your own world at the spot where you stood in the
+  host's world, not where you were before joining.** Teleport to a waypoint.
 
 ### Resin and crafting
 
 - **Escoffier's elemental skill never cooks a dish.** Cook at a cooking pot instead.
+
+### Server operators
+
+- **The game server logs one `ERROR` line, `Gadget/TestGravity.lua: script not found`, at a
+  login.** Ignore it: no effect on play has been seen.
 
 ---
 
