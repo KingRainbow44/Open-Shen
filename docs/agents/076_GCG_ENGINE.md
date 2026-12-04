@@ -4210,7 +4210,14 @@ proves; 037 (duel play) and 074 (player side) have their own:
   table; C-12 saw `phase_change` out of Discover leave it open. Static reading of the 7.2 client:
   the offer page is finished by its `GCGMessage` case 230 handler (0x149F3C670), `discover_end`,
   three uint32s: 11 (not read by the handler, the controller in other dumps), 3 (kept, never
-  read) and 6, the card guid it hands to the discover page. Not built here: base and v72 lack
-  `GCGMsgDiscoverEnd`, a protocol repository change this task was not given. Then `discover`
-  emits it in the pick's pack with the picked guid at 6 and the picker at 11; its place in the
-  pack is not recovered. GCG-71's check waits on that build.
+  read) and 6, the card guid it hands to the discover page. Base and v72 lacked
+  `GCGMsgDiscoverEnd` then.
+- [12-04-2026] (04:20:00) C-12 built: base gains `GCGMsgDiscoverEnd` (`discover_end` 40, the
+  controller and the card guid), v72 maps it at 230 with 11 and 6 (protocol repository); 3 stays
+  unmapped. `Msg::DiscoverEnd` goes out as it, and `discover` emits it with the picker and the
+  picked guid. Agent pick (assumption): it opens the pick's pack, before the created card and the
+  Select trigger, since the client finishes the offer page on it; its place is not recovered.
+  Both sides get it as is. Unit-tested in
+  `a_pick_opens_its_pack_with_the_discover_end_naming_the_picked_card` and multi's
+  `a_discover_end_names_the_picker_and_the_picked_card`. GCG-71's check is fixed for rerun, not
+  run.

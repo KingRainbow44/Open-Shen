@@ -476,6 +476,11 @@ impl Duel {
         };
 
         self.open_pack(ActionKind::Trigger, Some(who));
+        // Assumed first in the pick's pack: the 7.2 client finishes the offer page on it.
+        self.emit(Msg::DiscoverEnd {
+            controller: who,
+            card,
+        });
         self.resolve(
             catalog,
             vec![
@@ -1882,6 +1887,21 @@ mod tests {
         };
 
         (catalog, duel, offered, packs)
+    }
+
+    #[test]
+    fn a_pick_opens_its_pack_with_the_discover_end_naming_the_picked_card() {
+        let (catalog, mut duel, offered, _) = discovering(0);
+
+        let pick = Operation::Discover { card: offered[1] };
+        let packs = duel.apply(&catalog, Controller::A, pick, T0).unwrap();
+
+        let end = Msg::DiscoverEnd {
+            controller: Controller::A,
+            card: offered[1],
+        };
+        assert_eq!(packs[0].msgs.first(), Some(&end));
+        assert_eq!(msgs(&packs).iter().filter(|msg| ***msg == end).count(), 1);
     }
 
     #[test]

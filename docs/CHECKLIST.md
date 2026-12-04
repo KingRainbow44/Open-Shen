@@ -335,6 +335,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   summon as Salon Members: the 7.2 client draws a henshin card by its `GCG_TOKEN_HENSHIN_CARD_ID`
   token (18) and ignores the id in `GCGMsgCardHenshin`. Every henshin now sets that token to the
   new id (076, 12-04 entry). Tests: GCG-80.
+- [ ] **C-12** (fixed for rerun) Lepine-Pauline's Select offer never closed on the 7.2 table: the
+  client finishes an offer on `GCGMsgDiscoverEnd` (`GCGMessage` case 230), which nothing sent. The
+  pick's pack now opens with it, naming the picker and the picked card (076, 12-04 entries).
+  Tests: GCG-71.
 
 ## 2. Unbuilt work
 
@@ -664,7 +668,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
 ### Waiting
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
-- [ ] build (the protocol's `GCGMsgDiscoverEnd`, `GCGMessage` case 230, which the 7.2 client needs to close a Select offer, 076 12-04): GCG-71 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
 - [ ] client recovery (IDA: `ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)

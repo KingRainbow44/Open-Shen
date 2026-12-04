@@ -15,14 +15,14 @@ use open_shen_proto::game::{
     GCGGameBusinessType, GCGIntentionChangeType, GCGMessage, GCGMessagePack, GCGMessagePackNotify,
     GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardHenshin, GCGMsgCardUpdate, GCGMsgChangeCharacterIndex,
     GCGMsgCharDie, GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll,
-    GCGMsgDiceRoll, GCGMsgDiscoverRefresh, GCGMsgDiscoverRefreshCount, GCGMsgDuelDataChange,
-    GCGMsgElementMasteryChange, GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove,
-    GCGMsgMoveCard, GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPVEIntention,
-    GCGMsgPVEIntentionChange, GCGMsgPVEIntentionInfo, GCGMsgPass, GCGMsgPhaseChange,
-    GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards, GCGMsgSelectOnStage,
-    GCGMsgSelectOnStageByEffect, GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController,
-    GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGMsgWaitingListChange, GCGOpTimer, GCGOperation,
-    GCGPVEIntention, GCGPhase, GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo,
+    GCGMsgDiceRoll, GCGMsgDiscoverEnd, GCGMsgDiscoverRefresh, GCGMsgDiscoverRefreshCount,
+    GCGMsgDuelDataChange, GCGMsgElementMasteryChange, GCGMsgGameOver, GCGMsgModifyAdd,
+    GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer,
+    GCGMsgPVEIntention, GCGMsgPVEIntentionChange, GCGMsgPVEIntentionInfo, GCGMsgPass,
+    GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards,
+    GCGMsgSelectOnStage, GCGMsgSelectOnStageByEffect, GCGMsgSkillResult, GCGMsgTokenChange,
+    GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGMsgWaitingListChange, GCGOpTimer,
+    GCGOperation, GCGPVEIntention, GCGPhase, GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo,
     GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType,
     GCGSkillPreviewCardInfo, GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo,
     GCGSkillPreviewInfo, GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo,
@@ -443,6 +443,11 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
                 ..GCGMsgDiscoverRefreshCount::default()
             })
         }
+        Msg::DiscoverEnd { controller, card } => Out::DiscoverEnd(GCGMsgDiscoverEnd {
+            controller_id: controller.wire(),
+            card_guid: card.get(),
+            ..GCGMsgDiscoverEnd::default()
+        }),
         Msg::ElementMasteryChange { controller, value } => {
             Out::ElementMasteryChange(GCGMsgElementMasteryChange {
                 controller_id: controller.wire(),
@@ -1370,6 +1375,23 @@ mod tests {
             counted,
             gcg_message::Message::DiscoverRefreshCount(expected)
         );
+    }
+
+    #[test]
+    fn a_discover_end_names_the_picker_and_the_picked_card() {
+        let end = Msg::DiscoverEnd {
+            controller: Controller::B,
+            card: guid(32),
+        };
+
+        let ended = message(&end, &test_catalog(), 0);
+
+        let expected = GCGMsgDiscoverEnd {
+            controller_id: Controller::B.wire(),
+            card_guid: 32,
+            ..GCGMsgDiscoverEnd::default()
+        };
+        assert_eq!(ended, gcg_message::Message::DiscoverEnd(expected));
     }
 
     #[test]
