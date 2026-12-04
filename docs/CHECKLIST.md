@@ -389,7 +389,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.15** Home galleries and group records (8 tests): HOM-81
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
 - [ ] **GCG 12.4** Starting a duel (14 tests): GCG-102, GCG-103, GCG-106
-- [ ] **GCG 12.10** Duel rules engine (2 tests): GCG-57
+- [ ] **GCG 12.10** Duel rules engine (3 tests): GCG-57
 - [ ] **MP 13.1** Co-op availability and the co-op screen (9 tests): MP-1, MP-2, MP-6
 - [ ] **MP 13.2** Applying, accepting and joining a world (10 tests): MP-10, MP-12, MP-14, MP-18, MP-59, MP-73, MP-74
 - [ ] **MP 13.4** Leaving, kicking and the dissolve (1 test): MP-32

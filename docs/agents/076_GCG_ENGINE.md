@@ -2281,6 +2281,7 @@ pub enum Msg {                                  // GCGMessage oneof, same names
     DiceReroll { controller: Controller, selected: Vec<u32>, faces: Vec<(u32, DieFace)> },
     CostDice { controller: Controller, selected: Vec<u32>, reason: Reason },
     AddDice { controller: Controller, before: Vec<DieFace>, after: Vec<DieFace>, reason: Reason },
+    DiceCount { controller: Controller, before: usize, after: usize, reason: Reason },
     TokenChange { card: CardGuid, token: TokenKey, before: i32, after: i32, reason: Reason },
     UseSkill { card: CardGuid, skill: SkillId },
     UseSkillEnd { card: CardGuid, skill: SkillId },
@@ -2343,8 +2344,11 @@ viewer's `CostRevise` too.
 
 Redaction in `render` (agent, checked in-game): a card in the opponent's hand or deck appears in
 `NewCard`, `CardUpdate` and `AddCards` with id 0 and `is_show` false; the opponent's rolled and
-rerolled faces are replaced by their count, and their reroll indices and tuning `AddDice` faces
-are emptied, as official `toClient` fills them only for their own controller; everything on the
+rerolled faces are replaced by their count, and their reroll indices are emptied, as official
+`toClient` fills them only for their own controller. Their `AddDice` becomes a `DiceCount`,
+which wire sends as an `AddDice` with both maps empty and the real `change_count`, as official
+`GCGMsgAddDice::toClient` does: the 7.2 client sets the faces of its own side's dice from
+`dice_map` and moves the other side's dice count by `change_count` alone. Everything on the
 table is public. A played card opens its placement with a `CardUpdate` from the hand marked
 `revealed` (official `SHOW_STATE_SHOW_BOTH` in `GCGActionPlayCard`), which `render` never hides,
 so the opponent learns its id before the `RemoveCards` or `MoveCard` takes it from the hand.
