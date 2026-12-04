@@ -27,6 +27,9 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 
 ### The world
 
+- **Some objects a world puzzle clears as you walk into its area come back once you leave the area
+  and return.** None yet.
+
 ### Characters, combat and upgrades
 
 - **The new character pop-up shows no level or ascension.** The character itself joins at the
@@ -56,6 +59,8 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **A locked story chapter shows no level or date requirement, and Tribal Chronicles show no
   locked chapters.** None yet.
 - **Commissions tied to events or achievements are never drawn.** None yet.
+- **After you finish a commission and log in again at once, its objects can show up again at its
+  marker.** None needed: the commission stays finished and its reward is kept.
 
 ### Domains, bosses and the Spiral Abyss
 
@@ -67,6 +72,10 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   open.** None yet. Dvalin, Childe, Azhdaha, La Signora, the Raiden Shogun and the Balladeer work.
 - **Some world boss and ley line reward chests won't open, mostly in regions added after version
   3.4.** None yet.
+- **The sandworm dodging challenges in Sumeru show no prompt, so they can't be started.** None
+  yet.
+- **A barrel challenge started from its mechanism counts one barrel as soon as it starts, before
+  any barrel explodes.** None yet.
 - **In a character challenge domain, such as Jean's, Leave Domain on the pause menu only closes
   the menu.** Relog to leave the domain.
 - **A world challenge in an area that the game never loads on its own shows no challenge banner
@@ -81,6 +90,9 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **Card game journey stages that draft a deck can't be opened.** None yet.
 - **Playing Lepine-Pauline or Mystique Soup can leave the duel stuck on "Choose a card".** Leave
   these cards out of your deck for now.
+- **Mavuika can't act when she is the character you open a duel with: every action shows
+  "Character has insufficient Fighting Spirit".** Open with another character and switch to her
+  once one of your characters has used a normal attack.
 - **Where Is the Unseen Razor? leaves the weapon on the character instead of returning it to your
   hand.** None yet.
 - **The weekly guest page's Lucky Coin progress bar stays empty.** None yet.
