@@ -8,6 +8,7 @@ mod damage;
 mod dice;
 mod effect;
 mod error;
+mod gm;
 mod ids;
 mod intention;
 mod modifier;
@@ -39,6 +40,7 @@ pub use catalog::{
 pub use damage::DamageElement;
 pub use dice::{Cost, CostItem, CostKind, Dice, DieFace, Element, Payment, pay};
 pub use error::{AiError, CatalogError, OpError, SetupError, StoreError};
+pub use gm::GmChange;
 pub use ids::{CardGuid, CardId, Controller, DeckId, DuelTime, RuleId, SkillId, TokenKey};
 pub use ops::Operation;
 pub use output::{

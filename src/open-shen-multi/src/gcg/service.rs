@@ -13,9 +13,9 @@ use open_shen_transport::catalogue::game;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     CreateGcgDuelReq, CreateGcgDuelRsp, GamePayload, GcgAskDuelReq, GcgAskDuelRsp,
-    GcgBackToDuelReq, GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp, GcgInitFinishNotify,
-    GcgOperateNotify, GcgPickCallReq, GcgPickCallRsp, GcgPickStart, GcgPushNotify, GcgSettle,
-    OfflineOp, OfflineOpNotify, offline_op,
+    GcgBackToDuelReq, GcgBackToDuelRsp, GcgGiveUpReq, GcgGiveUpRsp, GcgGmReq, GcgGmRsp,
+    GcgInitFinishNotify, GcgOperateNotify, GcgPickCallReq, GcgPickCallRsp, GcgPickStart,
+    GcgPushNotify, GcgSettle, OfflineOp, OfflineOpNotify, offline_op,
 };
 use open_shen_transport::{Broker, ClockOffset, Context, ServerId};
 use open_shen_types::{Retcode, Uid};
@@ -550,6 +550,29 @@ impl Shard {
         let id = room.id;
         self.after_change(id, deliveries).await;
         GcgGiveUpRsp::default()
+    }
+
+    pub(super) async fn gm(&mut self, request: &GcgGmReq) -> GcgGmRsp {
+        let answer = |retcode: Retcode| GcgGmRsp {
+            retcode: retcode.0,
+            ..GcgGmRsp::default()
+        };
+        let Some(room) = verified(&mut self.rooms, request.duel_id, request.verify_code) else {
+            return answer(Retcode::GCG_BACK_DUEL_NO_GAME);
+        };
+        let Some(change) = &request.change else {
+            return answer(Retcode::GCG_OPERATION_PARAM_ERROR);
+        };
+
+        let changed = room.gm(Uid(request.uid), change, &self.shared.catalog, now());
+        let id = room.id;
+        match changed {
+            Ok(deliveries) => {
+                self.after_change(id, deliveries).await;
+                answer(Retcode::SUCC)
+            }
+            Err(retcode) => answer(retcode),
+        }
     }
 
     /// A draft with one seat gone stays open; one with both gone is dropped, as none can call.

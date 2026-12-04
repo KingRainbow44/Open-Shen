@@ -4,15 +4,15 @@ use std::time::{Duration, Instant};
 
 use open_shen_gcg_engine::ai::{AiTrees, PhaseKind, decide};
 use open_shen_gcg_engine::{
-    ActionKind, CardCatalog, CardId, CardSnapshot, Controller, DeckId, Duel, DuelSetup, DuelTime,
-    EndReason, OpError, Operation, Outcome, Pack, SetupError,
+    ActionKind, CardCatalog, CardId, CardSnapshot, Controller, DeckId, DieFace, Duel, DuelSetup,
+    DuelTime, EndReason, GmChange, OpError, Operation, Outcome, Pack, SetupError,
 };
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
     GCGAskDuelRsp, GCGChallengeUpdateNotify, GCGDuel, GCGHeartBeatNotify, GCGOperation,
 };
 use open_shen_transport::ServerId;
-use open_shen_transport::proto::{GcgDuelStats, GcgOperationAnswer, GcgSettle};
+use open_shen_transport::proto::{GcgDuelStats, GcgOperationAnswer, GcgSettle, gcg_gm_req};
 use open_shen_types::{Retcode, Uid};
 use tracing::debug;
 
@@ -327,6 +327,57 @@ impl Room {
         self.finish_if_over(now);
 
         deliveries
+    }
+
+    /// The console's change on `uid`'s side, logged and pushed as an operation's packs are.
+    pub(crate) fn gm(
+        &mut self,
+        uid: Uid,
+        change: &gcg_gm_req::Change,
+        catalog: &CardCatalog,
+        now: Instant,
+    ) -> Result<Vec<Delivery>, Retcode> {
+        let who = self
+            .controller_of(uid)
+            .ok_or(Retcode::GCG_BACK_DUEL_NO_GAME)?;
+        if self.state != RoomState::Running {
+            return Err(Retcode::GCG_GAME_NOT_RUNNING);
+        }
+        let change = self
+            .gm_change(who, change)
+            .ok_or(Retcode::GCG_OPERATION_PARAM_ERROR)?;
+
+        let op = Operation::Gm(change);
+        let packs = self
+            .duel
+            .apply(catalog, who, op.clone(), self.duel_time(now))
+            .map_err(|error| op_retcode(&error))?;
+
+        self.ops.push((who, op));
+        self.arm_ai(now);
+        let deliveries = self.broadcast(&packs, catalog);
+        self.finish_if_over(now);
+
+        Ok(deliveries)
+    }
+
+    /// The engine's change, the card named as `Duel::character_named` reads it.
+    fn gm_change(&self, who: Controller, change: &gcg_gm_req::Change) -> Option<GmChange> {
+        let change = match change {
+            gcg_gm_req::Change::Hp(hp) => GmChange::SetHp {
+                character: self.duel.character_named(who, hp.card)?,
+                hp: hp.hp,
+            },
+            gcg_gm_req::Change::Dice(dice) => GmChange::SetDice {
+                faces: dice
+                    .faces
+                    .iter()
+                    .map(|face| DieFace::from_wire(*face))
+                    .collect::<Option<_>>()?,
+            },
+        };
+
+        Some(change)
     }
 
     /// The board as `uid` sees it, after every pack already pushed.
@@ -852,7 +903,7 @@ pub(crate) mod tests {
         GCGOperationRedraw, GCGOperationReroll, GCGPhaseType, gcg_message, gcg_operation,
     };
     use open_shen_resources::{GcgCardType, GcgDeckAiRow, GcgRuleAiRow, Table};
-    use open_shen_transport::proto::GcgDuelChallenge;
+    use open_shen_transport::proto::{GcgDuelChallenge, GcgGmDice, GcgGmHp};
 
     use super::*;
     use crate::gcg::wire::SeatShow;
@@ -962,6 +1013,88 @@ pub(crate) mod tests {
         room.init_finished(Uid(1), catalog, now);
         room.init_finished(Uid(2), catalog, now);
         room
+    }
+
+    pub(crate) fn gm_dice(faces: &[GCGDiceSideType]) -> gcg_gm_req::Change {
+        let faces = faces
+            .iter()
+            .map(|face| u32::try_from(face.0).unwrap())
+            .collect();
+
+        gcg_gm_req::Change::Dice(GcgGmDice {
+            faces,
+            ..GcgGmDice::default()
+        })
+    }
+
+    pub(crate) fn gm_hp(card: u32, hp: u32) -> gcg_gm_req::Change {
+        gcg_gm_req::Change::Hp(GcgGmHp {
+            card,
+            hp,
+            ..GcgGmHp::default()
+        })
+    }
+
+    #[test]
+    fn a_gm_change_reaches_both_seats_and_is_logged_for_the_replay() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        let pyro = GCGDiceSideType::PYRO;
+
+        let deliveries = room
+            .gm(Uid(1), &gm_dice(&[pyro, pyro]), &catalog, now)
+            .unwrap();
+
+        let uids: Vec<Uid> = deliveries.iter().map(|delivery| delivery.uid).collect();
+        assert_eq!(uids, [Uid(1), Uid(2)]);
+        let faces = vec![DieFace::from_wire(3).unwrap(); 2];
+        let logged = (Controller::A, Operation::Gm(GmChange::SetDice { faces }));
+        assert_eq!(room.ops, [logged]);
+    }
+
+    #[test]
+    fn a_gm_hp_names_the_character_by_id_on_the_callers_side_first() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        let id = TestCatalog::deck().characters[1];
+        let own = room.duel.field(Controller::B).characters[1];
+
+        room.gm(Uid(2), &gm_hp(id.0, 4), &catalog, now).unwrap();
+
+        let hp = Operation::Gm(GmChange::SetHp {
+            character: own,
+            hp: 4,
+        });
+        assert_eq!(room.ops, [(Controller::B, hp)]);
+    }
+
+    #[test]
+    fn a_gm_change_from_no_seat_naming_nothing_or_out_of_phase_is_refused_unlogged() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut room = pvp(&catalog, now);
+        let mut refused = |uid, change| room.gm(Uid(uid), &change, &catalog, now).err();
+        let id = TestCatalog::deck().characters[0].0;
+
+        assert_eq!(
+            refused(9, gm_dice(&[GCGDiceSideType::PYRO])),
+            Some(Retcode::GCG_BACK_DUEL_NO_GAME)
+        );
+        assert_eq!(
+            refused(1, gm_dice(&[GCGDiceSideType::INVALID])),
+            Some(Retcode::GCG_OPERATION_PARAM_ERROR)
+        );
+        assert_eq!(
+            refused(1, gm_hp(999_999, 1)),
+            Some(Retcode::GCG_OPERATION_PARAM_ERROR)
+        );
+        assert_eq!(
+            refused(1, gm_hp(id, 0)),
+            Some(Retcode::GCG_OP_NOT_MATCH_PHASE)
+        );
+        assert!(room.ops.is_empty());
     }
 
     #[test]

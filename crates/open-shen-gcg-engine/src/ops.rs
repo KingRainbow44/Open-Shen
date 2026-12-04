@@ -5,6 +5,7 @@ use crate::catalog::{CardCatalog, CardDef, CardKind, SkillRun, SkillTag};
 use crate::dice::{Cost, CostKind, DieFace, Payment, pay};
 use crate::effect::SUPPORTS_MAX;
 use crate::error::OpError;
+use crate::gm::GmChange;
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
 use crate::modifier::Used;
 use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
@@ -68,6 +69,8 @@ pub enum Operation {
     ChangeCharacterIndex {
         characters: Vec<CardGuid>,
     },
+    /// A console change; no client sends one, and it waits for nobody's turn.
+    Gm(GmChange),
 }
 
 impl Operation {
@@ -126,6 +129,10 @@ impl Duel {
             return Err(OpError::Finished);
         }
         self.now = now;
+        let op = match op {
+            Operation::Gm(change) => return self.apply_gm(catalog, who, change),
+            op => op,
+        };
         let (clocks, deadlines) = (self.clocks, self.deadlines);
         self.stop_clock(who);
 
@@ -219,7 +226,8 @@ impl Duel {
             | Operation::Surrender
             | Operation::Discover { .. }
             | Operation::DiscoverRefresh
-            | Operation::ChangeCharacterIndex { .. } => Err(OpError::WrongPhase(self.phase)),
+            | Operation::ChangeCharacterIndex { .. }
+            | Operation::Gm(_) => Err(OpError::WrongPhase(self.phase)),
         }
     }
 

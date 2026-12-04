@@ -30,7 +30,7 @@ use open_shen_resources::GcgChallengeRow;
 use open_shen_transport::catalogue::{game, multi};
 use open_shen_transport::proto::{
     CreateGcgDuelReq, CreateGcgDuelRsp, GamePayload, GcgAskDuelReq, GcgAskDuelRsp,
-    GcgBackToDuelReq, GcgDuelChallenge, GcgDuelStats, GcgGiveUpReq, GcgInitFinishNotify,
+    GcgBackToDuelReq, GcgDuelChallenge, GcgDuelStats, GcgGiveUpReq, GcgGmReq, GcgInitFinishNotify,
     GcgMatchDeck, GcgOperateNotify, GcgPickAction, GcgPickCallReq, GcgPickStart, GcgPlayerData,
     GcgPushNotify, GcgSettle, OfflineOp, offline_op,
 };
@@ -404,6 +404,24 @@ fn forward_pick_call(world: &mut World, intent: ForwardPickCall) {
         move |world, reply| {
             let reply = reply.map(|rsp| (Retcode(rsp.retcode), rsp.list));
             pick::on_call_reply(world, &ctx, draft_id, &call, reply);
+        },
+    );
+}
+
+/// The console's `gcg hp` and `gcg dice` on multi's room; the console has answered already.
+pub(crate) fn gm_duel(world: &World, uid: Uid, request: GcgGmReq) {
+    let duel_id = request.duel_id;
+
+    call_duel(
+        world,
+        uid,
+        duel_id,
+        &multi::GCG_DUEL_GM,
+        request,
+        move |_, reply| match reply.map(|rsp| Retcode(rsp.retcode)) {
+            Ok(Retcode::SUCC) => debug!("console change to duel {duel_id} of {uid} applied"),
+            Ok(retcode) => warn!("console change to duel {duel_id} of {uid} refused: {retcode:?}"),
+            Err(error) => warn!("console change to duel {duel_id} of {uid} not answered: {error}"),
         },
     );
 }

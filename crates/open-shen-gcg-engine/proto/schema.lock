@@ -18,6 +18,11 @@ message DuelSetupBin
   field 8 mode_automatic bool implicit
   field 9 mode_discover_refreshes uint32 implicit
   field 10 last_round uint32 implicit
+message GmSetDiceBin
+  field 1 faces uint32 repeated
+message GmSetHpBin
+  field 1 character uint32 implicit
+  field 2 hp uint32 implicit
 message OperationBin
   field 1 redraw RedrawBin implicit oneof op
   field 2 select_on_stage SelectOnStageBin implicit oneof op
@@ -30,6 +35,8 @@ message OperationBin
   field 9 discover DiscoverBin implicit oneof op
   field 10 discover_refresh DiscoverRefreshBin implicit oneof op
   field 11 change_character_index ChangeCharacterIndexBin implicit oneof op
+  field 12 gm_set_hp GmSetHpBin implicit oneof op
+  field 13 gm_set_dice GmSetDiceBin implicit oneof op
 message PassBin
 message PhaseTimersBin
   field 1 turn_ms uint64 implicit
