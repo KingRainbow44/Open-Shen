@@ -1,4 +1,4 @@
-//! Console changes to a running duel: official GM `TOKEN`, `KILL` and `DICE`.
+//! Console changes to a running duel: official GM `TOKEN`, `KILL`, `DICE` and `HAND`.
 
 use crate::catalog::CardCatalog;
 use crate::dice::{Dice, DieFace};
@@ -7,7 +7,7 @@ use crate::error::OpError;
 use crate::ids::{CardGuid, CardId, Controller, TokenKey};
 use crate::output::{ActionKind, Msg, Pack, Reason};
 use crate::phase::Awaiting;
-use crate::state::{Duel, Life};
+use crate::state::{Duel, Life, Zone};
 
 /// What the console changes; logged with the operations, so a replay repeats it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,6 +16,8 @@ pub enum GmChange {
     SetHp { character: CardGuid, hp: u32 },
     /// The operator's dice become `faces`, sorted as a roll is.
     SetDice { faces: Vec<DieFace> },
+    /// A new `card` joins the operator's hand, unless it is full.
+    AddHand { card: CardId },
 }
 
 impl Duel {
@@ -29,6 +31,7 @@ impl Duel {
         match change {
             GmChange::SetHp { character, hp } => self.gm_set_hp(catalog, character, hp)?,
             GmChange::SetDice { faces } => self.gm_set_dice(catalog, who, faces)?,
+            GmChange::AddHand { card } => self.gm_add_hand(catalog, who, card)?,
         }
 
         Ok(self.take_log())
@@ -122,6 +125,35 @@ impl Duel {
         Ok(())
     }
 
+    /// Official `onGMCreateHand`; an id the catalog lacks is refused as its null card is.
+    fn gm_add_hand(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        id: CardId,
+    ) -> Result<(), OpError> {
+        let limit = usize::try_from(self.rule.hand_limit).expect("a hand limit fits usize");
+        if catalog.card(id).is_none() || self.fields[who.index()].hand.len() >= limit {
+            return Err(OpError::CannotAdd(id));
+        }
+
+        self.open_pack(ActionKind::SendMessage, None);
+        let card = self.add_card(id, who, Zone::Hand);
+        self.fields[who.index()].hand.push(card);
+        let snapshot = self.snapshot(card);
+        self.emit(Msg::NewCard { card: snapshot });
+        self.emit(Msg::AddCards {
+            controller: who,
+            zone: Zone::Hand,
+            cards: vec![card],
+            reason: Reason::Gm,
+            pos: 0,
+        });
+        self.notify_cost_in_turn(catalog);
+
+        Ok(())
+    }
+
     /// The 7.2 client reads usable skills and playable cards only from the latest costs.
     fn notify_cost_in_turn(&mut self, catalog: &CardCatalog) {
         if matches!(self.awaiting, Awaiting::Action { .. }) {
@@ -133,6 +165,8 @@ impl Duel {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+
+    use open_shen_resources::GcgCardType;
 
     use super::*;
     use crate::dice::Element;
@@ -280,6 +314,59 @@ mod tests {
             Err(OpError::BadDie(16))
         );
         assert_eq!(duel.field(Controller::A).dice.len(), 3);
+    }
+
+    #[test]
+    fn a_gm_hand_card_joins_the_operators_hand_as_a_new_card() {
+        let catalog = CardCatalog::for_tests()
+            .card(900_021, GcgCardType::Event, &[], &[])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let held = duel.field(Controller::A).hand.len();
+        let add = Operation::Gm(GmChange::AddHand {
+            card: CardId(900_021),
+        });
+
+        let packs = duel.apply(&catalog, Controller::A, add, T0).unwrap();
+
+        let hand = &duel.field(Controller::A).hand;
+        assert_eq!(hand.len(), held + 1);
+        let added = *hand.last().unwrap();
+        assert_eq!(duel.card(added).unwrap().id, CardId(900_021));
+        assert!(
+            msgs(&packs)
+                .iter()
+                .any(|msg| matches!(msg, Msg::NewCard { card }
+            if card.guid == added && card.zone == Zone::Hand))
+        );
+        assert!(msgs(&packs).contains(&&Msg::AddCards {
+            controller: Controller::A,
+            zone: Zone::Hand,
+            cards: vec![added],
+            reason: Reason::Gm,
+            pos: 0,
+        }));
+        assert_eq!(packs.last().unwrap().action, ActionKind::NotifyCost);
+    }
+
+    #[test]
+    fn a_gm_hand_card_is_refused_when_unknown_or_the_hand_is_full() {
+        let catalog = CardCatalog::for_tests()
+            .card(900_021, GcgCardType::Event, &[], &[])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let add = |card| Operation::Gm(GmChange::AddHand { card: CardId(card) });
+
+        let unknown = duel.apply(&catalog, Controller::A, add(999_999), T0);
+        let limit = usize::try_from(duel.rule.hand_limit).unwrap();
+        while duel.field(Controller::A).hand.len() < limit {
+            duel.apply(&catalog, Controller::A, add(900_021), T0)
+                .unwrap();
+        }
+        let full = duel.apply(&catalog, Controller::A, add(900_021), T0);
+
+        assert_eq!(unknown, Err(OpError::CannotAdd(CardId(999_999))));
+        assert_eq!(full, Err(OpError::CannotAdd(CardId(900_021))));
     }
 
     #[test]

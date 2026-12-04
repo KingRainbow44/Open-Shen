@@ -368,6 +368,8 @@ message GcgGiveUpRsp
   field 1 retcode int32 implicit
 message GcgGmDice
   field 1 faces uint32 repeated
+message GcgGmHand
+  field 1 card_id uint32 implicit
 message GcgGmHp
   field 1 card uint32 implicit
   field 2 hp uint32 implicit
@@ -377,6 +379,7 @@ message GcgGmReq
   field 3 uid uint32 implicit
   field 4 hp GcgGmHp implicit oneof change
   field 5 dice GcgGmDice implicit oneof change
+  field 6 hand GcgGmHand implicit oneof change
 message GcgGmRsp
   field 1 retcode int32 implicit
 message GcgInitFinishNotify

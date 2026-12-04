@@ -71,6 +71,7 @@ message OperationBin {
     ChangeCharacterIndexBin change_character_index = 11;
     GmSetHpBin gm_set_hp = 12;
     GmSetDiceBin gm_set_dice = 13;
+    GmAddHandBin gm_add_hand = 14;
   }
 }
 
@@ -127,4 +128,8 @@ message GmSetHpBin {
 // GCGDiceSideType values.
 message GmSetDiceBin {
   repeated uint32 faces = 1;
+}
+
+message GmAddHandBin {
+  uint32 card = 1;
 }

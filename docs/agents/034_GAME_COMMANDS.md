@@ -278,6 +278,7 @@ pub enum CommandError {
 | `gcg` | | `gcg duel const\|week\|world\|boss\|character\|quest\|guide <level_id> [config_id]` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gcg` | | `gcg hp <char_id\|card_guid> <hp>` | `command.gcg` | Online | custom | 076, 037 (with `feature-gcg`) |
 | `gcg` | | `gcg dice <cryo\|hydro\|pyro\|electro\|anemo\|geo\|dendro\|omni...>` | `command.gcg` | Online | custom | 076, 037 (with `feature-gcg`) |
+| `gcg` | | `gcg hand <card_id>` | `command.gcg` | Online | custom | 076, 037 (with `feature-gcg`) |
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
 | `rolecombat` | | `rolecombat win \| rolecombat reset` | `command.rolecombat` | Online | custom | 082, 032 (with `feature-role-combat`) |
 | `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
@@ -519,6 +520,12 @@ a roll), sent as `GCGMsgAddDice` with `GCG_REASON_GM`. Both send a fresh `Notify
 turn. The console answers `sent the change to duel <id>; a refusal shows in the server log` (or `no
 card game duel running`); multi's refusal (the operation retcodes) is logged by the game. Testers
 use them to defeat a character or set a roll without playing rounds for it (lane C's C-10).
+
+`gcg hand <card_id>` (with `feature-gcg`) is official multi GM `HAND`: through the same
+`gcg.duel.gm` request it puts a new card of that id into the target's hand in the running duel
+(`NewCard` and `AddCards`, `GCG_REASON_GM`, then a fresh `NotifyCost` in a Main turn), refused when
+the id is no card or the hand is full. Testers use it for a single-card check instead of drawing to
+the card (lane C's C-20).
 
 `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` has no official GM
 twin: it lets a tester fire an event the pack never raises (a quest whose `beginExec` naming the

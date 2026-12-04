@@ -391,14 +391,16 @@ pub enum OpError {
 revisable). An `OpError` changes nothing and produces no pack; the host answers the client's
 `GCGOperationRsp` with the matching retcode.
 
-`Operation::Gm` (`GmChange`, `gm.rs`) is the console's change (official multi GM `TOKEN`, `KILL`
-and `DICE`), never sent by a client: `apply` runs it before any turn check or clock stop, and the
-host logs it like any operation, so a replay repeats it. `SetHp` caps at the max HP; 0 is refused
-outside a Main wait and otherwise defeats as a hit does (`WouldBeDefeated` guard, `CharDie`,
-`CharacterDefeated`, die select or the end), then `hand_turn` reopens the turn as after a played
-card. `SetDice` replaces the operator's dice (at most 16, sorted). Both send `GCG_REASON_GM` and a
-fresh `NotifyCost` in a Main wait. `Duel::character_named` reads a console's number as a character
-guid, else a character id on the caller's side, then the other.
+`Operation::Gm` (`GmChange`, `gm.rs`) is the console's change (official multi GM `TOKEN`, `KILL`,
+`DICE` and `HAND`), never sent by a client: `apply` runs it before any turn check or clock stop,
+and the host logs it like any operation, so a replay repeats it. `SetHp` caps at the max HP; 0 is
+refused outside a Main wait and otherwise defeats as a hit does (`WouldBeDefeated` guard,
+`CharDie`, `CharacterDefeated`, die select or the end), then `hand_turn` reopens the turn as after
+a played card. `SetDice` replaces the operator's dice (at most 16, sorted). `AddHand` (official
+`onGMCreateHand`) puts a new card of the id into the operator's hand with `NewCard` and
+`AddCards`; an id the catalog lacks or a full hand is `OpError::CannotAdd`. All send
+`GCG_REASON_GM` and a fresh `NotifyCost` in a Main wait. `Duel::character_named` reads a console's
+number as a character guid, else a character id on the caller's side, then the other.
 
 ### Resolution
 
@@ -4249,3 +4251,10 @@ proves; 037 (duel play) and 074 (player side) have their own:
   starting field cards and preset active characters are server-only
   (`079#gcg-game-opening-setup`). Tests seen failing first except multi's
   `a_guide_game_keeps_its_deck_order_and_dealt_hands`. In-game checks under GCG-113, not run.
+- [12-04-2026] (14:30:00) C-20 (ACC-313): `GmChange::AddHand` (official GM `HAND`,
+  `onGMCreateHand`) adds a hand card (store bin field 14, transport `GcgGmHand`); 034's
+  `gcg hand <card_id>` sends it. Unit-tested in gcg-engine's
+  `a_gm_hand_card_joins_the_operators_hand_as_a_new_card` and
+  `a_gm_hand_card_is_refused_when_unknown_or_the_hand_is_full` (written with the code, not seen
+  failing first) and game's `gcg_hand_takes_one_card_id` (seen failing first). In-game check under
+  ACC-313, not run.
