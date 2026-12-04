@@ -6388,7 +6388,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - waiting: server data (079 "Monster drop tags")
   - [x] **In-game:** kill a group hilichurl whose script gives only a `drop_tag` (most camps in
     Mondstadt); it drops Mora and masks.
-  - [ ] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall
+  - [x] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall
     around where it died, picking the Mora and masks adds them to the bag, and picking the particles
     fills the burst bars.
   - [ ] **In-game:** at the camp of group 133001034 (scene 3, near x 1872, z -1552), with its
@@ -9345,7 +9345,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [x] **In-game:** seated in a Waverider, type `quest accept 4006504 --force @<uid>`; step 4006504 finishes as it starts, without getting off and boarding again.
 - [x] **QST-54** Domain objectives: `ENTER_DUNGEON` (on the loading screen's end, for an entry of enter type `ENTER_DUNGEON` only, as official `onEnterDungeon`), `FINISH_DUNGEON` and `FAIL_DUNGEON` (the settle, also read from the recorded last settle in the login refresh, outside that dungeon) and `FINISH_TOWER_LEVEL` (no 7.2 quest uses it).
   - unit-tested: player-quest `dungeon_contents_count_their_own_dungeon_and_event`, `a_dungeon_entered_stays_unsettled_until_its_settle_or_another_scene`, `a_recorded_settle_counts_only_in_the_login_refresh_and_outside_the_dungeon`, `a_settle_is_recorded_and_the_login_refresh_clears_it`, `a_quest_started_inside_the_login_refresh_ignores_the_recorded_settle`, `a_post_quest_of_a_login_refresh_finish_ignores_the_recorded_settle`, `finish_tower_level_matches_its_floor_and_level`, `the_tower_content_is_official_and_needs_its_plugin`; game `only_a_dungeon_entry_counts_as_a_dungeon`, `only_an_enter_dungeon_entry_into_a_dungeon_raises_the_dungeon_content`
-  - [ ] **In-game:** in Act I's 357, walk into the domain the objective points at; the entry step ticks on the loading screen's end and the next objective shows.
+  - [x] **In-game:** in Act I's 357, walk into the domain the objective points at; the entry step ticks on the loading screen's end and the next objective shows.
   - [x] **In-game:** clear a domain the current quest step asks for (`FINISH_DUNGEON`); the step completes, and the result screen still opens with its rewards without stalling on the settle countdown.
 - [x] **QST-55** Activity objective `ACTIVITY_TRIGGER_UPDATE` (with feature-activity): exactly the activity and key; refreshed to the record's count while it is opening.
   - unit-tested: player-quest `an_update_adds_1_only_for_its_activity_and_key`, `an_update_content_without_exactly_two_params_never_steps`, `an_update_content_refreshes_to_the_record_s_count_while_opening`
