@@ -94,13 +94,13 @@ checks.
 | 9. Inventory and character upgrades | 75 | | | |
 | 10. Quests | 206 | | | |
 | 11. Daily commissions | 21 | | | |
-| 12. Domains, ley lines and bosses | 131 | | | |
-| 13. Spiral Abyss | 35 | | | |
-| 14. Card game (TCG) | 130 | | | |
-| 15. Wishes | 37 | | | |
-| 16. Shop, battle pass and mail | 64 | | | |
+| 12. Domains, ley lines and bosses | 131 | pass, known issues: 115 ready, 15 with issues, 0 not ready; DUN-89, DUN-91, DUN-94, DUN-119 and PRO-98 fail only on command or test setups | | DUN-44, DUN-85, FEA-132, WLD-233, WLD-239 |
+| 13. Spiral Abyss | 35 | pass, known issues: 32 ready, 3 with issues, 0 not ready; release blocker R-2, floors 9 to 12 start no challenge (DUN-117) | | DUN-59, DUN-117 |
+| 14. Card game (TCG) | 130 | pass, known issues: 107 ready, 22 with issues, 1 not ready (GCG-103) | | GCG-42, GCG-45, GCG-57, GCG-65, GCG-71, GCG-80, GCG-102, GCG-103, GCG-104 |
+| 15. Wishes | 37 | pass, known issues: 31 ready, 5 with issues, 1 not ready (FEA-7) | | FEA-2, FEA-7, FEA-31 |
+| 16. Shop, battle pass and mail | 64 | pass, known issues: 57 ready, 7 with issues, 0 not ready | | FEA-35, FEA-43, FEA-74, FEA-377 |
 | 17. Exploration | 78 | | | |
 | 18. Achievements, watchers and the Archive | 101 | | | |
 | 19. Co-op | 78 | | | |
 | 20. Friends and chat | 39 | | | |
-| 21. Resin, cooking, forging and crafting | 44 | | | |
+| 21. Resin, cooking, forging and crafting | 44 | pass, known issues: 43 ready, 0 with issues, 1 not ready (FEA-106) | | FEA-106 |
