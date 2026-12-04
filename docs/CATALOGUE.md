@@ -9522,7 +9522,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [ ] **In-game:** in main quest 427, reach step 42702; group 133004148 of scene 3 appears as the step starts, and leaves once 42705 finishes.
     - FAIL 2026-12-04 C-19: the group registers as 42702 starts, but entering its region logs `GetQuestState` with entity 0 as a bad argument, so its exam never starts and nothing of the group shows.
     - FAIL 2026-12-04 C-19: 42702 registers the group, but walking into region 148200 starts no exam; its `can_start` calls `GetQuestState(context, 0, 42702)`.
-    - waiting: build (the pack's group 133004148 script, and those of 133004149 and 133001244, pass entity 0 to `GetQuestState`, which official 3.4 `Scene::findEntity<Avatar>` answers `QUEST_STATE_NONE`; they need the entering avatar, `evt.target_eid`)
+    - [12-04-2026] pack `7.2.0-wave102` carries the fix: the scripts of groups 133004148, 133004149 and 133001244 pass the entering avatar (`evt.target_eid`, or the challenge's `evt.source_eid`) to `GetQuestState` instead of entity 0; the check needs a rerun on that pack
 - [x] **QST-72** Scene tag execs: `ADD_SCENE_TAG`, `DEL_SCENE_TAG` and `CHANGE_SCENE_LEVEL_TAG`, in the player's own world (the level tag switch is WLD-98).
   - [ ] **In-game:** once main 3021 runs, finish step 302115 (`CHANGE_SCENE_LEVEL_TAG` 69, scene 3, removing scene tag 1168); the area's terrain switches to the new layout without a reload.
     - waiting: server data (079 "Quest accept data")
@@ -10251,7 +10251,7 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
 - [x] **QST-232** A confirmed ending finishes its end point and is counted on the chapter's endings list.
   - partial: the pack's `Server/CoopPointEnd.json` gives the 76 end points 3.4 has their `endMainCoop` (3.4 data), and 14 newer end points of chapters 101501, 107401, 107601 and 108301 theirs / the other end points newer than 3.4 have none, so their endings finish no end point
   - unit-tested: player-quest `finishing_needs_an_end_save_point_reached_from_the_current_point`; resources `a_row_writes_its_ends_onto_its_point_and_a_point_without_one_stays_empty`, `the_coop_point_end_overlay_gives_the_graph_its_end_quest_and_ending`
-  - waiting: server data (079 "Coop point ends and quest coop points"), for 28 of the 114 points newer than 3.4
+  - waiting: server data (079 "Coop point ends and quest coop points"), for 26 of the 114 points newer than 3.4 (12-04)
   - [ ] **In-game:** reach a hangout ending and confirm it; the coop finishes, the ending is counted on the chapter and its reward can be taken.
 - [x] **QST-133** Cancelling a hangout's progress (`CancelCoopTaskReq`) sends the coop `INVALID` and cancels its quest series; `FAIL_MAINCOOP` ends the series coop and tells the client its text (`MainCoopFailNotify`).
   - unit-tested: player-quest `a_cancel_refuses_in_official_order_then_clears_the_progress`, `fail_maincoop_without_a_textmap_param_does_nothing`, `fail_maincoop_ends_the_series_coop_and_tells_the_client`, `fail_maincoop_sends_no_chapter_update_for_a_locked_chapter`

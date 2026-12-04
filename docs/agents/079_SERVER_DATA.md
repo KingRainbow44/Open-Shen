@@ -4779,6 +4779,10 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   ends of the other 28 points (chapters 101501, 107401, 108101 and 108301) and the
   `coopPointList` of every newer hangout but 19058, 19075, 19093, 19152, 19153, 19158, 19180 and
   19184.
+- [12-04-2026] QST-232, QST-134: pack `7.2.0-wave102`'s `Server/CoopPointEnd.json` adds the
+  `endQuestList` of 10740124 (1916204, as official 4.0) and 10810103 (1905903), so 88 of the 114
+  points newer than 3.4 have a row. Still missing: the ends of the other 26 points (chapters
+  101501, 107401, 108101 and 108301).
 
 ### Avatar rename mails
 
