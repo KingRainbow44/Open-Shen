@@ -4631,7 +4631,7 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   refused, as official.
   - unit-tested: world-gadget `a_script_gadget_without_a_curve_at_its_level_is_refused`,
     `a_group_gadget_spawns_at_the_world_level_adjusted_level`
-  - [ ] **In-game:** at world level 0, walk to scene 3 group 133009054 (near x 3248, z 3); its fire
+  - [x] **In-game:** at world level 0, walk to scene 3 group 133009054 (near x 3248, z 3); its fire
     basin 54024 (`gadget-levels.md`) is not there, and the server log names the missing
     `GadgetCurveExcelConfigData` row for level 0.
 - [x] **WLD-211** A group script killing a gadget removes it at once; a gadget without HP dies
@@ -16940,7 +16940,7 @@ Crates: data, game (`save/envelope.rs`). Plans: 014, 015. Milestones: M1, M6 (My
 
 - [x] **PLT-124** SQLite (WAL, busy timeout, one file per server; an in-memory URL forces one connection) and Postgres backends run the same operations and migrations.
   - unit-tested: data `sqlite_and_postgres_url_schemes_select_their_backend`, `an_in_memory_sqlite_url_forces_a_single_connection`, `migrate_counts_every_migration_once_then_none`, `every_migration_file_has_a_row_in_the_migration_ledger`, `a_misspelt_database_key_is_rejected_instead_of_keeping_the_default`
-  - [ ] **In-game:** with dbgate on SQLite, log in on a new account, walk to a waypoint, log out, restart every server, log in again; the avatar spawns where it logged out.
+  - [x] **In-game:** with dbgate on SQLite, log in on a new account, walk to a waypoint, log out, restart every server, log in again; the avatar spawns where it logged out.
   - [ ] **In-game:** repeat the SQLite check (log in on a new account, walk to a waypoint, log out, restart every server, log in again) with dbgate on Postgres; the avatar spawns where it logged out.
 - [x] **PLT-125** MySQL (update-then-insert saves, deadlock retries, a named migration lock) and MongoDB (a collection per table, schema version stamp, transactions on a replica set or `mongos`; a standalone server accepted without them, one connect warning naming the races) backends, selected by the URL scheme behind the `mysql` and `mongodb` features.
   - unit-tested: data `mysql_and_mongodb_url_schemes_select_their_backend`, `a_mysql_database_with_a_64_character_name_migrates`, `a_mongodb_url_without_a_database_is_refused`, `a_standalone_mongodb_server_appends_trims_and_purges_without_transactions`, `a_hello_naming_a_replica_set_is_a_replica_set`, `a_hello_from_mongos_is_sharded`, `a_hello_with_neither_is_a_standalone_server`
@@ -17295,7 +17295,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 
 - [x] **PLT-200** The admin server serves the region's operator gRPC API: bearer tokens (32 bytes or more, compared in constant time) each bound to a permission set; a non-loopback listen needs TLS, and an empty `[admin.tls] dir` gets a generated ECDSA certificate (key mode 0600) whose fingerprint is logged.
   - unit-tested: admin `a_valid_bearer_token_is_accepted`, `a_wrong_token_and_a_missing_header_get_the_same_error`, `a_token_shorter_than_32_bytes_fails_startup`, `a_non_loopback_listen_without_tls_fails_the_config`, `an_empty_dir_gets_a_generated_pair_with_the_names`, `a_generated_key_file_is_mode_0600`, `a_key_placed_mid_write_is_never_overwritten`, `a_round_trip_over_tls_with_the_generated_certificate_as_ca`, `the_token_never_shows_in_debug_output`
-  - [ ] **In-game:** start a region with `[admin] listen = "0.0.0.0:22400"` and `[admin.tls] dir` empty; the log shows the generated certificate's fingerprint, and `open-shen-cli --endpoint https://localhost:22400 --ca <dir>/cert.pem server list` lists the region's servers with admin among them.
+  - [x] **In-game:** start a region with `[admin] listen = "0.0.0.0:22400"` and `[admin.tls] dir` empty; the log shows the generated certificate's fingerprint, and `open-shen-cli --endpoint https://localhost:22400 --ca <dir>/cert.pem server list` lists the region's servers with admin among them.
 - [x] **PLT-201** Every admin call checks the token's permission node (`admin.*` nodes, `command.<op>` with `.others` for another player, `command.quest.force` for a forced quest) and writes one audit row with its outcome, refusals included.
   - unit-tested: transport `each_op_needs_its_command_node`, `targeting_another_player_also_needs_the_others_node`, `a_forced_quest_accept_also_needs_the_force_node`, `a_star_minus_admin_set_refuses_every_admin_op`, `every_op_appends_one_audit_row_with_its_outcome`, `an_account_call_is_audited_with_its_account_and_never_the_password`; admin `a_token_without_the_node_is_denied_and_a_wrong_one_unauthenticated`, `a_request_refused_after_the_node_check_is_audited`
   - [ ] **In-game:** pick a quest whose main quest 058's startability gate blocks. With a token holding `command.quest` and `command.quest.others` but not `command.quest.force`, `open-shen-cli player quest <uid> accept <id> --force` answers permission denied naming `command.quest.force`; with `command.quest.force` added it prints `accepted quest <id>` and the quest shows in the log.
