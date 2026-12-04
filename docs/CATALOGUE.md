@@ -10880,7 +10880,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     ten results.
   - [x] **In-game:** on a fresh account, make two ten-pulls on Beginners' Wish, then reopen the wish
     menu; Beginners' Wish is gone and Wanderlust Invocation stays.
-  - [ ] **In-game:** (R-9) with calendar entries open on banners 316, 317 and 318 beside the
+  - [x] **In-game:** (R-9) with calendar entries open on banners 316, 317 and 318 beside the
     others, open the wish menu on a fresh account and page through every banner; no "Failed to
     load resources" popup shows, every listed banner renders, and none of the three is listed.
 - [x] **FEA-16** Every wish screen moves the gacha random on and a wish must echo it: a stale random charges nothing, and a refusal still carries the moved-on random the next wish may echo.
