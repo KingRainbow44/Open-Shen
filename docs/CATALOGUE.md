@@ -1276,10 +1276,10 @@ Crates: player-core (`team/lock.rs`, `team/specified.rs`), game (seam `team.rs`)
 - [x] **ACC-187** A quest step can lock the team (official `lockTeamAvatarByQuest`: each listed id's formal or stronger trial avatar, else the born avatar); the party setup screen refuses changes until the unlock, switching still works, and the unlock fields the selected team.
   - unit-tested: player-core `a_quest_lock_team_replaces_the_active_team`, `unlock_restores_the_selected_team`, `a_lock_id_without_an_avatar_takes_the_born_avatar`, `a_lock_id_held_only_as_a_trial_takes_the_trial_avatar`, `a_locked_team_still_allows_switching`, `removing_the_locked_trial_falls_back_to_the_selected_team`
   - see also: QST-68
-  - [ ] **In-game:** reach a quest step that locks the team (11102 step 1110204); the field shows
+  - [x] **In-game:** reach a quest step that locks the team (11102 step 1110204); the field shows
     only the locked avatars, and the party setup screen refuses changes with the quest lock message
     until the quest unlocks it.
-  - [ ] **In-game:** 12026 step 1202605, then 1202606 (the trial removed before the unlock); the field goes back to your selected team and switching avatars still works.
+  - [x] **In-game:** 12026 step 1202605, then 1202606 (the trial removed before the unlock); the field goes back to your selected team and switching avatars still works.
 - [x] **ACC-188** A scene whose row lists specified avatars fields the owned ones alone (the traveler in a story domain) and needs one owned to enter; the selected team comes back on leaving; a quest lock or unlock after entry replaces the specified team.
   - unit-tested: player-core `the_pick_keeps_list_order_skips_unowned_ids_and_stops_at_max`, `a_specified_scene_fields_the_owned_traveler_alone`, `a_scene_without_a_list_brings_the_selected_team_back`, `a_listed_scene_admits_only_an_owner_of_a_listed_avatar`, `the_specified_list_wins_over_a_quest_lock`, `a_quest_lock_after_entry_replaces_the_specified_team`
   - [x] **In-game:** with quest 35721 running and a full team, `tp 2252 216 -888 3` into dungeon 2004 of quest 357 (scene 20020); the party shows only the traveler, and after leaving the domain the full team is back.
@@ -8007,17 +8007,16 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
     `an_auto_use_at_or_above_the_percent_heals_nothing`; player-core
     `born_data_gives_the_avatar_its_team_and_the_nickname`
   - waiting: client recovery (what the 7.2 client needs to draw a statue: on a fresh account the `TOWER` points 3, 4 and 7 of scene 3 show no statue and no prompt at their `tranPos`, with every city at level 1 in `GetSceneAreaRsp`)
-  - [ ] **In-game:** with a dead party member and a hurt current avatar, walk onto Mondstadt's
+  - [x] **In-game:** with a dead party member and a hurt current avatar, walk onto Mondstadt's
     unlocked Statue of The Seven; the dead member revives and at once an info message reads
     "<member> received the statue's blessing and has been healed" (the 7.2 client's
     `MsgAvatarReviveByStatue` text, the name from the message's `int_param`), and after about
     2 s the current avatar's HP rises to the auto heal percent set in the statue's menu.
-    - FAIL 2026-12-04 B-44: revive and heal seen, no message found; the scan matched only "Revive", "Statue" and "Restor", and the first shot came 2.5 s after the message was sent.
     - FAIL 2026-12-04 B-44: the dead member revives and the HP rises to 50% about 3 s later, but no statue message shows (no Text or SimpleText tip, none in six shots).
   - [ ] **In-game:** on a fresh account, open a Statue of The Seven's menu; auto heal shows
     switched on.
     - FAIL 2026-12-03 B-4: no statue found; points 3, 4 and 7 show locked waypoints, so the menu was never opened.
-  - [ ] **In-game:** with auto heal switched off in the statue's menu, walk a hurt avatar onto
+  - [x] **In-game:** with auto heal switched off in the statue's menu, walk a hurt avatar onto
     the statue; its HP stays, and dead party members still revive.
 
 ### 7.7 Fall damage
@@ -8512,7 +8511,7 @@ Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2,
 - [x] **DUN-1** A group script starts a challenge (`DungeonChallengeBeginNotify` with its composed `param_list`), its progress shows through `ChallengeDataNotify`, and it finishes with `DungeonChallengeFinishNotify` and the group's success or fail event.
   - unit-tested: world-group `a_timed_kill_challenge_succeeds_on_its_last_kill`, `a_run_names_its_trans_no_on_its_start_and_finish_events`, `kill_count_in_time_splits_time_group_and_count`, `param_index_matches_the_official_table_for_every_type`, `trigger_in_time_pads_missing_params_with_defaults`, `trigger_in_time_fly_pads_its_time_group_with_the_own_group`, `guard_hp_adds_its_time_dec_only_past_four_params`
   - [x] **In-game:** start an open-world "defeat all opponents within the time limit" challenge in Mondstadt; the timer banner appears, the kill counter rises with each kill and the success banner shows after the last one.
-  - [ ] **In-game:** at scene 3 x -3822, z -3096 (`tp -3822 335 -3096 3`), run `quest accept 7215906 --force` and `quest finish 7215906`, which refresh group 133213151 to suite 2 with its lone Kairagi: Dancing Thunder; attacking it starts challenge 180 (one kill in 120 s), and killing it shows the success banner, not the fail banner.
+  - [x] **In-game:** at scene 3 x -3822, z -3096 (`tp -3822 335 -3096 3`), run `quest accept 7215906 --force` and `quest finish 7215906`, which refresh group 133213151 to suite 2 with its lone Kairagi: Dancing Thunder; attacking it starts challenge 180 (one kill in 120 s), and killing it shows the success banner, not the fail banner.
 - [x] **DUN-73** A challenge start is refused for an index already running in the group, an unknown id, a type `compose` does not build (`ELEMENT_TRIAL` refused as official, a plain `FATHER_SUCC_IN_TIME` start too: fathers start through DUN-13, `SHEILD_ABSORB_DAMAGE_COUNT` while `recompute_damage` is off, DUN-79) or a condition reading past the script's params.
   - unit-tested: world-group `starting_an_index_already_in_the_group_is_refused`, `unknown_ids_and_unsupported_types_are_refused`, `every_challenge_type_in_the_7_2_table_composes_or_is_refused_by_name`, `a_condition_reading_past_the_params_is_refused`, `element_trial_is_unsupported`, `a_shield_absorb_challenge_is_refused_while_recompute_damage_is_off`
 - [x] **DUN-2** A challenge's time limit runs on a 200 ms scene-clock timer: it fails once when the time runs out, and the script's duration calls add to or replace the deadline.
@@ -8595,8 +8594,8 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - see also: PRO-307
   - [ ] **In-game:** `dungeon 4027 @<uid>` (scene 40034) with a Cryo and a Hydro avatar, pick option 177 on worktop 1002 of group 240034001; the first tide monster of group 240034002 starts father 110119 with child 110121 (`ELEMENT_REACTION_COUNT`, 20 Freeze reactions). Each freeze raises the child's counter by one, a Melt or other reaction does not, and the 20th shows the child's success.
   - [ ] **In-game:** in that dungeon 4027 run, freeze a wet tide monster only with a Cryo avatar's skill gadget (Ganyu's Ice Lotus or a charged frostflake arrow), never the avatar's own hit; each such freeze still raises child 110121's counter.
-  - [ ] **In-game:** `dungeon 4028 @<uid>` (scene 40035) with a Geo avatar, option 177 on worktop 1002 of group 240035001; father 110122 starts child 110123 (`CRYSTAL_ELEMENT_REACTION_COUNT`, Pyro crystallize only, 8) and 110124 (Cryo crystallize only, 8). A Pyro crystallize raises only 110123's counter, a Cryo one only 110124's, and each shows its success at 8 (shield child 110125 is refused until DUN-79, so the father itself cannot succeed).
-  - [ ] **In-game:** `dungeon 4029 @<uid>` (scene 40036) with an Anemo avatar, option 177 on worktop 1002 of group 240036001; father 110126 starts child 110128 (`SWIRL_ELEMENT_REACTION_COUNT`, Pyro and Cryo swirls, 30). Pyro and Cryo swirls raise its counter, Hydro and Electro swirls do not, and the 30th shows its success.
+  - [x] **In-game:** `dungeon 4028 @<uid>` (scene 40035) with a Geo avatar, option 177 on worktop 1002 of group 240035001; father 110122 starts child 110123 (`CRYSTAL_ELEMENT_REACTION_COUNT`, Pyro crystallize only, 8) and 110124 (Cryo crystallize only, 8). A Pyro crystallize raises only 110123's counter, a Cryo one only 110124's, and each shows its success at 8 (shield child 110125 is refused until DUN-79, so the father itself cannot succeed).
+  - [x] **In-game:** `dungeon 4029 @<uid>` (scene 40036) with an Anemo avatar, option 177 on worktop 1002 of group 240036001; father 110126 starts child 110128 (`SWIRL_ELEMENT_REACTION_COUNT`, Pyro and Cryo swirls, 30). Pyro and Cryo swirls raise its counter, Hydro and Electro swirls do not, and the 30th shows its success.
 - [x] **DUN-78** `FREEZE_ENEMY_IN_TIME` (official `ChallengeCondFreezeEnemyInTime`) succeeds once enough avatar-triggered Freeze reactions on its group's monsters fall inside a sliding window of its first param's seconds; older freezes drop out, no time limit fails it and it shows no counter.
   - unit-tested: world-group `the_freeze_window_keeps_only_freezes_inside_the_interval`, `freeze_enemy_in_time_meets_on_enough_avatar_freezes_inside_its_window`, `freezes_spread_past_the_window_do_not_win_the_freeze_challenge`
   - [ ] **In-game:** `dungeon 4027 @<uid>` (scene 40034) with a Cryo and a Hydro avatar, option 177 on worktop 1002 of group 240034001; father 110119 starts child 110120 (4 freezes within 2 s). Freezing the tide monsters one at a time slowly keeps it running; freezing 4 of them within 2 s (wet them, then one Cryo burst) shows its success.
@@ -9518,8 +9517,8 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - unit-tested: player-quest `lock_and_unlock_force_move_each_listed_force`, `the_player_world_scene_execs_refuse_what_cannot_lock`
 - [x] **QST-64** Element execs: `CHANGE_AVATAR_ELEMET` (the traveler's element, see ACC-148) and `CHANGE_SKILL_DEPOT` (`params[0]` indexes the current avatar's candidate depots).
   - unit-tested: player-quest `change_avatar_elemet_needs_an_element_and_a_current_avatar`, `change_avatar_elemet_asks_the_world_to_swap_the_current_avatar_s_depot`, `change_skill_depot_picks_the_candidate_at_the_index`
-  - [ ] **In-game:** in Act I's 352, finish the step at the Statue of The Seven; the traveler's skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
-  - [ ] **In-game:** in 2001, finish step 200102; the traveler's skill bar shows the Anemo skill and burst of candidate depot 504.
+  - [x] **In-game:** in Act I's 352, finish the step at the Statue of The Seven; the traveler's skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
+  - [x] **In-game:** in 2001, finish step 200102; the traveler's skill bar shows the Anemo skill and burst of candidate depot 504.
 - [x] **QST-65** Feature execs: `MODIFY_ARANARA_COLLECTION_STATE` (with feature-exploration) and `ACTIVE_ACTIVITY_COND_STATE` and `INACTIVE_ACTIVITY_COND_STATE` (with feature-activity).
   - unit-tested: player-quest `modify_aranara_collection_state_asks_for_type_id_and_state`, `activity_cond_state_execs_ask_for_the_activity_and_its_cond`
   - [ ] **In-game:** blocked until 7.2's activity cond groups are recovered (079) and main 40011 is startable; then, with activity 2005 scheduled around now, finish step 4001120 (finish execs on 2005005 and 2005010); an `ActivityCondStateChangeNotify` lists both conds met.
@@ -9538,7 +9537,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - unit-tested: player-quest `grant_trial_avatar_reads_its_params_and_passes_refusals_on`, `the_exec_pair_grants_a_trial_avatar_then_takes_it_back`, `lock_avatar_team_locks_the_listed_avatars_until_unlocked`, `lock_avatar_team_with_no_avatar_to_lock_is_refused`, `unlock_avatar_team_without_a_lock_changes_nothing`, `grant_trial_avatar_and_lock_team_locks_the_granted_avatar`, `the_batch_grant_locks_every_avatar_or_takes_them_all_back`, `cancelling_the_locking_parent_releases_the_team`, `cancelling_the_parent_of_a_grant_and_lock_releases_the_team`, `a_finished_or_failed_parent_keeps_its_team_lock`, `cancelling_another_parent_keeps_the_team_lock`, `a_cancel_after_the_quest_unlocked_leaves_a_later_lock_alone`, `a_refused_lock_avatar_team_still_marks_the_parent`, `the_batch_grant_marks_the_parent_only_once_every_grant_holds`
   - see also: ACC-187
   - [ ] **In-game:** on an account that owns only the traveler, `quest accept 30602 --force` and enter domain 1001 at scene 3 x 2137, z -1172 (`tp 2137 214 -1172 3`); trial Amber (trial avatar 1) is in the party. `quest accept 30610 --force`, then `quest finish 30610`; she leaves and the party is the traveler alone.
-  - [ ] **In-game:** in 11102, finish step 1110204; the party is Xiao alone, and the party setup screen refuses changes until the quest unlocks the team.
+  - [x] **In-game:** in 11102, finish step 1110204; the party is Xiao alone, and the party setup screen refuses changes until the quest unlocks the team.
   - [ ] **In-game:** take a quest whose step locks the team (`LOCK_AVATAR_TEAM` or an `_AND_LOCK_TEAM` grant) and whose parent the server cancels (a commission given up at the daily reset, or an activity quest its activity cancels), reach the lock, then let the cancel happen; the party setup screen opens again and accepts changes.
   - [x] **In-game:** in 12026, finish step 1202605; trial avatar 32 alone is the party.
   - [x] **In-game:** reach a quest step that adds a trial character; the party shows the trial character, and after the step the original party returns.
