@@ -55,10 +55,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   born point is the scene Lua's `born_pos`, which official `enterDungeon` takes without an entry
   option, and the maze floor is the scene's own level (no gadget within 40 m of the born point).
   The 7.2 client draws only fog there, shows the open-world "Down" prompt and no Leave Domain
-  icon, and its scene row marks 30001 (comment "test") as not used, so 7.2 lacks the level. The
-  drops end as official: a slip revive costs a tenth of max HP, the die prompt allows 10 revives
-  and the 240 s limit fails the run. Both 3001 checks are blocked (050, 11-26 entry). Tests:
-  DUN-89, DUN-91.
+  icon, so 7.2 lacks the level. Its scene row's `NotUse` value does not mark it unused: released
+  scenes such as 1004 carry it too. The drops end as official: a slip revive costs a tenth of max
+  HP, the die prompt allows 10 revives and the 240 s limit fails the run. Both 3001 checks are
+  blocked (050, 11-26 entry). Tests: DUN-89, DUN-91.
 - [ ] **GCG-95** (official shape untried) The redraw's drawn cards go out in a `DRAW` pack of
   their own, seen working in-game; official 3.4 sends them inside the `REDRAW` pack. An in-game
   run can try the official shape (076, Output). Tests: GCG-95.
