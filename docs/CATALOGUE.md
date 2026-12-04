@@ -3435,17 +3435,21 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     and NPC 2326 stands by its gadgets; walking away until it unloads sends a `GroupUnloadNotify`
     naming it.
 - [x] **WLD-118** `[game.groups] unlisted_npc_born` (on by default, human answer 2026-11-26) also
-  names, at suite 1, the `SceneNpcBorn` groups no block lists, so their NPCs (Madame Ping) stand
-  in the world; `false` leaves them out.
+  names, at suite 1, the `SceneNpcBorn` groups no block lists, so the 7.2 client builds their
+  NPCs; `false` leaves them out.
   - unit-tested: world-group
     `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_by_default`,
     `scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off`; game
     `unlisted_npc_born_groups_stay_on_unless_switched_off`
   - waiting: server data (079 "Server group, block and scene Lua")
   - [ ] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with no
-    `unlisted_npc_born` key under `[game.groups]`, type `tp -484 211 364 3 @<uid>` on stdin; the
-    `GroupSuiteNotify` after the scene enter holds `301001007: 1` and Madame Ping (NPC 2093) stands
-    there with her name tag.
+    `unlisted_npc_born` key under `[game.groups]`, on an account with Liyue's area open, type
+    `tp -484 211 364 3 @<uid>` on stdin; the `GroupSuiteNotify` after the scene enter holds
+    `301001007: 1` and the client builds an NPC 2093 entity at its `SceneNpcBorn` spot
+    (-484.4 210.0 364.5). That entity stays inactive, no model and no name tag: 301001007 is
+    activity 1001's (Sea Lamp) group, not Madame Ping's everyday stand.
+    - FAIL 2026-12-04 A-34: the entity was built but inactive, and on an account with Liyue
+      locked not built at all; the check expected her shown.
 - [x] **WLD-119** A despawned scene's groups are saved while their members exist and drop at once.
   - unit-tested: world-group `a_despawned_scene_drops_its_groups_without_touching_a_live_copy`,
     `a_despawned_scene_drops_its_groups_at_once`,

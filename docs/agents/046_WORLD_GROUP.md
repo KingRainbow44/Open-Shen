@@ -2778,3 +2778,11 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
 - [12-04-2026] Missing block scripts: listed blocks the pack lacks no longer log one `ERROR` each
   at boot; `SceneGroups::missing_blocks`, one summary `WARN`, a `WARN` on entering such a scene
   ("Block and scene scripts"; `fix/world-scene-missing-block-log`).
+- [12-04-2026] On `fix/game-fishing-cast-mid-rod` (A-34): 301001007, the unlisted group WLD-118
+  checked Madame Ping with, is activity 1001's (Sea Lamp) group: the 7.2 client's
+  `LampPhaseExcelConfigData` notifies its sibling 301001009, and its NPCs stand at the event's
+  layout. The 7.2 client builds NPC 2093 there from the `GroupSuiteNotify` but keeps the entity
+  inactive, as expected outside the event; her everyday stand is in neither the 7.2
+  `SceneNpcBorn` nor any pack group. The server owes nothing more; WLD-118's check now asks for
+  the built entity only. What the client tests before it activates such an NPC was not recovered
+  (the 7.2 client is obfuscated and no name led to it). Docs only.
