@@ -782,6 +782,7 @@ fn gear_script(config_id: ConfigId, gear: &Gear, pos: Vec3, rot: Vec3) -> Gadget
         autopick: false,
         is_use_point_array: gear.enable_rotate,
         mark_flag: None,
+        draft_id: None,
         vision_level: None,
         is_enable_interact: true,
         talk_state: 0,

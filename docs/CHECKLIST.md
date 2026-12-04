@@ -335,6 +335,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   transfer (170) until relog: the 7.2 client never answered the `PlayerEnterSceneNotify`. A quest
   transmit and a console `tp` now replace an entry the client never answered, as official
   `jumpToScene` never checks `isInTransfer`. Tests: QST-82, ACC-222.
+- [ ] **D-19** (fixed for rerun) Balloon gallery 1001's record board started nothing: the board's
+  `SceneGadgetInfo` lacked the script's `draft_id`, which official sends. Whether the console
+  start's missing HUD also clears is part of the rerun. Tests: FEA-218, WLD-325, WLD-326, WLD-329.
 - [ ] **FEA-267 progress** (built for rerun) The 7.2 fungus training progress list stayed empty
   in 8101 (D2 00:44 read): the running run is now listed in `fungus_fighter_info` and the info
   resent on every runtime change. Tests: FEA-267.
@@ -511,7 +514,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (10 tests): FEA-176, FEA-173
 - [ ] **FEA 10.16** Gadgets (widgets) (21 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
-- [ ] **FEA 10.17** Matching and drafts (11 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
+- [ ] **FEA 10.17** Matching and drafts (12 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (8 tests): FEA-250, FEA-254, FEA-367, FEA-368
 - [ ] **FEA 10.22** Open-world activities (31 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-348, FEA-356, FEA-359, FEA-362, FEA-365, FEA-285

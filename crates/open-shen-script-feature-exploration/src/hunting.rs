@@ -178,6 +178,7 @@ fn gather_script(
         autopick: false,
         is_use_point_array: false,
         mark_flag: None,
+        draft_id: None,
         vision_level: None,
         is_enable_interact: true,
         talk_state: 0,

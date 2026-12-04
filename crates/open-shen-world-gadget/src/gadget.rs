@@ -98,6 +98,10 @@ pub(crate) fn lua_gadget_id(world: &World, gadget: Entity) -> Option<GadgetId> {
     Some(world.get::<Gadget>(gadget)?.gadget_id)
 }
 
+/// A script entry's `draft_id`: the 7.2 board starts nothing without it.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DraftBoard(pub u32);
+
 /// Official `QuestGadgetComp`: using it raises quest content `INTERACT_GADGET`, then it dies.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuestGadget;
@@ -262,6 +266,9 @@ pub(crate) fn spawn_gadget_as(
         .insert((gadget, GadgetStateComp(spawn.state), begin, spawn.interact));
     if let Some(owner) = spawn.owner {
         inherit_origin_owner(world, entity, owner);
+    }
+    if let Some(draft_id) = spawn.script.and_then(|script| script.draft_id) {
+        world.entity_mut(entity).insert(DraftBoard(draft_id));
     }
     if world.get::<TalkState>(entity).is_none() {
         let talk = spawn.script.map_or(0, |script| script.talk_state);
@@ -742,6 +749,7 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
             gadget.interact_id.unwrap_or(0)
         },
         mark_flag: gadget.mark_flag,
+        draft_id: world.get::<DraftBoard>(entity).map_or(0, |board| board.0),
         platform: platform_info(world, entity),
         snezhnaya_train_state: world
             .get::<SnezhnayaTrain>(entity)
@@ -968,6 +976,26 @@ mod tests {
         };
         assert_eq!(born(IN_AIR_POINT), GadgetBornType::IN_AIR);
         assert_eq!(born(1001), GadgetBornType::NONE);
+    }
+
+    #[test]
+    fn a_draft_board_appears_with_its_scripts_draft_id() {
+        let draft_id = |extra: &str| {
+            let source = group(&format!(
+                "{{ config_id = 1, gadget_id = {FLOWER}, \
+                   pos = {{ x = 150, y = 0, z = 150 }}, level = 1{extra} }}"
+            ));
+            let (harness, _, gadget) = loaded(&source);
+            let mut info = SceneEntityInfo::default();
+            scene_gadget_info(&harness.world, gadget, &mut info);
+            let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
+                panic!("no gadget member");
+            };
+            gadget.draft_id
+        };
+
+        assert_eq!(draft_id(", draft_id = 1001"), 1001);
+        assert_eq!(draft_id(""), 0);
     }
 
     #[test]
