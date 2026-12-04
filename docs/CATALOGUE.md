@@ -1394,7 +1394,7 @@ Crates: player-core (`dungeon_records/`), game (seam `dungeon.rs`, `dungeon_entr
   - partial: the first pass is recorded and granted through `grant_or_mail`, from the dungeon row's server column `firstPassRewardId` (official `first_pass_reward_id`) or, on a row without it, the client's `firstPassRewardPreviewID` / the pack's dungeon rows carry 3.4's `firstPassRewardId` on every 3.4 dungeon with a first pass reward and the preview rewards 10317 to 10320 of 4061 to 4064 exist; 7201 to 7203 have neither (079 "Dungeon first pass rewards")
   - unit-tested: player-core `the_first_pass_reward_is_granted_once`, `a_first_pass_reward_without_a_row_passes_with_nothing`, `the_server_first_pass_reward_is_granted_over_the_client_preview`; resources `the_server_first_pass_reward_wins_over_the_preview_and_the_preview_stands_in`
   - [x] **In-game:** `dungeon 4011 @<uid>` (scene 40014, first pass reward 230002) and clear it for the first time alone; the first clear reward shows, and clearing it again grants no first clear reward, also after a relog.
-  - [ ] **In-game:** on a pack whose dungeon rows carry `firstPassRewardId`, `dungeon 4007 @<uid>` (3.4 first pass reward 230001) and clear it for the first time alone; the first clear reward shows 40 Primogems, 300 Adventure EXP, 15000 Mora and the 3.4 reward's other items, and a second clear grants none.
+  - [x] **In-game:** on a pack whose dungeon rows carry `firstPassRewardId`, `dungeon 4007 @<uid>` (3.4 first pass reward 230001) and clear it for the first time alone; the first clear reward shows 40 Primogems, 300 Adventure EXP, 15000 Mora and the 3.4 reward's other items, and a second clear grants none.
 - [x] **ACC-205** Weekly bosses cost half resin (rounded up) for the week's first three claims; the entry panel shows the discount left and the next week's start (Monday at the daily reset).
   - unit-tested: player-core `the_first_three_weekly_boss_claims_cost_half`, `weekly_boss_cost_rounds_up`, `the_discount_info_counts_the_week_and_keeps_the_discounted_price_past_the_limit`, `the_next_week_starts_at_the_coming_monday_reset`, `the_weekly_counter_resets_on_monday`, `claims_at_a_later_clock_hold_through_their_own_week_after_a_rewind`, `a_claim_at_a_rewound_clock_counts_for_the_later_week_it_holds`, `a_weekly_boss_entry_carries_the_week_discount`
   - see also: WLD-240, DUN-44
@@ -1940,13 +1940,18 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
   - [x] **In-game:** unlock a waypoint, let the whole team die near it and press revive; the team
     revives on that waypoint.
 - [x] **WLD-21** A drowning or abyss death revives at the last valid ground position; a gallery or
-  dungeon revive override wins over it when set before.
+  dungeon revive override wins over it when set before, and a held quest rewind position wins over
+  both (official `findRebornPositionRotation` reads the quest move first).
   - unit-tested: world-scene `only_drowning_and_the_abyss_are_no_hurt_deaths`,
     `a_revivable_no_hurt_death_revives_at_the_last_valid_position`,
     `a_last_valid_position_where_the_player_stands_is_not_a_revive_spot`,
     `a_before_override_beats_the_last_valid_position_and_an_after_one_does_not`
   - [ ] **In-game:** let the whole party drown near the shore; it revives at the last spot on solid
     ground before the water, not at a waypoint.
+  - [ ] **In-game:** with 35101 live (its team-dead fail rolls back to 35100), `tp 1740 -1050 -1358
+    3` and fall below scene 3's `die_y`; the team drops into the abyss and reloads at 35100's rewind
+    point `Q351PlayerRewind1` (2739.7, 194.6, -1711.1), not at the tp destination, and 35100 runs
+    again.
 - [x] **WLD-22** The map and its waypoint list open on request (`GetScenePointReq`,
   `GetSceneAreaReq`, `GetMapAreaReq`) with the world owner's unlocks, and every scene entry resends
   the player's map marks (`AllMarkPointNotify`).
@@ -6338,7 +6343,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - [x] **In-game:** kill a hilichurl through a script or command kill; it plays its death
     animation, disappears, and its group raises `ANY_MONSTER_DIE` (a trigger watching it fires, the
     server log shows the trigger).
-  - [ ] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
+  - [x] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
     the whole animation plays from the `Die` disappear, with nothing cut short.
 - [x] **WLD-312** A script or command kill takes a monster with HP to zero through the death
   pipeline.
@@ -7881,7 +7886,9 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
   - [x] **In-game:** let the whole team die, revive at a statue; for about five seconds after the loading screen no monster hit lowers HP.
 - [x] **CMB-40** An avatar out of the scene's bounds (official `Avatar::checkPosition`) drops the field team into the abyss with its HP kept; a team already dead is not killed twice; a fight or none move out of the bounds kills nobody (official `Entity::setMotionInfo` checks no position for it). Where it revives is WLD-21.
   - unit-tested: world-combat `an_avatar_out_of_bounds_drops_the_field_team_into_the_abyss_with_its_hp`, `a_team_already_dead_is_not_drowned_twice`, `a_team_killed_by_monsters_keeps_its_death_when_drowned`, `a_team_whose_current_avatar_is_in_no_scene_fails_and_lives`; world-scene `an_own_avatar_fight_or_none_move_out_of_bounds_reports_nothing`, `fight_and_none_moves_move_nothing_and_reach_only_the_later_handlers`
-  - [x] **In-game:** with a full-HP team, `tp 1740 -1050 -1358 3` (under the terrain, just above scene 3's `die_y` of -1100) and fall; once the avatar passes -1100 the team drops into the abyss and loads back in at the tp destination, each avatar a tenth of its max HP down (CMB-134); a scene entry makes its destination the last valid position (official `Player::enterSceneDone`), so the drop repeats until the team is dead.
+    - FAIL 2026-12-04 A-25: the drop kills and revives the team a tenth of HP down, but it reloads at the player's login position (2739.7, 194.6, -1711.1), not the tp destination, so no second drop follows.
+  - [x] **In-game:** on a uid with no live quest step that rolls back on a team death (WLD-21), with a full-HP team, `tp 1740 -1050 -1358 3` (under the terrain, just above scene 3's `die_y` of -1100) and fall; once the avatar passes -1100 the team drops into the abyss and loads back in at the tp destination, each avatar a tenth of its max HP down (CMB-134); a scene entry makes its destination the last valid position (official `Player::enterSceneDone`), so the drop repeats until the team is dead.
+    - 2026-12-04 A-25: on uid 39 the team reloaded at Stormbearer Point instead: 35101 was live, its team-dead fail rolled back to 35100, and the revive went to that step's rewind point `Q351PlayerRewind1`, as official (WLD-21).
   - [ ] **In-game:** in Enkanomiya (scene 5, `die_y` 105), jump off a platform's edge with a full-HP team and keep attacking while falling; the team drops into the abyss.
 - [x] **CMB-176** A monster moved out of the scene's bounds (official `Monster::checkPosition`: its move other than a fight or none one, force sync or forced position) dies in the abyss and drops its loot at its born position; a boss, a monster with no excel row and a dead monster are left as they are, and the move is not applied.
   - unit-tested: world-combat `a_monster_out_of_bounds_dies_in_the_abyss`, `a_boss_out_of_bounds_is_left_alive`, `a_dead_monster_out_of_bounds_dies_only_once`; world-scene `an_out_of_bounds_move_reports_a_monster_and_an_avatar_apart`, `a_monster_fight_or_none_move_out_of_bounds_reports_nothing`, `a_monster_moved_forced_or_force_synced_in_bounds_reports_nothing`, `a_gadget_out_of_bounds_reports_nothing`, `a_forced_position_out_of_bounds_reports_a_monster_and_moves_nothing`, `a_monster_force_sync_out_of_bounds_reports_it_and_stays_put`, `a_force_sync_to_a_nan_position_reports_like_one_out_of_bounds`; world-gadget `a_monster_dead_in_the_abyss_drops_at_its_born_position`; game `a_monster_with_no_excel_row_is_spared_like_a_boss`
@@ -8058,10 +8065,10 @@ Crates: world-combat (`buff.rs`, `creature_buff.rs`, `satiation.rs`, `persist.rs
   - unit-tested: world-combat `an_extended_buff_keeps_its_uid_and_runs_longer`, `a_stacked_buff_is_held_twice`
 - [x] **CMB-141** A team buff goes to every field avatar of its player and follows team changes.
   - unit-tested: world-combat `a_team_buff_goes_to_every_field_avatar_of_its_player`, `a_team_change_moves_the_team_buffs_with_the_field`, `a_team_copy_stays_pending_across_a_trip_off_the_field`
-  - [ ] **In-game:** eat a dish that buffs the whole party's ATK, then swap a new member into the field team at a party setup; the new member shows the buff icon too.
+  - [x] **In-game:** eat a dish that buffs the whole party's ATK, then swap a new member into the field team at a party setup; the new member shows the buff icon too.
 - [x] **CMB-142** Buffs expire on the player's game clock; a buff without a time never does.
   - unit-tested: world-combat `a_buff_expires_on_the_players_game_clock`, `a_buff_without_a_time_never_expires`
-  - [ ] **In-game:** eat an ATK-boosting dish and wait out its duration; the buff icon goes and the attributes page drops the bonus.
+  - [x] **In-game:** eat an ATK-boosting dish and wait out its duration; the buff icon goes and the attributes page drops the bonus.
 - [x] **CMB-63** Team buffs pause on leaving a scene (leave-scene ones dropped) and resume on entry; persistent buffs save their remaining time; `del_all_buffs` clears the team and every field avatar.
   - unit-tested: world-combat `leaving_a_scene_pauses_team_buffs_and_drops_the_leave_scene_ones`, `deleting_all_buffs_clears_the_team_and_every_field_avatar`, `persistent_buffs_save_their_remaining_time_and_resume_on_entry`, `the_pending_modifier_set_survives_a_relog`, `a_running_buff_time_is_encoded_again_on_every_snapshot`
   - [x] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the attributes page shows the dish's ATK bonus once and the buff icon is still there.
@@ -8530,8 +8537,9 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - [ ] **In-game:** start a `CHALLENGE_MONSTER_DAMAGE_COUNT` challenge from its group's script and hit the group's monsters; the banner's damage total rises with each hit by the active avatar, not with hits between monsters, and the success banner shows once it reaches the target.
 - [x] **DUN-11** Trigger and Lua conditions: a trigger condition counts only its tag (untagged counts untagged and zero-tagged), Lua progress adds and meets at its limit. `CHALLENGE_TRIGGER2_AVOID_TRIGGER1` fails when its avoid trigger reaches its limit; its goal trigger at its limit leaves it running for the group's own `StopChallenge` to win, as official 3.4 (the avoid trigger starts unmet, and a challenge succeeds by its conditions only when all are met).
   - unit-tested: world-group `a_trigger_condition_counts_only_its_tag`, `an_untagged_trigger_condition_counts_untagged_and_zero_tagged_triggers`, `the_avoid_trigger_breaks_on_its_first_fire`, `a_trigger_starting_at_its_limit_fails_to_init`, `lua_progress_adds_and_meets_at_its_limit`, `a_trigger_count_challenge_counts_its_tagged_trigger`, `lua_progress_completes_a_lua_count_challenge`, `an_avoid_trigger_challenge_meeting_its_goal_waits_for_its_script_to_win`, `an_avoid_trigger_challenge_fails_when_its_avoid_trigger_reaches_its_limit`
-    - FAIL 2026-12-04 A-23: challenge 111168 begins but no banner shows, and `killall 133108125 force` fails it (`DungeonChallengeFinishNotify` FAIL) with no count; the group is `dynamic_load` and needed `dynamicgroup reg` to load.
-  - [ ] **In-game:** at group 133108125 (scene 3, `tp -121 260 -104 3`), walk into its 30 m region with a uid whose group variable `save` is still 0; trigger-count challenge 111168 starts. The group is `dynamic_load` with no group link bundle in the data, so it has to be registered and loaded by hand first, and its `ActivateGroupLinkBundle` warning is expected. Kill the three hilichurls one at a time: the first two each raise the counter (trigger tag 125005), and the third ends the challenge as `FAIL` with no fail hint, as official 3.4 (the Lua passes `save` as the condition's success flag). A kill-all in one call leaves the group with no member in view, so no count notify goes out before the finish.
+    - FAIL 2026-12-04 A-23: rerun on a `save` 0 account, the three hilichurls killed one at a time: no banner, and neither the first nor the second kill sends a `ChallengeDataNotify` count; the third ends it `FAIL`.
+  - [ ] **In-game:** at group 133108125 (scene 3), with a uid whose group variable `save` is still 0, register and load the group by hand (`dynamicgroup reg 133108125`, `group reload 133108125`: it is `dynamic_load` with no group link bundle in the data, so its `ActivateGroupLinkBundle` warning is expected). `tp` to a spot at least 40 m from its region's centre (-121, 252, -104), let the loading screen clear, then walk into the 30 m region: trigger-count challenge 111168 starts and its banner shows. Kill the group's three hilichurls (monster 21010101, configs 125001 to 125003) one at a time without leaving their view: the first two each send `ChallengeDataNotify` with the count (trigger tag 125005, official `ChallengeCondTrigger::onTriggerFired`), and the third ends the challenge as `FAIL` with no fail hint, as official 3.4 (the Lua passes `save` as the condition's success flag). Walking out of the hilichurls' view, or a kill-all in one call, ends it as `FAIL` with no count: the group's last viewer leaving clears its challenges (official `onGroupExitPlayerView`).
+    - 2026-12-04 A-23 rerun: the two kills hit group 133108040's monsters (28030101, configs 40018 and 40019), not the hilichurls, and the `FAIL` came when the last hilichurl left the player's view; the `tp` landed inside the region, so the begin went out before the client's `PostEnterSceneReq`. Server side as official (the begin notify carries what official `fillBeginNotify` fills).
   - [ ] **In-game:** at group 133001379 (scene 3, `tp 2013 199 -1627 3`), walk into its region; challenge 203 (`CHALLENGE_TRIGGER2_AVOID_TRIGGER1`) starts and gadget 379015 sets off on its route. Each checkpoint it reaches raises the banner's counter (tag 888). Let it reach its last checkpoint; the fail banner shows and the group goes back to suite 1. Walk into the region again and break the gadget before its last checkpoint; the challenge finishes as a success with no banner (challenge 203 sets `noSuccessHint`; the group's `StopChallenge` on its death, tag 999) and gadgets 379040 and 379041 die.
 - [x] **DUN-12** Server-only challenge counting (what each group's exploding-barrel or controller-fed count reads) matches official.
   - unit-tested: resources `challenge_count_rows_are_keyed_by_challenge_id`, `a_count_must_name_its_condition`, `a_count_with_an_unknown_event_is_refused`, `a_challenge_count_with_a_field_the_resource_lacks_is_refused`, `a_row_without_counts_fails_the_load`, `a_state_belongs_to_gadget_state_alone`, `a_challenge_listed_twice_fails_the_load`, `the_challenge_count_table_is_optional`; world-group `a_count_matches_its_event_its_id_and_its_state`, `an_other_group_count_matches_only_a_member_of_the_group_it_names`, `a_stub_group_s_challenge_counts_its_gadget_s_death_and_state`, `a_lua_count_challenge_counts_its_monster_s_death`, `only_the_named_group_s_member_counts_toward_an_other_group_count`, `an_own_group_count_ignores_another_group_s_member`, `a_group_whose_trigger_counts_the_challenge_is_counted_once`, `a_member_its_group_s_trigger_condition_refuses_is_counted_by_the_table`, `a_group_whose_trigger_counts_another_event_is_left_to_that_trigger`, `lua_progress_on_the_same_event_is_not_counted_again`, `the_event_that_starts_a_challenge_does_not_count_toward_it`, `a_finished_challenge_counts_no_more`, `a_count_feeds_the_condition_its_param_index_names`, `a_table_count_counts_a_trigger_condition_as_a_fired_trigger`, `a_table_count_adds_one_lua_progress_and_moves_no_other_condition`, `counts_trigger_matches_what_on_trigger_counts`
@@ -8602,7 +8610,7 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`, `dungeon.rs`)
 - [x] **DUN-20** `PlayerEnterDungeonReq` checks official `checkDungeonExists` (a live quest's dungeon at its point, one the entrance lists, the day's daily domain only that day, the open roster pool), then the level and records checks, then enters; a dungeon without a row fails first, no scene answers `NOT_IN_SELF_SCENE`.
   - unit-tested: world-dungeon `an_entrance_admits_only_the_dungeons_it_lists_with_a_row`, `a_daily_domain_admits_the_days_dungeons_only_on_that_day`, `a_live_quests_dungeon_is_admitted_at_its_point_even_unlisted`, `nothing_is_admitted_off_an_entrance_at_point_zero_or_in_another_scene`, `an_entrance_admits_its_own_difficulties_and_a_live_quests_domain`; game `an_entry_from_no_scene_is_not_in_self_scene`, `an_entry_to_a_dungeon_without_a_row_fails_before_the_existence_check`
   - [x] **In-game:** with an account below a domain's level, open its entrance and press enter; the client shows the level limit and nothing loads.
-  - [ ] **In-game:** at adventure rank 25 or above, `tp 1710 258 -663 3`, press F at Valley of Remembrance (scene 3 point 42) and enter 5008; it loads. Then `tp 663 154 1168 3`, press F at the daily domain (point 131) and enter the day's first difficulty; it loads too.
+  - [x] **In-game:** at adventure rank 25 or above, `tp 1710 258 -663 3`, press F at Valley of Remembrance (scene 3 point 42) and enter 5008; it loads. Then `tp 663 154 1168 3`, press F at the daily domain (point 131) and enter the day's first difficulty; it loads too.
   - [x] **In-game:** dungeon 10953 has no known entrance (scene 51334 lists only avatars 10000134 and 10000135): without either avatar, type `dungeon 10953 @<uid>`; the entry is refused and the player stays where they were.
 - [x] **DUN-21** An entrance hides a difficulty until its previous dungeon is passed (official `prevDungeonId`): the entry panel gates its `dungeonIds` part, the handbook's Domains tab its recommendation's daily and `dungeonIds` parts (its reward preview list stays whole); entering a gated dungeon is not refused, as official, and the pack load refuses a `prevDungeonId` naming no dungeon. Official 3.4 sets it on no dungeon and the 7.2 pack names no such column (an obfuscated candidate is unconfirmed, 079), so nothing is gated on the stock pack.
   - unit-tested: world-dungeon `an_entrance_hides_a_dungeon_until_its_previous_one_is_passed`, `the_handbook_recommends_past_gated_dungeons_but_lists_them_all`, `a_gated_dungeon_is_still_admitted`; resources `a_dungeon_row_reads_its_previous_dungeon`, `a_previous_dungeon_must_name_a_dungeon_row`
@@ -8714,11 +8722,10 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - [ ] **In-game:** `dungeon 3001 @<uid>`, then `give 2026` (20 s); the maze countdown jumps up by 20 s, and with no other kill the run fails about 260 s after it started instead of 240 s. `give 2027` adds 15 s the same way.
     - blocked: prerequisite (a foggy maze the 7.2 client draws; items 2026 and 2027 relax only play type 1, L13-3)
 - [x] **DUN-92** Dungeons whose group scripts require a stubbed common Lua module pass by script (the group side is WLD-122).
-  - [ ] **In-game:** `dungeon 4400 @<uid>` (scene 40950, whose groups require `V2_0/ThunderHole`);
+  - [x] **In-game:** `dungeon 4400 @<uid>` (scene 40950, whose groups require `V2_0/ThunderHole`);
     the domain's challenge starts, and defeating its monsters finishes it and settles the run as
     passed, with no Lua error for the scene's groups in the server log.
-    - FAIL 2026-12-04 C-16: region 1003 of group 240950001 never fires its enter (spawned inside, walked out and back, teleported in); worktop 1001 keeps no option, so the challenge cannot start.
-  - [ ] **In-game:** `dungeon 4400 @<uid>`; the avatar spawns inside region 1003 of group
+  - [x] **In-game:** `dungeon 4400 @<uid>`; the avatar spawns inside region 1003 of group
     240950001, whose enter fires once per run (no `trigger_count`, so 1) and sets worktop 1001 to
     its default state with option 7. The worktop stands at the room's centre, 22 m from the region:
     `tp 0 0 2 40950`, and F there shows the option; picking it starts the challenge.
@@ -8765,7 +8772,8 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
     - FAIL 2026-12-04 A-19: after the failed settle, `kill self` re-entered the team in place, alive, instead of quitting to the entrance.
 - [x] **DUN-38** `DungeonPlayerDieNotify` names the murderer on 7.2: its entity id (7.2 field 4) and its monster or gadget id (official `setMurdererEntityProtoInfo`).
   - unit-tested: world-dungeon `the_die_notify_names_the_murderer_and_its_monster`; proto-v72 `v72_dungeon_player_die_notify_names_the_murderer_at_4`
-  - [ ] **In-game:** let a domain's monsters defeat the whole party; the die prompt names the monster that landed the last hit. Unticked: the die notify now also carries the strengthen advice (DUN-41).
+  - [ ] **In-game:** let a domain's monsters defeat the whole party; the gate trace's `DungeonPlayerDieNotify` carries `die_type` `KILL_BY_MONSTER`, the last hitter's `murderer_entity_id` and its `monster_id`. The 7.2 die prompt names no killer: in dungeon 5008 `DungeonEndDialog` shows "Challenge Failed", the strengthen advice bars (DUN-41) and the 30 s countdown; in dungeon 8 the revive prompt shows "Beware of enemies!" with the killer's monster tip.
+    - 2026-12-04 A-26: in 5008 the notify carried the murderer and monster 25060101, and `DungeonEndDialog` named no killer.
     - 2026-12-04: in dungeon 8 the murderer's monster id reaches the client, but the 7.2 revive prompt shows "Beware of enemies!" with that monster's tip (21010301 gave the shield hilichurl tip, 21010201 the wooden club one), never its name.
 
 ### 8.10 Settle and the result screen
@@ -10875,7 +10883,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     pulls go through. A swap of `DoGachaRsp` 7 and 11 or `GachaInfo` 15 and 12 would put the
     fate's item id in the limit and the limit in the ten-pull cost item.
 - [x] **FEA-15** Beginners' Wish gives Noelle in its first ten-pull and leaves the wish menu after 20 wishes, Wanderlust Invocation staying.
-  - unit-tested: feature-gacha `a_beginner_ten_pull_hands_out_its_specified_avatar_and_leaves_the_daily_count`, `the_beginner_banner_takes_its_first_ten_cost_once_and_leaves_the_list_after_20_wishes`, `prefabs_before_the_first_one_the_client_lacks_ship`, `a_banner_whose_prefab_the_client_lacks_is_dropped`
+  - unit-tested: feature-gacha `a_beginner_ten_pull_hands_out_its_specified_avatar_and_leaves_the_daily_count`, `the_beginner_banner_takes_its_first_ten_cost_once_and_leaves_the_list_after_20_wishes`, `prefabs_before_the_first_one_the_client_lacks_ship`, `a_banner_whose_prefab_the_client_lacks_is_dropped`, `an_entry_on_a_row_left_out_for_its_prefab_is_unshipped_not_missing`, `an_unshipped_row_is_reported_once_per_process`
   - [x] **In-game:** on a fresh account, make one ten-pull on Beginners' Wish; Noelle is among the
     ten results.
   - [x] **In-game:** on a fresh account, make two ten-pulls on Beginners' Wish, then reopen the wish
@@ -10883,6 +10891,10 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
   - [ ] **In-game:** (R-9) with calendar entries open on banners 316, 317 and 318 beside the
     others, open the wish menu on a fresh account and page through every banner; no "Failed to
     load resources" popup shows, every listed banner renders, and none of the three is listed.
+  - [ ] **In-game:** with the same calendar entries open on banners 316, 317 and 318, restart the
+    server and log in on two accounts one after the other; `server.log` shows each `gacha banner
+    31x dropped: prefab ...` WARN once, at the first login, and neither login logs a `gacha banner
+    entry ... closed` ERROR.
 - [x] **FEA-16** Every wish screen moves the gacha random on and a wish must echo it: a stale random charges nothing, and a refusal still carries the moved-on random the next wish may echo.
   - unit-tested: feature-gacha `each_gacha_info_moves_the_random_on`, `a_wish_with_a_stale_random_charges_nothing`, `a_refused_wish_answers_the_stored_random_and_the_next_wish_may_echo_it`, `a_spawned_player_has_a_random_to_echo`
   - [x] **In-game:** open the wish menu, close it, open it again, then make a single pull on
@@ -16801,7 +16813,7 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
   - unit-tested: gate `granted_login_opens_the_session_then_forwards_the_login`, `session_open_carries_uid_account_epoch_and_ip`, `session_open_carries_the_tickets_client_version`, `session_open_carries_the_sessions_protocol_version`, `packets_after_the_login_are_parked_and_sent_after_it`, `packets_before_the_login_are_dropped`, `parking_over_the_limit_closes_the_session`, `fresh_login_carries_the_session_fields_the_gate_holds`, `fresh_login_carries_the_gates_gm_uid_and_account_uid`
 - [x] **PLT-90** A login while node is recovering or has no game to take it is asked again each second until the session's login deadline is a second away, then answers `PlayerLoginRsp` with `FAIL` (official's code for no game); an unreachable node answers `FAIL` at once.
   - unit-tested: gate `a_login_before_any_game_registers_is_asked_again_until_one_does`, `node_recovering_past_the_deadline_answers_fail_and_waits_for_a_retry`, `unreachable_node_answers_fail`, `node_refusals_map_to_the_official_retcodes`
-  - [ ] **In-game:** restart the all-in-one server and log in at once, before the server log shows `game 1 registered`; the client waits on the title screen instead of showing `-1-4302`, and enters the world a moment after the game registers.
+  - [x] **In-game:** restart the all-in-one server and log in at once, before the server log shows `game 1 registered`; the client waits on the title screen instead of showing `-1-4302`, and enters the world a moment after the game registers.
   - [ ] **In-game:** stop the game server, then log in; the client waits about 25 s, then the gate answers `PlayerLoginRsp` with `FAIL` and the client shows a prompt (record which), and logging in again after starting the game server works.
   - [ ] **In-game:** stop node, then log in; the client shows the prompt for `FAIL` (record which); start node, wait out its recovery window, and logging in works.
 - [x] **PLT-259** A login for a held uid answers `WAIT_OTHER_LOGIN`.

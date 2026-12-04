@@ -21,7 +21,8 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   `BannerOverrides` (an `up4` override also shows as `display_up4` unless that is overridden too),
   `BannerWindows`, `RawBannerEntry` and `apply_banner_windows` (an entry on a permanent schedule id
   replaces its always-open default, removing it restores the default; an ended entry closes its
-  schedule without the row checks, an unreadable one closes it with `error!`), `reload_banners`
+  schedule without the row checks, an unreadable one closes it with `error!`, one on a row left
+  out for its prefab with `debug!`), `reload_banners`
   (reloaded `GachaTables` swapped in, the kept raw entries applied again, `GachaSimpleInfoNotify`
   to every player here; every gacha read goes through `BannerSet::tables`), `check_reload` and
   `ReloadError` (reloaded tables refused whole on an empty schedule or any failing row).
