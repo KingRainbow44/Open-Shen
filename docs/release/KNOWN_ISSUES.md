@@ -98,6 +98,10 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 
 ### Co-op, friends and chat
 
+- **Request to Join does nothing after the host accepts while you are in the middle of some story
+  quest steps**, parts of the Prologue among them. The game keeps you in your own world during
+  those steps. Finish the step, then join; others can still join you.
+
 ### Resin and crafting
 
 - **Escoffier's elemental skill never cooks a dish.** Cook at a cooking pot instead.

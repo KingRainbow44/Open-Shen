@@ -569,6 +569,8 @@ pub struct CoopSection {
     pub enter_ttl_ms: u64,
     /// Beyond official, which leaves the visitor on "Pending Approval"; on by default (human).
     pub refuse_home_apply_run_out: bool,
+    /// Beyond official: an apply the 7.2 client would drop after the agree, for a `banType` step.
+    pub refuse_quest_banned_apply: bool,
 }
 
 impl Default for CoopSection {
@@ -578,6 +580,7 @@ impl Default for CoopSection {
             apply_ttl_ms: 15_000,
             enter_ttl_ms: 60_000,
             refuse_home_apply_run_out: true,
+            refuse_quest_banned_apply: false,
         }
     }
 }
@@ -1391,6 +1394,7 @@ check_every_ms = 5000
         assert_eq!(coop.apply_ttl_ms, 15_000);
         assert_eq!(coop.enter_ttl_ms, 60_000);
         assert!(coop.refuse_home_apply_run_out);
+        assert!(!coop.refuse_quest_banned_apply);
         let coop = load("[game.coop]\napply_ttl_ms = 30000\n")
             .unwrap()
             .game

@@ -233,6 +233,7 @@ mod tests {
             start_time_secs: 1_795_003_201,
             start_game_minutes: 480,
             mp_block: false,
+            client_mp_ban: false,
         };
 
         let wire = quest_proto(&quest);

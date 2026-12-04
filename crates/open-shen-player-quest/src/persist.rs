@@ -192,6 +192,7 @@ pub(crate) fn from_bin(bin: QuestCompBin, quests: &QuestTables) -> Result<QuestB
             start_time_secs: saved.start_time_secs,
             start_game_minutes: saved.start_game_minutes,
             mp_block: row.is_mp_block,
+            client_mp_ban: row.ban_type.is_some(),
         };
         book.quests.insert(id, quest);
     }
@@ -290,7 +291,7 @@ fn fit(quest: QuestId, mut progress: Vec<u32>, len: usize) -> Vec<u32> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{SubQuestRow, Table};
+    use open_shen_resources::{QuestBanGroup, SubQuestRow, Table};
 
     use super::*;
     use crate::api::state;
@@ -317,6 +318,7 @@ mod tests {
                 start_time_secs: 1_795_003_201,
                 start_game_minutes: 480,
                 mp_block: false,
+                client_mp_ban: false,
             },
         );
         let mut parent = ParentQuest::new(MAIN);
@@ -470,6 +472,24 @@ mod tests {
         let book = from_bin(to_bin(&sample()), &tables).unwrap();
 
         assert!(book.quest(NEXT).unwrap().mp_block);
+    }
+
+    #[test]
+    fn a_loaded_quest_carries_whether_its_row_has_a_ban_group() {
+        let row = SubQuestRow {
+            id: NEXT,
+            main: MAIN,
+            ban_type: Some(QuestBanGroup::TransportMap),
+            ..SubQuestRow::default()
+        };
+        let subs = Table::from_rows("subs", vec![row]).unwrap();
+        let tables = QuestTables::new(Table::default(), subs, Table::default(), Table::default());
+
+        let banned = from_bin(to_bin(&sample()), &tables).unwrap();
+        let plain = from_bin(to_bin(&sample()), &test_tables()).unwrap();
+
+        assert!(banned.quest(NEXT).unwrap().client_mp_ban);
+        assert!(!plain.quest(NEXT).unwrap().client_mp_ban);
     }
 
     #[test]

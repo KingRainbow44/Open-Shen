@@ -76,16 +76,17 @@ mod tests {
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::PlayerPropNotify;
     use open_shen_resources::{
-        MainQuestRow, QuestContent, QuestContentType, QuestTables, ResourcePack, SubQuestRow,
-        Table, TypeName,
+        MainQuestRow, QuestBanGroup, QuestContent, QuestContentType, QuestTables, ResourcePack,
+        SubQuestRow, Table, TypeName,
     };
     use open_shen_types::{MainQuestId, QuestId, Retcode};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
-    use crate::coop::judge::{blocking_quests, host_takes_guests};
-    use crate::coop::testing::{self, HOST, into_dungeon};
+    use crate::coop::CoopTimes;
+    use crate::coop::judge::{blocking_quests, guest_can_apply, host_takes_guests};
+    use crate::coop::testing::{self, GUEST, HOST, into_dungeon};
     use crate::runtime::testing::{LEVEL, fixture_pack};
 
     const BLOCKING: QuestId = QuestId(90101);
@@ -150,15 +151,31 @@ mod tests {
     /// The fixture pack whose only quest, `BLOCKING`, carries `isMpBlock` and never finishes.
     fn blocking_pack() -> ResourcePack {
         let sub = SubQuestRow {
+            is_mp_block: true,
+            ..SubQuestRow::default()
+        };
+        pack_with(sub)
+    }
+
+    /// As `blocking_pack`, but the quest carries a `banType` instead of `isMpBlock`.
+    fn banned_pack() -> ResourcePack {
+        let sub = SubQuestRow {
+            ban_type: Some(QuestBanGroup::TransportMap),
+            ..SubQuestRow::default()
+        };
+        pack_with(sub)
+    }
+
+    fn pack_with(sub: SubQuestRow) -> ResourcePack {
+        let sub = SubQuestRow {
             id: BLOCKING,
             main: MainQuestId(901),
             order: 1,
-            is_mp_block: true,
             finish_cond: vec![QuestContent {
                 kind: TypeName::Known(QuestContentType::FinishPlot),
                 ..QuestContent::default()
             }],
-            ..SubQuestRow::default()
+            ..sub
         };
         let main = MainQuestRow {
             id: MainQuestId(901),
@@ -235,6 +252,27 @@ mod tests {
             .insert(QuestBook::default());
         host.settle();
         assert_eq!(host.sent(), [1]);
+    }
+
+    #[test]
+    fn a_running_ban_group_quest_refuses_an_apply_only_with_the_option_on() {
+        let mut host = Host::placed(with_quests(), Some(banned_pack()));
+        force_accept(&mut host.world, host.player, BLOCKING, Gate::Skip).unwrap();
+        host.settle();
+        assert_eq!(guest_can_apply(&host.world, host.player, GUEST), Ok(()));
+
+        let times = CoopTimes {
+            refuse_quest_banned_apply: true,
+            ..CoopTimes::default()
+        };
+        host.world.insert_resource(times);
+        let refused = Err(Retcode::MP_QUEST_BLOCK_MP);
+        assert_eq!(guest_can_apply(&host.world, host.player, GUEST), refused);
+        assert_eq!(mp_mode_available(&host.world, host.player), Ok(()));
+
+        force_fail(&mut host.world, host.player, BLOCKING).unwrap();
+        host.settle();
+        assert_eq!(guest_can_apply(&host.world, host.player, GUEST), Ok(()));
     }
 
     #[test]

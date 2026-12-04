@@ -43,6 +43,7 @@ pub struct SubQuestRow {
     pub fail_parent: bool,
     pub is_rewind: bool,
     pub is_mp_block: bool,
+    pub ban_type: Option<QuestBanGroup>,
     /// Official `is_refresh_single_mode_only`; no 7.2 binout row has it, the accept overlay does.
     #[serde(skip)]
     pub is_refresh_single_mode_only: bool,
@@ -64,6 +65,19 @@ pub enum QuestShowType {
     Show,
     #[serde(rename = "QUEST_HIDDEN")]
     Hidden,
+}
+
+/// `banType`; the 7.2 client bans joining co-op under every group while the step runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum QuestBanGroup {
+    #[serde(rename = "BAN_GROUP_COMMON")]
+    Common,
+    #[serde(rename = "BAN_GROUP_TRANSPORT_ONLY")]
+    TransportOnly,
+    #[serde(rename = "BAN_GROUP_TRANSPORT_MAP")]
+    TransportMap,
+    #[serde(rename = "BAN_GROUP_TRANSPOR_GOTO_SCENE")]
+    TransportGotoScene,
 }
 
 /// Count-0 lines are padding too, as the pack builder reads them; kept, they'd block the overlay.
@@ -127,6 +141,19 @@ mod tests {
             TypeName::Known(QuestExecType::RollbackQuest)
         );
         assert!(second.accept.is_none());
+    }
+
+    #[test]
+    fn a_sub_quest_reads_its_ban_group_and_none_without_one() {
+        let banned: SubQuestRow = serde_json::from_str(
+            r#"{"subId": 35302, "mainId": 353, "banType": "BAN_GROUP_TRANSPORT_MAP"}"#,
+        )
+        .unwrap();
+        let plain: SubQuestRow =
+            serde_json::from_str(r#"{"subId": 35301, "mainId": 353}"#).unwrap();
+
+        assert_eq!(banned.ban_type, Some(QuestBanGroup::TransportMap));
+        assert_eq!(plain.ban_type, None);
     }
 
     #[test]
