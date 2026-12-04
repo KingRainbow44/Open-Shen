@@ -10426,7 +10426,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - [x] **In-game:** with achievement 81023 (`TALK_NUM`, 10000) open, note its count, then finish one talk with any NPC; the count rises by one.
   - [x] **In-game:** with achievement 81155 (`UNLOCK_SCENE_POINT` scene 3, point 351) open, walk up to domain entry 351 in scene 3 (area 17) until it unlocks; 81155 completes.
   - [x] **In-game:** on an account that unlocked domain entry 351 while 81155 was not yet counted, relog; 81155 shows complete.
-  - [ ] **In-game:** with `[game.world] climate_meter` on and push tip 1107 not yet shown (global watcher 1107, `ENTER_CLIMATE_AREA` 8), walk into a Tatarasuna climate area (`TatariRegion`, type 8); tip 1107 enters the tips list.
+  - [x] **In-game:** with `[game.world] climate_meter` on and push tip 1107 not yet shown (global watcher 1107, `ENTER_CLIMATE_AREA` 8), walk into a Tatarasuna climate area (`TatariRegion`, type 8); tip 1107 enters the tips list.
   - [ ] **In-game:** on a pack edit adding watchers 1200101 to 1200106 (activity 2001's `WORLD_GATHER` rows) to activity 2001's `watcherId` and pointing 1200101's param at a gather group the pack holds (302001005 is not in it), restart and run `open-shen-cli activity calendar set activity 2001001 2001 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; gather a point in that group; watcher 1200101 moves by one.
 - [x] **QST-236** The 3.4 gadget kinds that had no entry on main move their watchers as official (1 row each; `PLATFORM_START_MOVE` and `INTERACT_GADGET_WITH_INTERACT_ID` are QST-245): `GADGET_INTERACTABLE` (a script's `SetGadgetEnableInteract` turning gadget p0 interactable adds one for the world owner, official `Gadget::setEnableInteract`) and `KILL_GADGETS_BY_SPECIFIC_SKILL` (a gadget killed by a change carrying an ability adds one for every player in its scene when p0's abilities, p1's gadgets and p2's groups each list it or are empty, official `Gadget::onDie`).
   - unit-tested: world-gadget `turning_interact_on_tells_the_watchers_once`, `a_gadget_killed_by_an_ability_names_it_on_its_death`; world-combat `creature_died_carries_the_killing_change_s_ability`; player-watcher `gadget_interactable_counts_its_gadget_turning_interactable`, `kill_gadgets_by_specific_skill_counts_a_kill_every_filled_param_lists`
@@ -12347,7 +12347,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     Under `RUST_LOG=open_shen_script=debug` the log shows the group's `TD_DeathFieldStandard
     GroupLoad` line with death zone state 1 (its zone from the `ConfigDeathZone` overlay), then its
     line that it set `SGV_DeathZoneState` from that state.
-  - [ ] **In-game:** pack edit: set `"isDefaultOpen": true` on zone 330111 (level 3) in
+  - [x] **In-game:** pack edit: set `"isDefaultOpen": true` on zone 330111 (level 3) in
     `Server/ConfigDeathZone.json`, restart and log in with a fresh account (a held zone keeps
     its saved state), then `tp -644 135 3750 3` into it (scene 3); the team gets
     `DeathZone_AbilityGroup` and `SGV_DeathZone_ErosionLevel` (base plus extra erosion over 10,
@@ -12363,7 +12363,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     `is_enabled` false notify. Relog standing inside the zone: `PlayerDeathZoneNotify` with zone
     330111 comes on entry, before the first `RegionalPlayInfoNotify`, which comes with
     `is_in_region` true.
-  - [ ] **In-game:** pack edit: zone 330111 open on a fresh account as in the first death zone
+  - [x] **In-game:** pack edit: zone 330111 open on a fresh account as in the first death zone
     play check; let the team fall inside it with the extra erosion above 0 and revive; before
     the revive transfer `RegionalPlayInfoNotify` shows `DeathZoneExtraErosion` (3001) at 0 and
     `SGV_DeathZone_ErosionLevel` drops to the base's level.
@@ -12403,7 +12403,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
 - [x] **FEA-398** Death zone erosion by level (official `getDeathZoneErosionConfig`, `updateBaseErosionVar`, `updateExtraErosionVarOnTimer`): a zone's level picks its `DeathRegionLevelExcelConfigData` row for the base erosion and the erosion per tick of the death zone play.
   - unit-tested: resources `death_region_levels_read_the_scrambled_7_2_keys_level_0_included`; feature-exploration `erosion_config_reads_the_zones_level_row`, `the_extra_var_tops_out_at_what_the_base_leaves_under_the_limit`, `a_new_base_cuts_the_extra_to_stay_under_the_limit`, `the_timer_grows_the_extra_to_its_max_and_wears_it_off_to_0`, `the_death_zone_extra_erosion_tops_out_at_what_the_base_leaves`, `the_timer_grows_the_extra_inside_and_wears_it_off_outside`, `the_timer_does_nothing_without_the_level_row_it_reads`
   - see also: FEA-176
-  - [ ] **In-game:** pack edit: set `"isDefaultOpen": true` on zone 330111 (level 3) in
+  - [x] **In-game:** pack edit: set `"isDefaultOpen": true` on zone 330111 (level 3) in
     `Server/ConfigDeathZone.json`, restart and log in with a fresh account (a held zone keeps
     its saved state), then `tp -644 135 3750 3` into it (scene 3); the client gets a
     `RegionalPlayInfoNotify` for the death zone play with `DeathZoneBaseErosion` (3000) at the
