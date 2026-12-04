@@ -1132,7 +1132,7 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
 
 - [x] **ACC-162** Starting expeditions (`AvatarExpeditionStartReq`, the 7.2 list): several avatars in one request, each checked in official order (open state conds, hours, a free formal avatar, alive (ACC-269), never the traveler, the slot limit of five from rank 36); a refused entry is skipped.
   - unit-tested: player-core `one_request_sends_two_avatars_and_answers_with_both`, `a_start_request_reads_the_7_2_list_before_the_single_fields`, `a_refused_entry_is_skipped_and_an_all_refused_request_answers_its_retcode`, `the_traveler_cannot_go_on_an_expedition`, `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`
-  - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point 7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers' Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between, the avatar shows as done, the reward is collected and the avatar is free again. Call back a second one early; it returns with no reward. Both states hold after a relog.
+  - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point 7), then from waypoint 10 (scene 3, x 2281, z -868, Mondstadt city) walk to Katheryne at the Adventurers' Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between, the avatar shows as done, the reward is collected and the avatar is free again. Call back a second one early; it returns with no reward. Both states hold after a relog.
   - [x] **In-game:** send two characters on expeditions at once; both show as dispatched, and after their time both rewards can be collected.
   - [x] **In-game:** `prop player_level 36`, then open Expeditions at Katheryne; five avatars can be out on expeditions at once.
 - [x] **ACC-163** An expedition finishes on a wall timer after its hours (across a relog, and correctly after the clock is set back, keeping the time it had left and resent at once), the avatar shows as done (`AvatarExpeditionDataNotify`) and the watchers hear it.
@@ -10156,7 +10156,7 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - [ ] **In-game:** finish a monster commission, relog at once and go back to its marker; its groups are gone without waiting the 30 minutes.
 - [x] **QST-118** The daily bonus: with four of the day's commissions done, Katheryne's reward talk (or `TakeDailyTaskScoreRewardReq`) takes the score reward once.
   - unit-tested: player-quest `the_score_reward_needs_enough_finished_tasks_and_is_taken_once`, `finishing_the_score_talk_takes_the_score_reward_once`
-  - [ ] **In-game:** with four of today's commissions done and no quest step holding Katheryne (NPC 1512: while Windtrace, activity 5023, is open its step 7066001 holds her, so play that talk to its end first), from waypoint 6 (scene 3, x 2683, z -1642) walk to her at the Adventurers' Guild; her options include the gold "Claim Daily Commission Reward" (talk 2010137), and finishing it lands the daily bonus in the bag once. Talking to her again offers only the grey one (talk 2010138, already claimed).
+  - [x] **In-game:** with four of today's commissions done and no quest step holding Katheryne (NPC 1512: while Windtrace, activity 5023, is open its step 7066001 holds her, so play that talk to its end first), from waypoint 10 (scene 3, x 2281, z -868, Mondstadt city) walk to her at the Adventurers' Guild; her options include the gold "Claim Daily Commission Reward" (talk 2010137), and finishing it lands the daily bonus in the bag once. Talking to her again offers only the grey one (talk 2010138, already claimed).
     - FAIL 2026-12-04 R-6: no reward option; Katheryne opened Windtrace's talk 7066001 instead (its greeting "Welcome, adventurer..."), and its one `NpcTalkReq` came back -1: a same-scene `ENTER_GOTO` the client never answered with `EnterSceneReadyReq` had left the player entering, with no location, so 7066001 kept holding her. The daily data sent matched what the 7.2 client reads (060, 12-04 entry).
 - [x] **QST-119** The commission screen's city filter (`DailyTaskFilterCityReq`) must name an open city and is kept for the next refreshes.
   - unit-tested: player-quest `the_filter_city_must_exist_and_be_open`, `the_filter_city_rsp_echoes_the_requested_city_on_success_and_refusal`
@@ -11013,10 +11013,10 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [x] **In-game:** open the shop from the Paimon menu; every tab the client shows (Paimon's Bargains, Recommended, Crystal Top-Up, ...) opens with its goods and none stays empty or loading.
 - [x] **FEA-34** Buy limits count per cycle (day, three days, week, month) from the reset hour in the region's time zone; the bought count resets after a cycle boundary and the refresh countdown names the next reset.
   - unit-tested: feature-shop `the_cycle_reads_its_type_and_param`, `a_daily_cycle_starts_at_the_reset_hour`, `a_three_day_cycle_counts_from_the_row_begin`, `a_weekly_cycle_starts_on_its_week_day_at_the_reset_hour`, `a_monthly_cycle_starts_on_its_month_day_at_the_reset_hour`, `no_cycle_never_refreshes`, `periods_passed_matches_the_official_day_week_and_month_counts`, `the_next_refresh_is_the_next_reset_on_the_cycle_s_day`, `a_region_east_of_utc_resets_earlier`, `days_and_weeks_turn_at_the_reset_hour`, `the_wall_clock_text_is_on_the_region_time_zone`, `bought_resets_after_a_cycle_boundary`, `a_purchase_before_the_row_begin_counts_none`, `a_zero_buy_limit_is_unlimited`, `a_purchase_in_a_later_cycle_holds_through_that_cycle_after_a_rewind`
-  - [x] **In-game:** set `[game.daily] timezone = "America/New_York"`, restart, run `tp 2683 200
-    -1642 3` (Mondstadt), open Blanche's general goods (shop 1004) and select Wheat; its refresh
+  - [x] **In-game:** set `[game.daily] timezone = "America/New_York"`, restart, run `tp 2265.4 216.1
+    -897.5 3` (Mondstadt), open Blanche's general goods (shop 1004) and select Wheat; its refresh
     countdown ends at 04:00 New York time (09:00 UTC in winter), not 04:00 UTC.
-  - [x] **In-game:** `time shift +1d`, `tp 2683 200 -1642 3` and buy Wheat at Blanche's general
+  - [x] **In-game:** `time shift +1d`, `tp 2265.4 216.1 -897.5 3` and buy Wheat at Blanche's general
     goods (shop 1004) up to its limit, then `time reset` and relog; Wheat still shows no purchases
     left and another buy is refused.
 - [x] **FEA-35** Rotating goods (Paimon's Bargains' monthly characters and weapons) sell the official `getSellingItemId` pick from the rotation anchor (`[game.shop] rotate_anchor`, 2020-10-01 by default).
@@ -11635,7 +11635,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - unit-tested: feature-craft `take_all_collects_every_finished_item_and_keeps_unfinished_queues`, `take_all_with_nothing_finished_succeeds_with_empty_lists`, `take_all_reports_a_queue_without_its_row_and_claims_the_rest`
   - [x] **In-game:** with `prop player_level 20`, `openstate 37 1`, `prop player_forge_point
     100000`, `give 101001 6`, `give 101003 12` and `give 202 1000`, at the Mondstadt blacksmith (`tp
-    2683 200 -1642 3`, scene 3) forge 3 Enhancement Ore (3 s each) and, in a second queue, 3 Mystic
+    2212.5 210.5 -925 3`, scene 3) forge 3 Enhancement Ore (3 s each) and, in a second queue, 3 Mystic
     Enhancement Ore (180 s each). About 4 minutes in, with one Mystic ore done, press claim all; 3
     Enhancement Ore and 1 Mystic Enhancement Ore arrive in one reward popup and the other 2 keep
     forging.
@@ -14841,7 +14841,7 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
   - [x] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log in again outside the home; the furnishing inventory shows that piece as placed.
 - [x] **HOM-32** Outside the home the realm screens read the owner's snapshot: trust rank, current realm and adeptal energy as last saved, never trust rank 1 for a levelled home.
   - unit-tested: feature-home `the_basic_info_outside_the_home_comes_from_the_snapshot`, `the_comfort_info_outside_the_home_names_only_the_current_realm`, `a_home_never_levelled_shows_trust_rank_one`
-  - [x] **In-game:** enter your realm, place a furnishing and save, note the trust rank and adeptal energy on the Tubby menu, leave, then relog in Teyvat (`tp 2683 200 -1642 3`, scene 3, Mondstadt); without entering the realm, the login's `HomeBasicInfoNotify` carries that trust rank and realm and `HomeComfortInfoNotify` that adeptal energy, not trust rank 1 with none.
+  - [x] **In-game:** enter your realm, place a furnishing and save, note the trust rank and adeptal energy on the Tubby menu, leave, then relog in Teyvat (`tp 2260 222 -900 3`, scene 3, Mondstadt); without entering the realm, the login's `HomeBasicInfoNotify` carries that trust rank and realm and `HomeComfortInfoNotify` that adeptal energy, not trust rank 1 with none.
 - [x] **HOM-33** The weekend djinn spots stay on the server: a weekday arrangement carries no `weekend_djinn_info_list` and only one Tubby stands.
   - unit-tested: world-home `weekend_djinn_spots_never_cross_the_wire`, `applying_a_client_arrangement_keeps_the_configs_weekend_djinn_spots`
   - [x] **In-game:** in your own realm on a weekday, only one Tubby stands at the djinn spot; `HomeGetArrangementInfoRsp` carries no `weekend_djinn_info_list`.
@@ -16108,7 +16108,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - unit-tested: game `a_solo_owner_is_listed_with_its_card`, `the_owner_lists_its_guests_and_a_guest_is_unlisted_whatever_its_setting`, `a_player_in_a_single_player_scene_is_unlisted`, `an_owner_with_a_draft_invite_out_is_unlisted_until_it_settles`, `an_owner_leaving_for_its_own_home_stays_listed`
   - [ ] **In-game:** with three clients, B alone and entering freely is on C's co-op list; B joins A's world as a guest; C refreshes the list and B is gone while A is listed.
   - [ ] **In-game:** B, alone and listed, starts a world gallery challenge; while it runs A's uid search for B shows the not-found message, and after it ends A's next search finds B again.
-  - [ ] **In-game:** B, alone and listed, runs `tp 3.583 0 4.232 1068` (the single player bartender room); within a minute A's uid search for B shows the not-found message. B runs `tp 2683 200 -1642 3`; A's next search finds B again.
+  - [ ] **In-game:** B, alone and listed, runs `tp 3.583 0 4.232 1068` (the single player bartender room); within a minute A's uid search for B shows the not-found message. B runs `tp 2260 222 -900 3`; A's next search finds B again.
   - [ ] **In-game:** A, listed and entering freely, closes its client; B's next co-op list refresh no longer shows A, and a uid search for A answers not online; A logs in again within two minutes and B's next refresh shows A again.
   - [ ] **In-game:** A, listed and entering freely, takes three guests; client E's co-op list no longer shows A, and shows it again after one guest leaves.
   - [ ] **In-game:** A logs in with "no entry" set; B's co-op list and a uid search for A find nothing; once A switches to "enter freely", B's next refresh shows A.
