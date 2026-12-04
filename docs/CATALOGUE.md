@@ -1560,11 +1560,11 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-327** `group suite <group> <suite>` refreshes a group loaded in the target's scene to that suite (official GM `GROUP REFRESH <group> <suite>`) through script `RefreshGroup`'s path: the main suite is replaced and its refresh triggers run; a suite the script lacks is refused, and a refresh a `ban_refresh` suite defers is reported as such.
   - unit-tested: game `group_suite_takes_a_group_and_a_suite_id`
   - see also: ACC-232, WLD-124
-  - [ ] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load`), `dynamicgroup reg 133004441 @<uid>`, then `group suite 133004441 1 @<uid>`; the reply says `refreshed group 133004441 to suite 1` and challenge worktop 441004 appears with its start option. `group suite 133004441 4 @<uid>` answers `group 133004441: suite 4 does not exist`.
+  - [x] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load`), `dynamicgroup reg 133004441 @<uid>`, then `group suite 133004441 1 @<uid>`; the reply says `refreshed group 133004441 to suite 1` and challenge worktop 441004 appears with its start option. `group suite 133004441 4 @<uid>` answers `group 133004441: suite 4 does not exist`.
 - [x] **ACC-328** `worktop <config_id|entity_id> <option>` selects a worktop option for the target as its client's `SelectWorktopOptionReq` would, every check of the request kept (visible, within reach, a worktop, the guest rule, the option offered): `EVENT_SELECT_OPTION` on the gadget's group and the quest and watcher event follow. A gadget entity id (7.2 layout) or a config id unique among the scene's worktops names it.
   - unit-tested: game `worktop_reads_a_gadget_entity_id_by_its_category_else_a_config_id`; world-gadget `a_gm_select_runs_the_request_checks_and_raises_select_option`
   - see also: ACC-327, WLD-280
-  - [ ] **In-game:** after ACC-327's check, stand by worktop 441004 and type `worktop 441004 177 @<uid>`; the reply says `selected option 177 on worktop <entity id> (config 441004 of group 133004441): raised EVENT_SELECT_OPTION`, the worktop vanishes, challenge 233 starts and monsters 441001 and 441003 appear. `worktop 441004 177 @<uid>` again answers `no worktop 441004 in the player's scene`.
+  - [x] **In-game:** after ACC-327's check, stand by worktop 441004 and type `worktop 441004 177 @<uid>`; the reply says `selected option 177 on worktop <entity id> (config 441004 of group 133004441): raised EVENT_SELECT_OPTION`, the worktop vanishes, challenge 233 starts and monsters 441001 and 441003 appear. `worktop 441004 177 @<uid>` again answers `no worktop 441004 in the player's scene`.
 - [x] **ACC-233** `leveltag <id>` switches a level tag in the target's own world; `dungeon <id>` enters a domain and leaving returns the player where it was.
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
   - see also: WLD-98
@@ -10216,7 +10216,7 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - [x] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the commission completes and its reward lands in the bag.
 - [x] **QST-117** A finished commission's groups unregister 1800 s later, or at once when the player leaves.
   - unit-tested: player-quest `a_finished_task_s_groups_unregister_after_the_delay`, `leaving_unregisters_a_finished_task_s_groups_at_once`
-  - [ ] **In-game:** finish a monster commission, relog at once and go back to its marker; its groups are gone without waiting the 30 minutes.
+  - [x] **In-game:** finish a monster commission, relog at once and go back to its marker; its groups are gone without waiting the 30 minutes.
     - FAIL 2026-12-04 C-15: commission 10102 finished (8/8, reward in the bag), relog at once and back at the marker; group 133001306's gadgets (configs 3241, 3242) appear again, and the camp group 133001034 it replaced does not come back.
 - [x] **QST-118** The daily bonus: with four of the day's commissions done, Katheryne's reward talk (or `TakeDailyTaskScoreRewardReq`) takes the score reward once.
   - unit-tested: player-quest `the_score_reward_needs_enough_finished_tasks_and_is_taken_once`, `finishing_the_score_talk_takes_the_score_reward_once`
@@ -11596,7 +11596,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - [x] **In-game:** on a pack carrying the seeded `unlockMethod` column, run `give 221024 1` and use it (forge 17001, a post-3.4 row a formula item names); the blacksmith lists forge 17001 with the new mark, and the server log shows no "can not be unlocked by formula" warning.
 - [x] **FEA-101** Cooking (`PlayerCookReq`, open state 9): pays the ingredients, then grants the dish at the cooked quality; only a perfect cook raises proficiency up to the recipe's max; a closed state, locked recipe, short ingredient or quality above perfect is refused before paying.
   - unit-tested: feature-craft `a_zero_count_cooks_one_dish`, `a_closed_cook_state_is_refused_before_any_payment`, `a_locked_recipe_is_refused_before_any_payment`, `a_quality_above_perfect_fails`, `a_short_ingredient_is_item_count_not_enough`, `only_a_perfect_cook_raises_proficiency`, `proficiency_never_exceeds_the_recipe_max`
-  - [ ] **In-game:** run `openstate 9 1`, `give 100064 4`, `give 100012 4` and `tp 2683 200 -1642 3`
+  - [x] **In-game:** run `openstate 9 1`, `give 100064 4`, `give 100012 4` and `tp 2683 200 -1642 3`
     (scene 3, Mondstadt); at the cooking pot by the Good Hunter, cook Sweet Madame manually and hit
     the perfect zone; the dish arrives, proficiency rises by one and 2 Fowl and 2 Sweet Flower are
     taken. Cook it again outside the perfect zone; the dish arrives and proficiency stays put
