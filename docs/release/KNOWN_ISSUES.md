@@ -88,8 +88,6 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   stage rules are not in play.** None yet.
 - **Automatic Artistry can't be played.** None yet.
 - **Card game journey stages that draft a deck can't be opened.** None yet.
-- **Playing Lepine-Pauline or Mystique Soup can leave the duel stuck on "Choose a card".** Leave
-  these cards out of your deck for now.
 - **Mavuika can't act when she is the character you open a duel with: every action shows
   "Character has insufficient Fighting Spirit".** Open with another character and switch to her
   once one of your characters has used a normal attack.
@@ -277,8 +275,8 @@ feature not built, or failing its smoke step, gets an entry too.
   projector of scene 1's group 111101178 (config 178001, gadget 70360275) and use it to show its
   screen, then to ...
 - WLD-410, blocked: prerequisite (no live 7.2 scene places a projector: 70360275 is the only
-  `Projector` gadget, and its one placement is group 111101178 of scene 1, the excel's `NotUse` test
-  scene, a `dynamic_load` group nothing registers ... Check: `tp 2988 336 -1083 1` to the projector
+  `Projector` gadget, and its one placement is group 111101178 of scene 1, the excel's test scene,
+  a `dynamic_load` group nothing registers ... Check: `tp 2988 336 -1083 1` to the projector
   of scene 1's group 111101178 (config 178001, gadget 70360275) and use it to show its screen, then
   to ...
 - WLD-410, FAIL 2026-12-03 D-3: no use prompt on the projector (see the item above). Check: at the
