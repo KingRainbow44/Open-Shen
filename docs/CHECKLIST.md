@@ -212,6 +212,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   middle of the 7.2 table and the turn hung: the pick was placed as a new guid. The picked offer
   card itself now goes to the effect's place, the unpicked ones dropped (076, 12-04 entry).
   Tests: GCG-71.
+- [ ] **C-25** (fixed for rerun) Lepine-Pauline's picked card still stuck in the middle of the
+  7.2 table: the pick pack announced the offered guid as `NewCard` a second time, which resets a
+  card the client already holds. The pick now only adds it to its place (076, Select). Tests:
+  GCG-71.
 - [ ] **C-17** (fixed for rerun) `gcg dice` left the old dice on the 7.2 table: the GM change now
   names every slot as official `setDice` does, the emptied ones invalid. Tests: ACC-313.
 - [ ] **C-20** (built) `gcg hand <card_id>` puts an action card into the target's duel hand at once
