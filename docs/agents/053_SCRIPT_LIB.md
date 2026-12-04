@@ -4496,3 +4496,10 @@ the feature each proves:
   runs 062's `unlock_float_signal` on the scene owner and answers 0, or -1 on a refusal; test
   `unlock_float_signal_answers_through_the_owner_s_summer_time` replaces
   `unlock_float_signal_answers_minus_one`.
+- [12-04-2026] (09:05:24) `fix/script-player-quest-quest-state-entity-zero`, C-19 (QST-71):
+  official 3.4 `GetQuestState` gives entity id 0 no meaning. `Scene::findEntity` looks 0 up like
+  any id, finds nothing, and the call answers `QUEST_STATE_NONE`; no sibling quest binding takes
+  an entity. The binding already does this, so nothing changed beyond the pinning test
+  `get_quest_state_reads_entity_0_as_no_avatar_not_the_context_player`. The pack's scripts for
+  groups 133004148, 133004149 and 133001244 (not official groups) pass 0 and expect the context
+  player; they need `evt.target_eid`, a pack change.
