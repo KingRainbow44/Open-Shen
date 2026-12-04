@@ -238,12 +238,13 @@ fn put_back_overworld(world: &mut World, player: Entity) {
     }
 }
 
-/// A crash saved a level's values on the real avatars; the next arrival outside one restores.
+/// A relog or crash leaves a level without `DungeonLeft`; the next arrival outside one restores.
 fn tower_arrived(world: &mut World, finished: &TransferFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) else {
         return;
     };
     if !in_tower_level(world, player) {
+        unlock_team(world, player);
         put_back_overworld(world, player);
     }
 }
