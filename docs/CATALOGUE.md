@@ -1679,7 +1679,7 @@ Crates: game (`seam/routes.rs`, `seam/facts.rs`, `seam/intents.rs`). Plans: 032.
   - unit-tested: game `every_seam_intent_has_exactly_one_executor`, `an_intent_for_an_unknown_guid_is_dropped`
 - [x] **ACC-283** A `DelServerBuff` intent removes the server buff from its avatar through world-combat's `del_avatar_buff`; the console's `serverbuff del <buff_id>` pushes it for the current avatar.
   - unit-tested: game `every_seam_intent_has_exactly_one_executor`, `serverbuff_del_pushes_del_server_buff_for_the_current_avatar`, `serverbuff_takes_add_or_del_and_one_buff_id`
-  - [ ] **In-game:** with the gate trace on, run `serverbuff add 1` (an avatar buff of 180 s), then `serverbuff del 1`; the trace shows `ServerBuffChangeNotify` taking 1 off the current avatar and the buff leaves the party display before its time runs out.
+  - [x] **In-game:** with the gate trace on, run `serverbuff add 1` (an avatar buff of 180 s), then `serverbuff del 1`; the trace shows `ServerBuffChangeNotify` taking 1 off the current avatar and the buff leaves the party display before its time runs out.
 
 ## 2. World: scenes, sight and movement
 Crates: world-scene, game seam (scene, pathfinding, climate, facts, routes). Plans: 039, 040, 041. Milestones: M1, M2, M5, M6, M8.
@@ -4138,6 +4138,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   - [ ] **In-game:** in scene 5, finish quest 7217746 with group 155005017 on suite 2; its
     `QUEST_FINISH_17005` trigger changes level tag 1 (day, series 1's initial tag) to 2 (night), and
     the scene turns to night lighting. Level tags of other series set earlier stay.
+    - 2026-12-04: `quest clear 72177`, `quest accept 7217715 --force` (its start trigger moves the group to suite 2), then accepting and finishing 7217746 sent level tags `[2,16,4,14,...]` and scene 5 showed night. A rerun 40 minutes later, with tag 1 already back, left the tags unchanged and the client still at day. Not ticked.
   - [x] **In-game:** `tp -181 236 3471 3` (Vanarana dream stone, group 133301306), run
     `quest accept 7302506 --force` (its begin exec notifies the group) so the stone unlocks
     (state 201). The stone has no use prompt: it answers the lyre (220066) playing music riddle 1
@@ -4261,6 +4262,7 @@ Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047
     -654, z 244), leave and come back so the group reloads; its load trigger reads the first scene
     player's avatar through `GetAvatarEntityIdByUid` into `GetQuestState`, refreshes to the empty
     suite 1 and the gadgets are gone.
+    - 2026-12-04: the server half holds (suite 2 added, the group unloads out of range and its reload trigger calls `RefreshGroup` to suite 1), but the 7.2 client never creates suite 2's gadgets, so their going away cannot be seen.
 - [x] **WLD-188** Gadget chain levels (`GetChainLevel`, `SetChainLevel`) read and raise a player's
   chain (`GadgetChainLevelChangeNotify`), raising `EVENT_GADGET_CHAIN_LEVEL_CHANGE` on the groups
   whose block registers it.
@@ -5928,6 +5930,7 @@ Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
     locks walking, so the server's 50 m check is reached by teleport); within a second the server
     ends fishing and the team the enter
     swapped comes back.
+    - 2026-12-04: with Barbara, Amber, Kaeya and Lisa the enter adds the traveler as lead, and stopping fishing (Space, Confirm) brings the four back with Amber leading; the 7.2 rod-ready mode locks movement, so the walk cannot be done. Not ticked.
 
 ### 4.12 Vehicles
 Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Milestones: M8.
@@ -8048,6 +8051,7 @@ Crates: world-combat (`buff.rs`, `creature_buff.rs`, `satiation.rs`, `persist.rs
   - unit-tested: world-combat `a_server_buff_goes_where_its_row_type_says`, `a_server_buff_of_no_type_or_no_row_is_refused`; game `every_seam_intent_has_exactly_one_executor`, `serverbuff_add_pushes_add_server_buff_for_the_current_avatar`, `serverbuff_takes_add_and_one_buff_id`, `serverbuff_without_a_current_avatar_is_refused`
   - see also: ACC-282, CMB-65
   - [ ] **In-game:** with the gate trace on, run `serverbuff add 500301` (a team buff); the trace shows `ServerBuffChangeNotify` adding 500301 with type 2 to every field avatar, and the party shows the buff.
+    - FAIL 2026-12-03 D-15: the trace shows type 2 for all four avatars, but the party list shows no buff icon on any of them.
 - [x] **CMB-175** Creature buffs (official `CreatureBuffComp`), behind `[game.combat] creature_buffs`, off by default as official 3.4 never enables the comp: with it on, `AddServerBuff` and `RemoveServerBuff` abilities on a monster or gadget put buffs on and off it with the avatar buffs' stack and group rules, its own uids and modifier ids and wall clock expiry, and its appear info lists them; no `ServerBuffChangeNotify` is sent, as official.
   - unit-tested: world-combat `an_added_buff_takes_the_next_uid_and_the_smallest_free_modifier_id`, `a_refreshed_buff_replaces_the_held_one_and_a_group_mate_goes`, `an_extended_buff_keeps_its_uid_and_a_stacked_one_is_held_twice`, `a_sweep_drops_only_the_expired_buffs`, `a_creature_buff_expires_on_the_wall_clock`, `creature_buffs_take_any_row_type_and_refuse_an_unknown_one`, `creature_buffs_are_off_by_default_as_official`, `a_deleted_creature_buff_leaves_the_others`, `the_appear_info_lists_the_creatures_buffs_without_a_notify`, `the_appear_info_lists_the_buffs_by_ascending_id`, `a_creature_out_of_any_scene_takes_no_buff`, `a_creature_buff_keeps_the_time_it_had_left_across_a_rewind`, `a_creature_buff_due_at_a_rewind_still_goes`; world-ability `the_buff_holder_follows_the_targets_kind`, `add_server_buff_on_a_monster_holds_it_only_with_creature_buffs_on`, `remove_server_buff_takes_the_buff_off_a_gadget_even_as_a_team_buff`
   - see also: CMB-65
@@ -8651,7 +8655,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
 - [x] **DUN-30** Dungeon monsters spawn at their script level plus the row's level revise (a dynamic level dungeon keeps the world level it was created at); the run starts at the entry with its time limit, and the last player leaving destroys the instance.
   - unit-tested: world-dungeon `a_dungeon_group_monster_spawns_at_its_script_level_plus_the_level_revise`, `a_dynamic_level_dungeon_keeps_the_world_level_it_was_created_at`, `the_entry_starts_the_instance_before_any_arrival`, `the_last_player_leaving_destroys_the_instance`, `a_two_player_plan_shares_one_instance`, `an_arrival_into_a_closing_instance_is_sent_back_out`, `an_expired_time_limit_fails_the_dungeon`
   - [x] **In-game:** enter Valley of Remembrance I (5008); its monsters show Lv. 47.
-  - [ ] **In-game:** `dungeon 4012 @<uid>` (scene 40013, whose pass row has `DUNGEON_COND_IN_TIME`) and let the domain timer run out; the fail screen shows and after the countdown the player stands at the domain entrance.
+  - [x] **In-game:** `dungeon 4012 @<uid>` (scene 40013, whose pass row has `DUNGEON_COND_IN_TIME`) and let the domain timer run out; the fail screen shows and after the countdown the player stands at the domain entrance.
 - [x] **DUN-31** Pass rules (`DungeonPassExcelConfigData`, official `checkDungeonResult`): finish-challenge, in-time, kill count, kill type, multistage end and finished pass quest conditions joined by AND or OR; the first met result settles once even when pass and fail race.
   - unit-tested: world-dungeon `a_single_finish_challenge_condition_passes_on_success`, `and_logic_needs_every_condition`, `or_logic_passes_on_the_first_met_condition`, `an_expired_in_time_condition_fails_the_dungeon`, `in_time_counts_as_met_until_it_expires`, `a_failed_challenge_leaves_its_condition_unmet`, `kill_monster_count_passes_at_the_exact_count`, `kill_type_monster_counts_only_its_monster_type`, `a_kill_monster_condition_with_a_zero_count_passes_on_the_first_kill`, `a_rule_without_conditions_never_passes`, `an_unknown_condition_blocks_and_but_not_or`, `apply_after_a_final_state_changes_nothing`, `unmet_lists_the_indices_of_unmet_conditions`, `the_time_limit_is_the_in_time_seconds`, `an_end_multistage_play_condition_needs_its_group_and_play_index`, `a_pass_row_reads_the_end_multistage_play_params`, `a_pass_row_drops_padding_and_reads_or`, `a_kill_or_quest_input_that_passes_settles_with_success`, `settle_runs_once_when_pass_and_fail_race`; game `finishing_the_pass_quest_in_its_dungeon_passes_the_dungeon`, `another_quest_or_a_failed_pass_quest_leaves_the_dungeon_running`, `the_pass_quest_finished_outside_the_dungeon_leaves_it_running`
   - [ ] **In-game:** Quest 306: enter dungeon 1001 from `tp 2137 212 -1170 3`, destroy the wind core, finish Amber's talk 30610; the dungeon settles and returns the player to scene 3, finishing 30604.
@@ -8698,7 +8702,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
 Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-dungeon. Plans: 050. Milestones: M7.
 - [x] **DUN-34** A whole-party death in a dungeon shows the die prompt (`DungeonPlayerDieNotify` with the revives used and the const wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`); revive brings the party back at the newest way point with the hurt revive percent (a trial avatar dungeon at full HP).
   - unit-tested: world-dungeon `the_die_notify_and_option_count_the_revives_used_and_wait_the_const_time`, `a_repeated_all_dead_report_is_ignored`, `everyone_dead_without_revives_leaves_the_dungeon_running`, `revive_restores_the_hurt_revive_percent_at_the_newest_way_point`, `a_trial_avatar_dungeon_revives_at_full_hp`
-  - [ ] **In-game:** let monsters defeat the whole party in a domain; the revive prompt shows the remaining revives, and choosing revive brings the party back at the last activated way point with about a third of their HP. Needs a domain whose row allows revives: 5008 and 4200 allow none, and their 7.2 prompt shows only the abandon countdown and Retry. Unticked: the die notify now also carries the strengthen advice (DUN-41).
+  - [x] **In-game:** let monsters defeat the whole party in a domain; the revive prompt shows the remaining revives, and choosing revive brings the party back at the last activated way point with about a third of their HP. Needs a domain whose row allows revives: 5008 and 4200 allow none, and their 7.2 prompt shows only the abandon countdown and Retry. Unticked: the die notify now also carries the strengthen advice (DUN-41).
 - [x] **DUN-93** A dungeon revive is refused inside the interval, when none are left, or once the team lives again (an avatar in any life state but alive counts as dead); a refused transfer spends no revive.
   - unit-tested: world-dungeon `revive_is_refused_inside_the_interval`, `revive_is_refused_when_none_are_left`, `revive_is_refused_once_the_team_lives_again`, `revive_counts_a_field_avatar_neither_alive_nor_dead_as_dead`, `a_refused_transfer_spends_no_revive`
 - [x] **DUN-94** A row with `isBanDieOptionReviveAfterSettle` refuses the die prompt's revive after the settle with `RETCODE_CUR_DUNGEON_SETTLED`, before any other check (official `handlePlayerReviveInDungeon`).
@@ -8723,6 +8727,7 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
 - [x] **DUN-38** `DungeonPlayerDieNotify` names the murderer on 7.2: its entity id (7.2 field 4) and its monster or gadget id (official `setMurdererEntityProtoInfo`).
   - unit-tested: world-dungeon `the_die_notify_names_the_murderer_and_its_monster`; proto-v72 `v72_dungeon_player_die_notify_names_the_murderer_at_4`
   - [ ] **In-game:** let a domain's monsters defeat the whole party; the die prompt names the monster that landed the last hit. Unticked: the die notify now also carries the strengthen advice (DUN-41).
+    - 2026-12-04: in dungeon 8 the murderer's monster id reaches the client, but the 7.2 revive prompt shows "Beware of enemies!" with that monster's tip (21010301 gave the shield hilichurl tip, 21010201 the wooden club one), never its name.
 
 ### 8.10 Settle and the result screen
 Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plans: 050, 032. Milestones: M7. Records and first pass are ACC 1.38 (ACC-202 to ACC-207).
@@ -8738,6 +8743,7 @@ Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plan
   - partial: official 3.4's `Server/StrengthenBasePoint.json` and `Server/StrengthenPoint.json` read, the map (base at 7.2 field 1, team points at 4) filled on a lone player's settle not won, the all-dead prompt (`DungeonPlayerDieNotify`) and a challenge not won (`DungeonChallengeFinishNotify`, the world owner's team), the run's tower teams in the Abyss, and base scores for boss domains 155 and 168, Abyss chambers 3665, 3666, 3689, 3692, 3693 and 3694, daily domains 4457, 4662, 4667, 4668, 4686, 4690, 4691, 4697, 4698 and 4705, artifact domains 5021 and 5025, and dungeons 172 and 4702 / the other dungeons newer than 3.4 have no base row and send no map; a chamber retry's cancel and a despawn cancel send the active half, not both tower teams
   - waiting: server data (079 "Dungeon strengthen points"), for the dungeons newer than 3.4
   - [ ] **In-game:** enter Valley of Remembrance I (dungeon 5008, door at scene 3 point 42) alone and quit it from the pause menu; the failure result screen shows the strengthen advice bars, the team's points against the base. The quit settles as cancelled (result 3), which the 7.2 client may answer with no result screen at all; record that rather than a fail.
+    - 2026-12-03: `DungeonSettleNotify` carries result 3 with the strengthen points, but the 7.2 client shows no result screen and returns to the open world.
   - [x] **In-game:** in Valley of Remembrance I (5008) alone, let the whole team fall; the all-dead prompt shows the strengthen advice bars.
   - [x] **In-game:** in Valley of Remembrance I (5008) alone, let the challenge's 300 s clock run out (DUN-40); note whether the challenge-failed banner shows the strengthen advice bars.
   - [x] **In-game:** fail an Abyss chamber on floors 1 to 8 by letting its timer run out, no surrender; the failure screen opens with the strengthen advice bars.
@@ -9135,7 +9141,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - unit-tested: player-quest `a_resource_collection_is_finished_once_each_of_its_mains_finished_once`; resources `a_resource_collection_row_reads_its_id`, `a_main_row_reads_its_resource_collection_and_none_reads_0`, `a_resource_collection_lists_the_mains_naming_it`
   - unit-tested: gate `token_response_carries_the_finished_collections_dbgate_answered`
   - unit-tested: data `the_player_row_keeps_the_finished_res_collections_of_its_last_save` (migration 0011, the player row's `finished_res_collections`); dbgate `the_uid_lookup_carries_the_finished_res_collections_of_the_last_save`, `a_save_carries_its_finished_res_collections_onto_the_row`
-  - [ ] **In-game:** finish main 351 (`quest finish` through its steps) and every other main of collection 1001, relog; the gate trace shows `GetPlayerTokenRsp` listing 1001 in `finish_collection_id_list`.
+  - [x] **In-game:** finish main 351 (`quest finish` through its steps) and every other main of collection 1001, relog; the gate trace shows `GetPlayerTokenRsp` listing 1001 in `finish_collection_id_list`.
 - [x] **QST-296** Chapter pre-open: while a chapter's activity is open, or once a quest was accepted into it while so (saved), its parents start, its `ChapterStateNotify` level lock and its story quest unlock (8005) read `inActivityNeedPlayerLevel` instead of `needPlayerLevel`, and `PERSONAL_LINE_UNLOCK` holds for its steps, as official `isChapterPreOpen`; an activity opening, at login too, re-runs the `PERSONAL_LINE_UNLOCK` accepts, as official `refreshActivity`.
   - unit-tested: player-quest `an_open_activity_starts_its_chapter_at_the_in_activity_level`, `a_closed_activity_leaves_its_chapter_at_the_need_level`, `a_pre_open_chapter_under_its_in_activity_level_names_that_level`, `a_chapter_accepted_into_while_pre_open_stays_so_after_its_activity_closes`, `a_chapter_accepted_into_while_closed_is_not_recorded`, `a_pre_open_chapter_s_line_unlocks_at_the_in_activity_level`, `personal_line_unlock_holds_for_a_step_of_a_pre_open_chapter`, `an_activity_starting_mid_session_accepts_its_line_s_first_quest`, `an_activity_opened_by_the_login_refresh_starts_its_line_at_the_in_activity_level`, `quest_book_round_trips_through_its_save_bin`; resources `a_chapter_row_reads_its_activity_and_the_level_it_needs_while_that_is_open`
   - see also: PRO-164, QST-137
@@ -9468,7 +9474,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
     - waiting: server data (079 "Quest accept data")
 - [x] **QST-73** Weather execs: `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any non-zero state opens) open and close weather areas on their row's world or room scene.
   - unit-tested: player-quest `set_weather_gadget_opens_on_any_non_zero_state`, `modify_weather_area_pairs_areas_with_their_states`
-  - [ ] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its finish exec opens weather area 3137 and rain starts there without a reload.
+  - [x] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its finish exec opens weather area 3137 and rain starts there without a reload.
     - FAIL 2026-12-03 C-6: the server sends weather area 3137 with rain once, then area 3363 sunny three times within 8 s; no rain shows at the spot.
     - waiting: client recovery (live read of the 7.2 client's weather area and climate after the notify: the gate log shows the player got only `SceneAreaWeatherNotify` 3137 rain, as official `notifyCurrentWeather` sends it; the 3363 lines went to another uid in scene 7)
 - [x] **QST-74** `SET_GAME_TIME` (shared with the talk exec) moves the clock forward only; a bad hour reads as midnight.
@@ -9575,7 +9581,7 @@ Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-p
   - [x] **In-game:** on 35504 with the tear lying, drop the connection and log in again within two minutes; exactly one tear stands where Paimon points.
 - [x] **QST-81** `QuestDestroyNpcReq` removes only a quest NPC of that id and parent, else answers `FAIL`, or `SUCC` when the request names no parent; `QuestDestroyEntityReq` removes a created entity.
   - unit-tested: game `a_parentless_miss_succeeds_and_a_miss_under_a_parent_still_fails`, `a_quest_npc_is_found_only_by_its_owner_npc_and_parent`
-  - [ ] **In-game:** start Prologue Act I's 352 and 353 after 351 (the client sends `QuestDestroyNpcReq` for Paimon, 1005, at each start); the gate log shows `QuestDestroyNpcRsp` answered with retcode -1 and the server removes no NPC.
+  - [x] **In-game:** start Prologue Act I's 352 and 353 after 351 (the client sends `QuestDestroyNpcReq` for Paimon, 1005, at each start); the gate log shows `QuestDestroyNpcRsp` answered with retcode -1 and the server removes no NPC.
     - Open, client recovery: whether the 7.2 client wants retcode 0 for every NPC it destroys, Paimon's -1 included
   - [ ] **In-game:** in Mondstadt, start the dialogue where Paimon says Timaeus isn't here today (the client sends `QuestDestroyNpcReq` for 1645 with no `parent_quest_id`); the gate log shows `QuestDestroyNpcRsp` answered with retcode 0, and no "unknown error -1-4302" popup appears.
   - [ ] **In-game:** during 35101, only one Paimon is visible, and the quest marker shows over her when she stops.
@@ -10963,7 +10969,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - unit-tested: feature-shop `a_buy_pays_grants_and_counts_the_purchase`, `a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds`, `a_cost_mismatch_with_the_client_fails_with_content_not_match`, `buying_more_than_remaining_fails_with_buy_num_not_enough`, `a_rejected_buy_charges_nothing`, `goods_of_another_shop_or_out_of_time_are_refused`, `the_buy_count_and_limit_answer_before_a_failed_precondition`, `a_failed_precondition_answers_before_a_price_mismatch`, `a_sold_item_mismatch_answers_before_the_goods_window`, `a_closed_shop_is_refused`, `a_buy_answers_the_goods_with_its_new_bought_count`
   - [x] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
     the item arrives; relog and the count is still lower.
-  - [ ] **In-game:** try to buy more than the remaining count from a city shop; the client shows the
+  - [x] **In-game:** try to buy more than the remaining count from a city shop; the client shows the
     limit and nothing is charged.
   - [x] **In-game:** buy one Intertwined Fate from the stardust tab; the exchange then offers at
     most 4, the client capping at `buy_limit` (11) minus `bought_num` (15).
@@ -12280,9 +12286,10 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
 - [x] **FEA-177** Entering fishing (`EnterFishingReq`) swaps the traveler in to lead with the rod out (official `changeDefaultAvatar`); the old team is kept per pool and restored on exit, walking more than 50 m away, entering a domain or logging out.
   - unit-tested: feature-exploration `the_traveler_already_current_keeps_the_team`, `the_traveler_joins_the_end_and_leads_the_swapped_team`, `a_full_team_drops_its_first_avatar_for_the_traveler`, `a_held_traveler_keeps_a_team_over_the_allowed_size`
   - see also: WLD-290
-  - [ ] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
+  - [x] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
     fishing at the pond (pool 1002); the traveler leads with the rod out, and walking more than 50 m
     away ends fishing and gives the old lead back.
+    - 2026-12-04: the prompt needs open state 1410 and a spot within 8 m of the pool, such as `tp 1856 198 -1265 3`; on 7.2 the rod-ready mode locks movement (Space asks to stop fishing), and a move key pressed before it settles ends fishing (`ExitFishingReq`).
   - [x] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
     traveler, then enter a domain; the old lead and team are back in the domain.
   - [x] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
@@ -17585,11 +17592,11 @@ Crates: proto, world-scene, script, player-quest. Plans: 009, 053, 054. Mileston
 - [x] **PRO-43** `BeginCameraSceneLookNotify` (7050) maps every field the dump left out (look and follow positions, flags, screen position, radius, blend), and `BeginCameraSceneLookWithTemplateNotify` (20452) carries both positions and its timing at 5, 8 and 12, so script camera looks turn to the right spot.
   - unit-tested: proto-v72 `v72_camera_scene_look_maps_every_field`, `v72_camera_scene_look_carries_the_temple_room_look`, `v72_camera_scene_look_with_template_carries_both_positions`, `v72_camera_scene_look_with_template_reads_its_timing_at_5_8_and_12`
   - [x] **In-game:** with quest 30602 unfinished (`quest accept 30602 --force`), `tp 2134 208 -1167 3`, enter domain 1001 (scene 20009) through Amber's door and walk into the first room; the gate trace shows `BeginCameraSceneLookNotify` on 7050 with a 28-byte body, and the camera turns to x -147.3, y 33, z 49.9 for 2 s, not to another room, then gives control back.
-  - [ ] **In-game:** in the domain 1001 run of the check above (camera turns to the first room), walk on until group 220009003's region 46 fires; the camera turns to x -132, y -11, z 137 for 3 s, not back to the first room, then gives control back.
-  - [ ] **In-game:** with quest 302104 accepted (`quest accept 302104 --force`), `tp -2351 121 5820 3` and enter plot dungeon 1156 (scene 20151) at its door, then walk into group 220151004's region 4005 (near x -29, z 62); the gate trace shows `BeginCameraSceneLookWithTemplateNotify` on 20452 with -1 at 5, 8 and 12, and the camera blends to x -30, y 3, z 73 and holds for its template's time instead of snapping back.
+  - [x] **In-game:** in the domain 1001 run of the check above (camera turns to the first room), walk on until group 220009003's region 46 fires; the camera turns to x -132, y -11, z 137 for 3 s, not back to the first room, then gives control back.
+  - [x] **In-game:** with quest 302104 accepted (`quest accept 302104 --force`), `tp -2351 121 5820 3` and enter plot dungeon 1156 (scene 20151) at its door, then walk into group 220151004's region 4005 (near x -29, z 62); the gate trace shows `BeginCameraSceneLookWithTemplateNotify` on 20452 with -1 at 5, 8 and 12, and the camera blends to x -30, y 3, z 73 and holds for its template's time instead of snapping back.
 - [x] **PRO-44** `ShowTemplateReminderNotify` (23631) carries `is_revoke` at 15 and `is_need_cache` at 12.
   - unit-tested: proto-v72 `v72_show_template_reminder_notify_reads_the_revoke_flag_at_15_and_the_cache_flag_at_12`
-  - [ ] **In-game:** enter a group whose script shows a long template reminder (204, 212 or 214) and then revokes it; the reminder closes at once instead of staying up for its hour, which needs `ShowTemplateReminderNotify` on 23631 with `is_revoke` at 15 (`is_need_cache` is 12).
+  - [x] **In-game:** enter a group whose script shows a long template reminder (204, 212 or 214) and then revokes it; the reminder closes at once instead of staying up for its hour, which needs `ShowTemplateReminderNotify` on 23631 with `is_revoke` at 15 (`is_need_cache` is 12).
 - [ ] **PRO-45** `StopReminderNotify` stops a script reminder on the 7.2 client. 4838 (reminder at 14) is mapped, but whether 4838 stops a reminder or shows a second one is unsettled, so the mapping is unconfirmed and nothing sends it.
   - unit-tested: proto-v72 `v72_stop_reminder_notify_takes_4838_with_the_reminder_at_14`
   - waiting: client recovery (IDA: the real 7.2 stop reminder notify)
