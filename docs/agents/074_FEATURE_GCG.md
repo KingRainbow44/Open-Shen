@@ -578,6 +578,10 @@ by `GCGSettleOptionRsp` before the next duel's brief, as a restart.
   settle's win of the group's current level adds 1 to `GcgChallenges::guide_progress` (saved as
   `GcgGuideBin`). Player-quest's `GCG_GUIDE_PROGRESS` content sets the won level's place, so
   7066505 finishes on the fourth level, 30105.
+- The guide games 30101 to 30105 set `isIgnoreRedraw` and `isIgnoreDeckShuffle`, and decks 30001
+  and 30002 hold no action cards (3.4 too): the duel deals no redraw and keeps the deck order
+  (076 "Phases and turns"). Their starting field cards and preset active characters are
+  server-only (`079#gcg-game-opening-setup`).
 - Continue starts the last guide level's quest with level 0. Agent: it runs the start's quest
   check too, where official `continueGuideLevel` does not; the quest only ends on the group's last
   win, after which there is no level to continue to.

@@ -1132,7 +1132,7 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
 
 - [x] **ACC-162** Starting expeditions (`AvatarExpeditionStartReq`, the 7.2 list): several avatars in one request, each checked in official order (open state conds, hours, a free formal avatar, alive (ACC-269), never the traveler, the slot limit of five from rank 36); a refused entry is skipped.
   - unit-tested: player-core `one_request_sends_two_avatars_and_answers_with_both`, `a_start_request_reads_the_7_2_list_before_the_single_fields`, `a_refused_entry_is_skipped_and_an_all_refused_request_answers_its_retcode`, `the_traveler_cannot_go_on_an_expedition`, `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`
-  - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point 7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers' Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between, the avatar shows as done, the reward is collected and the avatar is free again. Call back a second one early; it returns with no reward. Both states hold after a relog.
+  - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point 7), then from waypoint 10 (scene 3, x 2281, z -868, Mondstadt city) walk to Katheryne at the Adventurers' Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between, the avatar shows as done, the reward is collected and the avatar is free again. Call back a second one early; it returns with no reward. Both states hold after a relog.
   - [x] **In-game:** send two characters on expeditions at once; both show as dispatched, and after their time both rewards can be collected.
   - [x] **In-game:** `prop player_level 36`, then open Expeditions at Katheryne; five avatars can be out on expeditions at once.
 - [x] **ACC-163** An expedition finishes on a wall timer after its hours (across a relog, and correctly after the clock is set back, keeping the time it had left and resent at once), the avatar shows as done (`AvatarExpeditionDataNotify`) and the watchers hear it.
@@ -8536,6 +8536,7 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - plan: 047, 062, 009
   - [ ] **In-game:** with schedule 5034001 (activity 5034) on the operator calendar, `<begin>` so today is its day 1 to 10, and cond 5034001 met, which loads the selector's groups 133209014 and 133209029 (unmet, nothing stands at the spot and F offers only nearby NPC talks): finish Ritou Escape Plan first: `tp -2609 201 -3944 3` (within 95 m of its dummy point `Q2013Huoyun01`), `quest accept 201310 --force`, `quest finish 201310`; accepted elsewhere, 201310 fails at once on its 7.2 `LEAVE_SCENE_RANGE` fail cond, which official 3.4 checks at start, then `quest accept 7280704 --force` and `quest finish 7280704`; stand at the arena selector (gadget 29001 of group 133209029, scene 3, `tp -2188 201 -3479 3`), open the arena page and start arena 1 level 1; the gate trace shows 21238 answered by 8517 and then 1151 answered by 28646, both with retcode 0, the loading screen clears and the page closes, gallery 5006 starts, and group 133209014's `SELECT_DIFFICULTY_14008` turns gadget 29001 of group 133209029 to `GearStop` and adds suite 2 of group 133209011.
     - FAIL 2026-12-04 A-20: F on the selector ("Phantom Flow") sent no packet and opened no page; the activity then carried no arena detail, built since (rerun).
+    - FAIL 2026-12-04 A-20 (rerun): with the arena detail sent and cond 5034001 met, F on the selector still opens no page; the client sends only `ClientLockGameTimeNotify`.
   - [ ] **In-game:** with schedule 5034001 on the operator calendar and cond 5034001 met (as the check above sets up), start arena 1 level 1 at the selector (`tp -2188 201 -3479 3`) and lose it (let the timer run out or the team fall); the gate trace shows `GalleryStopNotify` for gallery 5006, the `DynamicAbility_ArenaChallenge2_*` groups leave the avatars, and starting the level again is answered 0, not 900 (`ARENA_ACTIVITY_ALREADY_STARTED`). Repeat with a win.
 - [x] **DUN-9** `CHALLENGE_GUARD_HP` fails when the guarded gadget falls below its percent or dies, and at begin without its gadget.
   - unit-tested: world-group `guard_hp_breaks_below_its_percent`, `guard_hp_fails_at_begin_without_its_gadget`, `guard_hp_breaks_when_its_gadget_dies`, `a_guarded_gadget_falling_below_its_limit_fails_the_challenge`, `a_guarded_gadget_dying_fails_the_challenge`
@@ -10147,16 +10148,17 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, on the day after the first commissions, open the handbook; its commission tab lists four commissions of one open city and the map shows them.
 - [x] **QST-115** A commission starts: its scene groups register as dynamic groups (WLD-114) with the level's revise level (WLD-375), and its quest tasks are accepted through `DAILY_TASK_START`; the next day's refresh cancels yesterday's quest task and unregisters its groups.
   - unit-tested: player-quest `a_refresh_the_next_day_cancels_the_quest_task_and_unregisters_scene_groups`
-  - [ ] **In-game:** on a day whose commissions include a monster commission, travel to its marker; its monsters spawn there, and defeating them ticks the commission.
+  - [x] **In-game:** on a day whose commissions include a monster commission, travel to its marker; its monsters spawn there, and defeating them ticks the commission.
 - [x] **QST-116** Commission progress counts only in the owner's own world and the task's groups, by its finish type (monster and gadget deaths, chests, challenges), with `DailyTaskProgressNotify` before the reward; the reward lands under the daily cap, and one past the cap is withheld with a message.
   - unit-tested: player-quest `a_kill_outside_the_task_groups_never_counts`, `kills_in_another_world_never_count`, `finishing_a_task_notifies_progress_before_the_reward`, `a_reward_past_the_daily_max_is_withheld_with_a_message`
-  - [ ] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the commission completes and its reward lands in the bag.
+  - [x] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the commission completes and its reward lands in the bag.
 - [x] **QST-117** A finished commission's groups unregister 1800 s later, or at once when the player leaves.
   - unit-tested: player-quest `a_finished_task_s_groups_unregister_after_the_delay`, `leaving_unregisters_a_finished_task_s_groups_at_once`
   - [ ] **In-game:** finish a monster commission, relog at once and go back to its marker; its groups are gone without waiting the 30 minutes.
+    - FAIL 2026-12-04 C-15: commission 10102 finished (8/8, reward in the bag), relog at once and back at the marker; group 133001306's gadgets (configs 3241, 3242) appear again, and the camp group 133001034 it replaced does not come back.
 - [x] **QST-118** The daily bonus: with four of the day's commissions done, Katheryne's reward talk (or `TakeDailyTaskScoreRewardReq`) takes the score reward once.
   - unit-tested: player-quest `the_score_reward_needs_enough_finished_tasks_and_is_taken_once`, `finishing_the_score_talk_takes_the_score_reward_once`
-  - [x] **In-game:** with four of today's commissions done and no quest step holding Katheryne (NPC 1512: while Windtrace, activity 5023, is open its step 7066001 holds her, so play that talk to its end first), from waypoint 6 (scene 3, x 2683, z -1642) walk to her at the Adventurers' Guild; her options include the gold "Claim Daily Commission Reward" (talk 2010137), and finishing it lands the daily bonus in the bag once. Talking to her again offers only the grey one (talk 2010138, already claimed).
+  - [x] **In-game:** with four of today's commissions done and no quest step holding Katheryne (NPC 1512: while Windtrace, activity 5023, is open its step 7066001 holds her, so play that talk to its end first), from waypoint 10 (scene 3, x 2281, z -868, Mondstadt city) walk to her at the Adventurers' Guild; her options include the gold "Claim Daily Commission Reward" (talk 2010137), and finishing it lands the daily bonus in the bag once. Talking to her again offers only the grey one (talk 2010138, already claimed).
     - FAIL 2026-12-04 R-6: no reward option; Katheryne opened Windtrace's talk 7066001 instead (its greeting "Welcome, adventurer..."), and its one `NpcTalkReq` came back -1: a same-scene `ENTER_GOTO` the client never answered with `EnterSceneReadyReq` had left the player entering, with no location, so 7066001 kept holding her. The daily data sent matched what the 7.2 client reads (060, 12-04 entry).
 - [x] **QST-119** The commission screen's city filter (`DailyTaskFilterCityReq`) must name an open city and is kept for the next refreshes.
   - unit-tested: player-quest `the_filter_city_must_exist_and_be_open`, `the_filter_city_rsp_echoes_the_requested_city_on_success_and_refusal`
@@ -10180,7 +10182,7 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - plan: 060, 034
   - crates: player-quest (`daily.rs`), game (console `commands.rs`)
   - [x] **In-game:** run `dailytask set 43211`, then relog; step 2402101 of main 24021 stays in the quest log and Chalmet offers talk 2402101.
-  - [ ] **In-game:** with the day's commissions finished (`dailytask set` four ids, then `quest finish` each one's steps), run `dailytask claim @<uid>`; the reply names the claim, the gate trace shows `DailyTaskScoreRewardNotify` (26619) and the reward in the bag, and a second `dailytask claim` is refused with `DAILY_TAKS_HAS_TAKEN`.
+  - [x] **In-game:** with the day's commissions finished (`dailytask set` four ids, then `quest finish` each one's steps), run `dailytask claim @<uid>`; the reply names the claim, the gate trace shows `DailyTaskScoreRewardNotify` (26619) and the reward in the bag, and a second `dailytask claim` is refused with `DAILY_TAKS_HAS_TAKEN`.
 
 ### 9.14 Encounter points
 Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`). Plans: 060. Milestone: M8.
@@ -11013,10 +11015,10 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [x] **In-game:** open the shop from the Paimon menu; every tab the client shows (Paimon's Bargains, Recommended, Crystal Top-Up, ...) opens with its goods and none stays empty or loading.
 - [x] **FEA-34** Buy limits count per cycle (day, three days, week, month) from the reset hour in the region's time zone; the bought count resets after a cycle boundary and the refresh countdown names the next reset.
   - unit-tested: feature-shop `the_cycle_reads_its_type_and_param`, `a_daily_cycle_starts_at_the_reset_hour`, `a_three_day_cycle_counts_from_the_row_begin`, `a_weekly_cycle_starts_on_its_week_day_at_the_reset_hour`, `a_monthly_cycle_starts_on_its_month_day_at_the_reset_hour`, `no_cycle_never_refreshes`, `periods_passed_matches_the_official_day_week_and_month_counts`, `the_next_refresh_is_the_next_reset_on_the_cycle_s_day`, `a_region_east_of_utc_resets_earlier`, `days_and_weeks_turn_at_the_reset_hour`, `the_wall_clock_text_is_on_the_region_time_zone`, `bought_resets_after_a_cycle_boundary`, `a_purchase_before_the_row_begin_counts_none`, `a_zero_buy_limit_is_unlimited`, `a_purchase_in_a_later_cycle_holds_through_that_cycle_after_a_rewind`
-  - [x] **In-game:** set `[game.daily] timezone = "America/New_York"`, restart, run `tp 2683 200
-    -1642 3` (Mondstadt), open Blanche's general goods (shop 1004) and select Wheat; its refresh
+  - [x] **In-game:** set `[game.daily] timezone = "America/New_York"`, restart, run `tp 2265.4 216.1
+    -897.5 3` (Mondstadt), open Blanche's general goods (shop 1004) and select Wheat; its refresh
     countdown ends at 04:00 New York time (09:00 UTC in winter), not 04:00 UTC.
-  - [x] **In-game:** `time shift +1d`, `tp 2683 200 -1642 3` and buy Wheat at Blanche's general
+  - [x] **In-game:** `time shift +1d`, `tp 2265.4 216.1 -897.5 3` and buy Wheat at Blanche's general
     goods (shop 1004) up to its limit, then `time reset` and relog; Wheat still shows no purchases
     left and another buy is refused.
 - [x] **FEA-35** Rotating goods (Paimon's Bargains' monthly characters and weapons) sell the official `getSellingItemId` pick from the rotation anchor (`[game.shop] rotate_anchor`, 2020-10-01 by default).
@@ -11540,7 +11542,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     (official 3.4 raises it only on a perfect, quality 3, cook).
 - [x] **FEA-102** Auto-cooking at full proficiency rolls dish qualities by the weight vector with no minigame; below full it is refused.
   - unit-tested: feature-craft `auto_cooking_below_max_proficiency_is_refused`, `auto_cooking_at_max_proficiency_answers_perfect_with_the_rolled_dishes`, `auto_qualities_follow_the_weight_vector`
-  - [ ] **In-game:** on a recipe at full proficiency, auto-cook five; five dishes arrive with no
+  - [x] **In-game:** on a recipe at full proficiency, auto-cook five; five dishes arrive with no
     minigame. On a recipe below full, the auto option is refused.
 - [x] **FEA-103** Character specialties: the selected character's specialty replaces dishes at each quality's percent, and `CookAddBonusProb` talents of the team and the assist scale that percent.
   - unit-tested: feature-craft `an_unknown_assist_avatar_is_refused_first`, `a_specialty_replaces_dishes_of_every_quality_at_that_qualitys_percent`, `a_specialty_with_an_unknown_dish_replaces_nothing`, `add_bonus_prob_scales_the_specialty_percent_by_the_largest_ratio`, `add_bonus_prob_counts_team_talents_of_the_team_and_solo_ones_of_the_assist`, `the_assists_specialty_is_cooked_by_the_req`, `cook_add_bonus_prob_reads_its_ratio_filters_and_team_target`, `cook_prob_multi_output_reads_every_param_from_row_462301`, `effects_of_other_features_and_malformed_rows_are_skipped`
@@ -11554,13 +11556,13 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - [ ] **In-game:** select a character whose cooking talent widens the perfect zone, open a recipe; the gate trace shows `PlayerCookArgsRsp` with a non-zero ratio and the perfect zone is wider than with another character.
 - [x] **FEA-298** A character that cannot cook (`CookCanNotCook`, the 7.2 row 522301) is refused before anything is paid.
   - unit-tested: feature-craft `an_avatar_that_cannot_cook_is_refused`, `cook_can_not_cook_takes_no_params_from_row_522301`
-  - [ ] **In-game:** select the Raiden Shogun at a cooking pot and cook; the cook is refused and no ingredient is taken.
+  - [x] **In-game:** select the Raiden Shogun at a cooking pot and cook; the cook is refused and no ingredient is taken.
 - [x] **FEA-104** Cook watchers: `DO_COOK` counts dishes at or above (or, flagged, below) its quality, `SKILLED_AT_RECIPE` counts recipes reaching full proficiency, `UNLOCK_RECIPE` and `UNLOCK_SPECIFIC_RECIPE_OR` count learned recipes, and watchers added late count what is already there.
   - unit-tested: feature-craft `a_cook_counts_its_dishes_toward_do_cook`, `reaching_full_proficiency_counts_toward_skilled_at_recipe`, `do_cook_counts_cooks_at_or_above_its_quality`, `do_cook_with_its_below_flag_counts_only_cooks_under_its_quality`, `a_learned_recipe_counts_toward_unlock_recipe`, `a_specific_recipe_watcher_counts_its_listed_recipes_unlocked`, `an_unlock_recipe_watcher_added_late_counts_default_and_learned_recipes`, `a_skilled_at_recipe_watcher_added_late_counts_only_maxed_recipes`
   - plan: 068 (the watchers task box is unticked; the reports are built)
-  - [ ] **In-game:** cook any recipe manually and miss both the good and the perfect zone; a
+  - [x] **In-game:** cook any recipe manually and miss both the good and the perfect zone; a
     suspicious dish arrives and hidden achievement 81017 (`DO_COOK` below quality 2) completes.
-  - [ ] **In-game:** cook a recipe until its proficiency is full; the count of achievement 80011
+  - [x] **In-game:** cook a recipe until its proficiency is full; the count of achievement 80011
     (`SKILLED_AT_RECIPE`, 10 recipes) rises by one.
   - [x] **In-game:** run `give 109440 1` and use it; recipe 2009 is learned, achievement 81044
     (`UNLOCK_SPECIFIC_RECIPE_OR` 2009) completes and the count of achievement 80008
@@ -11605,7 +11607,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - unit-tested: feature-craft `a_locked_compound_unlocks_once_and_notifies`
 - [x] **FEA-111** Each processing request counts one toward `DO_COMPOUND`.
   - unit-tested: feature-craft `each_processing_request_counts_one_do_compound`
-  - [ ] **In-game:** on an account whose Adventurer Handbook lists target 60017, start processing at
+  - [x] **In-game:** on an account whose Adventurer Handbook lists target 60017, start processing at
     the cooking pot three times; the target completes.
 - [x] **FEA-112** Forging (`ForgeStartReq`, open state 37) pays materials, Mora and forge points and opens a queue; a closed forge is refused.
   - unit-tested: feature-craft `a_closed_forge_is_refused`, `starting_pays_materials_mora_and_points_and_opens_a_queue`, `queue_ids_restart_at_one_once_every_queue_is_collected`, `no_queue_id_past_the_highest_live_one_is_refused_before_paying`
@@ -11635,7 +11637,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - unit-tested: feature-craft `take_all_collects_every_finished_item_and_keeps_unfinished_queues`, `take_all_with_nothing_finished_succeeds_with_empty_lists`, `take_all_reports_a_queue_without_its_row_and_claims_the_rest`
   - [x] **In-game:** with `prop player_level 20`, `openstate 37 1`, `prop player_forge_point
     100000`, `give 101001 6`, `give 101003 12` and `give 202 1000`, at the Mondstadt blacksmith (`tp
-    2683 200 -1642 3`, scene 3) forge 3 Enhancement Ore (3 s each) and, in a second queue, 3 Mystic
+    2212.5 210.5 -925 3`, scene 3) forge 3 Enhancement Ore (3 s each) and, in a second queue, 3 Mystic
     Enhancement Ore (180 s each). About 4 minutes in, with one Mystic ore done, press claim all; 3
     Enhancement Ore and 1 Mystic Enhancement Ore arrive in one reward popup and the other 2 keep
     forging.
@@ -11646,7 +11648,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     daily reset.
 - [x] **FEA-117** Forge watchers: `DO_FORGE` counts items taken, `FORGE_WEAPON` counts a take holding a weapon of its rank.
   - unit-tested: feature-craft `a_claim_counts_the_items_taken_toward_do_forge`, `forge_weapon_counts_a_take_holding_a_weapon_of_its_rank`
-  - [ ] **In-game:** forge and collect a 4-star weapon (forge row 13001, weapon 11406); achievement
+  - [x] **In-game:** forge and collect a 4-star weapon (forge row 13001, weapon 11406); achievement
     80007 (`FORGE_WEAPON` rank 4) completes.
 - [x] **FEA-118** Crafting and converting at the alchemy table (`CombineReq`, open state 30): pays materials and Mora and grants the result (a convert row with the convert reason, a drop-only convert just its drops); a zero count, an unknown avatar, a closed table or a huge talented count is refused without paying.
   - unit-tested: feature-craft `combining_pays_materials_and_mora_and_grants_the_result`, `a_zero_count_and_an_unknown_avatar_are_refused_in_official_order`, `a_convert_row_grants_with_the_convert_reason`, `a_drop_only_convert_grants_only_the_dropped_items`, `a_huge_count_with_a_talented_avatar_is_refused_without_paying`, `a_closed_alchemy_table_is_refused`
@@ -14841,7 +14843,7 @@ Crates: world-home (`edit.rs`, `arrangement.rs`, `validate.rs`, `defaults.rs`, `
   - [x] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log in again outside the home; the furnishing inventory shows that piece as placed.
 - [x] **HOM-32** Outside the home the realm screens read the owner's snapshot: trust rank, current realm and adeptal energy as last saved, never trust rank 1 for a levelled home.
   - unit-tested: feature-home `the_basic_info_outside_the_home_comes_from_the_snapshot`, `the_comfort_info_outside_the_home_names_only_the_current_realm`, `a_home_never_levelled_shows_trust_rank_one`
-  - [x] **In-game:** enter your realm, place a furnishing and save, note the trust rank and adeptal energy on the Tubby menu, leave, then relog in Teyvat (`tp 2683 200 -1642 3`, scene 3, Mondstadt); without entering the realm, the login's `HomeBasicInfoNotify` carries that trust rank and realm and `HomeComfortInfoNotify` that adeptal energy, not trust rank 1 with none.
+  - [x] **In-game:** enter your realm, place a furnishing and save, note the trust rank and adeptal energy on the Tubby menu, leave, then relog in Teyvat (`tp 2260 222 -900 3`, scene 3, Mondstadt); without entering the realm, the login's `HomeBasicInfoNotify` carries that trust rank and realm and `HomeComfortInfoNotify` that adeptal energy, not trust rank 1 with none.
 - [x] **HOM-33** The weekend djinn spots stay on the server: a weekday arrangement carries no `weekend_djinn_info_list` and only one Tubby stands.
   - unit-tested: world-home `weekend_djinn_spots_never_cross_the_wire`, `applying_a_client_arrangement_keeps_the_configs_weekend_djinn_spots`
   - [x] **In-game:** in your own realm on a weekday, only one Tubby stands at the djinn spot; `HomeGetArrangementInfoRsp` carries no `weekend_djinn_info_list`.
@@ -15502,7 +15504,11 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - [x] **In-game:** win or lose a world NPC duel and pick Try Again on the settle screen; `GCGSettleOptionRsp` (25780) answers retcode 0, a new `GCGGameBriefDataNotify` (8691) follows, the duel table loads again for the same level with a new opening hand, and exit after that duel returns the player to where the first duel was started.
 - [x] **GCG-113** The card game guide (official `startGuideLevel`, `continueGuideLevel`, `onGuideLevelSettle`): a `GUIDE_GROUP` start names its quest as `config_id` and no level; it plays the first level not yet won of the guide group that quest's `GCG_GUIDE_PROGRESS` step counts, while the quest runs, with no level conds or reward check; a win of that level moves the saved group progress on, and continue on the settle screen starts the next level of the group.
   - unit-tested: feature-gcg `a_quest_belongs_to_the_group_its_guide_progress_step_counts`, `the_current_level_is_the_first_one_not_won_and_none_past_the_last`, `only_a_won_current_level_moves_its_group_on`, `a_guide_start_plays_its_quest_s_current_level_while_the_quest_runs`, `a_guide_start_skips_the_reward_check_and_needs_its_quest_s_group`, `continue_after_a_guide_level_starts_its_quest_s_current_level`, `a_won_guide_level_moves_its_group_on_and_a_lost_one_does_not`
+  - unit-tested: gcg-engine `two_empty_decks_go_from_the_draw_straight_to_on_stage`, `an_ignored_redraw_keeps_both_dealt_hands_and_goes_to_on_stage`, `a_side_with_cards_redraws_alone_then_both_choose_a_character`, `a_fixed_player_deck_of_two_characters_and_no_cards_starts_without_its_redraw`, `a_game_keeping_its_deck_order_deals_from_the_end_of_the_list`, `a_guide_game_s_kept_hands_and_deck_order_round_trip_through_the_setup_bin`; resources `a_guide_game_row_reads_its_skipped_shuffle_and_redraw`; multi `a_guide_game_keeps_its_deck_order_and_dealt_hands`
+  - partial: the guide games' `isIgnoreRedraw` and `isIgnoreDeckShuffle` skip the opening redraw and keep the deck list's order (official `GCGPhaseDraw`, `GCGPhaseStart`), and a side with an empty deck never redraws / which of the two scrambled 7.2 keys is which is not recovered (both are set on every row that sets one); the games' starting field cards and preset active characters are server-only (079 "GCG game opening setup")
   - [ ] **In-game:** on a fresh account `prop player_level 32 @<uid>`, `quest accept 7066503 --force @<uid>` and talk to Prince at the Cat's Tail; after plot 7066504 Diona's talk ends in `GCGStartChallengeByCheckRewardReq` (`GUIDE_GROUP`, config 7066505), answered retcode 0, and the duel table loads guide level 30101.
+  - [ ] **In-game:** in guide level 30101, then 30102, the table goes from the deal straight to choosing the active character, with no Switch Hand screen; `GCGAskDuelRsp` shows phase `ON_STAGE`, and picking a character starts round 1.
+  - [ ] **In-game:** in guide levels 30104 and 30105, the opening hand is dealt with no Switch Hand screen, the cards the tutorial points at are in hand, and the duel plays to its settle screen.
   - [ ] **In-game:** win guide level 30101 and pick continue on the settle screen; `GCGSettleOptionRsp` answers retcode 0 and the table loads 30102; win and continue again through 30104 and 30105.
   - [ ] **In-game:** win the last guide level 30105; quest 7066505 (`GCG_GUIDE_PROGRESS` 1 at 4) finishes on that win and main 70665 moves on to 7066506.
 - [x] **GCG-29** Engine output maps onto the base client messages: elements in dice side order (physical and piercing 0), hidden cards with id 0, dice changes by index, a stopped timer, a discover offer.
@@ -16108,7 +16114,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - unit-tested: game `a_solo_owner_is_listed_with_its_card`, `the_owner_lists_its_guests_and_a_guest_is_unlisted_whatever_its_setting`, `a_player_in_a_single_player_scene_is_unlisted`, `an_owner_with_a_draft_invite_out_is_unlisted_until_it_settles`, `an_owner_leaving_for_its_own_home_stays_listed`
   - [ ] **In-game:** with three clients, B alone and entering freely is on C's co-op list; B joins A's world as a guest; C refreshes the list and B is gone while A is listed.
   - [ ] **In-game:** B, alone and listed, starts a world gallery challenge; while it runs A's uid search for B shows the not-found message, and after it ends A's next search finds B again.
-  - [ ] **In-game:** B, alone and listed, runs `tp 3.583 0 4.232 1068` (the single player bartender room); within a minute A's uid search for B shows the not-found message. B runs `tp 2683 200 -1642 3`; A's next search finds B again.
+  - [ ] **In-game:** B, alone and listed, runs `tp 3.583 0 4.232 1068` (the single player bartender room); within a minute A's uid search for B shows the not-found message. B runs `tp 2260 222 -900 3`; A's next search finds B again.
   - [ ] **In-game:** A, listed and entering freely, closes its client; B's next co-op list refresh no longer shows A, and a uid search for A answers not online; A logs in again within two minutes and B's next refresh shows A again.
   - [ ] **In-game:** A, listed and entering freely, takes three guests; client E's co-op list no longer shows A, and shows it again after one guest leaves.
   - [ ] **In-game:** A logs in with "no entry" set; B's co-op list and a uid search for A find nothing; once A switches to "enter freely", B's next refresh shows A.
@@ -18333,7 +18339,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [x] **In-game:** convert a material at an Alchemy bench; the gate trace shows `CombineReq` (3580), `CombineDataNotify` (24832) at login, none undecodable, and the product reaches the bag.
 - [x] **PRO-321** `PlayerCookReq` (7106) carries the pot it cooks at: its scene group id at 2 (`cooking_gadget_group_id`, base 6) and its config id in that group at 13 (`cooking_gadget_config_id`, base 5). feature-craft's cook reads them for the quest pot's `FoodCooked` (068). Behaviour: FEA-101.
   - unit-tested: proto-v72 `v72_player_cook_req_takes_the_pot_group_at_2_and_its_config_at_13`
-  - [ ] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` on 7106 with the pot's group id as `cooking_gadget_group_id` and its config id as `cooking_gadget_config_id`, and no unknown fields.
+  - [x] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` on 7106 with the pot's group id as `cooking_gadget_group_id` and its config id as `cooking_gadget_config_id`, and no unknown fields.
 - [x] **PRO-265** Cooking decodes on their 7.2 ids: `PlayerCookReq` (7106), `PlayerCookRsp` (8867), `PlayerCookArgsRsp` (6026), `CookDataNotify` (3732), `CookRecipeDataNotify` (3020). Behaviour: FEA-101, FEA-297, FEA-98.
   - [x] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` (7106) answered on 8867, `CookDataNotify` (3732) and `CookRecipeDataNotify` (3020), none undecodable, and the dish reaches the bag.
 - [x] **PRO-266** The rest of the processing messages decode on their 7.2 ids: `CompoundDataNotify` (23233), `GetCompoundDataRsp` (23550), `PlayerCompoundMaterialBoostRsp` (23127), `PlayerCompoundMaterialReq` (22579), `PlayerCompoundMaterialRsp` (1895). Behaviour: FEA-107.

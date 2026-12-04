@@ -68,7 +68,7 @@ pub struct PhaseTimers {
     pub round_bonus_ms: u64,
 }
 
-/// Any game row's own rules for both sides: Heated Battle Mode cards and `isIgnoreDicePhase`.
+/// Any game row's own rules for both sides: Heated Battle Mode cards and the skipped steps.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DuelMode {
     /// In each side's combat statuses before the first draw.
@@ -77,6 +77,10 @@ pub struct DuelMode {
     pub character_statuses: Vec<CardId>,
     /// The game row's `isIgnoreDicePhase`: the round goes from the roll straight to its actions.
     pub skip_reroll: bool,
+    /// The game row's `isIgnoreRedraw`: the opening hands are kept as dealt.
+    pub skip_redraw: bool,
+    /// The game row's `isIgnoreDeckShuffle`: the deck list's last card is drawn first.
+    pub keep_deck_order: bool,
     /// Automatic Artistry (`PVE_ABC`): a preparation, then a battle whose turns play themselves.
     pub automatic: bool,
     /// Discover offers each side may redraw, from the start.

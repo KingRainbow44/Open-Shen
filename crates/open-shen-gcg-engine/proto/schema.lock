@@ -18,6 +18,8 @@ message DuelSetupBin
   field 8 mode_automatic bool implicit
   field 9 mode_discover_refreshes uint32 implicit
   field 10 last_round uint32 implicit
+  field 11 mode_skip_redraw bool implicit
+  field 12 mode_keep_deck_order bool implicit
 message GmSetDiceBin
   field 1 faces uint32 repeated
 message GmSetHpBin

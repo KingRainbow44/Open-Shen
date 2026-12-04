@@ -287,6 +287,8 @@ pub struct Duel {
     pub(crate) preview: bool,
     /// The game's `isIgnoreDicePhase`.
     pub(crate) skip_reroll: bool,
+    /// The game's `isIgnoreRedraw`.
+    pub(crate) skip_redraw: bool,
     /// The game mode's combat and character statuses, both sides'.
     pub(crate) mode_cards: Vec<CardGuid>,
     /// The game mode's character statuses, placed again on a revived character.
@@ -380,6 +382,7 @@ impl Duel {
             attaches: None,
             preview: false,
             skip_reroll: setup.mode.skip_reroll,
+            skip_redraw: setup.mode.skip_redraw,
             mode_cards: Vec::new(),
             mode_character_statuses: setup.mode.character_statuses.clone(),
             automatic: setup.mode.automatic,
@@ -396,7 +399,9 @@ impl Duel {
         }
         for controller in Controller::ALL {
             let mut deck = setup.seats[controller.index()].deck.cards.clone();
-            duel.rng.shuffle(&mut deck);
+            if !setup.mode.keep_deck_order {
+                duel.rng.shuffle(&mut deck);
+            }
             for id in deck {
                 let guid = duel.add_card(id, controller, Zone::Deck);
                 duel.fields[controller.index()].deck.push(guid);
@@ -856,7 +861,7 @@ mod tests {
     use crate::ids::SkillId;
     use crate::ops::Operation;
     use crate::setup::DeckList;
-    use crate::testing::{T0, TestCatalog, setup};
+    use crate::testing::{T0, TestCatalog, setup, started};
 
     #[test]
     fn ending_a_duel_from_outside_closes_it_once_with_game_over_last() {
@@ -973,7 +978,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fixed_player_deck_of_two_characters_and_no_cards_starts() {
+    fn a_fixed_player_deck_of_two_characters_and_no_cards_starts_without_its_redraw() {
         let catalog = CardCatalog::for_tests().build();
         let mut setup = setup();
         setup.seats[0].kind = SeatKind::Fixed;
@@ -987,7 +992,29 @@ mod tests {
 
         assert_eq!(duel.field(Controller::A).characters.len(), 2);
         assert!(duel.field(Controller::A).hand.is_empty());
-        assert!(duel.awaiting().waits_for(Controller::A));
+        let only_b = Awaiting::Redraw {
+            who: BTreeSet::from([Controller::B]),
+        };
+        assert_eq!(duel.awaiting(), &only_b);
+    }
+
+    #[test]
+    fn a_game_keeping_its_deck_order_deals_from_the_end_of_the_list() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut setup = setup();
+        setup.mode.keep_deck_order = true;
+        let list = setup.seats[0].deck.cards.clone();
+
+        let duel = started(&catalog, setup, 1);
+
+        let ids = |guids: &[CardGuid]| -> Vec<CardId> {
+            guids.iter().map(|guid| duel.cards[guid].id).collect()
+        };
+        let field = duel.field(Controller::A);
+        let dealt: Vec<CardId> = list.iter().rev().take(field.hand.len()).copied().collect();
+        assert_eq!(field.hand.len(), 5);
+        assert_eq!(ids(&field.hand), dealt);
+        assert_eq!(ids(&field.deck), list[..list.len() - 5]);
     }
 
     #[test]
