@@ -8954,7 +8954,6 @@ Crates: feature-tower (`team.rs`, `progress.rs`), game seam (`tower.rs`). Plans:
   - [x] **In-game:** surrender in a chamber; the run ends and the player returns to the spire. Unticked: as above.
   - [ ] **In-game:** surrender inside a chamber; the 7.2 client skips the failure dialog and reopens the chamber's team page, and the chamber can be entered again.
   - [x] **In-game:** in a floor 9 chamber press Exit, Reconfigure Party, Confirm; the team page opens and stays open, with no move to the spire for 30 s (dungeon 3665's fail countdown), and starting from it enters the chamber again with the new teams.
-    - FAIL 2026-12-04 B-40: after Reconfigure Party the client opens the team page inside the chamber, then the server's `PlayerEnterSceneNotify` back to scene 3 closes it; the player lands at the spire entrance with no team page.
 
 ### 8.16 Spiral Abyss: chamber runtime
 Crates: world-dungeon (`tower.rs`), feature-tower (`mirror.rs`), game seam (`tower.rs`), script-world-dungeon. Plans: 050, 070. Milestones: M7.
@@ -8968,7 +8967,6 @@ Crates: world-dungeon (`tower.rs`), feature-tower (`mirror.rs`), game seam (`tow
   - [x] **In-game:** pick a blessing in a chamber, then leave the Abyss; the blessing is gone from the party.
   - [ ] **In-game:** fail a chamber and press Challenge Again; the gate trace shows `PlayerEnterSceneNotify` `ENTER_DUNGEON` with a new `scene_transaction`, the chamber loads with the full team, and the run settles normally when cleared.
   - [x] **In-game:** with `godmode off`, `kill self @<uid>` in a floor 9 chamber; the 7.2 client gives up by itself (`DungeonDieOptionReq` `OPT_CANCEL`), `DungeonSettleNotify` carries a `close_time` 30 s after the settle (dungeon 3665's fail countdown), the failure page counts down from about 30 s, and Challenge Again pressed within it enters the chamber again.
-    - FAIL 2026-12-04 B-41: a wiped team (`kill self`) shows Challenge Failed, but the 7.2 client answers the die notify with `OPT_CANCEL` at once and the settle (result 2, `close_time` 3 s ahead) leaves only "Abandon in 1 second(s)"; the player is back at the spire before Challenge Again can be pressed.
 - [x] **DUN-63** A lasting blessing pick is kept for every arrival; an immediate one (a heal) is put on once, at the arrival or at the pick, never again.
   - unit-tested: world-dungeon `a_buff_picked_before_the_arrival_is_put_on_at_it`, `an_immediate_pick_after_the_arrival_goes_on_only_once`, `an_immediate_pick_before_the_arrival_goes_on_at_it_once`, `a_later_team_takes_the_immediate_pick_again`, `a_kept_team_stays_put_and_takes_the_immediate_pick_at_once`; feature-tower `an_immediate_pick_is_not_applied_again`, `a_floor_pick_carries_to_the_next_level_and_a_level_pick_does_not`
   - [ ] **In-game:** from the Abyss entrance (scene 3 point 45, `tp 1639 197 -2660 3`) run floor 1 to chamber 3, whose offers always include heal blessing 19 (lasting type immediate); with the party hurt, pick it, then fall off the chamber's edge; the party heals at the pick and not again after the fall.
