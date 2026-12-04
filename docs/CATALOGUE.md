@@ -1223,7 +1223,7 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
   - [ ] **In-game:** open an avatar's recommended artifact sets and its recommended weapons on the
     character screen; each lists the sets and weapons official recommends for that avatar.
     - waiting: client recovery (IDA: what the set entry's two uint32 lists and two maps and the reliquary responses' 7.2-only pairs of two uint32s at 7 and 9 hold: the 9326 handler caches both per avatar and slot, their page readers are untraced, 009 12-01; 9326's set lists at 2 and 8 are not in base; the weapon entry's availability rule is unread and sent as `NONE`)
-    - waiting: server data (079 "Gameplay recommendation config": the artifact sets and the weapons of the 63 avatars whose row has none, 12-04)
+    - waiting: server data (079 "Gameplay recommendation config": the artifact sets and the weapons of the 62 avatars whose row has none, 12-04)
   - [ ] **In-game:** with a `Server/GameplayRecommendation.json` row listing an avatar's
     `weapons`, open the page that asks 28383's weapon variant (1901, or 989 for an element) for that
     avatar; the page lists the row's weapons in order with their tiers, and an avatar without a row
@@ -10168,7 +10168,7 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
 - [x] **QST-114** Later refreshes draw from the common pool of `Server/DailyTaskPool.json` in official `generateDailyTask` order: satisfied tasks outside the exclude tags, by weight per sampled pool of a random city, the related tag narrowing, the city's backup list.
   - unit-tested: player-quest `a_refresh_past_the_custom_lists_issues_nothing_without_weights`, `the_common_pool_draws_one_weighted_task_per_sampled_pool_of_a_random_city`, `a_pool_with_no_weighted_task_falls_back_to_the_first_unpicked_backup`, `a_refresh_past_the_custom_lists_draws_the_common_pool`, `the_common_pool_fills_only_the_slots_the_custom_pool_left`, `an_unsatisfied_task_is_never_drawn`, `a_tag_a_picked_task_holds_at_the_same_packed_index_excludes_a_candidate`, `a_passed_related_tag_draw_narrows_a_later_pool_to_the_shared_tag`, `a_failed_related_tag_draw_keeps_the_whole_pool`, `the_none_comb_reads_only_the_first_cond_and_holds_with_none`, `the_and_comb_needs_every_cond`, `the_or_comb_needs_one_typed_cond`, `any_other_comb_never_holds`, `a_refresh_past_the_custom_lists_draws_the_common_pool_of_the_open_city`
   - partial: the draw runs on the pack's `Server/DailyTaskPool.json` rows (weights, tags, satisfied conds) / activity and achievement conds read false; the official columns stay missing
-  - waiting: server data (079 "Daily commission pools": the tags and conds of the 165 tasks newer than 3.4 and the weights of five)
+  - waiting: server data (079 "Daily commission pools": the tags and conds of the 165 tasks newer than 3.4 and the weights of four, 12-04)
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, on the day after the first commissions, open the handbook; its commission tab lists four commissions of one open city and the map shows them.
 - [x] **QST-115** A commission starts: its scene groups register as dynamic groups (WLD-114) with the level's revise level (WLD-375), and its quest tasks are accepted through `DAILY_TASK_START`; the next day's refresh cancels yesterday's quest task and unregisters its groups.
   - unit-tested: player-quest `a_refresh_the_next_day_cancels_the_quest_task_and_unregisters_scene_groups`
@@ -17154,7 +17154,7 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - waiting: server data (079 "Encounter point amounts", the quest types but `WQ` and `IQ`)
 - [x] **PLT-270** Daily commission overlays: `Server/DailyTaskPool.json` (the 3.4 pool columns) and `Server/DailyTaskFinishExec.json` (finish actions and cycle count) (QST, FEA commissions).
   - unit-tested: resources `a_pool_row_reads_the_3_4_columns`, `a_row_with_only_an_id_and_a_weight_has_no_tags_and_no_conds`, `a_finish_exec_row_reads_its_actions_and_cycle_count`, `an_unknown_action_type_is_refused`
-  - waiting: server data (079 "Daily commission pools": the tags and conds of the 165 tasks newer than 3.4 and the weights of five)
+  - waiting: server data (079 "Daily commission pools": the tags and conds of the 165 tasks newer than 3.4 and the weights of four, 12-04)
 - [x] **PLT-271** Activity overlays: `Server/NewActivityCondGroupExcelConfigData.json`, `Server/NewActivityExec.json` day execs and the server columns of `Server/NewActivityCondExcelConfigData.json` (state flag and execs written onto the excel cond) (FEA activities).
   - unit-tested: resources `a_row_reads_its_group_and_cond_ids`, `section_and_unlock_rows_read_by_activity_in_file_order`, `an_unknown_activity_a_day_0_or_a_repeated_row_fails_the_load`, `a_server_row_writes_its_state_flag_and_execs_onto_the_excel_cond`, `a_server_row_for_a_cond_the_excel_lacks_fails_naming_the_row`
   - partial: 1,147 of the 3,063 7.2 conds carry their server columns, 2052008, 5269002, 5350009, 5350013, 5350015, 5350017, 5350018 and 5350020 among them / the other conds' columns

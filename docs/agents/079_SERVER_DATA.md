@@ -632,6 +632,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - [12-04-2026] 049: pack `7.2.0-wave101` adds three fitted `ZONE_ANIMAL` zones: two mountain
   zones in area 6 and a crab zone in area 34. The areas without one and the other scenes stay as
   above.
+- [12-04-2026] 049: pack `7.2.0-wave104` adds a fitted crab zone in area 31. The other areas
+  without one and the other scenes stay as above.
 
 ### Gadget and monster controllers
 
@@ -2033,6 +2035,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   official 3.4's 527 with their weights, tags and conds, and 165 tasks newer than 3.4, 160 of them
   with their own weight (43070, 43170, 43171, 44060 and 44230 keep the fallback 30). Still
   missing: the newer tasks' tags and conds and those five weights.
+- [12-04-2026] QST-114, PLT-270: pack `7.2.0-wave104` gives task 43170 its own weight. Still
+  missing: the newer tasks' tags and conds and the weights of 43070, 43171, 44060 and 44230.
 
 ### Challenge settle and counting
 
@@ -4314,6 +4318,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - [12-03-2026] DUN-41: the live pack's `Server/StrengthenBasePoint.json` also gives 152, 162,
   2017, 3668, 3690, 3691, 4513, 4694, 4706 and 4718 their base scores (401 dungeons, 32 of them
   newer than 3.4).
+- [12-04-2026] DUN-41: pack `7.2.0-wave104`'s `Server/StrengthenBasePoint.json` also gives 148,
+  175, 3670, 4487 and 4493 their base scores (406 dungeons, 37 of them newer than 3.4).
 
 ### Encounter point amounts
 
@@ -4402,6 +4408,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   missing: every skill order, every artifact set and the other 73 avatars' weapons.
 - [12-04-2026] ACC-177: pack `7.2.0-wave101` gives 61 of the 124 rows `weapons`. Still missing:
   every skill order, every artifact set and the other 63 avatars' weapons.
+- [12-04-2026] ACC-177: pack `7.2.0-wave104` gives 62 of the 124 rows `weapons`. Still missing:
+  every skill order, every artifact set and the other 62 avatars' weapons.
 
 ### GCG tavern character quests
 
