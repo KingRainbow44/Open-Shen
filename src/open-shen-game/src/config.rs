@@ -146,7 +146,7 @@ pub struct SpeedCheckSection {
     pub kick: bool,
 }
 
-/// Official `MAX_SPLIT_COUNT`, 30 in recorded drops.
+/// Official `MAX_SPLIT_COUNT`, inferred as 30.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DropSection {
