@@ -1555,6 +1555,10 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `group_reload_takes_one_group`
   - see also: WLD-178
   - [x] **In-game:** with quest 7303709 finished, stand by group 133301038 (scene 3, near x -676, z 4027) and type `group reload 133301038 @<uid>`; the reply says `reloaded group 133301038`, the group's gadgets vanish and come back, and the server log shows its load trigger's region actions again.
+- [x] **ACC-327** `group suite <group> <suite>` refreshes a group loaded in the target's scene to that suite (official GM `GROUP REFRESH <group> <suite>`) through script `RefreshGroup`'s path: the main suite is replaced and its refresh triggers run; a suite the script lacks is refused, and a refresh a `ban_refresh` suite defers is reported as such.
+  - unit-tested: game `group_suite_takes_a_group_and_a_suite_id`
+  - see also: ACC-232, WLD-124
+  - [ ] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load`), `dynamicgroup reg 133004441 @<uid>`, then `group suite 133004441 1 @<uid>`; the reply says `refreshed group 133004441 to suite 1` and challenge worktop 441004 appears with its start option. `group suite 133004441 4 @<uid>` answers `group 133004441: suite 4 does not exist`.
 - [x] **ACC-233** `leveltag <id>` switches a level tag in the target's own world; `dungeon <id>` enters a domain and leaving returns the player where it was.
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
   - see also: WLD-98

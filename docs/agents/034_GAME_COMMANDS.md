@@ -287,7 +287,7 @@ pub enum CommandError {
 | `clock` | | `clock <hour>[:<minute>]` | `command.clock` | Online | custom | 039 |
 | `suite` | | `suite <group_id> <suite_id>` | `command.suite` | Online | custom | 046 |
 | `dynamicgroup` | | `dynamicgroup reg <group_id>` | `command.dynamicgroup` | Online | custom | 046 |
-| `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source] \| group droptag <group_id> <config_id> <drop_tag> [level] \| group setvar <group_id> <name> <value> \| group reload <group_id>` | `command.group` | Online | custom | 046, 048 |
+| `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source] \| group droptag <group_id> <config_id> <drop_tag> [level] \| group setvar <group_id> <name> <value> \| group reload <group_id> \| group suite <group_id> <suite_id>` | `command.group` | Online | custom | 046, 048 |
 | `leveltag` | | `leveltag <level_tag_id>` | `command.leveltag` | Online | custom | 039 |
 | `dungeon` | | `dungeon <dungeon_id>` | `command.dungeon` | Online | custom | 050, 032 |
 | `dungeonteam` | | `dungeonteam <dungeon_id>` | `command.dungeonteam` | Online | custom | 050 |
@@ -593,6 +593,15 @@ suites it was saved in. A group the scene would not load now (dead, a `dynamic_l
 registered, a load strategy that refuses it) answers `group <g> does not load in the player's scene
 now`; else `reloaded group <g>`. Testers use it for a load trigger whose group loaded before the
 suite holding the trigger was reached.
+
+`group suite <group_id> <suite_id>` is official GM `GROUP REFRESH <group_id> <suite>`
+(`Group::refresh` with a suite): it refreshes a group loaded in the target's scene to that suite
+through 046's `refresh` with `SuiteRef::Index`, the path script `RefreshGroup` takes (chest records
+cleared, its `GROUP_WILL_REFRESH` and `GROUP_REFRESH` triggers run). Unlike `suite`, which adds an
+extra suite, it replaces the group's main suite. A suite the script lacks answers 046's `suite <s>
+does not exist`; else `refreshed group <g> to suite <s>`, or, when the current suite bans a refresh
+and 046 defers it, `group <g> stays on suite <m> (ban_refresh); its next refresh goes to suite
+<s>`. Testers asked for it (lane C8) to put a group back on a suite a quest exec left.
 
 `leveltag <level_tag_id>` is official GM `LEVEL_TAG CHANGE` (`procLevelTag`):
 `changeToTargetLevelTag` with `is_check_cd` false, its default, so 039's `change_level_tag` on the
@@ -1194,7 +1203,8 @@ Unit tests:
   `dynamicgroup_takes_reg_and_a_group_id`,
   `group_event_takes_a_group_an_event_name_and_optional_params_and_source`,
   `group_event_refuses_an_unknown_event_or_a_bad_param`,
-  `group_setvar_takes_a_group_a_variable_name_and_a_value`, `group_reload_takes_one_group`.
+  `group_setvar_takes_a_group_a_variable_name_and_a_value`, `group_reload_takes_one_group`,
+  `group_suite_takes_a_group_and_a_suite_id`.
 - `tests/groups.rs` (the real group, gadget and script plugins):
   `killall_unlocks_the_camp_chest_through_the_death_pipeline`,
   `killall_runs_the_pipeline_for_monsters_spawned_without_hp`.
@@ -1208,7 +1218,7 @@ feature each proves:
   ACC-227, ACC-229, ACC-237, ACC-238, ACC-239, ACC-242, ACC-272.
 - `combat.rs`: ACC-224, ACC-225.
 - `time.rs`: ACC-240.
-- `scene.rs`: ACC-232, ACC-233, ACC-291.
+- `scene.rs`: ACC-232, ACC-233, ACC-291, ACC-327.
 
 ## References
 
@@ -1296,6 +1306,8 @@ feature each proves:
   `set_game_time_by_gm`, tested in world-scene.
 - [x] `commands.rs`: the argument test, then the stock `talent unlock` custom command over 056's
   `unlock_constellations`, tested in player-core.
+- [x] `scene.rs`: the argument test, then `group suite` over 046's `refresh` with
+  `SuiteRef::Index`.
 
 ## Open questions
 

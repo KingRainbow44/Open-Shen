@@ -12,7 +12,9 @@ use open_shen_world_group::dynamic::{DynamicGroups, register_dynamic_group};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::load::{UnloadReason, unload_group};
-use open_shen_world_group::suite::add_extra_suite;
+use open_shen_world_group::suite::{
+    ChestRecords, RefreshRequest, SuiteRef, add_extra_suite, refresh,
+};
 use open_shen_world_group::variable::set_variable;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::LevelTagId;
@@ -23,7 +25,8 @@ pub(super) const DYNAMIC_GROUP_USAGE: &str = "dynamicgroup reg <group_id>";
 pub(super) const GROUP_USAGE: &str = "group event <group_id> <EVENT_NAME> [param1] [param2] \
                                       [param3] [source] | group droptag <group_id> <config_id> \
                                       <drop_tag> [level] | group setvar <group_id> <name> <value> | \
-                                      group reload <group_id>";
+                                      group reload <group_id> | group suite <group_id> \
+                                      <suite_id>";
 pub(super) const LEVEL_TAG_USAGE: &str = "leveltag <level_tag_id>";
 pub(super) const DUNGEON_USAGE: &str = "dungeon <dungeon_id>";
 pub(super) const DUNGEON_TEAM_USAGE: &str = "dungeonteam <dungeon_id>";
@@ -115,6 +118,7 @@ pub(super) fn group(
         Some("droptag") => return drop_tag(world, player, args),
         Some("setvar") => return set_var(world, player, args),
         Some("reload") => return reload(world, player, args),
+        Some("suite") => return refresh_suite(world, player, args),
         _ => {}
     }
 
@@ -219,6 +223,39 @@ fn reload(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
     })?;
 
     Ok(vec![format!("reloaded group {}", group_id.0)])
+}
+
+/// Official GM `GROUP REFRESH <group_id> <suite>`: script `RefreshGroup`'s path to that suite.
+fn refresh_suite(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    let (group_id, suite) = group_suite_args(args)?;
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or("the player is in no scene")?
+        .scene;
+    let group = find_group(world, scene, group_id)
+        .ok_or_else(|| format!("group {} is not loaded in the player's scene", group_id.0))?;
+
+    let request = RefreshRequest {
+        suite: SuiteRef::Index(suite),
+        exclude_current: false,
+        chest_records: ChestRecords::Clear,
+    };
+    let now = refresh(world, group, request).map_err(|error| error.to_string())?;
+    if now != suite {
+        return Ok(vec![format!(
+            "group {} stays on suite {now} (ban_refresh); its next refresh goes to suite {suite}",
+            group_id.0
+        )]);
+    }
+
+    Ok(vec![format!(
+        "refreshed group {} to suite {suite}",
+        group_id.0
+    )])
 }
 
 /// Official GM `LEVEL_TAG CHANGE` without its cooldown check; the tags are the owner's.
@@ -384,6 +421,18 @@ fn reload_args(args: &[String]) -> Result<GroupId, String> {
     group.parse().map(GroupId).map_err(|_| usage())
 }
 
+fn group_suite_args(args: &[String]) -> Result<(GroupId, u32), String> {
+    let usage = || format!("usage: {GROUP_USAGE}");
+    let [_, group, suite] = args else {
+        return Err(usage());
+    };
+
+    let group = group.parse().map(GroupId).map_err(|_| usage())?;
+    let suite = suite.parse().map_err(|_| usage())?;
+
+    Ok((group, suite))
+}
+
 fn one_id(args: &[String], usage: &str) -> Result<u32, String> {
     let [id] = args else {
         return Err(format!("usage: {usage}"));
@@ -539,6 +588,25 @@ mod tests {
         assert_eq!(parse("reload 133301038"), Ok(GroupId(133_301_038)));
         assert_eq!(parse("RELOAD 133301038"), Ok(GroupId(133_301_038)));
         for refused in ["reload", "reload x", "reload 133301038 6"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn group_suite_takes_a_group_and_a_suite_id() {
+        let parse = |line: &str| group_suite_args(&tokenize(line).unwrap());
+        let usage = Err(format!("usage: {GROUP_USAGE}"));
+
+        assert_eq!(parse("suite 133004441 1"), Ok((GroupId(133_004_441), 1)));
+        assert_eq!(parse("SUITE 133004441 3"), Ok((GroupId(133_004_441), 3)));
+        for refused in [
+            "suite",
+            "suite 133004441",
+            "suite x 1",
+            "suite 133004441 x",
+            "suite 133004441 -1",
+            "suite 133004441 1 2",
+        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }
