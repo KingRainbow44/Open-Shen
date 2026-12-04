@@ -1662,3 +1662,7 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   defaults already were. The resin price stays 30, the one the long-term panel prints, with the
   remainder carried as built (`resin_carry`). The built-in defaults stay as the fallback for a
   pack without the file. No code changed (`079#encounter-point-amounts`).
+- [12-04-2026] `fix/player-quest-anecdote-gating`, docs only: `AnecdoteExcelConfigData`'s
+  `FPGHOMOHHKF` is a list of `QuestPlaceConfigData` places, not prerequisite quests, and
+  `ECDIFCLEPAI` the anecdote's scene, so the client data gives no rule for which anecdotes open.
+  The every-row fallback stays until the refresh is recorded (`079#anecdote-states-and-refresh`).
