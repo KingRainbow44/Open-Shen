@@ -576,7 +576,7 @@ quest notifies; `DailyTaskProgressNotify` before the reward's item notifies.
 | `Server/CoopPointEnd.json` (the point excel's server-only `endQuestList`, `endMainCoop`) | 3.4 data, imported into the pack | optional; 301 of the 415 points, the 114 newer ones have none (`079#coop-point-ends-and-quest-coop-points`) |
 | `PersonalLineExcelConfigData` | animegamedata2 | present, 49 rows; two scrambled keys unused |
 | legendary key constant | `ConstValueExcelConfigData` | row name unknown: gap |
-| `AnecdoteExcelConfigData`, `AnecdoteAreaExcelConfigData` | 7.2 client | present, 161 and 8 rows; only the id (scrambled `EPKOBMEGGPJ`) and `areaId` are read; which anecdotes open and when is server data (`079#anecdote-states-and-refresh`) |
+| `AnecdoteExcelConfigData`, `AnecdoteAreaExcelConfigData`, `AnecdoteConstExcelConfigData` | 7.2 client | present, 161, 8 and 11 rows; read: the id (scrambled `EPKOBMEGGPJ`), area (`KGJDBEKMDEE`), places (`FPGHOMOHHKF`), `areaId` and `ANECDOTE_GUIDE_PARENT_QUEST_ID`; which anecdotes open and when is server data (`079#anecdote-states-and-refresh`) |
 
 ## Tests
 
@@ -1662,3 +1662,13 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   defaults already were. The resin price stays 30, the one the long-term panel prints, with the
   remainder carried as built (`resin_carry`). The built-in defaults stay as the fallback for a
   pack without the file. No code changed (`079#encounter-point-amounts`).
+- [12-04-2026] `fix/player-quest-anecdote-gating`: `AnecdoteExcelConfigData`'s `FPGHOMOHHKF` is
+  a list of `QuestPlaceConfigData` places, not prerequisite quests, and `ECDIFCLEPAI` the
+  anecdote's scene, so the client data gives no rule for which anecdotes open. Coordinator pick
+  (assumed, for the human): the GetData reply lists nothing until guide parent quest 72738
+  (`ANECDOTE_GUIDE_PARENT_QUEST_ID`) is finished, then every row whose places no started step
+  holds, and unlocks the areas of the listed rows; the guide quest's finish sends the opened
+  anecdotes, their areas unlock at the next login. The 7.2 client ends an anecdote's talk with
+  `AnecdoteFinishReq` (3169, anecdote id at 1; R-5, talk 6987810 of 107601 replaying), now
+  answered with `AnecdoteFinishRsp` (562) after recording the anecdote finished and sending it
+  (`079#anecdote-states-and-refresh`). Tests: `anecdote.rs`. In-game checks under QST-301, not run.

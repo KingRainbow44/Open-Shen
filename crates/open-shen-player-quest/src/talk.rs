@@ -327,10 +327,7 @@ fn change_openstate(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
 fn finish_anecdote(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     let anecdote = ExecParams::new(&exec.params).u32(0);
     if let Some(anecdote) = or_skip(cx.talk, exec, anecdote) {
-        exec_state(cx.world, cx.player)
-            .finished_anecdotes
-            .insert(anecdote);
-        crate::anecdote::notify_finished(cx.world, cx.player, anecdote);
+        crate::anecdote::finish(cx.world, cx.player, anecdote);
     }
     Ok(())
 }

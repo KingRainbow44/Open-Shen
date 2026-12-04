@@ -249,6 +249,8 @@ const ABYSS_MAIN: MainQuestId = MainQuestId(986);
 pub(crate) const ANECDOTE: u32 = 100001;
 pub(crate) const OTHER_ANECDOTE: u32 = 100002;
 pub(crate) const ANECDOTE_AREA: u32 = 1;
+/// 7.2's `ANECDOTE_GUIDE_PARENT_QUEST_ID`; no test main finishes it.
+pub(crate) const ANECDOTE_GUIDE: MainQuestId = MainQuestId(72738);
 
 /// Accepted only by a GM, as are the waiters below; holds `HELD_NPC` and `HELD_PLACE`.
 pub(crate) const HOLDER_QUEST: QuestId = QuestId(98701);
@@ -1095,12 +1097,17 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.abyss_war_levels = Table::from_rows("abyss war levels", levels).unwrap();
     tables.checks = Table::from_rows("checks", test_checks()).unwrap();
     tables.check_bonuses = Table::from_rows("check bonuses", test_check_bonuses()).unwrap();
-    let anecdotes = [ANECDOTE, OTHER_ANECDOTE].map(|id| AnecdoteRow { id });
+    let anecdotes = [ANECDOTE, OTHER_ANECDOTE].map(|id| AnecdoteRow {
+        id,
+        area_id: ANECDOTE_AREA,
+        places: Vec::new(),
+    });
     tables.anecdotes = Table::from_rows("anecdotes", anecdotes.into()).unwrap();
     let area = AnecdoteAreaRow {
         area_id: ANECDOTE_AREA,
     };
     tables.anecdote_areas = Table::from_rows("anecdote areas", vec![area]).unwrap();
+    tables.anecdote_guide = Some(ANECDOTE_GUIDE);
     add_random(&mut tables);
     tables
 }

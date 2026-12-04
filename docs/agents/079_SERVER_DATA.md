@@ -6928,8 +6928,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   cooldown name inputs, not the rule). Anecdote talks (talk 6980101 of anecdote 100001, its talk
   group 510000101, which has no quest row) begin on `QUEST_COND_ANECDOTE_STATE_EQUALS` with a
   state, and the anecdote's NPCs (9801, 1605) sit in no group: the 7.2 client draws them from the
-  anecdote's state. Today the server keeps only the anecdotes `FINISH_ANECDOTE` finished and sends
-  no anecdote state, so no anecdote talk is offered.
+  anecdote's state. Today the server sends none until guide parent quest 72738 is finished, then
+  every row no started step's place holds, at state 2 or, once `FINISH_ANECDOTE` or the client's
+  `AnecdoteFinishReq` finished it, at 3, and the areas holding one unlocked (agent fallbacks).
 - **Why server-side:** official 3.4 has no anecdotes; the refresh and the state machine run on
   the later official server, and the 7.2 client holds only the rows, the constants and the state
   each talk waits for.
@@ -6951,6 +6952,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `AnecdoteAreaExcelConfigData` area unlocked, a finished one stays at 3 with a finish count of 1,
   and nothing refreshes or deletes one. Still missing: the refresh rule, which anecdotes official
   opens at once, the wish and reward progress, and any state an anecdote holds before 2.
+- [12-04-2026] `fix/player-quest-anecdote-gating`: the 7.2 client's excel holds no quest
+  prerequisite, so it cannot narrow the fallback. `FPGHOMOHHKF` lists `QuestPlaceConfigData`
+  places (all 115 of its ids are place keys, only 21 are also step ids, and the anecdote conflict
+  messages carry place lists); a quest holding one likely takes the anecdote away
+  (`AnecdoteDeleteReason` `QuestOccupied`). `ECDIFCLEPAI` is the scene the anecdote stands in (3,
+  or a room such as 1057), which the client resolves through the scene table for its position.
+  `KDINMCEGPIN`, `COFJMMANOEA`, `FEONHPFBAKO` and `JIOELEABOCH` name other anecdotes, meaning
+  unconfirmed. Which anecdotes a player gets, which areas unlock and when the feature opens (guide
+  parent quest 72738 in `AnecdoteConstExcelConfigData`) stay server data: the recordings above, by
+  account progress, settle them. Agent fallbacks built in the same change: nothing before 72738 is
+  finished, then every row whose places no started step holds (`QuestOccupied` read as a filter),
+  the areas of the listed rows unlocked.
 
 ### Quest check rolls
 
