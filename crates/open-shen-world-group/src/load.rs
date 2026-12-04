@@ -183,6 +183,18 @@ pub fn load_around_anchors(
         let pos = Vec2::new(anchor.pos.x, anchor.pos.z);
         let mut reloads = world.resource_mut::<GroupReload>();
         let record = reloads.0.entry(anchor.scene).or_default();
+        if !record.last_pos.contains_key(&uid) && !groups.missing_blocks.is_empty() {
+            let blocks: Vec<String> = groups
+                .missing_blocks
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+            warn!(
+                "player {uid} entered scene {}, whose blocks {} have no script in the pack",
+                groups.scene.scene,
+                blocks.join(", ")
+            );
+        }
         let moved_cell = record
             .last_pos
             .get(&uid)
