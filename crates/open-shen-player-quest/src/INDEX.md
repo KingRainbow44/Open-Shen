@@ -368,8 +368,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`, the gate skipped
   for a live parent, a new parent told before its first quest, a finished one kept finished),
-  start (held `Unstarted` under the chapter's level; scene ranges, the content refresh and the
-  parent's var update), finish (the step's gain items as `QUEST_ITEM`, clipped at their stack limit,
+  start (held `Unstarted` under the chapter's level, but not by a GM accept past the gate; scene
+  ranges, the content refresh and the parent's var update), finish (the step's gain items as `QUEST_ITEM`, clipped at their stack limit,
   before its finish execs) and fail with
   post quests and the chapter end, remove (its scene range dropped), parent finish with the
   child states recorded, every config child removed, live or not, and its profile pictures

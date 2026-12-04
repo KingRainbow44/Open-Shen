@@ -1556,9 +1556,11 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 ### 1.42 Quest commands
 Crates: game (`console/`), player-quest. Plans: 034, 058. Milestone: M5.
 
-- [x] **ACC-234** `quest accept <id> [--force]` (alias `q`) accepts a sub quest, the gate skipped with `--force`; for a rewind step with no accept row the reply adds that a relog or rollback drops it (QST-207).
-  - unit-tested: game `a_quest_op_accepts_and_finishes_into_the_quest_book`, `a_blocked_main_is_accepted_only_when_forced`, `quest_parses_accept_and_finish_with_force_for_accept_only`, `forcing_a_rewind_step_with_no_accept_row_warns_that_a_relog_drops_it`
+- [x] **ACC-234** `quest accept <id> [--force]` (alias `q`) accepts a sub quest, the gate skipped with `--force`, which also starts the step at once under its chapter's adventure rank or with an NPC or place another main holds; for a rewind step with no accept row the reply adds that a relog or rollback drops it (QST-207).
+  - unit-tested: game `a_quest_op_accepts_and_finishes_into_the_quest_book`, `a_blocked_main_is_accepted_only_when_forced`, `quest_parses_accept_and_finish_with_force_for_accept_only`, `forcing_a_rewind_step_with_no_accept_row_warns_that_a_relog_drops_it`; player-quest `a_gm_accept_past_the_gate_starts_under_its_chapters_level_and_marks_no_lock`, `a_gm_accept_honouring_the_gate_waits_for_its_chapters_level`, `a_gm_accept_past_the_gate_starts_a_step_whose_npc_and_place_another_main_holds`
   - [x] **In-game:** on an account at the end of main quest 353, type `quest accept 35501 @<uid>` on stdin; the reply says `accepted quest 35501` and the quest log shows 355 started.
+  - [ ] **In-game:** at adventure rank 25 (under chapter 1203's 30), `tp -3579 200 -2712 3 @<uid>`, `quest clear 2009 @<uid>`, then `quest accept 200908 --force @<uid>`; the gate trace shows `QuestListUpdateNotify` for 200908 with state 1 then state 2 in the same batch, and the client sends `QuestTransmitReq` for 200908 point 1 (D-22).
+  - [ ] **In-game:** at adventure rank 25, `quest clear 2009 @<uid>`, then `quest accept 200908 @<uid>` without `--force`; 200908 stays at state 1 and the server log says it waits for its chapter's level.
 - [x] **ACC-273** `quest finish <id|title>` finishes a running sub quest; a title lists its sub quests, a quest not running is refused.
   - unit-tested: game `finishing_a_quest_that_is_not_running_is_refused`, `finishing_by_quest_name_lists_the_sub_quests`
   - [x] **In-game:** with a sub quest running, type `quest finish <its id> @<uid>` on stdin; the reply says it finished and the quest log moves on to the next step.
