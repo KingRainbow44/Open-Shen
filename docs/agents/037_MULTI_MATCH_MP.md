@@ -904,6 +904,7 @@ of the first player for a create). Every multi route is built with 011's `Partit
   R.multi.{part}.gcg.duel.ask         rpc    Q  game -> multi   GcgAskDuelReq
   R.multi.{part}.gcg.duel.back        rpc    Q  game -> multi   GcgBackToDuelReq
   R.multi.{part}.gcg.duel.give_up     rpc    Q  game -> multi   GcgGiveUpReq
+  R.multi.{part}.gcg.duel.gm          rpc    Q  game -> multi   GcgGmReq
   R.multi.{part}.gcg.duel.preview     topic  Q  game -> multi   GcgPreviewAskNotify
   R.multi.{part}.gcg.pick.call        rpc    Q  game -> multi   GcgPickCallReq
   R.game.{id}.match.result     topic  F  multi -> game   MatchResultNotify

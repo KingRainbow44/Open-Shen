@@ -1,3 +1,5 @@
+use open_shen_resources::GcgChooseCondType;
+
 use crate::catalog::{CardCatalog, SkillTag};
 use crate::damage::{Damage, DamageElement};
 use crate::dice::{DieFace, Element};
@@ -17,7 +19,7 @@ const SUMMONS_MAX: usize = 4;
 /// Official `GCGRule` `assit_zone_max_size`.
 pub(crate) const SUPPORTS_MAX: usize = 4;
 /// Official `GCGRule` `max_dice_num`.
-const DICE_MAX: usize = 16;
+pub(crate) const DICE_MAX: usize = 16;
 
 impl Duel {
     /// Runs one script effect; what it sets off comes back to go first.
@@ -883,9 +885,8 @@ impl Duel {
             Effect::ReturnToHand { target } => {
                 let mut actions = Vec::new();
                 for card in self.targets(catalog, ctx, *target) {
-                    let attached = self.cards[&card].attached_to.is_some();
-                    if attached && self.in_play(card) {
-                        actions.extend(self.return_to_hand(catalog, card));
+                    for returned in self.returned_cards(catalog, ctx, card) {
+                        actions.extend(self.return_to_hand(catalog, returned));
                     }
                 }
 
@@ -2427,6 +2428,44 @@ impl Duel {
     }
 
     /// Takes an attached card out of play and back into its owner's hand, unless that is full.
+    /// `target` itself if attached; a chosen character gives what the played card's choice
+    /// asks it to hold (`HAS_MODIFY_STATE_WITH_TAG`), as the 7.2 client picks the holder.
+    fn returned_cards(
+        &self,
+        catalog: &CardCatalog,
+        ctx: &ScriptCtx,
+        target: CardGuid,
+    ) -> Vec<CardGuid> {
+        let state = &self.cards[&target];
+        if state.attached_to.is_some() {
+            return match self.in_play(target) {
+                true => vec![target],
+                false => Vec::new(),
+            };
+        }
+        let Some(character) = state.character.as_ref() else {
+            return Vec::new();
+        };
+
+        let played = self.cards[&ctx.this].id;
+        let wanted: Vec<u32> = catalog
+            .choose_configs(played)
+            .iter()
+            .flat_map(|config| &config.conds)
+            .filter(|cond| cond.kind == Some(GcgChooseCondType::HasModifyStateWithTag))
+            .map(|cond| cond.value)
+            .collect();
+        let held = |card: &CardGuid| {
+            catalog.card(self.cards[card].id).is_some_and(|def| {
+                def.tags
+                    .iter()
+                    .any(|tag| tag.wire().is_some_and(|value| wanted.contains(&value)))
+            })
+        };
+
+        character.attachments.iter().copied().filter(held).collect()
+    }
+
     fn return_to_hand(&mut self, catalog: &CardCatalog, card: CardGuid) -> Vec<Action> {
         let owner = self.owner(card);
         let mut actions = self.leave_play(catalog, card, Reason::Effect);
@@ -5951,6 +5990,31 @@ mod tests {
         assert!(duel.field(Controller::A).hand.contains(&card));
         assert_eq!(duel.cards[&card].zone, Zone::Hand);
         assert!(duel.cards[&card].tokens.is_empty());
+    }
+
+    #[test]
+    fn return_to_hand_on_a_chosen_character_takes_back_what_the_choice_asks_it_to_hold() {
+        const RAZOR: u32 = 330_920;
+        const WEAPON: u32 = 900_004;
+        let holds_weapon = (GcgChooseCondType::HasModifyStateWithTag, 3);
+        let row = choice(RAZOR, GcgChooseCamp::Friendly, &[], &[ALIVE, holds_weapon]);
+        let catalog = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::State, "");
+        let catalog = chosen_by(catalog, RAZOR, GcgCardType::Event, "", row);
+        let catalog = with_card(catalog, WEAPON, GcgCardType::Modify, "")
+            .tags(WEAPON, &["GCG_TAG_WEAPON"])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let weapon = create(&mut duel, &catalog, Controller::A, WEAPON, ON_CHARACTER);
+        let status = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let razor = add_to_hand(&mut duel, Controller::A, RAZOR);
+
+        let back = r#"{"type": "ReturnToHand", "target": "Selected"}"#;
+        run_on(&mut duel, &catalog, razor, vec![a], back);
+
+        assert!(duel.field(Controller::A).hand.contains(&weapon));
+        assert_eq!(duel.cards[&weapon].zone, Zone::Hand);
+        assert_eq!(duel.character(a).unwrap().attachments, [status]);
     }
 
     #[test]

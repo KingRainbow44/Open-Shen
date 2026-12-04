@@ -8076,3 +8076,26 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   (`names.toml`); `AnecdoteRewardInfo` maps only its list at 1, its four uint32s and two bools
   stay unmapped. The anecdote request, finish and wish ids AstaPS lists (3169, 562 and the rest)
   are left out: no plan handles them.
+- [12-04-2026] (02:47:15) `fix/game-sorush-and-airflow` (B-11, D-20, B-36), static read of the 7.2
+  client, no proto change:
+  - `WatcherEventTypeNotify` (27620) is confirmed by its cmd id getter (0x1503A0E10): two uint32s
+    and the repeated params, as mapped.
+  - The airflow watcher path: the avatar's airflow component sets its in-airflow state through
+    0x149D49670. On a change, or the same state again after 2 s, entering needs the player's
+    stamina props 10011 plus 10012 above 0, raises client event 477 and, when the watcher module's
+    trigger-type count holds 5, steps type 5 with param 1 through the module's trigger
+    (0x14E92DEC0), which sends 27620. The component's update (0x149D47F40) calls it with true and
+    false; the leave path (0x149D4B010) with false.
+  - The count is filled by the 329 and 682 handlers (0x14E92FFA0 for 329): each new watcher id is
+    looked up in the client's own watcher tables (0x14E92BF80) and its trigger type counted
+    (0x14E92C940, 0x14E92D240). Global row 1026 is `TRIGGER_ENTER_AIRFLOW`, code 5, so the 329 or
+    682 that lists it arms the step. The server has nothing more to send; a ride that sends no
+    27620 means the enter call did not run or the stamina read was 0 (runtime read under QST-151).
+  - `QuickUseWidgetReq.sorush_info` (`WidgetSorushInfo`) carries three bools at instance offsets
+    0x28 to 0x2A beside `pos`, `rot` and `slot`, and the request a seventh oneof member at 3166;
+    the maintainer-supplied 7.2 version dump has neither, so their field numbers stay unknown (072
+    12-04). The request
+    still decodes: unknown fields are skipped.
+  - `VehicleInteractReq` (23392) is confirmed by its sender (0x14B328CE0): entity 2, interact type
+    5, seat 13 and `is_need_destroy` 11, which the Sorush manager sets when the player dismisses
+    the Sorush on getting off.

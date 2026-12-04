@@ -275,6 +275,8 @@ pub enum CommandError {
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gcg` | | `gcg deck <char_id,char_id,char_id> [action_card_id...]` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gcg` | | `gcg duel const\|week\|world\|boss\|character\|quest <level_id> [config_id]` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
+| `gcg` | | `gcg hp <char_id\|card_guid> <hp>` | `command.gcg` | Online | custom | 076, 037 (with `feature-gcg`) |
+| `gcg` | | `gcg dice <cryo\|hydro\|pyro\|electro\|anemo\|geo\|dendro\|omni...>` | `command.gcg` | Online | custom | 076, 037 (with `feature-gcg`) |
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
 | `rolecombat` | | `rolecombat win \| rolecombat reset` | `command.rolecombat` | Online | custom | 082, 032 (with `feature-role-combat`) |
 | `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
@@ -500,6 +502,20 @@ no official GM twin: 074's `duel::start_by_console` hands the target's handler t
 and a refusal reaches the client as that request's reply. A boss level without a config takes its
 boss (`duel::boss_of_level`). It answers `sent the duel start of level <id> (config <c>); a refusal
 shows on the client`. Testers use it for a boss whose cat they cannot reach.
+
+`gcg hp <char_id|card_guid> <hp>` and `gcg dice <element...>` (with `feature-gcg`) act inside the
+target's running duel, as official multi GM `TOKEN` (HP), `KILL` and `DICE` do: the game sends
+`gcg.duel.gm` (`GcgGmReq`) for the target's `GcgActiveDuel`, and the room applies it as 076's
+`Operation::Gm`, logged with the operations so a restore replays it, its packs pushed to both seats
+as an operation's are. `hp` names a character by its guid, else by its character id on the target's
+side, then the other side; the HP is capped at the max, and 0 defeats the character through the
+same defeat flow a hit runs (`WouldBeDefeated` guards, `CharDie`, `CharacterDefeated` triggers,
+the die select or the duel's end), allowed only during a Main turn, after which the turn reopens as
+after a played card. `dice` replaces the target's dice with the named faces (at most 16, sorted as
+a roll), sent as `GCGMsgAddDice` with `GCG_REASON_GM`. Both send a fresh `NotifyCost` during a Main
+turn. The console answers `sent the change to duel <id>; a refusal shows in the server log` (or `no
+card game duel running`); multi's refusal (the operation retcodes) is logged by the game. Testers
+use them to defeat a character or set a roll without playing rounds for it (lane C's C-10).
 
 `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` has no official GM
 twin: it lets a tester fire an event the pack never raises (a quest whose `beginExec` naming the
@@ -1869,3 +1885,9 @@ None.
   `kill_self_drops_the_living_field_team_as_killed_by_a_monster` and
   `kill_takes_only_self_and_needs_a_current_avatar_in_a_scene`, seen failing on `todo!()` first.
   In-game check under ACC-322, not run.
+- [12-03-2026] On `feat/game-gcg-duel-console-aids`: `gcg hp <char_id|card_guid> <hp>` and `gcg
+  dice <element...>` (official multi GM `TOKEN`, `KILL` and `DICE`) over the new `gcg.duel.gm`
+  subject and 076's `Operation::Gm` (in-game checks under ACC-313). Tests
+  `gcg_hp_takes_a_character_and_an_hp_and_gcg_dice_takes_element_names`, the engine's `gm` tests
+  and multi's `gm` room and replay tests, seen failing on `todo!()` stubs first. In-game checks
+  under ACC-313, not run.

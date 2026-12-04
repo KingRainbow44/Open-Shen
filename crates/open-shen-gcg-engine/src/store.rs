@@ -1,4 +1,6 @@
+use crate::dice::DieFace;
 use crate::error::StoreError;
+use crate::gm::GmChange;
 use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId};
 use crate::ops::Operation;
 use crate::proto::{self, operation_bin::Op};
@@ -207,6 +209,15 @@ impl Operation {
                     ..Default::default()
                 })
             }
+            Self::Gm(GmChange::SetHp { character, hp }) => Op::GmSetHp(proto::GmSetHpBin {
+                character: character.get(),
+                hp: *hp,
+                ..Default::default()
+            }),
+            Self::Gm(GmChange::SetDice { faces }) => Op::GmSetDice(proto::GmSetDiceBin {
+                faces: faces.iter().map(|face| face.wire()).collect(),
+                ..Default::default()
+            }),
         };
 
         proto::OperationBin {
@@ -248,6 +259,13 @@ impl Operation {
             Op::ChangeCharacterIndex(bin) => Self::ChangeCharacterIndex {
                 characters: guids("characters", bin.characters)?,
             },
+            Op::GmSetHp(bin) => Self::Gm(GmChange::SetHp {
+                character: guid("character", bin.character)?,
+                hp: bin.hp,
+            }),
+            Op::GmSetDice(bin) => Self::Gm(GmChange::SetDice {
+                faces: faces("faces", bin.faces)?,
+            }),
         };
 
         Ok(op)
@@ -265,6 +283,17 @@ fn guids(field: &'static str, values: Vec<u32>) -> Result<Vec<CardGuid>, StoreEr
     values.into_iter().map(|value| guid(field, value)).collect()
 }
 
+fn faces(field: &'static str, values: Vec<u32>) -> Result<Vec<DieFace>, StoreError> {
+    let face = |value: u32| {
+        DieFace::from_wire(value).ok_or(StoreError::Invalid {
+            field,
+            value: u64::from(value),
+        })
+    };
+
+    values.into_iter().map(face).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -274,6 +303,7 @@ mod tests {
     use super::*;
     use crate::ai::{self, AiTree};
     use crate::catalog::CardCatalog;
+    use crate::dice::Element;
     use crate::error::OpError;
     use crate::ids::{CardGuid, CardId, Controller, DuelTime, RuleId, SkillId};
     use crate::output::Pack;
@@ -458,6 +488,13 @@ mod tests {
             Operation::ChangeCharacterIndex {
                 characters: vec![guid(3), guid(1), guid(2)],
             },
+            Operation::Gm(GmChange::SetHp {
+                character: guid(2),
+                hp: 0,
+            }),
+            Operation::Gm(GmChange::SetDice {
+                faces: vec![DieFace::Omni, DieFace::Of(Element::Pyro)],
+            }),
         ];
         for op in ops {
             let bytes = op.to_bin().encode_to_vec();

@@ -73,6 +73,8 @@ pub enum Reason {
     Default,
     Effect,
     Cost,
+    /// Official `GCG_REASON_GM`, a console change.
+    Gm,
     Attack,
     Reboot,
     PlayCard,
@@ -96,6 +98,7 @@ impl Reason {
             Self::Default => 0,
             Self::Effect => 1,
             Self::Cost => 2,
+            Self::Gm => 3,
             Self::Attack => 4,
             Self::Reboot => 5,
             Self::PlayCard => 6,

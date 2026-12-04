@@ -424,8 +424,10 @@ refuses the request with `OFFERING_LEVEL_LIMIT`. The gate is post-3.4 (`FGPPGFAD
 pooled, at each `LAEPNAIGBIH` percent; only continuous 7.2 offerings carry it); otherwise the next `OfferingLevelUp` row's
 `consumeItemConfigVec` is paid for one level, and an `isAutoTakeReward` level grants its reward in
 the reply. A successful offer also resends `PlayerOfferingDataNotify` with every offering (official
-`notifyAllData`): the 7.2 client's reply handlers read only the retcode and its offering panel
-redraws from that notify, unlike official 3.4, which sent the reply alone. A level up runs `NOTIFY_GROUP` (`NotifyOfferingGroup`, `EVENT_OFFERING_LEVELUP` with
+`notifyAllData`, which official 3.4 does not send here) on a zero-delay timer, so it follows the
+reply: the 7.2 reply handler raises its level change event and runs the offering's own handler
+only when the reply's level is above the one it holds, so a notify sent first hid both (B-31).
+Which of these redraws the open panel is a client recovery (FEA-140's panel check). A level up runs `NOTIFY_GROUP` (`NotifyOfferingGroup`, `EVENT_OFFERING_LEVELUP` with
 the offering and level), rechecks `CondKind::OfferingLevel`, then emits `OfferingLevelChanged {
 uid, offering_id, level }` (official `OfferingLevelupEvent`), reported as `TRIGGER_OFFERING_LEVEL`
 (level reached or passed; dropped until player-watcher has the leaf). `TakeOfferingLevelRewardReq`:
@@ -3785,3 +3787,9 @@ None.
   gate). Tests `a_continuous_offering_stops_below_a_levels_explore_percent`,
   `a_continuous_offering_whose_next_level_is_unexplored_is_refused`, seen failing on a `todo!()`
   stub first. FEA-143's check reworded to offer at 10% then 30%, not run.
+- [12-04-2026] (02:47:15) On `fix/game-sorush-and-airflow` (D-20, FEA-124), from the 7.2 pack, no
+  code change: gadget 70220011 (`SceneObj_Amber_WindAmber`) is the wind amber, not the wind
+  itself. Its ability keeps a modifier that any hit of 1 damage removes; on removal the client
+  creates gadget 70270003 (`WindAmberField`, excel type `AirflowField`) on the spot and the amber
+  kills itself. An unbroken amber shows no column and lifts nothing, as D-20 saw. FEA-124's check
+  now breaks the amber first.

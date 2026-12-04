@@ -66,6 +66,8 @@ message OperationBin {
     DiscoverBin discover = 9;
     DiscoverRefreshBin discover_refresh = 10;
     ChangeCharacterIndexBin change_character_index = 11;
+    GmSetHpBin gm_set_hp = 12;
+    GmSetDiceBin gm_set_dice = 13;
   }
 }
 
@@ -112,4 +114,14 @@ message DiscoverRefreshBin {}
 
 message ChangeCharacterIndexBin {
   repeated uint32 characters = 1;
+}
+
+message GmSetHpBin {
+  uint32 character = 1;
+  uint32 hp = 2;
+}
+
+// GCGDiceSideType values.
+message GmSetDiceBin {
+  repeated uint32 faces = 1;
 }

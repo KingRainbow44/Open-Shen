@@ -14,15 +14,17 @@ use open_shen_player_core::scene_progress::relock_points;
 use open_shen_player_quest::daily::set_by_gm;
 use open_shen_player_quest::exec_state::{ABYSS_WAR_STARTED, AbyssWarMap, set_abyss_war_state};
 use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
-#[cfg(feature = "feature-gcg")]
-use open_shen_proto::game::GCGLevelType;
 use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
+#[cfg(feature = "feature-gcg")]
+use open_shen_proto::game::{GCGDiceSideType, GCGLevelType};
 use open_shen_resources::{Lang, NameKind};
 use open_shen_transport::admin::{
     AdminOp, AnnounceOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp,
     ProductKind, QuestAction, QuestOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
     UnlockMapOp, admin_op,
 };
+#[cfg(feature = "feature-gcg")]
+use open_shen_transport::proto::{GcgGmDice, GcgGmHp, GcgGmReq, gcg_gm_req};
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, MainQuestId, PointId, SceneId};
 use open_shen_world_ability::PlayerTrainCalled;
@@ -476,7 +478,7 @@ pub fn stock() -> Vec<CommandSpec> {
             name: "gcg",
             aliases: &[],
             usage: GCG_USAGE,
-            summary: "pin this week's weekly guests of the player, or write and activate a test deck",
+            summary: "card game test hooks: weekly guests, test deck, duel start, duel HP and dice",
             node: Some("command.gcg"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(gcg),
@@ -1173,7 +1175,9 @@ fn widget_arg(args: &[String]) -> Result<WidgetOp, String> {
 #[cfg(feature = "feature-gcg")]
 const GCG_USAGE: &str = "gcg week <guest_id...> \
     | gcg deck <char_id,char_id,char_id> [action_card_id...] \
-    | gcg duel const|week|world|boss|character|quest <level_id> [config_id]";
+    | gcg duel const|week|world|boss|character|quest <level_id> [config_id] \
+    | gcg hp <char_id|card_guid> <hp> \
+    | gcg dice <cryo|hydro|pyro|electro|anemo|geo|dendro|omni...>";
 
 #[cfg(feature = "feature-gcg")]
 #[derive(Debug, PartialEq, Eq)]
@@ -1188,6 +1192,13 @@ enum GcgOp {
         level_id: u32,
         config_id: Option<u32>,
     },
+    /// A character's guid or id, and its new HP.
+    Hp {
+        card: u32,
+        hp: u32,
+    },
+    /// `GCGDiceSideType` values.
+    Dice(Vec<u32>),
 }
 
 #[cfg(feature = "feature-gcg")]
@@ -1201,7 +1212,48 @@ fn gcg(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>
             level_id,
             config_id,
         } => gcg_duel(world, player, uid, level_type, level_id, config_id),
+        GcgOp::Hp { card, hp } => {
+            let hp = GcgGmHp {
+                card,
+                hp,
+                ..GcgGmHp::default()
+            };
+            gcg_change(world, player, uid, gcg_gm_req::Change::Hp(hp))
+        }
+        GcgOp::Dice(faces) => {
+            let dice = GcgGmDice {
+                faces,
+                ..GcgGmDice::default()
+            };
+            gcg_change(world, player, uid, gcg_gm_req::Change::Dice(dice))
+        }
     }
+}
+
+/// Official GM `TOKEN`, `KILL` and `DICE` in the target's duel; multi's refusal is only logged.
+#[cfg(feature = "feature-gcg")]
+fn gcg_change(
+    world: &mut World,
+    player: Entity,
+    uid: open_shen_types::Uid,
+    change: gcg_gm_req::Change,
+) -> Result<Vec<String>, String> {
+    let active = world
+        .get::<open_shen_feature_gcg::model::GcgActiveDuel>(player)
+        .ok_or("no card game duel running")?;
+    let duel_id = active.duel_id;
+    let request = GcgGmReq {
+        duel_id,
+        verify_code: active.verify_code,
+        uid: uid.0,
+        change: Some(change),
+        ..GcgGmReq::default()
+    };
+
+    crate::multi::gcg::gm_duel(world, uid, request);
+    Ok(vec![format!(
+        "sent the change to duel {duel_id}; a refusal shows in the server log"
+    )])
 }
 
 /// For a weekly guest check that cannot wait on the roll; the next Monday's reset rolls again.
@@ -1291,6 +1343,23 @@ fn gcg_level_type(name: &str) -> Option<GCGLevelType> {
 }
 
 #[cfg(feature = "feature-gcg")]
+fn gcg_die(name: &str) -> Option<u32> {
+    let side = match name.to_ascii_lowercase().as_str() {
+        "cryo" => GCGDiceSideType::CRYO,
+        "hydro" => GCGDiceSideType::HYDRO,
+        "pyro" => GCGDiceSideType::PYRO,
+        "electro" => GCGDiceSideType::ELECTRO,
+        "anemo" => GCGDiceSideType::ANEMO,
+        "geo" => GCGDiceSideType::GEO,
+        "dendro" => GCGDiceSideType::DENDRO,
+        "omni" => GCGDiceSideType::PAIMON,
+        _ => return None,
+    };
+
+    u32::try_from(side.0).ok()
+}
+
+#[cfg(feature = "feature-gcg")]
 fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
     let usage = || format!("usage: {GCG_USAGE}");
     let ids = |list: &[String]| -> Result<Vec<u32>, String> {
@@ -1321,6 +1390,16 @@ fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
             }),
             _ => Err(usage()),
         };
+    }
+    if action.eq_ignore_ascii_case("hp") {
+        return match ids(rest)?[..] {
+            [card, hp] => Ok(GcgOp::Hp { card, hp }),
+            _ => Err(usage()),
+        };
+    }
+    if action.eq_ignore_ascii_case("dice") {
+        let faces: Option<Vec<u32>> = rest.iter().map(|name| gcg_die(name)).collect();
+        return faces.map(GcgOp::Dice).ok_or_else(usage);
     }
     if !action.eq_ignore_ascii_case("deck") {
         return Err(usage());
@@ -3728,6 +3807,31 @@ mod tests {
             "duel arena 1",
             "duel boss x",
             "duel boss 1 2 3",
+        ] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-gcg")]
+    #[test]
+    fn gcg_hp_takes_a_character_and_an_hp_and_gcg_dice_takes_element_names() {
+        let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("hp 1101 0"), Ok(GcgOp::Hp { card: 1101, hp: 0 }));
+        assert_eq!(parse("HP 7 12"), Ok(GcgOp::Hp { card: 7, hp: 12 }));
+        assert_eq!(
+            parse("dice pyro Omni ELECTRO dendro anemo"),
+            Ok(GcgOp::Dice(vec![3, 8, 4, 6, 7]))
+        );
+        let usage = Err(format!("usage: {GCG_USAGE}"));
+        for refused in [
+            "hp",
+            "hp 1101",
+            "hp 1101 x",
+            "hp 1101 1 2",
+            "dice",
+            "dice fire",
+            "dice 3",
         ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }

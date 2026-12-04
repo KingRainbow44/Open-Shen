@@ -366,6 +366,19 @@ message GcgGiveUpReq
   field 3 uid uint32 implicit
 message GcgGiveUpRsp
   field 1 retcode int32 implicit
+message GcgGmDice
+  field 1 faces uint32 repeated
+message GcgGmHp
+  field 1 card uint32 implicit
+  field 2 hp uint32 implicit
+message GcgGmReq
+  field 1 duel_id uint32 implicit
+  field 2 verify_code uint32 implicit
+  field 3 uid uint32 implicit
+  field 4 hp GcgGmHp implicit oneof change
+  field 5 dice GcgGmDice implicit oneof change
+message GcgGmRsp
+  field 1 retcode int32 implicit
 message GcgInitFinishNotify
   field 1 duel_id uint32 implicit
   field 2 verify_code uint32 implicit

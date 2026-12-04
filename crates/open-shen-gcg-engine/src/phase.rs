@@ -505,7 +505,7 @@ impl Duel {
     }
 
     /// Official `notifyCost` before each Main operation: both sides' costs in one pack.
-    fn notify_cost(&mut self, catalog: &CardCatalog) {
+    pub(crate) fn notify_cost(&mut self, catalog: &CardCatalog) {
         self.open_pack(ActionKind::NotifyCost, None);
         for controller in Controller::ALL {
             let revise = Some(self.cost_revise(catalog, controller));

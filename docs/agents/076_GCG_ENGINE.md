@@ -385,6 +385,15 @@ pub enum OpError {
 revisable). An `OpError` changes nothing and produces no pack; the host answers the client's
 `GCGOperationRsp` with the matching retcode.
 
+`Operation::Gm` (`GmChange`, `gm.rs`) is the console's change (official multi GM `TOKEN`, `KILL`
+and `DICE`), never sent by a client: `apply` runs it before any turn check or clock stop, and the
+host logs it like any operation, so a replay repeats it. `SetHp` caps at the max HP; 0 is refused
+outside a Main wait and otherwise defeats as a hit does (`WouldBeDefeated` guard, `CharDie`,
+`CharacterDefeated`, die select or the end), then `hand_turn` reopens the turn as after a played
+card. `SetDice` replaces the operator's dice (at most 16, sorted). Both send `GCG_REASON_GM` and a
+fresh `NotifyCost` in a Main wait. `Duel::character_named` reads a console's number as a character
+guid, else a character id on the caller's side, then the other.
+
 ### Resolution
 
 ```rust
