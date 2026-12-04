@@ -3434,7 +3434,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   - unit-tested: world-group `a_despawned_scene_drops_its_groups_without_touching_a_live_copy`,
     `a_despawned_scene_drops_its_groups_at_once`,
     `the_unload_pass_drops_groups_of_a_scene_root_despawned_directly`
-  - [ ] **In-game:** fail a domain and retry it at once; in the retry its monsters spawn and its
+  - [x] **In-game:** fail a domain and retry it at once; in the retry its monsters spawn and its
     gadgets react to the player as on the first try.
 - [x] **WLD-120** Script lookups (`find_or_load_group`) load a registered group once, run
   `GROUP_LOAD` before returning outside a Lua call, and swap a copy still unloading for a fresh one;
