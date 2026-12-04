@@ -253,6 +253,7 @@ pub enum CommandError {
 | `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
 | `chatban` | | `chatban <seconds> \| chatban off` | `command.chatban` | Online | custom | 033 |
 | `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
+| `team` | | `team set <avatar_id...>` | `command.team` | Online | custom | 056 |
 | `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert [forecasts] \| weather clear` | `command.weather` | Online | custom | 039, 049 |
 | `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
 | `areaexplore` | | `areaexplore <area_id> <points>\|<percent>%` | `command.areaexplore` | Online | custom | 069 (with `feature-exploration`) |
@@ -1846,3 +1847,10 @@ None.
   `questblock_unlock_marks_the_player_and_normal_clears_it` and
   `the_gm_quest_block_unlock_lifts_the_quest_block_until_normal`, seen failing on `todo!()` first.
   In-game check under ACC-319, not run.
+- [12-03-2026] On `fix/game-unassigned-fails-12-03`: `team set <avatar_id...>` (node `command.team`,
+  Online, custom, ACC-320), no official GM twin: the Party Setup's `SetUpAvatarTeamReq` on the
+  current team through the seam's `set_up_current_team` (official `setUpAvatarTeam` with its safe
+  state check), the first id leading, so combat checks need no Party Setup clicks. Tests
+  `team_guids_follow_the_given_order_and_refuse_an_avatar_not_owned` and
+  `team_takes_set_and_at_least_one_avatar`, seen failing on `todo!()` first. In-game check under
+  ACC-320, not run.

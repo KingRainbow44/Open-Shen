@@ -155,6 +155,7 @@ pub(crate) use dungeon::enter_by_gm;
 pub(crate) use facts::refresh as refresh_facts;
 pub(crate) use quest_entity::destroy_created;
 pub(crate) use rand_task::create_by_gm as create_rand_task_by_gm;
+pub(crate) use team::set_up_current_team;
 #[cfg(feature = "feature-widget")]
 pub(crate) use widget::{capture_by_console, settle_avatar_catch};
 

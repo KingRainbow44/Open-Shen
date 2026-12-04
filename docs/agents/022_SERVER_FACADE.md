@@ -229,7 +229,7 @@ timezone = "UTC"
 # weapons = { soft = 2000, hard = 2400 }
 legendary_key_limit = 3
 [game.shop]                   # 064
-# rotate_anchor = "2020-10-01T04:00:01+08:00"   unset: each row's own beginTime
+# rotate_anchor = "2020-10-01T04:00:01-05:00"   in the region zone's offset; unset: each row's own beginTime
 [game.gacha]                  # 063
 general_restrict = false
 [game.gcg]                    # 074
