@@ -415,7 +415,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   `monster_id`, `block_id`, `pose_id` and `born_type`; a `SceneGadgetInfo` gives `gadget_id`,
   `born_type`, `gadget_state` and `interact_id`, and its block comes from its group. Both give
   `group_id` and `config_id`, and the `SceneEntityInfo` around them gives `motion_info` pos and
-  rot. Members seen together after one `GroupSuiteNotify` form that suite. A group's `region`
+  rot. Members carried together after one `GroupSuiteNotify` form that suite. A group's `region`
   shapes are only bounded by the player positions at which its entities appeared or its suite
   changed. One packet set per group per suite, so a group needs every path through its puzzle
   played once.
@@ -429,7 +429,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   (`feat/script-multistage-char-amusement-bindings`).
 - [11-22-2026] NPC groups no block lists (75 in scene 3, 301001007 with Madame Ping among them)
   have client `SceneNpcBorn` members but no init suite; 046 notifies suite 1 as a guess. One
-  `GroupSuiteNotify` (down, 22857) seen near each such group's NPCs settles its suite.
+  `GroupSuiteNotify` (down, 22857) carried near each such group's NPCs settles its suite.
 - [11-22-2026] The guess above runs only with `[game.groups] unlisted_npc_born = true` (046 Open
   questions 3).
 - [11-26-2026] `[game.groups] unlisted_npc_born` is on by default (human answer 2026-11-26, 046
@@ -717,7 +717,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   cells of 40 m from its light points 970 to 972, so on the 7.2 client the seal had left sight
   (`SceneEntityDisappearNotify` MISS) before each pickup and no bullet was made. The group's
   design therefore needs at least 3 cells at width 40 (range 120 or more); every other non-nearby
-  seed row is 4 cells (80/20, 1000/250, 4000/1000). A disappear of a 70950007 gadget seen
+  seed row is 4 cells (80/20, 1000/250, 4000/1000). A disappear of a 70950007 gadget carried
   while walking away from it gives the official value (`fix/world-gadget-lightlock-bullets`).
 - [11-22-2026] Agent pick until that packet set: `LittleRemote` seeded at range 160, width 40 (4
   cells), in the game's seed and the pack overlay (040, `fix/world-gadget-lightlock-bullets`).
@@ -2160,7 +2160,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   `PROP_GEAR_STOP_VAL` (2002), while turning the gear. The appear carries neither (official
   `Creature::toClient` sends only `PROP_LEVEL`).
 - **Derivation:** the props carry the current value, clamped only when it reaches the maximum, so
-  the largest value seen before the gear completes bounds the maximum; the current value is not
+  the largest value before the gear completes bounds the maximum; the current value is not
   the maximum. One packet set per gear gadget, turned to completion.
 - **Recoverable:** `unknown`; partial if server-side: a bound on each maximum. Settled by
   decoding the 7.2 `misc.gear` block (e.g. 70900006 `JDELNJFEIPI`) through the 3.4 names.
@@ -2248,7 +2248,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   opens with `NEW_ACTIVITY_ACTION_OPEN_VINTAGE_CAMP_STAGE`'s effect and registers its first
   camp's bundle on its stage's `openDay`. `GroupLinkChangeNotify` (down, 22695) for bundles
   50790101 to 50790105 (activity 5079) and 20160107 to 20160121 (activity 2016) on each day of a
-  seen schedule gives each registration's day; `VintageActivityDetailInfo.camp_stage_map`
+  given schedule gives each registration's day; `VintageActivityDetailInfo.camp_stage_map`
   (field 5 in 7.2) `is_open` gives each camp stage's.
 - `[11-22-2026]` `NewActivityCondGroupExcelConfigData` is missing too: official 3.4 resolves
   `NewActivityExcelConfigData.condGroupId` through it (`rewriteNewActivityCondGroupExcelConfig`,
@@ -2276,18 +2276,18 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   official opens char amusement stages with `NEW_ACTIVITY_ACTION_OPEN_CHAR_AMUSEMENT_STAGE`
   (its params the stage ids); here a stage opens on its row's `dayIndex`, for the detail's
   `is_open`, the entry check and the stage record. `ActivityInfoNotify` (down, 3191) on each day
-  of a seen 5099, 5141 or 5232 schedule gives each stage's open day: `ActivityInfo`
+  in a given 5099, 5141 or 5232 schedule gives each stage's open day: `ActivityInfo`
   `char_amusement_info` (7.2 field 1849), its `stage_data_list` entries' `is_open` (field 2).
 - `[11-23-2026]` One more stand-in (062 "Lantern Rite salvage stages"): official opens a Lantern
   Rite salvage stage with `NEW_ACTIVITY_ACTION_LANV2_OPEN_SALVAGE_STAGE` (its param the stage id);
   here a stage opens once its `SalvageStageDataExcelConfigData` row's `unlockCondId` cond holds.
-  `ActivityInfoNotify` (down, 3191) of a seen 2010 schedule, `lantern_rite_activity_info`
+  `ActivityInfoNotify` (down, 3191) in a given 2010 schedule, `lantern_rite_activity_info`
   (7.2 field 365), its `stage_info_list` (field 2) entries' `is_open` (field 2), gives each
   stage's opening; `GroupLinkChangeNotify` (down, 22695) for bundles 20104101 to 20104501 gives
   each registration's moment, against the quest and day that preceded it.
 - `[11-23-2026]` One more stand-in (062 "Effigy V2 level list"): official opens effigy challenge
   V2 levels with `NEW_ACTIVITY_ACTION_OPEN_EFFIGY_CHALLENGE_V2_STAGE`; here a level opens on its
-  row's `dayIndex`. `ActivityInfoNotify` (down, 3191) on each day of a seen 5107 schedule,
+  row's `dayIndex`. `ActivityInfoNotify` (down, 3191) on each day of a given 5107 schedule,
   `effigy_challenge_info` (7.2 field 1504), its `level_data_list` entries' `is_level_open` (field
   3), gives each level's open day.
 - `[11-24-2026]` A partial stand-in for `NewActivityCondGroupExcelConfigData` (062's
@@ -2295,7 +2295,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   activity in its `BLOSSOM_REFRESH_COND_ACTIVITY_COND` params (2005041 with 2005, island blossom
   17) joins that activity's conds, since official `isActivityCondMeet` could only meet it if the
   activity's group held it. The group table itself is still missing; an
-  `ActivityCondStateChangeNotify` (down) of a seen 2005 schedule that lists 2005041 confirms
+  `ActivityCondStateChangeNotify` (down) in a given 2005 schedule that lists 2005041 confirms
   the pairing.
 - `[11-24-2026]` The cond group table's resource is the optional
   `Server/NewActivityCondGroupExcelConfigData.json`: one row per group, `{"condGroupId": u32,
@@ -2324,7 +2324,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   opens the market and its stores with `NEW_ACTIVITY_ACTION_VINTAGE_OPEN_MARKET_CONTENT`,
   `VINTAGE_OPEN_MARKET_SHOP` (its param the store id) and `VINTAGE_OPEN_MARKET_SHOP_CONTENT`, and
   closes it with `VINTAGE_CLOSE_MARKET_CONTENT`, all `meetExec`s of the 2016 conds. Here no
-  store opens, so `open_store_list` stays empty. `ActivityInfoNotify` (down, 3191) of a seen
+  store opens, so `open_store_list` stays empty. `ActivityInfoNotify` (down, 3191) in a given
   2016 schedule after each cond meets, `vintage_info` (7.2 field 1180), its `market_info`
   (field 6) `open_store_list` (field 7) entries' `store_id` (1) and `slot_count` (2), gives each
   store's opening cond and starting slots; the content flags have no 7.2 field.
@@ -2341,7 +2341,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   to 5269005 meet): every 7.2 cond from the activity id times 1000 to the next thousand. Inferred,
   not official: the rule rebuilds 63 of the 69 groups of that id scheme the pack already holds,
   and on the other six adds client-only conds the official row leaves out. The packets above
-  still settle it: a cond of the range that never shows in a seen activity's
+  still settle it: a cond of the range that never shows in any activity's
   `meet_cond_list` or `ActivityCondStateChangeNotify` while its items hold is not in the group.
 - `[11-28-2026]` 062: score rewards read `NewActivityItemLimitData`'s reward column from the
   optional `Server/NewActivityItemLimit` (018), not yet seeded. Seeded from the official 3.4
@@ -2551,7 +2551,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Derivation:** the `config_id` and items of each first-login mail form the first-login list;
   the `config_id` of an overflow mail, keyed by the action that overflowed (quest, chest,
   activity), forms the reason map. One fresh account; one full-bag packet set per reward source.
-- **Recoverable:** full for reasons seen.
+- **Recoverable:** full for the reasons carried.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 - [11-30-2026] Overflow half settled from official 3.4: only two callers of
   `grantRewardsOrSendMail` exist. The Spiral Abyss first pass and commemorative rewards mail as
@@ -2855,7 +2855,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   mesh, and `ToTheMoonQueryPathRsp.index_list` the voxel cells it crossed. Many packet sets per
   scene only sample walkable corners; they do not rebuild the mesh.
 - **Recoverable:** unknown; settled by checking the 7.2 client assets for the scene nav meshes.
-  If they are absent, guess only (a mesh fitted to seen corners).
+  If they are absent, guess only (a mesh fitted to the carried corners).
 - **Recorded:** `[11-20-2026]` plan 032, `feat/game-pathfinding-enter-scene`.
 - [11-20-2026] 009 batch 3: `ToTheMoonQueryPathReq` is 6111 on 7.2; its `FIRST_CAN_GO` (2)
   candidates arrive in `destination_pos_list`, so watch that list beside `destination_pos`.
@@ -3140,8 +3140,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
     its last, reaching its adventure rank, and opening the next chapter of a tribe.
 - **Derivation:** per row, the state against the account's quest chapter states, adventure rank
   and tribe progress at login gives the rule; `start_time` against the packet time says whether
-  it is an unlock time. One packet set per state seen, on accounts at different tribe progress.
-- **Recoverable:** partial (rows never seen in a state stay a guess).
+  it is an unlock time. One packet set per state, on accounts at different tribe progress.
+- **Recoverable:** partial (rows the packet set never shows in a state stay a guess).
 - **Recorded:** `[11-21-2026]` plan 058, `feat/player-quest-tribal-chapters`.
 
 ### Scene climate areas
@@ -3551,7 +3551,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   - `PlayerEnterSceneNotify` (down): the scene id entered from the draft of each schedule's
     stages gives `dungeon_id` through `DungeonExcelConfigData.sceneId`.
 - **Derivation:** `dungeon_id` is the `DUNGEON_CHAR_AMUSEMENT` dungeon of the entered scene, one
-  packet set per schedule. The pool is the union of every level id seen in random runs, many runs
+  packet set per schedule. The pool is the union of every level id carried in random runs, many runs
   per schedule; the weights stay the level rows' own.
 - **Recoverable:** partial (`dungeon_id` full; the pool only as complete as the runs seen).
 - **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-multistage-char-amusement-bindings`.
@@ -3614,7 +3614,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   - Not in the packets: `EnterRoguelikeDungeonNotify` (the dungeon's weight row, revise level,
     refresh cost and cells) and `RoguelikeCardGachaNotify`; the 7.2 client has no such message (009
     12-01), and no 7.2 message is known to carry a card draw (009 12-03).
-- **Derivation:** each seen entry gives one `(stage, level) -> dungeon_id` from the mapped
+- **Derivation:** each entry gives one `(stage, level) -> dungeon_id` from the mapped
   `PlayerEnterSceneNotify` now, the stage and level being the ones the recorder entered; the row
   id and `revise_level_id` have no 7.2 message to come from. `weight`
   needs enough entries per stage level to estimate the split. The card pool ids stay a guess
@@ -4273,8 +4273,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   score; the other is the team's sum. One failure per dungeon gives its base scores; the per
   level point table needs failures with teams that differ in one avatar's level, one talent, one
   weapon or one artifact at a time.
-- **Recoverable:** full for base scores per dungeon seen; partial for the point table (levels
-  never seen stay guesses).
+- **Recoverable:** full for base scores per dungeon carried; partial for the point table (levels
+  never carried stay guesses).
 - **Recorded:** `[11-23-2026]` plans 050 and 070, `fix/world-home-batch7-follow-ups`.
 - [11-29-2026] Sweep: the live pack carries official 3.4's `Server/StrengthenBasePoint.json`
   (`dungeonId`, `baseScores` of `strengthenPointType` and `baseScore`; 369 dungeons) and
@@ -4333,7 +4333,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   field 10 is the max outright (one packet set per adventure rank band,
   in case it varies). A claim's items, matched against the `DailyTaskRewardExcelConfigData`
   drops of the player's band, name the reward row. Field 4 across a reset gives the reset date.
-- **Recoverable:** full for amounts of the sources seen and the max; sources never seen
+- **Recoverable:** full for amounts of the sources carried and the max; sources never carried
   stay unknown.
 - **Recorded:** `[11-23-2026]` plan 060, `feat/feature-daily-encounter-points`.
 - [12-03-2026] Partly settled (QST-231, PLT-269, `fix/feature-natlan-official-values`): the
@@ -4363,7 +4363,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   config: a skill response's `skill_depot_id` and `skill_id_list` give the depot's order, the
   reliquary and weapon responses their lists. One packet set per avatar and depot (and element for
   the traveler); repeat per version, since the statistics move.
-- **Recoverable:** full for the avatars seen, as of the packet date.
+- **Recoverable:** full for the avatars in the packet set, as of the packet date.
 - **Recorded:** `[11-24-2026]` plan 056, `fix/feature-achievement-handbook-domains-training`.
 - `[11-30-2026]` `feat/account-items-mail`: the 3.4 config is read from the optional
   `Server/GameplayRecommendation.json`, one row per avatar: `avatarId`, `skills`
@@ -4451,7 +4451,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   `NCLCCLKGFMH`, mode `MEMACNMBBDG`) and resist set; a few minutes per level standing still, then
   swimming, then burning and wet, then near a warm point and a crystal, then with an energy
   item used, separate each rule. One packet set per zone level and mode.
-- **Recoverable:** full for the meter rules once each case is seen; partial for the zones
+- **Recoverable:** full for the meter rules once each case is carried; partial for the zones
   (each an outline approximating the official shape).
 - **Recorded:** `[11-24-2026]` plan 045, `feat/world-ability-snezhnaya-cold`.
 - `[11-30-2026]` plan 045, `feat/combat-damage-shields-zones`: still missing, the meter values
@@ -4500,7 +4500,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   - `GCGDSCardNumChangeNotify` (down, 7436): gaining a card item, repeated until the count stops
     rising; `card_id` (2) and `num` (13).
 - **Derivation:** the highest `num` a card reaches while further grants of it are used gives its
-  limit. One packet set per card kind (character, action, and each action card cap seen).
+  limit. One packet set per card kind (character, action, and each action card cap carried).
 - **Recoverable:** partial (a card never pushed to its cap keeps a guessed limit).
 - **Recorded:** `[11-24-2026]` plan 074, `feat/proto-v72-m8-recovery-r2`.
 - [11-24-2026] Filled: the pack carries `Server/Gcg/CardLimit.json`, a server-only overlay table
@@ -4629,7 +4629,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   above the longest game-time gap between two entries with the same seats (after the first one
   that reseated) and at or below the shortest gap with changed seats; entries spread over a few
   game hours narrow it, one packet set.
-- **Recoverable:** full, to the precision of the gaps seen.
+- **Recoverable:** full, to the precision of the gaps carried.
 - **Recorded:** `[11-24-2026]` plan 074, `feat/feature-gcg-tavern-scene`.
 - `[11-30-2026]` plan 074, `feat/gcg-modes-tavern`: the constant is type 517, not 518 (518 is
   `CONST_VALUE_GCG_DUNGEON_SETTLE_DOWN_COUNT_TIME`, 600), and no official 3.4 to 4.0 server
@@ -4795,8 +4795,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Derivation:** the response retcode per rename id gives its type; each mail's `config_id`
   gives that mail column for the renamed avatar's row. One rename per row, one rejected rename
   per row for the fail mail.
-- **Recoverable:** partial (the fail mail and the type can be seen; the two reset mails need
-  an operator's reset or a list change, so they stay a guess unless one happens on a seen
+- **Recoverable:** partial (the fail mail and the type can be carried; the two reset mails need
+  an operator's reset or a list change, so they stay a guess unless one happens on a given
   account).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/player-avatar-leftovers`.
 - `[11-28-2026]` The audit and both resets are built (056, `feat/player-avatar-rename-audit`,
@@ -4860,15 +4860,15 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   excel nor its BinOutput carries an exclusive rule table.
 - **Packets:**
   - `AvatarWearFlycloakRsp` (down, 3624) answering `AvatarWearFlycloakReq` (up, 679) for each
-    glider the seen account owns, worn on one avatar, on each platform seen.
+    glider the account owns, worn on one avatar, on each platform.
   - `AvatarDataNotify` (down, 20143) in the login burst: `owned_flycloak_list` and each avatar's
     `wearing_flycloak_id`, before and after a login from another platform.
   - `PlayerLoginReq` (up, 23172): its `platform_type`, to tell which platform each run used.
 - **Derivation:** a glider whose wear answers 169 on platform P is exclusive to a platform other
   than P; one worn before a login from P and back at 140001 after it is the same. A glider worn
   with retcode 0 on P is not exclusive away from P. One wear per owned glider per platform.
-- **Recoverable:** partial (only gliders a seen account owns; the owning platform stays a
-  guess unless it is seen too).
+- **Recoverable:** partial (only gliders the account owns; the owning platform stays a
+  guess unless it is carried too).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/player-avatar-glider-and-buffs`.
 - [11-30-2026] Official 3.4 data holds the table: three rows, all `EXCLUSIVE_PSN`, rule 2001
   `EXCLUSIVE_RULE_FLYCLOAK` on glider 140003, rules 1001 and 1002 `EXCLUSIVE_RULE_WEAPON_AFFIX`
@@ -4893,7 +4893,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   list has the flag; one held through several turns and never listed has not. The listed
   `target_card_guid`s also show which own characters its choose rules accept. Each card id
   needs one duel where it sits in the hand on a turn that opens.
-- **Recoverable:** full (for cards held in seen duels).
+- **Recoverable:** full (for cards held in the duels carried).
 - **Recorded:** `[11-25-2026]` plan 076, `feat/gcg-engine-skill-preview`.
 - `[11-25-2026]` (21:12:40) Confirmed server-only for 7.2: the 7.2 card table's three obfuscated
   bool columns flag cards 111162, 112136, 116113 to 116117 and 301020, none a talent card, and the
@@ -4921,15 +4921,15 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   excel nor its BinOutput carries an exclusive rule table.
 - **Packets:**
   - `SceneTeamUpdateNotify` (down, 1144): each `SceneTeamAvatar`'s ability control block, on
-    scene entry, for a team whose avatar wears the weapon, on each platform seen.
+    scene entry, for a team whose avatar wears the weapon, on each platform.
   - `AbilityChangeNotify` (down, 3232): the wearer's control block after `WearEquipReq` puts the
     weapon on.
   - `PlayerLoginReq` (up, 23172): its `platform_type`, to tell which platform each run used.
 - **Derivation:** the weapon's affix abilities are the `AddAbility` names of its affix rows'
   `openConfig`. A weapon whose wearer's embryo list lacks them on platform P has a rule excluding
   P; one whose list holds them on P has none against P. One wear per weapon per platform.
-- **Recoverable:** partial (only weapons a seen account owns; the owning platform stays a
-  guess unless it is seen too).
+- **Recoverable:** partial (only weapons the account owns; the owning platform stays a
+  guess unless it is carried too).
 - **Recorded:** `[11-25-2026]` plan 056, `feat/combat-equip-affix-abilities`.
 - [11-30-2026] Official 3.4 data holds the two weapon rows (1001 on 11412, 1002 on 15415, both
   `EXCLUSIVE_PSN`); they ride in `Server/ExclusiveRule.json` with the glider row (079 "Platform
@@ -5007,7 +5007,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   (`YYYY-MM-DD HH:MM:SS`). The return ratio of an item is its `return_item_map` count over the
   deleted count, from a take that deleted one material only; deletions of two different counts
   tell floor, round and ceil apart. A seed (`MATERIAL_HOME_SEED`) has no returns.
-- **Recoverable:** partial (only materials a seen account obtains; ratios and the round type
+- **Recoverable:** partial (only materials the account obtains; ratios and the round type
   need takes of known counts, one material at a time).
 - **Recorded:** `[11-25-2026]` plan 055, `feat/proto-v72-item-recoveries`.
 - `[11-26-2026]` 018 (`feat/resources-pack-seed-leftovers`): the overlay now carries the official
@@ -5153,7 +5153,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   the hint items and the tribe exp change per donation give the pay; donating until a
   `CITY_REPUTATION_DONATION_LIMIT` (7206) refusal gives the limit. One packet set per tribe per
   refresh, over two refreshes.
-- **Recoverable:** partial (a row never offered to the seen account stays a guess).
+- **Recoverable:** partial (a row never offered to the account stays a guess).
 - **Recorded:** `[11-25-2026]` plan 069, `feat/feature-exploration-natlan-bounties`.
 - [11-30-2026] For city 6: the info answer lists three rows (donation id at 7), 1001 first and
   the other two drawn each week from 1002 to 1013, and the time to the next weekly refresh at 14
@@ -5204,7 +5204,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   minus the first jump's send time is the timeout; groups whose entities appear before any player
   arrives are the pre-register list. One packet set per gallery, with as many players as the row
   has points to see the whole list.
-- **Recoverable:** partial (a list longer than the seen party stays unseen).
+- **Recoverable:** partial (a list longer than the party stays unknown).
 - **Recorded:** `[11-25-2026]` plan 071, `feat/feature-match-matched-play-executors`.
 - [12-02-2026] Unobtainable: every row is an island party gallery, a limited event that never
   reruns; FEA-220 stays `blocked:` with that reason.
@@ -5243,7 +5243,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Derivation:** a 7210 or 7203 answer, set against the tribe's level, max level and open state
   at that moment, names the request and the condition; the three info fields read against the
   tribe's bounty count, donations and refresh time across a week give what each one counts.
-- **Recoverable:** partial (a refusal no seen action provokes stays unknown).
+- **Recoverable:** partial (a refusal no action in the packet set provokes stays unknown).
 - **Recorded:** `[11-25-2026]` plan 069, `feat/feature-exploration-tribal-reputation`.
 - `[11-29-2026]` The Natlan total reward claim is mapped (`TakeCityReputationTotalRewardReq`
   26462, `Rsp` 4144) with the city info it reads (`GetCityTribalReputationInfoReq` 5191, `Rsp`
@@ -5303,7 +5303,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   copy, and no client file carries the decrypt side.
 - **Packets:** `PlayerLoginRsp` (down) with `is_sc_open` and `sc_info`, and the next `PingReq`
   (up) carrying `sc_data`, both at a normal login.
-- **Derivation:** none from packets alone: a seen `sc_info` and `sc_data` pair is ciphertext
+- **Derivation:** none from packets alone: a carried `sc_info` and `sc_data` pair is ciphertext
   under the table, so it can check a recovered table but not yield one.
 - **Recoverable:** unknown: settled only if the 7.2 client's report cipher turns out to be a
   standard cipher under a fixed key, from which the server table would follow.
@@ -5336,7 +5336,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Derivation:** for a row newer than 3.4 only: a formula notify right after a used item confirms
   `FORMULA`; a used item answered without one marks the row not `FORMULA`. A row that appears
   unlocked after a quest finish with no item used is `QUEST` with that quest as param 1.
-- **Recoverable:** partial (rows only a quest or an activity unlocks need that quest seen).
+- **Recoverable:** partial (rows only a quest or an activity unlocks need that quest carried).
 - **Recorded:** `[11-26-2026]` plan 068, `feat/feature-craft-unlocks-and-env-animal-codex`.
 - `[11-26-2026]` Seeded from official 3.4 (resource pack branch
   `feat/feature-craft-formula-unlock-method`); 068 `feat/feature-craft-formula-unlock-method`.
@@ -5356,7 +5356,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
     with `card_list` (guid to card id).
   - `GCGMessagePackNotify` (down, 24089) through the whole duel: `GCGMsgDuelDataChange` (round),
     `GCGMsgPVEIntentionInfo` (`pve_intention_info`, GCGMessage case 1667: card guid to skill ids)
-    and `GCGMsgPVEIntentionChange` (case 1569, `RM`), seen for any PvE activity level.
+    and `GCGMsgPVEIntentionChange` (case 1569, `RM`), carried for any PvE activity level.
 - **Derivation:** for each `GCGMsgPVEIntentionInfo`, the round is the last `DuelDataChange`
   round; each entry's guid maps to its slot in the monster side's character zone (`characterIndex`)
   and becomes the row `{gameId, round, characterIndex, skillIds}`. The first info of a round wins;
@@ -5420,7 +5420,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Derivation:** `cd` is the const in seconds, the same in both notifies; one packet set settles
   it. A guest's `MpPlayGuestReplyInviteRsp` answering `FAIL` just past `cd + 5` s confirms the
   grace.
-- **Recoverable:** full, from one seen invite; no 7.2 mp play is current and scene plays open
+- **Recoverable:** full, from one invite; no 7.2 mp play is current and scene plays open
   only inside activities, so the packet set waits on one that runs.
 - **Recorded:** `[11-26-2026]` plan 071, `feat/feature-match-mp-play-owner-invite`;
   `[11-30-2026]` plan 071, `feat/activity-requests-misc` (the scene play start reads it too).
@@ -5469,7 +5469,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
     placed; every member of its group with its position and rotation.
   - `GroupSuiteNotify` (down, 22857): the same entry; the group id.
 - **Derivation:** watch the entry twice with the group piece placed at two different poses. A
-  member whose seen pose equals another member's pose both times (and differs from its own
+  member whose carried pose equals another member's pose both times (and differs from its own
   script pose moved by the centre shift) follows that member: one map entry, follower to leader.
   Compare with the candidate key's pairs. One pair of packet sets per group piece.
 - **Recoverable:** partial (a follower whose leader sits at its own pose in both packet sets stays
@@ -5550,7 +5550,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
     Invokation level (through its profile) and the duel's `business_type`.
 - **Derivation:** the match request names how a run queues; the opponents' Invokation levels
   across many matches bound the level band; the time from queueing to `PlayerMatchSuccNotify`
-  only hints at the pool size. Dozens of seen matches at a few Invokation levels.
+  only hints at the pool size. Dozens of matches at a few Invokation levels.
 - **Recoverable:** partial: the request and business type are full, the level band and pool size
   stay a guess.
 - **Recorded:** `[11-27-2026]` plan 074, `feat/feature-gcg-arena-duels`.
@@ -5864,7 +5864,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
     its `LifeStateChangeNotify` (down), and any HP drop as its HP falls.
 - **Derivation:** a summon of a `KKIEMHEJMHG` row appearing elite, or dropping, names that key
   as `isElite` or `hasDrop`; the control row must show neither. One packet set per summon kind.
-- **Recoverable:** full for the rows seen; a flag no 7.2 row sets stays unnamed, which
+- **Recoverable:** full for the rows carried; a flag no 7.2 row sets stays unnamed, which
   changes nothing.
 - **Recorded:** `[11-28-2026]` plan 048, `feat/world-ability-client-recovery`.
 - `[11-30-2026]` Both flags are applied when read: `isElite` spawns the summon elite (its
@@ -6250,7 +6250,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Derivation:** for 1023 and 1024 only: listed on the first login, before any order, is a
   default unlock; first listed right after a sub quest's start, with no order completed between,
   gives that formula's `unlockQuest`.
-- **Recoverable:** full for the default unlocks; the quest unlocks only for quests a seen
+- **Recoverable:** full for the default unlocks; the quest unlocks only for quests a given
   player accepts.
 - **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-stub-kinds-4` (FEA-285).
 - [12-01-2026] `BartenderBasicExcelConfigData`'s `sceneId`, the bar's room that the content close
@@ -6462,7 +6462,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Packets:** none carries the polygon. A packet set only shows where official stops a player:
   `PlayerEnterSceneNotify` (down) with enter reason `GM` and the scene row's safe point position,
   right after the avatar's last `EntityMoveInfo` outside the explored map.
-- **Derivation:** each seen drag gives one point outside the area; a polygon needs many, so
+- **Derivation:** each drag gives one point outside the area; a polygon needs many, so
   only a rough outline follows.
 - **Recoverable:** guess only.
 - **Recorded:** `[12-01-2026]` plan 039, `feat/world-scene-spring-safe-point` (WLD-415).
@@ -6822,7 +6822,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   settle.
 - **Why server-side:** the cond execs and the activity's server code; the 7.2 client's
   `ActivityPhotographPosExcelConfigData` gives each position's bundle, `openDay` and watcher only.
-- **Packets:** on each day of a seen 5350 schedule (or another of the five):
+- **Packets:** on each day of a given 5350 schedule (or another of the five):
   - `ActivityInfoNotify` (down, 3191) and `GetActivityInfoRsp` (down, 26746) for the activity:
     `ActivityInfo.photo_info` (7.2 field 40), `PhotoActivityDetailInfo.photo_pos_data_list`
     (field 9) entries' `pos_id` (13), `is_open` (4) and `open_time` (11), and
@@ -6857,7 +6857,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   Endless Swarm or puzzle stage: the cards in each side's combat status and support zones before
   the first draw. One start per stage (44 Endless Swarm and 37 puzzle stage ids).
 - **Derivation:** the card ids in play at the start, minus the decks' own characters, are the
-  stage's rule cards; how a puzzle card ends the duel follows from a seen win and loss of it.
+  stage's rule cards; how a puzzle card ends the duel follows from a carried win and loss of it.
 - **Recoverable:** partial: the card ids per stage are full; their effects need the skill configs.
 - **Recorded:** `[12-02-2026]` plan 074, `feat/gcg-engine-pve-infinite-puzzle-rules` (GCG-103).
 

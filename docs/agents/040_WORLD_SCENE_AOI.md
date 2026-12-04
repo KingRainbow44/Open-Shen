@@ -881,7 +881,7 @@ each proves:
   - Not built: official's dead-avatar refusal (life sits in world-combat, above this crate) and
     force syncs of other movable entities (official `Entity::isMovable`'s list is in
     hk4e-sources and was only deferred here; built below); both answer as above, the second with
-    `FAIL`. The 7.2 client sent only avatars in every force sync seen.
+    `FAIL`. The 7.2 client sent only avatars in every force sync.
   - Tests (seen failing first): room 0 and 1 are both the lobby; a gadget moved into room 1 stays
     in sight of a never-moved player; a room move to 0 is ignored; a force sync moves the current
     avatar into the client's room, fails without a room in a room scene or for another entity,

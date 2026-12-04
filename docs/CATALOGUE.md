@@ -17757,7 +17757,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - [x] **In-game:** in co-op, lead a monster the host controls behind a wall; the gate trace shows `EntityAiSyncNotify` entries with `has_path_to_target` at 10 going false and no unknown fields.
 - [x] **PRO-50** `AbilityInvocationFixedNotify` (6391) carries its six invoke fields (`invoke1st` to `invoke6th` at 13, 11, 15, 12, 7 and 10).
   - unit-tested: proto-v72 `v72_ability_invocation_fixed_notify_carries_its_six_invokes`
-  - blocked: prerequisite (the 7.2 client never sent 6391 in any session seen)
+  - blocked: prerequisite (the 7.2 client never sent 6391 in any session)
   - [ ] **In-game:** fight a group of monsters with skills and bursts for a minute; every `AbilityInvocationFixedNotify` on 6391 in the gate trace decodes with its invoke entries, none empty.
 - [x] **PRO-51** `EntityFightPropChangeReasonNotify` (2257) carries `change_hp_debts`.
   - unit-tested: proto-v72 `v72_entity_fight_prop_change_reason_notify_carries_the_debt_reason_at_11`
