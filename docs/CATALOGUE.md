@@ -8701,7 +8701,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - [ ] **In-game:** `dungeon 3001 @<uid>` (scene 30001, the foggy maze: 100 kills in 240 s); the gate trace shows `DungeonDataNotify` key 1 about 240 past the scene second before `EnterSceneDoneRsp`, and each monster defeated sends a data notify whose key 2 rises by one (no countdown is drawn, as for 4012).
     - blocked: prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3)
     - FAIL 2026-11-26 L13-3: only fog and the HUD; the team fell from the born point (-4.706, 0.016, 4.189) into the abyss until all four were down, then the open-world "Down" prompt.
-  - [ ] **In-game:** enter a Spiral Abyss chamber from the spire; it loads as before, and the gate trace shows `DungeonDataNotify` (29727) before `EnterSceneDoneRsp` carrying keys 4 and 5 (the schedule's `monthlyLevelConfigId` and the floor's `floorLevelConfigId`).
+  - [x] **In-game:** enter a Spiral Abyss chamber from the spire; it loads as before, and the gate trace shows `DungeonDataNotify` (29727) before `EnterSceneDoneRsp` carrying keys 4 and 5 (the schedule's `monthlyLevelConfigId` and the floor's `floorLevelConfigId`).
 - [x] **DUN-90** `DungeonReviseLevelNotify` tells each arrival the dungeon and its level revise (official `onPlayerPostEnterScene`; `scene_level` is official `getDungeonReviseLevel`).
   - crates: world-dungeon (`data.rs`)
   - unit-tested: world-dungeon `an_arrival_is_told_the_dungeon_and_its_level_revise`
@@ -8883,7 +8883,7 @@ Crates: world-dungeon (`persistent.rs`), script-world-dungeon. Plans: 050. Miles
 Crates: feature-tower (`schedule.rs`, `record.rs`, `handlers.rs`). Plans: 070. Milestones: M7.
 - [x] **DUN-52** The current Abyss schedule is the open excel window (an operator override window first, the higher id on an overlap, daily-rules time zone); `TowerAllDataReq` answers the schedule, its end, the floor records, the next enterable floor and floor open times.
   - unit-tested: feature-tower `the_schedule_open_at_now_is_current`, `an_overlap_picks_the_higher_schedule_id`, `no_schedule_is_current_after_the_last_close_time`, `next_change_is_the_current_close_time`, `next_change_between_schedules_is_the_next_open_time`, `the_daily_rules_time_zone_shifts_every_window`, `floors_of_a_later_detail_open_at_its_own_time`, `the_override_overlay_replaces_the_excel_window`, `a_schedule_without_details_is_never_current`, `the_lineup_puts_the_entrance_first`, `all_data_lists_the_schedule_and_its_floor_open_times`, `the_first_interact_is_reported_once_per_schedule`, `all_data_opens_the_next_enterable_floor`, `a_floor_record_lists_each_passed_level_with_its_stars`, `the_7_2_schedule_on_2026_11_19_is_125_with_its_spire_floors`
-  - [ ] **In-game:** open the Spiral Abyss menu at the teleporter; the current period, its end date and the floors 9 to 12 lineup show, matching the 7.2 schedule for today.
+  - [x] **In-game:** open the Spiral Abyss menu at the teleporter; the current period, its end date and the floors 9 to 12 lineup show, matching the 7.2 schedule for today.
 - [x] **DUN-100** `TowerBriefDataNotify` in the login burst counts the stars of the schedule floors only.
   - unit-tested: feature-tower `the_brief_counts_the_stars_of_schedule_floors_only`, `opening_the_tower_starts_its_schedule_with_a_brief`
 - [x] **DUN-101** The Spiral Abyss is always open: 7.2 has no open state row for it.
