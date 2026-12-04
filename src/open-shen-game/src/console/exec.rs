@@ -652,13 +652,15 @@ mod tests {
     use open_shen_player_core::basic::resin::ResinRules;
     use open_shen_player_core::item::{BagLimits, LegendaryKeyLimit, ObtainTotals};
     use open_shen_player_core::scene_progress::{is_area_unlocked, is_point_unlocked};
+    use open_shen_player_quest::talk::is_talk_finished;
     use open_shen_proto::Packet;
     use open_shen_proto::game::{ChangeHpReason, MotionState};
     use open_shen_resources::{
         AbilityConfigs, AbilityTables, AcceptData, AvatarTables, ConfigAbility, DefaultAbilities,
         ItemTables, LogicType, MainQuestRow, MaterialRow, MonsterAffixRow, MonsterRow,
         MonsterTables, OverlaySource, QuestCond, QuestCondType, QuestContent, QuestContentType,
-        QuestTables, ResourcePack, Sites, SubQuestRow, Table, TypeName, WeaponTables,
+        QuestTables, ResourcePack, Sites, SubQuestRow, Table, TalkExec, TalkExecType, TalkRow,
+        TalkTables, TypeName, WeaponTables,
     };
     use open_shen_resources::{
         GadgetConfigs, GadgetRow, GadgetTables, VehicleConfig, VehicleStamina, VehicleType,
@@ -670,7 +672,7 @@ mod tests {
     use open_shen_transport::admin::{HealOp, UnlockMapOp};
     use open_shen_types::{
         AbilityHash, EntityCategory, EntityId, FightProp, Guid, ItemId, ItemType, MainQuestId,
-        PlayerDieType, Uid, UnixMillis,
+        PlayerDieType, TalkId, Uid, UnixMillis,
     };
     use open_shen_types::{PointId, SceneType};
     use open_shen_world_ability::Abilities;
@@ -688,7 +690,7 @@ mod tests {
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
     use super::*;
-    use crate::console::{CommandRegistry, CommandSpec, SpecKind, TargetRule};
+    use crate::console::{CommandRegistry, CommandSpec, SpecKind, TargetRule, commands};
     use crate::runtime::testing::fixture_pack;
 
     fn rain(_: &mut World, _: Entity, args: &[String]) -> Result<Vec<String>, String> {
@@ -1173,6 +1175,9 @@ mod tests {
     const BLOCKED: QuestId = QuestId(90201);
     /// Main 903's only step: a rewind step with no accept row.
     const ROWLESS_REWIND: QuestId = QuestId(90301);
+    /// Main 904's only step, finished by `TALK`, which saves itself as finished.
+    const TALKED_STEP: QuestId = QuestId(90401);
+    const TALK: TalkId = TalkId(90401);
 
     fn sub_quest(id: QuestId, main: u32, order: u32, conds: Vec<QuestCond>) -> SubQuestRow {
         SubQuestRow {
@@ -1213,22 +1218,44 @@ mod tests {
             is_rewind: true,
             ..sub_quest(ROWLESS_REWIND, 903, 1, Vec::new())
         };
+        let talked = QuestContent {
+            kind: TypeName::Known(QuestContentType::CompleteTalk),
+            params: vec![i64::from(TALK.0)],
+            ..QuestContent::default()
+        };
+        let talked_step = SubQuestRow {
+            finish_cond: vec![talked],
+            ..sub_quest(TALKED_STEP, 904, 1, Vec::new())
+        };
         let subs = vec![
             sub_quest(FIRST, 901, 1, Vec::new()),
             sub_quest(NEXT, 901, 2, vec![after_first]),
             blocked,
             rowless_rewind,
+            talked_step,
         ];
         let main = |id| MainQuestRow {
             id: MainQuestId(id),
             ..MainQuestRow::default()
         };
-        let quests = QuestTables::new(
-            Table::from_rows("mains", vec![main(901), main(902), main(903)]).unwrap(),
+        let mains = vec![main(901), main(902), main(903), main(904)];
+        let mut quests = QuestTables::new(
+            Table::from_rows("mains", mains).unwrap(),
             Table::from_rows("subs", subs).unwrap(),
             Table::default(),
             Table::default(),
         );
+        let save_talk = TalkExec {
+            kind: TypeName::Known(TalkExecType::SaveTalkId),
+            params: vec![TALK.0.to_string().into()],
+        };
+        let talk = TalkRow {
+            id: TALK,
+            quest_id: MainQuestId(904),
+            finish_exec: vec![save_talk],
+            ..TalkRow::default()
+        };
+        quests.talk = TalkTables::new(Table::from_rows("talks", vec![talk]).unwrap());
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_avatar(AvatarTables::default());
         pack.set_weapon(WeaponTables::default());
@@ -1298,6 +1325,29 @@ mod tests {
     }
 
     type Ran = Result<Vec<String>, ExecError>;
+
+    #[test]
+    fn talk_finish_runs_the_talks_execs_and_finishes_the_step_waiting_on_it() {
+        let mut quests = QuestWorld::new();
+        quests.run(QuestAction::ACCEPT, TALKED_STEP, false).unwrap();
+        let player = quests.player;
+        let mut run = |line: &str| {
+            let words = super::super::args::tokenize(line).unwrap();
+            commands::talk(&mut quests.world, player, &words)
+        };
+
+        let finished = run("finish 90401");
+        let unknown = run("finish 4242");
+        let bad_lines = ["", "finish", "start 90401", "finish x", "finish 90401 1"].map(run);
+
+        assert_eq!(finished, Ok(vec!["finished talk 90401".to_owned()]));
+        assert_eq!(unknown, Err("no talk 4242".to_owned()));
+        for bad in bad_lines {
+            assert_eq!(bad, Err(format!("usage: {}", commands::TALK_USAGE)));
+        }
+        assert_eq!(quests.state(TALKED_STEP), QuestState::Finished);
+        assert!(is_talk_finished(&quests.world, player, TALK));
+    }
 
     #[test]
     fn a_quest_op_accepts_and_finishes_into_the_quest_book() {

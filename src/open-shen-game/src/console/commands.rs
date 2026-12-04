@@ -14,6 +14,7 @@ use open_shen_player_core::scene_progress::relock_points;
 use open_shen_player_quest::daily::{claim_by_gm, set_by_gm};
 use open_shen_player_quest::exec_state::{ABYSS_WAR_STARTED, AbyssWarMap, set_abyss_war_state};
 use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
+use open_shen_player_quest::talk::on_talk;
 use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
 #[cfg(feature = "feature-gcg")]
 use open_shen_proto::game::{GCGDiceSideType, GCGLevelType};
@@ -26,7 +27,9 @@ use open_shen_transport::admin::{
 #[cfg(feature = "feature-gcg")]
 use open_shen_transport::proto::{GcgGmDice, GcgGmHand, GcgGmHp, GcgGmReq, gcg_gm_req};
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
-use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, MainQuestId, PointId, SceneId};
+use open_shen_types::{
+    AvatarId, EntityId, Guid, ItemCount, ItemId, MainQuestId, PointId, SceneId, TalkId,
+};
 use open_shen_world_ability::PlayerTrainCalled;
 use open_shen_world_gadget::on_weather_change;
 use open_shen_world_scene::enter::ScenePresence;
@@ -173,6 +176,15 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.questblock"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(quest_block),
+        },
+        CommandSpec {
+            name: "talk",
+            aliases: &[],
+            usage: TALK_USAGE,
+            summary: "finish a talk as the client's talk request does: its execs, then its quests",
+            node: Some("command.talk"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(talk),
         },
         CommandSpec {
             name: "heal",
@@ -758,6 +770,33 @@ fn quest_block(world: &mut World, player: Entity, args: &[String]) -> Result<Vec
         )]);
     }
     Err(usage())
+}
+
+pub(super) const TALK_USAGE: &str = "talk finish <talk_id>";
+
+/// `NpcTalkReq`'s `on_talk` with no NPC, so a talk setting its gadget's state fails.
+pub(super) fn talk(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    let usage = || format!("usage: {TALK_USAGE}");
+    let [finish, talk] = args else {
+        return Err(usage());
+    };
+    if !finish.eq_ignore_ascii_case("finish") {
+        return Err(usage());
+    }
+    let talk = talk.parse().map(TalkId).map_err(|_| usage())?;
+
+    let data = world.resource::<GameData>().0.clone();
+    if !data.quest().talk.talks.contains(talk) {
+        return Err(format!("no talk {talk}"));
+    }
+    on_talk(world, player, EntityId::from_raw(0), talk)
+        .map_err(|_| format!("talk {talk} stopped at a failing finish exec"))?;
+
+    Ok(vec![format!("finished talk {talk}")])
 }
 
 const TRAIN_USAGE: &str = "train call";
