@@ -160,6 +160,7 @@ fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<String> {
     lines
 }
 
+/// Official GM `GOTO` keeps the avatar's facing.
 fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<String>, ExecError> {
     let presence = *world
         .get::<ScenePresence>(player)
@@ -173,11 +174,10 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
         y: op.y,
         z: op.z,
     };
-    let dest = TransferDest::Pos {
-        scene_id,
-        pos,
-        rot: None,
-    };
+    let rot = world
+        .get::<PlayerLocation>(player)
+        .map(|location| location.rot);
+    let dest = TransferDest::Pos { scene_id, pos, rot };
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
     if let Ok(Resolved::OtherWorld(cross)) = resolve(world, player, &dest)
         && !reachable(uid, &cross)
@@ -1732,6 +1732,50 @@ mod tests {
         let entering = world.get::<Entering>(player).unwrap();
         assert_eq!(entering.dest.pos.x, 20.0);
         assert_ne!(Some(entering.token), first);
+    }
+
+    #[test]
+    fn a_teleport_in_the_current_scene_lands_on_the_spot_facing_the_avatars_way() {
+        let uid = Uid(100_000_001);
+        let registry = crate::coop::testing::registry();
+        let mut world = crate::coop::testing::world(&registry, uid);
+        let world_scene = SceneRow {
+            id: SceneId(3),
+            scene_type: SceneType::World,
+            ..SceneRow::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_scene(SceneTables {
+            scenes: Table::from_rows("scenes", vec![world_scene]).unwrap(),
+            ..SceneTables::default()
+        });
+        world.insert_resource(GameData(Arc::new(pack)));
+        let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
+        let facing = Vec3 {
+            x: 0.0,
+            y: 123.0,
+            z: 0.0,
+        };
+        world.get_mut::<PlayerLocation>(player).unwrap().rot = facing;
+        let teleport = op(admin_op::Op::Teleport(TeleportOp {
+            x: 494.0,
+            y: 613.0,
+            z: -1601.0,
+            ..TeleportOp::default()
+        }));
+
+        exec(&mut world, player, &teleport).unwrap();
+
+        let dest = world.get::<Entering>(player).unwrap().dest;
+        let spot = Vec3 {
+            x: 494.0,
+            y: 613.0,
+            z: -1601.0,
+        };
+        assert_eq!(
+            (dest.scene_id, dest.pos, dest.rot),
+            (SceneId(3), spot, facing)
+        );
     }
 
     #[cfg(feature = "feature-shop")]
