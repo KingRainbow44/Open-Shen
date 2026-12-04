@@ -3498,3 +3498,10 @@ None.
   undoes, and official `setUpAvatarTeam` syncs the scene team only outside co-op, so a `team set`
   after a battle's init sends `AvatarTeamUpdateNotify` alone and the field keeps the co-op team
   until a relog. Ours matches; the check now sets the team on a fresh login before the battle.
+- [12-04-2026] (10:26:00) Same branch, docs only (C-24, WLD-348, WLD-387): dungeon 7001's waves
+  need route-bound pool tides (`AutoPoolMonsterTide` with a `point_array_id`), left unbuilt for
+  a limited event play; both wave checks are blocked and the domain is a known issue. Its build
+  HUD read 71582788:01, about -15 s as an unsigned count, for `begin_time` 2 and `begin_time_ms`
+  2047: both are on the scene clock as official 3.4 (`stage_begin_scene_time_`,
+  `getSceneTimeMs`), so this is no plain field error. Client recovery: the clock the 7.2 HUD
+  counts `begin_time_ms` against.

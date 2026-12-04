@@ -7137,6 +7137,9 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - [ ] **In-game:** enter a mechanicus dungeon (`dungeon 7001`), whose main group's
     `Common/TowerDefense_Challenge` inits the play; building points show and spend on placing a
     tower, and the waves come from its monster pool.
+    - blocked: prerequisite (dungeon 7001 is a Theater Mechanicus domain, a limited event play;
+      its waves come from route-bound pool tides (`AutoPoolMonsterTide` with a `point_array_id`),
+      not built for a one-off event, so the kill stage spawns nothing)
   - [ ] **In-game:** in co-op, the owner enters `dungeon 7001` alone and a guest joins after the
     play starts; the guest's building points show the play's initial points and the guest can
     place a tower.
@@ -7203,6 +7206,9 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     the round and each player's uid, and the kill stage's with stage 3.
   - [ ] **In-game:** in the same dungeon, clear the first wave; the card stage's info carries
     stage 2, and about 30 seconds later the second round's build stage starts.
+    - blocked: prerequisite (dungeon 7001 is a Theater Mechanicus domain, a limited event play;
+      its waves come from route-bound pool tides (`AutoPoolMonsterTide` with a `point_array_id`),
+      not built for a one-off event, so no first wave comes)
   - [ ] **In-game:** with the 5037 entry of FEA-345, enter chess dungeon 7401 and, in the build
     stage, place a tower on a foundation; the gate trace shows `FoundationReq` (21412) lock and
     build each answered by `FoundationRsp` (20266) retcode 0 and a `FoundationNotify` (27524) with
