@@ -3493,3 +3493,8 @@ None.
   stop at once, and `PlayerScenePlayComp::findNearestRebornPosRot` reads only a battle past init
   up to start, so `rebornTeam` falls through to the nearest unlocked point. The check is reworded;
   the Aster battle has no such trigger, so WLD-420's reborn point check stands.
+- [12-04-2026] (10:20:00) Same branch, docs only (WLD-413's ability group check): official
+  `onBattleInit` turns the world to co-op (`setIsInMpMode`), which only `internalQuitMpMode`
+  undoes, and official `setUpAvatarTeam` syncs the scene team only outside co-op, so a `team set`
+  after a battle's init sends `AvatarTeamUpdateNotify` alone and the field keeps the co-op team
+  until a relog. Ours matches; the check now sets the team on a fresh login before the battle.

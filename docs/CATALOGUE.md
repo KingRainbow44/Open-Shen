@@ -7607,10 +7607,12 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
   - [ ] **In-game:** at the Oceanid site, `sceneplay open 4`, then `sceneplay battle 4 1` alone;
     at the prepare the client gets a `WatcherChangeNotify` for each of 2040401 to 2040408, and after
     `sceneplay battle 4 2` the next login's `WatcherAllDataNotify` lists none of them.
-  - [ ] **In-game:** with Ganyu, Amber, Kaeya and Xiangling as the party, `sceneplay open 4` and
-    `sceneplay battle 4 1` at the Oceanid site; at the prepare Ganyu gains
-    `AbilityGroup_Activity_Endora_AvatarUpBuff`'s abilities and Amber, Kaeya and Xiangling (none
-    of rows 1 to 9's avatars) do not, and `sceneplay battle 4 2` takes them off.
+  - [ ] **In-game:** log in fresh (a battle's init turns the world to co-op until a relog, and a
+    co-op world's `team set` only edits the preset, as official), `team set 10000037 10000021
+    10000015 10000023`, then `sceneplay open 4` and `sceneplay battle 4 1` at the Oceanid site;
+    at the prepare Ganyu gains `AbilityGroup_Activity_Endora_AvatarUpBuff`'s abilities and
+    Amber, Kaeya and Xiangling (none of rows 1 to 9's avatars) do not, and `sceneplay battle 4 2`
+    takes them off.
   - [ ] **In-game:** two clients matched into play 4 (Oceanid); at the prepare both get the eight
     watchers, and the guest leaving the world mid-battle loses them while the host keeps them.
   - [ ] **In-game:** two clients matched into play 4 (Oceanid) with the battle started; the host
