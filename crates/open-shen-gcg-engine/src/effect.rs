@@ -188,7 +188,7 @@ impl Duel {
                 let mut actions = Vec::new();
                 for card in stolen {
                     self.use_up_in_hand(card);
-                    actions.extend(self.create_in_hand(owner, self.cards[&card].id));
+                    actions.extend(self.create_in_hand(owner, self.cards[&card].id, None));
                 }
                 actions
             }
@@ -270,6 +270,7 @@ impl Duel {
                     usage: *usage,
                     shield: *shield,
                     prepare: *prepare,
+                    offered: None,
                 };
                 self.create_card(catalog, ctx, created)
             }
@@ -293,6 +294,7 @@ impl Duel {
                         usage: None,
                         shield: None,
                         prepare: None,
+                        offered: None,
                     };
                     actions.extend(self.create_card(catalog, ctx, created));
                 }
@@ -530,7 +532,7 @@ impl Duel {
                 let mut actions = Vec::new();
                 for side in Controller::ALL {
                     for id in &ids[side.other().index()] {
-                        actions.extend(self.create_in_hand(side, *id));
+                        actions.extend(self.create_in_hand(side, *id, None));
                     }
                 }
                 actions
@@ -578,7 +580,7 @@ impl Duel {
 
                 let mut actions = Vec::new();
                 for id in ids {
-                    actions.extend(self.create_in_hand(owner, id));
+                    actions.extend(self.create_in_hand(owner, id, None));
                 }
                 actions
             }
@@ -608,7 +610,7 @@ impl Duel {
                 else {
                     return Vec::new();
                 };
-                let mut actions = self.create_in_hand(owner, CardId(id));
+                let mut actions = self.create_in_hand(owner, CardId(id), None);
                 if !actions.is_empty() {
                     let card = *self.fields[owner.index()].hand.last().expect("just added");
                     actions.extend(self.mark_cards(owner, &[card], marks));
@@ -618,7 +620,7 @@ impl Duel {
             Effect::CopyEventCard => {
                 let card = ctx.event.as_ref().and_then(|event| event.card);
                 match card {
-                    Some(card) => self.create_in_hand(owner, self.cards[&card].id),
+                    Some(card) => self.create_in_hand(owner, self.cards[&card].id, None),
                     None => Vec::new(),
                 }
             }
@@ -637,7 +639,7 @@ impl Duel {
                     .collect();
 
                 tops.into_iter()
-                    .flat_map(|id| self.create_in_hand(owner, id))
+                    .flat_map(|id| self.create_in_hand(owner, id, None))
                     .collect()
             }
             Effect::DiscardCard { card } => {
@@ -1756,6 +1758,7 @@ impl Duel {
             usage: Some(Value::Const(i32::try_from(amount).unwrap_or(i32::MAX))),
             shield: None,
             prepare: None,
+            offered: None,
         };
 
         self.create_card(catalog, &holder, created)
@@ -2234,7 +2237,7 @@ impl Duel {
     }
 
     /// Adds `id` to `place`, or refreshes the copy already there; a new card runs its `on_use`.
-    fn create_card(
+    pub(crate) fn create_card(
         &mut self,
         catalog: &CardCatalog,
         ctx: &ScriptCtx,
@@ -2250,6 +2253,7 @@ impl Duel {
             usage,
             shield,
             prepare,
+            offered,
         } = created;
         let duration =
             duration.map(|rounds| (TokenKey::ROUND_COUNT, self.value(catalog, ctx, rounds)));
@@ -2285,8 +2289,10 @@ impl Duel {
             Place::CombatStatus { side: which } => (side(which), Zone::OnStage, None),
             Place::Summon { side: which } => (side(which), Zone::Summon, None),
             Place::Support { side: which } => (side(which), Zone::Assist, None),
-            Place::Hand => return self.create_in_hand(owner, id),
-            Place::Deck { side: which, at } => return self.create_in_deck(side(which), id, at),
+            Place::Hand => return self.create_in_hand(owner, id, offered),
+            Place::Deck { side: which, at } => {
+                return self.create_in_deck(side(which), id, at, offered);
+            }
         };
 
         let mut actions = Vec::new();
@@ -2322,7 +2328,7 @@ impl Duel {
             return actions;
         }
 
-        let card = self.add_card(id, controller, zone);
+        let card = self.take_or_add(offered, id, controller, zone);
         let tokens = self.starting_tokens(catalog, card);
         let state = self.cards.get_mut(&card).expect("just added");
         state.tokens.extend(tokens.into_iter().chain(overrides));
@@ -2535,13 +2541,18 @@ impl Duel {
     }
 
     /// Adds `id` to `owner`'s hand, shown to its owner as a drawn card; nothing on a full hand.
-    fn create_in_hand(&mut self, owner: Controller, id: CardId) -> Vec<Action> {
+    fn create_in_hand(
+        &mut self,
+        owner: Controller,
+        id: CardId,
+        offered: Option<CardGuid>,
+    ) -> Vec<Action> {
         let limit = usize::try_from(self.rule.hand_limit).expect("a hand limit fits usize");
         if self.fields[owner.index()].hand.len() >= limit {
             return Vec::new();
         }
 
-        let card = self.add_card(id, owner, Zone::Hand);
+        let card = self.take_or_add(offered, id, owner, Zone::Hand);
         self.fields[owner.index()].hand.push(card);
         let snapshot = self.snapshot(card);
         self.emit(Msg::NewCard { card: snapshot });
@@ -2559,7 +2570,13 @@ impl Duel {
         })]
     }
 
-    fn create_in_deck(&mut self, owner: Controller, id: CardId, at: DeckSpot) -> Vec<Action> {
+    fn create_in_deck(
+        &mut self,
+        owner: Controller,
+        id: CardId,
+        at: DeckSpot,
+        offered: Option<CardGuid>,
+    ) -> Vec<Action> {
         let length = self.fields[owner.index()].deck.len();
         let slot = match at {
             DeckSpot::Top => length,
@@ -2576,7 +2593,7 @@ impl Duel {
                 length - self.rng.below(span + 1) as usize
             }
         };
-        let card = self.add_card(id, owner, Zone::Deck);
+        let card = self.take_or_add(offered, id, owner, Zone::Deck);
         self.fields[owner.index()].deck.insert(slot, card);
         let snapshot = self.snapshot(card);
         self.emit(Msg::NewCard { card: snapshot });
@@ -2633,6 +2650,25 @@ impl Duel {
             (Zone::Assist, _) => field.supports.clone(),
             _ => Vec::new(),
         }
+    }
+
+    /// The offered card moved to `zone` for `owner`, else a new card there.
+    fn take_or_add(
+        &mut self,
+        offered: Option<CardGuid>,
+        id: CardId,
+        owner: Controller,
+        zone: Zone,
+    ) -> CardGuid {
+        let Some(card) = offered else {
+            return self.add_card(id, owner, zone);
+        };
+
+        let state = self.cards.get_mut(&card).expect("offered cards exist");
+        state.owner = owner;
+        state.zone = zone;
+
+        card
     }
 
     fn place_created(
@@ -2789,6 +2825,26 @@ pub(crate) struct Created {
     usage: Option<Value>,
     shield: Option<Value>,
     prepare: Option<SkillId>,
+    /// The Select offer's picked card, placed in its stead.
+    offered: Option<CardGuid>,
+}
+
+impl Created {
+    /// A Select offer's pick, placed as itself so the 7.2 client clears it from the offer.
+    pub(crate) fn picked(card: CardGuid, id: CardId, place: Place) -> Self {
+        Self {
+            id,
+            place,
+            max_stack: None,
+            duration: None,
+            counter: None,
+            one_per_side: false,
+            usage: None,
+            shield: None,
+            prepare: None,
+            offered: Some(card),
+        }
+    }
 }
 
 /// A refreshed token: reset to `start`, or with a cap, `start` added up to it (never lowered).

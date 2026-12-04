@@ -1210,8 +1210,9 @@ Select, official Discover (agent):
   in `Zone::Removed` and queued (`Duel.discovers`); the next turn opening changes to
   `Phase::Discover` (wire 12) and waits `Awaiting::Discover { who, offered }`.
 - `Operation::Discover { card }` (`GCGOperationDiscover.card_guid`, `DiscoverBin` in the store)
-  creates the picked card at `place` with the effect's context, then opens the turn again; the
-  default operation, and so the AI, picks the first offered card.
+  places the picked card itself at `place` with the effect's context (`NewCard` and `AddCards`
+  under its offered guid), drops the unpicked ones, then opens the turn again; the default
+  operation, and so the AI, picks the first offered card.
 - The phase change into `Phase::Discover` shows each offered card (`Msg::NewCard`) and carries
   them in `Msg::PhaseChange.offered`, which `open-shen-multi` sends as the phase change's
   `GCGPhaseDetail` discover offer; a Discover reached in the End Phase waits for the next turn
@@ -4253,6 +4254,19 @@ proves; 037 (duel play) and 074 (player side) have their own:
   starting field cards and preset active characters are server-only
   (`079#gcg-game-opening-setup`). Tests seen failing first except multi's
   `a_guide_game_keeps_its_deck_order_and_dealt_hands`. In-game checks under GCG-113, not run.
+- [12-04-2026] (14:30:00) C-21 (GCG-71): after the C-12 fix the 7.2 table closed the offer but
+  kept the picked card big in the middle and hung the turn; the server had placed the pick as a
+  new guid. Static reading of the 7.2 client: the `discover_end` message object (0x149F3C470)
+  hands its picked guid list to the discover page, which then holds that card on the table; the
+  7.2 discover effect kinds (`GCG_DISCOVER_EFFECT_ADD_TO_HAND`, `ADD_TO_ONSTAGE`, `ADD_TO_DECK`)
+  name moving the offered card. Built: `discover` places the picked guid itself through
+  `create_card` (`Created::picked`, `NewCard` and `AddCards` as official `moveCard` shows a known
+  card) and drops the unpicked ones from the duel without a message, as a refresh does.
+  `RULES_REVISION` is 29. Agent picks: no `RemoveCards` for the unpicked cards (they are in no
+  zone); a pick that refreshes a copy already there, or meets a full zone or hand, stays outside
+  every zone, which official does not show. Tests seen failing first:
+  `a_pick_places_the_offered_card_itself_and_drops_the_unpicked_ones`,
+  `a_pick_into_the_hand_moves_the_offered_card_there`. In-game check under GCG-71, not run.
 - [12-04-2026] (14:30:00) C-17 (ACC-313): `gcg dice` left the old dice on the 7.2 table, since its
   `AddDice` named only the changed slots and the client empties a slot only when told. Official
   GM `setDice` names every slot up to the dice limit, `INVALID` past the new dice, and the whole

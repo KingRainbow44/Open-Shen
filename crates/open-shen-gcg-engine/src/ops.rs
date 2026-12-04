@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use crate::ai::free_play_targets;
 use crate::catalog::{CardCatalog, CardDef, CardKind, SkillRun, SkillTag};
 use crate::dice::{Cost, CostKind, DieFace, Payment, pay};
-use crate::effect::SUPPORTS_MAX;
+use crate::effect::{Created, SUPPORTS_MAX};
 use crate::error::OpError;
 use crate::gm::GmChange;
 use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
@@ -11,7 +11,7 @@ use crate::modifier::Used;
 use crate::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
 use crate::phase::{Awaiting, Phase};
 use crate::resolve::{Action, SkillUse};
-use crate::script::{CardMark, CardTag, Effect, TriggerPoint};
+use crate::script::{CardMark, CardTag, TriggerPoint};
 use crate::state::{Duel, EndReason, Life, Zone};
 use crate::trigger::{Event, ScriptCtx};
 
@@ -450,7 +450,7 @@ impl Duel {
         Ok(())
     }
 
-    /// Creates the picked offer where its effect named, then opens the turn again.
+    /// Places the picked offer itself where its effect named, then opens the turn again.
     fn discover(
         &mut self,
         catalog: &CardCatalog,
@@ -458,17 +458,10 @@ impl Duel {
         card: CardGuid,
     ) -> Result<(), OpError> {
         let pending = self.discovers.remove(0);
-        let create = Effect::CreateCard {
-            card: self.cards[&card].id,
-            place: pending.place,
-            max_stack: None,
-            duration: None,
-            counter: None,
-            one_per_side: false,
-            usage: None,
-            shield: None,
-            prepare: None,
-        };
+        for unpicked in pending.offered.iter().filter(|offered| **offered != card) {
+            self.cards.remove(unpicked);
+        }
+        let picked = Created::picked(card, self.cards[&card].id, pending.place);
 
         let selected = Event {
             card: Some(card),
@@ -481,16 +474,9 @@ impl Duel {
             controller: who,
             card,
         });
-        self.resolve(
-            catalog,
-            vec![
-                Action::Effect {
-                    ctx: pending.ctx,
-                    effect: create,
-                },
-                Action::Fire(selected),
-            ],
-        );
+        let mut actions = self.create_card(catalog, &pending.ctx, picked);
+        actions.push(Action::Fire(selected));
+        self.resolve(catalog, actions);
         if self.outcome.is_none() {
             self.hand_turn(catalog);
         }
@@ -1902,6 +1888,54 @@ mod tests {
         };
         assert_eq!(packs[0].msgs.first(), Some(&end));
         assert_eq!(msgs(&packs).iter().filter(|msg| ***msg == end).count(), 1);
+    }
+
+    #[test]
+    fn a_pick_places_the_offered_card_itself_and_drops_the_unpicked_ones() {
+        let (catalog, mut duel, offered, _) = discovering(0);
+
+        let pick = Operation::Discover { card: offered[1] };
+        let packs = duel.apply(&catalog, Controller::A, pick, T0).unwrap();
+
+        let placed = Msg::AddCards {
+            controller: Controller::A,
+            zone: Zone::Summon,
+            cards: vec![offered[1]],
+            reason: Reason::Effect,
+            pos: 0,
+        };
+        assert_eq!(duel.field(Controller::A).summons, vec![offered[1]]);
+        assert_eq!(duel.card(offered[1]).unwrap().zone, Zone::Summon);
+        assert!(msgs(&packs).contains(&&placed));
+        assert!(duel.card(offered[0]).is_none());
+    }
+
+    #[test]
+    fn a_pick_into_the_hand_moves_the_offered_card_there() {
+        let (event, doll) = (900_020, 900_021);
+        let body = r#""on_use": [{"type": "Discover", "cards": [900021], "offer": 1,
+            "place": {"type": "Hand"}}]"#;
+        let catalog = CardCatalog::for_tests().card(doll, GcgCardType::Event, &[], &[]);
+        let catalog = with_card(catalog, event, GcgCardType::Event, body).build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 1);
+        let card = add_to_hand(&mut duel, Controller::A, event);
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let Awaiting::Discover { offered, .. } = duel.awaiting().clone() else {
+            panic!("no discover wait: {:?}", duel.awaiting());
+        };
+
+        let pick = Operation::Discover { card: offered[0] };
+        duel.apply(&catalog, Controller::A, pick, T0).unwrap();
+
+        assert!(duel.field(Controller::A).hand.contains(&offered[0]));
+        assert_eq!(duel.card(offered[0]).unwrap().zone, Zone::Hand);
     }
 
     #[test]
