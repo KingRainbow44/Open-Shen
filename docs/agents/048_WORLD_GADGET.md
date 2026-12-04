@@ -1935,7 +1935,11 @@ On world-combat's `CreatureDied` for a gadget, in official `Gadget::onDie` order
    `a_script_kill_runs_the_die_effects_then_on_die_then_raises_its_death`). `OnDie` cannot run
    inside the action's own Lua call, so a later line of that action does not see it yet. The HP
    path above still runs the hooks ahead of the queued `GadgetDied`. `SetGadgetHp` taking a
-   gadget to zero HP is a script kill too (official `setCurHpPercent` ends in `onDie`). A group whose option kills its worktop and then starts a gear whose state change starts
+   gadget to zero HP is a script kill too (official `setCurHpPercent` ends in `onDie`). A kill
+   then an unload of the same group in one action runs the whole death and still delivers
+   `ANY_GADGET_DIE` to the unloading group, all of it queued ahead of the unload's finish (agent:
+   kept; test `a_gadget_script_killed_then_unloaded_at_once_still_raises_its_death_to_its_group`).
+   A group whose option kills its worktop and then starts a gear whose state change starts
    a trigger challenge counting `ANY_GADGET_DIE` (group 133001565, challenge 201) so never counts
    the worktop (test `a_script_kill_before_the_challenge_it_leads_to_does_not_count_toward_it`).
 

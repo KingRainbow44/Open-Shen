@@ -178,6 +178,7 @@ mod tests {
     };
     use open_shen_world_group::api::spawn_by_config;
     use open_shen_world_group::group::MemberKind;
+    use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_group::spawn::{RemoveMode, remove_member};
     use open_shen_world_scene::team::current_avatar;
 
@@ -395,6 +396,18 @@ mod tests {
             .filter(|step| steps.contains(step))
             .collect();
         assert_eq!(seen, steps);
+    }
+
+    #[test]
+    fn a_gadget_script_killed_then_unloaded_at_once_still_raises_its_death_to_its_group() {
+        let (mut harness, group, gadget) = loaded(&crate_with_drop());
+
+        remove_member(&mut harness.world, gadget, RemoveMode::Kill);
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+
+        assert_eq!(harness.events::<GadgetDied>().len(), 1);
+        assert_eq!(harness.log(), ["7 died 1 0"]);
     }
 
     #[test]
