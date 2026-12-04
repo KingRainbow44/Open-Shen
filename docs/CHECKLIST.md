@@ -570,7 +570,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.19** Operator tools: admin API and CLI (15 tests): PLT-201, PLT-203, PLT-291, PLT-298, PLT-299, PLT-208, PLT-210, PLT-212, PLT-214, PLT-216
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (4 tests): PLT-225, PLT-226, PLT-227
-- [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236
+- [ ] **PLT 14.22** Containers, deployment and CI (13 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236, PLT-237
 - [ ] **PRO 15.1** Codec crate and generator (3 tests): PRO-8, PRO-15
 - [ ] **PRO 15.2** Session and login (1 test): PRO-18
 - [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-26

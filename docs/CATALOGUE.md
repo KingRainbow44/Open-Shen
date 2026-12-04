@@ -17448,6 +17448,8 @@ Crates: `resources/` (Dockerfile, compose files, Caddyfile, nats.conf, keys over
   - unit-tested: open-shen `the_image_workflow_builds_resources_dockerfile_on_version_tags`
   - [ ] **In-game:** push a `v0.0.1-test`-style tag on a fork, then run `deploy-compose.yml` and `region-compose.yml` with `OPEN_SHEN_IMAGE` set to the published tag; login works with no local build.
 - [x] **PLT-237** The wiki guides (`DEV_SETUP.md`, `USER_RUNNING.md`, `CONFIGURATION.md`) describe cloning with the protocol submodule, running from `cargo run` or Compose, the environment overlay and metrics.
+  - [ ] **In-game:** on a machine with no checkout, follow `USER_RUNNING.md`'s quick start with a release's `open-shen` binary and source archive, the 7.2.0 pack `.zip` and the patch; the log shows `game serving tunnels at`, a new name logs in, and the avatar spawns.
+  - [ ] **In-game:** run `USER_RUNNING.md`'s `docker run` of a pulled release image with the pack folder mounted, log in with the patched client, then `docker stop`, `docker rm` and run it again on the same volume; the account logs in again and the avatar spawns where it stood.
 
 ## 15. The 7.2 client protocol
 Crates: proto (`open-shen-proto-v72` in `crates/open-shen-proto/v72`, its `proto/` files, `client_codes.toml`, `name_translation.toml`, `tests/golden.rs`, the `scripts/v72/` generator and `overrides.json`), gate (decodes, traces and drops the packets). Plans: 009, 081, with 006-008 for the runtime, compiler and repository, and 077 for the patched 7.2 client every in-game check below runs on (PLT's client sub-area). Milestones: M1 (the login and walking command set), each later milestone fills the commands its plans handle (M2-M8), Final (the message catalogue).
