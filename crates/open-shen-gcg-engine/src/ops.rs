@@ -1939,6 +1939,68 @@ mod tests {
     }
 
     #[test]
+    fn a_pick_whose_summon_is_already_out_burns_the_picked_card() {
+        let (catalog, mut duel, offered, _) = discovering(0);
+        let id = duel.card(offered[1]).unwrap().id;
+        let out = duel.add_card(id, Controller::A, Zone::Summon);
+        duel.fields[0].summons.push(out);
+
+        let pick = Operation::Discover { card: offered[1] };
+        let packs = duel.apply(&catalog, Controller::A, pick, T0).unwrap();
+
+        let burned = Msg::MoveCard {
+            controller: Controller::A,
+            from: Zone::Removed,
+            to: Zone::Summon,
+            cards: vec![offered[1]],
+            failed: vec![offered[1]],
+            reason: Reason::Effect,
+        };
+        assert_eq!(duel.field(Controller::A).summons, vec![out]);
+        assert!(msgs(&packs).contains(&&burned));
+    }
+
+    #[test]
+    fn a_pick_into_a_full_hand_burns_the_picked_card() {
+        let (event, doll) = (900_020, 900_021);
+        let body = r#""on_use": [{"type": "Discover", "cards": [900021], "offer": 1,
+            "place": {"type": "Hand"}}]"#;
+        let catalog = CardCatalog::for_tests().card(doll, GcgCardType::Event, &[], &[]);
+        let catalog = with_card(catalog, event, GcgCardType::Event, body).build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 1);
+        let card = add_to_hand(&mut duel, Controller::A, event);
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let Awaiting::Discover { offered, .. } = duel.awaiting().clone() else {
+            panic!("no discover wait: {:?}", duel.awaiting());
+        };
+        let limit = usize::try_from(duel.rule.hand_limit).unwrap();
+        while duel.field(Controller::A).hand.len() < limit {
+            add_to_hand(&mut duel, Controller::A, doll);
+        }
+
+        let pick = Operation::Discover { card: offered[0] };
+        let packs = duel.apply(&catalog, Controller::A, pick, T0).unwrap();
+
+        let burned = Msg::MoveCard {
+            controller: Controller::A,
+            from: Zone::Removed,
+            to: Zone::Hand,
+            cards: vec![offered[0]],
+            failed: vec![offered[0]],
+            reason: Reason::Effect,
+        };
+        assert!(!duel.field(Controller::A).hand.contains(&offered[0]));
+        assert!(msgs(&packs).contains(&&burned));
+    }
+
+    #[test]
     fn a_discover_refresh_spends_one_and_waits_on_a_new_offer_of_the_same_size() {
         let (catalog, mut duel, first, _) = discovering(1);
 

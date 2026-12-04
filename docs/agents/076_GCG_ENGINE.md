@@ -1212,7 +1212,9 @@ Select, official Discover (agent):
 - `Operation::Discover { card }` (`GCGOperationDiscover.card_guid`, `DiscoverBin` in the store)
   places the picked card itself at `place` with the effect's context (`NewCard` and `AddCards`
   under its offered guid), drops the unpicked ones, then opens the turn again; the default
-  operation, and so the AI, picks the first offered card.
+  operation, and so the AI, picks the first offered card. A pick with no room (its copy already
+  there and refreshed, a full zone or hand, no living status target) burns as an overdraw does:
+  `MoveCard` from `Removed` to its place, `failed` naming it.
 - The phase change into `Phase::Discover` shows each offered card (`Msg::NewCard`) and carries
   them in `Msg::PhaseChange.offered`, which `open-shen-multi` sends as the phase change's
   `GCGPhaseDetail` discover offer; a Discover reached in the End Phase waits for the next turn
@@ -4280,3 +4282,11 @@ proves; 037 (duel play) and 074 (player side) have their own:
   `a_gm_hand_card_is_refused_when_unknown_or_the_hand_is_full` (written with the code, not seen
   failing first) and game's `gcg_hand_takes_one_card_id` (seen failing first). In-game check under
   ACC-313, not run.
+- [12-04-2026] (16:00:00) C-21 review (GCG-71): a pick that `create_card` could not place
+  (copy refreshed, summon, support or hand full, no living status target) still sat on the 7.2
+  table with no message after `DiscoverEnd`. `burn_pick` now sends it as a burned overdraw
+  (`MoveCard` from `Removed`, `failed` naming it); the card stays in `Zone::Removed`, so no
+  operation list changes outcome and `RULES_REVISION` stays 29. Agent pick: the overdraw shape,
+  the one the engine already sends for a card with no room. Tests seen failing first:
+  `a_pick_whose_summon_is_already_out_burns_the_picked_card`,
+  `a_pick_into_a_full_hand_burns_the_picked_card`. In-game check under GCG-71, not run.
