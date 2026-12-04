@@ -51,15 +51,56 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 
 ### Domains, bosses and the Spiral Abyss
 
+- **Spiral Abyss floors 9 to 12 can't be cleared: the chamber's challenge never starts.** None
+  yet. Floors 1 to 8 work.
+- **Retrying a failed Spiral Abyss chamber may not let you confirm the blessing you picked
+  before.** Pick another blessing.
+- **Weekly bosses added after version 3.4, such as The Knave, give no reward: their chest won't
+  open.** None yet. Dvalin, Childe, Azhdaha, La Signora, the Raiden Shogun and the Balladeer work.
+- **Some world boss and ley line reward chests won't open, mostly in regions added after version
+  3.4.** None yet.
+- **In a character challenge domain, such as Jean's, Leave Domain on the pause menu only closes
+  the menu.** Relog to leave the domain.
+
 ### Card game
 
+- **Card game event stages (Endless Swarm and the puzzle stages) may not start, and their special
+  stage rules are not in play.** None yet.
+- **Automatic Artistry can't be played.** None yet.
+- **Card game journey stages that draft a deck can't be opened.** None yet.
+- **Playing Lepine-Pauline or Mystique Soup can leave the duel stuck on "Choose a card".** Leave
+  these cards out of your deck for now.
+- **Where Is the Unseen Razor? leaves the weapon on the character instead of returning it to your
+  hand.** None yet.
+- **After accepting a random card game match, both players can land back in the Cat's Tail.**
+  Relog to return to the unfinished duel.
+- **The card game arena page can say "This event has finished" while the arena is open.** None
+  yet.
+- **The weekly guest page's Lucky Coin progress bar stays empty.** None yet.
+- **An opponent's hand can show a blank card face, such as Chasca's drawn Shadowhunt Shell.** None
+  needed: it shows properly once played.
+- **After Furina plays Seats Sacred and Secular, her summon can still look like Salon Members.**
+  None yet.
+
 ### Wishes, shop, battle pass and mail
+
+- **Only the standard wish and Beginners' Wish show unless the server operator has opened an
+  event wish.** Ask the server operator. The Chronicled Wish, Mitya's wish and a few five-star
+  weapon wishes can't be opened at all yet.
+- **The Battle Pass stays closed unless the server operator has started a season.** Ask the server
+  operator.
+- **A mail sent to every player may not show in a mailbox you already have open.** Relog.
+- **Paimon's Bargains may sell a different month's characters than the official servers.** None
+  needed.
+- **Pick-one shop goods that need the treasure hunt regions finished can't be bought.** None yet.
 
 ### Exploration, achievements and the Archive
 
 ### Co-op, friends and chat
 
 ### Resin and crafting
+
+- **Escoffier's elemental skill never cooks a dish.** Cook at a cooking pot instead.
 
 ---
 
@@ -299,120 +340,11 @@ feature not built, or failing its smoke step, gets an entry too.
 
 ### Domains, ley lines and bosses
 
-- DUN-85, FAIL 2026-11-24 CAT-2: the menu only closes (`PlayerSetPauseReq`), no
-  `PlayerQuitDungeonReq` is sent, and only a relog leaves Check: `dungeon 10001 @<uid>` (a
-  `DUNGEON_CHAR_MASTER` row with a 999 s quit countdown) and pick Leave Domain from the pause menu;
-  the gate trace ...
-- DUN-89, blocked: prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3)
-  Check: `dungeon 3001 @<uid>` (scene 30001, the foggy maze: 100 kills in 240 s); the gate trace
-  shows `DungeonDataNotify` key 1 about 240 past the ...
-- DUN-89, FAIL 2026-11-26 L13-3: only fog and the HUD; the team fell from the born point (-4.706,
-  0.016, 4.189) into the abyss until all four were down, then the open-world "Down" prompt. Check:
-  `dungeon 3001 @<uid>` (scene 30001, the foggy maze: 100 kills in 240 s); the gate trace shows
-  `DungeonDataNotify` key 1 about 240 past the ...
-- DUN-91, blocked: prerequisite (a foggy maze the 7.2 client draws; items 2026 and 2027 relax only
-  play type 1, L13-3) Check: `dungeon 3001 @<uid>`, then `give 2026` (20 s); the maze countdown
-  jumps up by 20 s, and with no other kill the run fails about 260 s after ...
-- DUN-94, FAIL 2026-12-04 DUN-94: after `kill self` no `DungeonPlayerDieNotify` is sent;
-  `AvatarDieAnimationEndReq` revives the team in place, so no die prompt shows. Check: on a pack
-  edit giving dungeon 4069 (scene 47716, a `DUNGEON_STAMINA_FIGHT` row with the flag and 10 revives)
-  a `DUNGEON_COND_IN_TIME` pass ...
-- DUN-94, FAIL 2026-12-04 A-19: `kill self` sent no `DungeonPlayerDieNotify`; the die animation end
-  re-entered the team in place, alive, with no prompt. Check: on a pack edit giving dungeon 4069
-  (scene 47716, a `DUNGEON_STAMINA_FIGHT` row with the flag and 10 revives) a `DUNGEON_COND_IN_TIME`
-  pass ...
-- DUN-119, FAIL 2026-12-04 DUN-119: after the timer fail settle, `kill self` revives the team in
-  place in scene 47716 instead of quitting to the entrance. Check: on DUN-94's pack edit of dungeon
-  4069 (a `DUNGEON_COND_IN_TIME` pass cond), `dungeon 4069 @<uid>` with `godmode off`, let the timer
-  fail ...
-- DUN-119, FAIL 2026-12-04 A-19: after the failed settle, `kill self` re-entered the team in place,
-  alive, instead of quitting to the entrance. Check: on DUN-94's pack edit of dungeon 4069 (a
-  `DUNGEON_COND_IN_TIME` pass cond), `dungeon 4069 @<uid>` with `godmode off`, let the timer fail
-  ...
-- PRO-98, FAIL 2026-12-03 B-6: two map opens at AR30 sent no `GetBlossomBriefInfoListReq`; the
-  server pushes the blossom notifies at login instead. Check: after quest 7065101's talk the client
-  sends `OpenBlossomCircleCampGuideNotify` on 26611, camps at 4, refresh at 14. ...
-
 ### Spiral Abyss
-
-- DUN-115, blocked: prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward) Check:
-  with a pack whose last finished schedule row sets `commemorativeReward`, open the Abyss menu in
-  the next period; that reward arrives once ...
-- DUN-59, FAIL 2026-11-30 L34-2: the retry offered the same three blessings and the old pick's buff
-  was removed, but the page kept the old pick selected with no Confirm for it; only another card
-  could be confirmed, so the same blessing ... Check: pick a blessing in a chamber, fail it and
-  retry; the retry offers the blessing choice again and the old pick is not on the team. Unticked
-  ...
-- DUN-117, blocked: server data (079 "Server group, block and scene Lua": the floor 9 to 12
-  chambers' group triggers) Check: pick two teams for floor 9 and enter chamber 1; clear the first
-  half; the second half's monsters spawn with team 2 on the field. Clear it ...
 
 ### Card game (TCG)
 
-- GCG-102, FAIL 2026-11-29 L28-5: the client sent 28600 (undecodable), no 27786 came, the page said
-  "This event has finished". Fixed for rerun: v72 maps the request to 28600 (009, 11-29 L28-5
-  entry). Check: open the card game arena page; it loads on the open schedule without an error toast
-  (the gate trace shows `GCGGetArenaScheduleInfoReq` ...
-- GCG-102, FAIL 2026-11-29 L29-7: 28600 answered on 27786 with retcode 0 and `detail_info {deck_info
-  {}, schedule_id 90}`; "Downloading challenge record(s)." was gone but the orange "This event has
-  finished" label stayed. The page counts ... Check: open the card game arena page; it loads on the
-  open schedule without an error toast (the gate trace shows `GCGGetArenaScheduleInfoReq` ...
-- GCG-103, blocked: server data (079 "GCG PvE stage rule cards": which cards a stage puts in play)
-  Check: in Endless Swarm stage 1001 (schedule 5148001), the stage's special rules are in play:
-  after an enemy character is defeated, each of your ...
-- GCG-103, blocked: server data (079 "GCG PvE stage rule cards": which cards a stage puts in play)
-  Check: in a card game puzzle stage with a special victory condition (Game of Wits: Enduring
-  Victory), keep every character alive to the end of ...
-- GCG-104, blocked: human decision (074 open question 6, q364 assumed: also what becomes of a lone
-  draft with no round time whose player never returns) Check: two-player rejoin (q364 assumed): in a
-  two-client draft (schedule 5119009 or 5119004), relog one client mid-draft; at login it gets the
-  ...
-- GCG-104, blocked: human decision (074 open question 5: which 7.2 request opens a journey draft; no
-  7.2 journey start was found, so no opener is built) Check: open an activity journey stage's draft
-  from its page; the pick page opens on the stage's eight groups, and at the finish the journey duel
-  ...
-- GCG-42, blocked: human decision (074 open question 2: count each week's card game reward items for
-  7.2's weekly cap, which 3.4 lacks) Check: open the card game handbook's weekly guest page after a
-  card game reward of Lucky Coins this week; the progress bar shows this week's Lucky ...
-- GCG-45, FAIL 2026-11-30 L33-1: both got the confirm prompt, but on accepting each client answered
-  `PlayerMatchAgreedResultNotify` (both naming one player as target) with `JoinPlayerSceneReq`, the
-  server refused it with 509 and cancelled ... Feature: Random card game matching: `check_can_match`
-  (3302, ban, row, punishment, no duel, a ...
-- GCG-57, FAIL 2026-11-29 H29-1: Chasca's drawn shell turned into a blank card face in her hand; the
-  engine sent the shell's `CardHenshin` (115114/115115, `is_show` true) to the opponent unredacted.
-  Fixed for rerun: a henshin of a hidden ... Check: duel weekly guest Chasca until she draws a
-  Shadowhunt Shell; her hand shows only card backs (no blank card face), and the shell shows its ...
-- GCG-67, FAIL 2026-11-30 L33-2: in a rule 2 tavern duel (Marjorie, game 1021) the redraw waited 6.3
-  s, but every round whose first action was an attack waited 6.2 to 9.1 s for it, and three later
-  actions took 4.2, 4.2 and 8.0 s. Fixed for ... Check: in a world NPC duel (rule 2) time the
-  opponent's moves, each from the pack before it (yours included, an elemental tuning counting as a
-  ...
-- GCG-71, FAIL 2026-12-04 C-12: Lepine-Pauline's pick runs on the server, but the client stays on
-  Choose a card; the offered cards are never removed. Check: play Lepine-Pauline or Mystique Soup;
-  the Select offer opens, and the picked card's effect runs at once and leaves no card behind.
-- GCG-71, FAIL 2026-12-04 C-11: the discount status is created, but the equipped weapon stays on the
-  character and never returns to the hand. Check: play Where Is the Unseen Razor? on an equipped
-  weapon; the weapon card is back in your hand and the next weapon you play costs 2 dice less.
-- GCG-80, FAIL 2026-12-03 C-9: Seats is in hand at battle start and turns Furina to Pneuma, but the
-  summon still shows Salon Members after its card_henshin to 112112. Check: `give` Furina, build a
-  deck holding her and duel an NPC guest; Seats Sacred and Secular is in your hand as the battle
-  begins, playing it on ...
-
 ### Shop, battle pass and mail
-
-- FEA-35, FAIL 2026-12-03 A-7: on 5d4979b80 with this anchor (and the region at UTC-5) Paimon's
-  Bargains showed Beidou and Noelle, rotate order 5, two months ahead of the default's Barbara and
-  Kaeya (order 3); next month is Fischl and ... Check: open Paimon's Bargains and look at the
-  monthly character goods; the characters on sale match the official rotation for the current month
-  ...
-- FEA-35, FAIL 2026-12-03 A-7: with `"2020-09-01T04:00:01+08:00"` on a UTC-5 host the shop showed
-  the pair of the month after next (order 5, not 4): that anchor is 2020-08-31 in the region's zone.
-  Check: set `[game.shop] rotate_anchor` to 2020-09-01 04:00:01 in the offset of the region's zone
-  (`[game.daily] timezone`, else the host's ...
-- FEA-74, FAIL 2026-11-29 L27-3: with both players online the global send saved both mailboxes but
-  each got only `ClientNewMailNotify`; the open mailbox kept its cached list without "Shortlife"
-  until a relog. Fixed for rerun: the refetch a ... Feature: A global mail refetches every mailbox
-  in the world, and the refetch sends the mails it ...
 
 ### Exploration
 
@@ -552,8 +484,3 @@ feature not built, or failing its smoke step, gets an entry too.
   `GetFriendShowNameCardInfoReq` lists another player's shown name cards.
 
 ### Resin, cooking, forging and crafting
-
-- FEA-106, blocked: human decision (068 Q3) Feature: Escoffier's skill cooks her dish: the drop
-  picked from the const row's three trees, its ...
-- FEA-106, blocked: human decision (068 Q3) Check: hold Escoffier's elemental skill until its cook
-  progress fills; the dish the picked tree rolls arrives in `AvatarEscoffierSkillCookRsp` ...

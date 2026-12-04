@@ -15230,7 +15230,7 @@ Crates: feature-gcg (`items.rs`). Plans: 074, 055, 064. Milestone: M8.
   - unit-tested: feature-gcg `granted_back_and_field_items_unlock_them_with_their_unlock_notifies`
   - [x] **In-game:** `give` a card back item and a field item, then open a deck's appearance page without a relog; both show unlocked (7.2: `GCGDSCardBackUnlockNotify` 8953, `GCGDSFieldUnlockNotify` 8809).
 - [x] **GCG-9** A card grant at the card's copy limit is refused (official 12206) and one past it is cut back to the limit; cards without a limit row stay uncapped.
-  - unit-tested: feature-gcg `a_card_gain_is_cut_back_to_its_copy_limit`, `a_card_at_its_copy_limit_gains_nothing`, `a_card_without_a_limit_row_is_uncapped`
+  - unit-tested: feature-gcg `a_card_gain_is_cut_back_to_its_copy_limit`, `a_card_at_its_copy_limit_gains_nothing`, `a_card_in_neither_card_table_without_a_limit_row_is_uncapped`
   - partial: limits come from the pack's card limit table / cards newer than the table carry no row and stay uncapped
   - see also: PLT-279
   - [x] **In-game:** with `Server/Gcg/CardLimit.json` in the pack, `give` an action card's item until the card holds two copies, then once more; the collection still shows two.
