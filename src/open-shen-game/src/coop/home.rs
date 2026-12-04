@@ -12,7 +12,7 @@ use open_shen_transport::proto::{
 };
 use open_shen_types::{SceneId, Uid, Vec3};
 use open_shen_world_scene::enter::{
-    ArrivalFrom, LeavingWorld, TransferDest, TransferReason, set_return_location,
+    ArrivalFrom, CrossWorldDest, LeavingWorld, TransferDest, TransferReason, set_return_location,
 };
 use open_shen_world_scene::events::CrossWorldTransfer;
 use tracing::{debug, error, warn};
@@ -34,11 +34,15 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_cross_world_transfer);
 }
 
-/// Only one's own big world is reachable here; the home path is not built yet.
+/// Only one's own big world is reachable by a transfer; the home path is not built yet.
+pub(crate) fn reachable(uid: Uid, dest: &CrossWorldDest) -> bool {
+    dest.kind == WorldKind::Big && dest.owner == uid
+}
+
 fn on_cross_world_transfer(world: &mut World, event: &CrossWorldTransfer) {
     let uid = event.uid;
     let dest = &event.dest;
-    if dest.kind == WorldKind::Big && dest.owner == uid {
+    if reachable(uid, dest) {
         let (return_to, reason) = (return_location(world, &dest.dest), event.reason);
         defer(world, move |cx| {
             back_to_own_world(cx, uid, return_to, reason)

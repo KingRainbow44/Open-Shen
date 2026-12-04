@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerUid, Repeat, StaminaValue, TimerSpec, World,
-    schedule,
+    WorldKind, schedule,
 };
 use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop};
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
@@ -35,7 +35,9 @@ use open_shen_world_combat::{
 use open_shen_world_gadget::{
     GadgetSpawn, Interactable, Monster, MonsterSpawn, SpawnError, spawn_gadget, spawn_monster,
 };
-use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
+use open_shen_world_scene::enter::{
+    Resolved, ScenePresence, TransferDest, TransferReason, begin_transfer, resolve,
+};
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::team::{current_avatar, on_field};
@@ -43,6 +45,7 @@ use tracing::warn;
 
 use super::Commands;
 use super::commands::{MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
+use crate::coop::reachable;
 
 /// The 7.2 client acks too slowly for a whole map's events at once; the gate then drops it.
 const MAP_EVENT_BATCH: usize = 10;
@@ -174,6 +177,19 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
         pos,
         rot: None,
     };
+    let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
+    if let Ok(Resolved::OtherWorld(cross)) = resolve(world, player, &dest)
+        && !reachable(uid, &cross)
+    {
+        let world_of = match cross.kind {
+            WorldKind::Home => "home",
+            WorldKind::Big => "world",
+        };
+        let owner = cross.owner;
+        return Err(ExecError::Custom(format!(
+            "scene {scene_id} is in the {world_of} of {owner}, which a teleport cannot reach"
+        )));
+    }
     begin_transfer(world, player, dest, TransferReason::Gm).map_err(ExecError::Rejected)?;
 
     let (x, y, z) = (op.x, op.y, op.z);
@@ -629,6 +645,7 @@ mod tests {
         DieInfo, DieRecords, FightProps, refresh, set_hp_ratio, set_life_state,
     };
     use open_shen_world_scene::aoi::{PlayerView, ViewState};
+    use open_shen_world_scene::enter::LeavingWorld;
     use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::peer::Peer;
@@ -1518,6 +1535,38 @@ mod tests {
                 Err(ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL))
             );
         }
+    }
+
+    #[test]
+    fn a_teleport_into_a_home_is_refused_rather_than_reported_done() {
+        let uid = Uid(100_000_001);
+        let registry = crate::coop::testing::registry();
+        let mut world = crate::coop::testing::world(&registry, uid);
+        let scene = |id, scene_type| SceneRow {
+            id: SceneId(id),
+            scene_type,
+            ..SceneRow::default()
+        };
+        let scenes = vec![
+            scene(3, SceneType::World),
+            scene(2001, SceneType::HomeWorld),
+        ];
+        let mut pack = fixture_pack();
+        pack.set_scene(SceneTables {
+            scenes: Table::from_rows("scenes", scenes).unwrap(),
+            ..SceneTables::default()
+        });
+        world.insert_resource(GameData(Arc::new(pack)));
+        let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
+        let teleport = op(admin_op::Op::Teleport(TeleportOp {
+            scene_id: 2001,
+            ..TeleportOp::default()
+        }));
+
+        let ran = exec(&mut world, player, &teleport);
+
+        assert!(matches!(ran, Err(ExecError::Custom(_))), "{ran:?}");
+        assert!(world.get::<LeavingWorld>(player).is_none());
     }
 
     #[cfg(feature = "feature-shop")]
