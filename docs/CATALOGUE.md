@@ -571,7 +571,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
 
 - [x] **ACC-107** Item use (`UseItemReq`) follows official `checkUseItem`: count, use limit, use level, cooldown, held count, the use target, the satiation filter; weapons and artifacts and unbuilt ops answer `ITEM_NOT_USABLE` and keep the item.
   - unit-tested: player-core `a_count_of_0_past_the_use_limit_or_past_what_is_held_is_refused`, `a_weapon_guid_is_not_usable`, `a_missing_target_is_an_invalid_target`, `a_full_avatar_refuses_a_satiation_dish`; game `a_rejected_item_use_leaves_inventory_and_hp_unchanged`
-  - [ ] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag and the response carries retcode 0 (its heal is 0 HP).
+  - [x] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag and the response carries retcode 0 (its heal is 0 HP).
 - [x] **ACC-108** Healing items heal their target (or the team) by their params, up to max HP, and fill satiation; a healing item refuses a dead target.
   - unit-tested: player-core `a_team_hp_item_heals_its_param_times_the_count`, `a_healing_dish_buffs_its_chosen_avatar_and_fills_its_satiation`, `a_dead_avatar_target_is_refused_for_a_healing_item`
   - [x] **In-game:** eat a Sweet Madame with an injured avatar; its HP bar rises, up to max HP.
@@ -608,7 +608,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
 - [x] **ACC-299** An extra prop item (`ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY`, target `PLAYER_AVATAR`) adds its `AvatarExtraPropExcelConfigData` row's props to the avatar chosen at the born screen, once per use up to the row's `maxCount`, each prop the count times its value truncated, saved with the avatar; without that avatar the use is `CAN_NOT_FIND_AVATAR`, and an id without a row takes the item and adds nothing (official `ExtraPropComp::addExtraProp`). A `useOnGain` one (7.2's 121273 to 121275) is used up when gained, on that avatar, and never reaches the bag (official `autoUseItem`).
   - unit-tested: player-core `each_prop_adds_its_value_times_the_count_truncated_and_capped_at_max_count`, `an_extra_prop_item_raises_the_hero_s_extra_props_up_to_the_rows_max_count`, `a_use_on_gain_extra_prop_item_raises_the_hero_s_extra_props_and_stores_nothing`, `extra_props_round_trip_and_rebuild_the_extra_source`; resources `an_extra_prop_row_reads_its_props_and_cap_under_the_scrambled_keys`
   - plan: 056
-  - [ ] **In-game:** give yourself an Activated·Canned Knowledge (101963) from the console, note the traveler's base ATK on the attributes page, then use it from the bag; it leaves the bag, base ATK rises by 3 and stays raised after a relog. Give and use a second one; it leaves the bag and base ATK stays the same (row 1001's `maxCount` is 1).
+  - [x] **In-game:** give yourself an Activated·Canned Knowledge (101963) from the console, note the traveler's base ATK on the attributes page, then use it from the bag; it leaves the bag, base ATK rises by 3 and stays raised after a relog. Give and use a second one; it leaves the bag and base ATK stays the same (row 1001's `maxCount` is 1).
   - [ ] **In-game:** give yourself item 121273 from the console; it never shows in the bag and the traveler's attributes page shows the row's props added.
     - waiting: server data (079 "Avatar extra props")
 - [x] **ACC-303** A `useOnGain` chest material (`ITEM_USE_OPEN_RANDOM_CHEST`, such as 7.2's 101689
@@ -1821,6 +1821,7 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
     `a_same_scene_transfer_keeps_the_area_and_a_scene_change_clears_it`
   - [ ] **In-game:** teleport to a waypoint in the same map, then to one in another map (Enkanomiya
     or the Chasm underground); both loading screens clear on the chosen waypoint.
+    - FAIL 2026-12-03 C-8: the map Teleport button (click and F) on a scene 3 waypoint sends no SceneTransToPointReq; no loading screen.
   - [x] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
     teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints only:
     nothing unlocks a Statue of The Seven yet.
@@ -3079,7 +3080,7 @@ Crates: world-scene (`tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
     `a_level_tag_change_leaves_the_other_series_alone`,
     `an_initial_level_tag_is_current_until_its_subgroup_changes`, `an_active_level_tag_is_refused`
   - see also: ACC-233, QST-72
-  - [ ] **In-game:** with `leveltag 2 @<uid>` (official GM `LEVEL_TAG CHANGE`), switch the scene 5
+  - [x] **In-game:** with `leveltag 2 @<uid>` (official GM `LEVEL_TAG CHANGE`), switch the scene 5
     level tag from day (1) to night (2); the scene reloads in night lighting.
 - [x] **WLD-99** A level tag in no series is applied and kept, removing no other level tag.
   - unit-tested: world-scene `a_level_tag_in_no_series_applies_and_leaves_the_others_alone`
@@ -9100,7 +9101,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - [x] **In-game:** with the first Archon quest accepted, open the quest log; it lists the quest with its current step, and still does after a relog.
 - [x] **QST-20** Live quest changes reach the client: `QuestListUpdateNotify`, `QuestDelNotify`, `FinishedParentQuestUpdateNotify`, `CancelFinishParentQuestNotify` and `QuestProgressUpdateNotify` (progress before the finish).
   - unit-tested: player-quest `progress_is_notified_before_the_finish`, `a_matched_content_notifies_even_when_its_counter_keeps_its_value`
-  - [ ] **In-game:** accept a quest step that counts (collect or defeat several of something) and make one count; the quest tracker shows the count rise, and the gate trace shows `QuestProgressUpdateNotify` on 4955 with the counter at 6.
+  - [x] **In-game:** accept a quest step that counts (collect or defeat several of something) and make one count; the quest tracker shows the count rise, and the gate trace shows `QuestProgressUpdateNotify` on 4955 with the counter at 6.
 - [x] **QST-209** A step's fail counters show on the client (`QuestProgressUpdateNotify.fail_progress_list`).
   - unit-tested: player-quest `progress_is_notified_before_the_finish`
   - see also: PRO-92
@@ -11275,7 +11276,7 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - [x] **In-game:** fill the bag's material stack of an item to its cap, then claim a mail carrying that item; the client shows the bag-full message and the mail keeps its attachment.
   - [x] **In-game:** send a mail with items and a short expiry through admin, wait past it, then claim it; the client shows the mail expired and nothing arrives.
   - [x] **In-game:** claim a mail with items, then relog; the items are in the bag once and the mail still shows claimed.
-  - [ ] **In-game:** claim a mail attachment past its cap: type `mail Cap Test 204:300 --item-limit-type 7 @<uid>` on stdin (or run `open-shen-cli player mail <uid> Cap Test --item 204:300 --item-limit-type 7`); limit type 7's 3.4 row caps Realm Currency 204 at 100 and forbids past 200, never refreshing, so the claim is refused with no item added and the mail keeps its attachment; the same mail with `204:150` arrives whole.
+  - [x] **In-game:** claim a mail attachment past its cap: type `mail Cap Test 204:300 --item-limit-type 7 @<uid>` on stdin (or run `open-shen-cli player mail <uid> Cap Test --item 204:300 --item-limit-type 7`); limit type 7's 3.4 row caps Realm Currency 204 at 100 and forbids past 200, never refreshing, so the claim is refused with no item added and the mail keeps its attachment; the same mail with `204:150` arrives whole.
 - [x] **FEA-73** Mailed weapons and artifacts show the levels the claim creates them at (a weapon Lv. 1), in the mail and on the Obtained screen.
   - unit-tested: game `mailed_equipment_shows_the_levels_the_grant_creates_it_with`
   - plan: 065 (built in the game's mailbox glue)
@@ -15592,7 +15593,7 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - [ ] **In-game:** in a duel against Noelle with Full Plate out, hit her active character for Physical damage; the Full Plate shield count drops first and the HP shown drops by the rest, with no relog and back to duel.
 - [x] **GCG-101** A hit's `GCGMsgSkillResult.detail_list` names the skills that changed it in official `doDamage` order (element change, flat revisions, the reaction skill on no card, multiplies, halvings, the shields that took some of it), each on the card holding it.
   - unit-tested: gcg-engine `a_hits_result_lists_the_skills_that_changed_it_in_official_order`; multi `a_skill_result_lists_the_skills_that_changed_the_hit_with_a_reaction_on_no_card`
-  - [ ] **In-game:** in a duel, equip a weapon that adds 1 to the holder's hits and use a Normal Attack; the damage shows with the weapon's bonus, and the duel goes on with no relog and back to duel.
+  - [x] **In-game:** in a duel, equip a weapon that adds 1 to the holder's hits and use a Normal Attack; the damage shows with the weapon's bonus, and the duel goes on with no relog and back to duel.
 - [x] **GCG-49** Dice and costs: element, matching and unaligned costs paid by exact selection (Omni wild), energy for bursts, tuning a card into the active element.
   - unit-tested: gcg-engine `an_element_cost_takes_its_own_face_or_omni`, `matching_cost_accepts_one_face_with_omni_wild_and_rejects_mixed`, `pay_rejects_a_selection_with_an_extra_die`, `removing_dice_keeps_the_others_in_order`, `energy_cost_requires_full_energy_and_empties_it`, `tuning_turns_a_die_into_the_active_element_and_discards_the_card`, `a_reroll_after_a_cost_keeps_each_dies_slot`; multi `a_snapshot_after_a_cost_lists_each_die_at_the_index_the_client_pays_with`
   - [x] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the selected dice disappear and the rest keep their order.
@@ -15633,9 +15634,9 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - [ ] **In-game:** use a skill that creates a status on your active character, then let its usages run out; the status appears on that character and disappears when its count reaches 0.
 - [x] **GCG-56** A prepared skill spends its side's next turn by itself; a reroll granted in Main opens the reroll screen for the same side and returns to Main.
   - unit-tested: gcg-engine `a_prepared_skill_spends_its_sides_next_turn_and_its_card_leaves`, `a_character_that_cannot_attack_loses_its_preparation_and_acts`, `reroll_opens_a_reroll_phase_once_the_operation_resolves_then_main_resumes`
-  - [ ] **In-game:** with Candace, use Sacred Rite: Heron's Sanctum; Heron Shield shows 2 Shield, and on your next turn she uses Heron Strike by herself.
+  - [x] **In-game:** with Candace, use Sacred Rite: Heron's Sanctum; Heron Shield shows 2 Shield, and on your next turn she uses Heron Strike by herself.
   - [ ] **In-game:** with Beidou, use Tidecaller; she shows Surf Embrace with 2 Shield, and on your next turn she uses Wavestrider by herself and the turn passes to the opponent.
-  - [ ] **In-game:** play a card that grants a reroll in the Main phase; the reroll screen opens for the same side, and the duel returns to Main with that side still to act.
+  - [x] **In-game:** play a card that grants a reroll in the Main phase; the reroll screen opens for the same side, and the duel returns to Main with that side still to act.
 - [x] **GCG-57** Each viewer sees a redacted board: the opponent's hand as card backs, dice as a count, no tuned faces or rerolled indices.
   - unit-tested: gcg-engine `opponent_hand_cards_render_with_id_zero`, `a_henshin_in_the_opponents_hand_renders_as_a_card_back`, `opponent_dice_render_as_a_count`, `the_opponent_sees_neither_tuned_faces_nor_rerolled_indices`, `the_view_places_every_visible_card_and_no_deck_card`, `a_discover_offer_and_its_pick_show_only_to_the_picker`, `a_pending_discover_offer_is_in_the_view_and_hidden_from_the_opponent`; multi `a_picker_back_mid_discover_is_shown_the_offer_and_can_finish_the_pick`
   - partial: a `Discover` offer and its pick show to the opponent as card backs / whether the 7.2 client draws the opponent's offer at all is not recovered
@@ -15750,9 +15751,9 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
 - [x] **GCG-70** The starter deck and the tavern NPC decks are scripted: their duels load and play through several rounds without a desync.
   - unit-tested: gcg-engine `the_starter_deck_and_every_scripted_deck_have_every_card_playable`, `starter_deck_duels_against_each_scripted_deck_run_a_few_rounds`, `the_starter_deck_mirror_runs_a_few_rounds`
   - [ ] **In-game:** challenge The Oceanid (220101) with the starter deck; the duel loads, its Elemental Skills summon Oceanid Mimics of different kinds with the usages the client shows, and play reaches round 3 without a desync.
-  - [ ] **In-game:** challenge tavern game 40003 with the starter deck; Mirror Maiden's Elemental Skill puts Refraction on the target, and Xiangling's Guoba acts at the End phase.
+  - [x] **In-game:** challenge tavern game 40003 with the starter deck; Mirror Maiden's Elemental Skill puts Refraction on the target, and Xiangling's Guoba acts at the End phase.
   - [ ] **In-game:** with the starter deck, use Diluc's Elemental Skill three times in one round; the third deals 5 (2 more than the first two).
-  - [ ] **In-game:** with the starter deck, play a food card on a character, then another; the second is refused while Satiated shows on that character.
+  - [x] **In-game:** with the starter deck, play a food card on a character, then another; the second is refused while Satiated shows on that character.
 - [x] **GCG-71** Card effects that move cards: stealing the opponent's costliest card, Select offers that run at once, adventure spots, drawing and discarding for both sides, a weapon back to hand, a support moving across.
   - unit-tested: gcg-engine `draw_takes_the_top_cards_or_with_a_filter_the_matching_ones`, `a_discover_waits_for_its_owner_then_creates_the_chosen_card_and_resumes`, `transfer_modify_card_moves_an_attached_card_to_another_character`
   - [ ] **In-game:** steal a card with Kinich's talent or Yumkasaurus; the opponent's costliest hand card leaves their hand, a copy joins yours and the opponent draws 1.
@@ -15835,7 +15836,8 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [x] **In-game:** type `gcg week 268 @<uid>` (alone, it unlocks at once), challenge weekly guest 268 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** with the invitation board open (GCG-41's first check), start Clorinde's character invitation duel and play to the end; the table loads, the opponent's Furina switches state when it plays Seats Sacred and Secular and the duel settles without stalling.
   - [ ] **In-game:** `give` Furina, build a deck holding her and duel an NPC guest; Seats Sacred and Secular is in your hand as the battle begins, playing it on her turns her card and its skills to the other state and her Salon Members into Singer of Many Waters with the same usages, and played again on her new card it switches both back.
-  - [ ] **In-game:** `give` Furina's talent card (212111), build a deck with Furina holding it and duel an NPC guest; played with Furina active, she equips it and uses Salon Solitaire, Center of Attention shows on her, and her next Normal Attack deals Hydro.
+    - FAIL 2026-12-03 C-9: Seats is in hand at battle start and turns Furina to Pneuma, but the summon still shows Salon Members after its card_henshin to 112112.
+  - [x] **In-game:** `give` Furina's talent card (212111), build a deck with Furina holding it and duel an NPC guest; played with Furina active, she equips it and uses Salon Solitaire, Center of Attention shows on her, and her next Normal Attack deals Hydro.
   - [x] **In-game:** type `gcg week 256 @<uid>` (alone, it unlocks at once), challenge weekly guest 256 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 260 @<uid>` (alone, it unlocks at once), challenge weekly guest 260 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 261 @<uid>` (alone, it unlocks at once), challenge weekly guest 261 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
