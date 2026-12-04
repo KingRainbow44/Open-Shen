@@ -257,8 +257,9 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
                 Reason::Gm => side_map(before, |_, _| true),
                 _ => side_map(before, |slot, _| changed(before, after, slot)),
             },
+            // The opponent's copy comes with both sides emptied; it names no slot.
             dice_map: match reason {
-                Reason::Gm => every_slot(after),
+                Reason::Gm if !(before.is_empty() && after.is_empty()) => every_slot(after),
                 _ => side_map(after, |slot, face| !before.contains(&(slot, face))),
             },
             change_count: count_change(before.len(), after.len()),
@@ -1823,6 +1824,39 @@ mod tests {
             set.dice_map
         );
         assert_eq!(set.change_count, -2);
+    }
+
+    #[test]
+    fn the_opponents_copy_of_a_gm_dice_change_names_no_slot() {
+        let set = Msg::AddDice {
+            controller: Controller::A,
+            before: vec![(0, DieFace::Omni)],
+            after: vec![(0, DieFace::Omni), (1, DieFace::Omni)],
+            reason: Reason::Gm,
+        };
+        let pack = Pack {
+            action: ActionKind::Trigger,
+            controller: Some(Controller::A),
+            msgs: vec![set],
+        };
+        let catalog = test_catalog();
+        let setup = DuelSetup {
+            rule: TestCatalog::RULE,
+            first: FirstHand::Fixed(Controller::A),
+            seats: [seat_setup(SeatKind::Built), seat_setup(SeatKind::Built)],
+            timers: None,
+            mode: DuelMode::default(),
+            last_round: None,
+        };
+        let duel = Duel::new(&catalog, setup, 1).unwrap();
+        let redacted = duel.render(&pack, Controller::B);
+
+        let gcg_message::Message::AddDice(set) = message(&redacted.msgs[0], &catalog, 0) else {
+            panic!("add dice");
+        };
+
+        assert!(set.dice_map.is_empty(), "{:?}", set.dice_map);
+        assert!(set.before_dice_map.is_empty());
     }
 
     #[test]

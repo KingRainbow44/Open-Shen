@@ -398,11 +398,11 @@ refused outside a Main wait and otherwise defeats as a hit does (`WouldBeDefeate
 `CharDie`, `CharacterDefeated`, die select or the end), then `hand_turn` reopens the turn as after
 a played card. `SetDice` replaces the operator's dice (at most 16, sorted); wire names every slot
 up to 16 in `dice_map`, the emptied ones `INVALID`, and every old one in `before_dice_map`, as
-official `setDice`. `AddHand` (official `onGMCreateHand`) puts a new card of the id into the
-operator's hand with `NewCard` and `AddCards`; an id the catalog lacks or a full hand is
-`OpError::CannotAdd`. All send `GCG_REASON_GM` and a fresh `NotifyCost` in a Main wait.
-`Duel::character_named` reads a console's number as a character guid, else a character id on the
-caller's side, then the other.
+official `setDice`; the opponent's copy, its dice hidden, names no slot. `AddHand` (official
+`onGMCreateHand`) puts a new card of the id into the operator's hand with `NewCard` and
+`AddCards`; an id the catalog lacks or a full hand is `OpError::CannotAdd`. All send
+`GCG_REASON_GM` and a fresh `NotifyCost` in a Main wait. `Duel::character_named` reads a
+console's number as a character guid, else a character id on the caller's side, then the other.
 
 ### Resolution
 
@@ -4290,3 +4290,8 @@ proves; 037 (duel play) and 074 (player side) have their own:
   the one the engine already sends for a card with no room. Tests seen failing first:
   `a_pick_whose_summon_is_already_out_burns_the_picked_card`,
   `a_pick_into_a_full_hand_burns_the_picked_card`. In-game check under GCG-71, not run.
+- [12-04-2026] (16:00:00) C-17 review (ACC-313): the opponent's copy of a GM `AddDice` comes
+  with `before` and `after` emptied, so wire's every-slot map sent it 16 `INVALID` slots, which
+  may show the operator with no dice. A GM change with both sides empty now sends an empty
+  `dice_map`. Seen failing first: multi's `the_opponents_copy_of_a_gm_dice_change_names_no_slot`.
+  In-game check under ACC-313, not run.
