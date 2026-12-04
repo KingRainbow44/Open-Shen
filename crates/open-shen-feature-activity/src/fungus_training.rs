@@ -158,7 +158,7 @@ fn fresh_run(
 /// Official `onContentClosed`'s `clearAll`: the run and every snapshot go, each with its notify.
 pub(crate) fn content_closed(world: &mut World, player: Entity, activity: ActivityId) {
     world.entity_mut(player).remove::<TrainingRuntime>();
-    notify_runtime(world, player);
+    send_runtime(world, player);
 
     let mut detail = read(world, player, activity).unwrap_or_default();
     detail.training_snapshots.clear();
@@ -557,18 +557,23 @@ pub(crate) fn progress_detail(data: &FungusTrainingSnapshotBin) -> FungusTrainin
     }
 }
 
-/// Official `notifyCurRuntimeData`, plus the activity info: 7.2 carries the run only there.
+/// `send_runtime`, plus the activity info: 7.2 carries the run only there.
 fn notify_runtime(world: &mut World, player: Entity) {
+    send_runtime(world, player);
+
+    if let Ok((activity, _)) = opening(world, player) {
+        send_info(world, player, activity);
+    }
+}
+
+/// Official `notifyCurRuntimeData`.
+fn send_runtime(world: &mut World, player: Entity) {
     let data = running_data(world, player).unwrap_or_default();
     let notify = FungusFighterRuntimeDataNotify {
         progress_detail: Some(progress_detail(&data)),
         ..FungusFighterRuntimeDataNotify::default()
     };
     send_to(world, player, notify);
-
-    if let Ok((activity, _)) = opening(world, player) {
-        send_info(world, player, activity);
-    }
 }
 
 pub(crate) fn running_data(world: &World, player: Entity) -> Option<FungusTrainingSnapshotBin> {
