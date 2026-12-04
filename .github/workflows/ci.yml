@@ -17,7 +17,9 @@ jobs:
             CARGO_PROFILE_DEV_DEBUG: line-tables-only
         steps:
             # The workspace's test binaries outgrow the runner's free disk otherwise.
-            - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+            - run: >-
+                  sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
+                  /opt/hostedtoolcache /usr/share/swift /usr/local/share/boost
             # v7.0.1
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
             # A private protocol repository is read with its deploy key, else with a token.
