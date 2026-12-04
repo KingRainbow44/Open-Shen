@@ -7896,7 +7896,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
   - [ ] **In-game:** unlock a waypoint, then let the whole team die to a hilichurl near it and press revive; the loading screen clears on that waypoint, not the born point.
   - [x] **In-game:** let the whole team die to monsters and press revive; after the loading screen every avatar stands with about a third of its max HP.
   - [x] **In-game:** let the whole team die in the open world and press revive; you stand at the statue alive, the party portraits are in colour, and you can move and attack.
-  - [ ] **In-game:** die to fall damage with a one-avatar team; the revive screen appears and the avatar revives at a statue/waypoint.
+  - [x] **In-game:** die to fall damage with a one-avatar team; the revive screen appears and the avatar revives at a statue/waypoint.
 - [x] **CMB-43** The entry revive (official `initEnterSceneAvatar`) fields a living avatar: a dead current avatar gives way to the first living one, and after a no-hurt death (drown, abyss) that leaves the current avatar at or below the no-hurt cut, the last avatar left alive is fielded.
   - unit-tested: world-combat `a_team_with_an_avatar_above_the_no_hurt_cut_is_revivable`, `a_team_at_or_below_the_no_hurt_cut_is_not_revivable`, `an_entry_with_a_living_avatar_changes_nothing`, `an_entry_with_a_dead_current_avatar_fields_the_first_living_one`, `an_entry_after_the_no_hurt_cut_fields_the_last_avatar_left_alive`, `an_entry_that_leaves_the_current_avatar_alive_swaps_nothing`, `the_entry_revive_hands_its_swap_to_the_revive_hook`
   - [x] **In-game:** drown with the current avatar at or below a tenth of its max HP and another above; the living one loads in as the current avatar.
