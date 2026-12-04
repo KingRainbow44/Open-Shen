@@ -8099,3 +8099,48 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - `VehicleInteractReq` (23392) is confirmed by its sender (0x14B328CE0): entity 2, interact type
     5, seat 13 and `is_need_destroy` 11, which the Sorush manager sets when the player dismisses
     the Sorush on getting off.
+- [12-04-2026] (02:50:00) `fix/proto-client-recovery-12-04`, static read of the 7.2 client for
+  nine client recovery items (protocol 3617051 and c328394). A screen's context component holds
+  its page in a typed field; a page no context references is never driven, which is how most
+  retired activity pages stand in 7.2:
+  - `ExpeditionActivityDetailInfo` (PRO-182): the expedition page's context (0x152FB89F0) runs
+    while the detail's `is_content_closed` (4, at 0x2C) is unset, reads the activity module's
+    cached detail at 0x30 and shows the daily cap (constant 225, parameter 7, default 4) minus
+    it as the expeditions left. So 2 is `expedition_count`, and 6 (0x28) is `cur_challenge_id`
+    by elimination; no reader of 6 was found. 5 (0x34) is `content_close_time`, read at
+    0x152FB8B09. Golden
+    `v72_expedition_detail_takes_the_count_at_2_and_the_challenge_id_at_6` replaces the guess.
+  - `CoinCollectLevelData.last_choose_skill_no` (FEA-285) is 3 (0x30): the coin collect entry
+    page's context (0x152867B10) opens the skill select dialog through its constructor
+    (0x14782C010) with the level id and the level data's 0x30, and the dialog (0x14782BC10)
+    preselects the entry whose skill number equals it. Golden
+    `v72_coin_collect_level_data_takes_the_last_chosen_skill_at_3`. The server already sent it.
+  - Fungus training (FEA-267, PRO-176): no v1 fungus page (training entry, backup, detail,
+    rename, education, puzzle, keep, plot) has a context; only the V2 and V3 pages do. No class
+    with a command has the training requests' shapes (the two dungeon id only commands, 27671
+    and 22339, are other plays). The one and two list commands 9368 and 3750, which share the
+    training request's list token, are sent by another 7.x feature's module (0x15367B970,
+    0x15367D070). `FungusCultivateReq` is confirmed absent: the puzzle page that sent it has no
+    context.
+  - Vintage (FEA-263, FEA-340, FEA-341, PRO-175): no vintage page has a context; the market's
+    main page is referenced only by its own nested type. The stage only commands 6388, 29054 and
+    33 are built by the activity module for the gambling chess pages (stage page, sub page,
+    detail and end dialogs; callers 0x14BD1D910, 0x14D043D70, 0x152B3D990, 0x14F30EAB0,
+    0x14BD1B710), and the command-less stage only classes by the Fontaine gather, gacha and
+    potion challenge pages. So 7.2 has no camp stage finish or group bundle notify, no hunting
+    start and no market store request; nothing handles the group bundle notify.
+  - Summer time float signals (FEA-268): every summer time v1 page is dead, and the only class
+    shaped like the signal notify (a vector, a bool and a uint32) is 20608, an entity AI message
+    built at 0x14A165950.
+  - Gacha activity (FEA-346): the main page's context (0x14B4ECA10) calls an activity module
+    sender (0x14ED1E950) that builds the stage only command-less class with the current stage
+    plus one, which the send path drops as command 0; the forging page calls 0x14ED8DDD0, which
+    builds an empty command-less class (the create robot), and the exchange dialog calls
+    0x14ED1B0B0 (the take reward map, known). No gacha page context, down four levels, builds an
+    element or reset shaped request. The main page also sends `ActivityTakeWatcherRewardReq`.
+  - Roguelike (FEA-283): no roguelike page (card selection, detail, info) has a context, so
+    `SelectRoguelikeDungeonCardReq` and its reply are absent and nothing shows coins A and B (132,
+    133). 1365, mapped as `RogueSwitchAvatarReq` (onstage list 6), is built by the UGC module
+    (0x153D34E00, a uint64 and a uint64 list), which handles no repeated uint64 and retcode reply,
+    so 7.2 has no `RogueSwitchAvatarRsp`. Whether 1365 is a roguelike message at all is for 062's
+    open question.
