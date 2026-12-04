@@ -1393,7 +1393,7 @@ Crates: player-core (`dungeon_records/`), game (seam `dungeon.rs`, `dungeon_entr
 - [x] **ACC-204** A first solo clear grants the domain's first pass reward once (through mail when the bag is full).
   - partial: the first pass is recorded and granted through `grant_or_mail`, from the dungeon row's server column `firstPassRewardId` (official `first_pass_reward_id`) or, on a row without it, the client's `firstPassRewardPreviewID` / the pack's dungeon rows carry 3.4's `firstPassRewardId` on every 3.4 dungeon with a first pass reward and the preview rewards 10317 to 10320 of 4061 to 4064 exist; 7201 to 7203 have neither (079 "Dungeon first pass rewards")
   - unit-tested: player-core `the_first_pass_reward_is_granted_once`, `a_first_pass_reward_without_a_row_passes_with_nothing`, `the_server_first_pass_reward_is_granted_over_the_client_preview`; resources `the_server_first_pass_reward_wins_over_the_preview_and_the_preview_stands_in`
-  - [ ] **In-game:** `dungeon 4011 @<uid>` (scene 40014, first pass reward 230002) and clear it for the first time alone; the first clear reward shows, and clearing it again grants no first clear reward, also after a relog.
+  - [x] **In-game:** `dungeon 4011 @<uid>` (scene 40014, first pass reward 230002) and clear it for the first time alone; the first clear reward shows, and clearing it again grants no first clear reward, also after a relog.
   - [ ] **In-game:** on a pack whose dungeon rows carry `firstPassRewardId`, `dungeon 4007 @<uid>` (3.4 first pass reward 230001) and clear it for the first time alone; the first clear reward shows 40 Primogems, 300 Adventure EXP, 15000 Mora and the 3.4 reward's other items, and a second clear grants none.
 - [x] **ACC-205** Weekly bosses cost half resin (rounded up) for the week's first three claims; the entry panel shows the discount left and the next week's start (Monday at the daily reset).
   - unit-tested: player-core `the_first_three_weekly_boss_claims_cost_half`, `weekly_boss_cost_rounds_up`, `the_discount_info_counts_the_week_and_keeps_the_discounted_price_past_the_limit`, `the_next_week_starts_at_the_coming_monday_reset`, `the_weekly_counter_resets_on_monday`, `claims_at_a_later_clock_hold_through_their_own_week_after_a_rewind`, `a_claim_at_a_rewound_clock_counts_for_the_later_week_it_holds`, `a_weekly_boss_entry_carries_the_week_discount`
@@ -3135,7 +3135,7 @@ Crates: world-scene (`cutscene.rs`, `avatar_route.rs`). Plans: 039, 041, 053. Mi
     `the_timer_ends_a_waiting_cutscene_as_failed`, `another_cutscene_is_refused_while_one_waits`,
     `a_finish_for_another_cutscene_or_player_is_ignored`,
     `a_player_leaving_the_scene_counts_as_finished`
-  - [ ] **In-game:** `dungeon 2002 @<uid>` (the plot Stormterror fight, scene 20018; the 7.2
+  - [x] **In-game:** `dungeon 2002 @<uid>` (the plot Stormterror fight, scene 20018; the 7.2
     weekly domain 2020's group 220025001 has no cutscene) and walk into the 20 m region of group
     220018001 around x 11, z 74 (`tp 11 1 62 20018` lands in it); cutscene 200201 plays with its
     60 s wait, and when it ends the group spawns Stormterror. (Group
@@ -3279,7 +3279,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `a_load_that_picks_another_suite_cleans_the_saved_state`,
     `a_load_that_keeps_the_saved_suite_keeps_the_saved_state`,
     `a_saved_suite_the_script_lacks_loads_no_suite_and_cleans_the_saved_state`
-  - [ ] **In-game:** defeat the Electro Hypostasis of group 133001313 (scene 3, near x 1309, z
+  - [x] **In-game:** defeat the Electro Hypostasis of group 133001313 (scene 3, near x 1309, z
     -1942, `refresh_id = 1003`, 5 minutes), walk away until the group unloads, return after 5
     minutes; the boss is back.
   - [ ] **In-game:** at group 133008064 (scene 3, near x 1213, z -885, `refresh_id = 101000`, daily
@@ -4869,7 +4869,7 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - unit-tested: world-gadget `boss_and_blossom_chests_refuse_to_open_until_their_kinds_are_built`,
     `a_boss_chest_table_wins_over_the_blossom_flag`
   - see also: DUN-44
-  - [ ] **In-game:** defeat a Mondstadt world boss and touch its chest (gadget 70210106, a
+  - [x] **In-game:** defeat a Mondstadt world boss and touch its chest (gadget 70210106, a
     `boss_chest` table); it opens through the boss chest claim, for its resin with the boss drop,
     never as a free common chest.
 - [x] **WLD-231** A client-made chest outside any group opens into the drop it was given.
@@ -4892,12 +4892,12 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `a_blossom_chest_claim_short_of_resin_or_condensed_resin_is_resin_not_enough`
   - waiting: server data (079 "Boss and blossom chests": the drop rows)
   - see also: FEA-132
-  - [ ] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375 (scene 3),
+  - [x] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375 (scene 3),
     `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears as
     its blossom chest row's gadget (70210109 on a Mora blossom, 70210110 on an experience one),
     not the script's 70210106. Open it with at least 20 Original Resin; the resin drops by 20, the
     rewards reach the bag once and the chest fades.
-  - [ ] **In-game:** at the same blossom, with under 20 Original Resin and no Condensed Resin,
+  - [x] **In-game:** at the same blossom, with under 20 Original Resin and no Condensed Resin,
     defeat its monsters and try to claim; the claim is refused, the resin count is unchanged and
     the chest stays.
 - [x] **WLD-234** Condensed, Fragile or Transient Resin, or the day's resin price in Primogems,
@@ -4930,7 +4930,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `more_claims_than_two_or_with_another_cost_type_are_refused`; game
     `a_double_blossom_chest_claim_pays_twice_the_resin_and_grants_two_rolls`
   - see also: FEA-133
-  - [ ] **In-game:** at the Mondstadt ley line blossom (group 133001375, scene 3,
+  - [x] **In-game:** at the Mondstadt ley line blossom (group 133001375, scene 3,
     `tp 1561 268 -1325 3`, on a day it sits there), with at least 40 Original Resin, defeat its
     monsters and pick "Use 40 Original Resin to claim 2 times"; the resin drops by 40, the rewards
     reach the bag twice and the chest fades.
@@ -5013,7 +5013,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
 - [x] **WLD-241** Boss chests outside dungeons take Original Resin only: the 7.2 client's boss
   chest dialog offers no Condensed Resin or other stand-in, as human answer 11-24 has it.
   - unit-tested: game `an_open_world_boss_chest_takes_original_resin_only_with_condensed_resin_held`
-  - [ ] **In-game:** with 60 Original Resin and Condensed Resin held, defeat the Electro Hypostasis
+  - [x] **In-game:** with 60 Original Resin and Condensed Resin held, defeat the Electro Hypostasis
     (scene 3, group 133001313) and touch its chest; the start answers retcode 0 and the dialog
     offers only 'Use Original Resin' (40), with no Condensed Resin row; claiming with it takes 40
     Original Resin and grants the rewards. With 30 Original Resin and Condensed Resin held the
@@ -8738,6 +8738,7 @@ Crates: world-dungeon (`instance.rs`, `pass.rs`, `def.rs`), script-world-dungeon
   - [ ] **In-game:** `dungeon 4400 @<uid>` (scene 40950, whose groups require `V2_0/ThunderHole`);
     the domain's challenge starts, and defeating its monsters finishes it and settles the run as
     passed, with no Lua error for the scene's groups in the server log.
+    - FAIL 2026-12-04 C-16: region 1003 of group 240950001 never fires its enter (spawned inside, walked out and back, teleported in); worktop 1001 keeps no option, so the challenge cannot start.
 - [x] **DUN-114** Dungeon level entity configs (official `tryAddLevelConfigBeforeNotify` over `DungeonLevelEntityConfigData`): a new instance rolls its row's `levelConfigMap` by weight and adds every config of the picked id to the scene in file order, kept as `DungeonDataNotify` key 3; a tower level adds its monthly and floor ids the same way (keys 4 and 5 only for an id with rows); effigy `LEVEL_CONFIG` and slab loop `CONFIG` picks add their configs with no key; a config the pack lacks is skipped; `SceneDataNotify` lists every added config but the scene row's own. The configs' abilities are CMB-90.
   - crates: world-dungeon (`level_config.rs`, `instance.rs`, `tower.rs`), world-scene (`level_config.rs`, `enter/burst.rs`, `tags.rs`), resources (`excel/dungeon.rs`), feature-activity (`dungeon_context.rs`), game seam (`dungeon.rs`)
   - unit-tested: world-dungeon `a_created_dungeon_holds_every_config_of_its_rolled_level_config_in_order`, `a_dungeon_without_weights_rolls_no_level_config`, `a_level_config_id_without_rows_adds_and_keeps_nothing`, `added_level_configs_are_not_kept_as_dungeon_data`, `a_tower_level_s_arrival_gets_its_level_config_ids`; world-scene `a_scene_spawns_holding_its_rows_config_when_the_pack_has_it`, `an_added_config_follows_the_rows_and_a_missing_one_is_refused`, `a_reset_keeps_only_the_rows_config`, `scene_data_lists_the_added_level_configs`; feature-activity `only_effigy_and_slab_level_config_picks_name_level_config_ids`; resources `a_dungeon_row_reads_its_level_config_weights`, `a_level_entity_row_reads_its_name_under_either_7_2_key`, `the_real_pack_dungeon_level_entity_configs_load_by_id`
@@ -8797,7 +8798,7 @@ Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plan
   - unit-tested: resources `a_base_point_row_reads_its_scores_by_type`, `a_point_row_keys_on_its_type_rank_and_level`, `every_type_codes_as_official`, `a_point_without_a_row_is_zero`, `a_quality_codes_as_official`, `the_real_pack_carries_official_3_4_strengthen_points`; player-core `an_avatar_scores_each_type_from_its_level_gear_and_skills`, `an_avatar_without_a_weapon_or_a_row_scores_zero`, `a_team_sums_its_points_against_each_base_score`, `a_dungeon_without_a_base_row_gets_no_advice`; world-dungeon `the_die_notify_carries_the_strengthen_advice_for_its_player`; world-group `only_a_failed_challenge_carries_the_owners_strengthen_advice`; game `only_a_failed_settle_carries_the_teams_strengthen_points`, `a_failed_co_op_settle_carries_no_strengthen_points`, `a_lone_failed_settle_in_a_multiplayer_world_carries_no_strengthen_points`, `a_lone_failed_settle_without_a_team_carries_no_strengthen_points`, `a_failed_tower_level_sums_both_halves_of_its_run`, `the_strengthen_hook_reads_the_dungeon_off_its_scene`; proto-v72 `v72_strengthen_point_data_carries_the_base_at_1_and_the_team_points_at_4`
   - partial: official 3.4's `Server/StrengthenBasePoint.json` and `Server/StrengthenPoint.json` read, the map (base at 7.2 field 1, team points at 4) filled on a lone player's settle not won, the all-dead prompt (`DungeonPlayerDieNotify`) and a challenge not won (`DungeonChallengeFinishNotify`, the world owner's team), the run's tower teams in the Abyss, and base scores for boss domains 155 and 168, Abyss chambers 3665, 3666, 3689, 3692, 3693 and 3694, daily domains 4457, 4662, 4667, 4668, 4686, 4690, 4691, 4697, 4698 and 4705, artifact domains 5021 and 5025, and dungeons 172 and 4702 / the other dungeons newer than 3.4 have no base row and send no map; a chamber retry's cancel and a despawn cancel send the active half, not both tower teams
   - waiting: server data (079 "Dungeon strengthen points"), for the dungeons newer than 3.4
-  - [ ] **In-game:** enter Valley of Remembrance I (dungeon 5008, door at scene 3 point 42) alone and quit it from the pause menu; the failure result screen shows the strengthen advice bars, the team's points against the base. The quit settles as cancelled (result 3), which the 7.2 client may answer with no result screen at all; record that rather than a fail.
+  - [x] **In-game:** enter Valley of Remembrance I (dungeon 5008, door at scene 3 point 42) alone and quit it from the pause menu; the failure result screen shows the strengthen advice bars, the team's points against the base. The quit settles as cancelled (result 3), which the 7.2 client may answer with no result screen at all; record that rather than a fail.
     - 2026-12-03: `DungeonSettleNotify` carries result 3 with the strengthen points, but the 7.2 client shows no result screen and returns to the open world.
   - [x] **In-game:** in Valley of Remembrance I (5008) alone, let the whole team fall; the all-dead prompt shows the strengthen advice bars.
   - [x] **In-game:** in Valley of Remembrance I (5008) alone, let the challenge's 300 s clock run out (DUN-40); note whether the challenge-failed banner shows the strengthen advice bars.
@@ -11538,7 +11539,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - plan: 068 (task "The rest of official unlocks")
   - unit-tested: feature-craft `a_specific_forge_watcher_counts_its_listed_forges_unlocked`, `a_formula_unlocks_no_forge_or_combine_whose_method_is_not_formula`, `a_row_without_the_seeded_method_still_unlocks_by_formula`; resources `a_forge_row_reads_its_seeded_unlock_method_and_none_without_the_column`, `a_combine_row_reads_its_seeded_unlock_method_and_params`; player-core `an_unlock_item_naming_no_row_is_refused_and_kept`, `an_unlock_item_naming_a_row_is_used`
   - [ ] **In-game:** use a forge formula item never used before, then open the blacksmith; the new forge shows with the new mark, and an achievement or battle pass target whose `UNLOCK_SPECIFIC_FORGE_OR` lists that forge counts it.
-  - [ ] **In-game:** on a pack carrying the seeded `unlockMethod` column, run `give 221024 1` and use it (forge 17001, a post-3.4 row a formula item names); the blacksmith lists forge 17001 with the new mark, and the server log shows no "can not be unlocked by formula" warning.
+  - [x] **In-game:** on a pack carrying the seeded `unlockMethod` column, run `give 221024 1` and use it (forge 17001, a post-3.4 row a formula item names); the blacksmith lists forge 17001 with the new mark, and the server log shows no "can not be unlocked by formula" warning.
 - [x] **FEA-101** Cooking (`PlayerCookReq`, open state 9): pays the ingredients, then grants the dish at the cooked quality; only a perfect cook raises proficiency up to the recipe's max; a closed state, locked recipe, short ingredient or quality above perfect is refused before paying.
   - unit-tested: feature-craft `a_zero_count_cooks_one_dish`, `a_closed_cook_state_is_refused_before_any_payment`, `a_locked_recipe_is_refused_before_any_payment`, `a_quality_above_perfect_fails`, `a_short_ingredient_is_item_count_not_enough`, `only_a_perfect_cook_raises_proficiency`, `proficiency_never_exceeds_the_recipe_max`
   - [ ] **In-game:** run `openstate 9 1`, `give 100064 4`, `give 100012 4` and `tp 2683 200 -1642 3`
@@ -11552,11 +11553,11 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     minigame. On a recipe below full, the auto option is refused.
 - [x] **FEA-103** Character specialties: the selected character's specialty replaces dishes at each quality's percent, and `CookAddBonusProb` talents of the team and the assist scale that percent.
   - unit-tested: feature-craft `an_unknown_assist_avatar_is_refused_first`, `a_specialty_replaces_dishes_of_every_quality_at_that_qualitys_percent`, `a_specialty_with_an_unknown_dish_replaces_nothing`, `add_bonus_prob_scales_the_specialty_percent_by_the_largest_ratio`, `add_bonus_prob_counts_team_talents_of_the_team_and_solo_ones_of_the_assist`, `the_assists_specialty_is_cooked_by_the_req`, `cook_add_bonus_prob_reads_its_ratio_filters_and_team_target`, `cook_prob_multi_output_reads_every_param_from_row_462301`, `effects_of_other_features_and_malformed_rows_are_skipped`
-  - [ ] **In-game:** cook a character's specialty recipe with that character selected; at least one
+  - [x] **In-game:** cook a character's specialty recipe with that character selected; at least one
     specialty dish appears over a few perfect cooks.
 - [x] **FEA-296** A perfect multi-output cooking talent adds extra dishes on a perfect cook only.
   - unit-tested: feature-craft `a_perfect_multi_output_talent_adds_extra_dishes_only_on_perfect`, `cook_perfect_multi_output_reads_a_fraction_food_types_and_ratio_from_row_32301`
-  - [ ] **In-game:** with Xiangling selected, cook a recipe her cooking talent covers with a perfect cook; extra dishes arrive beside the cooked ones.
+  - [x] **In-game:** with Xiangling selected, cook a recipe her cooking talent covers with a perfect cook; extra dishes arrive beside the cooked ones.
 - [x] **FEA-297** A widening cooking talent sets the cook args ratio (`PlayerCookArgsReq`); without one the ratio is zero.
   - unit-tested: feature-craft `the_args_ratio_is_zero_without_a_widening_talent`
   - [ ] **In-game:** select a character whose cooking talent widens the perfect zone, open a recipe; the gate trace shows `PlayerCookArgsRsp` with a non-zero ratio and the perfect zone is wider than with another character.
@@ -11662,7 +11663,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     and the costs are taken.
 - [x] **FEA-303** The chosen character's `CombineMultiplyOutput` and `CombineReturnMaterial` talents multiply the output and return part of the materials.
   - unit-tested: feature-craft `talents_multiply_the_output_and_return_half_the_materials`, `return_share_splits_by_cost_share_and_draws_the_remainders`, `combine_return_material_reads_probability_types_and_ratio_from_row_42301`, `combine_multiply_output_reads_probability_types_and_ratio_from_row_22301`, `binomial_takes_every_trial_at_certainty_and_none_at_zero`, `binomial_over_u32_max_trials_answers_near_the_mean`
-  - [ ] **In-game:** with Mona selected at the alchemy table, craft weapon ascension materials several times; some crafts return part of the materials.
+  - [x] **In-game:** with Mona selected at the alchemy table, craft weapon ascension materials several times; some crafts return part of the materials.
 - [x] **FEA-119** Combine watchers: `DO_COMBINE` counts each combine, `COMBINE_ITEM` the combined items of its type.
   - unit-tested: feature-craft `a_combine_counts_once_toward_do_combine`, `combine_item_counts_the_combined_items_of_its_type`
   - [ ] **In-game:** combine row 30002 once at the crafting bench; achievement 81065 (`COMBINE_ITEM`
