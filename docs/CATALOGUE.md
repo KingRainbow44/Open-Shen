@@ -11546,11 +11546,11 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     minigame. On a recipe below full, the auto option is refused.
 - [x] **FEA-103** Character specialties: the selected character's specialty replaces dishes at each quality's percent, and `CookAddBonusProb` talents of the team and the assist scale that percent.
   - unit-tested: feature-craft `an_unknown_assist_avatar_is_refused_first`, `a_specialty_replaces_dishes_of_every_quality_at_that_qualitys_percent`, `a_specialty_with_an_unknown_dish_replaces_nothing`, `add_bonus_prob_scales_the_specialty_percent_by_the_largest_ratio`, `add_bonus_prob_counts_team_talents_of_the_team_and_solo_ones_of_the_assist`, `the_assists_specialty_is_cooked_by_the_req`, `cook_add_bonus_prob_reads_its_ratio_filters_and_team_target`, `cook_prob_multi_output_reads_every_param_from_row_462301`, `effects_of_other_features_and_malformed_rows_are_skipped`
-  - [ ] **In-game:** cook a character's specialty recipe with that character selected; at least one
+  - [x] **In-game:** cook a character's specialty recipe with that character selected; at least one
     specialty dish appears over a few perfect cooks.
 - [x] **FEA-296** A perfect multi-output cooking talent adds extra dishes on a perfect cook only.
   - unit-tested: feature-craft `a_perfect_multi_output_talent_adds_extra_dishes_only_on_perfect`, `cook_perfect_multi_output_reads_a_fraction_food_types_and_ratio_from_row_32301`
-  - [ ] **In-game:** with Xiangling selected, cook a recipe her cooking talent covers with a perfect cook; extra dishes arrive beside the cooked ones.
+  - [x] **In-game:** with Xiangling selected, cook a recipe her cooking talent covers with a perfect cook; extra dishes arrive beside the cooked ones.
 - [x] **FEA-297** A widening cooking talent sets the cook args ratio (`PlayerCookArgsReq`); without one the ratio is zero.
   - unit-tested: feature-craft `the_args_ratio_is_zero_without_a_widening_talent`
   - [ ] **In-game:** select a character whose cooking talent widens the perfect zone, open a recipe; the gate trace shows `PlayerCookArgsRsp` with a non-zero ratio and the perfect zone is wider than with another character.
@@ -11656,7 +11656,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
     and the costs are taken.
 - [x] **FEA-303** The chosen character's `CombineMultiplyOutput` and `CombineReturnMaterial` talents multiply the output and return part of the materials.
   - unit-tested: feature-craft `talents_multiply_the_output_and_return_half_the_materials`, `return_share_splits_by_cost_share_and_draws_the_remainders`, `combine_return_material_reads_probability_types_and_ratio_from_row_42301`, `combine_multiply_output_reads_probability_types_and_ratio_from_row_22301`, `binomial_takes_every_trial_at_certainty_and_none_at_zero`, `binomial_over_u32_max_trials_answers_near_the_mean`
-  - [ ] **In-game:** with Mona selected at the alchemy table, craft weapon ascension materials several times; some crafts return part of the materials.
+  - [x] **In-game:** with Mona selected at the alchemy table, craft weapon ascension materials several times; some crafts return part of the materials.
 - [x] **FEA-119** Combine watchers: `DO_COMBINE` counts each combine, `COMBINE_ITEM` the combined items of its type.
   - unit-tested: feature-craft `a_combine_counts_once_toward_do_combine`, `combine_item_counts_the_combined_items_of_its_type`
   - [ ] **In-game:** combine row 30002 once at the crafting bench; achievement 81065 (`COMBINE_ITEM`
