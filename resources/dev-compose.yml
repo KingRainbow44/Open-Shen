@@ -37,7 +37,11 @@ services:
     sdk:
         <<: *server
         command: ["open-shen-sdk"]
-        environment: { <<: *env, OPEN_SHEN__SDK__AUTO_CREATE: "true" }
+        environment:
+            <<: *env
+            OPEN_SHEN__SDK__AUTO_CREATE: "true"
+            # The 7.2 client asks for a gate before its login and dials official ones on a 404.
+            OPEN_SHEN__SDK__GATE_ADDRESS: "${PUBLIC_IP:-127.0.0.1}:22102"
         depends_on: *after-node
         healthcheck:
             <<: *health

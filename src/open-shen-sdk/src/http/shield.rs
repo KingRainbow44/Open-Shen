@@ -85,7 +85,7 @@ pub(crate) async fn login(
     let Ok(sent) = serde_json::from_slice::<LoginReq>(&body) else {
         return ApiRetcode::ParameterError.fail().into_response();
     };
-    if DeviceId::from_headers(&headers).is_none() || sent.account.is_empty() {
+    if DeviceId::for_login(&headers, uri.path()).is_none() || sent.account.is_empty() {
         return ApiRetcode::NetworkAtRisk.fail().into_response();
     }
     let client = state.client_ip(peer, &headers);
@@ -118,7 +118,7 @@ pub(crate) async fn verify(
     let Ok(sent) = serde_json::from_slice::<VerifyReq>(&body) else {
         return ApiRetcode::ParameterError.fail().into_response();
     };
-    if DeviceId::from_headers(&headers).is_none() {
+    if DeviceId::for_login(&headers, uri.path()).is_none() {
         return ApiRetcode::NetworkAtRisk.fail().into_response();
     }
     let Ok(account) = sent.uid.parse().map(AccountId) else {

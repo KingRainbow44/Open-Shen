@@ -6,6 +6,8 @@ use open_shen_player_watcher::table::{Cx, id_set};
 use open_shen_player_watcher::{
     Step, WatcherConfig, WatcherId, WatcherKind, WatcherStatus, progress, report_with_cx,
 };
+use open_shen_proto::game::activity_info::Detail;
+use open_shen_proto::game::{ArenaChallengeActivityDetailInfo, ArenaChallengeMonsterLevel};
 use open_shen_resources::{
     ActivityWatcherRow, ArenaChallengeRow, NewActivityType, ResourcePack, Table, TypeName,
     WatcherTriggerType,
@@ -15,7 +17,15 @@ use tracing::warn;
 
 use crate::dungeon_context::opening_of_type;
 use crate::ids::{ActivityId, ActivityScheduleId};
-use crate::record::Activities;
+use crate::info::send_info;
+use crate::kind::ActivityKind;
+use crate::proto::ArenaChallengeDetailBin;
+use crate::record::{Activities, read_detail, write_detail};
+
+pub(crate) const KIND: ActivityKind = ActivityKind {
+    detail,
+    ..ActivityKind::base(NewActivityType::ArenaChallenge)
+};
 
 /// An arena level as the 7.2 requests name it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,6 +117,26 @@ pub fn ends_opening_level(world: &World, player: Entity, key: ArenaChallengeKey)
     level_of_challenge(&data, key).is_some_and(|(level_schedule, _)| level_schedule == schedule)
 }
 
+/// Official `onChallengeFinishEvent`'s win: the first won level of the opening arena shows it.
+pub fn level_won(world: &mut World, player: Entity, key: ArenaChallengeKey) {
+    if !ends_opening_level(world, player, key) {
+        return;
+    }
+    let Ok((activity, _)) = opening_arena(world, player) else {
+        return;
+    };
+
+    let detail = read_detail::<ArenaChallengeDetailBin>(world, player, activity);
+    let mut detail = detail.unwrap_or_default();
+    if detail.is_finish_any_level {
+        return;
+    }
+    detail.is_finish_any_level = true;
+    write_detail(world, player, activity, &detail);
+
+    send_info(world, player, activity);
+}
+
 /// Official `FinishAllArenaChallengeWatcherInScheduleWatcher`, on a won level of the opening arena.
 pub fn report_level_won(world: &mut World, player: Entity, key: ArenaChallengeKey) {
     let Ok((_, opening)) = opening_arena(world, player) else {
@@ -189,6 +219,43 @@ fn finished_challenge(watcher: &ActivityWatcherRow) -> Option<ArenaChallengeKey>
     })
 }
 
+/// Official `toClient`: the schedule's normal levels, each arena's open time, the first win.
+fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
+    let record = world.get::<Activities>(player)?.get(activity)?;
+    let (schedule, world_level) = (record.schedule_id, record.start_world_level);
+    let saved = read_detail::<ArenaChallengeDetailBin>(world, player, activity)?;
+    let data = world.resource::<GameData>().0.clone();
+
+    let mut rows: Vec<_> = data
+        .activity()
+        .arena_challenges
+        .iter()
+        .filter(|row| row.schedule_id == schedule.0)
+        .collect();
+    rows.sort_by_key(|row| (row.arena_challenge_id, row.arena_challenge_level));
+
+    let mut detail = ArenaChallengeActivityDetailInfo {
+        world_level,
+        is_finish_any_level: saved.is_finish_any_level,
+        ..ArenaChallengeActivityDetailInfo::default()
+    };
+    for row in rows {
+        let arena_id = row.arena_challenge_id;
+        let open_s = level_open_time(world, player, activity, arena_id).ok()?;
+        let open_s = u32::try_from(open_s).unwrap_or(u32::MAX);
+        detail.level_open_time_map.insert(arena_id, open_s);
+        if !row.is_extra_level {
+            detail.level_list.push(ArenaChallengeMonsterLevel {
+                arena_challenge_id: arena_id,
+                arena_challenge_level: row.arena_challenge_level,
+                ..ArenaChallengeMonsterLevel::default()
+            });
+        }
+    }
+
+    Some(Detail::ArenaChallengeInfo(detail))
+}
+
 /// Official `getLevelOpenTime`: the schedule's begin by open day, the arena id being the day.
 fn level_open_time(
     world: &World,
@@ -237,9 +304,11 @@ fn normal_levels_finished(
 #[cfg(test)]
 mod tests {
     use open_shen_player_watcher::{add, finish};
+    use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_types::UnixMillis;
 
     use super::*;
+    use crate::info::activity_info;
     use crate::testing::*;
 
     fn level(arena_challenge_id: u32, arena_challenge_level: u32) -> ArenaLevel {
@@ -482,5 +551,61 @@ mod tests {
 
         assert_eq!(mission_cur(&closed, closed_mission), 0);
         assert_eq!(mission_cur(&open, open_mission), 0);
+    }
+
+    fn shown(harness: &Harness) -> ArenaChallengeActivityDetailInfo {
+        let info = activity_info(&harness.world, harness.player, ActivityId(ARENA)).unwrap();
+        match info.detail {
+            Some(Detail::ArenaChallengeInfo(detail)) => detail,
+            other => panic!("an arena challenge detail, not {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_detail_lists_the_schedules_normal_levels_and_each_arenas_open_time() {
+        let harness = Harness::open(ARENA);
+        let record = harness.record(ARENA);
+
+        let shown = shown(&harness);
+
+        let levels: Vec<_> = shown
+            .level_list
+            .iter()
+            .map(|level| (level.arena_challenge_id, level.arena_challenge_level))
+            .collect();
+        assert_eq!(levels, [(1, 1), (1, 2), (2, 1)]);
+        let opens = &shown.level_open_time_map;
+        assert_eq!(opens.keys().copied().collect::<Vec<_>>(), [1, 2, 3]);
+        assert_eq!(u64::from(opens[&1]), record.begin.as_secs());
+        assert_eq!(opens[&3] - opens[&2], 86_400);
+        assert_eq!(shown.world_level, record.start_world_level);
+        assert!(!shown.is_finish_any_level);
+    }
+
+    #[test]
+    fn the_first_won_level_of_the_opening_arena_shows_a_finished_level_once() {
+        let mut harness = Harness::open(ARENA);
+        let other_schedule = arena_key(ARENA_GROUP, ARENA_OTHER_SCHEDULE_INDEX);
+        level_won(&mut harness.world, harness.player, other_schedule);
+        assert!(!shown(&harness).is_finish_any_level);
+        harness.sent_of::<ActivityInfoNotify>();
+
+        let won = arena_key(ARENA_GROUP, ARENA_INDEXES[0]);
+        level_won(&mut harness.world, harness.player, won);
+        level_won(&mut harness.world, harness.player, won);
+
+        assert!(shown(&harness).is_finish_any_level);
+        assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_finished_level_survives_a_relog() {
+        let mut harness = Harness::open(ARENA);
+        let won = arena_key(ARENA_GROUP, ARENA_INDEXES[1]);
+        level_won(&mut harness.world, harness.player, won);
+
+        harness.relog();
+
+        assert!(shown(&harness).is_finish_any_level);
     }
 }

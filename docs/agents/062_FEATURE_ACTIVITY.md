@@ -5849,6 +5849,18 @@ the ones not yet applied, as Irodori's and chess's logins do.
   enter's checks without the preview centre, finds the selector by the request's
   `gadget_entity_id` (`ENTITY_NOT_EXIST` without a group gadget of that id) and starts the level
   as the 7.2 enter does. The preview centre now only finds the 7.2 requests' selector.
+- Arena detail (`arena_challenge.rs`, `ARENA_CHALLENGE` kind, A-20 on DUN-113): the arena
+  selector (gadget 70360146, `uiInteract` `UI/open_activity_arena_challenge_page`) opens the
+  activity's page from its `ActivityInfo`, so the kind fills official `toClient`'s
+  `arena_challenge_info`: `world_level` the record's start world level, `level_list` the
+  schedule's normal levels by arena then level, `level_open_time_map` each arena id of the
+  schedule (extra levels included) to `getLevelOpenTime`, and `is_finish_any_level`.
+  `ArenaChallengeDetailBin` keeps official `ArenaChallengeSchduleBin`'s flag; `level_won`, called
+  by the game seam on a won level of the opening arena (official `onChallengeFinishEvent`), sets
+  it once and sends the info (`notifyClientData`). Tests: the detail's rows, open times and
+  world level; the first won level of the opening arena only; the flag across a relog. That the
+  7.2 page opens once the detail is there is an in-game check (the client copy that reads it was
+  not recovered).
 - Roguelike dungeon (`roguelike.rs`, `NEW_ACTIVITY_ROGUELIKE_DUNGEON`, 2201, FEA-283), without
   the dungeon runtime: 017 loads `RogueStageExcelConfigData`, `RoguelikeRuneExcelConfigData`
   (`default_runes`, official `getDefaultUnlockRuneVec`: the `isDefaultUnlock` rows) and

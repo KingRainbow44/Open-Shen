@@ -10,7 +10,7 @@ User-exposed code: the server binaries and the root `open-shen` crate, one folde
 
 - `docker-compose.yml`: The all-in-one `open-shen` binary in one container built from the
   checkout, the example config mounted, SQLite in the `data` volume, ports 8080 and 22102/udp,
-  `PUBLIC_IP` the gate's advertised IP.
+  `PUBLIC_IP` the gate's advertised IP and sdk's `gate_address` host.
 - `open-shen-admin/`: The admin server: the region's operator gRPC API, bearer tokens with
   permission sets, TLS with a generated certificate, calls handed to the admin router.
 - `open-shen-cli/`: The operator CLI over the admin gRPC API: accounts, player lookups and

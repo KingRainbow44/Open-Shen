@@ -10,7 +10,7 @@ use open_shen_ecs::prelude::{
     owner_of,
 };
 #[cfg(feature = "feature-activity")]
-use open_shen_feature_activity::arena_challenge::{ArenaChallengeKey, report_level_won};
+use open_shen_feature_activity::arena_challenge::{ArenaChallengeKey, level_won, report_level_won};
 #[cfg(feature = "feature-gcg")]
 use open_shen_feature_gcg::progress::GcgLeveledUp;
 use open_shen_player_core::avatar::AvatarDepots;
@@ -779,7 +779,7 @@ fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
     arena_level_won(world, owner, event);
 }
 
-/// Official `FinishAllArenaChallengeWatcherInScheduleWatcher` hears the won challenge too.
+/// Official `onChallengeFinishEvent`'s win and `FinishAllArenaChallengeWatcherInScheduleWatcher`.
 #[cfg(feature = "feature-activity")]
 fn arena_level_won(world: &mut World, owner: Uid, event: &ChallengeFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
@@ -790,6 +790,7 @@ fn arena_level_won(world: &mut World, owner: Uid, event: &ChallengeFinished) {
         group_id: event.group_id,
         index: event.index.0,
     };
+    level_won(world, player, key);
     report_level_won(world, player, key);
 }
 

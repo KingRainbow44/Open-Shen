@@ -55,8 +55,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `CrucibleDetailBin` and `CrucibleBattleUidBin` (the best battle and its players), the
   sign-ins' `SignInsCompBin` and `SignInRecordBin`, the bonus activities'
   `BonusActivitiesCompBin` and `BonusActivityRecordBin`, the op activities' `OpActivitiesCompBin`
-  and `OpActivityRecordBin`, the web events' `H5ActivitiesCompBin` and `H5ActivityBin`; pinned by
-  `proto/schema.lock`.
+  and `OpActivityRecordBin`, the web events' `H5ActivitiesCompBin` and `H5ActivityBin`, the arena challenge's
+  `ArenaChallengeDetailBin` (`is_finish_any_level`); pinned by `proto/schema.lock`.
 - `src/ability_group.rs`: Official `AsterActivity::initAbilityGroup` and `clearAbilityGroup` for
   every kind: an activity's `ActivityAbilityGroupExcelConfigData` rows naming both an avatar and a
   group go out as `ChangeActivityAbilityGroups` (`AbilityGroupChange::Attach` on start and on
@@ -69,7 +69,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/activity_drop.rs`: `find_activity_drops`, official `PlayerActivityComp::findActivityDrops`:
   the resources `ActivityDrops` rows of each opening, not content-closed activity of a player,
   with its met conds, under its type's drop limit type.
-- `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
+- `src/arena_challenge.rs`: The `ARENA_CHALLENGE` kind's detail (official `toClient`: normal levels,
+  each arena's open time, start world level, `is_finish_any_level` set by `level_won`); `ArenaLevel`, `opening_arena` and `level_gallery` (official
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
   checks) for the game seam's 7.2 arena requests; `ArenaChallengeKey`, `level_of_challenge`
   (official `findLevelByChallengeIndex` over the level watchers' `TRIGGER_FINISH_CHALLENGE`),
