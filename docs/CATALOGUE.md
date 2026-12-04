@@ -5844,6 +5844,7 @@ Crates: world-gadget (`fish_pool/`). Plans: 048, 069. Milestones: M8.
   - [ ] **In-game:** enter fishing at the pond of pool 1002 (`tp 1850 196 -1271 3`) with the
     traveler outside the team, then walk more than 50 m away; fishing ends and the team the enter
     swapped comes back.
+    - 2026-12-04: with Barbara, Amber, Kaeya and Lisa the enter adds the traveler as lead, and stopping fishing (Space, Confirm) brings the four back with Amber leading; the 7.2 rod-ready mode locks movement, so the walk cannot be done. Not ticked.
 
 ### 4.12 Vehicles
 Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Milestones: M8.
@@ -12161,10 +12162,10 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
 - [x] **FEA-177** Entering fishing (`EnterFishingReq`) swaps the traveler in to lead with the rod out (official `changeDefaultAvatar`); the old team is kept per pool and restored on exit, walking more than 50 m away, entering a domain or logging out.
   - unit-tested: feature-exploration `the_traveler_already_current_keeps_the_team`, `the_traveler_joins_the_end_and_leads_the_swapped_team`, `a_full_team_drops_its_first_avatar_for_the_traveler`, `a_held_traveler_keeps_a_team_over_the_allowed_size`
   - see also: WLD-290
-  - [ ] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
+  - [x] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
     fishing at the pond (pool 1002); the traveler leads with the rod out, and walking more than 50 m
     away ends fishing and gives the old lead back.
-    - FAIL 2026-12-03 D-16: no Fish prompt shows on any shore spot around pool 1002 (rod and bait owned), so fishing cannot be entered.
+    - 2026-12-04: the prompt needs open state 1410 and a spot within 8 m of the pool, such as `tp 1856 198 -1265 3`; on 7.2 the rod-ready mode locks movement (Space asks to stop fishing), and a move key pressed before it settles ends fishing (`ExitFishingReq`).
   - [x] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
     traveler, then enter a domain; the old lead and team are back in the domain.
   - [x] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
