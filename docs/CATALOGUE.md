@@ -8772,7 +8772,8 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
     - FAIL 2026-12-04 A-19: after the failed settle, `kill self` re-entered the team in place, alive, instead of quitting to the entrance.
 - [x] **DUN-38** `DungeonPlayerDieNotify` names the murderer on 7.2: its entity id (7.2 field 4) and its monster or gadget id (official `setMurdererEntityProtoInfo`).
   - unit-tested: world-dungeon `the_die_notify_names_the_murderer_and_its_monster`; proto-v72 `v72_dungeon_player_die_notify_names_the_murderer_at_4`
-  - [ ] **In-game:** let a domain's monsters defeat the whole party; the die prompt names the monster that landed the last hit. Unticked: the die notify now also carries the strengthen advice (DUN-41).
+  - [ ] **In-game:** let a domain's monsters defeat the whole party; the gate trace's `DungeonPlayerDieNotify` carries `die_type` `KILL_BY_MONSTER`, the last hitter's `murderer_entity_id` and its `monster_id`. The 7.2 die prompt names no killer: in dungeon 5008 `DungeonEndDialog` shows "Challenge Failed", the strengthen advice bars (DUN-41) and the 30 s countdown; in dungeon 8 the revive prompt shows "Beware of enemies!" with the killer's monster tip.
+    - 2026-12-04 A-26: in 5008 the notify carried the murderer and monster 25060101, and `DungeonEndDialog` named no killer.
     - 2026-12-04: in dungeon 8 the murderer's monster id reaches the client, but the 7.2 revive prompt shows "Beware of enemies!" with that monster's tip (21010301 gave the shield hilichurl tip, 21010201 the wooden club one), never its name.
 
 ### 8.10 Settle and the result screen
