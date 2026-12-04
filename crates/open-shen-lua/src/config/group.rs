@@ -101,6 +101,8 @@ pub struct GadgetScript {
     pub autopick: bool,
     pub is_use_point_array: bool,
     pub mark_flag: Option<u32>,
+    /// The draft a board's start opens, sent to the client as official `set_draft_id`.
+    pub draft_id: Option<u32>,
     pub vision_level: Option<u32>,
     /// Absent is true, as official `GadgetScriptConfig` starts it.
     pub is_enable_interact: bool,
@@ -478,6 +480,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         autopick: reader.flag("autopick")?,
         is_use_point_array: reader.flag("is_use_point_array")?,
         mark_flag: reader.opt("mark_flag")?,
+        draft_id: reader.opt("draft_id")?,
         vision_level: vision_level(reader)?,
         is_enable_interact: reader.opt("is_enable_interact")?.unwrap_or(true),
         talk_state: reader.opt("talk_state")?.unwrap_or_default(),

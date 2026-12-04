@@ -1146,3 +1146,11 @@ developer's group (Development), and `DEV_SETUP.md` gains outline item 6.
   - STALE, the 11 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
     holds under PLT-228 to PLT-308 (14.22), where their state lives (all open there; none was run
     in this task). The list now names the catalogue features.
+- [12-03-2026] (23:47:10) Release review of the workflows. `image.yml` fetched the submodule with
+  `actions/checkout`'s `submodules: recursive` under `PROTOCOL_REPO_TOKEN`, while `ci.yml` moved
+  to a `PROTOCOL_DEPLOY_KEY` on 11-30; with only the deploy key set, a tag build could not read
+  the private protocol repository. `image.yml` now keeps the default checkout token and runs the
+  same submodule step as `ci.yml` (deploy key over SSH, else the token), so the Published image
+  and CI gate sections' `submodules: recursive` and checkout token lines are stale; the image
+  test pins `submodule update --init --recursive` instead. Tags and labels unchanged:
+  metadata-action lowercases the owner and adds `latest` for every non-prerelease semver tag.

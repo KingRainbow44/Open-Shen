@@ -43,7 +43,7 @@ mod equip;
 mod exploration;
 pub(crate) mod facts;
 #[cfg(feature = "feature-exploration")]
-mod fishing;
+pub(crate) mod fishing;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod fleur_fair;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]

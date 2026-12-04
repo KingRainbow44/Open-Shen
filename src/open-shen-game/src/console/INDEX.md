@@ -16,8 +16,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
   login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, `split_reply` (500-character
   messages, at most 10), `contact_profile`, `ChatFrontend`.
-- `combat.rs`: Custom `kill self` (official GM `KILL SELF`, world-combat's `all_avatar_die_as`
-  with `KILL_BY_MONSTER`), `killall` (`KillScope`, `kill_monsters`: the monsters in the player's view,
+- `combat.rs`: Custom `kill self` (each living field avatar to 0 HP through world-combat's
+  `change_hp` with `KILL_BY_MONSTER`, the current avatar last, so the wipe is not revivable;
+  official GM `KILL SELF` keeps HP), `killall` (`KillScope`, `kill_monsters`: the monsters in the player's view,
   or in a dungeon, with `all` or a group id the scene's or that group's, partners spared, through
   world-combat's `kill`, under `SUB_KILL_SELF` past limbo with `force`, or world-gadget's
   `kill_monster` for one without HP), `energy` (field
@@ -36,7 +37,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
   and answering how many of the distinct points it found unlocked;
   `dailytask set <daily_task_id...>` is custom, official GM `DAILYTASK CLEAR` then `ADD` through
-  player-quest's `daily::set_by_gm`, stamped as today's refresh; `daily refresh` is custom,
+  player-quest's `daily::set_by_gm`, stamped as today's refresh, and `dailytask claim` its
+  `daily::claim_by_gm`, Katheryne's score talk; `daily refresh` is custom,
   player-core's `daily::force_refresh`, past a saved reset on a later day; `openstate` runs as a
   custom command, `all` as one
   `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and

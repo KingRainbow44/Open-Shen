@@ -25,6 +25,8 @@ message ActivityRecordBin
   field 21 finished_watchers uint32 repeated
   field 22 content_closed bool implicit
   field 23 disabled_transfer_points ScenePointBin repeated
+message ArenaChallengeDetailBin
+  field 1 is_finish_any_level bool implicit
 message AsterDetailBin
   field 1 is_little_open bool implicit
   field 2 is_mid_open bool implicit

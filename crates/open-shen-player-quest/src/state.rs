@@ -97,6 +97,8 @@ pub struct SubQuest {
     pub start_game_minutes: u32,
     /// The row's `isMpBlock`, so the co-op checks walk the book without a table lookup.
     pub mp_block: bool,
+    /// The row has a `banType`: the 7.2 client sends no `JoinPlayerSceneReq` while it runs.
+    pub client_mp_ban: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -10,6 +10,8 @@ use open_shen_types::{
 pub struct WorldReads {
     /// The player's scene and current avatar position; `None` with no scene or mid-transfer.
     pub location: fn(&World, Entity) -> Option<(SceneId, Vec3)>,
+    /// Official `getCurScene`: an entry the client has not answered still holds the old scene.
+    pub cur_scene: fn(&World, Entity) -> Option<SceneId>,
     /// Level tags active in the player's current scene.
     pub level_tags: fn(&World, Entity) -> Vec<u32>,
     /// The state of a loaded group gadget, in whichever scene holds the group.
@@ -75,6 +77,7 @@ impl Default for WorldReads {
     fn default() -> Self {
         Self {
             location: |_, _| None,
+            cur_scene: |_, _| None,
             level_tags: |_, _| Vec::new(),
             gadget_state: |_, _, _| None,
             game_minutes: |_| None,

@@ -82,8 +82,8 @@ pub use hp::{
 pub use invoke::{AttackTarget, SkillAnchor};
 pub use kill::{
     AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords, KillHooks,
-    LastDeath, all_avatar_die, all_avatar_die_as, all_avatars_dead, is_die_invincible, kill,
-    original_player, start_die_invincible,
+    LastDeath, all_avatar_die, all_avatars_dead, is_die_invincible, kill, original_player,
+    start_die_invincible,
 };
 pub use life::{DieInfo, Life, ReviveHp, revive, revive_by, set_life_state};
 pub use mist_trial::{MistTrialStatRaised, MistTrialStats};

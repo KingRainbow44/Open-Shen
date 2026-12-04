@@ -16,3 +16,6 @@ GitHub configuration: issue and pull request templates and the Actions workflows
   `docker compose config -q` on every compose file in `src/` and `resources/` and on the
   registration override, with dummy values for the variables they require.
 - `workflows/image.yml`: Builds `resources/Dockerfile` and pushes it to ghcr.io on `v*.*.*` tags.
+- `workflows/release.yml`: On `v*.*.*` tags, builds the all-in-one for Linux and Windows x86-64
+  and `openshen.dll`, archives each with its example config (the server's with
+  `resources/keys/`) and attaches them to the tag's GitHub release, creating it if missing.

@@ -5,11 +5,13 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::{iter, panic, thread};
 
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{BlockGroupEntry, ChunkKey, GroupScript, RegionScript, SceneScript, Vm};
+use open_shen_lua::{
+    BlockGroupEntry, ChunkKey, GroupScript, LuaError, RegionScript, SceneScript, Vm,
+};
 use open_shen_types::{BlockId, GadgetId, GroupId, MonsterId, SceneId, Vec2, Vec3};
 use open_shen_world_scene::aoi::{Cell, VisionLevel, VisionTable, VisionTypeMutex};
 use open_shen_world_scene::weather::MeshCell;
-use tracing::warn;
+use tracing::{debug, warn};
 
 use crate::consts::{EventType, RegionShape};
 use crate::load::GroupLoadConfig;
@@ -29,6 +31,8 @@ const MESH_LEVELS: [VisionLevel; 4] = [
 /// Remote's index in `MESH_LEVELS`, the mesh official files one-off gather points in.
 pub(crate) const REMOTE_MESH: usize = 2;
 
+const MISSING_BLOCK_SCENES_SHOWN: usize = 10;
+
 /// Every scene's groups, filled by the game at startup; a world clones the handle map.
 #[derive(Resource, Clone, Default)]
 pub struct SceneScripts(pub Arc<HashMap<SceneId, Arc<SceneGroups>>>);
@@ -46,6 +50,8 @@ pub struct SceneGroups {
     pub vision_mutex: VisionTypeMutex,
     /// Groups with an `EVENT_DEATH_ZONE_STATUS_CHANGE` trigger, sorted.
     pub death_zone_listeners: Vec<GroupId>,
+    /// Listed blocks whose script the pack lacks, so their groups never load.
+    pub missing_blocks: Vec<BlockId>,
 }
 
 /// A member row's `visionLevel`; `Unknown` for a name `VisionLevel` lacks.
@@ -304,6 +310,7 @@ pub fn load_scene_scripts(
         .iter()
         .filter_map(|scene| find_groups(vm, *scene))
         .collect();
+    warn_missing_blocks(&found);
     let mut scripts = load_groups(vm, &found).into_iter();
     let scenes: Vec<_> = found
         .into_iter()
@@ -341,6 +348,7 @@ pub fn load_scene_scripts(
             replaced_by,
             vision_mutex: found.vision_mutex,
             death_zone_listeners,
+            missing_blocks: found.missing_blocks,
         };
         loaded.insert(found.id, Arc::new(scene_groups));
     }
@@ -354,15 +362,23 @@ struct FoundScene {
     /// Every block's entries in block order, an id listed twice kept twice.
     listed: Vec<BlockGroupEntry>,
     vision_mutex: VisionTypeMutex,
+    missing_blocks: Vec<BlockId>,
 }
 
 fn find_groups(vm: &mut Vm, id: SceneId) -> Option<FoundScene> {
     let scene = vm.load_scene(id).ok()?;
     let mut entries = HashMap::new();
     let mut listed = Vec::new();
+    let mut missing_blocks = Vec::new();
     for block in &scene.blocks {
-        let Ok(block_script) = vm.load_block(id, *block) else {
-            continue;
+        let block_script = match vm.load_block(id, *block) {
+            Ok(block_script) => block_script,
+            Err(LuaError::NotFound { .. }) => {
+                debug!("scene {id} lists block {block}, which has no script in the pack");
+                missing_blocks.push(*block);
+                continue;
+            }
+            Err(_) => continue,
         };
         for entry in block_script.groups {
             listed.push(entry.clone());
@@ -376,7 +392,34 @@ fn find_groups(vm: &mut Vm, id: SceneId) -> Option<FoundScene> {
         entries,
         listed,
         vision_mutex,
+        missing_blocks,
     })
+}
+
+/// One summary line per boot; the per-block lines are debug.
+fn warn_missing_blocks(found: &[FoundScene]) {
+    let mut scenes: Vec<SceneId> = found
+        .iter()
+        .filter(|scene| !scene.missing_blocks.is_empty())
+        .map(|scene| scene.id)
+        .collect();
+    if scenes.is_empty() {
+        return;
+    }
+
+    scenes.sort_unstable();
+    let blocks: usize = found.iter().map(|scene| scene.missing_blocks.len()).sum();
+    let shown: Vec<String> = scenes
+        .iter()
+        .take(MISSING_BLOCK_SCENES_SHOWN)
+        .map(ToString::to_string)
+        .collect();
+    warn!(
+        "{blocks} listed block scripts of {} scenes are not in the pack, so their groups never \
+         load; first scenes: {}",
+        scenes.len(),
+        shown.join(", ")
+    );
 }
 
 /// Every listed group of every scene, in listing order; a fork that fails only costs a thread.
@@ -717,6 +760,7 @@ mod tests {
             autopick: false,
             is_use_point_array: false,
             mark_flag: None,
+            draft_id: None,
             vision_level: None,
             is_enable_interact: true,
             talk_state: 0,
@@ -1012,5 +1056,47 @@ mod tests {
         ];
 
         assert_eq!(death_zone_listeners(&groups), [GroupId(4), GroupId(9)]);
+    }
+
+    #[test]
+    fn a_listed_block_the_pack_lacks_is_missing_and_the_others_still_load() {
+        let scene = r#"
+scene_config = {
+    begin_pos = { x = 0.0, z = 0.0 },
+    size = { x = 2000.0, z = 2000.0 },
+    born_pos = { x = 0.0, y = 0.0, z = 0.0 },
+    born_rot = { x = 0.0, y = 0.0, z = 0.0 },
+    vision_anchor = { x = 0.0, z = 0.0 }
+}
+blocks = { 3001, 3002, 3003 }
+block_rects = {
+    { min = { x = 0.0, z = 0.0 }, max = { x = 1000.0, z = 1000.0 } },
+    { min = { x = 1000.0, z = 0.0 }, max = { x = 2000.0, z = 1000.0 } },
+    { min = { x = 0.0, z = 1000.0 }, max = { x = 1000.0, z = 2000.0 } }
+}
+"#;
+        let files = [
+            ("Scene/3/scene3.lua", scene),
+            (
+                "Scene/3/scene3_block3001.lua",
+                "groups = { { id = 133001001, pos = { x = 150, y = 0, z = 150 } } }",
+            ),
+            ("Scene/3/scene3_block3003.lua", "groups = {"),
+            ("Scene/3/scene3_group133001001.lua", ""),
+        ];
+        let sources = files
+            .iter()
+            .map(|(path, source)| (path.to_string(), source.as_bytes().to_vec()));
+        let sandbox = SandboxSpec {
+            constants: SANDBOX_TABLES.to_vec(),
+        };
+        let mut vm = Vm::new(ScriptCache::preload(sources), &sandbox, VmLimits::default()).unwrap();
+
+        let scripts =
+            load_scene_scripts(&mut vm, &[SceneId(3)], &levels_none(), &table(), &config());
+
+        let groups = &scripts.0[&SceneId(3)];
+        assert_eq!(groups.missing_blocks, [BlockId(3002)]);
+        assert!(groups.entries.contains_key(&GroupId(133001001)));
     }
 }

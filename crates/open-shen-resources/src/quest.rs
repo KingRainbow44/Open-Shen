@@ -9,7 +9,7 @@ use crate::binout::coop::read_configs;
 use crate::binout::quest::{QuestFile, SubQuestRow};
 use crate::error::PackError;
 use crate::excel::abyss_war::AbyssWarLevelRow;
-use crate::excel::anecdote::{AnecdoteAreaRow, AnecdoteRow};
+use crate::excel::anecdote::{AnecdoteAreaRow, AnecdoteConstRow, AnecdoteRow, guide_parent_quest};
 use crate::excel::bargain::BargainRow;
 use crate::excel::coop::{CoopPointRow, CoopTables, MainCoopRow};
 use crate::excel::daily_task::DailyTaskTables;
@@ -80,6 +80,7 @@ const ABYSS_WAR_LEVEL_EXCEL: &str = "ExcelBinOutput/QuestAbyssWarLevelExcelConfi
 const RES_COLLECTION_EXCEL: &str = "ExcelBinOutput/QuestResCollectionExcelConfigData.json";
 const ANECDOTE_EXCEL: &str = "ExcelBinOutput/AnecdoteExcelConfigData.json";
 const ANECDOTE_AREA_EXCEL: &str = "ExcelBinOutput/AnecdoteAreaExcelConfigData.json";
+const ANECDOTE_CONST_EXCEL: &str = "ExcelBinOutput/AnecdoteConstExcelConfigData.json";
 const CHECK_EXCEL: &str = "ExcelBinOutput/QuestCheckExcelConfigData.json";
 const CHECK_BONUS_EXCEL: &str = "ExcelBinOutput/QuestCheckBonusExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
@@ -119,6 +120,8 @@ pub struct QuestTables {
     pub res_collections: Table<QuestResCollectionRow>,
     pub anecdotes: Table<AnecdoteRow>,
     pub anecdote_areas: Table<AnecdoteAreaRow>,
+    /// `ANECDOTE_GUIDE_PARENT_QUEST_ID`: no anecdote opens before this parent quest finishes.
+    pub anecdote_guide: Option<MainQuestId>,
     /// Both optional: a pack without them has no quest check.
     pub checks: Table<QuestCheckRow>,
     pub check_bonuses: Table<QuestCheckBonusRow>,
@@ -511,6 +514,13 @@ impl QuestTables {
         let anecdotes = read_table_as(pack, ANECDOTE_EXCEL, Presence::Optional, &mut errors);
         let anecdote_areas =
             read_table_as(pack, ANECDOTE_AREA_EXCEL, Presence::Optional, &mut errors);
+        let anecdote_guide =
+            read_rows::<AnecdoteConstRow>(pack, ANECDOTE_CONST_EXCEL, Presence::Optional)
+                .map(|rows| guide_parent_quest(&rows))
+                .unwrap_or_else(|error| {
+                    errors.push(error);
+                    None
+                });
         let checks = read_table_as(pack, CHECK_EXCEL, Presence::Optional, &mut errors);
         let check_bonuses = read_table_as(pack, CHECK_BONUS_EXCEL, Presence::Optional, &mut errors);
         let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
@@ -564,6 +574,7 @@ impl QuestTables {
                 res_collections,
                 anecdotes,
                 anecdote_areas,
+                anecdote_guide,
                 checks,
                 check_bonuses,
                 ..Self::new(mains, subs, chapters, global_vars)

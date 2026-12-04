@@ -20,6 +20,106 @@ The all-in-one container needs nothing else:
 OPEN_SHEN_PACK=/srv/open-shen/pack/7.2 docker compose -f src/docker-compose.yml up --build
 ```
 
+## Quick start: the all-in-one binary
+
+This takes you from nothing to logged in, with every server in one process on your own machine.
+
+1. **The server.** From the Open Shen release page, download `open-shen-linux-x86_64.tar.gz`
+   (Linux) or `open-shen-windows-x86_64.zip` (Windows) and unpack it. Its folder holds the
+   `open-shen` binary (`open-shen.exe` on Windows) beside `resources/`, which carries the example
+   config and the keys: the server looks for its keys in `resources/keys/`, relative to the
+   folder you start it from.
+2. **The resource pack.** Download the 7.2.0 pack from the releases of `Open-Shen-Resources`. The
+   server reads the `.zip` as it is; unpacking it is optional.
+3. **The config.** Copy `resources/open-shen.example.toml` to `open-shen.toml` in the unpacked
+   folder, and set `[resources] path` to the pack: the `.zip` file, or the unpacked folder holding
+   `pack.toml`. Relative paths are taken from the folder you start the server in.
+4. **Run it** from that folder:
+
+   ```sh
+   ./open-shen
+   ```
+
+   On Windows, run `.\open-shen.exe`. With no `--config`, it reads `./open-shen.toml`
+   (`--config <path>` or `OPEN_SHEN_CONFIG` name another file;
+   [CONFIGURATION.md](CONFIGURATION.md)). The first start loads the pack, which
+   takes a while, and logins are refused until the log shows `game serving tunnels at`. The
+   SQLite databases land in `data/`, created on first start. Stop it with Ctrl+C, which saves
+   every player first.
+5. **The client.** Players connect with the 7.2 client and the Open Shen patch,
+   `openshen-windows-x86_64.zip` from the same release page, which holds `openshen.dll` and
+   `config.example.toml`.
+   In the client's Unity data folder, move `Plugins/Astrolabe.dll` beside the game executable as
+   `AstrolabeOrig.dll`, then copy `openshen.dll` into `Plugins/` as `Astrolabe.dll`. Copy the
+   patch's `config.example.toml` beside the executable as `config.toml`. Move
+   `AstrolabeOrig.dll` back before an official update.
+6. **Log in.** Start the game and log in with any name and password: the example config sets
+   `[sdk] auto_create = true`, so an unknown name becomes a new account with the password typed.
+
+The patch's defaults (`address = "localhost"`, `port = 8080`, `https = false`) reach a server on
+the same machine. For a server on another machine:
+
+- In `open-shen.toml`, set `[gate] advertise_host` to the IP players reach the server on (an IP,
+  not a host name) and `[sdk] gate_address` to the same IP with port 22102.
+- In each player's `config.toml`, set `address` to that IP or a host name pointing at it.
+- Open TCP 8080 and UDP 22102 to players (Host requirements and ports below).
+
+`[sdk] auto_create` lets anyone who reaches port 8080 make an account. Before opening the server
+to people you don't know, turn it off and create accounts with the admin CLI (Accounts below).
+
+## The published image
+
+Each release tag publishes one image holding every server binary, the all-in-one `open-shen`
+included, and the community key set:
+
+```sh
+docker pull ghcr.io/<owner>/open-shen:<version>
+```
+
+`<version>` is the release without its `v` (`0.1.0`); `0.1` follows the newest patch release of
+that minor version, and `latest` the most recently tagged release. The image runs as uid 10001,
+works in `/data`, reads its config from `/etc/open-shen/open-shen.toml` (`OPEN_SHEN_CONFIG`) and
+has no default command: name the binary to run.
+
+For every server in its own container, with NATS, Postgres and a TLS proxy, use the deployment
+stack below ([Deploying](#deploying)), run from the root of the release's source archive, with
+`OPEN_SHEN_IMAGE` set to the image. For the all-in-one in one container, run the image directly,
+with `resources/open-shen.example.toml` from the release's source archive copied to
+`open-shen.toml` and the pack in a folder:
+
+```sh
+docker run -d --name open-shen --stop-timeout 100 \
+    -p 8080:8080 -p 22102:22102/udp \
+    -v "$PWD/open-shen.toml:/etc/open-shen/open-shen.toml:ro" \
+    -v /srv/open-shen/pack/7.2:/pack:ro \
+    -v open-shen-data:/data \
+    -e OPEN_SHEN__RESOURCES__PATH=/pack \
+    -e OPEN_SHEN__SDK__DATABASE__URL=sqlite:///data/accounts.db \
+    -e OPEN_SHEN__DBGATE__DATABASE__URL=sqlite:///data/region-dev.db \
+    -e OPEN_SHEN__GATE__ADVERTISE_HOST=203.0.113.7 \
+    -e OPEN_SHEN__SDK__GATE_ADDRESS=203.0.113.7:22102 \
+    ghcr.io/<owner>/open-shen:<version> open-shen
+```
+
+- The config mount is required: the image sets `OPEN_SHEN_CONFIG`, so a missing file stops the
+  server with a read error.
+- A pack `.zip` mounts the same way as a file (`-v /srv/open-shen/7.2.0.zip:/pack.zip:ro` and
+  `OPEN_SHEN__RESOURCES__PATH=/pack.zip`). The mount must be readable by uid 10001.
+- The two database URLs put the SQLite files in the `open-shen-data` volume. Copy them only while
+  the container is stopped.
+- `OPEN_SHEN__GATE__ADVERTISE_HOST` and `OPEN_SHEN__SDK__GATE_ADDRESS` carry the IP players
+  reach the host on; leave both out when the client runs on the same machine.
+- `--stop-timeout 100` gives the server time to save every player on `docker stop`.
+- The image's `OPEN_SHEN__CRYPTO__KEYS_DIR` points at its community keys; private keys need a
+  mount and that variable, as Keys and the patched client below says.
+- Further settings go in the config file or as more `-e OPEN_SHEN__SECTION__KEY` variables
+  ([CONFIGURATION.md](CONFIGURATION.md)); `-e RUST_LOG=...` raises the log level.
+
+Follow the log with `docker logs -f open-shen`. To update, pull the new tag, `docker stop` and
+`docker rm` the container, then run the same command with the new tag; the volume keeps the
+databases. `src/docker-compose.yml` runs the same all-in-one, built from a source checkout
+instead of pulled.
+
 ## Host requirements and ports
 
 An x86-64 Linux host with Docker and Compose 2 runs the compose files; the published image is
@@ -58,6 +158,10 @@ mount `resources/open-shen.compose.toml` and set the rest from the environment.
   `OPEN_SHEN__SERVER__REGION='"123"'`.
 - Secrets (database passwords, the NATS token) belong in environment variables or the env files
   below, never in the TOML file. The server never logs an environment value.
+- `[sdk] gate_address` is the gate sdk names when the 7.2 client asks before its login, as
+  `ip:port`. The dev and all-in-one compose files set it from `PUBLIC_IP`, the deployment from
+  `GATE_ADDRESS` in `deploy.env` (any one region's `PUBLIC_IP:GATE_1_PORT`). Left unset, sdk
+  answers 404 and the client tries official addresses instead.
 
 ## Keys and the patched client
 
@@ -289,6 +393,11 @@ does not work here, since every copy needs its own id and every gate its own por
 
 ## Troubleshooting
 
+- **The client stops right after the password login, the Start button grey.** sdk refused the
+  login because its `x-rpc-device_id` header never arrived; sdk's log warns that a login was
+  refused without it. A proxy in front of sdk has to pass headers holding an underscore: Caddy
+  2.11 needs `expected_underscore_headers x-rpc-device_id` in its global `servers` block (the
+  shipped `Caddyfile` has it), nginx needs `underscores_in_headers on`.
 - **The client stays on the region list.** Dispatch has no live gate to offer for the region, or
   does not know the region. Check `docker compose ps` in the region project, and that the region
   is in `DISPATCH_REGIONS`; dispatch ignores a region it has no entry for.

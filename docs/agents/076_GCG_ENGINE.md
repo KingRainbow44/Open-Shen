@@ -1470,8 +1470,10 @@ its guid and registers each id of its skill list for that guid; two smaller read
 0x149EF56E0) take the controller and guid of a 1594 card. So a henshin sends the same guid with
 the new id and the new card's skills. Base gains `GCGMsgCardHenshin` (field 35 of `GCGMessage`)
 and v72 maps it at 1594 (protocol repository); multi's wire sends `Msg::CardHenshin` as it.
-Not recovered: the record writer files a card under the value of its token 18 instead of its id
-when it carries one; nothing here sends token 18.
+The table's own card view draws a card by its token 18, `GCG_TOKEN_HENSHIN_CARD_ID`, when that
+is set and not 0, else by its recorded id; the 1594 handler (0x1477AAEA0) reads only token
+18, the guid and the two skill lists, never the card's id. So every henshin also sets token 18 to
+the new id (12-04 entry); without it a summon keeps its old art and name.
 
 The engine needs (agent, unless an official source is named):
 
@@ -4197,3 +4199,33 @@ proves; 037 (duel play) and 074 (player side) have their own:
     1006 (`GCG_TOKEN_ABC_ATK_DOWN`), and no named card game class loads 1006, so what Frostbite's
     shown token should hold stays a runtime read. The op 3 phase and its list's contents were not
     reached.
+- [12-04-2026] (05:00:00) GCG-65 and GCG-30, static read of the 7.2 client (009 12-04):
+  - The client applies `element_mastery_change` whenever it arrives, so the battle start and
+    per-turn sends fit. At duel load it takes each side's Elemental Mastery from the 7.2
+    `GCGPlayerField` uint32 at 62, which base lacks; mapping it would let a duel open with it.
+  - Op 3's list is the character zone's card guids after the swap, gated client-side only by the
+    phase's `allow_controller_map`; the preparation-only, guid build fits. The refresh count is
+    read only from the player field's 623, and no client code reads the overall table's columns,
+    so which column holds it stays with 079 "Automatic Artistry runs".
+- [12-04-2026] (03:10:00) C-9 (GCG-80): after Seats Sacred and Secular the 7.2 table kept drawing
+  the summon as Salon Members. Static reading of the 7.2 client: the `card_henshin` handler takes
+  the new id from the card's token 18 (`GCG_TOKEN_HENSHIN_CARD_ID`) and the card view draws by
+  that token, falling back to its recorded id. `henshin_card` now sets token 18 to the new id
+  (`TokenKey::HENSHIN_CARD_ID`), back to the old id on the switch back; unit-tested in
+  `henshin_turns_the_owners_cards_into_their_pair_keeping_what_they_hold`. GCG-80's check is
+  fixed for rerun, not run.
+- [12-04-2026] (03:20:00) C-12 (GCG-71): Lepine-Pauline's Select offer never closed on the 7.2
+  table; C-12 saw `phase_change` out of Discover leave it open. Static reading of the 7.2 client:
+  the offer page is finished by its `GCGMessage` case 230 handler (0x149F3C670), `discover_end`,
+  three uint32s: 11 (not read by the handler, the controller in other dumps), 3 (kept, never
+  read) and 6, the card guid it hands to the discover page. Base and v72 lacked
+  `GCGMsgDiscoverEnd` then.
+- [12-04-2026] (04:20:00) C-12 built: base gains `GCGMsgDiscoverEnd` (`discover_end` 40, the
+  controller and the card guid), v72 maps it at 230 with 11 and 6 (protocol repository); 3 stays
+  unmapped. `Msg::DiscoverEnd` goes out as it, and `discover` emits it with the picker and the
+  picked guid. Agent pick (assumption): it opens the pick's pack, before the created card and the
+  Select trigger, since the client finishes the offer page on it; its place is not recovered.
+  Both sides get it as is. Unit-tested in
+  `a_pick_opens_its_pack_with_the_discover_end_naming_the_picked_card` and multi's
+  `a_discover_end_names_the_picker_and_the_picked_card`. GCG-71's check is fixed for rerun, not
+  run.

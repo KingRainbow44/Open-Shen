@@ -8099,3 +8099,159 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - `VehicleInteractReq` (23392) is confirmed by its sender (0x14B328CE0): entity 2, interact type
     5, seat 13 and `is_need_destroy` 11, which the Sorush manager sets when the player dismisses
     the Sorush on getting off.
+- [12-04-2026] (02:50:00) `fix/proto-client-recovery-12-04`, static read of the 7.2 client for
+  nine client recovery items (protocol 3617051 and c328394). A screen's context component holds
+  its page in a typed field; a page no context references is never driven, which is how most
+  retired activity pages stand in 7.2:
+  - `ExpeditionActivityDetailInfo` (PRO-182): the expedition page's context (0x152FB89F0) runs
+    while the detail's `is_content_closed` (4, at 0x2C) is unset, reads the activity module's
+    cached detail at 0x30 and shows the daily cap (constant 225, parameter 7, default 4) minus
+    it as the expeditions left. So 2 is `expedition_count`, and 6 (0x28) is `cur_challenge_id`
+    by elimination; no reader of 6 was found. 5 (0x34) is `content_close_time`, read at
+    0x152FB8B09. Golden
+    `v72_expedition_detail_takes_the_count_at_2_and_the_challenge_id_at_6` replaces the guess.
+  - `CoinCollectLevelData.last_choose_skill_no` (FEA-285) is 3 (0x30): the coin collect entry
+    page's context (0x152867B10) opens the skill select dialog through its constructor
+    (0x14782C010) with the level id and the level data's 0x30, and the dialog (0x14782BC10)
+    preselects the entry whose skill number equals it. Golden
+    `v72_coin_collect_level_data_takes_the_last_chosen_skill_at_3`. The server already sent it.
+  - Fungus training (FEA-267, PRO-176): no v1 fungus page (training entry, backup, detail,
+    rename, education, puzzle, keep, plot) has a context; only the V2 and V3 pages do. No class
+    with a command has the training requests' shapes (the two dungeon id only commands, 27671
+    and 22339, are other plays). The one and two list commands 9368 and 3750, which share the
+    training request's list token, are sent by another 7.x feature's module (0x15367B970,
+    0x15367D070). `FungusCultivateReq` is confirmed absent: the puzzle page that sent it has no
+    context.
+  - Vintage (FEA-263, FEA-340, FEA-341, PRO-175): no vintage page has a context; the market's
+    main page is referenced only by its own nested type. The stage only commands 6388, 29054 and
+    33 are built by the activity module for the gambling chess pages (stage page, sub page,
+    detail and end dialogs; callers 0x14BD1D910, 0x14D043D70, 0x152B3D990, 0x14F30EAB0,
+    0x14BD1B710), and the command-less stage only classes by the Fontaine gather, gacha and
+    potion challenge pages. So 7.2 has no camp stage finish or group bundle notify, no hunting
+    start and no market store request; nothing handles the group bundle notify.
+  - Summer time float signals (FEA-268): every summer time v1 page is dead, and the only class
+    shaped like the signal notify (a vector, a bool and a uint32) is 20608, an entity AI message
+    built at 0x14A165950.
+  - Gacha activity (FEA-346): the main page's context (0x14B4ECA10) calls an activity module
+    sender (0x14ED1E950) that builds the stage only command-less class with the current stage
+    plus one, which the send path drops as command 0; the forging page calls 0x14ED8DDD0, which
+    builds an empty command-less class (the create robot), and the exchange dialog calls
+    0x14ED1B0B0 (the take reward map, known). No gacha page context, down four levels, builds an
+    element or reset shaped request. The main page also sends `ActivityTakeWatcherRewardReq`.
+  - Roguelike (FEA-283): no roguelike page (card selection, detail, info) has a context, so
+    `SelectRoguelikeDungeonCardReq` and its reply are absent and nothing shows coins A and B (132,
+    133). 1365, mapped as `RogueSwitchAvatarReq` (onstage list 6), is built by the UGC module
+    (0x153D34E00, a uint64 and a uint64 list), which handles no repeated uint64 and retcode reply,
+    so 7.2 has no `RogueSwitchAvatarRsp`. Whether 1365 is a roguelike message at all is for 062's
+    open question.
+- [12-04-2026] (05:00:00) `fix/proto-client-recovery-12-04b`, static read of the 7.2 client for
+  ten client recovery items and 1365 (protocol 18ff95a and fd3c668):
+  - 1365 is `UgcSetUpAvatarTeamReq` (FEA-222, FEA-283, PRO-178): the UGC dungeon module's sender
+    (0x153D34E00) is called from its team pages (0x148C0D8E0, 0x149BB3270), which swap two guids
+    of their team list (+648) and send it at 6 with the current avatar entity's guid at 5,
+    Starlight-Protocol's `UgcSetUpAvatarTeamReq` shape. The 7.2 client has no
+    `RogueSwitchAvatarReq`; 062's open question is moot. No retcode-only reply of the module
+    could be tied to it, so `UgcSetUpAvatarTeamRsp` stays unmapped. Golden
+    `v72_ugc_set_up_avatar_team_req_is_1365_with_the_team_at_6_and_the_current_avatar_at_5`
+    replaces the rogue switch one.
+  - Music game UGC (FEA-223), all from the music arranger pages:
+    - `GetUgcBriefInfoReq` is 26369 (`ugc_guid` 4, `ugc_type` 12): the page's search
+      (0x152657F70) sends it through the UGC module sender (0x14ED149D0); the 24012 handler
+      (0x14ED40590) raises the save not found event on a retcode and the found one on brief case
+      4. `GetUgcBriefInfoRsp.ugc_guid` is 13, the guid name 26369, 7662 and 8483 share.
+    - `CheckUgcUpdateReq` is 23153 (`ugc_type` 6): the play search (0x152657E70) and the per save
+      refresh (0x14C461770) send it (0x14ED0CD50) after storing the pending save; the 8003
+      handler (0x1526531E0) plays it unless its guid is in the update list, else asks first.
+    - `DelUgcReq` is 7662 (`ugc_guid` 5, `ugc_type` 14): the delete confirm (0x15000F810) sends
+      it through 0x1536825C0 and 0x149836710.
+    - 8483, the dump's `PublishUgcRsp`, is `DelUgcRsp` (`ugc_guid` 11, `retcode` 4, `ugc_type`
+      13): its handler (0x14983A0C0) toasts a non-zero retcode, else removes the archive with that
+      guid (0x149835070) and refreshes the archive page.
+    - Not in 7.2: `PublishUgcReq` (no sender publishes; 21831 is the import and edit request,
+      2894 the store toggle, 8664 the like toggle, 1814 `StoreUgcRsp`, 8520 the music option
+      reply), `CheckUgcStateReq` (an empty request; the UGC state event is raised only by the
+      `UgcNotify` handler, 0x149834B80) and `RemoveCustomDungeonReq` (the only command holding
+      just the dungeon guid's name, 29612, is sent by a Beyond room module at 0x150338150).
+  - Effigy V2 entry (FEA-246): the request class (three uint32s at 1, 2 and 3) overrides no cmd id
+    getter and is not in the message type table; its one sender (0x14ED0F810) hands it to the send
+    path (0x15121ADF0), which drops cmd 0. Its reply (handler 0x14ED448A0), the dungeon info
+    notify (0x14ED2CB20) and the choose skill pair have no cmd id either. Not obtainable.
+  - `TrialAvatarActivityRewardDetailInfo.passed_dungeon` (PRO-308): the bools at 0x28 (13), 0x29
+    (4) and 0x31 (10) have no native reader; only the claimable helper (0x14F2FDBB0) reads 0x30 and
+    0x32. Nothing in the trial page contexts (0x148947200 to 0x14894B400, 0x15191F690 to
+    0x151923000), the reward cell (0x14EEDCD00) or their closures reads them. Not obtainable.
+  - Si Long (FEA-173): the page's refresh (0x14F1357E0) has no Reveal threshold of its own. It
+    hides its enlighten button once `OfferingPariDetailData` 13 (detail 0x1C) reaches the page's
+    level cap (+612, set at 0x14F136890 from 0x151E45370, the highest level of offering 8's level
+    rows) times the next level row's first cost; with no pari detail the button shows. In the
+    7.2.0 pack that is 10 times 5 of item 107026, 50, above the pari row's 40, so the kept count
+    never hides it. No server change.
+  - `GetCityReputationMapInfoRsp` bools 2, 3 and 10 (PRO-97): their getters (0x14AF96E50,
+    0x14AF96E70, 0x14AF96E90) and the any-of-three check (0x14AF96EB0) are referenced only from
+    the method table at 0x142CB0D60, so only the client's scripts read them. A runtime read.
+  - Automatic Artistry `element_mastery_change` (GCG-65): the 1884 processor (merge 0x14C6C0D60,
+    apply 0x14C6C0BB0) never waits (0x14C6C0B70 returns true): it sets the side's Elemental
+    Mastery (side +0x48, setter 0x14D2374F0) and refreshes the side whenever it arrives. At duel
+    load (0x14F5BFFD0, near 0x14F5C05C8) the same +0x48 is copied from `GCGPlayerField` at 0x78,
+    the uint32 at 62, which base lacks. The server's sends (battle start, each automatic turn)
+    fit; field 62 would let the duel open with it.
+  - Op 3 (GCG-30): its builder (0x14B6490D0) copies the side's character zone guid list, swaps
+    the chosen card's guid with the guid at the target index and sends the list, so it holds card
+    guids in their new order. The UI helper (0x150180FA0, called from 0x150915C30) moves one slot
+    left or right, gated only by the current phase's `allow_controller_map` holding the player
+    (0x1491923C0), with no phase type check. The server's preparation-only, guid list build
+    fits. The refresh count comes only from the player field's 623; the overall table's uint
+    columns (72 to 116) have no client reader, so which is the count is not obtainable.
+  - Skill result seq and source fields (PRO-143): the skill result action's merge (0x14AB1B0B0)
+    copies `GCGMsgSkillResult`'s uint32 at 7 and `GCGMsgNoDamageSkillResult`'s at 5 (one name) to
+    its +0x24, read only by a script getter (0x14AB1AA60). Neither result's 2 nor the skill
+    result's 12 and the no damage result's 7 (one name each) is read by it or by the two
+    processors (0x15443CF40, 0x1499E49D0). Which is `src_card_guid`, `result_seq` or
+    `from_result_seq` is not obtainable statically.
+  - Stop reminder (PRO-45): not re-traced; the 11-20 and 11-29 passes stand: no 7.2 handler
+    stops a reminder. Not obtainable.
+  - Abyss war battle report (QST-77): its dialog context's constructor (0x14A9FA7F0, a bool and a
+    stage number) is called only from the generic UI trigger interaction (talk interaction type
+    15, `UI_TRIGGER`, through 0x150EF6610 and 0x150F20BF0, which parses the stage from the
+    action's parameter) and from the scripts' show context call (0x153E606B0). The page then sends
+    7295 itself (0x14A9F86D0). So the talk's own client perform opens it; no server message does.
+- [12-04-2026] (04:10:00) `fix/proto-client-recovery-12-04c`, static read of the 7.2 client for
+  the waiting runtime reads (GCG-103, PRO-319, DUN-85, ACC-297, PLT-92, PRO-13, CMB-168, QST-21,
+  QST-25, WLD-179).
+  - Card game stage starts (GCG-103, PRO-319): `GCGStartChallengeReq` (28796) is built only by
+    0x1512CCBA0, from closures of the check reward reply's handler (0x1512C33D0); the check reward
+    request's sender (0x1505D6480) is never passed level type 12 or 13. The Endless Swarm main
+    page's start (0x151B1C700) sends 23044 through the activity module (0x14ED2C1D0) and the
+    puzzle main page's (0x1488BE9E0) sends 20762 (0x151D971D0), each with one `uint32`, the
+    picked stage's level row id, at 2 and at 6. Base adds `GCGPVEInfiniteStartGameReq` (2103) and
+    `GCGPVEPuzzleStartGameReq` (2104), names guessed; v72 maps them with goldens
+    `v72_gcg_pve_infinite_start_game_req_is_23044_with_the_stage_at_2` and
+    `v72_gcg_pve_puzzle_start_game_req_is_20762_with_the_stage_at_6`. Replies are not
+    identifiable: the retcode and level id shaped candidates (2459, 27932, 1176, 5385, 25765,
+    4622) have toast-only handlers. The Endless Swarm page's reader (0x14CDAEFE0) confirms
+    `level_best_score_map` as stage row id to best score.
+  - `GCGPVEStartGameRsp`: blocked. Nothing waits on 330's reply and every candidate only toasts,
+    so the client cannot tell its id. `is_gcg_pve_mode_open` (offset 0x20 in all three details):
+    the `GCG_PVE` hard page reads it through 0x1517A1450 (returns true when it is unset) into the
+    page's "activity ended" setter (0x1519D4CC0), whose native body ignores the argument; the
+    Endless Swarm detail getter's four callers never read it. Sent true, which is safe.
+  - Leave Domain (DUN-85): the dungeon quit (0x153A39630) takes the confirm dialog and empty
+    7067 path only when 0x148287380 is true: dungeon state 5, or state 1 on a `DUNGEON_BEYOND`
+    (105) row. A char master row (93) sends `PlayerQuitDungeonReq` straight away, so the seen
+    menu close means the pause menu never reached the quit; the waiting line names the trace.
+  - `AvatarChangeAnimHashReq` (ACC-297): the builder (0x14BDB6C30) is called by an animator
+    state event (0x14A9B2FA0, gated by a flag at 0x20) and by the humanoid move component's tick
+    (0x150FF4490, call at 0x150FF59BA); which avatar triggers it is asset data, a runtime read.
+  - `GetPlayerTokenRsp` (PLT-92, PRO-13): the reply's bools are 646 (0xC4), 11 (0xC5), 1352
+    (0xDC), 74 (0xDD) and 1 (0xDE); both handlers (0x1507E8DE0, 0x151236B00) pass the reply to
+    virtualized code, and no native code reads any of them. Blocked; the guessed names stay.
+  - `AttachAbilityStateResistance` (CMB-168): the action registry's static constructor
+    (0x149A98990) adds the action's class to the server-sent set at 0x149A989F3, as it does
+    `ChangePhlogiston` at 0x149A997E1, so each run goes out as an ability invoke.
+  - Chapters and finished quests (QST-25, QST-21): see 058 12-04. The chapter notify's helper
+    (0x150A91400) runs a type 15 UI trigger per state; no page lists finished quests statically.
+  - DreamIsland (WLD-179): the 7.2 `ClientSceneTagConfigData` gives tags 1036 to 1043 client-side
+    expressions over the `DI_` tags (1038 `DreamIsland_0_0_BaseTerrain` is
+    `!DI_PP01 && !DI_PP02 && !DI_PP03`); 1035 has none. The default-valid `DI_` tags are 1012, 1014,
+    1017 and 1020, so the server need not set 1035 to 1043. Whether the 7.2 install ships the
+    `PP02` block stays a runtime read.

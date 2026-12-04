@@ -171,8 +171,14 @@ fn accept(
     let row = random::sub_row(world, player, data.quest(), quest)
         .ok_or(QuestError::UnknownQuest(quest))?;
     let now = now_secs(world);
+    let waits = if source == AcceptSource::Gm {
+        gate
+    } else {
+        Gate::Honour
+    };
 
     if begin_parent(world, player, row.main, now) == Parent::Created
+        && waits == Gate::Honour
         && let Some(chapter) = chapter::begun_by_main(data.quest(), row.main)
         && !chapter::can_start_parent(world, player, row.main)
     {
@@ -181,7 +187,7 @@ fn accept(
     insert_unstarted(world, player, &row, now)?;
     chapter::record_pre_open(world, player, row.main);
 
-    start(world, player, quest)
+    start_past(world, player, quest, waits)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -243,6 +249,7 @@ fn insert_unstarted(
         fail_progress: vec![0; row.fail_cond.len()],
         accept_time_secs: now,
         mp_block: row.is_mp_block,
+        client_mp_ban: row.ban_type.is_some(),
         ..SubQuest::default()
     };
     book.quests.insert(row.id, quest);
@@ -254,17 +261,27 @@ fn insert_unstarted(
 
 /// Official `internalStartQuest`: an under-level chapter leaves the quest `Unstarted`.
 pub(crate) fn start(world: &mut World, player: Entity, quest: QuestId) -> Result<(), QuestError> {
+    start_past(world, player, quest, Gate::Honour)
+}
+
+/// Under `Gate::Skip`, a GM accept past the gate, no wait for the chapter level or a held NPC.
+fn start_past(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+    waits: Gate,
+) -> Result<(), QuestError> {
     let main = world
         .get::<QuestBook>(player)
         .and_then(|book| book.quest(quest))
         .filter(|live| live.state == QuestState::Unstarted)
         .map(|live| live.main)
         .ok_or(QuestError::NotLive(quest))?;
-    if !chapter::can_start_parent(world, player, main) {
+    if waits == Gate::Honour && !chapter::can_start_parent(world, player, main) {
         debug!("quest {quest} waits for its chapter's level");
         return Ok(());
     }
-    if !occupancy::resources_free(world, player, quest, main) {
+    if waits == Gate::Honour && !occupancy::resources_free(world, player, quest, main) {
         debug!("quest {quest} waits for an occupied NPC or place");
         return Ok(());
     }

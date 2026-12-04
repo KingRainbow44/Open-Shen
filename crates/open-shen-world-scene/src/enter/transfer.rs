@@ -320,6 +320,15 @@ pub fn is_entering(world: &World, player: Entity) -> bool {
     world.get::<Entering>(player).is_some() || world.get::<LeavingWorld>(player).is_some()
 }
 
+/// Official keeps the avatar on its scene until `EnterSceneReadyReq`, however late that comes.
+pub fn past_enter_ready(world: &World, player: Entity) -> bool {
+    let answered = world
+        .get::<Entering>(player)
+        .is_some_and(|entering| entering.state != EnterState::Notified);
+
+    answered || world.get::<LeavingWorld>(player).is_some()
+}
+
 /// In a big-world scene of the world this player owns.
 pub fn in_own_main_world(world: &World, player: Entity) -> bool {
     let owns = world.get::<PlayerUid>(player).map(|uid| uid.0)
@@ -412,10 +421,11 @@ fn other_world(world: &mut World, player: Entity, dest: CrossWorldDest, reason: 
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::PlayerEnterSceneNotify;
+    use open_shen_proto::game::{EnterSceneReadyReq, PlayerEnterSceneNotify, SceneInitFinishReq};
     use open_shen_types::{PointId, Uid, UnixMillis};
 
     use super::*;
+    use crate::enter::handlers::{on_enter_scene_ready, on_scene_init_finish};
     use crate::team::current_avatar;
     use crate::testing::{self, Harness};
 
@@ -680,6 +690,49 @@ mod tests {
             begin_login_enter(&mut harness.world, owner, login),
             Err(Retcode::IN_TRANSFER)
         );
+    }
+
+    #[test]
+    fn an_unanswered_goto_is_not_past_ready_until_the_client_answers() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        assert!(!past_enter_ready(&harness.world, owner));
+
+        let reason = TransferReason::Gm;
+        begin_transfer(&mut harness.world, owner, waypoint(), reason).unwrap();
+        assert!(is_entering(&harness.world, owner));
+        assert!(!past_enter_ready(&harness.world, owner));
+
+        let ctx = harness.ctx(harness.owner);
+        let token = harness.world.get::<Entering>(owner).unwrap().token.0;
+        let ready = EnterSceneReadyReq {
+            enter_scene_token: token,
+            ..EnterSceneReadyReq::default()
+        };
+        on_enter_scene_ready(&mut harness.world, &ctx, ready);
+        assert!(past_enter_ready(&harness.world, owner));
+
+        let init = SceneInitFinishReq {
+            enter_scene_token: token,
+            ..SceneInitFinishReq::default()
+        };
+        on_scene_init_finish(&mut harness.world, &ctx, init);
+        harness.done_and_post(harness.owner);
+        assert!(!past_enter_ready(&harness.world, owner));
+    }
+
+    #[test]
+    fn a_move_out_of_the_world_is_past_ready() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let home = TransferDest::Born {
+            scene_id: testing::HOME,
+        };
+
+        let started = begin_transfer(&mut harness.world, owner, home, TransferReason::EnterHome);
+
+        assert_eq!(started, Ok(TransferStart::OtherWorld));
+        assert!(past_enter_ready(&harness.world, owner));
     }
 
     #[test]

@@ -461,7 +461,8 @@ NPC duel (world, boss, character, quest, guide levels):
    (`OPEN_STATE_NOT_OPEN`), then its `GCGWorldLevelExcelConfigData` row in `world_unlocked` and a
    reward row whose `condList` holds (`GCG_WORLD_LEVEL_LOCKED`, a level without either is
    locked); a boss level (official `startBossLevel`) needs 3306 open, then the level in
-   `boss_unlocked[config_id]` (`GCG_BOSS_LEVEL_LOCKED`, 12121). A refusal answers the start
+   `boss_unlocked[config_id]` (`GCG_BOSS_LEVEL_LOCKED`, 12121); a guide level (official
+   `startGuideLevel`) is the next one of its guide group, below. A refusal answers the start
    request's own reply with the retcode at once. Whether
    076 can play every card of the deck is multi's check: an unplayable deck comes back as the
    create reply's retcode (step 4).
@@ -552,11 +553,34 @@ NPC duel (world, boss, character, quest, guide levels):
     `FAIL` with no level started. The created duel briefs and enters dungeon 2162 as in step 1;
     from inside it the seam's `EnterDungeon` runs 050's `restart` with `RestartReason::Reenter`,
     the instance reset in place, where official enters a newly created copy. `Continue` is
-    `GCG_UNSUPPORT_SETTLE_OPTION` (12118) but on a guide group level (official
-    `continueGuideLevel`, not built, `FAIL`). Agent: `GcgPreLevel` is runtime only though official
+    `GCG_UNSUPPORT_SETTLE_OPTION` (12118) but after a guide group level, where it starts the
+    group's next level (official `continueGuideLevel`, below). Agent: `GcgPreLevel` is runtime only though official
     saves it, since a relog leaves the duel table a restart needs; official's
     `DUNGEON_RESULT_NONE` check is not built, as dungeon 2162 settles only when left, and 12116
     covers the running duel.
+
+Card game guide (GCG-113, `guide.rs`, official `GCGLevelChallenge` guide calls). The 7.2
+client's start after Diona's talk is `GCGStartChallengeByCheckRewardReq { level_type: GUIDE_GROUP,
+config_id: <quest>, level_id: 0 }`; the continue is `GCGSettleOptionReq { OPT_CONTINUE }`, answered
+by `GCGSettleOptionRsp` before the next duel's brief, as a restart.
+
+- `guide::group_of_quest(&SubQuestRow) -> Option<u32>`: official keeps a quest list per
+  `GCGGameGroupExcelConfigData` row (3.4: group 1, quest 7066505), a column the 7.2 client lacks.
+  Client recovery: the group is the first `params[0]` of the quest's `GCG_GUIDE_PROGRESS` finish
+  step (7.2 7066505: group 1, count 4), which gives the same pair. `StartView::guide_group`
+  carries it for `config_id`'s quest.
+- `guide::current_level(progress, tables, group) -> Option<GameId>`: official `getGuideLevel`,
+  the group's `levelList[progress]`, none past the end. A start with level 0 plays it; a restart
+  names its level, which must still be it; anything else is `GCG_QUEST_ID_ERROR` (12132). The
+  quest must be running (`GCG_QUEST_NEED_UNFINISHED`, 12133); level conds and the reward check
+  are skipped. `GcgPreLevel` records the level played, as official `startLevel` does.
+- `guide::on_settle(progress, tables, level, won)`: official `onGuideLevelSettle`, a `GUIDE_GROUP`
+  settle's win of the group's current level adds 1 to `GcgChallenges::guide_progress` (saved as
+  `GcgGuideBin`). Player-quest's `GCG_GUIDE_PROGRESS` content sets the won level's place, so
+  7066505 finishes on the fourth level, 30105.
+- Continue starts the last guide level's quest with level 0. Agent: it runs the start's quest
+  check too, where official `continueGuideLevel` does not; the quest only ends on the group's last
+  win, after which there is no level to continue to.
 
 Give up: `GiveUpDuel` (official `tryGiveUpGame`) is pushed where official 3.4 calls it, and multi
 ends the duel with the give-up end reason and the settle follows as in step 9:
@@ -1523,6 +1547,8 @@ puzzle stages" below).
   0x1505D1CC0) and the activity module's (`FAADFHMCNDG.HGAPJLHBOGA`, 0x14ED85190) against the
   official server; press start on a card game PvE level and read the cmd id of the first
   packet either one receives after 330 goes out.
+  Blocked 12-04-2026: the 7.2 client alone cannot tell the id, as nothing in it waits on the
+  reply and every candidate only toasts; it stays unmapped (009 12-04).
 - Not built: the affixes' effects (the skill affixes wait on their recording).
   `GCGPVEStartGameRsp` has no 7.2 id (live trace above); it only matters for a refusal's toast.
 
@@ -1547,8 +1573,9 @@ scrambled key, each with a repeat count.
     `GCG_GAME_BUSINESS_TYPE_ACTIVITY_PVE_INFINITE` and the rest).
   - The activity detail is `gcg_pve_infinite_info` (7.2 1059: a `uint32` to `uint32` map at 4 and
     `is_gcg_pve_mode_open` at 13) and `gcg_pve_puzzle_info` (7.2 1374: a `uint32` list at 12 and
-    `is_gcg_pve_mode_open` at 9). That the map is stage id to best score and the list the won
-    stages is an agent reading of the tables; no static reader was traced.
+    `is_gcg_pve_mode_open` at 9). That the list holds the won stages is an agent reading of the
+    tables. The map is stage id to best score: the Endless Swarm page's reader (0x14CDAEFE0)
+    looks a stage's row id up in it and shows the value as the stage's best (12-04-2026).
   - The export gives `GCGSettleNotify` `pve_infinite_activity_settle` (7.2 188,
     `GCGPveInfiniteActivitySettle`: `level_id` 7, `score` 13, `is_new_record` 12), not yet
     checked against the client (009 Tasks).
@@ -1556,15 +1583,30 @@ scrambled key, each with a repeat count.
     caller, the `GCG_PVE` start button. The level start (`EFKFMKDLOLG.PGOGLLEJNBO`, 0x1505D6480,
     which sends `GCGStartChallengeByCheckRewardReq` and, through its closure, `GCGStartChallengeReq`)
     has five static callers, passing level types 4, 5, 8 and a table of 1, 2, 3, 6 and 9; none
-    passes 12 or 13. Which request starts a stage is not recovered.
-- Start (built 12-01-2026, agent pick on the banked q368 rule: no 7.2 request found, so the base
-  schema's): `GCGStartChallengeReq` with level type 12 or 13 and `level_id` the stage id.
+    passes 12 or 13, and `GCGStartChallengeReq` is built only from the check reward reply's
+    closures.
+  - Each kind has its own start (12-04-2026): the Endless Swarm main page's start (0x151B1C700)
+    sends 23044 (sender 0x14ED2C1D0), the puzzle main page's (0x1488BE9E0) sends 20762 (sender
+    0x151D971D0), each with only the picked stage's level row id, a `uint32` at 2 and at 6. Base
+    names them `GCGPVEInfiniteStartGameReq` and `GCGPVEPuzzleStartGameReq` (2103 and 2104,
+    guessed). No reply is identified: the retcode and level id shaped candidates (2459, 27932,
+    1176, 5385, 25765, 4622) have toast-only handlers in the activity module.
+  - `is_gcg_pve_mode_open` (12-04-2026): the `GCG_PVE` hard page's view setup reads the
+    detail's flag through 0x1517A1450 (true when it is unset) and passes it to the page's "activity
+    ended" setter (0x1519D4CC0), whose native body ignores its argument and reads the page's own
+    field; none of the Endless Swarm detail getter's four callers reads its flag. The puzzle
+    detail's readers are not traced. Sending all three true is safe.
+- Start (built 12-01-2026 on the banked q368 rule, then 12-04-2026 on the recovered requests):
+  `GCGPVEInfiniteStartGameReq` or `GCGPVEPuzzleStartGameReq` (`duel::on_start_infinite`,
+  `duel::on_start_puzzle`), unanswered, or `GCGStartChallengeReq` with level type 12 or 13 and
+  `level_id` the stage id, answered. Each becomes a pre-level of the kind's level type, and
   `create_level` hands it to `pve::plan_stage` instead of `plan_start`: the opening activity of
   the kind (`GcgPveHooks::opening_schedule`, which the game seam fills from `opening_of_type`)
   else `ACTIVITY_CLOSE`; a stage of another schedule or none `FAIL`; then a duel being created
   `GCG_ALREADY_IN_DUEL`, an unknown game `GCG_GAME_ID_INVALID` and the deck checks of a level
   start. The duel is the stage's game with business type `PveInfinite` (16) or `PvePuzzle` (17),
-  answered with `GCGStartChallengeRsp` (7.2 20162) and kept as the level to restart. The stage
+  kept as the level to restart; only the `GCGStartChallengeReq` start is answered, with
+  `GCGStartChallengeRsp` (7.2 20162), and a refused stage page start is only logged. The stage
   rides on `DuelPlan::pve` (no affixes) into `GcgPve::running`, as a `GCG_PVE` start's does.
   `GCGStartChallengeByCheckRewardReq` with level type 12 or 13 skips the reward check, as its
   level id is a stage id and not a game's.
@@ -1601,8 +1643,8 @@ scrambled key, each with a repeat count.
   - The `GCG_PVE_INFINITE` record's detail is `gcg_pve_infinite_info`: each kept best of a stage
     on the record's schedule (`level_best_score_map`, stage id to best), and the
     `GCG_PVE_PUZZLE` record's is `gcg_pve_puzzle_info`: each won stage on its schedule
-    (`passed_level_list`). Both send `is_gcg_pve_mode_open` true, as `GCG_PVE`'s does. What the
-    map and the list hold is the agent reading above; the field names are guessed (009).
+    (`passed_level_list`). Both send `is_gcg_pve_mode_open` true, as `GCG_PVE`'s does. The map is
+    read by the 7.2 page as above; the list is the agent reading; the field names are guessed (009).
   - A new Endless Swarm best or a puzzle stage's first win resends that kind's opening record
     before the settle (`GcgPveHooks::best_kept` now names the kind), as a `GCG_PVE` best does.
 - Known limits:
@@ -2395,7 +2437,13 @@ Unit tests:
 - `a_check_reward_start_is_answered_with_its_own_reply_once_created`
 - `a_check_reward_start_of_level_0_answers_fail_and_starts_nothing`
 - `a_reward_the_bag_refuses_answers_the_check_reward_start_at_once`
-- `a_guide_level_starts_without_the_reward_check`
+- `a_guide_start_skips_the_reward_check_and_needs_its_quest_s_group`
+- `a_guide_start_plays_its_quest_s_current_level_while_the_quest_runs`
+- `continue_after_a_guide_level_starts_its_quest_s_current_level`
+- `a_won_guide_level_moves_its_group_on_and_a_lost_one_does_not`
+- `a_quest_belongs_to_the_group_its_guide_progress_step_counts`,
+  `the_current_level_is_the_first_one_not_won_and_none_past_the_last`,
+  `only_a_won_current_level_moves_its_group_on` (`guide.rs`)
 - `week_refresh_and_scene_rows_read_their_scrambled_keys` (017)
 - `a_week_guest_takes_the_level_of_the_highest_cond_reached` (017)
 - `the_week_refresh_row_is_the_highest_at_or_below_the_level` (017)
@@ -2599,9 +2647,9 @@ proves:
   it, and an `ARENA` business type through multi and the game glue. Blocked: server data (GCG-102).
 - [ ] PvE activity: the start from `GCGPVEStartGameReq` (330), the PvE settle with its score,
   the activity's `GCGPVEDetailInfo` and the Endless Swarm and puzzle stages are built; the
-  affixes' effects wait on `079#gcg-pve-affix-skills`, a refusal's reply on a 7.2 id for
-  `GCGPVEStartGameRsp`, `is_gcg_pve_mode_open` on what it gates and the stage start on its 7.2
-  request (client recovery); the Endless Swarm reserve lineup and round limit and the puzzles'
+  affixes' effects wait on `079#gcg-pve-affix-skills` and a refusal's reply on a 7.2 id for
+  `GCGPVEStartGameRsp`, which the 7.2 client cannot tell (12-04-2026); the stage starts are
+  recovered and `is_gcg_pve_mode_open` gates nothing natively; the Endless Swarm reserve lineup and round limit and the puzzles'
   win conditions are engine rules not built. Blocked: server data and client recovery (GCG-103).
 - [x] Pick duels: `GcgPickDraftRow` and `GcgPickGroupRow` in resources, and `pick.rs`: the draft
   of one player against the AI seat (rounds, select, confirm, the AI's and the expiry's picks,
@@ -3832,3 +3880,19 @@ proves:
   034's admin `gcg duel` (ACC-313), so the boss duel of GCG-20 needs no cat. Test
   `a_boss_level_names_its_boss_by_the_normal_or_hard_level`, written with the code, not seen
   failing first. In-game check under ACC-313, not run.
+- [12-04-2026] GCG-103 on `fix/proto-client-recovery-12-04c`: the Endless Swarm and puzzle
+  stages start from their 7.2 requests, 23044 and 20762 (`duel::on_start_infinite`,
+  `duel::on_start_puzzle`, unanswered), recovered statically; `is_gcg_pve_mode_open` gates
+  nothing natively; `GCGPVEStartGameRsp`'s id is blocked. Tests
+  `the_7_2_endless_swarm_start_starts_its_stage_s_duel_unanswered`,
+  `the_7_2_puzzle_start_starts_its_stage_s_duel` and
+  `a_7_2_stage_start_without_its_activity_open_creates_nothing_and_answers_nothing`, seen failing
+  on `todo!()` stubs first. One in-game check under GCG-103, not run.
+- [12-04-2026] (06:05:13) GCG-113 on `fix/gcg-guide-group-start`: the card game guide starts.
+  A `GUIDE_GROUP` start (`config_id` the quest, no level) plays its quest's group's current level
+  (`guide.rs`, "A duel, end to end"), continue on the settle screen plays the next, and a won
+  guide level moves the saved group progress on; the console's `gcg duel guide 0 <quest_id>` does
+  the same start. Tests listed under Tests, seen failing on `todo!()` stubs first but for
+  `a_guide_start_skips_the_reward_check_and_needs_its_quest_s_group` and
+  `continue_after_a_guide_level_starts_its_quest_s_current_level`, whose quest names no group and
+  never reaches them. Three in-game checks under GCG-113 and one under ACC-313, not run.

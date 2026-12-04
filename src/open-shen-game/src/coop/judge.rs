@@ -16,7 +16,7 @@ use open_shen_world_scene::enter::{LeavingWorld, in_dungeon, in_own_main_world, 
 use open_shen_world_scene::world::{WorldMode, WorldState};
 
 use super::admit::AllowedGuests;
-use super::apply::Applying;
+use super::apply::{Applying, times};
 use super::availability::QuestBlockUnlocked;
 use crate::multi::mp::{blacklist, scenes_enterable};
 
@@ -87,6 +87,9 @@ fn targets_another(world: &World, guest: Entity, host: Uid) -> Result<(), Retcod
 
 fn guest_is_free(world: &World, guest: Entity, in_flight: InFlight) -> Result<(), Retcode> {
     mp_mode_available(world, guest).map_err(|refusal| refusal.retcode)?;
+    if times(world).refuse_quest_banned_apply && client_bans_join(world, guest) {
+        return Err(Retcode::MP_QUEST_BLOCK_MP);
+    }
     if !in_own_main_world(world, guest) {
         return Err(if in_dungeon(world, guest) {
             Retcode::MP_PLAYER_IN_DUNGEON
@@ -164,6 +167,17 @@ fn mp_block_quests<'q>(quests: impl IntoIterator<Item = &'q SubQuest>) -> Vec<u3
         .filter(|quest| quest.state == QuestState::Unfinished && quest.mp_block)
         .map(|quest| quest.id.0)
         .collect()
+}
+
+/// The 7.2 client's `BAN_GOTO_MULTIPLAYER`: it drops an agreed join while a `banType` step runs.
+fn client_bans_join(world: &World, player: Entity) -> bool {
+    world
+        .get::<QuestBook>(player)
+        .is_some_and(|book| book.quests().any(runs_client_ban))
+}
+
+fn runs_client_ban(quest: &SubQuest) -> bool {
+    quest.state == QuestState::Unfinished && quest.client_mp_ban
 }
 
 /// Official `PlayerDungeonComp::checkMpModeAvailability` on the current dungeon.
@@ -451,6 +465,25 @@ mod tests {
         }
         let running = [1, 2, 4].map(|id| quest(id, QuestState::Unfinished));
         assert_eq!(mp_block_quests(&running), [1, 4]);
+    }
+
+    #[test]
+    fn only_an_unfinished_step_with_a_ban_group_bans_the_clients_join() {
+        let quest = |state: QuestState, client_mp_ban: bool| SubQuest {
+            state,
+            client_mp_ban,
+            ..SubQuest::default()
+        };
+
+        assert!(runs_client_ban(&quest(QuestState::Unfinished, true)));
+        assert!(!runs_client_ban(&quest(QuestState::Unfinished, false)));
+        for state in [
+            QuestState::Unstarted,
+            QuestState::Finished,
+            QuestState::Failed,
+        ] {
+            assert!(!runs_client_ban(&quest(state, true)), "{state:?}");
+        }
     }
 
     #[test]

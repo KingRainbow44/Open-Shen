@@ -513,6 +513,7 @@ fn set_activity_cond_state(world: &mut World, intent: SetActivityCondState) {
 #[cfg(test)]
 mod tests {
     use open_shen_feature_activity::assist::AssistAsk;
+    use open_shen_feature_activity::record::ActivityPhase;
     use open_shen_proto::game::ChannellerSlabSaveAssistInfoRsp;
     use open_shen_types::ClientSeq;
 
@@ -549,6 +550,14 @@ mod tests {
             COND,
             CondState::Met
         ));
+    }
+
+    #[test]
+    fn a_settled_record_holds_no_cond_state_inside_its_window() {
+        let mut met = record_with(COND, CondState::Met);
+        met.phase = ActivityPhase::Settled;
+
+        assert!(!cond_in(&met, NOW, COND, CondState::Met));
     }
 
     #[test]

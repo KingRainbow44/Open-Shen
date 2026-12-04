@@ -3894,3 +3894,18 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - Widget 220133: the pack's `ConfigWidgetNew` stops at 220113, so it lacks 220133 and every
     later widget (220114 and 220122 too); the 7.2 client's own widget config is a data asset the
     executable does not hold, so what 220133 does is a runtime read of the 7.2 client.
+- [12-04-2026] On `fix/game-quest-teleport-and-galleries` (D-18): after accepting 200908 in scene
+  3 the 7.2 client sent `QuestTransmitReq`, got a same-scene `ENTER_GOTO` notify and never
+  answered it; every later move, its own retries included, was refused with `IN_TRANSFER` (170)
+  until a relog. Official `jumpToScene` never checks `isInTransfer` (it refuses a same-scene goto
+  only while a non-goto entry is under way), so the transmit now goes through world-scene's
+  `begin_transfer_replacing`, replacing an entry the client never answered; the console `tp` does
+  the same (034). Why the 7.2 client skips the answer is not known: official sends the notify
+  before the reply too. Tests `a_second_transmit_replaces_an_entry_the_client_never_answered`
+  (pack) and `a_second_teleport_replaces_an_entry_the_client_never_answered`; in-game check
+  under QST-82, not run.
+- [12-04-2026] (05:00:00) QST-77, static read of the 7.2 client (009 12-04): the Abyss war battle
+  report page opens only from the client's own talk perform (its UI trigger interaction, or a
+  script's show context call, each with a stage number), then sends `QuestAbyssWarAccountReq`
+  itself. No server message opens it, so 501308's talk needs nothing beyond the answer `on_account`
+  already gives.

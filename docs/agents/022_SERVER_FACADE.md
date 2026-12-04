@@ -240,6 +240,7 @@ match_punish_secs = []
 leave_room_at_main_house = true   # beyond official, which lands at the born point
 [game.coop]                   # 033
 refuse_home_apply_run_out = true  # beyond official, which leaves the visitor waiting
+refuse_quest_banned_apply = false # beyond official, which lets the 7.2 client drop the join
 [game.mail]                   # 065
 [multi]                       # 036, 037
 [multi.gcg]                   # 076

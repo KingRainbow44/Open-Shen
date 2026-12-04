@@ -471,6 +471,15 @@ pub(crate) fn hold_unfinished(world: &mut World, player: Entity) {
     }
 }
 
+/// Whether a started step holds `place`; an anecdote has no main, so every holder counts.
+pub(crate) fn is_place_held(world: &World, player: Entity, place: u32) -> bool {
+    let held = world.get::<HeldNpcs>(player);
+    held.is_some_and(|held| {
+        held.occupancy
+            .is_place_occupied(place, MainQuestId::default())
+    })
+}
+
 /// Official `triggerPostQuest`'s test before it queues `unregisterResource`.
 pub(crate) fn frees_resources(world: &World, player: Entity, quest: QuestId) -> bool {
     let listed = quest_npcs(world, player, quest)
@@ -913,6 +922,24 @@ mod tests {
         });
 
         assert_eq!(state(&harness, WAITER_QUEST), Some(QuestState::Unfinished));
+    }
+
+    #[test]
+    fn a_gm_accept_past_the_gate_starts_a_step_whose_npc_and_place_another_main_holds() {
+        let mut harness = Harness::new();
+        place_held_npc(&mut harness);
+        accept(&mut harness, HOLDER_QUEST, AcceptSource::Gm);
+
+        for waiter in [WAITER_QUEST, PLACE_WAITER] {
+            harness.push(QuestOp::Accept {
+                quest: waiter,
+                source: AcceptSource::Gm,
+                gate: Gate::Skip,
+            });
+        }
+
+        assert_eq!(state(&harness, WAITER_QUEST), Some(QuestState::Unfinished));
+        assert_eq!(state(&harness, PLACE_WAITER), Some(QuestState::Unfinished));
     }
 
     #[test]

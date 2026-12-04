@@ -316,6 +316,30 @@ mod tests {
     }
 
     #[test]
+    fn a_gm_accept_past_the_gate_starts_under_its_chapters_level_and_marks_no_lock() {
+        let mut harness = Harness::new();
+
+        harness.push(QuestOp::Accept {
+            quest: HIGH_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+
+        assert_eq!(high_state(&harness), QuestState::Unfinished);
+        let sent: Vec<wire::ChapterStateNotify> = crate::testing::of(&harness.sent());
+        assert!(sent.iter().all(|notify| notify.need_player_level.is_none()));
+    }
+
+    #[test]
+    fn a_gm_accept_honouring_the_gate_waits_for_its_chapters_level() {
+        let mut harness = Harness::new();
+
+        accept_high(&mut harness);
+
+        assert_eq!(high_state(&harness), QuestState::Unstarted);
+    }
+
+    #[test]
     fn a_closed_activity_leaves_its_chapter_at_the_need_level() {
         let mut harness = Harness::new();
         harness.set_level(IN_ACTIVITY_LEVEL);

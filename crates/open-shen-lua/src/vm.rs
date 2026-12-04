@@ -195,11 +195,13 @@ impl Vm {
         self.reported(&path, result)
     }
 
+    /// A missing file is an unlogged `NotFound`: the startup load sums the pack's gaps itself.
     pub fn load_block(&mut self, scene: SceneId, block: BlockId) -> Result<BlockScript, LuaError> {
         let path = format!("Scene/{scene}/scene{scene}_block{block}.lua");
-        let result = self
-            .run(&path)
-            .and_then(|env| extract_block(block, &TableReader::root(env, &path)));
+        let result = match self.run(&path) {
+            Err(error @ LuaError::NotFound { .. }) => return Err(error),
+            ran => ran.and_then(|env| extract_block(block, &TableReader::root(env, &path))),
+        };
         self.reported(&path, result)
     }
 

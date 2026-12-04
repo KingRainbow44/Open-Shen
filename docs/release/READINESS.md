@@ -1,0 +1,106 @@
+# Release readiness
+
+The static readiness audit of the first public playtest release, and the results table the
+auditors fill. Every MAJOR component of `COMPONENTS.md` gets a static audit (below) and its smoke
+path (`SMOKE.md`) on the release candidate. A SMALL component is not audited.
+
+## Static criteria
+
+A feature passes when all five hold. Check the feature and every in-game check and tag nested
+under it in `docs/CATALOGUE.md`.
+
+1. **Protocol.** Every client request the feature uses has a 7.2 cmd id and a server handler. In
+   `docs/agents/081_MESSAGE_CATALOGUE.md`, each of its messages is `mapped`, or `partial` with
+   every field the feature uses mapped; a `missing` row fails. The row's Where column names the
+   handler; open it and confirm the request reaches it.
+2. **Data.** The excel, BinOutput and Lua data the feature reads are in the live pack
+   `7.2.0-gacha-next`: the files its loader opens exist there and the pack's `report.json` lists
+   none of its keys as unresolved. A `waiting: server data` tag fails this criterion unless its
+   079 entry is listed as a known issue.
+3. **Code path.** The feature is ticked `[x]` (built), no `waiting: build` tag sits on it or its
+   checks, and no `todo!` or `unimplemented!` lies on its path. The last is one grep over the
+   workspace, empty at the snapshot:
+
+   ```sh
+   grep -rnE 'todo!\(|unimplemented!\(' --include='*.rs' src crates
+   ```
+
+4. **Unit tests.** The tests its `unit-tested:` tag names pass in the gate `.claude/rules/rust.md`
+   gives (`cargo test --workspace`), run once on the release candidate's commit.
+5. **Open lines.** Every `FAIL` line, `blocked:` line and `waiting: client recovery` line on the
+   feature or its checks is listed in the component's Known issues cell and in
+   `KNOWN_ISSUES.md`.
+
+To print one feature with everything nested under it:
+
+```sh
+awk -v id='**ACC-17**' 'p && /^(- |#)/{p=0} /^- / && index($0, id){p=1} p' docs/CATALOGUE.md
+```
+
+The catalogue's own greps (its "How to use") list every unticked check, open failure and unbuilt
+feature.
+
+## Recording a result
+
+- **Static**: `pass` when every feature passes; `pass, known issues` when the only failures are
+  listed in `KNOWN_ISSUES.md`; `fail` otherwise, naming the failing features.
+- **Smoke**: `pass`, `fail` with the step and the check ID it failed, or `not run`. A smoke run
+  counts only against the release candidate, as `.claude/rules/testing.md` says for every in-game
+  check.
+- **Known issues**: the feature IDs whose lines went into `KNOWN_ISSUES.md`, or `none`.
+
+## Snapshot counts
+
+What the auditors start from, counted over the catalogue at `dfaf41239`. Not built: features still
+`[ ]`. The tag columns count the lines with that tag under the component's features and their
+checks.
+
+| Component | Features | Not built | Checks ticked | Checks unticked | FAIL | blocked | waiting: build | waiting: server data | waiting: client recovery |
+|---|---|---|---|---|---|---|---|---|---|
+| Account, login and onboarding | 101 | 1 | 83 | 25 | 2 | 1 | 0 | 0 | 0 |
+| Server platform | 291 | 8 | 71 | 146 | 11 | 7 | 0 | 13 | 4 |
+| World: scenes, movement, teleports and map | 193 | 1 | 155 | 115 | 2 | 4 | 0 | 12 | 1 |
+| World: groups and scripts | 112 | 0 | 49 | 100 | 10 | 2 | 0 | 10 | 1 |
+| World: gadgets, monsters and NPCs | 120 | 1 | 77 | 126 | 6 | 2 | 0 | 13 | 4 |
+| World play: galleries and seal battles | 23 | 0 | 6 | 21 | 4 | 2 | 0 | 1 | 0 |
+| Avatars and team | 68 | 0 | 70 | 47 | 0 | 2 | 0 | 6 | 3 |
+| Combat, reactions, death and revive | 192 | 2 | 142 | 119 | 4 | 6 | 0 | 14 | 8 |
+| Inventory and character upgrades | 75 | 0 | 99 | 38 | 2 | 0 | 0 | 8 | 3 |
+| Quests | 206 | 0 | 157 | 362 | 9 | 17 | 0 | 94 | 5 |
+| Daily commissions | 21 | 0 | 13 | 17 | 0 | 0 | 0 | 2 | 0 |
+| Domains, ley lines and bosses | 131 | 0 | 111 | 96 | 7 | 2 | 0 | 7 | 3 |
+| Spiral Abyss | 35 | 0 | 18 | 40 | 1 | 2 | 0 | 0 | 0 |
+| Card game (TCG) | 130 | 1 | 196 | 267 | 8 | 5 | 0 | 21 | 21 |
+| Wishes | 37 | 1 | 43 | 15 | 0 | 0 | 0 | 5 | 1 |
+| Shop, battle pass and mail | 64 | 0 | 73 | 36 | 3 | 0 | 0 | 5 | 0 |
+| Exploration | 78 | 0 | 44 | 86 | 10 | 0 | 0 | 15 | 1 |
+| Achievements, watchers and the Archive | 101 | 1 | 92 | 90 | 15 | 7 | 2 | 9 | 8 |
+| Co-op | 78 | 1 | 86 | 44 | 0 | 3 | 0 | 1 | 0 |
+| Friends and chat | 39 | 1 | 43 | 14 | 0 | 1 | 0 | 0 | 0 |
+| Resin, cooking, forging and crafting | 44 | 1 | 33 | 21 | 0 | 2 | 0 | 2 | 0 |
+
+## Results
+
+| Component | Features | Static | Smoke | Known issues |
+|---|---|---|---|---|
+| 1. Account, login and onboarding | 101 | | | |
+| 2. Server platform | 291 | | | |
+| 3. World: scenes, movement, teleports and map | 193 | | | |
+| 4. World: groups and scripts | 112 | | | |
+| 5. World: gadgets, monsters and NPCs | 120 | | | |
+| 6. World play: galleries and seal battles | 23 | | | |
+| 7. Avatars and team | 68 | pass, known issues: 51 READY, 16 with issues, 0 not ready, 1 pointer | | ACC-129, PRO-60, ACC-150, ACC-177 |
+| 8. Combat, reactions, death and revive | 192 | fail: CMB-31 and CMB-54 not built (a golden test and a payload the 7.2 client never sends, neither seen by players); 163 READY, 27 with issues | | CMB-99, CMB-116, CMB-164, CMB-170, CMB-171, CMB-172, CMB-173 |
+| 9. Inventory and character upgrades | 75 | | | |
+| 10. Quests | 206 | pass, known issues: 143 READY, 62 with issues, 0 not ready, 1 pointer | | QST-25, QST-26, QST-87, QST-91 to QST-96, QST-102, QST-134, QST-137, QST-232, QST-276 to QST-285, QST-297, QST-299, QST-301 |
+| 11. Daily commissions | 21 | pass, known issues: 19 READY, 2 with issues, 0 not ready | | QST-114 |
+| 12. Domains, ley lines and bosses | 131 | pass, known issues: 115 ready, 15 with issues, 0 not ready; DUN-89, DUN-91, DUN-94, DUN-119 and PRO-98 fail only on command or test setups | | DUN-44, DUN-85, FEA-132, WLD-233, WLD-239 |
+| 13. Spiral Abyss | 35 | pass, known issues: 32 ready, 3 with issues, 0 not ready; floors 9 to 12 chamber scripts new in pack wave99, check pending (DUN-117) | | DUN-59, DUN-117 |
+| 14. Card game (TCG) | 130 | pass, known issues: 107 ready, 22 with issues, 1 not ready (GCG-103) | | GCG-42, GCG-45, GCG-57, GCG-65, GCG-71, GCG-80, GCG-102, GCG-103, GCG-104 |
+| 15. Wishes | 37 | pass, known issues: 31 ready, 5 with issues, 1 not ready (FEA-7) | | FEA-2, FEA-7, FEA-31 |
+| 16. Shop, battle pass and mail | 64 | pass, known issues: 57 ready, 7 with issues, 0 not ready | | FEA-35, FEA-43, FEA-74, FEA-377 |
+| 17. Exploration | 78 | | | |
+| 18. Achievements, watchers and the Archive | 101 | | | |
+| 19. Co-op | 78 | | | |
+| 20. Friends and chat | 39 | | | |
+| 21. Resin, cooking, forging and crafting | 44 | pass, known issues: 43 ready, 0 with issues, 1 not ready (FEA-106) | | FEA-106 |

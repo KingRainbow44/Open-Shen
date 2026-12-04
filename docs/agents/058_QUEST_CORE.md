@@ -245,7 +245,10 @@ Accept (`internalAcceptQuest`):
 Start (`internalStartQuest`, then `Quest::onStart`), only from `Unstarted`; while the main's
 chapter (`MainQuestRow.chapter_id`) needs a higher adventure rank (`canStartQuest`), the quest stays
 `Unstarted` and the login start pass and every level-up (official `onPlayerLevelup`) try it
-again:
+again. A GM accept past the gate (`force_accept` with `Gate::Skip`, 034's `quest accept --force`)
+starts at once past both waits, the chapter level and a held NPC or place, and leaves its chapter
+unmarked; official GM `QUEST ACCEPT` waits as any accept does, so this is ours, and an accept
+without `--force` keeps both waits (fail D-22):
 1. `state = Unfinished`, `start_time_secs`, `start_game_minutes`.
 2. Notify `QuestListUpdateNotify { quest }`.
 3. Run `beginExec` in data order (059).
@@ -2131,3 +2134,20 @@ its permission node).
     read.
   - QST-21: finished parents go through the reader above like any other; no static trace found a
     screen listing them. A runtime read of the 7.2 client settles both.
+- [12-04-2026] Static client pass on `fix/proto-client-recovery-12-04c` (QST-21, QST-25), docs
+  only.
+  - QST-25: the UI helper (RVA `0x10A91400`) opens no page. It builds a UI trigger interaction
+    (type 15) whose UI name is picked per state (1, 2 and 3 each have their own) and whose text
+    is the chapter's title, and runs it: a title card shown as the notify arrives. In state 2 it
+    also posts UI event 653 for one configured chapter. QST-25's check now looks for the end card
+    as the last quest finishes, with no relog.
+  - QST-21: no static trace ties a page to finished parents. The candidates are the Archive's
+    codex quest page (setup RVA `0x75B44C0`, update `0x75BACC0`) and the two quest review pages
+    (V2 setup `0xE587500`; v1 setup `0x77216F0`, update `0x7722F80`); the waiting line names the
+    runtime read.
+- [12-04-2026] (06:04:38) on `fix/multi-coop-join-stall` (R-1, 033's progress): `SubQuestRow`
+  reads the step's `banType` as `ban_type: Option<QuestBanGroup>`, and `SubQuest` carries
+  `client_mp_ban`, set beside `mp_block` at accept and at load (runtime only, not saved), so 033's
+  opt-in apply refusal walks the book as the `isMpBlock` check does. Tests
+  `a_sub_quest_reads_its_ban_group_and_none_without_one` and
+  `a_loaded_quest_carries_whether_its_row_has_a_ban_group`, seen failing first.

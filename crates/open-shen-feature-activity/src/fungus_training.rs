@@ -158,7 +158,7 @@ fn fresh_run(
 /// Official `onContentClosed`'s `clearAll`: the run and every snapshot go, each with its notify.
 pub(crate) fn content_closed(world: &mut World, player: Entity, activity: ActivityId) {
     world.entity_mut(player).remove::<TrainingRuntime>();
-    notify_runtime(world, player);
+    send_runtime(world, player);
 
     let mut detail = read(world, player, activity).unwrap_or_default();
     detail.training_snapshots.clear();
@@ -497,6 +497,11 @@ fn save_snapshot(world: &mut World, player: Entity, runtime: &mut TrainingRuntim
     let snapshots = &mut detail.training_snapshots;
     snapshots.insert(runtime.data.dungeon_id, runtime.data.clone());
     write(world, player, activity, &detail);
+
+    // The info lists the held run over its snapshot, so it must not lag behind.
+    if let Some(mut held) = world.get_mut::<TrainingRuntime>(player) {
+        held.data = runtime.data.clone();
+    }
     send_info(world, player, activity);
 }
 
@@ -552,15 +557,28 @@ pub(crate) fn progress_detail(data: &FungusTrainingSnapshotBin) -> FungusTrainin
     }
 }
 
-/// Official `notifyCurRuntimeData`; a cleared runtime sends the empty data.
+/// `send_runtime`, plus the activity info: 7.2 carries the run only there.
 fn notify_runtime(world: &mut World, player: Entity) {
-    let data = world.get::<TrainingRuntime>(player);
-    let data = data.map(|runtime| runtime.data.clone()).unwrap_or_default();
+    send_runtime(world, player);
+
+    if let Ok((activity, _)) = opening(world, player) {
+        send_info(world, player, activity);
+    }
+}
+
+/// Official `notifyCurRuntimeData`.
+fn send_runtime(world: &mut World, player: Entity) {
+    let data = running_data(world, player).unwrap_or_default();
     let notify = FungusFighterRuntimeDataNotify {
         progress_detail: Some(progress_detail(&data)),
         ..FungusFighterRuntimeDataNotify::default()
     };
     send_to(world, player, notify);
+}
+
+pub(crate) fn running_data(world: &World, player: Entity) -> Option<FungusTrainingSnapshotBin> {
+    let runtime = world.get::<TrainingRuntime>(player)?;
+    Some(runtime.data.clone())
 }
 
 impl TrainingRuntime {
@@ -1171,6 +1189,41 @@ mod tests {
         };
         assert_eq!((context.cur_round, context.rand_index), (2, 4));
         assert_eq!(context.monster_pool, [7, 8]);
+    }
+
+    /// The last `ActivityInfoNotify`'s progress list as dungeon, round and chosen fungus.
+    fn listed_progress(harness: &mut Harness) -> Option<Vec<(u32, u32, Vec<u32>)>> {
+        let infos = harness.sent_of::<ActivityInfoNotify>();
+        let info = infos.last()?.activity_info.clone()?;
+        let Some(Detail::FungusFighterInfo(detail)) = info.detail else {
+            return None;
+        };
+        let progress = detail.training_dungeon_progress_detail_list.into_iter();
+
+        let listed =
+            progress.map(|shown| (shown.dungeon_id, shown.cur_round, shown.chosen_monster_list));
+        Some(listed.collect())
+    }
+
+    #[test]
+    fn every_runtime_change_resends_the_activity_info_listing_the_running_run() {
+        let mut harness = Harness::new();
+        let scene = running(&mut harness, TRAINING_DUNGEON);
+        assert_eq!(listed_progress(&mut harness), Some(vec![(8101, 1, vec![])]));
+
+        select(&mut harness, &[1, 5], &[9]).unwrap();
+        assert_eq!(
+            listed_progress(&mut harness),
+            Some(vec![(8101, 1, vec![1, 5])])
+        );
+
+        settle(&mut harness, scene, &won(FUNGUS_TRAINING_GALLERY, 40)).unwrap();
+        harness.sent();
+        training_left(&mut harness.world, harness.player);
+        assert_eq!(
+            listed_progress(&mut harness),
+            Some(vec![(8101, 2, vec![1, 5])])
+        );
     }
 
     #[test]

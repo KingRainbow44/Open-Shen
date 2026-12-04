@@ -3793,3 +3793,7 @@ None.
   creates gadget 70270003 (`WindAmberField`, excel type `AirflowField`) on the spot and the amber
   kills itself. An unbroken amber shows no column and lifts nothing, as D-20 saw. FEA-124's check
   now breaks the amber first.
+- [12-04-2026] (05:00:00) FEA-173, static read of the 7.2 client (009 12-04): the Si Long page has
+  no Reveal threshold of its own. It hides its enlighten button once `OfferingPariDetailData` 13
+  reaches offering 8's level cap times the next level's cost (50 in the 7.2.0 pack), above the
+  pari row's 40, so the kept count the server sends never hides it. No change.

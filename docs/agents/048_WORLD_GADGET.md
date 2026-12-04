@@ -265,7 +265,8 @@ as official's `LIFE_ALIVE` policy lambdas do; it answers true for anything else 
 `scene_gadget_info` fills `gadget_id`, `group_id`, `config_id`, `owner_entity_id`,
 `born_type`, `gadget_state`, `gadget_type` (excel type code), `gadget_talk_state` (`TalkState`,
 the script's `talk_state` at spawn, as official `createGadget`), `is_enable_interact`, `interact_id`,
-`mark_flag`, `prop_owner_entity_id`, `authority_peer_id`, and the `content` oneof from the kind
+`mark_flag`, `draft_id` (the script's, kept as `DraftBoard`), `prop_owner_entity_id`,
+`authority_peer_id`, and the `content` oneof from the kind
 component: `trifle_item`, `gather_gadget { item_id, is_forbid_guest }`, `worktop { option_list,
 is_guest_can_operate }`, `client_gadget`; `platform` from `Platform`. It also gives the
 entity an `EntityAuthorityInfo.ability_info`, as official `Creature::toClient` always does,
@@ -4250,3 +4251,17 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   check runs on either state at the avatar's kept x and z. Test
   `a_7_2_vehicle_landing_at_zero_checks_the_ride_distance_at_the_kept_x_and_z`, seen failing
   first. The x and z question stays on WLD-400's in-game check, not run.
+- [12-04-2026] On `fix/game-quest-teleport-and-galleries` (D-19): official `Gadget::toClient` sets
+  `SceneGadgetInfo.draft_id` from the script entry's `draft_id`; we never read it, so the 7.2
+  Windblume record board (795001 of 133003795, `draft_id` 1001) played its cutscene and sent no
+  `DraftOwnerStartInviteReq`. The Lua reader keeps `draft_id`, the spawn puts it on a
+  `DraftBoard` component and the gadget info sends it. Test
+  `a_draft_board_appears_with_its_scripts_draft_id`, seen failing first. The board start is an
+  unticked in-game check under FEA-218; whether the console-started gallery's missing HUD also
+  clears once the draft runs is part of that rerun.
+- [12-04-2026] On `fix/game-quest-teleport-and-galleries`: `cast_by_gm` is official
+  `FishPoolComp::castRodByGm` behind the console's `fishing cast` (034, ACC-323): the angler at a
+  pool in state none or ended with the bait held gets the named fish of the pool, else its first in
+  entity id order, as chosen, its cast point the pool's position, and `FishChosenNotify`. Official
+  refreshes an empty pool's stock first; that refresh is left out, and a pool with no fish answers
+  `FISH_GONE_AWAY`, as a named fish not of the pool does.

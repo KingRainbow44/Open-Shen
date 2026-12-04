@@ -61,8 +61,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   back and settle option
   handlers (official `onGCGSettleOptionReq`: refused mid-duel and away from the duel table, which
   the seam names; exit leaves, restart creates the last started level again with no start
-  request to answer, continue is unsupported and a guide group's continue not built), and the
-  reward-checked start (refused at once when the bag cannot take an
+  request to answer, continue starts a guide group's next level and is unsupported otherwise),
+  and the reward-checked start (refused at once when the bag cannot take an
   unfinished challenge's reward, the reply listing every such reward's exceeded items and stores;
   guide, break and quest levels unchecked), unmapped on 7.2.
   An ask or back with no duel is refused at once; a back is forwarded, and a decline gives the
@@ -83,6 +83,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   character), `write` (the highest unlocked slot made current, the missing copies given) and
   `set_deck` (refused before 3304; the gifts, the save's watchers, `GCGDSDataNotify`,
   `GCGDSDeckUpdateNotify` and `GCGDSCurDeckChangeNotify`).
+- `src/guide.rs`: The card game guide (official `getGuideLevel`, `onGuideLevelSettle`):
+  `group_of_quest` (a quest's `GCG_GUIDE_PROGRESS` group), `current_level` and `on_settle` over
+  `GcgChallenges::guide_progress`.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile` and the give up it waits on), `CreateInviteDuel` (both seats and the give ups it waits on),
   `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (with the request to answer; each with the
@@ -163,8 +166,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   keeps the challenge's best (`is_new_record`), calling `GcgPveHooks::best_kept` on a new one,
   then reports the best to the score watchers;
   `level_data` lists the bests of a schedule's challenges as `GCGPVELevelDataInfo`. `PveStage`
-  and `plan_stage` start an Endless Swarm or puzzle stage from `GCGStartChallengeReq`'s 7.2 level
-  types 12 and 13 (`GcgPveHooks::opening_schedule`); `on_infinite_settle` scores the defeated
+  and `plan_stage` start an Endless Swarm or puzzle stage from the 7.2 stage pages' own starts
+  (`duel::on_start_infinite`, `duel::on_start_puzzle`, unanswered) or `GCGStartChallengeReq`'s
+  level types 12 and 13 (`GcgPveHooks::opening_schedule`); `on_infinite_settle` scores the defeated
   enemy cards and keeps the stage's best, `on_puzzle_settle` keeps a won stage.
 - `src/scene.rs`: The tavern scene builder (official `GCGTavernSceneBuilder`): `TavernIds`, the
   seating pick (weighed by row id), the regulars' pick, `seat` (stand points to standing guests,

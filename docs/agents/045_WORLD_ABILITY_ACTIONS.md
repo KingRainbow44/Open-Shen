@@ -3622,8 +3622,11 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     seeds, talents or not. 7.2 carries a truncated `abilitySpecialParamConfig` copy too; the
     full lists are read. Two rows naming one pair resolve in official hash order; the last row
     wins here (agent pick; the 7.2 pack's one repeat holds equal values).
-  - Client recovery: whether the 7.2 client sends `AttachAbilityStateResistance` sites as
-    invokes at all; CMB-168's in-game check carries it.
+  - Client recovery, settled statically 12-04-2026 (009): the 7.2 client sends each
+    `AttachAbilityStateResistance` it runs as an ability invoke. The action registry's static
+    constructor (0x149A98990) adds its class to the set of actions sent to the server (0x149A989F3),
+    as it does `ChangePhlogiston` (0x149A997E1); the class runs locally too and is not
+    server-only. CMB-168's in-game check stays an ordinary test.
   - Tests: resources `the_state_resistance_action_reads_its_list_states_and_ratio`,
     `a_state_resistance_row_drops_its_none_padding`,
     `ability_overrides_key_each_named_param_by_ability_and_special`,

@@ -19,7 +19,7 @@ Files the servers and their deployments read at run time: config, keys, compose 
 - `deploy-compose.yml`: The global deployment stack, project `open-shen`: NATS with
   `nats.conf`, the accounts Postgres, sdk, dispatch and Caddy on 80 and 443, on the pinned
   `open-shen` network the regions join; `REGIONS` and `DISPATCH_REGIONS` replace the config's
-  `dev` region, the image is `OPEN_SHEN_IMAGE`.
+  `dev` region, `GATE_ADDRESS` is sdk's `gate_address`, the image is `OPEN_SHEN_IMAGE`.
 - `deploy-keys-override.yml`: Mounts the private key folder `OPEN_SHEN_KEYS` read-only at
   `/keys` in sdk and dispatch and points `OPEN_SHEN__CRYPTO__KEYS_DIR` there; added after
   `deploy-compose.yml`.
@@ -30,7 +30,8 @@ Files the servers and their deployments read at run time: config, keys, compose 
   `127.0.0.1:22400` (token `ops` from `ADMIN_TOKEN`, a local default; certificate in the
   `admin-tls` volume), the `tools`-profile `cli` and the Caddy proxy on
   8080; SQLite in the `data` volume, `OPEN_SHEN_PACK` (absolute path to the folder holding `pack.toml`,
-  mounted in game and multi) required, `PUBLIC_IP` the gate's advertised IP (a host name goes in `advertise_domain`).
+  mounted in game and multi) required, `PUBLIC_IP` the gate's advertised IP and sdk's `gate_address` host (a host name goes in
+  `advertise_domain`).
 - `dev-hub-override.yml`: Swaps the `hub` volume for a bind of `OPEN_SHEN_HUB_DIR`, which must
   already exist, and runs every server as uid 10001 in group `OPEN_SHEN_GID`, so a server from
   `cargo run` on the host joins the dev stack without root (DEV_SETUP); added after
