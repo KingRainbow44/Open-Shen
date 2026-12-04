@@ -9813,7 +9813,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
     - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
       no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [x] **In-game:** `QUEST_CONTENT_ENTER_ROOM`: `quest accept 1200202 --force @<uid>` (main 12002, Calm Before the Storm) while standing at the door (-539.5, 229, 362.5 in the scene); the forced accept moves the player into room 1034 by itself (`PlayerEnterSceneNotify`, no `PersonalSceneJumpReq`, so there is no door to walk through), and 1200202 finishes as the room's `PostEnterScene` is handled.
-  - [ ] **In-game:** `QUEST_CONTENT_ENTER_VEHICLE`: `quest accept 7902714 --force @<uid>` (main 79027, The Final Treasure) and board a Waverider (gadget 45001001); the client sends `VehicleInteractReq` and 7902714 finishes.
+  - [x] **In-game:** `QUEST_CONTENT_ENTER_VEHICLE`: `quest accept 7902714 --force @<uid>` (main 79027, The Final Treasure) and board a Waverider (gadget 45001001); the client sends `VehicleInteractReq` and 7902714 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_EVENTS_ITEM_STATUS`: `quest accept 400207 --force @<uid>` (main 4002, When All Return to the Waters) and collect the event items its param lists; 400207 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_EXHIBITION_ACCUMULATE_GT_EQ`: `quest accept 7402526 --force @<uid>` (main 74025, Game of the Rich) and reach exhibition 13502001's count; 7402526 finishes.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": the exhibition rows of 13502001 to 13505001)
