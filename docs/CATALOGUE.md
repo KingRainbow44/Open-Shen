@@ -11606,7 +11606,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - unit-tested: feature-craft `a_locked_compound_unlocks_once_and_notifies`
 - [x] **FEA-111** Each processing request counts one toward `DO_COMPOUND`.
   - unit-tested: feature-craft `each_processing_request_counts_one_do_compound`
-  - [ ] **In-game:** on an account whose Adventurer Handbook lists target 60017, start processing at
+  - [x] **In-game:** on an account whose Adventurer Handbook lists target 60017, start processing at
     the cooking pot three times; the target completes.
 - [x] **FEA-112** Forging (`ForgeStartReq`, open state 37) pays materials, Mora and forge points and opens a queue; a closed forge is refused.
   - unit-tested: feature-craft `a_closed_forge_is_refused`, `starting_pays_materials_mora_and_points_and_opens_a_queue`, `queue_ids_restart_at_one_once_every_queue_is_collected`, `no_queue_id_past_the_highest_live_one_is_refused_before_paying`
@@ -18334,7 +18334,7 @@ Crates: proto, feature-craft, feature-exploration (fishing). Plans: 009, 068, 06
   - [x] **In-game:** convert a material at an Alchemy bench; the gate trace shows `CombineReq` (3580), `CombineDataNotify` (24832) at login, none undecodable, and the product reaches the bag.
 - [x] **PRO-321** `PlayerCookReq` (7106) carries the pot it cooks at: its scene group id at 2 (`cooking_gadget_group_id`, base 6) and its config id in that group at 13 (`cooking_gadget_config_id`, base 5). feature-craft's cook reads them for the quest pot's `FoodCooked` (068). Behaviour: FEA-101.
   - unit-tested: proto-v72 `v72_player_cook_req_takes_the_pot_group_at_2_and_its_config_at_13`
-  - [ ] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` on 7106 with the pot's group id as `cooking_gadget_group_id` and its config id as `cooking_gadget_config_id`, and no unknown fields.
+  - [x] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` on 7106 with the pot's group id as `cooking_gadget_group_id` and its config id as `cooking_gadget_config_id`, and no unknown fields.
 - [x] **PRO-265** Cooking decodes on their 7.2 ids: `PlayerCookReq` (7106), `PlayerCookRsp` (8867), `PlayerCookArgsRsp` (6026), `CookDataNotify` (3732), `CookRecipeDataNotify` (3020). Behaviour: FEA-101, FEA-297, FEA-98.
   - [x] **In-game:** cook a dish at a cooking pot; the gate trace shows `PlayerCookReq` (7106) answered on 8867, `CookDataNotify` (3732) and `CookRecipeDataNotify` (3020), none undecodable, and the dish reaches the bag.
 - [x] **PRO-266** The rest of the processing messages decode on their 7.2 ids: `CompoundDataNotify` (23233), `GetCompoundDataRsp` (23550), `PlayerCompoundMaterialBoostRsp` (23127), `PlayerCompoundMaterialReq` (22579), `PlayerCompoundMaterialRsp` (1895). Behaviour: FEA-107.
