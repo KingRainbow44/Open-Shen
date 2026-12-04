@@ -15,7 +15,7 @@ pub enum OverlaySource {
     Inferred,
     /// A server-only overlay row the pack ships as extracted data.
     Extracted,
-    /// Rebuilt from a recording of the official server; older packs write `Captured`.
+    /// A server-only row not in the client data; older packs write `Captured`.
     #[serde(alias = "Captured")]
     Recorded,
 }

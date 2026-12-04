@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// One boss of a season and difficulty, as the official server ran it.
+/// One boss of a season and difficulty; server-only data.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LeyLineFightRow {
@@ -57,7 +57,7 @@ impl Row for LeyLineFightRow {
     }
 }
 
-/// A season's popular characters, as the official server listed them.
+/// A season's popular characters; server-only data.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LeyLinePopularAvatarRow {
