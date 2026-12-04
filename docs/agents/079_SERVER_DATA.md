@@ -541,6 +541,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   spawns and no region finishes. Packets: as above, walking each region under a running 5174
   schedule and opening its chests; the `SceneEntityAppearNotify` chest gadgets give the listed
   chests' members.
+- [12-04-2026] The live pack still lacks 1,235 block scripts that 1,152 scene files list: 1,128 of
+  those scenes have no block script at all (1,073 of them dungeons, 263 marked unused in the scene
+  excel), and 24 lack some (scene 3 lacks 3010 to 3012, 3519, 3526, 3612, 3613 and 3701 to 3703).
+  The startup load now logs them as one `WARN` with the count and first scenes, each block at
+  debug, and one `WARN` when a player enters such a scene (`fix/world-scene-missing-block-log`).
 
 ### Common Lua module bodies
 
