@@ -230,8 +230,12 @@ Setup: `prop player_level 25`; Amber, Kaeya and Barbara owned (paths 7, 8).
 
 ## 14. Card game (TCG)
 
-1. `quest accept 7066505 --force` (Come Try Genius Invokation TCG!) and play the card game guide
-   to its end; the quest moves on.
+Setup: `prop player_level 32` (the chapter of main 70665 waits for it).
+
+1. `quest accept 7066503 --force` (Come Try Genius Invokation TCG!) and talk to Prince at the
+   Cat's Tail; plot 7066504 plays, Diona appears, and her talk starts guide duel 30101. Win it and
+   pick continue on the settle screen through 30102, 30104 and 30105; the last win finishes
+   7066505 (GCG-113).
 2. Open the deck builder, edit a deck, save it, relog; the deck and its name are as saved
    (GCG-11).
 3. Challenge a tavern NPC at the Cat's Tail in Mondstadt to a duel; the table loads, the opening
