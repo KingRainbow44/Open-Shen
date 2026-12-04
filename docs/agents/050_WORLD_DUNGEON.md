@@ -2686,3 +2686,19 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   `giving_up_not_at_once_fails_the_dungeon_and_leaves_on_the_fail_countdown`,
   `surrender_closes_the_level_on_the_fail_countdown`. In-game checks under DUN-60 and DUN-62, not
   run.
+- [12-04-2026] (21:10:00) on `fix/game-quest-rewind-restore`, DUN-9 (lane B9 note): dungeon 5106
+  (scene 40606) dropped the avatar from its born point (-0.295, -4.966, 64.873) into the abyss
+  twice with no input. No server or pack change:
+  - The born point is scene 40606's `born_pos`: its scene Lua has no `born_point_list`, and
+    official `DungeonScene::getBornPoint` then takes `born_pos` and `born_rot`, as ours does. The
+    scene has no scene tag in 7.2, and the dungeon's level entity (1120) is the element buff.
+  - 40606's level `Level_CycleDungeon02_Normal` is none of the released `CycleDungeon02`
+    levels (Morning, Dusk, Night): their born points sit near (0, 0, 15.4), its own near (-0.3,
+    -5, 64.9), shared by every scene on it (40507, 40513, 40606, 40611, 50025 to 50027).
+  - Every dungeon on that level (19, 20, 21, 5007, 5013, 5106, 5111) is `DUNGEON_STATE_TEST`, as
+    5106 was in 3.4, and none is in a dungeon entry, daily dungeon or serial row; 40606's scene
+    row is commented "test". Read as: the 7.2 client ships no floor for that level, like 3001
+    (L13-3).
+  - DUN-9's check stays open: group 240606011's challenge 187 cannot be its venue; group
+    133210421 (scene 3, challenge 251, quest 72146) is the other 7.2 group that starts a
+    `CHALLENGE_GUARD_HP` challenge.
