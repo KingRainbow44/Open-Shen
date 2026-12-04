@@ -5187,11 +5187,11 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_one_off_killed_then_created_in_one_action_stays_dead`,
     `a_gadget_killed_through_its_hp_runs_the_die_effects_then_on_die_then_raises_its_death`,
     `a_hit_killing_two_one_offs_whose_first_trigger_refreshes_runs_both_deaths_once`
-  - [ ] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
+  - [x] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
-  - [ ] **In-game:** break a destructible gadget whose group has an `ANY_GADGET_DIE` trigger by
+  - [x] **In-game:** break a destructible gadget whose group has an `ANY_GADGET_DIE` trigger by
     attacking it; the drop/effect appears and the trigger's suite change follows.
-  - [ ] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
+  - [x] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
     disappears and its ore drops. The 7.2 vein has 99999 HP and breaks when its `Gather_Ore` shield
     runs `KillSelf`; the ore is its controller's subfield drop (`src/subfield.rs`).
 - [x] **WLD-250** Ore veins and other subfield sources drop their subfield items (iron chunks,
@@ -7773,7 +7773,7 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
   - [x] **In-game:** reading the gate trace, `spawn monster 26140105 1 90` (a `Golem_Centaur` row, `mpPropID` 106) alone, then again with one co-op guest in the world; the second one's appear info carries 1.7 times the first one's `FIGHT_PROP_MAX_HP` and 1.15 times its `FIGHT_PROP_CUR_ATTACK`.
 - [x] **CMB-7** Gadgets get props as official `Gadget::assignProp`: the prop row's curve-scaled bases, else the config's flat props, else copied from their creator (base layer and level); a gadget with HP starts alive at full HP under its config's lock and invincible piles.
   - unit-tested: world-combat `a_prop_row_scales_each_base_by_its_curve`, `a_prop_row_without_a_curve_at_the_level_fails_as_official_assign_prop`, `a_config_property_gives_flat_props`, `a_creator_property_gadget_takes_its_props_from_the_creator`, `a_creator_property_gadget_copies_the_creators_unbuffed_props_and_level`, `a_gadget_with_hp_starts_alive_at_full_hp_under_its_config_piles`, `a_gadget_at_zero_hp_has_props_but_no_life`, `a_gadget_without_props_is_left_alone`
-  - [ ] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each still reacts to the interaction or the hit.
+  - [x] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each still reacts to the interaction or the hit.
 - [x] **CMB-8** Appear infos carry live fight props and life state: an avatar or monster keeps its life state, a gadget or NPC without life appears with life state 0 and no HP bar.
   - unit-tested: world-combat `appear_info_carries_live_hp_and_life_state`, `a_gadget_or_npc_without_life_appears_with_life_none`, `an_avatar_or_monster_without_life_keeps_the_default_life_state`
   - [x] **In-game:** walk to a hilichurl camp; every hilichurl shows an HP bar once hit.
