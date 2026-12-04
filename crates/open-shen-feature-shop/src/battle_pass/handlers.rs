@@ -180,7 +180,7 @@ fn reward_plan_options(
     tiers(schedule).map(option).collect()
 }
 
-/// Default options by tier, their 1-based position, since recorded rows repeat values.
+/// Default options by tier, their 1-based position, since server-only rows repeat values.
 fn tiers(schedule: &BattlePassScheduleRow) -> impl Iterator<Item = (u32, RewardPlanOption)> {
     (1..).zip(default_options(schedule))
 }
@@ -204,7 +204,7 @@ fn index_option(tier: u32, schedule_index: u32) -> RewardPlanOption {
     }
 }
 
-/// The plan row's `plan`, a choice changing nothing (none was recorded); unset without a row.
+/// The plan row's `plan`, a choice changing nothing (none is known); unset without a row.
 fn notify_plan(world: &World, player: Entity) -> u32 {
     let Some((_, season)) = current(world, player) else {
         return 0;

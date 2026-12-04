@@ -104,7 +104,7 @@ pub(crate) const OLD_SCHEDULE: u32 = 7100;
 pub(crate) const PLAN_2_SCHEDULE: u32 = 2000;
 /// Carries a `Server/BattlePassRewardPlan.json` row: plan 2 on each of its options.
 pub(crate) const PLANNED_SCHEDULE: u32 = 7300;
-/// Value and flag of each planned option, as recorded rows run: values repeat, one is 0.
+/// Value and flag of each planned option, as server-only rows run: values repeat, one is 0.
 pub(crate) const PLANNED_OPTIONS: [(u32, bool); 3] = [(10, true), (10, true), (0, false)];
 /// A `Server/BattlePassRewardPlan.json` row whose options default to plans 1 and 2.
 pub(crate) const TWO_PLAN_SCHEDULE: u32 = 7400;
