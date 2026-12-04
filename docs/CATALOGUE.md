@@ -4930,7 +4930,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `more_claims_than_two_or_with_another_cost_type_are_refused`; game
     `a_double_blossom_chest_claim_pays_twice_the_resin_and_grants_two_rolls`
   - see also: FEA-133
-  - [ ] **In-game:** at the Mondstadt ley line blossom (group 133001375, scene 3,
+  - [x] **In-game:** at the Mondstadt ley line blossom (group 133001375, scene 3,
     `tp 1561 268 -1325 3`, on a day it sits there), with at least 40 Original Resin, defeat its
     monsters and pick "Use 40 Original Resin to claim 2 times"; the resin drops by 40, the rewards
     reach the bag twice and the chest fades.
