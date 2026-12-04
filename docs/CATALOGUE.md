@@ -6589,6 +6589,7 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     "ScriptLib.StartGallery is not bound" line, and the challenge's success or failure sends
     `GalleryStopNotify` for 9001 with no "ScriptLib.StopGallery is not bound" line.
   - [ ] **In-game:** with activity 2003 scheduled as under FEA-279 and quest 7065701 finished, `tp 2875 256 -1831 3` to the draft gadget of group 133003795 and start balloon gallery 1001 from it (its start loads group 133003788, FEA-280); the countdown and score UI appear, scoring updates the counter, and when time runs out the result shows.
+    - FAIL 2026-12-04 D-19: with 2003 open and 7065701 finished, the board's Start plays a short client cutscene and sends no request, and `gallery start 1001` (start notifies sent, stage START) shows no countdown, score or balloons.
 - [x] **WLD-326** A gallery stops on its duration (time up), by script (`StopGallery`,
   `StopGalleryByReason` with the caller's interrupt flag), when the owner leaves the scene, or when
   the host quits co-op; each player still in the world gets one settle.
@@ -6602,6 +6603,7 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     `stop_gallery_by_reason_refuses_a_code_past_the_enum`,
     `every_gallery_call_on_a_missing_gallery_answers_its_failure`
   - [ ] **In-game:** with activity 2003 scheduled as under FEA-279 and quest 7065701 finished, `tp 2875 256 -1831 3` to the draft gadget of group 133003795 and start balloon gallery 1001 from it (its start loads group 133003788, FEA-280), then leave for another scene; the minigame ends with no result.
+    - FAIL 2026-12-04 D-19: with 2003 open and 7065701 finished, the board's Start plays a short client cutscene and sends no request, and `gallery start 1001` (start notifies sent, stage START) shows no countdown, score or balloons.
   - [ ] **In-game:** with a second player in the owner's world, the owner starts the Temari challenge (handball gallery 9001, started by `TemariChallenge.lua` through `SetPlayerStartGallery`; groups 133210487, 133212354, 133212358, 133213472 and 133302047 in scene 3) and the guest goes back to their own world; the owner then picks "Return to Single-Player"; after the client's reconnect the minigame UI does not come back and the quest step does not complete.
 - [x] **WLD-379** The stop notify tells the 7.2 client why a gallery stopped, so a time up does not
   read as an interrupt.
@@ -6641,6 +6643,7 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     `a_preparing_gallery_already_sets_its_revive_point`, `stop_removes_the_revive_override`;
     script-world-play `set_gallery_revive_point_needs_a_point_of_the_loaded_group`
   - [ ] **In-game:** with activity 2003 scheduled as under FEA-279 and quest 7065701 finished, `tp 2875 256 -1831 3` to the draft gadget of group 133003795 and start balloon gallery 1001 from it (its start loads group 133003788, FEA-280); with the gallery's revive point at point 795002 of group 133003795, let the whole party fall; the party revives at that point, not at a teleport waypoint.
+    - FAIL 2026-12-04 D-19: with 2003 open and 7065701 finished, the board's Start plays a short client cutscene and sends no request, and `gallery start 1001` (start notifies sent, stage START) shows no countdown, score or balloons.
 - [x] **WLD-330** `BackRebornGalleryReq` (7.2 2858) sends the player back to the running gallery's
   revive point (`GALLERY_BACK`, 83) and raises `EVENT_PLAYER_BACK_GALLERY_REVIVE_POINT` on its
   control group; mid-transfer or with no revive point it does nothing (official
@@ -6782,13 +6785,14 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     `a_coin_collect_skill_reads_its_abilities_and_leaves_the_unmapped_recharge_flag_false`
   - partial: the choice is the level's first skill, official's seeded default / the 7.2 client
     has no `CoinCollectChooseSkillReq` to change it
-  - [ ] **In-game:** with the coin collect activity 5112 open, start level 1 (gallery 33001,
+  - [x] **In-game:** with the coin collect activity 5112 open, start level 1 (gallery 33001,
     group 133004067); the gate trace shows an `AbilityChangeNotify` adding
     `ActivityAbility_CoinCollect_RocketJump` and `ActivityAbility_CoinCollect_Range_Eff` (skill 1,
     the level's first) to the avatars at the start and one taking them off when it ends.
   - [ ] **In-game:** start coin collect level 1 as above, then teleport to a waypoint away from
     the course; the gallery stops and the gate trace shows an `AbilityChangeNotify` taking both
     groups off the avatars.
+    - 2026-12-04: started with `gallery start 33001`, the level's group 133004067 (`dynamic_load`) never loads and `group reload` refuses it, so a teleport 480 m away leaves the gallery running; the start from the activity page was not tried.
 - [x] **WLD-340** Handball: a script places the ball of a running handball gallery
   (`SetHandballGalleryBallPosAndRot`), shown in its info.
   - unit-tested: world-play `a_ball_set_on_a_running_handball_gallery_fills_its_info`,
