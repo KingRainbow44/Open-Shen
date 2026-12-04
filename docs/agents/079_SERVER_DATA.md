@@ -535,6 +535,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   33881 to 33886 and 33905 to 33910) have no triggers, so no challenge starts and no
   `TowerMirrorTeamSetUp` brings the second team; the corridor chambers' groups (floor 5, scene
   33401) do. Packets: as above, for one run through a spire chamber's two halves.
+- [12-04-2026] DUN-117: pack wave99 gives scenes 33881 to 33886 and 33905 to 33916 chamber groups
+  with their challenge, half and settle triggers; floors 1144 and 1145 share floors 1142 and
+  1143's layout. Check pending.
 - [12-03-2026] 062's treasure hunt V4 regions (FEA-377): the six region groups of activity 5174,
   133403713, 133401538, 133408623, 133408933, 133402378 and 133412190 (scene 3, each the only
   group of its bundle 51740101 to 51740106), have no script in the pack, so no region chest
