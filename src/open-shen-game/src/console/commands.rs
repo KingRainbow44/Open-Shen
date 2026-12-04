@@ -5,7 +5,9 @@ use std::ops::RangeInclusive;
 use open_shen_ecs::prelude::{
     Entity, GameData, ObjectGuid, PlayerUid, Recipient, WallClock, World, emit, send,
 };
-use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, by_id, count, obtain};
+use open_shen_player_core::avatar::{
+    AddNotify, ObtainOutcome, by_id, count, obtain, unlock_constellations,
+};
 use open_shen_player_core::basic::ChatBlock;
 use open_shen_player_core::basic::daily::force_refresh;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
@@ -34,6 +36,7 @@ use open_shen_world_ability::PlayerTrainCalled;
 use open_shen_world_gadget::on_weather_change;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::forecast::force_forecast;
+use open_shen_world_scene::time::{MINUTES_PER_DAY, set_game_time_by_gm};
 use open_shen_world_scene::weather::{ClimateType, force_climate};
 
 use super::args::{ArgError, ArgReader, Names};
@@ -295,6 +298,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Op(time::parse),
         },
         CommandSpec {
+            name: "clock",
+            aliases: &[],
+            usage: CLOCK_USAGE,
+            summary: "move the player's in-world clock forward to a time of day",
+            node: Some("command.clock"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(clock),
+        },
+        CommandSpec {
             name: "suite",
             aliases: &[],
             usage: scene::SUITE_USAGE,
@@ -419,6 +431,15 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.avatar"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(avatar),
+        },
+        CommandSpec {
+            name: "talent",
+            aliases: &[],
+            usage: TALENT_USAGE,
+            summary: "unlock an owned avatar's constellations up to a count, free",
+            node: Some("command.talent"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(talent),
         },
         CommandSpec {
             name: "team",
@@ -915,6 +936,44 @@ fn daily_arg(args: &[String]) -> Result<(), String> {
     }
 }
 
+const CLOCK_USAGE: &str = "clock <hour>[:<minute>]";
+const MINUTES_PER_HOUR: u32 = 60;
+
+/// Official GM `PLAYER CHANGE_GAME_TIME`: forward to the next such minute, even when locked.
+fn clock(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let minute_of_day = clock_minute(args)?;
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+
+    let minutes = set_game_time_by_gm(world, player, minute_of_day)
+        .map_err(|error| format!("game time of {uid} not set: {error}"))?;
+    let day = minutes / u64::from(MINUTES_PER_DAY);
+    let (hour, minute) = (
+        minute_of_day / MINUTES_PER_HOUR,
+        minute_of_day % MINUTES_PER_HOUR,
+    );
+
+    Ok(vec![format!(
+        "set the game clock to {hour:02}:{minute:02} of day {day}"
+    )])
+}
+
+/// The one `<hour>[:<minute>]` word as a minute of the day, 00:00 to 23:59.
+fn clock_minute(args: &[String]) -> Result<u32, String> {
+    let usage = || format!("usage: {CLOCK_USAGE}");
+    let [time] = args else {
+        return Err(usage());
+    };
+    let (hour, minute) = time.split_once(':').unwrap_or((time, "0"));
+    let (Ok(hour), Ok(minute)) = (hour.parse::<u32>(), minute.parse::<u32>()) else {
+        return Err(usage());
+    };
+    if hour >= MINUTES_PER_DAY / MINUTES_PER_HOUR || minute >= MINUTES_PER_HOUR {
+        return Err(usage());
+    }
+
+    Ok(hour * MINUTES_PER_HOUR + minute)
+}
+
 /// Official GM `AVATAR ADD`: an owned id is refused, not turned into constellation items.
 fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let usage = || "usage: avatar add <avatar_id>".to_owned();
@@ -954,6 +1013,56 @@ fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
         ObtainOutcome::Created { .. } => Ok(vec![format!("added avatar {}", id.0)]),
         outcome => Err(format!("avatar {} not added: {outcome:?}", id.0)),
     }
+}
+
+const TALENT_USAGE: &str = "talent unlock <avatar_id> <count>";
+
+/// The constellation count a talent line may ask for; a 7.2 skill depot lists six talents.
+const MAX_CONSTELLATIONS: u32 = 6;
+
+/// Official GM `TALENT UNLOCK <talent_id>` on each of the current depot's first `count` talents.
+fn talent(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let data = world.resource::<GameData>().0.clone();
+    // The world never learns the caller's language, so names are English.
+    let names = Names {
+        index: data.names(),
+        lang: Lang::En,
+        quests: data.quest(),
+    };
+    let (id, count) = talent_args(args, &names)?;
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let avatar = by_id(world, player, id).ok_or_else(|| format!("{uid} has no avatar {}", id.0))?;
+
+    let unlocked = unlock_constellations(world, avatar, count)
+        .map_err(|error| format!("avatar {} of {uid}: {error}", id.0))?;
+
+    Ok(vec![format!(
+        "unlocked {} constellations of avatar {}, {count} in all",
+        unlocked.len(),
+        id.0
+    )])
+}
+
+/// The avatar, by id or English name, and the constellation count of `unlock <avatar> <count>`.
+fn talent_args(args: &[String], names: &Names<'_>) -> Result<(AvatarId, usize), String> {
+    let usage = || format!("usage: {TALENT_USAGE}");
+    let [unlock, rest @ ..] = args else {
+        return Err(usage());
+    };
+    if !unlock.eq_ignore_ascii_case("unlock") || rest.len() != 2 {
+        return Err(usage());
+    }
+
+    let mut reader = ArgReader::new(rest);
+    let id = reader
+        .id("avatar_id", NameKind::Avatar, names)
+        .map_err(|error| error.to_string())?;
+    let count = reader.u32("count").map_err(|error| error.to_string())?;
+    if count > MAX_CONSTELLATIONS {
+        return Err(format!("count must be in 0..={MAX_CONSTELLATIONS}"));
+    }
+
+    Ok((AvatarId(id), count as usize))
 }
 
 const TEAM_USAGE: &str = "team set <avatar_id...>";
@@ -2797,6 +2906,7 @@ mod tests {
             row(NameKind::Monster, 21010101, "Hilichurl"),
             row(NameKind::Gadget, 70211101, "Chest"),
             row(NameKind::Scene, 3, "BigWorld"),
+            row(NameKind::Avatar, 10000032, "Bennett"),
         ];
         NameIndex::from_rows(BTreeMap::from([(Lang::En, english)]))
     }
@@ -3822,6 +3932,52 @@ mod tests {
         assert_eq!(parse("CLAIM"), Ok(DailyTaskAction::Claim));
         let usage = Err(format!("usage: {DAILYTASK_USAGE}"));
         for refused in ["", "set", "add 43211", "set x", "set 43211 -1", "claim 1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn clock_reads_an_hour_or_an_hour_and_minute_of_the_day() {
+        let parse = |line: &str| clock_minute(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("0"), Ok(0));
+        assert_eq!(parse("7"), Ok(420));
+        assert_eq!(parse("06:30"), Ok(390));
+        assert_eq!(parse("23:59"), Ok(1439));
+        let usage = Err(format!("usage: {CLOCK_USAGE}"));
+        for refused in ["", "24", "12:60", "7:", ":30", "x", "-1", "7:30 2", "7.5"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn talent_reads_unlock_an_avatar_and_a_count_up_to_six() {
+        let (index, quests) = (index(), QuestTables::default());
+        let names = Names {
+            index: &index,
+            lang: Lang::En,
+            quests: &quests,
+        };
+        let parse = |line: &str| talent_args(&super::super::args::tokenize(line).unwrap(), &names);
+
+        assert_eq!(parse("unlock 10000032 6"), Ok((AvatarId(10000032), 6)));
+        assert_eq!(parse("UNLOCK bennett 0"), Ok((AvatarId(10000032), 0)));
+        assert_eq!(
+            parse("unlock 10000032 7"),
+            Err("count must be in 0..=6".to_owned())
+        );
+        assert_eq!(
+            parse("unlock 10000032 x"),
+            Err("count must be a number, got x".to_owned())
+        );
+        let usage = Err(format!("usage: {TALENT_USAGE}"));
+        for refused in [
+            "",
+            "unlock",
+            "unlock 10000032",
+            "lock 10000032 1",
+            "unlock 1 2 3",
+        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }

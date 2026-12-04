@@ -29,9 +29,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `team`, `heal`, `killall`, `energy`, `hp`, `serverbuff`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `questblock`, `talk`, `heal`, `killall`, `energy`, `hp`, `kill`, `serverbuff`,
-  `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `suite`, `dynamicgroup`, `group`,
+  `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `clock`, `suite`, `dynamicgroup`, `group`,
   `leveltag`, `dungeon`, `dungeonteam`, `dailytask`, `daily`, `permission`,
-  `openstate`, `relog`, `chatban`, `avatar`, `weather`, `grouplink`, `widget`, `train`, `abysswar`, `gcg`,
+  `openstate`, `relog`, `chatban`, `avatar`, `talent`, `weather`, `grouplink`, `widget`, `train`, `abysswar`, `gcg`,
   `home`, `actdungeon`, `activity`, `fungus`, `fungustrain`, `expedition`, `mpplay`, `sceneplay`, `gallery`, `hideandseek`, `rankedmatch`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
   <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
@@ -48,7 +48,11 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `talk finish <talk_id>` is custom, player-quest's `talk::on_talk` with no NPC entity; `team set <avatar_id...>`
   is custom, the seam's `set_up_current_team` with the owned avatars in order; `avatar add <id>` is custom, player-core's `obtain`
   with the add notify, taking an English name too, refusing an unknown or already owned avatar
-  and a player still on the born screen; `weather <climate> [forecasts]|clear` is custom, official
+  and a player still on the born screen; `talent unlock <avatar_id> <count>` is custom, official
+  GM `TALENT UNLOCK` by count through player-core's `unlock_constellations`, refusing a count below
+  the unlocked ones; `clock <hour>[:<minute>]` is custom, official GM `PLAYER CHANGE_GAME_TIME`
+  through world-scene's `set_game_time_by_gm`, refused to a co-op guest;
+  `weather <climate> [forecasts]|clear` is custom, official
   GM `WEATHER` through world-scene's `force_climate` on the weather area the target stands in
   and `force_forecast` on that many of its forecasts,
   then world-gadget's `on_weather_change` on the target's scene (official GM does not);

@@ -216,7 +216,63 @@ pub fn check_unlock_talent(
     })
 }
 
-/// Pays, unlocks, rebuilds `Talent`, then sends `AvatarUnlockTalentNotify` and the mixin notifies.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum ConstellationError {
+    #[error("the avatar has no current skill depot")]
+    NoDepot,
+    #[error("its skill depot has only {0} constellations")]
+    PastDepot(usize),
+    #[error("{0} constellations are unlocked already, and none are taken back")]
+    BelowUnlocked(usize),
+}
+
+/// The talents `count` constellations hold: the depot's first `count`, `None` past its list.
+pub fn constellation_talents(depot: &AvatarSkillDepotRow, count: usize) -> Option<Vec<TalentId>> {
+    let talents: Vec<TalentId> = depot
+        .talents
+        .iter()
+        .filter(|id| **id != 0)
+        .take(count)
+        .map(|id| TalentId(*id))
+        .collect();
+    (talents.len() == count).then_some(talents)
+}
+
+/// Official GM `TALENT UNLOCK` on each of the first `count` talents still locked; those unlocked.
+pub fn unlock_constellations(
+    world: &mut World,
+    avatar: Entity,
+    count: usize,
+) -> Result<Vec<TalentId>, ConstellationError> {
+    let data = world.resource::<GameData>().0.clone();
+    let depots = world.get::<AvatarDepots>(avatar);
+    let (Some(row), Some(state)) = (
+        depots.and_then(|depots| data.avatar().skill_depots.get(depots.current)),
+        depots.and_then(AvatarDepots::current_state),
+    ) else {
+        return Err(ConstellationError::NoDepot);
+    };
+    let unlocked = state.talents.len();
+    if count < unlocked {
+        return Err(ConstellationError::BelowUnlocked(unlocked));
+    }
+    let Some(talents) = constellation_talents(row, count) else {
+        let listed = row.talents.iter().filter(|id| **id != 0).count();
+        return Err(ConstellationError::PastDepot(listed));
+    };
+
+    let missing: Vec<TalentId> = talents
+        .into_iter()
+        .filter(|talent| !state.talents.contains(talent))
+        .collect();
+    for talent in &missing {
+        add_talent(world, avatar, *talent);
+    }
+
+    Ok(missing)
+}
+
+/// Pays, then `add_talent`.
 pub fn unlock_talent(world: &mut World, plan: TalentPlan) {
     let TalentPlan {
         avatar,
@@ -224,7 +280,11 @@ pub fn unlock_talent(world: &mut World, plan: TalentPlan) {
         cost,
     } = plan;
     pay(world, cost);
+    add_talent(world, avatar, talent);
+}
 
+/// Official `internalAddTalent`: unlocks, rebuilds `Talent`, then the unlock and mixin notifies.
+fn add_talent(world: &mut World, avatar: Entity, talent: TalentId) {
     let Some(mut depots) = world.get::<AvatarDepots>(avatar).cloned() else {
         return;
     };
@@ -701,6 +761,29 @@ mod tests {
     }
 
     #[test]
+    fn constellation_talents_are_the_depots_first_ids_and_none_past_its_list() {
+        let ayaka = AvatarSkillDepotRow {
+            id: SkillDepotId(201),
+            talents: vec![21, 22, 23, 24, 25, 26],
+            ..AvatarSkillDepotRow::default()
+        };
+        let cut = AvatarSkillDepotRow {
+            talents: vec![901, 902, 903, 0, 0, 0],
+            ..AvatarSkillDepotRow::default()
+        };
+        let talents = |depot, count| {
+            constellation_talents(depot, count).map(|ids| ids.iter().map(|id| id.0).collect())
+        };
+
+        assert_eq!(talents(&ayaka, 0), Some(Vec::new()));
+        assert_eq!(talents(&ayaka, 2), Some(vec![21, 22]));
+        assert_eq!(talents(&ayaka, 6), Some(vec![21, 22, 23, 24, 25, 26]));
+        assert_eq!(talents(&ayaka, 7), None);
+        assert_eq!(talents(&cut, 3), Some(vec![901, 902, 903]));
+        assert_eq!(talents(&cut, 4), None);
+    }
+
+    #[test]
     fn an_unknown_depot_opens_nothing() {
         let mut state = DepotState::default();
         open_depot(&tables(), SkillDepotId(9), 6, &mut state);
@@ -950,6 +1033,48 @@ mod tests {
             assert_eq!(map, [(9302, 3)]);
             let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
             assert_eq!(scene.proud_skill_extra_level_map[&9302], 3);
+        }
+
+        #[test]
+        fn unlocking_up_to_two_constellations_is_free_and_adds_the_second_s_extra_level() {
+            let (mut harness, avatar, guid) = with_avatar();
+
+            let unlocked = unlock_constellations(&mut harness.world, avatar, 2).unwrap();
+
+            assert_eq!(unlocked, [TalentId(TALENTS[0]), TalentId(TALENTS[1])]);
+            let sent = harness.sent();
+            let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+            let notifies = kinds
+                .iter()
+                .filter(|kind| **kind == MessageKind::AvatarUnlockTalentNotify)
+                .count();
+            assert_eq!(notifies, 2);
+            assert_eq!(kinds.last(), Some(&MessageKind::ProudSkillExtraLevelNotify));
+            let extra = ProudSkillExtraLevelNotify::try_from(sent.last().unwrap().clone()).unwrap();
+            assert_eq!(extra.avatar_guid, guid.0);
+            assert_eq!((extra.talent_index, extra.extra_level), (2, 3));
+            let info = avatar_info(&harness.world, avatar).unwrap();
+            assert_eq!(info.talent_id_list, [TALENTS[0], TALENTS[1]]);
+            let map: Vec<_> = info.proud_skill_extra_level_map.into_iter().collect();
+            assert_eq!(map, [(9302, 3)]);
+        }
+
+        #[test]
+        fn unlocking_constellations_adds_only_the_missing_and_refuses_fewer_or_past_the_depot() {
+            let (mut harness, avatar, _) = with_avatar();
+            unlock_constellations(&mut harness.world, avatar, 1).unwrap();
+            harness.sent();
+
+            let fewer = unlock_constellations(&mut harness.world, avatar, 0);
+            let past = unlock_constellations(&mut harness.world, avatar, 4);
+            let same = unlock_constellations(&mut harness.world, avatar, 1);
+            let third = unlock_constellations(&mut harness.world, avatar, 3);
+
+            assert_eq!(fewer, Err(ConstellationError::BelowUnlocked(1)));
+            assert_eq!(past, Err(ConstellationError::PastDepot(3)));
+            assert_eq!(same, Ok(Vec::new()));
+            assert_eq!(third, Ok(vec![TalentId(TALENTS[1]), TalentId(TALENTS[2])]));
+            assert_eq!(crate::avatar::talent_count(&harness.world, avatar), 3);
         }
 
         #[test]

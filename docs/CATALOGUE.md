@@ -1457,6 +1457,11 @@ Crates: game (`console/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
 - [x] **ACC-218** `avatar add <id|name>` gives a character with its add notify, refusing an owned or unknown one and a player on the born screen.
   - unit-tested: game `avatar_add_obtains_a_new_avatar`, `avatar_add_takes_an_english_avatar_name`, `avatar_add_refuses_a_player_still_on_the_born_screen`, `avatar_add_refuses_an_owned_or_unknown_avatar_and_a_bad_line`
   - [x] **In-game:** type `avatar add 10000025 @<uid>` on stdin, then open Party Setup without a relog; Xingqiu is listed and can be put in the team. `avatar add 10000025 @<uid>` again; the reply says he is already owned and no constellation item arrives.
+- [x] **ACC-326** `talent unlock <avatar_id|name> <count>` unlocks the target's owned avatar's constellations up to `count` (0 to 6), the first `count` talents of its current skill depot, free and in order, as official GM `TALENT UNLOCK <talent_id>` does one at a time: `AvatarUnlockTalentNotify` for each, then the talent's extra skill levels (`ProudSkillExtraLevelNotify`) and charge counts; a count below the unlocked ones or past the depot's list is refused.
+  - plan: 034, 056
+  - unit-tested: player-core `constellation_talents_are_the_depots_first_ids_and_none_past_its_list`, `unlocking_up_to_two_constellations_is_free_and_adds_the_second_s_extra_level`, `unlocking_constellations_adds_only_the_missing_and_refuses_fewer_or_past_the_depot`; game `talent_reads_unlock_an_avatar_and_a_count_up_to_six`
+  - [ ] **In-game:** with Bennett (10000032) owned at no constellation, type `talent unlock 10000032 3 @<uid>` on stdin; the reply says 3 constellations were unlocked, and without a relog his Constellation screen shows the first three lit and his Elemental Skill's talent level shows +3.
+  - [ ] **In-game:** then `talent unlock 10000032 1 @<uid>`; the reply refuses it, as 3 are unlocked, and the Constellation screen is unchanged.
 - [x] **ACC-219** `recharge card <config_id>` grants a card product as if bought (the Welkin card's first Primogems), `recharge battle-pass` the paid battle pass track; the purchase path is FEA-61.
   - unit-tested: game `recharge_parses_into_a_product_grant`, `a_card_product_runs_the_shops_grant`, `a_product_the_shop_refuses_or_an_unset_kind_is_refused`, `a_battle_pass_product_reaches_the_paid_track_unlock`
   - [x] **In-game:** type `recharge card 101 @<uid>` on stdin; the reply says `granted product 101 to <uid>` and the Welkin card's first 90 Primogems arrive.
@@ -1612,6 +1617,11 @@ Crates: game (`console/`), admin, sdk, player-core. Plans: 034, 035. Milestones:
   - unit-tested: player-core `a_forced_refresh_pulls_a_later_saved_boundary_back_and_refreshes_once`; game `daily_takes_only_refresh`
   - see also: ACC-86, FEA-151
   - [x] **In-game:** on an account whose server log shows `daily reset of ... was at ... ms, after now; held` at login, type `daily refresh @<uid>` on stdin; the reply names that later reset, and the gate trace shows `InvestigationQuestDailyNotify` (20737) again right away, which the client acks with 22957; a `tp` to a waypoint after that sends none.
+- [x] **ACC-325** `clock <hour>[:<minute>]` moves the target's in-world game clock (the one `PlayerGameTimeNotify` carries) forward to the next such time of day, never back and even while the time is locked, as official GM `PLAYER CHANGE_GAME_TIME`; a co-op guest, who does not own its scene, is refused.
+  - plan: 034, 039
+  - unit-tested: world-scene `a_gm_time_set_moves_a_locked_clock_to_the_next_such_minute_and_refuses_a_guest`; game `clock_reads_an_hour_or_an_hour_and_minute_of_the_day`
+  - [ ] **In-game:** in the big world at daytime, type `clock 22:00 @<uid>` on stdin; the reply says `set the game clock to 22:00 of day <n>`, and without a relog the sky turns to night and the time on the Paimon menu's clock reads 22:00.
+  - [ ] **In-game:** with a second client joined as a co-op guest, type `clock 6 @<guest uid>`; the reply says the guest does not own its scene and the host's clock is unchanged.
 
 ### 1.44 Feature commands
 Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, feature-home, feature-activity, world-play. Plans: 034, 069, 072, 074, 075, 062, 051. Milestone: M8.

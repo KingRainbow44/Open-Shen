@@ -66,6 +66,30 @@ pub fn force_set_game_time(world: &mut World, minute_of_day: u32, extra_days: u3
     refresh_weather_on_time(world);
 }
 
+/// Official GM `CHANGE_GAME_TIME`'s `forceSetGameTime`: refused to a guest; the new total minutes.
+pub fn set_game_time_by_gm(
+    world: &mut World,
+    player: Entity,
+    minute_of_day: u32,
+) -> Result<u64, SceneError> {
+    let uid = world
+        .get::<PlayerUid>(player)
+        .map(|uid| uid.0)
+        .ok_or(SceneError::NotInScene(player))?;
+    let scene_owner = world
+        .get::<ScenePresence>(player)
+        .and_then(|presence| world.get::<SceneRoot>(presence.scene))
+        .map(|root| root.owner);
+    // Official lets a player with no current scene through.
+    if scene_owner.is_some_and(|owner| owner != uid) {
+        return Err(SceneError::NotSceneOwner(uid));
+    }
+
+    force_set_game_time(world, minute_of_day, 0);
+
+    Ok(game_minutes(world))
+}
+
 /// Official `SkipTeyvatTime`'s clock half: on by `minutes`, then the Lua notify to `scene`.
 pub fn skip_game_time(
     world: &mut World,
@@ -859,6 +883,31 @@ mod tests {
 
         skip_game_time(&mut harness.world, owner, scene, 1440, 0).unwrap();
         assert_eq!(game_minutes(&harness.world), start + 1440);
+    }
+
+    #[test]
+    fn a_gm_time_set_moves_a_locked_clock_to_the_next_such_minute_and_refuses_a_guest() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let owner = harness.player(harness.owner);
+        let guest = harness.add_player(Uid(20));
+        harness.join(owner, scene);
+        harness.join(guest, scene);
+        advance(&mut harness.world, 600_000);
+        lock_game_time(&mut harness.world, TimeLock::Locked);
+
+        let by_guest = set_game_time_by_gm(&mut harness.world, guest, 390);
+        assert!(matches!(by_guest, Err(SceneError::NotSceneOwner(Uid(20)))));
+        assert_eq!(game_minutes(&harness.world), 600);
+
+        let minutes = set_game_time_by_gm(&mut harness.world, owner, 390).unwrap();
+
+        assert_eq!(minutes, 1440 + 390);
+        assert_eq!(game_minutes(&harness.world), 1440 + 390);
+        let owned = crate::world::owned_world(&harness.world).unwrap();
+        assert_eq!(owned.game_ms, (1440 + 390) * GAME_MS_PER_MINUTE);
+        let later = set_game_time_by_gm(&mut harness.world, owner, 1200).unwrap();
+        assert_eq!(later, 1440 + 1200);
     }
 
     #[test]

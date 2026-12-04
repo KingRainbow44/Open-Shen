@@ -57,8 +57,9 @@ pub use obtain::{
 };
 pub use persist::{AVATARS, CooldownRestore};
 pub use skill::{
-    DepotState, ProudSkillId, SkillPlan, TalentId, TalentPlan, check_skill_upgrade,
-    check_unlock_talent, extra_levels, unlock_talent, upgrade_skill,
+    ConstellationError, DepotState, ProudSkillId, SkillPlan, TalentId, TalentPlan,
+    check_skill_upgrade, check_unlock_talent, constellation_talents, extra_levels,
+    unlock_constellations, unlock_talent, upgrade_skill,
 };
 pub use skin::{
     AvatarFashion, PhotographPoseId, SkinPlan, TraceEffectId, TracePlan, Wardrobe, WeaponSkinId,

@@ -255,6 +255,7 @@ pub enum CommandError {
 | `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
 | `chatban` | | `chatban <seconds> \| chatban off` | `command.chatban` | Online | custom | 033 |
 | `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
+| `talent` | | `talent unlock <avatar_id> <count>` | `command.talent` | Online | custom | 056 |
 | `team` | | `team set <avatar_id...>` | `command.team` | Online | custom | 056 |
 | `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert [forecasts] \| weather clear` | `command.weather` | Online | custom | 039, 049 |
 | `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
@@ -283,6 +284,7 @@ pub enum CommandError {
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
 | `rolecombat` | | `rolecombat win \| rolecombat reset` | `command.rolecombat` | Online | custom | 082, 032 (with `feature-role-combat`) |
 | `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
+| `clock` | | `clock <hour>[:<minute>]` | `command.clock` | Online | custom | 039 |
 | `suite` | | `suite <group_id> <suite_id>` | `command.suite` | Online | custom | 046 |
 | `dynamicgroup` | | `dynamicgroup reg <group_id>` | `command.dynamicgroup` | Online | custom | 046 |
 | `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source] \| group droptag <group_id> <config_id> <drop_tag> [level] \| group setvar <group_id> <name> <value> \| group reload <group_id>` | `command.group` | Online | custom | 046, 048 |
@@ -351,6 +353,17 @@ so a `TALK_EXEC_SET_GADGET_STATE`, which needs the talked-to gadget, fails and s
 there as official does, answering `talk <id> stopped at a failing finish exec`; a talk with no
 row answers `no talk <id>`, a finished one `finished talk <id>`.
 
+`clock <hour>[:<minute>]` is official GM `PLAYER CHANGE_GAME_TIME <game_time> <extra_days>`
+(`procPlayer`), `PlayerBasicComp::forceSetGameTime`, through 039's `set_game_time_by_gm`: the
+world's game clock, the one `ChangeGameTimeReq` and `PlayerGameTimeNotify` carry, goes forward to
+the next such minute of the day, never back, even when the time is locked; the forecast refresh,
+the game time quest contents and `PlayerGameTimeNotify` follow as for the request. As official, a
+player who does not own the scene it stands in is refused, so a co-op guest cannot move the
+host's clock (`game time of <uid> not set: <uid> does not own the scene it is in`). The time is
+`H` or `H:MM`, 00:00 to 23:59, and official's `extra_days` is left out (agent). It answers `set the
+game clock to HH:MM of day <n>`. Named `clock` as requested, since `time` is the region's wall
+clock (agent).
+
 `avatar add <avatar_id>` is official GM `AVATAR ADD` (`procAvatar`): 056's `obtain` with
 `ActionReasonType::GM` and `AddNotify::Send`, official `addFormalAvatar` with `is_notify` set, so
 the avatar arrives with its initial weapon and `AvatarAddNotify`, and joins the current team of
@@ -365,6 +378,20 @@ collide with avatar ids, so they are refused as unknown, and the other `AVATAR` 
 (`ADD_BATCH`, `DEL`, `CHANGE`, `ELEM` and the trial and slot ones) are not built. A name
 resolves through the pack's name index (`NameKind::Avatar`, `ArgReader::id`) in English only, as
 the world running a custom command does not know the caller's language (agent).
+
+`talent unlock <avatar_id> <count>` is official GM `TALENT UNLOCK <talent_id>` (`procTalent`,
+`TalentComp::forceUnlockTalent`), taken by count as requested: 056's `unlock_constellations`
+force unlocks each of the first `count` talents (0 to 6) of the avatar's current skill depot
+list (`AvatarSkillDepotExcelConfigData.talents`, zeros skipped) that is still locked, in list
+order, through official `internalAddTalent`, the same path as `UnlockAvatarTalentReq` without its
+open state, order and cost checks: `AvatarUnlockTalentNotify` to the world, then each new
+talent's `ProudSkillExtraLevelNotify` and `AvatarSkillMaxChargeCountNotify` in mixin order, and
+the `TalentUnlocked` player event. The avatar is an owned one, by id or English name (`<uid> has
+no avatar <id>`). Official removes talents only all at once (`TALENT LOCK ALL`, which also logs
+the player out), so a count below the unlocked ones is refused (`<n> constellations are unlocked
+already, and none are taken back`), as is one past the depot's list. It answers `unlocked <n>
+constellations of avatar <id>, <count> in all`. Named after official's `TALENT UNLOCK` (agent).
+
 `killall [all|group_id] [force]` takes official GM `KILL MONSTER ALL`'s scope bare: in a dungeon every
 monster of the target's scene, elsewhere only those in the target's view (`PlayerView.visible`,
 our stand-in for official's `getSurroundEntities` around the avatar, so no radius argument). With
@@ -1120,7 +1147,13 @@ Unit tests:
   `avatar_add_takes_an_english_avatar_name`,
   `avatar_add_refuses_a_player_still_on_the_born_screen`,
   `avatar_add_refuses_an_owned_or_unknown_avatar_and_a_bad_line`,
-  `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line`.
+  `lockpoint_relocks_the_listed_points_and_refuses_a_bad_line`; argument tests
+  `clock_reads_an_hour_or_an_hour_and_minute_of_the_day` and
+  `talent_reads_unlock_an_avatar_and_a_count_up_to_six`. Their worlds are tested where they live:
+  world-scene's `a_gm_time_set_moves_a_locked_clock_to_the_next_such_minute_and_refuses_a_guest`,
+  player-core's `constellation_talents_are_the_depots_first_ids_and_none_past_its_list`,
+  `unlocking_up_to_two_constellations_is_free_and_adds_the_second_s_extra_level` and
+  `unlocking_constellations_adds_only_the_missing_and_refuses_fewer_or_past_the_depot`.
 - `exec.rs` (test world built with the real owning plugins and a test resource pack):
   `a_rejected_grant_leaves_the_bag_unchanged`, `heal_restores_every_team_avatar`,
   `a_currency_prop_grants_or_pays_the_difference`,
@@ -1259,6 +1292,10 @@ feature each proves:
   `daily::force_refresh`.
 - [x] `commands.rs`: the stock `talk finish` custom command over 060's `on_talk`, its test in
   `exec.rs`'s quest world.
+- [x] `commands.rs`: the argument test, then the stock `clock` custom command over 039's
+  `set_game_time_by_gm`, tested in world-scene.
+- [x] `commands.rs`: the argument test, then the stock `talent unlock` custom command over 056's
+  `unlock_constellations`, tested in player-core.
 
 ## Open questions
 
@@ -1951,3 +1988,18 @@ None.
   can finish talk 35801 (ACC-70) without NPC 1006. Test
   `talk_finish_runs_the_talks_execs_and_finishes_the_step_waiting_on_it`, seen failing on
   `todo!()` first. In-game check under ACC-324, not run.
+- [12-04-2026] (17:32:00) On `feat/game-clock-and-const-commands`: `clock <hour>[:<minute>]`
+  (node `command.clock`, Online, custom, ACC-325), official GM `PLAYER CHANGE_GAME_TIME` through
+  world-scene's new `set_game_time_by_gm`, so a tester can reach night-only content (QST-286).
+  Tests `a_gm_time_set_moves_a_locked_clock_to_the_next_such_minute_and_refuses_a_guest` and
+  `clock_reads_an_hour_or_an_hour_and_minute_of_the_day`, seen failing on `todo!()` first. In-game
+  checks under ACC-325, not run.
+- [12-04-2026] (17:32:00) On `feat/game-clock-and-const-commands`: `talent unlock <avatar_id>
+  <count>` (node `command.talent`, Online, custom, ACC-326), official GM `TALENT UNLOCK` by count
+  through player-core's new `unlock_constellations`, for CMB-88's constellation check. Official
+  `TALENT LOCK ALL` (every talent off, then a logout) is not built, so a count below the unlocked
+  ones is refused. Tests `constellation_talents_are_the_depots_first_ids_and_none_past_its_list`,
+  `unlocking_up_to_two_constellations_is_free_and_adds_the_second_s_extra_level`,
+  `unlocking_constellations_adds_only_the_missing_and_refuses_fewer_or_past_the_depot` and
+  `talent_reads_unlock_an_avatar_and_a_count_up_to_six`, seen failing on `todo!()` first. In-game
+  checks under ACC-326, not run.
