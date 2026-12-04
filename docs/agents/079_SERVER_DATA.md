@@ -7018,10 +7018,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the opening board.
 - **Packets:** `GCGAskDuelRsp` (down, 27205) and the first `GCGMessagePackNotify` packs of a
   started game, for each of the guide games 30101, 30102, 30104 and 30105 and any other game id
-  seen: the cards in each side's summon, support and combat status zones before the first draw,
+  started: the cards in each side's summon, support and combat status zones before the first draw,
   each side's active character, and whether the `ON_STAGE` phase change allows that side.
 - **Derivation:** field cards present before the draw, minus a mode's own statuses, are the
   side's init card list, in zone order; an active character set before `ON_STAGE`, with that
   side left out of the phase's allowed list, gives its index plus 1. One start per game id.
-- **Recoverable:** full for the games recorded.
+- **Recoverable:** full, one start per game id.
 - **Recorded:** `[12-04-2026]` plan 076, `fix/feature-gcg-guide-redraw` (GCG-113).
