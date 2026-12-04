@@ -564,7 +564,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.5** Region list and dispatch (4 tests): PLT-56, PLT-57, PLT-60, PLT-61
 - [ ] **PLT 14.6** KCP (6 tests): PLT-62, PLT-64, PLT-65, PLT-66, PLT-251, PLT-254
 - [ ] **PLT 14.7** Gate sessions: frames, keys, version and limits (9 tests): PLT-73, PLT-75, PLT-83, PLT-84, PLT-313
-- [ ] **PLT 14.8** Gate login, routing and kicks (9 tests): PLT-87, PLT-255, PLT-256, PLT-257, PLT-258, PLT-90, PLT-95, PLT-97
+- [ ] **PLT 14.8** Gate login, routing and kicks (10 tests): PLT-87, PLT-255, PLT-256, PLT-257, PLT-258, PLT-90, PLT-95, PLT-97
 - [ ] **PLT 14.9** Node: the region registry and login arbitration (5 tests): PLT-100, PLT-102, PLT-107, PLT-109
 - [ ] **PLT 14.10** Dbgate: the region's database door (5 tests): PLT-111, PLT-116, PLT-117, PLT-118, PLT-119
 - [ ] **PLT 14.11** Storage backends and the save blob (3 tests): PLT-125
