@@ -2429,7 +2429,7 @@ Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
     `without_a_vision_table_ranged_entities_are_never_candidates`
   - [ ] **In-game:** with quest 390 at the Stormterror's Lair seals (after 39004), go to group 133007229's seal (scene 3, near x 2858, z 291) and touch light point 971 (near x 2974, z 352), 2 to 3 cells of 40 m from the seal; the seal stays in sight and the orb gadget 70950005 spawns and floats around the avatar. The pack's `Server/VisionLevel.json` holds `VISION_LEVEL_LITTLE_REMOTE` at range 160, width 40.
   - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise still shows trees, chests and monsters as they come in range.
-  - [ ] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and monsters ahead appear as they come in range (the vision table is preset).
+  - [x] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and monsters ahead appear as they come in range (the vision table is preset).
 - [x] **WLD-63** A present but empty vision file, or one whose rows name an unknown level, miss a
   level or give a zero width, fails the start with `GameError::Vision` (only a missing file falls
   back to the seed).
@@ -3627,7 +3627,7 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     `leaving_the_scene_inside_a_region_raises_leave_region`,
     `a_region_loaded_around_a_hidden_avatar_waits_for_it_to_show`,
     `a_region_loaded_around_a_standing_avatar_enters_it_on_the_next_pass`
-  - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
+  - [x] **In-game:** step into the start region of a seelie; it starts moving along its route.
   - [x] **In-game:** stand in a region whose group logs its ENTER trigger and switch avatars; the
     server log shows the ENTER trigger once, from the first avatar, and none for the switch.
   - [x] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
@@ -12137,6 +12137,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     133301087 (scene 3, `V3_0/AranaraCollection`) loads; mailbox gadget 87001 shows state 203 (201
     for one page, 202 for two), and picking worktop option 75 on gadget 87002 collects them and
     resets it to 0.
+    - FAIL 2026-12-04 A-30: after the three steps (each finished at its forced accept) the group loads mailbox 87001 at state 0, not 203.
 - [x] **FEA-171** Group link bundles: an open activity registers its bundles (or the `grouplink` console command), each with its map mark and groups; the owner and a joining guest get `GroupLinkAllNotify` (rank 5800, after the owner's first scene init); a settled or removed activity drops its bundles and their marks.
   - unit-tested: feature-exploration `register_needs_the_row_an_open_activity_and_no_bundle_held`, `a_registered_bundle_takes_the_row_defaults_and_asks_for_its_groups`, `a_default_activated_bundle_registers_active_with_no_activate_call`, `an_activity_settle_drops_its_bundles_and_its_finished_set`, `clear_unregisters_every_bundle_at_once_and_forgets_the_finished_sets`, `login_drops_bundles_of_closed_activities_and_asks_for_the_rest_again`, `a_relogin_keeps_every_bundle_and_asks_for_no_group`, `the_world_notify_lists_the_owners_bundles_and_nothing_for_a_player_without_any`
   - partial: the mark shown at register reads `isDefaultShowMark` (the column official 3.4 marks as the default mark, 069), and `isDefaultActivate` the `Server/GroupLinksBundleDefault.json` overlay, seeded from official 3.4 for the 209 bundles it shares with 7.2 (153 active, pack format 2.21), and bundles 53500101 to 53500108 active by default too (217 bundles, 161 active) / the other 347 post-3.4 bundles have no row and start deactivated
