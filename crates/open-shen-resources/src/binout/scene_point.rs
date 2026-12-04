@@ -78,6 +78,8 @@ pub struct ScenePoint {
     /// Unlocked from the start; official `Scene::isPointUnlocked` reads it after the saved sets.
     pub unlocked: bool,
     pub forbid_simple_unlock: bool,
+    /// Official `group_limit`: the client builds no door until a group unfreezes the point.
+    pub group_limit: bool,
     #[serde(rename = "type")]
     pub trans_type: TransPointType,
     /// On a `DungeonEntry`: the dungeons its panel lists, in panel order.
@@ -176,7 +178,8 @@ mod tests {
                   "tranSceneId": 3, "unlocked": true},
             "3": {"$type": "SceneTransPoint", "type": "TOWER"},
             "5": {"$type": "DungeonEntry", "type": "PORTAL", "dungeonIds": [5010, 5008]},
-            "6": {"$type": "DungeonEntry", "dungeonRandomList": [17, 18, 19, 20]},
+            "6": {"$type": "DungeonEntry", "dungeonRandomList": [17, 18, 19, 20],
+                  "groupLimit": true},
             "7": {"$type": "DungeonQuitPoint", "pos": {"x": 1.0}},
             "8": {"$type": "SceneTransPoint", "areaId": 42, "gadgetId": 70110009,
                   "type": "TOWER", "forbidSimpleUnlock": true, "maxSpringVolume": 5000,
@@ -293,6 +296,14 @@ mod tests {
         assert!(daily.dungeon_ids.is_empty());
         let entry = points.get(PointId(5)).unwrap();
         assert!(entry.dungeon_random_list.is_empty());
+    }
+
+    #[test]
+    fn a_group_limited_entry_reads_its_limit() {
+        let points: ScenePoints = serde_json::from_str(POINTS).unwrap();
+
+        assert!(points.get(PointId(6)).unwrap().group_limit);
+        assert!(!points.get(PointId(5)).unwrap().group_limit);
     }
 
     #[test]
