@@ -10532,6 +10532,12 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
   - [ ] **In-game:** `spawn gadget 45002001` (a Sorush, vehicle type 3; the console makes it the player's own vehicle) and board it; hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
     - FAIL 2026-12-03 B-26: console-spawned Sorush has empty vehicle_info (no owner); no F prompt, no VehicleInteractReq. Fixed for rerun: `spawn gadget` of a vehicle gadget now creates the target's own vehicle, as `CreateVehicleReq` does, so its `vehicle_info` names the owner.
     - FAIL 2026-12-04 B-36: the console Sorush now carries `vehicle_info` with the owner, but F sends no `VehicleInteractReq` and shows no prompt; one try ended in a client error -1-4302 dialog.
+    - waiting: client recovery (static then runtime: how the 7.2 client mounts a Sorush. Its official source is
+      Sorush widget 220076 (`ConfigWidgetSorush`, gadget 45002001, tags `ActionPanel` and `FlyAttach`, an
+      `Activity` business type), used by `QuickUseWidgetReq` with `sorush_info` (pos 9, rot 12, slot 5), and
+      `AllWidgetDataNotify` has a `sorush_widget_data` (8); the 3.4 server has no Sorush widget, so its
+      server half and whether the client then boards by itself, with no F prompt, are unrecovered. A console
+      Sorush owned by the player is not that path)
   - [x] **In-game:** in co-op, on two accounts without achievement 81076, each player summons a Waverider; the host boards the guest's, then the guest boards the host's; 81076 completes for both players on the guest's boarding.
   - [x] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
 - [x] **QST-172** Domain kinds: `FINISH_DUNGEON` (any run or the listed dungeons), `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads the passed dungeons), `MP_DUNGEON_TIMES` (co-op runs), `WEEKLY_BOSS_KILL` (any weekly boss domain run, or a listed open-world boss) and `WORLD_BOSS_REWARD` (each open-world boss chest take; with trace back its refresh starts at the lifetime takes).
