@@ -2142,3 +2142,9 @@ its permission node).
     codex quest page (setup RVA `0x75B44C0`, update `0x75BACC0`) and the two quest review pages
     (V2 setup `0xE587500`; v1 setup `0x77216F0`, update `0x7722F80`); the waiting line names the
     runtime read.
+- [12-04-2026] (06:04:38) on `fix/multi-coop-join-stall` (R-1, 033's progress): `SubQuestRow`
+  reads the step's `banType` as `ban_type: Option<QuestBanGroup>`, and `SubQuest` carries
+  `client_mp_ban`, set beside `mp_block` at accept and at load (runtime only, not saved), so 033's
+  opt-in apply refusal walks the book as the `isMpBlock` check does. Tests
+  `a_sub_quest_reads_its_ban_group_and_none_without_one` and
+  `a_loaded_quest_carries_whether_its_row_has_a_ban_group`, seen failing first.
