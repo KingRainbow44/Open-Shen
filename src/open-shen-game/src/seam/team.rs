@@ -5,7 +5,7 @@ use open_shen_player_core::avatar::by_guid_with_trials;
 use open_shen_player_core::team::counters::notify_counters;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::{
-    TeamId, TeamRules, add_backup, change_avatar, choose_team, del_backup, lock, rename,
+    TeamId, TeamRules, Teams, add_backup, change_avatar, choose_team, del_backup, lock, rename,
     replace_current, revived_share, set_mp_team, set_mp_team_after_revive, set_up_team, specified,
 };
 use open_shen_proto::game::{
@@ -99,6 +99,22 @@ fn set_up_avatar_team(
         retcode: retcode(result),
         ..SetUpAvatarTeamRsp::default()
     }
+}
+
+/// `SetUpAvatarTeamReq` on the current team, the first guid leading.
+pub(crate) fn set_up_current_team(
+    world: &mut World,
+    player: Entity,
+    guids: &[Guid],
+) -> Result<(), Retcode> {
+    check_safe_state(world, player)?;
+    let team = world.get::<Teams>(player).ok_or(Retcode::FAIL)?.current;
+    let lead = *guids.first().ok_or(Retcode::FAIL)?;
+    let dead = dead_avatars(world);
+
+    set_up_team(world, player, team, guids, lead, |avatar| {
+        !dead.contains(&avatar)
+    })
 }
 
 fn choose_cur_avatar_team(

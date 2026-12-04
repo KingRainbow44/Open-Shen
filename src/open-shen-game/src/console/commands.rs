@@ -3,7 +3,7 @@
 use std::ops::RangeInclusive;
 
 use open_shen_ecs::prelude::{
-    Entity, GameData, PlayerUid, Recipient, WallClock, World, emit, send,
+    Entity, GameData, ObjectGuid, PlayerUid, Recipient, WallClock, World, emit, send,
 };
 use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, by_id, count, obtain};
 use open_shen_player_core::basic::ChatBlock;
@@ -24,7 +24,7 @@ use open_shen_transport::admin::{
     UnlockMapOp, admin_op,
 };
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
-use open_shen_types::{AvatarId, ItemCount, ItemId, MainQuestId, PointId, SceneId};
+use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, MainQuestId, PointId, SceneId};
 use open_shen_world_ability::PlayerTrainCalled;
 use open_shen_world_gadget::on_weather_change;
 use open_shen_world_scene::enter::ScenePresence;
@@ -395,6 +395,15 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.avatar"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(avatar),
+        },
+        CommandSpec {
+            name: "team",
+            aliases: &[],
+            usage: TEAM_USAGE,
+            summary: "replace the player's field team, the first avatar leading",
+            node: Some("command.team"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(team),
         },
         CommandSpec {
             name: "weather",
@@ -868,6 +877,41 @@ fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
         ObtainOutcome::Created { .. } => Ok(vec![format!("added avatar {}", id.0)]),
         outcome => Err(format!("avatar {} not added: {outcome:?}", id.0)),
     }
+}
+
+const TEAM_USAGE: &str = "team set <avatar_id...>";
+
+/// The Party Setup screen's `SetUpAvatarTeamReq` on the current team, every check applied.
+fn team(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let usage = || format!("usage: {TEAM_USAGE}");
+    let [verb, ids @ ..] = args else {
+        return Err(usage());
+    };
+    if !verb.eq_ignore_ascii_case("set") || ids.is_empty() {
+        return Err(usage());
+    }
+
+    let guids = team_guids(world, player, ids)?;
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    crate::seam::set_up_current_team(world, player, &guids)
+        .map_err(|retcode| format!("team of {uid} not set: {retcode:?}"))?;
+
+    Ok(vec![format!("set the team of {uid} to {}", ids.join(" "))])
+}
+
+/// The owned avatars' guids, in the order given; the first one leads.
+fn team_guids(world: &World, player: Entity, ids: &[String]) -> Result<Vec<Guid>, String> {
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let mut guids = Vec::with_capacity(ids.len());
+
+    for id in ids {
+        let id: u32 = id.parse().map_err(|_| format!("usage: {TEAM_USAGE}"))?;
+        let guid =
+            by_id(world, player, AvatarId(id)).and_then(|avatar| world.get::<ObjectGuid>(avatar));
+        let guid = guid.ok_or_else(|| format!("{uid} has no avatar {id}"))?;
+        guids.push(guid.0);
+    }
+    Ok(guids)
 }
 
 #[cfg(feature = "feature-exploration")]
@@ -3825,6 +3869,40 @@ mod tests {
         for bad in ["", "0", "-5", "x", "60 60"] {
             let usage = Err(format!("usage: {CHATBAN_USAGE}"));
             assert_eq!(run(&mut world, bad), usage, "{bad}");
+        }
+    }
+
+    #[test]
+    fn team_guids_follow_the_given_order_and_refuse_an_avatar_not_owned() {
+        let (mut world, player) = avatar_world();
+        obtain(
+            &mut world,
+            player,
+            AvatarId(XINGQIU),
+            ActionReasonType::GM,
+            AddNotify::Skip,
+        );
+        let guid = |id| {
+            let avatar = by_id(&world, player, AvatarId(id)).unwrap();
+            world.get::<ObjectGuid>(avatar).unwrap().0
+        };
+        let words = |line: &str| super::super::args::tokenize(line).unwrap();
+
+        let ordered = team_guids(&world, player, &words("10000025 10000901"));
+        assert_eq!(ordered, Ok(vec![guid(XINGQIU), guid(TRAVELLER)]));
+        let missing = team_guids(&world, player, &words("10000901 10000030"));
+        assert_eq!(missing, Err("100000001 has no avatar 10000030".to_owned()));
+        let bad = team_guids(&world, player, &words("10000901 x"));
+        assert_eq!(bad, Err(format!("usage: {TEAM_USAGE}")));
+    }
+
+    #[test]
+    fn team_takes_set_and_at_least_one_avatar() {
+        let (mut world, player) = avatar_world();
+        for bad in ["", "set", "add 10000901"] {
+            let words = super::super::args::tokenize(bad).unwrap();
+            let usage = Err(format!("usage: {TEAM_USAGE}"));
+            assert_eq!(team(&mut world, player, &words), usage, "{bad}");
         }
     }
 

@@ -163,10 +163,12 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
             ..Default::default()
         };
     }
+    let option_idx = picked_option(&req);
     let mut rsp = UseItemRsp {
         guid: req.guid,
         target_guid: req.target_guid,
-        option_idx: req.option_idx,
+        option_idx,
+        option_idx_list: req.option_idx_list.clone(),
         ..Default::default()
     };
     let targets = use_targets(world, ctx.player, Guid(req.target_guid));
@@ -175,7 +177,7 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
         ctx.player,
         Guid(req.guid),
         req.count,
-        req.option_idx,
+        option_idx,
         &targets,
     ) {
         Ok(plan) => plan,
@@ -197,6 +199,14 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
 
     rsp.item_id = item.0;
     rsp
+}
+
+/// The 7.2 client sends its pick in `option_idx_list` and leaves `option_idx` unset.
+fn picked_option(req: &UseItemReq) -> u32 {
+    match req.option_idx {
+        0 => req.option_idx_list.first().copied().unwrap_or(0),
+        idx => idx,
+    }
 }
 
 fn use_targets(world: &World, player: Entity, chosen: Guid) -> UseTargets {
@@ -322,4 +332,24 @@ fn entities(world: &World, player: Entity, avatars: &[Guid]) -> Vec<Entity> {
         .iter()
         .filter_map(|guid| by_guid(world, player, *guid))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn req(option_idx: u32, option_idx_list: Vec<u32>) -> UseItemReq {
+        UseItemReq {
+            option_idx,
+            option_idx_list,
+            ..UseItemReq::default()
+        }
+    }
+
+    #[test]
+    fn the_pick_comes_from_the_7_2_list_when_option_idx_is_unset() {
+        assert_eq!(picked_option(&req(0, vec![2])), 2);
+        assert_eq!(picked_option(&req(3, vec![2])), 3);
+        assert_eq!(picked_option(&req(0, Vec::new())), 0);
+    }
 }

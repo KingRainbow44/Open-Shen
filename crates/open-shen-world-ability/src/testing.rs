@@ -101,6 +101,8 @@ pub(crate) const TEAM_GROUP_B_ABILITY: AbilityHash = AbilityHash::of("Group_Test
 /// Areas: 1 names `TEAM_GROUP`, `AVATAR_GROUP`; 2 adds `TEAM_GROUP_B` and avatar `TEAM_GROUP`.
 pub(crate) const GROUP_AREA: u32 = 1;
 pub(crate) const WIDER_GROUP_AREA: u32 = 2;
+/// A scene 3 area whose row names no ability group.
+pub(crate) const PLAIN_AREA: u32 = 3;
 /// Inside the scene 3 zone of `TEAM_GROUP_B_ABILITY`, from 40 to 50 on x and z, 0 to 10 on y.
 pub(crate) const IN_ZONE: Vec3 = Vec3::new(45.0, 5.0, 45.0);
 /// Inside the scene 3 zone of `TEAM_GROUP_ABILITY`, from 20 to 30 on x and z, 0 to 10 on y.
@@ -571,6 +573,7 @@ fn world_areas() -> Vec<WorldAreaRow> {
             &[TEAM_GROUP, TEAM_GROUP_B],
             &[AVATAR_GROUP, TEAM_GROUP],
         ),
+        area(300, PLAIN_AREA, &[], &[]),
     ]
 }
 

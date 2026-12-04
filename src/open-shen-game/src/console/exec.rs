@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerUid, Repeat, StaminaValue, TimerSpec, World,
-    schedule,
+    WorldKind, schedule,
 };
 use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop};
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
@@ -33,9 +33,12 @@ use open_shen_world_combat::{
     change_stamina, heal, revive, set_temporary_stamina,
 };
 use open_shen_world_gadget::{
-    GadgetSpawn, Interactable, Monster, MonsterSpawn, SpawnError, spawn_gadget, spawn_monster,
+    GadgetSpawn, Interactable, Monster, MonsterSpawn, SpawnError, VehicleError, VehicleSpawn,
+    create_player_vehicle, spawn_gadget, spawn_monster,
 };
-use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
+use open_shen_world_scene::enter::{
+    Resolved, ScenePresence, TransferDest, TransferReason, begin_transfer, resolve,
+};
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::team::{current_avatar, on_field};
@@ -43,6 +46,7 @@ use tracing::warn;
 
 use super::Commands;
 use super::commands::{MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
+use crate::coop::reachable;
 
 /// The 7.2 client acks too slowly for a whole map's events at once; the gate then drops it.
 const MAP_EVENT_BATCH: usize = 10;
@@ -174,6 +178,19 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
         pos,
         rot: None,
     };
+    let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
+    if let Ok(Resolved::OtherWorld(cross)) = resolve(world, player, &dest)
+        && !reachable(uid, &cross)
+    {
+        let world_of = match cross.kind {
+            WorldKind::Home => "home",
+            WorldKind::Big => "world",
+        };
+        let owner = cross.owner;
+        return Err(ExecError::Custom(format!(
+            "scene {scene_id} is in the {world_of} of {owner}, which a teleport cannot reach"
+        )));
+    }
     begin_transfer(world, player, dest, TransferReason::Gm).map_err(ExecError::Rejected)?;
 
     let (x, y, z) = (op.x, op.y, op.z);
@@ -193,6 +210,10 @@ fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>,
     let presence = *world
         .get::<ScenePresence>(player)
         .ok_or(ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL))?;
+    let owner = world
+        .get::<PlayerUid>(player)
+        .ok_or(ExecError::Rejected(Retcode::FAIL))?
+        .0;
     let at = world
         .get::<PlayerLocation>(player)
         .copied()
@@ -200,7 +221,7 @@ fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>,
     let at = ahead(at, op.ahead_m);
     let mut spawned = Vec::new();
     for index in 0..op.count {
-        match spawn_one(world, presence.scene, at, op) {
+        match spawn_one(world, presence.scene, owner, at, op) {
             Ok(entity) => spawned.push(entity),
             Err(error) => {
                 despawn_all(world, &spawned);
@@ -262,6 +283,7 @@ fn despawn_all(world: &mut World, spawned: &[Entity]) {
 fn spawn_one(
     world: &mut World,
     scene: Entity,
+    owner: Uid,
     at: PlayerLocation,
     op: &SpawnOp,
 ) -> Result<Entity, String> {
@@ -282,6 +304,9 @@ fn spawn_one(
             spawn_monster(world, monster)
         }
         SpawnKind::GADGET => {
+            if let Some(vehicle) = spawn_owned_vehicle(world, scene, owner, at, GadgetId(op.id)) {
+                return vehicle;
+            }
             let gadget = GadgetSpawn {
                 entity: None,
                 scene,
@@ -301,6 +326,28 @@ fn spawn_one(
     };
 
     spawned.map_err(|error: SpawnError| error.to_string())
+}
+
+/// Official `createPlayerVehicle`, as `CreateVehicleReq` makes it; `None` for any other gadget.
+fn spawn_owned_vehicle(
+    world: &mut World,
+    scene: Entity,
+    owner: Uid,
+    at: PlayerLocation,
+    gadget_id: GadgetId,
+) -> Option<Result<Entity, String>> {
+    let spawn = VehicleSpawn {
+        scene,
+        owner,
+        gadget_id,
+        pos: at.pos,
+        rot: at.rot,
+    };
+
+    match create_player_vehicle(world, spawn) {
+        Err(VehicleError::NotAVehicle(_)) => None,
+        made => Some(made.map_err(|error| error.to_string())),
+    }
 }
 
 /// `set_prop` clamps silently, so a value past the bounds is refused here, naming them.
@@ -613,6 +660,9 @@ mod tests {
         QuestTables, ResourcePack, Sites, SubQuestRow, Table, TypeName, WeaponTables,
     };
     use open_shen_resources::{
+        GadgetConfigs, GadgetRow, GadgetTables, VehicleConfig, VehicleStamina, VehicleType,
+    };
+    use open_shen_resources::{
         MapAreaRow, MapAreaState, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
         WorldAreaRow, WorldAreaType,
     };
@@ -628,7 +678,9 @@ mod tests {
     use open_shen_world_combat::{
         DieInfo, DieRecords, FightProps, refresh, set_hp_ratio, set_life_state,
     };
+    use open_shen_world_gadget::Vehicle;
     use open_shen_world_scene::aoi::{PlayerView, ViewState};
+    use open_shen_world_scene::enter::LeavingWorld;
     use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::peer::Peer;
@@ -890,6 +942,49 @@ mod tests {
             .collect();
         let names = ["Affix_Gm", "Affix_Excel"].map(AbilityHash::of);
         assert_eq!(granted, names);
+    }
+
+    #[test]
+    fn a_spawned_vehicle_is_the_players_own_and_a_second_replaces_the_first() {
+        let uid = Uid(100_000_001);
+        let registry = crate::coop::testing::registry();
+        let mut world = crate::coop::testing::world(&registry, uid);
+        let sorush = GadgetRow {
+            id: GadgetId(45_002_001),
+            gadget_type: "Vehicle".to_owned(),
+            json_name: "Vehicle_Sorush".to_owned(),
+            ..GadgetRow::default()
+        };
+        let config = VehicleConfig {
+            vehicle_type: VehicleType::Sorush,
+            default_level: 1,
+            server_buff_id: None,
+            stamina: VehicleStamina::default(),
+            has_seats: true,
+        };
+        let mut pack = fixture_pack();
+        pack.set_gadget(GadgetTables {
+            gadgets: Table::from_rows("gadgets", vec![sorush]).unwrap(),
+            configs: GadgetConfigs::default().with_vehicle("Vehicle_Sorush", config),
+            ..GadgetTables::default()
+        });
+        world.insert_resource(GameData(Arc::new(pack)));
+        let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
+        let spawn = op(admin_op::Op::Spawn(SpawnOp {
+            kind: SpawnKind::GADGET,
+            id: 45_002_001,
+            count: 1,
+            ..SpawnOp::default()
+        }));
+
+        let first = exec(&mut world, player, &spawn);
+        let second = exec(&mut world, player, &spawn);
+
+        assert_eq!(first, reply("spawned 1 x 45002001"));
+        assert_eq!(second, first);
+        let mut vehicles = world.query::<&Vehicle>();
+        let owners: Vec<_> = vehicles.iter(&world).map(|vehicle| vehicle.owner).collect();
+        assert_eq!(owners, [Some(uid)]);
     }
 
     fn bag_world() -> (World, Entity) {
@@ -1518,6 +1613,38 @@ mod tests {
                 Err(ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL))
             );
         }
+    }
+
+    #[test]
+    fn a_teleport_into_a_home_is_refused_rather_than_reported_done() {
+        let uid = Uid(100_000_001);
+        let registry = crate::coop::testing::registry();
+        let mut world = crate::coop::testing::world(&registry, uid);
+        let scene = |id, scene_type| SceneRow {
+            id: SceneId(id),
+            scene_type,
+            ..SceneRow::default()
+        };
+        let scenes = vec![
+            scene(3, SceneType::World),
+            scene(2001, SceneType::HomeWorld),
+        ];
+        let mut pack = fixture_pack();
+        pack.set_scene(SceneTables {
+            scenes: Table::from_rows("scenes", scenes).unwrap(),
+            ..SceneTables::default()
+        });
+        world.insert_resource(GameData(Arc::new(pack)));
+        let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
+        let teleport = op(admin_op::Op::Teleport(TeleportOp {
+            scene_id: 2001,
+            ..TeleportOp::default()
+        }));
+
+        let ran = exec(&mut world, player, &teleport);
+
+        assert!(matches!(ran, Err(ExecError::Custom(_))), "{ran:?}");
+        assert!(world.get::<LeavingWorld>(player).is_none());
     }
 
     #[cfg(feature = "feature-shop")]
