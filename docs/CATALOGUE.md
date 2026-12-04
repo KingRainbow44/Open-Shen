@@ -16229,8 +16229,8 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - [ ] **In-game:** B runs a direct scene play battle (`sceneplay open 2`, then `sceneplay battle 2 1` at the Aster site); A refreshes the co-op list and B is not listed; after `sceneplay battle 2 2` B is listed again.
   - [ ] **In-game:** B and a guest start a coin collect draft and agree; while the transfer guard
     runs, A refreshes the co-op list and B is not listed; once the play ends B is listed again.
-    - blocked: prerequisite (no play here starts a transfer guard; waiting on the coin collect
-      multistage play, WLD-426)
+    - blocked: prerequisite (no 7.2 client starts a coin collect play, the guard's only starter:
+      its requests have no command id, 009 12-03; the guard itself is built, WLD-426, 12-04)
 - [x] **MP-8** The directory drops stale updates: every listing and removal carries a per-uid version led by the login epoch, removals leave a tombstone, and node's offline status ends a login's listing, so a logged-out player is never relisted; a disconnected owner is unlisted until it logs in again.
   - unit-tested: game `a_disconnected_owner_is_unlisted_until_it_logs_in_again`; multi `an_update_older_than_the_listing_is_dropped`, `a_late_update_does_not_relist_a_removed_player`, `a_late_update_after_a_versioned_remove_is_not_listed`, `an_offline_ends_its_login_and_keeps_a_newer_logins_listing`, `a_tombstone_expires_with_the_listing_ttl`, `listings_expire_after_the_ttl_without_a_refresh`; game `each_status_counts_up_within_the_login_epoch`, `a_new_epoch_restarts_the_count_and_the_same_epoch_keeps_it`
   - [x] **In-game:** with B alone and entering freely, force-close B's client; A refreshes the co-op list a few seconds later and again after two minutes, and B is listed neither time.
