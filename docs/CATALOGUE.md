@@ -705,7 +705,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     is ACC-306)
     - waiting: server data (079 "Vehicle phlogiston start value")
   - see also: ACC-304, WLD-416
-  - [ ] **In-game:** in Natlan with prop 10054 at 40 (`give 120961 2`), relog, then teleport to
+  - [x] **In-game:** in Natlan with prop 10054 at 40 (`give 120961 2`), relog, then teleport to
     another waypoint; after each entry the `PlayerEnterSceneInfoNotify`'s team ability info holds
     `SGV_PlayerTeam_Phlogiston` at 40 and the phlogiston bar shows 40 of 100.
   - [ ] **In-game:** in Natlan with prop 10054 at 100, hold Kachina's skill to ride Turbo Twirly
