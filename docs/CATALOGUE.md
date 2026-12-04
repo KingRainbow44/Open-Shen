@@ -1506,10 +1506,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-322** `kill self` takes every living field avatar's HP to 0 with `PLAYER_DIE_KILL_BY_MONSTER`, the current avatar last, so the team is not revivable after all dead and the die prompt, revive and settle rules all run as for a real wipe (official GM `KILL SELF`'s `allAvatarDie` keeps HP, which only slips a dungeon team back); refused with no current avatar in a scene, and under godmode.
   - unit-tested: game `kill_self_takes_the_living_field_team_to_zero_hp_as_killed_by_a_monster`, `kill_self_takes_the_current_avatar_last_so_its_death_marks_the_wipe`, `kill_self_under_godmode_says_the_team_is_still_up`, `kill_takes_only_self_and_needs_a_current_avatar_in_a_scene`
   - see also: DUN-94, DUN-119
-  - [ ] **In-game:** with `godmode off`, type `dungeon 4382 @<uid>`, then `kill self @<uid>`; the reply says `the field team is down`, every portrait greys out and the die prompt offers revive.
-    - FAIL 2026-12-04 ACC-322: the team falls, but no `DungeonPlayerDieNotify` follows; the client's `AvatarDieAnimationEndReq` revives the team in place with no prompt.
-    - FAIL 2026-12-04 C-14: only the field avatar goes down; after its die animation the server revives it in place and no die prompt shows.
-    - FAIL 2026-12-04 A-19: in dungeons 4069 and 4382 no `DungeonPlayerDieNotify` came; the die animation end re-entered the team in place, alive.
+  - [x] **In-game:** with `godmode off`, type `dungeon 4382 @<uid>`, then `kill self @<uid>`; the reply says `the field team is down`, every portrait greys out and the die prompt offers revive.
 - [x] **ACC-226** `heal` revives and refills every field avatar.
   - unit-tested: game `heal_restores_every_team_avatar`, `heal_takes_no_arguments`
   - [x] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply says `healed <n> avatars` and every team member's HP bar is full again.
@@ -1541,11 +1538,11 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-315** `group setvar <group> <name> <value>` sets a declared variable of a group loaded in the target's scene (official GM `GROUP SETVAR`), raising its `VARIABLE_CHANGE`.
   - unit-tested: game `group_setvar_takes_a_group_a_variable_name_and_a_value`
   - see also: WLD-172
-  - [ ] **In-game:** in scene 20128 near group 220128004, type `group setvar 220128004 big_west 4 @<uid>`; the reply says `set big_west of group 220128004 to 4`, and after 1 s the camera turns to gadget 4013 for 4 s (its `VARIABLE_CHANGE_4127` trigger; with no tutorial or menu open, which pauses the scene clock the delay runs on).
+  - [x] **In-game:** in scene 20128 near group 220128004, type `group setvar 220128004 big_west 4 @<uid>`; the reply says `set big_west of group 220128004 to 4`, and after 1 s the camera turns to gadget 4013 for 4 s (its `VARIABLE_CHANGE_4127` trigger; with no tutorial or menu open, which pauses the scene clock the delay runs on).
 - [x] **ACC-316** `group reload <group>` unloads a group of the target's scene and loads it again from its save (official GM `GROUP UNLOAD` then `GROUP LOAD`), so its `GROUP_LOAD` triggers run on the suites it was saved in.
   - unit-tested: game `group_reload_takes_one_group`
   - see also: WLD-178
-  - [ ] **In-game:** with quest 7303709 finished, stand by group 133301038 (scene 3, near x -676, z 4027) and type `group reload 133301038 @<uid>`; the reply says `reloaded group 133301038`, the group's gadgets vanish and come back, and the server log shows its load trigger's region actions again.
+  - [x] **In-game:** with quest 7303709 finished, stand by group 133301038 (scene 3, near x -676, z 4027) and type `group reload 133301038 @<uid>`; the reply says `reloaded group 133301038`, the group's gadgets vanish and come back, and the server log shows its load trigger's region actions again.
 - [x] **ACC-233** `leveltag <id>` switches a level tag in the target's own world; `dungeon <id>` enters a domain and leaving returns the player where it was.
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
   - see also: WLD-98
@@ -4841,7 +4838,7 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - [ ] **In-game:** try to open a chest still locked by its puzzle; the client shows the locked
     message and nothing drops.
 - [x] **WLD-227** A chest guarded by a camp unlocks once the camp's monsters die.
-  - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
+  - [x] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.
   - [ ] **In-game:** kill a camp's guards in combat; the camp's locked chest unlocks once the last
     one dies.
@@ -5160,7 +5157,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `die_hooks_run_while_the_dead_gadget_is_still_there`,
     `a_create_after_a_script_kill_in_one_action_is_not_recorded_dead`,
     `a_one_off_killed_then_created_in_one_action_stays_dead`
-  - [ ] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
+  - [x] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
   - [ ] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
     disappears and its ore drops. The 7.2 vein has 99999 HP and breaks when its `Gather_Ore` shield
@@ -5203,7 +5200,7 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     `a_trifle_appears_with_its_item_and_source_in_the_gadget_info`,
     `a_drop_takes_the_room_of_its_source`
   - waiting: server data (079 "Drop landing and spread constants")
-  - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and Mora fall
+  - [x] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and Mora fall
     around it, only adventure and character exp and the `autoEnterBag` materials (Anemo Sigils)
     reach the bag at once, and walking to each drop picks it into the bag.
   - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
@@ -8583,8 +8580,8 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - unit-tested: world-group `the_reaction_types_read_their_params_and_show_their_count`, `element_reaction_count_counts_only_its_reaction_by_an_avatar`, `element_reaction_count_accepts_a_reaction_3_4_cannot_name`, `crystal_counts_its_included_crystallize_reactions_by_an_avatar_only`, `swirl_counts_its_included_swirls_from_any_trigger`, `an_excluded_reaction_of_the_set_meets_a_zero_limit_as_official`, `an_avatar_reaction_on_a_group_monster_counts_toward_its_reaction_challenge`, `reaction_challenges_ignore_monster_triggers_and_other_groups_but_swirl_takes_any`, `a_crystal_challenge_counts_an_avatar_s_crystallize_but_not_a_monster_s`, `an_avatar_s_gadget_counts_its_reaction_even_once_the_gadget_is_gone`; world-combat `a_gadget_trigger_is_an_avatar_s_when_its_top_owner_is_one`, `an_avatar_past_ten_gadget_owners_is_not_the_trigger_s_top_owner`
   - partial: the crystal and swirl sets are official 3.4's four each / the 7.2 `MoonCrystallizeWater` (42), `StarSwirlIce` (47) and `StarSwirlWind` (48) count for neither, as no official or 7.2 client grouping places them
   - see also: PRO-307
-  - [ ] **In-game:** `dungeon 4027 @<uid>` (scene 40034) with a Cryo and a Hydro avatar, pick option 177 on worktop 1002 of group 240034001; the first tide monster of group 240034002 starts father 110119 with child 110121 (`ELEMENT_REACTION_COUNT`, 20 Freeze reactions). Each freeze raises the child's counter by one, a Melt or other reaction does not, and the 20th shows the child's success.
-  - [ ] **In-game:** in that dungeon 4027 run, freeze a wet tide monster only with a Cryo avatar's skill gadget (Ganyu's Ice Lotus or a charged frostflake arrow), never the avatar's own hit; each such freeze still raises child 110121's counter.
+  - [x] **In-game:** `dungeon 4027 @<uid>` (scene 40034) with a Cryo and a Hydro avatar, pick option 177 on worktop 1002 of group 240034001; the first tide monster of group 240034002 starts father 110119 with child 110121 (`ELEMENT_REACTION_COUNT`, 20 Freeze reactions). Each freeze raises the child's counter by one, a Melt or other reaction does not, and the 20th shows the child's success.
+  - [x] **In-game:** in that dungeon 4027 run, freeze a wet tide monster only with a Cryo avatar's skill gadget (Ganyu's Ice Lotus or a charged frostflake arrow), never the avatar's own hit; each such freeze still raises child 110121's counter.
   - [ ] **In-game:** `dungeon 4028 @<uid>` (scene 40035) with a Geo avatar, option 177 on worktop 1002 of group 240035001; father 110122 starts child 110123 (`CRYSTAL_ELEMENT_REACTION_COUNT`, Pyro crystallize only, 8) and 110124 (Cryo crystallize only, 8). A Pyro crystallize raises only 110123's counter, a Cryo one only 110124's, and each shows its success at 8 (shield child 110125 is refused until DUN-79, so the father itself cannot succeed).
   - [ ] **In-game:** `dungeon 4029 @<uid>` (scene 40036) with an Anemo avatar, option 177 on worktop 1002 of group 240036001; father 110126 starts child 110128 (`SWIRL_ELEMENT_REACTION_COUNT`, Pyro and Cryo swirls, 30). Pyro and Cryo swirls raise its counter, Hydro and Electro swirls do not, and the 30th shows its success.
 - [x] **DUN-78** `FREEZE_ENEMY_IN_TIME` (official `ChallengeCondFreezeEnemyInTime`) succeeds once enough avatar-triggered Freeze reactions on its group's monsters fall inside a sliding window of its first param's seconds; older freezes drop out, no time limit fails it and it shows no counter.
