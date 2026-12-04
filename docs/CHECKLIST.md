@@ -356,6 +356,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   client finishes an offer on `GCGMsgDiscoverEnd` (`GCGMessage` case 230), which nothing sent. The
   pick's pack now opens with it, naming the picker and the picked card (076, 12-04 entries).
   Tests: GCG-71.
+- [ ] **R-6** (rerun with the setup reworded) Katheryne offered no daily reward talk: Windtrace's
+  step 7066001 held her, and its talk was refused while a same-scene `ENTER_GOTO` the client never
+  answered left the player entering. The daily data matches what the 7.2 client reads (060,
+  12-04 entry); the check now finishes any quest talk holding her first. Tests: QST-118.
 
 ## 2. Unbuilt work
 

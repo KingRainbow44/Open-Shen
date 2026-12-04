@@ -1662,3 +1662,21 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   defaults already were. The resin price stays 30, the one the long-term panel prints, with the
   remainder carried as built (`resin_carry`). The built-in defaults stay as the fallback for a
   pack without the file. No code changed (`079#encounter-point-amounts`).
+- [12-04-2026] (02:05:08) R-6 (Katheryne offered no daily reward talk), client recovery of the
+  three conds her talks 2010136 to 2010138 read, in the 7.2 client's quest cond check:
+  - `QUEST_COND_DAILY_TASK_OPEN`: the task id list of the last `WorldOwnerDailyTaskNotify` is
+    not empty.
+  - `QUEST_COND_DAILY_TASK_REWARD_CAN_GET`: the client's finished count is at least
+    `CONST_VALUE_DAILY_TASK_PARAM` slot 1 (4), or the encounter point stages make up the rest
+    while open state 4104 or 4105 is open. The count is `DailyTaskDataNotify.finished_num`, plus
+    one for each `DailyTaskProgressNotify` with `is_finished` naming a task still unfinished in
+    the client's list.
+  - `QUEST_COND_DAILY_TASK_REWARD_RECEIVED`: `DailyTaskDataNotify.is_taken_score_reward`, which
+    `DailyTaskScoreRewardNotify` also sets.
+  This matches official 3.4, which sends `DailyTaskDataNotify` only in the login burst, so no
+  resend on a finish is needed. The run's packets carried a count of 4 and an untaken reward.
+  The claim talk's finish already takes the reward once (`on_talk_finished`). What the run saw
+  was Windtrace's step 7066001 holding NPC 1512 (its greeting is talk 7066001's), and its one
+  `NpcTalkReq` refused (-1) while a same-scene `ENTER_GOTO` the client never answered left the
+  player entering, so the daily talks never showed. No code changed; QST-118's check now clears
+  any quest talk holding Katheryne first.
