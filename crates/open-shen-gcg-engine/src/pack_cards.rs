@@ -3314,6 +3314,7 @@ fn hour_of_burning_skies_needs_three_spirit_and_deals_all_of_it_with_the_crucibl
     let mavuika = character(&duel, A, 0);
     set_fighting_spirit(&mut duel, 2);
     let short = duel.may_use(catalog, mavuika, SkillId(13153));
+    let listed = usable(&duel, catalog, 13153);
     set_fighting_spirit(&mut duel, 6);
 
     let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
@@ -3322,7 +3323,7 @@ fn hour_of_burning_skies_needs_three_spirit_and_deals_all_of_it_with_the_crucibl
     let normal = skill_loss(&mut duel, catalog, SkillTag::Normal);
     let crucible = in_play(&duel, A, CRUCIBLE);
 
-    assert!(!short);
+    assert_eq!((short, listed), (false, true));
     assert_eq!((burst, spirit, normal), (6, 0, 3));
     assert_eq!(nightsoul(&duel, MAVUIKA_BLESSING), 1);
     assert_eq!(in_play(&duel, A, RING).len(), 1);
@@ -9010,13 +9011,14 @@ fn havoc_ruin_needs_two_subtlety_and_deals_all_of_it_piercing_three_at_seven() {
     let skirk = character(&duel, A, 0);
     set_subtlety(&mut duel, 1);
     let short = duel.may_use(catalog, skirk, SkillId(HAVOC_RUIN));
+    let listed = usable(&duel, catalog, HAVOC_RUIN);
     set_subtlety(&mut duel, 2);
     let enough = duel.may_use(catalog, skirk, SkillId(HAVOC_RUIN));
     set_subtlety(&mut duel, 7);
 
     attack(&mut duel, catalog, A, SkillTag::Burst);
 
-    assert_eq!((short, enough), (false, true));
+    assert_eq!((short, listed, enough), (false, true, true));
     assert_eq!(hp(&duel, B, 0), FOE_HP - 7);
     assert_eq!((hp(&duel, B, 1), hp(&duel, B, 2)), (FOE_HP - 3, FOE_HP - 3));
     assert_eq!(subtlety(&duel), 0);
