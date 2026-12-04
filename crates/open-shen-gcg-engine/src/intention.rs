@@ -7,7 +7,7 @@ use crate::output::{ActionKind, Msg};
 use crate::state::{Duel, Life};
 
 impl Duel {
-    /// Official `genOperation(true)` from recorded rows: each planned side's living characters.
+    /// Official `genOperation(true)` from the pack's rows: each planned side's living characters.
     pub(crate) fn plan_intentions(&mut self) {
         for controller in Controller::ALL {
             let Some(intentions) = self.round_intentions(controller) else {
@@ -75,7 +75,7 @@ impl Duel {
         !self.seats[who.index()].intentions.is_empty()
     }
 
-    /// Whether `who` plays recorded intentions; a reserve card on stage has none, so a tree plays.
+    /// Whether `who` plays planned intentions; a reserve card on stage has none, so a tree plays.
     pub(crate) fn plays_intentions(&self, who: Controller) -> bool {
         let starting = &self.seats[who.index()].starting_characters;
 
@@ -117,7 +117,7 @@ impl Duel {
         });
     }
 
-    /// The skills of `card`'s starting slot in this round's row, if one was recorded.
+    /// The skills of `card`'s starting slot in this round's row, if the pack has one.
     fn row_skills(&self, who: Controller, card: CardGuid) -> Option<Vec<SkillId>> {
         let seat = &self.seats[who.index()];
         let slot = seat
