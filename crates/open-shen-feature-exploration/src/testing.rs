@@ -148,7 +148,7 @@ const CITY_LEVEL_REWARD: RewardId = RewardId(8106);
 pub(crate) const FRUIT: ItemId = ItemId(107010);
 /// Levels 1 to 4, capped at 3 by its versions; level 2 notifies `OFFERING_GROUP`, sets the chain.
 pub(crate) const OFFERING_STEP: u32 = 1;
-/// Continuous, levels 0 to 3 at one fruit each, no version rows.
+/// Continuous, levels 0 to 3 at one fruit each, no version rows; level 3 needs `AREA_1` at 50%.
 pub(crate) const OFFERING_CONTINUOUS: u32 = 2;
 /// Level 1 pays its reward at once; open to a host in a coop world.
 pub(crate) const OFFERING_AUTO: u32 = 3;
@@ -523,7 +523,12 @@ fn offering_levels() -> Vec<OfferingLevelRow> {
             ..offering_level(OFFERING_AUTO, 1, 1)
         },
     ];
-    rows.extend((0..=3).map(|level| offering_level(OFFERING_CONTINUOUS, level, 1)));
+    rows.extend((0..=2).map(|level| offering_level(OFFERING_CONTINUOUS, level, 1)));
+    rows.push(OfferingLevelRow {
+        explore_area_list: vec![AREA_1],
+        explore_percent_list: vec![50],
+        ..offering_level(OFFERING_CONTINUOUS, 3, 1)
+    });
     rows.extend(shrine_levels());
     rows
 }

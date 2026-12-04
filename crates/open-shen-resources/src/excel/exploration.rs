@@ -429,6 +429,12 @@ pub struct OfferingLevelRow {
     pub action_vec: Vec<OfferingAction>,
     pub reward_id: RewardId,
     pub is_auto_take_reward: bool,
+    /// Post-3.4: the areas whose pooled explore percent gates this level.
+    #[serde(rename = "FGPPGFADOCH")]
+    pub explore_area_list: Vec<u32>,
+    /// Empty on a level with no gate of its own.
+    #[serde(rename = "LAEPNAIGBIH")]
+    pub explore_percent_list: Vec<u32>,
 }
 
 impl Row for OfferingLevelRow {
@@ -1166,6 +1172,17 @@ mod tests {
         );
         assert_eq!(row.action_vec[1].param, "220123");
         assert_eq!(row.action_vec[2].action_type, OfferingActionType::Unknown);
+    }
+
+    #[test]
+    fn an_offering_level_row_reads_its_explore_gate() {
+        let row: OfferingLevelRow = serde_json::from_str(
+            r#"{"FGPPGFADOCH": [76, 900], "LAEPNAIGBIH": [30], "level": 2, "offeringId": 17}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.explore_area_list, [76, 900]);
+        assert_eq!(row.explore_percent_list, [30]);
     }
 
     #[test]

@@ -11718,15 +11718,16 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     the group load trigger. With `openstate 1406 1` and `give 107010 70`, offer the Frostbearing
     Tree (offering 1) up to level 8, then `tp 1934 198 -1266 3` and back so the group reloads; its
     `GetOfferingLevel` puts gadget 191001 in state 902 (903 at level 12).
-- [x] **FEA-143** Post-3.4 offering actions (`GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR`, `IMPROVE_TPS_STAMINA`, the open state rows' `actionVec`) and the post-3.4 offerings' open state ids.
-  - unit-tested: feature-exploration `a_level_up_sets_its_quest_global_var`, `a_unique_item_is_granted_only_while_none_is_held`, `a_level_up_raises_the_tps_stamina_limit_and_leaves_the_current`, `an_offering_opening_runs_its_open_state_actions`, `another_open_state_runs_no_offering_actions`, `an_unlock_point_takes_the_row_scene_unless_it_names_one`, `post_3_4_offering_names_resolve_to_their_7_2_ids`; resources `an_offering_level_row_without_a_level_reads_level_zero`, `offering_version_and_open_state_rows_read_their_7_2_keys`; player-core `prop_ids_match_the_client_prop_type_numbers`, `a_first_login_starts_tps_stamina_full_at_its_base_limit`, `the_tps_stamina_bound_is_the_7_2_tps_limit_plus_its_extra`, `stamina_rules_read_the_7_2_const_values`
+- [x] **FEA-143** Post-3.4 offering actions (`GRANT_UNIQUE_ITEM`, `SET_QUEST_GLOBAL_VAR`, `IMPROVE_TPS_STAMINA`, the open state rows' `actionVec`) and the post-3.4 offerings' open state ids. A post-3.4 level row's explore gate (its areas pooled at its percent) stops a continuous offering below it, and refuses it with `OFFERING_LEVEL_LIMIT` when the next level is gated.
+  - unit-tested: feature-exploration `a_continuous_offering_stops_below_a_levels_explore_percent`, `a_continuous_offering_whose_next_level_is_unexplored_is_refused`, `a_level_up_sets_its_quest_global_var`, `a_unique_item_is_granted_only_while_none_is_held`, `a_level_up_raises_the_tps_stamina_limit_and_leaves_the_current`, `an_offering_opening_runs_its_open_state_actions`, `another_open_state_runs_no_offering_actions`, `an_unlock_point_takes_the_row_scene_unless_it_names_one`, `post_3_4_offering_names_resolve_to_their_7_2_ids`; resources `an_offering_level_row_without_a_level_reads_level_zero`, `an_offering_level_row_reads_its_explore_gate`, `offering_version_and_open_state_rows_read_their_7_2_keys`; player-core `prop_ids_match_the_client_prop_type_numbers`, `a_first_login_starts_tps_stamina_full_at_its_base_limit`, `the_tps_stamina_bound_is_the_7_2_tps_limit_plus_its_extra`, `stamina_rules_read_the_7_2_const_values`
   - [x] **In-game:** at adventure rank 28 or more run `openstate 6004 1` (offering 10, the first
     Nod-Krai shrine); cutscene 188 plays, the client gets `OpenStateChangeNotify` with 6013 at 1,
     and waypoint 1708 of scene 3 shows unlocked on the map.
-  - [ ] **In-game:** with offering 10 open, `give 308 60` and offer twice at its shrine (scene 3,
-    by waypoint 1708); the gadget 220123 shows once in the bag after level 1 and is not granted a
-    second time at level 2, and level 2 sends `QuestGlobalVarNotify` with 7603901 at 1.
-    - FAIL 2026-12-03 B-9: Construct stays greyed until Paha Isle exploration reaches 10%, so no offer can be sent.
+  - [ ] **In-game:** with offering 10 open and exactly 60 Luna Sigils (308) held, `tp 3713 234.5 9183 3`,
+    `areaexplore 70 10% @<uid>` and offer at the shrine; `PlayerOfferingRsp` says level 1 (level 2
+    needs 30%), 30 sigils are left and the gadget 220123 shows in the bag. Then
+    `areaexplore 70 30% @<uid>` and offer again: level 2, `QuestGlobalVarNotify` with 7603901 at 1,
+    and no second 220123.
   - [x] **In-game:** run `openstate 4004 1` and `give 302 30`, then offer at the Fountain of Lucine
     (offering 7); it rises to level 1 instead of answering `OFFERING_NOT_OPEN`.
   - [ ] **In-game:** run `openstate 7011 1` and `give 107036 3`, then offer at the altar of

@@ -29,7 +29,7 @@ use tracing::{debug, warn};
 use crate::city::STAMINA_SCALE;
 use crate::events::{NotifyOfferingGroup, OfferingLevelChanged};
 use crate::groups::GroupRequest;
-use crate::{open_state as names, pari, reward, routine, send_to};
+use crate::{explore, open_state as names, pari, reward, routine, send_to};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Offerings(pub BTreeMap<u32, OfferingRecord>);
@@ -283,11 +283,22 @@ fn offer_step(
     Ok(())
 }
 
+/// A post-3.4 row's areas, pooled, at each of its percents; 3.4 rows have no gate.
+fn explored_enough(world: &World, player: Entity, row: &OfferingLevelRow) -> bool {
+    let percent = explore::pooled_areas_percent(world, player, &row.explore_area_list);
+    row.explore_percent_list.iter().all(|&need| percent >= need)
+}
+
 /// Official `doContinousOffering`: levels while the items last; running out is still a success.
 fn offer_continuous(world: &mut World, player: Entity, row: &OfferingOpenStateRow) -> Retcode {
     let data = tables(world);
     let tables = data.exploration();
-    if exceeds_limit(tables, row, level(world, player, row.offering_id) + 1) {
+    let first = level(world, player, row.offering_id) + 1;
+    let unexplored = tables
+        .offering_levels
+        .get((row.offering_id, first))
+        .is_some_and(|level_row| !explored_enough(world, player, level_row));
+    if exceeds_limit(tables, row, first) || unexplored {
         return Retcode::OFFERING_LEVEL_LIMIT;
     }
 
@@ -300,6 +311,9 @@ fn offer_continuous(world: &mut World, player: Entity, row: &OfferingOpenStateRo
             warn!("offering {} has no level {next} row", row.offering_id);
             break;
         };
+        if !explored_enough(world, player, level_row) {
+            break;
+        }
         let cost = Cost(level_row.consume_item_config_vec.clone());
         let Ok(token) = item::check_cost(world, player, &cost, ActionReasonType::OFFERING_ITEM)
         else {
@@ -847,6 +861,38 @@ mod tests {
         assert_eq!(rsp.retcode, 0);
         assert_eq!(rsp.offering_data.unwrap().level, 2);
         assert_eq!(harness.count(FRUIT), 0);
+    }
+
+    #[test]
+    fn a_continuous_offering_stops_below_a_levels_explore_percent() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 3);
+        explore::add_points(&mut harness.world, harness.player, AREA_1, 49);
+
+        let short = harness.offer(OFFERING_CONTINUOUS);
+        explore::add_points(&mut harness.world, harness.player, AREA_1, 1);
+        let explored = harness.offer(OFFERING_CONTINUOUS);
+
+        assert_eq!(short.retcode, 0);
+        assert_eq!(short.offering_data.unwrap().level, 2);
+        assert_eq!(explored.offering_data.unwrap().level, 3);
+        assert_eq!(harness.count(FRUIT), 0);
+    }
+
+    #[test]
+    fn a_continuous_offering_whose_next_level_is_unexplored_is_refused() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 2);
+        harness.offer(OFFERING_CONTINUOUS);
+        harness.give(FRUIT, 1);
+
+        let rsp = harness.offer(OFFERING_CONTINUOUS);
+
+        assert_eq!(rsp.retcode, Retcode::OFFERING_LEVEL_LIMIT.0);
+        assert_eq!(record(&harness, OFFERING_CONTINUOUS).level, 2);
+        assert_eq!(harness.count(FRUIT), 1);
     }
 
     #[test]
