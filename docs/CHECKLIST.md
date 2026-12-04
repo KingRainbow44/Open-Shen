@@ -341,6 +341,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA-267 progress** (built for rerun) The 7.2 fungus training progress list stayed empty
   in 8101 (D2 00:44 read): the running run is now listed in `fungus_fighter_info` and the info
   resent on every runtime change. Tests: FEA-267.
+- [ ] **B8 fishing aid** (built) `fishing cast <bait_id>` chooses a pool fish server-side for a
+  client that cannot aim (official GM `FISHING CAST`), so the catch checks can run. Tests: ACC-322,
+  then FEA-177, WLD-290.
 
 ## 2. Unbuilt work
 
@@ -401,7 +404,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.41** World and combat commands (7 tests): ACC-222, ACC-230, ACC-301, ACC-302, ACC-314, ACC-315, ACC-316
 - [ ] **ACC 1.42** Quest commands (1 test): ACC-274
 - [ ] **ACC 1.43** Session, server and clock commands (1 test): ACC-239
-- [ ] **ACC 1.44** Feature commands (9 tests): ACC-244, ACC-276, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319, ACC-320
+- [ ] **ACC 1.44** Feature commands (10 tests): ACC-244, ACC-276, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319, ACC-320, ACC-322
 - [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (6 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-21
 - [ ] **WLD 2.3** World and scene membership (3 tests): WLD-23, WLD-28, WLD-414

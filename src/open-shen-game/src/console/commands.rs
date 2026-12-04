@@ -52,6 +52,7 @@ pub fn stock() -> Vec<CommandSpec> {
     #[cfg_attr(
         not(any(
             feature = "feature-activity",
+            feature = "feature-exploration",
             feature = "feature-gacha",
             feature = "feature-role-combat",
             feature = "world-play"
@@ -492,6 +493,16 @@ pub fn stock() -> Vec<CommandSpec> {
         node: Some("command.actdungeon"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(act_dungeon),
+    });
+    #[cfg(feature = "feature-exploration")]
+    specs.push(CommandSpec {
+        name: "fishing",
+        aliases: &[],
+        usage: crate::seam::fishing::FISHING_USAGE,
+        summary: "choose a pool fish for the target's next bite, as a cast at the pool would",
+        node: Some("command.fishing"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(crate::seam::fishing::console),
     });
     #[cfg(feature = "feature-activity")]
     specs.push(CommandSpec {

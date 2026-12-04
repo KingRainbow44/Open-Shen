@@ -165,6 +165,48 @@ pub fn cast(world: &mut World, player: Entity, cast: Cast, has_bait: bool) -> Re
     Ok(filter(world, pool, uid, Filter::Cast))
 }
 
+/// Official `castRodByGm`: `target`, else the pool's first fish, takes a cast landed on the pool.
+pub fn cast_by_gm(
+    world: &mut World,
+    player: Entity,
+    bait: ItemId,
+    has_bait: bool,
+    target: Option<EntityId>,
+) -> Result<EntityId, Retcode> {
+    let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
+    let pool = angling_pool(world, uid).ok_or(Retcode::NOT_IN_FISHING)?;
+    let angler = angler_of(world, pool, uid).ok_or(Retcode::NOT_IN_FISHING)?;
+    if !matches!(angler.state, FishState::None | FishState::End) {
+        return Err(Retcode::FISH_STATE_ERROR);
+    }
+    if !has_bait {
+        return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
+    }
+    let fish = live_fish(world, pool)
+        .into_iter()
+        .find(|fish| target.is_none_or(|target| fish.id == target))
+        .ok_or(Retcode::FISH_GONE_AWAY)?;
+
+    let now = now_s(world);
+    let cast_pos = position(world, pool).unwrap_or_default();
+    with_angler(world, pool, uid, |angler| {
+        angler.set_state(FishState::Choose, now);
+        angler.cast_pos = cast_pos;
+        angler.bait = bait;
+        angler.fish = Some(fish.entity);
+    });
+    if let Some(peer) = peer_of(world, uid) {
+        force_authority(world, fish.entity, peer);
+    }
+
+    let chosen = FishChosenNotify {
+        fish_id: fish.id.raw(),
+        ..FishChosenNotify::default()
+    };
+    send(world, Recipient::Player(uid), chosen);
+    Ok(fish.id)
+}
+
 /// Official `fishBite` before its bait cost, which the seam pays; the bait to pay.
 pub fn check_bite(world: &World, player: Entity) -> Result<ItemId, Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
@@ -608,7 +650,12 @@ fn filter_fish(sightings: &[Sighting], cast: bool) -> Filtered {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use open_shen_types::{UnixMillis, Vec3};
+    use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::EntityIndex;
+    use open_shen_world_scene::peer::Peers;
 
     use super::*;
     use crate::client::{ClientGadgetEcho, ClientGadgetLife};
@@ -685,6 +732,100 @@ mod tests {
         );
         let wait = filter_fish(&sightings, false);
         assert_eq!((wait.chosen, wait.flee.len()), (Some(0), 0));
+    }
+
+    const POOL_POS: Vec3 = Vec3::new(10.0, 0.0, 20.0);
+    const BAIT: ItemId = ItemId(111_023);
+
+    /// A pool with `ANGLER` angling at it and fish of entity ids `0x0200_0001` and `0x0200_0002`.
+    fn angling() -> (World, Entity, Entity) {
+        let mut world = World::new();
+        world.init_resource::<Outbox>();
+        world.init_resource::<Peers>();
+        world.insert_resource(WallClock::new(UnixMillis(1_000_000)));
+        let scene = world.spawn_empty().id();
+        let player = world.spawn(PlayerUid(ANGLER)).id();
+        let transform = Transform {
+            pos: POOL_POS,
+            rot: Vec3::ZERO,
+        };
+        let pool = world.spawn(transform).id();
+        let mut fish = BTreeSet::new();
+        for raw in [0x0200_0002, 0x0200_0001] {
+            let id = EntityId::from_raw(raw);
+            let held = Fish {
+                fish_id: 1,
+                pool,
+                last_shock_s: 0,
+            };
+            fish.insert(world.spawn((InScene { scene, id }, held)).id());
+        }
+        let held = FishPool {
+            pool_id: 1002,
+            areas: Vec::new(),
+            last_refresh_s: 0,
+            last_disperse_s: 0,
+            fish,
+            anglers: BTreeMap::from([(ANGLER, Angler::new(0))]),
+        };
+        world.entity_mut(pool).insert(held);
+
+        (world, player, pool)
+    }
+
+    fn chosen(world: &mut World) -> Vec<u32> {
+        let sent = world.resource_mut::<Outbox>().take();
+        let notifies = sent
+            .into_iter()
+            .filter_map(|outbound| FishChosenNotify::try_from(outbound.packet).ok());
+        notifies.map(|notify| notify.fish_id).collect()
+    }
+
+    #[test]
+    fn a_gm_cast_chooses_the_first_fish_or_the_named_one_as_if_cast_at_the_pool() {
+        let (mut world, player, pool) = angling();
+
+        let first = cast_by_gm(&mut world, player, BAIT, true, None);
+
+        assert_eq!(first, Ok(EntityId::from_raw(0x0200_0001)));
+        assert_eq!(chosen(&mut world), [0x0200_0001]);
+        let angler = angler_of(&world, pool, ANGLER).unwrap();
+        assert_eq!(
+            (angler.state, angler.cast_pos, angler.bait),
+            (FishState::Choose, POOL_POS, BAIT)
+        );
+        assert_eq!(check_bite(&world, player), Ok(BAIT));
+
+        with_angler(&mut world, pool, ANGLER, |angler| {
+            angler.set_state(FishState::End, 0)
+        });
+        let named = EntityId::from_raw(0x0200_0002);
+        assert_eq!(
+            cast_by_gm(&mut world, player, BAIT, true, Some(named)),
+            Ok(named)
+        );
+        assert_eq!(chosen(&mut world), [0x0200_0002]);
+    }
+
+    #[test]
+    fn a_gm_cast_keeps_officials_angler_state_and_bait_checks() {
+        let (mut world, player, pool) = angling();
+        let stranger = EntityId::from_raw(0x0200_0009);
+
+        let no_bait = cast_by_gm(&mut world, player, BAIT, false, None);
+        let no_such_fish = cast_by_gm(&mut world, player, BAIT, true, Some(stranger));
+        with_angler(&mut world, pool, ANGLER, |angler| {
+            angler.set_state(FishState::Cast, 0)
+        });
+        let mid_cast = cast_by_gm(&mut world, player, BAIT, true, None);
+        let outsider = world.spawn(PlayerUid(OTHER)).id();
+        let not_angling = cast_by_gm(&mut world, outsider, BAIT, true, None);
+
+        assert_eq!(no_bait, Err(Retcode::ITEM_COUNT_NOT_ENOUGH));
+        assert_eq!(no_such_fish, Err(Retcode::FISH_GONE_AWAY));
+        assert_eq!(mid_cast, Err(Retcode::FISH_STATE_ERROR));
+        assert_eq!(not_angling, Err(Retcode::NOT_IN_FISHING));
+        assert!(chosen(&mut world).is_empty());
     }
 
     #[test]
