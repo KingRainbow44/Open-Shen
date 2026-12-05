@@ -23,7 +23,8 @@ game's chat commands talk through.
   contact's lines stay here: echo, `PrivateChatRsp`, then
   `ContactMessage`; a player's go to multi, echoed with multi's sequence before the response;
   local friend checks and common's `check_chat_text`, the official 80 characters with no control
-  character or emoji), `PullPrivateChatReq`, `PullRecentChatReq` (the contact's last
+  character or emoji; `PrivateChatPace`, common's `ChatPace` apart from the world channel's, the
+  contact exempt), `PullPrivateChatReq`, `PullRecentChatReq` (the contact's last
   line first, then each conversation's), `ReadPrivateChatReq`, the chat push, and the emoji
   favourites (`EmojiCollection`, `GetChatEmojiCollectionReq`, `SetChatEmojiCollectionReq` with
   official 3.4's `CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT` check).
