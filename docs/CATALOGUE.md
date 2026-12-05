@@ -3516,11 +3516,16 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [ ] **In-game:** at a group whose script refreshes to its end suite once a puzzle is solved,
     solve it, walk away until the group unloads and return; the group stays on its end suite.
 - [x] **WLD-125** A suite change keeps gadgets shared with the new suite, resets variables except
-  no-refresh ones, and raises `GROUP_REFRESH` once the new members exist. A shared worktop, seal
-  or coin collector is rebuilt instead (all hold official `WorktopComp`, which cannot revert), so
-  its `GADGET_CREATE` runs again; so is a shared gadget killed but not yet gone.
+  no-refresh ones, and raises `GROUP_REFRESH` once the new members exist. Only a shared gear,
+  common chest or gadget with no official comp reverts in place; any other (worktop, seal, coin
+  collector, platform, gather point, interact row, boss or blossom chest, ...) is rebuilt, as
+  official `revertInitState` refuses, so its `GADGET_CREATE` runs again; so is a shared gadget
+  killed but not yet gone.
   - unit-tested: world-gadget `a_suite_refresh_rebuilds_a_kept_worktop_with_its_script_options`,
     `revert_to_script_restores_state_and_refuses_a_worktop`,
+    `only_gears_common_chests_and_comp_less_gadgets_revert_in_place`,
+    `a_suite_refresh_rebuilds_a_kept_gather_point_with_the_gather_row_flag`,
+    `a_suite_refresh_rebuilds_a_running_platform_stopped_at_its_script_spot`,
     `a_gadget_dying_at_a_suite_refresh_is_built_again_not_reverted`; world-group
     `set_suite_keeps_gadgets_shared_with_the_new_suite`,
     `set_suite_resets_variables_except_no_refresh_ones`,
@@ -3533,6 +3538,11 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [x] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
     `group suite 133004441 1` again while worktop 441004 stands; the worktop disappears and
     reappears with option 177, and `worktop 441004 177` starts challenge 233.
+  - [ ] **In-game:** stand near x 2431, z -203 in scene 3 and run `group suite 133004112 1`; gather
+    point 599 disappears and reappears under a new entity id while chests 598 and 827 keep theirs.
+  - [ ] **In-game:** ride or start Seelie platform 118002 of group 133001118 (scene 3, near x 1383,
+    z -1764) and run `group suite 133001118 1`; the Seelie disappears and reappears stopped at its
+    script spot under a new entity id.
   - [ ] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
     133001249, scene 3, near x 1212, z -1696), walk away until group 133001249 unloads and return;
     the opened quest chest 2883 is gone and the world chest 2884 stands alone at the spot.

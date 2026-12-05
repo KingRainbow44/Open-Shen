@@ -816,13 +816,16 @@ to suite 1 on a later load.
 3. Clean: records clean per `chest` first (dead lists and gadget parts cleared, one-off records
    kept; chest records kept with `Keep`), so a kept chest's revert reads the cleaned
    `opened_chests`; then every gadget whose config id is in suite `n` stays and is reset to its
-   script state by 048's builder hook `revert`, unless the hook refuses (a worktop, seal or coin
-   collector: all three hold official `WorktopComp`, which has no `revertInitState`; or a gadget
-   killed but not yet gone, which official has already removed), when it is removed and step 5
-   builds it again with its `GADGET_CREATE`; every other member is removed without die events;
-   triggers of the old main and extra suites go; `extra` is emptied; monster tides are cleared
-   (agent: their members were just removed); last the `GroupLoadHooks::cleaned` hooks run, as
-   official `cleanSuite` ends in `cleanBin` (048's saved parts and pending boss deaths).
+   script state by 048's builder hook `revert`, unless the hook refuses (official
+   `revertInitState` accepts only `GearComp` and the common `ChestComp`, so any other comp
+   refuses: an interact row, a platform, a gather row, a crucible play, a boss or blossom chest,
+   a worktop, seal or coin collector, and every other type with its own comp, while a gadget with
+   no comp reverts; or a gadget killed but not yet gone, which official has already removed), when
+   it is removed and step 5 builds it again with its `GADGET_CREATE`; every other member is
+   removed without die events; triggers of the old main and extra suites go; `extra` is emptied;
+   monster tides are cleared (agent: their members were just removed); last the
+   `GroupLoadHooks::cleaned` hooks run, as official `cleanSuite` ends in `cleanBin` (048's saved
+   parts and pending boss deaths).
 4. Variables reset to their script values, except `no_refresh` ones.
 5. `handling = Running`; `main = n`; create suite `n`; `last_refresh = now`.
 6. `raise(GROUP_REFRESH)`; `GroupSuiteNotify` to viewers.
@@ -2796,3 +2799,10 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   stays. A kept gadget dying at the refresh is refused and rebuilt, as official has removed it
   before `cleanSuite` and `cleanBin` clears its dead record. Not built: official also refuses every
   other comp (platform, gather, interact, ability, boss and blossom chests and the rest).
+- [12-05-2026] On `fix/world-gadget-refresh-revert-refusal`: the suite refresh revert now refuses
+  every gadget official 3.4 rebuilds. `revert_to_script` mirrors official `addGadgetComp`: an
+  interact row, a platform, a gather row or a crucible play adds a comp beside the type's own,
+  and only a gear, a common chest or a type with no comp of its own reverts in place. A rebuilt
+  gadget leaves with `MISS`, comes back with its `GADGET_CREATE` (official `createGadget` raises
+  it) and no `ANY_GADGET_DIE`; a running platform comes back stopped at its script spot and a
+  gather point takes its row's interact flag again.
