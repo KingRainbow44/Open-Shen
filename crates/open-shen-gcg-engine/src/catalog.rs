@@ -35,8 +35,8 @@ pub struct CharacterDef {
     pub element: Option<Element>,
     pub skills: Vec<SkillId>,
     pub tags: Vec<CardTag>,
-    /// Its row's Automatic Artistry tokens, placed on its card as the duel is set up.
-    pub abc_tokens: BTreeMap<TokenKey, i32>,
+    /// Its row's Automatic Artistry, Fighting Spirit and Serpent's Subtlety, set at setup.
+    pub starting_tokens: BTreeMap<TokenKey, i32>,
     /// `isRemoveAfterDie`: once defeated it leaves the character zone.
     pub remove_after_die: bool,
 }
@@ -540,7 +540,7 @@ impl CardCatalog {
             for tag in &def.tags {
                 put_bytes(&mut out, tag.0.as_bytes());
             }
-            put_tokens(&mut out, &def.abc_tokens);
+            put_tokens(&mut out, &def.starting_tokens);
             put(&mut out, u32::from(def.remove_after_die));
         }
         put_len(&mut out, self.cards.len());
@@ -705,17 +705,20 @@ fn character_def(row: &GcgCharRow) -> (CardId, CharacterDef) {
         element,
         skills: row.skill_list.iter().copied().map(SkillId).collect(),
         tags: row.tag_list.iter().cloned().map(CardTag).collect(),
-        abc_tokens: abc_tokens(&row.tokens),
+        starting_tokens: row_tokens(&row.tokens, TokenKey::starting_named),
         remove_after_die: row.is_remove_after_die,
     };
 
     (def.id, def)
 }
 
-fn abc_tokens(tokens: &[GcgRowToken]) -> BTreeMap<TokenKey, i32> {
+fn row_tokens(
+    tokens: &[GcgRowToken],
+    named: fn(&str) -> Option<TokenKey>,
+) -> BTreeMap<TokenKey, i32> {
     tokens
         .iter()
-        .filter_map(|token| Some((TokenKey::abc_named(&token.token)?, token.value)))
+        .filter_map(|token| Some((named(&token.token)?, token.value)))
         .collect()
 }
 
@@ -737,7 +740,7 @@ fn card_def(row: &GcgCardRow) -> (CardId, CardDef) {
         skills: row.skill_list.iter().copied().map(SkillId).collect(),
         tags: row.tag_list.iter().cloned().map(CardTag).collect(),
         targets_defeated: row.choose_target_list.contains(&CHOOSE_DEFEATED),
-        abc_tokens: abc_tokens(&row.tokens),
+        abc_tokens: row_tokens(&row.tokens, TokenKey::abc_named),
         token_to_show: TokenKey::shown_named(&row.token_to_show),
     };
 
@@ -1027,7 +1030,7 @@ mod tests {
             .row_tokens(TestCatalog::SUPPORT.0, &[("GCG_TOKEN_ABC_ATK_DOWN", 1)])
             .build();
 
-        let character = &catalog.character(CardId(1101)).unwrap().abc_tokens;
+        let character = &catalog.character(CardId(1101)).unwrap().starting_tokens;
         let card = &catalog.card(TestCatalog::SUPPORT).unwrap().abc_tokens;
 
         assert_eq!(character, &BTreeMap::from([(TokenKey::ABC_ATK_BASE, 4)]));
