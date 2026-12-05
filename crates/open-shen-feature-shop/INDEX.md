@@ -78,8 +78,9 @@ free behind `[game.shop] free_recharge` or granted by admin.
   price and the special keys single limit.
 - `src/shop/handlers.rs`: `GetShopmallDataReq`, `GetShopReq` (with the mall products on the
   package and crystal tabs, and the recommend tab built from `ShopmallRecommendRow`s),
-  `BuyGoodsReq` (the recommend tab buys from the goods' own shop), `BatchBuyGoodsReq` (card shop
-  only, stops at its first refusal) and `GetActivityShopSheetInfoReq` (`shop/sheets.rs`).
+  `BuyGoodsReq` (the recommend tab buys from the goods' own shop), `BatchBuyGoodsReq` (card shop,
+  Beyond exchange and realm depot only, stops at its first refusal) and
+  `GetActivityShopSheetInfoReq` (`shop/sheets.rs`).
 - `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord`, `ShopRules` (the rotation anchor and
   `free_recharge`, on by default, which the game's preset sets from `[game.shop]`) and
   `HomeReads` (the trust rank, which the game installs).

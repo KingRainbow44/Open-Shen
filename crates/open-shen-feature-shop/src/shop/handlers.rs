@@ -25,6 +25,8 @@ const SHOP_TYPE_RECOMMEND: u32 = 900;
 const BATCH_SHOP: u32 = 2000;
 /// `SHOP_TYPE_BEYOND_EXCHANGE`: the 7.2 client buys its coins with `BatchBuyGoodsReq`.
 const BEYOND_EXCHANGE_SHOP: u32 = 103_000;
+/// The realm depot: the 7.2 client buys there with `BatchBuyGoodsReq` too, 3.4 never did.
+const REALM_DEPOT_SHOP: u32 = 1048;
 const BATCH_LIMIT: &str = "CONST_VALUE_BATCH_BUY_GOODS_COUNT_LIMIT";
 
 /// Official `getShopmallData`: every mall tab whose shop is open.
@@ -203,7 +205,7 @@ pub(crate) fn on_batch_buy_goods(
         shop_type: req.shop_type,
         ..BatchBuyGoodsRsp::default()
     };
-    if ![BATCH_SHOP, BEYOND_EXCHANGE_SHOP].contains(&req.shop_type) {
+    if ![BATCH_SHOP, BEYOND_EXCHANGE_SHOP, REALM_DEPOT_SHOP].contains(&req.shop_type) {
         rsp.retcode = Retcode::SHOP_BATCH_BUY_SHOP_LIMIT.0;
         return rsp;
     }
@@ -615,6 +617,25 @@ mod tests {
         let rsp = on_batch_buy_goods(&mut harness.world, &ctx, req);
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    }
+
+    #[test]
+    fn the_realm_depot_may_batch_buy_within_its_trust_rank_limit() {
+        let mut harness = Harness::new();
+        harness.give(REALM_CURRENCY, 10);
+        harness.set_home_level(DEPOT_RAISED_AT);
+        let ctx = harness.ctx();
+        let req = BatchBuyGoodsReq {
+            buy_goods_list: vec![param(&harness, DEPOT_GOODS, 3)],
+            shop_type: DEPOT,
+            ..BatchBuyGoodsReq::default()
+        };
+
+        let rsp = on_batch_buy_goods(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(harness.count(REALM_CURRENCY), 7);
+        assert_eq!(harness.count(LIMITED_ITEM), 3);
     }
 
     #[test]

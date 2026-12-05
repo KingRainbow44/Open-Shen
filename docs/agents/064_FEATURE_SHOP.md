@@ -708,7 +708,9 @@ Official 3.4 over the text above, where they differ:
   11, the shop type at 13. Besides a generic batch buy (any shop type the caller passes), the
   7.2 client sends it from the Beyond exchange shop (103000, `SHOP_TYPE_BEYOND_EXCHANGE`) to
   buy its coins, one entry per coin kind, so shop 103000 is let through too (open question,
-  decided); every other shop is still refused.
+  decided). The 7.2 Realm Depot page (1048) buys through it as well, so 1048 is let through too
+  (7.2 deviation: official 3.4's `onBatchBuyGoodsReq` admits 2000 alone); every other shop is
+  still refused.
 - Shop type codes come from AnimeGameDataModels' table, open state codes from Grasscutter; 16 newer
   7.2 shop type names have no code and their shops answer `FAIL` until the client codes are
   recovered. A product id is the config id's first non-internal row.
@@ -1045,7 +1047,8 @@ recharge) under the feature each proves:
   3.4's batch buy refuses for any shop but 2000 (`SHOP_BATCH_BUY_SHOP_LIMIT`), so that buy fails
   on Open Shen. Keep the official rule, or let the batch buy take shop 103000 too (or any shop)?~~
   Decided: official 3.4 wins except where the 7.2 client needs otherwise, so shops 2000 and
-  103000 are allowed and every other shop answers `SHOP_BATCH_BUY_SHOP_LIMIT`.
+  103000 are allowed and every other shop answers `SHOP_BATCH_BUY_SHOP_LIMIT`. The 7.2 realm
+  depot (1048) was later found to buy the same way (in-game, 12-05) and is allowed on that rule.
 
 ## Progress
 

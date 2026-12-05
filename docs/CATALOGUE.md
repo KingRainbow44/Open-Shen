@@ -11161,8 +11161,8 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
 - [x] **FEA-37** The Recommended tab lists the goods and mall products of every `ShopmallRecommendRow` whose conditions hold, and buys through the goods' own shop.
   - unit-tested: feature-shop `the_recommend_tab_lists_the_goods_and_products_of_rows_whose_conds_hold`, `a_recommend_tab_buy_goes_through_the_goods_own_shop`, `the_7_2_recommend_tab_lists_the_welkin_card_from_level_1`
   - [x] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
-- [x] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal; the 7.2 Beyond exchange shop's coin buy (shop 103000) is let through too, and any other shop is refused (`SHOP_BATCH_BUY_SHOP_LIMIT`).
-  - unit-tested: feature-shop `a_batch_stops_at_its_first_bad_entry`, `a_batch_outside_the_card_shop_or_past_the_limit_is_refused`, `the_beyond_exchange_shop_may_batch_buy_its_coins`
+- [x] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal; the 7.2 Beyond exchange shop's coin buy (shop 103000) and realm depot buy (shop 1048) are let through too, and any other shop is refused (`SHOP_BATCH_BUY_SHOP_LIMIT`).
+  - unit-tested: feature-shop `a_batch_stops_at_its_first_bad_entry`, `a_batch_outside_the_card_shop_or_past_the_limit_is_refused`, `the_beyond_exchange_shop_may_batch_buy_its_coins`, `the_realm_depot_may_batch_buy_within_its_trust_rank_limit`
   - see also: PRO-297
   - [ ] **In-game:** in the card game shop, select several card goods and buy them together; each count drops and the cards arrive.
   - [ ] **In-game:** in the Beyond exchange shop (103000), buy coins; `BatchBuyGoodsRsp` answers retcode 0 with shop type 103000, the coins arrive and the price is taken.
@@ -11204,11 +11204,13 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
     (the furnishing blueprints and materials of shop 1048) are listed with prices, and a goods
     gated at rank 8 shows but buying it is refused.
 - [x] **FEA-376** A realm depot goods' buy limit rises to its limit strategy's `limitNum` once the trust rank reaches the strategy's `limitCondParam` (official `changeBuyLimitByLimitCondition`, the realm depot only); `GetShopReq` shows the raised limit and `BuyGoodsReq` allows it.
-  - unit-tested: feature-shop `a_realm_depot_limit_is_raised_once_the_trust_rank_reaches_its_strategy`, `a_limit_strategy_outside_the_realm_depot_is_not_applied`, `a_strategy_with_no_trust_rank_cond_always_holds_and_a_lower_one_keeps_the_limit`, `a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one`; resources `a_7_2_realm_depot_row_reads_its_home_level_gates_and_scrambled_limit_num`
+  - unit-tested: feature-shop `a_realm_depot_limit_is_raised_once_the_trust_rank_reaches_its_strategy`, `a_limit_strategy_outside_the_realm_depot_is_not_applied`, `a_strategy_with_no_trust_rank_cond_always_holds_and_a_lower_one_keeps_the_limit`, `a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one`, `the_realm_depot_may_batch_buy_within_its_trust_rank_limit`; resources `a_7_2_realm_depot_row_reads_its_home_level_gates_and_scrambled_limit_num`
   - crates: feature-shop, game (`seam/shop.rs`, the trust rank read)
   - [ ] **In-game:** at trust rank 9, open the Realm Depot; goods 213202 shows a daily limit of 3.
     Reach trust rank 10 and reopen it; the limit shows 20,
     and buying 4 in one day succeeds.
+    - FAIL 2026-12-05 B-58: the limits show 3 and 20 as expected, but the 7.2 depot page buys through `BatchBuyGoodsReq` (shop type 1048, goods 213202, 4), answered `SHOP_BATCH_BUY_SHOP_LIMIT` (708) each time; nothing is bought and realm currency stays 1000.
+    - FIX 2026-12-05 B-58: `BatchBuyGoodsReq` now lets shop 1048 through (FEA-38); rerun the buy.
 - [x] **FEA-379** Goods with a `ShopSpecialKeysDataExcelConfigData` row carry its `singleLimit`, capped by what a limited goods has left, as `ShopGoods.single_limit` (official `fillShopGoodsData`); the client stops its count picker there. Official checks no buy against it.
   - unit-tested: feature-shop `a_single_limit_is_capped_by_what_a_limited_goods_has_left`, `a_single_limit_past_an_overbought_limit_is_the_rows`, `get_shop_sends_a_special_keys_goods_single_limit_capped_by_what_is_left`; resources `a_7_2_special_keys_row_reads_its_scrambled_single_limit`
   - see also: PRO-120 (`single_limit` at 1983)

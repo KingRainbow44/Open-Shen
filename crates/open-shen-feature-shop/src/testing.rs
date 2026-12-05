@@ -84,8 +84,9 @@ pub(crate) const CARD_B: u32 = 200_002;
 /// One gem each, one and two to buy.
 pub(crate) const SELL_OUT_A: u32 = 400_001;
 pub(crate) const SELL_OUT_B: u32 = 400_002;
-/// One gem each, from trust rank 1; one a day, three from `DEPOT_RAISED_AT`.
+/// One `REALM_CURRENCY` each, from trust rank 1; one a day, three from `DEPOT_RAISED_AT`.
 pub(crate) const DEPOT_GOODS: u32 = 500_001;
+pub(crate) const REALM_CURRENCY: ItemId = ItemId(204);
 pub(crate) const DEPOT_RAISED_AT: u32 = 10;
 /// One gem each, one of the three to buy; `PICK_ONE_HIDDEN` shows from adventure rank 40.
 pub(crate) const PICK_ONE_SHOP: u32 = 3001;
@@ -274,6 +275,10 @@ pub(crate) fn shop_tables() -> ShopTables {
         buy_limit: 1,
         refresh_type: ShopRefreshType::Daily,
         refresh_param: 1,
+        cost_items: vec![ItemCount {
+            item: REALM_CURRENCY,
+            count: 1,
+        }],
         precondition: ShopPrecondition::HomeLevel,
         precondition_param: 1,
         limit_strategy_list: vec![raised],

@@ -598,13 +598,13 @@ mod tests {
     #[test]
     fn a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one() {
         let mut harness = Harness::new();
-        harness.give(GEM, 10);
+        harness.give(REALM_CURRENCY, 10);
         let player = harness.player;
         let buy = |harness: &mut Harness, count| {
             let goods = ShopGoods {
                 goods_id: DEPOT_GOODS,
                 cost_item_list: vec![ItemParam {
-                    item_id: GEM.0,
+                    item_id: REALM_CURRENCY.0,
                     count: 1,
                     ..ItemParam::default()
                 }],
@@ -630,12 +630,12 @@ mod tests {
     #[test]
     fn the_buy_count_and_limit_answer_before_a_failed_precondition() {
         let mut harness = Harness::new();
-        harness.give(GEM, 10);
+        harness.give(REALM_CURRENCY, 10);
         let player = harness.player;
         let goods = ShopGoods {
             goods_id: DEPOT_GOODS,
             cost_item_list: vec![ItemParam {
-                item_id: GEM.0,
+                item_id: REALM_CURRENCY.0,
                 count: 1,
                 ..ItemParam::default()
             }],
