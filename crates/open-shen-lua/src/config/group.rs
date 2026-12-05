@@ -65,6 +65,7 @@ pub struct MonsterScript {
     pub ban_excel_drop: bool,
     /// Official `lua_climate_area_id_`, an activity drop subject; 0 without one.
     pub climate_area_id: u32,
+    pub mark_flag: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -429,6 +430,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         guest_ban_drop: reader.opt("guest_ban_drop")?.unwrap_or_default(),
         ban_excel_drop: reader.flag("ban_excel_drop")?,
         climate_area_id: reader.opt("climate_area_id")?.unwrap_or_default(),
+        mark_flag: reader.opt("mark_flag")?.unwrap_or_default(),
     })
 }
 
@@ -817,7 +819,7 @@ pools = {
     const FULL: &str = r#"
 local base_info = { group_id = 133001004 }
 monsters = {
-	{ config_id = 4100, monster_id = 21010101, pos = { x = 1.5, y = 2, z = 3 }, rot = { x = 0, y = 90, z = 0 }, level = 20, drop_tag = "丘丘人", isOneoff = true, affix = { 1001, 1002 }, pose_id = 9003, area_id = 1, is_light_config = true }
+	{ config_id = 4100, monster_id = 21010101, pos = { x = 1.5, y = 2, z = 3 }, rot = { x = 0, y = 90, z = 0 }, level = 20, drop_tag = "丘丘人", isOneoff = true, affix = { 1001, 1002 }, pose_id = 9003, area_id = 1, is_light_config = true, mark_flag = 7 }
 }
 npcs = {
 	{ config_id = 4200, npc_id = 1500, pos = { x = 4, y = 5, z = 6 }, rot = { x = 0, y = 0, z = 0 }, area_id = 1 }
@@ -1734,5 +1736,17 @@ suites = { { } }
         let group = load(FULL).unwrap();
         assert!(group.monsters[0].is_light_config);
         assert!(!group.monsters[0].is_elite);
+    }
+
+    #[test]
+    fn monster_extraction_reads_mark_flag_and_zero_without_one() {
+        let group = load(FULL).unwrap();
+        let flags: Vec<u32> = group
+            .monsters
+            .iter()
+            .map(|monster| monster.mark_flag)
+            .collect();
+        assert_eq!(flags[0], 7);
+        assert!(flags[1..].iter().all(|flag| *flag == 0));
     }
 }

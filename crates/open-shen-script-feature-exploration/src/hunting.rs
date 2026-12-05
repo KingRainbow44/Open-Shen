@@ -100,6 +100,7 @@ fn spawn_clue(
                 guest_ban_drop: 0,
                 ban_excel_drop: false,
                 climate_area_id: 0,
+                mark_flag: 0,
             };
             let source = SpawnSource::ScriptMonster {
                 script: &script,

@@ -578,6 +578,7 @@ mod tests {
             guest_ban_drop: 0,
             ban_excel_drop: false,
             climate_area_id: 0,
+            mark_flag: 0,
         }
     }
 

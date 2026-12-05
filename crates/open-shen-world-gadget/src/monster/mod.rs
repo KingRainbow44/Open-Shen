@@ -122,6 +122,10 @@ pub(crate) struct ClimateArea(pub u32);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BanExcelDrop;
 
+/// The script's nonzero `mark_flag`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MarkFlag(pub u32);
+
 /// The bounty's client-walked level route, sent as `SceneMonsterInfo.level_route_id`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LevelRoute(pub u32);
@@ -304,6 +308,10 @@ pub(crate) fn spawn_monster_as(
     let climate_area = script.map_or(0, |script| script.climate_area_id);
     if climate_area != 0 {
         world.entity_mut(monster).insert(ClimateArea(climate_area));
+    }
+    let mark_flag = script.map_or(0, |script| script.mark_flag);
+    if mark_flag != 0 {
+        world.entity_mut(monster).insert(MarkFlag(mark_flag));
     }
     let mp = level::mp_scale(world);
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, mp) {
@@ -559,6 +567,7 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
         init_pose_id: monster.init_pose_id,
         monster_route: route.clone(),
         level_route_id: world.get::<LevelRoute>(entity).map_or(0, |route| route.0),
+        mark_flag: world.get::<MarkFlag>(entity).map_or(0, |flag| flag.0),
         ..SceneMonsterInfo::default()
     };
     info.entity = Some(scene_entity_info::Entity::Monster(monster_info));
@@ -664,6 +673,7 @@ mod tests {
             guest_ban_drop: 0,
             ban_excel_drop: false,
             climate_area_id: 0,
+            mark_flag: 0,
         }
     }
 
@@ -793,6 +803,21 @@ mod tests {
             Some(&Visibility::Range(VisionLevel::Remote))
         );
         assert_eq!(harness.world.get::<BornPos>(monster), Some(&BornPos(AT)));
+    }
+
+    #[test]
+    fn a_group_monster_appears_with_its_script_mark_flag() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, mark_flag = 16 }}"
+        ));
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+
+        let monster = harness.monster(group, 1).unwrap();
+
+        assert_eq!(info(&harness.world, monster).mark_flag, 16);
     }
 
     #[test]
