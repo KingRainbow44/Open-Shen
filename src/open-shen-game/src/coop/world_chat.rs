@@ -2,7 +2,8 @@
 
 use open_shen_common::ChatPace;
 use open_shen_ecs::prelude::{
-    Component, Entity, HandlerCtx, Recipient, Registrar, World, WorldKind, WorldOwner, send,
+    Component, Entity, HandlerCtx, Recipient, Registrar, WallClockRewound, World, WorldKind,
+    WorldOwner, send,
 };
 use open_shen_player_core::basic::ChatBlock;
 use open_shen_proto::game::chat_info::Content;
@@ -19,6 +20,7 @@ struct WorldChatPace(ChatPace);
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_chat);
+    r.on_event::<WallClockRewound>(on_clock_rewound);
 }
 
 fn on_chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> PlayerChatRsp {
@@ -103,6 +105,14 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
     Ok(())
 }
 
+/// The pace is stamped in wall seconds, so a backward `time shift` moves it back too.
+fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let mut paces = world.query::<&mut WorldChatPace>();
+    for mut pace in paces.iter_mut(world) {
+        pace.0.rewind(rewound.back_secs());
+    }
+}
+
 /// Trimmed, then official `checkStrUtf8Len`'s raw codes, which private chat maps to its own.
 fn checked_text(text: &str) -> Result<&str, Retcode> {
     let text = text.trim();
@@ -118,7 +128,7 @@ fn checked_text(text: &str) -> Result<&str, Retcode> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::{PlayerIndex, WallClock};
+    use open_shen_ecs::prelude::{PlayerIndex, WallClock, rewind_wall_clock};
     use open_shen_proto::Packet;
     use open_shen_proto::game::{PlayerChatNotify, chat_info};
     use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
@@ -347,6 +357,19 @@ mod tests {
 
         at_secs(&mut world, 1001);
         assert_eq!(chat_as(&mut world, GUEST, text("d")).0, Retcode::SUCC);
+    }
+
+    #[test]
+    fn a_rewound_clock_lets_the_next_line_through() {
+        let mut world = host_and_guest(WorldMode::Multi);
+        at_secs(&mut world, 10_000);
+        assert_eq!(chat_as(&mut world, GUEST, text("a")).0, Retcode::SUCC);
+
+        let back = rewind_wall_clock(&mut world, UnixMillis(6_400_000));
+        on_clock_rewound(&mut world, &WallClockRewound { back });
+        at_secs(&mut world, 6401);
+
+        assert_eq!(chat_as(&mut world, GUEST, text("b")).0, Retcode::SUCC);
     }
 
     #[test]

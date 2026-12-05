@@ -110,6 +110,14 @@ fn blocked_until(world: &World, player: Entity) -> Option<u32> {
     block.until(contact::seconds(world.resource::<WallClock>().now()))
 }
 
+/// The pace is stamped in wall seconds, so a backward `time shift` moves it back too.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let mut paces = world.query::<&mut PrivateChatPace>();
+    for mut pace in paces.iter_mut(world) {
+        pace.0.rewind(rewound.back_secs());
+    }
+}
+
 /// Trimmed as official 3.4's `onPrivateChatReq` does before its checks, which multi repeats.
 fn trimmed(text: &str) -> Result<&str, Retcode> {
     let text = text.trim();
@@ -719,6 +727,22 @@ mod tests {
         let succ = rsp(Retcode::SUCC);
         let expected = [notify("help"), succ.clone(), notify("help"), succ];
         assert_eq!(sent(&mut world), expected);
+    }
+
+    #[test]
+    fn a_rewound_clock_lets_the_next_line_through() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        at_secs(&mut world, 1_795_003_200);
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
+
+        let back = rewind_wall_clock(&mut world, UnixMillis(1_795_000_000_000));
+        on_clock_rewound(&mut world, &WallClockRewound { back });
+        at_secs(&mut world, 1_795_000_001);
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(6)));
+
+        assert!(sent(&mut world).is_empty());
+        assert_eq!(calls(&mut world).len(), 2);
     }
 
     #[test]

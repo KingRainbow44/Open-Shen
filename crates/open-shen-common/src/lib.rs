@@ -105,6 +105,17 @@ impl ChatPace {
 
         Some(now.saturating_add(CHAT_COOLDOWN_SECS))
     }
+
+    /// Follows a backward admin `time shift`, so no stamp is left in the future.
+    pub fn rewind(&mut self, back_secs: u32) {
+        for stamp in [
+            &mut self.last_secs,
+            &mut self.window_start_secs,
+            &mut self.cooldown_start_secs,
+        ] {
+            *stamp = stamp.saturating_sub(back_secs);
+        }
+    }
 }
 
 /// `BriefStat` kind of the showcase's avatar details: 1 shown, 0 hidden.
@@ -226,6 +237,24 @@ mod tests {
         assert_eq!(pace.record(1017), Some(1077));
         assert_eq!(pace.admits(1076), Err(Retcode::CHAT_CD));
         assert_eq!(pace.admits(1077), Ok(()));
+    }
+
+    #[test]
+    fn a_rewind_moves_the_interval_and_the_cooldown_back_with_the_clock() {
+        let mut cooled = ChatPace::default();
+        for second in 10_000..10_009 {
+            cooled.record(second);
+        }
+        let mut spoken = ChatPace::default();
+        spoken.record(10_000);
+
+        cooled.rewind(3600);
+        spoken.rewind(3600);
+
+        assert_eq!(cooled.admits(6467), Err(Retcode::CHAT_CD));
+        assert_eq!(cooled.admits(6468), Ok(()));
+        assert_eq!(spoken.admits(6400), Err(Retcode::CHAT_FREQUENTLY));
+        assert_eq!(spoken.admits(6401), Ok(()));
     }
 
     #[test]
