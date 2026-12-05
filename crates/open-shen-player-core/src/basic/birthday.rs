@@ -1,4 +1,4 @@
-//! Official `PlayerSocialComp::tryGrantBirthdayBenefit`: the birthday mail, once a year on the day.
+//! The player's birthday: official `tryGrantBirthdayBenefit`'s mail and `is_login_on_birthday_`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
@@ -8,6 +8,7 @@ use tracing::warn;
 
 use super::daily::{DailyRules, local_date};
 use super::profile::{Birthday, Profile};
+use crate::avatar::fetter::{self, FetterFact};
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{MailAttachment, MailContent, MailImportance, OutgoingMail, SendKeyedMail};
 
@@ -16,6 +17,10 @@ use crate::intent::{MailAttachment, MailContent, MailImportance, OutgoingMail, S
 pub struct BirthdayBenefit {
     pub last_year: u32,
 }
+
+/// Official `is_login_on_birthday_`: a login, reset or birthday set on the day marks it for good.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LoginOnBirthday;
 
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Login, try_grant);
@@ -45,10 +50,14 @@ pub(crate) fn try_grant(world: &mut World, player: Entity) {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
     let today = local_date(now, rules);
+    if !is_birthday(birthday, today) {
+        return;
+    }
+    mark_login_on_birthday(world, player);
+
     let year = u32::try_from(today.0).unwrap_or(0);
     let benefit = world.get::<BirthdayBenefit>(player);
-    let mailed = benefit.is_some_and(|benefit| benefit.last_year == year);
-    if !is_birthday(birthday, today) || mailed {
+    if benefit.is_some_and(|benefit| benefit.last_year == year) {
         return;
     }
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
@@ -64,6 +73,16 @@ pub(crate) fn try_grant(world: &mut World, player: Entity) {
     world
         .entity_mut(player)
         .insert(BirthdayBenefit { last_year: year });
+}
+
+/// Official `checkRefreshLoginOnBirthday`; the first mark rechecks the birthday fetter entries.
+fn mark_login_on_birthday(world: &mut World, player: Entity) {
+    if world.get::<LoginOnBirthday>(player).is_some() {
+        return;
+    }
+
+    world.entity_mut(player).insert(LoginOnBirthday);
+    fetter::refresh_related(world, player, FetterFact::PlayerBirthday);
 }
 
 /// One per player and year, so a mail replayed before its year is saved lands once.
@@ -221,6 +240,36 @@ mod tests {
         harness.login();
 
         assert_eq!(harness.keyed_posted(), first);
+    }
+
+    fn logged_in_on_birthday(harness: &Harness) -> bool {
+        let player = harness.player;
+        harness.world.get::<LoginOnBirthday>(player).is_some()
+    }
+
+    #[test]
+    fn a_login_on_the_birthday_marks_it_for_good() {
+        let mut harness = Harness::spawned();
+        set_birthday(&mut harness, 11, 19);
+        harness.login();
+        assert!(!logged_in_on_birthday(&harness));
+
+        harness.set_now(UnixMillis(NOW.0 + DAY_MS));
+        harness.login();
+        assert!(logged_in_on_birthday(&harness));
+
+        harness.set_now(UnixMillis(NOW.0 + 2 * DAY_MS));
+        harness.login();
+        assert!(logged_in_on_birthday(&harness));
+    }
+
+    #[test]
+    fn a_birthday_set_on_the_day_marks_it() {
+        let mut harness = Harness::spawned();
+
+        set_birthday(&mut harness, 11, 18);
+
+        assert!(logged_in_on_birthday(&harness));
     }
 
     #[test]

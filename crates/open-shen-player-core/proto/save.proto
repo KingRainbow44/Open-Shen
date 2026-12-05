@@ -34,6 +34,8 @@ message BasicCompBin {
   uint32 birthday_benefit_year = 20;
   // Official `chat_block_end_time_`, Unix seconds; 0 or past is no ban.
   uint32 chat_block_end_time = 21;
+  // Official `is_login_on_birthday_`, never cleared once set.
+  bool login_on_birthday = 22;
 }
 
 message ContentAuditBin {

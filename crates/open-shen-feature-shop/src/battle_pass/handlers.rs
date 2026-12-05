@@ -441,7 +441,15 @@ fn open_picked_chests(
 
         let count = line.count.min(stack.count);
         let targets = UseTargets::default();
-        match item::check_use(world, player, stack.guid, count, option_idx, &targets) {
+        match item::check_use(
+            world,
+            player,
+            stack.guid,
+            count,
+            option_idx,
+            &targets,
+            Ok(()),
+        ) {
             Ok(plan) => shown.extend(picked_items(item::consume(world, plan))),
             Err(code) => {
                 warn!(

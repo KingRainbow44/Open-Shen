@@ -29,8 +29,8 @@ use crate::basic::props::{self, PlayerProp, queue_currency_notify};
 use crate::basic::resin::{self, ResinRules};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::intent::SendOverflowMail;
-use crate::team::active_avatars;
-use crate::team::facts::{FieldAvatars, WorldFacts};
+use crate::team::facts::WorldFacts;
+use crate::team::team_product_avatars;
 
 const PHLOGISTON_LIMIT: &str = "CONST_VALUE_PLAYER_PHLOGISTON_LIMIT";
 const MULTI_PLAY_FETTER_EXP_RATIO: &str = "CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO";
@@ -831,8 +831,10 @@ fn apply(
             report.lost.push(ItemCount { item, count });
         }
         AppliedVirtual::AvatarExp => {
-            for avatar in active_avatars(world, player) {
-                avatar::add_exp(world, avatar, count);
+            for avatar in team_product_avatars(world, player) {
+                if avatar::is_formal(world, avatar) {
+                    avatar::add_exp(world, avatar, count);
+                }
             }
             report.obtained.push(ObtainedItem {
                 item_id: item,
@@ -860,7 +862,8 @@ fn apply(
 fn co_op_fetter_exp(world: &World, player: Entity, count: u32) -> u32 {
     let facts = WorldFacts::of(world, player);
     let alone_at_home = facts.in_own_world && facts.players == 1;
-    let share = field_share(world, player);
+    // In co-op: own field avatars, the per-player count official `SceneTeam` keeps.
+    let share = team_product_avatars(world, player).len();
     if !facts.in_mp() || alone_at_home || share == 0 || share > MULTI_PLAY_FETTER_SHARE {
         return count;
     }
@@ -873,18 +876,6 @@ fn co_op_fetter_exp(world: &World, player: Entity, count: u32) -> u32 {
         .unwrap_or(PLAIN_FETTER_EXP_RATIO);
 
     (count as f32 * ratio + f32::EPSILON) as u32
-}
-
-/// The player's own avatars on the field, the per-player count official `SceneTeam` keeps.
-fn field_share(world: &World, player: Entity) -> usize {
-    let Some(field) = world.get_resource::<FieldAvatars>() else {
-        return 0;
-    };
-    let team = active_avatars(world, player);
-
-    team.iter()
-        .filter(|avatar| field.0.contains(avatar))
-        .count()
 }
 
 /// Official `addVirtualItem` 0x84 to 0x86: lost while no roguelike is open, or past `u32`.
@@ -1230,7 +1221,7 @@ mod tests {
     };
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::AvatarTables;
-    use open_shen_types::ItemLimitType;
+    use open_shen_types::{ItemLimitType, MainQuestId, QuestId};
 
     use super::*;
     use crate::avatar::{AddNotify, AvatarCore, AvatarExtraProps, by_id, obtain};
@@ -1242,15 +1233,16 @@ mod tests {
     use crate::basic::testing::{
         AETHER, AQUILA_FAVONIA, BOOK, CAND_DEPOT_AVATAR, CHAIR, CONSTELLATION, COSTUME_ITEM,
         CYCLE_CHEST, DROPLESS_CHEST, DULL_BLADE, EXTRA_PROP, EXTRA_PROP_GAIN_ITEM, GAIN_CHEST,
-        GCG_CARD, Harness, ITEM_PICTURE, LEVEL_5_CARD, LIGHT_STONE_ENERGY, LUMINE, NAME_CARD_ITEM,
-        ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD, OTHER_COSTUME, OTHER_TRACE, PHLOGISTON,
-        PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM, SWORD_SKIN,
+        GCG_CARD, Harness, ITEM_PICTURE, LEVEL_5_CARD, LIGHT_STONE_ENERGY, LUMINE, LUMINE_TRIAL,
+        NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD, OTHER_COSTUME, OTHER_TRACE,
+        PHLOGISTON, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM, SWORD_SKIN,
         TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR, const_values_and,
         test_pack_with,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
     use crate::item::{BagLimits, Currency, LegendaryKeyLimit, Limit, Reliquary, Weapon, count};
+    use crate::team::facts::FieldAvatars;
 
     const MORA: ItemId = ItemId(202);
     const PRIMOGEM: ItemId = ItemId(201);
@@ -1658,7 +1650,7 @@ mod tests {
     }
 
     #[test]
-    fn avatar_exp_goes_to_every_active_team_avatar() {
+    fn avatar_exp_goes_to_the_players_own_field_avatars() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let mut avatars = Vec::new();
@@ -1676,11 +1668,8 @@ mod tests {
         let [first, second, benched] = avatars[..] else {
             unreachable!()
         };
-        let team = ActiveTeam {
-            avatars: vec![first, second],
-            current: first,
-        };
-        harness.world.entity_mut(player).insert(team);
+        let field = FieldAvatars(vec![first, second]);
+        harness.world.insert_resource(field);
 
         let report = give(&mut harness, &[(AVATAR_EXP, 1_000 + 5)]);
 
@@ -1811,7 +1800,32 @@ mod tests {
         let report = give(&mut harness, &[(ItemId(105), 1200)]);
 
         assert_eq!(obtained(&report), [(ItemId(105), 1200)]);
-        assert_eq!(fetter(&harness, led), (2, 200));
+        assert_eq!(fetter(&harness, led), (1, 0));
+    }
+
+    #[test]
+    fn a_trial_avatar_on_the_field_gains_no_avatar_exp() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let trial = avatar::trial::grant(
+            &mut harness.world,
+            player,
+            LUMINE_TRIAL,
+            avatar::TrialGrant::Quest {
+                main: MainQuestId(306),
+                quest: QuestId(30602),
+            },
+            avatar::GrantMode::Force,
+        )
+        .unwrap()
+        .unwrap();
+        let trial = avatar::by_guid_with_trials(&harness.world, player, trial).unwrap();
+        harness.world.insert_resource(FieldAvatars(vec![trial]));
+        let before = *harness.world.get::<AvatarCore>(trial).unwrap();
+
+        give(&mut harness, &[(AVATAR_EXP, 1_000 + 5)]);
+
+        assert_eq!(harness.world.get::<AvatarCore>(trial), Some(&before));
     }
 
     #[test]

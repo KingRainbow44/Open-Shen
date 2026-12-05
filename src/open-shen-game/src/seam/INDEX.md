@@ -838,7 +838,8 @@ and info hooks, and the moderation callout.
   `duel::on_settle_option` with whether
   the player is in dungeon 2162 (official `isInGCGDungeon`).
 - `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
-  `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
+  `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: a team set up in a tower level
+  refused with `IN_TOWER_LEVEL` first (official `onSetUpAvatarTeamReq`), official
   `checkIsInSafeStateForChangeTeam` (dungeon, transfer, quest lock team, current avatar alive, a
   scene row listing specified avatars), then player-core's team requests, with avatar life from
   world-combat. Player-core's `specified::enter_scene` is world-scene's `joining` hook, and
