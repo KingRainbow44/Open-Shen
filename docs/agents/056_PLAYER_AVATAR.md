@@ -259,9 +259,9 @@ current preset holds 3 or fewer formal avatars and the player is not in co-op
 (`WorldFacts::in_mp`), `AvatarAddNotify.is_in_team` is true and the avatar is appended to the
 current preset through `set_up_team` with the current avatar kept as lead
 (`AvatarTeamUpdateNotify`, then `ActiveTeam`, which the scene team follows). Official also skips
-this while its quest lock team or lock team holds anyone; neither is built (trial avatars use the
-temp team instead), so neither blocks it here. The life checks of `set_up_team` cannot refuse an
-append that keeps the lead, so it is passed none. A `set_up_team` refusal is logged and the
+this while its quest lock team or lock team holds anyone: a held `QuestTeamLock` skips it here
+too; the lock team is not built (trial avatars use the temp team instead). The life checks of
+`set_up_team` cannot refuse an append that keeps the lead, so it is passed none. A `set_up_team` refusal is logged and the
 avatar stays out of the team, as official logs `saveAvatarTeam failed`.
 
 Avatar cards (`gain_from_card` in `obtain.rs`, official `internalUseItem`'s
@@ -522,8 +522,10 @@ post-3.4, so no official rule says when or in which list they are sent (Open que
 
 ### Costumes and wings (`fashion.rs`)
 
-- `AvatarChangeCostumeReq { avatar_guid, costume_id }`: 0 resets to default; otherwise owned and
-  `characterId == avatar_id` (`COSTUME_AVATAR_ERROR`). Updates `AvatarFashion`,
+- `AvatarChangeCostumeReq { avatar_guid, costume_id }`: refused in a dungeon (`IS_IN_DUNGEON`,
+  from `WorldFacts`) and while the current avatar fights (`AVATAR_IN_COMBAT`, the seam's
+  `WorldAvatarView::in_combat`), as official `avatarChangeCostume`; 0 resets to default; otherwise
+  owned and `characterId == avatar_id` (`COSTUME_AVATAR_ERROR`). Updates `AvatarFashion`,
   `AvatarSceneInfo.costume_id`, the head image if it shows this avatar (054), and emits
   `CostumeChanged`. world-scene sends `AvatarChangeCostumeNotify` with the entity info to
   `Recipient::World` for every costume change, on the field or not (it reacts to
@@ -617,6 +619,9 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   Each level sends `AvatarFetterDataNotify { fetter_info_map }` once per settle round; an add
   that moved the level emits `FetterLevelUp { guid, level }` once (official
   `FetterLevelUpdateEvent`).
+- Team exp (item 105 and the team's avatar exp) goes to official
+  `getMyAvatarGuidSetForTeamProduct`: the player's own field avatars, plus the selected preset's
+  avatars outside co-op.
 - `AvatarFetterLevelRewardReq { avatar_guid, fetter_level }`: level 10 grants
   `FetterCharacterCardExcelConfigData.rewardId` (the name card) once
   (`FETTER_REWARD_ALREADY_GOT`, `FETTER_REWARD_LEVEL_NOT_ENOUGH`).
@@ -632,9 +637,13 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   `FetterFact` for every formal avatar with an entry naming it: `PointUnlocked` (the point id
   alone, as official's map), and the game seam's finished `QuestStateChanged` and
   `ParentQuestStateChanged` (official `onFinishQuestEvent`, `onFinishParentQuestEvent`). The
-  notify follows the event's settle, not the request's response (agent). The birthday conds,
-  the dungeon and area conds and the 7.2-only `FETTER_COND_UNLOCK_PHOTOGRAPH_POSE` are false
-  (Open questions), so their rechecks are not wired.
+  notify follows the event's settle, not the request's response (agent). The dungeon and area
+  conds and the avatar birthday cond (no 7.2 row uses it) are false, so their rechecks are not
+  wired. `FETTER_COND_PLAYER_BIRTHDAY` is official `is_login_on_birthday_`: the saved
+  `LoginOnBirthday` mark, set by a login, a daily reset or `SetPlayerBirthdayReq` on the
+  birthday and never cleared; setting it rechecks `FetterFact::PlayerBirthday`. A save from
+  before the mark loads it when `birthday_benefit_year` is above 0, as the mail only goes out on
+  a birthday login.
 
 ### Expeditions (`expedition.rs`)
 
@@ -2709,3 +2718,16 @@ feature each proves:
   changed; on a pack with the table the four-star at six gets 5 starglitter. Not built:
   official `findGoodsDisableType`'s `last_talent_item_count`, which greys out a character card in
   a shop once its repeat count passes the constellation item ranges (064).
+- [12-05-2026] (07:50:38) `fix/avatar-team-release-audit`: release audit against official 3.4. A
+  new avatar stays out of a quest locked team; a costume change is refused in a dungeon (158) and
+  while the current avatar fights (128; its `InCombat` stands in for official's monster alert
+  count, agent pick); `FETTER_COND_PLAYER_BIRTHDAY` reads the saved `LoginOnBirthday`; team
+  friendship and avatar exp go to `team_product_avatars`, trials getting no avatar exp. Each
+  test failed against a `todo!()` stub first. Checks of ACC-126, ACC-159, ACC-265 and ACC-336
+  recorded unticked, not run.
+- [12-05-2026] `fix/avatar-team-release-audit` review fixes: a save from before the birthday
+  mark loads it when its birthday mail year is above 0
+  (`a_save_from_before_the_mark_with_a_birthday_mail_loads_marked`, failing first); the trial
+  and mirror friendship tests put the avatar on the field so `add_team_exp` reaches it;
+  `a_trial_avatar_on_the_field_gains_no_avatar_exp` covers the avatar exp filter. Official
+  `onSetUpAvatarTeamReq` echoes `avatar_team_guid_list` in its response, so the echo stays.

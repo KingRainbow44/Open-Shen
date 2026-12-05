@@ -12,7 +12,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `audit.rs`: Nickname and signature audit: `AuditKind`, `AuditState`, `ContentAudits`,
   `AuditRules`, `submit`, `on_result`, `auto_pass`, `born_audit`, `born_verdict`, the monthly
   submit count reset.
-- `birthday.rs`: `BirthdayBenefit` (the year last mailed, saved) and `try_grant`, official
+- `birthday.rs`: `BirthdayBenefit` (the year last mailed, saved), `LoginOnBirthday` (official
+  `is_login_on_birthday_`, saved, set on the day and never cleared) and `try_grant`, official
   `tryGrantBirthdayBenefit`: the birthday mail in effect with its reward, once a year on the day,
   at login, the daily refresh and `SetPlayerBirthdayReq`.
 - `born.rs`: `check_born_data` and `set_born_data`: the born avatar from the hero rows, kept as

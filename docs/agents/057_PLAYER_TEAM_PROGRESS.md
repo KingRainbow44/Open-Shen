@@ -218,8 +218,10 @@ On `Spawned`, each preset first drops guids that are no longer an avatar of this
 and guids past `team_size` (agent: nothing official checks these on load). Then the official
 `PlayerAvatarComp::init` rules: no preset at all gives team 1 holding the born avatar (056's
 `ChooseAvatar`), a current team that does not exist falls back to the lowest team id, and a
-current team showing no avatar gets the born avatar. `init_first_team` writes nothing over a
-player whose presets already hold an avatar.
+current team showing no avatar gets the born avatar. Last, each of teams 1 to `default_teams`
+the save lacks comes back empty, as official `onLogin` puts back teams 1 to 4; a player not yet
+born keeps team 0 selected until `init_first_team`, which writes nothing over a player whose
+presets already hold an avatar.
 
 - `ChangeAvatarReq { guid }`: `check_switch` needs the guid in the active list
   (`AVATAR_NOT_EXIST_IN_TEAM`) and not current (`AVATAR_IS_SAME_ONE`); death checks
@@ -692,6 +694,10 @@ custom teams), `ChangeMpTeamAvatarReq`, `GetScenePointReq`, `GetSceneAreaReq`, `
 Handled by 032 with functions here: `SetUpAvatarTeamReq`, `ChangeAvatarReq`,
 `ChooseCurAvatarTeamReq`, `UnlockTransPointReq`, `SceneTransToPointReq`, `PersonalSceneJumpReq`,
 `DungeonEntryInfoReq`, `PlayerEnterDungeonReq`.
+`SetUpAvatarTeamReq` in a Spiral Abyss level is refused with `IN_TOWER_LEVEL` (1531) before
+the safe state check, as official `onSetUpAvatarTeamReq` (world-dungeon's `tower::in_level`,
+official `isInTowerLevel`). Official `onChooseCurAvatarTeamReq` checks it after the safe state,
+whose dungeon refusal (158) always comes first there, so that check is not built.
 
 Sent: `AvatarTeamUpdateNotify`, `TeamResonanceChangeNotify`, `ScenePointUnlockNotify`,
 `SceneAreaUnlockNotify`, `MapAreaChangeNotify`, `AllMarkPointNotify`, `TeamMoonPhaseChangeNotify`,
@@ -1599,3 +1605,8 @@ None.
 - [12-03-2026] (02:08:07) Stale line on `docs/stale-plan-and-blocker-lines`, docs only:
   `WidgetLightStone` reads its level from the gadget chain (feature-widget `light_stone::level`,
   FEA-204); the task is ticked.
+- [12-05-2026] `fix/avatar-team-release-audit`: on `Spawned`, a missing team 1 to
+  `default_teams` comes back empty (official `onLogin`); `SetUpAvatarTeamReq` in a tower level is
+  refused with 1531 first. Tests `a_missing_default_team_comes_back_empty_on_spawn` and game
+  `a_team_set_up_in_a_tower_level_is_refused_before_the_dungeon_check`, each failing first
+  against a `todo!()` stub. In-game check under ACC-179, not run.
