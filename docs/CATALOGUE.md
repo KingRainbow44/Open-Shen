@@ -6426,10 +6426,11 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - plan: 047
   - unit-tested: world-gadget `a_challenge_counts_the_kill_of_the_last_member_in_sight`
   - [ ] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437, z
-    1214) and kill a slime of challenge 874's tide; as the slime dies, before it disappears, the
-    kill count (param 1) rises and the timer (param 2) gains 3 s. Challenge 874 is
-    `CHALLENGE_TRIGGER_IN_TIME_FLY` (`20, 4, 888, 3`): it completes only when the player reaches
-    the top region 247028 (enter region, tag 888) in time, never on the kills.
+    1214) to start challenge 874, `CHALLENGE_TRIGGER_IN_TIME_FLY` (`20, 4, 888, 3`), and kill a
+    slime of its tide; as the slime dies, before it disappears, the kill count (param 1) rises
+    and the timer (param 2) gains 3 s. Then fly the route up to the top region 247028 (its enter
+    region trigger carries tag 888) before the timer runs out; the challenge completes there.
+    Killing the whole tide without reaching 247028 never completes it.
     - FAIL 2026-12-04 C-23: each slime kill counted (1 to 15, before its `DIE` disappear) and added 3 s, but the challenge never completed; it failed at 65 s after all 15 died.
 - [x] **WLD-315** Killing a monster drops its loot around where it died for each drop owner (engaged
   players and the killer, else the world owner): the script `drop_id` or `drop_tag` row at its
