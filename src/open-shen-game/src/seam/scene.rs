@@ -16,9 +16,10 @@ use open_shen_proto::game::{
     PersonalSceneJumpRsp, Retcode, SceneTransToPointReq, SceneTransToPointRsp, UnlockTransPointReq,
     UnlockTransPointRsp,
 };
-use open_shen_resources::ScenePointKind;
+use open_shen_resources::{ScenePoint, ScenePointKind};
 use open_shen_types::{EntityId, GadgetId, LifeState, PointId, SceneId, SceneType, Uid, Vec3};
 use open_shen_world_combat::life::Life;
+use open_shen_world_dungeon::{QuitReason, ReturnPoint, quit};
 use open_shen_world_gadget::env_zones::reset_env_animal_zones;
 use open_shen_world_gadget::vehicle::{check_create, start_create_cooldown};
 use open_shen_world_gadget::{VehicleSpawn, create_player_vehicle};
@@ -180,7 +181,7 @@ fn scene_trans_to_point(
     }
 }
 
-/// Official `onSceneTransToPointReq`: point 0 is the scene's born spot; leaving a domain is 050's.
+/// Official `onSceneTransToPointReq`: point 0 is the scene's born spot, never one from a domain.
 fn try_trans_to_point(
     world: &mut World,
     player: Entity,
@@ -188,7 +189,12 @@ fn try_trans_to_point(
     point: PointId,
 ) -> Result<(), Retcode> {
     let presence = *world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
-    if presence.kind == SceneKind::Dungeon || !current_avatar_alive(world, player) {
+    let in_dungeon = presence.kind == SceneKind::Dungeon;
+    if in_dungeon && point == PointId(0) {
+        return Err(Retcode::FAIL);
+    }
+    // Official settles a lone domain run before its life check.
+    if !in_dungeon && !current_avatar_alive(world, player) {
         return Err(Retcode::FAIL);
     }
     let dest_type = world
@@ -215,9 +221,56 @@ fn try_trans_to_point(
         }
     };
 
-    begin_transfer(world, player, dest, TransferReason::TransPoint).map_err(proto_retcode)?;
+    if in_dungeon {
+        quit_dungeon_to(world, player, scene, point)?;
+    } else {
+        begin_transfer(world, player, dest, TransferReason::TransPoint).map_err(proto_retcode)?;
+    }
     super::quest::raise(world, player, QuestTrigger::ManualTransport);
     Ok(())
+}
+
+/// Official `trySettleCurDungeonBeforeTransfer`: a lone run cancels, then quits to the point.
+fn quit_dungeon_to(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    point: PointId,
+) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let config = data
+        .scene()
+        .points
+        .get(&scene)
+        .and_then(|points| points.get(point))
+        .ok_or(Retcode::FAIL)?;
+    let (pos, rot) = quit_spot(config);
+
+    let entrance = world.get::<ReturnPoint>(player).copied();
+    let waypoint = ReturnPoint {
+        scene_id: scene,
+        pos,
+        rot,
+    };
+    world.entity_mut(player).insert(waypoint);
+    let Err(error) = quit(world, player, QuitReason::Client) else {
+        return Ok(());
+    };
+
+    let mut player = world.entity_mut(player);
+    match entrance {
+        Some(entrance) => player.insert(entrance),
+        None => player.remove::<ReturnPoint>(),
+    };
+    Err(proto_retcode(error.retcode()))
+}
+
+/// Official `getQuitPosRotByPointId`: the point's `tranPos` and `tranRot`, else its own.
+fn quit_spot(config: &ScenePoint) -> (Vec3, Vec3) {
+    if config.tran_pos == Vec3::ZERO {
+        return (config.pos, config.rot);
+    }
+    (config.tran_pos, config.tran_rot)
 }
 
 /// Official `jumpToScene`: another scene must be a world or a room.
@@ -467,6 +520,24 @@ mod tests {
         for (pushed, mapped) in reasons {
             assert_eq!(map_reason(pushed), mapped, "{pushed:?}");
         }
+    }
+
+    #[test]
+    fn a_domain_quits_to_the_waypoints_tran_pos_when_it_has_one() {
+        let point = ScenePoint {
+            pos: Vec3::new(1.0, 2.0, 3.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+            tran_pos: Vec3::new(4.0, 5.0, 6.0),
+            tran_rot: Vec3::new(0.0, 180.0, 0.0),
+            ..ScenePoint::default()
+        };
+        assert_eq!(quit_spot(&point), (point.tran_pos, point.tran_rot));
+
+        let bare = ScenePoint {
+            tran_pos: Vec3::ZERO,
+            ..point
+        };
+        assert_eq!(quit_spot(&bare), (bare.pos, bare.rot));
     }
 
     #[test]
