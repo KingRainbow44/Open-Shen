@@ -971,40 +971,42 @@ impl Duel {
             ..self.snapshot(card)
         };
         self.emit(Msg::CardUpdate { card: reveal });
+        self.emit(Msg::RemoveCards {
+            controller: who,
+            zone: Zone::Hand,
+            cards: vec![card],
+            reason: Reason::PlayCard,
+        });
 
         let mut replaced = Vec::new();
         match placement {
             Placement::Event { .. } => {
                 self.cards.get_mut(&card).expect("played card exists").zone = Zone::Removed;
-                self.emit(Msg::RemoveCards {
-                    controller: who,
-                    zone: Zone::Hand,
-                    cards: vec![card],
-                    reason: Reason::PlayCard,
-                });
             }
             Placement::Support { replace } => {
                 if let Some(old) = *replace {
                     replaced = self.leave_play(catalog, old, Reason::PlayCard);
                 }
-                self.fields[who.index()].supports.push(card);
-                self.move_from_hand(who, card, Zone::Assist);
+                self.add_support(who, card);
             }
             Placement::Equip { target } => {
                 let target = *target;
                 replaced = self.free_slot(catalog, card, target);
                 let state = self.cards.get_mut(&card).expect("played card exists");
+                state.zone = Zone::Modify;
                 state.attached_to = Some(target);
-                self.character_mut(target)
+                let attachments = &mut self
+                    .character_mut(target)
                     .expect("equip target is a character")
-                    .attachments
-                    .push(card);
-                self.move_from_hand(who, card, Zone::Modify);
+                    .attachments;
+                let pos = u32::try_from(attachments.len()).expect("a character holds a handful");
+                attachments.push(card);
                 self.emit(Msg::ModifyAdd {
                     controller: who,
                     owner: target,
                     cards: vec![card],
                     reason: Reason::PlayCard,
+                    pos,
                 });
                 self.on_attached(catalog, target, card);
             }
@@ -1048,15 +1050,19 @@ impl Duel {
         actions
     }
 
-    fn move_from_hand(&mut self, who: Controller, card: CardGuid, to: Zone) {
-        self.cards.get_mut(&card).expect("played card exists").zone = to;
-        self.emit(Msg::MoveCard {
+    /// `AddCards`, not a `MoveCard` from the hand: the 7.2 client leaves a moved support hidden.
+    fn add_support(&mut self, who: Controller, card: CardGuid) {
+        let supports = &mut self.fields[who.index()].supports;
+        let pos = u32::try_from(supports.len()).expect("a support zone holds a handful");
+        supports.push(card);
+        self.cards.get_mut(&card).expect("played card exists").zone = Zone::Assist;
+
+        self.emit(Msg::AddCards {
             controller: who,
-            from: Zone::Hand,
-            to,
+            zone: Zone::Assist,
             cards: vec![card],
-            failed: Vec::new(),
             reason: Reason::PlayCard,
+            pos,
         });
     }
 
@@ -2476,6 +2482,186 @@ mod tests {
         assert!(!supports.contains(&oldest));
         assert_eq!(supports[3], fifth);
         assert_eq!(duel.card(oldest).unwrap().zone, Zone::Removed);
+    }
+
+    #[test]
+    fn a_played_support_leaves_the_hand_and_is_added_at_its_support_slot() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 2);
+        let play = |card| Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        let first = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
+        duel.apply(&catalog, Controller::A, play(first), T0)
+            .unwrap();
+        let second = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
+
+        let packs = duel
+            .apply(&catalog, Controller::A, play(second), T0)
+            .unwrap();
+
+        let placement: Vec<&Msg> = msgs(&packs)
+            .into_iter()
+            .filter(|msg| {
+                matches!(
+                    msg,
+                    Msg::CardUpdate { .. }
+                        | Msg::RemoveCards { .. }
+                        | Msg::AddCards { .. }
+                        | Msg::MoveCard { .. }
+                )
+            })
+            .collect();
+        let revealed = CardSnapshot {
+            revealed: true,
+            zone: Zone::Hand,
+            ..duel.snapshot(second)
+        };
+        let removed = Msg::RemoveCards {
+            controller: Controller::A,
+            zone: Zone::Hand,
+            cards: vec![second],
+            reason: Reason::PlayCard,
+        };
+        let added = Msg::AddCards {
+            controller: Controller::A,
+            zone: Zone::Assist,
+            cards: vec![second],
+            reason: Reason::PlayCard,
+            pos: 1,
+        };
+        assert_eq!(
+            placement,
+            [&Msg::CardUpdate { card: revealed }, &removed, &added]
+        );
+    }
+
+    /// The reveal and the zone changes of a play, in order.
+    fn placement(packs: &[Pack]) -> Vec<&Msg> {
+        msgs(packs)
+            .into_iter()
+            .filter(|msg| {
+                matches!(
+                    msg,
+                    Msg::CardUpdate { .. }
+                        | Msg::RemoveCards { .. }
+                        | Msg::AddCards { .. }
+                        | Msg::MoveCard { .. }
+                        | Msg::ModifyAdd { .. }
+                        | Msg::ModifyRemove { .. }
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_replacing_support_joins_the_last_slot_after_the_replaced_one_leaves() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let play = |card, replace| Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace,
+        };
+        for _ in 0..4 {
+            let card = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
+            duel.apply(&catalog, Controller::A, play(card, None), T0)
+                .unwrap();
+        }
+        let fifth = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
+        let oldest = duel.field(Controller::A).supports[0];
+
+        let packs = duel
+            .apply(&catalog, Controller::A, play(fifth, Some(oldest)), T0)
+            .unwrap();
+
+        let revealed = CardSnapshot {
+            revealed: true,
+            zone: Zone::Hand,
+            ..duel.snapshot(fifth)
+        };
+        let from_hand = Msg::RemoveCards {
+            controller: Controller::A,
+            zone: Zone::Hand,
+            cards: vec![fifth],
+            reason: Reason::PlayCard,
+        };
+        let replaced = Msg::RemoveCards {
+            controller: Controller::A,
+            zone: Zone::Assist,
+            cards: vec![oldest],
+            reason: Reason::PlayCard,
+        };
+        let added = Msg::AddCards {
+            controller: Controller::A,
+            zone: Zone::Assist,
+            cards: vec![fifth],
+            reason: Reason::PlayCard,
+            pos: 3,
+        };
+        assert_eq!(
+            placement(&packs),
+            [
+                &Msg::CardUpdate { card: revealed },
+                &from_hand,
+                &replaced,
+                &added
+            ]
+        );
+    }
+
+    #[test]
+    fn a_played_equipment_leaves_the_hand_and_is_added_after_its_holders_cards() {
+        const STATE: u32 = 900_002;
+        let catalog = with_card(CardCatalog::for_tests(), SCRIPTED, GcgCardType::Modify, "")
+            .tags(SCRIPTED, &["GCG_TAG_WEAPON"])
+            .card(STATE, GcgCardType::State, &[], &[])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 1);
+        let active = duel.active(Controller::A).unwrap();
+        let on_active = Place::Status { on: Target::Active };
+        create(&mut duel, &catalog, Controller::A, STATE, on_active);
+        duel.log.clear();
+        let weapon = add_to_hand(&mut duel, Controller::A, SCRIPTED);
+        let equip = Operation::PlayCard {
+            card: weapon,
+            dice: vec![0],
+            targets: vec![active],
+            replace: None,
+        };
+
+        let packs = duel.apply(&catalog, Controller::A, equip, T0).unwrap();
+
+        let revealed = CardSnapshot {
+            revealed: true,
+            zone: Zone::Hand,
+            ..duel.snapshot(weapon)
+        };
+        let from_hand = Msg::RemoveCards {
+            controller: Controller::A,
+            zone: Zone::Hand,
+            cards: vec![weapon],
+            reason: Reason::PlayCard,
+        };
+        let added = Msg::ModifyAdd {
+            controller: Controller::A,
+            owner: active,
+            cards: vec![weapon],
+            reason: Reason::PlayCard,
+            pos: 1,
+        };
+        assert_eq!(
+            placement(&packs),
+            [&Msg::CardUpdate { card: revealed }, &from_hand, &added]
+        );
+        assert_eq!(duel.card(weapon).unwrap().zone, Zone::Modify);
     }
 
     #[test]
