@@ -644,8 +644,12 @@ rejoins nothing (agent). Not built: official's 12129 inside the duel dungeon, an
 version check (12142).
 
 Quest levels, as official `GCGLevelChallenge::startQuestLevel`: the request's `config_id` is the
-quest. Without a `GCGQuestLevelExcelConfigData` row for it the start answers `GCG_QUEST_ID_ERROR`
-(12132); otherwise the duel plays that row's level, whatever `level_id` the request names, after
+quest. The duel plays the quest's `GCGQuestLevelExcelConfigData` row's level, whatever `level_id`
+the request names. Neither 3.4 nor 7.2 has a row for main 70526's 7052604 (Prince's duel, reached
+through post-3.4 main 1025's global var 10006), and every row both hold equals its quest's
+`QUEST_CONTENT_GCG_LEVEL_WIN` level, so a quest without a row plays the one level its win steps
+name, as the pack tool's equal fallback for a missing 7.2 row (agent, 12-05-2026); with no row
+and no single win level the start answers `GCG_QUEST_ID_ERROR` (12132). The duel starts after
 the enter checks (no duel, a valid deck unless the game has its own), and only while the quest is
 `Unfinished` (`GCG_QUEST_NEED_UNFINISHED`, 12133). No reward condition is read, as official.
 
@@ -2492,6 +2496,9 @@ Unit tests:
 - `no_duel_no_brief_on_a_scene_entry`
 - `the_login_burst_leaves_the_duel_brief_to_the_scene_entry`
 - `a_quest_start_plays_its_quest_level_only_while_the_quest_runs`
+- `a_quest_the_level_table_lacks_plays_the_one_level_its_win_step_names`
+- `a_quest_start_without_a_level_row_plays_its_win_step_s_level`
+- `every_7_2_quest_level_row_is_its_quest_s_win_step_and_7052604_plays_30111` (real pack)
 - `a_character_start_needs_the_invite_of_its_character_and_level`
 - `any_other_duel_dismisses_the_invited_character`
 - `levels_unlock_at_their_gcg_level_and_the_hard_level_once_it_can_start`

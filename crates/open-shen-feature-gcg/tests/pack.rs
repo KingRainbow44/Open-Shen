@@ -1,11 +1,12 @@
 use std::collections::BTreeSet;
 
 use open_shen_feature_gcg::deck::try_unlock_slots;
-use open_shen_feature_gcg::duel::DUEL_DUNGEON;
+use open_shen_feature_gcg::duel::{DUEL_DUNGEON, quest_level};
 use open_shen_feature_gcg::items::face_type;
-use open_shen_feature_gcg::model::{GcgDeckSystem, GcgTavern};
+use open_shen_feature_gcg::model::{GameId, GcgDeckSystem, GcgTavern};
 use open_shen_feature_gcg::tavern::{sit_point, stand_point};
-use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
+use open_shen_resources::{Area, GcgTables, ResourcePack, ResourcesConfig};
+use open_shen_types::QuestId;
 
 fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -185,4 +186,22 @@ fn every_7_2_pve_affix_is_a_skill_or_names_a_challenge_row() {
             other => panic!("affix {} has type {other}", row.id),
         }
     }
+}
+
+#[test]
+fn every_7_2_quest_level_row_is_its_quest_s_win_step_and_7052604_plays_30111() {
+    let Some(data) = real_pack(&[Area::Gcg, Area::Quest]) else {
+        return;
+    };
+    let (tables, subs) = (data.gcg(), &data.quest().subs);
+    let quest = |id: u32| subs.get(QuestId(id));
+    let no_rows = GcgTables::default();
+
+    for row in tables.quest_levels.iter() {
+        let fallback = quest_level(&no_rows, row.quest_id, quest(row.quest_id));
+        assert_eq!(fallback, Some(GameId(row.level_id)), "{row:?}");
+    }
+    assert_eq!(tables.quest_levels.len(), 6);
+    let prince = quest_level(tables, 7052604, quest(7052604));
+    assert_eq!(prince, Some(GameId(30111)));
 }
