@@ -190,7 +190,7 @@ pub enum AppliedVirtual {
 }
 
 impl AppliedVirtual {
-    /// The fixed ids only; a city's exp item comes from the city table.
+    /// The fixed ids only; city and tribe exp items come from their tables.
     pub const ALL: [Self; 19] = [
         Self::AvatarExp,
         Self::AdventureExp,
