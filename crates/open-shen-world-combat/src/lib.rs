@@ -161,6 +161,7 @@ fn build(r: &mut Registrar) {
     r.on_event(kill::on_monster_out_of_bounds);
     r.on_event(mist_trial::on_reaction);
     r.on_event(revive::on_scene_init_finished);
+    r.on_player(PlayerPhase::Spawned, satiation::start_decay_on_load);
     r.login_notify(BURST_RANK, props::notify::notify_all);
     r.persist(persist::AVATAR_COMBAT_STATE);
     r.persist(persist::STAMINA);
@@ -224,7 +225,6 @@ fn init(world: &mut World, _: &WorldInit) {
     hooks.team_avatar.push(buff::fill_team_avatar);
     hooks.joined.push(revive::revive_on_entry);
     hooks.joined.push(buff::recover_on_entry);
-    hooks.joined.push(satiation::start_decay_on_entry);
     hooks.avatar_entered.push(stamina::restart_timer);
     hooks.avatar_left.push(chair::on_avatar_left);
     hooks.avatar_left.push(stamina::clear_motion_state);

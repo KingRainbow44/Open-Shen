@@ -186,9 +186,10 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/satiation.rs`: `Satiation`, `SatiationParams` (`CONST_VALUE_SATIATION_PARAM`), official
   `refresh`, `is_full` and `add`, `satiation_full`, `add_satiation` (props 1003 and 1004, then
   `AvatarSatiationDataNotify`; `AvatarSatiationFull` for an add ending penalised or above the
-  bound), `reset_satiation`, `start_decay_on_entry` (the
-  `InfoHooks::joined` entry that starts a loaded satiation's decay), the game clock timer that
-  writes a satiation back once it has decayed, `fill_info_props` (the stored pair in `AvatarInfo`).
+  bound), `reset_satiation`, `start_decay_on_load` (the `PlayerPhase::Spawned` hook that starts a
+  loaded satiation's decay), the game clock timer that writes a satiation back once it has
+  decayed, `fill_info_props` (the stored pair in `AvatarInfo`), `avatar_satiation_data` (the
+  login burst's entry).
 - `src/share_cd.rs`: Official `PlayerShareCDComp` with 7.2's `maxChargeNum`: `ShareCooldowns`
   (charges per id on the player), `check_share_cd` (each cooldown plus `ShareCdBuffer`,
   `CONST_VALUE_SHARECD_SERVER_BUFFER_TIME`), `update_share_cd`, `clear_share_cd` (7.2's

@@ -231,8 +231,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   FEA-140 (the Frostbearing Tree check; R-7's Fountain of Lucine waits on server data).
 - [ ] **B-59** (fixed for rerun) After a relog the 7.2 client showed fed characters hungry and
   every dish for them answered 672: the login burst sent no `AvatarSatiationDataNotify`. It now
-  follows the expeditions with an entry for every avatar, as official `notifyAllData`.
-  Tests: CMB-143, then QST-253.
+  follows the expeditions with an entry for every avatar, as official `notifyAllData`, and a
+  loaded satiation decays from the load, as official `Avatar::init`. Tests: CMB-143, then QST-253.
 
 ## 2. Unbuilt work
 
