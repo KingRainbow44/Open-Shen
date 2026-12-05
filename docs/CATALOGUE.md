@@ -3593,7 +3593,7 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
     z -1764) so it starts moving, then stand some 30 m from its script spot, well outside region
     118007, so `AVATAR_NEAR_PLATFORM` cannot start it again, and run `group suite 133001118 1`;
     the Seelie disappears and reappears stopped at its script spot under a new entity id.
-  - [ ] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
+  - [x] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
     133001249, scene 3, near x 1212, z -1696), walk away until group 133001249 unloads and return;
     the opened quest chest 2883 is gone and the world chest 2884 stands alone at the spot.
 - [x] **WLD-126** Extra suites add and remove members (members another suite holds stay), kill extra
@@ -16677,7 +16677,7 @@ Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `so
 - [x] **MP-45** Mail sent through admin reaches an online player at once (`NewMailNotify`, the mail badge), and claiming adds its items to the bag.
   - unit-tested: game `a_new_mail_push_reaches_the_mailbox_and_the_badge_of_a_player_here`, `a_claim_applies_its_grant_and_then_marks_the_mail_claimed`
   - see also: FEA-67, FEA-68, FEA-74, PLT-208
-  - [ ] **In-game:** send a mail with two items to an online player through admin; the mail icon badge appears without relogging, and claiming adds both items to the bag.
+  - [x] **In-game:** send a mail with two items to an online player through admin; the mail icon badge appears without relogging, and claiming adds both items to the bag.
   - [x] **In-game:** with the mailbox closed, send a mail to the online player; a `MailChangeNotify`
     carrying it arrives before the refetch's `GetAllMailRsp`, the badge shows without a relog and
     the mailbox lists it.
@@ -16688,12 +16688,12 @@ Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `so
 - [x] **MP-47** Global mail reaches online players at once and every existing account at its next login, inside its window, and not accounts created after it.
   - unit-tested: game `a_global_mail_push_refetches_the_mailbox_of_every_player_here`; multi `global_mail_skips_players_created_after_its_filter`, `global_mail_is_delivered_once_and_only_inside_its_window`
   - see also: FEA-67, FEA-68, FEA-74, PLT-208
-  - [ ] **In-game:** send a global mail through admin; an existing account receives it at next login, and an account created afterwards does not.
+  - [x] **In-game:** send a global mail through admin; an existing account receives it at next login, and an account created afterwards does not.
   - [ ] **In-game:** with two players online, on two game servers if the region has them, send a global mail through admin; both mailboxes list it without a relog.
 - [x] **MP-48** A mail to an account not yet saved is accepted (dbgate's `player.exists`), not refused as a missing player.
   - [ ] **In-game:** create an account and log in, then before its first save send it a text mail through admin; the send succeeds and the mailbox lists it.
 - [x] **MP-49** An admin or global mail carries at most 20 items, as official muip; a game mail 50.
-  - [ ] **In-game:** send a mail with 21 items through admin; it is refused with `MAIL_ITEM_NUM_EXCEED`. With 20 items it arrives and claiming adds all twenty.
+  - [x] **In-game:** send a mail with 21 items through admin; it is refused with `MAIL_ITEM_NUM_EXCEED`. With 20 items it arrives and claiming adds all twenty.
 - [x] **MP-50** A claim stuck mid-grant is resent under its stored request id by the retry task, so the items arrive once.
   - unit-tested: game `a_claim_whose_reply_is_lost_refetches_and_lists_the_offline_ops`; multi `the_retry_task_settles_a_stuck_claim_without_a_player_request`
   - [ ] **In-game:** claim a mail's items, kill the game server before the next save, log in again; the items are in the bag once and the mail shows as claimed.
@@ -16855,11 +16855,11 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
 - [x] **PLT-28** A ban is enforced at the gate, not at the account login: a banned account still logs in by password, session or combo, and its session and combo tokens survive the ban.
   - unit-tested: sdk `a_banned_account_logs_in_with_a_password_a_session_and_a_combo_login`, `banning_keeps_the_session_and_combo_tokens`, `password_logins_for_a_banned_account_succeed`, `granter_login_for_a_banned_account_returns_a_combo_token`
   - see also: ACC-7, ACC-8
-  - [ ] **In-game:** log in with a banned account; the login passes with no ban dialog and the client reaches the door screen.
+  - [x] **In-game:** log in with a banned account; the login passes with no ban dialog and the client reaches the door screen.
 - [x] **PLT-241** A banned account's combo token carries the ban's end and reason to the gate (a guessed token learns nothing), so entering from the door screen gets `BLACK_UID` with both (gate side: PLT-255).
   - unit-tested: sdk `a_banned_accounts_combo_learns_the_ban_end_and_reason_and_a_guess_does_not`; gate `banned_account_is_refused_with_black_uid_its_end_time_and_reason`
   - see also: PLT-211
-  - [ ] **In-game:** ban an account through the admin CLI while its client waits on the door screen with a combo token, then enter; the gate answers `BLACK_UID` and the client shows its black-uid prompt with the ban's end date and reason.
+  - [x] **In-game:** ban an account through the admin CLI while its client waits on the door screen with a combo token, then enter; the gate answers `BLACK_UID` and the client shows its black-uid prompt with the ban's end date and reason.
 - [x] **PLT-242** Setting a ban whose end is already past is refused and leaves any standing ban unchanged.
   - unit-tested: sdk `a_ban_whose_end_has_passed_is_refused_and_leaves_the_standing_ban`
 - [x] **PLT-29** Banning an online account publishes `AccountChangedNotify`, and every session of that account is closed within a second; the next connection stops at the black-uid prompt.
@@ -16869,20 +16869,20 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
 - [x] **PLT-30** Deleting an account refuses its logins and starts a grace period; reactivating inside the grace restores it with its save.
   - unit-tested: sdk `a_deleted_account_is_refused_and_reactivation_restores_it`, `deleting_a_deleted_account_keeps_its_purge_time_and_sends_nothing`, `a_login_racing_a_delete_leaves_no_token_behind`
   - see also: PLT-303
-  - [ ] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate it and log in; the avatar spawns where it stood.
+  - [x] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate it and log in; the avatar spawns where it stood.
 - [x] **PLT-243** After the grace the hourly sweep purges a deleted account, and a reactivate answers an unknown account.
   - unit-tested: sdk `reactivating_after_the_grace_is_unknown_account`, `reactivating_a_purged_account_is_unknown_account`, `the_purge_removes_accounts_past_the_grace_period`
 - [x] **PLT-31** Account permissions (`command.*` nodes) are stored per account and a change is published to every online session of the account, taking effect without a relog.
   - unit-tested: sdk `setting_permissions_sends_account_changed`, `setting_permissions_publishes_account_changed`, `replace_permissions_changes_only_accounts_holding_the_old_set`, `a_bulk_replace_over_1024_accounts_publishes_every_change`; gate `a_permissions_change_closes_nothing`
   - see also: PLT-203
-  - [ ] **In-game:** grant an account `command.*` through the admin CLI while it is in the world, then send a permission-gated chat command; it runs without a relog.
+  - [x] **In-game:** grant an account `command.*` through the admin CLI while it is in the world, then send a permission-gated chat command; it runs without a relog.
 - [x] **PLT-32** Authkeys (`<region>.<uid>.<32 alphanumerics>`) for the web pages verify to their account, uid and region; a ban or delete revokes them and a banned account is refused one.
   - unit-tested: sdk `an_authkey_carries_its_region_and_uid`, `an_issued_authkey_verifies_to_its_account_uid_and_region`, `an_expired_authkey_answers_token_error`, `banning_and_deleting_revoke_authkeys`, `a_banned_account_is_refused_an_authkey`, `an_authkey_racing_a_ban_leaves_the_session_and_combo_but_no_authkey`
 - [x] **PLT-33** Tokens are 32 alphanumerics from the OS RNG, stored only as SHA-256; the hourly sweep deletes expired tokens and prunes the login limiter.
   - unit-tested: sdk `generated_tokens_are_32_alphanumerics`, `the_stored_hash_is_the_lowercase_hex_sha256_of_the_secret`, `the_sweep_deletes_only_expired_tokens`, `the_sweep_prunes_the_login_limiter`
 - [x] **PLT-34** Every `G.sdk.*` rpc (token verify, account lookup, create, permissions, bans, delete, reactivate, authkeys, settings, audit) checks the caller's server kind and refuses other kinds with `BAD_REQUEST`.
   - unit-tested: sdk `verify_token_over_the_broker_returns_the_account_with_its_permissions`, `an_rpc_from_a_kind_outside_its_caller_column_is_refused_with_bad_request`, `a_store_failure_answers_internal_without_the_store_error`, `serving_ends_cleanly_once_shutdown_is_cancelled`
-  - [ ] **In-game:** log in on an existing account with every server up; the avatar reaches the world, so gate's token verify and game's account lookup pass the caller check.
+  - [x] **In-game:** log in on an existing account with every server up; the avatar reaches the world, so gate's token verify and game's account lookup pass the caller check.
 - [x] **PLT-244** sdk answers at most `[sdk] max_requests_in_flight` (32 by default, 0 refused) `G.sdk.*` rpcs at once per class.
   - unit-tested: sdk `max_requests_in_flight_defaults_to_32_and_refuses_0`
 - [x] **PLT-245** A game may write only its own region's `clock/<region>` setting, which multi lists.
@@ -16917,9 +16917,9 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
 - [x] **PLT-247** The risk check (`POST /account/risky/api/check`) answers no risk, so the login shows no captcha.
   - [ ] **In-game:** with sdk debug logging, log in by password; no captcha appears and the log shows `/account/risky/api/check` answered, with no `unhandled` line for it.
 - [x] **PLT-248** The login alert announcement and picture (`getAlertAnn`, `getAlertPic`) answer empty, so no alert pops up.
-  - [ ] **In-game:** with sdk debug logging, reach the door screen; no alert popup shows and the log has no `unhandled` line for `getAlertAnn` or `getAlertPic`.
+  - [x] **In-game:** with sdk debug logging, reach the door screen; no alert popup shows and the log has no `unhandled` line for `getAlertAnn` or `getAlertPic`.
 - [x] **PLT-249** The client's telemetry sinks (`/sdk/dataUpload`, `/crash/dataUpload`, `/apm/dataUpload`, `/common/h5log/log/batch`, `/log`, `/log/sdk/upload`, `/h5/upload`) are accepted and dropped.
-  - [ ] **In-game:** with sdk debug logging, play for five minutes; the telemetry paths are answered and none shows as `unhandled`.
+  - [x] **In-game:** with sdk debug logging, play for five minutes; the telemetry paths are answered and none shows as `unhandled`.
 - [x] **PLT-42** `GET /starlight/patchConfig` answers the server's public keys (`sdkKey`, `checkSignKey`, `useSdkRsa`) for the patch's key fetch; with no server key loaded it answers 404.
   - unit-tested: sdk `rsa_key_xml_matches_the_golden_string`, `patch_config_carries_both_keys_and_use_sdk_rsa`, `check_sign_key_is_the_spki_pem_of_the_server_key`, `check_sign_key_matches_the_committed_server_key`, `patch_config_omits_the_password_key_when_none_is_loaded`, `the_patch_config_route_answers_404_without_a_server_key`
   - see also: PLT-5
@@ -16994,10 +16994,10 @@ Crates: dispatch, transport (`ticket.rs`, `hotfix.rs`, `settings.rs`), crypto. P
   - [ ] **In-game:** run two gates, log in twice from two clients; each lands on a different gate (gate logs). Stop one gate and wait 20 s; a new login lands on the remaining one.
 - [x] **PLT-60** `/query_cur_region` is limited per client address (`cur_region_limit_per_minute`, 30 by default, 429 past it) and its sealing is capped across clients (`cur_region_max_in_flight`, 503 past it).
   - unit-tested: dispatch `query_cur_region_is_limited_per_client_address`, `query_cur_region_answers_503_while_sealing_is_at_its_cap`, `a_zero_cap_leaves_sealing_unbounded`
-  - [ ] **In-game:** with the default limit, log out and back in five times in a row; every login reaches the door screen.
+  - [x] **In-game:** with the default limit, log out and back in five times in a row; every login reaches the door screen.
 - [x] **PLT-61** dispatch registers with each configured region's node and stops when superseded; it serves `/query_security_file` and `/healthz`.
   - unit-tested: dispatch `dispatch_registers_and_heartbeats_with_the_node_of_each_configured_region`, `a_superseded_heartbeat_unregisters_every_region_then_ends_dispatch`
-  - [ ] **In-game:** with dispatch running, `curl -i http://127.0.0.1:8080/query_security_file` answers 200.
+  - [x] **In-game:** with dispatch running, `curl -i http://127.0.0.1:8080/query_security_file` answers 200.
 
 ### 14.6 KCP
 Crates: kcp. Plans: 005, 026. Milestone: M1.
@@ -17051,14 +17051,15 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
 - [x] **PLT-73** Inbound client packets are decoded per version and forwarded to the game with their head's sequence and `sent_ms`; `UnionCmdNotify` is split in order (nested unions and pings inside a union dropped); unknown cmd ids, undecodable bodies and bad entity ids are dropped and counted.
   - unit-tested: gate `the_token_request_sets_the_version_and_is_forwarded_with_its_seq`, `union_is_split_in_list_order`, `forwarded_packets_carry_the_head_sent_ms_and_union_entries_share_it`, `nested_union_entry_is_dropped`, `a_ping_inside_a_union_is_dropped`, `union_over_the_entry_limit_is_dropped`, `unknown_cmd_id_is_dropped`, `invalid_entity_id_is_dropped_as_decode`, `a_body_that_does_not_decode_is_dropped_as_decode`
   - [ ] **In-game:** open the character, inventory and map screens repeatedly for a minute; no frame is dropped as undecodable and no rate-limit close happens.
+    - FAIL 2026-12-05 D-31: each bag or map open sends 14 frames of cmd_id 27372 (field 13 packed varints), and the gate drops every one as an undecodable client packet; no rate-limit close.
 - [x] **PLT-74** Every `PingReq` after the login is forwarded to the game, which answers `PingRsp`; the gate never answers pings itself.
   - unit-tested: gate `every_ping_is_forwarded`
   - [x] **In-game:** log in and stay idle for two minutes with `log_packets` on; every `PingReq` after the login is forwarded, each `PingRsp` comes from the game, none from the gate, and the session stays up.
 - [x] **PLT-75** With `log_packets` on, every decoded message is logged both ways with its direction (union entries marked), a fan-out body is decoded back for its log line with its kind and body, and every undecodable frame or entry is logged as hex with its cmd id.
   - unit-tested: gate `log_packets_is_off_by_default`
   - see also: MP-22
-  - [ ] **In-game:** with `log_packets = true` and the gate at `debug`, log in; every decoded message appears both ways with its direction, union entries marked, in the order the client saw them.
-  - [ ] **In-game:** with `log_packets = true`, teleport to another waypoint; the client's still-unmapped 7.2 commands sent on scene load (cmd_id 9469, 1419, 7253 and 5863 together) each log one `undecodable client packet` line per send with their `cmd_id`, and the session keeps running.
+  - [x] **In-game:** with `log_packets = true` and the gate at `debug`, log in; every decoded message appears both ways with its direction, union entries marked, in the order the client saw them.
+  - [x] **In-game:** with `log_packets = true`, teleport to another waypoint; the client's still-unmapped 7.2 commands sent on scene load (cmd_id 9469, 1419, 7253 and 5863 together) each log one `undecodable client packet` line per send with their `cmd_id`, and the session keeps running.
   - [ ] **In-game:** with `RUST_LOG` at `trace` for the gate, log in; the unknown-field trace lines appear for the M1 commands the v72 schema leaves out, and the largest-body log for the login burst is under half of the KCP limit.
   - [x] **In-game:** with `log_packets = true` and the gate at `debug`, have a guest join a co-op world; the guest's `SceneTeamUpdateNotify` lines show `kind=` and a `body=`, and no `encoded elsewhere` line appears.
 - [x] **PLT-76** Per-session receive rate: official's 500 frames per 5000 ms window, judged by the first frame past the window and pro-rated; a flood is logged (`over the rate limit, kept`), told to the client in a `ServerLogNotify` and kept by default, closed with `PacketFreqTooHigh` only with `close_on_packet_flood`.
@@ -17088,7 +17089,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - unit-tested: gate `an_empty_gate_section_loads_the_defaults`, `an_unknown_gate_key_is_rejected`, `kcp_defaults_are_the_official_values`, `kcp_section_maps_every_key_onto_kcp_config`, `advertise_port_zero_is_refused_at_load`, `kcp_endpoint_follows_the_bound_port_unless_advertised`, `a_wildcard_advertise_host_or_bad_domain_is_refused`, `a_missing_key_directory_fails_at_load`
 - [x] **PLT-83** The gate exports `open_shen_gate_*` metrics: drops by reason, peaks per window, the largest body per message kind, rejections and encode drops per version and kind; hot-path warnings are throttled to powers of two.
   - unit-tested: gate `a_throttle_logs_on_powers_of_two`, `encode_drops_are_set_per_version_and_kind`, `close_labels_are_snake_case_and_bounded`, `retcodes_are_labelled_by_name`
-  - [ ] **In-game:** log in, then fetch the gate's `/metrics`; the `open_shen_gate_*` drop and peak series are present.
+  - [x] **In-game:** log in, then fetch the gate's `/metrics`; the `open_shen_gate_*` drop and peak series are present.
 - [x] **PLT-84** Live protocol fixes without a rebuild: `proto remap` moves one field of one version to another number, `proto clear` restores the compiled numbers, from stdin or `R.gate.{id}.proto.*`; with the `runtime-schema` feature `proto load` loads a `.proto` directory and reports its warnings.
   - unit-tested: gate `remap_moves_a_field_for_the_named_version`, `clear_remaps_restores_the_compiled_numbers`, `a_remap_of_an_unknown_field_is_refused`, `a_remap_to_a_number_protobuf_cannot_carry_is_refused`, `load_schema_without_the_runtime_schema_feature_is_refused`, `load_schema_returns_the_report_warnings`, `stdin_line_parses_into_a_remap_command`, `broker_requests_for_an_unknown_version_are_answered_fail`
   - [ ] **In-game:** while logged in, remap one field of a message the client sends often to a wrong number through stdin, then clear the remaps; the gate logs both commands, the message decodes wrongly while the remap is in place and correctly again after the clear, and the session stays up.
@@ -17110,17 +17111,17 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
 - [x] **PLT-255** An account ban is refused with `BLACK_UID`, its end and its reason.
   - unit-tested: gate `banned_account_is_refused_with_black_uid_its_end_time_and_reason`
   - see also: PLT-241
-  - [ ] **In-game:** ban the account through the admin CLI with a reason and an end, and log in; the account login passes, the gate answers `BLACK_UID` and the client shows the black-uid prompt with the ban's end date and reason, then stays on the title screen.
+  - [x] **In-game:** ban the account through the admin CLI with a reason and an end, and log in; the account login passes, the gate answers `BLACK_UID` and the client shows the black-uid prompt with the ban's end date and reason, then stays on the title screen.
 - [x] **PLT-256** A permanent ban's `BLACK_UID` end is 50 years out, in whole seconds.
   - unit-tested: gate `a_ban_end_time_is_whole_seconds_and_a_permanent_ban_ends_50_years_out`
-  - [ ] **In-game:** ban the account permanently through the admin CLI and log in; the gate's `BLACK_UID` carries an end 50 years out, past 2038. Record the date the client's prompt shows.
+  - [x] **In-game:** ban the account permanently through the admin CLI and log in; the gate's `BLACK_UID` carries an end 50 years out, past 2038. Record the date the client's prompt shows.
 - [x] **PLT-257** A deleted account or player is refused with `ACCOUNT_VEIRFY_ERROR`.
   - unit-tested: gate `deleted_account_is_refused_with_account_verify_error`, `deleted_player_is_refused_with_account_verify_error`
-  - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it (record which) and stays on the title screen.
+  - [x] **In-game:** delete the player through the admin CLI and log in with a still-valid combo token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it (record which) and stays on the title screen.
 - [x] **PLT-258** A region uid ban is refused with `BLACK_UID`, the banned uid, its end and its reason.
   - unit-tested: gate `banned_uid_is_refused_with_black_uid_its_uid_end_time_and_reason`, `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does`
   - see also: PLT-117
-  - [ ] **In-game:** region-ban the uid through the admin CLI with a reason and log in; the client shows the black-uid prompt with the banned uid on its UID line, the ban's end date and reason. Ban it permanently and record the date the prompt shows for the end 50 years out.
+  - [x] **In-game:** region-ban the uid through the admin CLI with a reason and log in; the client shows the black-uid prompt with the banned uid on its UID line, the ban's end date and reason. Ban it permanently and record the date the prompt shows for the end 50 years out.
 - [x] **PLT-88** An unreachable sdk is asked again every second until a retry window ends before KCP's idle close, then answered `FAIL`; an unreachable dbgate answers `FAIL`.
   - unit-tested: gate `an_sdk_reached_before_the_deadline_is_asked_again_and_verifies`, `unreachable_sdk_is_refused_with_fail_when_the_retry_window_ends`, `the_sdk_retry_window_ends_a_retry_before_the_kcp_idle_close`, `unreachable_dbgate_is_refused_with_fail`, `only_an_unreached_sdk_is_asked_again`
   - [ ] **In-game:** stop sdk, then log in with a still-valid combo token; the client waits on the title screen, the gate log shows the sdk request failing about once a second, and after about 29 s the client shows its prompt for `FAIL` (record which) instead of a timeout; with sdk started again within that time, the login goes through.
@@ -17619,10 +17620,10 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-203** `account create` (password from stdin), `account get`, and `account permissions` / `permissions-replace`, guarded so a caller can only grant (or create an account with) what it covers.
   - unit-tested: transport `create_account_passes_the_request_to_sdk`, `create_account_is_refused_when_the_caller_does_not_cover_the_permissions`, `set_permissions_is_refused_when_the_caller_does_not_cover_the_new_set`, `the_guard_refuses_replacing_a_set_the_caller_does_not_cover`, `the_guard_lets_any_caller_add_denials`; admin `a_bulk_replace_keeps_both_sets`
   - see also: PLT-31
-  - [ ] **In-game:** `printf '%s\n' "$PW" | open-shen-cli account create tester`; log in with tester and that password from the 7.2 client; the account reaches the world.
-  - [ ] **In-game:** `open-shen-cli account permissions <id> command.*` while the player is online; a chat command to the Server contact now runs.
+  - [x] **In-game:** `printf '%s\n' "$PW" | open-shen-cli account create tester`; log in with tester and that password from the 7.2 client; the account reaches the world.
+  - [x] **In-game:** `open-shen-cli account permissions <id> command.*` while the player is online; a chat command to the Server contact now runs.
   - [ ] **In-game:** with a token that holds only `admin.account.permissions` and `command.give`, `account permissions <id> command.*` answers permission denied naming `command.*`, and a chat command other than give still does not run.
-  - [ ] **In-game:** `open-shen-cli account permissions-replace command.give command.*` while an account holding exactly `command.give` is online; a chat command other than give now runs.
+  - [x] **In-game:** `open-shen-cli account permissions-replace command.give command.*` while an account holding exactly `command.give` is online; a chat command other than give now runs.
 - [x] **PLT-204** `player give` reaches the game holding an online player (the CLI prints the game's line) and queues an offline grant through multi for a logged-out one ("queued for next login").
   - unit-tested: transport `an_online_grant_goes_to_the_game_holding_the_player`, `an_offline_grant_is_queued_through_multi`, `an_unsettled_offline_add_is_resent_once_under_the_same_request_id`, `not_here_locates_again_once`, `a_grant_after_a_second_not_here_is_queued_through_multi`; cli `give_parses_uid_item_and_default_count`
   - [x] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the CLI prints the game's line and Mora rises by 1000 in the open bag.
@@ -17666,23 +17667,25 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** `open-shen-cli player kick <uid>` while the player is in the world; the client shows the disconnect prompt.
 - [x] **PLT-298** `server announce <seconds> <text>` shows a banner on every client of the region.
   - unit-tested: transport `announce_publishes_one_topic_with_a_nonzero_config_id`
-  - [ ] **In-game:** `open-shen-cli server announce 60 "Maintenance soon"`; every logged-in client shows the banner.
+  - [x] **In-game:** `open-shen-cli server announce 60 "Maintenance soon"`; every logged-in client shows the banner.
 - [x] **PLT-299** `server list [--kind]` lists the region's servers by kind and state, and `server count` prints the online total then each game's count.
   - unit-tested: transport `online_count_prints_the_total_then_each_game`, `list_servers_passes_the_kind`; admin `a_server_shows_its_kind_label_and_state`
-  - [ ] **In-game:** with one client logged in, `open-shen-cli server count` prints 1 online for the game holding it, and `server list --kind game` lists that game as live.
+  - [x] **In-game:** with one client logged in, `open-shen-cli server count` prints 1 online for the game holding it, and `server list --kind game` lists that game as live.
 - [x] **PLT-300** `server quest-report [--json] [--main <id>]` prints the lowest live game's quest report.
   - [x] **In-game:** `open-shen-cli server quest-report` prints the live report of the lowest game, and `--json --main 353` prints only main quest 353 as JSON.
 - [x] **PLT-208** `player mail` sends a mail with items to the uid's multi partition, its claim counted under `--item-limit-type` (none when left out; FEA-72); `mail global send|revoke` sends a region-wide mail with a window that accounts created later never get.
   - unit-tested: transport `mail_goes_to_the_partition_owning_the_uid`, `mail_to_an_unknown_player_is_not_found`, `a_text_mail_keeps_the_ops_item_limit_type`; cli `mail_items_parse_as_id_and_count`, `a_global_mail_needs_an_end`, `a_mail_takes_an_item_limit_type_and_none_when_left_out`; admin `a_global_mail_carries_its_window_and_text_body`, `every_run_op_variant_converts_to_the_internal_op`
   - see also: MP-45, MP-47
-  - [ ] **In-game:** `open-shen-cli player mail <uid> Hi Welcome --item 202:1000`; the mail shows in the in-game mailbox and claiming it adds 1000 Mora.
+  - [x] **In-game:** `open-shen-cli player mail <uid> Hi Welcome --item 202:1000`; the mail shows in the in-game mailbox and claiming it adds 1000 Mora.
   - [ ] **In-game:** `open-shen-cli mail global send Patch Sorry --item 201:300 --end <in a week>` while a player is in the world; the mail shows in the mailbox; an account created after the send never gets it; `mail global revoke <id>` removes it from mailboxes that had not read it.
+    - FAIL 2026-12-05 D-32: `mail global revoke` answers ok, yet an account that received both mails at login and never opened them still lists them, live and after a relog.
 - [x] **PLT-209** `player find` and `player status` look players up by nickname or account and report where each is (online, save-wait, offline).
   - unit-tested: transport `find_players_asks_the_named_regions_dbgate`, `player_status_returns_each_location`, `player_status_without_uids_is_a_bad_argument`, `player_status_reports_a_stored_uid_node_lacks_as_offline`; admin `presence_maps_each_state`, `find_players_keeps_its_key_and_limit`; cli `find_takes_exactly_one_key_and_a_limit_beside_it`; game `every_player_save_carries_the_nickname_and_level_for_the_row`
   - [x] **In-game:** with uid U online and V logged out, `open-shen-cli player find --nickname <U's name>` prints U's uid, and `player status U V` prints U online on its game and V offline.
 - [x] **PLT-210** `player export` writes a logged-out player's last save to a file and `player import --expected-version` replaces the stored player with it, including deleting blocks the export lacks.
   - unit-tested: admin `an_exported_player_round_trips_through_the_api_export`, `an_export_of_another_format_is_a_bad_argument`; cli `import_needs_the_expected_version`, `an_export_prints_without_its_blobs`
   - [ ] **In-game:** export a logged-out player with `open-shen-cli player export <uid> save.bin`, log in and walk far away, log out, `player import <uid> save.bin --expected-version <v>` with the current version; log in; the avatar stands where it stood at export.
+    - FAIL 2026-12-05 D-33: the import answers `admin may not call block.save`, yet the player record is already replaced (the next login stands on the export spot) while the blocks stay.
   - [ ] **In-game:** export a logged-out player, log in and play until the region database holds more `block` rows for the uid than the export has blocks, log out, import the export; the row count matches the export again, and the next login reaches the world in the exported state.
 - [x] **PLT-211** `account ban <id> [--until] [--reason]` (permanent without `--until`) kicks the account's online player and stops the next login at the black-uid prompt; `account unban` lifts it.
   - unit-tested: cli `a_ban_without_until_is_permanent`; admin `bans_carry_their_end_and_reason`, `an_account_keeps_its_standing`
@@ -17702,7 +17705,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-212** `maintenance set|clear <region>` writes or clears the region's runtime maintenance window.
   - unit-tested: cli `maintenance_times_parse_as_rfc3339`; admin `a_maintenance_window_parses_its_allowed_ips`
   - see also: PLT-250
-  - [ ] **In-game:** `open-shen-cli maintenance set <region> --begin <now> --end <in an hour> --message test`; a new login shows the maintenance dialog with the message; `maintenance clear <region>`; login works again; `audit list` shows both operations with the token's name.
+  - [x] **In-game:** `open-shen-cli maintenance set <region> --begin <now> --end <in an hour> --message test`; a new login shows the maintenance dialog with the message; `maintenance clear <region>`; login works again; `audit list` shows both operations with the token's name.
 - [x] **PLT-304** `audit list` shows every admin operation with its token's name (run by PLT-212's check).
   - unit-tested: cli `audit_rows_print_one_line_each`; admin `audit_reads_keep_their_filter_and_rows`
 - [x] **PLT-213** `activity calendar set activity` (with `--cond` conditions) and `activity calendar remove` open and close an event without a restart.
