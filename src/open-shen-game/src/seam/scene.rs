@@ -16,10 +16,10 @@ use open_shen_proto::game::{
     PersonalSceneJumpRsp, Retcode, SceneTransToPointReq, SceneTransToPointRsp, UnlockTransPointReq,
     UnlockTransPointRsp,
 };
-use open_shen_resources::{ScenePoint, ScenePointKind};
+use open_shen_resources::ScenePointKind;
 use open_shen_types::{EntityId, GadgetId, LifeState, PointId, SceneId, SceneType, Uid, Vec3};
 use open_shen_world_combat::life::Life;
-use open_shen_world_dungeon::{QuitReason, ReturnPoint, quit};
+use open_shen_world_dungeon::{in_lone_run, leave_to};
 use open_shen_world_gadget::env_zones::reset_env_animal_zones;
 use open_shen_world_gadget::vehicle::{check_create, start_create_cooldown};
 use open_shen_world_gadget::{VehicleSpawn, create_player_vehicle};
@@ -181,7 +181,7 @@ fn scene_trans_to_point(
     }
 }
 
-/// Official `onSceneTransToPointReq`: point 0 is the scene's born spot, never one from a domain.
+/// Official `onSceneTransToPointReq`: point 0 is the scene's born spot, refused from a domain.
 fn try_trans_to_point(
     world: &mut World,
     player: Entity,
@@ -190,13 +190,15 @@ fn try_trans_to_point(
 ) -> Result<(), Retcode> {
     let presence = *world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
     let in_dungeon = presence.kind == SceneKind::Dungeon;
-    if in_dungeon && point == PointId(0) {
+    if in_dungeon && (point == PointId(0) || scene == presence.scene_id) {
         return Err(Retcode::FAIL);
     }
-    // Official settles a lone domain run before its life check.
-    if !in_dungeon && !current_avatar_alive(world, player) {
-        return Err(Retcode::FAIL);
+    // Official settles a lone run before its life check, so a fallen team still leaves.
+    let settles = in_dungeon && in_lone_run(world, player);
+    if !settles && !current_avatar_alive(world, player) {
+        return Err(Retcode::AVATAR_NOT_ALIVE);
     }
+
     let dest_type = world
         .resource::<GameData>()
         .0
@@ -222,55 +224,14 @@ fn try_trans_to_point(
     };
 
     if in_dungeon {
-        quit_dungeon_to(world, player, scene, point)?;
+        leave_to(world, player, dest, TransferReason::TransPoint)
+            .map_err(|error| proto_retcode(error.retcode()))?;
     } else {
         begin_transfer(world, player, dest, TransferReason::TransPoint).map_err(proto_retcode)?;
     }
     super::quest::raise(world, player, QuestTrigger::ManualTransport);
+
     Ok(())
-}
-
-/// Official `trySettleCurDungeonBeforeTransfer`: a lone run cancels, then quits to the point.
-fn quit_dungeon_to(
-    world: &mut World,
-    player: Entity,
-    scene: SceneId,
-    point: PointId,
-) -> Result<(), Retcode> {
-    let data = world.resource::<GameData>().0.clone();
-    let config = data
-        .scene()
-        .points
-        .get(&scene)
-        .and_then(|points| points.get(point))
-        .ok_or(Retcode::FAIL)?;
-    let (pos, rot) = quit_spot(config);
-
-    let entrance = world.get::<ReturnPoint>(player).copied();
-    let waypoint = ReturnPoint {
-        scene_id: scene,
-        pos,
-        rot,
-    };
-    world.entity_mut(player).insert(waypoint);
-    let Err(error) = quit(world, player, QuitReason::Client) else {
-        return Ok(());
-    };
-
-    let mut player = world.entity_mut(player);
-    match entrance {
-        Some(entrance) => player.insert(entrance),
-        None => player.remove::<ReturnPoint>(),
-    };
-    Err(proto_retcode(error.retcode()))
-}
-
-/// Official `getQuitPosRotByPointId`: the point's `tranPos` and `tranRot`, else its own.
-fn quit_spot(config: &ScenePoint) -> (Vec3, Vec3) {
-    if config.tran_pos == Vec3::ZERO {
-        return (config.pos, config.rot);
-    }
-    (config.tran_pos, config.tran_rot)
 }
 
 /// Official `jumpToScene`: another scene must be a world or a room.
@@ -471,10 +432,156 @@ pub(super) fn retcode(result: Result<(), Retcode>) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_proto::MessageKind;
+    use open_shen_types::DungeonId;
+    use open_shen_world_dungeon::def::DungeonKind;
+    use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, ReturnPoint};
+    use open_shen_world_scene::enter::Entering;
+    use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
     use super::*;
-    use crate::coop::testing::{self, HOST};
+    use crate::coop::testing::{self, GUEST, HOST};
+    use crate::runtime::testing::LEVEL;
+
+    /// Scene 3's fixture waypoint, which lands on its `tranPos`.
+    const WAYPOINT: PointId = PointId(1);
+    const LANDING: Vec3 = Vec3::new(101.0, 200.0, -300.0);
+
+    struct Domain {
+        world: World,
+        host: Entity,
+        scene: Entity,
+    }
+
+    impl Domain {
+        /// The host, its waypoint unlocked and its avatar on the field, in a run of `players`.
+        fn new(players: &[Uid], phase: DungeonPhase) -> Self {
+            let mut registrar = Registrar::new();
+            registrar.add(crate::login::plugin());
+            registrar.add(crate::coop::plugin());
+            registrar.add(open_shen_world_dungeon::PLUGIN);
+            registrar.add(crate::seam::PLUGIN);
+            registrar.persist(LEVEL);
+            let registry = Arc::new(registrar.finish().unwrap());
+            let mut world = testing::world(&registry, HOST);
+            let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+            assert!(unlock_point(&mut world, host, SceneId(3), WAYPOINT));
+
+            let field = OnField {
+                slot: 0,
+                weapon_id: EntityId::from_raw(0),
+            };
+            world.spawn((field, CurrentAvatar, ChildOf(host)));
+
+            testing::into_dungeon(&mut world, host, DungeonKind::Plot);
+            let scene = world.get::<ScenePresence>(host).unwrap().scene;
+            let mut instance = world.get_mut::<DungeonScene>(scene).unwrap();
+            instance.players = players.to_vec();
+            instance.phase = phase;
+            let entrance = ReturnPoint {
+                scene_id: SceneId(3),
+                pos: Vec3::ZERO,
+                rot: Vec3::ZERO,
+            };
+            world.entity_mut(host).insert(entrance);
+
+            Self { world, host, scene }
+        }
+
+        fn teleport(&mut self, scene: SceneId, point: PointId) -> Result<(), Retcode> {
+            try_trans_to_point(&mut self.world, self.host, scene, point)
+        }
+
+        fn instance(&self) -> &DungeonScene {
+            self.world.get::<DungeonScene>(self.scene).unwrap()
+        }
+
+        fn instance_mut(&mut self) -> Mut<'_, DungeonScene> {
+            self.world.get_mut::<DungeonScene>(self.scene).unwrap()
+        }
+
+        /// The scene and spot the host is heading to, if a transfer started.
+        fn heading(&self) -> Option<(SceneId, Vec3, Option<DungeonId>)> {
+            let dest = self.world.get::<Entering>(self.host)?.dest;
+            Some((dest.scene_id, dest.pos, dest.dungeon))
+        }
+
+        fn left_the_waypoint(&self) -> bool {
+            self.heading() == Some((SceneId(3), LANDING, None))
+                && self.world.get::<ReturnPoint>(self.host).is_none()
+                && !self.instance().players.contains(&HOST)
+        }
+    }
+
+    #[test]
+    fn a_lone_running_domain_settles_cancelled_and_lands_on_the_waypoint() {
+        let mut domain = Domain::new(&[HOST], DungeonPhase::Running);
+
+        let teleported = domain.teleport(SceneId(3), WAYPOINT);
+
+        assert_eq!(teleported, Ok(()));
+        let cancelled = DungeonPhase::Settled(DungeonOutcome::Cancel);
+        assert_eq!(domain.instance().phase, cancelled);
+        assert!(domain.left_the_waypoint());
+    }
+
+    #[test]
+    fn a_won_pass_jump_run_or_a_quit_to_run_still_goes_to_the_waypoint() {
+        let won = DungeonPhase::Settled(DungeonOutcome::Success);
+        let mut chained = Domain::new(&[HOST], won);
+        let next = DungeonId(1);
+        chained.instance_mut().def.pass_jump = Some(next);
+        let mut lounge = Domain::new(&[HOST, GUEST], DungeonPhase::Running);
+        lounge.instance_mut().quit_to = Some(next);
+
+        for mut domain in [chained, lounge] {
+            let teleported = domain.teleport(SceneId(3), WAYPOINT);
+
+            assert_eq!(teleported, Ok(()));
+            assert!(domain.left_the_waypoint(), "{:?}", domain.heading());
+        }
+    }
+
+    #[test]
+    fn a_refused_transfer_leaves_the_lone_run_unsettled() {
+        let mut domain = Domain::new(&[HOST], DungeonPhase::Running);
+        testing::bound_for_dungeon(&mut domain.world, domain.host);
+
+        let teleported = domain.teleport(SceneId(3), WAYPOINT);
+
+        assert_eq!(teleported, Err(Retcode::IN_TRANSFER));
+        assert_eq!(domain.instance().phase, DungeonPhase::Running);
+        assert!(domain.world.get::<ReturnPoint>(domain.host).is_some());
+    }
+
+    #[test]
+    fn a_dead_avatar_in_a_co_op_domain_is_not_alive() {
+        let mut domain = Domain::new(&[HOST, GUEST], DungeonPhase::Running);
+        let avatar = current_avatar(&domain.world, domain.host).unwrap();
+        let dead = Life {
+            state: LifeState::Dead,
+            ..Life::ALIVE
+        };
+        domain.world.entity_mut(avatar).insert(dead);
+
+        let teleported = domain.teleport(SceneId(3), WAYPOINT);
+
+        assert_eq!(teleported, Err(Retcode::AVATAR_NOT_ALIVE));
+        assert_eq!(domain.instance().phase, DungeonPhase::Running);
+    }
+
+    #[test]
+    fn a_domain_refuses_point_zero_and_its_own_scene() {
+        let mut domain = Domain::new(&[HOST], DungeonPhase::Running);
+
+        let born = domain.teleport(SceneId(3), PointId(0));
+        let own = domain.teleport(testing::DUNGEON_SCENE, WAYPOINT);
+
+        assert_eq!((born, own), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
+        assert_eq!(domain.instance().phase, DungeonPhase::Running);
+    }
 
     #[test]
     fn a_teleport_to_another_scene_needs_a_world_or_a_room() {
@@ -520,24 +627,6 @@ mod tests {
         for (pushed, mapped) in reasons {
             assert_eq!(map_reason(pushed), mapped, "{pushed:?}");
         }
-    }
-
-    #[test]
-    fn a_domain_quits_to_the_waypoints_tran_pos_when_it_has_one() {
-        let point = ScenePoint {
-            pos: Vec3::new(1.0, 2.0, 3.0),
-            rot: Vec3::new(0.0, 90.0, 0.0),
-            tran_pos: Vec3::new(4.0, 5.0, 6.0),
-            tran_rot: Vec3::new(0.0, 180.0, 0.0),
-            ..ScenePoint::default()
-        };
-        assert_eq!(quit_spot(&point), (point.tran_pos, point.tran_rot));
-
-        let bare = ScenePoint {
-            tran_pos: Vec3::ZERO,
-            ..point
-        };
-        assert_eq!(quit_spot(&bare), (bare.pos, bare.rot));
     }
 
     #[test]
