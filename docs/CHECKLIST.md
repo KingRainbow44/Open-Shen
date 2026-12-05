@@ -363,7 +363,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (4 tests): DUN-36, DUN-37, DUN-38, DUN-118
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
-- [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (13 tests): DUN-53, DUN-54, DUN-102, DUN-55, DUN-115
+- [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (14 tests): DUN-53, DUN-54, DUN-102, DUN-55, DUN-115
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (3 tests): DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-62, DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-70, DUN-107

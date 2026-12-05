@@ -97,7 +97,7 @@ pub struct StarMask(pub u8);
 pub struct TowerRecords {
     pub schedule: Option<TowerScheduleId>,
     pub floors: BTreeMap<TowerFloorId, FloorRecord>,
-    pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,   // at most 12, lowest id dropped
+    pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,   // 24 finished, lowest id dropped
     pub first_interact_done: bool,
     pub daily_offers: DailyOffers,
 }
@@ -261,7 +261,8 @@ Runs on `PlayerPhase::Login`, on `TowerAllDataReq`, on `open::TOWER` opening and
 timer set at `next_change` (armed again on `PlayerPhase::Spawned`); nothing while `open::TOWER` is
 closed, as official `checkAndRefresh`. When the saved id differs from the current one:
 
-1. The old schedule's `MonthlySummary` is final; it already sits in `summaries`.
+1. The old schedule's `MonthlySummary` is final; it already sits in `summaries`, and stays
+   only when it passed the corridor (official `internalFinishSchedule`).
 2. Every `FloorRecord` not in `entrance` is removed; entrance floors are permanent.
 3. A run on a schedule floor (not in `entrance`, floor indexes 9 to 12, whose records step 2
    removed) resets to `Idle`; a run on an entrance floor (1 to 8) is kept (human, 11-19-2026;
@@ -269,8 +270,9 @@ closed, as official `checkAndRefresh`. When the saved id differs from the curren
    marked `reset_pending` (saved); every refresh, changed or not, then runs `reset_stale_run`,
    which resets a pending run once it is out of the level.
 4. `schedule = current`, `first_interact_done` clears, an empty summary is inserted for it,
-   `summaries` is trimmed to 12 (lowest ids first, never the one just started), and the first
-   entrance floor gets a record (official `internalStartSchedule`).
+   finished summaries short of the corridor drop out, the rest are trimmed to 24 (lowest ids
+   first, never the one just started), and the first entrance floor gets a record (official
+   `internalStartSchedule`).
 5. `TowerBriefDataNotify` is sent, and `TowerCurLevelRecordChangeNotify` when a run was reset.
 
 A player offline across two rotations is handled the same way at login; nothing runs per month on
@@ -663,8 +665,9 @@ Unit tests:
   `six_stars_from_two_levels_of_the_last_entrance_floor_do_not_open_the_first_schedule_floor`,
   `the_entrance_is_finished_once_a_schedule_floor_has_a_record`.
 - `record.rs`: `a_schedule_change_clears_schedule_floors_and_keeps_entrance_floors`,
-  `summaries_keep_only_the_latest_twelve`, `two_missed_rotations_reset_once_at_login`,
-  `the_trim_never_drops_the_summary_just_started`,
+  `summaries_keep_only_the_latest_twenty_four_finished`,
+  `two_missed_rotations_reset_once_at_login`, `the_trim_never_drops_the_summary_just_started`,
+  `a_cleared_period_survives_later_periods_short_of_the_corridor`,
   `a_run_left_in_a_level_at_rollover_resets_once_out_of_it` (on a floor both schedules list),
   `a_run_on_an_entrance_floor_survives_a_rollover`, `a_pending_reset_waits_for_the_level_to_end`,
   `a_chosen_run_with_no_rollover_survives_every_refresh`,

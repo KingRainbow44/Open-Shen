@@ -41,8 +41,8 @@ record handbook.
   `merge` adds, `summarize` into the summary's pairs), `DailyOffers`
   (official `daily_level_buff_map`) with `daily_offers_due` and `check_and_refresh` (the day's
   offers cleared outside a level, then the schedule), `refresh_schedule` (rollover: schedule
-  floors cleared, entrance floors kept, 12 summaries), `full_star_floor_index` (kept on the
-  ended period's summary before the rollover),
+  floors cleared, entrance floors kept, 24 finished summaries past the corridor),
+  `full_star_floor_index` (kept on the ended period's summary before the rollover),
   `reset_stale_run` (a run on a schedule floor a rollover marked pending, reset once out of its
   level; runs on entrance floors are kept) and the wall timer at `schedule::next_change`.
 - `src/reward.rs`: `star_reward`, `chamber_reward` (reward group row first, then the floor or

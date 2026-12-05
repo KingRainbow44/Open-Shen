@@ -14,8 +14,8 @@ use crate::progress::{RunState, TowerProgress};
 use crate::schedule::{self, CurrentSchedule};
 use crate::{OPEN_STATE, StarMask, TowerBuffId, TowerFloorId, TowerScheduleId, handlers};
 
-/// Summaries kept for the handbook; the lowest schedule id goes first, never the running one.
-pub const MAX_SUMMARIES: usize = 12;
+/// Finished summaries kept, as official, beside the running one; the lowest id goes first.
+pub const MAX_SUMMARIES: usize = 24;
 
 /// Three levels at three stars; the skip needs a floor at it.
 const FULL_STARS: u32 = 9;
@@ -244,22 +244,37 @@ pub fn refresh_schedule(
         reset_stale_run(run);
     }
 
+    if let Some(started) = current {
+        records.summaries.entry(started).or_default();
+    }
+    trim_summaries(&mut records.summaries, current, entrance.len() as u32);
+
     let Some(started) = current else {
         let ended = old.expect("an unchanged schedule returned above");
         return ScheduleChange::Ended(ended);
     };
-    records.summaries.entry(started).or_default();
-    let mut excess = records.summaries.len().saturating_sub(MAX_SUMMARIES);
-    records.summaries.retain(|id, _| {
-        let drop = excess > 0 && *id != started;
-        excess -= usize::from(drop);
-        !drop
-    });
     if let Some(first) = entrance.first() {
         records.floors.entry(*first).or_default();
     }
 
     ScheduleChange::Started(started)
+}
+
+/// Official `internalFinishSchedule`: a finished period keeps its summary only past the corridor.
+fn trim_summaries(
+    summaries: &mut BTreeMap<TowerScheduleId, MonthlySummary>,
+    running: Option<TowerScheduleId>,
+    corridor: u32,
+) {
+    summaries.retain(|id, summary| Some(*id) == running || summary.passed_corridor(corridor));
+
+    let kept = MAX_SUMMARIES + usize::from(running.is_some());
+    let mut excess = summaries.len().saturating_sub(kept);
+    summaries.retain(|id, _| {
+        let drop = excess > 0 && Some(*id) != running;
+        excess -= usize::from(drop);
+        !drop
+    });
 }
 
 /// Official `checkAndRefreshDailyReward`: due past the reset boundary, never inside a level.
@@ -477,13 +492,22 @@ mod tests {
         TowerRecords {
             schedule: Some(TowerScheduleId(schedule)),
             floors,
-            summaries: BTreeMap::from([(TowerScheduleId(schedule), MonthlySummary::default())]),
+            summaries: BTreeMap::from([(TowerScheduleId(schedule), cleared())]),
             first_interact_done: true,
             fight: FightStatistic {
                 reveals: BTreeMap::from([(KEQING, 2)]),
                 ..FightStatistic::default()
             },
             ..TowerRecords::default()
+        }
+    }
+
+    /// A period whose first level past `entrance()` was passed.
+    fn cleared() -> MonthlySummary {
+        MonthlySummary {
+            best_floor_index: 3,
+            best_level_index: 1,
+            ..MonthlySummary::default()
         }
     }
 
@@ -641,16 +665,14 @@ mod tests {
     }
 
     #[test]
-    fn summaries_keep_only_the_latest_twelve() {
+    fn summaries_keep_only_the_latest_twenty_four_finished() {
         let mut records = TowerRecords::default();
-        for id in 1..=12 {
-            records
-                .summaries
-                .insert(TowerScheduleId(id), MonthlySummary::default());
+        for id in 1..=25 {
+            records.summaries.insert(TowerScheduleId(id), cleared());
         }
-        records.schedule = Some(TowerScheduleId(12));
+        records.schedule = Some(TowerScheduleId(25));
 
-        let next = Some(TowerScheduleId(13));
+        let next = Some(TowerScheduleId(26));
         refresh_schedule(
             &mut records,
             &mut TowerProgress::default(),
@@ -658,20 +680,18 @@ mod tests {
             &entrance(),
         );
 
-        assert_eq!(records.summaries.len(), MAX_SUMMARIES);
+        assert_eq!(records.summaries.len(), MAX_SUMMARIES + 1);
         assert_eq!(records.summaries.keys().next(), Some(&TowerScheduleId(2)));
-        assert!(records.summaries.contains_key(&TowerScheduleId(13)));
+        assert!(records.summaries.contains_key(&TowerScheduleId(26)));
     }
 
     #[test]
     fn the_trim_never_drops_the_summary_just_started() {
         let mut records = TowerRecords::default();
-        for id in 200..212 {
-            records
-                .summaries
-                .insert(TowerScheduleId(id), MonthlySummary::default());
+        for id in 200..225 {
+            records.summaries.insert(TowerScheduleId(id), cleared());
         }
-        records.schedule = Some(TowerScheduleId(211));
+        records.schedule = Some(TowerScheduleId(224));
 
         let pinned = Some(TowerScheduleId(112));
         refresh_schedule(
@@ -681,9 +701,33 @@ mod tests {
             &entrance(),
         );
 
-        assert_eq!(records.summaries.len(), MAX_SUMMARIES);
+        assert_eq!(records.summaries.len(), MAX_SUMMARIES + 1);
         assert!(records.summaries.contains_key(&TowerScheduleId(112)));
         assert!(!records.summaries.contains_key(&TowerScheduleId(200)));
+    }
+
+    #[test]
+    fn a_cleared_period_survives_later_periods_short_of_the_corridor() {
+        let mut records = with_floors(1);
+
+        for id in 2..=40 {
+            let next = Some(TowerScheduleId(id));
+            refresh_schedule(
+                &mut records,
+                &mut TowerProgress::default(),
+                next,
+                &entrance(),
+            );
+        }
+        refresh_schedule(
+            &mut records,
+            &mut TowerProgress::default(),
+            None,
+            &entrance(),
+        );
+
+        let kept: Vec<_> = records.summaries.keys().map(|id| id.0).collect();
+        assert_eq!(kept, [1]);
     }
 
     #[test]
