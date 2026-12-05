@@ -173,7 +173,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   lists their guids. A recipe without a drop id answers `FAIL`.
 - `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `UseTarget` and `UseTargets` (the
   seam's view of the field, the current, the chosen and the born screen's avatar), `check_use` (count, a weapon or
-  artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, held count, the use target, the
+  artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, the seam's `allowed` verdict, held count, the use target, the
   satiation filter, then each op's own check, the revive dish's and the craft unlocks' included:
   an unlock item whose param names no recipe, forge, combine or furniture suite row is `FAIL`), `consume` (pays, runs
   `ADD_ITEM`, `OPEN_RANDOM_CHEST`, the 7.2 `ADD_GADGET_CHAIN_LEVEL` and, on the `PLAYER_AVATAR`

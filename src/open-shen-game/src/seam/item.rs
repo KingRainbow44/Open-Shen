@@ -165,13 +165,6 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
             ..Default::default()
         };
     }
-    // Official `checkIsAllowUseItem`: no item use inside a Spiral Abyss level.
-    if in_tower_level(world, ctx.player) {
-        return UseItemRsp {
-            retcode: Retcode::IN_TOWER_LEVEL.0,
-            ..Default::default()
-        };
-    }
     let option_idx = picked_option(&req);
     let mut rsp = UseItemRsp {
         guid: req.guid,
@@ -181,6 +174,11 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
         ..Default::default()
     };
     let targets = use_targets(world, ctx.player, Guid(req.target_guid));
+    let allowed = if in_tower_level(world, ctx.player) {
+        Err(Retcode::IN_TOWER_LEVEL)
+    } else {
+        Ok(())
+    };
     let plan = match check_use(
         world,
         ctx.player,
@@ -188,6 +186,7 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
         req.count,
         option_idx,
         &targets,
+        allowed,
     ) {
         Ok(plan) => plan,
         Err(retcode) => {

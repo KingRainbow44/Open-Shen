@@ -400,8 +400,16 @@ mod tests {
             .unwrap()
             .guid;
         let targets = UseTargets::default();
-        let plan =
-            item::check_use(&mut harness.world, harness.player, guid, 1, 0, &targets).unwrap();
+        let plan = item::check_use(
+            &mut harness.world,
+            harness.player,
+            guid,
+            1,
+            0,
+            &targets,
+            Ok(()),
+        )
+        .unwrap();
         item::consume(&mut harness.world, plan);
         harness.settle();
     }
