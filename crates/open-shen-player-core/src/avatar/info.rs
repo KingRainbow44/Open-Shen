@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilitySyncStateInfo, AvatarDataNotify, AvatarExpeditionState, AvatarFetterInfo, AvatarInfo,
-    AvatarPriorityListNotify, AvatarPropNotify, AvatarSkillInfo, AvatarSkillInfoNotify, AvatarType,
-    EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo, SceneReliquaryInfo,
-    SceneWeaponInfo, prop_value,
+    AvatarPriorityListNotify, AvatarPropNotify, AvatarSatiationData, AvatarSatiationDataNotify,
+    AvatarSkillInfo, AvatarSkillInfoNotify, AvatarType, EntityRendererChangedInfo, PropPair,
+    PropValue, SceneAvatarInfo, SceneReliquaryInfo, SceneWeaponInfo, prop_value,
 };
 use open_shen_types::{EntityId, LifeState, SkillDepotId, SkillId};
 
@@ -34,6 +34,7 @@ pub struct WorldAvatarView {
     /// The scene entity the avatar stands in.
     pub scene: Option<fn(&World, Entity) -> Option<Entity>>,
     pub life_state: Option<fn(&World, Entity) -> Option<LifeState>>,
+    pub satiation_data: Option<fn(&World, Entity) -> Option<AvatarSatiationData>>,
 }
 
 /// 0 when off field or when no game registered a view.
@@ -249,15 +250,21 @@ pub fn skill_info_notify(world: &World, avatar: Entity) -> Option<AvatarSkillInf
     })
 }
 
-pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
+fn all_avatars(world: &World, player: Entity) -> Vec<Entity> {
     let trials = super::trial::trial_avatars(world, player);
     let mirrors = super::mirror::mirrors(world, player);
-    let avatar_list = world
+    world
         .get::<Roster>(player)
         .into_iter()
         .flat_map(|roster| roster.0.values().copied())
         .chain(trials.iter().map(|(_, avatar)| *avatar))
         .chain(mirrors.iter().map(|(_, avatar)| *avatar))
+        .collect()
+}
+
+pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
+    let avatar_list = all_avatars(world, player)
+        .into_iter()
         .filter_map(|avatar| avatar_info(world, avatar))
         .collect();
     let mut notify = AvatarDataNotify {
@@ -272,6 +279,19 @@ pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
     notify
 }
 
+/// Official `notifyAllData`'s third message; `None` when no game registered a view.
+fn satiation_data_notify(world: &World, player: Entity) -> Option<AvatarSatiationDataNotify> {
+    let read = world.get_resource::<WorldAvatarView>()?.satiation_data?;
+    let satiation_data_list = all_avatars(world, player)
+        .into_iter()
+        .filter_map(|avatar| read(world, avatar))
+        .collect();
+    Some(AvatarSatiationDataNotify {
+        satiation_data_list,
+        ..Default::default()
+    })
+}
+
 /// The avatar part of the login burst.
 pub fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
@@ -283,6 +303,9 @@ pub fn notify_all(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), skins);
     if let Some(expeditions) = super::expedition::all_data_notify(world, player) {
         send(world, Recipient::Player(uid), expeditions);
+    }
+    if let Some(satiation) = satiation_data_notify(world, player) {
+        send(world, Recipient::Player(uid), satiation);
     }
     // The 7.2 crafting bench page stops in its set-up until this notify has created its lists.
     send(
@@ -631,6 +654,48 @@ mod tests {
         let ids: Vec<_> = data.avatar_list.iter().map(|info| info.avatar_id).collect();
         assert_eq!(ids, [OTHER_AVATAR.0]);
         assert_eq!(data.owned_flycloak_list, [140_001]);
+    }
+
+    fn finishing_at_seven(world: &World, avatar: Entity) -> Option<AvatarSatiationData> {
+        let guid = world.get::<ObjectGuid>(avatar)?.0;
+        Some(AvatarSatiationData {
+            avatar_guid: guid.0,
+            finish_time: 7.0,
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn the_burst_sends_every_avatar_s_satiation_after_the_expeditions() {
+        let mut harness = Harness::spawned();
+        let avatar = obtain_other(&mut harness);
+        let view = WorldAvatarView {
+            satiation_data: Some(finishing_at_seven),
+            ..WorldAvatarView::default()
+        };
+        harness.world.insert_resource(view);
+        let player = harness.player;
+
+        notify_all(&mut harness.world, player);
+
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        let burst = [
+            MessageKind::AvatarDataNotify,
+            MessageKind::AvatarWeaponSkinDataNotify,
+            MessageKind::AvatarExpeditionDataNotify,
+            MessageKind::AvatarSatiationDataNotify,
+            MessageKind::AvatarPriorityListNotify,
+        ];
+        assert_eq!(kinds, burst);
+        let satiation = AvatarSatiationDataNotify::try_from(sent[3].clone()).unwrap();
+        let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+        let entries: Vec<_> = satiation
+            .satiation_data_list
+            .iter()
+            .map(|data| (data.avatar_guid, data.finish_time))
+            .collect();
+        assert_eq!(entries, [(guid.0, 7.0)]);
     }
 
     #[test]

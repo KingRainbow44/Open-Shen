@@ -1092,9 +1092,10 @@ delta, so a born avatar's map is empty.
 owned_flycloak_list, temp_avatar_guid_list, avatar_team_map, cur_avatar_team_id,
 backup_avatar_team_order_list, choose_avatar_guid }` (the team fields from
 `team::fill_avatar_data`, plus `owned_trails_list`), then `AvatarWeaponSkinDataNotify`,
-then `AvatarExpeditionDataNotify` (the skin notify's place is AstaPS's, to verify). world-combat
-sends
-`AvatarSatiationDataNotify` itself.
+then `AvatarExpeditionDataNotify` (the skin notify's place is AstaPS's, to verify), then
+`AvatarSatiationDataNotify` with an entry for every avatar of `AvatarDataNotify`, as official
+`notifyAllData`. world-combat fills each entry through the seam's
+`WorldAvatarView::satiation_data` and sends the notify itself after a meal or a death.
 
 ### Focus and anim hash (`focus.rs`, `anim.rs`)
 

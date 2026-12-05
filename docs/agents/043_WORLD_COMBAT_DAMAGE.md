@@ -830,7 +830,13 @@ stay above zero until the next meal and the tag would be encoded again on every 
 Official `FullSatiationEvent` is `AvatarSatiationFull` (`events.rs`), which the game seam feeds to
 061's `FullSatiationTeamAvatarNum` watcher. `AvatarInfo` carries both props as official
 `getAvatarPropMap`: the stored value and penalty, not refreshed, in hundredths
-(`fill_info_props`, through the seam's `WorldAvatarView::fill_info`).
+(`fill_info_props`, through the seam's `WorldAvatarView::fill_info`). The login burst's
+`AvatarSatiationDataNotify` (official `PlayerAvatarComp::notifyAllData`, after the expeditions)
+takes each avatar's entry from `avatar_satiation_data`, through the seam's
+`WorldAvatarView::satiation_data`: an avatar never fed gets now for both times. Official uses the
+stored value, which its periodic `toBin` keeps fresh; a copy refreshed to now stands in for it,
+since a reconnect inside the grace would otherwise count from the last meal. Official sends the
+notify only there, after a meal and on a death: no scene entry or co-op join resends it.
 
 ### Share cooldowns (`share_cd.rs`)
 
@@ -1174,6 +1180,7 @@ Unit tests:
   `going_over_the_bound_adds_the_thirty_second_penalty`,
   `added_satiation_uses_max_hp_floored_at_one`, `full_means_a_penalty_or_the_bound_reached`,
   `adding_satiation_sends_the_props_then_the_finish_times`,
+  `the_login_entry_runs_the_stored_satiation_from_the_player_s_time`,
   `a_death_resets_satiation_and_says_so`; in `persist.rs`:
   `satiation_is_saved_refreshed_to_the_save_time`,
   `a_loaded_full_avatar_decays_from_the_first_scene_entry`,

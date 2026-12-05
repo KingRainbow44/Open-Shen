@@ -106,7 +106,8 @@ pub use revive::{
     take_all_died_entry, team_death,
 };
 pub use satiation::{
-    Satiation, SatiationParams, add_satiation, fill_info_props, reset_satiation, satiation_full,
+    Satiation, SatiationParams, add_satiation, avatar_satiation_data, fill_info_props,
+    reset_satiation, satiation_full,
 };
 pub use share_cd::{
     ShareCdBuffer, ShareCdError, ShareCdId, ShareCharge, ShareCooldowns, check_share_cd,
