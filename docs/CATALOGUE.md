@@ -18204,7 +18204,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [x] **In-game:** talk to an NPC through a quest dialogue; the gate trace shows `NpcTalkReq` (28616) answered on 20221, and after a relog `FinishedTalkIdListNotify` (28276) and `MetNpcIdListNotify` (4368), none undecodable.
 - [x] **PRO-323** Meeting an NPC decodes on its 7.2 id: `MeetNpcReq` (25332, npc 8), answered by `MeetNpcRsp` (2738). Behaviour: QST-294.
   - unit-tested: proto-v72 `v72_meet_npc_req_takes_the_npc_at_8_on_25332`
-  - [x] **In-game:** walk up to an NPC never met whose row names a first meeting; the gate trace shows `MeetNpcReq` (25332) with the NPC id at 8, answered on 2738, none undecodable.
+  - [x] **In-game:** start a talk with an NPC never met whose row names a first meeting; the gate trace shows `MeetNpcReq` (25332) with the NPC id at 8, answered on 2738, none undecodable.
 - [x] **PRO-231** The rest of the bargain messages decode on their 7.2 ids: `BargainStartNotify` (22198), `BargainTerminateNotify` (5746), `GetBargainDataReq` (27398), `GetBargainDataRsp` (25632), `GetAllActivatedBargainDataRsp` (22497). Behaviour: QST-103, QST-105.
   - unit-tested: proto-v72 `v72_bargain_start_notify_is_22198_with_snapshot_at_15_and_bargain_id_at_11`, `v72_bargain_terminate_notify_is_5746_with_bargain_id_at_11`, `v72_get_bargain_data_req_is_27398_with_bargain_id_at_12`, `v72_get_bargain_data_rsp_takes_the_client_numbering_on_25632`, `v72_get_all_activated_bargain_data_rsp_is_22497_with_snapshot_list_at_3_and_retcode_at_14`
   - [ ] **In-game:** start a quest bargain and leave it; the gate trace shows `BargainStartNotify` (22198), `GetBargainDataReq` (27398) answered on 25632 and `BargainTerminateNotify` (5746), none undecodable.
