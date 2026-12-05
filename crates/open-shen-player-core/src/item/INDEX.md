@@ -187,7 +187,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade` (a
   missing target `ITEM_NOT_EXIST`; the target, a repeat, a stranger's or an `enhanceRule` food
   `FAIL`; a full bag for the returned ores is no refusal and shows no notify), `upgrade` (grants
-  the returned ores that fit their stacks), `check_promote`, `promote`, the `WeaponUpgradeReq`,
+  the returned ores that fit their stacks), `check_promote` (its Mora cut by
+  `reduced_promote_mora`, official `modifyWeaponPromoteCostScoinCostByTalent`: the best
+  `PROUD_EFFECT_WEAPON_PROMOTE_REDUCE_SCOIN` passive of the player's characters for the weapon's
+  type), `promote`, the `WeaponUpgradeReq`,
   `CalcWeaponUpgradeReturnItemsReq` (`ITEM_EXCEED_LIMIT` with the list when the ores won't fit)
   and `WeaponPromoteReq` handlers, the `WeaponUpgraded` and `WeaponPromoted` events; a worn
   weapon's avatar props and scene info are rebuilt. `WeaponSaleRatio`, the activity sale ratio
