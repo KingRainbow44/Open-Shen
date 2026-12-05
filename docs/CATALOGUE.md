@@ -11546,7 +11546,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - unit-tested: feature-social `the_contact_cannot_be_asked_deleted_or_blocked`
   - [x] **In-game:** A deletes friend B; B's list drops A without a relog.
 - [x] **FEA-84** Friend remarks (`SetFriendRemarkNameReq`): trimmed, then checked for self, then official `checkStrUtf8Len` (a control or four byte character `REMARK_UTF8_ERROR` 7030, past `MAX_REMARK_CHARS` 20 `REMARK_TOO_LONG`), then friendship.
-  - unit-tested: feature-social `a_remark_over_twenty_characters_is_refused`, `a_remark_is_checked_for_self_then_length_then_friendship`, `a_remark_is_trimmed_and_an_emoji_or_control_character_is_refused`; common `utf8_len_refuses_whichever_comes_first`
+  - unit-tested: feature-social `a_remark_over_twenty_characters_is_refused`, `a_remark_is_checked_for_self_then_length_then_friendship`, `a_remark_is_trimmed_and_an_emoji_or_control_character_is_refused`, `a_blank_remark_clears_it`; common `utf8_len_refuses_whichever_comes_first`
   - [ ] **In-game:** set a friend remark of `  Bob  `, then one holding a system-keyboard emoji;
     the first is stored as `Bob` (relog, the list shows `Bob`), the second fails with 7030 and the
     remark stays `Bob`.
@@ -11609,7 +11609,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - blocked: human decision (066 open question 1: retire FEA-92)
   - see also: FEA-87
 - [x] **FEA-93** Private chat between friends (`PrivateChatReq`): checked locally (friendship, official 80 characters with no control character or emoji, official 3.4's private chat flood check: a line within 1 s is `CHAT_FREQUENTLY` 800, the ninth counted line inside 8 s starts a 60 s `CHAT_CD` 799 with `PlayerChatCDNotify`, counted apart from the world channel's), sent through multi and echoed with multi's sequence before the response; the friend gets the line pushed.
-  - unit-tested: feature-social `chat_to_a_non_friend_is_refused_locally`, `a_blank_line_to_a_non_friend_is_refused_for_its_text_first`, `chat_text_over_80_characters_or_with_an_emoji_is_refused`, `a_sent_line_is_echoed_before_the_response`, `a_pushed_line_reaches_the_recipient`, `a_second_private_line_within_the_interval_is_too_frequent`, `the_ninth_private_line_in_the_window_starts_the_cooldown`, `lines_to_the_contact_are_not_paced`; common `the_count_restarts_once_the_window_has_passed`
+  - unit-tested: feature-social `chat_to_a_non_friend_is_refused_locally`, `a_blank_line_to_a_non_friend_is_refused_for_its_text_first`, `chat_text_over_80_characters_or_with_an_emoji_is_refused`, `a_sent_line_is_echoed_before_the_response`, `a_pushed_line_reaches_the_recipient`, `a_second_private_line_within_the_interval_is_too_frequent`, `the_ninth_private_line_in_the_window_starts_the_cooldown`, `a_refused_text_does_not_count_and_a_non_friend_line_does`, `lines_to_the_contact_are_not_paced`; common `the_count_restarts_once_the_window_has_passed`
   - see also: MP-53
   - [x] **In-game:** with two friends A and B online, chat both ways with text and a sticker; each
     line appears once on each side, and after a relog the history pulls back in order.
