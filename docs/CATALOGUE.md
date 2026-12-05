@@ -9129,7 +9129,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
 - **QST-226** M5 exit run: see FUT-6.
 - [x] **QST-3** Accepting a step follows official `canAcceptQuest`: its accept conds must hold, and a GM `--force` skips them.
   - unit-tested: player-quest `accept_creates_the_parent_and_starts_the_quest`, `an_accept_whose_conds_fail_is_refused_unless_a_gm_asks`
-  - [ ] **In-game:** on an account that does not own Amber, `quest accept 35402 --force`, go to scene 3 x 2283, z -1135 (`tp 2283 212 -1135 3`) and finish talk 35404 with Amber (NPC 1002); her card (item 1021) puts her in the current team as slot 2, so sub quest 35404's "switch to Amber" tutorial can be played with her.
+  - [x] **In-game:** on an account that does not own Amber, with the traveler alone in the team, `quest accept 35401 --force` and `quest finish 35401` (35402 then accepts on its own conds and the client places Amber; a forced 35402 alone places no one), go to scene 3 x 2309, z -1142 (`tp 2309 209 -1142 3`) and finish talk 35404 with Amber (NPC 1002); her card (item 1021) puts her in the current team as slot 2, so sub quest 35404's "switch to Amber" tutorial can be played with her.
 - [x] **QST-201** A step already accepted is not accepted twice.
   - unit-tested: player-quest `an_accepted_quest_is_not_accepted_twice`
   - [x] **In-game:** with 35401 in the quest log, `quest accept 35401` again; the command answers refused and the quest log shows 35401 once.
