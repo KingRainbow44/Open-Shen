@@ -20,7 +20,7 @@ pub const LASTING_IMMEDIATE: &str = "TOWER_BUFF_LASTING_IMMEDIATE";
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct TowerProgress {
     pub floor: Option<TowerFloorId>,
-    /// The next level to fight, 1 to 3.
+    /// The next level to fight, 1 to 3; once the floor is finished, the last one passed.
     pub level_index: u32,
     /// One team per half, in tower team id order.
     pub teams: Vec<Vec<Guid>>,
