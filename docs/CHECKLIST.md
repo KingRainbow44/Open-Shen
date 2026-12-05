@@ -405,6 +405,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **GCG 12.10** Duel rules engine (3 tests): GCG-57
 - [ ] **MP 13.1** Co-op availability and the co-op screen (9 tests): MP-1, MP-2, MP-6
 - [ ] **MP 13.2** Applying, accepting and joining a world (10 tests): MP-10, MP-12, MP-14, MP-18, MP-59, MP-73, MP-74
+- [ ] **MP 13.3** Playing together in one world (1 test): MP-76
 - [ ] **MP 13.4** Leaving, kicking and the dissolve (3 tests): MP-27, MP-28, MP-32
 - [ ] **MP 13.6** Co-op matching (2 tests): MP-41
 - [ ] **MP 13.7** Region services in multi (18 tests): MP-43, MP-45, MP-46, MP-47, MP-48, MP-49, MP-50, MP-51, MP-52, MP-53, MP-54, MP-55, MP-56, MP-57, MP-68, MP-69

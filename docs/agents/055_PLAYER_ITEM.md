@@ -419,8 +419,9 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    `ExpOutcome.absorbed`, or not at all when every point spilled. `AvatarExp` and `FetterExp` give the full
    amount to each avatar of the active team (`team::active_avatars`, official
    `getMyAvatarGuidSetForTeamProduct`) and report the whole count as obtained, as official
-   `addVirtualItem` cases 101 and 105 do; avatar exp through 056's `avatar::add_exp`, fetter exp doubled by
-   `CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO` when `WorldFacts.players > 1`; `GcgExp` emits
+   `addVirtualItem` cases 101 and 105 do; avatar exp through 056's `avatar::add_exp`, fetter exp
+   multiplied by `CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO` while in co-op but not the host alone,
+   with two or fewer of the player's avatars on the field (official `getCurMultiPlayFetterExpRatio`); `GcgExp` emits
    `ItemsObtained` only (074 applies it, as the official `addVirtualItem` case 146 calls
    `PlayerGCGComp::addExp`); `TribeExp` likewise emits `ItemsObtained` only (069's `tribal`
    adds it to the tribe whose `virtualItemId` it is). `HomeExp` (121) is lost with a `warn!`:
