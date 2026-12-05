@@ -583,7 +583,11 @@ pub fn reaction_by_attack_tag(tag: &str) -> Option<ReactionType>;
    `instanced_ability_id`, and only when found, the modifier owner's applied modifier by
    `instanced_modifier_id` in the scope `is_serverbuff_modifier` names, as official. The
    applier is the modifier's `apply_entity_id`, else its owner. Two id lookups, two map lookups and
-   an `Arc` clone per hit, as official's; no allocation.
+   an `Arc` clone per hit, as official's; no allocation. When the modifier's owner is gone but its
+   die record is still in the scene (official `findDieCreatureRecord`), the hit's attacker stands
+   in as the applier: the 7.2 client names the first victim's reaction modifier on every hit of a
+   Superconduct chain, its attacker being that modifier's applier, and handles them one by one,
+   so after the first kill official 3.4 would credit none of the rest.
 2. `attack_tag` reads the site at `local_id`: a `DamageByAttackValue` or `TriggerAttackEvent`'s
    `attackTag`.
 3. `apply_pending_hits` runs `reaction::on_hurt` per hit, as official `doHurt`: a hit of 0 damage
@@ -2116,3 +2120,14 @@ None.
   after die heals send it empty, having no tag. Tests `the_heal_tag_fills_the_entrys_tag` and
   `a_heal_sends_its_heal_tag`, the second seen failing first. In-game check under CMB-174, not
   run.
+- [12-05-2026] B-53 on `fix/world-ability-client-entity-attacker`: achievement 82028 stayed open
+  after four Superconduct kills. The attacker (Keqing's client gadget) was found; the cause was
+  the modifier: the 7.2 client sends every hit of the chain under the first victim's (or the
+  second's) Superconduct modifier, whose `apply_entity_id` and the hit's `attacker_id` are the
+  gadget, and each hit is settled before the next, so the first kill removed the owner and the
+  later hits had no applier. Official 3.4 does the same (`fromClient` keeps only the die record,
+  for global values). `hit_source` now takes the hit's attacker as the applier when the named
+  modifier's owner has a die record in the scene. Tests seen failing first:
+  world-combat `a_hit_naming_a_killed_creature_s_modifier_is_applied_by_its_attacker`, world-gadget
+  `a_superconduct_chain_counts_each_kill_for_the_gadget_s_player`. In-game checks under CMB-74 and
+  QST-178, not run.
