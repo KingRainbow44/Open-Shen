@@ -3554,7 +3554,7 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
     `group_refresh_is_raised_after_the_new_members_exist`,
     `a_lua_refresh_reads_the_suite_queued_earlier_in_the_same_call`,
     `one_off_dead_monsters_are_not_respawned_by_a_refresh`
-  - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot (group
+  - [x] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot (group
     133001249, scene 3, near x 1212, z -1696); once the step finishes only the one opened chest
     stands there, no second chest appears beside it.
   - [x] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
@@ -9663,7 +9663,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [x] **In-game:** in 306's domain, let the party fall so the domain fails; once outside, Amber has left the party, and entering the domain again grants her again.
 - [x] **QST-70** Group suite execs reach the player's own world (or the dungeon the player is in), loading the group if missing: `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an even draw), `REFRESH_GROUP_MONSTER` (the player's current scene, whoever owns it), `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE` (the forced flow suite) and `NOTIFY_GROUP_LUA` (`EVENT_QUEST_START` or `EVENT_QUEST_FINISH`, a failed quest told as finished with param 2 zero).
   - unit-tested: player-quest `refresh_group_suite_pushes_one_intent_per_pair`, `refresh_group_suite_random_draws_only_from_the_listed_suites`, `refresh_group_monster_asks_for_the_group_in_params_0`, `refresh_world_quest_flow_group_suite_stops_at_a_group_outside_a_player_scene`, `notify_group_lua_carries_the_quest_state_to_each_group`, `notify_group_lua_names_the_started_quest`; game `a_group_exec_reaches_its_own_world_or_the_dungeon_the_player_is_in`, `a_failed_quest_notifies_its_groups_as_finished_with_param2_zero`
-  - [ ] **In-game:** finish quest 73014's step that refreshes group 133303011; the group's gadgets change to its suite 4.
+  - [x] **In-game:** finish quest 73014's step that refreshes group 133303011; the group's gadgets change to its suite 4.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's gadgets or monsters appear around the step's marker.
   - [ ] **In-game:** finish a quest step whose script waits on `EVENT_QUEST_FINISH`; the group's next stage plays.
   - [x] **In-game:** `quest clear 354` (35401 waits on 35505 finished), play to 35404 at `tp 2291 213 -1124 3`; the airborne slime target spawns and killing it advances 35404.
