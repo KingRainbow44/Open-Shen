@@ -93,7 +93,7 @@ pub struct GroupLoadHooks {
     pub restored: Vec<fn(&mut World, Entity)>,
     /// After the suites spawn, before `GROUP_LOAD`: official `initEntity`'s saved gadgets.
     pub created: Vec<fn(&mut World, Entity)>,
-    /// Official `cleanBin`'s last step: a load whose pick changes the saved suite, any flow load.
+    /// Official `cleanBin`'s last step: a load changing the saved suite, a flow load, a refresh.
     pub cleaned: Vec<fn(&mut World, Entity)>,
     /// Official `canUnload`'s legs other crates own: true keeps a group out of range loaded.
     pub unload_holds: Vec<fn(&World, Entity) -> bool>,

@@ -5006,12 +5006,17 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     - waiting: client recovery (a runtime read of the 7.2 client: which table set the 7.2 Reunion page reads, 084 open question 1)
   - see also: DUN-96
 - [x] **WLD-239** A world boss's chest outside dungeons activates on the boss's death (or waits up
-  to 300 scene seconds for it), opens for the drop owners and the scene owner with the script's
+  to 300 scene seconds for it, the wait saved with its group), opens for the drop owners and the scene owner with the script's
   resin and weekly take count, rolls at the boss's level, and goes unclaimed at its life time, which
   a clock set back keeps across a reload.
   - unit-tested: world-gadget
     `a_chest_made_after_its_boss_died_takes_the_death_and_shows_it_on_appear`,
     `a_death_older_than_five_scene_minutes_leaves_the_chest_locked`,
+    `a_boss_death_waiting_for_its_chest_survives_a_group_reload`,
+    `a_load_that_cleans_the_saved_suite_drops_the_waiting_boss_death`,
+    `a_suite_refresh_drops_the_waiting_boss_death`,
+    `a_boss_death_a_chest_took_is_not_saved_for_a_second_chest`,
+    `a_boss_death_restored_into_a_restarted_scene_clock_still_counts_as_fresh`,
     `a_chest_beside_its_live_boss_waits_then_activates_and_tells_its_viewers`,
     `a_claim_checks_lock_life_guest_level_qualification_and_taken_in_official_order`,
     `a_claim_rolls_the_drop_tag_at_the_bosss_level_not_the_chests`,
@@ -5032,6 +5037,12 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     later.
   - [x] **In-game:** with less than 40 Original Resin, touch the Electro Hypostasis's chest (scene
     3, group 133001313); the resin shortage message shows and the chest stays.
+  - [ ] **In-game:** with at least 40 Original Resin, defeat the Oceanid (scene 3, group
+    133102769) and, within the 3 s before its chest appears, type `group reload 133102769 @<uid>`
+    on stdin; no chest appears (the reload drops the group's time axis, as official's does, so
+    the event is raised by hand). Then type `group event
+    133102769 EVENT_TIME_AXIS_PASS 0 0 0 boss_die @<uid>`; the chest (config 769054) appears,
+    opens for 40 resin and the rewards reach the bag.
 - [x] **WLD-240** Weekly bosses show the weekly discount (half resin) in the chest dialog for the
   first three claims of the week, the fourth costing full resin, and a claim past the weekly take
   limit is refused without charge.

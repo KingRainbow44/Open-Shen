@@ -17,7 +17,8 @@ monster weapons and the monster death pipeline.
   the empty drop rows by table, and the script gadgets with no level the server refuses. Prints and
   counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save parts `GroupGadgetsCompBin` (with the fish pool's `FishPoolPartBin`,
-  105, and a custom gadget's `CustomTreePartBin`, 109), `GroupMonstersCompBin` and the world owner's `EnvAnimalZonesCompBin` and
+  105, and a custom gadget's `CustomTreePartBin`, 109; field 2 the group's `BossDeathPartBin`s),
+  `GroupMonstersCompBin` and the world owner's `EnvAnimalZonesCompBin` and
   `OwnerVehiclesCompBin`; pinned by `proto/schema.lock`.
 - `src/ability.rs`: The gadget ability executors registered in `lib.rs`, official 3.4
   `AbilityComp` handlers: `CreateGadget` (`byServer` only, at the payload's pose and in its room,
@@ -55,8 +56,9 @@ monster weapons and the monster death pipeline.
   chest's reward point, `apply` takes the claimer off it and the chest's going drops it.
 - `src/boss_chest.rs`: `BossChest` (official `BossChestComp`, in dungeons too): a boss's
   death (`on_boss_died`, from the monster pipeline) activates its live chest with
-  `BossChestActivateNotify`, else waits on the group (`BossDeaths`, unsaved) for a chest made within
-  300 scene seconds (`prepare`, before the appear; a live boss leaves it locked). Qualified are the
+  `BossChestActivateNotify`, else waits on the group (`BossDeaths`, saved with the gadget parts,
+  dropped by a load's `cleanBin` in `forget_deaths`) for a chest made within 300 scene seconds
+  (`prepare`, before the appear; a live boss leaves it locked). Qualified are the
   drop owners and the scene owner, until the script's `life_time` (0 a week). `check` (804, 810,
   812 unless `chest_dungeon` names the scene's dungeon, 809 and 813 in official order, 811 in a
   dungeon scene without one, then the claim with the script's resin and take count, the drop at
@@ -304,6 +306,7 @@ monster weapons and the monster death pipeline.
   not take (an extra suite's included) spawns its gadget at load, as official `initEntity`; the
   load drops the rest (`GroupLoadHooks::created`), and all of them when it picks another suite,
   the saved one is gone from the script, or the group is a flow group (`GroupLoadHooks::cleaned`).
+  The group's `BossDeaths` ride in the same part (official `GroupBin.boss_die_info_map`).
   A running `Config` platform marks the parts changed at every save, its index moving with time.
   `MONSTER_PARTS`, `SavedMonsters`: each live member monster's `DroppedHpPercent` in hundredths,
   as official `GroupMonsterBin`, restored to the monster the load's spawn creates; pool tide

@@ -44,13 +44,13 @@ pub struct BossChest {
 
 /// Official `Group::boss_die_info_map_` by monster config id: bosses dead before their chest.
 #[derive(Component, Clone, Debug, Default)]
-pub(crate) struct BossDeaths(BTreeMap<ConfigId, BossDeath>);
+pub(crate) struct BossDeaths(pub(crate) BTreeMap<ConfigId, BossDeath>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct BossDeath {
-    scene_s: u32,
-    level: u32,
-    surround: Vec<Uid>,
+    pub(crate) scene_s: u32,
+    pub(crate) level: u32,
+    pub(crate) surround: Vec<Uid>,
 }
 
 /// What the seam needs after `check`: the cost, the take limit and the roll at the dead level.
@@ -96,6 +96,7 @@ pub(crate) fn prepare(
     }
     let death = world
         .get_mut::<BossDeaths>(group)
+        .filter(|deaths| deaths.0.contains_key(&config.monster_config_id))
         .and_then(|mut deaths| deaths.0.remove(&config.monster_config_id));
     let Some(death) = death else {
         return Some(chest);
@@ -107,6 +108,11 @@ pub(crate) fn prepare(
     }
 
     Some(chest)
+}
+
+/// `GroupLoadHooks::cleaned`, on a load and a suite refresh: official `cleanBin` drops them too.
+pub(crate) fn forget_deaths(world: &mut World, group: Entity) {
+    world.entity_mut(group).remove::<BossDeaths>();
 }
 
 /// Official `start` after the spawn: a timed chest counts down.
@@ -406,9 +412,9 @@ mod tests {
     use open_shen_ecs::prelude::Recipient;
     use open_shen_proto::game::SceneEntityAppearNotify;
     use open_shen_types::Vec3;
-    use open_shen_world_group::load::{UnloadReason, unload_group};
+    use open_shen_world_group::load::{GroupLoadHooks, UnloadReason, unload_group};
     use open_shen_world_group::spawn_by_config;
-    use open_shen_world_group::suite::{ChestRecords, set_suite};
+    use open_shen_world_group::suite::{ChestRecords, SuiteState, set_suite};
     use open_shen_world_scene::world::{WorldMode, set_mode};
 
     use super::*;
@@ -577,6 +583,96 @@ mod tests {
             content,
             Some(scene_gadget_info::Content::BossChest(expected))
         );
+    }
+
+    #[test]
+    fn a_boss_death_waiting_for_its_chest_survives_a_group_reload() {
+        let (mut harness, group) = harness();
+        let boss = harness.monster(group, BOSS.0).unwrap();
+        let scene = harness.world.get::<InScene>(boss).unwrap().scene;
+        let level = kill_boss(&mut harness, group);
+
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let group = harness.load(scene, 7);
+        let gadget = spawn_chest(&mut harness, group);
+
+        let held = chest(&harness, gadget);
+        assert_eq!(held.qualify, BTreeSet::from([OWNER]));
+        assert_eq!(held.dead_level, level);
+    }
+
+    /// Kills the boss and unloads its group; the settle loads it again around the player.
+    fn killed_and_unloaded(harness: &mut Harness, group: Entity) -> Entity {
+        let boss = harness.monster(group, BOSS.0).unwrap();
+        let scene = harness.world.get::<InScene>(boss).unwrap().scene;
+        kill_boss(harness, group);
+
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+
+        scene
+    }
+
+    fn lose_the_saved_suite(world: &mut World, group: Entity) {
+        world.get_mut::<SuiteState>(group).unwrap().main = 5;
+    }
+
+    #[test]
+    fn a_load_that_cleans_the_saved_suite_drops_the_waiting_boss_death() {
+        let (mut harness, group) = harness();
+        let mut hooks = harness.world.resource_mut::<GroupLoadHooks>();
+        hooks.restored.push(lose_the_saved_suite);
+        let scene = killed_and_unloaded(&mut harness, group);
+
+        let group = harness.load(scene, 7);
+        let gadget = spawn_chest(&mut harness, group);
+
+        assert_eq!(chest(&harness, gadget), BossChest::default());
+    }
+
+    #[test]
+    fn a_suite_refresh_drops_the_waiting_boss_death() {
+        let (mut harness, group) = harness();
+        kill_boss(&mut harness, group);
+        assert!(harness.world.get::<BossDeaths>(group).is_some());
+
+        set_suite(&mut harness.world, group, 1, ChestRecords::Clear).unwrap();
+        harness.settle();
+
+        assert!(harness.world.get::<BossDeaths>(group).is_none());
+    }
+
+    #[test]
+    fn a_boss_death_a_chest_took_is_not_saved_for_a_second_chest() {
+        let (mut harness, group) = harness();
+        let boss = harness.monster(group, BOSS.0).unwrap();
+        let scene = harness.world.get::<InScene>(boss).unwrap().scene;
+        kill_boss(&mut harness, group);
+        spawn_chest(&mut harness, group);
+
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let group = harness.load(scene, 7);
+
+        assert!(harness.world.get::<BossDeaths>(group).is_none());
+    }
+
+    #[test]
+    fn a_boss_death_restored_into_a_restarted_scene_clock_still_counts_as_fresh() {
+        let (mut harness, group) = harness();
+        harness.advance(Duration::from_secs(1000));
+        let scene = killed_and_unloaded(&mut harness, group);
+        let now = harness.world.resource::<WallClock>().now();
+        harness
+            .world
+            .entity_mut(scene)
+            .insert(PausableClock::new(0, now));
+
+        let group = harness.load(scene, 7);
+        let gadget = spawn_chest(&mut harness, group);
+
+        assert_eq!(chest(&harness, gadget).qualify, BTreeSet::from([OWNER]));
     }
 
     #[test]

@@ -200,7 +200,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world
         .resource_mut::<GroupLoadHooks>()
         .cleaned
-        .push(persist::forget_parts);
+        .extend([persist::forget_parts, boss_chest::forget_deaths]);
     let mut info_hooks = world.resource_mut::<InfoHooks>();
     info_hooks.entity.extend([
         gadget::scene_gadget_info as EntityInfoFn,
@@ -392,7 +392,6 @@ fn set_member_state(world: &mut World, gadget: Entity, state: u32) {
 }
 
 fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
-    persist::forget_on_refresh(world, entity);
     // A despawn here would drop its queued `OnDie`, `VISION_DIE` and records.
     if world.get::<death::Dying>(entity).is_some() {
         return;
