@@ -51,8 +51,6 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   yet.
 - **Artifact main and sub stats roll with close to, not exactly, the live game's odds.** None
   needed.
-- **Once a chest's daily drop limit is passed, a chest of that kind still opens but gives nothing,
-  instead of staying closed until the next day.** None yet; few chests have such a limit.
 
 ### Quests and commissions
 
