@@ -512,7 +512,9 @@ Replacement is not a validity rule (official `isGroupValid` never reads it): the
 valid group from `wanted` while an active replacer anywhere in the scene replaces it: a registered
 group, or one unregistered and left loaded until out of range, that no other such group replaces
 in turn (official `refreshGroupsReplacement`'s `all_replaced_groups_set_` after `adjustByKahns`).
-A replacing group still loaded with no registration replaces nothing (`dynamic.rs`).
+A replacing group still loaded with no registration replaces nothing (`dynamic.rs`). Outside
+dungeons every loaded group in that set unloads at the reload, as official `doReload`'s
+`forceUnloadGroupBatch`; inside one it stays until out of range.
 
 With 049's `[game.world] world_spawns` switch on, a block whose script is missing from the pack
 takes its groups from 018's `Server/WorldSpawns` instead: each entry is a script-less group
@@ -1242,13 +1244,16 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   `value`). `GroupRecords` keeps the flag and its version (save fields 13 and 14, official
   `GroupBin`); a load that takes the entry's `value` stores its version + 1, as official
   `loadGroupFromContext`, so a flag set later survives the next load. `set_group_replaceable`
-  changes the flag and reloads the scene, which also unloads a loaded group made replaceable beside
-  its loaded replacement. Chains are resolved once per scene at startup by topological order; a
+  changes the flag and reloads the scene, which also unloads a loaded group made replaceable while
+  its replacer is active. Chains are resolved once per scene at startup by topological order; a
   cycle is logged and both groups load (agent). Emits `GroupsReplaced { scene_id, new: GroupId, old:
-  Vec<GroupId> }`. A replaced group comes back at the first reload after its replacer stops being
+  Vec<GroupId> }` once per active replacer at each reload that unloads groups, `new` the lowest one
+  replacing them. A replaced group comes back at the first reload after its replacer stops being
   active: at once for a forced unregister (official `unregisterGroups` reloads; daily tasks always
-  force), once the replacer unloads for one left for range, and never on its own while the
-  replacer stays registered (official reloads nothing when a suite ends).
+  force), once the replacer unloads for one left for range, at the next reload for an unforced
+  unregister of an unloaded replacer (official only refreshes the set), at the next anchor move
+  when the registration leaves with its player, and never on its own while the replacer stays
+  registered (official reloads nothing when a suite ends).
 - Pattern groups (quest exec `CREATE_PATTERN_GROUP`, M5; official
   `SceneBlockGroupComp::createPatternGroup(pattern_id, position, revise_level, parent_quest_id)`):
   `create_pattern_group(world, scene, pattern_id, parent_quest) -> Result<GroupId, GroupError>`
@@ -1432,9 +1437,9 @@ pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Resu
 ```
 
 - `find_or_load_group` follows official `SceneBlockGroupComp::findGroup`: no validity rule
-  beyond the entry, the dead set, a `dynamic_load` group's registration and replacement (a
-  replacing group loaded); out of range, it unloads on the next passes like any unwanted group.
-  The load strategy and the scene-wide dead flag are not modelled.
+  beyond the entry, the dead set, a `dynamic_load` group's registration and replacement (an
+  active replacer, the reload's set); out of range, it unloads on the next passes like any
+  unwanted group. The load strategy and the scene-wide dead flag are not modelled.
 - `load_group` works while Lua runs: the script comes from `ScriptInputs.cache` (the startup
   load cached every group), and the chunk load waits on the private signal `LoadChunk(group)`,
   emitted before the group's first event, so its triggers run after the chunk exists. Inside a
@@ -2800,3 +2805,12 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   nearby valid replacer hid it, so a replacer left loaded with no registration kept the camp
   133001034 away. Daily tasks unregister with force, so the camp is back at the next reload;
   133001306 itself showing again after the relog is still open.
+- [12-05-2026] (01:50:00) Replacement review fixes (QST-117's C-15): a forced unregister reloads
+  even when the replacer is not loaded, and a registration that leaves with its player asks for a
+  reload at the next anchor move, so a far replacer stops hiding its group without a cell crossing.
+  Every loaded replaced group unloads at the reload outside dungeons (official `doReload`), so a far
+  registered replacer no longer leaves it until out of range. `find_or_load_group` reads the same
+  set. On C-15: official 3.4 hides 133001034 only while 133001306 is an active replacer
+  (registered, or unregistered and left loaded until out of range), and a daily task's unregister
+  reloads at once. 133001306 showing after the relog means it is still registered or was never
+  unloaded, the open first half; 133001034 returns once that is fixed. QST-117's check unticked.

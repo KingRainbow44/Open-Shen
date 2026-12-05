@@ -3419,8 +3419,12 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `a_replacement_left_for_range_hides_the_replaced_group_until_it_unloads`,
     `a_replacing_group_whose_registration_left_with_its_player_replaces_nothing`,
     `a_registered_replacement_out_of_range_still_hides_the_replaced_group`,
+    `a_registered_replacement_out_of_range_unloads_the_replaced_group_at_once`,
+    `a_forced_unregister_of_a_replacement_out_of_range_brings_the_replaced_group_back_at_once`,
+    `a_registration_left_with_its_player_reloads_at_the_next_anchor_move`,
     `a_group_whose_replacement_is_itself_replaced_comes_back`,
-    `find_or_load_skips_a_replaceable_group_whose_replacement_is_loaded`,
+    `find_or_load_skips_a_replaceable_group_whose_replacement_is_registered`,
+    `find_or_load_loads_a_group_whose_replacement_is_loaded_but_not_registered`,
     `a_set_where_one_group_replaces_another_cannot_register`,
     `a_registered_replacement_refuses_only_a_replaceable_group`,
     `a_registered_replacement_that_is_itself_replaced_refuses_nothing`,
@@ -3433,7 +3437,7 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   - [ ] **In-game:** run `dailytask set 10102` and go to its marker (group 133001306, scene 3, near
     x 1875, z -1548): the camp group 133001034 there goes and 133001306's monsters appear. Defeat
     all 8, then relog at once and go back to the marker; 133001306 is gone and 133001034's camp
-    stands again.
+    stands again. The relog half needs QST-117's check passing first (133001306 unregistered).
 - [x] **WLD-117** NPC groups: the scene entry sends one `GroupSuiteNotify` naming every NPC group, a
   loading NPC group sends its suite and an unloading one `GroupUnloadNotify`; a group a
   `SceneNpcBorn` entry names counts as an NPC group.
@@ -10264,8 +10268,8 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - [x] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the commission completes and its reward lands in the bag.
 - [x] **QST-117** A finished commission's groups unregister 1800 s later, or at once when the player leaves.
   - unit-tested: player-quest `a_finished_task_s_groups_unregister_after_the_delay`, `leaving_unregisters_a_finished_task_s_groups_at_once`
-  - [x] **In-game:** finish a monster commission, relog at once and go back to its marker; its groups are gone without waiting the 30 minutes.
-    - FAIL 2026-12-04 C-15: commission 10102 finished (8/8, reward in the bag), relog at once and back at the marker; group 133001306's gadgets (configs 3241, 3242) appear again, and the camp group 133001034 it replaced does not come back. Second half: official 3.4 hides 133001034 only while 133001306 is an active replacer (registered, or unregistered and left loaded until out of range), and a daily task's unregister reloads at once; ours also let a replacer loaded with no registration hide it, now as official (WLD-116). 133001306 showing after the relog means it is still registered or was never unloaded, the open first half; 133001034 returns once that is fixed.
+  - [ ] **In-game:** finish a monster commission, relog at once and go back to its marker; its groups are gone without waiting the 30 minutes.
+    - FAIL 2026-12-04 C-15: commission 10102 finished (8/8, reward in the bag), relog at once and back at the marker; group 133001306's gadgets (configs 3241, 3242) appear again, and the camp group 133001034 it replaced does not come back.
 - [x] **QST-118** The daily bonus: with four of the day's commissions done, Katheryne's reward talk (or `TakeDailyTaskScoreRewardReq`) takes the score reward once.
   - unit-tested: player-quest `the_score_reward_needs_enough_finished_tasks_and_is_taken_once`, `finishing_the_score_talk_takes_the_score_reward_once`
   - [x] **In-game:** with four of today's commissions done and no quest step holding Katheryne (NPC 1512: while Windtrace, activity 5023, is open its step 7066001 holds her, so play that talk to its end first), from waypoint 10 (scene 3, x 2281, z -868, Mondstadt city) walk to her at the Adventurers' Guild; her options include the gold "Claim Daily Commission Reward" (talk 2010137), and finishing it lands the daily bonus in the bag once. Talking to her again offers only the grey one (talk 2010138, already claimed).
