@@ -205,13 +205,14 @@ pub enum Currency {
     Resin,
     LegendaryKey,
     GcgCoin,
+    RoleCombatCoin,
     MusicGameBookCoin,
     BeyondCostumeGachaCoin,
     BeyondCostumeTransCoin,
 }
 
 impl Currency {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Primogem,
         Self::Mora,
         Self::Genesis,
@@ -219,12 +220,13 @@ impl Currency {
         Self::Resin,
         Self::LegendaryKey,
         Self::GcgCoin,
+        Self::RoleCombatCoin,
         Self::MusicGameBookCoin,
         Self::BeyondCostumeGachaCoin,
         Self::BeyondCostumeTransCoin,
     ];
 
-    /// Past 3.4: 205 card game, 207 music game book, 232 and 234 the Beyond exchange coins.
+    /// Past 3.4: 205 card game, 206 pose shop, 207 music game book, 232 and 234 Beyond exchange.
     pub const fn item_id(self) -> ItemId {
         ItemId(match self {
             Self::Primogem => 201,
@@ -234,6 +236,7 @@ impl Currency {
             Self::Resin => 106,
             Self::LegendaryKey => 107,
             Self::GcgCoin => 205,
+            Self::RoleCombatCoin => 206,
             Self::MusicGameBookCoin => 207,
             Self::BeyondCostumeGachaCoin => 232,
             Self::BeyondCostumeTransCoin => 234,
@@ -249,13 +252,14 @@ impl Currency {
             Self::Resin => PlayerProp::Resin,
             Self::LegendaryKey => PlayerProp::LegendaryKey,
             Self::GcgCoin => PlayerProp::GcgCoin,
+            Self::RoleCombatCoin => PlayerProp::RoleCombatCoin,
             Self::MusicGameBookCoin => PlayerProp::MusicGameBookCoin,
             Self::BeyondCostumeGachaCoin => PlayerProp::BeyondCostumeGachaCoin,
             Self::BeyondCostumeTransCoin => PlayerProp::BeyondCostumeTransCoin,
         }
     }
 
-    /// Resin, Legendary Key and the music game book coin (no 7.2 wait-sub prop) never carry debt.
+    /// No 7.2 wait-sub prop: Resin, Legendary Key, the pose shop and music game book coins.
     pub const fn debt_prop(self) -> Option<PlayerProp> {
         match self {
             Self::Primogem => Some(PlayerProp::WaitSubHcoin),
@@ -265,7 +269,9 @@ impl Currency {
             Self::GcgCoin => Some(PlayerProp::WaitSubGcgCoin),
             Self::BeyondCostumeGachaCoin => Some(PlayerProp::WaitSubBeyondCostumeGachaCoin),
             Self::BeyondCostumeTransCoin => Some(PlayerProp::WaitSubBeyondCostumeTransCoin),
-            Self::Resin | Self::LegendaryKey | Self::MusicGameBookCoin => None,
+            Self::Resin | Self::LegendaryKey | Self::RoleCombatCoin | Self::MusicGameBookCoin => {
+                None
+            }
         }
     }
 
@@ -284,6 +290,7 @@ impl Currency {
             Self::Resin => Retcode::RESIN_NOT_ENOUGH,
             Self::LegendaryKey => Retcode::LEGENDARY_KEY_NOT_ENOUGH,
             Self::GcgCoin => Retcode::GCG_COIN_NOT_ENOUGH,
+            Self::RoleCombatCoin => Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH,
             Self::MusicGameBookCoin => Retcode::MUSIC_GAME_BOOK_COIN_NOT_ENOUGH,
             Self::BeyondCostumeGachaCoin => BEYOND_COSTUME_GACHA_COIN_NOT_ENOUGH,
             Self::BeyondCostumeTransCoin => BEYOND_COSTUME_TRANS_COIN_NOT_ENOUGH,
@@ -300,6 +307,7 @@ impl Currency {
             Self::Resin => Retcode::RESIN_EXCEED_LIMIT,
             Self::LegendaryKey => Retcode::LEGENDARY_KEY_EXCEED_LIMIT,
             Self::GcgCoin => Retcode::GCG_COIN_EXCEED_LIMIT,
+            Self::RoleCombatCoin => Retcode::ROLE_COMBAT_COIN_EXCEED_LIMIT,
             Self::MusicGameBookCoin => Retcode::MUSIC_GAME_BOOK_COIN_EXCEED_LIMIT,
             Self::BeyondCostumeGachaCoin => BEYOND_COSTUME_GACHA_COIN_EXCEED_LIMIT,
             Self::BeyondCostumeTransCoin => BEYOND_COSTUME_TRANS_COIN_EXCEED_LIMIT,
@@ -386,6 +394,7 @@ mod tests {
             (Currency::Resin, 661),
             (Currency::LegendaryKey, 8002),
             (Currency::GcgCoin, 12101),
+            (Currency::RoleCombatCoin, 1602),
             (Currency::MusicGameBookCoin, 1651),
             (Currency::BeyondCostumeGachaCoin, 16013),
             (Currency::BeyondCostumeTransCoin, 16019),
@@ -437,6 +446,12 @@ mod tests {
                 205,
                 PlayerProp::GcgCoin,
                 Retcode::GCG_COIN_NOT_ENOUGH,
+            ),
+            (
+                Currency::RoleCombatCoin,
+                206,
+                PlayerProp::RoleCombatCoin,
+                Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH,
             ),
             (
                 Currency::MusicGameBookCoin,
@@ -491,6 +506,7 @@ mod tests {
             (Currency::Resin, None),
             (Currency::LegendaryKey, None),
             (Currency::GcgCoin, Some(PlayerProp::WaitSubGcgCoin)),
+            (Currency::RoleCombatCoin, None),
             (Currency::MusicGameBookCoin, None),
             (
                 Currency::BeyondCostumeGachaCoin,
@@ -690,6 +706,41 @@ mod tests {
         assert_eq!(short.unwrap_err(), Retcode::MUSIC_GAME_BOOK_COIN_NOT_ENOUGH);
         assert_eq!(count(&harness.world, player, ItemId(207)), 0);
         assert_eq!(paid[&PlayerProp::MusicGameBookCoin.id()], 0);
+    }
+
+    #[test]
+    fn the_pose_shop_coin_is_granted_and_spent_as_the_role_combat_coin_prop() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let coins = |count| {
+            Cost(vec![ItemCount {
+                item: ItemId(206),
+                count,
+            }])
+        };
+        let three_poses = [ItemCount {
+            item: ItemId(206),
+            count: 3,
+        }];
+        let reason = ActionReasonType::GM;
+
+        let checked = check_grant(&mut harness.world, player, &three_poses, reason.into());
+        let report = grant(&mut harness.world, player, &three_poses, reason.into());
+        let granted = props_sent(&mut harness);
+
+        assert_eq!(checked, Ok(()));
+        assert_eq!(report.obtained[0].count, 3);
+        assert_eq!(count(&harness.world, player, ItemId(206)), 3);
+        assert_eq!(granted[&10053], 3);
+
+        let short = check_cost(&harness.world, player, &coins(4), reason);
+        let token = check_cost(&harness.world, player, &coins(3), reason).unwrap();
+        pay(&mut harness.world, token);
+        let paid = props_sent(&mut harness);
+
+        assert_eq!(short.unwrap_err(), Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH);
+        assert_eq!(count(&harness.world, player, ItemId(206)), 0);
+        assert_eq!(paid[&10053], 0);
     }
 
     #[test]

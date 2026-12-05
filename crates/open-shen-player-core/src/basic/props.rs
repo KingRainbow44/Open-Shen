@@ -222,6 +222,7 @@ impl PlayerProp {
             | Self::Resin
             | Self::LegendaryKey
             | Self::GcgCoin
+            | Self::RoleCombatCoin
             | Self::MusicGameBookCoin
             | Self::BeyondCostumeTransCoin
             | Self::BeyondCostumeGachaCoin
@@ -245,7 +246,6 @@ impl PlayerProp {
             | Self::CurClimateType
             | Self::CurClimateAreaId
             | Self::CurClimateAreaClimateType
-            | Self::RoleCombatCoin
             | Self::CurPhlogiston => PropOwner::Feature,
             _ => PropOwner::Basic,
         }

@@ -106,6 +106,10 @@ pub(crate) const REST_GOODS: u32 = 700_003;
 pub(crate) const MUSIC_BOOK_SHOP: u32 = 2200;
 pub(crate) const MUSIC_BOOK_GOODS: u32 = 700_004;
 pub(crate) const MUSIC_BOOK_COIN: ItemId = ItemId(207);
+/// A pose for one pose shop coin, the price of every 7.2 `SHOP_TYPE_NPC_WOLF_POSE` goods.
+pub(crate) const POSE_SHOP: u32 = 2100;
+pub(crate) const POSE_GOODS: u32 = 700_005;
+pub(crate) const POSE_COIN: ItemId = ItemId(206);
 const ROTATE_ID: u32 = 77;
 
 pub(crate) const SCHEDULE: u32 = 7200;
@@ -245,6 +249,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         shop(PICK_ONE_SHOP, 0),
         shop(REST_SHOP, 0),
         shop(MUSIC_BOOK_SHOP, 0),
+        shop(POSE_SHOP, 0),
     ];
     let limited = ShopGoodsRow {
         item_count: 2,
@@ -340,6 +345,13 @@ pub(crate) fn shop_tables() -> ShopTables {
                 count: 600,
             }],
             ..goods(MUSIC_BOOK_GOODS, MUSIC_BOOK_SHOP, CARD_A_ITEM)
+        },
+        ShopGoodsRow {
+            cost_items: vec![ItemCount {
+                item: POSE_COIN,
+                count: 1,
+            }],
+            ..goods(POSE_GOODS, POSE_SHOP, CARD_B_ITEM)
         },
     ];
     let rotates = ROTATE_LIST

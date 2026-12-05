@@ -1238,10 +1238,8 @@ mod tests {
         assert_eq!(fielded.len(), 1);
         assert_eq!(rejoined, fielded);
         assert_eq!(won, Ok(ACT));
-        assert_eq!(
-            prop(&fixture.world, player, PlayerProp::RoleCombatCoin),
-            ACT_COIN
-        );
+        assert_eq!(last_run_coin(&mut fixture), Some(ACT_COIN));
+        assert_eq!(prop(&fixture.world, player, PlayerProp::RoleCombatCoin), 0);
         assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
     }
 
@@ -1287,6 +1285,14 @@ mod tests {
 
         assert!(finished);
         assert!(!has_run(&fixture.world, player));
+    }
+
+    fn last_run_coin(fixture: &mut Fixture) -> Option<i64> {
+        let sent = fixture.world.resource_mut::<Outbox>().take();
+        sent.into_iter()
+            .filter_map(|outbound| RoleCombatDataNotify::try_from(outbound.packet).ok())
+            .map(|notify| i64::from(notify.data.unwrap_or_default().coin))
+            .next_back()
     }
 
     /// The run states of each 312 and a `None` for each 163, in send order.
@@ -1439,10 +1445,8 @@ mod tests {
         assert!(outside.is_err());
         assert_eq!(won, Ok(ACT));
         assert!(again.is_err());
-        assert_eq!(
-            prop(&fixture.world, player, PlayerProp::RoleCombatCoin),
-            ACT_COIN
-        );
+        assert_eq!(last_run_coin(&mut fixture), Some(ACT_COIN));
+        assert_eq!(prop(&fixture.world, player, PlayerProp::RoleCombatCoin), 0);
         assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
     }
 

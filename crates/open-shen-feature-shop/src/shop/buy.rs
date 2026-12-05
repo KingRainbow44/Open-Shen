@@ -413,6 +413,23 @@ mod tests {
     }
 
     #[test]
+    fn pose_shop_goods_are_bought_with_the_pose_shop_coin() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.give(POSE_COIN, 1);
+        let goods = client(POSE_GOODS, &harness);
+
+        let plan = check_buy(&mut harness.world, player, POSE_SHOP, &goods, 1).unwrap();
+        apply_buy(&mut harness.world, player, plan);
+        let again = check_buy(&mut harness.world, player, POSE_SHOP, &goods, 1);
+
+        assert_eq!(harness.count(POSE_COIN), 0);
+        assert_eq!(harness.count(CARD_B_ITEM), 1);
+        let not_enough = game::Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH;
+        assert_eq!(again.err(), Some(Retcode(not_enough.0)));
+    }
+
+    #[test]
     fn a_shop_sells_out_once_every_goods_of_it_is_at_its_limit() {
         let mut harness = Harness::new();
         harness.give(GEM, 10);

@@ -467,6 +467,10 @@ mod tests {
         assert_eq!(class(202), Some(ItemClass::Currency(Currency::Mora)));
         assert_eq!(class(205), Some(ItemClass::Currency(Currency::GcgCoin)));
         assert_eq!(
+            class(206),
+            Some(ItemClass::Currency(Currency::RoleCombatCoin))
+        );
+        assert_eq!(
             class(207),
             Some(ItemClass::Currency(Currency::MusicGameBookCoin))
         );
