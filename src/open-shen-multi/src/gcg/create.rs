@@ -458,10 +458,12 @@ mod tests {
             GcgMatchRow {
                 id: AI_GAME_MATCH,
                 ai_game_id: 1101,
+                ..GcgMatchRow::default()
             },
             GcgMatchRow {
                 id: PLAIN_MATCH,
                 ai_game_id: 0,
+                ..GcgMatchRow::default()
             },
         ];
         tables.matches = Table::from_rows("matches", matches).unwrap();
