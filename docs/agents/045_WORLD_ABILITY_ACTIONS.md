@@ -3936,12 +3936,17 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
   (`serverCommonInvokeHandler`, `commonInvokeEntryDispatch`); no official path reads a modifier
   change's `onAdded` actions, so attaching it from the modifier would go past official and is not
   built. CMB-168's check now runs in co-op.
-
-[12-05-2026] (09:03:30) `KillSelf` on `fix/game-miracle-ring-reward` (B-55, WLD-266, FEA-372): since
-an HP death queues its `OnDie` and leave behind `GadgetDied` (`GadgetDying`, `MonsterDying`), the
-`KillSelfLeave` queued at the kill ran first and despawned the target, so the queued `OnDie` was
-dropped with it: a charged miracle ring died with no reward, and a monster's die hooks were
-skipped. The leave now skips a `Dying` target, leaving it to the pipeline's own leave, as 046's
-`remove_member` already does; official `killSelfHandler` runs `onDie` before `leaveScene`. Tests
-`kill_self_runs_a_loose_gadget_s_die_hooks_before_it_leaves` and
-`kill_self_runs_a_monster_s_die_hooks_before_it_leaves`, seen failing first.
+- [12-05-2026] (09:03:30) `KillSelf` on `fix/game-miracle-ring-reward` (B-55, WLD-266, FEA-372):
+  since an HP death queues its `OnDie` and leave behind `GadgetDied` (`GadgetDying`,
+  `MonsterDying`), the `KillSelfLeave` queued at the kill ran first and despawned the target, so
+  the queued `OnDie` was dropped with it: a charged miracle ring died with no reward, and a
+  monster's die hooks were skipped. The leave now skips a `Dying` target, leaving it to the
+  pipeline's own leave, as world-gadget `lib.rs`'s group member removal (048) already does;
+  official `killSelfHandler` runs `onDie` before `leaveScene`. A target already dead (a second
+  `KillSelf` in one chain) gets the queued leave too, since its `CreatureDied` may still be
+  queued. A group monster's `KillSelf` death is recorded as killed again, as before the leave
+  went through `record_left`, so the last one raises `GroupMonstersCleared` once. Tests
+  `kill_self_runs_a_loose_gadget_s_die_hooks_before_it_leaves`,
+  `kill_self_runs_a_monster_s_die_hooks_before_it_leaves` and
+  `a_second_kill_self_in_one_chain_leaves_the_target_to_its_death`, seen failing first;
+  `the_last_group_monster_s_kill_self_clears_the_group_once` pins the group clear.

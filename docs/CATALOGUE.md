@@ -5575,9 +5575,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     false, and no summon drops anything as its HP falls or when it dies.
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
   removes it, a killed one after its `OnDie` as official; HP-less gadgets leave before the next
-  action. Without a `killSelfType` it is
-  `Normal` (official data default), so `ANY_MONSTER_DIE` gets `param2` 1. A client gadget is left
-  to its creator's `EvtDestroyGadgetNotify`, as official.
+  action. Without a `killSelfType` it is `Normal` (official data default), so `ANY_MONSTER_DIE`
+  gets `param2` 1. A group monster it kills is recorded as killed, so the last one clears its
+  group. A client gadget is left to its creator's `EvtDestroyGadgetNotify`, as official.
   - unit-tested: world-gadget `kill_self_kills_a_monster_through_its_hp`,
     `kill_self_with_duration_waits_for_the_timer`,
     `kill_self_removes_a_gadget_killed_through_its_hp`,
