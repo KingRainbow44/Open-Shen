@@ -43,6 +43,8 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **A Statue of The Seven's healing pool refills, and its manual heal restores, by placeholder
   amounts.** None yet.
 - **Snezhnaya's cold and the Snezhnaya train calls may not behave as on the live game.** None yet.
+- **After a teleport within the same map, Natlan's phlogiston bar may not show the amount you
+  hold.** Log out and back in.
 
 ### Quests and commissions
 
@@ -53,6 +55,7 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **A character's Story Quest added after version 3.4 takes the Story Key but does not start.** Do
   not unlock those.
 - **A Hangout Event added after version 3.4 may not record the ending you reach.** None yet.
+- **A quest step that asks you to catch an animal may not move on after the catch.** None yet.
 - **Every anecdote is open at once, and they do not rotate.** None yet.
 - **Two quests that need the same NPC or place can run at the same time.** Finish one before
   taking the other.
@@ -94,6 +97,8 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **Where Is the Unseen Razor? leaves the weapon on the character instead of returning it to your
   hand.** None yet.
 - **The weekly guest page's Lucky Coin progress bar stays empty.** None yet.
+- **Your Invokation level can stay at 2 however much experience you earn, so the deck slots and
+  rewards of later levels stay locked.** None yet.
 
 ### Wishes, shop, battle pass and mail
 
@@ -104,8 +109,6 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   even when the server operator opens them: the game lacks their banner art.** None yet.
 - **The Battle Pass stays closed unless the server operator has started a season.** Ask the server
   operator.
-- **Paimon's Bargains may sell a different month's characters than the official servers.** None
-  needed.
 - **Pick-one shop goods that need the treasure hunt regions finished can't be bought.** None yet.
 
 ### Exploration, achievements and the Archive
@@ -149,9 +152,6 @@ feature not built, or failing its smoke step, gets an entry too.
 
 - ACC-17, blocked: server data (079 "Security channel decrypt tables": a server white-box key no
   packet carries) Feature: The security channel report on `PingReq` is checked as official ...
-- ACC-76, FAIL 2026-11-26 L15-5 rerun: with `quest_id` 21023 in the hint the Obtained popup still
-  listed only Primogem 20, no Mora. Check: at adventure rank 60, `quest accept 2102301 --force
-  @<uid>` and `quest finish` 2102301, 2102302 and 2102303 so world quest 21023 rewards ...
 
 ### Server platform
 
@@ -235,14 +235,14 @@ feature not built, or failing its smoke step, gets an entry too.
 
 ### World: groups and scripts
 
-- WLD-160, blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command
-  reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29) Check: in scene 9,
-  interact with conch gadget 81001 of group 199001081 (`EchoConch.lua`) so its reminder plays, then
-  walk out of region 81003; the ...
-- WLD-365, blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command
-  reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29) Check: `tp 1882 196 -1551
-  3` and start arena level 1, difficulty 2 at the selector of control group 133001101, which loads
-  group 133001111 ...
+- WLD-160, blocked: human decision (053 open question: bind with nothing sent;
+  `StopReminderNotify` maps to 4838, unconfirmed as the 7.2 client's 4838 handler shows a reminder
+  rather than stopping one, PRO-45, 009 11-29) Check: in scene 9, interact with conch gadget 81001
+  of group 199001081 (`EchoConch.lua`) so its reminder plays, then walk out of region 81003; the ...
+- WLD-365, blocked: human decision (053 open question: bind with nothing sent; the 7.2 protocol has
+  no `SetLimitOptimizationNotify`, and `StopReminderNotify`'s 4838 is unconfirmed, PRO-45, 009
+  11-29) Check: `tp 1882 196 -1551 3` and start arena level 1, difficulty 2 at the selector of
+  control group 133001101, which loads group 133001111 ...
 - WLD-174, FAIL 2026-12-03 D-6: Start Game sends `GadgetInteractReq` with field 15 = 1 unmapped and
   gets 829 (`GADGET_INTERACT_COND_NOT_MEET`); no gallery starts. Fixed for rerun: the 7.2 protocol
   maps field 15 as `ui_interact_id` (PRO-99). Check: in the own realm with "Leisure Device: On the
@@ -251,11 +251,6 @@ feature not built, or failing its smoke step, gets an entry too.
   a console `suite 6` before a reload did not run it either. Check: with quest 7303709 finished,
   load group 133301038 (scene 3, near x -676, z 4027) for the first time; its load trigger removes
   scene tags ...
-- WLD-179, FAIL 2026-11-29 L23-5 rerun (MAIN121, uid 9): `quest accept 7302506 --force` reached the
-  group (`action_CheckUnlock`) and the stone was at 201, but F gave no prompt at 1 to 3 m and the
-  client sent no `AraraDreamStone` notify. ... Check: `tp -181 236 3471 3` (Vanarana dream stone,
-  group 133301306), run `quest accept 7302506 --force` (its begin exec notifies the group) so the
-  ...
 - WLD-179, FAIL 2026-12-03 B-17: scene 9 has no ground at the spot (the avatar falls into the
   abyss); 4006809 sets level tag 16 and scene tag 1015, 4007010 stays unstarted. Check: `tp 333 120
   307 9` (Golden Apple, group 199001071), run `quest accept 4006809 --force` and `quest finish
