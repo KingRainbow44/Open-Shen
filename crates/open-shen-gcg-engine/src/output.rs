@@ -322,6 +322,8 @@ pub enum Msg {
         owner: CardGuid,
         cards: Vec<CardGuid>,
         reason: Reason,
+        /// The first card's index among its holder's attached cards.
+        pos: u32,
     },
     ModifyRemove {
         controller: Controller,

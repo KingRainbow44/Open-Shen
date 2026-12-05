@@ -368,11 +368,13 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             owner,
             cards,
             reason,
+            pos,
         } => Out::ModifyAdd(GCGMsgModifyAdd {
             card_guid_list: guids(cards),
             controller_id: controller.wire(),
             reason: GCGReason(enum_value(reason.wire())),
             owner_card_guid: owner.get(),
+            pos: *pos,
             ..GCGMsgModifyAdd::default()
         }),
         Msg::ModifyRemove {

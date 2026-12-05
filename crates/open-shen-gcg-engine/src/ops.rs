@@ -1000,16 +1000,19 @@ impl Duel {
                 replaced = self.free_slot(catalog, card, target);
                 let state = self.cards.get_mut(&card).expect("played card exists");
                 state.attached_to = Some(target);
-                self.character_mut(target)
+                let attachments = &mut self
+                    .character_mut(target)
                     .expect("equip target is a character")
-                    .attachments
-                    .push(card);
+                    .attachments;
+                let pos = u32::try_from(attachments.len()).expect("a character holds a handful");
+                attachments.push(card);
                 self.move_from_hand(who, card, Zone::Modify);
                 self.emit(Msg::ModifyAdd {
                     controller: who,
                     owner: target,
                     cards: vec![card],
                     reason: Reason::PlayCard,
+                    pos,
                 });
                 self.on_attached(catalog, target, card);
             }
