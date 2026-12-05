@@ -559,8 +559,11 @@ pub fn apply(world: &mut World, claim: &BossChestClaim);
   that config id activates at once with `BossChestActivateNotify` (8678) to its viewers; else
   the death goes into the group's `BossDeaths` (official `Group::onBossMonsterDie`). Saved with
   the group's gadget parts (`GroupGadgetsCompBin.boss_deaths`, official `GroupBin.boss_die_info_map`,
-  `dead_time` in scene seconds) and dropped by a load's `cleanBin`: some groups make the chest
-  seconds after the death (133102769's Oceanid, a 3 s time axis).
+  `dead_time` in scene seconds) and dropped by `cleanBin`, on a load or a suite refresh. Parity
+  with official, not a visible fix: no 3.4 boss chest group makes its chest on `GROUP_LOAD`, so
+  only a reload between the death and a delayed chest (133102769's Oceanid, a 3 s time axis) shows
+  it, and the lost time axis then needs its event raised by hand. A restarted scene clock reads
+  every saved death as fresh, as official's does.
 - Spawn (official `start`): a saved part restores the component and its life timer. Otherwise,
   with the boss monster alive, the chest stays inactive (official fails `start`); else it takes
   and clears the group's death, which activates it when no more than 300 scene seconds old and
@@ -4314,5 +4317,11 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   clears it; ours rides in `GroupGadgetsCompBin` field 2 (`BossDeathPartBin`, official
   `BossDieInfoBin`) and `GroupLoadHooks::cleaned` drops it. Test
   `a_boss_death_waiting_for_its_chest_survives_a_group_reload`, seen failing first. In-game check
-  under WLD-239, not run. Official's suite refresh `cleanBin` also clears the map; ours keeps the
-  deaths across a refresh.
+  under WLD-239, not run.
+- [12-05-2026] On `fix/world-boss-pending-chest`: a suite refresh now runs
+  `GroupLoadHooks::cleaned`, as official `cleanSuite` ends in `cleanBin`, so it drops the pending
+  boss deaths with the saved parts; the per-member `forget_on_refresh` it replaces missed a group
+  whose dead boss was its only member. Tests `a_suite_refresh_drops_the_waiting_boss_death` (seen
+  failing first), `a_load_that_cleans_the_saved_suite_drops_the_waiting_boss_death`,
+  `a_boss_death_a_chest_took_is_not_saved_for_a_second_chest` and
+  `a_boss_death_restored_into_a_restarted_scene_clock_still_counts_as_fresh`.
