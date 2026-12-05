@@ -28,8 +28,8 @@ record handbook.
   included; a run saved inside a level loads with its teams chosen.
 - `src/progress.rs`: `TowerProgress` (official `cur_level_record` with the mirror values, plus
   the saved `reset_pending` and the runtime attempt and level pick) and `RunState` (a finished
-  floor's run kept until `leave_finished_floor`, unsaved); the intents
-  `SelectTowerBuff`, `SurrenderTowerLevel`; `enter_level`, the `TowerEnterLevelReq` checks the
+  floor's run kept until `leave_finished_floor`, unsaved); the intents `SelectTowerBuff`,
+  `SurrenderTowerLevel`; `enter_level`, the `TowerEnterLevelReq` checks the
   seam answers with (one weighted offer per buff list, kept per level id for the day, the
   `EnterTowerLevel` it runs, with the level row's monster level), `TowerBuffSelectReq`,
   `TowerSurrenderReq`, `on_enter_failed` for 050's `TowerEnterFailed` (back to the level still

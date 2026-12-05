@@ -855,7 +855,7 @@ each proves:
   one with nothing to claim `TOWER_NO_FLOOR_STAR_RECORD`. Also official, where the plan was
   silent: `TowerAllDataReq` gives the floor after the highest recorded one a record once it is
   enterable; the handbook and `monthly_brief` leave out the running schedule, the handbook also
-  months with no best floor (since 12-05 both leave out months short of the corridor); `last_schedule_monthly_brief` is schedule id minus one. Plan picks
+  months with no best floor; `last_schedule_monthly_brief` is schedule id minus one. Plan picks
   kept over official: 12 summaries (official keeps 24 and writes a summary only when a schedule
   ends past the corridor), the summary sitting in `summaries` from the start of its schedule.
 - [11-19-2026] (21:02:11) Picks (agent): an override pins the excel row's floors and moves every
@@ -1143,3 +1143,10 @@ each proves:
   is now sent as official 3.4 `requestAllData` does, the count of kept summaries, here the
   finished periods past the corridor. `daily_floor_id` and `daily_level_index` stay unfilled.
   In-game: DUN-55's `valid_tower_record_num` check, not run.
+- [12-05-2026] (06:43:10) `fix/tower-release-audit`, review fixes: since the 05:20 entry the
+  handbook and `monthly_brief` also leave out months short of the corridor. The 12 summaries pick
+  is gone, so this now matches official 3.4 `internalFinishSchedule`: a finished period short of
+  the corridor drops its summary at the rollover, and 24 finished summaries are kept besides the
+  running one, so a cleared period no longer falls out after 11 periods that never count (Schedule
+  rollover steps 1 and 4). DUN-107's next floor check is unticked, its code changed. In-game:
+  DUN-107's finished run check, not run.
