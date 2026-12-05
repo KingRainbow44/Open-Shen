@@ -450,9 +450,12 @@ fn insert_kind(
             world.entity_mut(entity).insert(Worktop::for_script(script));
         }
         GadgetType::EnvAnimal => env_animal::attach(world, entity, gadget_id),
+        // Official drops a gadget with no valid offering id; we keep it, minus the comp.
         GadgetType::OfferingGadget => {
             let offering_id = script.map_or(0, |script| script.offering_id);
-            world.entity_mut(entity).insert(Offering(offering_id));
+            if offering_id != 0 {
+                world.entity_mut(entity).insert(Offering(offering_id));
+            }
         }
         GadgetType::Gear => {
             world.entity_mut(entity).insert(Gear::default());
@@ -1043,6 +1046,22 @@ mod tests {
             gadget.content,
             Some(scene_gadget_info::Content::OfferingInfo(expected))
         );
+    }
+
+    #[test]
+    fn an_offering_gadget_without_offering_config_appears_with_no_content() {
+        let source = group(&format!(
+            "{{ config_id = 1, gadget_id = {OFFERING_TREE}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}"
+        ));
+        let (harness, _, gadget) = loaded(&source);
+        let mut info = SceneEntityInfo::default();
+        scene_gadget_info(&harness.world, gadget, &mut info);
+
+        let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
+            panic!("no gadget member");
+        };
+        assert_eq!(gadget.content, None);
     }
 
     #[test]
