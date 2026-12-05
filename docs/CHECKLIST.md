@@ -380,7 +380,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.1** Wishes (4 tests): FEA-15, FEA-17, FEA-19
 - [ ] **FEA 10.4** Top-up and recharge (1 test): FEA-295
 - [ ] **FEA 10.5** Mail (4 tests): FEA-76, FEA-77
-- [ ] **FEA 10.6** Friends, profiles and private chat (4 tests): FEA-82, FEA-91, FEA-96
+- [ ] **FEA 10.6** Friends, profiles and private chat (6 tests): FEA-82, FEA-84, FEA-91, FEA-93, FEA-96
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (5 tests): FEA-100, FEA-101, FEA-300, FEA-302, FEA-119
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (3 tests): FEA-129, FEA-134, FEA-132

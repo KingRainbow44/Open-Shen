@@ -392,12 +392,14 @@ and answer at once.
   player's own requests change. A cache not `Ready` answers `SVR_ERROR` (and a `Failed` one is
   fetched again) rather than an empty list multi may not agree with (agent).
 - `SetFriendRemarkNameReq { uid, remark_name }`: checked in official `onSetFriendRemarkNameReq`'s
-  order: own uid is `FAIL`, a remark past `MAX_REMARK_CHARS` characters `REMARK_TOO_LONG`, then a
+  order, on the remark trimmed as official trims it: own uid is `FAIL`, a remark holding a
+  control character or a four byte character `REMARK_UTF8_ERROR` (7030) or past
+  `MAX_REMARK_CHARS` characters `REMARK_TOO_LONG`, whichever official `checkStrUtf8Len` meets
+  first (common's `check_utf8_len`, which `check_chat_text` runs too), then a
   `Ready` cache without that friend `NOT_FRIEND`; `Remark`. `SetFriendRemarkNameRsp { uid,
   remark_name, is_clear_remark }`, the last set for an empty remark, as official
   `setFriendRemarkName` does. Not built: official's `REMARK_IS_EMPTY` for clearing a remark that
-  was never set (the cache holds no remarks and multi does not check it), the UTF-8 check and the
-  word filter.
+  was never set (the cache holds no remarks and multi does not check it) and the word filter.
 - `GetBeyondPlayerInfoReq { player_uid_list, reason }` (7.2 only; the open friends list sends
   reason 2 every 2 s): `Briefs { Online { reason } }` over the uids as sent;
   `GetBeyondPlayerInfoRsp { reason, player_info_list }` in request order, the contact `ONLINE`, a
@@ -495,6 +497,13 @@ only when it rebuilds its rows (11-27-2026 entry).
   UTF-8 bytes (an emoji) `PRIVATE_CHAT_CONTENT_NOT_SUPPORTED`, past `CHAT_TEXT_MAX_CHARS` (80)
   characters `PRIVATE_CHAT_CONTENT_TOO_LONG`; then a `Ready` cache without that
   friend is `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND` (a friend is never blocked, 036); then `SendChat`.
+  Before the text checks, official `onPrivateChatReq`'s own flood check (common's `ChatPace`, the
+  `CONST_VALUE_MP_CHAT_PARAM` slots the world channel uses, but a count of its own as official
+  keeps it on `SocialHandler`): a line within 1 s of the last is `CHAT_FREQUENTLY` (800), one in
+  the 60 s cooldown `CHAT_CD` (799); a line that passes the text checks counts, before the
+  friendship check as official counts it before multi answers, and the ninth inside 8 s starts the
+  cooldown with `PlayerChatCDNotify`. Runtime only (`PrivateChatPace`). Lines to the contact are
+  not paced (agent: official has no contact, and the console answers in order anyway).
   The reply sends `PrivateChatNotify` with the stored line (sequence and time from multi) to the
   sender, then `PrivateChatRsp`.
 - Push `Chat { message }`: `PrivateChatNotify` to the recipient.
@@ -996,3 +1005,21 @@ feature each proves:
   `a_banned_sender_is_refused_before_any_other_check_with_the_ban_end` and
   `a_ban_that_has_ended_lets_the_line_through`, seen failing on a `todo!()` stub first. In-game
   check under MP-75, not run.
+- [12-05-2026] (06:00:00) Release audit on `fix/social-release-audit` (friends, blacklist,
+  remarks, private and co-op chat, profiles, report), against official 3.4:
+  - Fixed: `PrivateChatReq` lacked official `onPrivateChatReq`'s own flood check (800, 799 and
+    `PlayerChatCDNotify`); it now runs common's `ChatPace` on a count of its own, the contact
+    exempt (agent). `SetFriendRemarkNameReq` now trims the remark and refuses a control or four
+    byte character with `REMARK_UTF8_ERROR` (7030), as official `checkStrUtf8Len`.
+  - Not built, a const slot mapping the sources lack (the getters' bodies are not in them):
+    official `checkAskAddFriendFrequency` (`CONST_VALUE_ASK_ADD_FRIEND_FREQUENCY_CONFIG`
+    `[20, 1, 100, 5]` in 7.2, past the first slot's asks a day a cooldown of minutes, answered
+    `ASK_ADD_FRIEND_CD` with the seconds left; the day's count is saved), the anti-harassment
+    daily social request cap (`CONST_VALUE_ANTI_HARASSMENT_CONFIG`, an over-cap ask answered `SUCC`
+    and dropped), and the report cooldown (`PlayerReportRsp` 7026 with `cd_time`; the report
+    content check).
+  - Not built, missing features: the recent co-op players list (official
+    `updateRecentMpList` on entering co-op, saved; answered empty here), the per-second pull
+    limits on `PullPrivateChatReq` and `PullRecentChatReq` (8905) and the recent list's
+    `pull_num` cap; `RemoveBlacklistReq` for a uid not on the list answers `SUCC` where official
+    answers 7018 (multi's unblock is idempotent, so nothing changes either way).
