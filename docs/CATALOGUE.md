@@ -15396,7 +15396,7 @@ Crates: feature-gcg (`deck.rs`). Plans: 074. Milestone: M8.
 
 - [x] **GCG-10** Deck slots unlock by their rule: four at once, the other sixteen by Invokation level, without a relog.
   - unit-tested: feature-gcg `slots_without_a_cond_unlock_at_once_and_duel_level_slots_at_their_level`, `the_7_2_deck_slots_unlock_four_at_once_and_the_other_sixteen_by_duel_level`
-  - [ ] **In-game:** reach Invokation level 3; the deck builder's slots for level 3 open without a relog.
+  - [x] **In-game:** reach Invokation level 3; the deck builder's slots for level 3 open without a relog.
     - see also: GCG-3 (level 2 holds until main 70666 finishes; `quest clear 70666` resets it, as official's GM clear does, and keeps the hold)
 - [x] **GCG-11** Saving a deck (`GCGDSDeckSaveReq`) keeps it with its name; a deck breaking the limits is saved but marked invalid; a locked slot, a long name, a wrong card kind, more copies than owned and the save cooldown are refused.
   - unit-tested: feature-gcg `a_deck_with_one_card_too_many_is_saved_but_not_valid`, `a_third_copy_of_a_card_makes_the_deck_invalid`, `a_save_inside_the_cooldown_fails_whichever_slot_it_names`, `deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds`, `a_deck_using_more_copies_than_owned_fails_with_not_enough_copies`, `saving_refuses_a_locked_slot_a_long_name_and_a_card_of_the_wrong_kind`
@@ -15426,9 +15426,9 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
 - [x] **GCG-16** World NPC duels: with 3307 open, a world challenge unlocks on no condition or a finished quest (at login, on a level-up, when 3307 opens, when the quest finishes) and its NPC offers the duel.
   - unit-tested: feature-gcg `world_challenges_unlock_on_no_cond_or_a_finished_quest_once`, `a_world_level_starts_only_with_its_state_open_and_its_world_challenge_unlocked`, `opening_the_world_challenge_state_mid_session_notifies_the_new_unlocks_once`
   - see also: PRO-292, GCG-103 (every AI deck's reserve lineup)
-  - [ ] **In-game:** with the world challenge state (3307) open, log in; the world NPCs whose duels need no quest offer them, and a `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` watcher counts the finished challenges of their levels after the next world duel win.
+  - [x] **In-game:** with the world challenge state (3307) open, log in; the world NPCs whose duels need no quest offer them, and a `GCG_WORLD_CHALLENGE_TOTAL_STAR_NUM` watcher counts the finished challenges of their levels after the next world duel win.
   - [x] **In-game:** with 3307 open, log in and type `tp 2218 211 -946 3 @<uid>` on stdin (Mondstadt); world card NPC 1437 (`GCGWorldLevelExcelConfigData` id 3, placed by the client itself, in no group) stands there and talking to it offers the card duel (talk 6143709), from id 3 in the login `GCGLevelChallengeNotify`'s `unlock_world_challenge_list`.
-  - [ ] **In-game:** finish quest 7066510 mid-session, so 3307 opens; the world card NPCs offer their duels without a relog.
+  - [x] **In-game:** finish quest 7066510 mid-session, so 3307 opens; the world card NPCs offer their duels without a relog.
   - [ ] **In-game:** with world challenge 17 (game 11101, NPC 1417) unlocked, start its duel; the enemy side shows a two-card reserve lineup. Defeat one of its standby characters; it leaves the table and the reserve's first card (3402) joins the enemy lineup as a new character at full HP, last in its turn order, the second joins after the next defeat, the enemy side never shows more than four character cards, and the duel is won only once all five enemy characters are defeated.
     - waiting: client recovery (how the 7.2 client shows the reserve from `GCGPlayerField.waiting_list` and an entry; built as a `GCGMsgNewCard` and `GCGMsgAddCards` of a new character card, then `GCGMsgWaitingListChange`)
   - [ ] **In-game:** with world challenge 80 (game 12302, NPC 2138) unlocked, start its duel and defeat all four enemy characters; they leave the table, all four reserve cards join the enemy lineup at once, the enemy picks its new active character among them and the duel goes on.
