@@ -137,6 +137,8 @@ fn init_world(world: &mut World, _: &WorldInit) {
     hooks.team_avatar.push(sync::team_avatar);
     hooks.team_enter.push(sync::team_enter);
     hooks.mp_level_enter.push(sync::mp_level_enter);
+    // Before the abilities, so the frigid ability's arrival finds the values already held.
+    hooks.spawned.push(exec::mixins::seed_team_meter);
     hooks.spawned.push(team::init_server_entity_abilities);
     hooks
         .level_configs_changed

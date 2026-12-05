@@ -559,6 +559,14 @@ the 7.2 client carries no recovered names, from the 7.0 client (the mixin classe
   `allowClientOpen`; the official unlock is main 7011's step 701113, whose finish exec
   `QUEST_EXEC_BATCH_SET_OPEN_STATE` (`["7001,7008", "1,1"]`) opens 7001 and 7008. Screen
   effects, cold breath, sounds and the reminder before `CountToDie` are client-only modifiers.
+  `allowClientOpen`, so the server never opens it alone: what opens it officially is server data
+  (`079#snezhnaya-energy-open-state`). The component reads the two values off its own entity's
+  global values only through watchers it binds on the entity's init and on its `Appear` or
+  `Revive` (7.0 `NAOBLBLCBDB.NFINAENNCAJ`, from `LAGIGGKDMPC` and `AEPBEMHABMK`), and a key the
+  entity does not hold at that moment gets no watcher, so a later `SGV_` write never reaches
+  the HUD (B-54: the bar showed 0% energy after 250 was sent to a team entity that appeared
+  before). Screen effects, cold breath,
+  sounds and the reminder before `CountToDie` are client-only modifiers.
 - 039's names: `ColdHideAndSeek` is `JsonClimateType` 14 (7.0 enum `PMOFIPFDJAB`, `Count` 15;
   the 7.2 pack uses no further name). It is the HideAndSeek V5 activity's climate, not
   Snezhnaya's, and is built: `AddClimateMeter` and `ResistClimateMixin` with it now move and
@@ -583,8 +591,11 @@ fallback.
 - State, `exec/mixins/frigid.rs`: `FrigidMeter { frigid, energy }` on the player, runtime only,
   mirrored to the player's team entity as `SGV_SnezhnayaFrigid` and `SGV_SnezhnayaEnergy`
   (044's `set_server_global_value`; both keys read from `CONST_VALUE_SNEZHNAYA_FRIGID_GV` and
-  `CONST_VALUE_SNEZHNAYA_ENERGY_GV`) whenever the team entity's copy differs, so a team entity
-  respawned by a scene change takes the values on the next tick. A new meter starts at frigid 0
+  `CONST_VALUE_SNEZHNAYA_ENERGY_GV`) whenever the team entity's copy differs. Every team entity is spawned
+  holding both values (the player's meter, else a new one), seeded without a notify before its
+  abilities build, so they reach the client in its `team_ability_info`'s
+  `sgv_dynamic_value_map` before it appears: the client's watchers then bind (UI above), on
+  login and on every scene entry alike. A new meter starts at frigid 0
   and energy `CONST_VALUE_SNEZHNAYA_INIT_ENERGY` times `CONST_VALUE_SNEZHNAYA_ENERGY_LIMIT`
   (read as a share of the limit: 250 of 500); both clamp at 0 and their limit.
 - `ChangeSnezhnayaFrigidVarMixin` (`speed`, `priority`, cost type 7.2 `MEMACNMBBDG`), on
