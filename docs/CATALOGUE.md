@@ -4932,11 +4932,17 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - [ ] **In-game:** open a chest, have its script refresh the group with `ChestRecords::Keep`, then
     with `ChestRecords::Clear` keeping the chest; it opens again.
 - [x] **WLD-226** A chest locked by its puzzle answers `CHEST_IS_LOCKED`; a guest cannot open the
-  host's chest.
+  host's chest; official's three chests of group 133104622 (configs 622005, 622018, 622019) stay
+  locked until Liyue's Statue of The Seven reaches level 10.
   - unit-tested: world-gadget `a_locked_chest_answers_chest_is_locked`,
-    `a_guest_cannot_open_the_hosts_chest`
+    `a_guest_cannot_open_the_hosts_chest`,
+    `the_three_liyue_chests_stay_locked_until_liyue_s_statue_reaches_level_ten`,
+    `another_chest_ignores_liyue_s_statue_level`
   - [ ] **In-game:** try to open a chest still locked by its puzzle; the client shows the locked
     message and nothing drops.
+  - [ ] **In-game:** with Liyue's Statue of The Seven below level 10, finish the puzzle of scene 3
+    group 133104622 (near x 334, z 1005) and try to open chest 622005; it answers
+    `CHEST_IS_LOCKED` and stays. Level the statue to 10 and try again; it opens.
 - [x] **WLD-227** A chest guarded by a camp unlocks once the camp's monsters die.
   - [x] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.
@@ -6390,6 +6396,24 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
 - [x] **WLD-305** Monster spawns carry their config's initial entity tags.
   - unit-tested: world-gadget `a_group_monster_appears_with_its_config_initial_tags_and_no_tag_notify`
   - [ ] **In-game:** on a pack edit adding `entityTags.initTags` to a monster config (no 7.2 one lists them), restart and `spawn` that monster or load its group; its appear carries the tags in `tag_list` and no `EntityTagChangeNotify` follows.
+- [x] **WLD-429** A group monster whose script sets `isLightConfig` appears with `is_light` (official
+  `Monster::toClient`); every other monster appears without it.
+  - unit-tested: world-gadget `only_a_light_config_monster_appears_light`
+  - [ ] **In-game:** enter dungeon 1275 (scene 20295) until group 220295002 spawns config 2007
+    (monster 22050201); its `SceneEntityAppearNotify` carries `is_light` true and the monster
+    shows its light form.
+- [x] **WLD-430** A group monster appears with its script `mark_flag` (official
+  `SceneMonsterInfo.mark_flag`), 0 when the script sets none.
+  - unit-tested: world-gadget `a_group_monster_appears_with_its_script_mark_flag`; lua
+    `monster_extraction_reads_mark_flag_and_zero_without_one`
+  - [ ] **In-game:** walk to group 133004163 (scene 3) until config 163001 (monster 28023001)
+    appears; its `SceneEntityAppearNotify` carries `mark_flag` 1.
+- [x] **WLD-431** A monster appears with the attack target its authority client last set (official
+  `SceneMonsterInfo.attack_target_id`), 0 before any.
+  - unit-tested: world-gadget `a_monster_appears_with_the_attack_target_its_client_last_set`
+  - [ ] **In-game:** in co-op, the host fights a hilichurl; a guest joins and walks into sight of
+    it. The guest's `SceneEntityAppearNotify` carries `attack_target_id` equal to the host
+    avatar's entity id, and the hilichurl keeps attacking the host on the guest's screen.
 - [x] **WLD-306** Monster and equip part weapons get their props and HP at spawn (avatar weapons:
   WLD-269).
   - unit-tested: world-gadget `monster_weapons_spawn_with_their_config_props_at_full_hp`
@@ -6497,7 +6521,10 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   players and the killer, else the world owner): the script `drop_id` or `drop_tag` row at its
   level, then the excel kill drop; Mora and masks go to the bag on pickup. A script
   `ban_excel_drop` (official `is_ban_txt_drop_`) drops neither the kill drop nor the HP drops, and
-  official's three named monsters of group 133103545 drop no script drop.
+  official's three named monsters of group 133103545 drop no script drop. No drop through this
+  path (kill, HP, gadget death, subfield, activity and tree drops) checks the bag, as official
+  `dropItemsForPlayers`; each bag line clips at its stack limit (official
+  `addItemBatchWithStackLimit`).
   - unit-tested: world-gadget `drop_owners_are_the_engaged_players_and_the_killer_in_the_scene`,
     `drop_owners_fall_back_to_the_killer_then_the_world_owner`,
     `the_kill_event_names_the_script_drop_and_the_excel_kill_drop`,
@@ -6509,8 +6536,12 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `the_three_monsters_official_bans_roll_only_their_kill_drop`; lua
     `a_monster_reads_its_ban_excel_drop_absent_as_false`; world-gadget
     `a_ban_excel_drop_monster_names_its_script_drop_but_no_kill_drop`,
-    `a_ban_excel_drop_monster_drops_nothing_as_its_hp_falls`
+    `a_ban_excel_drop_monster_drops_nothing_as_its_hp_falls`; game
+    `a_full_material_bag_still_takes_a_kills_bag_lines`,
+    `a_kill_drop_clips_a_bag_line_at_its_stack_limit`
   - waiting: server data (079 "Monster drop tags")
+  - [ ] **In-game:** with the material bag full, kill a hilichurl; the kill credits its Mora at
+    once (official `dropItemsForPlayers` checks no bag) and picking up a dropped mask is refused.
   - [x] **In-game:** kill a group hilichurl whose script gives only a `drop_tag` (most camps in
     Mondstadt); it drops Mora and masks.
   - [x] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall
