@@ -5792,10 +5792,18 @@ Crates: world-gadget (`platform.rs`, `route.rs`, `rotation.rs`). Plans: 048. Mil
     `a_half_built_route_travels_to_its_point_then_stays_there`,
     `an_empty_route_starts_and_stops_without_moving`,
     `build_route_picks_the_official_move_and_rotate_params`,
-    `a_platform_route_carries_no_reach_event_like_official_to_client`
+    `a_platform_route_carries_no_reach_event_like_official_to_client`,
+    `a_disk_started_platform_appears_with_no_start_time_like_official`
   - [ ] **In-game:** at scene 3 group 133210110, enter the suite whose disk starts platform 110001;
-    it runs route 321000060 from its first point.
     - FAIL 2026-12-05 D-30: the platform appears with no start scene time and the client shows it at route point 3, not point 0.
+    its appear carries `is_started` and `start_scene_time` 0 (official sets no start time for a
+    disk start), and the client draws it moving along route 321000060 wherever the scene clock
+    puts it on the loop, not necessarily at its first point.
+    - FAIL 2026-12-05 D-30: after `group suite 133210110 1` the new 110001 appears with
+      `is_started` and no `start_scene_time`, and the 7.2 client draws it at route point 3, 23 m
+      from point 0, then moves on to point 6. Fixed for rerun: official 3.4 sends the same (a
+      disk start sets no start time, its first update comes after the appear, and both sides
+      simulate the loop from scene time 0); the check expected point 0 and now reads as official.
 - [x] **WLD-275** Point array platforms follow their array points (timed by pace or turn), turning
   as they go, and reach with the array and point id.
   - unit-tested: world-gadget `a_point_array_route_times_each_leg_by_its_pace`,

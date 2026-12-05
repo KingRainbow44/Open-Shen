@@ -1764,8 +1764,16 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).unwrap();
         let gadget = harness.gadget(group, 1).unwrap();
+        let platform = appeared_platform(&mut harness, gadget);
+        assert_eq!(platform.route_id, 7);
+        assert!(!platform.is_started);
+        assert_eq!(platform.pos_offset, Some(to_vector(Vec3::ZERO)));
+        assert_eq!(platform.rot_offset, Some(MathQuaternion::default()));
+    }
+
+    fn appeared_platform(harness: &mut Harness, gadget: Entity) -> PlatformInfo {
         let id = harness.entity_id(gadget).raw();
-        let platform = harness
+        harness
             .sent::<SceneEntityAppearNotify>()
             .into_iter()
             .flat_map(|(_, notify)| notify.entity_list)
@@ -1774,11 +1782,7 @@ mod tests {
                 Some(scene_entity_info::Entity::Gadget(info)) => info.platform,
                 _ => None,
             })
-            .expect("the appear carries the platform");
-        assert_eq!(platform.route_id, 7);
-        assert!(!platform.is_started);
-        assert_eq!(platform.pos_offset, Some(to_vector(Vec3::ZERO)));
-        assert_eq!(platform.rot_offset, Some(MathQuaternion::default()));
+            .expect("the appear carries the platform")
     }
 
     #[test]
@@ -2011,9 +2015,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_flow_disk_platform_spawns_at_its_route_index_in_its_run_state() {
-        let source = format!(
+    /// A flow group whose disk starts the seelie route's platform at point 2.
+    fn flow_disk_group() -> String {
+        format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {PLATFORM}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1, route_id = {SEELIE_ROUTE}, \
                start_route = false }} }}\n\
@@ -2021,7 +2025,35 @@ mod tests {
              suite_disk = {{ [1] = {{ gadgets = {{ {{ config_id = 1, state = 0, platform_info = \
                {{ point_id = 0, move_type = 1, route_id = 0, route_index = 2, is_started = true }} \
                }} }} }} }}\n"
-        );
+        )
+    }
+
+    #[test]
+    fn a_disk_started_platform_appears_with_no_start_time_like_official() {
+        let source = flow_disk_group();
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let gadget = harness.gadget(group, 1).unwrap();
+        harness.advance(Duration::from_secs(5));
+        let loaded_ms = now(&harness, gadget);
+        assert!(loaded_ms > 0);
+
+        harness.enter(OWNER, scene, AT);
+
+        let appeared = appeared_platform(&mut harness, gadget);
+        let timing = |info: &PlatformInfo| {
+            let times = (info.start_route_time, info.start_scene_time);
+            (info.is_started, info.start_index, times)
+        };
+        assert_eq!(timing(&appeared), (true, 2, (0, 0)));
+        let seen = platform_info(&harness.world, gadget).unwrap();
+        assert_eq!(seen.start_scene_time, now(&harness, gadget));
+    }
+
+    #[test]
+    fn a_flow_disk_platform_spawns_at_its_route_index_in_its_run_state() {
+        let source = flow_disk_group();
         let (harness, gadget) = {
             let mut harness = Harness::new(&[(7, AT, source.as_str())]);
             let scene = harness.big_world();
