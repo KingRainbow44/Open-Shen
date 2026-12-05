@@ -85,7 +85,7 @@ pub struct HitSource {
     pub ability: Option<Arc<ConfigAbility>>,
     /// The invoke site of `ability` the attack came from.
     pub local_id: i32,
-    /// Official `ActorModifier::getApplyEntityId`, else its owner; the attacker if the owner died.
+    /// The modifier's applier, else its owner; `hit_source` covers an owner that died.
     pub applier: Option<EntityId>,
     /// The hit's `amplify_reaction_type`, read for anim event hits too.
     pub amplify_reaction: ReactionType,
@@ -336,7 +336,7 @@ fn find_attacker(world: &World, scene: Entity, raw_id: u32) -> Option<Attacker> 
     }
     let now = world.resource::<WallClock>().now();
     let record = world.resource::<DieRecords>().find(scene, id, now)?;
-    Some(Attacker::Dead(*record))
+    Some(Attacker::Dead(record.clone()))
 }
 
 /// An avatar's player, or an owned gadget's.
@@ -498,6 +498,7 @@ mod tests {
     use open_shen_world_scene::kind::SceneKind;
 
     use std::sync::Arc;
+    use std::time::Duration;
 
     use open_shen_resources::{
         AbilityTables, ConstValueRow, ConstValues, ItemTables, ResourcePack,
@@ -1108,6 +1109,33 @@ mod tests {
         assert_eq!(applier(&dead_owner), Some(avatar));
         assert_eq!(applier(&living), None);
         assert_eq!(applier(&unowned), None);
+    }
+
+    #[test]
+    fn a_hit_a_second_after_the_modifier_owner_died_has_no_applier() {
+        let mut hit = Hit::new();
+        hit.scene.world.insert_resource(DamageHooks {
+            hit_source: Some(resolve_ability),
+            ..DamageHooks::default()
+        });
+        let killed = hit.scene.monster(with_base(&[(FightProp::BaseHp, 500.0)]));
+        let attack = AttackResult {
+            ability_identifier: Some(AbilityIdentifier {
+                modifier_owner_id: hit.id(killed),
+                instanced_modifier_id: 3,
+                ..AbilityIdentifier::default()
+            }),
+            ..hit.attack(hit.avatar, hit.monster, 10.0)
+        };
+        crate::kill::kill(&mut hit.scene.world, killed, HpReason::SubAvatar, None);
+        hit.scene.world.despawn(killed);
+
+        let mut clock = hit.scene.world.resource_mut::<WallClock>();
+        let later = clock.now().saturating_add(Duration::from_millis(1001));
+        clock.set(later);
+        let verdict = hit.validate(&attack, CombatLimits::default());
+
+        assert_eq!(accepted(verdict).source.applier, None);
     }
 
     /// The monster's killing hit on the avatar, by an ability, applied.

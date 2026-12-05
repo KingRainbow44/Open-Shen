@@ -34,7 +34,7 @@ const DIE_INVINCIBLE: &str = "CONST_VALUE_DIE_INVINCIBLE_CONFIG";
 const ENVIR_GADGET_TYPE: u32 = 39;
 
 /// A creature that just died, so a hit or invoke it sent before dying still resolves.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DieRecord {
     pub scene: Entity,
     pub entity_id: EntityId,
@@ -42,6 +42,32 @@ pub struct DieRecord {
     /// What a late hit from it counts as.
     pub hit_reason: HpReason,
     pub died_at: UnixMillis,
+    /// The modifiers it carried, through `KillHooks::dead_modifiers`.
+    pub modifiers: Vec<DeadModifier>,
+}
+
+impl DieRecord {
+    pub fn modifier_applier(
+        &self,
+        server_buff: bool,
+        instanced_modifier_id: u32,
+    ) -> Option<EntityId> {
+        self.modifiers
+            .iter()
+            .find(|modifier| {
+                modifier.server_buff == server_buff
+                    && modifier.instanced_modifier_id == instanced_modifier_id
+            })
+            .map(|modifier| modifier.applier)
+    }
+}
+
+/// A modifier on a creature when it died, keyed as an `AbilityIdentifier` names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeadModifier {
+    pub server_buff: bool,
+    pub instanced_modifier_id: u32,
+    pub applier: EntityId,
 }
 
 /// Official `Scene::die_creature_record_map_`, oldest first.
@@ -122,6 +148,8 @@ pub struct KillHooks {
     pub gadget_type: Option<fn(&World, Entity) -> Option<u32>>,
     /// The monster's excel `type` is `MONSTER_BOSS` or it has none; unset, no monster is one.
     pub monster_is_boss: Option<fn(&World, Entity) -> bool>,
+    /// The dying creature's modifiers and their appliers; unset, a die record keeps none.
+    pub dead_modifiers: Option<fn(&World, Entity) -> Vec<DeadModifier>>,
 }
 
 /// Official `getDieInfoFromAttacker`: a monster kills as itself, a gadget as its owner, if any.
@@ -179,12 +207,17 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
         return;
     };
     let died_at = world.resource::<WallClock>().now();
+    let modifiers = world
+        .get_resource::<KillHooks>()
+        .and_then(|hooks| hooks.dead_modifiers)
+        .map_or_else(Vec::new, |dead_modifiers| dead_modifiers(world, entity));
     let record = DieRecord {
         scene: in_scene.scene,
         entity_id: in_scene.id,
         owner: original_player(world, entity),
         hit_reason: attacker_reason(world, entity),
         died_at,
+        modifiers,
     };
     world.resource_mut::<DieRecords>().push(record);
 
