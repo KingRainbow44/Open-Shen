@@ -2063,9 +2063,10 @@ At runtime the group root keeps `SavedGadgets`, the parts restored at load. Each
 spawn takes its part out, so the part applies once, as official `initEntity` consumes
 `gadget_bin_map_`; a member removed later keeps nothing and comes back in its script state. A save
 encodes live members only, as official `toBin`. A suite refresh drops what is left (official
-`cleanBin`), and so does a load whose suite pick changes the saved suite, through 046's
-`GroupLoadHooks::cleaned` before the suites spawn (official `Group::init` calls `cleanBin` when
-`findInitSuiteIndex` returns another suite, 0 for a saved suite the script no longer has). At
+`cleanSuite` ends in `cleanBin`), and so does a load whose suite pick changes the saved suite,
+both through 046's `GroupLoadHooks::cleaned` before the suites spawn (official `Group::init`
+calls `cleanBin` when `findInitSuiteIndex` returns another suite, 0 for a saved suite the script
+no longer has). At
 the end of the load, 046's `GroupLoadHooks::created` (official `initEntity`) spawns the gadget of
 each part left that is not live, not in an active suite and not a dead one-off, outside the
 suites through `spawn_by_config`, which takes its part; a gadget the script lacks only logs.

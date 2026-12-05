@@ -109,7 +109,7 @@ pub(crate) fn prepare(
     Some(chest)
 }
 
-/// `GroupLoadHooks::cleaned`: official `cleanBin` drops the stored deaths with the parts.
+/// `GroupLoadHooks::cleaned`, on a load and a suite refresh: official `cleanBin` drops them too.
 pub(crate) fn forget_deaths(world: &mut World, group: Entity) {
     world.entity_mut(group).remove::<BossDeaths>();
 }
@@ -599,6 +599,18 @@ mod tests {
         let held = chest(&harness, gadget);
         assert_eq!(held.qualify, BTreeSet::from([OWNER]));
         assert_eq!(held.dead_level, level);
+    }
+
+    #[test]
+    fn a_suite_refresh_drops_the_waiting_boss_death() {
+        let (mut harness, group) = harness();
+        kill_boss(&mut harness, group);
+        assert!(harness.world.get::<BossDeaths>(group).is_some());
+
+        set_suite(&mut harness.world, group, 1, ChestRecords::Clear).unwrap();
+        harness.settle();
+
+        assert!(harness.world.get::<BossDeaths>(group).is_none());
     }
 
     #[test]

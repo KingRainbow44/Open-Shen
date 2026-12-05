@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::FishStockType;
 use open_shen_types::{ConfigId, DropId, Uid};
-use open_shen_world_group::group::{FromGroup, Group, GroupMembers, Handling, MemberKind};
+use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
 use open_shen_world_group::pool_tide::FromMonsterPool;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::suite::{SuiteState, suite_script};
@@ -100,19 +100,6 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
             .map(|tree| tree.0.clone()),
     };
     Some((from.config_id, part))
-}
-
-/// Inside a suite refresh the parts left from load go, as official `cleanBin`.
-pub(crate) fn forget_on_refresh(world: &mut World, member: Entity) {
-    let Some(group) = world.get::<FromGroup>(member).map(|from| from.group) else {
-        return;
-    };
-    let refreshing = world
-        .get::<Group>(group)
-        .is_some_and(|held| held.handling == Handling::Muted);
-    if refreshing {
-        forget_parts(world, group);
-    }
 }
 
 /// `GroupLoadHooks::created`, official `initEntity`: a part no suite took spawns, the rest go.

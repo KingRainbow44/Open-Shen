@@ -820,7 +820,8 @@ to suite 1 on a later load.
    `WorktopComp` has no `revertInitState`), when it is removed and step 5 builds it again with its
    `GADGET_CREATE`; every other member is removed without die events;
    triggers of the old main and extra suites go; `extra` is emptied; monster tides are cleared
-   (agent: their members were just removed).
+   (agent: their members were just removed); last the `GroupLoadHooks::cleaned` hooks run, as
+   official `cleanSuite` ends in `cleanBin` (048's saved parts and pending boss deaths).
 4. Variables reset to their script values, except `no_refresh` ones.
 5. `handling = Running`; `main = n`; create suite `n`; `last_refresh = now`.
 6. `raise(GROUP_REFRESH)`; `GroupSuiteNotify` to viewers.
