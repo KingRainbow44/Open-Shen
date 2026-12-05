@@ -3045,7 +3045,7 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `PlayerEnterSceneNotify`.
   - [ ] **In-game:** relog in Dragonspine's cold with `climate_meter = true`, then relog with it
     `false`; the second login burst carries `AreaPlayInfoNotify` with `area_play_type` 0.
-  - [ ] **In-game:** teleport to an Enkanomiya waypoint (scene 7); the gate trace shows
+  - [ ] **In-game:** teleport to a waypoint of the event scene 7; the gate trace shows
     `AreaPlayInfoNotify` with `area_play_type` 2 and `detail_play_type` 2500 before the
     `MichiaeMatsuri` `RegionalPlayInfoNotify`. Relog there: logout ends the play, so the login
     burst carries `area_play_type` 0 and the pair comes back after `SceneInitFinished`. Teleport
@@ -12355,15 +12355,15 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - partial: the scene plays, their vars, ranges and saving, ability groups and notify, the death zone erosion math over `DeathRegionLevelExcelConfigData`, the erosion var maximums, and the death zone play's start and end on its zones, its timer, erosion level SGV, resume and respawn reset, the other plays' 1 s notify, the dark pressure and crystal timers and the play SGVs / the death zone play's stop-adding switch (`setStopAddExtraErosion`), what starts the `DirtyWater` and `MoonFatigue` plays
   - waiting: server data (079 "Death zone and regional play configs", the plays newer than 3.4)
   - [ ] **In-game:** on an account that never entered scene 7 (the vars are saved), teleport to
-    an Enkanomiya waypoint (scene 7); the client gets one `RegionalPlayInfoNotify` for
+    a waypoint of scene 7, the Three Realms Gateway Offering event's scene; the client gets one `RegionalPlayInfoNotify` for
     `MichiaeMatsuri` (type 2500) with var 2500 at 0 and var 2501 at 300 (their `initValue`), and
     the team gets `DynamicAbility_MichiaeMatsuri_Pressure`; the dark pressure and crystal meters
     show those values (the 7.2 client keeps the play only while `is_enabled`, 1, is set and draws
     `min(value + base_value, max_value)`, fields 2, 11 and 15). Teleport to
-    another Enkanomiya waypoint: no notify comes and the group stays. Teleport back to Teyvat
+    another scene 7 waypoint: no notify comes and the group stays. Teleport back to Teyvat
     (scene 3): the notify comes again and the group is taken off the team.
     - FAIL 2026-12-03 V-1: every packet as expected, but no dark pressure or crystal meter drew at the waypoint, only a purple screen-edge tint. Fixed for rerun once the mapping in the waiting line lands: the notify now carries each var's base and maximum (official `fillVarList`), and the 7.2 mapping dropped `is_enabled`, so the client discarded the play.
-  - [x] **In-game:** teleport to an Enkanomiya waypoint (scene 7); after `PostEnterSceneRsp` the
+  - [x] **In-game:** teleport to a waypoint of the event scene 7; after `PostEnterSceneRsp` the
     gate trace shows `ServerGlobalValueChangeNotify` on the team entity for
     `SGV_MichiaeMatsuri_DarkPressure`, `SGV_MichiaeMatsuri_CrystalEnergy` (the crystal var) and
     `SGV_MichiaeMatsuri_CrystalLevel` (offering 4's level), and a `MichiaeMatsuri`
@@ -12378,11 +12378,11 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - [ ] **In-game:** in scene 7 with the crystal below its limit, level offering 4 up; the crystal
     var refills to the new level's limit in a `RegionalPlayInfoNotify`, and
     `SGV_MichiaeMatsuri_CrystalLevel` takes the new level.
-  - [ ] **In-game:** host in Enkanomiya (scene 7); a second account whose Enkanomiya offering
+  - [ ] **In-game:** host in the event scene 7; a second account whose event offering
     (offering 4, `OPEN_STATE_MICHIAE_CASKET`) is at level 3 or higher joins in co-op and enters
     scene 7; the guest gets three `RegionalPlayInfoNotify`, the last with var 2500 at 0 and var
     2501 at 330 or more (its own level's limit), and the host gets no new notify.
-  - [ ] **In-game:** host in Enkanomiya (scene 7) with a second account joined in co-op and
+  - [ ] **In-game:** host in the event scene 7 with a second account joined in co-op and
     standing in scene 7; the guest leaves co-op for its own world in Teyvat and gets one
     `RegionalPlayInfoNotify` for `MichiaeMatsuri` with `is_enabled` false before its own world
     loads. Note whether its dark pressure meter goes away.
