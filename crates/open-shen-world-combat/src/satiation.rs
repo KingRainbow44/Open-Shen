@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     AvatarPropNotify, AvatarSatiationData, AvatarSatiationDataNotify, PropValue, prop_value,
 };
 use open_shen_resources::ConstValues;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::events::AvatarSatiationFull;
 use crate::props::FightProps;
@@ -156,7 +156,7 @@ pub fn add_satiation(
 /// Official `notifyAllData`'s entry for one avatar, refreshed to now so a reconnect is not stale.
 pub fn avatar_satiation_data(world: &World, avatar: Entity) -> Option<AvatarSatiationData> {
     let now_s = player_now_s(world, avatar)?;
-    let params = world.get_resource::<SatiationParams>()?;
+    let params = world.resource::<SatiationParams>();
     let mut satiation = world.get::<Satiation>(avatar).copied().unwrap_or_default();
     refresh(&mut satiation, now_s, params);
 
@@ -299,7 +299,7 @@ fn hundredths(value: f32) -> i64 {
     (value * 100.0) as i64
 }
 
-/// Official `getProtoSatiationData`; a zero decay rate leaves the entry out.
+/// Official `getProtoSatiationData`; a zero decay rate leaves the entry blank, not out.
 fn satiation_data(
     world: &World,
     avatar: Entity,
@@ -308,7 +308,8 @@ fn satiation_data(
     params: &SatiationParams,
 ) -> Option<AvatarSatiationData> {
     if params.recover_per_s == 0.0 {
-        return None;
+        warn!("satiation recover speed is 0, {avatar}'s satiation entry is blank");
+        return Some(AvatarSatiationData::default());
     }
     let (avatar_guid, _) = avatar_owner(world, avatar)?;
     let penalty_finish = now_s + f64::from(satiation.penalty_s);
@@ -509,6 +510,21 @@ mod tests {
             scene.world.get::<Satiation>(avatar),
             Some(&at(33.0, 10.0, 490.0))
         );
+    }
+
+    #[test]
+    fn a_zero_decay_rate_still_gives_the_avatar_a_blank_entry() {
+        let (mut scene, avatar) = fed_scene();
+        let stalled = SatiationParams {
+            recover_per_s: 0.0,
+            ..PARAMS
+        };
+        scene.world.insert_resource(stalled);
+        scene.world.entity_mut(avatar).insert(at(33.0, 10.0, 500.0));
+
+        let blank = avatar_satiation_data(&scene.world, avatar);
+
+        assert_eq!(blank, Some(AvatarSatiationData::default()));
     }
 
     #[test]
