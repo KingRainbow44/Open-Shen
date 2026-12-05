@@ -5,8 +5,8 @@ use open_shen_feature_craft::combine::{self, CombineQuestReads};
 use open_shen_feature_craft::cook::{self, FoodCooked, RecipeUnlocked};
 use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
-use open_shen_player_quest::{QuestTrigger, WorldReads, parent_state, state, trigger};
-use open_shen_types::QuestId;
+use open_shen_player_quest::{QuestTrigger, WorldReads, parent_state, random, state, trigger};
+use open_shen_types::{MainQuestId, QuestId};
 
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(recipe_unlocked);
@@ -27,15 +27,14 @@ fn install_quest_reads(world: &mut World) {
     });
 }
 
-/// Official `isUnlockCombineByQuest`: an ended parent counts as started too.
 fn step_started(world: &World, player: Entity, quest: QuestId) -> bool {
-    let reached = matches!(
+    matches!(
         state(world, player, quest),
         QuestState::Unfinished | QuestState::Finished | QuestState::Failed
-    );
-    reached || parent_ended(world, player, quest)
+    )
 }
 
+/// Official `isUnlockCombineByQuest`: an ended parent ends every step.
 fn step_ended(world: &World, player: Entity, quest: QuestId) -> bool {
     let ended = matches!(
         state(world, player, quest),
@@ -45,11 +44,14 @@ fn step_ended(world: &World, player: Entity, quest: QuestId) -> bool {
 }
 
 fn parent_ended(world: &World, player: Entity, quest: QuestId) -> bool {
+    parent_of(world, player, quest)
+        .and_then(|main| parent_state(world, player, main))
+        .is_some_and(|state| state != ParentQuestState::None)
+}
+
+fn parent_of(world: &World, player: Entity, quest: QuestId) -> Option<MainQuestId> {
     let data = &world.resource::<GameData>().0;
-    let Some(main) = data.quest().subs.get(quest).map(|row| row.main) else {
-        return false;
-    };
-    parent_state(world, player, main).is_some_and(|state| state != ParentQuestState::None)
+    random::sub_row(world, player, data.quest(), quest).map(|row| row.main)
 }
 
 /// Official `PlayerCombineComp::onQuestStart` and `onQuestFinish`; a fail raises neither.
@@ -82,4 +84,79 @@ fn food_cooked(world: &mut World, event: &FoodCooked) {
         item_id: event.item_id,
     };
     trigger(world, player, cooked);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use open_shen_player_quest::state::{ParentQuest, QuestBook};
+    use open_shen_resources::{QuestTables, ResourcePack, SubQuestRow, Table};
+
+    use super::*;
+
+    const MAIN: MainQuestId = MainQuestId(1012);
+    const START: QuestId = QuestId(101210);
+    const END: QuestId = QuestId(101215);
+    const UNKNOWN: QuestId = QuestId(101299);
+
+    fn world_with(state: ParentQuestState, children: &[(QuestId, QuestState)]) -> (World, Entity) {
+        let step = |id| SubQuestRow {
+            id,
+            main: MAIN,
+            ..SubQuestRow::default()
+        };
+        let subs = Table::from_rows("subs", vec![step(START), step(END)]).unwrap();
+        let tables = QuestTables::new(Table::default(), subs, Table::default(), Table::default());
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_quest(tables);
+
+        let mut world = World::new();
+        world.insert_resource(GameData(Arc::new(pack)));
+        let parent = ParentQuest {
+            state,
+            children: children.iter().copied().collect::<BTreeMap<_, _>>(),
+            ..ParentQuest::new(MAIN)
+        };
+        let player = world.spawn(QuestBook::with_parents([parent])).id();
+
+        (world, player)
+    }
+
+    #[test]
+    fn a_step_starts_on_its_accept_and_ends_on_its_finish_or_fail() {
+        let live = [
+            (START, QuestState::Unfinished),
+            (END, QuestState::Unstarted),
+        ];
+        let (world, player) = world_with(ParentQuestState::None, &live);
+
+        assert!(step_started(&world, player, START));
+        assert!(!step_ended(&world, player, START));
+        assert!(!step_started(&world, player, END));
+        assert!(!step_ended(&world, player, END));
+        assert!(!parent_ended(&world, player, START));
+
+        for ended in [QuestState::Finished, QuestState::Failed] {
+            let (world, player) = world_with(ParentQuestState::None, &[(END, ended)]);
+            assert!(step_started(&world, player, END));
+            assert!(step_ended(&world, player, END));
+        }
+    }
+
+    #[test]
+    fn an_ended_parent_ends_every_step_it_holds() {
+        for state in [
+            ParentQuestState::Finished,
+            ParentQuestState::Failed,
+            ParentQuestState::Canceled,
+        ] {
+            let (world, player) = world_with(state, &[(START, QuestState::Finished)]);
+
+            assert!(parent_ended(&world, player, END), "{state:?}");
+            assert!(step_ended(&world, player, END), "{state:?}");
+            assert!(!parent_ended(&world, player, UNKNOWN), "{state:?}");
+        }
+    }
 }
