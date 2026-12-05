@@ -60,6 +60,9 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
     if let Err(retcode) = pace.admits(now) {
         return respond(world, ctx, retcode);
     }
+    if to == ctx.uid {
+        return respond(world, ctx, Retcode::FAIL);
+    }
 
     let body = match content {
         Content::Text(text) => match trimmed(&text) {
@@ -727,6 +730,18 @@ mod tests {
         let succ = rsp(Retcode::SUCC);
         let expected = [notify("help"), succ.clone(), notify("help"), succ];
         assert_eq!(sent(&mut world), expected);
+    }
+
+    #[test]
+    fn a_line_to_oneself_fails_and_does_not_count() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+
+        on_private_chat(&mut world, &ctx(player), say(UID, Content::Icon(5)));
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
+
+        assert_eq!(sent(&mut world), [rsp(Retcode::FAIL)]);
+        assert_eq!(calls(&mut world).len(), 1);
     }
 
     #[test]
