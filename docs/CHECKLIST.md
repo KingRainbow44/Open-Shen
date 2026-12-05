@@ -662,7 +662,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162, QST-286 (test)
 - [ ] server data (079 "Gadget play configs"): WLD-202 (test)
 - [ ] server data (079 "Gallery and activity ability groups", the 335 of the 575 gallery names the pack does not define): WLD-331
-- [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and the weapons of 57 of the 124 avatars, 12-05): ACC-177 (test)
+- [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and the weapons of 55 of the 124 avatars, 12-05): ACC-177 (test)
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
 - [ ] server data (079 "Group link bundle server fields", all but the 219 bundle defaults the pack holds): FEA-171, FEA-172
