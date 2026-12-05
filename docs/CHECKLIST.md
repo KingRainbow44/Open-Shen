@@ -225,6 +225,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   dropped the avatar to an `ABYSS` death, and so did revives at waypoint 7: the server sent the
   typed spot; the 7.2 client seems to draw no floor there (034, 12-04 entry). Rerun after a walk
   from the born point instead of `tp`. Tests: ACC-222, QST-108.
+- [ ] **B-57** (207 fixed for rerun, 206 waiting) The music game book coin (207) and the pose shop
+  coin (206) could not be held, so their shops were unbuyable. 207 is now a currency on its 7.2
+  prop (ACC-337); 206 waits on client recovery (section 4). Tests: ACC-337, FEA-40.
 
 ## 2. Unbuilt work
 
@@ -262,6 +265,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.6** Profile: nickname, signature, birthday, name cards and pictures (1 test): ACC-57
 - [ ] **ACC 1.8** Player props, stamina and open states (4 tests): ACC-66, ACC-67, ACC-69
 - [ ] **ACC 1.9** Adventure rank and world level (1 test): ACC-75
+- [ ] **ACC 1.12** The bag: granting items (2 tests): ACC-337
 - [ ] **ACC 1.13** Bag limits and overflow (19 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (2 tests): ACC-103, ACC-104
 - [ ] **ACC 1.16** Item use and cooldowns (13 tests): ACC-114, ACC-299, ACC-304, ACC-305, ACC-308, ACC-310
@@ -565,6 +569,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
+- [ ] client recovery (IDA: the 7.2 client's virtual item lookup and bag count, how they read item 206, the pose shop coin, which no 7.2 prop holds; 055 open question 1): ACC-337, FEA-40 (test)
 - [ ] client recovery (the 7.2 schema does not list `RoguelikeGadgetInfo`'s fields, so the operators' room info goes out at the base numbers): FEA-283 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: after finishing main 10005 and a relog, open the Archive's story list and the quest review, tracing RVAs 0x75B44C0 and 0x75BACC0 (codex quest page setup and update), 0xE587500 (review V2 setup), 0x77216F0 and 0x7722F80 (review setup and update); read which list holds 10005, 058 12-04): QST-21 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether a console-spawned `AirflowField` runs the avatar's airflow enter step, which sends `WatcherEventTypeNotify` type 5 while a type 5 watcher is armed, 12-03 B-11): QST-151 (test)

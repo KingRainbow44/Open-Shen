@@ -494,6 +494,12 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
 - [x] **ACC-93** Currency caps: each currency past its cap answers its official retcode, resin is capped at its hard max, a merged count past u32 is lost by a plain grant and mailed whole by a grant that can mail.
   - unit-tested: player-core `each_currency_past_its_cap_answers_the_official_retcode`, `resin_is_capped_at_the_hard_max`, `a_currency_refuses_only_a_u32_overflow`, `a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail`
   - [x] **In-game:** with Mora raised to within 1000000 of 4294967295, send the server contact `give 202 1000000`; the reply refuses with the Mora cap retcode (627) and the Mora counter is unchanged.
+- [x] **ACC-337** Virtual items by storage: the music game book coin (207) is a currency on the 7.2 prop `PLAYER_MUSIC_GAME_BOOK_COIN` (10058), granted and spent like the card game coin with no debt, and a tribe's exp item (319 to 324) is granted from any source and paid to its tribe; every other 7.2 virtual item no storage is known for stays refused, by a listed group.
+  - unit-tested: player-core `the_music_game_book_coin_is_granted_and_spent_as_its_prop`, `currency_ids_and_props_map_both_ways`, `prop_ids_match_the_client_prop_type_numbers`, `a_tribe_s_virtual_item_is_applied_as_that_tribe_s_exp`, `every_7_2_virtual_item_classifies_or_is_listed_as_unhandled`; feature-shop `music_game_book_goods_are_bought_with_its_coin`
+  - plan: 055 ("Virtual items by storage")
+  - waiting: client recovery (static read of the 7.2 client's virtual item lookup: how it reads 206, the pose shop coin)
+  - [ ] **In-game:** send the server contact `give 207 600`; the reply grants it and the music game book shop (shop type 2200) shows 600 of its coin.
+  - [ ] **In-game:** in Natlan with a tribe open, send `give 319 100`; the tribe's reputation page shows 100 more exp.
 
 ### 1.13 Bag limits and overflow
 Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game (`preset.rs`). Plans: 055, 065. Milestones: M2, M6.
@@ -11203,14 +11209,18 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [x] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy any goods from Marjorie's souvenir shop (shop 201, the one `SHOP_TYPE_CITY` shop); the target finishes.
   - [x] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the souvenir shop opens (`GetShopReq` shop type 1002). Before 35901 finishes she answers that the shop is under renovation (talk 6143501) and no `GetShopReq` is sent.
 - [x] **FEA-40** Shop watcher rows naming material types count purchases of those types, by the 3.4 codes and the 7.2 client's codes for the later types (53 photograph poses, 57 music game book themes).
-  - unit-tested: feature-shop `a_row_naming_material_types_counts_only_a_material_of_a_listed_type`, `a_row_naming_post_3_4_material_types_counts_them_by_their_7_2_codes`; resources `a_material_type_carries_its_3_4_code_and_an_unknown_name_none`, `a_post_3_4_material_type_carries_the_7_2_client_s_code`
+  - unit-tested: feature-shop `a_row_naming_material_types_counts_only_a_material_of_a_listed_type`, `a_row_naming_post_3_4_material_types_counts_them_by_their_7_2_codes`, `music_game_book_goods_are_bought_with_its_coin`; resources `a_material_type_carries_its_3_4_code_and_an_unknown_name_none`, `a_post_3_4_material_type_carries_the_7_2_client_s_code`
   - [ ] **In-game:** with achievement 81138 open, buy a fishing rod (item 200901, goods 215004)
     from a fishing association shop (shop type 1064); the achievement finishes. Buying the
     shop's other goods first leaves it open.
   - [ ] **In-game:** with achievement 80373 open, buy one music game book theme (goods 1055001,
     item 319001) from the music game book shop (shop type 2200); the achievement finishes.
+    - FAIL 2026-12-05 B-57: `give 207 600` answers `refused with retcode -1` and the client holds 0 of 207, so the shop lists goods 1055001 at 600 but the client refuses the buy locally (no `BuyGoodsReq`); 80373 stays open.
+    - Fixed for rerun: 207 is a currency on the 7.2 prop `PLAYER_MUSIC_GAME_BOOK_COIN` (10058), so the give, rewards 4120001 on and the shop's cost take it (ACC-337).
   - [ ] **In-game:** with achievement 82209 open, buy three photograph poses (goods 1054001 to
     1054003) from the pose shop (shop type 2100); the achievement finishes on the third.
+    - FAIL 2026-12-05 B-57: `give 206 3` answers `refused with retcode -1` and the client holds 0 of 206, so the client refuses the buys locally (no `BuyGoodsReq`); 82209 stays open.
+    - waiting: client recovery (static read of the 7.2 client's virtual item lookup: how it reads 206, which official 3.4 lacks and no 7.2 prop holds; ACC-337)
 - [x] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
   - unit-tested: feature-shop `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`, `an_activity_shop_with_no_opening_schedule_is_not_open`, `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`; resources `an_activity_shop_row_reads_its_shop_type_as_a_code`, `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`, `the_real_pack_activity_shop_sheets_match_the_7_2_data`
   - plan: 064, 062 (calendar)

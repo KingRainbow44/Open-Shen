@@ -424,7 +424,7 @@ pub enum PlayerProp {
     SpringAutoUsePercent = 10005, CurClimateMeter = 10035, CurClimateType = 10036,
     CurClimateAreaId = 10037, CurClimateAreaClimateType = 10038, IsDiveable = 10048,
     MaxDiveStamina = 10049, CurPersistDiveStamina = 10050, RoleCombatCoin = 10053,
-    CurPhlogiston = 10054, WaitSubHcoin = 10022, WaitSubScoin = 10023, WaitSubMcoin = 10026,
+    CurPhlogiston = 10054, MusicGameBookCoin = 10058, WaitSubHcoin = 10022, WaitSubScoin = 10023, WaitSubMcoin = 10026,
     WaitSubHomeCoin = 10043, WaitSubGcgCoin = 10046,
 }
 impl PlayerProp {
@@ -454,7 +454,7 @@ pub fn is_open(world: &World, player: Entity, id: OpenStateId) -> bool;
 ```
 
 Ownership: `Basic` props live in `PlayerProps`. `Currency` props (`Hcoin`, `Scoin`, `Mcoin`,
-`HomeCoin`, `Resin`, `LegendaryKey`, `GcgCoin`) are not stored here: they are entries of 055's
+`HomeCoin`, `Resin`, `LegendaryKey`, `GcgCoin`, `MusicGameBookCoin`) are not stored here: they are entries of 055's
 material map, read through `item::Currency::from_prop` (human: currencies are part of the map).
 `Stamina` props (`CurPersistStamina`, `CurTemporaryStamina`) are read from 020's shared `Stamina`;
 `MaxStamina` is a `Basic` prop. `Feature` props (`ForgePoint`, `LegendaryDailyTaskNum`,
@@ -2071,3 +2071,6 @@ each proves:
   against counts the player clock, as official `Avatar::getPlayerTime`: `player_time` was 934.28 s
   at the meal while the client's tick time had stalled near 793 for almost two minutes with the
   player clock running. No code change; an unticked check under ACC-15.
+- [12-05-2026] (055 knock-on, B-57): `MusicGameBookCoin` (10058, the 7.1 client's
+  `PROP_PLAYER_MUSIC_GAME_BOOK_COIN`, after its `PROP_IS_ONLY_MP_WITH_PLATFORM_PLAYER` 10057) is a
+  `Currency` prop, the music game book coin 207 of 055's material map.

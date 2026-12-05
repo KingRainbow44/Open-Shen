@@ -114,13 +114,15 @@ pub enum ItemClass {
 pub enum AppliedVirtual { AvatarExp, AdventureExp, FetterExp, HomeExp, GcgExp, TribeExp }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Currency { Primogem, Mora, Genesis, RealmCurrency, Resin, LegendaryKey, GcgCoin }
+pub enum Currency {
+    Primogem, Mora, Genesis, RealmCurrency, Resin, LegendaryKey, GcgCoin, MusicGameBookCoin,
+}
 
 impl Currency {
-    pub const ALL: [Self; 7] = [/* ... */];
-    /// 201, 202, 203, 204, 106, 107, and the card game coin id from the 7.2 material rows.
+    pub const ALL: [Self; 8] = [/* ... */];
+    /// 201, 202, 203, 204, 106, 107, and the 7.2 card game (205) and music game book (207) coins.
     pub const fn item_id(self) -> ItemId;
-    /// Hcoin, Scoin, Mcoin, HomeCoin, Resin, LegendaryKey, GcgCoin.
+    /// Hcoin, Scoin, Mcoin, HomeCoin, Resin, LegendaryKey, GcgCoin, MusicGameBookCoin.
     pub const fn prop(self) -> PlayerProp;
     pub const fn not_enough(self) -> Retcode;  // HCOIN_NOT_ENOUGH, SCOIN_NOT_ENOUGH, ...
     pub fn from_item(id: ItemId) -> Option<Self>;
@@ -149,6 +151,38 @@ one with any other op still classifies as `None` (agent): the checks refuse it w
 `grant` reports it unknown, rather than storing what official applies. So does a chest whose
 drop, param 0, no drop table has, so a buy or claim of it charges nothing (31 7.2 chests;
 `079#on-gain-chest-drops`).
+
+#### Virtual items by storage
+
+Every `ITEM_VIRTUAL` row of the 7.2 pack falls in one of these groups, by how official stores it
+(3.4 `PlayerItemComp::addVirtualItem` and `checkAddVirtualItem`; the 7.2 client's `PropType` for
+the later ones). A pack test (`every_7_2_virtual_item_classifies_or_is_listed_as_unhandled`) pins
+the refused ones to the lists below, so a new row or a new class shows.
+
+- Player props (`Currency`): 106, 107 and 201 to 205, stored in the material map and sent as
+  their prop. 207, the music game book coin (the 7.2 shop type `SHOP_TYPE_MUSIC_GAME_BOOK` 2200
+  is priced in it alone), is `Currency::MusicGameBookCoin` on the 7.1 and 7.2 client's
+  `PROP_PLAYER_MUSIC_GAME_BOOK_COIN` (10058), with `MUSIC_GAME_BOOK_COIN_NOT_ENOUGH` (1652) and
+  `MUSIC_GAME_BOOK_COIN_EXCEED_LIMIT` (1651). The client's `PropType` has no wait-sub prop for
+  it, so it carries no debt, as Resin; it has no cap below `u32` (client recovery, not 3.4).
+- Applied on gain (`AppliedVirtual`): the exps (101, 102, 105, 121, 146), the reputation exps
+  (city rows' `virtualItemId`, 314 to 318) and the tribe exps (`TribeExp`, the
+  `TribalReputation` rows' `virtualItemId`, 319 to 324 in 7.2), each emitting `ItemsObtained`
+  for its feature.
+- An activity's own counter (official `addActivityCoin`, `addActivityGeneralCoin` and each
+  activity's `add*`): the ones a kind keeps (114, 119, 122, 129, 130, 132 to 134, 147 to 150,
+  109, 110) and the `ActivityCoins` ones (062). The rest stay refused: official refuses each
+  while its activity is absent, and no kind on main keeps them: 111 to 113, 116, 118, 120, 124
+  to 126, 131, 135, 136, 138, 140, 141, 143 to 145, 153, and 117 (the mechanicus comp's coin).
+- Refused by official 3.4 itself, so refused here: 108 (aster progress), 123, 142, 155 and 156
+  (no `addVirtualItem` case).
+- Post-3.4 with no recovered storage, refused until one is recovered: 157 to 189, 191 to 200,
+  206 (the `SHOP_TYPE_NPC_WOLF_POSE` 2100 coin; the client's `PropType` has no prop for it and
+  its client read is open question 1), 231 to 245 (the Beyond coins: the 7.2 `PropType` has
+  eight `PROP_PLAYER_BEYOND_*` coin props, but which id each holds is not recovered; 232 and 234
+  price the Beyond exchange shop 103000) and 401 to 407. 168 is the coin of the treasure hunt V4
+  activity (5174's `activityCoinIdList`, priced by shop 1041); official 3.4 has no such
+  activity, and how the 7.2 client reads it is not recovered either.
 
 ### The material map (`stacks.rs`)
 
@@ -1742,7 +1776,13 @@ gadgets) under the feature each proves:
 
 ## Open questions
 
-None open. Answered and written into the design above: the exceed notify (`ActionReason` is a
+1. Virtual item 206 (the pose shop coin, shop type 2100; rewards 700111 to 700133 grant it):
+   official 3.4 has no such item and the 7.1 and 7.2 client's `PropType` has no prop for it, so
+   how the 7.2 client reads its count (a bag stack, as the client's virtual item lookup falls
+   back to for ids it has no branch for, or some feature's notify) is not recovered. It stays
+   refused until a static read of that lookup (062 client recovery r101) names its branch for 206.
+
+Answered and written into the design above: the exceed notify (`ActionReason` is a
 struct carrying the official show flag and message type, and the checks send the notify), and the
 Legendary Key limit (a `[game.player.bag]` setting, default 3).
 
@@ -2682,3 +2722,18 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   which the 7.2 behaviour keeps. No code changed; resources
   `the_real_pack_seeds_the_3_4_strongbox_drops_and_the_known_7_2_ones` pins the seeded ids and
   skips them on an older pack. The other ten recipes stay blocked (`079#strongbox-output-pools`).
+- [12-05-2026] (fix for B-57, `fix/player-core-virtual-shop-currencies`): every `ITEM_VIRTUAL`
+  row of the 7.2 pack is grouped by its storage ("Virtual items by storage"). 207, the music game
+  book coin, is `Currency::MusicGameBookCoin` on prop `MusicGameBookCoin` (10058, the 7.1 and 7.2
+  client's `PROP_PLAYER_MUSIC_GAME_BOOK_COIN`), with no debt; the console `give`, rewards 4120001
+  on and the music game book shop (2200) take it. The `TribeExp` class designed above is built:
+  `classify` reads the tribe rows' `virtualItemId` (319 to 324), so a reward granting it through
+  the bag pays the tribe as a city's exp item does. 206 (the pose shop 2100 coin) stays refused:
+  its client read is open question 1. Tests: player-core
+  `the_music_game_book_coin_is_granted_and_spent_as_its_prop`,
+  `a_tribe_s_virtual_item_is_applied_as_that_tribe_s_exp`, the golden lists of
+  `currency_ids_and_props_map_both_ways`, `each_currency_past_its_cap_answers_the_official_retcode`,
+  `resin_and_legendary_keys_carry_no_debt` and `prop_ids_match_the_client_prop_type_numbers`, and
+  `tests/pack.rs` `every_7_2_virtual_item_classifies_or_is_listed_as_unhandled`; feature-shop
+  `music_game_book_goods_are_bought_with_its_coin`. In-game checks under ACC-337 and FEA-40, not
+  run.
