@@ -16650,7 +16650,7 @@ Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `so
 - [x] **MP-47** Global mail reaches online players at once and every existing account at its next login, inside its window, and not accounts created after it.
   - unit-tested: game `a_global_mail_push_refetches_the_mailbox_of_every_player_here`; multi `global_mail_skips_players_created_after_its_filter`, `global_mail_is_delivered_once_and_only_inside_its_window`
   - see also: FEA-67, FEA-68, FEA-74, PLT-208
-  - [ ] **In-game:** send a global mail through admin; an existing account receives it at next login, and an account created afterwards does not.
+  - [x] **In-game:** send a global mail through admin; an existing account receives it at next login, and an account created afterwards does not.
   - [ ] **In-game:** with two players online, on two game servers if the region has them, send a global mail through admin; both mailboxes list it without a relog.
 - [x] **MP-48** A mail to an account not yet saved is accepted (dbgate's `player.exists`), not refused as a missing player.
   - [ ] **In-game:** create an account and log in, then before its first save send it a text mail through admin; the send succeeds and the mailbox lists it.
@@ -16817,11 +16817,11 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
 - [x] **PLT-28** A ban is enforced at the gate, not at the account login: a banned account still logs in by password, session or combo, and its session and combo tokens survive the ban.
   - unit-tested: sdk `a_banned_account_logs_in_with_a_password_a_session_and_a_combo_login`, `banning_keeps_the_session_and_combo_tokens`, `password_logins_for_a_banned_account_succeed`, `granter_login_for_a_banned_account_returns_a_combo_token`
   - see also: ACC-7, ACC-8
-  - [ ] **In-game:** log in with a banned account; the login passes with no ban dialog and the client reaches the door screen.
+  - [x] **In-game:** log in with a banned account; the login passes with no ban dialog and the client reaches the door screen.
 - [x] **PLT-241** A banned account's combo token carries the ban's end and reason to the gate (a guessed token learns nothing), so entering from the door screen gets `BLACK_UID` with both (gate side: PLT-255).
   - unit-tested: sdk `a_banned_accounts_combo_learns_the_ban_end_and_reason_and_a_guess_does_not`; gate `banned_account_is_refused_with_black_uid_its_end_time_and_reason`
   - see also: PLT-211
-  - [ ] **In-game:** ban an account through the admin CLI while its client waits on the door screen with a combo token, then enter; the gate answers `BLACK_UID` and the client shows its black-uid prompt with the ban's end date and reason.
+  - [x] **In-game:** ban an account through the admin CLI while its client waits on the door screen with a combo token, then enter; the gate answers `BLACK_UID` and the client shows its black-uid prompt with the ban's end date and reason.
 - [x] **PLT-242** Setting a ban whose end is already past is refused and leaves any standing ban unchanged.
   - unit-tested: sdk `a_ban_whose_end_has_passed_is_refused_and_leaves_the_standing_ban`
 - [x] **PLT-29** Banning an online account publishes `AccountChangedNotify`, and every session of that account is closed within a second; the next connection stops at the black-uid prompt.
@@ -16831,7 +16831,7 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
 - [x] **PLT-30** Deleting an account refuses its logins and starts a grace period; reactivating inside the grace restores it with its save.
   - unit-tested: sdk `a_deleted_account_is_refused_and_reactivation_restores_it`, `deleting_a_deleted_account_keeps_its_purge_time_and_sends_nothing`, `a_login_racing_a_delete_leaves_no_token_behind`
   - see also: PLT-303
-  - [ ] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate it and log in; the avatar spawns where it stood.
+  - [x] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate it and log in; the avatar spawns where it stood.
 - [x] **PLT-243** After the grace the hourly sweep purges a deleted account, and a reactivate answers an unknown account.
   - unit-tested: sdk `reactivating_after_the_grace_is_unknown_account`, `reactivating_a_purged_account_is_unknown_account`, `the_purge_removes_accounts_past_the_grace_period`
 - [x] **PLT-31** Account permissions (`command.*` nodes) are stored per account and a change is published to every online session of the account, taking effect without a relog.
@@ -17073,17 +17073,17 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
 - [x] **PLT-255** An account ban is refused with `BLACK_UID`, its end and its reason.
   - unit-tested: gate `banned_account_is_refused_with_black_uid_its_end_time_and_reason`
   - see also: PLT-241
-  - [ ] **In-game:** ban the account through the admin CLI with a reason and an end, and log in; the account login passes, the gate answers `BLACK_UID` and the client shows the black-uid prompt with the ban's end date and reason, then stays on the title screen.
+  - [x] **In-game:** ban the account through the admin CLI with a reason and an end, and log in; the account login passes, the gate answers `BLACK_UID` and the client shows the black-uid prompt with the ban's end date and reason, then stays on the title screen.
 - [x] **PLT-256** A permanent ban's `BLACK_UID` end is 50 years out, in whole seconds.
   - unit-tested: gate `a_ban_end_time_is_whole_seconds_and_a_permanent_ban_ends_50_years_out`
-  - [ ] **In-game:** ban the account permanently through the admin CLI and log in; the gate's `BLACK_UID` carries an end 50 years out, past 2038. Record the date the client's prompt shows.
+  - [x] **In-game:** ban the account permanently through the admin CLI and log in; the gate's `BLACK_UID` carries an end 50 years out, past 2038. Record the date the client's prompt shows.
 - [x] **PLT-257** A deleted account or player is refused with `ACCOUNT_VEIRFY_ERROR`.
   - unit-tested: gate `deleted_account_is_refused_with_account_verify_error`, `deleted_player_is_refused_with_account_verify_error`
-  - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it (record which) and stays on the title screen.
+  - [x] **In-game:** delete the player through the admin CLI and log in with a still-valid combo token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it (record which) and stays on the title screen.
 - [x] **PLT-258** A region uid ban is refused with `BLACK_UID`, the banned uid, its end and its reason.
   - unit-tested: gate `banned_uid_is_refused_with_black_uid_its_uid_end_time_and_reason`, `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does`
   - see also: PLT-117
-  - [ ] **In-game:** region-ban the uid through the admin CLI with a reason and log in; the client shows the black-uid prompt with the banned uid on its UID line, the ban's end date and reason. Ban it permanently and record the date the prompt shows for the end 50 years out.
+  - [x] **In-game:** region-ban the uid through the admin CLI with a reason and log in; the client shows the black-uid prompt with the banned uid on its UID line, the ban's end date and reason. Ban it permanently and record the date the prompt shows for the end 50 years out.
 - [x] **PLT-88** An unreachable sdk is asked again every second until a retry window ends before KCP's idle close, then answered `FAIL`; an unreachable dbgate answers `FAIL`.
   - unit-tested: gate `an_sdk_reached_before_the_deadline_is_asked_again_and_verifies`, `unreachable_sdk_is_refused_with_fail_when_the_retry_window_ends`, `the_sdk_retry_window_ends_a_retry_before_the_kcp_idle_close`, `unreachable_dbgate_is_refused_with_fail`, `only_an_unreached_sdk_is_asked_again`
   - [ ] **In-game:** stop sdk, then log in with a still-valid combo token; the client waits on the title screen, the gate log shows the sdk request failing about once a second, and after about 29 s the client shows its prompt for `FAIL` (record which) instead of a timeout; with sdk started again within that time, the login goes through.
@@ -17640,12 +17640,14 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - see also: MP-45, MP-47
   - [x] **In-game:** `open-shen-cli player mail <uid> Hi Welcome --item 202:1000`; the mail shows in the in-game mailbox and claiming it adds 1000 Mora.
   - [ ] **In-game:** `open-shen-cli mail global send Patch Sorry --item 201:300 --end <in a week>` while a player is in the world; the mail shows in the mailbox; an account created after the send never gets it; `mail global revoke <id>` removes it from mailboxes that had not read it.
+    - FAIL 2026-12-05 D-32: `mail global revoke` answers ok, yet an account that received both mails at login and never opened them still lists them, live and after a relog.
 - [x] **PLT-209** `player find` and `player status` look players up by nickname or account and report where each is (online, save-wait, offline).
   - unit-tested: transport `find_players_asks_the_named_regions_dbgate`, `player_status_returns_each_location`, `player_status_without_uids_is_a_bad_argument`, `player_status_reports_a_stored_uid_node_lacks_as_offline`; admin `presence_maps_each_state`, `find_players_keeps_its_key_and_limit`; cli `find_takes_exactly_one_key_and_a_limit_beside_it`; game `every_player_save_carries_the_nickname_and_level_for_the_row`
   - [x] **In-game:** with uid U online and V logged out, `open-shen-cli player find --nickname <U's name>` prints U's uid, and `player status U V` prints U online on its game and V offline.
 - [x] **PLT-210** `player export` writes a logged-out player's last save to a file and `player import --expected-version` replaces the stored player with it, including deleting blocks the export lacks.
   - unit-tested: admin `an_exported_player_round_trips_through_the_api_export`, `an_export_of_another_format_is_a_bad_argument`; cli `import_needs_the_expected_version`, `an_export_prints_without_its_blobs`
   - [ ] **In-game:** export a logged-out player with `open-shen-cli player export <uid> save.bin`, log in and walk far away, log out, `player import <uid> save.bin --expected-version <v>` with the current version; log in; the avatar stands where it stood at export.
+    - FAIL 2026-12-05 D-33: the import answers `admin may not call block.save`, yet the player record is already replaced (the next login stands on the export spot) while the blocks stay.
   - [ ] **In-game:** export a logged-out player, log in and play until the region database holds more `block` rows for the uid than the export has blocks, log out, import the export; the row count matches the export again, and the next login reaches the world in the exported state.
 - [x] **PLT-211** `account ban <id> [--until] [--reason]` (permanent without `--until`) kicks the account's online player and stops the next login at the black-uid prompt; `account unban` lifts it.
   - unit-tested: cli `a_ban_without_until_is_permanent`; admin `bans_carry_their_end_and_reason`, `an_account_keeps_its_standing`
