@@ -232,6 +232,10 @@ fn remove_pattern(world: &mut World, intent: RemovePatternGroup) {
 }
 
 fn register_daily_groups(world: &mut World, intent: RegisterDailyTaskGroups) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
     let registered = register_daily_task_groups(
         world,
         intent.uid,
@@ -248,6 +252,10 @@ fn register_daily_groups(world: &mut World, intent: RegisterDailyTaskGroups) {
 }
 
 fn unregister_daily_groups(world: &mut World, intent: UnregisterDailyTaskGroups) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
     unregister_daily_task_groups(world, intent.uid, intent.scene_id, &intent.groups);
 }
 
@@ -699,7 +707,121 @@ fn change_current_avatar(world: &mut World, intent: ChangeCurrentAvatar) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
+    use open_shen_types::{BlockId, UnixMillis};
+    use open_shen_world_group::dynamic::DynamicGroups;
+    use open_shen_world_group::load::GroupLoadConfig;
+    use open_shen_world_group::persist::{BlockStore, insert_loaded_blocks};
+    use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
+    use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
+
     use super::*;
+    use crate::runtime::testing::fixture_pack;
+
+    const HOST: Uid = Uid(1);
+    const GUEST: Uid = Uid(2);
+    const MAIN_SCENE: SceneId = SceneId(3);
+    const DAILY_GROUP: GroupId = GroupId(133_003_549);
+    const BLOCK: BlockId = BlockId(1);
+
+    const SCENE_3: &str = "
+scene_config = {
+    begin_pos = { x = 0.0, z = 0.0 },
+    size = { x = 2000.0, z = 2000.0 },
+    vision_anchor = { x = 0.0, z = 0.0 }
+}
+blocks = { 1 }
+block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } } }
+";
+
+    const BLOCK_1: &str = "groups = { { id = 133003549, dynamic_load = true, \
+                           pos = { x = 150, y = 0, z = 150 } } }";
+
+    /// `HOST`'s big world with `DAILY_GROUP` scripted `dynamic_load` and saved, nobody holding it.
+    fn host_world_with_saved_group() -> World {
+        let files = [
+            ("Scene/3/scene3.lua", SCENE_3),
+            ("Scene/3/scene3_block1.lua", BLOCK_1),
+            ("Scene/groups_replacement.lua", "replacements = {}"),
+        ];
+        let files = files
+            .into_iter()
+            .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()));
+        let cache = ScriptCache::preload(files);
+        let sandbox = SandboxSpec {
+            constants: open_shen_world_group::consts::SANDBOX_TABLES.to_vec(),
+        };
+        let mut vm = Vm::new(cache, &sandbox, VmLimits::default()).unwrap();
+        let spec = |grid_width_m, range_m| VisionSpec {
+            grid_width_m,
+            range_m,
+        };
+        let vision = VisionTable::from_rows(&[
+            (VisionLevel::Normal, spec(100, 250)),
+            (VisionLevel::LittleRemote, spec(250, 500)),
+            (VisionLevel::Remote, spec(500, 1000)),
+            (VisionLevel::Super, spec(1000, 4000)),
+            (VisionLevel::Nearby, spec(20, 40)),
+            (VisionLevel::SuperNearby, spec(10, 20)),
+        ])
+        .unwrap();
+        let levels = MemberLevels::default();
+        let config = GroupLoadConfig::default();
+        let scripts = load_scene_scripts(&mut vm, &[MAIN_SCENE], &levels, &vision, &config);
+
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_world_group::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: HOST,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(fixture_pack()),
+            now: UnixMillis(0),
+        };
+        let mut world = registry
+            .new_world(&init, &|world| {
+                world.insert_resource(scripts.clone());
+                world.insert_resource(GroupLoadConfig::default());
+            })
+            .world;
+
+        let saved = BTreeMap::from([(DAILY_GROUP, SaveEnvelope::default())]);
+        insert_loaded_blocks(&mut world, vec![(BLOCK, saved)]);
+        world
+    }
+
+    #[test]
+    fn a_guest_never_registers_or_unregisters_daily_task_groups_in_the_host_world() {
+        let mut world = host_world_with_saved_group();
+        let groups = vec![DAILY_GROUP];
+
+        let register = RegisterDailyTaskGroups {
+            uid: GUEST,
+            task_id: 1,
+            scene_id: MAIN_SCENE,
+            groups: groups.clone(),
+            revise_level: 1,
+        };
+        register_daily_groups(&mut world, register);
+        let unregister = UnregisterDailyTaskGroups {
+            uid: GUEST,
+            task_id: 1,
+            scene_id: MAIN_SCENE,
+            groups,
+        };
+        unregister_daily_groups(&mut world, unregister);
+
+        let held = world
+            .resource::<DynamicGroups>()
+            .holds(MAIN_SCENE, DAILY_GROUP);
+        let saved = world.resource::<BlockStore>().group(BLOCK, DAILY_GROUP);
+        assert!(!held);
+        assert!(saved.is_some());
+    }
 
     #[test]
     fn a_group_exec_reaches_its_own_world_or_the_dungeon_the_player_is_in() {
