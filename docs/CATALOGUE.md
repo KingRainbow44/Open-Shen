@@ -14044,13 +14044,17 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `SceneGalleryInfoNotify` for gallery 28021 carrying `fungus_fighter_training_info`
     (`max_skill_count` 6), and an `ActivityInfoNotify` for 2017 whose
     `training_dungeon_progress_detail_list` lists 8102 at round 1 with fungus 1 and 2 chosen and 5
-    as backup; a client read of that list during the run shows the same entry.
+    as backup; a client read of that list during the run shows the same entry, with 1 and 2 in
+    the uint32 list at 0x28 and 5 in the one at 0x20.
     `FungusFighterRuntimeDataNotify` and `FungusFighterTrainingInfoNotify` have no 7.2 command id,
     so the server logs each as absent from v72.
     - FAIL 2026-12-03 D-12: the two notifies the check named are not 7.2 packets; the training
       info reached the client only in `SceneGalleryInfoNotify`. Reworded.
     - FAIL 2026-12-05 A-37: the packets pass, but the client's 8102 entry keeps both its chosen
       and backup lists empty all run (round and fungus details arrive).
+      - FIX 2026-12-05: v72 left both lists unmapped; the 7.2 parser reads them at 4 and 5
+        (the uint32 lists at 0x28 and 0x20), now sent as chosen at 4 and backup at 5. No 7.2
+        code reads either list, so which one means chosen is unconfirmed.
   - [ ] **In-game:** with the same run, let fungus 1 fall, then run `fungustrain backup 5`;
     fungus 5 appears on the first point. A second `fungustrain backup 5` and a second
     `fungustrain select 1,2 5` do nothing: the console still prints its line, but no fungus
