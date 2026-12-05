@@ -941,6 +941,26 @@ mod tests {
     }
 
     #[test]
+    fn the_owners_spot_is_saved_when_a_guest_seat_created_the_copy() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest();
+        let plan = EnterPlan {
+            players: vec![guest],
+            ..plan(&harness, DAILY)
+        };
+        enter_led(&mut harness.world, plan, EntryLead::AnyPlayer).unwrap();
+        harness.arrive(GUEST);
+
+        harness.enter(OWNER, DAILY);
+
+        let owner = harness.player(OWNER);
+        let saved = harness.world.get::<SavedPresence>(owner).copied().unwrap();
+        assert_eq!(saved.prev_scene, Some(BIG_WORLD));
+        assert_eq!(saved.prev_pos, ENTRANCE_TRAN_POS);
+        assert!(saved.resume_at_prev);
+    }
+
+    #[test]
     fn a_guests_exit_point_moves_its_quit_but_not_its_own_worlds_saved_spot() {
         let mut harness = Harness::new();
         let guest = harness.add_guest();
