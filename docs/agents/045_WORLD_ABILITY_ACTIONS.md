@@ -552,7 +552,12 @@ the 7.2 client carries no recovered names, from the 7.0 client (the mixin classe
   reads the highest of their floors (`FNDKNGCODAM`, `MuteEnergyFloorValue`); its other two
   fields are unnamed.
 - UI: the client component keeps the frigid and energy values and the two limits for the HUD
-  (`BJHKCJCJLAE`); the values come from the server's `SGV_` writes. Screen effects, cold breath,
+  (`BJHKCJCJLAE`); the values come from the server's `SGV_` writes. The HUD's bar (7.0
+  `BLFHNEJEMAN`, which owns `MonoInLevelFrigidBar`) shows only while the frigid component is
+  active and open state 7001 `OPEN_STATE_SNEZHNAYA_ENERGY_UNLOCK` is open; otherwise it hides,
+  whatever the `SGV_` values. The 7.2 row of 7001 has no cond, no `defaultState` and no
+  `allowClientOpen`, so the server never opens it alone: what opens it officially is server data
+  (`079#snezhnaya-energy-open-state`). Screen effects, cold breath,
   sounds and the reminder before `CountToDie` are client-only modifiers.
 - 039's names: `ColdHideAndSeek` is `JsonClimateType` 14 (7.0 enum `PMOFIPFDJAB`, `Count` 15;
   the 7.2 pack uses no further name). It is the HideAndSeek V5 activity's climate, not

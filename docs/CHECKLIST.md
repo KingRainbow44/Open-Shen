@@ -684,6 +684,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, PLT-164 (test), CMB-83 (test), DUN-12 (test), FEA-377 (test), FEA-402 (test)
 - [ ] server data (079 "Sign-in, bonus and op activity schedules", every window but bonus activities 50001 to 50003): FEA-243, FEA-364, WLD-397 (test), PRO-128
+- [ ] server data (079 "Snezhnaya energy open state"): CMB-116 (test)
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test), WLD-417 (test)
 - [ ] server data (079 "Snezhnaya train calls"): CMB-173 (test)
 - [ ] server data (079 "Spring const slots"): CMB-170 (test), CMB-171 (test)
