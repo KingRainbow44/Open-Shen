@@ -425,8 +425,8 @@ each agree is an `Agreed`, which 071 relays as
 `PlayerGCGMatchDismissNotify` (`onTeamDismiss`). A unit whose `GcgUnit.ai_deck` is set and whose
 wait passed its AI time is paired with an AI seat instead, which agrees after a random 1 to 3 s
 (`GCGMatchTeam::onMatchAISucc`); its `TeamConfirm` sets `ai_seat`, so 071 lists the AI after
-the player as `notifyMatchSuccToAll` does; plain random PvP units carry none. A refusal or the deadline
-removes who did not agree (`Refused`, `ConfirmTimeout`) and puts the rest back with
+the player as `notifyMatchSuccToAll` does; plain random PvP units carry none. A refusal or the
+deadline removes who did not agree (`Refused`, `ConfirmTimeout`) and puts the rest back with
 `Dismissed { requeued }`; so does removing a member mid-confirm (cancel, logout, interrupt,
 transfer: the team's `removeMatchUnit`). The match timeout and the sync check skip a confirming
 team's members, as official `updateMatchTeam` checks them only while `isInMatch`; its deadline

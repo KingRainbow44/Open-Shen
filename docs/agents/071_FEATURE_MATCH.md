@@ -346,13 +346,19 @@ match_type: MATCH_TYPE_GCG, host_uid, confirm_end_time, gcg_match_info }` whose 
 holds one `MatchPlayerInfo { player_info, is_agreed: false }` per member, `player_info` rebuilt
 from the `MatchPlayer` fields, and for a team with the AI seat (multi's `ai_seat`) one more last,
 `player_info` with uid 0 and `is_agreed: false`, as official `notifyMatchSuccToAll` appends
-`ai_info_`; its name and picture are server data (079 "GCG Heated Battle Mode rules"), so they
-stay empty. The 7.2 client's confirm page reads the prompt only once its seat list holds exactly
-two uids (static), so without the AI entry the lone player's accept never went out; each `Agreed` relays `PlayerGCGMatchConfirmNotify { is_agree: true,
-uid, match_id }` for the new agree; `Dismissed` sends `PlayerGCGMatchDismissNotify { uid_list,
-match_id, reason }`, after a `PlayerGCGMatchConfirmNotify { is_agree: false }` per refuser when
-the reason is `Refused`. General teams send the same through `PlayerGeneralMatchConfirmNotify`
-and `PlayerGeneralMatchDismissNotify`. Official 3.4 sends these confirm notifies only from the
+`ai_info_`. Its `nickname` is a random public-server row of the optional
+`Server/Gcg/MatchName.json` (official `getMatchAIRandomName`; agent pick: the public rows, as
+this server stands for the global one) and its `profile_picture.avatar_id` a random entry of the
+match row's `aiProfilePictrueList`; without them it goes out nameless with
+`FALLBACK_AI_PICTURE` (10000007, agent pick). Official 3.4 data holds the names and match 1's
+pictures; only post-3.4 rows lack pictures (079 "GCG Heated Battle Mode rules"). The 7.2
+client's confirm page reads the prompt only once its seat list holds exactly two uids (static),
+so without the AI entry the lone player's accept never went out; each `Agreed` relays
+`PlayerGCGMatchConfirmNotify { is_agree: true, uid, match_id }` for the new agree; `Dismissed`
+sends `PlayerGCGMatchDismissNotify { uid_list, match_id, reason }`, after a
+`PlayerGCGMatchConfirmNotify { is_agree: false }` per refuser when the reason is `Refused`. General
+teams send the same through `PlayerGeneralMatchConfirmNotify` and
+`PlayerGeneralMatchDismissNotify`. Official 3.4 sends these confirm notifies only from the
 general and card game pools' `confirmGuestUnit`, to every team member: a domain match has no
 team confirm and never sends one (its guest gets `PlayerMatchSuccNotify`, then
 `PlayerMatchAgreedResultNotify`). On a `Removed` or `Dismissed` with `Refused` or `ConfirmTimeout` for this

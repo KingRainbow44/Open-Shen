@@ -6057,8 +6057,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
     `ModifyAdd` of 510202 or 510203 (or none) when a defeated character is revived.
   - `PlayerGCGMatchDismissNotify` (down, 23926): a refused festival match, for its punish times.
   - A pick match queued alone: the time from `PlayerStartMatchRsp` to `PlayerMatchSuccNotify`
-    whose `gcg_match_info` names no second player gives the AI wait; `GCGPickDetailNotify`
-    (down, 25716) then names the draft's game and match.
+    whose second entry is the AI (uid 0) gives the AI wait; `GCGPickDetailNotify` (down, 25716)
+    then names the draft's game and match.
 - **Derivation:** the brief's game id per match id gives the match row's game; the snapshot names
   the cards each mode places and on whom; the packs around each mode's rule (the roll's faces,
   the revised costs once per round, the second action after a defeat) give the scripts' triggers
@@ -6068,12 +6068,15 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   scripts only through their effects.
 - **Recorded:** `[11-29-2026]` plan 074, `feat/feature-gcg-heated-battle-mode`.
 - `[12-05-2026]` The AI seat's entry in a lone match's `PlayerMatchSuccNotify` (071): official
-  names it from `GCGMatchNameExcelConfig` (a name list per internal or public server) and gives
-  it a profile picture drawn from the match row's `ai_profile_pictrue_list`; neither is in a 7.2
-  table, so the entry goes out with uid 0 and no name or picture. Packet: the AI match's
+  names it from `GCGMatchNameExcelConfig` (a name list per internal or public server, shared by
+  every match) and draws its profile picture from the match row's `ai_profile_pictrue_list`.
+  Official 3.4 data holds the name list and match 1's pictures; the server reads them from the
+  optional `Server/Gcg/MatchName.json` (`isInternalServer`, `name`) and the match row's
+  `aiProfilePictrueList`, else sends no name and a fixed picture. Only the post-3.4 match rows,
+  such as the Heated Battle Mode ones, lack pictures. Packet: the AI match's
   `PlayerMatchSuccNotify` (down, 20579), whose `gcg_match_info.player_list` second entry carries
-  `player_info.nickname` and `profile_picture.avatar_id`; a few dozen AI matches per match id
-  give the name list and each row's pictures (074, `fix/gcg-heated-battle-solo-match`).
+  `profile_picture.avatar_id`; a few dozen AI matches per match id give each row's pictures
+  (074, `fix/gcg-heated-battle-solo-match`).
 
 ### Irodori poetry inspiration
 
