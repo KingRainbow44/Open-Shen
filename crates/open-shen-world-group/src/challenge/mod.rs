@@ -845,7 +845,7 @@ fn settle_unsettled_child(
     }
 }
 
-/// Runs now as official `Group::handleEvent`, so a trigger can stop the father first.
+/// `raise_now` as official `Group::handleEvent`, so a trigger can stop the father first.
 fn raise_finish_event(
     world: &mut World,
     group: Entity,
@@ -2623,6 +2623,58 @@ end
             .map(|(_, notify)| (notify.challenge_index, notify.is_success))
             .collect();
         assert_eq!(finished, [(667, false), (666, true), (668, true)]);
+    }
+
+    const RESTART: &str = r#"
+monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
+gadgets = { { config_id = 3, gadget_id = 1, pos = { x = 152, y = 0, z = 150 }, level = 1 } }
+triggers = {
+    { config_id = 11, name = "won", event = EventType.EVENT_CHALLENGE_SUCCESS, source = "", action = "action_won", trigger_count = 0 },
+    { config_id = 12, name = "a_tagged", event = EventType.EVENT_TIMER_EVENT, source = "", action = "action_tagged", trigger_count = 0, tag = "5" },
+    { config_id = 13, name = "b_after", event = EventType.EVENT_TIMER_EVENT, source = "", action = "action_after", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, gadgets = { 3 }, triggers = { "won", "a_tagged", "b_after" }, rand_weight = 100 } }
+function action_won(context, evt)
+    Record(context, "won " .. evt.source_name)
+    if evt.param1 == 11 then
+        Record(context, "began " .. tostring(BeginChallenge(context, 1, 1, { 60, 7, 2, 0 })))
+    end
+    return 0
+end
+function action_tagged(context, evt) Record(context, "tagged") return 0 end
+function action_after(context, evt) Record(context, "after") return 0 end
+"#;
+
+    fn restart_group() -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(7, SPOT, RESTART)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, SPOT);
+        harness.avatar(OWNER, scene, SPOT);
+        harness.tick();
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        harness.log();
+
+        (harness, group)
+    }
+
+    #[test]
+    fn a_finish_inside_a_trigger_loop_waits_for_the_loop_to_end() {
+        let (mut harness, group) = restart_group();
+        let (index, id) = (ChallengeIndex(3), ChallengeId(3));
+        begin(&mut harness.world, group, index, id, vec![0, 5, 1]).unwrap();
+        harness.settle();
+
+        harness.raise(group, EventType::TimerEvent, ScriptEvent::default());
+
+        assert_eq!(harness.log(), ["7 tagged", "7 after", "7 won 3"]);
+        let table = harness.world.get::<crate::trigger::TriggerTable>(group);
+        let table = table.unwrap();
+        assert_eq!(table.slot("a_tagged").unwrap().count, 1);
     }
 
     #[test]

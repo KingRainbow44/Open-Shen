@@ -62,7 +62,7 @@ pub fn raise(world: &mut World, event: GroupEvent) {
     emit(world, GroupDispatch(event));
 }
 
-/// `raise`, but run now unless a Lua call is running, as official `Group::handleEvent`.
+/// `raise`, but run now unless Lua or the group's trigger loop runs, as `Group::handleEvent`.
 pub fn raise_now(world: &mut World, event: GroupEvent) {
     if let GroupTarget::Group(group) = event.target
         && !accepts_events(world, group)
@@ -73,12 +73,25 @@ pub fn raise_now(world: &mut World, event: GroupEvent) {
     handle_now(world, event);
 }
 
-/// Runs now unless a Lua call is running, then queues; ignores the unloading and muted filter.
+/// Runs now unless Lua or the group's trigger loop runs, then queues; skips the muted filter.
 pub(crate) fn handle_now(world: &mut World, event: GroupEvent) {
-    if crate::vm::lua_running(world) {
+    if crate::vm::lua_running(world) || in_trigger_loop(world, event.target) {
         emit(world, GroupDispatch(event));
     } else {
         dispatch(world, &event);
+    }
+}
+
+/// Groups inside `evaluate`, innermost last; official caches their events in `handleEvent`.
+#[derive(Resource, Default)]
+pub(crate) struct TriggerLoops(Vec<Entity>);
+
+/// A scene-wide event waits for any group's loop, where official caches it per group.
+fn in_trigger_loop(world: &World, target: GroupTarget) -> bool {
+    let looping = &world.resource::<TriggerLoops>().0;
+    match target {
+        GroupTarget::Group(group) => looping.contains(&group),
+        GroupTarget::Scene(_) => !looping.is_empty(),
     }
 }
 
@@ -103,7 +116,10 @@ pub(crate) fn dispatch(world: &mut World, event: &GroupEvent) {
             continue;
         }
         let raised = crate::challenge::count::raised_by(world, group, event);
-        if let Err(error) = evaluate(world, group, event) {
+        world.resource_mut::<TriggerLoops>().0.push(group);
+        let evaluated = evaluate(world, group, event);
+        world.resource_mut::<TriggerLoops>().0.pop();
+        if let Err(error) = evaluated {
             warn!("{:?} on {group}: {error}", event.kind);
         }
         crate::challenge::count::feed(world, raised);
