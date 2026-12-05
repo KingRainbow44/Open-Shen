@@ -553,6 +553,69 @@ mod tests {
         }
     }
 
+    /// The harness at level 2 with its bar full, held by `LOCK_QUEST`'s lock.
+    fn held_at_lock() -> crate::testing::Harness {
+        let mut harness = crate::testing::Harness::new();
+        let lock = GcgLevelLockRow {
+            unlock_level: 2,
+            unlock_main_quest_id: LOCK_QUEST,
+        };
+        let mut pack = crate::testing::test_pack();
+        pack.set_gcg(open_shen_resources::GcgTables {
+            level_locks: Table::from_rows("locks", vec![lock]).unwrap(),
+            ..crate::testing::gcg_tables()
+        });
+        pack.set_quest(lock_quest(true));
+        harness
+            .world
+            .insert_resource(GameData(std::sync::Arc::new(pack)));
+        install_locks(&mut harness.world);
+
+        harness.open(LEVEL_OPEN_STATE);
+        harness.give(GCG_EXP, 1150);
+        harness.sent();
+        harness
+    }
+
+    fn finish_parent(harness: &mut crate::testing::Harness, main: MainQuestId) {
+        let mut parent = open_shen_player_quest::state::ParentQuest::new(main);
+        parent.state = ParentQuestState::Finished;
+        let book = open_shen_player_quest::state::QuestBook::with_parents([parent]);
+        harness.world.entity_mut(harness.player).insert(book);
+
+        let event = ParentQuestStateChanged {
+            uid: crate::testing::UID,
+            main_id: main,
+            state: ParentQuestState::Finished,
+        };
+        emit(&mut harness.world, event);
+        harness.settle();
+    }
+
+    fn level_and_exp(harness: &crate::testing::Harness) -> (u32, u32) {
+        let progress = harness.world.get::<GcgProgress>(harness.player).unwrap();
+        (progress.level, progress.exp)
+    }
+
+    #[test]
+    fn finishing_the_lock_quest_lifts_the_held_level_and_notifies_it() {
+        let mut harness = held_at_lock();
+        assert_eq!(level_and_exp(&harness), (2, 750));
+
+        finish_parent(&mut harness, MainQuestId(70667));
+        assert_eq!(level_and_exp(&harness), (2, 750));
+        assert!(harness.sent_of::<GCGGrowthLevelNotify>().is_empty());
+
+        finish_parent(&mut harness, LOCK_QUEST);
+        let notified = harness.sent_of::<GCGGrowthLevelNotify>();
+
+        assert_eq!(level_and_exp(&harness), (3, 0));
+        let [notify] = &notified[..] else {
+            panic!("one growth notify expected");
+        };
+        assert_eq!((notify.level, notify.exp), (3, 0));
+    }
+
     #[test]
     fn the_exp_overflow_cond_holds_below_the_level_and_at_a_full_bar() {
         let full = at(2, 750);
