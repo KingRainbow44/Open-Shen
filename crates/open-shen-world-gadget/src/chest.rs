@@ -327,39 +327,38 @@ mod tests {
 
     #[test]
     fn the_three_liyue_chests_stay_locked_until_liyue_s_statue_reaches_level_ten() {
-        let source = format!(
-            "gadgets = {{ {{ config_id = 622005, gadget_id = {CHEST}, \
-               pos = {{ x = 150, y = 0, z = 150 }}, level = 1{OPENABLE} }} }}\n\
-             init_config = {{ suite = 1 }}\n\
-             suites = {{ {{ gadgets = {{ 622005 }}, rand_weight = 100 }} }}\n"
-        );
-        let mut harness = Harness::new(&[(133_104_622, AT, source.as_str())]);
-        let scene = harness.big_world();
-        harness.enter(OWNER, scene, AT);
-        let group = harness.group(scene, 133_104_622).unwrap();
-        let chest = harness.gadget(group, 622_005).unwrap();
+        for config in [622_005, 622_018, 622_019] {
+            let source = format!(
+                "gadgets = {{ {{ config_id = {config}, gadget_id = {CHEST}, \
+                   pos = {{ x = 150, y = 0, z = 150 }}, level = 1{OPENABLE} }} }}\n\
+                 init_config = {{ suite = 1 }}\n\
+                 suites = {{ {{ gadgets = {{ {config} }}, rand_weight = 100 }} }}\n"
+            );
+            let mut harness = Harness::new(&[(133_104_622, AT, source.as_str())]);
+            let scene = harness.big_world();
+            harness.enter(OWNER, scene, AT);
 
-        harness.world.insert_resource(CityLevelRead(|_, city| {
-            assert_eq!(city, 2);
-            Some(9)
-        }));
-        assert_eq!(
-            try_open(&harness, OWNER, chest),
-            Err(Retcode::CHEST_IS_LOCKED)
-        );
-        harness.world.insert_resource(CityLevelRead(|_, _| None));
-        assert_eq!(
-            try_open(&harness, OWNER, chest),
-            Err(Retcode::CHEST_IS_LOCKED)
-        );
-        harness
-            .world
-            .insert_resource(CityLevelRead(|_, _| Some(10)));
+            let group = harness.group(scene, 133_104_622).unwrap();
+            let chest = harness.gadget(group, config).unwrap();
+            let mut open_at = |read: CityLevelRead| {
+                harness.world.insert_resource(read);
+                try_open(&harness, OWNER, chest)
+            };
 
-        assert_eq!(
-            try_open(&harness, OWNER, chest),
-            Ok(InteractEffect::OpenChest)
-        );
+            let below = open_at(CityLevelRead(|_, city| {
+                assert_eq!(city, 2);
+                Some(9)
+            }));
+            let no_statue = open_at(CityLevelRead(|_, _| None));
+            let reached = open_at(CityLevelRead(|_, _| Some(10)));
+
+            let locked = || Err(Retcode::CHEST_IS_LOCKED);
+            assert_eq!(
+                (below, no_statue, reached),
+                (locked(), locked(), Ok(InteractEffect::OpenChest)),
+                "config {config}"
+            );
+        }
     }
 
     #[test]
