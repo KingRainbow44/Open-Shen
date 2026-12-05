@@ -51,7 +51,8 @@ the avatar save part and the avatar login notifies.
   the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked the same way at each
   login (a fresh login drops their notify; the burst's `owned_costume_list` carries them),
   `check_change_costume` and `change_costume` with the `AvatarChangeCostumeReq` handler
-  (official `avatarChangeCostume` retcodes, 0 the default outfit, the head image following), the
+  (official `avatarChangeCostume` retcodes, refused in a dungeon and while the current avatar
+  fights, 0 the default outfit, the head image following), the
   owned and worn costume readers; a successful change raises `CostumeChanged`, on which the game
   sends the avatar's cooling skills after the response (official `notifySkillInfo`). Wind gliders:
   `FlycloakId`, `unlock_flycloak` (official `addFlycloak`, `AvatarGainFlycloakNotify`, the
@@ -64,12 +65,13 @@ the avatar save part and the avatar login notifies.
 - `fetter.rs`: Friendship: `AvatarFetter` (formal avatars, level 1 from obtain or `Spawned`),
   `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level, none for a
   mirror, one `FetterLevelUp` when the level moved),
-  `add_team_exp` (the active team but the travelers, one `AvatarFetterDataNotify`),
+  `add_team_exp` (team's `team_product_avatars` but the travelers, one `AvatarFetterDataNotify`),
   `add_exp_for` (listed avatar ids, one notify; the home's companionship exp), the
   `AvatarInfo.fetter_info` entry list from the five fetter files (official
   `checkRefreshFettersInVec` states and 1-based cond indices), `take_level_reward` with the
   `AvatarFetterLevelRewardReq` handler (official `getFetterLevelReward`), and the entry refresh:
-  `ShownFetters`, `refresh_related` with `FetterFact` (quest, parent quest, point, pose) and the
+  `ShownFetters`, `refresh_related` with `FetterFact` (quest, parent quest, point, pose, player
+  birthday, true once basic's `LoginOnBirthday` is set) and the
   level, promote and point unlock listener, one notify per avatar whose entries changed;
   `unlock_photograph_pose` (`ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`).
 - `focus.rs`: `AvatarFocus` (official `FormalAvatar::is_focus`, sent in `AvatarInfo`) and the
@@ -88,8 +90,8 @@ the avatar save part and the avatar login notifies.
   its weapon (gadget id from the weapon row, empty ability and renderer blocks),
   `level_prop_pair` (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props`
   (`AvatarPropNotify` with the level, exp and promote level that changed), `WorldAvatarView` (the
-  seam's reader of the avatar's scene entity id, 0 when unset or off field, its scene entity, and
-  its fill of the world-owned fields), `notify_skill_info` (official `notifySkillInfo`:
+  seam's reader of the avatar's scene entity id, 0 when unset or off field, its scene entity, its
+  combat state, and its fill of the world-owned fields), `notify_skill_info` (official `notifySkillInfo`:
   `AvatarSkillInfoNotify` with the avatar's cooling skills to its own player, none when empty).
 - `level.rs`: `add_exp` (official `FormalAvatar::addExp`: zeroed at the cap, held at the last
   level row), `check_upgrade` and `upgrade` for exp books (official `checkAvatarUpgrade`: Mora
@@ -115,7 +117,7 @@ the avatar save part and the avatar login notifies.
   `Spawned` rebuild of the item summaries, roster, depots, scene info and prop sources, which hides
   avatars the pack lacks and repeated avatar ids.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify` (a sent one joins a
-  current team of three or fewer outside co-op, `is_in_team` set), the initial weapon
+  current team of three or fewer outside co-op and a quest lock, `is_in_team` set), the initial weapon
   granted and worn, the avatar's profile pictures unlocked, `constellation_item` and `duplicate_items` (the Masterless Stella Fortuna for a
   five-star at six by `CONST_VALUE_RARE_GROWTH_PARAM`, then the card change row's items for the
   repeat, its rarity's row for an avatar without one; without the table the constellation
