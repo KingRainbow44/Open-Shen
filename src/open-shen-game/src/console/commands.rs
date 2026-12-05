@@ -382,7 +382,7 @@ pub fn stock() -> Vec<CommandSpec> {
             name: "dailytask",
             aliases: &[],
             usage: DAILYTASK_USAGE,
-            summary: "replace the player's commissions, claim the day's score reward or zero task vars",
+            summary: "replace the player's commissions, claim the score reward or zero task vars",
             node: Some("command.dailytask"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(daily_task),
@@ -893,30 +893,34 @@ enum DailyTaskAction {
 fn daily_task(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let action = daily_task_arg(args)?;
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    let ids = match action {
-        DailyTaskAction::Set(ids) => ids,
+    match action {
+        DailyTaskAction::Set(ids) => {
+            set_by_gm(world, player, &ids).map_err(|error| error.to_string())?;
+
+            let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
+            Ok(vec![format!(
+                "set the daily tasks of {uid} to {}",
+                ids.join(", ")
+            )])
+        }
         DailyTaskAction::Claim => {
             let items = claim_by_gm(world, player)
                 .map_err(|retcode| format!("the score reward of {uid} was refused: {retcode:?}"))?;
-            return Ok(vec![format!(
+
+            Ok(vec![format!(
                 "claimed the daily score reward of {uid}: {} item lines",
                 items.len()
-            )]);
+            )])
         }
         DailyTaskAction::ResetVar(task) => {
-            reset_vars_by_gm(world, player, task)
+            let held = reset_vars_by_gm(world, player, task)
                 .map_err(|retcode| format!("the var reset of {uid} was refused: {retcode:?}"))?;
-            let scope = task.map(|task| format!(" for {task}")).unwrap_or_default();
-            return Ok(vec![format!("reset the daily task vars of {uid}{scope}")]);
-        }
-    };
-    set_by_gm(world, player, &ids).map_err(|error| error.to_string())?;
 
-    let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
-    Ok(vec![format!(
-        "set the daily tasks of {uid} to {}",
-        ids.join(", ")
-    )])
+            let scope = task.map(|task| format!(" for {task}")).unwrap_or_default();
+            let done = if held { "reset the" } else { "no" };
+            Ok(vec![format!("{done} daily task vars of {uid}{scope}")])
+        }
+    }
 }
 
 fn daily_task_arg(args: &[String]) -> Result<DailyTaskAction, String> {

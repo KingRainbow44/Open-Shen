@@ -654,7 +654,8 @@ the refusal's retcode.
 var write (one `TaskVarNotify` each, the var conditions rechecked), the list kept. Without an id
 every task holding vars is reset; a task with no vars changes nothing. A task with vars but no
 row stops the reset with `FAIL`, as official. It answers `reset the daily task vars of <uid>`
-(with `for <id>` when one is named), or the refusal's retcode.
+(with `for <id>` when one is named), `no daily task vars of <uid>` (same suffix) when nothing was
+held, or the refusal's retcode.
 
 `daily refresh` has no official GM twin: 054's `daily::force_refresh` runs the target's daily
 reset now (one `DailyRefresh` with `boundaries` 1, `bought_today` cleared, the monthly audit roll
