@@ -15342,11 +15342,9 @@ Crates: feature-gcg (`lib.rs`, `progress.rs`, `login.rs`). Plans: 074, 054, 059.
   - [ ] **In-game:** at the max Invokation level, win a duel whose reward carries Invokation exp; the level screen is unchanged and no level-up animation plays.
 - [x] **GCG-3** A `GCGLevelLock` row holds its level until its main quest is finished, raising `GcgExpOverflowed` for the quest cond; a lock whose quest's first step has no accept data is skipped and logged once at start.
   - unit-tested: feature-gcg `a_level_lock_holds_its_level_and_reports_an_overflow_on_reaching_and_filling_it`, `a_finished_lock_quest_lets_the_held_level_go_up`, `finishing_the_lock_quest_lifts_the_held_level_and_notifies_it`, `a_lock_holds_only_when_its_quests_first_step_has_accept_data`, `the_exp_overflow_cond_holds_below_the_level_and_at_a_full_bar`
-  - partial: locks act when their quest can be offered / the 7.2 pack has no accept data for 70666's first step, so its lock is skipped
-  - waiting: server data (079 "Quest accept data")
   - [x] **In-game:** on a pack without accept data for 70666's first step, gain Invokation exp past level 2's bar; the level goes up to 3 as before the lock rows, and the server log names the skipped locks once at start.
-  - [ ] **In-game:** once 70666's first step has accept data, with main quest 70666 not finished gain Invokation exp past level 2's bar; the level stays 2 with a full bar and the step is offered.
-  - [ ] **In-game:** once 70666's first step has accept data, finish main quest 70666 while level 2's bar is full; the level goes up to 3 and the level screen shows it without a relog.
+  - [ ] **In-game:** on the live pack, with main quest 70666 not finished gain Invokation exp past level 2's bar; the level stays 2 with a full bar and the step is offered.
+  - [ ] **In-game:** on the live pack, finish main quest 70666 (or `quest finish-parent 70666 @<uid>`) while level 2's bar is full; the level goes up to 3 and the level screen shows it without a relog.
 - [x] **GCG-4** Invokation level rewards (`GCGGrowthLevelTakeRewardReq` 5850, reply 25925): the level reached and not yet taken, the bag check, then the grant and `GCGGrowthLevelRewardNotify`.
   - unit-tested: feature-gcg `a_level_reward_needs_the_level_reached_and_not_yet_taken`, `a_level_without_a_row_or_a_reward_refuses_in_officials_order`, `taking_a_level_reward_grants_it_once_and_lists_every_taken_level`
   - [x] **In-game:** at Invokation level 1 or more, open the level screen and claim level 1's reward (7.2: `GCGGrowthLevelTakeRewardReq` 5850, `GCGGrowthLevelTakeRewardRsp` 25925); the reward lands in the bag, the level shows as claimed, and it stays claimed after a relog.
