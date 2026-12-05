@@ -556,9 +556,9 @@ the 7.2 client carries no recovered names, from the 7.0 client (the mixin classe
   `BLFHNEJEMAN`, which owns `MonoInLevelFrigidBar`) shows only while the frigid component is
   active and open state 7001 `OPEN_STATE_SNEZHNAYA_ENERGY_UNLOCK` is open; otherwise it hides,
   whatever the `SGV_` values. The 7.2 row of 7001 has no cond, no `defaultState` and no
-  `allowClientOpen`, so the server never opens it alone: what opens it officially is server data
-  (`079#snezhnaya-energy-open-state`). Screen effects, cold breath,
-  sounds and the reminder before `CountToDie` are client-only modifiers.
+  `allowClientOpen`; the official unlock is main 7011's step 701113, whose finish exec
+  `QUEST_EXEC_BATCH_SET_OPEN_STATE` (`["7001,7008", "1,1"]`) opens 7001 and 7008. Screen
+  effects, cold breath, sounds and the reminder before `CountToDie` are client-only modifiers.
 - 039's names: `ColdHideAndSeek` is `JsonClimateType` 14 (7.0 enum `PMOFIPFDJAB`, `Count` 15;
   the 7.2 pack uses no further name). It is the HideAndSeek V5 activity's climate, not
   Snezhnaya's, and is built: `AddClimateMeter` and `ResistClimateMixin` with it now move and

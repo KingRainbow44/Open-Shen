@@ -51,7 +51,7 @@ deduction pages, the quest notifies and the quest save part.
   reports `VarBranchAnd`, and each widened B7 step finishes on one talk; a shipped step of each
   recovered post-3.4 content moves, boarding a saurian moves only the feature tag steps of its
   tag, and on a pack with the post-3.4 fail combs those steps read `LOGIC_OR` and fail on one
-  content; the `_Lv4` chest 70211121 reads precious.
+  content; the `_Lv4` chest 70211121 reads precious; finishing 701113 opens 7001 and 7008.
 - `tests/quest_flow.rs`: A two step main quest walked to its end, the second step accepted on the
   first's finish, the player extracted and restored, and the login notifies carry the parent; and
   the resources fixture pack's accept row finish exec running after the step's own.
