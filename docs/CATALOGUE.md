@@ -3537,11 +3537,17 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [ ] **In-game:** at a group whose script refreshes to its end suite once a puzzle is solved,
     solve it, walk away until the group unloads and return; the group stays on its end suite.
 - [x] **WLD-125** A suite change keeps gadgets shared with the new suite, resets variables except
-  no-refresh ones, and raises `GROUP_REFRESH` once the new members exist. A shared worktop, seal
-  or coin collector is rebuilt instead (all hold official `WorktopComp`, which cannot revert), so
-  its `GADGET_CREATE` runs again; so is a shared gadget killed but not yet gone.
+  no-refresh ones, and raises `GROUP_REFRESH` once the new members exist. Only a shared gear,
+  common chest or gadget with no official comp reverts in place; any other (worktop, seal, coin
+  collector, platform, gather point, interact row, boss or blossom chest, ...) is rebuilt, as
+  official `revertInitState` refuses, so its `GADGET_CREATE` runs again; so is a shared gadget
+  killed but not yet gone. Every member the change removes leaves with `VISION_REFRESH`.
   - unit-tested: world-gadget `a_suite_refresh_rebuilds_a_kept_worktop_with_its_script_options`,
+    `a_suite_refresh_takes_the_monster_away_with_refresh`,
     `revert_to_script_restores_state_and_refuses_a_worktop`,
+    `only_gears_common_chests_and_comp_less_gadgets_revert_in_place`,
+    `a_suite_refresh_rebuilds_a_kept_gather_point_with_the_gather_row_flag`,
+    `a_suite_refresh_rebuilds_a_running_platform_stopped_at_its_script_spot`,
     `a_gadget_dying_at_a_suite_refresh_is_built_again_not_reverted`; world-group
     `set_suite_keeps_gadgets_shared_with_the_new_suite`,
     `set_suite_resets_variables_except_no_refresh_ones`,
@@ -3551,9 +3557,15 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot (group
     133001249, scene 3, near x 1212, z -1696); once the step finishes only the one opened chest
     stands there, no second chest appears beside it.
-  - [x] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
+  - [ ] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
     `group suite 133004441 1` again while worktop 441004 stands; the worktop disappears and
     reappears with option 177, and `worktop 441004 177` starts challenge 233.
+  - [ ] **In-game:** stand near x 2431, z -203 in scene 3 and run `group suite 133004112 1`; gather
+    point 599 disappears and reappears under a new entity id while chest 598 keeps its own.
+  - [ ] **In-game:** walk up to Seelie platform 118002 of group 133001118 (scene 3, near x 1383,
+    z -1764) so it starts moving, then stand some 30 m from its script spot, well outside region
+    118007, so `AVATAR_NEAR_PLATFORM` cannot start it again, and run `group suite 133001118 1`;
+    the Seelie disappears and reappears stopped at its script spot under a new entity id.
   - [ ] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
     133001249, scene 3, near x 1212, z -1696), walk away until group 133001249 unloads and return;
     the opened quest chest 2883 is gone and the world chest 2884 stands alone at the spot.
@@ -5185,7 +5197,8 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
   - unit-tested: world-gadget `a_gather_row_with_init_disable_interact_starts_disabled`,
     `a_gather_row_disable_wins_over_the_script_interact_flag`,
     `a_forbid_guest_gather_point_refuses_guests`,
-    `a_kept_gather_point_reverts_to_the_script_interact_flag_not_the_gather_row`
+    `a_suite_refresh_rebuilds_a_kept_gather_point_with_the_gather_row_flag`,
+    `a_gadget_named_by_a_gather_row_only_by_id_reverts_to_the_script_interact_flag`
   - [x] **In-game:** in co-op, the guest tries to pick a plant the host's world marks as forbidden
     to guests; the guest's pick is refused and the plant stays for the host.
 - [x] **WLD-246** Picked plants respawn after `respawn_after`, also at group load when due; picked

@@ -424,8 +424,10 @@ monster weapons and the monster death pipeline.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable` (`InteractEnabled` when it turns the flag on, official
   `GadgetInteractableEvent`), `set_talk_state` (`GadgetTalkChangeNotify` on a
-  change), `revert_to_script`, `GadgetStateChanged` (with the gadget entity), the
-  `GadgetStateNotify` send and the `ChangeGadgetState` ability action registered in `lib.rs`.
+  change), `revert_to_script` (in place only for a gear, a common chest or a gadget with no
+  official comp, as official `revertInitState`; else refused and rebuilt), `GadgetStateChanged`
+  (with the gadget entity), the `GadgetStateNotify` send and the `ChangeGadgetState` ability
+  action registered in `lib.rs`.
 - `src/subfield.rs`: `drop_subfield`, official `Creature::internalDropSubfield`: the entity's
   017 `SubfieldDrops` row by kind and id, `SubfieldDropCount` up to its `maxCount`, the named
   subfield's drop at the entity's level emitted as `SubfieldDropped` (reason `SUBFIELD_DROP`,

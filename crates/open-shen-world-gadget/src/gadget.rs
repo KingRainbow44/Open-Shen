@@ -169,6 +169,11 @@ pub(crate) const MISS: VisionContext = VisionContext {
     param: 0,
 };
 
+pub(crate) const REFRESH: VisionContext = VisionContext {
+    kind: VisionType::REFRESH,
+    param: 0,
+};
+
 pub(crate) const DIE: VisionContext = VisionContext {
     kind: VisionType::DIE,
     param: 0,
@@ -607,6 +612,10 @@ pub(crate) fn build_member(
 
 /// `MemberBuilders::remove`: a kill takes a living gadget's HP to zero, else only leaves dying.
 pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
+    if mode == RemoveMode::Refresh {
+        despawn_entities(world, &[entity], REFRESH);
+        return;
+    }
     if mode == RemoveMode::Silent || world.get::<Gadget>(entity).is_none() {
         despawn_entities(world, &[entity], MISS);
         return;

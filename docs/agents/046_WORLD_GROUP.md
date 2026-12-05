@@ -820,13 +820,17 @@ to suite 1 on a later load.
 3. Clean: records clean per `chest` first (dead lists and gadget parts cleared, one-off records
    kept; chest records kept with `Keep`), so a kept chest's revert reads the cleaned
    `opened_chests`; then every gadget whose config id is in suite `n` stays and is reset to its
-   script state by 048's builder hook `revert`, unless the hook refuses (a worktop, seal or coin
-   collector: all three hold official `WorktopComp`, which has no `revertInitState`; or a gadget
-   killed but not yet gone, which official has already removed), when it is removed and step 5
-   builds it again with its `GADGET_CREATE`; every other member is removed without die events;
-   triggers of the old main and extra suites go; `extra` is emptied; monster tides are cleared
-   (agent: their members were just removed); last the `GroupLoadHooks::cleaned` hooks run, as
-   official `cleanSuite` ends in `cleanBin` (048's saved parts and pending boss deaths).
+   script state by 048's builder hook `revert`, unless the hook refuses (official
+   `revertInitState` accepts only `GearComp` and the common `ChestComp`, so any other comp
+   refuses: a nonzero interact id, a platform, a script `point_type`, a crucible play, a boss or
+   blossom chest, a worktop, seal or coin collector, and every other type with its own comp, while
+   a gadget with no comp reverts; or a gadget killed but not yet gone, which official has already
+   removed), when it is removed and step 5 builds it again with its `GADGET_CREATE`; every other
+   member is removed without die events; every removal here is `RemoveMode::Refresh`, so
+   monsters, gadgets and NPCs leave with `VISION_REFRESH` as official `cleanSuite`; triggers of
+   the old main and extra suites go; `extra` is emptied; monster tides are cleared (agent: their
+   members were just removed); last the `GroupLoadHooks::cleaned` hooks run, as official
+   `cleanSuite` ends in `cleanBin` (048's saved parts and pending boss deaths).
 4. Variables reset to their script values, except `no_refresh` ones.
 5. `handling = Running`; `main = n`; create suite `n`; `last_refresh = now`.
 6. `raise(GROUP_REFRESH)`; `GroupSuiteNotify` to viewers.
@@ -893,7 +897,7 @@ pub struct MemberBuilders {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RemoveMode { Silent, Kill, KillIfAlive }
+pub enum RemoveMode { Silent, Refresh, Kill, KillIfAlive }
 
 /// Takes the parts, not a `SpawnSpec`, since it allocates the entity the spec names.
 pub fn spawn_member(world: &mut World, scene: Entity, group: Entity, group_id: GroupId,
@@ -2831,3 +2835,13 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   (registered, or unregistered and left loaded until out of range), and a daily task's unregister
   reloads at once. 133001306 showing after the relog means it is still registered or was never
   unloaded, the open first half; 133001034 returns once that is fixed. QST-117's check unticked.
+- [12-05-2026] On `fix/world-gadget-refresh-revert-refusal`: the suite refresh revert now refuses
+  every gadget official 3.4 rebuilds. `revert_to_script` mirrors official `addGadgetComp`: a
+  nonzero interact id, a platform, a script `point_type` or a crucible play adds a comp beside
+  the type's own, and only a gear, a common chest or a type with no comp of its own reverts in
+  place. A rebuilt gadget leaves with `REFRESH`, comes back with its `GADGET_CREATE` (official `createGadget` raises
+  it) and no `ANY_GADGET_DIE`; a running platform comes back stopped at its script spot and a
+  gather point takes its row's interact flag again. Review fixes: every member `clean` removes
+  leaves with `VISION_REFRESH` (`RemoveMode::Refresh`), as official `cleanSuite`, where it used
+  `MISS`; a gadget whose gather row is found only by its id still reverts in place, to the
+  script's interact flag.

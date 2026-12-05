@@ -11,14 +11,15 @@ use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
-use crate::chest::opened_start;
+use crate::chest::{Chest, ChestKind, opened_start};
+use crate::consts::GadgetType;
 use crate::death::Dying;
 use crate::error::GadgetError;
 use crate::gadget::{
     Gadget, GadgetStateComp, Interactable, StateBeginTime, TalkState, now_s, script_start,
 };
 use crate::persist::forget_parts;
-use crate::worktop::Worktop;
+use crate::platform::Platform;
 
 /// Quest content `GADGET_STATE_CHANGE`; ids are 0 for a gadget outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,8 +192,7 @@ pub(crate) fn write_interactable(world: &mut World, gadget: Entity, value: Inter
 
 /// 046's suite refresh revert: script state, parts dropped, opened chests kept; false rebuilds.
 pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript) -> bool {
-    // Official `WorktopComp` (seals and coin collectors hold one too) has no `revertInitState`.
-    if world.get::<Worktop>(gadget).is_some() {
+    if !comps_accept_revert(world, gadget, script) {
         return false;
     }
     // Official removed a killed gadget at once, so `cleanSuite` never sees it and it is rebuilt.
@@ -224,6 +224,59 @@ pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript
     }
 
     true
+}
+
+/// Official `revertInitState` refuses on any comp but `GearComp` and a common `ChestComp`.
+fn comps_accept_revert(world: &World, gadget: Entity, script: &GadgetScript) -> bool {
+    let Some(held) = world.get::<Gadget>(gadget) else {
+        return false;
+    };
+    // Official `addGadgetComp` adds these beside, or in place of, the type's own comp.
+    let extra = held.interact_id.is_some_and(|id| id != 0)
+        || script.crucible_config.is_some()
+        || world.get::<Platform>(gadget).is_some()
+        || script.point_type.is_some_and(|point_type| point_type != 0);
+    if extra {
+        return false;
+    }
+
+    match held.kind {
+        GadgetType::Gear => true,
+        GadgetType::Chest => world
+            .get::<Chest>(gadget)
+            .is_some_and(|chest| chest.kind == ChestKind::Common),
+        kind => !has_type_comp(kind),
+    }
+}
+
+/// The rest of official `addGadgetComp`'s type switch; any other type gets no comp of its own.
+fn has_type_comp(kind: GadgetType) -> bool {
+    matches!(
+        kind,
+        GadgetType::ElemCrystal
+            | GadgetType::Worktop
+            | GadgetType::EnvAnimal
+            | GadgetType::SealGadget
+            | GadgetType::QuestGadget
+            | GadgetType::RewardStatue
+            | GadgetType::MpPlayRewardPoint
+            | GadgetType::ViewPoint
+            | GadgetType::GeneralRewardPoint
+            | GadgetType::OfferingGadget
+            | GadgetType::MiracleRing
+            | GadgetType::Foundation
+            | GadgetType::Vehicle
+            | GadgetType::EchoShell
+            | GadgetType::Screen
+            | GadgetType::FishPool
+            | GadgetType::CustomGadget
+            | GadgetType::RoguelikeOperatorGadget
+            | GadgetType::ActivityInteractGadget
+            | GadgetType::UIInteractGadget
+            | GadgetType::NightCrowGadget
+            | GadgetType::DeshretObeliskGadget
+            | GadgetType::CoinCollectLevelGadget
+    )
 }
 
 pub(crate) fn notify_state(world: &mut World, gadget: Entity) {
@@ -262,7 +315,10 @@ mod tests {
 
     use super::*;
     use crate::consts::GadgetState;
-    use crate::testing::{FLOWER, GEAR, Harness, OWNER, WORKTOP};
+    use crate::testing::{
+        CHEST, FLOWER, GEAR, Harness, OWNER, PLAIN, PLATFORM, SHY_PLANT, VIEWPOINT, WORKTOP,
+    };
+    use crate::worktop::Worktop;
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -543,14 +599,14 @@ mod tests {
         let gone = harness.sent::<SceneEntityDisappearNotify>();
         assert_eq!(gone.len(), 1);
         assert_eq!(gone[0].1.entity_list, [worktop_id.raw()]);
-        assert_eq!(gone[0].1.disappear_type, VisionType::MISS);
+        assert_eq!(gone[0].1.disappear_type, VisionType::REFRESH);
         let rebuilt = harness.gadget(group, 2).unwrap();
         let options = &harness.world.get::<Worktop>(rebuilt).unwrap().options;
         assert_eq!(options, &BTreeSet::from([9]));
     }
 
     #[test]
-    fn a_kept_gather_point_reverts_to_the_script_interact_flag_not_the_gather_row() {
+    fn a_suite_refresh_rebuilds_a_kept_gather_point_with_the_gather_row_flag() {
         let source = format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {FLOWER}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1, point_type = 1003 }} }}\n\
@@ -561,17 +617,106 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let flower = harness.gadget(group, 1).unwrap();
+        set_interactable(&mut harness.world, flower, Interactable::Enabled).unwrap();
+
+        set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
+        harness.settle();
+
+        assert!(harness.world.get_entity(flower).is_err());
+        let rebuilt = harness.gadget(group, 1).unwrap();
         assert_eq!(
-            harness.world.get::<Interactable>(flower),
+            harness.world.get::<Interactable>(rebuilt),
             Some(&Interactable::Disabled)
         );
+    }
+
+    #[test]
+    fn only_gears_common_chests_and_comp_less_gadgets_revert_in_place() {
+        let entries = [
+            format!("gadget_id = {GEAR}"),
+            format!("gadget_id = {CHEST}"),
+            format!("gadget_id = {CHEST}, boss_chest = {{ monster_config_id = 9, resin = 40 }}"),
+            format!("gadget_id = {PLAIN}"),
+            format!("gadget_id = {PLAIN}, interact_id = 1"),
+            format!("gadget_id = {PLATFORM}"),
+            format!("gadget_id = {FLOWER}, point_type = 1003"),
+            format!("gadget_id = {VIEWPOINT}"),
+            format!("gadget_id = {CHEST}, is_blossom_chest = true"),
+            format!("gadget_id = {CHEST}, interact_id = 1"),
+            format!("gadget_id = {PLAIN}, is_use_point_array = true"),
+            format!("gadget_id = {PLAIN}, crucible_config = {{ progress_stage = {{ 0, 300 }} }}"),
+            format!("gadget_id = {PLAIN}, interact_id = 0"),
+            format!("gadget_id = {SHY_PLANT}"),
+        ];
+        let gadgets: Vec<String> = entries
+            .iter()
+            .zip(1..)
+            .map(|(entry, config)| {
+                format!(
+                    "{{ config_id = {config}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1, \
+                     {entry} }}"
+                )
+            })
+            .collect();
+        let configs: Vec<String> = (1..=entries.len())
+            .map(|config| config.to_string())
+            .collect();
+        let source = format!(
+            "gadgets = {{ {} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ {} }}, rand_weight = 100 }} }}\n",
+            gadgets.join(", "),
+            configs.join(", ")
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
         let held = harness
             .world
             .get::<open_shen_world_group::group::Group>(group);
         let script = held.unwrap().script.clone();
-        revert_to_script(&mut harness.world, flower, &script.gadgets[0]);
+
+        let reverted: Vec<bool> = (1..)
+            .take(entries.len())
+            .map(|config| {
+                let gadget = harness.gadget(group, config).unwrap();
+                let entry = script.gadgets.iter().find(|g| g.config_id.0 == config);
+                revert_to_script(&mut harness.world, gadget, entry.unwrap())
+            })
+            .collect();
+
         assert_eq!(
-            harness.world.get::<Interactable>(flower),
+            reverted,
+            [
+                true, true, false, true, false, false, false, false, false, false, false, false,
+                true, true
+            ]
+        );
+    }
+
+    #[test]
+    fn a_gadget_named_by_a_gather_row_only_by_id_reverts_to_the_script_interact_flag() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {SHY_PLANT}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let plant = harness.gadget(group, 1).unwrap();
+        assert_eq!(
+            harness.world.get::<Interactable>(plant),
+            Some(&Interactable::Disabled)
+        );
+
+        set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.gadget(group, 1), Some(plant));
+        assert_eq!(
+            harness.world.get::<Interactable>(plant),
             Some(&Interactable::Enabled)
         );
     }

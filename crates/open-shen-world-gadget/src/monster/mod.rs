@@ -41,7 +41,9 @@ use tracing::warn;
 
 use crate::client::sight_visibility;
 use crate::error::SpawnError;
-use crate::gadget::{BORN, MISS, insert_authority_prefs, insert_config_tags, vision_level};
+use crate::gadget::{
+    BORN, MISS, REFRESH, insert_authority_prefs, insert_config_tags, vision_level,
+};
 use crate::guest_ban::GuestBanDrop;
 use crate::item_limit::{in_dungeon, monster_limit};
 use crate::monster::hp_drop::DroppedHpPercent;
@@ -449,12 +451,16 @@ pub(crate) fn build_member(
     Ok(monster)
 }
 
-/// `MemberBuilders::remove`: any mode but `Silent` runs the death pipeline.
+/// `MemberBuilders::remove`: `Kill` and `KillIfAlive` run the death pipeline.
 pub(crate) fn remove_member(world: &mut World, monster: Entity, mode: RemoveMode) {
     match mode {
         RemoveMode::Silent => {
             let leaving = leaving_with(world, monster);
             despawn_entities(world, &leaving, MISS);
+        }
+        RemoveMode::Refresh => {
+            let leaving = leaving_with(world, monster);
+            despawn_entities(world, &leaving, REFRESH);
         }
         RemoveMode::Kill | RemoveMode::KillIfAlive => death::kill_monster(world, monster, None),
     }
@@ -570,13 +576,16 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{EntityTagChangeNotify, SceneEntityAppearNotify};
+    use open_shen_proto::game::{
+        EntityTagChangeNotify, SceneEntityAppearNotify, SceneEntityDisappearNotify, VisionType,
+    };
     use open_shen_resources::{
         MonsterRow, MonsterSpecialNameRow, MultiTable, Table as ResourceTable,
     };
     use open_shen_types::{AbilityHash, ConfigId, EntityId, GroupId};
     use open_shen_world_ability::InitState;
     use open_shen_world_group::spawn::spawn_member;
+    use open_shen_world_group::suite::{ChestRecords, set_suite};
 
     use super::*;
     use crate::testing::{
@@ -1061,6 +1070,31 @@ mod tests {
         assert!(harness.world.get_entity(monster).is_err());
         assert!(harness.world.get_entity(weapon).is_err());
         assert!(harness.log().is_empty());
+    }
+
+    #[test]
+    fn a_suite_refresh_takes_the_monster_away_with_refresh() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}"
+        ));
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        let monster_id = harness.entity_id(monster);
+        harness.sent::<SceneEntityDisappearNotify>();
+
+        set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
+        harness.settle();
+
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        let [(_, notify)] = &gone[..] else {
+            panic!("one disappear: {gone:?}");
+        };
+        assert_eq!(notify.entity_list, [monster_id.raw()]);
+        assert_eq!(notify.disappear_type, VisionType::REFRESH);
     }
 
     #[test]
