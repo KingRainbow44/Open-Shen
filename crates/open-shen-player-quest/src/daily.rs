@@ -178,11 +178,8 @@ fn split_ids(slot: &str) -> Vec<u32> {
         .collect()
 }
 
-/// Official `tryRefresh`: `false` when a refresh already ran today.
+/// Official `tryRefresh`: `false` when a refresh already ran today; a guest refreshes too.
 pub(crate) fn try_refresh(world: &mut World, player: Entity, tell: Tell) -> bool {
-    if !is_owner(world, player) {
-        return false;
-    }
     let Some(last) = world
         .get::<DailyTasks>(player)
         .map(|tasks| tasks.last_refresh)
@@ -508,11 +505,15 @@ fn unregister_groups(world: &mut World, player: Entity, row: &DailyTaskRow) {
     );
 }
 
+/// `None` for a guest: official's `findScene` reads the player's own world, never the host's.
 fn group_intent(
     world: &World,
     player: Entity,
     row: &DailyTaskRow,
 ) -> Option<(Uid, open_shen_types::SceneId)> {
+    if !is_owner(world, player) {
+        return None;
+    }
     let uid = uid(world, player)?;
     let first = *row.new_group_vec.first()?;
     let Some(scene_id) = (WorldReads::of(world).group_scene)(world, first) else {
@@ -1345,6 +1346,10 @@ fn broadcast(world: &mut World, player: Entity) {
         return;
     };
     send_data(world, player, uid);
+    // Official sends the list to the guest's own world, where nobody is.
+    if !is_owner(world, player) {
+        return;
+    }
     let Some(owner) = world_notify(world, player) else {
         return;
     };
@@ -1561,6 +1566,7 @@ mod tests {
     use open_shen_player_core::basic::open_state;
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
     use open_shen_player_core::item::{count, count_output};
+    use open_shen_proto::Packet;
     use open_shen_resources::TypeName;
 
     use super::*;
@@ -1571,6 +1577,8 @@ mod tests {
         DAILY_QUEST_STEP, DAILY_REVISE_LEVEL, DAILY_SCENE, DAILY_SCORE_TALK, Harness, MAIN,
         MATERIAL, QUEST, SCORE_PREVIEW, UID, kinds, of, run_exec,
     };
+
+    const HOST: Uid = Uid(99);
 
     /// The groups in scene 3, the city quest live.
     fn city_harness() -> Harness {
@@ -1679,16 +1687,14 @@ mod tests {
     }
 
     #[test]
-    fn a_player_visiting_another_world_never_refreshes() {
+    fn a_city_quest_finished_as_a_guest_never_refreshes() {
         let mut harness = city_harness();
-        harness.world.resource_mut::<WorldOwner>().uid = Uid(99);
+        visit_host(&mut harness);
 
         harness.push(QuestOp::Finish {
             quest: DAILY_CITY_QUEST,
         });
-        let refreshed = try_refresh(&mut harness.world, harness.player, Tell::Client);
 
-        assert!(!refreshed);
         assert!(tasks(&harness).tasks.is_empty());
         assert!(harness.intents().is_empty());
     }
@@ -2372,6 +2378,95 @@ mod tests {
         let owner = of::<wire::WorldOwnerDailyTaskNotify>(&harness.sent());
         assert_eq!(owner.len(), 1);
         assert_eq!(owner[0].task_list.len(), 2);
+    }
+
+    /// The harness player made a guest in `HOST`'s world, `HOST` logged in beside it.
+    fn visit_host(harness: &mut Harness) {
+        let envelope = SaveEnvelope::default();
+        let registry = harness.registry.clone();
+        registry
+            .restore_player(&mut harness.world, HOST, &envelope, WorldRole::Owner)
+            .unwrap();
+        harness.world.resource_mut::<WorldOwner>().uid = HOST;
+
+        let guest = WorldFacts {
+            players: 2,
+            in_own_world: false,
+            is_host: false,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(harness.player).insert(guest);
+
+        harness.settle();
+        harness.sent();
+        harness.clear_events();
+    }
+
+    fn reset_day(harness: &mut Harness) {
+        let refresh = PlayerEvent {
+            uid: UID,
+            player: harness.player,
+            kind: PlayerEventKind::DailyRefresh { boundaries: 1 },
+        };
+        emit(&mut harness.world, refresh);
+        harness.settle();
+    }
+
+    #[test]
+    fn a_guest_refreshes_at_the_daily_reset_and_hears_only_its_own_data() {
+        let (mut harness, tomorrow) = next_day();
+        visit_host(&mut harness);
+        let reward_max = DailyConsts::of(&harness.data()).reward_max;
+        harness
+            .world
+            .get_mut::<DailyTasks>(harness.player)
+            .unwrap()
+            .finished_num = reward_max;
+
+        reset_day(&mut harness);
+
+        assert_eq!(tasks(&harness).last_refresh, tomorrow);
+        assert_eq!(tasks(&harness).finished_num, 0);
+
+        let intents = harness.intents();
+        let groups = intents
+            .iter()
+            .filter(|intent| intent.contains("DailyTaskGroups"));
+        assert_eq!(groups.count(), 0, "{intents:?}");
+
+        let outbound = harness.world.resource_mut::<Outbox>().take();
+        let to_host = outbound.iter().any(|out| out.to == Recipient::Player(HOST));
+        assert!(!to_host);
+        let sent: Vec<Packet> = outbound.into_iter().map(|out| out.packet).collect();
+        assert_eq!(of::<wire::DailyTaskDataNotify>(&sent)[0].finished_num, 0);
+        assert!(of::<wire::WorldOwnerDailyTaskNotify>(&sent).is_empty());
+    }
+
+    #[test]
+    fn a_guest_past_yesterday_s_reward_cap_is_rewarded_after_the_daily_reset() {
+        let (mut harness, _) = next_day();
+        visit_host(&mut harness);
+        let reward_max = DailyConsts::of(&harness.data()).reward_max;
+        harness
+            .world
+            .get_mut::<DailyTasks>(harness.player)
+            .unwrap()
+            .finished_num = reward_max;
+        reset_day(&mut harness);
+
+        let drop_id = tasks(&harness).tasks[&DAILY_SCENE].drop_id;
+        let reason = ActionReasonType::DAILY_TASK_GUEST;
+
+        reward_one(
+            &mut harness.world,
+            harness.player,
+            DAILY_SCENE,
+            drop_id,
+            reason,
+        );
+        harness.settle();
+
+        assert_eq!(count(&harness.world, harness.player, MATERIAL), 1);
     }
 
     #[test]
