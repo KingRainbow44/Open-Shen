@@ -1910,6 +1910,25 @@ fn the_card_limit_overlay_loads_by_card_id_and_refuses_a_repeated_card() {
 }
 
 #[test]
+fn the_match_name_overlay_loads_its_names_and_a_pack_without_it_loads_none() {
+    let names = r#"[{"isInternalServer": true, "name": "a"}, {"name": "b"}]"#;
+    let named = TempPack::new("match-names", &[("Server/Gcg/MatchName.json", Some(names))]);
+    let bare = TempPack::new("match-names-absent", &[]);
+
+    let resources = named.load_areas(&[Area::Gcg]).unwrap();
+    let bare = bare.load_areas(&[Area::Gcg]).unwrap();
+
+    let read: Vec<_> = resources
+        .gcg()
+        .match_names
+        .iter()
+        .map(|row| (row.is_internal_server, row.name.as_str()))
+        .collect();
+    assert_eq!(read, [(true, "a"), (false, "b")]);
+    assert!(bare.gcg().match_names.is_empty());
+}
+
+#[test]
 fn the_home_wood_overlay_sets_its_woods_limit_and_the_rest_keep_the_seed() {
     let woods = r#"[{"woodId": 101301, "materialList": [[101001, 3, 1]]},
                     {"woodId": 101334, "materialList": [[101001, 3, 1]]}]"#;
