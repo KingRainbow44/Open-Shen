@@ -523,8 +523,8 @@ mod tests {
     use open_shen_types::{AbilityHash, AvatarId, ConfigId, ElementType, EntityId, PeerId, Vec3};
     use open_shen_world_ability::{DEFAULT_OVERRIDE, Origin, add_ability};
     use open_shen_world_combat::{
-        AcceptedHit, CombatLimits, CreatureLevel, FightProps, HitVerdict, WatchedReaction,
-        validate_hit,
+        AcceptedHit, CombatLimits, CreatureLevel, FightProps, HitVerdict, ReactionType,
+        WatchedReaction, validate_hit,
     };
     use open_shen_world_scene::aoi::{reset_view, room_of, set_visibility, viewers_of};
     use open_shen_world_scene::authority::force_authority;
@@ -1808,11 +1808,29 @@ mod tests {
             }),
             ..AttackResult::default()
         };
+        let ctx = InvokeCtx {
+            uid: OWNER,
+            player: field.harness.player(OWNER),
+            scene,
+            peer: PeerId(1),
+        };
+        let mut appliers = Vec::new();
         for victim in [first, second] {
             let attack = AttackResult {
                 defense_id: field.harness.entity_id(victim).raw(),
                 ..chain.clone()
             };
+            let verdict = validate_hit(
+                &field.harness.world,
+                &ctx,
+                &attack,
+                &CombatLimits::default(),
+            );
+            let HitVerdict::Apply(accepted) = verdict else {
+                panic!("the chain's hit is refused: {verdict:?}");
+            };
+            appliers.push(accepted.source.applier);
+
             let entry = CombatInvokeEntry {
                 combat_data: CombatData::EvtBeingHit(EvtBeingHitInfo {
                     attack_result: Some(attack),
@@ -1829,8 +1847,14 @@ mod tests {
             field.harness.settle();
         }
 
+        let arrow = Some(EntityId::from_raw(ARROW));
+        assert_eq!(appliers, [arrow, arrow]);
         let watched = field.harness.events::<WatchedReaction>();
-        assert_eq!(watched.len(), 2);
-        assert!(watched.iter().all(|seen| seen.uid == OWNER && seen.is_die));
+        let seen: Vec<_> = watched
+            .iter()
+            .map(|seen| (seen.uid, seen.target, seen.reaction, seen.is_die))
+            .collect();
+        let killed = |target| (OWNER, target, ReactionType::SUPERCONDUCTOR, true);
+        assert_eq!(seen, [killed(first), killed(second)]);
     }
 }
