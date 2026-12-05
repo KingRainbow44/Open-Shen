@@ -345,7 +345,10 @@ mod tests {
     #[test]
     fn a_full_material_bag_still_takes_a_kills_bag_lines() {
         let (mut world, owner, _, died) = killed();
-        let full = Limit { soft: 0, hard: 2000 };
+        let full = Limit {
+            soft: 0,
+            hard: 2000,
+        };
         world.resource_mut::<BagLimits>().material_kinds = full;
 
         on_monster_died(&mut world, &died);
