@@ -242,6 +242,14 @@ pub struct GenerateInput<'a> {
    unregister yesterday's scene groups, clear tasks, vars and score state, `generate` in order
    refresh-times config, sure pool, possible pools, common pool, backup pool, until `count`.
    Score level is the `DailyTaskLevelExcelConfigData` row for the player level.
+   A guest in another world refreshes too (official `tryRefresh` checks no world; only the city
+   quest's refresh in `onFinishQuest` needs the own world), so the reset clears its finished and
+   reward counts while it stays in co-op. Its quest tasks are cancelled and accepted as at home,
+   but its scene groups are never registered or unregistered in the host's world (official's
+   `findScene` reads the player's own world), and it hears only its own `DailyTaskDataNotify` and
+   vars: official sends `WorldOwnerDailyTaskNotify` to the players of the guest's own world, which
+   holds nobody. Unit tests cover the refresh and the reward after it; QST-113 holds the in-game
+   check.
 2. Scene tasks (`DAILY_TASK_SCENE`, 435 rows): push intent `RegisterDailyTaskGroups { uid,
    task_id, groups: newGroupVec, replaces: oldGroupVec, center, enter_distance, exit_distance }`,
    executed by 032 with 046's `register_daily_task_groups(world, uid, scene, groups)`;
