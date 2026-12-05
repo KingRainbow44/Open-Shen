@@ -1266,21 +1266,29 @@ pub(crate) fn set_var(
     Ok(())
 }
 
-/// The console's `dailytask resetvar`: official GM `DAILYTASK RESETVAR`, the only var reset.
+/// Console `dailytask resetvar`, official GM `DAILYTASK RESETVAR`; false when no vars were held.
 pub fn reset_vars_by_gm(
     world: &mut World,
     player: Entity,
     task: Option<u32>,
-) -> Result<(), Retcode> {
+) -> Result<bool, Retcode> {
     let Some(tasks) = world.get::<DailyTasks>(player) else {
-        return Ok(());
+        return Ok(false);
     };
-    let lengths: Vec<(u32, usize)> = tasks
-        .vars
-        .iter()
-        .filter(|(id, _)| task.is_none_or(|task| task == **id))
-        .map(|(&id, values)| (id, values.len()))
-        .collect();
+    let lengths: Vec<(u32, usize)> = match task {
+        Some(id) => tasks
+            .vars
+            .get(&id)
+            .map(|values| (id, values.len()))
+            .into_iter()
+            .collect(),
+        None => tasks
+            .vars
+            .iter()
+            .map(|(&id, values)| (id, values.len()))
+            .collect(),
+    };
+    let held = lengths.iter().any(|&(_, len)| len > 0);
 
     for (id, len) in lengths {
         for index in 0..len {
@@ -1288,7 +1296,7 @@ pub fn reset_vars_by_gm(
         }
     }
 
-    Ok(())
+    Ok(held)
 }
 
 /// Official `onDailyTaskFilterCityReq`: the city is echoed whatever the retcode.
@@ -2742,27 +2750,42 @@ mod tests {
     }
 
     #[test]
-    fn a_gm_set_keeps_every_var_and_a_gm_reset_zeroes_one_task_or_all() {
+    fn a_gm_set_keeps_every_var() {
         let mut harness = refreshed();
         let player = harness.player;
         set_var(&mut harness.world, player, DAILY_SCENE, 1, 1).unwrap();
         set_var(&mut harness.world, player, DAILY_QUEST, 0, 3).unwrap();
 
         set_by_gm(&mut harness.world, player, &[DAILY_COMMON]).unwrap();
-        let kept = (
-            var(&harness.world, player, DAILY_SCENE, 1),
-            var(&harness.world, player, DAILY_QUEST, 0),
-        );
-        let one = reset_vars_by_gm(&mut harness.world, player, Some(DAILY_SCENE));
-        let after_one = (
-            var(&harness.world, player, DAILY_SCENE, 1),
-            var(&harness.world, player, DAILY_QUEST, 0),
-        );
-        let all = reset_vars_by_gm(&mut harness.world, player, None);
 
-        assert_eq!(kept, (1, 3));
-        assert_eq!((one, after_one), (Ok(()), (0, 3)));
-        assert_eq!(all, Ok(()));
+        assert_eq!(tasks(&harness).vars[&DAILY_SCENE], [0, 1]);
+        assert_eq!(tasks(&harness).vars[&DAILY_QUEST], [3]);
+    }
+
+    #[test]
+    fn a_gm_reset_of_one_task_zeroes_only_its_vars() {
+        let mut harness = refreshed();
+        let player = harness.player;
+        set_var(&mut harness.world, player, DAILY_SCENE, 1, 1).unwrap();
+        set_var(&mut harness.world, player, DAILY_QUEST, 0, 3).unwrap();
+
+        let reset = reset_vars_by_gm(&mut harness.world, player, Some(DAILY_SCENE));
+
+        assert_eq!(reset, Ok(true));
+        assert_eq!(tasks(&harness).vars[&DAILY_SCENE], [0, 0]);
+        assert_eq!(tasks(&harness).vars[&DAILY_QUEST], [3]);
+    }
+
+    #[test]
+    fn a_gm_reset_without_an_id_zeroes_every_task() {
+        let mut harness = refreshed();
+        let player = harness.player;
+        set_var(&mut harness.world, player, DAILY_SCENE, 1, 1).unwrap();
+        set_var(&mut harness.world, player, DAILY_QUEST, 0, 3).unwrap();
+
+        let reset = reset_vars_by_gm(&mut harness.world, player, None);
+
+        assert_eq!(reset, Ok(true));
         assert_eq!(tasks(&harness).vars[&DAILY_SCENE], [0, 0]);
         assert_eq!(tasks(&harness).vars[&DAILY_QUEST], [0]);
     }
@@ -2771,12 +2794,16 @@ mod tests {
     fn a_gm_reset_of_a_task_with_no_vars_changes_and_sends_nothing() {
         let mut harness = refreshed();
         let player = harness.player;
+        set_var(&mut harness.world, player, DAILY_QUEST, 0, 3).unwrap();
+        harness.settle();
+        harness.sent();
 
         let reset = reset_vars_by_gm(&mut harness.world, player, Some(DAILY_SCENE));
+        harness.settle();
 
-        assert_eq!(reset, Ok(()));
-        assert!(tasks(&harness).vars.is_empty());
-        assert!(harness.sent().is_empty());
+        assert_eq!(reset, Ok(false));
+        assert!(!tasks(&harness).vars.contains_key(&DAILY_SCENE));
+        assert!(of::<wire::TaskVarNotify>(&harness.sent()).is_empty());
     }
 
     #[test]

@@ -280,11 +280,12 @@ pub struct GenerateInput<'a> {
    picked by the pure `gm_tasks(daily, ids, level)`. Then the refresh's clear, the ids held with
    their level's reward, the refresh's start and broadcast, and `last_refresh` stamped now
    (official `CLEAR` zeroes it, which would let the next login draw a new day over them).
-8. GM: `pub fn reset_vars_by_gm(world, player, task: Option<u32>) -> Result<(), Retcode>`,
+8. GM: `pub fn reset_vars_by_gm(world, player, task: Option<u32>) -> Result<bool, Retcode>`,
    official GM `DAILYTASK RESETVAR`, for 034's console `dailytask resetvar` (QST-275). Official
    `task_var_map_` is only ever cleared by a load; no refresh, `CLEAR` or task change drops a
    var, so vars carry across days. The reset sets each held index of the task (or of every task
    holding vars) to 0 through `set_var`, keeping the list; the first `set_var` refusal stops it.
+   It returns whether any var was held, so the console can say when there was nothing to reset.
 
 ### Encounter points (`daily/attendance.rs`)
 
