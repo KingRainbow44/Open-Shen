@@ -6355,6 +6355,12 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
     `monster_extraction_reads_mark_flag_and_zero_without_one`
   - [ ] **In-game:** walk to group 133004163 (scene 3) until config 163001 (monster 28023001)
     appears; its `SceneEntityAppearNotify` carries `mark_flag` 1.
+- [x] **WLD-431** A monster appears with the attack target its authority client last set (official
+  `SceneMonsterInfo.attack_target_id`), 0 before any.
+  - unit-tested: world-gadget `a_monster_appears_with_the_attack_target_its_client_last_set`
+  - [ ] **In-game:** in co-op, the host fights a hilichurl; a guest joins and walks into sight of
+    it. The guest's `SceneEntityAppearNotify` carries `attack_target_id` equal to the host
+    avatar's entity id, and the hilichurl keeps attacking the host on the guest's screen.
 - [x] **WLD-306** Monster and equip part weapons get their props and HP at spawn (avatar weapons:
   WLD-269).
   - unit-tested: world-gadget `monster_weapons_spawn_with_their_config_props_at_full_hp`

@@ -274,7 +274,7 @@ monster weapons and the monster death pipeline.
   group builder (a script spawn's born type and level route) raising `ANY_MONSTER_LIVE` (at the adjusted level,
   `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
   `ai_config_id`, the `LevelRoute` as `level_route_id`, each weapon's ability state, `is_light`
-  from the script's `LightConfig` and its `MarkFlag`) and `force_alert`
+  from the script's `LightConfig`, its `MarkFlag` and world-combat's cached `AttackTarget`) and `force_alert`
   (`MonsterForceAlertNotify` to group viewers), `spawn_monster` gives each monster its config's
   `SummonSlots`, `leaving_with` (the weapons and the living summons alive by it leave with a
   monster; `summons_alive_by` is also 039's `InfoHooks::leaving_with`), and the saved

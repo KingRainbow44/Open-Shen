@@ -25,7 +25,7 @@ use open_shen_types::{
 use open_shen_world_ability::{
     Abilities, MonsterEmbryos, ability_sync_state, init_monster_abilities,
 };
-use open_shen_world_combat::{Life, init_monster_props};
+use open_shen_world_combat::{AttackTarget, Life, init_monster_props};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, Group, GroupViewers};
@@ -576,6 +576,9 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
         level_route_id: world.get::<LevelRoute>(entity).map_or(0, |route| route.0),
         is_light: world.get::<LightConfig>(entity).is_some(),
         mark_flag: world.get::<MarkFlag>(entity).map_or(0, |flag| flag.0),
+        attack_target_id: world
+            .get::<AttackTarget>(entity)
+            .map_or(0, |target| target.0.raw()),
         ..SceneMonsterInfo::default()
     };
     info.entity = Some(scene_entity_info::Entity::Monster(monster_info));
@@ -846,6 +849,27 @@ mod tests {
         let monster = harness.monster(group, 1).unwrap();
 
         assert_eq!(info(&harness.world, monster).mark_flag, 16);
+    }
+
+    #[test]
+    fn a_monster_appears_with_the_attack_target_its_client_last_set() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1 }}"
+        ));
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let monster = harness.monster(group, 1).unwrap();
+        assert_eq!(info(&harness.world, monster).attack_target_id, 0);
+
+        let target = EntityId::from_raw(16_777_300);
+        harness
+            .world
+            .entity_mut(monster)
+            .insert(AttackTarget(target));
+
+        assert_eq!(info(&harness.world, monster).attack_target_id, target.raw());
     }
 
     #[test]
