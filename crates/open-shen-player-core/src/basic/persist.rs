@@ -124,7 +124,8 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             end_secs: bin.chat_block_end_time,
         },
     ));
-    if bin.login_on_birthday {
+    // Saves from before the mark: the birthday mail only goes out on a birthday login.
+    if bin.login_on_birthday || bin.birthday_benefit_year > 0 {
         world.entity_mut(root).insert(LoginOnBirthday);
     }
     Ok(())
@@ -427,6 +428,27 @@ mod tests {
             end_secs: 1_800_000_000,
         };
         assert_eq!(world.get::<ChatBlock>(player), Some(&block));
+    }
+
+    #[test]
+    fn a_save_from_before_the_mark_with_a_birthday_mail_loads_marked() {
+        let mut harness = Harness::spawned();
+        let envelope = harness.snapshot();
+        let unmarked = Harness::restored(&envelope, NOW, false);
+        assert!(
+            unmarked
+                .world
+                .get::<LoginOnBirthday>(unmarked.player)
+                .is_none()
+        );
+
+        let player = harness.player;
+        let benefit = BirthdayBenefit { last_year: 2025 };
+        harness.world.entity_mut(player).insert(benefit);
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+        let marked = restored.world.get::<LoginOnBirthday>(restored.player);
+        assert!(marked.is_some());
     }
 
     #[test]
