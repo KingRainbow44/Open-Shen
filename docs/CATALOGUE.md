@@ -3408,11 +3408,21 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `of scene 3 registered` (or scene 4, 5, 6) line under `world{kind=Home`, and after leaving the
     realm the big world's dynamic groups (an open commission's, a slab camp) still load.
 - [x] **WLD-116** Replaceable groups: a group whose replacement loads unloads (once the script made
-  it replaceable), and unregistering the replacement brings it back.
+  it replaceable), and unregistering the replacement brings it back. Only an active replacer
+  hides a group (official `all_replaced_groups_set_`): a registered one anywhere in the scene, or
+  one unregistered and left loaded until out of range, that no other active replacer replaces.
   - unit-tested: world-group `a_replaced_group_unloads_when_its_replacement_loads`,
     `a_group_that_is_not_replaceable_stays_beside_its_replacement_until_made_so`,
     `unregistering_a_replacing_group_brings_the_replaced_one_back`,
-    `find_or_load_skips_a_replaceable_group_whose_replacement_is_loaded`,
+    `a_replacement_left_for_range_hides_the_replaced_group_until_it_unloads`,
+    `a_replacing_group_whose_registration_left_with_its_player_replaces_nothing`,
+    `a_registered_replacement_out_of_range_still_hides_the_replaced_group`,
+    `a_registered_replacement_out_of_range_unloads_the_replaced_group_at_once`,
+    `a_forced_unregister_of_a_replacement_out_of_range_brings_the_replaced_group_back_at_once`,
+    `a_registration_left_with_its_player_reloads_at_the_next_anchor_move`,
+    `a_group_whose_replacement_is_itself_replaced_comes_back`,
+    `find_or_load_skips_a_replaceable_group_whose_replacement_is_registered`,
+    `find_or_load_loads_a_group_whose_replacement_is_loaded_but_not_registered`,
     `a_set_where_one_group_replaces_another_cannot_register`,
     `a_registered_replacement_refuses_only_a_replaceable_group`,
     `a_registered_replacement_that_is_itself_replaced_refuses_nothing`,
@@ -3422,6 +3432,10 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   - [ ] **In-game:** at scene 3 group 133001090, once its script has called `SetGroupReplaceable`
     and its quest registers group 133001297, the 133001090 entities go and the 133001297 ones
     appear, as official.
+  - [ ] **In-game:** run `dailytask set 10102` and go to its marker (group 133001306, scene 3, near
+    x 1875, z -1548): the camp group 133001034 there goes and 133001306's monsters appear. Defeat
+    all 8, then relog at once and go back to the marker; 133001306 is gone and 133001034's camp
+    stands again. The relog half needs QST-117's check passing first (133001306 unregistered).
 - [x] **WLD-117** NPC groups: the scene entry sends one `GroupSuiteNotify` naming every NPC group, a
   loading NPC group sends its suite and an unloading one `GroupUnloadNotify`; a group a
   `SceneNpcBorn` entry names counts as an NPC group.
@@ -10281,6 +10295,7 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
 - [x] **QST-117** A finished commission's groups unregister 1800 s later, or at once when the player leaves.
   - unit-tested: player-quest `a_finished_task_s_groups_unregister_after_the_delay`, `leaving_unregisters_a_finished_task_s_groups_at_once`
   - [ ] **In-game:** finish a monster commission, log out and stay out past the 120 s reconnect grace (a relog inside it keeps the player and its groups, as official `time_wait_reconnect`), then log in and go back to its marker; its groups are gone without waiting the 30 minutes.
+  - [ ] **In-game:** finish a monster commission, relog at once and go back to its marker; its groups are gone without waiting the 30 minutes.
     - FAIL 2026-12-04 C-15: commission 10102 finished (8/8, reward in the bag), relog at once and back at the marker; group 133001306's gadgets (configs 3241, 3242) appear again, and the camp group 133001034 it replaced does not come back.
 - [x] **QST-118** The daily bonus: with four of the day's commissions done, Katheryne's reward talk (or `TakeDailyTaskScoreRewardReq`) takes the score reward once.
   - unit-tested: player-quest `the_score_reward_needs_enough_finished_tasks_and_is_taken_once`, `finishing_the_score_talk_takes_the_score_reward_once`

@@ -215,6 +215,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **C-20** (built) `gcg hand <card_id>` puts an action card into the target's duel hand at once
   (official GM `HAND`), so a single-card check needs no drawing. Tests: ACC-313, then GCG-71,
   GCG-80.
+- [ ] **C-15** (half fixed for rerun) After finishing commission 10102 and a relog, group
+  133001306 showed again and the camp 133001034 it replaced stayed away. The camp now returns as
+  soon as 133001306 stops being an active replacer (046, 12-05 entries); 133001306 still showing
+  is open. Tests: QST-117, then WLD-116.
 - [ ] **B8** (not a server position bug) `tp 494 613 -1601` inside dungeon 1139 (scene 20134)
   dropped the avatar to an `ABYSS` death, and so did revives at waypoint 7: the server sent the
   typed spot; the 7.2 client seems to draw no floor there (034, 12-04 entry). Rerun after a walk
@@ -294,7 +298,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.12** Game time (2 tests): WLD-92, WLD-94
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (2 tests): WLD-96, WLD-97
 - [ ] **WLD 2.14** Cutscenes and avatar routes (2 tests): WLD-101, WLD-103
-- [ ] **WLD 3.1** Group loading and unloading (16 tests): WLD-107, WLD-109, WLD-111, WLD-112, WLD-114, WLD-116, WLD-119, WLD-120, WLD-121, WLD-122, WLD-108, WLD-106
+- [ ] **WLD 3.1** Group loading and unloading (17 tests): WLD-107, WLD-109, WLD-111, WLD-112, WLD-114, WLD-116, WLD-119, WLD-120, WLD-121, WLD-122, WLD-108, WLD-106
 - [ ] **WLD 3.2** Suites and flow groups (9 tests): WLD-124, WLD-125, WLD-126, WLD-128, WLD-129
 - [ ] **WLD 3.3** Triggers, events, variables and timers (3 tests): WLD-130, WLD-134, WLD-135
 - [ ] **WLD 3.4** Regions (7 tests): WLD-136, WLD-137, WLD-140, WLD-138
