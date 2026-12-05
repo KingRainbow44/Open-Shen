@@ -588,8 +588,7 @@ fallback.
 - State, `exec/mixins/frigid.rs`: `FrigidMeter { frigid, energy }` on the player, runtime only,
   mirrored to the player's team entity as `SGV_SnezhnayaFrigid` and `SGV_SnezhnayaEnergy`
   (044's `set_server_global_value`; both keys read from `CONST_VALUE_SNEZHNAYA_FRIGID_GV` and
-  `CONST_VALUE_SNEZHNAYA_ENERGY_GV`) whenever the team entity's copy differs, so a team entity
-  respawned by a scene change takes the values on the next tick. Every team entity is spawned
+  `CONST_VALUE_SNEZHNAYA_ENERGY_GV`) whenever the team entity's copy differs. Every team entity is spawned
   holding both values (the player's meter, else a new one), seeded without a notify before its
   abilities build, so they reach the client in its `team_ability_info`'s
   `sgv_dynamic_value_map` before it appears: the client's watchers then bind (UI above), on
