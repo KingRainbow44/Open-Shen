@@ -776,7 +776,9 @@ and info hooks, and the moderation callout.
   player-core's `check_client_unlock`, world-scene's reach answered as `DISTANCE_LONG`, then
   `unlock_point` and `announce_point_unlock`), `SceneTransToPointReq` (point 0 the born spot,
   another scene only a world or a room, the world owner's unlocks, `begin_transfer` with
-  `TransPoint`, then `ANY_MANUAL_TRANSPORT` to the quests; refused in a dungeon), `PersonalSceneJumpReq` (without open hours), the
+  `TransPoint`, then `ANY_MANUAL_TRANSPORT` to the quests; from a domain, official
+  `trySettleCurDungeonBeforeTransfer`: a lone running run skips the life check, and world-dungeon's
+  `leave_to` takes the player to the waypoint), `PersonalSceneJumpReq` (without open hours), the
   `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid` (with feature-exploration, the
   city levels too), `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
