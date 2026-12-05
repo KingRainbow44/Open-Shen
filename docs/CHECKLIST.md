@@ -236,9 +236,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **C-38** (waiting: pack script) Lithic Spear's Shield absorbed nothing and showed 0: the
   pack's `Card_Weapon_3114021` puts Shield points on the weapon, where official creates status
   301101 on the holder. Tests: GCG-73 (Lithic Spear).
-- [ ] **B-57** (207 fixed for rerun, 206 waiting) The music game book coin (207) and the pose shop
-  coin (206) could not be held, so their shops were unbuyable. 207 is now a currency on its 7.2
-  prop (ACC-337); 206 waits on a build (section 4). Tests: ACC-337, FEA-40.
+- [ ] **B-57** (fixed for rerun) The music game book coin (207) and the pose shop coin (206)
+  could not be held, so their shops were unbuyable. Both are now currencies on their 7.2 props
+  (ACC-337), 206 on 10053, which the Theater's run coin no longer writes. Tests: ACC-337, FEA-40,
+  FUT-11.
 - [ ] **B-60** (fixed for rerun) The tribe exp item 319 could not be given, so no tribe level
   reward could wait for the map's mark, and city 6's reputation info answered -1. 319 to 324 are
   now tribe exp items (ACC-337) and city 6 answers its info (FEA-315). Tests: PRO-97, FEA-315.
@@ -268,7 +269,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 13** Gadgets and widgets (31 tests): WLD-154, WLD-169, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-194, FEA-385, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, QST-244, FEA-197, WLD-410, FEA-372
 - [ ] **Batch 14** Shop, gacha, battle pass (19 tests): FEA-10, FEA-38, FEA-40, FEA-355, PRO-140, QST-255, FEA-376, FEA-378, FEA-379, QST-145, FEA-399, FEA-377, FEA-404, FEA-50
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (32 tests): WLD-162, WLD-169, WLD-173, WLD-178, WLD-179, WLD-182, WLD-184, WLD-188, WLD-167, WLD-321, FEA-287, FEA-176, WLD-340, WLD-239
-- [ ] **Batch 16** Other (54 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, PRO-83, PRO-132, PRO-140, ACC-290, QST-129, CMB-132
+- [ ] **Batch 16** Other (55 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, PRO-83, PRO-132, PRO-140, ACC-290, QST-129, CMB-132
 - [ ] **Batch 17** Card game duels (205 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-89, GCG-32, PRO-142, QST-37, GCG-2, GCG-16, GCG-29, GCG-30, GCG-35, GCG-42, GCG-50, GCG-105, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-292, GCG-100, GCG-101, GCG-49, GCG-67, GCG-81
 - [ ] **Batch 18** Server config and restarts (71 tests): ACC-10, ACC-86, ACC-95, WLD-52, WLD-190, WLD-193, WLD-210, WLD-214, WLD-228, WLD-229, WLD-276, CMB-5, CMB-27, CMB-126, CMB-132, CMB-133, CMB-30, CMB-65, CMB-88, DUN-28, DUN-87, DUN-51, QST-246, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-226, PRO-88, PRO-275, PLT-114, PLT-124, CMB-109, CMB-131, PLT-68, PLT-142, PLT-59, CMB-169, HOM-14, HOM-15, PLT-312, PLT-108, CMB-175
 - [ ] **Batch 19** Packet checks (read the gate trace) (108 tests): ACC-263, WLD-50, WLD-412, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-40, PRO-193, PRO-196, PRO-200, PRO-47, PRO-48, PRO-56, PRO-57, PRO-59, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-229, PRO-231, PRO-232, PRO-233, PRO-235, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-118, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, HOM-77, PRO-105, WLD-65, PRO-163, PRO-165, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-314, PRO-26, CMB-52, CMB-71, QST-291, PRO-322, FEA-243, CMB-164, WLD-105, PRO-127, CMB-38, ACC-333
@@ -583,7 +584,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
 ### Waiting
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
-- [ ] build (who holds item 206, the pose shop coin: the 7.2 client reads it from `PLAYER_ROLE_COMBAT_COIN` (10053), the prop the Theater's run coin writes here; 055 open question 1): FEA-40 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
 - [ ] client recovery (the 7.2 schema does not list `RoguelikeGadgetInfo`'s fields, so the operators' room info goes out at the base numbers): FEA-283 (test)

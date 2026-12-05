@@ -481,8 +481,9 @@ the repository to pin them against, so the golden list in
 current value stays at its max, agent). The four climate props (`CurClimateMeter` 10035 in
 hundredths, `CurClimateType`, `CurClimateAreaId`, `CurClimateAreaClimateType`) are written by
 032's seam from 039's `ClimateMeter` through `set_prop`, and read back at login to restore it
-(official saves the meter and type in `PlayerBasicCompBin`). The spring and `RoleCombatCoin`
-props are `Feature` props with no writer yet, sent as 0; 055's on-gain `ITEM_USE_ADD_PHLOGISTON`
+(official saves the meter and type in `PlayerBasicCompBin`). The spring props are `Feature` props
+with no writer yet, sent as 0; `RoleCombatCoin` (10053) is a `Currency` prop, 055's pose shop
+coin 206; 055's on-gain `ITEM_USE_ADD_PHLOGISTON`
 writes `CurPhlogiston`, capped at the 7.2 const `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT`, and the
 game seam mirrors it onto the team entity's `SGV_PlayerTeam_Phlogiston`, which the 7.2 bar reads.
 
@@ -2095,3 +2096,6 @@ each proves:
   declaration order) confirm `MusicGameBookCoin` at 10058. `BeyondCostumeTransCoin` (10061),
   `BeyondCostumeGachaCoin` (10065) and their wait-sub props (10062, 10066) are `Currency` props:
   055's coins 234 and 232 and what is owed of them.
+- [12-05-2026] (055 knock-on, open question 1): `RoleCombatCoin` (10053) is a `Currency` prop,
+  the pose shop coin 206 of 055's material map; the Theater's run coin no longer writes it (082
+  open question 5). A save still holding 10053 has it dropped at load, as every `Currency` prop.

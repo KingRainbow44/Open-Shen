@@ -115,14 +115,17 @@ pub enum AppliedVirtual { AvatarExp, AdventureExp, FetterExp, HomeExp, GcgExp, T
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Currency {
-    Primogem, Mora, Genesis, RealmCurrency, Resin, LegendaryKey, GcgCoin, MusicGameBookCoin,
+    Primogem, Mora, Genesis, RealmCurrency, Resin, LegendaryKey, GcgCoin, RoleCombatCoin,
+    MusicGameBookCoin, BeyondCostumeGachaCoin, BeyondCostumeTransCoin,
 }
 
 impl Currency {
-    pub const ALL: [Self; 8] = [/* ... */];
-    /// 201, 202, 203, 204, 106, 107, and the 7.2 card game (205) and music game book (207) coins.
+    pub const ALL: [Self; 11] = [/* ... */];
+    /// 201, 202, 203, 204, 106, 107, and the 7.2 card game (205), pose shop (206), music game
+    /// book (207) and Beyond exchange (232, 234) coins.
     pub const fn item_id(self) -> ItemId;
-    /// Hcoin, Scoin, Mcoin, HomeCoin, Resin, LegendaryKey, GcgCoin, MusicGameBookCoin.
+    /// Hcoin, Scoin, Mcoin, HomeCoin, Resin, LegendaryKey, GcgCoin, RoleCombatCoin,
+    /// MusicGameBookCoin, BeyondCostumeGachaCoin, BeyondCostumeTransCoin.
     pub const fn prop(self) -> PlayerProp;
     pub const fn not_enough(self) -> Retcode;  // HCOIN_NOT_ENOUGH, SCOIN_NOT_ENOUGH, ...
     pub fn from_item(id: ItemId) -> Option<Self>;
@@ -170,7 +173,12 @@ the refused ones to the lists below, so a new row or a new class shows.
   `PROP_PLAYER_BEYOND_COSTUME_TRANS_COIN` 10061), each owing on its `PROP_PLAYER_BEYOND_WAIT_SUB_*`
   prop (10066, 10062), with the 7.2 client's `RET_BEYOND_COSTUME_GACHA_COIN_*` (16013, 16014) and
   `RET_BEYOND_COSTUME_TRANS_COIN_*` (16019, 16020), which base `retcode.proto` lacks; no cap below
-  `u32`. The mapping is the 7.2 client's virtual item count lookup (below).
+  `u32`. 206, the pose shop coin (shop type `SHOP_TYPE_NPC_WOLF_POSE` 2100 is priced in it alone;
+  rewards 700111 to 700113 grant one each), is `Currency::RoleCombatCoin` on
+  `PROP_PLAYER_ROLE_COMBAT_COIN` (10053), with `ROLE_COMBAT_COIN_NOT_ENOUGH` (1603) and
+  `ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602). The Theater's run coin is not on that prop (082 open
+  question 5). Its neighbours 10052 and 10054 are other props, so there is no wait-sub prop and no
+  debt; no cap below `u32`. The mapping is the 7.2 client's virtual item count lookup (below).
 - Applied on gain (`AppliedVirtual`): the exps (101, 102, 105, 121, 146), the reputation exps
   (city rows' `virtualItemId`, 314 to 318) and the tribe exps (`TribeExp`, the
   `TribalReputation` rows' `virtualItemId`, 319 to 324 in 7.2), each emitting `ItemsObtained`
@@ -183,8 +191,7 @@ the refused ones to the lists below, so a new row or a new class shows.
   and 117 (the mechanicus comp's coin).
 - Refused by official 3.4 itself, so refused here: 108 (aster progress), 123, 142, 155 and 156
   (no `addVirtualItem` case).
-- Post-3.4 with no storage built, refused: 157 to 167, 169 to 189, 191 to 200, 206 (the
-  `SHOP_TYPE_NPC_WOLF_POSE` 2100 coin, open question 1), 231, 233, 235 to 245 (the other Beyond
+- Post-3.4 with no storage built, refused: 157 to 167, 169 to 189, 191 to 200, 231, 233, 235 to 245 (the other Beyond
   coins, below) and 401 to 407. 168, the coin of the treasure hunt V4 activity (5174's
   `activityCoinIdList`, priced by shop 1041), is an `ActivityCoins` coin: official 3.4 has no
   such activity, and the 7.2 client's lookup reads 168 through its activity module, as it reads
@@ -1794,13 +1801,10 @@ gadgets) under the feature each proves:
 
 ## Open questions
 
-1. Virtual item 206 (the pose shop coin, shop type 2100; rewards 700111 to 700113 grant one
-   each): the 7.2 client's virtual item count lookup (0x148450A90, case 206) reads it from
-   `PROP_PLAYER_ROLE_COMBAT_COIN` (10053), and 7.2 has `RET_ROLE_COMBAT_COIN_NOT_ENOUGH` (1603) and
-   `_EXCEED_LIMIT` (1602). Here `feature-role-combat` writes that prop as the Theater run's coin
-   (reset to 0 with the run). Holding 206 as a currency on 10053 would give the prop two writers,
-   so it stays refused until it is decided which one 10053 is: the run coin, or a kept 206 count
-   with the run coin only in `RoleCombatCoinChangeNotify`.
+1. Answered (12-05, client): virtual item 206 (the pose shop coin) is a kept count on
+   `PROP_PLAYER_ROLE_COMBAT_COIN` (10053). The 7.2 client's virtual item count lookup
+   (0x148450A90, case 206) reads it there, while the Theater module keeps its run coin from 312
+   and 7853 and never reads 10053 (082 open question 5). Written into "Virtual items by storage".
 
 Answered and written into the design above: the exceed notify (`ActionReason` is a
 struct carrying the official show flag and message type, and the checks send the notify), and the
@@ -2765,4 +2769,11 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `the_beyond_exchange_coins_are_granted_onto_their_7_2_props`,
   `the_treasure_hunt_coin_is_kept_on_the_activity_coins`, the currency golden lists, and the pack
   test pinning 232, 234, 168 and the `TribeExp` class of 319 to 324. In-game checks under ACC-337,
+  not run.
+- [12-05-2026] (open question 1, `fix/player-core-role-combat-coin-prop`): the Theater run coin
+  left prop 10053 (082 open question 5), so 206 is `Currency::RoleCombatCoin` on it, with no
+  debt; the console `give`, rewards 700111 to 700113 and the pose shop (2100) take it. Tests:
+  player-core `the_pose_shop_coin_is_granted_and_spent_as_the_role_combat_coin_prop`, the
+  currency golden lists, the classify test and the pack test pinning 206; feature-shop
+  `pose_shop_goods_are_bought_with_the_pose_shop_coin`. In-game checks under ACC-337 and FEA-40,
   not run.
