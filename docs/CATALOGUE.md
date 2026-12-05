@@ -5773,7 +5773,7 @@ Crates: world-gadget (`platform.rs`, `route.rs`, `rotation.rs`). Plans: 048. Mil
     `the_rot_angle_axis_is_x_by_default_and_y_or_z_when_named`,
     `a_turn_applies_its_axis_angle_after_the_base`, `a_spin_turns_about_its_axis_after_the_start`,
     `euler_angles_convert_like_unity_quaternion_euler`
-  - [ ] **In-game:** at scene 3 group 133003439, watch the moving target (config 3834, gadget
+  - [x] **In-game:** at scene 3 group 133003439, watch the moving target (config 3834, gadget
     70380002, `ROT_ANGLE` route 3003233) run, walk out of its sight and back; it reappears turned as
     the client keeps turning it, with no snap.
   - [ ] **In-game:** follow the seelie on `ROT_ROUND` route 310600152 (scene 3 group 131061695) to
