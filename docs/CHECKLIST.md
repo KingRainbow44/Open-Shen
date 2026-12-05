@@ -653,7 +653,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "GCG week guest open conditions"): GCG-43 (test)
 - [ ] server data (079 "Gacha banners and pools", all but banners 316 to 318 and their pools): FEA-2, FEA-18, FEA-23, FEA-31 (test), PLT-265
 - [ ] server data (079 "Gadget chain event groups"): WLD-369 (test)
-- [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
+- [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162, QST-286 (test)
 - [ ] server data (079 "Gadget play configs"): WLD-202 (test)
 - [ ] server data (079 "Gallery and activity ability groups", the 335 of the 575 gallery names the pack does not define): WLD-331
 - [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and the weapons of 60 of the 124 avatars, 12-04): ACC-177 (test)
