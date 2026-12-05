@@ -1952,3 +1952,11 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
     needs the vehicle to come from that request are not readable statically. The server keeps
     answering `INVALID_WIDGET_MATERIAL_ID` (220076 has no kind). QST-171's Sorush check names the
     runtime read that settles it.
+- [12-05-2026] (09:03:30) On `fix/game-miracle-ring-reward` (B-55): the charged ring dies through
+  its `KillSelf` ability, whose queued leave despawned it ahead of the death pipeline's `OnDie`, so
+  `ring_died` never ran (no reward, no drop result, the ring left placed). Fixed in world-gadget's
+  `kill_self.rs` (045 Progress 12-05); the view-exit and scene teardown destroys are unchanged.
+  The regression is pinned by world-gadget's `kill_self` tests: the game crate cannot run the
+  `KillSelf` action, so its ring tests reach the reward through `die_by_script` (which passed
+  before the fix too) and check a view-exit destroy grants nothing. The FEA-372 finish check
+  keeps its FAIL line until it is run in-game.
