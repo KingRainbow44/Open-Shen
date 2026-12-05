@@ -819,7 +819,7 @@ pools = {
     const FULL: &str = r#"
 local base_info = { group_id = 133001004 }
 monsters = {
-	{ config_id = 4100, monster_id = 21010101, pos = { x = 1.5, y = 2, z = 3 }, rot = { x = 0, y = 90, z = 0 }, level = 20, drop_tag = "丘丘人", isOneoff = true, affix = { 1001, 1002 }, pose_id = 9003, area_id = 1, is_light_config = true, mark_flag = 7 }
+	{ config_id = 4100, monster_id = 21010101, pos = { x = 1.5, y = 2, z = 3 }, rot = { x = 0, y = 90, z = 0 }, level = 20, drop_tag = "丘丘人", isOneoff = true, affix = { 1001, 1002 }, pose_id = 9003, area_id = 1, is_light_config = true }
 }
 npcs = {
 	{ config_id = 4200, npc_id = 1500, pos = { x = 4, y = 5, z = 6 }, rot = { x = 0, y = 0, z = 0 }, area_id = 1 }
@@ -1740,13 +1740,22 @@ suites = { { } }
 
     #[test]
     fn monster_extraction_reads_mark_flag_and_zero_without_one() {
-        let group = load(FULL).unwrap();
-        let flags: Vec<u32> = group
+        let group = load(
+            r#"
+monsters = {
+    { config_id = 1, monster_id = 28023001, pos = { x = 0, y = 0, z = 0 }, mark_flag = 1 },
+    { config_id = 2, monster_id = 28023001, pos = { x = 0, y = 0, z = 0 } },
+}
+suites = { { } }
+"#,
+        )
+        .unwrap();
+
+        let flags: Vec<_> = group
             .monsters
             .iter()
             .map(|monster| monster.mark_flag)
             .collect();
-        assert_eq!(flags[0], 7);
-        assert!(flags[1..].iter().all(|flag| *flag == 0));
+        assert_eq!(flags, [1, 0]);
     }
 }
