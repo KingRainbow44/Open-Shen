@@ -1136,3 +1136,7 @@ each proves:
   handbook and both `TowerAllDataRsp` briefs now leave out the others (`passed_corridor`, the
   first visit's rule). The 12 summaries kept from the start of a schedule stay a plan pick.
   In-game: DUN-55's floor 8 check, not run.
+- [12-05-2026] (05:55:30) `fix/tower-release-audit`: `TowerAllDataRsp.valid_tower_record_num`
+  is now sent as official 3.4 `requestAllData` does, the count of kept summaries, here the
+  finished periods past the corridor. `daily_floor_id` and `daily_level_index` stay unfilled.
+  In-game: DUN-55's `valid_tower_record_num` check, not run.

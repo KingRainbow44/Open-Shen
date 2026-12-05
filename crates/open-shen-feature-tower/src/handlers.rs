@@ -77,6 +77,7 @@ pub(crate) fn on_all_data(
         schedule_start_time: sched.as_ref().map_or(0, |sched| secs(sched.start)),
         floor_open_time_map,
         is_finished_entrance_floor: finished_entrance(tables, &view.records),
+        valid_tower_record_num: finished.len() as u32,
         is_first_interact,
         monthly_brief: latest_brief,
         last_schedule_monthly_brief,
@@ -639,5 +640,32 @@ mod tests {
 
         assert_eq!(rsp.monthly_brief, None);
         assert_eq!(rsp.last_schedule_monthly_brief, None);
+    }
+
+    #[test]
+    fn all_data_counts_the_finished_months_past_the_corridor() {
+        let mut harness = Harness::new();
+        let month = |best_floor_index| MonthlySummary {
+            best_floor_index,
+            best_level_index: 1,
+            ..MonthlySummary::default()
+        };
+        {
+            let mut records = harness
+                .world
+                .get_mut::<TowerRecords>(harness.player)
+                .unwrap();
+            records.summaries.insert(TowerScheduleId(0), month(3));
+            records
+                .summaries
+                .insert(TowerScheduleId(PREVIOUS_SCHEDULE), month(2));
+            records
+                .summaries
+                .insert(TowerScheduleId(SCHEDULE), month(4));
+        }
+
+        let rsp = all_data(&mut harness, false);
+
+        assert_eq!(rsp.valid_tower_record_num, 1);
     }
 }
