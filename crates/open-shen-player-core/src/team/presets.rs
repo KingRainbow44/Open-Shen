@@ -8,6 +8,7 @@ use tracing::warn;
 
 use super::active::{avatar_team, place_active, set_lead, team_map, write_active};
 use super::facts::WorldFacts;
+use super::lock;
 use super::{TeamId, TeamPreset, TeamRules, Teams};
 use crate::avatar;
 use crate::basic::profile::{CharError, check_chars};
@@ -69,9 +70,9 @@ pub fn set_up_team(
     Ok(())
 }
 
-/// Official `addAvatar`'s `enter_saved_team`; its quest lock and lock teams are not built.
+/// Official `addAvatar`'s `enter_saved_team`; its lock team is not built.
 pub(crate) fn takes_new_avatar(world: &World, player: Entity) -> bool {
-    if WorldFacts::of(world, player).in_mp() {
+    if WorldFacts::of(world, player).in_mp() || lock::is_locked(world, player) {
         return false;
     }
     let formal = world
