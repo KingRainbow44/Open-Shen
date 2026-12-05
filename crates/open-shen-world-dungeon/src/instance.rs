@@ -12,14 +12,14 @@ use open_shen_world_group::challenge::ChallengeFinished;
 use open_shen_world_group::event::{GroupMonstersCleared, raise_now};
 use open_shen_world_group::reset_instance_groups;
 use open_shen_world_scene::area::reset_instance_forces;
-use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason, set_return_location};
+use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason};
 use open_shen_world_scene::events::{LeftScene, TransferFinished};
 use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
 
 use crate::data::{notify_kills, notify_revise_level};
 use crate::def::{DungeonDef, PlayType};
-use crate::enter::{QuitReason, ReturnPoint, quit};
+use crate::enter::{QuitReason, ReturnPoint, quit, save_return_point};
 use crate::events::DungeonStarted;
 use crate::level_config::init_level_configs;
 use crate::pass::{PassInput, PassState, PassTracker};
@@ -258,13 +258,13 @@ fn send_out(world: &mut World, uid: Uid) {
     }
 }
 
-/// After the join, which wrote `prev_*` from where the player stood, so a logout uses the entrance.
+/// Runs after the join wrote `prev_*` from the owner's spot, so its logout uses the entrance.
 fn keep_return_location(world: &mut World, uid: Uid) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
     if let Some(back) = world.get::<ReturnPoint>(player).copied() {
-        set_return_location(world, player, back.scene_id, back.pos, back.rot);
+        save_return_point(world, player, back);
     }
 }
 
