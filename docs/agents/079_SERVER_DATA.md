@@ -4417,6 +4417,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   every skill order, every artifact set and the other 62 avatars' weapons.
 - [12-04-2026] ACC-177: pack `7.2.0-wave105` gives 64 of the 124 rows `weapons`. Still missing:
   every skill order, every artifact set and the other 60 avatars' weapons.
+- [12-05-2026] ACC-177: pack `7.2.0-wave106` gives 67 of the 124 rows `weapons`. Still missing:
+  every skill order, every artifact set and the other 57 avatars' weapons.
 
 ### GCG tavern character quests
 

@@ -1226,7 +1226,7 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
   - [ ] **In-game:** open an avatar's recommended artifact sets and its recommended weapons on the
     character screen; each lists the sets and weapons official recommends for that avatar.
     - waiting: client recovery (IDA: what the set entry's two uint32 lists and two maps and the reliquary responses' 7.2-only pairs of two uint32s at 7 and 9 hold: the 9326 handler caches both per avatar and slot, their page readers are untraced, 009 12-01; 9326's set lists at 2 and 8 are not in base; the weapon entry's availability rule is unread and sent as `NONE`)
-    - waiting: server data (079 "Gameplay recommendation config": the artifact sets and the weapons of the 60 avatars whose row has none, 12-04)
+    - waiting: server data (079 "Gameplay recommendation config": the artifact sets and the weapons of the 57 avatars whose row has none, 12-05)
   - [ ] **In-game:** with a `Server/GameplayRecommendation.json` row listing an avatar's
     `weapons`, open the page that asks 28383's weapon variant (1901, or 989 for an element) for that
     avatar; the page lists the row's weapons in order with their tiers, and an avatar without a row
