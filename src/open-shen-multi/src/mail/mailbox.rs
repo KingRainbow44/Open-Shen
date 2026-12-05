@@ -406,7 +406,7 @@ impl Mailbox {
         Ok(Some(id))
     }
 
-    /// The ids changed; `Delete` skips mails with unclaimed items and starred mails.
+    /// The ids changed; `Delete` skips a mail being claimed, so a refused append can put it back.
     pub(crate) fn update(&mut self, op: MailUpdate, ids: &[MailId]) -> Vec<MailId> {
         let mut changed = Vec::new();
         for &id in ids {
@@ -425,6 +425,17 @@ impl Mailbox {
         }
 
         changed
+    }
+
+    /// `[multi.mail] strict_delete`'s filter, stricter than official: no unclaimed or starred mail.
+    pub(crate) fn strictly_deletable(&self, ids: &[MailId]) -> Vec<MailId> {
+        let deletable = |mail: &Mail| {
+            mail.attachment != Attachment::Unclaimed && mail.importance != Importance::Starred
+        };
+        let kept = ids
+            .iter()
+            .filter(|id| self.mails.get(*id).is_some_and(deletable));
+        kept.copied().collect()
     }
 
     /// Marks the unclaimed, unexpired mails among `ids` `Claiming`, one claim per type and reason.
@@ -527,13 +538,7 @@ fn apply_update(op: MailUpdate, mail: &mut Mail) -> bool {
         MailUpdate::Unstar => {
             mem::replace(&mut mail.importance, Importance::Normal) == Importance::Starred
         }
-        MailUpdate::Delete => {
-            let held = matches!(
-                mail.attachment,
-                Attachment::Unclaimed | Attachment::Claiming(_)
-            );
-            !held && mail.importance != Importance::Starred
-        }
+        MailUpdate::Delete => !matches!(mail.attachment, Attachment::Claiming(_)),
     }
 }
 
@@ -847,16 +852,40 @@ pub(crate) mod tests {
         assert_eq!(ids(&mailbox), [3]);
     }
 
-    #[test]
-    fn delete_skips_unclaimed_and_starred_mails() {
-        let mut mailbox = mailbox_of(&[vec![item(201, 1)], vec![], vec![], vec![item(202, 1)]]);
+    fn starred_unclaimed_claimed_and_claiming() -> Mailbox {
+        let mut mailbox = mailbox_of(&[
+            vec![item(201, 1)],
+            vec![],
+            vec![],
+            vec![item(202, 1)],
+            vec![item(203, 1)],
+        ]);
         mailbox.update(MailUpdate::Star, &[id(2)]);
         mailbox.claim(&[id(4)], NOW, || request(1));
         mailbox.confirm(request(1));
+        mailbox.claim(&[id(5)], NOW, || request(2));
+        mailbox
+    }
 
-        let deleted = mailbox.update(MailUpdate::Delete, &[id(1), id(2), id(3), id(4), id(9)]);
+    #[test]
+    fn delete_removes_any_mail_but_one_being_claimed() {
+        let mut mailbox = starred_unclaimed_claimed_and_claiming();
+
+        let asked = [id(1), id(2), id(3), id(4), id(5), id(9)];
+        let deleted = mailbox.update(MailUpdate::Delete, &asked);
+        assert_eq!(deleted, [id(1), id(2), id(3), id(4)]);
+        assert_eq!(ids(&mailbox), [5]);
+    }
+
+    #[test]
+    fn the_strict_delete_keeps_unclaimed_and_starred_mails() {
+        let mut mailbox = starred_unclaimed_claimed_and_claiming();
+
+        let asked = [id(1), id(2), id(3), id(4), id(5), id(9)];
+        let kept = mailbox.strictly_deletable(&asked);
+        let deleted = mailbox.update(MailUpdate::Delete, &kept);
         assert_eq!(deleted, [id(3), id(4)]);
-        assert_eq!(ids(&mailbox), [1, 2]);
+        assert_eq!(ids(&mailbox), [1, 2, 5]);
     }
 
     #[test]

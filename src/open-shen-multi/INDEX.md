@@ -36,8 +36,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   owner-only delete and owner-only update of the copy flag (`deny_copy`) over
   `BlobKind::Blueprint`, no cache.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
-  cap), `[multi.mail]` (`MailConfig`), `[multi.social]` (`SocialConfig`: friend, ask and
-  blacklist caps over the pack's, `BlacklistCap` with `"unlimited"`, chat history,
+  cap), `[multi.mail]` (`MailConfig`, `strict_delete` off), `[multi.social]` (`SocialConfig`:
+  friend, ask and blacklist caps over the pack's, `BlacklistCap` with `"unlimited"`, chat history,
   `friend_caps_at_ask`), `[multi.match]` (`MatchConfig`: the official match timings) and
   `[multi.gcg]` (`GcgConfig`: shards, reconnect window, AI think time, heartbeat, linger,
   `OperationTimers`),
@@ -136,8 +136,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/mail/mailbox.rs`: The pure mailbox rules: `Mailbox`, `Mail`, `NewMail`, ids, the text
   limits, the item caps (20 for admin and global sends as official muip, 50 for game mails and a
   stored global reloaded), the
-  mailbox cap, the byte budget and making room, expiry, global delivery with its cursor, updates,
-  the claim states and `insert_from_op`.
+  mailbox cap, the byte budget and making room, expiry, global delivery with its cursor, updates
+  (a delete keeps only a mail being claimed; `strictly_deletable` also keeps unclaimed and
+  starred mails), the claim states and `insert_from_op`.
 - `src/mail/mod.rs`: `start`: serves the mail subjects of each served partition (global send and
   revoke on partition 0) and runs the global-changed follower, the retry task and the slot sweep.
 - `src/mail/retry.rs`: The stuck-claim task: resends each `Claiming` claim's append under its

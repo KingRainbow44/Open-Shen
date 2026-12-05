@@ -60,6 +60,8 @@ pub struct MailConfig {
     pub default_expire_days: u32,
     /// How often the retry task resends the appends of claims still `Claiming`.
     pub claim_retry_ms: u64,
+    /// Stricter than official, which deletes any mail asked: unclaimed and starred mails stay.
+    pub strict_delete: bool,
 }
 
 impl Default for MailConfig {
@@ -67,6 +69,7 @@ impl Default for MailConfig {
         Self {
             default_expire_days: 30,
             claim_retry_ms: 30_000,
+            strict_delete: false,
         }
     }
 }
@@ -361,6 +364,7 @@ mod tests {
         let config = load("").unwrap();
         assert_eq!(config.mail.default_expire_days, 30);
         assert_eq!(config.mail.claim_retry_ms, 30_000);
+        assert!(!config.mail.strict_delete);
         let set = load("[multi.mail]\ndefault_expire_days = 7").unwrap();
         assert_eq!(set.mail.default_expire_days, 7);
         for key in ["default_expire_days", "claim_retry_ms"] {

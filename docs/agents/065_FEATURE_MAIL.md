@@ -231,7 +231,8 @@ All `on_notify` (the response may wait for multi; 036's rule), answering with `O
   in the cache are dropped; push `UpdateMails` with no ctx; the reply sends `MailChangeNotify
   { mail_list }` with the changed mails and a new `ClientNewMailNotify` when the counts moved.
 - `DelMailReq { mail_id_list }`: push `UpdateMails { Delete, ctx }`; the reply removes the ids
-  multi deleted (it skips unclaimed and starred mails), sends `MailChangeNotify
+  multi deleted (a mail being claimed, and with `strict_delete` unclaimed and starred mails,
+  stay), sends `MailChangeNotify
   { del_mail_id_list }`, then `DelMailRsp { mail_id_list }` with those ids.
 - `GetMailItemReq { mail_id_list }`: `check_claim` (below), then mark the ids `claiming` and push
   `ClaimMails`. `on_mails_claimed` clears `claiming`, merges the mails, sends `MailChangeNotify`,
