@@ -679,10 +679,11 @@ mod tests {
     use open_shen_proto::game::{CheckAddItemExceedLimitNotify, StoreItemChangeNotify};
 
     use super::*;
+    use crate::avatar::{AvatarDepots, ProudSkillId};
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
-        AQUILA_FAVONIA, DULL_BLADE, FINE_ORE, Harness, MYSTIC_ORE, ORE, PROMOTE_ORE,
-        UNFEEDABLE_SWORD, WEAPON_EXP_5_STAR_7_2,
+        AQUILA_FAVONIA, DULL_BLADE, FINE_ORE, HALF_PROMOTE_MORA, Harness, MYSTIC_ORE, ORE,
+        OTHER_AVATAR, PROMOTE_ORE, UNFEEDABLE_SWORD, WEAPON_EXP_5_STAR_7_2,
     };
     use crate::item::{EquipInit, EquipLock, Weapon, count, grant, grant_equipment};
 
@@ -1074,6 +1075,34 @@ mod tests {
         harness.world.entity_mut(entity).insert(at_cap);
         let refused = check_promote(&harness.world, harness.player, guid);
         assert_eq!(refused.unwrap_err(), Retcode::PLAYER_LEVEL_LESS_THAN);
+    }
+
+    #[test]
+    fn check_promote_halves_a_sword_s_mora_for_a_passive_of_an_owned_avatar() {
+        let (mut harness, entity, guid) = with_weapon(&[(PROMOTE_ORE, 5), (MORA, 10000)]);
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 15);
+        let mut at_cap = weapon(&harness, entity);
+        at_cap.level = 20;
+        harness.world.entity_mut(entity).insert(at_cap);
+
+        crate::avatar::obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            ActionReasonType::ADD_AVATAR,
+            crate::avatar::AddNotify::Skip,
+        );
+        let avatar = crate::avatar::by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let mut depots = harness.world.get_mut::<AvatarDepots>(avatar).unwrap();
+        let current = depots.current;
+        let state = depots.depots.get_mut(&current).unwrap();
+        state.inherent_proud.insert(ProudSkillId(HALF_PROMOTE_MORA));
+
+        let plan = check_promote(&harness.world, player, guid).unwrap();
+        promote(&mut harness.world, plan);
+
+        assert_eq!(count(&harness.world, player, MORA), 5000);
     }
 
     fn promote_reduce(params: [&str; 2]) -> ProudSkillRow {
