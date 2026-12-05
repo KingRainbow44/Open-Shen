@@ -3436,8 +3436,10 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     appear, as official.
   - [ ] **In-game:** run `dailytask set 10102` and go to its marker (group 133001306, scene 3, near
     x 1875, z -1548): the camp group 133001034 there goes and 133001306's monsters appear. Defeat
-    all 8, then relog at once and go back to the marker; 133001306 is gone and 133001034's camp
-    stands again. The relog half needs QST-117's check passing first (133001306 unregistered).
+    all 8, then choose Exit to Login Interface from the Paimon menu at once (the game log shows the
+    player leaving with `Logout`; `relog` is a reconnect and keeps 133001306), log in again and go
+    back to the marker; 133001306 is gone and 133001034's camp stands again. The logout half needs
+    QST-117's check passing first (133001306 unregistered).
 - [x] **WLD-117** NPC groups: the scene entry sends one `GroupSuiteNotify` naming every NPC group, a
   loading NPC group sends its suite and an unloading one `GroupUnloadNotify`; a group a
   `SceneNpcBorn` entry names counts as an NPC group.
