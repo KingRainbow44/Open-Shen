@@ -121,10 +121,7 @@ fn pass_level(
     let levels = schedule::level_count(passed.tables, passed.floor_row.level_group_id);
     let finished = level_index >= levels;
     if finished {
-        run = TowerProgress {
-            last_team_select: run.last_team_select,
-            ..TowerProgress::default()
-        };
+        run.state = RunState::FloorFinished;
     } else {
         progress::next_level(passed.tables, &mut run);
         run.mirror = settle.avatars.clone();
@@ -410,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn the_last_level_drops_the_carried_values() {
+    fn the_last_level_keeps_the_run_as_a_finished_floor() {
         let mut harness = Harness::new();
         let attempt = in_level(&mut harness, FLOOR_1);
         settle_keqing(&mut harness, attempt, LevelOutcome::Success, HURT);
@@ -420,8 +417,17 @@ mod tests {
 
         settle_keqing(&mut harness, attempt, LevelOutcome::Success, HURT);
 
-        assert_eq!(run(&harness).state, RunState::Idle);
-        assert!(run(&harness).mirror.is_empty());
+        let run = run(&harness);
+        assert_eq!(run.state, RunState::FloorFinished);
+        assert_eq!(
+            (run.floor, run.level_index),
+            (Some(TowerFloorId(FLOOR_1)), 3)
+        );
+        let notifies = harness.sent_of::<TowerCurLevelRecordChangeNotify>();
+        let record = notifies.last().unwrap().cur_level_record.clone().unwrap();
+        assert!(!record.is_empty);
+        assert_eq!((record.cur_floor_id, record.cur_level_index), (FLOOR_1, 3));
+        assert_eq!(record.tower_team_list.len(), run.teams.len());
     }
 
     #[test]
@@ -544,7 +550,7 @@ mod tests {
                 .floors
                 .contains_key(&TowerFloorId(FLOOR_2))
         );
-        assert_eq!(run(&harness).state, RunState::Idle);
+        assert_eq!(run(&harness).state, RunState::FloorFinished);
         let floors = harness.sent_of::<TowerFloorRecordChangeNotify>();
         let ids: Vec<u32> = floors[0]
             .tower_floor_record_list

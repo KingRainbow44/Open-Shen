@@ -862,7 +862,8 @@ and info hooks, and the moderation callout.
   `SurrenderTowerLevel` executors, `TowerEnterFailed` to
   070's `on_enter_failed` (the team stays locked for a level still live), the unlock on
   `DungeonLeft` or on any arrival outside a tower level (a relog leaves one without
-  `DungeonLeft`), and `settle_detail`: 070's `TowerSettle` from
+  `DungeonLeft`), which also ends 070's finished floor run, and `settle_detail`: 070's
+  `TowerSettle` from
   `DungeonSettled` and 050's `tower::outcome` with the team's values read at settle, the hurt
   marks and `level_fight` (the dungeon statistic with damage taken truncated per avatar), its
   `TowerLevelEndNotify` in `DungeonSettleNotify.tower_level_end_notify`. Mirror avatars as
