@@ -2559,6 +2559,64 @@ mod tests {
     }
 
     #[test]
+    fn a_replacing_support_joins_the_last_slot_after_the_replaced_one_leaves() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let play = |card, replace| Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace,
+        };
+        for _ in 0..4 {
+            let card = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
+            duel.apply(&catalog, Controller::A, play(card, None), T0)
+                .unwrap();
+        }
+        let fifth = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
+        let oldest = duel.field(Controller::A).supports[0];
+
+        let packs = duel
+            .apply(&catalog, Controller::A, play(fifth, Some(oldest)), T0)
+            .unwrap();
+
+        let revealed = CardSnapshot {
+            revealed: true,
+            zone: Zone::Hand,
+            ..duel.snapshot(fifth)
+        };
+        let from_hand = Msg::RemoveCards {
+            controller: Controller::A,
+            zone: Zone::Hand,
+            cards: vec![fifth],
+            reason: Reason::PlayCard,
+        };
+        let replaced = Msg::RemoveCards {
+            controller: Controller::A,
+            zone: Zone::Assist,
+            cards: vec![oldest],
+            reason: Reason::PlayCard,
+        };
+        let added = Msg::AddCards {
+            controller: Controller::A,
+            zone: Zone::Assist,
+            cards: vec![fifth],
+            reason: Reason::PlayCard,
+            pos: 3,
+        };
+        assert_eq!(
+            placement(&packs),
+            [
+                &Msg::CardUpdate { card: revealed },
+                &from_hand,
+                &replaced,
+                &added
+            ]
+        );
+    }
+
+    #[test]
     fn a_played_equipment_leaves_the_hand_and_is_added_after_its_holders_cards() {
         const STATE: u32 = 900_002;
         let catalog = with_card(CardCatalog::for_tests(), SCRIPTED, GcgCardType::Modify, "")
