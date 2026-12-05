@@ -1883,15 +1883,21 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
   - [x] **In-game:** log in, open the map and the waypoint list; both open without hanging, and
     waypoints unlocked before the relog still show unlocked.
 - [x] **WLD-353** A teleport is refused while another transfer runs (`IN_TRANSFER`), while the
-  current avatar is dead, and to another scene that is neither a world nor a room scene.
+  current avatar is dead (`AVATAR_NOT_ALIVE`; a lone domain run is the exception, WLD-432), and to
+  another scene that is neither a world nor a room scene.
   - unit-tested: world-scene `a_transfer_during_a_transfer_is_in_transfer`; game
     `a_teleport_to_another_scene_needs_a_world_or_a_room`
   - [ ] **In-game:** pick a waypoint on the map, then pick a second one while the first loading
     screen still runs; the second is refused and the avatar lands on the first.
-- [x] **WLD-429** Teleporting to a waypoint from inside a domain leaves the domain for the waypoint
-  (official `trySettleCurDungeonBeforeTransfer`): a lone run still going settles as cancelled first;
-  the waypoint's `tranPos` is the landing spot, else its own position. Point 0 is refused there.
-  - unit-tested: game `a_domain_quits_to_the_waypoints_tran_pos_when_it_has_one`
+- [x] **WLD-432** Teleporting to a waypoint from inside a domain leaves the domain for the waypoint
+  (official `trySettleCurDungeonBeforeTransfer`), landing on its `tranPos`, else its own position.
+  A lone run still going settles as cancelled, even with the whole team down; any other run (co-op,
+  settled or won) is left unsettled after the life check. No run takes its pass jump or its way
+  back to the lounge. Point 0 and the domain's own scene are refused there.
+  - unit-tested: game `a_lone_running_domain_settles_cancelled_and_lands_on_the_waypoint`,
+    `a_won_pass_jump_run_or_a_quit_to_run_still_goes_to_the_waypoint`,
+    `a_refused_transfer_leaves_the_lone_run_unsettled`,
+    `a_dead_avatar_in_a_co_op_domain_is_not_alive`, `a_domain_refuses_point_zero_and_its_own_scene`
   - [ ] **In-game:** enter a domain alone, open the map and teleport to an unlocked waypoint in
     Teyvat; the domain ends without rewards, the loading screen clears on the chosen waypoint and
     the domain entrance can be entered again.

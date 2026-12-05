@@ -2191,9 +2191,13 @@ None.
   (QST-128). The intent is dropped from Depends on and the Design's intents, and from 060.
 - [12-05-2026] (03:05:39) On `fix/world-scene-release-audit`: `SceneTransToPointReq` from inside a
   domain no longer answers `FAIL`. As official `onSceneTransToPointReq` with
-  `getQuitPosRotByPointId` and `trySettleCurDungeonBeforeTransfer`, the waypoint's `tranPos` (else
-  its own position) becomes the player's `ReturnPoint` and world-dungeon's `quit` runs: a lone run
-  still going settles `Cancel`, then the player leaves for the waypoint. Point 0 there stays
-  `FAIL`. `quit` still prefers a won run's pass jump and a set `quit_to`, which official's
-  teleport skips. Test `a_domain_quits_to_the_waypoints_tran_pos_when_it_has_one` (WLD-429),
-  in-game check not run.
+  `trySettleCurDungeonBeforeTransfer`, a lone run still going skips the life check, every other
+  run is refused `AVATAR_NOT_ALIVE` (102) for a dead current avatar, and the player then leaves
+  through world-dungeon's `leave_to` for the waypoint (its `tranPos`, else its position) with
+  `TransPoint`, so `PointJumpStarted` and `ManualTransport` fire as from the world. `leave_to`
+  starts the transfer before it settles a lone run `Cancel` (`QuitReason::Transfer`), so a refused
+  transfer leaves the run alone; it skips the pass jump and `quit_to`, drops the `ReturnPoint`
+  and raises `DungeonLeft`, so the team, tower and tavern leave flows run. Point 0 and the
+  domain's own scene stay `FAIL`. Plain `begin_transfer` out of a dungeon would skip
+  `DungeonLeft`, hence the world-dungeon entry. Seam tests in `scene.rs` (WLD-432) failed on
+  `todo!()` first; in-game check not run.
