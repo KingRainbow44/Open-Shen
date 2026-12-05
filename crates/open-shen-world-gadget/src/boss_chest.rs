@@ -96,6 +96,7 @@ pub(crate) fn prepare(
     }
     let death = world
         .get_mut::<BossDeaths>(group)
+        .filter(|deaths| deaths.0.contains_key(&config.monster_config_id))
         .and_then(|mut deaths| deaths.0.remove(&config.monster_config_id));
     let Some(death) = death else {
         return Some(chest);
