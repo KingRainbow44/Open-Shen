@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::intent::RequestSave;
-use open_shen_player_core::item::{self, ActionReason, Cost, Currency, check_cost, check_grant};
+use open_shen_player_core::item::{
+    self, ActionReason, Cost, Currency, ItemStacks, UseTargets, check_cost, check_grant,
+};
 use open_shen_player_watcher::{self as watcher, WatcherId, WatcherKind};
 use open_shen_proto::game::battle_pass_mission::MissionStatus as ProtoMissionStatus;
 use open_shen_proto::game::{
@@ -21,9 +23,10 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow, BattlePassScheduleRow,
-    MultiTable, ProductPlayType, RewardPlanOption, ShopTables, reward,
+    MaterialType, MultiTable, ProductPlayType, RewardPlanOption, ShopTables, reward,
 };
 use open_shen_types::{ItemCount, ItemLimitType, Retcode, RewardId, UnixMillis};
+use tracing::warn;
 
 use super::points::add_points;
 use super::purchase;
@@ -384,7 +387,8 @@ pub(crate) fn on_take_reward(
         let reason = ActionReason::limited(reason, ItemLimitType::BATTLE_PASS_LEVEL_REWARD);
         if item::check_and_record_reward(world, player, tag.reward_id, reason.item_limit) {
             item::grant(world, player, &items, reason);
-            for line in items {
+            let shown = open_picked_chests(world, player, &items, option.option_idx);
+            for line in shown {
                 *granted.entry(line.item.0).or_default() += line.count;
             }
         }
@@ -409,6 +413,51 @@ pub(crate) fn on_take_reward(
     send_cur_schedule(world, player);
     save(world, player);
     rsp
+}
+
+/// Official `takeBattlePassReward`: a granted selector chest with a pick is used at once.
+fn open_picked_chests(
+    world: &mut World,
+    player: Entity,
+    items: &[ItemCount],
+    option_idx: u32,
+) -> Vec<ItemCount> {
+    let data = world.resource::<GameData>().0.clone();
+    let is_chest = |item| {
+        let row = data.item().materials.get(item);
+        row.is_some_and(|row| row.material_type == MaterialType::SelectableChest)
+    };
+
+    let mut shown = Vec::new();
+    for line in items {
+        if option_idx == 0 || !is_chest(line.item) {
+            shown.push(*line);
+            continue;
+        }
+        let stacks = world.get::<ItemStacks>(player);
+        let Some(stack) = stacks.and_then(|stacks| stacks.stack(line.item)) else {
+            warn!(
+                "battle pass chest {:?} is not in the bag to open",
+                line.item
+            );
+            continue;
+        };
+
+        let count = line.count.min(stack.count);
+        let targets = UseTargets::default();
+        match item::check_use(world, player, stack.guid, count, option_idx, &targets) {
+            Ok(plan) => {
+                item::consume(world, plan);
+            }
+            Err(code) => warn!(
+                "battle pass chest {:?} pick {option_idx} refused: {code:?}",
+                line.item
+            ),
+        }
+        shown.extend(item::selected_items(&data, line.item, option_idx));
+    }
+
+    shown
 }
 
 /// Official `checkCanTakeBattlePassReward`; every refusal is `FAIL` but a full bag's own code.
@@ -842,6 +891,43 @@ mod tests {
         assert_eq!(first.take_option_list.len(), 1);
         assert_eq!(harness.count(GEM), 10);
         assert_eq!(again.retcode, Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn a_picked_selector_chest_is_used_at_once_and_its_pick_shown() {
+        let mut harness = at_level(2);
+        harness.pass_mut().track = Track::Paid;
+        let picked = BattlePassRewardTakeOption {
+            option_idx: 2,
+            ..option(2, Track::Paid, CHEST_REWARD)
+        };
+
+        let rsp = take(&mut harness, vec![picked]);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(harness.count(SELECT_REWARD_CHEST), 0);
+        assert_eq!(harness.count(SELECT_ITEM_CHEST), 0);
+        assert_eq!(harness.count(CARD_A_ITEM), 0);
+        assert_eq!(harness.count(CARD_B_ITEM), 3);
+        let shown: Vec<(u32, u32)> = rsp
+            .item_list
+            .iter()
+            .map(|item| (item.item_id, item.count))
+            .collect();
+        assert_eq!(shown, [(CARD_B_ITEM.0, 3)]);
+    }
+
+    #[test]
+    fn a_selector_chest_taken_without_a_pick_arrives_whole() {
+        let mut harness = at_level(2);
+        harness.pass_mut().track = Track::Paid;
+
+        let rsp = take(&mut harness, vec![option(2, Track::Paid, CHEST_REWARD)]);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(harness.count(SELECT_REWARD_CHEST), 1);
+        assert_eq!(harness.count(SELECT_ITEM_CHEST), 1);
+        assert_eq!(harness.count(CARD_B_ITEM), 0);
     }
 
     #[test]

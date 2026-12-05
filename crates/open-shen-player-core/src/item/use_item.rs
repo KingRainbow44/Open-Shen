@@ -471,6 +471,28 @@ fn grant_selected_reward(world: &mut World, player: Entity, item_use: &ItemUse, 
     }
 }
 
+/// One pick of a selector chest, as official `takeBattlePassReward` shows it in place of the chest.
+pub fn selected_items(data: &ResourcePack, chest: ItemId, option_idx: u32) -> Vec<ItemCount> {
+    let Some(row) = data.item().materials.get(chest) else {
+        return Vec::new();
+    };
+
+    let mut items = Vec::new();
+    for item_use in &row.item_use {
+        match item_use.use_op {
+            ItemUseOp::GrantSelectReward => {
+                let reward_id = selected_id(item_use, option_idx).map(RewardId);
+                let rewarded = reward_id.and_then(|id| reward::items(data, id).ok());
+                items.extend(rewarded.into_iter().flatten());
+            }
+            ItemUseOp::AddSelectItem => items.extend(selected_single(item_use, option_idx)),
+            _ => {}
+        }
+    }
+
+    items
+}
+
 /// Official `getUseConfigSelectId`: param 0 is `"11,12,13"`; option 0 and 1 both pick the first.
 fn selected_id(item_use: &ItemUse, option_idx: u32) -> Option<u32> {
     let id = option_entry(item_use, option_idx)?.parse().ok()?;

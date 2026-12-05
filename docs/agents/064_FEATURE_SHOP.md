@@ -424,8 +424,10 @@ Requests:
   an empty list answers `FAIL` alone.
 - `TakeBattlePassRewardReq { take_option_list }`: each tag needs `level <= state.level`, its
   track unlocked (`Paid` needs `Paid` or `PaidExtra`), not taken; items are
-  `reward::items(reward_id)`, and for a choice reward only the `option_idx` entry (agent, verify
-  against `takeBattlePassReward`). All-or-nothing; taken answers `REWARD_HAS_TAKEN`.
+  `reward::items(reward_id)`; a granted selector chest (`MATERIAL_SELECTABLE_CHEST`) with a
+  non-zero `option_idx` is used at once with that pick, and the reply's `item_list` shows the pick
+  in its place (official `takeBattlePassReward`). All-or-nothing; taken answers
+  `REWARD_HAS_TAKEN`.
 - `BuyBattlePassLevelReq { buy_level }` (official `tryBuyBattlePassLevel`): no current schedule
   or no row for it is `BATTLE_PASS_NO_SCHEDULE`, zero levels `FAIL`, a target level past the last
   `BATTLE_PASS_LEVEL_OVERFLOW` (official `SAFE_ADD` saturates, so a count past `u32` is the same),
@@ -710,8 +712,9 @@ Official 3.4 over the text above, where they differ:
   is read the same way (both scrambled keys and both 3.4 candidates are 10000 in every row) and
   caps the daily, cycle and cross-schedule points as official. Leftover points stay at the last level,
   which takes no more (official `addPoint`). Reward claims take each option on its own, any taken
-  answers success, every refusal is `FAIL` (official `onTakeBattlePassRewardReq`); `option_idx`
-  is ignored, so a choice chest arrives whole. Tags are `(level, track, reward_id)`; the extra
+  answers success, every refusal is `FAIL` (official `onTakeBattlePassRewardReq`); a choice
+  chest claimed with an `option_idx` is opened with that pick at once, one without arrives whole
+  (12-05). Tags are `(level, track, reward_id)`; the extra
   product is the paid track plus `extra_taken`, its reward granted at purchase.
 - Missions follow official `tryRefreshMission` (steps 3 and 4 above): cross watchers restart
   each week without touching the missions, cross missions join the cycle missions at a cycle
@@ -1557,3 +1560,7 @@ recharge) under the feature each proves:
   (`SHOP_PRECONDITION_SPECIFY`, `_REST`, `_SHEET_REST`), which hid the souvenir shops' Mora goods,
   and `ShopGoods.pre_goods_id_list` (design under "Shop: goods and limits"). Tests seen failing
   first. In-game check under FEA-404, not run.
+- [12-05-2026] Same branch: `TakeBattlePassRewardReq` opens a selector chest claimed with an
+  `option_idx` at once (official `takeBattlePassReward`; the 7.2 paid track's talent book and
+  weapon chests), and its reply shows the pick; player-core's `selected_items` names it. Tests
+  seen failing first. In-game check under FEA-50, not run.

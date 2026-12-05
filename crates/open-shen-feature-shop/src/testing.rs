@@ -17,12 +17,12 @@ use open_shen_resources::{
     ActivityShopOverallRow, ActivityShopSheetCond, ActivityShopSheetCondType, ActivityShopSheetRow,
     AvatarTables, BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow,
     BattlePassRewardRow, BattlePassScheduleRow, CardProductType, ConstValueRow, ConstValues,
-    DropTables, ItemTables, LimitStrategy, LocalTime, MaterialRow, MultiTable, OpenStateRow,
-    ProductCardRow, ProductIdRow, ProductMcoinRow, ProductPlayRow, ProductPlayType, RecommendCond,
-    RecommendCondType, ResourcePack, RewardPlan, RewardPlanOption, RewardRow, ShopGoodsRow,
-    ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopSpecialKeysRow, ShopTables,
-    ShopmallEntranceRow, ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTables,
-    WatcherTriggerType, WeaponTables,
+    DropTables, ItemTables, ItemUse, ItemUseOp, LimitStrategy, LocalTime, MaterialRow,
+    MaterialType, MultiTable, OpenStateRow, ProductCardRow, ProductIdRow, ProductMcoinRow,
+    ProductPlayRow, ProductPlayType, RecommendCond, RecommendCondType, ResourcePack, RewardPlan,
+    RewardPlanOption, RewardRow, ShopGoodsRow, ShopPrecondition, ShopRefreshType, ShopRotateRow,
+    ShopRow, ShopSpecialKeysRow, ShopTables, ShopmallEntranceRow, ShopmallRecommendRow, Table,
+    TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
@@ -143,6 +143,14 @@ pub(crate) const SEASON: u32 = 41;
 pub(crate) const EXTRA_REWARD: RewardId = RewardId(50007);
 /// One level and a half.
 pub(crate) const EXTRA_POINTS: u32 = 1500;
+/// Level 2's paid reward: `SELECT_REWARD_CHEST` and `SELECT_ITEM_CHEST`, one each.
+pub(crate) const CHEST_REWARD: RewardId = RewardId(50008);
+/// Picks reward `PICK_A_REWARD` (one `CARD_A_ITEM`) or `PICK_B_REWARD` (two `CARD_B_ITEM`).
+pub(crate) const SELECT_REWARD_CHEST: ItemId = ItemId(9301);
+/// Picks one `CARD_A_ITEM` or one `CARD_B_ITEM`.
+pub(crate) const SELECT_ITEM_CHEST: ItemId = ItemId(9302);
+const PICK_A_REWARD: RewardId = RewardId(50009);
+const PICK_B_REWARD: RewardId = RewardId(50010);
 
 /// 300 crystals, then 90 primogems a day for 30 days, at most 180 days ahead; 330 crystals past it.
 pub(crate) const CARD: u32 = 101;
@@ -491,7 +499,7 @@ fn battle_pass_tables() -> ShopTables {
     };
     let rewards = vec![
         reward(1, 1, &[FREE_REWARD], &[PAID_REWARD, SHARED_PAID_REWARD]),
-        reward(1, 2, &[LEVEL_2_REWARD], &[]),
+        reward(1, 2, &[LEVEL_2_REWARD], &[CHEST_REWARD]),
         reward(
             PLAN_2,
             1,
@@ -581,6 +589,14 @@ fn drop_tables() -> DropTables {
         row(PLAN_2_PAID_REWARD, GEM, 2),
         row(SHARED_PAID_REWARD, GEM, 1),
         row(EXTRA_REWARD, GEM, 7),
+        row(PICK_A_REWARD, CARD_A_ITEM, 1),
+        row(PICK_B_REWARD, CARD_B_ITEM, 2),
+        RewardRow {
+            reward_id: CHEST_REWARD,
+            reward_item_list: [SELECT_REWARD_CHEST, SELECT_ITEM_CHEST]
+                .map(|item| ItemCount { item, count: 1 })
+                .to_vec(),
+        },
     ];
     DropTables {
         rewards: Table::from_rows("rewards", rows).unwrap(),
@@ -602,8 +618,28 @@ fn item_tables() -> ItemTables {
         value: product_param,
     };
     let const_values = ConstValues::from_rows("const values", vec![batch, product]).unwrap();
+    let chest = |id, use_op, picks: String| MaterialRow {
+        material_type: MaterialType::SelectableChest,
+        item_use: vec![ItemUse {
+            use_op,
+            use_param: vec![picks],
+        }],
+        max_use_count: 1,
+        ..material(id)
+    };
+    let mut materials: Vec<MaterialRow> = ids.into_iter().map(material).collect();
+    materials.push(chest(
+        SELECT_REWARD_CHEST,
+        ItemUseOp::GrantSelectReward,
+        format!("{},{}", PICK_A_REWARD.0, PICK_B_REWARD.0),
+    ));
+    materials.push(chest(
+        SELECT_ITEM_CHEST,
+        ItemUseOp::AddSelectItem,
+        format!("{},{}", CARD_A_ITEM.0, CARD_B_ITEM.0),
+    ));
     ItemTables {
-        materials: Table::from_rows("materials", ids.into_iter().map(material).collect()).unwrap(),
+        materials: Table::from_rows("materials", materials).unwrap(),
         const_values,
         ..ItemTables::default()
     }
