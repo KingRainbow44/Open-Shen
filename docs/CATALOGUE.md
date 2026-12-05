@@ -11889,7 +11889,7 @@ Crates: feature-exploration (`city.rs`), script-feature-exploration (`owner.rs`)
   - unit-tested: feature-exploration `a_level_up_runs_its_stamina_and_force_actions`, `a_level_up_emits_city_level_changed_and_asks_the_world_to_swap_the_statue`, `each_level_reward_is_shown_as_a_city_reward`
   - [ ] **In-game:** with a quest whose accept cond is a city level waiting (7.2's 46902 or 80013), raise that city's statue to the level; the quest starts without a relog.
 - [x] **FEA-123** A level-up asks the world to swap the city's `AmberWind` gadgets for the new level's id (official `replaceAmberWindWithNewGadgetId`); no 7.2 script places an old id, so nothing changes on 7.2 data.
-  - [ ] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
+  - [x] **In-game:** raise the Mondstadt statue from level 1 to 2 while standing at it; nothing
     around it disappears or flickers, and the server log's debug line for the `CityActionRequested`
     names 0 gadgets of the old id (no 7.2 script places 70220012).
 - [x] **FEA-124** A group gadget of excel type `AmberWind` in a group with an area spawns as the id its city's reached level names (official `getModifiedCreateGadgetId`); 7.2's one action names an id no 7.2 script places, so 7.2's winds keep their id.
