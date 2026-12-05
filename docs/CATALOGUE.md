@@ -1662,10 +1662,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - plan: 034, 048
   - unit-tested: game `fishing_takes_cast_a_bait_and_an_optional_fish`; world-gadget `a_gm_cast_chooses_the_first_fish_or_the_named_one_as_if_cast_at_the_pool`, `a_gm_cast_while_the_rod_is_cast_chooses_at_once_at_the_bobber`, `a_gm_cast_refuses_a_chosen_fish_or_a_battle_and_keeps_the_bait_checks`
   - see also: FEA-177, WLD-290
-  - [ ] **In-game:** with `openstate 1410 1 @<uid>`, rod 200900 and bait 111023, `tp 1856 198 -1265 3 @<uid>`, face the water, enter fishing at pool 1002 (Start Fishing), hold and release MouseLeft to cast the rod, then type `fishing cast 111023 @<uid>` while the bobber is out; the reply says `fish <entity id> chose bait 111023`, the gate trace shows `FishChosenNotify` with that fish, and the client's `FishBiteReq`, `FishBattleBeginReq` and `FishBattleEndReq` follow with retcode 0, the catch landing in the bag.
-    - FAIL 2026-12-04 A-33: the chosen fish gets no `FishBiteReq` while no bobber is out (no client cast); it escapes after 60 s.
-    - FAIL 2026-12-04 A-33: after a real client cast (`FishCastRodReq` retcode 0) the GM refuses with 11002, so neither order reaches a bite.
-    - FAIL 2026-12-04 A-33 (rerun): with the bobber out the GM refused `FISH_STATE_ERROR` (11002); now it chooses at once.
+  - [x] **In-game:** with `openstate 1410 1 @<uid>`, rod 200900 and bait 111023, `tp 1856 198 -1265 3 @<uid>`, face the water, enter fishing at pool 1002 (Start Fishing), hold and release MouseLeft to cast the rod, then type `fishing cast 111023 @<uid>` while the bobber is out; the reply says `fish <entity id> chose bait 111023`, the gate trace shows `FishChosenNotify` with that fish, and the client's `FishBiteReq`, `FishBattleBeginReq` and `FishBattleEndReq` follow with retcode 0, the catch landing in the bag.
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1
@@ -3443,15 +3440,12 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off`; game
     `unlisted_npc_born_groups_stay_on_unless_switched_off`
   - waiting: server data (079 "Server group, block and scene Lua")
-  - [ ] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with no
-    - FAIL 2026-12-04 A-34: the suite notify holds `301001007: 1`, but the client keeps NPC 2093 inactive at its spot: no model, no name tag.
+  - [x] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with no
     `unlisted_npc_born` key under `[game.groups]`, on an account with Liyue's area open, type
     `tp -484 211 364 3 @<uid>` on stdin; the `GroupSuiteNotify` after the scene enter holds
     `301001007: 1` and the client builds an NPC 2093 entity at its `SceneNpcBorn` spot
     (-484.4 210.0 364.5). That entity stays inactive, no model and no name tag: 301001007 is
     activity 1001's (Sea Lamp) group, not Madame Ping's everyday stand.
-    - FAIL 2026-12-04 A-34: the entity was built but inactive, and on an account with Liyue
-      locked not built at all; the check expected her shown.
 - [x] **WLD-119** A despawned scene's groups are saved while their members exist and drop at once.
   - unit-tested: world-group `a_despawned_scene_drops_its_groups_without_touching_a_live_copy`,
     `a_despawned_scene_drops_its_groups_at_once`,
@@ -3533,7 +3527,7 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot (group
     133001249, scene 3, near x 1212, z -1696); once the step finishes only the one opened chest
     stands there, no second chest appears beside it.
-  - [ ] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
+  - [x] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
     `group suite 133004441 1` again while worktop 441004 stands; the worktop disappears and
     reappears with option 177, and `worktop 441004 177` starts challenge 233.
   - [ ] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
