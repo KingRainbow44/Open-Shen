@@ -984,11 +984,16 @@ impl Duel {
                 });
             }
             Placement::Support { replace } => {
+                self.emit(Msg::RemoveCards {
+                    controller: who,
+                    zone: Zone::Hand,
+                    cards: vec![card],
+                    reason: Reason::PlayCard,
+                });
                 if let Some(old) = *replace {
                     replaced = self.leave_play(catalog, old, Reason::PlayCard);
                 }
-                self.fields[who.index()].supports.push(card);
-                self.move_from_hand(who, card, Zone::Assist);
+                self.add_support(who, card);
             }
             Placement::Equip { target } => {
                 let target = *target;
@@ -1046,6 +1051,22 @@ impl Duel {
         }
 
         actions
+    }
+
+    /// `AddCards`, not a `MoveCard` from the hand: the 7.2 client leaves a moved support hidden.
+    fn add_support(&mut self, who: Controller, card: CardGuid) {
+        let supports = &mut self.fields[who.index()].supports;
+        let pos = u32::try_from(supports.len()).expect("a support zone holds a handful");
+        supports.push(card);
+        self.cards.get_mut(&card).expect("played card exists").zone = Zone::Assist;
+
+        self.emit(Msg::AddCards {
+            controller: who,
+            zone: Zone::Assist,
+            cards: vec![card],
+            reason: Reason::PlayCard,
+            pos,
+        });
     }
 
     fn move_from_hand(&mut self, who: Controller, card: CardGuid, to: Zone) {
@@ -2476,6 +2497,62 @@ mod tests {
         assert!(!supports.contains(&oldest));
         assert_eq!(supports[3], fifth);
         assert_eq!(duel.card(oldest).unwrap().zone, Zone::Removed);
+    }
+
+    #[test]
+    fn a_played_support_leaves_the_hand_and_is_added_at_its_support_slot() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 2);
+        let play = |card| Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        let first = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
+        duel.apply(&catalog, Controller::A, play(first), T0)
+            .unwrap();
+        let second = add_to_hand(&mut duel, Controller::A, TestCatalog::SUPPORT.0);
+
+        let packs = duel
+            .apply(&catalog, Controller::A, play(second), T0)
+            .unwrap();
+
+        let placement: Vec<&Msg> = msgs(&packs)
+            .into_iter()
+            .filter(|msg| {
+                matches!(
+                    msg,
+                    Msg::CardUpdate { .. }
+                        | Msg::RemoveCards { .. }
+                        | Msg::AddCards { .. }
+                        | Msg::MoveCard { .. }
+                )
+            })
+            .collect();
+        let revealed = CardSnapshot {
+            revealed: true,
+            zone: Zone::Hand,
+            ..duel.snapshot(second)
+        };
+        let removed = Msg::RemoveCards {
+            controller: Controller::A,
+            zone: Zone::Hand,
+            cards: vec![second],
+            reason: Reason::PlayCard,
+        };
+        let added = Msg::AddCards {
+            controller: Controller::A,
+            zone: Zone::Assist,
+            cards: vec![second],
+            reason: Reason::PlayCard,
+            pos: 1,
+        };
+        assert_eq!(
+            placement,
+            [&Msg::CardUpdate { card: revealed }, &removed, &added]
+        );
     }
 
     #[test]
