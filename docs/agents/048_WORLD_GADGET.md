@@ -4302,3 +4302,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `a_gm_cast_while_the_rod_is_cast_chooses_at_once_at_the_bobber` (seen failing on the old
   refusal first) and `a_gm_cast_refuses_a_chosen_fish_or_a_battle_and_keeps_the_bait_checks`.
   In-game check under ACC-323 reworded to cast first, not run.
+- [12-04-2026] On `fix/world-gadget-gm-cast-nits`, reviewing `cast_by_gm` against official
+  `castRodByGm`: the GM's bait replacing a cast's bait and the first fish in entity id order both
+  match official, so they stay. Official's GM path hands the fish no authority; ours forces it to
+  the angler as official `anglerFilterFish` does for a cast's choice. It is kept: alone the angler
+  already holds the fish, and in co-op the angler's client runs it, as after a real cast.
