@@ -163,6 +163,7 @@ mod tests {
     use open_shen_types::{ConfigId, DropId, ElementType, EntityId, Vec3};
     use open_shen_world_ability::InstancedAbilityId;
     use open_shen_world_combat::Life;
+    use open_shen_world_group::event::GroupMonstersCleared;
     use open_shen_world_group::group::{FromGroup, MemberKind};
     use open_shen_world_group::records::GroupRecords;
     use open_shen_world_scene::ids::entity_by_id;
@@ -597,5 +598,20 @@ mod tests {
         let gone = harness.sent::<SceneEntityDisappearNotify>();
         assert_eq!(gone.len(), 1);
         assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
+    }
+
+    #[test]
+    fn the_last_group_monster_s_kill_self_clears_the_group_once() {
+        let (mut harness, group, monster, _) = loaded();
+        let slime = harness.monster(group, 3).expect("spawned by the builder");
+        harness.give_hp(slime, 100.0);
+
+        run(&mut harness, slime, KillSelfParams::default());
+        assert!(harness.events::<GroupMonstersCleared>().is_empty());
+        run(&mut harness, monster, KillSelfParams::default());
+
+        assert_eq!(harness.events::<GroupMonstersCleared>().len(), 1);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
     }
 }

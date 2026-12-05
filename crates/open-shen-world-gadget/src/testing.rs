@@ -300,6 +300,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::vehicle::VehicleEntered>);
         r.on_event(record::<crate::vehicle::VehicleKilled>);
         r.on_event(record::<open_shen_world_combat::CreatureDied>);
+        r.on_event(record::<open_shen_world_group::event::GroupMonstersCleared>);
         r.on_event(record::<open_shen_world_ability::AvatarSkillStarted>);
         r.on_event(record::<open_shen_world_ability::PlayerTrainCalled>);
 
