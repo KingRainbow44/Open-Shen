@@ -577,6 +577,8 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
 - [x] **ACC-107** Item use (`UseItemReq`) follows official `checkUseItem`: count, use limit, use level, cooldown, held count, the use target, the satiation filter; weapons and artifacts and unbuilt ops answer `ITEM_NOT_USABLE` and keep the item.
   - unit-tested: player-core `a_count_of_0_past_the_use_limit_or_past_what_is_held_is_refused`, `a_weapon_guid_is_not_usable`, `a_missing_target_is_an_invalid_target`, `a_full_avatar_refuses_a_satiation_dish`; game `a_rejected_item_use_leaves_inventory_and_hp_unchanged`
   - [x] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag and the response carries retcode 0 (its heal is 0 HP).
+- [x] **ACC-342** Item use (`UseItemReq`) inside a Spiral Abyss level answers `IN_TOWER_LEVEL` (1531) and keeps the item, as official `checkIsAllowUseItem`.
+  - [ ] **In-game:** enter a Spiral Abyss chamber with a food in the bag and use it from the bag; nothing is eaten, the count stays and the response carries retcode 1531. Use it again in the open world; it is eaten.
 - [x] **ACC-108** Healing items heal their target (or the team) by their params, up to max HP, and fill satiation; a healing item refuses a dead target.
   - unit-tested: player-core `a_team_hp_item_heals_its_param_times_the_count`, `a_healing_dish_buffs_its_chosen_avatar_and_fills_its_satiation`, `a_dead_avatar_target_is_refused_for_a_healing_item`
   - [x] **In-game:** eat a Sweet Madame with an injured avatar; its HP bar rises, up to max HP.

@@ -513,8 +513,9 @@ and info hooks, and the moderation callout.
   the owner is looked up), `IrodoriMasterGallerySettleNotify` and 062's `master_settled`.
 - `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
-  official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
-  `check_use` on the `UseTargets` built from the field, `Life` and `satiation_full` (the
+  official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or,
+  outside a Spiral Abyss level (`IN_TOWER_LEVEL`, official `checkIsAllowUseItem`), `check_use` on
+  the `UseTargets` built from the field, `Life` and `satiation_full` (the
   `ChooseAvatar` avatar as the player avatar), then
   `consume` with each `ItemEffect` applied through world-combat: `add_energy` (reason
   `ENERGY_BALL`, the item id), `change_stamina`, `heal` (reason `AddItem`) on the living targets,

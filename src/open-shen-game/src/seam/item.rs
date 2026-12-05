@@ -25,6 +25,8 @@ use tracing::debug;
 
 use super::equip::cur_avatar_on_scene;
 use super::team::add_revived_to_share;
+#[cfg(feature = "feature-tower")]
+use super::tower::in_tower_level;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(weapon_upgrade);
@@ -163,6 +165,13 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
             ..Default::default()
         };
     }
+    // Official `checkIsAllowUseItem`: no item use inside a Spiral Abyss level.
+    if in_tower_level(world, ctx.player) {
+        return UseItemRsp {
+            retcode: Retcode::IN_TOWER_LEVEL.0,
+            ..Default::default()
+        };
+    }
     let option_idx = picked_option(&req);
     let mut rsp = UseItemRsp {
         guid: req.guid,
@@ -199,6 +208,11 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
 
     rsp.item_id = item.0;
     rsp
+}
+
+#[cfg(not(feature = "feature-tower"))]
+fn in_tower_level(_: &World, _: Entity) -> bool {
+    false
 }
 
 /// The 7.2 client sends its pick in `option_idx_list` and leaves `option_idx` unset.
