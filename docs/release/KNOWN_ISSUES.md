@@ -141,6 +141,9 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **Request to Join does nothing after the host accepts while you are in the middle of some story
   quest steps**, parts of the Prologue among them. The game keeps you in your own world during
   those steps. Finish the step, then join; others can still join you.
+- **After a co-op domain, leaving the host's world can put you in your own world where the host's
+  domain entrance stands, not where you were before joining.** A fix is merged; its in-game check
+  is pending. Teleport to a waypoint.
 
 ### Resin and crafting
 
