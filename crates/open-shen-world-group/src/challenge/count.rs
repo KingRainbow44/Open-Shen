@@ -60,11 +60,12 @@ pub(crate) fn feed(world: &mut World, raised: Vec<Raised>) {
             continue;
         }
         let (group, index, position) = (count.group, count.index, count.position);
-        let Some(effects) = with_cond(world, group, index, position, Cond::on_table_count) else {
+        let run = (index, count.trans_no.as_str());
+        let Some(effects) = with_cond(world, group, run, position, Cond::on_table_count) else {
             continue;
         };
         debug!("challenge {} of {group} counted from the table", index.0);
-        apply(world, group, index, position, effects);
+        apply(world, group, run, position, effects);
     }
 }
 

@@ -13,7 +13,7 @@ use open_shen_player_core::basic::daily::force_refresh;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::scene_progress::relock_points;
-use open_shen_player_quest::daily::{claim_by_gm, set_by_gm};
+use open_shen_player_quest::daily::{claim_by_gm, reset_vars_by_gm, set_by_gm};
 use open_shen_player_quest::exec_state::{ABYSS_WAR_STARTED, AbyssWarMap, set_abyss_war_state};
 use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
 use open_shen_player_quest::talk::on_talk;
@@ -153,8 +153,8 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "quest",
             aliases: &["q"],
-            usage: "quest accept|finish <quest_id> [--force] | quest clear <main_id>",
-            summary: "accept or finish a quest, or restart a main; --force accepts past the gate",
+            usage: "quest accept|finish <quest_id> [--force] | quest clear|finish-parent <main_id>",
+            summary: "accept or finish a quest, restart or finish a main; --force skips the gate",
             node: Some("command.quest"),
             target: TargetRule::Online,
             kind: SpecKind::Op(quest),
@@ -382,7 +382,7 @@ pub fn stock() -> Vec<CommandSpec> {
             name: "dailytask",
             aliases: &[],
             usage: DAILYTASK_USAGE,
-            summary: "replace the player's commissions, or claim the day's score reward",
+            summary: "replace the player's commissions, claim the score reward or zero task vars",
             node: Some("command.dailytask"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(daily_task),
@@ -879,33 +879,48 @@ fn abyss_war_arg(args: &[String]) -> Result<(AbyssWarMap, u32), String> {
     Ok((map, id))
 }
 
-const DAILYTASK_USAGE: &str = "dailytask set <daily_task_id...> | dailytask claim";
+const DAILYTASK_USAGE: &str =
+    "dailytask set <daily_task_id...> | dailytask claim | dailytask resetvar [daily_task_id]";
 
 #[derive(Debug, PartialEq, Eq)]
 enum DailyTaskAction {
     Set(Vec<u32>),
     Claim,
+    ResetVar(Option<u32>),
 }
 
-/// Official GM `DAILYTASK CLEAR` then `ADD` as today's refresh; `claim` is Katheryne's score talk.
+/// Official GM `DAILYTASK CLEAR` then `ADD`, and `RESETVAR`; `claim` is Katheryne's score talk.
 fn daily_task(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let action = daily_task_arg(args)?;
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    let DailyTaskAction::Set(ids) = action else {
-        let items = claim_by_gm(world, player)
-            .map_err(|retcode| format!("the score reward of {uid} was refused: {retcode:?}"))?;
-        return Ok(vec![format!(
-            "claimed the daily score reward of {uid}: {} item lines",
-            items.len()
-        )]);
-    };
-    set_by_gm(world, player, &ids).map_err(|error| error.to_string())?;
+    match action {
+        DailyTaskAction::Set(ids) => {
+            set_by_gm(world, player, &ids).map_err(|error| error.to_string())?;
 
-    let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
-    Ok(vec![format!(
-        "set the daily tasks of {uid} to {}",
-        ids.join(", ")
-    )])
+            let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
+            Ok(vec![format!(
+                "set the daily tasks of {uid} to {}",
+                ids.join(", ")
+            )])
+        }
+        DailyTaskAction::Claim => {
+            let items = claim_by_gm(world, player)
+                .map_err(|retcode| format!("the score reward of {uid} was refused: {retcode:?}"))?;
+
+            Ok(vec![format!(
+                "claimed the daily score reward of {uid}: {} item lines",
+                items.len()
+            )])
+        }
+        DailyTaskAction::ResetVar(task) => {
+            let held = reset_vars_by_gm(world, player, task)
+                .map_err(|retcode| format!("the var reset of {uid} was refused: {retcode:?}"))?;
+
+            let scope = task.map(|task| format!(" for {task}")).unwrap_or_default();
+            let done = if held { "reset the" } else { "no" };
+            Ok(vec![format!("{done} daily task vars of {uid}{scope}")])
+        }
+    }
 }
 
 fn daily_task_arg(args: &[String]) -> Result<DailyTaskAction, String> {
@@ -915,6 +930,16 @@ fn daily_task_arg(args: &[String]) -> Result<DailyTaskAction, String> {
     };
     if action.eq_ignore_ascii_case("claim") && ids.is_empty() {
         return Ok(DailyTaskAction::Claim);
+    }
+    if action.eq_ignore_ascii_case("resetvar") {
+        return match ids {
+            [] => Ok(DailyTaskAction::ResetVar(None)),
+            [id] => id
+                .parse()
+                .map(|id| DailyTaskAction::ResetVar(Some(id)))
+                .map_err(|_| usage()),
+            _ => Err(usage()),
+        };
     }
     if !action.eq_ignore_ascii_case("set") || ids.is_empty() {
         return Err(usage());
@@ -2649,18 +2674,23 @@ fn godmode(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError>
     })))
 }
 
-/// `--force` skips the startability gate, so it means nothing to `finish` or `clear`.
+/// `--force` skips the startability gate, so it means nothing past `accept`.
 fn quest(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgError> {
     let force = args.flag("force");
-    let action = match args.word("accept, finish or clear")? {
+    let action = match args.word("accept, finish, clear or finish-parent")? {
         "accept" => QuestAction::ACCEPT,
-        "finish" | "clear" if force => return Err(ArgError::TrailingArgs("--force".to_owned())),
+        "finish" | "clear" | "finish-parent" if force => {
+            return Err(ArgError::TrailingArgs("--force".to_owned()));
+        }
         "finish" => QuestAction::FINISH,
         "clear" => QuestAction::CLEAR,
+        "finish-parent" => QuestAction::FINISH_PARENT,
         other => return Err(ArgError::UnknownChoice(other.to_owned())),
     };
     let quest_id = match action {
-        QuestAction::CLEAR => args.id("main_id", NameKind::Quest, names)?,
+        QuestAction::CLEAR | QuestAction::FINISH_PARENT => {
+            args.id("main_id", NameKind::Quest, names)?
+        }
         _ => args.quest(action, names)?,
     };
 
@@ -3140,7 +3170,15 @@ mod tests {
             Err(ArgError::TrailingArgs("--force".to_owned()))
         );
         assert_eq!(parse(quest, "clear"), Err(ArgError::Missing("main_id")));
-        let missing = ArgError::Missing("accept, finish or clear");
+        assert_eq!(
+            parse(quest, "finish-parent 70666"),
+            Ok(quest_op(QuestAction::FINISH_PARENT, 70666, false))
+        );
+        assert_eq!(
+            parse(quest, "finish-parent 70666 --force"),
+            Err(ArgError::TrailingArgs("--force".to_owned()))
+        );
+        let missing = ArgError::Missing("accept, finish, clear or finish-parent");
         assert_eq!(parse(quest, ""), Err(missing));
         assert_eq!(parse(quest, "accept"), Err(ArgError::Missing("quest_id")));
     }
@@ -3939,8 +3977,13 @@ mod tests {
         assert_eq!(parse("SET 43211 43060"), Ok(two));
         assert_eq!(parse("claim"), Ok(DailyTaskAction::Claim));
         assert_eq!(parse("CLAIM"), Ok(DailyTaskAction::Claim));
+        assert_eq!(parse("resetvar"), Ok(DailyTaskAction::ResetVar(None)));
+        let one = DailyTaskAction::ResetVar(Some(42340));
+        assert_eq!(parse("RESETVAR 42340"), Ok(one));
         let usage = Err(format!("usage: {DAILYTASK_USAGE}"));
-        for refused in ["", "set", "add 43211", "set x", "set 43211 -1", "claim 1"] {
+        let refused = ["", "set", "add 43211", "set x", "set 43211 -1", "claim 1"];
+        let refused_reset = ["resetvar x", "resetvar 1 2", "resetvar -1"];
+        for refused in refused.into_iter().chain(refused_reset) {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }

@@ -86,7 +86,7 @@ fn level_plan(
     }
 }
 
-fn in_tower_level(world: &World, player: Entity) -> bool {
+pub(super) fn in_tower_level(world: &World, player: Entity) -> bool {
     dungeon_of(world, player).is_some_and(|scene| world.get::<TowerRun>(scene).is_some())
 }
 

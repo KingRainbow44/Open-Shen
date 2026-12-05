@@ -22,7 +22,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `anecdote.rs`: Anecdotes: `AnecdoteState` (the 2 and 3 the 7.2 talk conds wait for),
   `on_get_data` (`AnecdoteGetDataReq`: every anecdote row open until finished, every area unlocked,
   an agent fallback) and `notify_finished` (`AnecdoteInfoUpdateNotify` after `FINISH_ANECDOTE`).
-- `api.rs`: `accept`, `force_accept` with `Gate`, `force_finish`, `force_fail`, `cancel_parent`,
+- `api.rs`: `accept`, `force_accept` with `Gate`, `force_finish`, `force_finish_parent` (official
+  GM `QUEST FINISH FATHER`), `force_fail`, `cancel_parent`,
   `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `check_state`, `state`,
   `parent_state`, `is_quest_finished`, `finished_res_collections` (official
   `getAllFinishQuestResCollection`), and the player-core evaluators for `QuestFinished` and
@@ -435,8 +436,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `Payee` picking the host or guest reason) and `RandTaskHooks` (the seam's encounter finish).
 - `random.rs`: Random parent quests after official `ParentQuestRandomInfo`: `roll` (weighted
   entrance and samples, the entrance filters, run-time ids, placeholder-filled rows), `accept`,
-  `fail_and_remove`, `RandomQuests` (runtime only), `Rolled::pattern_ids`, the `sub_row` and
-  `main_row` lookups the lifecycle and contents read a random step through, and `step_npcs` and
+  `fail_and_remove`, `RandomQuests` (runtime only), `Rolled::pattern_ids`, the `sub_row` (public,
+  for the seam) and `main_row` lookups the lifecycle and contents read a random step through, and `step_npcs` and
   `steps_naming`, each step's NPC lists and the steps naming an NPC.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene, group
   position, current avatar on scene, current avatar dead, group reach, current dungeon, dummy point,
@@ -496,7 +497,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   before its three producers, one accepted after them), stand-in feature-activity and
   feature-exploration plugins for the gate, the world intents and gadget giving changes it logs,
   main 356's glider shape (a middle step setting the glider flag, a last step ending the parent),
-  14034's and 7526703's multi-content fail lists under `LOGIC_OR` and AND, and `run_exec`.
+  the repeatable main 997 of three GM-only steps (the middle one's finish exec rolls back to the
+  first), 14034's and 7526703's multi-content fail lists under `LOGIC_OR` and AND, and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
   `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, the

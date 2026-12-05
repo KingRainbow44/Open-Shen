@@ -156,6 +156,7 @@ fn monster(spawn: &WorldSpawn) -> Option<MonsterScript> {
         guest_ban_drop: 0,
         ban_excel_drop: false,
         climate_area_id: 0,
+        mark_flag: 0,
     })
 }
 
@@ -189,6 +190,7 @@ fn gadget(spawn: &WorldSpawn) -> Option<GadgetScript> {
         is_use_point_array: false,
         mark_flag: None,
         draft_id: None,
+        offering_id: 0,
         vision_level: None,
         is_enable_interact: true,
         talk_state: 0,

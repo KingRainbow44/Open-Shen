@@ -45,6 +45,7 @@ pub use info::{
     notify_skill_info, skill_info_notify,
 };
 pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
+pub(crate) use level::inherent_proud;
 pub use level::{
     AvatarExpOutcome, ExtraLevelPlan, PromotePlan, TakenPromoteRewards, UpgradePlan, add_exp,
     check_extra_level, check_promote, check_upgrade, extra_level, max_level, promote,

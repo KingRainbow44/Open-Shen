@@ -427,7 +427,12 @@ the reply. A successful offer also resends `PlayerOfferingDataNotify` with every
 `notifyAllData`, which official 3.4 does not send here) on a zero-delay timer, so it follows the
 reply: the 7.2 reply handler raises its level change event and runs the offering's own handler
 only when the reply's level is above the one it holds, so a notify sent first hid both (B-31).
-Which of these redraws the open panel is a client recovery (FEA-140's panel check). A level up runs `NOTIFY_GROUP` (`NotifyOfferingGroup`, `EVENT_OFFERING_LEVELUP` with
+The open panel redraws only through the offering's own handler, which needs the offering gadget
+registered by its appear's `offering_info` (048's `Offering`): it plays the level row's `cutSceneId`
+on that gadget, closes the panel and reopens it at the new level; with no gadget registered it does
+nothing and the panel stays stale (FEA-140's panel check; most post-3.4 groups lack the script key,
+079#offering-gadget-ids).
+A level up runs `NOTIFY_GROUP` (`NotifyOfferingGroup`, `EVENT_OFFERING_LEVELUP` with
 the offering and level), rechecks `CondKind::OfferingLevel`, then emits `OfferingLevelChanged {
 uid, offering_id, level }` (official `OfferingLevelupEvent`), reported as `TRIGGER_OFFERING_LEVEL`
 (level reached or passed; dropped until player-watcher has the leaf). `TakeOfferingLevelRewardReq`:

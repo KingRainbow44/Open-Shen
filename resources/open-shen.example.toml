@@ -54,6 +54,10 @@ zero_fresh_transfer_fields = false
 [multi]
 services = ["mail", "social", "offline", "activity", "blueprint", "mp", "match", "gcg"]
 
+[multi.mail]
+# Refuse to delete a mail with unclaimed items or a star, stricter than official.
+strict_delete = false
+
 # Plaintext on loopback only, else needs [admin.tls]; token: openssl rand -base64 24.
 # [admin]
 # listen = "127.0.0.1:22400"

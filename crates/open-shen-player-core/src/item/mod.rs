@@ -72,6 +72,7 @@ pub use stacks::{
 };
 pub use use_item::{
     ItemEffect, UseOpClaims, UsePlan, UseTarget, UseTargets, check_use, claim_use_op, consume,
+    selected_items,
 };
 pub use weapon::{
     FoodWeapon, PromotePlan as WeaponPromotePlan, UpgradePlan as WeaponUpgradePlan,

@@ -1,4 +1,4 @@
-//! Internal protobuf shapes several crates share, package `open_shen.common`.
+//! Internal protobuf shapes and small rules several crates share, package `open_shen.common`.
 
 pub mod proto;
 
@@ -18,16 +18,104 @@ pub fn check_chat_text(text: &str) -> Result<(), Retcode> {
         return Err(Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE);
     }
 
+    check_utf8_len(text, CHAT_TEXT_MAX_CHARS).map_err(|refusal| match refusal {
+        Utf8Refusal::Unsupported => Retcode::PRIVATE_CHAT_CONTENT_NOT_SUPPORTED,
+        Utf8Refusal::TooLong => Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG,
+    })
+}
+
+/// Official `checkStrUtf8Len`'s raw codes 130 and 131, which each caller maps to its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Utf8Refusal {
+    /// A control character or a four byte one (an emoji).
+    Unsupported,
+    TooLong,
+}
+
+/// Official 3.4 `checkStrUtf8Len`: whichever refusal comes first in `text` wins.
+pub fn check_utf8_len(text: &str, max_chars: usize) -> Result<(), Utf8Refusal> {
     for (count, character) in text.chars().enumerate() {
         if character <= '\u{1f}' || character.len_utf8() > 3 {
-            return Err(Retcode::PRIVATE_CHAT_CONTENT_NOT_SUPPORTED);
+            return Err(Utf8Refusal::Unsupported);
         }
-        if count == CHAT_TEXT_MAX_CHARS {
-            return Err(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG);
+        if count == max_chars {
+            return Err(Utf8Refusal::TooLong);
         }
     }
 
     Ok(())
+}
+
+/// Official `MpChatInterval`, slot 2 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM` row.
+pub const CHAT_INTERVAL_SECS: u32 = 1;
+/// Official `MpChatCheckInterval`, slot 3 of the same row.
+pub const CHAT_CHECK_WINDOW_SECS: u32 = 8;
+/// Official `MpChatCheckNum`, slot 4 of the same row: one line more starts the cooldown.
+pub const CHAT_CHECK_COUNT: u32 = 8;
+/// Official `MpChatCheckCD`, slot 5 of the same row.
+pub const CHAT_COOLDOWN_SECS: u32 = 60;
+
+/// Official 3.4's per-player chat flood check, kept apart for each channel as official does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ChatPace {
+    last_secs: u32,
+    window_start_secs: u32,
+    count: u32,
+    cooldown_start_secs: u32,
+}
+
+impl ChatPace {
+    pub fn admits(&self, now: u32) -> Result<(), Retcode> {
+        if self.last_secs != 0 && now < self.last_secs.saturating_add(CHAT_INTERVAL_SECS) {
+            return Err(Retcode::CHAT_FREQUENTLY);
+        }
+
+        let cooldown_end = self.cooldown_start_secs.saturating_add(CHAT_COOLDOWN_SECS);
+        if self.cooldown_start_secs != 0 && now < cooldown_end {
+            return Err(Retcode::CHAT_CD);
+        }
+
+        Ok(())
+    }
+
+    /// Counts a line sent at `now`; `Some` is the end of the cooldown it starts.
+    pub fn record(&mut self, now: u32) -> Option<u32> {
+        self.last_secs = now;
+        self.count += 1;
+        if self.window_start_secs == 0 {
+            self.window_start_secs = now;
+        }
+
+        if now
+            > self
+                .window_start_secs
+                .saturating_add(CHAT_CHECK_WINDOW_SECS)
+        {
+            self.count = 1;
+            self.window_start_secs = now;
+            return None;
+        }
+        if self.count <= CHAT_CHECK_COUNT {
+            return None;
+        }
+
+        self.cooldown_start_secs = now;
+        self.count = 0;
+        self.window_start_secs = 0;
+
+        Some(now.saturating_add(CHAT_COOLDOWN_SECS))
+    }
+
+    /// Follows a backward admin `time shift`, so no stamp is left in the future.
+    pub fn rewind(&mut self, back_secs: u32) {
+        for stamp in [
+            &mut self.last_secs,
+            &mut self.window_start_secs,
+            &mut self.cooldown_start_secs,
+        ] {
+            *stamp = stamp.saturating_sub(back_secs);
+        }
+    }
 }
 
 /// `BriefStat` kind of the showcase's avatar details: 1 shown, 0 hidden.
@@ -121,6 +209,52 @@ mod tests {
         assert_eq!(check_chat_text("a\nb"), unsupported);
         assert_eq!(check_chat_text("\u{1f}"), unsupported);
         assert_eq!(check_chat_text("smile \u{1f600}"), unsupported);
+    }
+
+    #[test]
+    fn utf8_len_refuses_whichever_comes_first() {
+        let too_long = Err(Utf8Refusal::TooLong);
+        let unsupported = Err(Utf8Refusal::Unsupported);
+
+        assert_eq!(check_utf8_len("abc", 3), Ok(()));
+        assert_eq!(check_utf8_len("abcd\u{1f600}", 3), too_long);
+        assert_eq!(check_utf8_len("a\u{1f600}bcd", 3), unsupported);
+        assert_eq!(check_utf8_len("a\tb", 3), unsupported);
+    }
+
+    #[test]
+    fn the_count_restarts_once_the_window_has_passed() {
+        let mut pace = ChatPace::default();
+
+        for second in 1000..1008 {
+            assert_eq!(pace.record(second), None);
+        }
+        assert_eq!(pace.record(1009), None);
+        for second in 1010..1017 {
+            assert_eq!(pace.record(second), None);
+        }
+
+        assert_eq!(pace.record(1017), Some(1077));
+        assert_eq!(pace.admits(1076), Err(Retcode::CHAT_CD));
+        assert_eq!(pace.admits(1077), Ok(()));
+    }
+
+    #[test]
+    fn a_rewind_moves_the_interval_and_the_cooldown_back_with_the_clock() {
+        let mut cooled = ChatPace::default();
+        for second in 10_000..10_009 {
+            cooled.record(second);
+        }
+        let mut spoken = ChatPace::default();
+        spoken.record(10_000);
+
+        cooled.rewind(3600);
+        spoken.rewind(3600);
+
+        assert_eq!(cooled.admits(6467), Err(Retcode::CHAT_CD));
+        assert_eq!(cooled.admits(6468), Ok(()));
+        assert_eq!(spoken.admits(6400), Err(Retcode::CHAT_FREQUENTLY));
+        assert_eq!(spoken.admits(6401), Ok(()));
     }
 
     #[test]

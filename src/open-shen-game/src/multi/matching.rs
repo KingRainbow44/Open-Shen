@@ -423,6 +423,7 @@ fn match_event(notify: MatchResultNotify) -> Option<(Uid, MatchEvent)> {
             deadline: UnixMillis(confirm.deadline_ms),
             members: confirm.members.into_iter().map(match_player).collect(),
             param: confirm.param,
+            ai_seat: confirm.ai_seat,
         },
         Event::Agreed(agreed) => MatchEvent::Agreed {
             agreed: agreed.agreed.into_iter().map(Uid).collect(),
@@ -772,6 +773,26 @@ mod tests {
             deadline: UnixMillis(1_700_000_060_000),
             members: vec![player(HOST), player(GUEST)],
             param: 1_001_039,
+            ai_seat: false,
+        };
+        assert_eq!(converted(Event::TeamConfirm(confirm)), Some(expected));
+    }
+
+    #[test]
+    fn a_card_game_ai_team_confirm_keeps_its_ai_seat() {
+        let confirm = MatchTeamConfirm {
+            team_id: 1,
+            match_id: 104,
+            deadline_ms: 1_700_000_060_000,
+            members: vec![info(HOST)],
+            ai_seat: true,
+            ..MatchTeamConfirm::default()
+        };
+        let expected = MatchEvent::TeamConfirm {
+            deadline: UnixMillis(1_700_000_060_000),
+            members: vec![player(HOST)],
+            param: 0,
+            ai_seat: true,
         };
         assert_eq!(converted(Event::TeamConfirm(confirm)), Some(expected));
     }

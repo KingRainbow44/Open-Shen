@@ -280,6 +280,12 @@ pub struct GenerateInput<'a> {
    picked by the pure `gm_tasks(daily, ids, level)`. Then the refresh's clear, the ids held with
    their level's reward, the refresh's start and broadcast, and `last_refresh` stamped now
    (official `CLEAR` zeroes it, which would let the next login draw a new day over them).
+8. GM: `pub fn reset_vars_by_gm(world, player, task: Option<u32>) -> Result<bool, Retcode>`,
+   official GM `DAILYTASK RESETVAR`, for 034's console `dailytask resetvar` (QST-275). Official
+   `task_var_map_` is only ever cleared by a load; no refresh, `CLEAR` or task change drops a
+   var, so vars carry across days. The reset sets each held index of the task (or of every task
+   holding vars) to 0 through `set_var`, keeping the list; the first `set_var` refusal stops it.
+   It returns whether any var was held, so the console can say when there was nothing to reset.
 
 ### Encounter points (`daily/attendance.rs`)
 
@@ -870,7 +876,8 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   - Daily state: `DailyTasks { tasks, vars, last_refresh, refresh_times, total_reward_num,
     score_level, score_taken, finished_num, filter_city, random_city }`, saved as
     `player-quest/daily-tasks`; runtime: the finished tasks whose groups wait 1800 s before
-    unregistering (a timer each, cleared at `Leaving`). Official `tryRefresh` is a same-day check
+    unregistering (a timer each, cleared at `Leaving`; a relogin inside the reconnect grace is no
+    leave and keeps them, as official `onLogin`). Official `tryRefresh` is a same-day check
     on `last_refresh` against 054's `DailyRules`; it runs on `DailyRefresh`, at `Login` (silent,
     before the burst), when a city's open quest finishes with no task held, on the score talk,
     and before every progress event, which is dropped when it refreshed. A refresh clears

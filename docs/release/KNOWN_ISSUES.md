@@ -82,8 +82,6 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   3.4.** None yet.
 - **The sandworm dodging challenges in Sumeru show no prompt, so they can't be started.** None
   yet.
-- **A barrel challenge started from its mechanism counts one barrel as soon as it starts, before
-  any barrel explodes.** None yet.
 - **In a character challenge domain, such as Jean's, Leave Domain on the pause menu only closes
   the menu.** Relog to leave the domain.
 - **A world challenge in an area that the game never loads on its own shows no challenge banner
@@ -99,11 +97,10 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **Mavuika can't act when she is the character you open a duel with: every action shows
   "Character has insufficient Fighting Spirit".** Open with another character and switch to her
   once one of your characters has used a normal attack.
-- **Where Is the Unseen Razor? leaves the weapon on the character instead of returning it to your
-  hand.** None yet.
 - **The weekly guest page's Lucky Coin progress bar stays empty.** None yet.
-- **Your Invokation level can stay at 2 however much experience you earn, so the deck slots and
-  rewards of later levels stay locked.** None yet.
+- **Your Invokation level can stay at 2 with a full experience bar until the card game quest that
+  raises it (quest 70666) ends, so the deck slots and rewards of later levels stay locked.** Ask
+  the server operator to run `quest finish-parent 70666`.
 
 ### Wishes, shop, battle pass and mail
 

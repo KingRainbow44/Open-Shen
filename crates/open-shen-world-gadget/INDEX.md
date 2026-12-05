@@ -68,10 +68,11 @@ monster weapons and the monster death pipeline.
   seam checks the week's takes, pays and grants.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss chests refuse, as they claim through `boss_chest`, and so
-  do blossom chests `blossom_chest` did not make), the `Finish` reward (the script's nonzero
-  `chest_drop_id` once, else the `drop_tag` row of 017's `ChestDrops` at the script level, else
-  `FAIL`) and open in official `ChestComp`
-  order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
+  do blossom chests `blossom_chest` did not make; official's three group 133104622 chests stay
+  locked below Liyue's statue level 10, through `CityLevelRead`), the `Finish` reward (the
+  script's nonzero `chest_drop_id` once, else the `drop_tag` row of 017's `ChestDrops` at the
+  script level, else `FAIL`) and open in official `ChestComp` order (die event, `ChestOpened`,
+  state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state. A `Server/ChestDropFix` row (017's
   `ChestDropFixes`, by scene, group and config id) replaces the script's `chest_drop_id` and
   `drop_tag` at spawn. `set_chest_drop` gives a client-made chest its `chest_drop_id`,
@@ -169,8 +170,9 @@ monster weapons and the monster death pipeline.
   `report_death` (`record_death`, then the event), `record_left` (dead record through world-group's
   `record_deleted`, current suite only), `leave_dead` and `leave_dead_as`
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
-  `SceneGadgetInfo` hook (with `gadget_talk_state`, `ClientGadgetInfo` for a client gadget, and
-  `statue_gadget` from `StatueClaims` for every reward statue)
+  `SceneGadgetInfo` hook (with `gadget_talk_state`, `ClientGadgetInfo` for a client gadget,
+  `statue_gadget` from `StatueClaims` for every reward statue, and `offering_info` from
+  `Offering`, an `OfferingGadget`'s script `offering_config` id, official `OfferingComp`)
   and the `KillHooks::gadget_owner` and `gadget_type` hooks, `lua_gadget_id`, 045's
   `LuaCallHooks::gadget_id`, and `movable`, 039's `InfoHooks::movable`.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered` (with the gather row's area and point type),
@@ -272,7 +274,8 @@ monster weapons and the monster death pipeline.
   finds none), the
   group builder (a script spawn's born type and level route) raising `ANY_MONSTER_LIVE` (at the adjusted level,
   `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
-  `ai_config_id`, the `LevelRoute` as `level_route_id` and each weapon's ability state) and `force_alert`
+  `ai_config_id`, the `LevelRoute` as `level_route_id`, each weapon's ability state, `is_light`
+  from the script's `LightConfig`, its `MarkFlag` and world-combat's cached `AttackTarget`) and `force_alert`
   (`MonsterForceAlertNotify` to group viewers), `spawn_monster` gives each monster its config's
   `SummonSlots`, `leaving_with` (the weapons and the living summons alive by it leave with a
   monster; `summons_alive_by` is also 039's `InfoHooks::leaving_with`), and the saved
@@ -424,8 +427,10 @@ monster weapons and the monster death pipeline.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable` (`InteractEnabled` when it turns the flag on, official
   `GadgetInteractableEvent`), `set_talk_state` (`GadgetTalkChangeNotify` on a
-  change), `revert_to_script`, `GadgetStateChanged` (with the gadget entity), the
-  `GadgetStateNotify` send and the `ChangeGadgetState` ability action registered in `lib.rs`.
+  change), `revert_to_script` (in place only for a gear, a common chest or a gadget with no
+  official comp, as official `revertInitState`; else refused and rebuilt), `GadgetStateChanged`
+  (with the gadget entity), the `GadgetStateNotify` send and the `ChangeGadgetState` ability
+  action registered in `lib.rs`.
 - `src/subfield.rs`: `drop_subfield`, official `Creature::internalDropSubfield`: the entity's
   017 `SubfieldDrops` row by kind and id, `SubfieldDropCount` up to its `maxCount`, the named
   subfield's drop at the entity's level emitted as `SubfieldDropped` (reason `SUBFIELD_DROP`,

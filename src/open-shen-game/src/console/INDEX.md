@@ -109,8 +109,10 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   one) and temporary stamina as given. `godmode` inserts or removes
   world-combat's `GmInvincible` on the player. `quest` is player-quest's `force_accept` (gate
   skipped with `--force`) or `force_finish`, refused for a step that is not running, or for
-  `quest clear <main_id>` `clear_parent` (official GM `QUEST CLEAR FATHER`). `heal` revives and refills every field avatar of
-  the player through world-combat's `revive` and `heal` under `AddGm`. `unlockmap` is
+  `quest clear <main_id>` `clear_parent` (official GM `QUEST CLEAR FATHER`), or for
+  `quest finish-parent <main_id>` `force_finish_parent` (official GM `QUEST FINISH FATHER`).
+  `heal` revives and refills every field avatar of the player through world-combat's `revive` and
+  `heal` under `AddGm`. `unlockmap` is
   player-core's `unlock_all` on every scene of the scene table, quest doors left out, each
   point and area event in its own deferred call so the settle guard never drops one, then
   `open_all` on the map areas.

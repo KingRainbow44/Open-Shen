@@ -1036,12 +1036,12 @@ mod tests {
 
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{SceneEntityAppearNotify, scene_entity_info};
+    use open_shen_world_group::suite::{ChestRecords, set_suite};
 
     use super::*;
-    use crate::state::revert_to_script;
     use crate::testing::{
         ALONG_X, ALONG_Z, EMPTY_ROUTE, HALF_BUILT_ROUTE, Harness, OWNER, PLAIN, PLATFORM,
-        POINT_ARRAY, ROUND_ROUTE, SEELIE_ROUTE, gadget_script,
+        POINT_ARRAY, ROUND_ROUTE, SEELIE_ROUTE,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -1782,18 +1782,21 @@ mod tests {
     }
 
     #[test]
-    fn a_suite_refresh_revert_leaves_a_running_platform_running() {
+    fn a_suite_refresh_rebuilds_a_running_platform_stopped_at_its_script_spot() {
         let (mut harness, gadget) = watched(&config_platform(false));
+        let group = harness.world.get::<FromGroup>(gadget).unwrap().group;
         start(&mut harness.world, gadget).unwrap();
-        let script = open_shen_lua::GadgetScript {
-            gadget_id: PLATFORM,
-            route_id: Some(7),
-            ..gadget_script()
-        };
-        revert_to_script(&mut harness.world, gadget, &script);
-        assert_eq!(platform(&harness, gadget).run, PlatformRun::Running);
-        assert!(harness.sent::<PlatformStopRouteNotify>().is_empty());
+        harness.advance(Duration::from_secs(3));
+
+        set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
+        harness.settle();
+
+        assert!(harness.world.get_entity(gadget).is_err());
+        let rebuilt = harness.gadget(group, 1).unwrap();
+        assert_eq!(platform(&harness, rebuilt).run, PlatformRun::Stopped);
+        assert_eq!(pos(&harness, rebuilt), AT);
     }
+
     /// A point array platform at the array's first point, recording its reach and arrival events.
     fn point_array_seelie() -> (Harness, Entity) {
         let source = format!(

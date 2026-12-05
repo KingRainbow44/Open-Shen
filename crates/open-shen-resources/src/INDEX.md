@@ -378,8 +378,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   card game's character, card, skill, deck, rule, reaction, game and cost rows and the optional
   target choice rows (`GcgChooseRow`, `GCGChooseExcelConfigData`, padding dropped) (076) and the deck
   cosmetic, storage, reward, challenge, level family, level, level lock, proficiency and match
-  rows (074; a match row's optional `aiGameId`, an id-only row for each festival match the
-  table lacks, agent), the optional arena schedule and value rows
+  rows (074; a match row's optional `aiGameId` and `aiProfilePictrueList`, an id-only row for
+  each festival match the table lacks, agent), the optional arena schedule and value rows
   (`GcgArenaScheduleRow` with its wall clock times, `GcgArenaValueRow` with the run limits
   through their scrambled 7.2 keys, a row without them failing the load), the optional PvE
   activity challenge rows
@@ -853,6 +853,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/gcg_card_preview.rs`: `GcgCardPreviewRow`, the optional `Server/Gcg/CardPreview.json`
   (`{"cardId"}`, a card 3.4's server-only `is_need_preview` sets) read as
   `GcgTables::card_previews`; a repeated card or unknown field fails the load.
+- `server/gcg_match_name.rs`: `GcgMatchNameRow`, the optional `Server/Gcg/MatchName.json`
+  (`{"isInternalServer", "name"}`, official 3.4's card game AI seat names) read as
+  `GcgTables::match_names`; an unknown field fails the load.
 - `server/gcg_pick_draft.rs`: `GcgPickDraftRow`, the optional `Server/GCGPickDraft.json` (card
   game pick draft rules by business type, game id and match id: rounds with picker, pick number
   and optional duration, the candidate source and count) read as `GcgTables::pick_drafts`; a

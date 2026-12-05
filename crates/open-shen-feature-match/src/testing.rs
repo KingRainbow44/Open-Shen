@@ -13,8 +13,8 @@ use open_shen_player_core::dungeon_records::DungeonRecords;
 use open_shen_proto::Packet;
 use open_shen_proto::game::MpSettingType;
 use open_shen_resources::{
-    AvatarTables, DraftPosition, DraftRow, DungeonRow, DungeonTables, ItemTables, MatchPunishRow,
-    MatchRow, MpPlayMatchRow, OpenStateRow, ResourcePack, Table, WeaponTables,
+    AvatarTables, DraftPosition, DraftRow, DungeonRow, DungeonTables, GcgTables, ItemTables,
+    MatchPunishRow, MatchRow, MpPlayMatchRow, OpenStateRow, ResourcePack, Table, WeaponTables,
 };
 use open_shen_types::{ClientSeq, DungeonId, GroupId, SceneId, Uid, UnixMillis};
 
@@ -364,6 +364,12 @@ impl Harness {
             ..AvatarTables::default()
         };
         self.world.resource_mut::<GameData>().0 = Arc::new(test_pack(avatars));
+    }
+
+    pub fn set_gcg(&mut self, tables: GcgTables) {
+        let mut pack = test_pack(AvatarTables::default());
+        pack.set_gcg(tables);
+        self.world.resource_mut::<GameData>().0 = Arc::new(pack);
     }
 
     pub fn pass_dungeon(&mut self, dungeon: DungeonId) {

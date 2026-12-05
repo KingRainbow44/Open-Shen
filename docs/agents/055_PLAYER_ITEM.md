@@ -419,8 +419,9 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    `ExpOutcome.absorbed`, or not at all when every point spilled. `AvatarExp` and `FetterExp` give the full
    amount to each avatar of the active team (`team::active_avatars`, official
    `getMyAvatarGuidSetForTeamProduct`) and report the whole count as obtained, as official
-   `addVirtualItem` cases 101 and 105 do; avatar exp through 056's `avatar::add_exp`, fetter exp doubled by
-   `CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO` when `WorldFacts.players > 1`; `GcgExp` emits
+   `addVirtualItem` cases 101 and 105 do; avatar exp through 056's `avatar::add_exp`, fetter exp
+   multiplied by `CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO` while in co-op but not the host alone,
+   with one or two of the player's avatars on the field (official `getCurMultiPlayFetterExpRatio`); `GcgExp` emits
    `ItemsObtained` only (074 applies it, as the official `addVirtualItem` case 146 calls
    `PlayerGCGComp::addExp`); `TribeExp` likewise emits `ItemsObtained` only (069's `tribal`
    adds it to the tribe whose `virtualItemId` it is). `HomeExp` (121) is lost with a `warn!`:
@@ -1135,8 +1136,8 @@ pub struct UseTargets {
 }
 
 /// Official `checkUseItem`; `&mut` for the bag checks' exceed notify.
-pub fn check_use(world: &mut World, player: Entity, guid: Guid, count: u32,
-    targets: &UseTargets) -> Result<UsePlan, Retcode>;
+pub fn check_use(world: &mut World, player: Entity, guid: Guid, count: u32, option_idx: u32,
+    targets: &UseTargets, allowed: Result<(), Retcode>) -> Result<UsePlan, Retcode>;
 /// Official `useItem`: pays, runs the player-side ops, emits `ItemUsed`, starts the cooldown.
 pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect>;
 
@@ -1177,8 +1178,9 @@ is set on success.
    `ITEM_NOT_EXIST` otherwise.
 2. The count is at most `maxUseCount`, or `stackLimit` for a `useOnGain` row
    (`ITEM_INVALID_USE_COUNT`); `useLevel` against the player level (`ITEM_NEED_PLAYER_LEVEL`); the
-   `cdGroup` cooldown (`ITEM_IN_COOLDOWN`); the held count (`ITEM_INVALID_USE_COUNT`, official
-   `checkSubItem`).
+   `cdGroup` cooldown (`ITEM_IN_COOLDOWN`); `allowed`, the seam's official `checkIsAllowUseItem`
+   verdict (`IN_TOWER_LEVEL` inside a Spiral Abyss level); the held count
+   (`ITEM_INVALID_USE_COUNT`, official `checkSubItem`).
 3. Not built yet, `ITEM_NOT_USABLE` with the item kept: the `PLAYER_AVATAR` target and any op
    neither built nor claimed through `UseOpClaims` (agent, so an item whose feature is missing is
    never consumed for nothing).

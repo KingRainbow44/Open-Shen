@@ -19,7 +19,10 @@ conversions to `open-shen-types`.
   (multi's show avatar details, a message so an older publish or row reads as absent),
   `FriendBin`, `FriendAskBin` and `ChatMessageBin`; fields are only ever added.
 - `src/lib.rs`: The muip mail text limits, `CHAT_TEXT_MAX_CHARS` and `check_chat_text` (official
-  `checkStrUtf8Len` on a private chat line, which the game and multi both run),
+  `checkStrUtf8Len` on a private chat line, which the game and multi both run), `check_utf8_len`
+  and `Utf8Refusal` (that check's raw codes, for a remark too), `ChatPace` (official
+  3.4's chat flood check, the world and the private channel each keeping one) and its
+  `CONST_VALUE_MP_CHAT_PARAM` slots,
   `SHOW_AVATAR_DETAILS` and `shows_avatar_details` (the brief stat 066 and multi both read); `From` between
   `VecBin` and `Vec3`, and between the proto and types `ItemCount`; lock, conversion, chat and
   golden-byte tests.

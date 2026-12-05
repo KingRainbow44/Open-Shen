@@ -55,6 +55,9 @@ settle and its countdown.
   them; a tower level is left at once on the player's own quit, not on the die prompt's give
   up, which also comes through here),
   a quit from a dungeon scene with no run (a GM teleport) still leaves for the return point,
+  `in_lone_run` and `leave_to` (official `trySettleCurDungeonBeforeTransfer`, a teleport out to a
+  scene point: the transfer starts, then a lone running run settles `Cancel`; no run takes its
+  pass jump or `quit_to`),
   `set_exit_point` (a scene point, its `tranPos` when set, as the run's way out and the world
   owner's logout location),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every

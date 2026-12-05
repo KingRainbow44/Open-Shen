@@ -156,6 +156,14 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   `[region, 0]`, which 062's treasure hunt V4 kind registers ("Treasure hunt V4 regions"); until
   that region is done the goods are listed but not sold (official checks preconditions at the buy
   only).
+  `SHOP_PRECONDITION_SPECIFY`, `_REST` and `_SHEET_REST` (official `checkPreconditionSatisfy`)
+  hold once every pre goods is bought out this cycle: at its buy limit after strategies, or bought
+  once when unlimited (`checkGoodsBoughtNumSatisfy`). The pre goods (official
+  `getPreGoodsIdVecByShopType` and `BySheetId`, `pre_goods_ids`) are the goods in slot 0 of the
+  list for `_SPECIFY`, every other goods of the shop type outside a sheet for `_REST`, and every
+  other goods of the sheet for `_SHEET_REST`, whatever its shop; none never holds.
+  `ShopGoods.pre_goods_id_list` carries them ascending, but a `_SPECIFY` goods sends its scalar
+  `preconditionParam` (official `fillPreGoodsIdList`, `shown_pre_goods_ids`).
   Every other precondition (card game level 988 rows, the rest under 40 each) reads another
   leaf and hides the goods until a read for it exists.
 - `bought` counts only if `period_start(cycle, last_buy) == period_start(cycle, now)`, so a cycle
@@ -417,8 +425,14 @@ Requests:
   an empty list answers `FAIL` alone.
 - `TakeBattlePassRewardReq { take_option_list }`: each tag needs `level <= state.level`, its
   track unlocked (`Paid` needs `Paid` or `PaidExtra`), not taken; items are
-  `reward::items(reward_id)`, and for a choice reward only the `option_idx` entry (agent, verify
-  against `takeBattlePassReward`). All-or-nothing; taken answers `REWARD_HAS_TAKEN`.
+  `reward::items(reward_id)`; with a non-zero `option_idx`, the bag must first hold each selector
+  chest's (`MATERIAL_SELECTABLE_CHEST`) pick: `ITEM_USE_GRANT_SELECT_REWARD` picks under
+  `ITEM_LIMIT_USE_ITEM_REWARD`, `ITEM_USE_ADD_SELECT_ITEM` picks under `ITEM_LIMIT_USE_ITEM` (one
+  past the list names item 0, so it fails), then the reward and picks together unlimited; a
+  refusal takes nothing (official `checkCanTakeBattlePassReward`). The granted chest is then used
+  at once with that pick, and the reply's `item_list` shows what the pick granted in its place, or
+  the chest when its use is refused (official `takeBattlePassReward` shows the pick from the row
+  whatever the use did). All-or-nothing; taken answers `REWARD_HAS_TAKEN`.
 - `BuyBattlePassLevelReq { buy_level }` (official `tryBuyBattlePassLevel`): no current schedule
   or no row for it is `BATTLE_PASS_NO_SCHEDULE`, zero levels `FAIL`, a target level past the last
   `BATTLE_PASS_LEVEL_OVERFLOW` (official `SAFE_ADD` saturates, so a count past `u32` is the same),
@@ -694,7 +708,9 @@ Official 3.4 over the text above, where they differ:
   11, the shop type at 13. Besides a generic batch buy (any shop type the caller passes), the
   7.2 client sends it from the Beyond exchange shop (103000, `SHOP_TYPE_BEYOND_EXCHANGE`) to
   buy its coins, one entry per coin kind, so shop 103000 is let through too (open question,
-  decided); every other shop is still refused.
+  decided). The 7.2 Realm Depot page (1048) buys through it as well, so 1048 is let through too
+  (7.2 deviation: official 3.4's `onBatchBuyGoodsReq` admits 2000 alone); every other shop is
+  still refused.
 - Shop type codes come from AnimeGameDataModels' table, open state codes from Grasscutter; 16 newer
   7.2 shop type names have no code and their shops answer `FAIL` until the client codes are
   recovered. A product id is the config id's first non-internal row.
@@ -703,8 +719,9 @@ Official 3.4 over the text above, where they differ:
   is read the same way (both scrambled keys and both 3.4 candidates are 10000 in every row) and
   caps the daily, cycle and cross-schedule points as official. Leftover points stay at the last level,
   which takes no more (official `addPoint`). Reward claims take each option on its own, any taken
-  answers success, every refusal is `FAIL` (official `onTakeBattlePassRewardReq`); `option_idx`
-  is ignored, so a choice chest arrives whole. Tags are `(level, track, reward_id)`; the extra
+  answers success, every refusal is `FAIL` (official `onTakeBattlePassRewardReq`); a choice
+  chest claimed with an `option_idx` is opened with that pick at once, one without arrives whole
+  (12-05). Tags are `(level, track, reward_id)`; the extra
   product is the paid track plus `extra_taken`, its reward granted at purchase.
 - Missions follow official `tryRefreshMission` (steps 3 and 4 above): cross watchers restart
   each week without touching the missions, cross missions join the cycle missions at a cycle
@@ -1030,7 +1047,8 @@ recharge) under the feature each proves:
   3.4's batch buy refuses for any shop but 2000 (`SHOP_BATCH_BUY_SHOP_LIMIT`), so that buy fails
   on Open Shen. Keep the official rule, or let the batch buy take shop 103000 too (or any shop)?~~
   Decided: official 3.4 wins except where the 7.2 client needs otherwise, so shops 2000 and
-  103000 are allowed and every other shop answers `SHOP_BATCH_BUY_SHOP_LIMIT`.
+  103000 are allowed and every other shop answers `SHOP_BATCH_BUY_SHOP_LIMIT`. The 7.2 realm
+  depot (1048) was later found to buy the same way (in-game, 12-05) and is allowed on that rule.
 
 ## Progress
 
@@ -1546,3 +1564,15 @@ recharge) under the feature each proves:
   group sells once region 6 is done. Its region groups are still not in the pack
   (`079#server-group-block-and-scene-lua`), so no region finishes in-game yet. In-game checks
   under FEA-377 and FEA-402, not run.
+- [12-05-2026] On `fix/shop-bp-mail-release-audit`: the bought-out preconditions
+  (`SHOP_PRECONDITION_SPECIFY`, `_REST`, `_SHEET_REST`), which hid the souvenir shops' Mora goods,
+  and `ShopGoods.pre_goods_id_list` (design under "Shop: goods and limits"). Tests seen failing
+  first. In-game check under FEA-404, not run.
+- [12-05-2026] Same branch: `TakeBattlePassRewardReq` opens a selector chest claimed with an
+  `option_idx` at once (official `takeBattlePassReward`; the 7.2 paid track's talent book and
+  weapon chests), and its reply shows the pick; player-core's `selected_items` names it. Tests
+  seen failing first. In-game check under FEA-50, not run.
+- [12-05-2026] Review fixes: a claim with a pick checks room for it first (a full weapon bag
+  refuses the claim instead of keeping the chest under a false popup); the reply shows what
+  `consume` granted (`ItemEffect::Picked`) or the chest; `_SPECIFY` sends its scalar param. Tests
+  seen failing first. FEA-50's ticked level 1 check unticked, as `on_take_reward` changed.

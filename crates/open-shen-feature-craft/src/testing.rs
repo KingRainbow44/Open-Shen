@@ -20,7 +20,7 @@ use open_shen_resources::{
     OpenStateRow, ProudSkillRow, RecipeType, ResourcePack, Table, TypeName, WatcherTables,
     WatcherTriggerType, WeaponRow, WeaponTables,
 };
-use open_shen_types::{AvatarId, DropId, ItemCount, ItemId, ItemType, Uid, UnixMillis};
+use open_shen_types::{AvatarId, DropId, ItemCount, ItemId, ItemType, QuestId, Uid, UnixMillis};
 
 use crate::cook::{COOK_DROP_PARAM, Cooking, FoodCooked, RecipeUnlocked};
 
@@ -90,6 +90,10 @@ pub(crate) const CONVERT: u32 = 902;
 /// A convert with a drop and no result item, as the 7.2 rows 51001 to 51005.
 pub(crate) const DROP_CONVERT: u32 = 903;
 pub(crate) const LOCKED_COMBINE: u32 = 904;
+/// Open from step `QUEST_START`'s accept until step `QUEST_END` ends, as the 7.2 row 16003.
+pub(crate) const QUEST_COMBINE: u32 = 905;
+pub(crate) const QUEST_START: QuestId = QuestId(101210);
+pub(crate) const QUEST_END: QuestId = QuestId(101215);
 
 pub(crate) const DISH_DROP: DropId = DropId(9901);
 
@@ -375,6 +379,12 @@ fn craft_tables() -> CraftTables {
             is_default_show: false,
             unlock_method: Some(CombineUnlockMethod::Formula),
             ..combine(LOCKED_COMBINE, RecipeType::Combine)
+        },
+        CombineRow {
+            is_default_show: false,
+            unlock_method: Some(CombineUnlockMethod::Quest),
+            unlock_param: vec!["101210".to_owned(), "101215".to_owned()],
+            ..combine(QUEST_COMBINE, RecipeType::Combine)
         },
     ];
     CraftTables {

@@ -226,7 +226,9 @@ HP (048's `init_weapon_props`). No `GroupVisionType` is inserted: 040 has none y
 `scene_monster_info` fills `monster_id`, `group_id`, `config_id`, `weapon_list` (048's
 `weapon_scene_info`), `authority_peer_id`, `affix_list`, `is_elite`, `owner_entity_id`
 (summoner), `pose_id`, `init_pose_id`, `born_type`, `block_id`, `title_id`, `special_name_id`,
-`ai_config_id`, `level_route_id`, and `monster_route` from the route section below.
+`ai_config_id`, `level_route_id`, the script's `mark_flag` and `is_light_config` (as `is_light`),
+world-combat's cached `attack_target_id`, and `monster_route` from the route section below. The
+cached target is never cleared, as official `cacheAttackTargetInfo` never clears it.
 `summon_tag_map` and `fish_info` stay empty until their milestones.
 
 A group member's `title_id` and `special_name_id` come from `group_names`, official

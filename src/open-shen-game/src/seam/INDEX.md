@@ -147,9 +147,10 @@ and info hooks, and the moderation callout.
   `coin_collect::chosen_skill` for the player; `CoinCollectChooseSkillReq` with the player's place
   (no scene, in a running coin collect gallery, free).
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` and `FoodCooked` as quest
-  triggers and the learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not
-  routed: the cook request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is
-  recovered.
+  triggers, the learned recipe `WorldReads`, and the quest-gated combines' `CombineQuestReads`
+  with their unlock and lock notifies on a step's accept and finish and a parent quest's end.
+  world-ability's `AbilityCookRequested` is not routed: the cook request answers Escoffier's dish
+  alone, with `FAIL` until its 7.2 rule is recovered.
 - `crystal_link.rs`: With world-play and feature-activity, `CrystalLinkEnterDungeonReq` (the
   opening activity, then own single world, outside a dungeon and 062's `start_crystal_link`),
   the two teams' dungeon-only copies made on joining (trials of `TrialGrant::CrystalLink`,
@@ -515,7 +516,8 @@ and info hooks, and the moderation callout.
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
   `check_use` on the `UseTargets` built from the field, `Life` and `satiation_full` (the
-  `ChooseAvatar` avatar as the player avatar), then
+  `ChooseAvatar` avatar as the player avatar) and the Spiral Abyss level verdict (`IN_TOWER_LEVEL`,
+  official `checkIsAllowUseItem`), then
   `consume` with each `ItemEffect` applied through world-combat: `add_energy` (reason
   `ENERGY_BALL`, the item id), `change_stamina`, `heal` (reason `AddItem`) on the living targets,
   `revive` (reason `AddRevive`, `ReviveHp::Kept`), `add_team_buff`, `add_avatar_buff` and
@@ -563,8 +565,9 @@ and info hooks, and the moderation callout.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's
   level, rolled `dropCount` times) then the excel `kill_drop_id`, each rolled with player-core's
-  `roll_drop` under the source's limit type at the owner's level, split, refused whole by a failed
-  `check_loose`, bag lines granted under `MONSTER_DIE` with `flush_item_notifies`, the rest landed
+  `roll_drop` under the source's limit type at the owner's level, split, with no bag check (as
+  official), bag lines granted one at a time under `MONSTER_DIE`, each clipped at its stack
+  limit (official `addItemBatchWithStackLimit`), with `flush_item_notifies`, the rest landed
   by `spawn_world_drops` around the monster. The `MonsterHpDropped` subscriber, official
   `dropChangeHp`: the same per owner, under `MONSTER_CHANGE_HP`. The `GadgetDied` subscriber,
   official `Gadget::dropDie`: the script `drop_id` once at each owner's level under `GADGET_DIE`
@@ -774,7 +777,9 @@ and info hooks, and the moderation callout.
   player-core's `check_client_unlock`, world-scene's reach answered as `DISTANCE_LONG`, then
   `unlock_point` and `announce_point_unlock`), `SceneTransToPointReq` (point 0 the born spot,
   another scene only a world or a room, the world owner's unlocks, `begin_transfer` with
-  `TransPoint`, then `ANY_MANUAL_TRANSPORT` to the quests; refused in a dungeon), `PersonalSceneJumpReq` (without open hours), the
+  `TransPoint`, then `ANY_MANUAL_TRANSPORT` to the quests; from a domain, official
+  `trySettleCurDungeonBeforeTransfer`: a lone running run skips the life check, and world-dungeon's
+  `leave_to` takes the player to the waypoint), `PersonalSceneJumpReq` (without open hours), the
   `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid` (with feature-exploration, the
   city levels too), `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each

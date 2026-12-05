@@ -236,7 +236,7 @@ pub enum CommandError {
 | `unlockmap` | | `unlockmap` | `command.unlockmap` | Online | `UnlockMap` | 057 |
 | `lockpoint` | | `lockpoint <scene_id> <point_id...>` | `command.lockpoint` | Online | custom | 057 |
 | `godmode` | `god` | `godmode on\|off` | `command.godmode` | Online | `Godmode` | 042 |
-| `quest` | `q` | `quest accept\|finish <quest_id> [--force] \| quest clear <main_id>` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
+| `quest` | `q` | `quest accept\|finish <quest_id> [--force] \| quest clear\|finish-parent <main_id>` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
 | `quest-report` | `questreport` | `quest-report --live [--json] [--main <id>]` | `command.questreport` | None | local | this game (058) |
 | `questblock` | | `questblock unlock\|normal` | `command.questblock` | Online | custom | 033 |
 | `talk` | | `talk finish <talk_id>` | `command.talk` | Online | custom | 060 |
@@ -296,7 +296,7 @@ pub enum CommandError {
 | `mpplay` | | `mpplay open <play_id> \| close <play_id>` | `command.mpplay` | Online | custom | 071, 032 (with `world-play`) |
 | `sceneplay` | | `sceneplay open <play_id> \| close <play_id> \| battle <play_id> <1\|2\|3\|4> [progress]` | `command.sceneplay` | Online | custom | 051, 032 (with `world-play`) |
 | `gallery` | | `gallery start <gallery_id> \| gallery stop <gallery_id>` | `command.gallery` | Online | custom | 051 (with `world-play`) |
-| `dailytask` | | `dailytask set <daily_task_id...> \| dailytask claim` | `command.dailytask` | Online | custom | 060 |
+| `dailytask` | | `dailytask set <daily_task_id...> \| dailytask claim \| dailytask resetvar [daily_task_id]` | `command.dailytask` | Online | custom | 060 |
 | `daily` | | `daily refresh` | `command.daily` | Online | custom | 054 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
@@ -642,12 +642,20 @@ them. The refresh count and the pools are left alone. An id with no row is refus
 task <id>`) before anything changes, as is a target in another player's world. It answers `set
 the daily tasks of <uid> to <ids>`. Named `set` as requested, since official has no one-step
 form; official `CLEAR`, `REFRESH`, `ADD`, `FINISH`, `ADDSURE`, `ADDPOSSIBLE`, `SETVAR`,
-`RESETVAR`, `SET_CYCLE_REFRESH`, `SETWEIGHT` and `REMOVEWEIGHT` are not built (QST-275).
+`SET_CYCLE_REFRESH`, `SETWEIGHT` and `REMOVEWEIGHT` are not built (QST-275).
 `dailytask claim` is Katheryne's score reward talk (official `onFinishTalk`, whose simulation GM
 also calls `takeScoreReward`) through 060's `daily::claim_by_gm`: the day refreshes if due, then
 the reward is taken with every check (own world, the day's commissions finished, not taken yet)
 and `DailyTaskScoreRewardNotify` sent. It answers `claimed the daily score reward of <uid>`, or
 the refusal's retcode.
+`dailytask resetvar [daily_task_id]` is official GM `DAILYTASK RESETVAR` through 060's
+`daily::reset_vars_by_gm`. Official never clears daily task vars (not at a refresh, not on
+`CLEAR`), so this is the only way back to 0: every index the task holds is set to 0 through the
+var write (one `TaskVarNotify` each, the var conditions rechecked), the list kept. Without an id
+every task holding vars is reset; a task with no vars changes nothing. A task with vars but no
+row stops the reset with `FAIL`, as official. It answers `reset the daily task vars of <uid>`
+(with `for <id>` when one is named), `no daily task vars of <uid>` (same suffix) when nothing was
+held, or the refusal's retcode.
 
 `daily refresh` has no official GM twin: 054's `daily::force_refresh` runs the target's daily
 reset now (one `DailyRefresh` with `boundaries` 1, `bought_today` cleared, the monthly audit roll
@@ -2069,3 +2077,19 @@ None.
 - [12-04-2026] On `fix/game-fishing-cast-mid-rod` (A-33): `fishing cast` also acts while the
   target's rod is cast and no fish is chosen, choosing at once at the bobber (048), since the 7.2
   client bites only with a bobber out. The ACC-323 check now casts the rod first; not run.
+- [12-05-2026] (00:24:46) On `fix/game-console-quest-finish-parent`: `quest finish-parent
+  <main_id>` (a title resolves to its main), official GM `QUEST FINISH FATHER <parent_quest_id>`
+  over 058's new `force_finish_parent`; refuses `--force` like `finish` and `clear`, and a main the
+  player never started (`main quest <id> was never started`, official's `findParentQuest` check).
+  The reply is `finished main quest <id>` once the parent reads finished, else a line saying a step
+  refused its accept or finish. 035's `QuestAction` gains `QUEST_ACTION_FINISH_PARENT = 4`, with
+  `quest_id` a main id as for `clear`; node `command.quest` as for the other actions. Tests
+  `quest_parses_accept_and_finish_with_force_for_accept_only` (widened) and
+  `finishing_a_parent_finishes_its_steps_and_refuses_a_main_never_started`, seen failing on
+  `todo!()` first. In-game checks under ACC-329, not run.
+- [12-05-2026] (07:07:18) `quest finish-parent` replies `main quest <id> was already finished`
+  for a main that ended before and whose walk ended nothing, and `main quest <id> has no row` for a
+  main with no row (058's `QuestError::UnknownMain`), apart from one never started. Tests
+  `finishing_a_parent_finishes_its_steps_and_refuses_a_main_never_started` (widened) and
+  `finishing_a_parent_names_a_main_with_no_row_and_one_no_step_ended`, seen failing on `todo!()`
+  first. No new in-game check: console reply text only.
