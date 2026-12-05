@@ -366,7 +366,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (11 tests): DUN-53, DUN-54, DUN-102, DUN-55, DUN-115
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (3 tests): DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-62, DUN-63, DUN-64, DUN-66
-- [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (2 tests): DUN-68, DUN-70
+- [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-70, DUN-107
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (17 tests): QST-3, QST-9, QST-10, QST-13, QST-18, QST-16, QST-297
 - [ ] **QST 9.2** The quest log, variables and quest notifies (9 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29
 - [ ] **QST 9.3** Accept conditions (2 tests): QST-32, QST-261

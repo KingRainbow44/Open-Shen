@@ -54,6 +54,8 @@ pub enum RunState {
     Idle,
     TeamsChosen,
     InLevel,
+    /// Official `is_floor_finished`: the last level passed, kept until its level is left.
+    FloorFinished,
 }
 
 /// Runtime only: the last attempt number handed out, which no reset takes back.
@@ -190,7 +192,7 @@ pub fn enter_level(
         .cloned()
         .unwrap_or_default();
     let floor = run.floor.ok_or(Retcode::TOWER_NOT_RECORD)?;
-    if run.state == RunState::Idle || run.reset_pending {
+    if matches!(run.state, RunState::Idle | RunState::FloorFinished) || run.reset_pending {
         return Err(Retcode::TOWER_NOT_RECORD);
     }
     let data = world.resource::<GameData>().0.clone();
@@ -272,6 +274,16 @@ pub fn surrender(world: &mut World, player: Entity) {
 
     team::reset_run(world, player);
     handlers::notify_cur_level(world, player);
+}
+
+/// Official `onPostEnterSceneEvent` outside the level: a finished floor's run ends, unnotified.
+pub fn leave_finished_floor(world: &mut World, player: Entity) {
+    let finished = world
+        .get::<TowerProgress>(player)
+        .is_some_and(|run| run.state == RunState::FloorFinished);
+    if finished {
+        team::reset_run(world, player);
+    }
 }
 
 /// 050 fielded `tower_team` in `attempt`: team 1 at the entry, then `forceSetUpTowerTeam`'s.
@@ -472,6 +484,48 @@ mod tests {
         let refused = enter_level(&mut harness.world, harness.player, 0);
 
         assert_eq!(refused.unwrap_err(), Retcode::TOWER_NOT_RECORD);
+    }
+
+    /// Teams on floor 1 with its last level passed.
+    fn finish_floor(harness: &mut Harness) {
+        harness.choose_teams(FLOOR_1);
+        let mut run = harness
+            .world
+            .get_mut::<TowerProgress>(harness.player)
+            .unwrap();
+        (run.level_index, run.state) = (3, RunState::FloorFinished);
+    }
+
+    #[test]
+    fn a_finished_floor_cannot_enter() {
+        let mut harness = Harness::new();
+        finish_floor(&mut harness);
+
+        let refused = enter_level(&mut harness.world, harness.player, 0);
+
+        assert_eq!(refused.unwrap_err(), Retcode::TOWER_NOT_RECORD);
+    }
+
+    #[test]
+    fn leaving_a_finished_floor_ends_its_run_without_a_notify() {
+        let mut harness = Harness::new();
+        finish_floor(&mut harness);
+
+        leave_finished_floor(&mut harness.world, harness.player);
+        harness.settle();
+
+        assert_eq!(run(&harness).floor, None);
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn leaving_keeps_a_run_whose_floor_is_not_finished() {
+        let mut harness = Harness::new();
+        harness.choose_teams(FLOOR_1);
+
+        leave_finished_floor(&mut harness.world, harness.player);
+
+        assert_eq!(run(&harness).state, RunState::TeamsChosen);
     }
 
     #[test]

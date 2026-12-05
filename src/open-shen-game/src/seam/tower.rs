@@ -244,6 +244,7 @@ fn tower_arrived(world: &mut World, finished: &TransferFinished) {
         return;
     };
     if !in_tower_level(world, player) {
+        progress::leave_finished_floor(world, player);
         unlock_team(world, player);
         put_back_overworld(world, player);
     }

@@ -458,7 +458,11 @@ no separate `TowerLevelEndNotify` is sent. A surrender settles as `Cancel`, as o
    `composeSettleInfoOnFinishLevel`: the level's stars join the floor record (a union); a level
    with no record before is a first pass and grants the chamber reward (below) with
    `TOWER_FIRST_PASS_REWARD` through `grant_or_mail` into `reward_item_list`. The last level
-   finishes the floor and the run goes `Idle`; otherwise `level_index` moves on, a
+   finishes the floor: the run goes `FloorFinished` (official `is_floor_finished`), keeping its
+   floor, level and teams in the run notify, and the seam ends it unnotified at the player's
+   next arrival outside a tower level (official `onPostEnterSceneEvent`); a save holds no
+   finished run (official resets it at login), and it cannot enter (`TOWER_NOT_RECORD`).
+   Otherwise `level_index` moves on, a
    `TOWER_BUFF_LASTING_FLOOR` pick joins `buffs` and `mirror` takes the settle's `avatars`. The
    next floor gets a
    record once `check_floor_enterable` passes. `TowerCurLevelRecordChangeNotify` and
@@ -677,7 +681,9 @@ Unit tests:
   `a_retry_drops_the_pick_and_takes_a_new_one`,
   `a_buff_is_picked_once_per_level_from_the_offers`,
   `entering_keeps_the_offers_by_level_id`, `a_new_team_select_the_same_day_offers_the_same_buffs`,
-  `a_pick_must_be_among_the_cached_offers`,
+  `a_pick_must_be_among_the_cached_offers`, `a_finished_floor_cannot_enter`,
+  `leaving_a_finished_floor_ends_its_run_without_a_notify`,
+  `leaving_keeps_a_run_whose_floor_is_not_finished`,
   `surrender_in_a_level_cancels_it_and_resets_the_run`,
   `a_failed_entry_goes_back_to_the_chosen_teams_unless_stale`,
   `a_failed_entry_from_a_live_level_goes_back_to_that_level`,
@@ -735,7 +741,8 @@ Unit tests:
   `a_7_2_schedule_row_reads_its_floor_skip_switch`.
 - `persist.rs`: `tower_records_round_trip` (the statistic, the daily offers, `interacted`,
   `full_star_floor_index` and `skip_to_floor_index` included),
-  `a_saved_in_level_run_loads_as_teams_chosen`, `the_kept_overworld_values_round_trip`.
+  `a_saved_in_level_run_loads_as_teams_chosen`, `a_finished_floor_run_loads_as_no_run`,
+  `the_kept_overworld_values_round_trip`.
 - `mirror.rs`: `reading_takes_hp_and_energy_as_fractions_of_their_max`,
   `a_dead_avatar_reads_as_zero_hp`, `an_avatar_below_a_hundredth_of_hp_comes_back_dead`,
   `an_avatar_keeps_its_first_overworld_values_until_taken`,
@@ -743,7 +750,7 @@ Unit tests:
 - `progress.rs` and `settle.rs` (mirror): `a_new_run_enters_with_every_team_avatar_full`,
   `a_pass_carries_the_team_values_into_the_next_level`,
   `a_retry_after_a_fail_starts_from_the_level_start_values`,
-  `the_last_level_drops_the_carried_values`.
+  `the_last_level_keeps_the_run_as_a_finished_floor`.
 
 In-game checks live in `docs/CATALOGUE.md` (8.14 to 8.17, the Spiral Abyss) under the feature
 each proves:
@@ -1118,3 +1125,9 @@ each proves:
   Tests seen failing on `todo!()` first. The spire chambers' half change waits on their group
   triggers (079 "Server group, block and scene Lua"); DUN-117's floor 5 check does not. In-game:
   both checks, not run.
+- [12-05-2026] (04:51:41) `fix/tower-release-audit`, release audit against official 3.4
+  `onDungeonSettle`, `onPostEnterSceneEvent` and `onLogin`: passing a floor's last level reset the
+  run, so the run notify after it said empty. Official sets `is_floor_finished` and keeps the
+  floor, level and teams in `TowerCurLevelRecord` until the player arrives outside the level or
+  logs in, and refuses an entry meanwhile. The run now goes `FloorFinished` (Settle step 4).
+  In-game: DUN-107's next floor check, not run.

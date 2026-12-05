@@ -156,12 +156,16 @@ fn statistic_from_bin(bin: FightStatisticBin) -> FightStatistic {
 }
 
 fn progress_to_bin(run: &TowerProgress) -> TowerProgressBin {
+    // Official resets a finished floor's run at login, so the save holds none.
+    if run.state == RunState::FloorFinished {
+        return TowerProgressBin::default();
+    }
     let teams = run.teams.iter().map(|team| TeamBin {
         avatar_guids: team.iter().map(|guid| guid.0).collect(),
         ..TeamBin::default()
     });
     let state = match run.state {
-        RunState::Idle => 0,
+        RunState::Idle | RunState::FloorFinished => 0,
         RunState::TeamsChosen => 1,
         RunState::InLevel => 2,
     };
@@ -443,5 +447,20 @@ mod tests {
         assert_eq!(loaded.state, RunState::TeamsChosen);
         assert_eq!((loaded.floor, loaded.level_index), (run.floor, 3));
         assert!(loaded.reset_pending);
+    }
+
+    #[test]
+    fn a_finished_floor_run_loads_as_no_run() {
+        let run = TowerProgress {
+            floor: Some(TowerFloorId(1134)),
+            level_index: 3,
+            teams: vec![vec![Guid(7)], vec![Guid(9)]],
+            state: RunState::FloorFinished,
+            ..TowerProgress::default()
+        };
+
+        let (_, loaded) = round_trip(&TowerRecords::default(), &run);
+
+        assert_eq!(loaded, TowerProgress::default());
     }
 }
