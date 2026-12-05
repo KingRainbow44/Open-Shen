@@ -399,7 +399,7 @@ function action_notified(context, evt) Record(context, "notified") end
 
         let log = timer(&mut harness, group, "two");
 
-        assert!(log[0].starts_with("remove Silent"), "{log:?}");
+        assert!(log[0].starts_with("remove Refresh"), "{log:?}");
         assert_eq!(log[1..], ["spawn gadget 2", "8 asked", "8 will refresh"]);
         assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
     }
