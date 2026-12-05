@@ -296,6 +296,11 @@ pub fn enter_level(
     entered
 }
 
+/// Official `PlayerTowerComp::isInTowerLevel`: the player stands in a tower level, settled or not.
+pub fn in_level(world: &World, player: Entity) -> bool {
+    dungeon_of(world, player).is_some_and(|scene| world.get::<TowerRun>(scene).is_some())
+}
+
 /// A tower level of `uid` not yet settled, where the player is heading or stands.
 fn live_level(world: &World, player: Entity, uid: Uid) -> Option<Entity> {
     let heading = world
