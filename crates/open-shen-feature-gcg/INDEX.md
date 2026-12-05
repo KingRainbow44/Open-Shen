@@ -229,4 +229,5 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   PvE challenge offers three levels that are game rows and two affix lists, every level and
   offered affix scores above 0, every affix is a skill or names a challenge row, and
   `CONST_VALUE_GCG_TAVERN_POINT_ID` pairs the 7.2 client's tavern sit point 8 with a stand point;
-  every quest level row is its quest's win step level, 7052604 resolving to 30111.
+  every quest level row is its quest's win step level, 7052604 resolving to 30111 while 7066511 and
+  7066519 answer 12132.

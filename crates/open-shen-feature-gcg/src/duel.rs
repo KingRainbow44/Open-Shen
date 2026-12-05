@@ -50,6 +50,8 @@ use crate::{arena, guide, pick, scene, tavern, unlock, watchers};
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
 const PROFICIENCY_LIMIT: &str = "CONST_VALUE_GCG_CARD_PROFICIENCY_LIMIT";
 const DEFAULT_PVP_GAME: &str = "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID";
+/// `QUEST_CONTENT_GCG_LEVEL_WIN`'s second param on a win step; a loss step holds 2.
+const LEVEL_WON: i64 = 1;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum StartError {
@@ -300,7 +302,7 @@ fn start_level(
             let progress = &view.challenges.guide_progress;
             let current = view
                 .quest
-                .and_then(guide::group_of_quest)
+                .and_then(|quest| guide_group(tables, quest))
                 .and_then(|group| guide::current_level(progress, tables, group));
             // Level 0 is a first start or a continue; a restart names the level it plays again.
             match current {
@@ -323,24 +325,33 @@ fn start_level(
     }
 }
 
-/// Official `getQuestLevelByQuest`; with no 7.2 row, the one level the quest's win steps name.
+/// Official `getQuestLevelByQuest`; with no row, its won level unless another kind lists it.
 pub fn quest_level(
     tables: &GcgTables,
     quest_id: u32,
     quest: Option<&SubQuestRow>,
 ) -> Option<GameId> {
     let mut rows = tables.quest_levels.iter();
-    match rows.find(|row| row.quest_id == quest_id) {
-        Some(row) => Some(GameId(row.level_id)),
-        None => quest.and_then(won_level),
+    if let Some(row) = rows.find(|row| row.quest_id == quest_id) {
+        return Some(GameId(row.level_id));
     }
+
+    let level = won_level(quest?)?;
+    let quest_kind = tables.quest_levels.get(level.0).is_some();
+    (quest_kind || !another_kind_lists(tables, level)).then_some(level)
 }
 
-/// The one level the quest's `GCG_LEVEL_WIN` steps name; none without one or with two.
+/// Official reads `GCGGameGroup`'s quest list, stripped in 7.2: else the group of the won level.
+fn guide_group(tables: &GcgTables, quest: &SubQuestRow) -> Option<u32> {
+    guide::group_of_quest(quest).or_else(|| guide::group_of_level(tables, won_level(quest)?))
+}
+
+/// The one level the quest's won `GCG_LEVEL_WIN` steps name; none without one or with two.
 fn won_level(quest: &SubQuestRow) -> Option<GameId> {
     let mut level = None;
     for step in &quest.finish_cond {
-        if step.kind.known() != Some(QuestContentType::GcgLevelWin) {
+        let win = step.kind.known() == Some(QuestContentType::GcgLevelWin);
+        if !win || step.params.get(1) != Some(&LEVEL_WON) {
             continue;
         }
         let named = u32::try_from(*step.params.first()?).ok()?;
@@ -351,6 +362,24 @@ fn won_level(quest: &SubQuestRow) -> Option<GameId> {
     }
 
     level.map(GameId)
+}
+
+/// Whether a world, boss, character, weekly guest, other, guide or PvE level lists the game.
+fn another_kind_lists(tables: &GcgTables, level: GameId) -> bool {
+    let mut week = tables
+        .week_levels
+        .iter()
+        .flat_map(|row| &row.level_cond_list);
+    let mut guide = tables
+        .game_groups
+        .iter()
+        .flat_map(|group| &group.level_list);
+    let mut pve = tables.pve_challenges.iter().flat_map(|row| &row.level_list);
+
+    tables.level_ids().contains(&level.0)
+        || week.any(|cond| cond.level_id == level.0)
+        || guide.any(|&id| id == level.0)
+        || pve.any(|pve| pve.id == level.0)
 }
 
 /// Official `checkCanEnterGame`'s duel and deck checks; no level is a built deck's match.
@@ -1553,9 +1582,10 @@ pub(crate) mod tests {
 
     const BOSS: u32 = 7;
     const QUEST: u32 = 7066507;
+    const UNLISTED_LEVEL: u32 = 4;
 
-    /// Games 1 and 2, world challenges 10 to 30 on levels 1 to 3; level 2 needs card level 3.
-    /// Quest `QUEST` plays level 2.
+    /// Games 1, 2 and `UNLISTED_LEVEL`, world challenges 10 to 30 on levels 1 to 3.
+    /// Level 2 needs card level 3; quest `QUEST` plays it.
     fn start_tables() -> GcgTables {
         let game = |id| GcgGameRow {
             id,
@@ -1585,7 +1615,7 @@ pub(crate) mod tests {
         };
 
         GcgTables {
-            games: Table::from_rows("games", vec![game(1), game(2)]).unwrap(),
+            games: Table::from_rows("games", vec![game(1), game(2), game(UNLISTED_LEVEL)]).unwrap(),
             quest_levels: Table::from_rows("quests", vec![quest]).unwrap(),
             game_rewards: Table::from_rows("rewards", vec![open, gated]).unwrap(),
             world_levels: Table::from_rows("worlds", worlds).unwrap(),
@@ -2010,58 +2040,94 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_quest_the_level_table_lacks_plays_the_one_level_its_win_step_names() {
-        let tables = start_tables();
+    fn a_quest_the_level_table_lacks_plays_the_one_unlisted_level_its_win_step_names() {
+        let group = open_shen_resources::GcgGameGroupRow {
+            id: 4,
+            level_list: vec![5],
+        };
+        let tables = GcgTables {
+            game_groups: Table::from_rows("groups", vec![group]).unwrap(),
+            ..start_tables()
+        };
         let win = QuestContentType::GcgLevelWin;
         let talk = QuestContentType::CompleteTalk;
-        let (unlisted, won) = (QUEST + 1, Some(GameId(1)));
-        let level = |quest_id, steps: Option<&[(QuestContentType, i64)]>| {
-            let quest = steps.map(quest_on);
-            quest_level(&tables, quest_id, quest.as_ref())
-        };
+        let free = i64::from(UNLISTED_LEVEL);
+        let (unlisted, won) = (QUEST + 1, Some(GameId(UNLISTED_LEVEL)));
+        let level =
+            |quest_id, quest: Option<SubQuestRow>| quest_level(&tables, quest_id, quest.as_ref());
+        let mut lost = quest_on(&[(win, free)]);
+        lost.finish_cond[0].params[1] = 2;
+        let mut won_and_lost = quest_on(&[(win, free), (win, 1)]);
+        won_and_lost.finish_cond[1].params[1] = 2;
 
         assert_eq!(level(QUEST, None), Some(GameId(2)));
-        assert_eq!(level(QUEST, Some(&[(win, 1)])), Some(GameId(2)));
-        assert_eq!(level(unlisted, Some(&[(talk, 3), (win, 1)])), won);
-        assert_eq!(level(unlisted, Some(&[(win, 1), (win, 1)])), won);
-        assert_eq!(level(unlisted, Some(&[(win, 1), (win, 2)])), None);
-        assert_eq!(level(unlisted, Some(&[(talk, 1)])), None);
+        assert_eq!(
+            level(QUEST, Some(quest_on(&[(win, free)]))),
+            Some(GameId(2))
+        );
+        assert_eq!(
+            level(unlisted, Some(quest_on(&[(talk, 3), (win, free)]))),
+            won
+        );
+        assert_eq!(
+            level(unlisted, Some(quest_on(&[(win, free), (win, free)]))),
+            won
+        );
+        assert_eq!(level(unlisted, Some(won_and_lost)), won);
+        assert_eq!(
+            level(unlisted, Some(quest_on(&[(win, 2)]))),
+            Some(GameId(2))
+        );
+        assert_eq!(
+            level(unlisted, Some(quest_on(&[(win, free), (win, 2)]))),
+            None
+        );
+        assert_eq!(level(unlisted, Some(lost)), None);
+        assert_eq!(level(unlisted, Some(quest_on(&[(win, 1)]))), None);
+        assert_eq!(level(unlisted, Some(quest_on(&[(win, 5)]))), None);
+        assert_eq!(level(unlisted, Some(quest_on(&[(talk, 1)]))), None);
         assert_eq!(level(unlisted, None), None);
     }
 
     #[test]
-    fn a_quest_start_without_a_level_row_plays_its_win_step_s_level() {
+    fn a_quest_start_without_a_level_row_plays_its_win_step_s_level_while_the_quest_runs() {
         let sys = valid_deck_owner();
         let challenges = unlocked();
         let progress = GcgProgress::default();
-        let quest = quest_on(&[(QuestContentType::GcgLevelWin, 1)]);
-        let quest_running = |quest: QuestId| quest == QuestId(QUEST + 1);
-        let view = StartView {
-            sys: &sys,
-            progress: &progress,
-            challenges: &challenges,
-            is_open: &all_open,
-            creating_duel: false,
-            invite: None,
-            quest_running: &quest_running,
-            quest: Some(&quest),
-            week: &WeekState::default(),
-            scene: &TavernScene::default(),
+        let win = QuestContentType::GcgLevelWin;
+        let plan = |level: u32, running: bool| {
+            let quest = quest_on(&[(win, i64::from(level))]);
+            let quest_running = move |quest: QuestId| running && quest == QuestId(QUEST + 1);
+            let view = StartView {
+                sys: &sys,
+                progress: &progress,
+                challenges: &challenges,
+                is_open: &all_open,
+                creating_duel: false,
+                invite: None,
+                quest_running: &quest_running,
+                quest: Some(&quest),
+                week: &WeekState::default(),
+                scene: &TavernScene::default(),
+            };
+            let level_type = GCGLevelType::QUEST;
+            plan_start(
+                &view,
+                level_type,
+                GameId(0),
+                QUEST + 1,
+                &start_tables(),
+                &limits(),
+            )
         };
-        let level_type = GCGLevelType::QUEST;
 
-        let started = plan_start(
-            &view,
-            level_type,
-            GameId(0),
-            QUEST + 1,
-            &start_tables(),
-            &limits(),
-        );
-
-        let started = started.unwrap();
+        let started = plan(UNLISTED_LEVEL, true).unwrap();
         assert_eq!(started.business, BusinessType::Quest);
-        assert_eq!(started.game_id, GameId(1));
+        assert_eq!(started.game_id, GameId(UNLISTED_LEVEL));
+        let idle = plan(UNLISTED_LEVEL, false);
+        assert_eq!(idle, Err(StartError::QuestNotRunning(QUEST + 1)));
+        let world = plan(1, true);
+        assert_eq!(world, Err(StartError::UnknownQuest(QUEST + 1)));
     }
 
     #[test]
@@ -2077,6 +2143,8 @@ pub(crate) mod tests {
             ..start_tables()
         };
         let guide_quest = quest_on(&[(QuestContentType::GcgGuideProgress, 4)]);
+        let listed_by_level = quest_on(&[(QuestContentType::GcgLevelWin, 2)]);
+        let unlisted = quest_on(&[(QuestContentType::GcgLevelWin, i64::from(UNLISTED_LEVEL))]);
         let plan = |place, quest, running: bool, level| {
             let challenges = GcgChallenges {
                 guide_progress: [(4, place)].into(),
@@ -2108,6 +2176,11 @@ pub(crate) mod tests {
         assert_eq!(plan(1, Some(&guide_quest), true, 1), unknown);
         assert_eq!(plan(2, Some(&guide_quest), true, 0), unknown);
         assert_eq!(plan(0, None, true, 0), unknown);
+        let by_level = plan(1, Some(&listed_by_level), true, 0).unwrap();
+        assert_eq!(by_level.business, BusinessType::GuideGroup);
+        assert_eq!(by_level.game_id, GameId(2));
+        assert_eq!(plan(2, Some(&listed_by_level), true, 0), unknown);
+        assert_eq!(plan(0, Some(&unlisted), true, 0), unknown);
         let idle = plan(1, Some(&guide_quest), false, 0);
         assert_eq!(idle, Err(StartError::QuestNotRunning(QUEST)));
     }

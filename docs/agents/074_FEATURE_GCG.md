@@ -567,8 +567,13 @@ by `GCGSettleOptionRsp` before the next duel's brief, as a restart.
 - `guide::group_of_quest(&SubQuestRow) -> Option<u32>`: official keeps a quest list per
   `GCGGameGroupExcelConfigData` row (3.4: group 1, quest 7066505), a column the 7.2 client lacks.
   Client recovery: the group is the first `params[0]` of the quest's `GCG_GUIDE_PROGRESS` finish
-  step (7.2 7066505: group 1, count 4), which gives the same pair. `StartView::guide_group`
-  carries it for `config_id`'s quest.
+  step (7.2 7066505: group 1, count 4), which gives the same pair. `StartView::quest` carries
+  `config_id`'s sub quest. A quest with no such step takes the group whose level list holds the
+  one level its won `QUEST_CONTENT_GCG_LEVEL_WIN` steps name (`guide::group_of_level`), as the
+  pack tool's equal fallback for a stripped 7.2 row (agent, 12-05-2026): main 70526's 7052602
+  (win 30105) is group 1's. 3.4 lists only 7066505, so official 3.4 refuses 7052602 with 12132.
+  Its start plays group 1's current level like any listed quest's, so it is 30105 only once
+  30101 to 30104 are won, and only that win finishes 7052602 and moves the group on.
 - `guide::current_level(progress, tables, group) -> Option<GameId>`: official `getGuideLevel`,
   the group's `levelList[progress]`, none past the end. A start with level 0 plays it; a restart
   names its level, which must still be it; anything else is `GCG_QUEST_ID_ERROR` (12132). The
@@ -647,11 +652,18 @@ Quest levels, as official `GCGLevelChallenge::startQuestLevel`: the request's `c
 quest. The duel plays the quest's `GCGQuestLevelExcelConfigData` row's level, whatever `level_id`
 the request names. Neither 3.4 nor 7.2 has a row for main 70526's 7052604 (Prince's duel, reached
 through post-3.4 main 1025's global var 10006), and every row both hold equals its quest's
-`QUEST_CONTENT_GCG_LEVEL_WIN` level, so a quest without a row plays the one level its win steps
-name, as the pack tool's equal fallback for a missing 7.2 row (agent, 12-05-2026); with no row
-and no single win level the start answers `GCG_QUEST_ID_ERROR` (12132). The duel starts after
-the enter checks (no duel, a valid deck unless the game has its own), and only while the quest is
-`Unfinished` (`GCG_QUEST_NEED_UNFINISHED`, 12133). No reward condition is read, as official.
+`QUEST_CONTENT_GCG_LEVEL_WIN` level. Official 3.4 refuses 7052604 with 12132, as its table lacks
+the row; we infer the row for post-3.4 quests, as the pack tool's equal fallback for a missing 7.2
+row (agent, 12-05-2026): a quest without a row plays the one level its won steps (`params[1]` 1)
+name, unless a world, boss, character, weekly guest, other (event) level, guide group or PvE
+challenge lists that level and the quest level table does not. So 7052604 plays 30111, while
+7066511 (world 11001), 7066519 (guide 30101), 7052602 (guide 30105, played as a guide duel
+instead) and 7321946 (other 50101) are refused. With no row and no such level the start answers
+`GCG_QUEST_ID_ERROR` (12132). The checks run in official `startQuestLevel`'s order, which we keep:
+the level (12132), then the enter checks (no duel, a valid deck unless the game has its own), then
+the quest must be `Unfinished` (`GCG_QUEST_NEED_UNFINISHED`, 12133), so a quest the player does
+not hold answers 12132 when it has no level and 12133 when it has one. No reward condition is
+read, as official.
 
 Tavern characters (`tavern.rs`), official `GCGTavernChallenge`:
 
@@ -2454,7 +2466,7 @@ Unit tests:
 - `continue_after_a_guide_level_starts_its_quest_s_current_level`
 - `a_won_guide_level_moves_its_group_on_and_a_lost_one_does_not`
 - `a_quest_belongs_to_the_group_its_guide_progress_step_counts`,
-  `the_current_level_is_the_first_one_not_won_and_none_past_the_last`,
+  `a_level_belongs_to_the_group_listing_it`, `the_current_level_is_the_first_one_not_won_and_none_past_the_last`,
   `only_a_won_current_level_moves_its_group_on` (`guide.rs`)
 - `week_refresh_and_scene_rows_read_their_scrambled_keys` (017)
 - `a_week_guest_takes_the_level_of_the_highest_cond_reached` (017)
@@ -2496,9 +2508,9 @@ Unit tests:
 - `no_duel_no_brief_on_a_scene_entry`
 - `the_login_burst_leaves_the_duel_brief_to_the_scene_entry`
 - `a_quest_start_plays_its_quest_level_only_while_the_quest_runs`
-- `a_quest_the_level_table_lacks_plays_the_one_level_its_win_step_names`
-- `a_quest_start_without_a_level_row_plays_its_win_step_s_level`
-- `every_7_2_quest_level_row_is_its_quest_s_win_step_and_7052604_plays_30111` (real pack)
+- `a_quest_the_level_table_lacks_plays_the_one_unlisted_level_its_win_step_names`
+- `a_quest_start_without_a_level_row_plays_its_win_step_s_level_while_the_quest_runs`
+- `every_7_2_quest_level_row_is_its_quest_s_win_step_and_only_7052604_s_level_is_added` (real pack)
 - `a_character_start_needs_the_invite_of_its_character_and_level`
 - `any_other_duel_dismisses_the_invited_character`
 - `levels_unlock_at_their_gcg_level_and_the_hard_level_once_it_can_start`
@@ -3925,3 +3937,9 @@ proves:
   on `todo!()` stubs first. C-40's `0/0` is the Sennight Gauntlet reward bar (open question 2),
   not a guest count, so GCG-42's check is reworded; QST-37's check is reworded to the 7.2 order
   of 70666. In-game checks under GCG-18, GCG-42 and QST-37, not run.
+- [12-05-2026] (15:20:00) Review fixes on `fix/gcg-quest-duel-and-guest-count`: the quest level
+  fallback counts only won steps and skips levels another kind lists (7066511, 7066519 and
+  7321946 stay refused); a guide start whose quest has no guide progress step takes the group of
+  its won level, so 7052602 starts as a group 1 guide duel; the start keeps official's check
+  order (level, enter, quest state). Main merged in; C-39's and C-40's FAIL lines are main's, with
+  the rerun note on each. Tests seen failing on `todo!()` stubs first. In-game checks not run.

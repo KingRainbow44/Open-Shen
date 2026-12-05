@@ -13,6 +13,12 @@ pub(crate) fn group_of_quest(quest: &SubQuestRow) -> Option<u32> {
     u32::try_from(*step.params.first()?).ok()
 }
 
+pub(crate) fn group_of_level(tables: &GcgTables, level: GameId) -> Option<u32> {
+    let mut groups = tables.game_groups.iter();
+    let group = groups.find(|group| group.level_list.contains(&level.0))?;
+    Some(group.id)
+}
+
 /// Official `getGuideLevel`: the group's first level not yet won, none once every one is.
 pub(crate) fn current_level(
     progress: &BTreeMap<u32, u32>,
@@ -36,12 +42,11 @@ pub(crate) fn on_settle(
         return;
     }
 
-    let mut groups = tables.game_groups.iter();
-    let Some(group) = groups.find(|group| group.level_list.contains(&level.0)) else {
+    let Some(group) = group_of_level(tables, level) else {
         return;
     };
-    if current_level(progress, tables, group.id) == Some(level) {
-        *progress.entry(group.id).or_default() += 1;
+    if current_level(progress, tables, group) == Some(level) {
+        *progress.entry(group).or_default() += 1;
     }
 }
 
@@ -87,6 +92,14 @@ mod tests {
         assert_eq!(group_of_quest(&quest(&[(guide, 1)])), Some(1));
         assert_eq!(group_of_quest(&quest(&[(talk, 2), (guide, 3)])), Some(3));
         assert_eq!(group_of_quest(&quest(&[(talk, 1)])), None);
+    }
+
+    #[test]
+    fn a_level_belongs_to_the_group_listing_it() {
+        let tables = tables();
+
+        assert_eq!(group_of_level(&tables, GameId(30104)), Some(GROUP));
+        assert_eq!(group_of_level(&tables, GameId(30111)), None);
     }
 
     #[test]
