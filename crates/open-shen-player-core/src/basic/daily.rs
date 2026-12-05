@@ -116,7 +116,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     schedule_next(world, player);
 }
 
-/// The reset itself; a save that never passed a boundary crosses one, one after now holds.
+/// The reset itself; a new account only stamps, a saved boundary after now holds.
 fn refresh(world: &mut World, player: Entity) -> u32 {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -124,21 +124,33 @@ fn refresh(world: &mut World, player: Entity) -> u32 {
         return 0;
     };
     let last_boundary = last_boundary(now, rules);
+    if reset.last_boundary == UnixMillis(0) {
+        stamp_new_account(world, player, last_boundary);
+        return 0;
+    }
     if reset.last_boundary > last_boundary {
         warn!(
             "daily reset of {player} was at {} ms, after now; held until the clock passes it",
             reset.last_boundary.0
         );
     }
-    let boundaries = match reset.last_boundary {
-        UnixMillis(0) => 1,
-        last => boundaries_crossed(last, now, rules),
-    };
+    let boundaries = boundaries_crossed(reset.last_boundary, now, rules);
     if boundaries == 0 {
         return 0;
     }
     roll_over(world, player, last_boundary, boundaries);
     boundaries
+}
+
+/// Official `Player::login` skips a new player's refresh; `onFirstLogin` stamps its time.
+fn stamp_new_account(world: &mut World, player: Entity, last_boundary: UnixMillis) {
+    let month = local_month(last_boundary, *world.resource::<DailyRules>());
+
+    let mut entity = world.entity_mut(player);
+    entity.insert(DailyReset { last_boundary });
+    if let Some(mut audits) = entity.get_mut::<audit::ContentAudits>() {
+        audits.month = month;
+    }
 }
 
 /// The console's `daily refresh`: today's reset now, a later saved boundary pulled back to now's.
@@ -377,7 +389,7 @@ mod tests {
             seen.push((refreshes(&harness), reset.last_boundary));
         }
 
-        let expected = [(1, future), (1, future), (2, hours(MIDNIGHT, 76))];
+        let expected = [(0, future), (0, future), (1, hours(MIDNIGHT, 76))];
         assert_eq!(seen, expected);
         assert_eq!(next_deadline(&harness.world), Some(hours(MIDNIGHT, 100)));
     }
@@ -454,16 +466,22 @@ mod tests {
     }
 
     #[test]
-    fn the_first_login_counts_as_one_boundary() {
+    fn a_new_account_skips_the_login_refresh_but_stamps_today() {
         let mut harness = Harness::spawned();
         harness.settle();
-        assert!(
-            harness
-                .events()
-                .contains(&PlayerEventKind::DailyRefresh { boundaries: 1 })
-        );
-        let reset = harness.world.get::<DailyReset>(harness.player).unwrap();
+        let player = harness.player;
+
+        assert_eq!(refreshes(&harness), 0);
+        assert!(harness.world.get::<FirstLoginToday>(player).is_none());
+        let reset = harness.world.get::<DailyReset>(player).unwrap();
         assert_eq!(reset.last_boundary, hours(MIDNIGHT, 4));
+        let audits = harness.world.get::<ContentAudits>(player).unwrap();
+        assert_eq!(audits.month, 2026 * 12 + 11);
+
+        let envelope = harness.snapshot();
+        let harness = Harness::restored(&envelope, hours(NOW, 24), false);
+        let refresh = PlayerEventKind::DailyRefresh { boundaries: 1 };
+        assert!(harness.events().contains(&refresh));
     }
 
     #[test]
@@ -492,7 +510,7 @@ mod tests {
             .into_iter()
             .filter(|kind| matches!(kind, PlayerEventKind::DailyRefresh { .. }))
             .count();
-        assert_eq!(refreshes, 2);
+        assert_eq!(refreshes, 1);
         let sent = harness.sent();
         let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
         assert_eq!(

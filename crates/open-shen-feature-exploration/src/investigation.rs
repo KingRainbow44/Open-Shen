@@ -627,11 +627,12 @@ pub(crate) fn on_mark_target_monster(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::daily::DailyReset;
     use open_shen_player_core::basic::open_state as player_open_state;
     use open_shen_player_core::basic::open_state::OpenStateId;
     use open_shen_player_core::event::emit_player;
     use open_shen_proto::game::InvestigationMonsterBasicInfo;
-    use open_shen_types::Uid;
+    use open_shen_types::{Uid, UnixMillis};
 
     use super::*;
     use crate::CityId;
@@ -697,7 +698,16 @@ mod tests {
             daily_notify_read: true,
             ..Investigations::default()
         };
-        harness.world.entity_mut(guest).insert(acked);
+        let now = harness.world.resource::<WallClock>().now();
+        let yesterday = DailyReset {
+            last_boundary: UnixMillis(now.0 - 86_400_000),
+        };
+        harness.world.entity_mut(guest).insert((acked, yesterday));
+        let save = harness.registry.extract_player(&mut harness.world, Uid(2));
+        let guest = harness
+            .registry
+            .restore_player(&mut harness.world, Uid(2), &save.unwrap(), WorldRole::Guest)
+            .unwrap();
 
         harness.settle();
         let at_login = daily_notifies(&mut harness);

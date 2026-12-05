@@ -464,6 +464,9 @@ Crates: player-core (`basic/time.rs`, `basic/daily.rs`), game (seam `facts.rs`).
   - [ ] **In-game:** with no `[game.daily] timezone` on a host whose clock is not UTC, open Mondstadt's general goods shop; its refresh countdown ends at the next 4 am on the host's clock.
   - [x] **In-game:** buy resin once, log out, and log in after the next 4 am boundary has passed while offline; the resin panel's purchase count is back to zero.
   - [x] **In-game:** type `time shift +1d` on stdin, buy resin once, then `time reset` and relog; the resin panel's purchase count still shows the one purchase (no second daily refresh of the shifted day).
+- [x] **ACC-333** `PlayerDataNotify.is_first_login_today` is official `isFirstLoginToday`: set on a first login ever and on the first login of a calendar day (turning at midnight in `[game.daily] timezone`, not at the 4 am reset), clear on any later login that day.
+  - unit-tested: player-core `the_first_login_of_the_day_turns_at_midnight_not_at_the_reset`
+  - [ ] **In-game:** on a fresh account, or after `time shift +1d` (relog after the shift, not after a later `time reset`), log in, log out, and log in again within a minute; the gate trace's `PlayerDataNotify` carries `is_first_login_today` true on the first of these logins and leaves it absent on the second (the trace omits default fields).
 
 ### 1.12 The bag: granting items
 Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equipment.rs`). Plans: 055, 056, 054. Milestones: M2, M4, M8.
