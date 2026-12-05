@@ -15337,7 +15337,7 @@ Crates: feature-gcg (`lib.rs`, `progress.rs`, `login.rs`). Plans: 074, 054, 059.
   - [ ] **In-game:** win a duel whose challenge reward carries Invokation exp; the level screen's exp bar rises by the reward's amount.
   - [ ] **In-game:** at the max Invokation level, win a duel whose reward carries Invokation exp; the level screen is unchanged and no level-up animation plays.
 - [x] **GCG-3** A `GCGLevelLock` row holds its level until its main quest is finished, raising `GcgExpOverflowed` for the quest cond; a lock whose quest's first step has no accept data is skipped and logged once at start.
-  - unit-tested: feature-gcg `a_level_lock_holds_its_level_and_reports_an_overflow_on_reaching_and_filling_it`, `a_finished_lock_quest_lets_the_held_level_go_up`, `a_lock_holds_only_when_its_quests_first_step_has_accept_data`, `the_exp_overflow_cond_holds_below_the_level_and_at_a_full_bar`
+  - unit-tested: feature-gcg `a_level_lock_holds_its_level_and_reports_an_overflow_on_reaching_and_filling_it`, `a_finished_lock_quest_lets_the_held_level_go_up`, `finishing_the_lock_quest_lifts_the_held_level_and_notifies_it`, `a_lock_holds_only_when_its_quests_first_step_has_accept_data`, `the_exp_overflow_cond_holds_below_the_level_and_at_a_full_bar`
   - partial: locks act when their quest can be offered / the 7.2 pack has no accept data for 70666's first step, so its lock is skipped
   - waiting: server data (079 "Quest accept data")
   - [x] **In-game:** on a pack without accept data for 70666's first step, gain Invokation exp past level 2's bar; the level goes up to 3 as before the lock rows, and the server log names the skipped locks once at start.
@@ -15378,6 +15378,7 @@ Crates: feature-gcg (`deck.rs`). Plans: 074. Milestone: M8.
 - [x] **GCG-10** Deck slots unlock by their rule: four at once, the other sixteen by Invokation level, without a relog.
   - unit-tested: feature-gcg `slots_without_a_cond_unlock_at_once_and_duel_level_slots_at_their_level`, `the_7_2_deck_slots_unlock_four_at_once_and_the_other_sixteen_by_duel_level`
   - [ ] **In-game:** reach Invokation level 3; the deck builder's slots for level 3 open without a relog.
+    - see also: GCG-3 (level 2 holds until main 70666 finishes; `quest clear 70666` resets it, as official's GM clear does, and keeps the hold)
 - [x] **GCG-11** Saving a deck (`GCGDSDeckSaveReq`) keeps it with its name; a deck breaking the limits is saved but marked invalid; a locked slot, a long name, a wrong card kind, more copies than owned and the save cooldown are refused.
   - unit-tested: feature-gcg `a_deck_with_one_card_too_many_is_saved_but_not_valid`, `a_third_copy_of_a_card_makes_the_deck_invalid`, `a_save_inside_the_cooldown_fails_whichever_slot_it_names`, `deck_limits_read_the_save_and_rename_cooldowns_as_milliseconds`, `a_deck_using_more_copies_than_owned_fails_with_not_enough_copies`, `saving_refuses_a_locked_slot_a_long_name_and_a_card_of_the_wrong_kind`
   - [x] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
