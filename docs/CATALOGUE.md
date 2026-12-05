@@ -16021,11 +16021,11 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
 - [x] **GCG-72** Card effects on HP: maximum HP raises, heals, revives with Satiated, and random buffs.
   - unit-tested: gcg-engine `heal_restores_hp_up_to_the_maximum_and_counts_the_healing`, `revive_brings_back_only_defeated_characters_with_its_hp`
   - [ ] **In-game:** play Glittering Gemstones on a character; its maximum HP and its HP both rise by 1 on both clients.
-  - [ ] **In-game:** with a character defeated, play Teyvat Fried Egg on it; it comes back with 1 HP and Satiated, and a second Fried Egg is refused that round.
+  - [x] **In-game:** with a character defeated, play Teyvat Fried Egg on it; it comes back with 1 HP and Satiated, and a second Fried Egg is refused that round.
   - [ ] **In-game:** play Roulette Special on a character; it gains four buffs (heals, maximum HP, Battle Plan or the next hit's +1 DMG), shown on that character and the HP bar.
 - [x] **GCG-73** Statuses that follow switches or defeats and stack: Workout, Bite Target, Riptide; cards created into the hand (Lightning Stiletto) or the opponent's hand (Bubblebalm).
   - unit-tested: gcg-engine `create_card_places_each_kind_and_refreshes_a_copy_already_there`, `create_card_with_a_max_stack_adds_its_starting_tokens_up_to_it`
-  - [ ] **In-game:** with Collective of Plenty in play, switch characters twice; the new active character's Workout shows 2, then 4, with 1 HP healed as it reaches 3.
+  - [x] **In-game:** with Collective of Plenty in play, switch characters twice; the new active character's Workout shows 2, then 4, with 1 HP healed as it reaches 3.
   - [ ] **In-game:** type `gcg week 267 @<uid>` (alone, it unlocks at once), challenge weekly guest Mualani (267, game 2671) until she uses Surfshark Wavebreaker, then switch characters; your new active character gains Bite Target, her Nightsoul points drop by one, and her next hit on it deals 2 more per stack.
   - [ ] **In-game:** type `gcg week 231 @<uid>` (alone, it unlocks at once), challenge weekly guest Tartaglia (231, game 2311) and defeat the active character he put Riptide on; once you pick your next character, Riptide shows on it.
   - [x] **In-game:** with Keqing, use Stellar Restoration with no Lightning Stiletto in hand; the card appears in your hand, and playing it switches to Keqing and she uses the skill.
