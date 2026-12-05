@@ -18,7 +18,8 @@ use crate::group::{
 use crate::home::is_home_scene;
 use crate::load::{
     FinishUnload, UnloadReason, WillUnloadPending, block_entry, is_dead, is_group_replaceable,
-    load_group_now, load_strategy_allows, on_finish_unload, scene_groups, unload_group,
+    load_group_now, load_strategy_allows, on_finish_unload, replaced_in_scene, scene_groups,
+    unload_group,
 };
 use crate::persist::DeadGroups;
 use crate::records::{GroupRecords, record_deleted};
@@ -376,14 +377,13 @@ pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> O
         return None;
     }
 
-    let replaced = groups
-        .replaced_by
-        .get(&group)
+    let loaded: BTreeSet<GroupId> = world
+        .resource::<GroupIndex>()
+        .of_scene(scene)
         .into_iter()
-        .flatten()
-        .any(|new| find_group(world, scene, *new).is_some())
-        && is_group_replaceable(world, scene, &groups, group);
-    if replaced {
+        .map(|(id, _)| id)
+        .collect();
+    if replaced_in_scene(world, scene, &groups, &loaded).contains_key(&group) {
         return None;
     }
 
@@ -611,14 +611,32 @@ end
     }
 
     #[test]
-    fn find_or_load_skips_a_replaceable_group_whose_replacement_is_loaded() {
+    fn find_or_load_skips_a_replaceable_group_whose_replacement_is_registered() {
         let replaceable = "is_replaceable = { value = true, version = 0, new_bin_only = false }";
-        for (keys, found) in [(vec![(10, replaceable)], false), (vec![], true)] {
+        let dynamic = (11, "dynamic_load = true");
+        for (keys, found) in [
+            (vec![(10, replaceable), dynamic], false),
+            (vec![dynamic], true),
+        ] {
             let (mut harness, scene) = harness(&[(10, POS, PLAIN), (11, POS, PLAIN)], &keys);
-            harness.load(scene, 11);
+            register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), 0).unwrap();
+
             let ten = find_or_load_group(&mut harness.world, scene, GroupId(10));
+
             assert_eq!(ten.is_some(), found);
         }
+    }
+
+    #[test]
+    fn find_or_load_loads_a_group_whose_replacement_is_loaded_but_not_registered() {
+        let replaceable = "is_replaceable = { value = true, version = 0, new_bin_only = false }";
+        let (mut harness, scene) =
+            harness(&[(10, POS, PLAIN), (11, POS, PLAIN)], &[(10, replaceable)]);
+        harness.load(scene, 11);
+
+        let ten = find_or_load_group(&mut harness.world, scene, GroupId(10));
+
+        assert!(ten.is_some());
     }
 
     const CHAIN: &str = "replacements = { { id = 11, replace_groups = { 10 } }, \
