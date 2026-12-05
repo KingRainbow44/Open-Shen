@@ -379,18 +379,27 @@ mod tests {
 
     #[test]
     fn a_persistent_gadget_killed_by_config_stays_dead_after_its_group_reloads() {
-        let (mut harness, group, _) = loaded(&format!("gadget_id = {CRATE}, persistent = true"));
-        let config = ConfigId(1);
+        for killed in [true, false] {
+            let (mut harness, group, _) =
+                loaded(&format!("gadget_id = {CRATE}, persistent = true"));
+            let config = ConfigId(1);
 
-        let mode = RemoveMode::KillIfAlive;
-        remove_by_config(&mut harness.world, group, MemberKind::Gadget, config, mode);
-        harness.settle();
-        let scene = harness.world.get::<Group>(group).unwrap().key.scene;
-        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
-        harness.settle();
-        let group = harness.load(scene, 7);
+            if killed {
+                let mode = RemoveMode::KillIfAlive;
+                remove_by_config(&mut harness.world, group, MemberKind::Gadget, config, mode);
+                harness.settle();
+            }
+            let scene = harness.world.get::<Group>(group).unwrap().key.scene;
+            unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+            harness.settle();
+            let group = harness.load(scene, 7);
 
-        assert_eq!(harness.gadget(group, 1), None);
+            assert_eq!(
+                harness.gadget(group, 1).is_some(),
+                !killed,
+                "killed: {killed}"
+            );
+        }
     }
 
     #[test]
