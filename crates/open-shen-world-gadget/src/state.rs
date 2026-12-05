@@ -12,6 +12,7 @@ use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
 use crate::chest::opened_start;
+use crate::death::Dying;
 use crate::error::GadgetError;
 use crate::gadget::{
     Gadget, GadgetStateComp, Interactable, StateBeginTime, TalkState, now_s, script_start,
@@ -188,10 +189,14 @@ pub(crate) fn write_interactable(world: &mut World, gadget: Entity, value: Inter
     }
 }
 
-/// 046's suite refresh revert: script state, saved parts dropped, opened chests kept.
+/// 046's suite refresh revert: script state, parts dropped, opened chests kept; false rebuilds.
 pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript) -> bool {
-    // Official `WorktopComp` has no `revertInitState`, so a worktop is rebuilt instead.
+    // Official `WorktopComp` (seals and coin collectors hold one too) has no `revertInitState`.
     if world.get::<Worktop>(gadget).is_some() {
+        return false;
+    }
+    // Official removed a killed gadget at once, so `cleanSuite` never sees it and it is rebuilt.
+    if world.get::<Dying>(gadget).is_some() {
         return false;
     }
 
@@ -249,6 +254,7 @@ mod tests {
 
     use open_shen_ecs::ids::PlayerIndex;
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
+    use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
     use open_shen_resources::{ActionKind, ConfigTypeName, GadgetStateParams};
     use open_shen_types::Vec3;
     use open_shen_world_ability::InstancedAbilityId;
@@ -268,13 +274,23 @@ mod tests {
                {{ config_id = 2, gadget_id = {WORKTOP}, pos = {{ x = 151, y = 0, z = 150 }}, \
                   level = 1, worktop_config = {{ init_options = {{ 9 }} }} }},\n\
              }}\n\
-             triggers = {{ {{ config_id = 11, name = \"changed\", \
-               event = EventType.EVENT_GADGET_STATE_CHANGE, source = \"\", \
-               action = \"action_changed\", trigger_count = 0 }} }}\n\
+             triggers = {{\n\
+               {{ config_id = 11, name = \"changed\", \
+                  event = EventType.EVENT_GADGET_STATE_CHANGE, source = \"\", \
+                  action = \"action_changed\", trigger_count = 0 }},\n\
+               {{ config_id = 12, name = \"created\", event = EventType.EVENT_GADGET_CREATE, \
+                  source = \"\", action = \"action_created\", trigger_count = 0 }},\n\
+               {{ config_id = 13, name = \"died\", event = EventType.EVENT_ANY_GADGET_DIE, \
+                  source = \"\", action = \"action_died\", trigger_count = 0 }},\n\
+             }}\n\
              init_config = {{ suite = 1 }}\n\
-             suites = {{ {{ gadgets = {{ 1, 2 }}, triggers = {{ \"changed\" }}, rand_weight = 100 }} }}\n\
+             suites = {{ {{ gadgets = {{ 1, 2 }}, \
+               triggers = {{ \"changed\", \"created\", \"died\" }}, rand_weight = 100 }} }}\n\
              function action_changed(context, evt) \
-               Record(context, evt.param1 .. \" \" .. evt.param2 .. \" \" .. evt.param3) end\n"
+               Record(context, evt.param1 .. \" \" .. evt.param2 .. \" \" .. evt.param3) end\n\
+             function action_created(context, evt) \
+               Record(context, \"created \" .. evt.param1) end\n\
+             function action_died(context, evt) Record(context, \"died \" .. evt.param1) end\n"
         )
     }
 
@@ -514,13 +530,20 @@ mod tests {
         let (mut harness, group) = harness();
         let gear = harness.gadget(group, 1).unwrap();
         let worktop = harness.gadget(group, 2).unwrap();
+        let worktop_id = harness.entity_id(worktop);
         crate::worktop::set_options(&mut harness.world, worktop, &[5]).unwrap();
+        harness.sent::<SceneEntityDisappearNotify>();
 
         set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
         harness.settle();
 
         assert_eq!(harness.gadget(group, 1), Some(gear));
         assert!(harness.world.get_entity(worktop).is_err());
+        assert_eq!(harness.log(), ["7 created 2"]);
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].1.entity_list, [worktop_id.raw()]);
+        assert_eq!(gone[0].1.disappear_type, VisionType::MISS);
         let rebuilt = harness.gadget(group, 2).unwrap();
         let options = &harness.world.get::<Worktop>(rebuilt).unwrap().options;
         assert_eq!(options, &BTreeSet::from([9]));

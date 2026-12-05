@@ -185,7 +185,7 @@ and info hooks, and the moderation callout.
   chess start's cards as world-play's `IrodoriChessContext`), the `CandidateTeamChanged` route to
   `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
-  (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass, else `activity_dungeon.rs`'s effigy or slab loop cancel, else `role_combat.rs`'s act settle; no settle shows; `settle_strengthen_points` fills the strengthen advice on a lone player's run not won). The advice is player-core's `avatar::strengthen_point_data` over `team_strengthen_points`' choice: a tower run's teams, else empty in co-op, else the active team. `scene_strengthen_points` answers world-group's `StrengthenAdviceHook` with the same choice. With player-quest, a finished sub
+  (result, close and use time, creator, fail conds, `tower.rs`'s tower part, else `trial_avatar.rs`'s first pass, else `activity_dungeon.rs`'s effigy or slab loop cancel, else `role_combat.rs`'s act settle; the row's settle shows from the first player's stats, keyed by `SettleShow::code`, a chest count followed by 0; `settle_strengthen_points` fills the strengthen advice on a lone player's run not won). The advice is player-core's `avatar::strengthen_point_data` over `team_strengthen_points`' choice: a tower run's teams, else empty in co-op, else the active team. `scene_strengthen_points` answers world-group's `StrengthenAdviceHook` with the same choice. With player-quest, a finished sub
   quest's `QuestStateChanged` to world-dungeon's `pass_input` (`PassInput::QuestFinished`), and
   the assumed `ResetPersistentDungeon` (own world only, world-dungeon's `reset_scene`) and
   `SetDungeonExitPoint` (world-dungeon's `set_exit_point`) exec intents.
@@ -862,7 +862,8 @@ and info hooks, and the moderation callout.
   `SurrenderTowerLevel` executors, `TowerEnterFailed` to
   070's `on_enter_failed` (the team stays locked for a level still live), the unlock on
   `DungeonLeft` or on any arrival outside a tower level (a relog leaves one without
-  `DungeonLeft`), and `settle_detail`: 070's `TowerSettle` from
+  `DungeonLeft`), which also ends 070's finished floor run, and `settle_detail`: 070's
+  `TowerSettle` from
   `DungeonSettled` and 050's `tower::outcome` with the team's values read at settle, the hurt
   marks and `level_fight` (the dungeon statistic with damage taken truncated per avatar), its
   `TowerLevelEndNotify` in `DungeonSettleNotify.tower_level_end_notify`. Mirror avatars as

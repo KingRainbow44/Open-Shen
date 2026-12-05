@@ -557,9 +557,13 @@ pub fn apply(world: &mut World, claim: &BossChestClaim);
   `BossDeath { scene_s, level, surround }`: scene time, the monster's level and `MonsterDied`'s
   `owners` (the stand-in for `getDropSurroundPlayers`, as the drops use). A live chest gadget at
   that config id activates at once with `BossChestActivateNotify` (8678) to its viewers; else
-  the death goes into the group's `BossDeaths` (official `Group::onBossMonsterDie`). Kept in
-  memory, not saved (agent: official saves it in the group bin, but a chest takes it only within
-  300 s and every 7.2 chest is created by its boss's `ANY_MONSTER_DIE` trigger).
+  the death goes into the group's `BossDeaths` (official `Group::onBossMonsterDie`). Saved with
+  the group's gadget parts (`GroupGadgetsCompBin.boss_deaths`, official `GroupBin.boss_die_info_map`,
+  `dead_time` in scene seconds) and dropped by `cleanBin`, on a load or a suite refresh. Parity
+  with official, not a visible fix: no 3.4 boss chest group makes its chest on `GROUP_LOAD`, so
+  only a reload between the death and a delayed chest (133102769's Oceanid, a 3 s time axis) shows
+  it, and the lost time axis then needs its event raised by hand. A restarted scene clock reads
+  every saved death as fresh, as official's does.
 - Spawn (official `start`): a saved part restores the component and its life timer. Otherwise,
   with the boss monster alive, the chest stays inactive (official fails `start`); else it takes
   and clears the group's death, which activates it when no more than 300 scene seconds old and
@@ -2062,9 +2066,10 @@ At runtime the group root keeps `SavedGadgets`, the parts restored at load. Each
 spawn takes its part out, so the part applies once, as official `initEntity` consumes
 `gadget_bin_map_`; a member removed later keeps nothing and comes back in its script state. A save
 encodes live members only, as official `toBin`. A suite refresh drops what is left (official
-`cleanBin`), and so does a load whose suite pick changes the saved suite, through 046's
-`GroupLoadHooks::cleaned` before the suites spawn (official `Group::init` calls `cleanBin` when
-`findInitSuiteIndex` returns another suite, 0 for a saved suite the script no longer has). At
+`cleanSuite` ends in `cleanBin`), and so does a load whose suite pick changes the saved suite,
+both through 046's `GroupLoadHooks::cleaned` before the suites spawn (official `Group::init`
+calls `cleanBin` when `findInitSuiteIndex` returns another suite, 0 for a saved suite the script
+no longer has). At
 the end of the load, 046's `GroupLoadHooks::created` (official `initEntity`) spawns the gadget of
 each part left that is not live, not in an active suite and not a dead one-off, outside the
 suites through `spawn_by_config`, which takes its part; a gadget the script lacks only logs.
@@ -4307,3 +4312,16 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   match official, so they stay. Official's GM path hands the fish no authority; ours forces it to
   the angler as official `anglerFilterFish` does for a cast's choice. It is kept: alone the angler
   already holds the fish, and in co-op the angler's client runs it, as after a real cast.
+- [12-04-2026] On `fix/world-boss-pending-chest`: `BossDeaths` is saved, reversing the 11-24
+  agent pick. Official `Group::toBin` and `fromBin` keep `boss_die_info_map` and `cleanBin`
+  clears it; ours rides in `GroupGadgetsCompBin` field 2 (`BossDeathPartBin`, official
+  `BossDieInfoBin`) and `GroupLoadHooks::cleaned` drops it. Test
+  `a_boss_death_waiting_for_its_chest_survives_a_group_reload`, seen failing first. In-game check
+  under WLD-239, not run.
+- [12-05-2026] On `fix/world-boss-pending-chest`: a suite refresh now runs
+  `GroupLoadHooks::cleaned`, as official `cleanSuite` ends in `cleanBin`, so it drops the pending
+  boss deaths with the saved parts; the per-member `forget_on_refresh` it replaces missed a group
+  whose dead boss was its only member. Tests `a_suite_refresh_drops_the_waiting_boss_death` (seen
+  failing first), `a_load_that_cleans_the_saved_suite_drops_the_waiting_boss_death`,
+  `a_boss_death_a_chest_took_is_not_saved_for_a_second_chest` and
+  `a_boss_death_restored_into_a_restarted_scene_clock_still_counts_as_fresh`.

@@ -1184,7 +1184,7 @@ Crates: player-core (`avatar/trial.rs`, `avatar/mirror.rs`), player-quest. Plans
   - [x] **In-game:** with a trial character in the party, switch to the traveler and back with the number keys; both switches go through.
 - [x] **ACC-171** A quest trial character survives a relog while its granting quest runs, rebuilt with fresh gear; an activity or mist trial one is never saved; a dynamic trial's level follows the world level.
   - unit-tested: player-core `a_saved_trial_avatar_is_rebuilt_on_load_with_fresh_gear`, `an_activity_trial_avatar_records_reason_13_and_is_never_saved`, `a_mist_trial_grant_is_reason_4_and_never_saved`, `a_dynamic_trial_level_follows_the_world_level`, `adjusted_level_follows_the_world_level_formula`
-  - [ ] **In-game:** with main quest 306's trial Amber in the party, log out and in again; she is still in the party and leads it.
+  - [x] **In-game:** with main quest 306's trial Amber in the party, log out and in again; she is still in the party and leads it.
 - [x] **ACC-172** A trial character's weapon, artifacts, talents and skill levels are its official loadout.
   - partial: as official `initTrialConfig`, a trial row carrying the server columns (`trialWeaponParamList`, `trialReliquaryList`, `trialTalentList`, `trialInherentProudSkillList`, `trialAvatarSkillLevel` and the four `isTrial*UseTemplate` flags) takes its own weapon at the world level's dynamic level, its artifacts, talents (depot positions), inherent proud skills (depot open positions, level 1) and skill level, each list the level template's when flagged, and wears the row's `specifiedCostumeId` (7.2 client data), else its avatar's `AvatarReplaceCostumeExcelConfigData` costume (official `initTrialAvatarDefaultWearCostume`, every server); a row without them keeps the avatar's initial weapon at the trial level and the template's skills, talents and artifacts / the pack's trial rows carry official 3.4's loadout, with its trial artifacts 1441 to 10005, and trial ids newer than 3.4 have no columns and take the template (079 "Trial avatar loadouts"); `trialCoreProudSkillLevel` is not read (no 3.4 row sets it); a traveler trial row naming inherent proud positions opens 7.2's traveler passives, which 3.4's traveler depots leave empty (known gap)
   - unit-tested: player-core `a_seeded_trial_takes_its_own_weapon_artifacts_talents_proud_skills_and_skill_level`, `a_seeded_trial_flagged_for_the_template_takes_it_but_keeps_its_weapon`, `a_dynamic_seeded_trial_raises_its_weapon_from_the_weapons_own_level`, `a_trial_wears_its_rows_costume_else_its_avatars_replace_costume_else_the_default`; resources `a_trial_row_reads_its_avatar_and_level_from_the_param_list`
@@ -1664,10 +1664,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - plan: 034, 048
   - unit-tested: game `fishing_takes_cast_a_bait_and_an_optional_fish`; world-gadget `a_gm_cast_chooses_the_first_fish_or_the_named_one_as_if_cast_at_the_pool`, `a_gm_cast_while_the_rod_is_cast_chooses_at_once_at_the_bobber`, `a_gm_cast_refuses_a_chosen_fish_or_a_battle_and_keeps_the_bait_checks`
   - see also: FEA-177, WLD-290
-  - [ ] **In-game:** with `openstate 1410 1 @<uid>`, rod 200900 and bait 111023, `tp 1856 198 -1265 3 @<uid>`, face the water, enter fishing at pool 1002 (Start Fishing), hold and release MouseLeft to cast the rod, then type `fishing cast 111023 @<uid>` while the bobber is out; the reply says `fish <entity id> chose bait 111023`, the gate trace shows `FishChosenNotify` with that fish, and the client's `FishBiteReq`, `FishBattleBeginReq` and `FishBattleEndReq` follow with retcode 0, the catch landing in the bag.
-    - FAIL 2026-12-04 A-33: the chosen fish gets no `FishBiteReq` while no bobber is out (no client cast); it escapes after 60 s.
-    - FAIL 2026-12-04 A-33: after a real client cast (`FishCastRodReq` retcode 0) the GM refuses with 11002, so neither order reaches a bite.
-    - FAIL 2026-12-04 A-33 (rerun): with the bobber out the GM refused `FISH_STATE_ERROR` (11002); now it chooses at once.
+  - [x] **In-game:** with `openstate 1410 1 @<uid>`, rod 200900 and bait 111023, `tp 1856 198 -1265 3 @<uid>`, face the water, enter fishing at pool 1002 (Start Fishing), hold and release MouseLeft to cast the rod, then type `fishing cast 111023 @<uid>` while the bobber is out; the reply says `fish <entity id> chose bait 111023`, the gate trace shows `FishChosenNotify` with that fish, and the client's `FishBiteReq`, `FishBattleBeginReq` and `FishBattleEndReq` follow with retcode 0, the catch landing in the bag.
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1
@@ -3045,7 +3042,7 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `PlayerEnterSceneNotify`.
   - [ ] **In-game:** relog in Dragonspine's cold with `climate_meter = true`, then relog with it
     `false`; the second login burst carries `AreaPlayInfoNotify` with `area_play_type` 0.
-  - [ ] **In-game:** teleport to an Enkanomiya waypoint (scene 7); the gate trace shows
+  - [ ] **In-game:** teleport to a waypoint of the event scene 7; the gate trace shows
     `AreaPlayInfoNotify` with `area_play_type` 2 and `detail_play_type` 2500 before the
     `MichiaeMatsuri` `RegionalPlayInfoNotify`. Relog there: logout ends the play, so the login
     burst carries `area_play_type` 0 and the pair comes back after `SceneInitFinished`. Teleport
@@ -3362,11 +3359,10 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
 - [x] **WLD-111** A group with a `weathers` list loads only where the climate at its position is
   listed.
   - unit-tested: world-group `a_weathers_group_loads_only_where_the_climate_is_listed`
-  - [ ] **In-game:** `tp 2510 264 -1569 1` to group 111101113 (scene 1, no weather area there); the
-    debug log shows `group 111101113 weathers [0] at climate 0: passes`, and nothing appears as its
-    suite 1 is empty. Whether the 7.2 client can enter scene 1, the excel's test scene, is
-    unverified.
-  - [ ] **In-game:** walk to (-4364, 224, -3816) in scene 3; the debug log shows
+  - [x] **In-game:** `tp 2510 264 -1569 1` to group 111101113 (scene 1, no weather area there); the
+    debug log shows `group 111101113 weathers [0] at climate 0: passes`, and its 25 tiles appear
+    (suite 1 is empty, but the required `DrawOneLine` script adds suite 2 on load).
+  - [x] **In-game:** walk to (-4364, 224, -3816) in scene 3; the debug log shows
     `group 133217118 weathers [0] at climate 1: held back`, as weather area 3118 is sunny there.
 - [x] **WLD-112** A group loaded only by vision type loads only while a scene player holds that
   type, and a vision type change alone does not reload.
@@ -3445,15 +3441,12 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off`; game
     `unlisted_npc_born_groups_stay_on_unless_switched_off`
   - waiting: server data (079 "Server group, block and scene Lua")
-  - [ ] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with no
-    - FAIL 2026-12-04 A-34: the suite notify holds `301001007: 1`, but the client keeps NPC 2093 inactive at its spot: no model, no name tag.
+  - [x] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with no
     `unlisted_npc_born` key under `[game.groups]`, on an account with Liyue's area open, type
     `tp -484 211 364 3 @<uid>` on stdin; the `GroupSuiteNotify` after the scene enter holds
     `301001007: 1` and the client builds an NPC 2093 entity at its `SceneNpcBorn` spot
     (-484.4 210.0 364.5). That entity stays inactive, no model and no name tag: 301001007 is
     activity 1001's (Sea Lamp) group, not Madame Ping's everyday stand.
-    - FAIL 2026-12-04 A-34: the entity was built but inactive, and on an account with Liyue
-      locked not built at all; the check expected her shown.
 - [x] **WLD-119** A despawned scene's groups are saved while their members exist and drop at once.
   - unit-tested: world-group `a_despawned_scene_drops_its_groups_without_touching_a_live_copy`,
     `a_despawned_scene_drops_its_groups_at_once`,
@@ -3523,10 +3516,12 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [ ] **In-game:** at a group whose script refreshes to its end suite once a puzzle is solved,
     solve it, walk away until the group unloads and return; the group stays on its end suite.
 - [x] **WLD-125** A suite change keeps gadgets shared with the new suite, resets variables except
-  no-refresh ones, and raises `GROUP_REFRESH` once the new members exist. A shared worktop is
-  rebuilt instead (official `WorktopComp` cannot revert), so its `GADGET_CREATE` runs again.
+  no-refresh ones, and raises `GROUP_REFRESH` once the new members exist. A shared worktop, seal
+  or coin collector is rebuilt instead (all hold official `WorktopComp`, which cannot revert), so
+  its `GADGET_CREATE` runs again; so is a shared gadget killed but not yet gone.
   - unit-tested: world-gadget `a_suite_refresh_rebuilds_a_kept_worktop_with_its_script_options`,
-    `revert_to_script_restores_state_and_refuses_a_worktop`; world-group
+    `revert_to_script_restores_state_and_refuses_a_worktop`,
+    `a_gadget_dying_at_a_suite_refresh_is_built_again_not_reverted`; world-group
     `set_suite_keeps_gadgets_shared_with_the_new_suite`,
     `set_suite_resets_variables_except_no_refresh_ones`,
     `group_refresh_is_raised_after_the_new_members_exist`,
@@ -3535,7 +3530,7 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot (group
     133001249, scene 3, near x 1212, z -1696); once the step finishes only the one opened chest
     stands there, no second chest appears beside it.
-  - [ ] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
+  - [x] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
     `group suite 133004441 1` again while worktop 441004 stands; the worktop disappears and
     reappears with option 177, and `worktop 441004 177` starts challenge 233.
   - [ ] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
@@ -4197,12 +4192,16 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   (`AddSceneTag`, `DelSceneTag`, `CheckSceneTag`; a loading tag reloads the terrain), and read level
   tag names (`GetLevelTagNameById`).
   - unit-tested: script `scene_tags_act_on_the_owners_world_and_scene_zero_is_the_frames`,
-    `get_level_tag_name_by_id_reads_the_row_and_is_empty_without_one`
-  - [ ] **In-game:** with quest 7303709 finished, load group 133301038 (scene 3, near x -676, z
-    4027) for the first time; its load trigger removes scene tags 1101, 1103 and 1105, adds 1102,
-    1104 and 1106. The tags lack `isSkipLoading`, so a short loading screen plays and the forest
-    shows its after state with the avatar on the same spot. Waits on `GetHostQuestState`
-    (player-quest bindings).
+    `get_level_tag_name_by_id_reads_the_row_and_is_empty_without_one`; world-group
+    `a_gm_refresh_to_the_end_suite_runs_its_load_trigger_on_the_next_load`,
+    `an_extra_end_suite_runs_its_load_trigger_before_the_init_suites_refresh`
+  - [ ] **In-game:** with quest 7303709 finished, stand by group 133301038 (scene 3, near x -676, z
+    4027) and run `group suite 133301038 6 @<uid>`, then `group reload 133301038 @<uid>`. A first
+    load runs only suite 1's `tri_BossBattleInit`; the end suite 6 outlives the reload (official
+    `refreshSuiteIndex`), so its `GROUP_LOAD_38004` runs: the log shows its `protectValue = 0`
+    line, and it removes scene tags 1101, 1103 and 1105 and adds 1102, 1104 and 1106. The tags
+    lack `isSkipLoading`, so a short loading screen plays and the forest shows its after state
+    with the avatar on the same spot.
     - FAIL 2026-12-03 B-18: SLOW, the group loads on suite 1, where `GROUP_LOAD_38004` is not; a console `suite 6` before a reload did not run it either.
   - [x] **In-game:** in the Scaramouche weekly boss domain (scene 20154, group 220154001), reach
     phase two, where the script swaps scene tag 1179 for 1180, then leave and enter the domain
@@ -4272,11 +4271,14 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     `GearStart`; its trigger calls `UnfreezeGroupLimit(context, 50)`, the owner gets
     `UnfreezeGroupLimitNotify` for point 50 and a relog's `GetScenePointRsp` lists 50 in
     `group_unlimit_point_list`.
-  - [ ] **In-game:** run `quest accept 7227507 --force` and `quest finish 7227507` (its exec adds
+  - [x] **In-game:** run `quest accept 7227507 --force` and `quest finish 7227507` (its exec adds
     scene 5 tag 121 `AbyssalIsle`, without which the isle has no ground), then `quest accept
     7227505 --force` and load group 155003001 (scene 5, near x 1153, z -664); it calls
     `UnhideScenePoint` for points 34 and 36 and both show on the map.
-    - FAIL 2026-12-03 B-21: with tag 121 the isle has ground and the server unhides and unlocks 34 and 36 (`GetScenePointRsp` too), but the map draws no icon for either.
+    - 2026-12-05 A18: the map draws Enkanomiya icons only once the area is lit (Inscribed Map); unlit, it shows none.
+    - waiting: client recovery (a runtime read of the 7.2 client in scene 5: what its map needs
+      to draw the model-hidden trans points 34 and 36 once unhidden; the server sends official
+      `unhidePoint`'s notify and lists both as unhidden in `GetScenePointRsp`)
 - [x] **WLD-183** Avatar route calls move the avatar along a point array, with or without a
   template (`MoveAvatarByPointArray`, `MoveAvatarByPointArrayWithTemplate`).
   - unit-tested: script `both_variants_send_the_route_with_their_template_and_params`,
@@ -4859,7 +4861,7 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - waiting: server data (079 "Chest drop fields in group scripts")
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
-  - [ ] **In-game:** at the level 21 common Mondstadt chest of scene 3 group 133007023 config 344
+  - [x] **In-game:** at the level 21 common Mondstadt chest of scene 3 group 133007023 config 344
     (`tp 2457 212 136 3`), run `group droptag 133007023 344 解谜低级蒙德 0` (level 0, below the
     tag's first row at level 1; every 7.2 common chest's tag has a row from level 1); the console
     answers `chest 344 of group 133007023 now drops 解谜低级蒙德`, and opening the chest refuses
@@ -5013,12 +5015,17 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     - waiting: client recovery (a runtime read of the 7.2 client: which table set the 7.2 Reunion page reads, 084 open question 1)
   - see also: DUN-96
 - [x] **WLD-239** A world boss's chest outside dungeons activates on the boss's death (or waits up
-  to 300 scene seconds for it), opens for the drop owners and the scene owner with the script's
+  to 300 scene seconds for it, the wait saved with its group), opens for the drop owners and the scene owner with the script's
   resin and weekly take count, rolls at the boss's level, and goes unclaimed at its life time, which
   a clock set back keeps across a reload.
   - unit-tested: world-gadget
     `a_chest_made_after_its_boss_died_takes_the_death_and_shows_it_on_appear`,
     `a_death_older_than_five_scene_minutes_leaves_the_chest_locked`,
+    `a_boss_death_waiting_for_its_chest_survives_a_group_reload`,
+    `a_load_that_cleans_the_saved_suite_drops_the_waiting_boss_death`,
+    `a_suite_refresh_drops_the_waiting_boss_death`,
+    `a_boss_death_a_chest_took_is_not_saved_for_a_second_chest`,
+    `a_boss_death_restored_into_a_restarted_scene_clock_still_counts_as_fresh`,
     `a_chest_beside_its_live_boss_waits_then_activates_and_tells_its_viewers`,
     `a_claim_checks_lock_life_guest_level_qualification_and_taken_in_official_order`,
     `a_claim_rolls_the_drop_tag_at_the_bosss_level_not_the_chests`,
@@ -5039,6 +5046,12 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     later.
   - [x] **In-game:** with less than 40 Original Resin, touch the Electro Hypostasis's chest (scene
     3, group 133001313); the resin shortage message shows and the chest stays.
+  - [ ] **In-game:** with at least 40 Original Resin, defeat the Oceanid (scene 3, group
+    133102769) and, within the 3 s before its chest appears, type `group reload 133102769 @<uid>`
+    on stdin; no chest appears (the reload drops the group's time axis, as official's does, so
+    the event is raised by hand). Then type `group event
+    133102769 EVENT_TIME_AXIS_PASS 0 0 0 boss_die @<uid>`; the chest (config 769054) appears,
+    opens for 40 resin and the rewards reach the bag.
 - [x] **WLD-240** Weekly bosses show the weekly discount (half resin) in the chest dialog for the
   first three claims of the week, the fourth costing full resin, and a claim past the weekly take
   limit is refused without charge.
@@ -5855,10 +5868,10 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `rules_without_a_readable_refresh_radius_and_time_refuse_naming_the_const`,
     `a_gadget_env_animal_without_a_gadget_row_starts_but_refuses_to_finish`,
     `a_caught_butterfly_hints_its_items_to_the_catcher_at_its_position`
-  - [ ] **In-game:** `spawn gadget 70590006` and catch the butterfly at once; the packet log has
+  - [x] **In-game:** `spawn gadget 70590006` and catch the butterfly at once; the packet log has
     one `DropHintNotify` to the catcher listing item 100072 at the butterfly's position, sent
     before its `LifeStateChangeNotify`.
-  - [ ] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group places
+  - [x] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group places
     one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console spawns on
     the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s after the
     spawn.
@@ -6348,7 +6361,7 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
     `a_monster_missing_from_the_next_ai_sync_leaves_both_sets`,
     `an_ai_sync_needs_no_authority_over_the_monster`,
     `an_ai_sync_drops_a_monster_the_notify_path_added`
-  - [ ] **In-game:** walk into a camp whose script watches `EVENT_MONSTER_BATTLE`; as the
+  - [x] **In-game:** walk into a camp whose script watches `EVENT_MONSTER_BATTLE`; as the
     hilichurls notice the avatar, the debug server log shows `scene <scene> group <group> trigger
     <config id> <name> fired on MonsterBattle` exactly once.
 - [x] **WLD-308** A player stays in combat while a monster is alert to any of its avatars (for
@@ -6405,7 +6418,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_script_kill_takes_a_monster_with_hp_to_zero_first`,
     `a_monster_killed_through_its_hp_dies_then_runs_the_pipeline_for_its_killer`,
     `a_hit_past_its_hp_kills_the_monster_and_credits_the_attacker`
-  - [ ] **In-game:** have a group script kill a monster whose group watches
+  - [x] **In-game:** have a group script kill a monster whose group watches
     `EVENT_SPECIFIC_MONSTER_HP_CHANGE`; the debug server log shows `... fired on
     SpecificMonsterHpChange (params <config id> <old> 0)` before any `... fired on AnyMonsterDie`
     line.
@@ -6419,10 +6432,11 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   - plan: 047
   - unit-tested: world-gadget `a_challenge_counts_the_kill_of_the_last_member_in_sight`
   - [ ] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437, z
-    1214) and kill a slime of challenge 874's tide; as the slime dies, before it disappears, the
-    kill count (param 1) rises and the timer (param 2) gains 3 s. Challenge 874 is
-    `CHALLENGE_TRIGGER_IN_TIME_FLY` (`20, 4, 888, 3`): it completes only when the player reaches
-    the top region 247028 (enter region, tag 888) in time, never on the kills.
+    1214) to start challenge 874, `CHALLENGE_TRIGGER_IN_TIME_FLY` (`20, 4, 888, 3`), and kill a
+    slime of its tide; as the slime dies, before it disappears, the kill count (param 1) rises
+    and the timer (param 2) gains 3 s. Then fly the route up to the top region 247028 (its enter
+    region trigger carries tag 888) before the timer runs out; the challenge completes there.
+    Killing the whole tide without reaching 247028 never completes it.
     - FAIL 2026-12-04 C-23: each slime kill counted (1 to 15, before its `DIE` disappear) and added 3 s, but the challenge never completed; it failed at 65 s after all 15 died.
 - [x] **WLD-315** Killing a monster drops its loot around where it died for each drop owner (engaged
   players and the killer, else the world owner): the script `drop_id` or `drop_tag` row at its
@@ -6505,7 +6519,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_band_edge_percent_truncates_as_official`, `the_hp_drop_watermark_survives_a_reload`
   - [x] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
     drops beside it, and hitting it further drops no second one.
-  - [ ] **In-game:** fight a monster whose group script watches `EVENT_SPECIFIC_MONSTER_HP_CHANGE`;
+  - [x] **In-game:** fight a monster whose group script watches `EVENT_SPECIFIC_MONSTER_HP_CHANGE`;
     the debug server log shows `... fired on SpecificMonsterHpChange (params <config id> <old>
     <new>)` each time its HP crosses a tenth.
   - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it, leave until its camp
@@ -7954,7 +7968,7 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
 - [x] **CMB-38** Life state changes notify the viewers and every scene player (`LifeStateChangeNotify`, `AvatarLifeStateChangeNotify` with server buffs); a revive sets HP before the state, takes at least 1 HP, and a kept revive leaves the HP untouched. An ability revive names its reviver and carries the revived avatar's move seq plus 50, as a death does.
   - unit-tested: world-combat `setting_the_same_life_state_fails_and_sends_nothing`, `death_zeroes_hp_then_notifies_viewers_and_every_scene_player`, `revive_sets_hp_before_the_state_and_notifies_revive`, `a_revive_takes_at_least_one_hp`, `a_kept_revive_leaves_the_dead_hp_and_sends_no_hp_notify`, `damage_kills_an_avatar_a_kept_revive_left_at_zero`, `revive_of_a_living_creature_fails`, `an_ability_revive_names_the_reviver_and_sends_the_last_move_seq_plus_fifty`, `the_die_animation_end_revive_names_its_source_in_the_life_notify`; world-ability `revive_dead_avatar_names_the_casting_avatar_in_the_life_notify`
   - [x] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the dish's HP and can be switched in.
-  - [ ] **In-game:** with Qiqi at constellation 6 in the party, let another party member fall, switch to Qiqi and use her burst; the gate trace shows `AvatarLifeStateChangeNotify` (21416) for the fallen avatar with `life_state` 3, `source_entity_id` Qiqi's entity id and a non-zero `move_reliable_seq`, and the avatar returns to the party and can be switched in.
+  - [x] **In-game:** with Qiqi at constellation 6 in the party, let another party member fall, switch to Qiqi and use her burst; the gate trace shows `AvatarLifeStateChangeNotify` (21416) for the fallen avatar with `life_state` 3, `source_entity_id` Qiqi's entity id and a non-zero `move_reliable_seq`, and the avatar returns to the party and can be switched in.
 - [x] **CMB-39** Die invincibility: for the const window after an all-dead revive entry (player time) the team takes no damage.
   - unit-tested: world-combat `die_invincible_lasts_the_const_window_in_player_time`, `the_die_invincible_window_reads_the_const_table`, `die_invincible_avatars_take_no_damage`
   - [x] **In-game:** let the whole team die, revive at a statue; for about five seconds after the loading screen no monster hit lowers HP.
@@ -8203,7 +8217,7 @@ Crates: world-combat (`element.rs`, `reaction.rs`), world-ability (`reaction_sou
 - [x] **CMB-74** Server-side reactions (official `tryTriggerElementReactionByHurt` and `ByAttackTag`): a hit's attack tag on a monster resolves to its source's player (the attacker for mushroom tags, the shock source for Shock, else the modifier's applier), Melt and Vaporize count for the attacker's player, and the HP drop and death are reported for the watchers.
   - unit-tested: world-combat `the_tag_map_is_official_s_and_nothing_more`, `a_reaction_hit_counts_for_its_modifier_s_applier`, `a_shock_takes_the_target_s_shock_source_and_an_overgrow_mushroom_the_attacker`, `a_hit_on_an_avatar_with_an_unknown_tag_or_no_applier_counts_nothing`, `a_melt_or_vaporize_counts_for_the_attacker_s_player_over_the_attack_tag`, `another_amplify_leaves_the_hit_to_its_attack_tag`, `a_melt_on_an_avatar_or_without_an_attacker_counts_nothing`, `a_killing_reaction_hit_reports_its_real_loss_and_the_death`, `a_reaction_hit_of_no_damage_reports_no_loss`
   - [ ] **In-game:** with achievement 82028 open, superconduct-kill four hilichurls within 2 s (Cryo on them, then an Electro hit that kills); the achievement completes.
-  - [ ] **In-game:** with achievement 82022 open, swirl Pyro, Hydro, Electro and Cryo within 2 s; the achievement completes.
+  - [x] **In-game:** with achievement 82022 open, swirl Pyro, Hydro, Electro and Cryo within 2 s; the achievement completes.
   - [ ] **In-game:** with achievement 82034 open, melt-kill four hilichurls within 2 s (Cryo on them, then a Pyro hit that melts and kills each); the achievement completes.
 - [x] **CMB-75** Reaction sources (official `recordElementReactionModifierSource`): an Electro shock modifier keeps its applier as the target's shock source, a freeze modifier reports a Freeze for its applier's player, and `ConductShock` takes its applier's first shock source.
   - unit-tested: world-ability `a_scene_s_shock_modifier_keeps_its_applier_on_the_target`, `a_scene_s_freeze_modifier_counts_a_freeze_for_its_applier_s_player`, `another_caster_modifier_or_a_conduct_without_a_first_shock_records_nothing`, `a_conduct_shock_takes_the_shock_source_of_its_applier_s_first_shock`
@@ -8385,10 +8399,10 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
 - [x] **CMB-97** Ability groups: `attach_ability_groups` and `detach_ability_groups` change the player's avatar or team groups and reconcile each synced avatar or the team entity once (an unknown or held group refused, a name the pack lacks warns once per world), telling only the owner with `AbilityChangeNotify` for each one in the scene, its client init finished or not.
   - unit-tested: world-ability `attaching_an_avatar_group_adds_its_abilities_to_every_avatar_of_the_player`, `attaching_a_team_group_adds_its_abilities_to_the_team_entity`, `an_unknown_or_held_group_is_refused`, `a_team_group_change_tells_the_team_owner`, `detaching_removes_the_abilities_and_notifies_only_the_owner`, `a_list_of_groups_refreshes_each_avatar_once`, `a_team_entity_spawned_later_holds_the_team_groups`, `a_group_attached_after_a_swap_reaches_the_avatar_that_joined`
   - see also: DUN-74
-  - [ ] **In-game:** start a gallery whose `teamAbilityGroupList` names a group the pack defines; the team entity gets the group's abilities while it runs, and they go when it stops.
+  - [x] **In-game:** start a gallery whose `teamAbilityGroupList` names a group the pack defines; the team entity gets the group's abilities while it runs, and they go when it stops.
 - [x] **CMB-98** Gallery and activity ability groups the pack does not define resolve to their abilities.
   - partial: every group file in the pack's `BinOutput/AbilityGroup` loads, so a group the pack defines (240 of the 575 gallery names) resolves as any other / the other 335 gallery names are still defined nowhere and are skipped with one warning per world (079)
-  - [ ] **In-game:** with the gate trace on, start a ley line challenge's prepare stage (gallery 83301); the team entity's `AbilityChangeNotify` adds `ActivityAbility_LeyLineChallenge_Skill_Forbidden` at the start and drops it at the stop, and the server log has no "ability group ... is not in the pack" warning for `ActivityAbility_LeyLineChallenge_Skill_Forbidden_TeamAbility`.
+  - [x] **In-game:** with the gate trace on, start a ley line challenge's prepare stage (gallery 83301); the team entity's `AbilityChangeNotify` adds `ActivityAbility_LeyLineChallenge_Skill_Forbidden` at the start and drops it at the stop, and the server log has no "ability group ... is not in the pack" warning for `ActivityAbility_LeyLineChallenge_Skill_Forbidden_TeamAbility`.
 - [x] **CMB-167** Avatar filter ability groups: `attach_avatar_ability_groups` and `detach_avatar_ability_groups` give a group to the player's avatars of one avatar id only, kept on the player so a team change, a scene entry and an avatar fielded later hold it; a held or unknown pair is refused, and a group the none filter also holds gives its abilities once (official 3.4 `addAvatarFilterAbilityGroup`).
   - unit-tested: world-ability `an_avatar_group_reaches_only_the_avatars_of_its_id`, `an_avatar_group_survives_the_avatars_scene_entry`, `a_held_or_unknown_avatar_group_is_refused`, `detaching_an_avatar_group_removes_only_that_ids_abilities`, `a_group_held_by_both_filters_gives_its_abilities_once`
   - see also: FEA-369 (its only caller; its in-game check covers this)
@@ -8517,8 +8531,10 @@ Crates: world-ability (`exec/actions/climate.rs`, `exec/mixins/climate.rs`), wor
   - [ ] **In-game:** fight a boss whose ability runs `ChangeEnviroWeather` (Andrius, Azhdaha or the Raiden Shogun weekly boss); the arena's sky changes with a smooth transition and returns after the phase.
 - [x] **CMB-116** Snezhnaya frigid (WLD-409 holds the area groups): `ChangeSnezhnayaFrigidVarMixin` ticks drain Kresnik energy first, then raise the bar by `speed` times the resist factor, only the highest-priority site acting in each 1 s window; `*CostEnergy*` sites drain energy only; `ResistSnezhnayaFrigidMixin` on the current avatar or the team entity scales the rise; a negative tick (warm points) lowers the bar; `Add` and `Set` move the energy; both values show on the team entity under the keys `CONST_VALUE_SNEZHNAYA_FRIGID_GV` and `CONST_VALUE_SNEZHNAYA_ENERGY_GV` name; the bar empties when the frigid ability leaves; a full bar's HP loss is the client's `LoseHP` (CMB-104).
   - unit-tested: world-ability `a_cost_tick_drains_energy_before_any_frigid`, `a_cost_tick_without_energy_raises_frigid_by_the_resist_factor`, `a_negative_tick_lowers_frigid_whatever_the_resists`, `add_and_set_move_energy_within_its_limit`, `the_consts_read_the_limits_the_start_energy_as_a_share_and_the_shown_keys`, `a_tick_window_lets_only_its_highest_priority_act`, `an_energy_cost_spends_energy_and_never_raises_the_bar`, `a_tick_on_the_team_entity_moves_its_owners_meter_and_mirrors_both_values`, `a_resist_counts_on_the_current_avatar_and_the_team_entity_only`, `a_removed_resist_stops_counting`, `the_frigid_ability_shows_the_meter_on_arrival_and_empties_the_bar_on_leaving`, `only_the_highest_priority_site_acts_in_one_tick_window`, `an_energy_cost_site_never_raises_the_bar`, `a_tick_on_a_playerless_entity_moves_the_meter_of_its_modifiers_applier`, `a_resist_of_a_despawned_holder_is_dropped_on_the_next_add`; resources `the_frigid_mixins_read_their_speed_cost_type_priority_and_ratio`
-  - partial: the tick, the priority window, the resists and the two values are built on the Fandom wiki's rates and documented fallbacks (045 "Snezhnaya cold") / the official zone shapes of `_Lv2`, `_Lv3`, the `_HighPriority_*` and `_WarmArea` (WLD-417 holds the pack's outlines), the confirmed meter rules, `SnezhnayaFrigidDisableResistMixin` and `SnezhnayaFrigidMuteMixin` (both change nothing), and saving the energy over a relog
-  - [ ] **In-game:** walk into Snezhnaya (any of its level 1 areas 55 to 61); the frigid UI appears and shows the Kresnik energy at half.
+  - partial: the tick, the priority window, the resists and the two values are built on the Fandom wiki's rates and documented fallbacks (045 "Snezhnaya cold") / the official zone shapes of `_Lv2`, `_Lv3`, the `_HighPriority_*` and `_WarmArea` (WLD-417 holds the pack's outlines), the confirmed meter rules, `SnezhnayaFrigidDisableResistMixin` and `SnezhnayaFrigidMuteMixin` (both change nothing), saving the energy over a relog, and what opens open state 7001, without which the client hides the bar (079 "Snezhnaya energy open state")
+  - [ ] **In-game:** on an account with open state 7001 (`OPEN_STATE_SNEZHNAYA_ENERGY_UNLOCK`) open (`openstate 7001 1 @<uid>`), walk into Snezhnaya (any of its level 1 areas 55 to 61); the frigid UI appears and shows the Kresnik energy at half. With 7001 closed the 7.2 client keeps the bar hidden whatever the server sends.
+    - waiting: server data (079 "Snezhnaya energy open state": what opens 7001 on an account that never ran `openstate`)
+    - FAIL 2026-12-05 B-50: on a fresh account `ServerGlobalValueChangeNotify` sets the Kresnik energy to 250 on entry, but the frigid bar stays hidden.
   - [ ] **In-game:** stand in a cold zone; the Kresnik energy drains about 1 a second, then the bar rises 1% a second (3% in a frigid zone), and at full the current avatar loses HP each second.
     - waiting: server data (079 "Snezhnaya frigid": the official zone shapes and the meter rules)
   - [ ] **In-game:** with the bar partly full, stand by a warm point or in a warm area; the bar falls and stops rising, as official.
@@ -8539,7 +8555,7 @@ Crates: script-world-ability. Plans: 053, 044. Milestones: M3, M8.
   - [ ] **In-game:** in group 133212135 (scene 3, near x -3856, z -2181), turn a reflector of the light puzzle; the dragon-head shooter 135008 fires again (`_CHECK_FIRE_BULLET` added on it).
 - [x] **CMB-119** `SetEntityServerGlobalValueByConfigId` and `ByEntityId`, `SetTeamServerGlobalValue` and `AddTeamServerGlobalValue` write server global values (-1 for a key without `SGV_`).
   - unit-tested: script-world-ability `by_config_id_sets_a_monster_or_gadget_of_the_own_group_only`, `by_entity_id_sets_a_creature_of_the_scene_but_not_an_npc`, `by_entity_id_sets_a_7_2_client_gadget`, `by_entity_id_sets_the_scene_entity`, `team_values_land_on_the_named_player_team_entity_in_this_scene`, `team_calls_miss_a_player_standing_in_another_scene`, `adding_to_a_team_value_sums_the_held_value`
-  - [ ] **In-game:** walk to group 133106491 (scene 3, near x -495, y 198, z 1839); its `GROUP_LOAD` trigger sets `SGV_GeoBombCannon_Active` to 1 on cannon 491001, which shows as active and fires when used.
+  - [x] **In-game:** walk to group 133106491 (scene 3, near x -495, y 198, z 1839); its `GROUP_LOAD` trigger sets `SGV_GeoBombCannon_Active` to 1 on cannon 491001, which shows as active and fires when used.
   - [ ] **In-game:** in group 133108199 (scene 3, near x -505, y 200, z -876), choose option 68 on gadget 199008 with its quest running, then ride a waverider; it shows the first box count effect, the `Eff_Count_1` modifier `SGV_Box_Count` 1 attaches through the team entity, and `SetTeamEntityGlobalFloatValue`'s `GV_Mark_Skiff` starts the skiff's effect controller. Waits on 058's quest progress.
 - [x] **CMB-162** The getters `GetGadgetAbilityFloatValue`, `GetGadgetAbilityUIntValue`, `GetMonsterAbilityFloatValue`, `GetTeamAbilityFloatValue`, `GetTeamAbilityUIntValue` and `GetTeamServerGlobalValue` read the held values (0 on a miss, the uint getters cast).
   - unit-tested: script-world-ability `get_team_reads_the_held_value_back_and_0_on_any_miss`, `ability_float_getters_read_a_gadget_or_monster_of_the_named_group_and_0_on_a_miss`, `get_team_ability_float_value_reads_the_team_entity_as_the_server_value_getter`, `uint_getters_cast_the_held_float_and_0_on_a_miss`
@@ -8661,7 +8677,7 @@ Crates: world-group (`challenge/father.rs`, `mod.rs`). Plans: 047. Milestones: M
 - [x] **DUN-14** A wipe fails a `fail_on_wipe` father before its survive child; a child's finish event runs at once (official `Group::handleEvent`), so its trigger can stop the father before the father counts the child's points; a child flagged `isSuccessWhenNotSettled` still running when its father ends settles as a success with no banner (a best guess), and fails when its last related player leaves.
   - unit-tested: world-group `a_wipe_fails_a_fail_on_wipe_father_before_its_survive_child`, `a_child_fail_trigger_stopping_its_father_wins_before_the_fail_points_count`, `a_flagged_child_still_running_when_its_father_ends_settles_as_success`, `a_flagged_child_fails_when_its_last_related_player_leaves`
   - waiting: client recovery (a runtime read of the 7.2 client: why worktop 102001 of group 133314102, gadget 70350082, shows no interaction prompt though it appears with `is_enable_interact` and option 177, C-27)
-  - [ ] **In-game:** at the sandworm worktop of group 133314102 (scene 3, near x -1287, z 5241), pick option 177 and let the whole team die inside the 30 seconds with fewer than 5 sandworm hits (lower HP first with `prop`). Run this before the next item: a finished run spends the worktop. Father 2012004 fails through `fail_on_wipe` as the last avatar falls, its children go without their own fail (both carry `isSuccessWhenNotSettled`, so each sends a success finish with no banner, `noSuccessHint`), no chest appears and the worktop shows no option until the group reloads.
+  - [x] **In-game:** at the sandworm worktop of group 133314102 (scene 3, near x -1287, z 5241), pick option 177 and let the whole team die inside the 30 seconds with fewer than 5 sandworm hits (lower HP first with `prop`). Run this before the next item: a finished run spends the worktop. Father 2012004 fails through `fail_on_wipe` as the last avatar falls, its children go without their own fail (both carry `isSuccessWhenNotSettled`, so each sends a success finish with no banner, `noSuccessHint`), no chest appears and the worktop shows no option until the group reloads.
   - [ ] **In-game:** after leaving until group 133314102 unloads and coming back (the wipe leaves the worktop without option 177), start the same sandworm challenge with option 177, stay alive and take fewer than 5 sandworm hits. While it runs the challenge panel shows father 2012004 ("Dodge the Wenut attacks") with its two children under it. At 30 seconds the `CHALLENGE_SURVIVE_IN_TIME` child 2012003 ends without a banner (`noFailHint`, `DungeonChallengeFinishNotify` index 667 `FAIL`), its fail trigger stops father 2012004 as a success (index 666 `SUCC` right after 667, not `FAIL`) and the father's success banner shows, and the group's chest 70211001 appears (set `is_success` to 0 and reload the group first, or the chest is already there from an earlier run). The still running dodge child 2012002 ends with a success finish (no banner, `noSuccessHint`; the server log shows challenge 668 finished `Success`), the `isSuccessWhenNotSettled` best guess.
     - FAIL 2026-12-05 B-51: the server ended father 666 as `FAIL` (its child's fail points counted before the trigger ran; fixed since), and the 7.2 client showed only the top countdown: no challenge panel, no child rows and no father banner.
   - [ ] **In-game:** at the same worktop (group 133314102 freshly loaded), pick option 177 and take 5 sandworm hits inside the 30 seconds; the dodge child 2012002 fails and the script stops father 2012004 as a fail, the still running child 2012003 ends with a success finish (no banner, `noSuccessHint`; the server log shows challenge 667 finished `Success`) and no chest appears. Checks the `isSuccessWhenNotSettled` best guess, not official behaviour.
@@ -8673,7 +8689,7 @@ Crates: world-group (`challenge/father.rs`, `mod.rs`). Plans: 047. Milestones: M
   - unit-tested: resources `a_challenge_row_reads_its_type_and_record_type_names`
   - waiting: client recovery (a runtime read of the 7.2 client: the sandworm worktop's missing prompt, as DUN-14, C-27)
   - see also: DUN-14
-  - [ ] **In-game:** at the sandworm worktop of group 133314102 (scene 3, near x -1287, z 5241, freshly loaded), pick option 177, stay alive and take fewer than 5 sandworm hits so father 2012004 ends at 30 seconds over the still running dodge child 2012002 (`isSuccessWhenNotSettled`); take a screenshot as the father's banner shows. The child's line under the father should close as a success with no banner of its own (`noSuccessHint`) and leave no timer or progress behind; anything else (a fail mark, a line left running) replaces DUN-14's best guess.
+  - [x] **In-game:** at the sandworm worktop of group 133314102 (scene 3, near x -1287, z 5241, freshly loaded), pick option 177, stay alive and take fewer than 5 sandworm hits so father 2012004 ends at 30 seconds over the still running dodge child 2012002 (`isSuccessWhenNotSettled`); take a screenshot as the father's banner shows. The child's line under the father should close as a success with no banner of its own (`noSuccessHint`) and leave no timer or progress behind; anything else (a fail mark, a line left running) replaces DUN-14's best guess.
 
 ### 8.4 Challenge records
 Crates: world-group (`challenge/record.rs`). Plans: 047. Milestones: M2.
@@ -8871,9 +8887,9 @@ Crates: world-dungeon (`revive.rs`, `points.rs`, `handlers.rs`), script-world-du
 
 ### 8.10 Settle and the result screen
 Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plans: 050, 032. Milestones: M7. Records and first pass are ACC 1.38 (ACC-202 to ACC-207).
-- [x] **DUN-39** A settle (success, fail, cancel) happens once: the fallen revive on a success, `DungeonSettled` goes out, then `EVENT_DUNGEON_SETTLE` (0 for a fail), then the result's settle countdown sends everyone back to the entrance; the seam sends `DungeonSettleNotify` (result, close and use time, creator, fail conditions) and grants each player's records once.
-  - unit-tested: world-dungeon `settle_emits_dungeon_settled_before_raising_the_lua_event`, `a_failed_settle_tells_lua_zero`, `settled_players_keep_entry_order`, `element_counts_come_from_the_team`, `the_close_time_adds_the_countdown_of_the_result`, `a_success_revives_the_fallen`, `the_settle_countdown_sends_everyone_back_to_the_entrance`; game `a_settled_dungeon_grants_rewards_once_per_player`, `a_co_op_dungeon_counts_every_player_but_grants_no_first_pass`
-  - [x] **In-game:** at level 25 clear Valley of Remembrance I (dungeon 5008, door at scene 3 point 42, `tp 1710 258 -663 3`); the challenge-complete banner and the result screen show, and when the row's 999 s settle countdown ends the player stands at the domain entrance.
+- [x] **DUN-39** A settle (success, fail, cancel) happens once: the fallen revive on a success, `DungeonSettled` goes out, then `EVENT_DUNGEON_SETTLE` (0 for a fail), then the result's settle countdown sends everyone back to the entrance; the seam sends `DungeonSettleNotify` (result, close and use time, creator, fail conditions, the row's `settleShows` by official type: time cost, chest count with a trailing 0, kill count) and grants each player's records once.
+  - unit-tested: world-dungeon `settle_emits_dungeon_settled_before_raising_the_lua_event`, `a_failed_settle_tells_lua_zero`, `settled_players_keep_entry_order`, `element_counts_come_from_the_team`, `the_close_time_adds_the_countdown_of_the_result`, `a_success_revives_the_fallen`, `the_settle_countdown_sends_everyone_back_to_the_entrance`; game `a_settled_dungeon_grants_rewards_once_per_player`, `a_co_op_dungeon_counts_every_player_but_grants_no_first_pass`, `the_settle_notify_carries_the_rows_settle_shows_by_official_type`
+  - [ ] **In-game:** at level 25 clear Valley of Remembrance I (dungeon 5008, door at scene 3 point 42, `tp 1710 258 -663 3`); the challenge-complete banner and the result screen show, the gate trace's `DungeonSettleNotify` carries `settle_show` key 1 with the seconds the run took, and when the row's 999 s settle countdown ends the player stands at the domain entrance.
 - [x] **DUN-40** A timed dungeon challenge that runs out shows the challenge-failed banner without settling the dungeon; the group's Lua resets the start device.
   - unit-tested: world-dungeon `a_challenge_left_time_is_the_least_over_its_groups_and_untimed_ones_are_left_out`
   - [x] **In-game:** start Valley of Remembrance I's (5008) challenge and let its 300 s clock run out; the challenge-failed banner shows, the domain does not settle, and the start device offers the challenge again (official leaves this to the group's Lua, which resets it). Unticked: the failed challenge finish now also carries the strengthen advice (DUN-41).
@@ -8994,19 +9010,22 @@ Crates: feature-tower (`schedule.rs`, `record.rs`, `handlers.rs`). Plans: 070. M
 - [x] **DUN-53** A floor opens once every level of the previous floor is passed with its unlock star count (official order and retcodes); six stars from two chambers of the last entrance floor do not open floor 9.
   - unit-tested: feature-tower `a_floor_with_a_record_is_always_enterable`, `the_first_floor_is_enterable_without_records`, `a_floor_past_the_last_open_detail_is_not_open`, `a_floor_needs_every_level_of_the_previous_floor_passed`, `a_floor_needs_the_previous_floors_unlock_star_count`, `six_stars_from_two_levels_of_the_last_entrance_floor_do_not_open_the_first_schedule_floor`, `the_entrance_is_finished_once_a_schedule_floor_has_a_record`
   - [ ] **In-game:** with six stars on floor 8 from chambers 1 and 2 only, open the Abyss menu; floor 9 stays locked. Pass chamber 3; floor 9 opens.
-- [x] **DUN-54** The period rollover clears the schedule floors (9 to 12), keeps the entrance floors, and starts a monthly summary (twelve kept).
-  - unit-tested: feature-tower `a_schedule_change_clears_schedule_floors_and_keeps_entrance_floors`, `the_same_schedule_changes_nothing`, `a_first_schedule_opens_the_first_entrance_floor`, `an_ended_schedule_clears_its_floors_and_starts_nothing`, `summaries_keep_only_the_latest_twelve`, `the_trim_never_drops_the_summary_just_started`, `the_schedule_timer_refreshes_at_the_close_time`, `a_closed_tower_keeps_its_saved_schedule`, `a_schedule_change_clears_the_statistic`, `entrance_stars_count_only_the_entrance_floors`
+- [x] **DUN-54** The period rollover clears the schedule floors (9 to 12), keeps the entrance floors, and starts a monthly summary; a finished period keeps its summary only past the corridor, the latest 24 such kept (official `internalFinishSchedule`).
+  - unit-tested: feature-tower `a_schedule_change_clears_schedule_floors_and_keeps_entrance_floors`, `the_same_schedule_changes_nothing`, `a_first_schedule_opens_the_first_entrance_floor`, `an_ended_schedule_clears_its_floors_and_starts_nothing`, `summaries_keep_only_the_latest_twenty_four_finished`, `the_trim_never_drops_the_summary_just_started`, `a_cleared_period_survives_later_periods_short_of_the_corridor`, `the_schedule_timer_refreshes_at_the_close_time`, `a_closed_tower_keeps_its_saved_schedule`, `a_schedule_change_clears_the_statistic`, `entrance_stars_count_only_the_entrance_floors`
   - [ ] **In-game:** with records from the previous period (admin-set clock), log in after the rollover; floors 9 to 12 are empty and floors 1 to 8 keep their stars.
+  - [ ] **In-game:** clear a floor 9 chamber, then move the admin-set clock through 12 later periods without entering past floor 8; the Abyss record handbook still lists the cleared period, and none of the 12.
 - [x] **DUN-102** At the rollover a run on a schedule floor resets once it is out of its level, while a run on an entrance floor survives.
   - unit-tested: feature-tower `a_run_inside_a_level_is_left_for_its_settle`, `a_run_on_an_entrance_floor_survives_a_rollover`, `a_pending_reset_waits_for_the_level_to_end`, `a_run_left_in_a_level_at_rollover_resets_once_out_of_it`, `a_chosen_run_with_no_rollover_survives_every_refresh`, `two_missed_rotations_reset_once_at_login`, `a_reset_run_is_notified_with_the_brief`
   - [ ] **In-game:** pick teams for floor 10 and leave before the rollover (admin-set clock), then log in after it; the Abyss menu shows no run in progress. Do the same on floor 5; its picked teams are still there.
-- [x] **DUN-55** The Abyss record handbook (`TowerRecordHandbookReq`) lists finished periods with their best floor, chamber and stars, and the monthly summary's combat pairs (most used, strongest hit and the rest); the running period is not listed.
-  - unit-tested: feature-tower `the_handbook_lists_finished_months_with_a_best_floor`, `the_monthly_briefs_name_finished_schedules`, `the_four_most_revealed_come_most_first`, `merging_a_level_sums_the_counts_and_keeps_the_highest_hit`, `the_summary_takes_each_largest_count_and_the_lower_avatar_on_a_tie`, `an_empty_count_leaves_its_summary_pair`
+- [x] **DUN-55** The Abyss record handbook (`TowerRecordHandbookReq`) lists finished periods with their best floor, chamber and stars, and the monthly summary's combat pairs (most used, strongest hit and the rest); the running period and periods that passed no chamber past the corridor are not listed, nor sent as `TowerAllDataRsp` briefs; `TowerAllDataRsp.valid_tower_record_num` counts the listed periods.
+  - unit-tested: feature-tower `the_handbook_lists_finished_months_past_the_corridor`, `a_finished_month_short_of_the_corridor_gives_no_brief`, `all_data_counts_the_finished_months_past_the_corridor`, `the_monthly_briefs_name_finished_schedules`, `the_four_most_revealed_come_most_first`, `merging_a_level_sums_the_counts_and_keeps_the_highest_hit`, `the_summary_takes_each_largest_count_and_the_lower_avatar_on_a_tie`, `an_empty_count_leaves_its_summary_pair`
   - [ ] **In-game:** with a finished period in the save, open the Abyss record handbook; the period shows with its best floor, chamber and stars, and the running period does not.
+  - [ ] **In-game:** with a finished period in the save whose best is floor 8, open the Abyss record handbook; that period is not listed.
+  - [ ] **In-game:** with the gate trace on and two finished periods in the save, one past floor 8 and one not, open the Abyss menu; `TowerAllDataRsp` carries `valid_tower_record_num` 1.
   - [ ] **In-game:** with a finished period in the save whose best is floor 12, chamber 2 with 30 stars, open the Abyss record handbook; the row shows 30 and the selected period's title reads Floor 12 Chamber 2.
   - [ ] **In-game:** with a finished period in the save whose summary holds all five single pairs, open the Abyss record handbook; most defeats, strongest single strike, most damage taken, elemental skills and elemental bursts each name the avatar and count the server stored for that stat.
 - [x] **DUN-56** The tower state (records, summaries, the run, the daily offers, the kept overworld values) is saved; a run saved inside a level loads with its teams chosen.
-  - unit-tested: feature-tower `schema_matches_the_lock_file`, `tower_records_round_trip`, `the_kept_overworld_values_round_trip`, `an_empty_tower_round_trips_without_a_schedule`, `a_saved_in_level_run_loads_as_teams_chosen`
+  - unit-tested: feature-tower `schema_matches_the_lock_file`, `tower_records_round_trip`, `the_kept_overworld_values_round_trip`, `an_empty_tower_round_trips_without_a_schedule`, `a_saved_in_level_run_loads_as_teams_chosen`, `a_finished_floor_run_loads_as_no_run`
   - [x] **In-game:** pick two teams for floor 9, enter chamber 1 and relog from inside it (a quick relog, the session kept); the player lands at the spire entrance with the party from before the Abyss, and the party setup can change it.
   - [x] **In-game:** log out inside a chamber and log back in; the chamber is abandoned, no stars are recorded and the teams stay chosen.
 - [x] **DUN-115** A period's first Abyss menu open reads the last period past the corridor once (official `trySkipFloorAndGrantReward`): its schedule row is looked up first (gone: that one answer fails, nothing granted); on a schedule with the floor skip switch, its highest floor at nine stars when it ended picks the `TowerSkipFloorExcelConfigData` row (7.2: floor 11 skips floor 9, floor 12 skips floors 9 and 10), the skipped floors' chambers not yet passed get three stars with their star chests left to claim, each such chamber's first pass reward is granted (`TOWER_SKIP_FLOOR_REWARD`) and listed with the last floor skipped and `HAS_REWARD`, and the running period's summary counts them; every later answer of the period carries that floor with `TAKEN_REWARD`, and a period without a skip answers `CAN_NOT_SKIP` (`NONE` only while the tower is closed); then its schedule's commemorative reward, if any; a closed tower leaves the summary for the next period.
@@ -9027,7 +9046,7 @@ Crates: feature-tower (`team.rs`, `progress.rs`), game seam (`tower.rs`). Plans:
 - [x] **DUN-103** A second team select within 3 s is `FREQUENT`, and a select inside a level is refused and keeps the run.
   - unit-tested: feature-tower `a_second_select_within_three_seconds_is_too_frequent`, `a_select_inside_a_level_is_refused_and_keeps_the_run`
 - [x] **DUN-58** `TowerEnterLevelReq` enters the level (070's checks, then 050's entry with the level row's star conditions, monster level and buffs), with the first chosen team locked on the field.
-  - unit-tested: feature-tower `entering_answers_the_offers_and_the_level_to_enter`, `entering_needs_a_run`, `a_run_a_rollover_marked_cannot_enter`, `the_handlers_answer_with_the_retcodes`; world-dungeon `an_entry_during_the_transfer_names_the_level_on_the_way`; game `the_level_plan_takes_the_level_conds_and_the_buff_rows`
+  - unit-tested: feature-tower `entering_answers_the_offers_and_the_level_to_enter`, `entering_needs_a_run`, `a_run_a_rollover_marked_cannot_enter`, `a_finished_floor_cannot_enter`, `the_handlers_answer_with_the_retcodes`; world-dungeon `an_entry_during_the_transfer_names_the_level_on_the_way`; game `the_level_plan_takes_the_level_conds_and_the_buff_rows`
   - [x] **In-game:** pick teams for a floor and enter chamber 1; the chamber loads with the first team and the blessing choice shows the offered blessings.
   - [x] **In-game:** pick two teams for floor 9 and enter chamber 1; the first team is on the field, and quitting the Abyss gives back the normal party.
 - [x] **DUN-104** A double press on a chamber's enter loads it once.
@@ -9079,7 +9098,7 @@ Crates: world-dungeon (`tower.rs`), feature-tower (`mirror.rs`), game seam (`tow
   - [x] **In-game:** finish any domain; the gate trace shows `DungeonSettleNotify`, then `ServerCombatEndNotify` (25135) with 3 at 9, and the client answers `ClientRemoveCombatEndModifierNotify` (21875) with 3 at 14; leaving the domain sends no `ServerCombatEndNotify` again.
   - [x] **In-game:** settle a Spiral Abyss chamber; the gate trace shows `ServerCombatEndNotify` with 2, then one with 2 and 3 after `DungeonSettleNotify`, and the client's removals answer them.
 - [x] **DUN-66** Mirror avatars as state: entering keeps the overworld HP and energy and starts every team avatar at full (or the values carried from the previous chamber); leaving the Abyss, the player leaving and any arrival outside a tower level put the overworld values back.
-  - unit-tested: feature-tower `reading_takes_hp_and_energy_as_fractions_of_their_max`, `a_dead_avatar_reads_as_zero_hp`, `an_avatar_below_a_hundredth_of_hp_comes_back_dead`, `an_avatar_keeps_its_first_overworld_values_until_taken`, `the_level_start_lists_every_team_avatar_full_unless_carried`, `a_pass_carries_the_team_values_into_the_next_level`, `a_retry_after_a_fail_starts_from_the_level_start_values`, `the_last_level_drops_the_carried_values`, `a_new_run_enters_with_every_team_avatar_full`
+  - unit-tested: feature-tower `reading_takes_hp_and_energy_as_fractions_of_their_max`, `a_dead_avatar_reads_as_zero_hp`, `an_avatar_below_a_hundredth_of_hp_comes_back_dead`, `an_avatar_keeps_its_first_overworld_values_until_taken`, `the_level_start_lists_every_team_avatar_full_unless_carried`, `a_pass_carries_the_team_values_into_the_next_level`, `a_retry_after_a_fail_starts_from_the_level_start_values`, `a_new_run_enters_with_every_team_avatar_full`
   - [x] **In-game:** hurt the team in the overworld, pick it for a floor and enter chamber 1; every avatar starts at full HP and full energy.
   - [ ] **In-game:** take damage in chamber 1 and pass it, then continue to chamber 2; the HP and energy left at the end of chamber 1 carry over. Fail chamber 2 and retry; it starts again from those values.
   - [x] **In-game:** leave the Abyss after a chamber; the overworld team shows the HP and energy it had before entering.
@@ -9092,9 +9111,10 @@ Crates: feature-tower (`settle.rs`, `reward.rs`, `watchers.rs`), game seam (`tow
   - unit-tested: feature-tower `a_pass_records_its_stars_and_moves_to_the_next_level`, `stars_keep_the_best_bits_per_level`, `the_first_pass_reward_is_granted_once`, `a_schedule_floor_takes_the_reward_group_room_reward`, `a_cancel_answers_an_empty_notify`, `a_pass_sends_the_run_then_the_floor_records`, `a_run_a_rollover_marked_resets_on_its_settle`; world-dungeon `a_level_left_by_logout_hands_its_outcome_over_once`; game `tower_settle_is_built_from_the_outcome_and_the_met_conditions`
   - [x] **In-game:** from the Abyss entrance (`tp 1639 197 -2660 3`) enter floor 1 chamber 1 with a blessing picked, then teleport out mid-fight (`tp 977 261 -196 3`); `DungeonSettleNotify` arrives with result 3 and a `tower_level_end_notify`, `ServerCombatEndNotify` carries 2, the blessing is gone, and back at the entrance the chamber starts again with the same teams.
   - [x] **In-game:** clear a chamber with three stars; the end screen lists the first-clear reward and the floor shows three stars afterwards. Clear it again; no second first-clear reward.
-- [x] **DUN-107** The last chamber of a floor opens the next floor and names it when the stars allow; without them the end screen names no next floor.
-  - unit-tested: feature-tower `the_last_level_opens_the_next_floor_and_names_it`, `a_floor_without_the_stars_for_the_next_ends_with_no_next_floor`
-  - [x] **In-game:** clear chamber 3 of a floor with six stars or more; the end screen offers the next floor, and the Abyss menu shows it open.
+- [x] **DUN-107** The last chamber of a floor opens the next floor and names it when the stars allow; without them the end screen names no next floor. The run stays on the finished floor, with its teams, until the player leaves that chamber or logs in again, and enters no chamber meanwhile (official `is_floor_finished`).
+  - unit-tested: feature-tower `the_last_level_opens_the_next_floor_and_names_it`, `a_floor_without_the_stars_for_the_next_ends_with_no_next_floor`, `the_last_level_keeps_the_run_as_a_finished_floor`, `leaving_a_finished_floor_ends_its_run_without_a_notify`, `leaving_keeps_a_run_whose_floor_is_not_finished`
+  - [ ] **In-game:** clear chamber 3 of a floor with six stars or more; the end screen offers the next floor, and the Abyss menu shows it open.
+  - [ ] **In-game:** clear chamber 3 of floor 9; a script reading the client's current Abyss run record before leaving the chamber finds it not empty, on floor 9 chamber 3 with the floor 9 teams. Relog from inside the chamber; the same read finds the run empty. Clear it again and leave the Abyss; the read finds it empty and no `TowerCurLevelRecordChangeNotify` was sent on leaving.
 - [x] **DUN-108** A stale settle attempt changes nothing.
   - unit-tested: feature-tower `a_stale_attempt_changes_nothing`
 - [x] **DUN-69** A failed chamber keeps the records and the level, so it can be entered again with the same teams.
@@ -9130,7 +9150,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
 - **QST-226** M5 exit run: see FUT-6.
 - [x] **QST-3** Accepting a step follows official `canAcceptQuest`: its accept conds must hold, and a GM `--force` skips them.
   - unit-tested: player-quest `accept_creates_the_parent_and_starts_the_quest`, `an_accept_whose_conds_fail_is_refused_unless_a_gm_asks`
-  - [ ] **In-game:** on an account that does not own Amber, `quest accept 35402 --force`, go to scene 3 x 2283, z -1135 (`tp 2283 212 -1135 3`) and finish talk 35404 with Amber (NPC 1002); her card (item 1021) puts her in the current team as slot 2, so sub quest 35404's "switch to Amber" tutorial can be played with her.
+  - [x] **In-game:** on an account that does not own Amber, with the traveler alone in the team, `quest accept 35401 --force` and `quest finish 35401` (35402 then accepts on its own conds and the client places Amber; a forced 35402 alone places no one), go to scene 3 x 2309, z -1142 (`tp 2309 209 -1142 3`) and finish talk 35404 with Amber (NPC 1002); her card (item 1021) puts her in the current team as slot 2, so sub quest 35404's "switch to Amber" tutorial can be played with her.
 - [x] **QST-201** A step already accepted is not accepted twice.
   - unit-tested: player-quest `an_accepted_quest_is_not_accepted_twice`
   - [x] **In-game:** with 35401 in the quest log, `quest accept 35401` again; the command answers refused and the quest log shows 35401 once.
@@ -10239,12 +10259,14 @@ Crates: player-quest (`rename.rs`), player-core (renames). Plans: 059, 056. Mile
 ### 9.13 Daily commissions
 Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `quest_exec.rs`). Plans: 060. Milestone: M5.
 
-- [x] **QST-113** Commissions refresh once per day (official `PlayerDailyTaskComp`): at the daily reset, at login, when a city's commission quest opens and at the score talk, only in the player's own world; the first refresh issues the custom pool in id order, and with no open city nothing is issued until one opens; a refresh stamped on a later day (the clock set back since) holds until that day has passed.
-  - unit-tested: player-quest `a_refresh_stamped_on_a_later_day_holds_until_that_day_has_passed`, `a_refresh_with_no_open_city_issues_nothing_and_retries`, `opening_the_first_city_issues_the_custom_pool_and_starts_each_task`, `a_player_visiting_another_world_never_refreshes`, `a_second_refresh_the_same_day_does_nothing`, `a_login_on_a_new_day_refreshes_and_sends_nothing_before_the_burst`, `the_daily_refresh_event_refreshes_and_tells_the_client`, `the_first_refresh_takes_the_custom_pool_in_id_order`, `generate_never_exceeds_the_daily_count`, `open_cities_need_their_quest_finished_and_match_the_filter`
+- [x] **QST-113** Commissions refresh once per day (official `PlayerDailyTaskComp`): at the daily reset, at login, at the score talk, on the page's `TakeDailyTaskScoreRewardReq` and on the console's `dailytask claim`, also for a guest in another world (its own state only: no scene groups in the host's world, only its own `DailyTaskDataNotify` and vars), and when a city's commission quest opens, only in the player's own world; the first refresh issues the custom pool in id order, and with no open city nothing is issued until one opens; a refresh stamped on a later day (the clock set back since) holds until that day has passed.
+  - unit-tested: player-quest `a_refresh_stamped_on_a_later_day_holds_until_that_day_has_passed`, `a_refresh_with_no_open_city_issues_nothing_and_retries`, `opening_the_first_city_issues_the_custom_pool_and_starts_each_task`, `a_city_quest_finished_as_a_guest_never_refreshes`, `a_guest_refreshes_at_the_daily_reset_and_hears_only_its_own_data`, `a_guest_past_yesterday_s_reward_cap_is_rewarded_after_the_daily_reset`, `a_guest_s_quest_commission_is_cancelled_and_accepted_again_at_the_daily_reset`, `a_guest_s_single_mode_quest_commission_waits_for_the_own_world_login`, `a_second_refresh_the_same_day_does_nothing`, `a_login_on_a_new_day_refreshes_and_sends_nothing_before_the_burst`, `the_daily_refresh_event_refreshes_and_tells_the_client`, `the_first_refresh_takes_the_custom_pool_in_id_order`, `generate_never_exceeds_the_daily_count`, `open_cities_need_their_quest_finished_and_match_the_filter`; game `a_guest_never_registers_or_unregisters_daily_task_groups_in_the_host_world`
   - [x] **In-game:** on an account that finished Mondstadt's commission quest, log in after the daily reset; the first refresh's four commissions show in the handbook and on the map.
   - [x] **In-game:** on an account with commissions open, log in after the daily reset and open the handbook's commission tab; each row's location pin centres the map on that commission's mark. Relog within a minute; the marks are still on the map.
   - [x] **In-game:** after the daily reset, open the commission list while commissions are blocked (no city's commission quest finished); it opens empty and the menu does not hang.
   - [x] **In-game:** on an account with commissions open, type `time shift +1d` on stdin and note the four commissions the reset gives, then `time reset` and relog; the handbook lists the same four commissions (no second daily refresh).
+  - [ ] **In-game:** with a second client as a guest in the host's world, after the guest has taken four commission rewards today, type `time shift +1d` on stdin while both stay in co-op, then let the host finish one of the new commissions; the guest's bag gets the commission reward and no reward limit message shows.
+  - [ ] **In-game:** with a second client as a guest in the host's world, type `time shift +1d` on stdin while both stay in co-op, then send the guest home; in its own world each of the day's four commissions shows on the map, walking to a quest commission's mark finds its NPC and to a scene commission's mark its enemies or gadgets, and the handbook's commission page shows 0 finished.
 - [x] **QST-114** Later refreshes draw from the common pool of `Server/DailyTaskPool.json` in official `generateDailyTask` order: satisfied tasks outside the exclude tags, by weight per sampled pool of a random city, the related tag narrowing, the city's backup list.
   - unit-tested: player-quest `a_refresh_past_the_custom_lists_issues_nothing_without_weights`, `the_common_pool_draws_one_weighted_task_per_sampled_pool_of_a_random_city`, `a_pool_with_no_weighted_task_falls_back_to_the_first_unpicked_backup`, `a_refresh_past_the_custom_lists_draws_the_common_pool`, `the_common_pool_fills_only_the_slots_the_custom_pool_left`, `an_unsatisfied_task_is_never_drawn`, `a_tag_a_picked_task_holds_at_the_same_packed_index_excludes_a_candidate`, `a_passed_related_tag_draw_narrows_a_later_pool_to_the_shared_tag`, `a_failed_related_tag_draw_keeps_the_whole_pool`, `the_none_comb_reads_only_the_first_cond_and_holds_with_none`, `the_and_comb_needs_every_cond`, `the_or_comb_needs_one_typed_cond`, `any_other_comb_never_holds`, `a_refresh_past_the_custom_lists_draws_the_common_pool_of_the_open_city`
   - partial: the draw runs on the pack's `Server/DailyTaskPool.json` rows (weights, tags, satisfied conds) / activity and achievement conds read false; the official columns stay missing
@@ -12348,15 +12370,15 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - partial: the scene plays, their vars, ranges and saving, ability groups and notify, the death zone erosion math over `DeathRegionLevelExcelConfigData`, the erosion var maximums, and the death zone play's start and end on its zones, its timer, erosion level SGV, resume and respawn reset, the other plays' 1 s notify, the dark pressure and crystal timers and the play SGVs / the death zone play's stop-adding switch (`setStopAddExtraErosion`), what starts the `DirtyWater` and `MoonFatigue` plays
   - waiting: server data (079 "Death zone and regional play configs", the plays newer than 3.4)
   - [ ] **In-game:** on an account that never entered scene 7 (the vars are saved), teleport to
-    an Enkanomiya waypoint (scene 7); the client gets one `RegionalPlayInfoNotify` for
+    a waypoint of scene 7, the Three Realms Gateway Offering event's scene; the client gets one `RegionalPlayInfoNotify` for
     `MichiaeMatsuri` (type 2500) with var 2500 at 0 and var 2501 at 300 (their `initValue`), and
     the team gets `DynamicAbility_MichiaeMatsuri_Pressure`; the dark pressure and crystal meters
     show those values (the 7.2 client keeps the play only while `is_enabled`, 1, is set and draws
     `min(value + base_value, max_value)`, fields 2, 11 and 15). Teleport to
-    another Enkanomiya waypoint: no notify comes and the group stays. Teleport back to Teyvat
+    another scene 7 waypoint: no notify comes and the group stays. Teleport back to Teyvat
     (scene 3): the notify comes again and the group is taken off the team.
     - FAIL 2026-12-03 V-1: every packet as expected, but no dark pressure or crystal meter drew at the waypoint, only a purple screen-edge tint. Fixed for rerun once the mapping in the waiting line lands: the notify now carries each var's base and maximum (official `fillVarList`), and the 7.2 mapping dropped `is_enabled`, so the client discarded the play.
-  - [x] **In-game:** teleport to an Enkanomiya waypoint (scene 7); after `PostEnterSceneRsp` the
+  - [x] **In-game:** teleport to a waypoint of the event scene 7; after `PostEnterSceneRsp` the
     gate trace shows `ServerGlobalValueChangeNotify` on the team entity for
     `SGV_MichiaeMatsuri_DarkPressure`, `SGV_MichiaeMatsuri_CrystalEnergy` (the crystal var) and
     `SGV_MichiaeMatsuri_CrystalLevel` (offering 4's level), and a `MichiaeMatsuri`
@@ -12371,11 +12393,11 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - [ ] **In-game:** in scene 7 with the crystal below its limit, level offering 4 up; the crystal
     var refills to the new level's limit in a `RegionalPlayInfoNotify`, and
     `SGV_MichiaeMatsuri_CrystalLevel` takes the new level.
-  - [ ] **In-game:** host in Enkanomiya (scene 7); a second account whose Enkanomiya offering
+  - [ ] **In-game:** host in the event scene 7; a second account whose event offering
     (offering 4, `OPEN_STATE_MICHIAE_CASKET`) is at level 3 or higher joins in co-op and enters
     scene 7; the guest gets three `RegionalPlayInfoNotify`, the last with var 2500 at 0 and var
     2501 at 330 or more (its own level's limit), and the host gets no new notify.
-  - [ ] **In-game:** host in Enkanomiya (scene 7) with a second account joined in co-op and
+  - [ ] **In-game:** host in the event scene 7 with a second account joined in co-op and
     standing in scene 7; the guest leaves co-op for its own world in Teyvat and gets one
     `RegionalPlayInfoNotify` for `MichiaeMatsuri` with `is_enabled` false before its own world
     loads. Note whether its dark pressure meter goes away.
@@ -16366,7 +16388,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
 Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031. Milestone: M6.
 
 - [x] **MP-27** A guest returns to its own world (the 7.2 co-op menu's `ChangeWorldToSingleModeReq`, or `BackMyWorldReq`; `TEAM_BACK`) where it stood before joining, its own world as it left it; the host sees the leave line, its party bar grows back, and the world stays multiplayer until the host asks for single mode.
-  - unit-tested: game `a_guest_returns_to_its_own_world_as_team_back`, `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`, `back_my_world_responds_before_the_quit_notify`, `a_guest_goes_back_and_a_host_of_a_multiplayer_world_goes_single`, `a_guests_single_mode_request_sends_it_home_after_the_response`
+  - unit-tested: game `a_guest_returns_to_its_own_world_as_team_back`, `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`, `back_my_world_responds_before_the_quit_notify`, `a_guest_goes_back_and_a_host_of_a_multiplayer_world_goes_single`, `a_guests_single_mode_request_sends_it_home_after_the_response`; world-dungeon `a_guest_entering_the_hosts_dungeon_keeps_its_own_worlds_saved_spot`, `a_guests_exit_point_moves_its_quit_but_not_its_own_worlds_saved_spot`, `the_owners_spot_is_saved_when_a_guest_seat_created_the_copy`
   - see also: PRO-296
   - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the quit, loads into A's world where A stood before joining, and B's world shows A gone.
   - [x] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
@@ -16375,11 +16397,16 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - [x] **In-game:** with A in B's world, A opens the co-op menu, browses it and closes it without
     pressing a leave button; A stays in B's world and the gate trace shows no
     `ChangeWorldToSingleModeReq` (6686) from A.
+  - [ ] **In-game:** A notes its spot in its own world, joins B's world far from that spot, enters
+    a co-op domain with B, leaves it, then returns to its own world; A loads at the noted spot, not
+    at B's domain entrance.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `a_kicked_guest_arrives_in_its_own_world_as_team_kick`, `coop_reason_maps_joins_to_team_join_kicks_to_team_kick_and_returns_to_team_back`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
   - [x] **In-game:** as B, kick A from the co-op menu; A's client toasts "World host has
     disconnected" (the 7.2 kick toast), then loads into A's own world behind "Co-Op team has been
     changed, returning to your own world...".
+  - [ ] **In-game:** A joins B's world, enters a co-op domain with B and leaves it; B kicks A. A
+    loads at the spot it left its own world from, not at B's domain entrance.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
   - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.

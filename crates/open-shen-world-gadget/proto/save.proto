@@ -8,6 +8,16 @@ import "open_shen/common.proto";
 // Tag `world-gadget/gadgets`, scope Group, on every group root: by config id.
 message GroupGadgetsCompBin {
   map<uint32, GadgetPartBin> gadgets = 1;
+  // Official `GroupBin.boss_die_info_map`, by the boss's config id.
+  map<uint32, BossDeathPartBin> boss_deaths = 2;
+}
+
+// Official `BossDieInfoBin`: a boss dead before its chest was made.
+message BossDeathPartBin {
+  repeated uint32 surround_uid_list = 1;
+  // Scene seconds, as official.
+  fixed32 dead_time = 2;
+  uint32 dead_level = 3;
 }
 
 message GadgetPartBin {

@@ -27,8 +27,9 @@ record handbook.
 - `src/persist.rs`: The `feature-tower/tower` save part, the daily offers and `OverworldAvatars`
   included; a run saved inside a level loads with its teams chosen.
 - `src/progress.rs`: `TowerProgress` (official `cur_level_record` with the mirror values, plus
-  the saved `reset_pending` and the runtime attempt and level pick) and `RunState`; the intents
-  `SelectTowerBuff`, `SurrenderTowerLevel`; `enter_level`, the `TowerEnterLevelReq` checks the
+  the saved `reset_pending` and the runtime attempt and level pick) and `RunState` (a finished
+  floor's run kept until `leave_finished_floor`, unsaved); the intents `SelectTowerBuff`,
+  `SurrenderTowerLevel`; `enter_level`, the `TowerEnterLevelReq` checks the
   seam answers with (one weighted offer per buff list, kept per level id for the day, the
   `EnterTowerLevel` it runs, with the level row's monster level), `TowerBuffSelectReq`,
   `TowerSurrenderReq`, `on_enter_failed` for 050's `TowerEnterFailed` (back to the level still
@@ -40,8 +41,8 @@ record handbook.
   `merge` adds, `summarize` into the summary's pairs), `DailyOffers`
   (official `daily_level_buff_map`) with `daily_offers_due` and `check_and_refresh` (the day's
   offers cleared outside a level, then the schedule), `refresh_schedule` (rollover: schedule
-  floors cleared, entrance floors kept, 12 summaries), `full_star_floor_index` (kept on the
-  ended period's summary before the rollover),
+  floors cleared, entrance floors kept, 24 finished summaries past the corridor),
+  `full_star_floor_index` (kept on the ended period's summary before the rollover),
   `reset_stale_run` (a run on a schedule floor a rollover marked pending, reset once out of its
   level; runs on entrance floors are kept) and the wall timer at `schedule::next_change`.
 - `src/reward.rs`: `star_reward`, `chamber_reward` (reward group row first, then the floor or

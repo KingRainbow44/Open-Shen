@@ -13,7 +13,7 @@ use crate::consts::{EventType, FlowSuitePolicy};
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, handle_now, raise};
 use crate::group::{Group, GroupMembers, Handling, MemberKind};
-use crate::load::notify_suite;
+use crate::load::{GroupLoadHooks, notify_suite};
 use crate::pool_tide::PoolMonsterTides;
 use crate::records::GroupRecords;
 use crate::spawn::{MemberBuilders, RemoveMode, SpawnSource, remove_member, spawn_member};
@@ -286,6 +286,12 @@ fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, che
     }
     if let Some(mut tides) = world.get_mut::<PoolMonsterTides>(group) {
         tides.0.clear();
+    }
+
+    // Official `cleanSuite` ends in `cleanBin`: 048's saved parts and boss deaths go too.
+    let cleaned = world.resource::<GroupLoadHooks>().cleaned.clone();
+    for hook in cleaned {
+        hook(world, group);
     }
 }
 

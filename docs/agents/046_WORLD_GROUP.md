@@ -816,11 +816,13 @@ to suite 1 on a later load.
 3. Clean: records clean per `chest` first (dead lists and gadget parts cleared, one-off records
    kept; chest records kept with `Keep`), so a kept chest's revert reads the cleaned
    `opened_chests`; then every gadget whose config id is in suite `n` stays and is reset to its
-   script state by 048's builder hook `revert`, unless the hook refuses (a worktop: official
-   `WorktopComp` has no `revertInitState`), when it is removed and step 5 builds it again with its
-   `GADGET_CREATE`; every other member is removed without die events;
+   script state by 048's builder hook `revert`, unless the hook refuses (a worktop, seal or coin
+   collector: all three hold official `WorktopComp`, which has no `revertInitState`; or a gadget
+   killed but not yet gone, which official has already removed), when it is removed and step 5
+   builds it again with its `GADGET_CREATE`; every other member is removed without die events;
    triggers of the old main and extra suites go; `extra` is emptied; monster tides are cleared
-   (agent: their members were just removed).
+   (agent: their members were just removed); last the `GroupLoadHooks::cleaned` hooks run, as
+   official `cleanSuite` ends in `cleanBin` (048's saved parts and pending boss deaths).
 4. Variables reset to their script values, except `no_refresh` ones.
 5. `handling = Running`; `main = n`; create suite `n`; `last_refresh = now`.
 6. `raise(GROUP_REFRESH)`; `GroupSuiteNotify` to viewers.
@@ -876,7 +878,7 @@ pub enum SpawnSource<'a> {
 #[derive(Resource, Clone, Copy)]
 pub struct MemberBuilders {
     pub spawn: fn(&mut World, &SpawnSpec) -> Result<Entity, SpawnError>,
-    pub revert: fn(&mut World, Entity, &GadgetScript),
+    pub revert: fn(&mut World, Entity, &GadgetScript) -> bool,
     pub remove: fn(&mut World, Entity, RemoveMode),
     /// Whether `KillIfAlive` kills it; official kills only a `LIFE_ALIVE` creature with HP.
     pub alive: fn(&World, Entity) -> bool,
@@ -2788,3 +2790,18 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `SceneNpcBorn` nor any pack group. The server owes nothing more; WLD-118's check now asks for
   the built entity only. What the client tests before it activates such an NPC was not recovered
   (the 7.2 client is obfuscated and no name led to it). Docs only.
+- [12-04-2026] On `fix/world-gadget-worktop-refresh-nits`: official 3.4 `Gadget::revertInitState`
+  refuses when any comp's own `revertInitState` does, and only `GearComp` and `ChestComp` accept;
+  seals and coin collectors carry `WorktopComp` too, so the worktop check already matches them and
+  stays. A kept gadget dying at the refresh is refused and rebuilt, as official has removed it
+  before `cleanSuite` and `cleanBin` clears its dead record. Not built: official also refuses every
+  other comp (platform, gather, interact, ability, boss and blossom chests and the rest).
+- [12-05-2026] On `fix/world-group-suite-reload-trigger` (B-18, B-21): a load keeps a saved end
+  suite and runs its `GROUP_LOAD` triggers, and a saved extra suite's load trigger runs before an
+  init suite trigger that refreshes the group, by name as official's `std::set` order. Tests
+  `a_gm_refresh_to_the_end_suite_runs_its_load_trigger_on_the_next_load` and
+  `an_extra_end_suite_runs_its_load_trigger_before_the_init_suites_refresh`, with group
+  133301038's triggers, pass on main's code: WLD-178's check expected suite 6's trigger on a first
+  load, which official never runs, and now sets the suite with `group suite` before `group
+  reload`. WLD-182's points 34 and 36 get official `unhidePoint`'s notify; why the 7.2 map draws
+  neither is queued as client recovery. No code changed.
