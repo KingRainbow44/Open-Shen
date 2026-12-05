@@ -43,8 +43,6 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **A Statue of The Seven's healing pool refills, and its manual heal restores, by placeholder
   amounts.** None yet.
 - **Snezhnaya's cold and the Snezhnaya train calls may not behave as on the live game.** None yet.
-- **After a teleport within the same map, Natlan's phlogiston bar may not show the amount you
-  hold.** Log out and back in.
 
 ### Quests and commissions
 
