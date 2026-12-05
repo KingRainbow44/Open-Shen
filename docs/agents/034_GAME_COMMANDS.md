@@ -236,7 +236,7 @@ pub enum CommandError {
 | `unlockmap` | | `unlockmap` | `command.unlockmap` | Online | `UnlockMap` | 057 |
 | `lockpoint` | | `lockpoint <scene_id> <point_id...>` | `command.lockpoint` | Online | custom | 057 |
 | `godmode` | `god` | `godmode on\|off` | `command.godmode` | Online | `Godmode` | 042 |
-| `quest` | `q` | `quest accept\|finish <quest_id> [--force] \| quest clear <main_id>` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
+| `quest` | `q` | `quest accept\|finish <quest_id> [--force] \| quest clear\|finish-parent <main_id>` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
 | `quest-report` | `questreport` | `quest-report --live [--json] [--main <id>]` | `command.questreport` | None | local | this game (058) |
 | `questblock` | | `questblock unlock\|normal` | `command.questblock` | Online | custom | 033 |
 | `talk` | | `talk finish <talk_id>` | `command.talk` | Online | custom | 060 |
@@ -2069,3 +2069,13 @@ None.
 - [12-04-2026] On `fix/game-fishing-cast-mid-rod` (A-33): `fishing cast` also acts while the
   target's rod is cast and no fish is chosen, choosing at once at the bobber (048), since the 7.2
   client bites only with a bobber out. The ACC-323 check now casts the rod first; not run.
+- [12-05-2026] (00:24:46) On `fix/game-console-quest-finish-parent`: `quest finish-parent
+  <main_id>` (a title resolves to its main), official GM `QUEST FINISH FATHER <parent_quest_id>`
+  over 058's new `force_finish_parent`; refuses `--force` like `finish` and `clear`, and a main the
+  player never started (`main quest <id> was never started`, official's `findParentQuest` check).
+  The reply is `finished main quest <id>` once the parent reads finished, else a line saying a step
+  refused its accept or finish. 035's `QuestAction` gains `QUEST_ACTION_FINISH_PARENT = 4`, with
+  `quest_id` a main id as for `clear`; node `command.quest` as for the other actions. Tests
+  `quest_parses_accept_and_finish_with_force_for_accept_only` (widened) and
+  `finishing_a_parent_finishes_its_steps_and_refuses_a_main_never_started`, seen failing on
+  `todo!()` first. In-game checks under ACC-329, not run.

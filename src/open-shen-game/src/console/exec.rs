@@ -13,10 +13,10 @@ use open_shen_player_core::item::{
     ActionReason, Cost, Currency, check_cost, check_grant, count, grant, pay, set_debt,
 };
 use open_shen_player_core::scene_progress::{open_all, unlock_all};
-use open_shen_player_quest::state::QuestState;
+use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_quest::{
-    Gate, QuestError, clear_parent, force_accept, force_finish, rollback_refuses, rollback_removes,
-    state,
+    Gate, QuestError, clear_parent, force_accept, force_finish, force_finish_parent, parent_state,
+    rollback_refuses, rollback_removes, state,
 };
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
@@ -452,7 +452,7 @@ fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<Stri
     Ok(vec!["godmode off".to_owned()])
 }
 
-/// Official GM `QUEST ACCEPT`, `FINISH` and `CLEAR FATHER`; a finish runs the normal path.
+/// Official GM `QUEST ACCEPT`, `FINISH`, `CLEAR FATHER` and `FINISH FATHER`, on the normal path.
 fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>, ExecError> {
     let quest = QuestId(op.quest_id);
     let refused = |error: QuestError| ExecError::QuestRefused(error.to_string());
@@ -492,8 +492,22 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
             Ok(vec![format!("cleared main quest {main}")])
         }
 
+        QuestAction::FINISH_PARENT => {
+            let main = MainQuestId(op.quest_id);
+            force_finish_parent(world, player, main).map_err(|_| {
+                ExecError::QuestRefused(format!("main quest {main} was never started"))
+            })?;
+
+            if parent_state(world, player, main) == Some(ParentQuestState::Finished) {
+                return Ok(vec![format!("finished main quest {main}")]);
+            }
+            Ok(vec![format!(
+                "main quest {main} did not finish: a step refused its accept or finish"
+            )])
+        }
+
         _ => Err(ExecError::QuestRefused(
-            "the action is not accept, finish or clear".to_owned(),
+            "the action is not accept, finish, clear or finish-parent".to_owned(),
         )),
     }
 }
@@ -1240,9 +1254,13 @@ mod tests {
             finish_cond: vec![talked],
             ..sub_quest(TALKED_STEP, 904, 1, Vec::new())
         };
+        let next = SubQuestRow {
+            finish_parent: true,
+            ..sub_quest(NEXT, 901, 2, vec![after_first.clone()])
+        };
         let subs = vec![
             sub_quest(FIRST, 901, 1, Vec::new()),
-            sub_quest(NEXT, 901, 2, vec![after_first.clone()]),
+            next,
             blocked,
             rowless_rewind,
             talked_step,
@@ -1453,9 +1471,27 @@ mod tests {
         };
         assert_eq!(refused, not_live(NEXT));
         assert_eq!(unstarted, QuestState::None);
-        let unset_text = "quest refused: the action is not accept, finish or clear";
+        let unset_text = "quest refused: the action is not accept, finish, clear or finish-parent";
         assert_eq!(unset.unwrap_err().to_string(), unset_text);
         assert_eq!(again, not_live(FIRST));
+    }
+
+    #[test]
+    fn finishing_a_parent_finishes_its_steps_and_refuses_a_main_never_started() {
+        let mut quests = QuestWorld::new();
+        let finish_parent = |quests: &mut QuestWorld, main| {
+            quests.run(QuestAction::FINISH_PARENT, QuestId(main), false)
+        };
+
+        let unstarted = finish_parent(&mut quests, 901);
+        quests.run(QuestAction::ACCEPT, FIRST, false).unwrap();
+        let finished = finish_parent(&mut quests, 901);
+
+        let refused = "main quest 901 was never started".to_owned();
+        assert_eq!(unstarted, Err(ExecError::QuestRefused(refused)));
+        assert_eq!(finished, reply("finished main quest 901"));
+        let main = parent_state(&quests.world, quests.player, MainQuestId(901));
+        assert_eq!(main, Some(ParentQuestState::Finished));
     }
 
     /// An avatar of `player` with 1000 max HP, alive and full, in the player's view of `scene`.

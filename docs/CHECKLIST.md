@@ -277,7 +277,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (2 tests): ACC-205
 - [ ] **ACC 1.40** Item, prop and character commands (2 tests): ACC-326
 - [ ] **ACC 1.41** World and combat commands (6 tests): ACC-230, ACC-315, ACC-316, ACC-322, ACC-327, ACC-328
-- [ ] **ACC 1.42** Quest commands (3 tests): ACC-234, ACC-274
+- [ ] **ACC 1.42** Quest commands (5 tests): ACC-234, ACC-274, ACC-329
 - [ ] **ACC 1.43** Session, server and clock commands (2 tests): ACC-239, ACC-325
 - [ ] **ACC 1.44** Feature commands (8 tests): ACC-244, ACC-276, ACC-312, ACC-313, ACC-319, ACC-323
 - [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5, WLD-12
