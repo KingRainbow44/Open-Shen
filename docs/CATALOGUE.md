@@ -3587,7 +3587,7 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
     z -1764) so it starts moving, then stand some 30 m from its script spot, well outside region
     118007, so `AVATAR_NEAR_PLATFORM` cannot start it again, and run `group suite 133001118 1`;
     the Seelie disappears and reappears stopped at its script spot under a new entity id.
-  - [ ] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
+  - [x] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
     133001249, scene 3, near x 1212, z -1696), walk away until group 133001249 unloads and return;
     the opened quest chest 2883 is gone and the world chest 2884 stands alone at the spot.
 - [x] **WLD-126** Extra suites add and remove members (members another suite holds stay), kill extra
@@ -16639,7 +16639,7 @@ Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `so
 - [x] **MP-45** Mail sent through admin reaches an online player at once (`NewMailNotify`, the mail badge), and claiming adds its items to the bag.
   - unit-tested: game `a_new_mail_push_reaches_the_mailbox_and_the_badge_of_a_player_here`, `a_claim_applies_its_grant_and_then_marks_the_mail_claimed`
   - see also: FEA-67, FEA-68, FEA-74, PLT-208
-  - [ ] **In-game:** send a mail with two items to an online player through admin; the mail icon badge appears without relogging, and claiming adds both items to the bag.
+  - [x] **In-game:** send a mail with two items to an online player through admin; the mail icon badge appears without relogging, and claiming adds both items to the bag.
   - [x] **In-game:** with the mailbox closed, send a mail to the online player; a `MailChangeNotify`
     carrying it arrives before the refetch's `GetAllMailRsp`, the badge shows without a relog and
     the mailbox lists it.
@@ -16655,7 +16655,7 @@ Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `so
 - [x] **MP-48** A mail to an account not yet saved is accepted (dbgate's `player.exists`), not refused as a missing player.
   - [ ] **In-game:** create an account and log in, then before its first save send it a text mail through admin; the send succeeds and the mailbox lists it.
 - [x] **MP-49** An admin or global mail carries at most 20 items, as official muip; a game mail 50.
-  - [ ] **In-game:** send a mail with 21 items through admin; it is refused with `MAIL_ITEM_NUM_EXCEED`. With 20 items it arrives and claiming adds all twenty.
+  - [x] **In-game:** send a mail with 21 items through admin; it is refused with `MAIL_ITEM_NUM_EXCEED`. With 20 items it arrives and claiming adds all twenty.
 - [x] **MP-50** A claim stuck mid-grant is resent under its stored request id by the retry task, so the items arrive once.
   - unit-tested: game `a_claim_whose_reply_is_lost_refetches_and_lists_the_offline_ops`; multi `the_retry_task_settles_a_stuck_claim_without_a_player_request`
   - [ ] **In-game:** claim a mail's items, kill the game server before the next save, log in again; the items are in the bag once and the mail shows as claimed.
@@ -16837,7 +16837,7 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
 - [x] **PLT-31** Account permissions (`command.*` nodes) are stored per account and a change is published to every online session of the account, taking effect without a relog.
   - unit-tested: sdk `setting_permissions_sends_account_changed`, `setting_permissions_publishes_account_changed`, `replace_permissions_changes_only_accounts_holding_the_old_set`, `a_bulk_replace_over_1024_accounts_publishes_every_change`; gate `a_permissions_change_closes_nothing`
   - see also: PLT-203
-  - [ ] **In-game:** grant an account `command.*` through the admin CLI while it is in the world, then send a permission-gated chat command; it runs without a relog.
+  - [x] **In-game:** grant an account `command.*` through the admin CLI while it is in the world, then send a permission-gated chat command; it runs without a relog.
 - [x] **PLT-32** Authkeys (`<region>.<uid>.<32 alphanumerics>`) for the web pages verify to their account, uid and region; a ban or delete revokes them and a banned account is refused one.
   - unit-tested: sdk `an_authkey_carries_its_region_and_uid`, `an_issued_authkey_verifies_to_its_account_uid_and_region`, `an_expired_authkey_answers_token_error`, `banning_and_deleting_revoke_authkeys`, `a_banned_account_is_refused_an_authkey`, `an_authkey_racing_a_ban_leaves_the_session_and_combo_but_no_authkey`
 - [x] **PLT-33** Tokens are 32 alphanumerics from the OS RNG, stored only as SHA-256; the hourly sweep deletes expired tokens and prunes the login limiter.
@@ -16881,7 +16881,7 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
 - [x] **PLT-248** The login alert announcement and picture (`getAlertAnn`, `getAlertPic`) answer empty, so no alert pops up.
   - [x] **In-game:** with sdk debug logging, reach the door screen; no alert popup shows and the log has no `unhandled` line for `getAlertAnn` or `getAlertPic`.
 - [x] **PLT-249** The client's telemetry sinks (`/sdk/dataUpload`, `/crash/dataUpload`, `/apm/dataUpload`, `/common/h5log/log/batch`, `/log`, `/log/sdk/upload`, `/h5/upload`) are accepted and dropped.
-  - [ ] **In-game:** with sdk debug logging, play for five minutes; the telemetry paths are answered and none shows as `unhandled`.
+  - [x] **In-game:** with sdk debug logging, play for five minutes; the telemetry paths are answered and none shows as `unhandled`.
 - [x] **PLT-42** `GET /starlight/patchConfig` answers the server's public keys (`sdkKey`, `checkSignKey`, `useSdkRsa`) for the patch's key fetch; with no server key loaded it answers 404.
   - unit-tested: sdk `rsa_key_xml_matches_the_golden_string`, `patch_config_carries_both_keys_and_use_sdk_rsa`, `check_sign_key_is_the_spki_pem_of_the_server_key`, `check_sign_key_matches_the_committed_server_key`, `patch_config_omits_the_password_key_when_none_is_loaded`, `the_patch_config_route_answers_404_without_a_server_key`
   - see also: PLT-5
@@ -17582,10 +17582,10 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-203** `account create` (password from stdin), `account get`, and `account permissions` / `permissions-replace`, guarded so a caller can only grant (or create an account with) what it covers.
   - unit-tested: transport `create_account_passes_the_request_to_sdk`, `create_account_is_refused_when_the_caller_does_not_cover_the_permissions`, `set_permissions_is_refused_when_the_caller_does_not_cover_the_new_set`, `the_guard_refuses_replacing_a_set_the_caller_does_not_cover`, `the_guard_lets_any_caller_add_denials`; admin `a_bulk_replace_keeps_both_sets`
   - see also: PLT-31
-  - [ ] **In-game:** `printf '%s\n' "$PW" | open-shen-cli account create tester`; log in with tester and that password from the 7.2 client; the account reaches the world.
-  - [ ] **In-game:** `open-shen-cli account permissions <id> command.*` while the player is online; a chat command to the Server contact now runs.
+  - [x] **In-game:** `printf '%s\n' "$PW" | open-shen-cli account create tester`; log in with tester and that password from the 7.2 client; the account reaches the world.
+  - [x] **In-game:** `open-shen-cli account permissions <id> command.*` while the player is online; a chat command to the Server contact now runs.
   - [ ] **In-game:** with a token that holds only `admin.account.permissions` and `command.give`, `account permissions <id> command.*` answers permission denied naming `command.*`, and a chat command other than give still does not run.
-  - [ ] **In-game:** `open-shen-cli account permissions-replace command.give command.*` while an account holding exactly `command.give` is online; a chat command other than give now runs.
+  - [x] **In-game:** `open-shen-cli account permissions-replace command.give command.*` while an account holding exactly `command.give` is online; a chat command other than give now runs.
 - [x] **PLT-204** `player give` reaches the game holding an online player (the CLI prints the game's line) and queues an offline grant through multi for a logged-out one ("queued for next login").
   - unit-tested: transport `an_online_grant_goes_to_the_game_holding_the_player`, `an_offline_grant_is_queued_through_multi`, `an_unsettled_offline_add_is_resent_once_under_the_same_request_id`, `not_here_locates_again_once`, `a_grant_after_a_second_not_here_is_queued_through_multi`; cli `give_parses_uid_item_and_default_count`
   - [x] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the CLI prints the game's line and Mora rises by 1000 in the open bag.
