@@ -705,9 +705,11 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     is ACC-306)
     - waiting: server data (079 "Vehicle phlogiston start value")
   - see also: ACC-304, WLD-416
-  - [ ] **In-game:** in Natlan with prop 10054 at 40 (`give 120961 2`), relog, then teleport to
-    another waypoint; after each entry the `PlayerEnterSceneInfoNotify`'s team ability info holds
-    `SGV_PlayerTeam_Phlogiston` at 40 and the phlogiston bar shows 40 of 100.
+  - [ ] **In-game:** in Natlan with prop 10054 at 40 (`give 120961 2`), relog, then enter a
+    domain and leave it; after each of these entries the `PlayerEnterSceneInfoNotify`'s team
+    ability info holds `SGV_PlayerTeam_Phlogiston` at 40 and the phlogiston bar shows 40 of 100.
+    Then teleport to another Natlan waypoint: as official 3.4, a same-scene entry sends no
+    `PlayerEnterSceneInfoNotify`, and the bar still shows 40.
   - [ ] **In-game:** in Natlan with prop 10054 at 100, hold Kachina's skill to ride Turbo Twirly
     and move for a few seconds; the client sends ability invoke argument 135 every 0.3 s,
     `PlayerPropNotify` lowers prop 10054 a unit at a time, each tick's
