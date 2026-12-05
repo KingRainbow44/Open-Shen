@@ -1075,9 +1075,9 @@ Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056
   - crates: player-core (`avatar/depot.rs`), resources (`excel/scene.rs`), game seam `avatar.rs`
   - unit-tested: player-core `a_statue_area_moves_the_traveler_to_its_element`, `the_area_must_be_an_unlocked_level_one_area_of_the_world_scene_the_player_is_in`, `a_guest_resonates_with_the_areas_the_world_owner_unlocked`, `only_the_traveler_resonates_at_a_statue`; resources `a_level_one_area_reads_its_statue_element`
   - partial: the request is handled / no `AvatarChangeElementTypeRsp` is sent: its 7.2 id is not told apart from the scene module's other retcode-only replies, and the 7.2 statue sends 9279 without waiting for one, so a refusal is only logged
-  - [ ] **In-game:** resonate the traveler with a second element at a statue, then open the talents page; both elements' talents can be viewed and the second keeps its levels after a relog.
+  - [x] **In-game:** resonate the traveler with a second element at a statue, then open the talents page; both elements' talents can be viewed and the second keeps its levels after a relog.
   - [x] **In-game:** with Liyue's statue activated, choose 'Resonate with Geo' at it; the gate trace shows `AvatarChangeElementTypeReq` 9279 with area 9 and scene 3, then `AvatarSkillDepotChangeNotify` with the Geo depot, the traveler's elemental skill on the field is Geo, and the server log has no refusal.
-  - [ ] **In-game:** use the traveler's Anemo elemental skill, resonate with Geo at Liyue's statue while it still cools down, then relog at once; the traveler's `AvatarInfo` in `AvatarDataNotify` lists no `skill_map` cooldown for the Anemo skill.
+  - [x] **In-game:** use the traveler's Anemo elemental skill, resonate with Geo at Liyue's statue while it still cools down, then relog at once; the traveler's `AvatarInfo` in `AvatarDataNotify` lists no `skill_map` cooldown for the Anemo skill.
 - [x] **ACC-150** The traveler's Pyro, Hydro and Cryo depots grant their element's abilities.
   - partial: as CMB-99, Cryo built / Pyro and Hydro wait on their groups (079)
   - see also: CMB-99
@@ -4187,7 +4187,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     area 3151 closed: the server should send `SceneAreaWeatherNotify` 3017 there, not 3151.
   - [x] **In-game:** with group 133212022 loaded, walk more than 30 m from x -3696, z -1759 (its
     region 22012); the heavy rain effect changes as its leave region trigger resets it.
-  - [ ] **In-game:** in scene 1032 (group 201032010), let its `unlock_input` timer fire; the player
+  - [x] **In-game:** in scene 1032 (group 201032010), let its `unlock_input` timer fire; the player
     input its script disabled comes back. A dungeon revive in scene 1032 (`EVENT_DUNGEON_REVIVE`) or
     quest 1110204 finishing (group 201032001's `tutorial` timer) starts it; nothing else disables
     the input or starts that timer.
