@@ -61,6 +61,8 @@ pub enum QuitReason {
     Reset,
     /// Official `DUNGEON_QUIT_REASON_ALL_DIED`: the whole team fell after the settle.
     AllDied,
+    /// Official `DUNGEON_QUIT_REASON_TRANSFER`: a teleport out to a scene point.
+    Transfer,
 }
 
 /// `is_quit_immediately` of `PlayerQuitDungeonReq` and of `DungeonDieOptionReq`.
@@ -534,23 +536,49 @@ fn depart(world: &mut World, player: Entity, scene: Entity, left: DungeonLeft) {
     emit(world, left);
 }
 
+/// Official `trySettleCurDungeonBeforeTransfer`: alone in a run with no result yet.
+pub fn in_lone_run(world: &World, player: Entity) -> bool {
+    dungeon_of(world, player).is_some_and(|scene| lone_run(world, player, scene))
+}
+
+/// A teleport out: a lone run settles `Cancel`, every run skips its pass jump and `quit_to`.
+pub fn leave_to(
+    world: &mut World,
+    player: Entity,
+    dest: TransferDest,
+    reason: TransferReason,
+) -> Result<(), DungeonError> {
+    let (scene, left) = leaving(world, player, QuitReason::Transfer)?;
+    begin_transfer(world, player, dest, reason)
+        .map_err(|retcode| DungeonError::Refused(left.dungeon_id, retcode))?;
+
+    // Settled once the transfer started, so a refused one leaves the run going.
+    settle_lone_run(world, player, scene, QuitReason::Transfer);
+    depart(world, player, scene, left);
+
+    Ok(())
+}
+
+fn lone_run(world: &World, player: Entity, scene: Entity) -> bool {
+    let Some(uid) = world.get::<PlayerUid>(player) else {
+        return false;
+    };
+    world.get::<DungeonScene>(scene).is_some_and(|instance| {
+        instance.phase == DungeonPhase::Running && instance.players == [uid.0]
+    })
+}
+
 fn settle_lone_run(world: &mut World, player: Entity, scene: Entity, reason: QuitReason) -> bool {
-    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
-        return false;
-    };
-    let Some(instance) = world.get::<DungeonScene>(scene) else {
-        return false;
-    };
-    if instance.phase != DungeonPhase::Running || instance.players != [uid] {
+    if !lone_run(world, player, scene) {
         return false;
     }
-
     let (outcome, by_quit) = match reason {
         QuitReason::DieOption => (DungeonOutcome::Fail(FailReason::Quit), false),
         QuitReason::Client
         | QuitReason::CountdownElapsed
         | QuitReason::Reset
-        | QuitReason::AllDied => (DungeonOutcome::Cancel, true),
+        | QuitReason::AllDied
+        | QuitReason::Transfer => (DungeonOutcome::Cancel, true),
     };
     settle_with(world, scene, outcome, by_quit, raise);
     true
