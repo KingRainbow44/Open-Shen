@@ -452,6 +452,10 @@ mod tests {
         let class = |id| classify(&data, ItemId(id));
         assert_eq!(class(202), Some(ItemClass::Currency(Currency::Mora)));
         assert_eq!(class(205), Some(ItemClass::Currency(Currency::GcgCoin)));
+        assert_eq!(
+            class(207),
+            Some(ItemClass::Currency(Currency::MusicGameBookCoin))
+        );
         assert_eq!(class(106), Some(ItemClass::Currency(Currency::Resin)));
         assert_eq!(
             class(101),

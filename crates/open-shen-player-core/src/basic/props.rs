@@ -64,6 +64,7 @@ pub enum PlayerProp {
     CurPersistDiveStamina = 10050,
     RoleCombatCoin = 10053,
     CurPhlogiston = 10054,
+    MusicGameBookCoin = 10058,
     MaxTpsStamina = 10080,
     CurPersistTpsStamina = 10081,
 }
@@ -81,7 +82,7 @@ pub enum PropOwner {
 }
 
 impl PlayerProp {
-    pub const ALL: [Self; 47] = [
+    pub const ALL: [Self; 48] = [
         Self::LastChangeAvatarTime,
         Self::MaxSpringVolume,
         Self::CurSpringVolume,
@@ -127,6 +128,7 @@ impl PlayerProp {
         Self::CurPersistDiveStamina,
         Self::RoleCombatCoin,
         Self::CurPhlogiston,
+        Self::MusicGameBookCoin,
         Self::MaxTpsStamina,
         Self::CurPersistTpsStamina,
     ];
@@ -193,6 +195,7 @@ impl PlayerProp {
             Self::CurPersistDiveStamina => "CUR_PERSIST_DIVE_STAMINA",
             Self::RoleCombatCoin => "PLAYER_ROLE_COMBAT_COIN",
             Self::CurPhlogiston => "CUR_PHLOGISTON",
+            Self::MusicGameBookCoin => "PLAYER_MUSIC_GAME_BOOK_COIN",
             Self::MaxTpsStamina => "MAX_TPS_STAMINA",
             Self::CurPersistTpsStamina => "CUR_PERSIST_TPS_STAMINA",
         }
@@ -207,6 +210,7 @@ impl PlayerProp {
             | Self::Resin
             | Self::LegendaryKey
             | Self::GcgCoin
+            | Self::MusicGameBookCoin
             | Self::WaitSubHcoin
             | Self::WaitSubScoin
             | Self::WaitSubMcoin
@@ -709,6 +713,7 @@ mod tests {
             ("CUR_PERSIST_DIVE_STAMINA", 10050),
             ("PLAYER_ROLE_COMBAT_COIN", 10053),
             ("CUR_PHLOGISTON", 10054),
+            ("PLAYER_MUSIC_GAME_BOOK_COIN", 10058),
             ("MAX_TPS_STAMINA", 10080),
             ("CUR_PERSIST_TPS_STAMINA", 10081),
         ];

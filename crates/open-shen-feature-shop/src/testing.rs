@@ -96,6 +96,10 @@ pub(crate) const PICK_ONE_HIDDEN: u32 = 600_003;
 pub(crate) const DISCOUNTED: u32 = 100_006;
 pub(crate) const DISCOUNT_CITY: u32 = 1;
 pub(crate) const DISCOUNT_LEVEL: u32 = 4;
+/// 600 music game book coins for a card, as 7.2's `SHOP_TYPE_MUSIC_GAME_BOOK` themes.
+pub(crate) const MUSIC_BOOK_SHOP: u32 = 2200;
+pub(crate) const MUSIC_BOOK_GOODS: u32 = 700_001;
+pub(crate) const MUSIC_BOOK_COIN: ItemId = ItemId(207);
 const ROTATE_ID: u32 = 77;
 
 pub(crate) const SCHEDULE: u32 = 7200;
@@ -224,6 +228,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         shop(ACTIVITY_SHOP, 0),
         shop(DEPOT, 0),
         shop(PICK_ONE_SHOP, 0),
+        shop(MUSIC_BOOK_SHOP, 0),
     ];
     let limited = ShopGoodsRow {
         item_count: 2,
@@ -294,6 +299,13 @@ pub(crate) fn shop_tables() -> ShopTables {
         ShopGoodsRow {
             min_show_level: 40,
             ..pick_one(PICK_ONE_HIDDEN, LIMITED_ITEM)
+        },
+        ShopGoodsRow {
+            cost_items: vec![ItemCount {
+                item: MUSIC_BOOK_COIN,
+                count: 600,
+            }],
+            ..goods(MUSIC_BOOK_GOODS, MUSIC_BOOK_SHOP, CARD_A_ITEM)
         },
     ];
     let rotates = ROTATE_LIST

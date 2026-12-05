@@ -343,7 +343,7 @@ pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
 #[cfg(test)]
 mod tests {
     use open_shen_player_watcher::{WatcherConfig, WatcherId, WatcherKind};
-    use open_shen_proto::game::ItemParam;
+    use open_shen_proto::game::{self, ItemParam};
     use open_shen_resources::{TypeName, WatcherTriggerType};
 
     use super::*;
@@ -368,6 +368,23 @@ mod tests {
         assert_eq!(harness.count(GEM), 10 - 2 * 3);
         assert_eq!(harness.count(LIMITED_ITEM), 2 * 2);
         assert_eq!(harness.record(LIMITED).map(|record| record.bought), Some(2));
+    }
+
+    #[test]
+    fn music_game_book_goods_are_bought_with_its_coin() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.give(MUSIC_BOOK_COIN, 600);
+        let goods = client(MUSIC_BOOK_GOODS, &harness);
+
+        let plan = check_buy(&mut harness.world, player, MUSIC_BOOK_SHOP, &goods, 1).unwrap();
+        apply_buy(&mut harness.world, player, plan);
+        let again = check_buy(&mut harness.world, player, MUSIC_BOOK_SHOP, &goods, 1);
+
+        assert_eq!(harness.count(MUSIC_BOOK_COIN), 0);
+        assert_eq!(harness.count(CARD_A_ITEM), 1);
+        let not_enough = game::Retcode::MUSIC_GAME_BOOK_COIN_NOT_ENOUGH;
+        assert_eq!(again.err(), Some(Retcode(not_enough.0)));
     }
 
     #[test]
