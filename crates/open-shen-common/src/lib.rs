@@ -30,6 +30,67 @@ pub fn check_chat_text(text: &str) -> Result<(), Retcode> {
     Ok(())
 }
 
+/// Official `MpChatInterval`, slot 2 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM` row.
+pub const CHAT_INTERVAL_SECS: u32 = 1;
+/// Official `MpChatCheckInterval`, slot 3 of the same row.
+pub const CHAT_CHECK_WINDOW_SECS: u32 = 8;
+/// Official `MpChatCheckNum`, slot 4 of the same row: one line more starts the cooldown.
+pub const CHAT_CHECK_COUNT: u32 = 8;
+/// Official `MpChatCheckCD`, slot 5 of the same row.
+pub const CHAT_COOLDOWN_SECS: u32 = 60;
+
+/// Official 3.4's per-player chat flood check, kept apart for each channel as official does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ChatPace {
+    last_secs: u32,
+    window_start_secs: u32,
+    count: u32,
+    cooldown_start_secs: u32,
+}
+
+impl ChatPace {
+    pub fn admits(&self, now: u32) -> Result<(), Retcode> {
+        if self.last_secs != 0 && now < self.last_secs.saturating_add(CHAT_INTERVAL_SECS) {
+            return Err(Retcode::CHAT_FREQUENTLY);
+        }
+
+        let cooldown_end = self.cooldown_start_secs.saturating_add(CHAT_COOLDOWN_SECS);
+        if self.cooldown_start_secs != 0 && now < cooldown_end {
+            return Err(Retcode::CHAT_CD);
+        }
+
+        Ok(())
+    }
+
+    /// Counts a line sent at `now`; `Some` is the end of the cooldown it starts.
+    pub fn record(&mut self, now: u32) -> Option<u32> {
+        self.last_secs = now;
+        self.count += 1;
+        if self.window_start_secs == 0 {
+            self.window_start_secs = now;
+        }
+
+        if now
+            > self
+                .window_start_secs
+                .saturating_add(CHAT_CHECK_WINDOW_SECS)
+        {
+            self.count = 1;
+            self.window_start_secs = now;
+            return None;
+        }
+        if self.count <= CHAT_CHECK_COUNT {
+            return None;
+        }
+
+        self.cooldown_start_secs = now;
+        self.count = 0;
+        self.window_start_secs = 0;
+
+        Some(now.saturating_add(CHAT_COOLDOWN_SECS))
+    }
+}
+
 /// `BriefStat` kind of the showcase's avatar details: 1 shown, 0 hidden.
 pub const SHOW_AVATAR_DETAILS: u32 = 1;
 
@@ -121,6 +182,23 @@ mod tests {
         assert_eq!(check_chat_text("a\nb"), unsupported);
         assert_eq!(check_chat_text("\u{1f}"), unsupported);
         assert_eq!(check_chat_text("smile \u{1f600}"), unsupported);
+    }
+
+    #[test]
+    fn the_count_restarts_once_the_window_has_passed() {
+        let mut pace = ChatPace::default();
+
+        for second in 1000..1008 {
+            assert_eq!(pace.record(second), None);
+        }
+        assert_eq!(pace.record(1009), None);
+        for second in 1010..1017 {
+            assert_eq!(pace.record(second), None);
+        }
+
+        assert_eq!(pace.record(1017), Some(1077));
+        assert_eq!(pace.admits(1076), Err(Retcode::CHAT_CD));
+        assert_eq!(pace.admits(1077), Ok(()));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! Typed lines and icons on the world chat channel.
 
+use open_shen_common::ChatPace;
 use open_shen_ecs::prelude::{
     Component, Entity, HandlerCtx, Recipient, Registrar, World, WorldKind, WorldOwner, send,
 };
@@ -12,62 +13,9 @@ use open_shen_world_scene::world::{WorldMode, WorldState};
 
 use super::chat::{self, WORLD_CHANNEL};
 
-/// Official `MpChatInterval`, slot 2 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM` row.
-const INTERVAL_SECS: u32 = 1;
-/// Official `MpChatCheckInterval`, slot 3 of the same row.
-const CHECK_WINDOW_SECS: u32 = 8;
-/// Official `MpChatCheckNum`, slot 4 of the same row: one line more starts the cooldown.
-const CHECK_COUNT: u32 = 8;
-/// Official `MpChatCheckCD`, slot 5 of the same row.
-const COOLDOWN_SECS: u32 = 60;
-
 /// Official `SceneHandler`'s per-player flood check; runtime only, as official keeps it.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct ChatPace {
-    last_secs: u32,
-    window_start_secs: u32,
-    count: u32,
-    cooldown_start_secs: u32,
-}
-
-impl ChatPace {
-    fn admits(&self, now: u32) -> Result<(), Retcode> {
-        if self.last_secs != 0 && now < self.last_secs.saturating_add(INTERVAL_SECS) {
-            return Err(Retcode::CHAT_FREQUENTLY);
-        }
-
-        let cooldown_end = self.cooldown_start_secs.saturating_add(COOLDOWN_SECS);
-        if self.cooldown_start_secs != 0 && now < cooldown_end {
-            return Err(Retcode::CHAT_CD);
-        }
-
-        Ok(())
-    }
-
-    /// Counts a line sent at `now`; `Some` is the end of the cooldown it starts.
-    fn record(&mut self, now: u32) -> Option<u32> {
-        self.last_secs = now;
-        self.count += 1;
-        if self.window_start_secs == 0 {
-            self.window_start_secs = now;
-        }
-
-        if now > self.window_start_secs.saturating_add(CHECK_WINDOW_SECS) {
-            self.count = 1;
-            self.window_start_secs = now;
-            return None;
-        }
-        if self.count <= CHECK_COUNT {
-            return None;
-        }
-
-        self.cooldown_start_secs = now;
-        self.count = 0;
-        self.window_start_secs = 0;
-
-        Some(now.saturating_add(COOLDOWN_SECS))
-    }
-}
+struct WorldChatPace(ChatPace);
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_chat);
@@ -116,8 +64,8 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
         return Err(Retcode::FAIL);
     };
 
-    let mut pace = world
-        .get::<ChatPace>(ctx.player)
+    let WorldChatPace(mut pace) = world
+        .get::<WorldChatPace>(ctx.player)
         .copied()
         .unwrap_or_default();
     let now = chat::now(world);
@@ -143,7 +91,7 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
     }
 
     let cooldown_end = pace.record(now);
-    world.entity_mut(ctx.player).insert(pace);
+    world.entity_mut(ctx.player).insert(WorldChatPace(pace));
     if let Some(over_time) = cooldown_end {
         let notify = PlayerChatCDNotify {
             over_time,
@@ -430,23 +378,6 @@ mod tests {
     }
 
     #[test]
-    fn the_count_restarts_once_the_window_has_passed() {
-        let mut pace = ChatPace::default();
-
-        for second in 1000..1008 {
-            assert_eq!(pace.record(second), None);
-        }
-        assert_eq!(pace.record(1009), None);
-        for second in 1010..1017 {
-            assert_eq!(pace.record(second), None);
-        }
-
-        assert_eq!(pace.record(1017), Some(1077));
-        assert_eq!(pace.admits(1076), Err(Retcode::CHAT_CD));
-        assert_eq!(pace.admits(1077), Ok(()));
-    }
-
-    #[test]
     fn the_chat_limits_match_the_7_2_mp_chat_param_row() {
         let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
@@ -459,9 +390,9 @@ mod tests {
         let slot = |slot| consts.u32_at("CONST_VALUE_MP_CHAT_PARAM", slot);
         let max_chars = u32::try_from(open_shen_common::CHAT_TEXT_MAX_CHARS).unwrap();
         assert_eq!(slot(1), Some(max_chars));
-        assert_eq!(slot(2), Some(INTERVAL_SECS));
-        assert_eq!(slot(3), Some(CHECK_WINDOW_SECS));
-        assert_eq!(slot(4), Some(CHECK_COUNT));
-        assert_eq!(slot(5), Some(COOLDOWN_SECS));
+        assert_eq!(slot(2), Some(open_shen_common::CHAT_INTERVAL_SECS));
+        assert_eq!(slot(3), Some(open_shen_common::CHAT_CHECK_WINDOW_SECS));
+        assert_eq!(slot(4), Some(open_shen_common::CHAT_CHECK_COUNT));
+        assert_eq!(slot(5), Some(open_shen_common::CHAT_COOLDOWN_SECS));
     }
 }
