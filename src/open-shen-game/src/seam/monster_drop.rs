@@ -1,9 +1,7 @@
 //! Official `Monster::dropDie`, `dropChangeHp`, `Gadget::dropDie`, `subfieldDropItem`, per owner.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::item::{
-    ActionReason, check_loose, flush_item_notifies, grant, roll_drop,
-};
+use open_shen_player_core::item::{ActionReason, flush_item_notifies, grant, roll_drop};
 use open_shen_proto::game::{ActionReasonType, GadgetBornType};
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ConfigId, DropId, GroupId, ItemCount, ItemLimitType, Uid};
@@ -12,8 +10,6 @@ use open_shen_world_gadget::trifle::{
 };
 use open_shen_world_gadget::{DieDrop, GadgetDied, MonsterDied, MonsterHpDropped, SubfieldDropped};
 use tracing::warn;
-
-use super::interact::bag_checked;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_monster_died);
@@ -132,7 +128,7 @@ pub(super) fn player_level(world: &World, uid: Uid) -> u32 {
         .map_or(1, |level| level.0)
 }
 
-/// Official `dropItemsForPlayers` for one owner, returning the roll; a full bag refuses it.
+/// Official `dropItemsForPlayers` for one owner, returning the roll; it checks no bag space.
 pub(super) fn drop_for(
     world: &mut World,
     origin: &DropOrigin,
@@ -156,9 +152,6 @@ pub(super) fn drop_for(
     let max_split_count = world.resource::<DropConfig>().max_split_count;
     let drops = split_drops(&data, &items, max_split_count);
     let reason = ActionReason::limited(origin.reason, origin.item_limit);
-    if check_loose(world, player, &bag_checked(&data, &drops), reason).is_err() {
-        return Vec::new();
-    }
     let bag = bag_items(&drops);
     if !bag.is_empty() {
         grant(world, player, &bag, reason);
@@ -175,7 +168,7 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_player_core::basic::daily::DailyRules;
-    use open_shen_player_core::item::{BagLimits, ItemLimitRecords, count};
+    use open_shen_player_core::item::{BagLimits, ItemLimitRecords, Limit, count};
     use open_shen_resources::{
         ChestDropRow, ChestDrops, CountRange, DropEntry, DropRow, DropTables, ItemLimitKey,
         ItemLimitRefresh, ItemLimits, ItemTables, MaterialRow, OutputLimit, Table, WeaponTables,
@@ -347,6 +340,18 @@ mod tests {
             )
         };
         assert_eq!((held(owner), held(guest)), ((1, 1), (1, 0)));
+    }
+
+    #[test]
+    fn a_full_material_bag_still_takes_a_kills_bag_lines() {
+        let (mut world, owner, _, died) = killed();
+        let full = Limit { soft: 0, hard: 2000 };
+        world.resource_mut::<BagLimits>().material_kinds = full;
+
+        on_monster_died(&mut world, &died);
+
+        assert_eq!(count(&world, owner, SCRIPT_ITEM), 1);
+        assert_eq!(count(&world, owner, KILL_ITEM), 1);
     }
 
     #[test]

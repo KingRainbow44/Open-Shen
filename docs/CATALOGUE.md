@@ -6462,8 +6462,11 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `the_three_monsters_official_bans_roll_only_their_kill_drop`; lua
     `a_monster_reads_its_ban_excel_drop_absent_as_false`; world-gadget
     `a_ban_excel_drop_monster_names_its_script_drop_but_no_kill_drop`,
-    `a_ban_excel_drop_monster_drops_nothing_as_its_hp_falls`
+    `a_ban_excel_drop_monster_drops_nothing_as_its_hp_falls`; game
+    `a_full_material_bag_still_takes_a_kills_bag_lines`
   - waiting: server data (079 "Monster drop tags")
+  - [ ] **In-game:** with the material bag full, kill a hilichurl; it still drops Mora and masks
+    (official `dropItemsForPlayers` checks no bag), and picking them adds the Mora.
   - [x] **In-game:** kill a group hilichurl whose script gives only a `drop_tag` (most camps in
     Mondstadt); it drops Mora and masks.
   - [x] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall
