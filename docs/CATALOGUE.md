@@ -11926,19 +11926,26 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
 Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-exploration (`owner.rs`), game (`seam/exploration.rs`). Plans: 069, 053. Milestone: M8.
 
 - [x] **FEA-140** Offering trees (Frostbearing Tree, Sacred Sakura, ...): every offering starts at its first level (`PlayerOfferingDataNotify`, rank 4400); `PlayerOfferingReq` pays and raises one level (continuously while items last), stops at the version cap, refuses a closed offering or too few items; a guest may not offer.
-  - unit-tested: feature-exploration `login_starts_every_offering_at_its_first_level_under_the_highest_cap`, `login_flags_a_raised_version_cap_as_new`, `a_closed_offering_is_refused_as_not_open`, `offering_pays_and_raises_one_level`, `a_paid_offering_resends_every_offerings_data_after_the_reply_and_a_refusal_none`, `too_few_items_are_refused_and_nothing_moves`, `the_version_cap_stops_offerings`, `a_continuous_offering_climbs_while_the_items_last`, `a_continuous_offering_with_nothing_to_give_succeeds_without_a_level`, `a_player_in_a_coop_world_may_offer_only_where_the_host_may`, `a_guest_may_not_offer_even_where_the_host_may`, `the_login_notify_lists_every_offering`, `the_offering_level_cond_reads_the_offering_record`
+  - unit-tested: feature-exploration `login_starts_every_offering_at_its_first_level_under_the_highest_cap`, `login_flags_a_raised_version_cap_as_new`, `a_closed_offering_is_refused_as_not_open`, `offering_pays_and_raises_one_level`, `a_paid_offering_resends_every_offerings_data_after_the_reply_and_a_refusal_none`, `too_few_items_are_refused_and_nothing_moves`, `the_version_cap_stops_offerings`, `a_continuous_offering_climbs_while_the_items_last`, `a_continuous_offering_with_nothing_to_give_succeeds_without_a_level`, `a_player_in_a_coop_world_may_offer_only_where_the_host_may`, `a_guest_may_not_offer_even_where_the_host_may`, `the_login_notify_lists_every_offering`, `the_offering_level_cond_reads_the_offering_record`; world-gadget `an_offering_gadget_appears_with_its_scripts_offering_id`
   - [x] **In-game:** run `openstate 1406 1`, `give 107010 10` and `tp 1291 300 -1049 3` (scene 3,
     Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
     Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward can
     be claimed from the offering menu, one time only.
   - [ ] **In-game:** with the offering panel of the Frostbearing Tree (offering 1) open, offer
-    twice; after each offer the panel shows the new level and the item count still needed without
-    closing it.
+    twice; after each offer the panel closes, the level's cutscene plays on the tree and the panel
+    comes back showing the new level and the item count still needed.
     - FAIL 2026-12-03 B-8: the panel stayed at level 2 and "60 / 10" after replies with levels 3
       and 4 (the Fountain of Lucine likewise until reopened). Fixed for rerun: a successful offer
       now resends `PlayerOfferingDataNotify`, which the 7.2 client's panel redraws from.
     - FAIL 2026-12-03 B-31: rerun on e7b5597f7: two offers (Notify then Rsp, levels 9 and 10) leave the panel at 8 and "370 / 10" until reopened. Fixed for rerun: the notify now follows the reply, since the 7.2 reply handler raises its level change event (986) and runs the offering's handler only for a level above the one it holds, which the earlier notify had already set. If the panel still stays, read which of events 984 to 987 the open panel listens to and whether the reply handler runs patched.
-    - FAIL 2026-12-04 B-39: rerun on cdd6ee806 (notify after the reply): replies with levels 11 and 12, the open panel stays at 10 and "380 / 10"; reopening shows 12.
+    - FAIL 2026-12-04 B-39: rerun on cdd6ee806 (notify after the reply): replies with levels 11 and 12, the open panel stays at 10 and "380 / 10"; reopening shows 12. Fixed for rerun: the 7.2 panel never redraws itself; the tree's level change handler plays the level row's `cutSceneId` on the offering gadget and reopens the panel, and finds that gadget only through its appear's `offering_info`, which the server never sent. Offering gadgets now carry their script's `offering_config.offering_id` there.
+  - [ ] **In-game:** run `openstate all`, `openstate 4004 1`, `give 302 30` and
+    `tp 3465.2 460 3666.8 3`, open the Fountain of Lucine (offering 7) and offer; cutscene 126
+    plays and the panel comes back at level 1 with 0 / 30 Hydro Sigils.
+    - FAIL 2026-12-04 R-7: the open panel kept level 0 and 30 / 30 for 10 s and no cutscene
+      played; reopening showed level 1. Same cause as B-39, but group 133402086 carries no
+      `offering_config`, so the fountain still appears without `offering_info`: blocked: server
+      data (079 "Offering gadget ids").
 - [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
   - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_7_2_code`
   - [x] **In-game:** on a fresh account with `openstate 2000 1`, `tp -2465.5 448.8 -4422.1 3` and
@@ -12131,9 +12138,11 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - [x] **In-game:** open a city's reputation page, then its bounty board; one bounty per difficulty is offered.
 - [x] **FEA-308** Taking a bounty (`TakeHuntingOfferReq`) waits for its region; entering it loads the first clue and starts the clock.
   - unit-tested: feature-exploration `taking_an_offer_waits_for_the_region_before_any_group_loads`, `the_area_check_stops_once_the_chase_starts`, `entering_the_region_loads_the_first_clue_and_starts_the_clock`
-  - [ ] **In-game:** take a bounty at a city's reputation board and walk into its region; the clue
-    marker appears, each clue reveals the next until the bounty target, defeating it completes the
-    bounty and its reward can be claimed once.
+  - [ ] **In-game:** on an account whose areas around the bounty are open (the 7.2 client walks
+    the avatar back out of a closed area, out of an interact clue's pick range), take a
+    bounty at a city's reputation board and walk into its region; the clue marker appears, each
+    clue reveals the next until the bounty target, defeating it completes the bounty and its
+    reward can be claimed once.
 - [x] **FEA-309** The weekly bounty cap (`CONST_VALUE_CITY_REPUTATION_PARAM` slot 1) refuses another take.
   - unit-tested: feature-exploration `the_weekly_cap_refuses_another_take`
   - [ ] **In-game:** finish bounties up to the weekly cap, then take another; the take is refused, and after the weekly reset it goes through.
@@ -12150,7 +12159,9 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
     one of the group's three points for the host, and the guest sees none.
   - [ ] **In-game:** take a bounty and walk into its region; defeating the clue monster, gathering
     the clue or using the clue gadget moves the chase on, a second monster of a clue group does not,
-    and the bounty monster's death completes the bounty.
+    and the bounty monster's death completes the bounty. Use an account whose areas there are
+    open: clue gadget 70700019 showed no F prompt only where the 7.2 client walked the avatar
+    back out of a closed area; at group 133003650 it took F and revealed the next clue.
 - [x] **FEA-162** The final group puts the bounty monster on one point at its revised level (walking its `routeId` level route when it has one), adds the bounty's extra suites (`GetHuntingMonsterExtraSuiteIndexVec`) and its associated monsters on the other points; `EVENT_HUNTING_FINISH_FINAL` reaches the loaded final group.
   - unit-tested: feature-exploration `the_final_group_puts_the_bounty_monster_on_one_point_at_its_revised_level`, `extra_suites_are_the_bounty_monsters_on_its_final_group_only`, `the_final_group_puts_the_associated_monster_group_on_the_other_points`, `a_success_tells_the_final_group_and_settles_as_finished`, `a_time_out_tells_a_loaded_final_group_and_settles_as_failed`; script-feature-exploration `get_hunting_monster_extra_suite_index_vec_lists_the_bounty_suites_on_the_final_group`
   - partial: associated monsters on the other points are built / every 7.2 row's `associatedMonsterGroupId` is 0, so the bounty spawns alone

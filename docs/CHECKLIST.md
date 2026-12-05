@@ -225,6 +225,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   dropped the avatar to an `ABYSS` death, and so did revives at waypoint 7: the server sent the
   typed spot; the 7.2 client seems to draw no floor there (034, 12-04 entry). Rerun after a walk
   from the born point instead of `tp`. Tests: ACC-222, QST-108.
+- [ ] **B-39** (fixed for rerun) An open offering panel kept its old level after an offer: the
+  7.2 client redraws it only from the offering gadget its appear's `offering_info` names, which
+  the server never sent; offering gadgets now carry their script's `offering_config`. Tests:
+  FEA-140 (the Frostbearing Tree check; R-7's Fountain of Lucine waits on server data).
 
 ## 2. Unbuilt work
 
@@ -676,6 +680,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Mp play and scene play invite countdown"): FEA-215, FEA-330 (test)
 - [ ] server data (079 "Natlan bounty fights and rewards"): FEA-352 (test)
 - [ ] server data (079 "On-gain chest drops"): ACC-303
+- [ ] server data (079 "Offering gadget ids"): FEA-140 (test)
 - [ ] server data (079 "Pari search hint gadgets"): FEA-173 (test)
 - [ ] server data (079 "Photo positions of later photo activities"): FEA-397
 - [ ] server data (079 "Platform exclusive gliders", gliders newer than 3.4): ACC-285

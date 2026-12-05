@@ -189,6 +189,7 @@ fn gadget(spawn: &WorldSpawn) -> Option<GadgetScript> {
         is_use_point_array: false,
         mark_flag: None,
         draft_id: None,
+        offering_id: 0,
         vision_level: None,
         is_enable_interact: true,
         talk_state: 0,

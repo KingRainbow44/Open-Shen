@@ -163,7 +163,10 @@ attached for, Open Shen milestone and owner.
   `MpPlayRewardComp` (type `MpPlayRewardPoint`): M8, `051_WORLD_PLAY`.
 - `HomeGatherComp`: `052_WORLD_HOME`.
 - `OfferingComp` (type `OfferingGadget`), `DeshretObeliskComp`: M8, component here, progress in
-  `069_FEATURE_EXPLORATION`.
+  `069_FEATURE_EXPLORATION`. `Offering` holds the script's `offering_config.offering_id` and fills
+  the appear's `offering_info`, which the 7.2 client needs to redraw an open offering panel;
+  most post-3.4 groups lack the key (079#offering-gadget-ids). Official 3.4 drops a gadget whose
+  offering id is invalid; ours still appears, with no `Offering` and no `offering_info`.
 - `MiracleRingComp`, `WidgetGadgetComp` (type `WidgetGadget`): M8, component here, owner
   `072_FEATURE_WIDGET`.
 - `FishPoolComp` (type `FishPool`) and `MonsterFishComp`: M8, here ("Fish pools"); the player

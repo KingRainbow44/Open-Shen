@@ -86,6 +86,8 @@ pub(crate) const IN_AIR_POINT: u32 = 3011;
 pub(crate) const NEARBY_POINT: u32 = 2036;
 pub(crate) const NEARBY_PLANT: GadgetId = GadgetId(70520028);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
+/// Typed `OfferingGadget`, 7.2's Frostbearing Tree.
+pub(crate) const OFFERING_TREE: GadgetId = GadgetId(70290032);
 pub(crate) const PROJECTOR: GadgetId = GadgetId(70360275);
 /// Typed `Screen`, the one 7.2's projector group 111101178 creates.
 pub(crate) const SCREEN: GadgetId = GadgetId(70360278);
@@ -456,6 +458,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(GATHER_POINT, "GatherPoint", ""),
         gadget_row(NEARBY_PLANT, "GatherObject", "VISION_LEVEL_NEARBY"),
         gadget_row(WORKTOP, "Worktop", ""),
+        gadget_row(OFFERING_TREE, "OfferingGadget", ""),
         gadget_row(PROJECTOR, "Projector", ""),
         gadget_row(SCREEN, "Screen", ""),
         gadget_row(PLATFORM, "Platform", ""),
@@ -1451,6 +1454,7 @@ fn levels() -> MemberLevels {
         FLOWER,
         GATHER_POINT,
         WORKTOP,
+        OFFERING_TREE,
         PROJECTOR,
         SCREEN,
         BUTTERFLY,
@@ -1845,6 +1849,7 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         is_use_point_array: false,
         mark_flag: None,
         draft_id: None,
+        offering_id: 0,
         vision_level: None,
         is_enable_interact: true,
         talk_state: 0,
