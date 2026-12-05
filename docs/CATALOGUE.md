@@ -1182,7 +1182,7 @@ Crates: player-core (`avatar/trial.rs`, `avatar/mirror.rs`), player-quest. Plans
   - [x] **In-game:** with a trial character in the party, switch to the traveler and back with the number keys; both switches go through.
 - [x] **ACC-171** A quest trial character survives a relog while its granting quest runs, rebuilt with fresh gear; an activity or mist trial one is never saved; a dynamic trial's level follows the world level.
   - unit-tested: player-core `a_saved_trial_avatar_is_rebuilt_on_load_with_fresh_gear`, `an_activity_trial_avatar_records_reason_13_and_is_never_saved`, `a_mist_trial_grant_is_reason_4_and_never_saved`, `a_dynamic_trial_level_follows_the_world_level`, `adjusted_level_follows_the_world_level_formula`
-  - [ ] **In-game:** with main quest 306's trial Amber in the party, log out and in again; she is still in the party and leads it.
+  - [x] **In-game:** with main quest 306's trial Amber in the party, log out and in again; she is still in the party and leads it.
 - [x] **ACC-172** A trial character's weapon, artifacts, talents and skill levels are its official loadout.
   - partial: as official `initTrialConfig`, a trial row carrying the server columns (`trialWeaponParamList`, `trialReliquaryList`, `trialTalentList`, `trialInherentProudSkillList`, `trialAvatarSkillLevel` and the four `isTrial*UseTemplate` flags) takes its own weapon at the world level's dynamic level, its artifacts, talents (depot positions), inherent proud skills (depot open positions, level 1) and skill level, each list the level template's when flagged, and wears the row's `specifiedCostumeId` (7.2 client data), else its avatar's `AvatarReplaceCostumeExcelConfigData` costume (official `initTrialAvatarDefaultWearCostume`, every server); a row without them keeps the avatar's initial weapon at the trial level and the template's skills, talents and artifacts / the pack's trial rows carry official 3.4's loadout, with its trial artifacts 1441 to 10005, and trial ids newer than 3.4 have no columns and take the template (079 "Trial avatar loadouts"); `trialCoreProudSkillLevel` is not read (no 3.4 row sets it); a traveler trial row naming inherent proud positions opens 7.2's traveler passives, which 3.4's traveler depots leave empty (known gap)
   - unit-tested: player-core `a_seeded_trial_takes_its_own_weapon_artifacts_talents_proud_skills_and_skill_level`, `a_seeded_trial_flagged_for_the_template_takes_it_but_keeps_its_weapon`, `a_dynamic_seeded_trial_raises_its_weapon_from_the_weapons_own_level`, `a_trial_wears_its_rows_costume_else_its_avatars_replace_costume_else_the_default`; resources `a_trial_row_reads_its_avatar_and_level_from_the_param_list`
@@ -4851,7 +4851,7 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - waiting: server data (079 "Chest drop fields in group scripts")
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
-  - [ ] **In-game:** at the level 21 common Mondstadt chest of scene 3 group 133007023 config 344
+  - [x] **In-game:** at the level 21 common Mondstadt chest of scene 3 group 133007023 config 344
     (`tp 2457 212 136 3`), run `group droptag 133007023 344 解谜低级蒙德 0` (level 0, below the
     tag's first row at level 1; every 7.2 common chest's tag has a row from level 1); the console
     answers `chest 344 of group 133007023 now drops 解谜低级蒙德`, and opening the chest refuses
@@ -5847,10 +5847,10 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `rules_without_a_readable_refresh_radius_and_time_refuse_naming_the_const`,
     `a_gadget_env_animal_without_a_gadget_row_starts_but_refuses_to_finish`,
     `a_caught_butterfly_hints_its_items_to_the_catcher_at_its_position`
-  - [ ] **In-game:** `spawn gadget 70590006` and catch the butterfly at once; the packet log has
+  - [x] **In-game:** `spawn gadget 70590006` and catch the butterfly at once; the packet log has
     one `DropHintNotify` to the catcher listing item 100072 at the butterfly's position, sent
     before its `LifeStateChangeNotify`.
-  - [ ] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group places
+  - [x] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group places
     one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console spawns on
     the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s after the
     spawn.
