@@ -779,6 +779,25 @@ mod tests {
     }
 
     #[test]
+    fn a_card_game_ai_team_confirm_keeps_its_ai_seat() {
+        let confirm = MatchTeamConfirm {
+            team_id: 1,
+            match_id: 104,
+            deadline_ms: 1_700_000_060_000,
+            members: vec![info(HOST)],
+            ai_seat: true,
+            ..MatchTeamConfirm::default()
+        };
+        let expected = MatchEvent::TeamConfirm {
+            deadline: UnixMillis(1_700_000_060_000),
+            members: vec![player(HOST)],
+            param: 0,
+            ai_seat: true,
+        };
+        assert_eq!(converted(Event::TeamConfirm(confirm)), Some(expected));
+    }
+
+    #[test]
     fn agrees_keep_the_ai_seat_as_uid_zero() {
         let agreed = MatchAgreed {
             team_id: 1,
