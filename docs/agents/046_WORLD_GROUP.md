@@ -316,10 +316,9 @@ pub struct SceneGroups {
     pub entries: HashMap<GroupId, (BlockId, BlockGroupEntry)>,
     pub load_mesh: GroupLoadMesh,
     pub replaces: HashMap<GroupId, Vec<GroupId>>,      // from groups_replacement.lua
-    pub replaced_by: HashMap<GroupId, Vec<GroupId>>,   // the same edges, reversed
     pub missing_blocks: Vec<BlockId>,                   // listed, but no script in the pack
 }
-// Both directions are kept: a reload asks "is this one replaced", a load "whom do I replace".
+// A reload walks `replaces` from the active replacers to find what they hide.
 
 /// Official `static_group_load_mesh_vec`: levels Normal to Super, each cell lists the groups
 /// to load while a player's eye is in it.

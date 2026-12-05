@@ -44,8 +44,6 @@ pub struct SceneGroups {
     pub oneoff_gathers: OneoffGatherPoints,
     /// From `groups_replacement.lua`: each group and the groups it replaces, cycles dropped.
     pub replaces: HashMap<GroupId, Vec<GroupId>>,
-    /// The same edges seen from the replaced group.
-    pub replaced_by: HashMap<GroupId, Vec<GroupId>>,
     /// From `scene<N>_vision_type_mutex.lua`; a missing or broken file is none.
     pub vision_mutex: VisionTypeMutex,
     /// Groups with an `EVENT_DEATH_ZONE_STATUS_CHANGE` trigger, sorted.
@@ -338,14 +336,13 @@ pub fn load_scene_scripts(
     });
     let mut loaded = HashMap::new();
     for ((found, _), built) in scenes.into_iter().zip(built) {
-        let (load_mesh, oneoff_gathers, (replaces, replaced_by), death_zone_listeners) = built;
+        let (load_mesh, oneoff_gathers, replaces, death_zone_listeners) = built;
         let scene_groups = SceneGroups {
             scene: found.scene,
             entries: found.entries,
             load_mesh,
             oneoff_gathers,
             replaces,
-            replaced_by,
             vision_mutex: found.vision_mutex,
             death_zone_listeners,
             missing_blocks: found.missing_blocks,
@@ -512,7 +509,7 @@ type Edges = HashMap<GroupId, Vec<GroupId>>;
 fn replacement_edges(
     replacements: &[(GroupId, Vec<GroupId>)],
     entries: &HashMap<GroupId, (BlockId, BlockGroupEntry)>,
-) -> (Edges, Edges) {
+) -> Edges {
     let mut replaces: Edges = HashMap::new();
     let mut sorted: Vec<&(GroupId, Vec<GroupId>)> = replacements
         .iter()
@@ -528,13 +525,7 @@ fn replacement_edges(
             replaces.entry(*new).or_default().push(*old);
         }
     }
-    let mut replaced_by: Edges = HashMap::new();
-    for (new, olds) in &replaces {
-        for old in olds {
-            replaced_by.entry(*old).or_default().push(*new);
-        }
-    }
-    (replaces, replaced_by)
+    replaces
 }
 
 fn death_zone_listeners(groups: &[(BlockGroupEntry, Arc<GroupScript>)]) -> Vec<GroupId> {
