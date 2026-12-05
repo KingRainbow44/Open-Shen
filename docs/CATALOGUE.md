@@ -3357,11 +3357,10 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
 - [x] **WLD-111** A group with a `weathers` list loads only where the climate at its position is
   listed.
   - unit-tested: world-group `a_weathers_group_loads_only_where_the_climate_is_listed`
-  - [ ] **In-game:** `tp 2510 264 -1569 1` to group 111101113 (scene 1, no weather area there); the
-    debug log shows `group 111101113 weathers [0] at climate 0: passes`, and nothing appears as its
-    suite 1 is empty. Whether the 7.2 client can enter scene 1, the excel's test scene, is
-    unverified.
-  - [ ] **In-game:** walk to (-4364, 224, -3816) in scene 3; the debug log shows
+  - [x] **In-game:** `tp 2510 264 -1569 1` to group 111101113 (scene 1, no weather area there); the
+    debug log shows `group 111101113 weathers [0] at climate 0: passes`, and its 25 tiles appear
+    (suite 1 is empty, but the required `DrawOneLine` script adds suite 2 on load).
+  - [x] **In-game:** walk to (-4364, 224, -3816) in scene 3; the debug log shows
     `group 133217118 weathers [0] at climate 1: held back`, as weather area 3118 is sunny there.
 - [x] **WLD-112** A group loaded only by vision type loads only while a scene player holds that
   type, and a vision type change alone does not reload.
