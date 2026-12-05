@@ -14,7 +14,9 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   `ForgeQueueBin`, `CombineCompBin`; pinned by `proto/schema.lock`.
 - `src/combine.rs`: `UnlockedCombines`, `CombineReq` (open state 30, the chosen avatar's
   `CombineMultiplyOutput` and `CombineReturnMaterial` talents, `return_share`, the row's drop),
-  `CombineDataNotify`.
+  `CombineDataNotify`; a `QUEST` row unlocked between its two steps through `CombineQuestReads`,
+  with `on_quest_accepted`, `on_quest_ended` and `on_parent_quest_ended` sending its formula
+  notifies.
 - `src/compound.rs`: `CompoundQueues`, `PlayerCompoundMaterialReq`, `TakeCompoundOutputReq`
   (with the 7.2 claim all, `take_all`), `PlayerCompoundMaterialBoostReq`, `GetCompoundDataReq`
   and `CompoundDataNotify`; `unlock_compound` (official `unlockCompoundId`, a caught fish's
@@ -47,4 +49,5 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   `UNLOCK_SPECIFIC_RECIPE_OR`, `UNLOCK_SPECIFIC_FORGE_OR`) and the refreshes of the recipe and
   forge kinds.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the cook, combine and
-  forge open state ids against the 7.2 `OpenStateConfigData` rows.
+  forge open state ids against the 7.2 `OpenStateConfigData` rows, and the quest combines 16003 and
+  16006 opening between their pack steps.
