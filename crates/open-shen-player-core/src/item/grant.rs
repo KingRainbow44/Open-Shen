@@ -1194,7 +1194,7 @@ mod tests {
     };
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::AvatarTables;
-    use open_shen_types::ItemLimitType;
+    use open_shen_types::{ItemLimitType, MainQuestId, QuestId};
 
     use super::*;
     use crate::avatar::{AddNotify, AvatarCore, AvatarExtraProps, by_id, obtain};
@@ -1206,10 +1206,10 @@ mod tests {
     use crate::basic::testing::{
         AETHER, AQUILA_FAVONIA, BOOK, CHAIR, CONSTELLATION, COSTUME_ITEM, CYCLE_CHEST,
         DROPLESS_CHEST, DULL_BLADE, EXTRA_PROP, EXTRA_PROP_GAIN_ITEM, GAIN_CHEST, GCG_CARD,
-        Harness, ITEM_PICTURE, LEVEL_5_CARD, LIGHT_STONE_ENERGY, LUMINE, NAME_CARD_ITEM, ON_GAIN,
-        ORE, OTHER_AVATAR, OTHER_CARD, OTHER_COSTUME, OTHER_TRACE, PHLOGISTON, PICTURE_ITEM, RELIC,
-        SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM, TRACE_ITEM,
-        UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
+        Harness, ITEM_PICTURE, LEVEL_5_CARD, LIGHT_STONE_ENERGY, LUMINE, LUMINE_TRIAL,
+        NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD, OTHER_COSTUME, OTHER_TRACE,
+        PHLOGISTON, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM, SWORD_SKIN,
+        TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -1658,6 +1658,31 @@ mod tests {
         assert_eq!((core(first).level, core(first).exp), (2, 5));
         assert_eq!((core(second).level, core(second).exp), (2, 5));
         assert_eq!((core(benched).level, core(benched).exp), (1, 0));
+    }
+
+    #[test]
+    fn a_trial_avatar_on_the_field_gains_no_avatar_exp() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let trial = avatar::trial::grant(
+            &mut harness.world,
+            player,
+            LUMINE_TRIAL,
+            avatar::TrialGrant::Quest {
+                main: MainQuestId(306),
+                quest: QuestId(30602),
+            },
+            avatar::GrantMode::Force,
+        )
+        .unwrap()
+        .unwrap();
+        let trial = avatar::by_guid_with_trials(&harness.world, player, trial).unwrap();
+        harness.world.insert_resource(FieldAvatars(vec![trial]));
+        let before = *harness.world.get::<AvatarCore>(trial).unwrap();
+
+        give(&mut harness, &[(AVATAR_EXP, 1_000 + 5)]);
+
+        assert_eq!(harness.world.get::<AvatarCore>(trial), Some(&before));
     }
 
     #[test]
