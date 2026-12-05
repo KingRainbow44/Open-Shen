@@ -5587,7 +5587,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `kill_self_leaves_a_client_gadget_in_the_scene_for_its_creator`,
     `a_kill_self_without_a_type_raises_any_monster_die_as_normal`,
     `kill_self_runs_a_loose_gadget_s_die_hooks_before_it_leaves`,
-    `kill_self_runs_a_monster_s_die_hooks_before_it_leaves`; resources
+    `kill_self_runs_a_monster_s_die_hooks_before_it_leaves`,
+    `a_second_kill_self_in_one_chain_leaves_the_target_to_its_death`; resources
     `a_kill_self_without_a_type_is_normal_and_an_explicit_none_stays_none`
   - [x] **In-game:** in co-op, Bloom a Hydro-affected hilichurl with Dendro and let a core burst
     (either player may create it); the core vanishes on the creator's client when it bursts, while

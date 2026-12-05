@@ -100,25 +100,28 @@ fn kill_now(world: &mut World, target: Entity, params: &KillSelfParams) {
         return;
     }
 
-    let alive = world
-        .get::<Life>(target)
-        .is_some_and(|life| life.state == LifeState::Alive);
-    let outcome = alive.then(|| {
-        let hp = world
-            .get::<FightProps>(target)
-            .map_or(0.0, FightProps::cur_hp);
-        let change = HpChange {
-            kill_self_type: params.kill_self_type,
-            ban_drop: params.ban_drop || params.creature_ban_drop,
-            ban_hp_percentage_drop: params.ban_hp_percentage_drop,
-            ..HpChange::new(-hp, HpReason::SubKillSelf)
-        };
-        change_hp(world, target, change)
-    });
+    // A dead target's `CreatureDied` may still be queued; leaving now would drop it.
+    let dead = match world.get::<Life>(target).map(|life| life.state) {
+        Some(LifeState::Alive) => {
+            let hp = world
+                .get::<FightProps>(target)
+                .map_or(0.0, FightProps::cur_hp);
+            let change = HpChange {
+                kill_self_type: params.kill_self_type,
+                ban_drop: params.ban_drop || params.creature_ban_drop,
+                ban_hp_percentage_drop: params.ban_hp_percentage_drop,
+                ..HpChange::new(-hp, HpReason::SubKillSelf)
+            };
+            matches!(change_hp(world, target, change), HpOutcome::Killed { .. })
+        }
+        Some(_) => true,
+        None => false,
+    };
 
-    match outcome {
-        Some(HpOutcome::Killed { .. }) => emit(world, KillSelfLeave(target)),
-        _ => leave(world, target),
+    if dead {
+        emit(world, KillSelfLeave(target));
+    } else {
+        leave(world, target);
     }
 }
 
@@ -575,5 +578,24 @@ mod tests {
         let log = harness.log();
         let hook = format!("die hook {:?}", Some(id.raw()));
         assert!(log.contains(&hook), "{log:?}");
+    }
+
+    #[test]
+    fn a_second_kill_self_in_one_chain_leaves_the_target_to_its_death() {
+        let (mut harness, _, _, gadget) = loaded();
+        harness.give_hp(gadget, 50.0);
+        let id = harness.entity_id(gadget);
+        let mut hooks = harness.world.resource_mut::<GadgetDieHooks>();
+        hooks.0.push(gadget_die_hook);
+
+        act(&mut harness, gadget, KillSelfParams::default());
+        act(&mut harness, gadget, KillSelfParams::default());
+        harness.settle();
+
+        assert_eq!(harness.events::<GadgetDied>().len(), 1);
+        assert_eq!(harness.log(), [format!("die hook {:?}", Some(id.raw()))]);
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
     }
 }
