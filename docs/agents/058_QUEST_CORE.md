@@ -2171,3 +2171,18 @@ its permission node).
   `is_move_pos_on_login_`. No server change; already pinned by
   `a_lower_mains_rewind_point_takes_the_login_before_a_later_mains_room_point`. Relog-in-zone
   checks need an account with 351 finished (or no live main with a rewind point).
+- [12-05-2026] (00:24:46) On `fix/game-console-quest-finish-parent`: `force_finish_parent(world,
+  player, main) -> Result<(), Retcode>`, official GM `QUEST FINISH FATHER`
+  (`forceAcceptAndFinishParentQuestByGM`): `QUEST_NOT_EXIST` unless the player holds the parent
+  (finished or not) and every step has a row; then each step by `order` (a random parent's rolled
+  steps) gets `force_accept` with `Gate::Honour` (a held parent skips the gate; a refusal is logged
+  at debug, as official ignores it), then `force_finish` unless a finish exec is
+  `QUEST_EXEC_ROLLBACK_QUEST`, stopping after the first finish that leaves the parent's
+  `total_finish_count` above 0. Each finish is the normal path, so the parent's own finish raises
+  `ParentQuestStateChanged` and rechecks `MainQuestFinished` (074's level lock lifts on it).
+  Official's GM `FINISH FATHER` passes `is_notify = false` and `FINISH FATHERV2` true; ops here
+  always tell the client, so this is the V2 form. Tests
+  `a_gm_parent_finish_finishes_each_step_in_order_and_raises_the_parent_finish`,
+  `a_gm_parent_finish_leaves_a_step_whose_finish_rolls_back_accepted` and
+  `a_gm_parent_finish_refuses_a_main_the_player_never_started` (fixture main 997), seen failing on
+  `todo!()` first.
