@@ -200,7 +200,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world
         .resource_mut::<GroupLoadHooks>()
         .cleaned
-        .push(persist::forget_parts);
+        .extend([persist::forget_parts, boss_chest::forget_deaths]);
     let mut info_hooks = world.resource_mut::<InfoHooks>();
     info_hooks.entity.extend([
         gadget::scene_gadget_info as EntityInfoFn,

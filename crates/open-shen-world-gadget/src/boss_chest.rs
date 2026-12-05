@@ -44,13 +44,13 @@ pub struct BossChest {
 
 /// Official `Group::boss_die_info_map_` by monster config id: bosses dead before their chest.
 #[derive(Component, Clone, Debug, Default)]
-pub(crate) struct BossDeaths(BTreeMap<ConfigId, BossDeath>);
+pub(crate) struct BossDeaths(pub(crate) BTreeMap<ConfigId, BossDeath>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct BossDeath {
-    scene_s: u32,
-    level: u32,
-    surround: Vec<Uid>,
+    pub(crate) scene_s: u32,
+    pub(crate) level: u32,
+    pub(crate) surround: Vec<Uid>,
 }
 
 /// What the seam needs after `check`: the cost, the take limit and the roll at the dead level.
@@ -107,6 +107,11 @@ pub(crate) fn prepare(
     }
 
     Some(chest)
+}
+
+/// `GroupLoadHooks::cleaned`: official `cleanBin` drops the stored deaths with the parts.
+pub(crate) fn forget_deaths(world: &mut World, group: Entity) {
+    world.entity_mut(group).remove::<BossDeaths>();
 }
 
 /// Official `start` after the spawn: a timed chest counts down.
@@ -577,6 +582,23 @@ mod tests {
             content,
             Some(scene_gadget_info::Content::BossChest(expected))
         );
+    }
+
+    #[test]
+    fn a_boss_death_waiting_for_its_chest_survives_a_group_reload() {
+        let (mut harness, group) = harness();
+        let boss = harness.monster(group, BOSS.0).unwrap();
+        let scene = harness.world.get::<InScene>(boss).unwrap().scene;
+        let level = kill_boss(&mut harness, group);
+
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let group = harness.load(scene, 7);
+        let gadget = spawn_chest(&mut harness, group);
+
+        let held = chest(&harness, gadget);
+        assert_eq!(held.qualify, BTreeSet::from([OWNER]));
+        assert_eq!(held.dead_level, level);
     }
 
     #[test]

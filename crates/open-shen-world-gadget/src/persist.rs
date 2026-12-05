@@ -12,7 +12,7 @@ use open_shen_world_group::{member, spawn_by_config};
 use tracing::debug;
 
 use crate::blossom_chest::BlossomChest;
-use crate::boss_chest::BossChest;
+use crate::boss_chest::{BossChest, BossDeath, BossDeaths};
 use crate::chest::Chest;
 use crate::custom_gadget::CustomGadgetTree;
 use crate::custom_tree::TreeNode;
@@ -21,9 +21,9 @@ use crate::gadget::{GadgetStateComp, Interactable, TalkState};
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::platform::{Platform, PlatformKind, PlatformPart, PlatformRun};
 use crate::proto::{
-    BlossomChestPartBin, BossChestPartBin, CustomTreeNodePartBin, CustomTreePartBin,
-    FishPoolPartBin, FishStockPartBin, GadgetPartBin, GroupGadgetsCompBin, GroupMonstersCompBin,
-    MonsterPartBin, PlatformPartBin, WorktopPartBin,
+    BlossomChestPartBin, BossChestPartBin, BossDeathPartBin, CustomTreeNodePartBin,
+    CustomTreePartBin, FishPoolPartBin, FishStockPartBin, GadgetPartBin, GroupGadgetsCompBin,
+    GroupMonstersCompBin, MonsterPartBin, PlatformPartBin, WorktopPartBin,
 };
 use crate::worktop::Worktop;
 
@@ -188,6 +188,7 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let boss_chest = changed_on_entities::<BossChest>(cx, &members);
     let fish_pool = changed_on_entities::<FishPoolSave>(cx, &members);
     let custom_tree = changed_on_entities::<CustomGadgetTree>(cx, &members);
+    let boss_deaths = changed_on_root::<BossDeaths>(cx);
     let moving = members
         .iter()
         .any(|gadget| moving_config_platform(cx.save_cx().world(), *gadget));
@@ -200,6 +201,7 @@ fn parts_changed(cx: &DirtyCx) -> bool {
         | boss_chest
         | fish_pool
         | custom_tree
+        | boss_deaths
         | moving
 }
 
@@ -210,13 +212,19 @@ fn moving_config_platform(world: &World, gadget: Entity) -> bool {
     })
 }
 
-/// Live members only, as official `toBin`.
+/// Live members only, and the group's pending boss deaths, as official `toBin`.
 fn save_parts(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let deaths = cx.root().get::<BossDeaths>().map(|deaths| &deaths.0);
     let bin = GroupGadgetsCompBin {
         gadgets: member_gadgets(cx.root())
             .into_iter()
             .filter_map(|gadget| keep_part(cx.world(), gadget))
             .map(|(config, part)| (config.0, part_bin(part)))
+            .collect(),
+        boss_deaths: deaths
+            .into_iter()
+            .flatten()
+            .map(|(boss, death)| (boss.0, boss_death_bin(death)))
             .collect(),
         ..GroupGadgetsCompBin::default()
     };
@@ -231,8 +239,19 @@ fn load_parts(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         .into_iter()
         .map(|(config, part)| (ConfigId(config), from_bin(part)))
         .collect();
+    let deaths: BTreeMap<_, _> = bin
+        .boss_deaths
+        .into_iter()
+        .map(|(boss, death)| (ConfigId(boss), boss_death_from_bin(death)))
+        .collect();
+
     let root = cx.root();
-    cx.world().entity_mut(root).insert(SavedGadgets(parts));
+    let mut root = cx.world().entity_mut(root);
+    root.insert(SavedGadgets(parts));
+    if !deaths.is_empty() {
+        root.insert(BossDeaths(deaths));
+    }
+
     Ok(())
 }
 
@@ -428,6 +447,23 @@ fn boss_chest_from_bin(bin: BossChestPartBin) -> BossChest {
         remain: uids(bin.remain_uid_list),
         dead_time: bin.dead_time,
         dead_level: bin.dead_level,
+    }
+}
+
+fn boss_death_bin(death: &BossDeath) -> BossDeathPartBin {
+    BossDeathPartBin {
+        surround_uid_list: death.surround.iter().map(|uid| uid.0).collect(),
+        dead_time: death.scene_s,
+        dead_level: death.level,
+        ..BossDeathPartBin::default()
+    }
+}
+
+fn boss_death_from_bin(bin: BossDeathPartBin) -> BossDeath {
+    BossDeath {
+        scene_s: bin.dead_time,
+        level: bin.dead_level,
+        surround: bin.surround_uid_list.into_iter().map(Uid).collect(),
     }
 }
 
