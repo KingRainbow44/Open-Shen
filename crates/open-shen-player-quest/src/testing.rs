@@ -1017,7 +1017,10 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(MISC_RENAME_MAIN, PlayMode::All),
         main_row(CHECK_MAIN, PlayMode::All),
         main_row(GLIDER_MAIN, PlayMode::All),
-        main_row(LOOP_MAIN, PlayMode::All),
+        MainQuestRow {
+            repeatable: true,
+            ..main_row(LOOP_MAIN, PlayMode::All)
+        },
         main_row(CRICKET_MAIN, PlayMode::Single),
         main_row(CRICKET_OR_MAIN, PlayMode::Single),
         main_row(HELD_REFRESH_MAIN, PlayMode::Single),

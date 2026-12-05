@@ -97,20 +97,18 @@ fn set_skipped_flyable(world: &mut World, player: Entity, main: MainQuestId) {
     }
 }
 
-/// Official GM `QUEST FINISH FATHER`: each step by order GM-accepted and finished, till it ends.
+/// Official GM `QUEST FINISH FATHER`; `Ok(true)` once a step's finish ended the main again.
 pub fn force_finish_parent(
     world: &mut World,
     player: Entity,
     main: MainQuestId,
-) -> Result<(), Retcode> {
+) -> Result<bool, QuestError> {
     let data = tables(world);
-    let quests = data.quest();
-    if parent_state(world, player, main).is_none()
-        || random::main_row(world, player, quests, main).is_none()
-    {
-        return Err(Retcode::QUEST_NOT_EXIST);
+    if random::main_row(world, player, data.quest(), main).is_none() {
+        return Err(QuestError::UnknownMain(main));
     }
-    let steps = parent_steps(world, player, main).ok_or(Retcode::QUEST_NOT_EXIST)?;
+    let before = finish_count(world, player, main).ok_or(QuestError::ParentNotLive(main))?;
+    let steps = parent_steps(world, player, main)?;
 
     for step in steps {
         if let Err(error) = force_accept(world, player, step.quest, Gate::Honour) {
@@ -128,16 +126,17 @@ pub fn force_finish_parent(
             continue;
         }
 
-        let finished = world
-            .get::<QuestBook>(player)
-            .and_then(|book| book.parent(main))
-            .is_some_and(|parent| parent.total_finish_count > 0);
-        if finished {
-            break;
+        if finish_count(world, player, main) > Some(before) {
+            return Ok(true);
         }
     }
 
-    Ok(())
+    Ok(false)
+}
+
+fn finish_count(world: &World, player: Entity, main: MainQuestId) -> Option<u32> {
+    let parent = world.get::<QuestBook>(player)?.parent(main)?;
+    Some(parent.total_finish_count)
 }
 
 struct ParentStep {
@@ -146,8 +145,12 @@ struct ParentStep {
     rolls_back: bool,
 }
 
-/// By order, a random parent's rolled steps if it has them; `None` if a step has no row.
-fn parent_steps(world: &World, player: Entity, main: MainQuestId) -> Option<Vec<ParentStep>> {
+/// By order, a random parent's rolled steps if it has them; refused if a step has no row.
+fn parent_steps(
+    world: &World,
+    player: Entity,
+    main: MainQuestId,
+) -> Result<Vec<ParentStep>, QuestError> {
     let data = tables(world);
     let quests = data.quest();
     let ids =
@@ -155,7 +158,8 @@ fn parent_steps(world: &World, player: Entity, main: MainQuestId) -> Option<Vec<
 
     let mut steps = Vec::with_capacity(ids.len());
     for quest in ids {
-        let row = random::sub_row(world, player, quests, quest)?;
+        let row =
+            random::sub_row(world, player, quests, quest).ok_or(QuestError::UnknownQuest(quest))?;
         let rolls_back = row
             .finish_exec
             .iter()
@@ -168,7 +172,7 @@ fn parent_steps(world: &World, player: Entity, main: MainQuestId) -> Option<Vec<
     }
     steps.sort_by_key(|step| step.order);
 
-    Some(steps)
+    Ok(steps)
 }
 
 pub fn force_fail(world: &mut World, player: Entity, quest: QuestId) -> Result<(), Retcode> {
@@ -397,10 +401,11 @@ mod tests {
         harness.settle();
         harness.clear_events();
 
-        force_finish_parent(&mut harness.world, player, GLIDER_MAIN).unwrap();
+        let ended_now = force_finish_parent(&mut harness.world, player, GLIDER_MAIN).unwrap();
         harness.settle();
 
         let ended = (GLIDER_MAIN, ParentQuestState::Finished);
+        assert!(ended_now);
         assert_eq!(
             finished_steps(&harness),
             [GLIDER_FIRST, GLIDER_STEP, GLIDER_LAST]
@@ -430,6 +435,42 @@ mod tests {
     }
 
     #[test]
+    fn a_gm_parent_finish_of_a_repeatable_main_finished_before_walks_on_to_its_next_end() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        finish_once(&mut harness, LOOP_MAIN);
+        force_accept(&mut harness.world, player, LOOP_FIRST, Gate::Skip).unwrap();
+        harness.settle();
+        harness.clear_events();
+
+        let ended_now = force_finish_parent(&mut harness.world, player, LOOP_MAIN).unwrap();
+        harness.settle();
+
+        let book = harness.world.get::<QuestBook>(player).unwrap();
+        let parent = book.parent(LOOP_MAIN).unwrap();
+        assert!(ended_now);
+        assert_eq!(parent.total_finish_count, 2);
+        assert_eq!(finished_steps(&harness), [LOOP_FIRST, LOOP_LAST]);
+    }
+
+    #[test]
+    fn a_gm_parent_finish_of_a_main_already_ended_ends_nothing() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        force_accept(&mut harness.world, player, GLIDER_FIRST, Gate::Skip).unwrap();
+        force_finish_parent(&mut harness.world, player, GLIDER_MAIN).unwrap();
+        harness.settle();
+        harness.clear_events();
+
+        let ended_now = force_finish_parent(&mut harness.world, player, GLIDER_MAIN).unwrap();
+        harness.settle();
+
+        assert!(!ended_now);
+        assert!(finished_steps(&harness).is_empty());
+        assert!(harness.parent_states().is_empty());
+    }
+
+    #[test]
     fn a_gm_parent_finish_refuses_a_main_the_player_never_started() {
         let mut harness = Harness::new();
         let player = harness.player;
@@ -437,12 +478,26 @@ mod tests {
         let refused = force_finish_parent(&mut harness.world, player, GLIDER_MAIN);
         harness.settle();
 
-        assert_eq!(refused, Err(Retcode::QUEST_NOT_EXIST));
+        assert!(matches!(
+            refused,
+            Err(QuestError::ParentNotLive(GLIDER_MAIN))
+        ));
         assert_eq!(
             state(&harness.world, player, GLIDER_FIRST),
             QuestState::None
         );
         assert!(harness.parent_states().is_empty());
+    }
+
+    #[test]
+    fn a_gm_parent_finish_refuses_a_main_with_no_row() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let rowless = MainQuestId(99_999);
+
+        let refused = force_finish_parent(&mut harness.world, player, rowless);
+
+        assert!(matches!(refused, Err(QuestError::UnknownMain(main)) if main == rowless));
     }
 
     #[test]

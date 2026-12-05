@@ -2186,3 +2186,16 @@ its permission node).
   `a_gm_parent_finish_leaves_a_step_whose_finish_rolls_back_accepted` and
   `a_gm_parent_finish_refuses_a_main_the_player_never_started` (fixture main 997), seen failing on
   `todo!()` first.
+- [12-05-2026] (07:07:18) On `fix/game-console-quest-finish-parent`, review fixes:
+  `force_finish_parent` returns `Result<bool, QuestError>`: `UnknownMain` (new, `QUEST_NOT_EXIST`)
+  for a main with no row, `ParentNotLive` for one the player never held, `UnknownQuest` for a step
+  with no row, and `Ok(true)` once a step's finish raised the parent's `total_finish_count` above
+  its count before the walk, which ends the walk. Official ends it on any count above 0, so there a
+  repeatable main finished before stops after its first step; here it walks on to its next end.
+  Official skips the finish on `QUEST_EXEC_ROLLBACK_QUEST` (14) only, not on
+  `QUEST_EXEC_ROLLBACK_PARENT_QUEST` (30). Official's forced GM accept still runs
+  `internalStartQuest`'s `canStartQuest` (chapter level, NPC and place occupancy), so
+  `Gate::Honour` stays. Fixture main 997 is repeatable now. Tests
+  `a_gm_parent_finish_of_a_repeatable_main_finished_before_walks_on_to_its_next_end`,
+  `a_gm_parent_finish_of_a_main_already_ended_ends_nothing` and
+  `a_gm_parent_finish_refuses_a_main_with_no_row`, seen failing on `todo!()` first.

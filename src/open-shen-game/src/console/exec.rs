@@ -494,16 +494,23 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
 
         QuestAction::FINISH_PARENT => {
             let main = MainQuestId(op.quest_id);
-            force_finish_parent(world, player, main).map_err(|_| {
-                ExecError::QuestRefused(format!("main quest {main} was never started"))
+            let was_finished =
+                parent_state(world, player, main) == Some(ParentQuestState::Finished);
+            let ended = force_finish_parent(world, player, main).map_err(|error| match error {
+                QuestError::ParentNotLive(_) => {
+                    ExecError::QuestRefused(format!("main quest {main} was never started"))
+                }
+                error => refused(error),
             })?;
 
-            if parent_state(world, player, main) == Some(ParentQuestState::Finished) {
-                return Ok(vec![format!("finished main quest {main}")]);
-            }
-            Ok(vec![format!(
-                "main quest {main} did not finish: a step refused its accept or finish"
-            )])
+            let line = if ended {
+                format!("finished main quest {main}")
+            } else if was_finished {
+                format!("main quest {main} was already finished")
+            } else {
+                format!("main quest {main} did not finish: a step refused its accept or finish")
+            };
+            Ok(vec![line])
         }
 
         _ => Err(ExecError::QuestRefused(
@@ -1486,12 +1493,32 @@ mod tests {
         let unstarted = finish_parent(&mut quests, 901);
         quests.run(QuestAction::ACCEPT, FIRST, false).unwrap();
         let finished = finish_parent(&mut quests, 901);
+        let again = finish_parent(&mut quests, 901);
 
         let refused = "main quest 901 was never started".to_owned();
         assert_eq!(unstarted, Err(ExecError::QuestRefused(refused)));
         assert_eq!(finished, reply("finished main quest 901"));
+        assert_eq!(again, reply("main quest 901 was already finished"));
         let main = parent_state(&quests.world, quests.player, MainQuestId(901));
         assert_eq!(main, Some(ParentQuestState::Finished));
+    }
+
+    #[test]
+    fn finishing_a_parent_names_a_main_with_no_row_and_one_no_step_ended() {
+        let mut quests = QuestWorld::new();
+        let finish_parent = |quests: &mut QuestWorld, main| {
+            quests.run(QuestAction::FINISH_PARENT, QuestId(main), false)
+        };
+
+        let rowless = finish_parent(&mut quests, 999);
+        quests.run(QuestAction::ACCEPT, TALKED_STEP, false).unwrap();
+        let unended = finish_parent(&mut quests, 904);
+
+        let refused = "main quest 999 has no row".to_owned();
+        let open = "main quest 904 did not finish: a step refused its accept or finish";
+        assert_eq!(rowless, Err(ExecError::QuestRefused(refused)));
+        assert_eq!(unended, reply(open));
+        assert_eq!(quests.state(TALKED_STEP), QuestState::Finished);
     }
 
     /// An avatar of `player` with 1000 max HP, alive and full, in the player's view of `scene`.

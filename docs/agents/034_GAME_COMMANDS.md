@@ -2079,3 +2079,9 @@ None.
   `quest_parses_accept_and_finish_with_force_for_accept_only` (widened) and
   `finishing_a_parent_finishes_its_steps_and_refuses_a_main_never_started`, seen failing on
   `todo!()` first. In-game checks under ACC-329, not run.
+- [12-05-2026] (07:07:18) `quest finish-parent` replies `main quest <id> was already finished`
+  for a main that ended before and whose walk ended nothing, and `main quest <id> has no row` for a
+  main with no row (058's `QuestError::UnknownMain`), apart from one never started. Tests
+  `finishing_a_parent_finishes_its_steps_and_refuses_a_main_never_started` (widened) and
+  `finishing_a_parent_names_a_main_with_no_row_and_one_no_step_ended`, seen failing on `todo!()`
+  first. No new in-game check: console reply text only.
