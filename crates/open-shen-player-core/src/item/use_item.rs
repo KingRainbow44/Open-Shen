@@ -65,6 +65,10 @@ pub enum ItemEffect {
         param_b: f32,
         count: u32,
     },
+    /// What a selector chest's pick granted; the seam has nothing to apply.
+    Picked {
+        items: Vec<ItemCount>,
+    },
 }
 
 /// One of the player's avatars as the world sees it; the seam fills it.
@@ -381,13 +385,16 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
             ItemUseOp::ChestSelectItem => {
                 let line = selected_item(item_use, option_idx, count);
                 grant_added(world, player, item_use.use_op, line);
+                effects.extend(picked(line.into_iter().collect()));
             }
             ItemUseOp::AddSelectItem => {
                 let line = selected_single(item_use, option_idx);
                 grant_added(world, player, item_use.use_op, line);
+                effects.extend(picked(line.into_iter().collect()));
             }
             ItemUseOp::GrantSelectReward => {
-                grant_selected_reward(world, player, item_use, option_idx)
+                let items = grant_selected_reward(world, player, item_use, option_idx);
+                effects.extend(picked(items));
             }
             ItemUseOp::MakeGadget => effects.extend(made_gadget(item_use)),
             ItemUseOp::AddElemEnergy => effects.extend(elem_energy(item_use, count)),
@@ -458,19 +465,61 @@ fn grant_added(world: &mut World, player: Entity, op: ItemUseOp, line: Option<It
 }
 
 /// Official `grantReward` under the use item reward limit; its check already passed.
-fn grant_selected_reward(world: &mut World, player: Entity, item_use: &ItemUse, option_idx: u32) {
+fn grant_selected_reward(
+    world: &mut World,
+    player: Entity,
+    item_use: &ItemUse,
+    option_idx: u32,
+) -> Vec<ItemCount> {
     let Some(reward_id) = selected_id(item_use, option_idx).map(RewardId) else {
-        return;
+        return Vec::new();
     };
     let data = world.resource::<GameData>().0.clone();
     let Ok(items) = reward::items(&data, reward_id) else {
-        return;
+        return Vec::new();
     };
 
     let reason = ActionReason::limited(REASON, use_limit(item_use.use_op));
-    if check_and_record_reward(world, player, reward_id, reason.item_limit) {
-        grant(world, player, &items, reason);
+    if !check_and_record_reward(world, player, reward_id, reason.item_limit) {
+        return Vec::new();
     }
+    grant(world, player, &items, reason);
+
+    items
+}
+
+fn picked(items: Vec<ItemCount>) -> Option<ItemEffect> {
+    (!items.is_empty()).then_some(ItemEffect::Picked { items })
+}
+
+/// Official `checkCanTakeBattlePassReward`'s pick lines and limits; a missing single pick fails.
+pub fn selected_items(
+    data: &ResourcePack,
+    chest: ItemId,
+    option_idx: u32,
+) -> Result<Vec<(ItemLimitType, ItemCount)>, Retcode> {
+    let Some(row) = data.item().materials.get(chest) else {
+        return Ok(Vec::new());
+    };
+
+    let mut lines = Vec::new();
+    for item_use in &row.item_use {
+        let limit = use_limit(item_use.use_op);
+        match item_use.use_op {
+            ItemUseOp::GrantSelectReward => {
+                let reward_id = selected_id(item_use, option_idx).map(RewardId);
+                let items = reward_id.and_then(|id| reward::items(data, id).ok());
+                lines.extend(items.into_iter().flatten().map(|line| (limit, line)));
+            }
+            ItemUseOp::AddSelectItem => {
+                let line = selected_single(item_use, option_idx).ok_or(Retcode::FAIL)?;
+                lines.push((limit, line));
+            }
+            _ => {}
+        }
+    }
+
+    Ok(lines)
 }
 
 /// Official `getUseConfigSelectId`: param 0 is `"11,12,13"`; option 0 and 1 both pick the first.
@@ -1223,6 +1272,43 @@ mod tests {
         let refused = pick(&mut harness, REWARD_SELECTOR, 1, 2);
         assert_eq!(refused.unwrap_err(), Retcode::ITEM_EXCEED_OUTPUT_LIMIT);
         assert_eq!(count(&harness.world, harness.player, REWARD_SELECTOR), 1);
+    }
+
+    #[test]
+    fn a_used_selector_reports_the_pick_it_granted() {
+        let mut harness = holding(&[(ORE_SELECTOR, 2), (ITEM_SELECTOR, 1), (REWARD_SELECTOR, 2)]);
+        let mut picked = |item, count, option_idx| {
+            let effects = pick(&mut harness, item, count, option_idx).unwrap();
+            let picks = effects.into_iter().filter_map(|effect| match effect {
+                ItemEffect::Picked { items } => Some(items),
+                _ => None,
+            });
+            picks.flatten().collect::<Vec<_>>()
+        };
+        let line = |item, count| ItemCount { item, count };
+
+        assert_eq!(picked(ORE_SELECTOR, 2, 1), [line(ORE, 4)]);
+        assert_eq!(picked(ITEM_SELECTOR, 1, 2), [line(FINE_ORE, 1)]);
+        assert_eq!(picked(REWARD_SELECTOR, 1, 2), [line(ORE, 1)]);
+        assert!(picked(REWARD_SELECTOR, 1, 2).is_empty());
+    }
+
+    #[test]
+    fn a_selectors_pick_lines_carry_their_ops_limit_and_a_missing_single_pick_fails() {
+        let data = test_pack();
+        let line = |item, count| ItemCount { item, count };
+
+        assert_eq!(
+            selected_items(&data, ITEM_SELECTOR, 2),
+            Ok(vec![(ItemLimitType::USE_ITEM, line(FINE_ORE, 1))])
+        );
+        assert_eq!(selected_items(&data, ITEM_SELECTOR, 3), Err(Retcode::FAIL));
+        assert_eq!(
+            selected_items(&data, REWARD_SELECTOR, 2),
+            Ok(vec![(ItemLimitType::USE_ITEM_REWARD, line(ORE, 1))])
+        );
+        assert_eq!(selected_items(&data, REWARD_SELECTOR, 3), Ok(Vec::new()));
+        assert_eq!(selected_items(&data, ORE_SELECTOR, 1), Ok(Vec::new()));
     }
 
     #[test]

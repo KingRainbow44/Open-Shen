@@ -297,6 +297,15 @@ pub enum ShopPrecondition {
     /// The region in slot 0 of the list done in the treasure hunt V4 activity; 7.2 misspells it.
     #[serde(rename = "SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION")]
     DoneTreasureHuntV4Region,
+    /// The goods in slot 0 of the list bought up to its limit, or once when unlimited.
+    #[serde(rename = "SHOP_PRECONDITION_SPECIFY")]
+    Specify,
+    /// Every other goods of the shop outside a sheet bought out, as `Specify`.
+    #[serde(rename = "SHOP_PRECONDITION_REST")]
+    Rest,
+    /// Every other goods of the sheet bought out, as `Specify`.
+    #[serde(rename = "SHOP_PRECONDITION_SHEET_REST")]
+    SheetRest,
     #[serde(other)]
     Other,
 }
@@ -1248,6 +1257,29 @@ mod tests {
 
         assert_eq!(row.precondition, ShopPrecondition::DoneTreasureHuntV4Region);
         assert_eq!(row.precondition_param_list[0], "6");
+    }
+
+    #[test]
+    fn souvenir_and_bargain_rows_read_their_bought_out_preconditions() {
+        let precondition = |name: &str| {
+            let json = format!(r#"{{"goodsId": 1, "precondition": "{name}"}}"#);
+            serde_json::from_str::<ShopGoodsRow>(&json)
+                .unwrap()
+                .precondition
+        };
+
+        assert_eq!(
+            precondition("SHOP_PRECONDITION_SPECIFY"),
+            ShopPrecondition::Specify
+        );
+        assert_eq!(
+            precondition("SHOP_PRECONDITION_REST"),
+            ShopPrecondition::Rest
+        );
+        assert_eq!(
+            precondition("SHOP_PRECONDITION_SHEET_REST"),
+            ShopPrecondition::SheetRest
+        );
     }
 
     #[test]

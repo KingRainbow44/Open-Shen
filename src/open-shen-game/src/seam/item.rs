@@ -320,6 +320,7 @@ fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
             }
         }
         ItemEffect::AllEnergy { value } => EnergyGain::All(value),
+        ItemEffect::Picked { .. } => return,
     };
     let Some(avatar) = current_avatar(world, player) else {
         return;

@@ -1,7 +1,7 @@
 //! What a player sees of one goods row: visibility, the bought count this cycle, what is left.
 
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_resources::{LimitStrategy, ShopGoodsRow, ShopPrecondition};
+use open_shen_resources::{LimitStrategy, ShopGoodsRow, ShopPrecondition, Table};
 use open_shen_types::{QuestId, UnixMillis};
 
 use super::refresh::{self, RefreshCycle};
@@ -25,6 +25,8 @@ pub struct GoodsCtx<'a> {
     pub treasure_hunt_region_done: &'a dyn Fn(u32) -> bool,
     /// Official `isActivityGoodsDisplaySatisfied`; true outside activity shops.
     pub sheet_shown: bool,
+    /// Every goods of `pre_goods_ids` bought out; read only for the bought-out preconditions.
+    pub pre_goods_bought_out: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,6 +182,55 @@ pub fn bought_now(
     }
 }
 
+/// Official `getPreGoodsIdVecByShopType` and `getPreGoodsIdVecBySheetId`, ascending.
+pub fn pre_goods_ids(goods: &Table<ShopGoodsRow>, row: &ShopGoodsRow) -> Vec<u32> {
+    let others = goods.iter();
+    let mut ids: Vec<u32> = match row.precondition {
+        ShopPrecondition::Specify => {
+            let first = row.precondition_param_list.first();
+            let parsed = first.and_then(|id| id.trim().parse().ok());
+            parsed.into_iter().collect()
+        }
+        ShopPrecondition::Rest => others
+            .filter(|goods| goods.shop_type == row.shop_type && goods.secondary_sheet_id == 0)
+            .filter(|goods| goods.precondition != ShopPrecondition::Rest)
+            .map(|goods| goods.goods_id)
+            .collect(),
+        ShopPrecondition::SheetRest if row.secondary_sheet_id != 0 => others
+            .filter(|goods| goods.secondary_sheet_id == row.secondary_sheet_id)
+            .filter(|goods| goods.precondition != ShopPrecondition::SheetRest)
+            .map(|goods| goods.goods_id)
+            .collect(),
+        _ => Vec::new(),
+    };
+    ids.sort_unstable();
+
+    ids
+}
+
+/// Official `fillPreGoodsIdList`: as `pre_goods_ids`, but `_SPECIFY` sends its scalar param.
+pub(crate) fn shown_pre_goods_ids(goods: &Table<ShopGoodsRow>, row: &ShopGoodsRow) -> Vec<u32> {
+    match row.precondition {
+        ShopPrecondition::Specify => vec![row.precondition_param],
+        _ => pre_goods_ids(goods, row),
+    }
+}
+
+/// Official `checkGoodsBoughtNumSatisfy`: at its limit, or bought once when unlimited.
+pub(crate) fn bought_out(
+    row: &ShopGoodsRow,
+    record: Option<&GoodsRecord>,
+    home_level: u32,
+    now: UnixMillis,
+    rules: DailyRules,
+) -> bool {
+    let bought = bought_now(row, record, now, rules);
+    match buy_limit(row, home_level) {
+        0 => bought != 0,
+        limit => bought >= limit,
+    }
+}
+
 /// The quest, trust rank and region preconditions of official `checkPreconditionSatisfy`.
 fn precondition_holds(row: &ShopGoodsRow, cx: &GoodsCtx) -> Option<bool> {
     let list = row
@@ -196,6 +247,9 @@ fn precondition_holds(row: &ShopGoodsRow, cx: &GoodsCtx) -> Option<bool> {
         ShopPrecondition::QuestFinishAny => Some(quests().any(finished)),
         ShopPrecondition::HomeLevel => Some(cx.home_level >= row.precondition_param),
         ShopPrecondition::DoneTreasureHuntV4Region => Some(region_done()),
+        ShopPrecondition::Specify | ShopPrecondition::Rest | ShopPrecondition::SheetRest => {
+            Some(cx.pre_goods_bought_out)
+        }
         ShopPrecondition::Other => None,
     }
 }
@@ -251,6 +305,7 @@ mod tests {
             quest_finished: &finished,
             treasure_hunt_region_done: &|region| region == DONE_REGION,
             sheet_shown: true,
+            pre_goods_bought_out: false,
         };
         goods_view(row, record.as_ref(), &cx)
     }
@@ -603,6 +658,7 @@ mod tests {
             quest_finished: &finished,
             treasure_hunt_region_done: &|_| false,
             sheet_shown: true,
+            pre_goods_bought_out: false,
         };
         let unlimited = ShopGoodsRow {
             buy_limit: 0,
@@ -649,6 +705,96 @@ mod tests {
         assert_eq!(single_limit(4, &limited), 2);
         assert_eq!(single_limit(1, &limited), 1);
         assert_eq!(single_limit(4, &unlimited), 4);
+    }
+
+    #[test]
+    fn rest_goods_wait_on_their_shops_goods_outside_a_sheet_and_sheet_rest_on_their_sheets() {
+        let goods = |goods_id, shop_type, secondary_sheet_id, precondition| ShopGoodsRow {
+            goods_id,
+            shop_type,
+            secondary_sheet_id,
+            precondition,
+            ..row()
+        };
+        let rows = vec![
+            goods(3, 1002, 0, ShopPrecondition::None),
+            goods(1, 1002, 0, ShopPrecondition::QuestFinish),
+            goods(2, 1002, 0, ShopPrecondition::Rest),
+            goods(4, 1002, 5, ShopPrecondition::None),
+            goods(5, 1003, 0, ShopPrecondition::None),
+            goods(6, 1002, 5, ShopPrecondition::SheetRest),
+            goods(7, 1002, 5, ShopPrecondition::Specify),
+        ];
+        let table = Table::from_rows("goods", rows.clone()).unwrap();
+
+        assert_eq!(pre_goods_ids(&table, &rows[2]), [1, 3]);
+        assert_eq!(pre_goods_ids(&table, &rows[5]), [4, 7]);
+        assert!(pre_goods_ids(&table, &rows[0]).is_empty());
+    }
+
+    #[test]
+    fn a_specify_goods_waits_on_the_goods_its_list_names_and_a_garbled_one_on_none() {
+        let specify = |list: &str| ShopGoodsRow {
+            precondition: ShopPrecondition::Specify,
+            precondition_param_list: vec![list.to_owned(), String::new()],
+            ..row()
+        };
+        let table = Table::from_rows("goods", vec![row()]).unwrap();
+
+        assert_eq!(pre_goods_ids(&table, &specify("102505")), [102505]);
+        assert!(pre_goods_ids(&table, &specify("")).is_empty());
+    }
+
+    #[test]
+    fn a_specify_goods_shows_its_scalar_param_but_checks_its_list() {
+        let specify = ShopGoodsRow {
+            precondition: ShopPrecondition::Specify,
+            precondition_param: 102504,
+            precondition_param_list: vec!["102505".to_owned(), String::new()],
+            ..row()
+        };
+        let rest = ShopGoodsRow {
+            goods_id: 2,
+            precondition: ShopPrecondition::Rest,
+            ..row()
+        };
+        let table = Table::from_rows("goods", vec![row(), rest.clone()]).unwrap();
+
+        assert_eq!(shown_pre_goods_ids(&table, &specify), [102504]);
+        assert_eq!(pre_goods_ids(&table, &specify), [102505]);
+        assert_eq!(shown_pre_goods_ids(&table, &rest), [201001]);
+    }
+
+    #[test]
+    fn a_pre_goods_is_bought_out_at_its_limit_or_once_when_unlimited() {
+        let out = |row: &ShopGoodsRow, count| {
+            let record = bought(count, "2026-11-21 10:00:00");
+            let now = at("2026-11-21 12:00:00");
+            bought_out(row, record.as_ref(), 0, now, DailyRules::default())
+        };
+        let unlimited = ShopGoodsRow {
+            buy_limit: 0,
+            ..row()
+        };
+
+        assert!(!out(&row(), 4));
+        assert!(out(&row(), 5));
+        assert!(!out(&unlimited, 0));
+        assert!(out(&unlimited, 1));
+    }
+
+    #[test]
+    fn a_pre_goods_bought_in_a_past_cycle_is_not_bought_out() {
+        let record = bought(5, "2026-11-20 10:00:00");
+        let now = at("2026-11-21 12:00:00");
+
+        assert!(!bought_out(
+            &row(),
+            record.as_ref(),
+            0,
+            now,
+            DailyRules::default()
+        ));
     }
 
     #[test]
