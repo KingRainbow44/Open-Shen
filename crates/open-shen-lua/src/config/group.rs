@@ -103,6 +103,8 @@ pub struct GadgetScript {
     pub mark_flag: Option<u32>,
     /// The draft a board's start opens, sent to the client as official `set_draft_id`.
     pub draft_id: Option<u32>,
+    /// Official `offering_config.offering_id`; 0 without one.
+    pub offering_id: u32,
     pub vision_level: Option<u32>,
     /// Absent is true, as official `GadgetScriptConfig` starts it.
     pub is_enable_interact: bool,
@@ -481,6 +483,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         is_use_point_array: reader.flag("is_use_point_array")?,
         mark_flag: reader.opt("mark_flag")?,
         draft_id: reader.opt("draft_id")?,
+        offering_id: offering_id(reader)?,
         vision_level: vision_level(reader)?,
         is_enable_interact: reader.opt("is_enable_interact")?.unwrap_or(true),
         talk_state: reader.opt("talk_state")?.unwrap_or_default(),
@@ -495,6 +498,14 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
             None
         }),
     })
+}
+
+fn offering_id(reader: &TableReader) -> Result<u32, LuaError> {
+    let Some(offering) = reader.child("offering_config")? else {
+        return Ok(0);
+    };
+
+    Ok(offering.opt("offering_id")?.unwrap_or_default())
 }
 
 fn crucible_config(reader: &TableReader) -> Result<Option<CrucibleConfig>, LuaError> {

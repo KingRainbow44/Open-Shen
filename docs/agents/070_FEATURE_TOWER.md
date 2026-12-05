@@ -97,7 +97,7 @@ pub struct StarMask(pub u8);
 pub struct TowerRecords {
     pub schedule: Option<TowerScheduleId>,
     pub floors: BTreeMap<TowerFloorId, FloorRecord>,
-    pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,   // at most 12, lowest id dropped
+    pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,   // 24 finished, lowest id dropped
     pub first_interact_done: bool,
     pub daily_offers: DailyOffers,
 }
@@ -261,7 +261,8 @@ Runs on `PlayerPhase::Login`, on `TowerAllDataReq`, on `open::TOWER` opening and
 timer set at `next_change` (armed again on `PlayerPhase::Spawned`); nothing while `open::TOWER` is
 closed, as official `checkAndRefresh`. When the saved id differs from the current one:
 
-1. The old schedule's `MonthlySummary` is final; it already sits in `summaries`.
+1. The old schedule's `MonthlySummary` is final; it already sits in `summaries`, and stays
+   only when it passed the corridor (official `internalFinishSchedule`).
 2. Every `FloorRecord` not in `entrance` is removed; entrance floors are permanent.
 3. A run on a schedule floor (not in `entrance`, floor indexes 9 to 12, whose records step 2
    removed) resets to `Idle`; a run on an entrance floor (1 to 8) is kept (human, 11-19-2026;
@@ -269,8 +270,9 @@ closed, as official `checkAndRefresh`. When the saved id differs from the curren
    marked `reset_pending` (saved); every refresh, changed or not, then runs `reset_stale_run`,
    which resets a pending run once it is out of the level.
 4. `schedule = current`, `first_interact_done` clears, an empty summary is inserted for it,
-   `summaries` is trimmed to 12 (lowest ids first, never the one just started), and the first
-   entrance floor gets a record (official `internalStartSchedule`).
+   finished summaries short of the corridor drop out, the rest are trimmed to 24 (lowest ids
+   first, never the one just started), and the first entrance floor gets a record (official
+   `internalStartSchedule`).
 5. `TowerBriefDataNotify` is sent, and `TowerCurLevelRecordChangeNotify` when a run was reset.
 
 A player offline across two rotations is handled the same way at login; nothing runs per month on
@@ -458,7 +460,11 @@ no separate `TowerLevelEndNotify` is sent. A surrender settles as `Cancel`, as o
    `composeSettleInfoOnFinishLevel`: the level's stars join the floor record (a union); a level
    with no record before is a first pass and grants the chamber reward (below) with
    `TOWER_FIRST_PASS_REWARD` through `grant_or_mail` into `reward_item_list`. The last level
-   finishes the floor and the run goes `Idle`; otherwise `level_index` moves on, a
+   finishes the floor: the run goes `FloorFinished` (official `is_floor_finished`), keeping its
+   floor, level and teams in the run notify, and the seam ends it unnotified at the player's
+   next arrival outside a tower level (official `onPostEnterSceneEvent`); a save holds no
+   finished run (official resets it at login), and it cannot enter (`TOWER_NOT_RECORD`).
+   Otherwise `level_index` moves on, a
    `TOWER_BUFF_LASTING_FLOOR` pick joins `buffs` and `mirror` takes the settle's `avatars`. The
    next floor gets a
    record once `check_floor_enterable` passes. `TowerCurLevelRecordChangeNotify` and
@@ -659,8 +665,9 @@ Unit tests:
   `six_stars_from_two_levels_of_the_last_entrance_floor_do_not_open_the_first_schedule_floor`,
   `the_entrance_is_finished_once_a_schedule_floor_has_a_record`.
 - `record.rs`: `a_schedule_change_clears_schedule_floors_and_keeps_entrance_floors`,
-  `summaries_keep_only_the_latest_twelve`, `two_missed_rotations_reset_once_at_login`,
-  `the_trim_never_drops_the_summary_just_started`,
+  `summaries_keep_only_the_latest_twenty_four_finished`,
+  `two_missed_rotations_reset_once_at_login`, `the_trim_never_drops_the_summary_just_started`,
+  `a_cleared_period_survives_later_periods_short_of_the_corridor`,
   `a_run_left_in_a_level_at_rollover_resets_once_out_of_it` (on a floor both schedules list),
   `a_run_on_an_entrance_floor_survives_a_rollover`, `a_pending_reset_waits_for_the_level_to_end`,
   `a_chosen_run_with_no_rollover_survives_every_refresh`,
@@ -677,7 +684,9 @@ Unit tests:
   `a_retry_drops_the_pick_and_takes_a_new_one`,
   `a_buff_is_picked_once_per_level_from_the_offers`,
   `entering_keeps_the_offers_by_level_id`, `a_new_team_select_the_same_day_offers_the_same_buffs`,
-  `a_pick_must_be_among_the_cached_offers`,
+  `a_pick_must_be_among_the_cached_offers`, `a_finished_floor_cannot_enter`,
+  `leaving_a_finished_floor_ends_its_run_without_a_notify`,
+  `leaving_keeps_a_run_whose_floor_is_not_finished`,
   `surrender_in_a_level_cancels_it_and_resets_the_run`,
   `a_failed_entry_goes_back_to_the_chosen_teams_unless_stale`,
   `a_failed_entry_from_a_live_level_goes_back_to_that_level`,
@@ -735,7 +744,8 @@ Unit tests:
   `a_7_2_schedule_row_reads_its_floor_skip_switch`.
 - `persist.rs`: `tower_records_round_trip` (the statistic, the daily offers, `interacted`,
   `full_star_floor_index` and `skip_to_floor_index` included),
-  `a_saved_in_level_run_loads_as_teams_chosen`, `the_kept_overworld_values_round_trip`.
+  `a_saved_in_level_run_loads_as_teams_chosen`, `a_finished_floor_run_loads_as_no_run`,
+  `the_kept_overworld_values_round_trip`.
 - `mirror.rs`: `reading_takes_hp_and_energy_as_fractions_of_their_max`,
   `a_dead_avatar_reads_as_zero_hp`, `an_avatar_below_a_hundredth_of_hp_comes_back_dead`,
   `an_avatar_keeps_its_first_overworld_values_until_taken`,
@@ -743,7 +753,7 @@ Unit tests:
 - `progress.rs` and `settle.rs` (mirror): `a_new_run_enters_with_every_team_avatar_full`,
   `a_pass_carries_the_team_values_into_the_next_level`,
   `a_retry_after_a_fail_starts_from_the_level_start_values`,
-  `the_last_level_drops_the_carried_values`.
+  `the_last_level_keeps_the_run_as_a_finished_floor`.
 
 In-game checks live in `docs/CATALOGUE.md` (8.14 to 8.17, the Spiral Abyss) under the feature
 each proves:
@@ -1118,3 +1128,25 @@ each proves:
   Tests seen failing on `todo!()` first. The spire chambers' half change waits on their group
   triggers (079 "Server group, block and scene Lua"); DUN-117's floor 5 check does not. In-game:
   both checks, not run.
+- [12-05-2026] (04:51:41) `fix/tower-release-audit`, release audit against official 3.4
+  `onDungeonSettle`, `onPostEnterSceneEvent` and `onLogin`: passing a floor's last level reset the
+  run, so the run notify after it said empty. Official sets `is_floor_finished` and keeps the
+  floor, level and teams in `TowerCurLevelRecord` until the player arrives outside the level or
+  logs in, and refuses an entry meanwhile. The run now goes `FloorFinished` (Settle step 4).
+  In-game: DUN-107's next floor check, not run.
+- [12-05-2026] (05:20:00) `fix/tower-release-audit`, official 3.4 `onScheduleChange` writes a
+  summary only for a period whose best floor is past the corridor with a chamber passed, so the
+  handbook and both `TowerAllDataRsp` briefs now leave out the others (`passed_corridor`, the
+  first visit's rule). The 12 summaries kept from the start of a schedule stay a plan pick.
+  In-game: DUN-55's floor 8 check, not run.
+- [12-05-2026] (05:55:30) `fix/tower-release-audit`: `TowerAllDataRsp.valid_tower_record_num`
+  is now sent as official 3.4 `requestAllData` does, the count of kept summaries, here the
+  finished periods past the corridor. `daily_floor_id` and `daily_level_index` stay unfilled.
+  In-game: DUN-55's `valid_tower_record_num` check, not run.
+- [12-05-2026] (06:43:10) `fix/tower-release-audit`, review fixes: since the 05:20 entry the
+  handbook and `monthly_brief` also leave out months short of the corridor. The 12 summaries pick
+  is gone, so this now matches official 3.4 `internalFinishSchedule`: a finished period short of
+  the corridor drops its summary at the rollover, and 24 finished summaries are kept besides the
+  running one, so a cleared period no longer falls out after 11 periods that never count (Schedule
+  rollover steps 1 and 4). DUN-107's next floor check is unticked, its code changed. In-game:
+  DUN-107's finished run check, not run.

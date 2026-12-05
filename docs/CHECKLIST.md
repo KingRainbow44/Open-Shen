@@ -215,10 +215,20 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **C-20** (built) `gcg hand <card_id>` puts an action card into the target's duel hand at once
   (official GM `HAND`), so a single-card check needs no drawing. Tests: ACC-313, then GCG-71,
   GCG-80.
+- [ ] **C-15** (fixed for rerun) After finishing commission 10102 and a relog, group
+  133001306 showed again and the camp 133001034 it replaced stayed away. The camp now returns as
+  soon as 133001306 stops being an active replacer (046, 12-05 entries). 133001306 showing again
+  is official: `relog` is a reconnect inside the grace, which keeps a finished task's groups until
+  the 1800 s or a logout; QST-117's check now logs out from the Paimon menu (060 daily state).
+  Tests: QST-117, then WLD-116.
 - [ ] **B8** (not a server position bug) `tp 494 613 -1601` inside dungeon 1139 (scene 20134)
   dropped the avatar to an `ABYSS` death, and so did revives at waypoint 7: the server sent the
   typed spot; the 7.2 client seems to draw no floor there (034, 12-04 entry). Rerun after a walk
   from the born point instead of `tp`. Tests: ACC-222, QST-108.
+- [ ] **B-39** (fixed for rerun) An open offering panel kept its old level after an offer: the
+  7.2 client redraws it only from the offering gadget its appear's `offering_info` names, which
+  the server never sent; offering gadgets now carry their script's `offering_config`. Tests:
+  FEA-140 (the Frostbearing Tree check; R-7's Fountain of Lucine waits on server data).
 
 ## 2. Unbuilt work
 
@@ -230,7 +240,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (274 tests): ACC-20, ACC-250, ACC-44, ACC-69, ACC-186, WLD-78, WLD-110, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-276, WLD-308, CMB-77, CMB-104, CMB-168, DUN-84, QST-84, QST-129, QST-130, QST-168, QST-171, FEA-47, FEA-135, FEA-161, FEA-165, FEA-219, HOM-23, HOM-43, HOM-55, HOM-61, HOM-64, HOM-66, HOM-69, HOM-82, GCG-42, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, ACC-271, CMB-163, DUN-111, WLD-261, ACC-42, GCG-41, QST-16, WLD-406, MP-63, MP-17, MP-22, MP-24, MP-71, MP-37, MP-38, MP-39, MP-42, PLT-153, WLD-70, GCG-102, HOM-42, CMB-166, HOM-77, WLD-49, WLD-72, WLD-258, GCG-106, QST-222, FEA-174, FEA-176, GCG-104, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, WLD-302, FEA-285, WLD-326, WLD-413, PRO-81, FEA-380, PRO-261, FEA-382, FEA-383, DUN-116, FEA-216, FEA-328, FEA-388, FEA-389, FEA-390, FEA-393, FEA-394, DUN-45, FEA-391, WLD-418, HOM-109, WLD-291, WLD-102, FEA-171, FEA-275, GCG-46, PLT-103, WLD-347, ACC-305, ACC-306, WLD-420, ACC-310, MP-73, MP-74, MP-12, MP-10, GCG-44, WLD-47, MP-75, CMB-177, WLD-404, QST-113, ACC-159, ACC-325 (its two checks need three clients)
+- [ ] **Batch 1** Co-op / second client (275 tests): ACC-20, ACC-250, ACC-44, ACC-69, ACC-186, WLD-78, WLD-110, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-276, WLD-308, CMB-77, CMB-104, CMB-168, DUN-84, QST-84, QST-129, QST-130, QST-168, QST-171, FEA-47, FEA-135, FEA-161, FEA-165, FEA-219, HOM-23, HOM-43, HOM-55, HOM-61, HOM-64, HOM-66, HOM-69, HOM-82, GCG-42, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, ACC-271, CMB-163, DUN-111, WLD-261, ACC-42, GCG-41, QST-16, WLD-406, MP-63, MP-17, MP-22, MP-24, MP-71, MP-37, MP-38, MP-39, MP-42, PLT-153, WLD-70, GCG-102, HOM-42, CMB-166, HOM-77, WLD-49, WLD-72, WLD-258, GCG-106, QST-222, FEA-174, FEA-176, GCG-104, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, WLD-302, FEA-285, WLD-326, WLD-413, PRO-81, FEA-380, PRO-261, FEA-382, FEA-383, DUN-116, FEA-216, FEA-328, FEA-388, FEA-389, FEA-390, FEA-393, FEA-394, DUN-45, FEA-391, WLD-418, HOM-109, WLD-291, WLD-102, FEA-171, FEA-275, GCG-46, PLT-103, WLD-347, ACC-305, ACC-306, WLD-420, ACC-310, MP-73, MP-74, MP-12, MP-10, GCG-44, WLD-47, MP-75, MP-76, CMB-177, WLD-404, QST-113, ACC-159, ACC-325 (its two checks need three clients)
 - [ ] **Batch 2** Fresh account (32 tests): ACC-89, ACC-169, WLD-95, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-133, PLT-141, PLT-224, FEA-174, QST-281, QST-294, CMB-172, WLD-291, FEA-176, FEA-398, FEA-403, ACC-70, ACC-324
 - [ ] **Batch 3** Needs a pack edit (94 tests): WLD-87, WLD-117, WLD-118, WLD-190, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, DUN-21, ACC-101, QST-240, QST-269, FEA-176, QST-181, QST-237, WLD-113, WLD-221, WLD-222, WLD-254, WLD-305, DUN-94, QST-39, QST-253, QST-236, QST-246, FEA-137, FEA-138, FEA-220, HOM-108, GCG-104, FEA-234, QST-160, QST-167, FEA-381, FEA-318, WLD-62, WLD-324, QST-231, FEA-51, ACC-121, FEA-398, DUN-119, GCG-22
 - [ ] **Batch 4** Needs time shift / reset (49 tests): ACC-86, ACC-205, WLD-173, WLD-177, WLD-178, WLD-238, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-47, HOM-60, GCG-42, GCG-102, FEA-364, FUT-11, FUT-12, ACC-101, FEA-173, QST-114, FEA-266
@@ -278,7 +288,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (2 tests): ACC-205
 - [ ] **ACC 1.40** Item, prop and character commands (2 tests): ACC-326
 - [ ] **ACC 1.41** World and combat commands (6 tests): ACC-230, ACC-315, ACC-316, ACC-322, ACC-327, ACC-328
-- [ ] **ACC 1.42** Quest commands (3 tests): ACC-234, ACC-274
+- [ ] **ACC 1.42** Quest commands (5 tests): ACC-234, ACC-274, ACC-329
 - [ ] **ACC 1.43** Session, server and clock commands (2 tests): ACC-239, ACC-325
 - [ ] **ACC 1.44** Feature commands (8 tests): ACC-244, ACC-276, ACC-312, ACC-313, ACC-319, ACC-323
 - [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5, WLD-12
@@ -295,8 +305,8 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.12** Game time (2 tests): WLD-92, WLD-94
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (2 tests): WLD-96, WLD-97
 - [ ] **WLD 2.14** Cutscenes and avatar routes (2 tests): WLD-101, WLD-103
-- [ ] **WLD 3.1** Group loading and unloading (16 tests): WLD-107, WLD-109, WLD-111, WLD-112, WLD-114, WLD-116, WLD-119, WLD-120, WLD-121, WLD-122, WLD-108, WLD-106
-- [ ] **WLD 3.2** Suites and flow groups (9 tests): WLD-124, WLD-125, WLD-126, WLD-128, WLD-129
+- [ ] **WLD 3.1** Group loading and unloading (17 tests): WLD-107, WLD-109, WLD-111, WLD-112, WLD-114, WLD-116, WLD-119, WLD-120, WLD-121, WLD-122, WLD-108, WLD-106
+- [ ] **WLD 3.2** Suites and flow groups (11 tests): WLD-124, WLD-125, WLD-126, WLD-128, WLD-129
 - [ ] **WLD 3.3** Triggers, events, variables and timers (3 tests): WLD-130, WLD-134, WLD-135
 - [ ] **WLD 3.4** Regions (7 tests): WLD-136, WLD-137, WLD-140, WLD-138
 - [ ] **WLD 3.5** Group members, tides and pool tides (6 tests): WLD-141, WLD-142, WLD-143, WLD-145
@@ -342,7 +352,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.16** Fight statistics (3 tests): CMB-85, CMB-86
 - [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (9 tests): CMB-88, CMB-91, CMB-95, CMB-166, CMB-169, CMB-97, CMB-98
 - [ ] **CMB 7.18** Ability actions and values (5 tests): CMB-104, CMB-105, CMB-111, CMB-173
-- [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (5 tests): CMB-114, CMB-115, CMB-116
+- [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (6 tests): CMB-114, CMB-115, CMB-116
 - [ ] **CMB 7.20** Ability ScriptLib bindings (4 tests): CMB-117, CMB-118, CMB-119
 - [ ] **DUN 8.1** Group challenges: start, banners, timers and view (3 tests): DUN-1, DUN-3, DUN-5
 - [ ] **DUN 8.2** Group challenge conditions (13 tests): DUN-7, DUN-9, DUN-10, DUN-11, DUN-12, DUN-77, DUN-78
@@ -354,10 +364,10 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.10** Settle and the result screen (1 test): DUN-39
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
-- [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (11 tests): DUN-53, DUN-54, DUN-102, DUN-55, DUN-115
+- [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (14 tests): DUN-53, DUN-54, DUN-102, DUN-55, DUN-115
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (3 tests): DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-62, DUN-63, DUN-64, DUN-66
-- [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (2 tests): DUN-68, DUN-70
+- [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-70, DUN-107
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (17 tests): QST-3, QST-9, QST-10, QST-13, QST-18, QST-16, QST-297
 - [ ] **QST 9.2** The quest log, variables and quest notifies (9 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29
 - [ ] **QST 9.3** Accept conditions (2 tests): QST-32, QST-261
@@ -402,6 +412,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.12** Visitors (1 test): HOM-90
 - [ ] **HOM 11.15** Home galleries and group records (8 tests): HOM-81
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
+- [ ] **GCG 12.1** Unlocking the card game and Invokation level (2 tests): GCG-3
 - [ ] **GCG 12.4** Starting a duel (14 tests): GCG-102, GCG-103, GCG-106
 - [ ] **GCG 12.10** Duel rules engine (3 tests): GCG-57
 - [ ] **MP 13.1** Co-op availability and the co-op screen (9 tests): MP-1, MP-2, MP-6
@@ -575,7 +586,9 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 widget config of 220133, which the pack's `ConfigWidgetNew` lacks, 059 12-03): QST-59 (test)
 - [ ] client recovery (the version dump, then IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: trace RVA 0xBDB6C30, the `AvatarChangeAnimHashReq` builder, with its caller while switching avatars and walking, sprinting and standing; caller 0xA9B2FA0 is an animator state event, 0x10FF4490 the humanoid move tick, 009 12-04): ACC-297 (test)
-- [ ] client recovery (a runtime read of the 7.2 client at worktop 102001 of group 133314102, gadget 70350082, which appears with `is_enable_interact` and option 177 but shows no prompt while worktops of 70360001 do: read its gadget row's flag at offset 0x68 (`AEJOIFBFFLF`, set on no other `Challengestarter_01` worktop), whether its interaction component lists option 177, and whether its field (`CircleR1.5`, `AllAvatars`) reports the avatar inside, C-27): DUN-14 (test), DUN-15 (test)
+- [ ] client recovery (a runtime read of the 7.2 client at worktop 102001 of group 133314102, gadget 70350082, which appears with `is_enable_interact` and option 177 but shows no prompt while worktops of 70360001 do: read its gadget row's flag at offset 0x68 (`AEJOIFBFFLF`, a column 3.4 lacks, set on 160 gadgets among them the other sandworm starters 70350083 and 70350084; the interaction component's own interact check reads no gadget row), whether its interaction component lists option 177, and whether its field (`CircleR1.5`, `AllAvatars`) reports the avatar inside, C-27): DUN-14 (test), DUN-15 (test)
+- [ ] client recovery (a runtime read of the 7.2 client, on a build with the father-banner fix: the challenge side panel (`MonoLevelChallengeSide`) is built on a child's `DungeonChallengeBeginNotify` (`father_index` set and not its own index) only when one of the child row's two text hashes (row offsets 0x40, then 0x34) resolves non-empty, and stays shown only once the father's begin (`father_index` equal to its own index) came first; ours sends both in that order, so if the panel is still missing read child 2012003's resolved text and the side module's fields +0x20 to +0x28, B-51): DUN-14 (test)
+- [ ] client recovery (a runtime read of the 7.2 client in the Cat's Tail: which talk or menu opens the card game shop, shop 217; the client's card shop module opens a tab only with open state 3311 `OPEN_STATE_GCG_SHOP_SYSTEM` (card game level 1) and the tab row's own open state, and Prince (NPC 1713) is placed by the client's own room data, no group spawns him, C-4): FEA-38 (test), PRO-297 (test), PRO-140 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: trace RVAs 0x13A39630 (the dungeon quit) and 0x8287380 (its dialog test, read the return) while picking Leave Domain in dungeon 10001; a char master row sends `PlayerQuitDungeonReq` once the quit runs, so no call means the pause menu never reaches it, 009 12-04): DUN-85 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the command a running hide and seek play's leave flow sends, `PlayerGetForceQuitBanInfoReq`; no static candidate is left, 009 12-03): FEA-331 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: how the duel page shows a side's reserve from `GCGPlayerField.waiting_list`, an entry, a defeated character leaving the zone and a side with no character on stage until its pick): GCG-16 (test), GCG-103 (test)
@@ -649,7 +662,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
 - [ ] server data (079 "Gadget play configs"): WLD-202 (test)
 - [ ] server data (079 "Gallery and activity ability groups", the 335 of the 575 gallery names the pack does not define): WLD-331
-- [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and the weapons of 60 of the 124 avatars, 12-04): ACC-177 (test)
+- [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and the weapons of 57 of the 124 avatars, 12-05): ACC-177 (test)
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
 - [ ] server data (079 "Group link bundle server fields", all but the 219 bundle defaults the pack holds): FEA-171, FEA-172
@@ -668,15 +681,16 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Mp play and scene play invite countdown"): FEA-215, FEA-330 (test)
 - [ ] server data (079 "Natlan bounty fights and rewards"): FEA-352 (test)
 - [ ] server data (079 "On-gain chest drops"): ACC-303
+- [ ] server data (079 "Offering gadget ids"): FEA-140 (test)
 - [ ] server data (079 "Pari search hint gadgets"): FEA-173 (test)
 - [ ] server data (079 "Photo positions of later photo activities"): FEA-397
 - [ ] server data (079 "Platform exclusive gliders", gliders newer than 3.4): ACC-285
 - [ ] server data (079 "Platform exclusive weapon affixes", weapons newer than 3.4): CMB-153
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159 (test), WLD-364
 - [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39 (test), QST-59 (test), QST-76 (test), QST-221 (test), QST-77 (test), QST-102 (test), QST-145 (test), QST-286 (test), QST-71
-- [ ] server data (079 "Quest accept data"): QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
-- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40 (test), QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
-- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"): QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40 (test), QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
 - [ ] server data (079 "Quest check rolls"): QST-59 (test), QST-286 (test)
 - [ ] server data (079 "Random tasks and encounter quests", the steps' exclusive and shared NPC lists): QST-297 (test)
@@ -687,7 +701,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, PLT-164 (test), CMB-83 (test), DUN-12 (test), FEA-377 (test), FEA-402 (test)
 - [ ] server data (079 "Sign-in, bonus and op activity schedules", every window but bonus activities 50001 to 50003): FEA-243, FEA-364, WLD-397 (test), PRO-128
-- [ ] server data (079 "Snezhnaya energy open state"): CMB-116 (test)
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test), WLD-417 (test)
 - [ ] server data (079 "Snezhnaya train calls"): CMB-173 (test)
 - [ ] server data (079 "Spring const slots"): CMB-170 (test), CMB-171 (test)

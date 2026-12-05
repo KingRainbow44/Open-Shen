@@ -114,6 +114,7 @@ fn build(r: &mut Registrar) {
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<event::GroupEventHooks>();
     world.init_resource::<event::LoopCounts>();
+    world.init_resource::<event::TriggerLoops>();
     world.init_resource::<group::GroupIndex>();
     world.init_resource::<group::PatternGroupIndex>();
     world.init_resource::<load::GroupReload>();

@@ -343,6 +343,12 @@ pub(crate) const GLIDER_FIRST: QuestId = QuestId(95301);
 pub(crate) const GLIDER_STEP: QuestId = QuestId(95302);
 pub(crate) const GLIDER_LAST: QuestId = QuestId(95303);
 
+/// Repeatable, GM-only steps; the middle one's finish exec rolls back to the first.
+pub(crate) const LOOP_MAIN: MainQuestId = MainQuestId(997);
+pub(crate) const LOOP_FIRST: QuestId = QuestId(99701);
+pub(crate) const LOOP_BACK: QuestId = QuestId(99702);
+pub(crate) const LOOP_LAST: QuestId = QuestId(99703);
+
 /// Accepted while the current avatar stands in `REGION` of `REGION_GROUP`, as 7302301 waits.
 pub(crate) const REGION_QUEST: QuestId = QuestId(95401);
 const REGION_MAIN: MainQuestId = MainQuestId(954);
@@ -909,6 +915,7 @@ pub(crate) fn test_tables() -> QuestTables {
     )];
     subs.push(checked);
     subs.extend(glider_subs(&state));
+    subs.extend(loop_subs(&state));
     subs.extend(cricket_subs(&state));
     subs.extend(refresh_subs(&state));
     subs.extend(multi_fail_subs(&state));
@@ -1010,6 +1017,10 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(MISC_RENAME_MAIN, PlayMode::All),
         main_row(CHECK_MAIN, PlayMode::All),
         main_row(GLIDER_MAIN, PlayMode::All),
+        MainQuestRow {
+            repeatable: true,
+            ..main_row(LOOP_MAIN, PlayMode::All)
+        },
         main_row(CRICKET_MAIN, PlayMode::Single),
         main_row(CRICKET_OR_MAIN, PlayMode::Single),
         main_row(HELD_REFRESH_MAIN, PlayMode::Single),
@@ -2250,6 +2261,21 @@ fn glider_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Sub
     last.finish_parent = true;
 
     vec![first, glider, last]
+}
+
+fn loop_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let gm_only = || state(QuestId(4242), QuestState::Finished);
+
+    let mut back = sub(LOOP_BACK, LOOP_MAIN, 2, gm_only());
+    back.finish_exec = vec![QuestExec {
+        kind: TypeName::Known(QuestExecType::RollbackQuest),
+        params: vec![LOOP_FIRST.0.to_string().into()],
+    }];
+
+    let mut last = sub(LOOP_LAST, LOOP_MAIN, 3, gm_only());
+    last.finish_parent = true;
+
+    vec![last, back, sub(LOOP_FIRST, LOOP_MAIN, 1, gm_only())]
 }
 
 fn cricket_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {

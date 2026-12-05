@@ -2039,3 +2039,6 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   that branch for every target, so the check covers every rewind step. Test
   `forcing_a_rewind_step_whose_accept_conds_fail_warns_that_a_relog_drops_it`, seen failing on a
   `todo!()` first. No in-game check: console reply text only.
+- [12-05-2026] (07:07:18) The live pack carries accept rows for 7066604, 7066704, 7066801 and
+  7066901 (`QUEST_COND_GCG_EXP_OVERFLOW` on the lock's level), the four steps the 11-26 lines
+  above left with none (079 "Quest accept data").

@@ -163,7 +163,10 @@ attached for, Open Shen milestone and owner.
   `MpPlayRewardComp` (type `MpPlayRewardPoint`): M8, `051_WORLD_PLAY`.
 - `HomeGatherComp`: `052_WORLD_HOME`.
 - `OfferingComp` (type `OfferingGadget`), `DeshretObeliskComp`: M8, component here, progress in
-  `069_FEATURE_EXPLORATION`.
+  `069_FEATURE_EXPLORATION`. `Offering` holds the script's `offering_config.offering_id` and fills
+  the appear's `offering_info`, which the 7.2 client needs to redraw an open offering panel;
+  most post-3.4 groups lack the key (079#offering-gadget-ids). Official 3.4 drops a gadget whose
+  offering id is invalid; ours still appears, with no `Offering` and no `offering_info`.
 - `MiracleRingComp`, `WidgetGadgetComp` (type `WidgetGadget`): M8, component here, owner
   `072_FEATURE_WIDGET`.
 - `FishPoolComp` (type `FishPool`) and `MonsterFishComp`: M8, here ("Fish pools"); the player
@@ -304,12 +307,15 @@ gadget loaded from its saved part starts its clock at the spawn.
   param2: config_id, param3: old, source_eid }` to its group (Grasscutter and AstaPS pass state and
   config id in that order; `param3` is agent), then emit `GadgetStateChanged`.
 - `set_interactable` sends the same notify with the unchanged state.
-- `revert_to_script` (046's `revert` builder, used by suite refresh) sets the script state and
-  the script's `is_enable_interact` alone (official `revertInitState` never reruns
-  `GatherComp::initByConfig`, so a kept gather point with `initDisableInteract` comes back
-  enabled), resets worktop options to the script's `worktop_config.init_options`, drops the group's saved parts (official `cleanBin`) and leaves a
-  platform alone (official `PlatformComp` has no revert). A chest recorded in `opened_chests` stays `ChestOpened` and disabled, so a
-  kept refresh never reopens it; 046's `clean` clears the records first, so under
+- `revert_to_script` (046's `revert` builder, used by suite refresh) refuses, so 046 rebuilds
+  the gadget, unless official `revertInitState` would accept: only a gear, a common chest or a
+  gadget with no official comp (no nonzero `interact_id`, platform, script `point_type` or
+  crucible play) reverts in place. It sets the script state and the script's
+  `is_enable_interact` alone (official `revertInitState` never reruns `GatherComp::initByConfig`)
+  and drops the group's saved parts (official `cleanBin`). A worktop, a platform or a gather
+  point is rebuilt, so it comes back with its script options, stopped at its script spot or with
+  its gather row's interact flag. A chest recorded in `opened_chests` stays `ChestOpened` and
+  disabled, so a kept refresh never reopens it; 046's `clean` clears the records first, so under
   `ChestRecords::Clear` a kept chest closes again.
 - State meaning the server enforces: a chest opens only from `Default` (official
   `ChestComp::interactCheck`), `ChestLocked` answers `Retcode::CHEST_IS_LOCKED`; everything else
@@ -1187,8 +1193,8 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
 - First sight, official `onEnterPlayerView`: the first time the gadget enters any player's view
   (040's `ViewHooks::entered`, after the appear), a `start_route` platform with a route starts.
   The plan's "starts at spawn" is replaced.
-- `revert_to_script` leaves the platform alone: official `revertInitState` runs only the chest and
-  gear overrides, `PlatformComp` has none. This replaces "stops a started platform".
+- A suite refresh rebuilds a kept platform: official `PlatformComp` has no `revertInitState`, so
+  the base refuses and `cleanSuite` removes it. This replaces "stops a started platform".
 - `ROUTE_TYPE` (`RouteType`: `OneWay` 0, `Reciprocate` 1, `Loop` 2, official
   `script_lib_base`) joins `SANDBOX_TABLES`, and so does `ROUTE_RECORD_MODE` (`RouteRecordMode`:
   `None` 0, `Prereach` 1, `Reach` 2).
@@ -2393,7 +2399,7 @@ Unit tests:
   `a_platform_route_carries_no_reach_event_like_official_to_client`,
   `turn_mode_puts_every_point_at_the_gadget`,
   `euler_angles_convert_like_unity_quaternion_euler`, `a_platform_appears_with_its_platform_info`,
-  `a_suite_refresh_revert_leaves_a_running_platform_running`.
+  `a_suite_refresh_rebuilds_a_running_platform_stopped_at_its_script_spot`.
 - `consts.rs`: `route_type_values_match_the_official_table`.
 
 Pack test, run when `OPEN_SHEN_TEST_PACK` names the 7.2 pack and skipped with a line when unset:
@@ -2911,8 +2917,9 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   platforms, start, stop, route change and point arrays with their notifies, first sight start
   through `ViewHooks::entered`, `PlatformInfo` in the appear, `PlatformPartBin` 102 for `Config`
   platforms, and `RouteType` in `SANDBOX_TABLES`. No server simulation: route ids are relayed,
-  not checked, since the pack defines no scene 3 route. `revert_to_script` leaves platforms alone,
-  as official. 22 tests, seen failing on `todo!()` stubs.
+  not checked, since the pack defines no scene 3 route. `revert_to_script` leaves platforms alone
+  (since replaced: a suite refresh rebuilds them, as official). 22 tests, seen failing on
+  `todo!()` stubs.
 - [11-19-2026] (00:35:40) Review fixes: `set_point_array` refuses an empty point list and resolves
   the point array before its points; routes go out without `has_reach_event`, as official
   `toClient`; `set_route` answers the same route id before `FixedRoute`; `PlatformInfo` always

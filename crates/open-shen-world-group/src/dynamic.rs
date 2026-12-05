@@ -135,12 +135,16 @@ pub fn unregister_dynamic_group(
         scene: scene_entity,
         group,
     });
-    let Some(loaded) = loaded else {
-        return;
-    };
-    world.entity_mut(loaded).insert(UnregisterCleared);
+    if let Some(loaded) = loaded {
+        world.entity_mut(loaded).insert(UnregisterCleared);
+        if unload == Unload::Now {
+            unload_group(world, loaded, UnloadReason::Unregistered);
+        }
+    }
+
+    // Official reloads only a forced unregister; the other waits for the next reload.
     if unload == Unload::Now {
-        unload_group(world, loaded, UnloadReason::Unregistered);
+        reload_scene(world, scene_entity);
     }
 }
 
@@ -198,11 +202,28 @@ pub(crate) fn drop_registrations(world: &mut World, player: Entity) {
         return;
     };
 
+    let mut dropped = BTreeSet::new();
     // Saves stay: the next login's cleanup drops the ones nobody registers again.
-    world.resource_mut::<DynamicGroups>().0.retain(|_, entry| {
-        entry.owners.remove(&uid);
-        !entry.owners.is_empty()
-    });
+    world
+        .resource_mut::<DynamicGroups>()
+        .0
+        .retain(|(scene, _), entry| {
+            entry.owners.remove(&uid);
+            let held = !entry.owners.is_empty();
+            if !held {
+                dropped.insert(*scene);
+            }
+            held
+        });
+
+    for scene in dropped {
+        let Some(scene) = scene_entity(world, scene) else {
+            continue;
+        };
+        if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&scene) {
+            record.requested = true;
+        }
+    }
 }
 
 /// 060's `RegisterDailyTaskGroups`: dynamic groups owned by the uid.

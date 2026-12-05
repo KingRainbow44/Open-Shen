@@ -375,6 +375,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - [12-03-2026] Filled from official 3.4 data, on `feat/player-avatar-duplicate-conversion`: the
   duplicate character conversion entry (the card change table) and the summer time float signal
   order entry (`relativeOrder`); the card game card count limits entry gets its equal fallback.
+- [12-05-2026] A dated line under the GCG Heated Battle Mode rules entry: the AI seat's name and
+  profile picture in a lone match's confirm prompt (074, `fix/gcg-heated-battle-solo-match`).
 
 ## Entries
 
@@ -1644,6 +1646,9 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   10 giving steps with no row (7369501, 7465101 to 7465801, 7727903), which the chain check stalls
   `GivingNeverOpened`. Recoverable per step as for B12: the `GivingRecordChangeNotify` (down,
   22665, `is_deactive` false) and the `QuestListUpdateNotify` (down, 24303) in the same burst.
+- [12-05-2026] plan 074 (GCG-3): the live pack carries accept rows for 7066604, 7066704, 7066801
+  and 7066901 (`QUEST_COND_GCG_EXP_OVERFLOW` on the lock's level), so the 11-23 and 11-26 lines
+  above no longer hold for them and feature-gcg skips none of the four level locks.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -4417,6 +4422,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   every skill order, every artifact set and the other 62 avatars' weapons.
 - [12-04-2026] ACC-177: pack `7.2.0-wave105` gives 64 of the 124 rows `weapons`. Still missing:
   every skill order, every artifact set and the other 60 avatars' weapons.
+- [12-05-2026] ACC-177: pack `7.2.0-wave106` gives 67 of the 124 rows `weapons`. Still missing:
+  every skill order, every artifact set and the other 57 avatars' weapons.
 
 ### GCG tavern character quests
 
@@ -6055,8 +6062,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
     `ModifyAdd` of 510202 or 510203 (or none) when a defeated character is revived.
   - `PlayerGCGMatchDismissNotify` (down, 23926): a refused festival match, for its punish times.
   - A pick match queued alone: the time from `PlayerStartMatchRsp` to `PlayerMatchSuccNotify`
-    whose `gcg_match_info` names no second player gives the AI wait; `GCGPickDetailNotify`
-    (down, 25716) then names the draft's game and match.
+    whose second entry is the AI (uid 0) gives the AI wait; `GCGPickDetailNotify` (down, 25716)
+    then names the draft's game and match.
 - **Derivation:** the brief's game id per match id gives the match row's game; the snapshot names
   the cards each mode places and on whom; the packs around each mode's rule (the roll's faces,
   the revised costs once per round, the second action after a defeat) give the scripts' triggers
@@ -6065,6 +6072,16 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Recoverable:** partial: the game per match and the cards placed are full; the hidden cards'
   scripts only through their effects.
 - **Recorded:** `[11-29-2026]` plan 074, `feat/feature-gcg-heated-battle-mode`.
+- `[12-05-2026]` The AI seat's entry in a lone match's `PlayerMatchSuccNotify` (071): official
+  names it from `GCGMatchNameExcelConfig` (a name list per internal or public server, shared by
+  every match) and draws its profile picture from the match row's `ai_profile_pictrue_list`.
+  Official 3.4 data holds the name list and match 1's pictures; the server reads them from the
+  optional `Server/Gcg/MatchName.json` (`isInternalServer`, `name`) and the match row's
+  `aiProfilePictrueList`, else sends no name and a fixed picture. Only the post-3.4 match rows,
+  such as the Heated Battle Mode ones, lack pictures. Packet: the AI match's
+  `PlayerMatchSuccNotify` (down, 20579), whose `gcg_match_info.player_list` second entry carries
+  `profile_picture.avatar_id`; a few dozen AI matches per match id give each row's pictures
+  (074, `fix/gcg-heated-battle-solo-match`).
 
 ### Irodori poetry inspiration
 
@@ -7079,3 +7096,23 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   packet set from an account crossing the unlock.
 - **Recoverable:** full, from one account crossing the unlock.
 - **Recorded:** `[12-05-2026]` plan 045, `fix/game-frigid-bar-entry` (CMB-116).
+
+### Offering gadget ids
+
+- **Plans:** `048_WORLD_GADGET.md` (world-gadget `gadget.rs`, `Offering`), `069_FEATURE_EXPLORATION.md`
+  (offerings).
+- **Missing:** the group script key `offering_config = { offering_id = N }` on the offering
+  gadgets of post-3.4 groups. Only four pack scripts carry it (offerings 1, 2, 4 and 5); the
+  `OfferingGadget` members of groups 133116139, 133317140, 133402086, 133501230, 133602047,
+  133606149, 133608022, 133610070, 133611447, 133706016, 133722211, 201159003, 201164001,
+  610201004, 610227017 and 610301100 lack it, so they appear without `offering_info` and the 7.2
+  client never plays their level cutscene nor redraws their open panel (FEA-140's Fountain of
+  Lucine check).
+- **Why server-side:** the key lives in the server's group scripts; the client only sees the
+  `offering_info` the server builds from it.
+- **Packets:** `SceneEntityAppearNotify` (down, 4469) as each of those groups loads: the gadget
+  entity's `SceneGadgetInfo` with its `group_id`, `config_id` and `offering_info.offering_id`.
+- **Derivation:** `group_id` and `config_id` name the script entry, `offering_info.offering_id`
+  is its `offering_config.offering_id`. One appear per group.
+- **Recoverable:** full, one appear per group.
+- **Recorded:** `[12-05-2026]` plans 048 and 069, `fix/client-recovery-offering-bounty` (FEA-140).

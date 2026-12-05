@@ -4,7 +4,7 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::basic::level::add_exp;
-use open_shen_player_core::basic::open_state::{self, OpenStateId};
+use open_shen_player_core::basic::open_state::{self, OpenStateId, OpenStates};
 use open_shen_player_core::basic::props::{PlayerProp, level, prop};
 use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
@@ -971,6 +971,34 @@ fn a_gm_finish_that_ends_the_glider_main_past_its_glider_step_makes_the_player_f
     let parent = book.parent(GLIDER_MAIN).map(|parent| parent.state);
     assert_eq!(parent, Some(ParentQuestState::Finished));
     assert_eq!(prop(&world, player, PlayerProp::IsFlyable), 1);
+}
+
+/// Main 7011's step whose finish batch-sets 7001 (the frigid bar's unlock) and 7008.
+const SNEZHNAYA_ENERGY_STEP: QuestId = QuestId(701113);
+const SNEZHNAYA_OPEN_STATES: [OpenStateId; 2] = [OpenStateId(7001), OpenStateId(7008)];
+
+#[test]
+fn finishing_701113_opens_the_snezhnaya_energy_states_7001_and_7008() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    let held = |world: &World| {
+        let states = world.get::<OpenStates>(player).unwrap();
+        SNEZHNAYA_OPEN_STATES.map(|id| states.get(id))
+    };
+
+    force_accept(&mut world, player, SNEZHNAYA_ENERGY_STEP, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    let before = held(&world);
+    force_finish(&mut world, player, SNEZHNAYA_ENERGY_STEP).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    assert_eq!(before, [0, 0]);
+    assert_eq!(held(&world), [1, 1]);
 }
 
 /// A visible step finished by its plot, and the talk that finishes its hidden partner.

@@ -2171,3 +2171,31 @@ its permission node).
   `is_move_pos_on_login_`. No server change; already pinned by
   `a_lower_mains_rewind_point_takes_the_login_before_a_later_mains_room_point`. Relog-in-zone
   checks need an account with 351 finished (or no live main with a rewind point).
+- [12-05-2026] (00:24:46) On `fix/game-console-quest-finish-parent`: `force_finish_parent(world,
+  player, main) -> Result<(), Retcode>`, official GM `QUEST FINISH FATHER`
+  (`forceAcceptAndFinishParentQuestByGM`): `QUEST_NOT_EXIST` unless the player holds the parent
+  (finished or not) and every step has a row; then each step by `order` (a random parent's rolled
+  steps) gets `force_accept` with `Gate::Honour` (a held parent skips the gate; a refusal is logged
+  at debug, as official ignores it), then `force_finish` unless a finish exec is
+  `QUEST_EXEC_ROLLBACK_QUEST`, stopping after the first finish that leaves the parent's
+  `total_finish_count` above 0. Each finish is the normal path, so the parent's own finish raises
+  `ParentQuestStateChanged` and rechecks `MainQuestFinished` (074's level lock lifts on it).
+  Official's GM `FINISH FATHER` passes `is_notify = false` and `FINISH FATHERV2` true; ops here
+  always tell the client, so this is the V2 form. Tests
+  `a_gm_parent_finish_finishes_each_step_in_order_and_raises_the_parent_finish`,
+  `a_gm_parent_finish_leaves_a_step_whose_finish_rolls_back_accepted` and
+  `a_gm_parent_finish_refuses_a_main_the_player_never_started` (fixture main 997), seen failing on
+  `todo!()` first.
+- [12-05-2026] (07:07:18) On `fix/game-console-quest-finish-parent`, review fixes:
+  `force_finish_parent` returns `Result<bool, QuestError>`: `UnknownMain` (new, `QUEST_NOT_EXIST`)
+  for a main with no row, `ParentNotLive` for one the player never held, `UnknownQuest` for a step
+  with no row, and `Ok(true)` once a step's finish raised the parent's `total_finish_count` above
+  its count before the walk, which ends the walk. Official ends it on any count above 0, so there a
+  repeatable main finished before stops after its first step; here it walks on to its next end.
+  Official skips the finish on `QUEST_EXEC_ROLLBACK_QUEST` (14) only, not on
+  `QUEST_EXEC_ROLLBACK_PARENT_QUEST` (30). Official's forced GM accept still runs
+  `internalStartQuest`'s `canStartQuest` (chapter level, NPC and place occupancy), so
+  `Gate::Honour` stays. Fixture main 997 is repeatable now. Tests
+  `a_gm_parent_finish_of_a_repeatable_main_finished_before_walks_on_to_its_next_end`,
+  `a_gm_parent_finish_of_a_main_already_ended_ends_nothing` and
+  `a_gm_parent_finish_refuses_a_main_with_no_row`, seen failing on `todo!()` first.

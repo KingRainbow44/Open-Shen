@@ -153,8 +153,8 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "quest",
             aliases: &["q"],
-            usage: "quest accept|finish <quest_id> [--force] | quest clear <main_id>",
-            summary: "accept or finish a quest, or restart a main; --force accepts past the gate",
+            usage: "quest accept|finish <quest_id> [--force] | quest clear|finish-parent <main_id>",
+            summary: "accept or finish a quest, restart or finish a main; --force skips the gate",
             node: Some("command.quest"),
             target: TargetRule::Online,
             kind: SpecKind::Op(quest),
@@ -2649,18 +2649,23 @@ fn godmode(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError>
     })))
 }
 
-/// `--force` skips the startability gate, so it means nothing to `finish` or `clear`.
+/// `--force` skips the startability gate, so it means nothing past `accept`.
 fn quest(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgError> {
     let force = args.flag("force");
-    let action = match args.word("accept, finish or clear")? {
+    let action = match args.word("accept, finish, clear or finish-parent")? {
         "accept" => QuestAction::ACCEPT,
-        "finish" | "clear" if force => return Err(ArgError::TrailingArgs("--force".to_owned())),
+        "finish" | "clear" | "finish-parent" if force => {
+            return Err(ArgError::TrailingArgs("--force".to_owned()));
+        }
         "finish" => QuestAction::FINISH,
         "clear" => QuestAction::CLEAR,
+        "finish-parent" => QuestAction::FINISH_PARENT,
         other => return Err(ArgError::UnknownChoice(other.to_owned())),
     };
     let quest_id = match action {
-        QuestAction::CLEAR => args.id("main_id", NameKind::Quest, names)?,
+        QuestAction::CLEAR | QuestAction::FINISH_PARENT => {
+            args.id("main_id", NameKind::Quest, names)?
+        }
         _ => args.quest(action, names)?,
     };
 
@@ -3140,7 +3145,15 @@ mod tests {
             Err(ArgError::TrailingArgs("--force".to_owned()))
         );
         assert_eq!(parse(quest, "clear"), Err(ArgError::Missing("main_id")));
-        let missing = ArgError::Missing("accept, finish or clear");
+        assert_eq!(
+            parse(quest, "finish-parent 70666"),
+            Ok(quest_op(QuestAction::FINISH_PARENT, 70666, false))
+        );
+        assert_eq!(
+            parse(quest, "finish-parent 70666 --force"),
+            Err(ArgError::TrailingArgs("--force".to_owned()))
+        );
+        let missing = ArgError::Missing("accept, finish, clear or finish-parent");
         assert_eq!(parse(quest, ""), Err(missing));
         assert_eq!(parse(quest, "accept"), Err(ArgError::Missing("quest_id")));
     }

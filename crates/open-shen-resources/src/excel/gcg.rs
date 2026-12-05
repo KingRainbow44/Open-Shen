@@ -17,6 +17,7 @@ use crate::server::gcg_ai::{
 };
 use crate::server::gcg_card_limit::{CARD_LIMIT_OVERLAY, GcgCardLimitRow};
 use crate::server::gcg_card_preview::{CARD_PREVIEW_OVERLAY, GcgCardPreviewRow};
+use crate::server::gcg_match_name::{GcgMatchNameRow, MATCH_NAME_OVERLAY};
 use crate::server::gcg_pick_draft::{GcgPickDraftRow, PICK_DRAFT_OVERLAY};
 use crate::server::gcg_pve_intention::{GcgPveIntentionRow, PVE_INTENTION_OVERLAY};
 use crate::table::{Row, Table};
@@ -888,6 +889,8 @@ pub struct GcgMatchRow {
     pub id: u32,
     /// The game a lone player's AI fallback plays; server data, 0 without it.
     pub ai_game_id: u32,
+    /// Official 3.4's AI seat pictures, misspelt as there; server data, empty without it.
+    pub ai_profile_pictrue_list: Vec<u32>,
 }
 
 impl Row for GcgMatchRow {
@@ -1427,6 +1430,8 @@ pub struct GcgTables {
     /// Keyed by character card id.
     pub proficiency_rewards: Table<GcgProficiencyRewardRow>,
     pub matches: Table<GcgMatchRow>,
+    /// The optional `Server/Gcg/MatchName.json`, every match's AI seat names; empty without it.
+    pub match_names: Vec<GcgMatchNameRow>,
     pub arena_schedules: Table<GcgArenaScheduleRow>,
     pub arena_values: Table<GcgArenaValueRow>,
     pub pve_challenges: Table<GcgPveChallengeRow>,
@@ -1509,6 +1514,7 @@ impl GcgTables {
             level_locks: load.table(LEVEL_LOCK_EXCEL),
             proficiency_rewards: load.table(PROFICIENCY_REWARD_EXCEL),
             matches: load.table(MATCH_EXCEL),
+            match_names: load.optional_rows(MATCH_NAME_OVERLAY),
             arena_schedules: load.optional_table(ARENA_SCHEDULE_EXCEL),
             arena_values: load.optional_table(ARENA_VALUE_EXCEL),
             pve_challenges: load.optional_table(PVE_CHALLENGE_EXCEL),
@@ -1643,6 +1649,13 @@ impl GcgLoad<'_> {
 
     fn optional_table<R: Row + DeserializeOwned>(&mut self, path: &str) -> Table<R> {
         self.read(path, Presence::Optional)
+    }
+
+    fn optional_rows<R: DeserializeOwned>(&mut self, path: &str) -> Vec<R> {
+        read_rows(self.pack, path, Presence::Optional).unwrap_or_else(|error| {
+            self.errors.push(error);
+            Vec::new()
+        })
     }
 
     fn read<R: Row + DeserializeOwned>(&mut self, path: &str, presence: Presence) -> Table<R> {
@@ -1854,7 +1867,11 @@ mod tests {
 
     #[test]
     fn a_festival_or_arena_match_id_the_match_table_lacks_reads_as_an_id_only_row() {
-        let match_row = |id, ai_game_id| GcgMatchRow { id, ai_game_id };
+        let match_row = |id, ai_game_id| GcgMatchRow {
+            id,
+            ai_game_id,
+            ..GcgMatchRow::default()
+        };
         let matches = vec![match_row(1, 0), match_row(101, 7)];
         let matches = Table::from_rows("matches", matches).unwrap();
 
@@ -2288,6 +2305,15 @@ mod tests {
 
         assert_eq!(row(r#"{"id": 1, "aiGameId": 10}"#).ai_game_id, 10);
         assert_eq!(row(r#"{"id": 101}"#).ai_game_id, 0);
+    }
+
+    #[test]
+    fn a_match_row_reads_its_ai_pictures_and_none_without_them() {
+        let row = |json| serde_json::from_str::<GcgMatchRow>(json).unwrap();
+
+        let listed = row(r#"{"id": 1, "aiProfilePictrueList": [10000002, 10000003]}"#);
+        assert_eq!(listed.ai_profile_pictrue_list, [10000002, 10000003]);
+        assert!(row(r#"{"id": 104}"#).ai_profile_pictrue_list.is_empty());
     }
 
     #[test]
