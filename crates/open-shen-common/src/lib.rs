@@ -1,4 +1,4 @@
-//! Internal protobuf shapes several crates share, package `open_shen.common`.
+//! Internal protobuf shapes and small rules several crates share, package `open_shen.common`.
 
 pub mod proto;
 
