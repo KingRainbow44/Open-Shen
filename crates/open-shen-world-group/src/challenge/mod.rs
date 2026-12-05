@@ -39,7 +39,7 @@ use crate::challenge::mark::MarkedBy;
 use crate::challenge::team_ability::Change;
 use crate::consts::EventType;
 use crate::error::GroupError;
-use crate::event::{GroupEvent, GroupTarget, raise};
+use crate::event::{GroupEvent, GroupTarget, raise_now};
 use crate::group::{FromGroup, Group, GroupIndex, GroupKey, GroupViewers, MemberKind};
 
 /// Official `GAME_TIMER_INTERVAL`: every condition's `onTimer` runs this often.
@@ -845,6 +845,7 @@ fn settle_unsettled_child(
     }
 }
 
+/// Runs now as official `Group::handleEvent`, so a trigger can stop the father first.
 fn raise_finish_event(
     world: &mut World,
     group: Entity,
@@ -865,7 +866,7 @@ fn raise_finish_event(
         source_eid: owner_avatar(world),
         ..ScriptEvent::default()
     };
-    raise(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
+    raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
 
 /// Official `onChallengeBegin`: notifies, viewers, then the conditions' begin checks.
@@ -2567,6 +2568,61 @@ function action_tagged(context, evt) return 0 end
             .collect();
         assert_eq!(settled, [(100, ChallengeResult::Success)]);
         assert!(!world.running(101) && !world.running(102));
+    }
+
+    const DODGE: &str = r#"
+gadgets = { { config_id = 3, gadget_id = 1, pos = { x = 152, y = 0, z = 150 }, level = 1 } }
+triggers = {
+    { config_id = 11, name = "won", event = EventType.EVENT_CHALLENGE_SUCCESS, source = "", action = "action_won", trigger_count = 0 },
+    { config_id = 12, name = "lost", event = EventType.EVENT_CHALLENGE_FAIL, source = "", action = "action_lost", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { gadgets = { 3 }, triggers = { "won", "lost" }, rand_weight = 100 } }
+function action_won(context, evt) Record(context, "won " .. evt.source_name) return 0 end
+function action_lost(context, evt)
+    Record(context, "lost " .. evt.source_name)
+    if evt.param1 == 13 then StopChallenge(context, 666, 1) end
+    return 0
+end
+"#;
+
+    #[test]
+    fn a_child_fail_trigger_stopping_its_father_wins_before_the_fail_points_count() {
+        let setup = Setup {
+            groups: &[(9, SPOT, DODGE)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, SPOT);
+        harness.avatar(OWNER, scene, SPOT);
+        harness.tick();
+        let group = harness.group(scene, 9).expect("loaded around the anchor");
+        let father = ChallengeIndex(666);
+        let points = ChildPoints {
+            success: 10,
+            fail: 5,
+        };
+
+        let w = &mut harness.world;
+        create_father(w, group, father, ChallengeId(4), 30, points, true).unwrap();
+        start_father(w, group, father).unwrap();
+        for (index, id, params) in [(668, 14, vec![9, 5]), (667, 13, vec![30])] {
+            let (index, id) = (ChallengeIndex(index), ChallengeId(id));
+            attach_child(w, group, father, index, id, params, vec![], points).unwrap();
+        }
+        harness.settle();
+        harness.log();
+
+        harness.advance(Duration::from_secs(31));
+
+        assert_eq!(harness.log(), ["9 lost 667", "9 won 666"]);
+        let finished: Vec<(u32, bool)> = harness
+            .sent::<DungeonChallengeFinishNotify>()
+            .into_iter()
+            .map(|(_, notify)| (notify.challenge_index, notify.is_success))
+            .collect();
+        assert_eq!(finished, [(667, false), (666, true), (668, true)]);
     }
 
     #[test]
