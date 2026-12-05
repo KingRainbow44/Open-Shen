@@ -144,7 +144,9 @@ impl Duel {
 
         self.open_pack(ActionKind::SendMessage, None);
         let card = self.add_card(id, who, Zone::Hand);
-        self.fields[who.index()].hand.push(card);
+        let hand = &mut self.fields[who.index()].hand;
+        let pos = u32::try_from(hand.len()).expect("a hand fits u32");
+        hand.push(card);
         let snapshot = self.snapshot(card);
         self.emit(Msg::NewCard { card: snapshot });
         self.emit(Msg::AddCards {
@@ -152,7 +154,7 @@ impl Duel {
             zone: Zone::Hand,
             cards: vec![card],
             reason: Reason::Gm,
-            pos: 0,
+            pos,
         });
         self.notify_cost_in_turn(catalog);
 
@@ -349,7 +351,7 @@ mod tests {
             zone: Zone::Hand,
             cards: vec![added],
             reason: Reason::Gm,
-            pos: 0,
+            pos: u32::try_from(held).unwrap(),
         }));
         assert_eq!(packs.last().unwrap().action, ActionKind::NotifyCost);
     }
