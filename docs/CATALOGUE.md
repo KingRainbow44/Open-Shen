@@ -15801,6 +15801,8 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - see also: PRO-294
   - [ ] **In-game:** at Invokation level 2 or 3, in a week whose guests were rolled and unlocked without a clock shift, relog and open the weekly guest list; it lists four guests, one unlocking per day from Monday (from level 4 all four on Monday, as official), those of later days with their unlock day (7.2: `unlock_time` at 1 of each locked guest in `GCGWeekChallengeInfoNotify`).
   - [ ] **In-game:** open the card game handbook's weekly guest page after beating one guest; its challenge count shows the finished guests out of the week's guests.
+    - FAIL 2026-12-05 C-40: after Marjorie (uid 50) and Xilonen (uid 59) were beaten the page's count
+      still reads 0/0, also after a relog.
   - [ ] **In-game:** open the card game handbook's weekly guest page after a card game reward of Lucky Coins this week; the progress bar shows this week's Lucky Coins out of the level's weekly cap (2400 at level 1).
     - blocked: human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap, which 3.4 lacks)
     - partial: the bar reads the `GCGWeekRewardExcelConfigData` row at or below the notify's `uint32` at 15 and the count of that row's first item in the `ItemParam` list at 4, against the item's `EIJJFPIGGEL` (074 "Weekly guests") / nothing is sent at 4 or 15
