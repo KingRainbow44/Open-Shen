@@ -1136,8 +1136,8 @@ pub struct UseTargets {
 }
 
 /// Official `checkUseItem`; `&mut` for the bag checks' exceed notify.
-pub fn check_use(world: &mut World, player: Entity, guid: Guid, count: u32,
-    targets: &UseTargets) -> Result<UsePlan, Retcode>;
+pub fn check_use(world: &mut World, player: Entity, guid: Guid, count: u32, option_idx: u32,
+    targets: &UseTargets, allowed: Result<(), Retcode>) -> Result<UsePlan, Retcode>;
 /// Official `useItem`: pays, runs the player-side ops, emits `ItemUsed`, starts the cooldown.
 pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect>;
 
@@ -1178,8 +1178,9 @@ is set on success.
    `ITEM_NOT_EXIST` otherwise.
 2. The count is at most `maxUseCount`, or `stackLimit` for a `useOnGain` row
    (`ITEM_INVALID_USE_COUNT`); `useLevel` against the player level (`ITEM_NEED_PLAYER_LEVEL`); the
-   `cdGroup` cooldown (`ITEM_IN_COOLDOWN`); the held count (`ITEM_INVALID_USE_COUNT`, official
-   `checkSubItem`).
+   `cdGroup` cooldown (`ITEM_IN_COOLDOWN`); `allowed`, the seam's official `checkIsAllowUseItem`
+   verdict (`IN_TOWER_LEVEL` inside a Spiral Abyss level); the held count
+   (`ITEM_INVALID_USE_COUNT`, official `checkSubItem`).
 3. Not built yet, `ITEM_NOT_USABLE` with the item kept: the `PLAYER_AVATAR` target and any op
    neither built nor claimed through `UseOpClaims` (agent, so an item whose feature is missing is
    never consumed for nothing).
