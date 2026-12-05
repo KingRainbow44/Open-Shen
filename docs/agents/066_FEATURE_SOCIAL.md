@@ -392,8 +392,8 @@ and answer at once.
   player's own requests change. A cache not `Ready` answers `SVR_ERROR` (and a `Failed` one is
   fetched again) rather than an empty list multi may not agree with (agent).
 - `SetFriendRemarkNameReq { uid, remark_name }`: checked in official `onSetFriendRemarkNameReq`'s
-  order, on the remark trimmed as official trims it: own uid is `FAIL`, a remark holding a
-  control character or a four byte character `REMARK_UTF8_ERROR` (7030) or past
+  order, on the remark trimmed of ASCII whitespace as private chat's text: own uid is `FAIL`, a
+  remark holding a control character or a four byte character `REMARK_UTF8_ERROR` (7030) or past
   `MAX_REMARK_CHARS` characters `REMARK_TOO_LONG`, whichever official `checkStrUtf8Len` meets
   first (common's `check_utf8_len`, which `check_chat_text` runs too), then a
   `Ready` cache without that friend `NOT_FRIEND`; `Remark`. `SetFriendRemarkNameRsp { uid,
@@ -490,7 +490,9 @@ only when it rebuilds its rows (11-27-2026 entry).
 ### Private chat
 
 - `PrivateChatReq { target_uid, text | icon }`: the contact path above; otherwise local checks, the
-  content first as official `onPrivateChatReq` does: the text is trimmed, then
+  content first as official `onPrivateChatReq` does: the text is trimmed of ASCII whitespace only
+  (official `StringUtils::trim` strips a fixed set the sources don't show; agent: ASCII, so
+  `U+3000` and `U+00A0` stay), then
   `open_shen_common::check_chat_text`, official `checkStrUtf8Len` with `MpChatTextMaxLen`, which
   multi's `chat_send` repeats (human answer: the two agree): empty is
   `RPIVATE_CHAT_INVALID_CONTENT_TYPE`, a control character (`U+001F` or below) or one of four
@@ -502,7 +504,9 @@ only when it rebuilds its rows (11-27-2026 entry).
   keeps it on `SocialHandler`): a line within 1 s of the last is `CHAT_FREQUENTLY` (800), one in
   the 60 s cooldown `CHAT_CD` (799); a line that passes the text checks counts, before the
   friendship check as official counts it before multi answers, and the ninth inside 8 s starts the
-  cooldown with `PlayerChatCDNotify`. Runtime only (`PrivateChatPace`). Lines to the contact are
+  cooldown with `PlayerChatCDNotify`. Runtime only (`PrivateChatPace`); a backward `time shift`
+  moves its stamps back with the wall clock. Between the flood check and the text checks, a line to
+  the sender's own uid is `FAIL` (-1) and does not count, as official. Lines to the contact are
   not paced (agent: official has no contact, and the console answers in order anyway).
   The reply sends `PrivateChatNotify` with the stored line (sequence and time from multi) to the
   sender, then `PrivateChatRsp`.
@@ -1023,3 +1027,6 @@ feature each proves:
     limits on `PullPrivateChatReq` and `PullRecentChatReq` (8905) and the recent list's
     `pull_num` cap; `RemoveBlacklistReq` for a uid not on the list answers `SUCC` where official
     answers 7018 (multi's unblock is idempotent, so nothing changes either way).
+  - Review fixes: a backward `time shift` moves both chat paces back (it left them ahead, so
+    every line failed 800 for the shifted span); a private line to oneself is `FAIL` before it
+    counts; remark and private chat text are trimmed of ASCII whitespace only.
