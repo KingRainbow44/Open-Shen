@@ -12,6 +12,7 @@ use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
 use crate::chest::opened_start;
+use crate::death::Dying;
 use crate::error::GadgetError;
 use crate::gadget::{
     Gadget, GadgetStateComp, Interactable, StateBeginTime, TalkState, now_s, script_start,
@@ -188,10 +189,14 @@ pub(crate) fn write_interactable(world: &mut World, gadget: Entity, value: Inter
     }
 }
 
-/// 046's suite refresh revert: script state, saved parts dropped, opened chests kept.
+/// 046's suite refresh revert: script state, parts dropped, opened chests kept; false rebuilds.
 pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript) -> bool {
-    // Official `WorktopComp` has no `revertInitState`, so a worktop is rebuilt instead.
+    // Official `WorktopComp` (seals and coin collectors hold one too) has no `revertInitState`.
     if world.get::<Worktop>(gadget).is_some() {
+        return false;
+    }
+    // Official removed a killed gadget at once, so `cleanSuite` never sees it and it is rebuilt.
+    if world.get::<Dying>(gadget).is_some() {
         return false;
     }
 
