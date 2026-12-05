@@ -196,6 +196,18 @@ pub enum SettleShow {
     Blackscreen,
 }
 
+impl SettleShow {
+    /// Official `SettleShowType`, the key of `DungeonSettleNotify.settle_show`.
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::TimeCost => 1,
+            Self::OpenChestCount => 2,
+            Self::KillMonsterCount => 3,
+            Self::Blackscreen => 4,
+        }
+    }
+}
+
 impl DungeonDef {
     /// A dungeon without a pass row (`passCond` 0 or missing) ends only by script.
     pub fn resolve(data: &GameData, id: DungeonId) -> Result<Self, DungeonError> {

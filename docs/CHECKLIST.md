@@ -361,6 +361,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.5** Domain entrances and the entry panel (2 tests): DUN-17, DUN-18
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (5 tests): DUN-31, DUN-32, DUN-89, DUN-114
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (4 tests): DUN-36, DUN-37, DUN-38, DUN-118
+- [ ] **DUN 8.10** Settle and the result screen (1 test): DUN-39
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
 - [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (11 tests): DUN-53, DUN-54, DUN-102, DUN-55, DUN-115

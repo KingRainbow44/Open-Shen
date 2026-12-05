@@ -2702,3 +2702,8 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   - DUN-9's check stays open: group 240606011's challenge 187 cannot be its venue; group
     133210421 (scene 3, challenge 251, quest 72146) is the other 7.2 group that starts a
     `CHALLENGE_GUARD_HP` challenge.
+- [12-04-2026] (23:30:00) On `fix/dungeon-release-audit`, the release audit of the domain flow
+  against official 3.4: `DungeonSettleNotify` now carries `settle_show` as official
+  `composeDungeonSettleNotify` fills it (key `SettleShow::code`, one value per show, a chest count
+  followed by 0), so the 307 daily domains send their time cost; the deviation note above that
+  leaves it empty no longer holds. DUN-39's check is reworded and unticked.
