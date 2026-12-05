@@ -12108,8 +12108,8 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - [x] **In-game:** open a city's reputation page, then its bounty board; one bounty per difficulty is offered.
 - [x] **FEA-308** Taking a bounty (`TakeHuntingOfferReq`) waits for its region; entering it loads the first clue and starts the clock.
   - unit-tested: feature-exploration `taking_an_offer_waits_for_the_region_before_any_group_loads`, `the_area_check_stops_once_the_chase_starts`, `entering_the_region_loads_the_first_clue_and_starts_the_clock`
-  - [ ] **In-game:** on an account whose areas around the bounty are open (D-28: the 7.2 client
-    walks the avatar back out of a closed area, out of an interact clue's pick range), take a
+  - [ ] **In-game:** on an account whose areas around the bounty are open (the 7.2 client walks
+    the avatar back out of a closed area, out of an interact clue's pick range), take a
     bounty at a city's reputation board and walk into its region; the clue marker appears, each
     clue reveals the next until the bounty target, defeating it completes the bounty and its
     reward can be claimed once.
@@ -12130,8 +12130,8 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - [ ] **In-game:** take a bounty and walk into its region; defeating the clue monster, gathering
     the clue or using the clue gadget moves the chase on, a second monster of a clue group does not,
     and the bounty monster's death completes the bounty. Use an account whose areas there are
-    open: D-28's clue gadget 70700019 showed no F prompt only where the 7.2 client walked the
-    avatar back out of a closed area; at group 133003650 it took F and revealed the next clue.
+    open: clue gadget 70700019 showed no F prompt only where the 7.2 client walked the avatar
+    back out of a closed area; at group 133003650 it took F and revealed the next clue.
 - [x] **FEA-162** The final group puts the bounty monster on one point at its revised level (walking its `routeId` level route when it has one), adds the bounty's extra suites (`GetHuntingMonsterExtraSuiteIndexVec`) and its associated monsters on the other points; `EVENT_HUNTING_FINISH_FINAL` reaches the loaded final group.
   - unit-tested: feature-exploration `the_final_group_puts_the_bounty_monster_on_one_point_at_its_revised_level`, `extra_suites_are_the_bounty_monsters_on_its_final_group_only`, `the_final_group_puts_the_associated_monster_group_on_the_other_points`, `a_success_tells_the_final_group_and_settles_as_finished`, `a_time_out_tells_a_loaded_final_group_and_settles_as_failed`; script-feature-exploration `get_hunting_monster_extra_suite_index_vec_lists_the_bounty_suites_on_the_final_group`
   - partial: associated monsters on the other points are built / every 7.2 row's `associatedMonsterGroupId` is 0, so the bounty spawns alone
