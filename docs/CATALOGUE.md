@@ -824,10 +824,9 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     `selector_chests_read_their_ops_and_keep_their_option_lists`; game
     `the_pick_comes_from_the_7_2_list_when_option_idx_is_unset`; proto-v72
     `v72_use_item_req_carries_the_option_list_at_1`, `v72_use_item_rsp_carries_the_option_list_at_1`
-  - [ ] **In-game:** run `give 115013 1`, open it from the bag and pick the second option; the
+  - [x] **In-game:** run `give 115013 1`, open it from the bag and pick the second option; the
     chest leaves the bag, one item 104122 lands in it, and `UseItemRsp` carries retcode 0 and the
     picked option in both `option_idx` and `option_idx_list`.
-    - FAIL 2026-12-03 C-7: the 7.2 `UseItemReq` carries the pick in field 1 (packed `[2]`), which the server leaves undecoded; it grants 104112 (the first option) and `UseItemRsp` has no `option_idx`.
 - [x] **ACC-309** A stamina limit item (`ITEM_USE_ADD_PERSIST_STAMINA`, 7.2's 106000) raises the
   stamina limit by its param times the used count, never past the extra limit, and reports the
   change with reason `PROP_CHANGE_ITEM` (official `addPersistStaminaLimit`). At the extra limit
@@ -4705,7 +4704,7 @@ Crates: script-world-gadget (`monster.rs`). Plans: 049, 053. Milestones: M2, M3.
     231, z 1214); challenge 874 starts and its `AutoMonsterTide` sends slimes three at a time. When
     the challenge ends, won or failed, `KillMonsterTide` takes the slimes still alive away without
     death animations and none follows.
-  - [ ] **In-game:** in scene 40021, pick option 186 on worktop 9001 of group 240021009; group
+  - [x] **In-game:** in scene 40021, pick option 186 on worktop 9001 of group 240021009; group
     240021019's two `AutoMonsterTide` calls spawn two monsters of tide 17 and one of tide 18, and
     each one killed is replaced by the next of its list.
   - [ ] **In-game:** in dungeon 3033 (scene 35813), step into region 2116 and pick option 30110 on
@@ -15804,7 +15803,7 @@ Crates: feature-gcg (`challenge.rs`, `duel.rs`). Plans: 074. Milestone: M8.
   - [x] **In-game:** start a world NPC duel; the start screen shows you and your character cards against the stage's title and description, the duel table loads, and a win shows the settle screen with the newly finished challenges and their rewards, in the bag afterwards.
 - [x] **GCG-35** Challenges forbidden at the start (their reward refused by the bag) are carried through multi and stay unfinished and unpaid at the settle.
   - unit-tested: feature-gcg `a_forbidden_challenge_stays_unfinished_and_pays_nothing`; multi `a_seat_keeps_its_forbidden_challenges_into_its_settle_and_snapshot`
-  - [ ] **In-game:** fill a material stack that a world NPC duel's unfinished challenge rewards, start the duel past the exceeded-items dialog and win it; the settle screen shows that challenge as not finishable, and it stays unfinished in the challenge list.
+  - [x] **In-game:** fill a material stack that a world NPC duel's unfinished challenge rewards, start the duel past the exceeded-items dialog and win it; the settle screen shows that challenge as not finishable, and it stays unfinished in the challenge list.
   - [ ] **In-game:** fill the material bag, then start and win a world NPC duel whose unfinished
     challenge rewards a material; the duel's challenge list marks that challenge as unreachable and
     the settle leaves it unfinished.
