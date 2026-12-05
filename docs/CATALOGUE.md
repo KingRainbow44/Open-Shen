@@ -3516,10 +3516,12 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [ ] **In-game:** at a group whose script refreshes to its end suite once a puzzle is solved,
     solve it, walk away until the group unloads and return; the group stays on its end suite.
 - [x] **WLD-125** A suite change keeps gadgets shared with the new suite, resets variables except
-  no-refresh ones, and raises `GROUP_REFRESH` once the new members exist. A shared worktop is
-  rebuilt instead (official `WorktopComp` cannot revert), so its `GADGET_CREATE` runs again.
+  no-refresh ones, and raises `GROUP_REFRESH` once the new members exist. A shared worktop, seal
+  or coin collector is rebuilt instead (all hold official `WorktopComp`, which cannot revert), so
+  its `GADGET_CREATE` runs again; so is a shared gadget killed but not yet gone.
   - unit-tested: world-gadget `a_suite_refresh_rebuilds_a_kept_worktop_with_its_script_options`,
-    `revert_to_script_restores_state_and_refuses_a_worktop`; world-group
+    `revert_to_script_restores_state_and_refuses_a_worktop`,
+    `a_gadget_dying_at_a_suite_refresh_is_built_again_not_reverted`; world-group
     `set_suite_keeps_gadgets_shared_with_the_new_suite`,
     `set_suite_resets_variables_except_no_refresh_ones`,
     `group_refresh_is_raised_after_the_new_members_exist`,
