@@ -3918,3 +3918,10 @@ proves:
   say so. Nothing yet shows a player can finish 70666 alone (its path checks are unticked), so the
   known issue of the Invokation level held at 2 stays, worked around by 034's `quest finish-parent
   70666`, until GCG-3's live-pack checks are ticked.
+- [12-05-2026] (13:59:44) C-39 and C-40 on `fix/gcg-quest-duel-and-guest-count`: a quest duel
+  whose quest has no `GCGQuestLevelExcelConfigData` row plays the one level its win steps name
+  ("A duel, end to end", quest levels), so Prince's 7052604 plays 30111 instead of answering
+  12132. `StartView` carries the config's sub quest instead of its guide group. Tests seen failing
+  on `todo!()` stubs first. C-40's `0/0` is the Sennight Gauntlet reward bar (open question 2),
+  not a guest count, so GCG-42's check is reworded; QST-37's check is reworded to the 7.2 order
+  of 70666. In-game checks under GCG-18, GCG-42 and QST-37, not run.
