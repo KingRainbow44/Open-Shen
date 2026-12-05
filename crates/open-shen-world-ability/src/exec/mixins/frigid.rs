@@ -263,7 +263,10 @@ fn show(world: &mut World, player: Entity, meter: FrigidMeter, consts: &Consts) 
 }
 
 /// Spawned hook: the 7.2 frigid HUD watches only the keys its team entity held on appearing.
-pub(crate) fn seed_team_meter(world: &mut World, team: Entity, _: ServerEntity) {
+pub(crate) fn seed_team_meter(world: &mut World, team: Entity, kind: ServerEntity) {
+    if kind != ServerEntity::Team {
+        return;
+    }
     let Some(player) = player_of(world, team) else {
         return;
     };
@@ -464,16 +467,19 @@ mod tests {
     use open_shen_proto::game::AbilityInvokeEntryHead;
     use open_shen_proto::game::ServerGlobalValueChangeNotify;
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
+    use open_shen_proto::game::{ability_scalar_value_entry, ability_string};
     use open_shen_resources::{
         ChangeFrigidParams, DynamicFloat, ItemTables, LocalId, MixinKind, ResistFrigidParams, Site,
     };
     use open_shen_types::{FightProp, Vec3};
+    use open_shen_world_scene::info::InfoHooks;
 
     use super::*;
     use crate::exec::mixins::detach_ability;
     use crate::exec::testing::{Stage, mixin};
     use crate::ids::InstancedAbilityId;
     use crate::modifier::{AppliedModifier, apply_modifier};
+    use crate::sync::ability_sync_state;
     use crate::team::init_server_entity_abilities;
     use crate::testing::{GUEST, OWNER};
 
@@ -847,12 +853,31 @@ mod tests {
         assert_eq!(holders, [avatar]);
     }
 
+    /// The harness spawns without hooks, so this runs the registered ones in their order.
     fn spawned_team(stage: &mut Stage) -> Entity {
         let scene = stage.harness.big_world();
         let team = stage.harness.team_entity(OWNER, scene);
-        seed_team_meter(&mut stage.harness.world, team, ServerEntity::Team);
-        init_server_entity_abilities(&mut stage.harness.world, team, ServerEntity::Team);
+
+        let hooks = stage.harness.world.resource::<InfoHooks>().spawned.clone();
+        for hook in hooks {
+            hook(&mut stage.harness.world, team, ServerEntity::Team);
+        }
+
         team
+    }
+
+    fn wire(stage: &Stage, team: Entity) -> Vec<(u32, f32)> {
+        ability_sync_state(&stage.harness.world, team)
+            .sgv_dynamic_value_map
+            .into_iter()
+            .filter_map(|entry| match (entry.key?.r#type?, entry.value?) {
+                (
+                    ability_string::Type::Hash(hash),
+                    ability_scalar_value_entry::Value::FloatValue(value),
+                ) => Some((hash, value)),
+                _ => None,
+            })
+            .collect()
     }
 
     #[test]
@@ -862,8 +887,15 @@ mod tests {
 
         let team = spawned_team(&mut stage);
 
-        assert_eq!(shown(&stage, team, FRIGID_KEY), Some(0.0));
-        assert_eq!(shown(&stage, team, ENERGY_KEY), Some(250.0));
+        let mut listed = wire(&stage, team);
+        listed.sort_by_key(|(hash, _)| *hash);
+        let mut seeded = vec![
+            (key_hash(FRIGID_KEY).0.0, 0.0),
+            (key_hash(ENERGY_KEY).0.0, 250.0),
+        ];
+        seeded.sort_by_key(|(hash, _)| *hash);
+        assert_eq!(listed, seeded);
+
         let frigid = mixin(MixinKind::SnezhnayaFrigid, MixinParams::None);
         stage.ability(team, vec![(SITE, frigid)], &[]);
         let sent = stage.harness.sent::<ServerGlobalValueChangeNotify>();
@@ -874,7 +906,7 @@ mod tests {
     }
 
     #[test]
-    fn a_respawned_team_entity_holds_the_players_meter() {
+    fn a_team_entity_spawned_while_a_meter_is_held_shows_that_meter() {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
         let player = player(&mut stage);
         hold(&mut stage, player, meter(40.0, 120.0));
