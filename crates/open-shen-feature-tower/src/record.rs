@@ -84,6 +84,13 @@ pub struct MonthlySummary {
     pub skip_to_floor_index: u32,
 }
 
+impl MonthlySummary {
+    /// Official keeps a period's summary only once a level past the corridor was passed.
+    pub fn passed_corridor(&self, corridor: u32) -> bool {
+        self.best_floor_index > corridor && self.best_level_index != 0
+    }
+}
+
 /// Official `TowerMonthlyCombatRecord`; settle fills it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FightSummary {

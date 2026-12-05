@@ -852,7 +852,7 @@ each proves:
   one with nothing to claim `TOWER_NO_FLOOR_STAR_RECORD`. Also official, where the plan was
   silent: `TowerAllDataReq` gives the floor after the highest recorded one a record once it is
   enterable; the handbook and `monthly_brief` leave out the running schedule, the handbook also
-  months with no best floor; `last_schedule_monthly_brief` is schedule id minus one. Plan picks
+  months with no best floor (since 12-05 both leave out months short of the corridor); `last_schedule_monthly_brief` is schedule id minus one. Plan picks
   kept over official: 12 summaries (official keeps 24 and writes a summary only when a schedule
   ends past the corridor), the summary sitting in `summaries` from the start of its schedule.
 - [11-19-2026] (21:02:11) Picks (agent): an override pins the excel row's floors and moves every
@@ -1131,3 +1131,8 @@ each proves:
   floor, level and teams in `TowerCurLevelRecord` until the player arrives outside the level or
   logs in, and refuses an entry meanwhile. The run now goes `FloorFinished` (Settle step 4).
   In-game: DUN-107's next floor check, not run.
+- [12-05-2026] (05:20:00) `fix/tower-release-audit`, official 3.4 `onScheduleChange` writes a
+  summary only for a period whose best floor is past the corridor with a chamber passed, so the
+  handbook and both `TowerAllDataRsp` briefs now leave out the others (`passed_corridor`, the
+  first visit's rule). The 12 summaries kept from the start of a schedule stay a plan pick.
+  In-game: DUN-55's floor 8 check, not run.

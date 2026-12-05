@@ -77,7 +77,7 @@ pub fn last_summary(records: &TowerRecords, entrance: &[TowerFloorId]) -> Option
         .iter()
         .filter(|(id, _)| Some(**id) != records.schedule);
     finished
-        .filter(|(_, summary)| summary.best_floor_index > corridor && summary.best_level_index != 0)
+        .filter(|(_, summary)| summary.passed_corridor(corridor))
         .map(|(id, _)| *id)
         .next_back()
 }

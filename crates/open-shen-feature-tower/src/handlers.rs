@@ -57,7 +57,8 @@ pub(crate) fn on_all_data(
         .flat_map(|sched| sched.floors.iter())
         .map(|(floor, open)| (floor.0, secs(*open)))
         .collect();
-    let finished: Vec<_> = finished_summaries(&view.records).collect();
+    let corridor = schedule::entrance(tables).len() as u32;
+    let finished: Vec<_> = finished_summaries(&view.records, corridor).collect();
     let latest_brief = finished
         .last()
         .map(|(id, summary)| monthly_brief(*id, summary));
@@ -87,7 +88,7 @@ pub(crate) fn on_all_data(
     }
 }
 
-/// Official `requestRecordHandbook`: finished months that reached a floor.
+/// Official `requestRecordHandbook`: finished months past the corridor.
 pub(crate) fn on_record_handbook(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -97,8 +98,9 @@ pub(crate) fn on_record_handbook(
         .get::<TowerRecords>(ctx.player)
         .cloned()
         .unwrap_or_default();
-    let monthly_detail_list = finished_summaries(&records)
-        .filter(|(_, summary)| summary.best_floor_index != 0 && summary.best_level_index != 0)
+    let tables = world.resource::<GameData>().0.clone();
+    let corridor = schedule::entrance(tables.tower()).len() as u32;
+    let monthly_detail_list = finished_summaries(&records, corridor)
         .map(|(id, summary)| TowerMonthlyDetail {
             monthly_brief: Some(monthly_brief(id, summary)),
             monthly_combat_record: Some(combat_to_client(summary)),
@@ -271,15 +273,16 @@ fn finished_entrance(tables: &TowerTables, records: &TowerRecords) -> bool {
     schedule::is_finished_entrance_floor(records, &schedule::entrance(tables))
 }
 
-/// Every summary but the running schedule's, oldest first.
+/// Every summary official keeps but the running schedule's, oldest first.
 fn finished_summaries(
     records: &TowerRecords,
+    corridor: u32,
 ) -> impl Iterator<Item = (TowerScheduleId, &MonthlySummary)> {
     let running = records.schedule;
     records
         .summaries
         .iter()
-        .filter(move |(id, _)| Some(**id) != running)
+        .filter(move |(id, summary)| Some(**id) != running && summary.passed_corridor(corridor))
         .map(|(id, summary)| (*id, summary))
 }
 
@@ -522,7 +525,7 @@ mod tests {
     }
 
     #[test]
-    fn the_handbook_lists_finished_months_with_a_best_floor() {
+    fn the_handbook_lists_finished_months_past_the_corridor() {
         let mut harness = Harness::new();
         let month = |best_floor_index, best_level_index| MonthlySummary {
             best_floor_index,
@@ -542,7 +545,7 @@ mod tests {
                 .world
                 .get_mut::<TowerRecords>(harness.player)
                 .unwrap();
-            records.summaries.insert(TowerScheduleId(0), month(0, 0));
+            records.summaries.insert(TowerScheduleId(0), month(2, 3));
             records
                 .summaries
                 .insert(TowerScheduleId(PREVIOUS_SCHEDULE), month(10, 2));
@@ -598,6 +601,7 @@ mod tests {
                 .unwrap();
             let done = MonthlySummary {
                 best_floor_index: 9,
+                best_level_index: 1,
                 ..MonthlySummary::default()
             };
             records
@@ -614,5 +618,26 @@ mod tests {
             (PREVIOUS_SCHEDULE, 9)
         );
         assert_eq!(last.tower_schedule_id, PREVIOUS_SCHEDULE);
+    }
+
+    #[test]
+    fn a_finished_month_short_of_the_corridor_gives_no_brief() {
+        let mut harness = Harness::new();
+        let corridor_only = MonthlySummary {
+            best_floor_index: 2,
+            best_level_index: 3,
+            ..MonthlySummary::default()
+        };
+        harness
+            .world
+            .get_mut::<TowerRecords>(harness.player)
+            .unwrap()
+            .summaries
+            .insert(TowerScheduleId(PREVIOUS_SCHEDULE), corridor_only);
+
+        let rsp = all_data(&mut harness, false);
+
+        assert_eq!(rsp.monthly_brief, None);
+        assert_eq!(rsp.last_schedule_monthly_brief, None);
     }
 }
