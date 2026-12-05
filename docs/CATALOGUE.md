@@ -11164,7 +11164,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
 - [x] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal; the 7.2 Beyond exchange shop's coin buy (shop 103000) is let through too, and any other shop is refused (`SHOP_BATCH_BUY_SHOP_LIMIT`).
   - unit-tested: feature-shop `a_batch_stops_at_its_first_bad_entry`, `a_batch_outside_the_card_shop_or_past_the_limit_is_refused`, `the_beyond_exchange_shop_may_batch_buy_its_coins`
   - see also: PRO-297
-  - [ ] **In-game:** in the card game shop, select several card goods and buy them together; each count drops and the cards arrive.
+  - [x] **In-game:** in the card game shop, select several card goods and buy them together; each count drops and the cards arrive.
   - [ ] **In-game:** in the Beyond exchange shop (103000), buy coins; `BatchBuyGoodsRsp` answers retcode 0 with shop type 103000, the coins arrive and the price is taken.
 - [x] **FEA-39** A purchase moves the shop watchers (`TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID`, `_AND`), so buying achievements and handbook targets finish.
   - unit-tested: feature-shop `buy_shop_goods_counts_one_per_purchase_in_a_listed_shop_type`, `buy_shop_goods_count_adds_the_goods_bought`, `buy_shop_item_id_needs_the_shop_type_and_the_item`, `buy_shop_goods_and_adds_one_once_every_listed_goods_was_bought`, `a_buy_moves_the_shop_watchers`
@@ -15361,7 +15361,7 @@ Crates: feature-gcg (`lib.rs`, `progress.rs`, `login.rs`). Plans: 074, 054, 059.
   - waiting: server data (079 "Quest accept data")
   - [x] **In-game:** on a pack without accept data for 70666's first step, gain Invokation exp past level 2's bar; the level goes up to 3 as before the lock rows, and the server log names the skipped locks once at start.
   - [ ] **In-game:** once 70666's first step has accept data, with main quest 70666 not finished gain Invokation exp past level 2's bar; the level stays 2 with a full bar and the step is offered.
-  - [ ] **In-game:** once 70666's first step has accept data, finish main quest 70666 while level 2's bar is full; the level goes up to 3 and the level screen shows it without a relog.
+  - [x] **In-game:** once 70666's first step has accept data, finish main quest 70666 while level 2's bar is full; the level goes up to 3 and the level screen shows it without a relog.
 - [x] **GCG-4** Invokation level rewards (`GCGGrowthLevelTakeRewardReq` 5850, reply 25925): the level reached and not yet taken, the bag check, then the grant and `GCGGrowthLevelRewardNotify`.
   - unit-tested: feature-gcg `a_level_reward_needs_the_level_reached_and_not_yet_taken`, `a_level_without_a_row_or_a_reward_refuses_in_officials_order`, `taking_a_level_reward_grants_it_once_and_lists_every_taken_level`
   - [x] **In-game:** at Invokation level 1 or more, open the level screen and claim level 1's reward (7.2: `GCGGrowthLevelTakeRewardReq` 5850, `GCGGrowthLevelTakeRewardRsp` 25925); the reward lands in the bag, the level shows as claimed, and it stays claimed after a relog.
@@ -18795,7 +18795,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 - [x] **PRO-140** The deck system decodes: `GCGDSDataNotify` (card list with card 11, count 4, face 6, unlocked faces 14 and proficiency; unlocked decks 6, fields 15, card backs 14), `GCGDSDeckData` (card back 3, field 12), `GCGDSCardNumChangeNotify` (7436, card 2, count 13), `GCGDSCardProficiencyNotify` (7416, card 6, proficiency 7), `GCGDSCardBackUnlockNotify` (8953, back 2) and `GCGDSFieldUnlockNotify` (8809, field 9).
   - unit-tested: proto-v72 `v72_gcg_ds_data_notify_carries_each_card_s_count_faces_and_proficiency`, `v72_gcg_ds_data_notify_reads_unlocked_decks_at_6_fields_at_15_and_card_backs_at_14`, `v72_gcg_ds_deck_data_reads_the_card_back_at_3_and_the_field_at_12`, `v72_gcg_ds_card_num_change_notify_reads_the_card_at_2_and_the_count_at_13`, `v72_gcg_ds_card_proficiency_notify_reads_the_card_at_6_and_the_proficiency_at_7`, `v72_gcg_deck_notifies_take_their_7_2_cmd_ids_and_numbers`
   - [ ] **In-game:** play a few duels with one card in the deck until its proficiency rises; the collection shows the new proficiency without a relog, from `GCGDSCardProficiencyNotify` on 7416 (card at 6, proficiency at 7).
-  - [ ] **In-game:** buy a card in the card shop; the purchase dialog and the collection show the owned count one higher at once, from `GCGDSCardNumChangeNotify` on 7436 (count at 13, card at 2).
+  - [x] **In-game:** buy a card in the card shop; the purchase dialog and the collection show the owned count one higher at once, from `GCGDSCardNumChangeNotify` on 7436 (count at 13, card at 2).
   - [ ] **In-game:** log in with owned cards and a golden face worn; the collection lists each card's count and face, from `GCGDSDataNotify`'s card list (card 11, count 4, face 6, unlocked faces 14).
   - [x] **In-game:** at Invokation level 3, open My Deck from a tavern challenge; the Deck List shows its slots open with deck 1 in the first, from `GCGDSDataNotify`'s unlocked decks at 6 (fields at 15, card backs at 14).
   - [x] **In-game:** `give` a card back item and a field item; each shows unlocked in a deck's appearance page without a relog, from `GCGDSCardBackUnlockNotify` on 8953 (back at 2) and `GCGDSFieldUnlockNotify` on 8809 (field at 9).
