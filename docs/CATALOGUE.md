@@ -3950,11 +3950,11 @@ Crates: script. Plans: 053. Milestones: M2, M8.
   - unit-tested: script `stop_reminder_is_0_and_sends_nothing`
   - see also: PRO-45
   - [ ] **In-game:** in scene 9, interact with conch gadget 81001 of group 199001081 (`EchoConch.lua`) so its reminder plays, then walk out of region 81003; the server log holds no `StopReminder` stub line, the gate trace shows nothing on 4838, and the conch's reminder ends on its own.
-    - blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29)
+    - blocked: human decision (053 open question: bind with nothing sent; `StopReminderNotify` maps to 4838, unconfirmed as the 7.2 client's 4838 handler shows a reminder rather than stopping one, PRO-45, 009 11-29)
 - [x] **WLD-365** `SetLimitOptimization` is bound and answers official's -1 for a uid not in the scene, else 0, sending nothing: the 7.2 client has no command for `SetLimitOptimizationNotify` (009 11-29). Built on the assumed answer to 053's open question.
   - unit-tested: script `set_limit_optimization_is_minus_1_for_a_uid_outside_the_scene_and_sends_nothing`
   - [ ] **In-game:** `tp 1882 196 -1551 3` and start arena level 1, difficulty 2 at the selector of control group 133001101, which loads group 133001111 (`V2_8ArenaChallenge`) and starts its arena challenge (father 2010034); fail it (let the 180 s timer run out or the team fall), then start and finish it. Each end runs `LF_Stop_Optimization`, the only 7.2 caller of `SetLimitOptimization`; the server log holds no `SetLimitOptimization` stub line or script error, and the arena clears its air wall and reopens the selector.
-    - blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29)
+    - blocked: human decision (053 open question: bind with nothing sent; the 7.2 protocol has no `SetLimitOptimizationNotify`, and `StopReminderNotify`'s 4838 is unconfirmed, PRO-45, 009 11-29)
 - [x] **WLD-161** The reference-only name `CreateVariable` is bound as Grasscutter and AstaPS do:
 - [x] **WLD-366** The reference-only name `GetVariableValue` is bound as Grasscutter and AstaPS do:
 - [x] **WLD-367** The reference-only name `SetVariableValue` is bound as Grasscutter and AstaPS do:
