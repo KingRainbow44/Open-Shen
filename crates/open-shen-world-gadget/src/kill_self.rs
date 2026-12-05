@@ -88,13 +88,13 @@ fn from_payload(payload: u64) -> KillSelfParams {
     }
 }
 
-/// Queued behind `CreatureDied`, so the death pipeline runs before the target leaves.
+/// Queued for a dead target; skips a `Dying` one, which its death pipeline's own leave takes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct KillSelfLeave(Entity);
 
 impl Event for KillSelfLeave {}
 
-/// A living creature loses its HP; the target leaves at once, or behind `CreatureDied` if killed.
+/// A living creature loses its HP; a dead target leaves behind its queued death, others at once.
 fn kill_now(world: &mut World, target: Entity, params: &KillSelfParams) {
     if world.get_entity(target).is_err() {
         return;
