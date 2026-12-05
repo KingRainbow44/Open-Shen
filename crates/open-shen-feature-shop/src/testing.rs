@@ -102,7 +102,7 @@ pub(crate) const REST_SHOP: u32 = 3002;
 pub(crate) const REST_PRE: u32 = 700_001;
 pub(crate) const SPECIFY_GOODS: u32 = 700_002;
 pub(crate) const REST_GOODS: u32 = 700_003;
-/// 600 music game book coins for a card, as 7.2's `SHOP_TYPE_MUSIC_GAME_BOOK` themes.
+/// A card for 600 music game book coins, the price of every 7.2 `SHOP_TYPE_MUSIC_GAME_BOOK` goods.
 pub(crate) const MUSIC_BOOK_SHOP: u32 = 2200;
 pub(crate) const MUSIC_BOOK_GOODS: u32 = 700_004;
 pub(crate) const MUSIC_BOOK_COIN: ItemId = ItemId(207);
