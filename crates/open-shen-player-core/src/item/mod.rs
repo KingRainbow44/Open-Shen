@@ -182,6 +182,8 @@ pub enum AppliedVirtual {
     RoguelikeCoin(RoguelikeCoin),
     /// A `ReputationCityExcelConfigData` `virtualItemId`; the city's feature adds the exp.
     CityReputationExp(ItemId),
+    /// A `TribalReputationExcelConfigData` `virtualItemId`; the tribe's feature adds the exp.
+    TribeExp(ItemId),
     /// One of `ActivityCoins::IDS`; kept on the player's `ActivityCoins`.
     ActivityCoin(ItemId),
 }
@@ -230,7 +232,9 @@ impl AppliedVirtual {
             Self::AsterCredit => 109,
             Self::AsterToken => 110,
             Self::RoguelikeCoin(coin) => coin.item_id().0,
-            Self::CityReputationExp(item) | Self::ActivityCoin(item) => item.0,
+            Self::CityReputationExp(item) | Self::TribeExp(item) | Self::ActivityCoin(item) => {
+                item.0
+            }
         })
     }
 }
@@ -284,6 +288,9 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
     }
     if is_city_reputation_exp(pack, id) {
         return Some(ItemClass::Applied(AppliedVirtual::CityReputationExp(id)));
+    }
+    if is_tribe_exp(pack, id) {
+        return Some(ItemClass::Applied(AppliedVirtual::TribeExp(id)));
     }
     if pack.weapon().weapons.contains(id) {
         return Some(ItemClass::Weapon);
@@ -348,6 +355,12 @@ fn is_city_reputation_exp(pack: &ResourcePack, id: ItemId) -> bool {
     cities.is_some_and(|cities| cities.iter().any(|row| row.virtual_item_id == id))
 }
 
+/// Natlan postdates 3.4: the 7.2 tribe rows name each tribe's exp item.
+fn is_tribe_exp(pack: &ResourcePack, id: ItemId) -> bool {
+    let tribes = pack.try_exploration().map(|tables| &tables.tribes);
+    tribes.is_some_and(|tribes| tribes.iter().any(|row| row.virtual_item_id == id))
+}
+
 /// 0 when the pack has no material or furniture row for `id`.
 pub(crate) fn stack_limit(pack: &ResourcePack, id: ItemId) -> u32 {
     let item = pack.item();
@@ -402,7 +415,7 @@ fn init_world(world: &mut World, _: &WorldInit) {
 mod tests {
     use open_shen_resources::{
         ActivityTables, ExplorationTables, ItemTables, MaterialRow, ReputationCityRow, SlabBuffRow,
-        SlabTables, Table, WeaponTables,
+        SlabTables, Table, TribeRow, WeaponTables,
     };
 
     use super::*;
@@ -535,6 +548,24 @@ mod tests {
         let applied = ItemClass::Applied(AppliedVirtual::CityReputationExp(ItemId(315)));
         assert_eq!(classify(&pack, ItemId(315)), Some(applied));
         assert_eq!(classify(&pack, ItemId(317)), None);
+    }
+
+    #[test]
+    fn a_tribe_s_virtual_item_is_applied_as_that_tribe_s_exp() {
+        let first_tribe = TribeRow {
+            tribe_id: 1,
+            virtual_item_id: ItemId(319),
+            ..TribeRow::default()
+        };
+        let mut pack = crate::basic::testing::test_pack();
+        pack.set_exploration(ExplorationTables {
+            tribes: Table::from_rows("tribes", vec![first_tribe]).unwrap(),
+            ..ExplorationTables::default()
+        });
+
+        let applied = ItemClass::Applied(AppliedVirtual::TribeExp(ItemId(319)));
+        assert_eq!(classify(&pack, ItemId(319)), Some(applied));
+        assert_eq!(classify(&pack, ItemId(320)), None);
     }
 
     #[test]
