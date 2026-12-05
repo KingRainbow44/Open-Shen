@@ -100,15 +100,31 @@ pub fn on_quest_accepted(world: &mut World, player: Entity, quest: QuestId) {
 
 /// Official `lockCombineByQuest`: rows closed by `quest` are sent locked.
 pub fn on_quest_ended(world: &mut World, player: Entity, quest: QuestId) {
+    lock_closed_by(world, player, |_, end| end == quest);
+}
+
+/// Official `lockCombineByParentQuest`: rows whose end step `in_parent` holds are sent locked.
+pub fn on_parent_quest_ended(
+    world: &mut World,
+    player: Entity,
+    in_parent: impl Fn(&World, QuestId) -> bool,
+) {
+    lock_closed_by(world, player, in_parent);
+}
+
+fn lock_closed_by(world: &mut World, player: Entity, closes: impl Fn(&World, QuestId) -> bool) {
     let data = world.resource::<GameData>().0.clone();
-    let closed = data
+    let closed: Vec<u32> = data
         .craft()
         .combines
         .iter()
-        .filter(|row| quest_steps(row).is_some_and(|(_, end)| end == quest));
-    for row in closed {
+        .filter(|row| quest_steps(row).is_some_and(|(_, end)| closes(world, end)))
+        .map(|row| row.combine_id)
+        .collect();
+
+    for combine_id in closed {
         let formula = CombineFormulaDataNotify {
-            combine_id: row.combine_id,
+            combine_id,
             is_locked: true,
             ..CombineFormulaDataNotify::default()
         };
@@ -637,5 +653,27 @@ mod tests {
             ..CombineFormulaDataNotify::default()
         };
         assert_eq!(harness.sent_of::<CombineFormulaDataNotify>(), [formula]);
+    }
+
+    #[test]
+    fn ending_the_parent_quest_sends_its_end_steps_combines_locked() {
+        let mut harness = ready();
+
+        on_parent_quest_ended(&mut harness.world, harness.player, |_, step| {
+            step == QUEST_START
+        });
+        let start_only = harness.sent_of::<CombineFormulaDataNotify>();
+        on_parent_quest_ended(&mut harness.world, harness.player, |_, step| {
+            step == QUEST_START || step == QUEST_END
+        });
+        let with_end = harness.sent_of::<CombineFormulaDataNotify>();
+
+        let formula = CombineFormulaDataNotify {
+            combine_id: QUEST_COMBINE,
+            is_locked: true,
+            ..CombineFormulaDataNotify::default()
+        };
+        assert!(start_only.is_empty());
+        assert_eq!(with_end, [formula]);
     }
 }

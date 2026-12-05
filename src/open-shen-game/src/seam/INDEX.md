@@ -148,9 +148,9 @@ and info hooks, and the moderation callout.
   (no scene, in a running coin collect gallery, free).
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` and `FoodCooked` as quest
   triggers, the learned recipe `WorldReads`, and the quest-gated combines' `CombineQuestReads`
-  with their unlock and lock notifies on a step's accept and end. world-ability's `AbilityCookRequested` is not
-  routed: the cook request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is
-  recovered.
+  with their unlock and lock notifies on a step's accept and finish and a parent quest's end.
+  world-ability's `AbilityCookRequested` is not routed: the cook request answers Escoffier's dish
+  alone, with `FAIL` until its 7.2 rule is recovered.
 - `crystal_link.rs`: With world-play and feature-activity, `CrystalLinkEnterDungeonReq` (the
   opening activity, then own single world, outside a dungeon and 062's `start_crystal_link`),
   the two teams' dungeon-only copies made on joining (trials of `TrialGrant::CrystalLink`,

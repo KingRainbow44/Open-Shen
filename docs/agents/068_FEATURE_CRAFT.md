@@ -560,16 +560,18 @@ each; an empty cook filter list matches every food type or method, as official.
   pack without the column reads `None` and keeps the unchecked unlock.
 - A combine row whose seeded method is `QUEST` (3.4's rows 16003 to 16007; 16003 crafts the item
   main quest 1012's step 101211 waits on) is unlocked from its start step's accept until its end
-  step finishes or fails, either one also counting once its parent quest has ended (official
-  `isUnlockCombineByQuest`, param 0 the start step and param 1 the end step). Craft reads the
-  steps through `combine::CombineQuestReads`, which the game's quest glue installs; without it the
-  rows stay locked. The glue's `QuestStateChanged` handler runs `combine::on_quest_accepted` on an
-  accept, sending `CombineFormulaDataNotify { is_locked: false }` and `MarkNewNotify` for each row
-  the step opens (official `unlockCombineByQuest`), and `combine::on_quest_ended` on a finish,
-  sending `{ is_locked: true }` for each row it closes (`lockCombineByQuest`). A failed step sends
-  nothing, as official raises no finish event on a fail; the server still reads the row as locked.
-  No 3.4 forge row unlocks by quest. The `SEA_LAMP_QUEST` and `ACTIVITY_COND_MEET` combine rows (limited events)
-  stay locked.
+  step finishes or fails, or its parent quest ends (official `isUnlockCombineByQuest`, param 0 the
+  start step and param 1 the end step). Craft reads the steps through
+  `combine::CombineQuestReads`, which the game's quest glue installs; without it the rows stay
+  locked. The glue's `QuestStateChanged` handler runs `combine::on_quest_accepted` on an accept,
+  sending `CombineFormulaDataNotify { is_locked: false }` and `MarkNewNotify` for each row the step
+  opens (official `unlockCombineByQuest`), and `combine::on_quest_ended` on a finish, sending
+  `{ is_locked: true }` for each row it closes (`lockCombineByQuest`). A failed step sends nothing,
+  as official raises no finish event on a fail; the server still reads the row as locked. Its
+  `ParentQuestStateChanged` handler runs `combine::on_parent_quest_ended` on a parent's finish,
+  fail or cancel, sending `{ is_locked: true }` for each row whose end step is one of the parent's
+  steps (official `lockCombineByParentQuest`). No 3.4 forge row unlocks by quest. The
+  `SEA_LAMP_QUEST` and `ACTIVITY_COND_MEET` combine rows (limited events) stay locked.
 
 ### Watcher reports (`watchers.rs`)
 
@@ -1206,5 +1208,6 @@ proves:
   not run.
 - [12-05-2026] On `fix/resin-craft-release-audit` (release audit): quest-gated combines built as
   official `isUnlockCombineByQuest` (Unlocks); they were locked for good, so step 101211 of main
-  quest 1012 (obtain item 100490, combine 16003) could not finish. Tests seen failing on `todo!()` stubs first. In-game check
+  quest 1012 (obtain item 100490, combine 16003) could not finish. A parent quest's end locks them
+  too (`lockCombineByParentQuest`). Tests seen failing on `todo!()` stubs first. In-game check
   under FEA-404, not run.

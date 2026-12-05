@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_craft::combine::{self, CombineQuestReads};
 use open_shen_feature_craft::cook::{self, FoodCooked, RecipeUnlocked};
-use open_shen_player_quest::event::QuestStateChanged;
+use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
 use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_quest::{QuestTrigger, WorldReads, parent_state, random, state, trigger};
 use open_shen_types::{MainQuestId, QuestId};
@@ -12,6 +12,7 @@ pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(recipe_unlocked);
     r.on_event(food_cooked);
     r.on_event(combine_steps);
+    r.on_event(combine_parent_ended);
     r.init_world(|world, _| install_quest_reads(world));
 }
 
@@ -64,6 +65,17 @@ fn combine_steps(world: &mut World, event: &QuestStateChanged) {
         QuestState::Finished => combine::on_quest_ended(world, player, event.quest_id),
         _ => {}
     }
+}
+
+/// Official `onFinishParentQuestEvent`, `onFailParentQuestEvent` and `onCancelParentQuestEvent`.
+fn combine_parent_ended(world: &mut World, event: &ParentQuestStateChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let main = event.main_id;
+    combine::on_parent_quest_ended(world, player, |world, step| {
+        parent_of(world, player, step) == Some(main)
+    });
 }
 
 fn recipe_unlocked(world: &mut World, event: &RecipeUnlocked) {
