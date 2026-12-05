@@ -304,6 +304,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::vehicle::VehicleEntered>);
         r.on_event(record::<crate::vehicle::VehicleKilled>);
         r.on_event(record::<open_shen_world_combat::CreatureDied>);
+        r.on_event(record::<open_shen_world_combat::WatchedReaction>);
         r.on_event(record::<open_shen_world_ability::AvatarSkillStarted>);
         r.on_event(record::<open_shen_world_ability::PlayerTrainCalled>);
 
@@ -1093,7 +1094,7 @@ const HILI_CONFIG: (PathHash, &str) = (
 const FRIENDLY_CONFIG: (PathHash, &str) =
     (PathHash(2), "BinOutput/Monster/ConfigMonster_Boar_01.json");
 
-fn monster_configs() -> AbilityTables {
+pub(crate) fn monster_configs() -> AbilityTables {
     let friendly = ConfigEntity {
         ai: ConfigAiBeta { friendliness: 1 },
         ..ConfigEntity::default()

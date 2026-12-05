@@ -35,7 +35,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
   `Stamina` filled at the limit on `Spawned`,
   `summary` and `ProfileSummary`, `LoginPlatform` (the login's platform type, which the game
   writes), and `ChatBlock` (the chat ban's end, saved, with `until`).
-- `notify.rs`: `notify_all`, the basic login burst, with `RegionId` and the taken level rewards.
+- `notify.rs`: `notify_all`, the basic login burst, with `RegionId`, the taken level rewards and
+  official `isFirstLoginToday` from the login times.
 - `open_state.rs`: `OpenStateId`, `OpenStates`, `OpenStateRules`, `set` (one-entry change notify),
   `set_many` (stored silently, one update notify of every stored state, as official GM), `recheck`, `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
 - `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults

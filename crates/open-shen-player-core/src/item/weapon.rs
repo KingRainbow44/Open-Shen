@@ -7,8 +7,10 @@ use open_shen_proto::game::{
     ActionReasonType, CalcWeaponUpgradeReturnItemsReq, CalcWeaponUpgradeReturnItemsRsp, ItemParam,
     Retcode, WeaponPromoteReq, WeaponPromoteRsp, WeaponUpgradeReq, WeaponUpgradeRsp,
 };
-use open_shen_resources::{ConstValues, ItemUseOp, MaterialRow, ResourcePack, WeaponPromoteRow};
-use open_shen_types::{Guid, ItemCount, ItemId, ItemLimitType};
+use open_shen_resources::{
+    ConstValues, ItemUseOp, MaterialRow, ProudSkillRow, ResourcePack, WeaponPromoteRow,
+};
+use open_shen_types::{Guid, ItemCount, ItemId, ItemLimitType, WeaponType};
 
 use super::equipment::summary;
 use super::notify::queue_change;
@@ -173,6 +175,7 @@ const MORA: ItemId = ItemId(202);
 const OPEN_STATE_WEAPON_PROMOTE: OpenStateId = OpenStateId(5);
 const OPEN_STATE_WEAPON_UPGRADE: OpenStateId = OpenStateId(10);
 const LEVELUP_COST: &str = "CONST_VALUE_WEAPON_LEVELUP_COST";
+const PROMOTE_REDUCE_MORA: &str = "PROUD_EFFECT_WEAPON_PROMOTE_REDUCE_SCOIN";
 const FOOD_DISCOUNT: &str = "CONST_VALUE_FOOD_WEAPON_EXP_DISCOUNT_PARAM";
 const RETURN_ORES: &str = "CONST_VALUE_UPGRADE_WEAPON_RETURN_MATERIAL_ID";
 const RETURN_REASON: ActionReason = ActionReason::limited(
@@ -460,6 +463,55 @@ pub(super) fn changed(world: &mut World, player: Entity, entity: Entity, weapon:
     }
 }
 
+/// Official `modifyWeaponPromoteCostScoinCostByTalent`'s cut: the best passive's ratio of `mora`.
+pub fn reduced_promote_mora<'a>(
+    mora: u32,
+    weapon_type: WeaponType,
+    skills: impl IntoIterator<Item = &'a ProudSkillRow>,
+) -> u32 {
+    let best = skills
+        .into_iter()
+        .filter_map(|row| promote_reduce_ratio(row, weapon_type))
+        .reduce(f32::max);
+    let Some(ratio) = best else {
+        return mora;
+    };
+    let cut = (ratio.clamp(0.0, 1.0) * mora as f32) as u32;
+    mora - cut.min(mora)
+}
+
+/// The row's ratio when it is a promote Mora passive naming `weapon_type`; params `"1,13"`, `"0.5"`.
+fn promote_reduce_ratio(row: &ProudSkillRow, weapon_type: WeaponType) -> Option<f32> {
+    if row.life_effect_type != PROMOTE_REDUCE_MORA {
+        return None;
+    }
+    let [types, ratio, ..] = &row.life_effect_params[..] else {
+        return None;
+    };
+    let types: Vec<u32> = types
+        .split(',')
+        .map(|code| code.trim().parse().ok())
+        .collect::<Option<_>>()?;
+    let ratio = ratio.trim().parse().ok()?;
+
+    types.contains(&weapon_type.code()).then_some(ratio)
+}
+
+/// `mora` cut by the best passive among all the player's formal avatars.
+fn promote_mora(world: &World, player: Entity, weapon_type: WeaponType, mora: u32) -> u32 {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let skills: Vec<u32> = crate::avatar::avatars(world, player)
+        .into_iter()
+        .flat_map(|avatar| crate::avatar::inherent_proud(world, avatar))
+        .collect();
+    let rows = skills
+        .iter()
+        .filter_map(|skill| tables.proud_skills.get(*skill));
+
+    reduced_promote_mora(mora, weapon_type, rows)
+}
+
 /// Official `checkWeaponPromote`.
 pub fn check_promote(world: &World, player: Entity, target: Guid) -> Result<PromotePlan, Retcode> {
     let (entity, weapon) = owned_weapon(world, player, target).ok_or(Retcode::ITEM_NOT_EXIST)?;
@@ -476,11 +528,17 @@ pub fn check_promote(world: &World, player: Entity, target: Guid) -> Result<Prom
         return Err(Retcode::PLAYER_LEVEL_LESS_THAN);
     }
 
+    let weapon_type = data
+        .weapon()
+        .weapons
+        .get(weapon.item_id)
+        .map_or(WeaponType::None, |row| row.weapon_type);
+    let mora = promote_mora(world, player, weapon_type, next.coin_cost);
     let mut cost = Cost(next.cost_items.clone());
-    if next.coin_cost > 0 {
+    if mora > 0 {
         cost.0.push(ItemCount {
             item: MORA,
-            count: next.coin_cost,
+            count: mora,
         });
     }
     let cost = check_cost(world, player, &cost, ActionReasonType::WEAPON_PROMOTE)?;
@@ -621,10 +679,11 @@ mod tests {
     use open_shen_proto::game::{CheckAddItemExceedLimitNotify, StoreItemChangeNotify};
 
     use super::*;
+    use crate::avatar::{AvatarDepots, ProudSkillId};
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
-        AQUILA_FAVONIA, DULL_BLADE, FINE_ORE, Harness, MYSTIC_ORE, ORE, PROMOTE_ORE,
-        UNFEEDABLE_SWORD, WEAPON_EXP_5_STAR_7_2,
+        AQUILA_FAVONIA, DULL_BLADE, FINE_ORE, HALF_PROMOTE_MORA, Harness, MYSTIC_ORE, ORE,
+        OTHER_AVATAR, PROMOTE_ORE, UNFEEDABLE_SWORD, WEAPON_EXP_5_STAR_7_2,
     };
     use crate::item::{EquipInit, EquipLock, Weapon, count, grant, grant_equipment};
 
@@ -1016,5 +1075,70 @@ mod tests {
         harness.world.entity_mut(entity).insert(at_cap);
         let refused = check_promote(&harness.world, harness.player, guid);
         assert_eq!(refused.unwrap_err(), Retcode::PLAYER_LEVEL_LESS_THAN);
+    }
+
+    #[test]
+    fn check_promote_halves_a_sword_s_mora_for_a_passive_of_an_owned_avatar() {
+        let (mut harness, entity, guid) = with_weapon(&[(PROMOTE_ORE, 5), (MORA, 10000)]);
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 15);
+        let mut at_cap = weapon(&harness, entity);
+        at_cap.level = 20;
+        harness.world.entity_mut(entity).insert(at_cap);
+
+        crate::avatar::obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            ActionReasonType::ADD_AVATAR,
+            crate::avatar::AddNotify::Skip,
+        );
+        let avatar = crate::avatar::by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let mut depots = harness.world.get_mut::<AvatarDepots>(avatar).unwrap();
+        let current = depots.current;
+        let state = depots.depots.get_mut(&current).unwrap();
+        state.inherent_proud.insert(ProudSkillId(HALF_PROMOTE_MORA));
+
+        let plan = check_promote(&harness.world, player, guid).unwrap();
+        promote(&mut harness.world, plan);
+
+        assert_eq!(count(&harness.world, player, MORA), 5000);
+    }
+
+    fn promote_reduce(params: [&str; 2]) -> ProudSkillRow {
+        ProudSkillRow {
+            life_effect_type: PROMOTE_REDUCE_MORA.to_owned(),
+            life_effect_params: params.iter().map(|param| (*param).to_owned()).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_sword_and_polearm_passive_halves_a_sword_s_promote_mora_only() {
+        let raiden = promote_reduce(["1,13", "0.5"]);
+        let sword = reduced_promote_mora(20_000, WeaponType::SwordOneHand, [&raiden]);
+        let bow = reduced_promote_mora(20_000, WeaponType::Bow, [&raiden]);
+        assert_eq!((sword, bow), (10_000, 20_000));
+    }
+
+    #[test]
+    fn the_best_passive_ratio_wins_and_other_effects_or_malformed_rows_cut_nothing() {
+        let half = promote_reduce(["13", "0.5"]);
+        let most = promote_reduce(["13", "0.75"]);
+        let malformed = promote_reduce(["13", ""]);
+        let other = ProudSkillRow {
+            life_effect_type: "PROUD_EFFECT_FORGE_REDUCE_TIME".to_owned(),
+            life_effect_params: vec!["13".to_owned(), "0.9".to_owned()],
+            ..Default::default()
+        };
+        let best = reduced_promote_mora(1_001, WeaponType::Pole, [&half, &most]);
+        let none = reduced_promote_mora(1_001, WeaponType::Pole, [&malformed, &other]);
+        assert_eq!((best, none), (251, 1_001));
+    }
+
+    #[test]
+    fn a_ratio_past_one_clamps_to_a_free_promotion() {
+        let whole = promote_reduce(["12", "1.5"]);
+        assert_eq!(reduced_promote_mora(5_000, WeaponType::Bow, [&whole]), 0);
     }
 }

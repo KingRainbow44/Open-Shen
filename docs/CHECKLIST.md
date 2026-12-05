@@ -258,7 +258,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 16** Other (54 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, PRO-83, PRO-132, PRO-140, ACC-290, QST-129, CMB-132
 - [ ] **Batch 17** Card game duels (194 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-89, GCG-32, PRO-142, QST-37, GCG-2, GCG-16, GCG-29, GCG-30, GCG-35, GCG-42, GCG-50, GCG-105, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-292, GCG-100, GCG-49, GCG-67, GCG-81
 - [ ] **Batch 18** Server config and restarts (71 tests): ACC-10, ACC-86, ACC-95, WLD-52, WLD-190, WLD-193, WLD-210, WLD-214, WLD-228, WLD-229, WLD-276, CMB-5, CMB-27, CMB-126, CMB-132, CMB-133, CMB-30, CMB-65, CMB-88, DUN-28, DUN-87, DUN-51, QST-246, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-226, PRO-88, PRO-275, PLT-114, PLT-124, CMB-109, CMB-131, PLT-68, PLT-142, PLT-59, CMB-169, HOM-14, HOM-15, PLT-312, PLT-108, CMB-175
-- [ ] **Batch 19** Packet checks (read the gate trace) (107 tests): ACC-263, WLD-50, WLD-412, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-40, PRO-193, PRO-196, PRO-200, PRO-47, PRO-48, PRO-56, PRO-57, PRO-59, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-229, PRO-231, PRO-232, PRO-233, PRO-235, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-118, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, HOM-77, PRO-105, WLD-65, PRO-163, PRO-165, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-314, PRO-26, CMB-52, CMB-71, QST-291, PRO-322, FEA-243, CMB-164, WLD-105, PRO-127, CMB-38
+- [ ] **Batch 19** Packet checks (read the gate trace) (108 tests): ACC-263, WLD-50, WLD-412, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-40, PRO-193, PRO-196, PRO-200, PRO-47, PRO-48, PRO-56, PRO-57, PRO-59, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-229, PRO-231, PRO-232, PRO-233, PRO-235, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-118, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, HOM-77, PRO-105, WLD-65, PRO-163, PRO-165, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-314, PRO-26, CMB-52, CMB-71, QST-291, PRO-322, FEA-243, CMB-164, WLD-105, PRO-127, CMB-38, ACC-333
 - [ ] **ACC 1.1** Logging in and the login burst (5 tests): ACC-248, ACC-12, ACC-18, ACC-15
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
 - [ ] **ACC 1.3** Leaving, saving and offline grants (4 tests): ACC-34, ACC-37, ACC-39, ACC-40
@@ -268,7 +268,8 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.9** Adventure rank and world level (1 test): ACC-75
 - [ ] **ACC 1.13** Bag limits and overflow (19 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (2 tests): ACC-103, ACC-104
-- [ ] **ACC 1.16** Item use and cooldowns (13 tests): ACC-114, ACC-299, ACC-304, ACC-305, ACC-308, ACC-310
+- [ ] **ACC 1.16** Item use and cooldowns (14 tests): ACC-114, ACC-299, ACC-304, ACC-305, ACC-308, ACC-310, ACC-342
+- [ ] **ACC 1.17** Weapons (1 test): ACC-341
 - [ ] **ACC 1.18** Artifacts (1 test): ACC-121
 - [ ] **ACC 1.19** Destroying, converting and expiring items (1 test): ACC-264
 - [ ] **ACC 1.20** Obtaining characters (1 test): ACC-126
@@ -380,7 +381,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.10** Item giving (5 tests): QST-106, QST-107, QST-108
 - [ ] **QST 9.11** Sumeru deduction pages (2 tests): QST-110, QST-111
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
-- [ ] **QST 9.13** Daily commissions (2 tests): QST-117, QST-120
+- [ ] **QST 9.13** Daily commissions (3 tests): QST-117, QST-120, QST-275
 - [ ] **QST 9.16** Story co-op (hangouts) (6 tests): QST-130, QST-135, QST-232, QST-134, QST-298
 - [ ] **QST 9.14** Encounter points (3 tests): QST-123, QST-125, QST-231
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
@@ -392,7 +393,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.4** Top-up and recharge (1 test): FEA-295
 - [ ] **FEA 10.5** Mail (4 tests): FEA-76, FEA-77
 - [ ] **FEA 10.6** Friends, profiles and private chat (4 tests): FEA-82, FEA-91, FEA-96
-- [ ] **FEA 10.7** Cooking, processing, forging and crafting (5 tests): FEA-100, FEA-101, FEA-300, FEA-302, FEA-119
+- [ ] **FEA 10.7** Cooking, processing, forging and crafting (6 tests): FEA-100, FEA-101, FEA-300, FEA-302, FEA-119, FEA-405
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (3 tests): FEA-129, FEA-134, FEA-132
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (5 tests): FEA-149, FEA-304, FEA-370
@@ -659,7 +660,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "GCG week guest open conditions"): GCG-43 (test)
 - [ ] server data (079 "Gacha banners and pools", all but banners 316 to 318 and their pools): FEA-2, FEA-18, FEA-23, FEA-31 (test), PLT-265
 - [ ] server data (079 "Gadget chain event groups"): WLD-369 (test)
-- [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
+- [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162, QST-286 (test)
 - [ ] server data (079 "Gadget play configs"): WLD-202 (test)
 - [ ] server data (079 "Gallery and activity ability groups", the 335 of the 575 gallery names the pack does not define): WLD-331
 - [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and the weapons of 57 of the 124 avatars, 12-05): ACC-177 (test)

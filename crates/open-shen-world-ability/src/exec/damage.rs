@@ -10,8 +10,9 @@ use open_shen_resources::{
 };
 use open_shen_types::{AbilityHash, ElementType, EntityId, FightProp, LifeState};
 use open_shen_world_combat::{
-    AttackConfig, CombatLimits, DamageClamp, DamageHooks, HitCalc, HitSource, HpGuards, Life,
-    MixinHook, ShieldAbsorbed, notify_being_healed, original_player,
+    AttackConfig, CombatLimits, DamageClamp, DamageHooks, DeadModifier, DieRecords, HitCalc,
+    HitSource, HpGuards, KillHooks, Life, MixinHook, ShieldAbsorbed, notify_being_healed,
+    original_player,
 };
 use open_shen_world_scene::ids::InScene;
 use tracing::debug;
@@ -28,7 +29,7 @@ use crate::grant::MonsterConfigId;
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::Abilities;
 use crate::invoke::resolve;
-use crate::modifier::{ModifierKey, ModifierScope, Modifiers};
+use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers};
 
 /// Hit predicates whose input 7.2 leaves unmapped (`hit_pos_type`).
 const UNREAD_PREDICATES: [&str; 1] = ["ByHitBoxType"];
@@ -80,6 +81,7 @@ pub(crate) fn install(world: &mut World) {
     hooks.attack = Some(attack_site);
     hooks.mixins = Some(run_mixins);
     hooks.hit_source = Some(hit_source);
+    world.get_resource_or_init::<KillHooks>().dead_modifiers = Some(dead_modifiers);
 }
 
 /// Official `AttackResult::fromClient`'s lookups: the caster's ability, then the modifier.
@@ -102,14 +104,55 @@ fn hit_source(world: &World, scene: Entity, id: &AbilityIdentifier) -> HitSource
 }
 
 fn modifier_applier(world: &World, scene: Entity, id: &AbilityIdentifier) -> Option<EntityId> {
-    let owner = resolve(world, scene, id.modifier_owner_id)?;
     let scope = ModifierScope::from(id.is_serverbuff_modifier);
     let key = (scope, InstancedModifierId(id.instanced_modifier_id));
-    let applied = world.get::<Modifiers>(owner)?.get(key)?;
+    let living = resolve(world, scene, id.modifier_owner_id).and_then(|owner| {
+        let applied = world.get::<Modifiers>(owner)?.get(key)?;
+        applier_of(world, owner, applied)
+    });
+
+    living.or_else(|| recorded_applier(world, scene, id.modifier_owner_id, key))
+}
+
+/// Official `ActorModifier::getApplyEntityId`, else the owner.
+fn applier_of(world: &World, owner: Entity, applied: &AppliedModifier) -> Option<EntityId> {
     match applied.apply_entity_id {
         0 => world.get::<InScene>(owner).map(|in_scene| in_scene.id),
         raw => Some(EntityId::from_raw(raw)),
     }
+}
+
+/// The 7.2 client keeps naming a chain's modifier after an earlier hit killed its owner.
+fn recorded_applier(
+    world: &World,
+    scene: Entity,
+    owner: u32,
+    (scope, id): ModifierKey,
+) -> Option<EntityId> {
+    let now = world.resource::<WallClock>().now();
+    let record = world
+        .resource::<DieRecords>()
+        .find(scene, EntityId::from_raw(owner), now)?;
+
+    record.modifier_applier(scope == ModifierScope::ServerBuff, id.0)
+}
+
+/// World-combat's `KillHooks::dead_modifiers`.
+fn dead_modifiers(world: &World, entity: Entity) -> Vec<DeadModifier> {
+    let Some(modifiers) = world.get::<Modifiers>(entity) else {
+        return Vec::new();
+    };
+
+    modifiers
+        .iter()
+        .filter_map(|applied| {
+            Some(DeadModifier {
+                server_buff: applied.scope == ModifierScope::ServerBuff,
+                instanced_modifier_id: applied.id.0,
+                applier: applier_of(world, entity, applied)?,
+            })
+        })
+        .collect()
 }
 
 fn recompute_on(world: &World) -> bool {
@@ -1124,6 +1167,33 @@ mod tests {
         ]
         .map(|source| hit_source(world, scene, &id(source)).applier);
         assert_eq!(appliers, [None, raw, raw]);
+    }
+
+    #[test]
+    fn a_hit_under_a_dead_owner_s_modifier_takes_the_applier_recorded_at_its_death() {
+        let mut stage = stage();
+        let ability = abilities(&mut stage, Vec::new(), Vec::new());
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let applied = crate::modifier::AppliedModifier {
+            apply_entity_id: stage.harness.entity_id(avatar),
+            ..crate::testing::modifier(monster, InstancedAbilityId(ability), 5)
+        };
+        let id = |modifier: u32| AbilityIdentifier {
+            modifier_owner_id: stage.harness.entity_id(monster),
+            instanced_modifier_id: modifier,
+            ..attack(&stage, ability, SITE).ability_identifier.unwrap()
+        };
+        let (recorded, unknown) = (id(5), id(6));
+        let raw = Some(EntityId::from_raw(stage.harness.entity_id(avatar)));
+        let world = &mut stage.harness.world;
+        crate::modifier::apply_modifier(world, monster, applied).unwrap();
+        let scene = world.get::<InScene>(avatar).unwrap().scene;
+
+        open_shen_world_combat::kill(world, monster, HpReason::SubAvatar, None);
+        world.despawn(monster);
+
+        assert_eq!(hit_source(world, scene, &recorded).applier, raw);
+        assert_eq!(hit_source(world, scene, &unknown).applier, None);
     }
 
     fn recompute(stage: &mut Stage, ability: u32) -> Option<f32> {

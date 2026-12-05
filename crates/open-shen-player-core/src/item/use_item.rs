@@ -134,7 +134,7 @@ const BUILT_OPS: [ItemUseOp; 15] = [
     ItemUseOp::AddAvatarExtraProperty,
 ];
 
-/// Official `checkUseItem`; `option_idx` is the selector chest's pick, 1-based.
+/// Official `checkUseItem`, `allowed` its `checkIsAllowUseItem`; `option_idx` is 1-based.
 pub fn check_use(
     world: &mut World,
     player: Entity,
@@ -142,6 +142,7 @@ pub fn check_use(
     count: u32,
     option_idx: u32,
     targets: &UseTargets,
+    allowed: Result<(), Retcode>,
 ) -> Result<UsePlan, Retcode> {
     if count == 0 {
         return Err(Retcode::FAIL);
@@ -176,6 +177,7 @@ pub fn check_use(
     if in_cooldown(world, player, row.cd_group) {
         return Err(Retcode::ITEM_IN_COOLDOWN);
     }
+    allowed?;
 
     let cost = Cost(vec![ItemCount { item, count }]);
     let cost =
@@ -686,7 +688,7 @@ mod tests {
     ) -> Result<Vec<ItemEffect>, Retcode> {
         let player = harness.player;
         let guid = guid_of(harness, item);
-        let plan = check_use(&mut harness.world, player, guid, count, 0, targets)?;
+        let plan = check_use(&mut harness.world, player, guid, count, 0, targets, Ok(()))?;
         Ok(consume(&mut harness.world, plan))
     }
 
@@ -706,6 +708,7 @@ mod tests {
             count,
             option_idx,
             &targets,
+            Ok(()),
         )?;
         Ok(consume(&mut harness.world, plan))
     }
@@ -841,8 +844,32 @@ mod tests {
             1,
             0,
             &UseTargets::default(),
+            Ok(()),
         );
         assert_eq!(nothing.unwrap_err(), Retcode::ITEM_NOT_EXIST);
+    }
+
+    #[test]
+    fn a_refused_allow_verdict_comes_after_the_item_exists() {
+        let mut harness = holding(&[(STAMINA_DISH, 1)]);
+        let player = harness.player;
+        let guid = guid_of(&harness, STAMINA_DISH);
+        let targets = UseTargets::default();
+        let refused = Err(Retcode::IN_TOWER_LEVEL);
+
+        let missing = check_use(
+            &mut harness.world,
+            player,
+            Guid(42),
+            1,
+            0,
+            &targets,
+            refused,
+        );
+        let held = check_use(&mut harness.world, player, guid, 1, 0, &targets, refused);
+
+        assert_eq!(missing.unwrap_err(), Retcode::ITEM_NOT_EXIST);
+        assert_eq!(held.unwrap_err(), Retcode::IN_TOWER_LEVEL);
     }
 
     #[test]
@@ -864,6 +891,7 @@ mod tests {
             1,
             0,
             &UseTargets::default(),
+            Ok(()),
         );
         assert_eq!(refused.unwrap_err(), Retcode::ITEM_NOT_USABLE);
     }

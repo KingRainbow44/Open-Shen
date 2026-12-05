@@ -274,7 +274,7 @@ pub(crate) fn forget(world: &mut World, player: Entity, main: MainQuestId) {
 }
 
 /// Official `findPlayerQuestExcelConfig`: a random step's built row, else the table's.
-pub(crate) fn sub_row<'a>(
+pub fn sub_row<'a>(
     world: &World,
     player: Entity,
     quests: &'a QuestTables,

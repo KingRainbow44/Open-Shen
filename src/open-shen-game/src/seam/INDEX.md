@@ -147,9 +147,10 @@ and info hooks, and the moderation callout.
   `coin_collect::chosen_skill` for the player; `CoinCollectChooseSkillReq` with the player's place
   (no scene, in a running coin collect gallery, free).
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` and `FoodCooked` as quest
-  triggers and the learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not
-  routed: the cook request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is
-  recovered.
+  triggers, the learned recipe `WorldReads`, and the quest-gated combines' `CombineQuestReads`
+  with their unlock and lock notifies on a step's accept and finish and a parent quest's end.
+  world-ability's `AbilityCookRequested` is not routed: the cook request answers Escoffier's dish
+  alone, with `FAIL` until its 7.2 rule is recovered.
 - `crystal_link.rs`: With world-play and feature-activity, `CrystalLinkEnterDungeonReq` (the
   opening activity, then own single world, outside a dungeon and 062's `start_crystal_link`),
   the two teams' dungeon-only copies made on joining (trials of `TrialGrant::CrystalLink`,
@@ -515,7 +516,8 @@ and info hooks, and the moderation callout.
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
   `check_use` on the `UseTargets` built from the field, `Life` and `satiation_full` (the
-  `ChooseAvatar` avatar as the player avatar), then
+  `ChooseAvatar` avatar as the player avatar) and the Spiral Abyss level verdict (`IN_TOWER_LEVEL`,
+  official `checkIsAllowUseItem`), then
   `consume` with each `ItemEffect` applied through world-combat: `add_energy` (reason
   `ENERGY_BALL`, the item id), `change_stamina`, `heal` (reason `AddItem`) on the living targets,
   `revive` (reason `AddRevive`, `ReviveHp::Kept`), `add_team_buff`, `add_avatar_buff` and

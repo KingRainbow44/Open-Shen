@@ -1266,6 +1266,39 @@ pub(crate) fn set_var(
     Ok(())
 }
 
+/// Console `dailytask resetvar`, official GM `DAILYTASK RESETVAR`; false when no vars were held.
+pub fn reset_vars_by_gm(
+    world: &mut World,
+    player: Entity,
+    task: Option<u32>,
+) -> Result<bool, Retcode> {
+    let Some(tasks) = world.get::<DailyTasks>(player) else {
+        return Ok(false);
+    };
+    let lengths: Vec<(u32, usize)> = match task {
+        Some(id) => tasks
+            .vars
+            .get(&id)
+            .map(|values| (id, values.len()))
+            .into_iter()
+            .collect(),
+        None => tasks
+            .vars
+            .iter()
+            .map(|(&id, values)| (id, values.len()))
+            .collect(),
+    };
+    let held = lengths.iter().any(|&(_, len)| len > 0);
+
+    for (id, len) in lengths {
+        for index in 0..len {
+            set_var(world, player, id, index as u32, 0)?;
+        }
+    }
+
+    Ok(held)
+}
+
 /// Official `onDailyTaskFilterCityReq`: the city is echoed whatever the retcode.
 pub fn on_filter_city(
     world: &mut World,
@@ -2714,5 +2747,81 @@ mod tests {
         assert_eq!(guest, Err(SetTasksError::NotOwnWorld));
         let held: Vec<u32> = tasks(&harness).tasks.keys().copied().collect();
         assert_eq!(held, [DAILY_SCENE, DAILY_QUEST]);
+    }
+
+    #[test]
+    fn a_gm_set_keeps_every_var() {
+        let mut harness = refreshed();
+        let player = harness.player;
+        set_var(&mut harness.world, player, DAILY_SCENE, 1, 1).unwrap();
+        set_var(&mut harness.world, player, DAILY_QUEST, 0, 3).unwrap();
+
+        set_by_gm(&mut harness.world, player, &[DAILY_COMMON]).unwrap();
+
+        assert_eq!(tasks(&harness).vars[&DAILY_SCENE], [0, 1]);
+        assert_eq!(tasks(&harness).vars[&DAILY_QUEST], [3]);
+    }
+
+    #[test]
+    fn a_gm_reset_of_one_task_zeroes_only_its_vars() {
+        let mut harness = refreshed();
+        let player = harness.player;
+        set_var(&mut harness.world, player, DAILY_SCENE, 1, 1).unwrap();
+        set_var(&mut harness.world, player, DAILY_QUEST, 0, 3).unwrap();
+
+        let reset = reset_vars_by_gm(&mut harness.world, player, Some(DAILY_SCENE));
+
+        assert_eq!(reset, Ok(true));
+        assert_eq!(tasks(&harness).vars[&DAILY_SCENE], [0, 0]);
+        assert_eq!(tasks(&harness).vars[&DAILY_QUEST], [3]);
+    }
+
+    #[test]
+    fn a_gm_reset_without_an_id_zeroes_every_task() {
+        let mut harness = refreshed();
+        let player = harness.player;
+        set_var(&mut harness.world, player, DAILY_SCENE, 1, 1).unwrap();
+        set_var(&mut harness.world, player, DAILY_QUEST, 0, 3).unwrap();
+
+        let reset = reset_vars_by_gm(&mut harness.world, player, None);
+
+        assert_eq!(reset, Ok(true));
+        assert_eq!(tasks(&harness).vars[&DAILY_SCENE], [0, 0]);
+        assert_eq!(tasks(&harness).vars[&DAILY_QUEST], [0]);
+    }
+
+    #[test]
+    fn a_gm_reset_of_a_task_with_no_vars_changes_and_sends_nothing() {
+        let mut harness = refreshed();
+        let player = harness.player;
+        set_var(&mut harness.world, player, DAILY_QUEST, 0, 3).unwrap();
+        harness.settle();
+        harness.sent();
+
+        let reset = reset_vars_by_gm(&mut harness.world, player, Some(DAILY_SCENE));
+        harness.settle();
+
+        assert_eq!(reset, Ok(false));
+        assert!(!tasks(&harness).vars.contains_key(&DAILY_SCENE));
+        assert!(of::<wire::TaskVarNotify>(&harness.sent()).is_empty());
+    }
+
+    #[test]
+    fn a_gm_reset_tells_the_client_each_zeroed_var() {
+        let mut harness = refreshed();
+        let player = harness.player;
+        set_var(&mut harness.world, player, DAILY_SCENE, 1, 4).unwrap();
+        harness.settle();
+        harness.sent();
+
+        reset_vars_by_gm(&mut harness.world, player, Some(DAILY_SCENE)).unwrap();
+        harness.settle();
+
+        let notifies = of::<wire::TaskVarNotify>(&harness.sent());
+        let lists: Vec<_> = notifies
+            .iter()
+            .map(|notify| notify.task_var_list[0].value_list.clone())
+            .collect();
+        assert_eq!(lists, [vec![0, 4], vec![0, 0]]);
     }
 }
