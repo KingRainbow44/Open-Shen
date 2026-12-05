@@ -3536,14 +3536,15 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot (group
     133001249, scene 3, near x 1212, z -1696); once the step finishes only the one opened chest
     stands there, no second chest appears beside it.
-  - [x] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
+  - [ ] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
     `group suite 133004441 1` again while worktop 441004 stands; the worktop disappears and
     reappears with option 177, and `worktop 441004 177` starts challenge 233.
   - [ ] **In-game:** stand near x 2431, z -203 in scene 3 and run `group suite 133004112 1`; gather
-    point 599 disappears and reappears under a new entity id while chests 598 and 827 keep theirs.
-  - [ ] **In-game:** ride or start Seelie platform 118002 of group 133001118 (scene 3, near x 1383,
-    z -1764) and run `group suite 133001118 1`; the Seelie disappears and reappears stopped at its
-    script spot under a new entity id.
+    point 599 disappears and reappears under a new entity id while chest 598 keeps its own.
+  - [ ] **In-game:** walk up to Seelie platform 118002 of group 133001118 (scene 3, near x 1383,
+    z -1764) so it starts moving, then stand some 30 m from its script spot, well outside region
+    118007, so `AVATAR_NEAR_PLATFORM` cannot start it again, and run `group suite 133001118 1`;
+    the Seelie disappears and reappears stopped at its script spot under a new entity id.
   - [ ] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
     133001249, scene 3, near x 1212, z -1696), walk away until group 133001249 unloads and return;
     the opened quest chest 2883 is gone and the world chest 2884 stands alone at the spot.
