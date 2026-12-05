@@ -25,6 +25,7 @@ use open_shen_world_scene::weather::{self, ClimateType};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::{debug, error, warn};
 
+use crate::api::replaced_groups;
 use crate::consts::EventType;
 use crate::dynamic::{DynamicGroups, PatternPlace, PatternScripts};
 use crate::error::GroupError;
@@ -366,14 +367,10 @@ fn reload_now(world: &mut World, scene: Entity) {
         .into_iter()
         .map(|(id, _)| id)
         .collect();
-    let valid: BTreeSet<GroupId> = candidates
+    let replaced = replaced_in_scene(world, scene, &groups);
+    let wanted: BTreeSet<GroupId> = candidates
         .into_iter()
-        .filter(|id| is_valid(world, &groups, *id))
-        .collect();
-    let wanted: BTreeSet<GroupId> = valid
-        .iter()
-        .copied()
-        .filter(|id| !is_replaced(world, scene, &groups, *id, (&valid, &loaded)))
+        .filter(|id| is_valid(world, &groups, *id) && !replaced.contains(id))
         .collect();
     if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&scene) {
         record.wanted = wanted.clone();
@@ -385,7 +382,7 @@ fn reload_now(world: &mut World, scene: Entity) {
             None => GroupOrigin::Overlay,
         };
         match load_group(world, scene, *id, origin) {
-            Ok(group) => unload_replaced(world, scene, &groups, group),
+            Ok(group) => unload_replaced(world, scene, &groups, &replaced, group),
             Err(error) => debug!("group {id} not loaded: {error}"),
         }
     }
@@ -395,7 +392,7 @@ fn reload_now(world: &mut World, scene: Entity) {
             .resource::<GroupIndex>()
             .get(GroupKey { scene, group: *id })
         {
-            unload_replaced(world, scene, &groups, group);
+            unload_replaced(world, scene, &groups, &replaced, group);
         }
     }
 }
@@ -584,25 +581,39 @@ pub fn is_dead(world: &World, scene_id: SceneId, id: GroupId) -> bool {
         .is_some_and(|dead| dead.contains(scene_id, id))
 }
 
-/// Replaced while replaceable and a replacing group is loaded or about to be.
-fn is_replaced(
-    world: &World,
-    scene: Entity,
-    groups: &SceneGroups,
-    id: GroupId,
-    sets: (&BTreeSet<GroupId>, &BTreeSet<GroupId>),
-) -> bool {
-    let (valid, loaded) = sets;
-    groups
-        .replaced_by
-        .get(&id)
-        .into_iter()
-        .flatten()
-        .any(|new| loaded.contains(new) || valid.contains(new))
-        && is_group_replaceable(world, scene, groups, id)
+/// Official `all_replaced_groups_set_`: what active registered or left-for-range groups replace.
+fn replaced_in_scene(world: &World, scene: Entity, groups: &SceneGroups) -> BTreeSet<GroupId> {
+    let scene_id = groups.scene.scene;
+    let mut nodes: Vec<GroupId> = world
+        .resource::<DynamicGroups>()
+        .in_scene(scene_id)
+        .collect();
+    for (id, _) in world.resource::<GroupIndex>().of_scene(scene) {
+        if !nodes.contains(&id) && is_delay_unregistered(world, scene_id, id) {
+            nodes.push(id);
+        }
+    }
+
+    let overridden = replaced_groups(world, scene, groups, &nodes);
+    let mut replaced = BTreeSet::new();
+    for new in nodes.iter().filter(|node| !overridden.contains(node)) {
+        for old in groups.replaces.get(new).into_iter().flatten() {
+            if is_group_replaceable(world, scene, groups, *old) {
+                replaced.insert(*old);
+            }
+        }
+    }
+
+    replaced
 }
 
-fn unload_replaced(world: &mut World, scene: Entity, groups: &SceneGroups, group: Entity) {
+fn unload_replaced(
+    world: &mut World,
+    scene: Entity,
+    groups: &SceneGroups,
+    replaced: &BTreeSet<GroupId>,
+    group: Entity,
+) {
     let Some(new) = world.get::<Group>(group).map(|held| held.key.group) else {
         return;
     };
@@ -617,11 +628,7 @@ fn unload_replaced(world: &mut World, scene: Entity, groups: &SceneGroups, group
                 .get(GroupKey { scene, group: *old })
                 .map(|e| (*old, e))
         })
-        .filter(|(_, old)| {
-            world
-                .get::<GroupRecords>(*old)
-                .is_some_and(|records| records.is_replaceable)
-        })
+        .filter(|(id, _)| replaced.contains(id))
         .collect();
     if loaded.is_empty() {
         return;
@@ -629,12 +636,12 @@ fn unload_replaced(world: &mut World, scene: Entity, groups: &SceneGroups, group
     for (_, old) in &loaded {
         unload_group(world, *old, UnloadReason::Replaced);
     }
-    let replaced = GroupsReplaced {
+    let event = GroupsReplaced {
         scene_id: groups.scene.scene,
         new,
         old: loaded.into_iter().map(|(id, _)| id).collect(),
     };
-    emit(world, replaced);
+    emit(world, event);
 }
 
 /// A scripted group's block and entry, else 049's overlay group's.
@@ -2047,6 +2054,104 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         );
         harness.settle();
         assert_eq!(loaded(&harness, scene), [10]);
+    }
+
+    #[test]
+    fn a_replacement_left_for_range_hides_the_replaced_group_until_it_unloads() {
+        let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY)];
+        let (mut harness, scene) = harness(
+            &groups,
+            &[(10, REPLACEABLE), (11, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), 0).unwrap();
+        harness.settle();
+
+        let eleven = GroupId(11);
+        unregister_dynamic_group(
+            &mut harness.world,
+            OWNER,
+            BIG_WORLD,
+            eleven,
+            Unload::WhenOutOfRange,
+        );
+        reload_scene(&mut harness.world, scene);
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [11]);
+
+        harness.move_anchor(OWNER, FAR);
+        harness.advance(secs(12));
+        harness.move_anchor(OWNER, NEAR);
+        assert_eq!(loaded(&harness, scene), [10]);
+    }
+
+    #[test]
+    fn a_replacing_group_whose_registration_left_with_its_player_replaces_nothing() {
+        let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY)];
+        let (mut harness, scene) = harness(
+            &groups,
+            &[(10, REPLACEABLE), (11, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), 0).unwrap();
+        harness.settle();
+
+        let player = harness.player(OWNER);
+        crate::dynamic::drop_registrations(&mut harness.world, player);
+        reload_scene(&mut harness.world, scene);
+        harness.settle();
+
+        assert!(loaded(&harness, scene).contains(&10));
+    }
+
+    #[test]
+    fn a_registered_replacement_out_of_range_still_hides_the_replaced_group() {
+        let groups = [(10, NEAR, PLAIN), (11, FAR, EMPTY)];
+        let (mut harness, scene) = harness(
+            &groups,
+            &[(10, REPLACEABLE), (11, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), 0).unwrap();
+
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+
+        assert!(loaded(&harness, scene).is_empty());
+    }
+
+    #[test]
+    fn a_group_whose_replacement_is_itself_replaced_comes_back() {
+        let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY), (12, NEAR, EMPTY)];
+        let dynamic_replaceable = "dynamic_load = true, \
+            is_replaceable = { value = true, version = 0, new_bin_only = false }";
+        let setup = Setup {
+            groups: &groups,
+            entry_keys: &[
+                (10, REPLACEABLE),
+                (11, dynamic_replaceable),
+                (12, "dynamic_load = true"),
+            ],
+            replacements: "replacements = { { id = 11, replace_groups = { 10 } }, \
+                { id = 12, replace_groups = { 11 } } }",
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+
+        for group in [11, 12] {
+            register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(group), 0)
+                .unwrap();
+            harness.settle();
+        }
+
+        assert_eq!(loaded(&harness, scene), [10, 12]);
     }
 
     #[test]

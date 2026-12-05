@@ -296,7 +296,7 @@ pub fn can_register_groups(world: &World, scene: Entity, groups: &[GroupId]) -> 
 }
 
 /// Official `ReplaceInfoMgr::adjustByKahns`: a group replaced only by replaced groups stays.
-fn replaced_groups(
+pub(crate) fn replaced_groups(
     world: &World,
     scene: Entity,
     scripts: &SceneGroups,

@@ -510,7 +510,10 @@ that turn these off, `is_forbid_special_vision_type_control_group_load` and
    cond changes.
 
 Replacement is not a validity rule (official `isGroupValid` never reads it): the reload drops a
-valid group from `wanted` while a group replacing it is valid or loaded (`dynamic.rs`).
+valid group from `wanted` while an active replacer anywhere in the scene replaces it: a registered
+group, or one unregistered and left loaded until out of range, that no other such group replaces
+in turn (official `refreshGroupsReplacement`'s `all_replaced_groups_set_` after `adjustByKahns`).
+A replacing group still loaded with no registration replaces nothing (`dynamic.rs`).
 
 With 049's `[game.world] world_spawns` switch on, a block whose script is missing from the pack
 takes its groups from 018's `Server/WorldSpawns` instead: each entry is a script-less group
@@ -1232,8 +1235,9 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   registration's revise level stays on the entry, and a load that restores no save sets
   `GroupRecords::revise_level` from it (official `setReviseLevel` when not `from_bin`). 060's
   random tasks create pattern groups (Progress, 11-26-2026).
-- Replacement: when a group that replaces others (`replaced_by`) becomes valid, groups it replaces
-  unload with `UnloadReason::Replaced` and stay invalid while it is loaded, but only a replaceable
+- Replacement: while a group that replaces others is an active replacer (registered, or left
+  loaded until out of range, and not itself replaced; see the reload above), groups it replaces
+  unload with `UnloadReason::Replaced` and stay out of `wanted`, but only a replaceable
   one (official `isGroupReplaceable`: the loaded group's flag, else its saved `is_replaceable`
   unless the block entry's version caught up and it is not `new_bin_only`, else the entry's
   `value`). `GroupRecords` keeps the flag and its version (save fields 13 and 14, official
@@ -1242,7 +1246,10 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   changes the flag and reloads the scene, which also unloads a loaded group made replaceable beside
   its loaded replacement. Chains are resolved once per scene at startup by topological order; a
   cycle is logged and both groups load (agent). Emits `GroupsReplaced { scene_id, new: GroupId, old:
-  Vec<GroupId> }`.
+  Vec<GroupId> }`. A replaced group comes back at the first reload after its replacer stops being
+  active: at once for a forced unregister (official `unregisterGroups` reloads; daily tasks always
+  force), once the replacer unloads for one left for range, and never on its own while the
+  replacer stays registered (official reloads nothing when a suite ends).
 - Pattern groups (quest exec `CREATE_PATTERN_GROUP`, M5; official
   `SceneBlockGroupComp::createPatternGroup(pattern_id, position, revise_level, parent_quest_id)`):
   `create_pattern_group(world, scene, pattern_id, parent_quest) -> Result<GroupId, GroupError>`
@@ -2788,3 +2795,9 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `SceneNpcBorn` nor any pack group. The server owes nothing more; WLD-118's check now asks for
   the built entity only. What the client tests before it activates such an NPC was not recovered
   (the 7.2 client is obfuscated and no name led to it). Docs only.
+- [12-05-2026] (00:04:10) Replacement follows official `refreshGroupsReplacement` (QST-117's C-15
+  second half): a reload hides what the active replacers replace, a registered group anywhere in
+  the scene or one left loaded until out of range, after `adjustByKahns`. Before, any loaded or
+  nearby valid replacer hid it, so a replacer left loaded with no registration kept the camp
+  133001034 away. Daily tasks unregister with force, so the camp is back at the next reload;
+  133001306 itself showing again after the relog is still open.
