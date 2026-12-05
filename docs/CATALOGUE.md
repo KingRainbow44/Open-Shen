@@ -10639,7 +10639,7 @@ Crates: player-watcher (`global.rs`, `push_tips.rs`, `world_watcher.rs`), resour
   - partial: the take and the notifies / the rewarded goals' item limits: none of the seven names has a 3.4 code, so the grant passes under no limit type (server data, 079 "Item output limits": the world watcher limit types' codes and caps)
   - plan: 061 ("World watchers")
   - see also: PRO-322
-  - [ ] **In-game:** with world watcher 100001001 finished, claim its reward wherever the 7.2 client offers it; reward 221001 is granted once, the entry shows claimed, and a second claim is refused with the taken text.
+  - [ ] **In-game:** with world watcher 100001001 finished, claim its reward wherever the 7.2 client offers it; reward 221001 is granted once and the entry shows claimed with no Claim button left. The 7.2 page offers no second claim and the proof scripts cannot send a request, so the taken refusal stays with `taking_a_finished_world_watcher_grants_its_reward_once_and_marks_it_taken`.
   - [ ] **In-game:** relog after the claim; the burst's `WorldWatcherAllDataNotify` (932) carries 100001001 taken and the page still shows it claimed.
 
 ### 9.21 Watcher triggers: characters and equipment
