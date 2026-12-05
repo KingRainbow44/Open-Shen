@@ -1210,4 +1210,4 @@ proves:
   official `isUnlockCombineByQuest` (Unlocks); they were locked for good, so step 101211 of main
   quest 1012 (obtain item 100490, combine 16003) could not finish. A parent quest's end locks them
   too (`lockCombineByParentQuest`). Tests seen failing on `todo!()` stubs first. In-game check
-  under FEA-404, not run.
+  under FEA-405, not run.
