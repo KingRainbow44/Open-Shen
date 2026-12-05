@@ -69,11 +69,10 @@ monster weapons and the monster death pipeline.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss chests refuse, as they claim through `boss_chest`, and so
   do blossom chests `blossom_chest` did not make; official's three group 133104622 chests stay
-  locked below Liyue's statue level 10, through `CityLevelRead`), the `Finish` reward
-  (the script's nonzero
-  `chest_drop_id` once, else the `drop_tag` row of 017's `ChestDrops` at the script level, else
-  `FAIL`) and open in official `ChestComp`
-  order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
+  locked below Liyue's statue level 10, through `CityLevelRead`), the `Finish` reward (the
+  script's nonzero `chest_drop_id` once, else the `drop_tag` row of 017's `ChestDrops` at the
+  script level, else `FAIL`) and open in official `ChestComp` order (die event, `ChestOpened`,
+  state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state. A `Server/ChestDropFix` row (017's
   `ChestDropFixes`, by scene, group and config id) replaces the script's `chest_drop_id` and
   `drop_tag` at spawn. `set_chest_drop` gives a client-made chest its `chest_drop_id`,

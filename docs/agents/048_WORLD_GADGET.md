@@ -492,8 +492,8 @@ pub enum ChestKind { Common, Boss, Blossom }
 - Check: state `Default`, any other state answers `Retcode::CHEST_IS_LOCKED`; only the world owner
   opens chests (official `isInMyPlayerWorld`; a guest gets `Retcode::NOT_IN_SELF_SCENE`); the
   three chests official names (group 133104622, configs 622005, 622018 and 622019) answer
-  `CHEST_IS_LOCKED` until the opener's city level passes 9, read through `CityLevelRead` for
-  city 2 (the decompile loses official's city id; the group's area 6 is Liyue's, agent); a
+  `CHEST_IS_LOCKED` until the world owner's city level passes 9, read through `CityLevelRead`
+  for city 2 (Liyue, confirmed: official `ChestComp::interactCheck` passes 2 to `findCity`); a
   one-off chest whose loot is banned by its record (official `isBanLootByOneoff`) opens without a
   drop (not built in M2).
 - Kind: official `EntityMgr::addGadgetComp` gives a `Chest` gadget `BossChestComp` when its
