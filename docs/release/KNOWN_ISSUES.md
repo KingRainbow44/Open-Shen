@@ -104,8 +104,6 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **Where Is the Unseen Razor? leaves the weapon on the character instead of returning it to your
   hand.** None yet.
 - **The weekly guest page's Lucky Coin progress bar stays empty.** None yet.
-- **Your Invokation level can stay at 2 however much experience you earn, so the deck slots and
-  rewards of later levels stay locked.** None yet.
 
 ### Wishes, shop, battle pass and mail
 
