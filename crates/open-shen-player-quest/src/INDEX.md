@@ -497,7 +497,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   before its three producers, one accepted after them), stand-in feature-activity and
   feature-exploration plugins for the gate, the world intents and gadget giving changes it logs,
   main 356's glider shape (a middle step setting the glider flag, a last step ending the parent),
-  14034's and 7526703's multi-content fail lists under `LOGIC_OR` and AND, and `run_exec`.
+  the repeatable main 997 of three GM-only steps (the middle one's finish exec rolls back to the
+  first), 14034's and 7526703's multi-content fail lists under `LOGIC_OR` and AND, and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
   `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, the
