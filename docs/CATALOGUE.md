@@ -4264,11 +4264,11 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     `GearStart`; its trigger calls `UnfreezeGroupLimit(context, 50)`, the owner gets
     `UnfreezeGroupLimitNotify` for point 50 and a relog's `GetScenePointRsp` lists 50 in
     `group_unlimit_point_list`.
-  - [ ] **In-game:** run `quest accept 7227507 --force` and `quest finish 7227507` (its exec adds
+  - [x] **In-game:** run `quest accept 7227507 --force` and `quest finish 7227507` (its exec adds
     scene 5 tag 121 `AbyssalIsle`, without which the isle has no ground), then `quest accept
     7227505 --force` and load group 155003001 (scene 5, near x 1153, z -664); it calls
     `UnhideScenePoint` for points 34 and 36 and both show on the map.
-    - FAIL 2026-12-03 B-21: with tag 121 the isle has ground and the server unhides and unlocks 34 and 36 (`GetScenePointRsp` too), but the map draws no icon for either.
+    - 2026-12-05 A18: the map draws Enkanomiya icons only once the area is lit (Inscribed Map); unlit, it shows none.
 - [x] **WLD-183** Avatar route calls move the avatar along a point array, with or without a
   template (`MoveAvatarByPointArray`, `MoveAvatarByPointArrayWithTemplate`).
   - unit-tested: script `both_variants_send_the_route_with_their_template_and_params`,
