@@ -464,7 +464,11 @@ one whose fail breaks the father's `ChildFail` limit ends the father, and only t
 children still running then get the success (group 220136007, fail limit 1: on a wipe 261
 fails and 260 gets the success, on a clear 260 fails and 261 gets it; the sandworm's father 666
 sits below 667 and 668). The timer runs children before fathers, so a child with its own time
-limit runs out first. `clear` keeps official's order.
+limit runs out first. `clear` keeps official's order. A finish raises its `CHALLENGE_SUCCESS` or
+`CHALLENGE_FAIL` at once unless a Lua call is running (official `Group::handleEvent` from
+`finishChallenge`), before the father counts the child's points: the sandworm's survive child 667
+fails at its 30 s, its trigger stops father 666 as a success, and the child's fail points then
+find no father.
 
 ### Trigger hook
 
@@ -1329,3 +1333,13 @@ each proves:
   0x68 (`AEJOIFBFFLF`), and its gadget config's field is `CircleR1.5` over `AllAvatars` where the
   working worktops use `CircleR2H2` over `LocalAvatar`. Not settled statically; client recovery
   (runtime read) recorded in `docs/CHECKLIST.md`, DUN-14 and DUN-15 wait on it.
+- [12-05-2026] Lane B fail B-51 (DUN-14's sandworm survive run): the father ended as a fail
+  where official ends it as a success. `finish` queued the script event, so child 667's fail
+  points broke father 666 (`ChildFail` limit 5) before the trigger's `StopChallenge(666, 1)` ran.
+  The event now runs at once as official `Group::handleEvent` does (`raise_now`); test
+  `a_child_fail_trigger_stopping_its_father_wins_before_the_fail_points_count`. A static read of
+  the 7.2 client found nothing in the begin, data or finish notifies that differs from official
+  `fillBeginNotify`: the father's begin raises the client's `ChallengeBegin` (root, countdown from
+  param 3), each child its `ChallengeAddSub`, and the father's finish its `ChallengeCompleted`,
+  whose banner the root row's `noSuccessHint`/`noFailHint` gate. Why the 7.2 client showed no side
+  panel during the run stays open (DUN-14's in-game item).
