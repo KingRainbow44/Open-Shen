@@ -9232,7 +9232,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - unit-tested: player-quest `a_point_resolves_by_name_in_its_scene_or_from_its_placed_form`, `an_unresolved_point_stays_unplaced`, `rewind_lookups_read_rewind_data_only`, `rollback_restores_the_rewind_vars_keeping_the_negative_ones`, `rollback_without_rewind_vars_moves_no_sequence`, `an_instant_rollback_moves_the_player_to_the_rewind_avatar_point`, `a_deferred_rollback_keeps_the_first_pending_move`, `a_dungeon_rewind_point_moves_only_inside_its_offline_dungeon`, `a_rollback_to_an_unstarted_target_restores_nothing`, `rollback_quest_defers_the_move_while_the_avatar_is_dead`, `a_login_drops_a_gm_accepted_rewind_step_whose_accept_conds_do_not_hold`, `a_login_accepts_a_gm_accepted_rewind_step_again_while_its_accept_conds_hold`; game `a_share_config_reads_every_list_under_its_quest`, `the_real_pack_share_configs_all_read`, `a_login_resumes_at_a_pending_big_world_rewind_point`, `a_login_enters_a_pending_room_rewind_point_keeping_the_return_location`, `the_login_rollback_enters_the_rewind_steps_room_point_not_the_saved_spot`, `a_lower_mains_rewind_point_takes_the_login_before_a_later_mains_room_point`, `a_revive_takes_a_held_rewind_move_in_its_scene`, `a_revive_in_another_scene_drops_the_held_rewind_move`
   - partial: rollback vars and position, the login entry at a big-world or room rewind point, the revive at a held rewind point / the enter-dungeon points and the parent finish, fail and cancel actions
     - FAIL 2026-12-04 B-49: after the relog the player stood at `Q100015Player`, but the login re-accept of 100009 was refused (`accept conds of 100009 do not hold`) and the step left the log; 100009 had been accepted with `--force`.
-  - [ ] **In-game:** in main 1000 with 100009 as its current step, reached through its accept cond
+  - [x] **In-game:** in main 1000 with 100009 as its current step, reached through its accept cond
     (100015 finished): `quest accept 100015 --force`, then `quest finish 100015`, and 100009 shows
     as accepted. Never `quest accept 100009`: a GM accept skips its accept cond, and the login's
     re-accept honours it, as official's unforced `acceptQuest` does, so 100009 leaves the book.
@@ -11841,7 +11841,7 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
   - partial: the chest rolls its `BlossomRefresh` row's `dropVec` from `Server/DropTable` / the official drop rows; group blossom chests the camp did not make still refuse
   - waiting: server data (079 "Boss and blossom chests": the drop rows)
   - see also: WLD-233, WLD-237
-  - [ ] **In-game:** `tp 1561 268 -1325 3` while group 133001375 holds today's blossom, touch it and
+  - [x] **In-game:** `tp 1561 268 -1325 3` while group 133001375 holds today's blossom, touch it and
     kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
     375006)` and the chest appears at config 375006 with its resin prompt, as the camp's blossom
     chest row's gadget (70210109 on a Mora blossom, 70210110 on an experience one), replacing the
@@ -12041,10 +12041,10 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - unit-tested: feature-exploration `login_gives_every_city_with_levels_a_level_1_record`, `exp_levels_up_through_next_level_exp_and_notifies_an_open_city`, `exp_past_the_last_level_is_clamped_to_its_row`, `the_city_reputation_level_cond_reads_the_city_level`, `the_info_shows_level_exp_claims_and_the_explore_percent`, `the_map_info_lists_a_city_with_an_unclaimed_level_reward`, `the_map_info_lists_an_unclaimed_level_reward_under_the_level_entry`, `the_login_notify_lists_every_city_level`, `city_reputation_names_resolve_to_their_ids`
   - partial: the info replies are partly mapped on 7.2 / the map reply's bools stay empty (PRO-97)
   - see also: PRO-97
-  - [ ] **In-game:** open a city's reputation page; its level and exp show.
+  - [x] **In-game:** open a city's reputation page; its level and exp show.
 - [x] **FEA-156** A city's reputation exp item (virtual items 314 to 318, `give 315`) adds that city's exp instead of a bag item, as does a reward line paying city exp.
   - unit-tested: feature-exploration `a_reward_paying_city_exp_raises_the_city_instead_of_the_bag`, `granting_a_city_s_virtual_item_adds_that_city_s_exp`
-  - [ ] **In-game:** with Mondstadt's reputation open, run `give 315 400`; the console reports no
+  - [x] **In-game:** with Mondstadt's reputation open, run `give 315 400`; the console reports no
     refusal and the Mondstadt reputation page shows the higher level and exp.
 - [x] **FEA-157** Reputation level, explore and parent quest rewards pay once when met (level reached, explore percent, quest finished); a closed city or entrance refuses its claims.
   - unit-tested: feature-exploration `a_closed_city_refuses_its_level_reward`, `a_level_reward_needs_the_level_and_pays_once`, `explore_reward_needs_the_exploration_percent`, `a_parent_quest_reward_needs_its_quest_finished`, `a_closed_entrance_refuses_its_claims`
