@@ -13212,7 +13212,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; cond 5111008 meets (day 7 on), and the gate
     trace shows the `ActivityInfoNotify` or `GetActivityInfoRsp` info of 5111 with `score_limit` 6000
     (row 5023007).
-  - [ ] **In-game:** with 5111 open as above and battle pass schedule 3300 running (mission 76907,
+  - [x] **In-game:** with 5111 open as above and battle pass schedule 3300 running (mission 76907,
     target 3000), in chat `activity score 5111 1000` (ACC-300); the reply says `added 1000`, and
     the mission's progress on the battle pass page rises by 1000. `activity score 5111 2000`
     finishes it at 3000.
