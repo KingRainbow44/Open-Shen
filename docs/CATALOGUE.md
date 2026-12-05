@@ -9235,7 +9235,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - unit-tested: player-quest `a_point_resolves_by_name_in_its_scene_or_from_its_placed_form`, `an_unresolved_point_stays_unplaced`, `rewind_lookups_read_rewind_data_only`, `rollback_restores_the_rewind_vars_keeping_the_negative_ones`, `rollback_without_rewind_vars_moves_no_sequence`, `an_instant_rollback_moves_the_player_to_the_rewind_avatar_point`, `a_deferred_rollback_keeps_the_first_pending_move`, `a_dungeon_rewind_point_moves_only_inside_its_offline_dungeon`, `a_rollback_to_an_unstarted_target_restores_nothing`, `rollback_quest_defers_the_move_while_the_avatar_is_dead`, `a_login_drops_a_gm_accepted_rewind_step_whose_accept_conds_do_not_hold`, `a_login_accepts_a_gm_accepted_rewind_step_again_while_its_accept_conds_hold`; game `a_share_config_reads_every_list_under_its_quest`, `the_real_pack_share_configs_all_read`, `a_login_resumes_at_a_pending_big_world_rewind_point`, `a_login_enters_a_pending_room_rewind_point_keeping_the_return_location`, `the_login_rollback_enters_the_rewind_steps_room_point_not_the_saved_spot`, `a_lower_mains_rewind_point_takes_the_login_before_a_later_mains_room_point`, `a_revive_takes_a_held_rewind_move_in_its_scene`, `a_revive_in_another_scene_drops_the_held_rewind_move`
   - partial: rollback vars and position, the login entry at a big-world or room rewind point, the revive at a held rewind point / the enter-dungeon points and the parent finish, fail and cancel actions
     - FAIL 2026-12-04 B-49: after the relog the player stood at `Q100015Player`, but the login re-accept of 100009 was refused (`accept conds of 100009 do not hold`) and the step left the log; 100009 had been accepted with `--force`.
-  - [ ] **In-game:** in main 1000 with 100009 as its current step, reached through its accept cond
+  - [x] **In-game:** in main 1000 with 100009 as its current step, reached through its accept cond
     (100015 finished): `quest accept 100015 --force`, then `quest finish 100015`, and 100009 shows
     as accepted. Never `quest accept 100009`: a GM accept skips its accept cond, and the login's
     re-accept honours it, as official's unforced `acceptQuest` does, so 100009 leaves the book.
@@ -11844,7 +11844,7 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
   - partial: the chest rolls its `BlossomRefresh` row's `dropVec` from `Server/DropTable` / the official drop rows; group blossom chests the camp did not make still refuse
   - waiting: server data (079 "Boss and blossom chests": the drop rows)
   - see also: WLD-233, WLD-237
-  - [ ] **In-game:** `tp 1561 268 -1325 3` while group 133001375 holds today's blossom, touch it and
+  - [x] **In-game:** `tp 1561 268 -1325 3` while group 133001375 holds today's blossom, touch it and
     kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
     375006)` and the chest appears at config 375006 with its resin prompt, as the camp's blossom
     chest row's gadget (70210109 on a Mora blossom, 70210110 on an experience one), replacing the
@@ -12044,14 +12044,14 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - unit-tested: feature-exploration `login_gives_every_city_with_levels_a_level_1_record`, `exp_levels_up_through_next_level_exp_and_notifies_an_open_city`, `exp_past_the_last_level_is_clamped_to_its_row`, `the_city_reputation_level_cond_reads_the_city_level`, `the_info_shows_level_exp_claims_and_the_explore_percent`, `the_map_info_lists_a_city_with_an_unclaimed_level_reward`, `the_map_info_lists_an_unclaimed_level_reward_under_the_level_entry`, `the_login_notify_lists_every_city_level`, `city_reputation_names_resolve_to_their_ids`
   - partial: the info replies are partly mapped on 7.2 / the map reply's bools stay empty (PRO-97)
   - see also: PRO-97
-  - [ ] **In-game:** open a city's reputation page; its level and exp show.
+  - [x] **In-game:** open a city's reputation page; its level and exp show.
 - [x] **FEA-156** A city's reputation exp item (virtual items 314 to 318, `give 315`) adds that city's exp instead of a bag item, as does a reward line paying city exp.
   - unit-tested: feature-exploration `a_reward_paying_city_exp_raises_the_city_instead_of_the_bag`, `granting_a_city_s_virtual_item_adds_that_city_s_exp`
-  - [ ] **In-game:** with Mondstadt's reputation open, run `give 315 400`; the console reports no
+  - [x] **In-game:** with Mondstadt's reputation open, run `give 315 400`; the console reports no
     refusal and the Mondstadt reputation page shows the higher level and exp.
 - [x] **FEA-157** Reputation level, explore and parent quest rewards pay once when met (level reached, explore percent, quest finished); a closed city or entrance refuses its claims.
   - unit-tested: feature-exploration `a_closed_city_refuses_its_level_reward`, `a_level_reward_needs_the_level_and_pays_once`, `explore_reward_needs_the_exploration_percent`, `a_parent_quest_reward_needs_its_quest_finished`, `a_closed_entrance_refuses_its_claims`
-  - [ ] **In-game:** with Mondstadt's reputation open, run `give 315` with enough exp for level 2 (its row's `nextLevelExp`), open the Mondstadt reputation page and claim level 2's reward; it arrives once and shows claimed, and a second claim is refused.
+  - [x] **In-game:** with Mondstadt's reputation open, run `give 315` with enough exp for level 2 (its row's `nextLevelExp`), open the Mondstadt reputation page and claim level 2's reward; it arrives once and shows claimed, and a second claim is refused.
 - [x] **FEA-158** Reputation level watchers (`TRIGGER_CITY_REPUTATION_LEVEL`) count each level reached, also before the watcher existed.
   - unit-tested: feature-exploration `a_reputation_watcher_added_after_its_level_counts_it_at_once`, `a_reputation_level_up_moves_a_live_reputation_watcher`, `a_reputation_watcher_steps_on_its_city_at_or_past_its_level`
   - [x] **In-game:** on an account with Mondstadt reputation below level 8 and achievement 81024
@@ -12079,7 +12079,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
 - [x] **FEA-160** Bounty offers: each city offers one bounty per difficulty a week (`GetCityHuntingOfferReq`), the hunter page needed.
   - unit-tested: feature-exploration `login_offers_one_bounty_per_difficulty_of_each_city`, `the_offer_list_needs_the_hunter_page`, `offers_stamped_in_a_later_week_hold_until_that_week_has_passed`
   - waiting: server data (079 "Hunting bounty finish type and associated group")
-  - [ ] **In-game:** open a city's reputation page, then its bounty board; one bounty per difficulty is offered.
+  - [x] **In-game:** open a city's reputation page, then its bounty board; one bounty per difficulty is offered.
 - [x] **FEA-308** Taking a bounty (`TakeHuntingOfferReq`) waits for its region; entering it loads the first clue and starts the clock.
   - unit-tested: feature-exploration `taking_an_offer_waits_for_the_region_before_any_group_loads`, `the_area_check_stops_once_the_chase_starts`, `entering_the_region_loads_the_first_clue_and_starts_the_clock`
   - [ ] **In-game:** take a bounty at a city's reputation board and walk into its region; the clue
@@ -18196,7 +18196,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
 - [x] **PRO-95** The handbook's Experience and the city pages decode: `TakeInvestigationTargetRewardReq` (29063, quest 15), `TakeInvestigationRewardReq` (9056, chapter 3), `GetCityReputationInfoReq` (26100, city 4) and `GetCityHuntingOfferReq` (26957, city 10).
   - unit-tested: proto-v72 `v72_investigation_and_city_requests_take_their_7_2_cmd_ids`
   - [ ] **In-game:** in the handbook's Experience tab, claim a met target, then a finished chapter's reward; the gate trace shows `TakeInvestigationTargetRewardReq` on 29063 with the quest at 15 and `TakeInvestigationRewardReq` on 9056 with the chapter at 3.
-  - [ ] **In-game:** open a city's reputation page, then its bounties; the gate trace shows `GetCityReputationInfoReq` on 26100 with the city at 4 and `GetCityHuntingOfferReq` on 26957 with the city at 10.
+  - [x] **In-game:** open a city's reputation page, then its bounties; the gate trace shows `GetCityReputationInfoReq` on 26100 with the city at 4 and `GetCityHuntingOfferReq` on 26957 with the city at 10.
 - [x] **PRO-96** Bounties and requests decode: `TakeHuntingOfferReq` (22553, city 1, pair 4), `GetHuntingOfferRewardReq` (25097, pair 6, city 7), `AcceptCityReputationRequestReq` (2948, request 15, city 4) and `CancelCityReputationRequestReq` (22728, request 11, city 15).
   - unit-tested: proto-v72 `v72_take_hunting_offer_req_takes_22553_with_the_pair_at_4`, `v72_get_hunting_offer_reward_req_takes_25097_with_the_pair_at_6`, `v72_accept_city_reputation_request_req_takes_2948_with_the_request_at_15`, `v72_cancel_city_reputation_request_req_takes_22728_with_the_request_at_11`
   - [ ] **In-game:** `openstate 800 1`, `tp 1934 198 -1266 3`, open Mondstadt's bounty board from the reputation page and take a bounty; the gate trace shows `TakeHuntingOfferReq` on 22553 with `city_id` 1 at 1 and the pair at 4. Take a second one while the first is ongoing; the client asks to confirm before the request goes out.
@@ -18206,7 +18206,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
 - [x] **PRO-97** `GetCityReputationMapInfoRsp` (27248) carries the map's reputation marks: 7.2 replaced 3.4's two city lists with `reward_info_list` (1), one `CityReputationRewardInfo` per reward type (level 1, quest 2, explore 3, hunting 4 at 6) holding the cities (5) and Natlan tribes (4) with that reward waiting.
   - unit-tested: proto-v72 `v72_city_reputation_map_info_lists_reward_entries_at_1_with_cities_at_5_and_tribes_at_4`; feature-exploration `waiting_rewards_names_each_kind_of_reward_apart`, `reward_info_list_gives_each_waiting_kind_its_cities`, `reward_info_list_lists_tribes_beside_cities_under_each_kind`, `reward_info_list_is_empty_when_no_city_or_tribe_waits`, `the_map_info_lists_an_unclaimed_level_reward_under_the_level_entry`, `the_map_info_lists_a_tribe_s_unclaimed_level_reward_in_the_tribe_list`, `waiting_rewards_names_each_kind_a_tribe_has_waiting`, `waiting_by_tribe_leaves_out_closed_tribes_and_tribes_with_nothing_waiting`
   - partial: the reward entries' city lists are filled per type from official `hasReward`, the tribe lists by the same rule over the tribe tables (beyond 3.4, assumption q257; no tribe hunting reward) / the bools 2, 3 and 10 (3.4's new request and bounty flags in some order) have no located reader
-  - [ ] **In-game:** `openstate 800 1`, `give 315 400` so Mondstadt reaches level 2 with its level rewards unclaimed, then open the map; Mondstadt's reputation entry shows its reward mark. Claim both level rewards on the reputation page and reopen the map; the mark is gone.
+  - [x] **In-game:** `openstate 800 1`, `give 315 400` so Mondstadt reaches level 2 with its level rewards unclaimed, then open the map; Mondstadt's reputation entry shows its reward mark. Claim both level rewards on the reputation page and reopen the map; the mark is gone.
   - [ ] **In-game:** in Natlan, `openstate 5006 1`, `give 319 500` so the Hookwalker tribe (1) reaches level 1 with its level reward unclaimed, then open the map; the Natlan reputation entry shows its reward mark. Claim the level reward on the tribe page and reopen the map; the mark is gone.
   - [ ] **In-game:** `openstate 800 1`, take and finish one Mondstadt bounty so a reputation level reward is ready, then open the map; the reputation entry shows the new request and bounty marks and the reward dot.
     - waiting: client recovery (a runtime read of the 7.2 client: only the client's scripts reach the getters of `GetCityReputationMapInfoRsp` bools 2, 3 and 10, 009 12-04; live trace 11-28: opening the map calls none of them)
