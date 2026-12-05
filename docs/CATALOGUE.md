@@ -10254,7 +10254,7 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
   - [x] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the commission completes and its reward lands in the bag.
 - [x] **QST-117** A finished commission's groups unregister 1800 s later, or at once when the player leaves.
   - unit-tested: player-quest `a_finished_task_s_groups_unregister_after_the_delay`, `leaving_unregisters_a_finished_task_s_groups_at_once`
-  - [x] **In-game:** finish a monster commission, relog at once and go back to its marker; its groups are gone without waiting the 30 minutes.
+  - [ ] **In-game:** finish a monster commission, log out and stay out past the 120 s reconnect grace (a relog inside it keeps the player and its groups, as official `time_wait_reconnect`), then log in and go back to its marker; its groups are gone without waiting the 30 minutes.
     - FAIL 2026-12-04 C-15: commission 10102 finished (8/8, reward in the bag), relog at once and back at the marker; group 133001306's gadgets (configs 3241, 3242) appear again, and the camp group 133001034 it replaced does not come back.
 - [x] **QST-118** The daily bonus: with four of the day's commissions done, Katheryne's reward talk (or `TakeDailyTaskScoreRewardReq`) takes the score reward once.
   - unit-tested: player-quest `the_score_reward_needs_enough_finished_tasks_and_is_taken_once`, `finishing_the_score_talk_takes_the_score_reward_once`
