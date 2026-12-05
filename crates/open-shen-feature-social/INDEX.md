@@ -35,8 +35,9 @@ game's chat commands talk through.
   askers' briefs, `SVR_ERROR` until the cache is filled), `AskAddFriendReq`, `DealAddFriendReq`
   (`DealAddFriendRsp` alone), `DeleteFriendReq`, `AddBlacklistReq`, `RemoveBlacklistReq`,
   `GetPlayerBlacklistReq` (`SVR_ERROR` until the cache is filled), `SetFriendRemarkNameReq`
-  (`MAX_REMARK_CHARS`), the friend pushes, the 7.2 `GetBeyondPlayerInfoReq` poll (`reason`
-  echoed, each uid's online state from multi's briefs, the contact online), and
+  (trimmed, common's `check_utf8_len` up to `MAX_REMARK_CHARS`), the friend pushes, the 7.2
+  `GetBeyondPlayerInfoReq` poll (`reason` echoed, each uid's online state from multi's briefs,
+  the contact online), and
   `GetRecentMpPlayerListReq`, `PlayerReportReq` and `GetBeyondPlayerSocialInfoReq` (`param`
   echoed) answered empty.
 - `src/lib.rs`: `PLUGIN` (`feature-social`).

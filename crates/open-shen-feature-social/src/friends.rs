@@ -1,5 +1,6 @@
 //! Friends, requests, the blacklist and remarks: multi holds them, the cache mirrors the uids.
 
+use open_shen_common::Utf8Refusal;
 use open_shen_common::proto::PlayerBrief;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::beyond_player_info::OnlineState;
@@ -446,7 +447,7 @@ pub(crate) fn on_blacklist_briefs(
 
 pub(crate) fn on_set_remark(world: &mut World, ctx: &HandlerCtx, req: SetFriendRemarkNameReq) {
     let other = Uid(req.uid);
-    let remark = req.remark_name;
+    let remark = req.remark_name.trim().to_owned();
     if let Err(retcode) = check_remark(world, ctx, other, &remark) {
         return on_remarked(world, Some(*ctx), other, remark, Err(retcode));
     }
@@ -454,13 +455,16 @@ pub(crate) fn on_set_remark(world: &mut World, ctx: &HandlerCtx, req: SetFriendR
     call::call(world, ctx, SocialRequest::Remark { other, remark });
 }
 
-/// In official `onSetFriendRemarkNameReq`'s order: self, then length, then friendship.
+/// In official `onSetFriendRemarkNameReq`'s order: self, then `checkStrUtf8Len`, then friendship.
 fn check_remark(world: &World, ctx: &HandlerCtx, other: Uid, remark: &str) -> Result<(), Retcode> {
     if other == ctx.uid {
         return Err(Retcode::FAIL);
     }
-    if remark.chars().count() > MAX_REMARK_CHARS {
-        return Err(Retcode::REMARK_TOO_LONG);
+    if let Err(refusal) = open_shen_common::check_utf8_len(remark, MAX_REMARK_CHARS) {
+        return Err(match refusal {
+            Utf8Refusal::Unsupported => Retcode::REMARK_UTF8_ERROR,
+            Utf8Refusal::TooLong => Retcode::REMARK_TOO_LONG,
+        });
     }
     let cached = cache::ready(world, ctx.player);
     if cached.is_some_and(|cache| !cache.friends.contains(&other)) {
@@ -894,6 +898,65 @@ mod tests {
             (rsp.retcode, rsp.uid, rsp.is_clear_remark),
             (0, FRIEND.0, false)
         );
+    }
+
+    #[test]
+    fn a_remark_is_trimmed_and_an_emoji_or_control_character_is_refused() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        let remark = |remark_name: &str| SetFriendRemarkNameReq {
+            uid: FRIEND.0,
+            remark_name: remark_name.to_owned(),
+            ..SetFriendRemarkNameReq::default()
+        };
+
+        on_set_remark(&mut world, &ctx(player), remark("pal \u{1f600}"));
+        on_set_remark(&mut world, &ctx(player), remark("p\tal"));
+        let refused = packets(&mut world);
+        on_set_remark(
+            &mut world,
+            &ctx(player),
+            remark(&format!("  {}  ", "é".repeat(20))),
+        );
+
+        let retcodes: Vec<i32> = refused
+            .iter()
+            .map(|packet| match packet {
+                Packet::SetFriendRemarkNameRsp(rsp) => rsp.retcode,
+                other => panic!("unexpected {other:?}"),
+            })
+            .collect();
+        assert_eq!(retcodes, [Retcode::REMARK_UTF8_ERROR.0; 2]);
+        let stored = answer(&mut world, player, Ok(SocialReply::Done));
+        let expected = SocialRequest::Remark {
+            other: FRIEND,
+            remark: "é".repeat(20),
+        };
+        assert_eq!(stored, expected);
+    }
+
+    #[test]
+    fn a_blank_remark_clears_it() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        let blank = SetFriendRemarkNameReq {
+            uid: FRIEND.0,
+            remark_name: "   ".to_owned(),
+            ..SetFriendRemarkNameReq::default()
+        };
+
+        on_set_remark(&mut world, &ctx(player), blank);
+
+        let stored = answer(&mut world, player, Ok(SocialReply::Done));
+        let cleared = SocialRequest::Remark {
+            other: FRIEND,
+            remark: String::new(),
+        };
+        assert_eq!(stored, cleared);
+        let Packet::SetFriendRemarkNameRsp(rsp) = only(&mut world) else {
+            panic!("a remark response expected");
+        };
+        assert!(rsp.is_clear_remark);
     }
 
     #[test]
