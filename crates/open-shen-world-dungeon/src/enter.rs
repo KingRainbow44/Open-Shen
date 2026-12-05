@@ -333,7 +333,7 @@ fn put_dungeon_type(world: &mut World, scene: Entity, id: DungeonId) {
     }
 }
 
-/// A scene point, its `tranPos` when set, becomes the way out of the run and of a logout in it.
+/// A scene point, its `tranPos` when set, becomes the run's way out and the owner's logout spot.
 pub fn set_exit_point(
     world: &mut World,
     player: Entity,

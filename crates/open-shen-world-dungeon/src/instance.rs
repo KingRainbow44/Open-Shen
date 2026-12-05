@@ -258,7 +258,7 @@ fn send_out(world: &mut World, uid: Uid) {
     }
 }
 
-/// After the join, which wrote `prev_*` from where the player stood, so a logout uses the entrance.
+/// Runs after the join wrote `prev_*` from the owner's spot, so its logout uses the entrance.
 fn keep_return_location(world: &mut World, uid: Uid) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
