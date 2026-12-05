@@ -497,6 +497,13 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
 - [x] **ACC-93** Currency caps: each currency past its cap answers its official retcode, resin is capped at its hard max, a merged count past u32 is lost by a plain grant and mailed whole by a grant that can mail.
   - unit-tested: player-core `each_currency_past_its_cap_answers_the_official_retcode`, `resin_is_capped_at_the_hard_max`, `a_currency_refuses_only_a_u32_overflow`, `a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail`
   - [x] **In-game:** with Mora raised to within 1000000 of 4294967295, send the server contact `give 202 1000000`; the reply refuses with the Mora cap retcode (627) and the Mora counter is unchanged.
+- [x] **ACC-337** Virtual items by storage: the music game book coin (207) is a currency on the 7.2 prop `PLAYER_MUSIC_GAME_BOOK_COIN` (10058), granted and spent like the card game coin with no debt; the Beyond exchange coins 232 and 234 are currencies on `PLAYER_BEYOND_COSTUME_GACHA_COIN` (10065) and `PLAYER_BEYOND_COSTUME_TRANS_COIN` (10061), owing on their wait-sub props; the treasure hunt coin (168) is kept with the activity coins, as 190 is; a tribe's exp item (319 to 324) is granted from any source and paid to its tribe; every other 7.2 virtual item no storage is known for stays refused, by a listed group.
+  - unit-tested: player-core `the_music_game_book_coin_is_granted_and_spent_as_its_prop`, `the_beyond_exchange_coins_are_granted_onto_their_7_2_props`, `the_treasure_hunt_coin_is_kept_on_the_activity_coins`, `currency_ids_and_props_map_both_ways`, `each_currency_past_its_cap_answers_the_official_retcode`, `resin_and_legendary_keys_carry_no_debt`, `prop_ids_match_the_client_prop_type_numbers`, `a_tribe_s_virtual_item_is_applied_as_that_tribe_s_exp`, `every_7_2_virtual_item_classifies_or_is_listed_as_unhandled`; feature-shop `music_game_book_goods_are_bought_with_its_coin`
+  - plan: 055 ("Virtual items by storage")
+  - [ ] **In-game:** send the server contact `give 207 600`; the reply grants it and the music game book shop (shop type 2200) shows 600 of its coin.
+  - [ ] **In-game:** in Natlan with a tribe open, send `give 319 100`; the tribe's reputation page shows 100 more exp.
+  - [ ] **In-game:** with the gate trace on, send `give 232 5`, then `give 234 7`; both are granted and `PlayerPropNotify` carries 10065 at 5, then 10061 at 7.
+  - [ ] **In-game:** with the treasure hunt activity (5174) open, send `give 168 10`; the reply grants it and the activity's shop (shop type 1041) shows 10 of its coin.
 
 ### 1.13 Bag limits and overflow
 Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game (`preset.rs`). Plans: 055, 065. Milestones: M2, M6.
@@ -11297,16 +11304,18 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [x] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy any goods from Marjorie's souvenir shop (shop 201, the one `SHOP_TYPE_CITY` shop); the target finishes.
   - [x] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the souvenir shop opens (`GetShopReq` shop type 1002). Before 35901 finishes she answers that the shop is under renovation (talk 6143501) and no `GetShopReq` is sent.
 - [x] **FEA-40** Shop watcher rows naming material types count purchases of those types, by the 3.4 codes and the 7.2 client's codes for the later types (53 photograph poses, 57 music game book themes).
-  - unit-tested: feature-shop `a_row_naming_material_types_counts_only_a_material_of_a_listed_type`, `a_row_naming_post_3_4_material_types_counts_them_by_their_7_2_codes`; resources `a_material_type_carries_its_3_4_code_and_an_unknown_name_none`, `a_post_3_4_material_type_carries_the_7_2_client_s_code`
+  - unit-tested: feature-shop `a_row_naming_material_types_counts_only_a_material_of_a_listed_type`, `a_row_naming_post_3_4_material_types_counts_them_by_their_7_2_codes`, `music_game_book_goods_are_bought_with_its_coin`; resources `a_material_type_carries_its_3_4_code_and_an_unknown_name_none`, `a_post_3_4_material_type_carries_the_7_2_client_s_code`
   - [x] **In-game:** with achievement 81138 open, buy a fishing rod (item 200901, goods 215004)
     from a fishing association shop (shop type 1064); the achievement finishes. Buying the
     shop's other goods first leaves it open.
   - [ ] **In-game:** with achievement 80373 open, buy one music game book theme (goods 1055001,
     item 319001) from the music game book shop (shop type 2200); the achievement finishes.
     - FAIL 2026-12-05 B-57: `give 207` is refused (retcode -1, the server knows no item 207), so goods 1055001 (600 of 207) cannot be paid for; the client refuses the buy and 80373 stays open.
+    - Fixed for rerun: 207 is a currency on the 7.2 prop `PLAYER_MUSIC_GAME_BOOK_COIN` (10058), so the give, rewards 4120001 on and the shop's cost take it (ACC-337).
   - [ ] **In-game:** with achievement 82209 open, buy three photograph poses (goods 1054001 to
     1054003) from the pose shop (shop type 2100); the achievement finishes on the third.
     - FAIL 2026-12-05 B-57: `give 206` is refused (retcode -1, the server knows no item 206), so no pose can be paid for; the client refuses the buy and 82209 stays open.
+    - waiting: build (who holds 206: the 7.2 client reads its count from `PLAYER_ROLE_COMBAT_COIN` (10053), the prop the Theater's run coin writes here; 055 open question 1)
 - [x] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
   - unit-tested: feature-shop `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`, `an_activity_shop_with_no_opening_schedule_is_not_open`, `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`; resources `an_activity_shop_row_reads_its_shop_type_as_a_code`, `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`, `the_real_pack_activity_shop_sheets_match_the_7_2_data`
   - plan: 064, 062 (calendar)
@@ -12369,8 +12378,8 @@ Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Mileston
 - [x] **FEA-168** Tribe records: every tribe starts at level 0, tribe exp items add exp, levels follow `nextLevelExp` and clamp at the last; level, explore (the tribe areas' percent) and parent quest rewards pay once; a closed tribe is refused, and an open state name with no known id counts as open (the 7.2 client gates the page); `TribalReputationFinishNum` counts tribes at their last level.
   - unit-tested: feature-exploration `login_gives_every_tribe_a_level_0_record`, `a_tribe_exp_item_adds_exp_to_its_tribe`, `exp_levels_up_through_next_level_exp`, `exp_past_the_last_level_is_clamped_and_the_level_stays`, `a_level_reward_needs_the_level_and_pays_once`, `an_explore_reward_needs_the_percent_of_the_tribe_areas`, `a_parent_quest_reward_needs_its_quest_finished`, `a_closed_tribe_is_refused_as_not_open`, `the_finish_num_cond_counts_tribes_at_their_last_level`, `tribal_reputation_names_resolve_to_their_7_2_ids`
   - partial: records, rules and all twelve open state ids resolved / the finish-num params' meaning, which the 7.2 client never evaluates (069, 12-03)
-- [x] **FEA-169** Tribal reputation reaches the client: info (`GetTribalReputationInfoReq`), the login data notify (`TribalReputationDataNotify`), `TribalReputationExpNotify` on each exp change, and the level, explore and parent quest claims, with the 7210 and 7203 refusals.
-  - unit-tested: feature-exploration `the_info_shows_level_exp_claims_and_the_open_pages`, `a_tribe_below_its_hunter_level_shows_the_hunter_page_closed`, `a_closed_tribe_or_another_world_refuses_the_info`, `the_login_notify_lists_every_tribe_with_its_cap_and_open_flag`, `every_exp_change_notifies_the_level_exp_and_the_level_before`, `the_level_claim_echoes_its_tribe_and_level`, `the_explore_and_parent_quest_claims_answer_the_ids_paid_and_their_items`, `a_closed_entrance_refuses_the_explore_and_parent_quest_claims`; proto-v72 `v72_tribal_reputation_maps_its_info_brief_exp_and_claims`
+- [x] **FEA-169** Tribal reputation reaches the client: info (`GetTribalReputationInfoReq`), the login data notify (`TribalReputationDataNotify`), `TribalReputationExpNotify` on each exp change of an open tribe (a closed one keeps its exp unannounced, as a closed city holds its level-up notify), and the level, explore and parent quest claims, with the 7210 and 7203 refusals.
+  - unit-tested: feature-exploration `the_info_shows_level_exp_claims_and_the_open_pages`, `a_tribe_below_its_hunter_level_shows_the_hunter_page_closed`, `a_closed_tribe_or_another_world_refuses_the_info`, `the_login_notify_lists_every_tribe_with_its_cap_and_open_flag`, `every_exp_change_notifies_the_level_exp_and_the_level_before`, `a_closed_tribe_keeps_its_exp_but_sends_no_exp_notify`, `the_level_claim_echoes_its_tribe_and_level`, `the_explore_and_parent_quest_claims_answer_the_ids_paid_and_their_items`, `a_closed_entrance_refuses_the_explore_and_parent_quest_claims`; proto-v72 `v72_tribal_reputation_maps_its_info_brief_exp_and_claims`
   - partial: info, notifies and claims / the 7210 and 7203 refusals and three unread info fields
   - waiting: server data (079 "Tribal reputation refusals and info extras")
   - [ ] **In-game:** in Natlan, open an unlocked tribe's reputation page; its level and exp show.
@@ -12381,13 +12390,19 @@ Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Mileston
   - [ ] **In-game:** with a tribe page open, run `give 319 150`; the tribe's level-up popup shows
     and the page shows level 1 with the rest of the exp. Relog; the tribe page still shows that
     level.
+  - [ ] **In-game:** before Hookwalker (tribe 1) opens, run `give 319 50` with the gate trace on;
+    no `TribalReputationExpNotify` goes out. Open the tribe, open its reputation page; it shows 50
+    exp.
   - [ ] **In-game:** with a tribe at level 1 or more, open its reputation page; its hunter entrance
     shows as open and leads to the Natlan bounty board.
-- [x] **FEA-315** The Natlan city total reward: the `ReputationCityTotalReward` rows' claim, with the unused `TribalReputation` fields.
+- [x] **FEA-315** The Natlan city total reward: the `ReputationCityTotalReward` rows' claim, with the unused `TribalReputation` fields; city 6, which has tribes and no city row, answers `GetCityReputationInfoReq` with every page closed.
   - plan: 069 (task "Recovery: the unused `TribalReputation` fields")
-  - unit-tested: proto-v72 `v72_city_tribal_info_and_total_reward_claim_take_5191_28423_26462_and_4144`; feature-exploration `a_total_reward_needs_its_count_of_tribes_at_max_level_and_pays_once`, `an_unknown_total_reward_or_one_of_another_city_is_refused`, `the_city_info_lists_its_tribes_and_only_its_taken_total_rewards`, `the_total_reward_claim_echoes_its_city_and_id_and_needs_the_own_world`, `tribes_round_trip`; resources `city_total_reward_rows_read_their_obfuscated_7_2_key`
+  - unit-tested: proto-v72 `v72_city_tribal_info_and_total_reward_claim_take_5191_28423_26462_and_4144`; feature-exploration `a_total_reward_needs_its_count_of_tribes_at_max_level_and_pays_once`, `an_unknown_total_reward_or_one_of_another_city_is_refused`, `the_city_info_lists_its_tribes_and_only_its_taken_total_rewards`, `a_tribe_city_answers_its_info_with_every_page_closed`, `the_total_reward_claim_echoes_its_city_and_id_and_needs_the_own_world`, `tribes_round_trip`; resources `city_total_reward_rows_read_their_obfuscated_7_2_key`
   - partial: the city info (`GetCityTribalReputationInfoReq` 5191, answered on 28423) and the claim (`TakeCityReputationTotalRewardReq` 26462, answered on 4144) are answered by the recovered rule (a row needs `LLJPGFLHBBJ` of the city's tribes at their max level), the reward paid once and the taken id saved; the refusal retcodes 7207 and 7208 are agent picks (069) ; of the unused `TribalReputation` fields, `CADGKKNAGKF` and `OAOIJDKDCHM` are the bounty and donation rewards (FEA-352, FEA-353) and `LMDHIMJPCMJ`, `LBDENHFGIFO` and `HLJNNCJBMMA` are the client's own keys (069, 12-03) / `AAJDGNCEFMG` has no 7.2 client reader
   - partial: `TribalReputationInfo`'s uint32 at 15 is `total_accept_request_num` (the 7.2 name of `CityReputationInfo`'s), mapped (009, 11-30) / the info's member at 213 and `TribalReputationHuntInfo`'s 4 carry names nothing else in the 7.2 dump names, so they stay unmapped
+  - [ ] **In-game:** in Natlan with the gate trace on, open the reputation page from the menu;
+    `GetCityReputationInfoReq` for city 6 is answered with retcode 0, no error text shows and the
+    Natlan page opens.
   - [ ] **In-game:** with the gate trace on and exactly one Natlan tribe at its max level, open a
     tribe's reputation page; 5191 for city 6 is answered by 28423. Claim the row needing two tribes
     first; 4144 answers 7208, a refusal text shows and the row stays unclaimed. Claim the row
@@ -18425,7 +18440,9 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - partial: the reward entries' city lists are filled per type from official `hasReward`, the tribe lists by the same rule over the tribe tables (beyond 3.4, assumption q257; no tribe hunting reward) / the bools 2, 3 and 10 (3.4's new request and bounty flags in some order) have no located reader
   - [x] **In-game:** `openstate 800 1`, `give 315 400` so Mondstadt reaches level 2 with its level rewards unclaimed, then open the map; Mondstadt's reputation entry shows its reward mark. Claim both level rewards on the reputation page and reopen the map; the mark is gone.
   - [ ] **In-game:** in Natlan, `openstate 5006 1`, `give 319 500` so the Hookwalker tribe (1) reaches level 1 with its level reward unclaimed, then open the map; the Natlan reputation entry shows its reward mark. Claim the level reward on the tribe page and reopen the map; the mark is gone.
+    - FAIL 2026-12-05 B-60: `give 319 500` answers `refused with retcode -1`, so the tribe does not level up and the map shows no reward mark; the three `GetCityReputationInfoReq` for city 6 on the map open answer retcode -1.
     - FAIL 2026-12-05 PRO-97: `give 319 500` is refused with retcode -1 (no tribe reputation exp item is grantable), so no tribe level reward waits.
+    - Fixed for rerun: 319 to 324 are tribe exp items (ACC-337), and city 6 answers its info with every page closed (FEA-315).
   - [ ] **In-game:** `openstate 800 1`, take and finish one Mondstadt bounty so a reputation level reward is ready, then open the map; the reputation entry shows the new request and bounty marks and the reward dot.
     - waiting: client recovery (a runtime read of the 7.2 client: only the client's scripts reach the getters of `GetCityReputationMapInfoRsp` bools 2, 3 and 10, 009 12-04; live trace 11-28: opening the map calls none of them)
 - [x] **PRO-167** `GetCityReputationInfoRsp` (21262) carries `CityReputationInfo`'s taken and finished parent quest lists.

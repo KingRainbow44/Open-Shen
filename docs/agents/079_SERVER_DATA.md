@@ -5312,6 +5312,10 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - [11-30-2026] The info's uint32 at 15 is `total_accept_request_num` by its 7.2 name and is mapped
   (009, same date); what the server counts in it, and the member at 213 and the hunt info's 4, stay
   for the packet set.
+- [12-05-2026] The city info for Natlan: what official answers `GetCityReputationInfoReq` (up,
+  26100) for city 6 in `GetCityReputationInfoRsp` (down, 21262), sent when the reputation page
+  opens in Natlan. Open Shen answers retcode 0 with every page info present and closed (plan 069,
+  B-60); one recorded answer gives the retcode and the fields.
 
 ### Distance check const slot order
 
