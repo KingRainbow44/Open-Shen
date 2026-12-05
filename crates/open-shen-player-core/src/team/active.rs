@@ -500,12 +500,16 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let Some(teams) = world.get::<Teams>(player) else {
         return;
     };
-    let team_size = world.resource::<TeamRules>().team_size;
+    let rules = *world.resource::<TeamRules>();
     let mut kept = teams.clone();
     for (id, preset) in &mut kept.presets {
-        clean_preset(world, player, *id, preset, team_size);
+        clean_preset(world, player, *id, preset, rules.team_size);
     }
-    fall_back(world, player, &mut kept, team_size);
+    fall_back(world, player, &mut kept, rules.team_size);
+    // Official `onLogin` puts teams 1 to 4 back; after `fall_back`, so the unborn select none.
+    for id in 1..=rules.default_teams {
+        kept.presets.entry(TeamId(id)).or_default();
+    }
     if world.get::<Teams>(player) != Some(&kept) {
         world.entity_mut(player).insert(kept);
     }
@@ -805,10 +809,29 @@ mod tests {
 
         let restored = Harness::restored(&envelope, NOW, false);
         let teams = restored.world.get::<Teams>(restored.player).unwrap();
-        let ids: Vec<_> = teams.presets.keys().copied().collect();
-        assert_eq!(ids, [TeamId::FIRST]);
+        let ids: Vec<_> = teams.presets.keys().map(|id| id.0).collect();
+        assert_eq!(ids, [1, 2, 3, 4]);
         assert_eq!(teams.current, TeamId::FIRST);
         assert_eq!(teams.presets[&TeamId::FIRST].avatars, [guid]);
+    }
+
+    #[test]
+    fn a_missing_default_team_comes_back_empty_on_spawn() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        let player = harness.player;
+        let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
+        teams.presets.remove(&TeamId(3));
+        teams.presets.insert(TeamId(5), TeamPreset::default());
+        teams.backup_order.push(TeamId(5));
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let teams = restored.world.get::<Teams>(restored.player).unwrap();
+        let ids: Vec<_> = teams.presets.keys().map(|id| id.0).collect();
+        assert_eq!(ids, [1, 2, 3, 4, 5]);
+        assert_eq!(teams.presets[&TeamId(3)], TeamPreset::default());
+        assert_eq!(teams.backup_order, [TeamId(5)]);
     }
 
     #[test]
