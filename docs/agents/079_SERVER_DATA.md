@@ -7079,3 +7079,23 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   packet set from an account crossing the unlock.
 - **Recoverable:** full, from one account crossing the unlock.
 - **Recorded:** `[12-05-2026]` plan 045, `fix/game-frigid-bar-entry` (CMB-116).
+
+### Offering gadget ids
+
+- **Plans:** `048_WORLD_GADGET.md` (world-gadget `gadget.rs`, `Offering`), `069_FEATURE_EXPLORATION.md`
+  (offerings).
+- **Missing:** the group script key `offering_config = { offering_id = N }` on the offering
+  gadgets of post-3.4 groups. Only four pack scripts carry it (offerings 1, 2, 4 and 5); the
+  `OfferingGadget` members of groups 133116139, 133317140, 133402086, 133501230, 133602047,
+  133606149, 133608022, 133610070, 133611447, 133706016, 133722211, 201159003, 201164001,
+  610201004, 610227017 and 610301100 lack it, so they appear without `offering_info` and the 7.2
+  client never plays their level cutscene nor redraws their open panel (FEA-140's Fountain of
+  Lucine check).
+- **Why server-side:** the key lives in the server's group scripts; the client only sees the
+  `offering_info` the server builds from it.
+- **Packets:** `SceneEntityAppearNotify` (down, 4469) as each of those groups loads: the gadget
+  entity's `SceneGadgetInfo` with its `group_id`, `config_id` and `offering_info.offering_id`.
+- **Derivation:** `group_id` and `config_id` name the script entry, `offering_info.offering_id`
+  is its `offering_config.offering_id`. One appear per group.
+- **Recoverable:** full, one appear per group.
+- **Recorded:** `[12-05-2026]` plans 048 and 069, `fix/client-recovery-offering-bounty` (FEA-140).
