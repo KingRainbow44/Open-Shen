@@ -671,7 +671,10 @@ mod tests {
 
     /// `HOST` in scene 3 with a placed ring the scoin tag was delivered to.
     fn charged() -> (World, Arc<Registry>, Entity, Entity) {
-        let registry = Arc::new(crate::GameBuilder::stock().assemble().unwrap().registry);
+        let builder = crate::GameBuilder::new()
+            .add(open_shen_world_gadget::PLUGIN)
+            .add(open_shen_feature_widget::PLUGIN);
+        let registry = Arc::new(builder.assemble().unwrap().registry);
         let init = WorldInit {
             owner: HOST,
             kind: WorldKind::Big,
