@@ -13,6 +13,7 @@ use open_shen_types::{
 };
 
 use super::{AvatarCore, PhotographPoseId, Wardrobe, by_guid, is_formal};
+use crate::basic::birthday::LoginOnBirthday;
 use crate::basic::cond::{self, CondKey, CondKind};
 use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
 use crate::item::{ActionReason, check_and_record_reward, check_grant, grant};
@@ -42,13 +43,14 @@ impl Default for AvatarFetter {
 pub(crate) struct ShownFetters(Vec<FetterData>);
 
 /// A fact entries wait on: official `FinishQuestEvent`, `FinishParentQuestEvent` and
-/// `UnlockTransPointEvent`, and the 7.2 pose unlock.
+/// `UnlockTransPointEvent`, the 7.2 pose unlock and the first login on the player's birthday.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FetterFact {
     Quest(QuestId),
     ParentQuest(MainQuestId),
     Point(PointId),
     Pose(PhotographPoseId),
+    PlayerBirthday,
 }
 
 /// The client's `FetterState`; official `CONCEAL` has no 7.2 row to set it.
@@ -244,6 +246,7 @@ fn cond_names(cond: &FetterCond, fact: FetterFact) -> bool {
         }
         (FetterFact::Point(point), FetterCondType::UnlockTransPoint, [_, id, ..]) => *id == point.0,
         (FetterFact::Pose(pose), FetterCondType::UnlockPhotographPose, [id, ..]) => *id == pose.0,
+        (FetterFact::PlayerBirthday, FetterCondType::PlayerBirthday, _) => true,
         _ => false,
     }
 }
@@ -321,7 +324,7 @@ fn fetter_data(
     }
 }
 
-/// Official `checkFetterCondition`; a cond short of params is false, birthdays are not built.
+/// Official `checkFetterCondition`; a cond short of params is false, the avatar birthday unbuilt.
 fn cond_holds(world: &World, avatar: Entity, fetter: &AvatarFetter, cond: &FetterCond) -> bool {
     let Some(player) = owner_of(world, avatar).map(|(player, _)| player) else {
         return false;
@@ -336,6 +339,7 @@ fn cond_holds(world: &World, avatar: Entity, fetter: &AvatarFetter, cond: &Fette
     };
 
     match (cond.cond_type, cond.param_list.as_slice()) {
+        (FetterCondType::PlayerBirthday, _) => world.get::<LoginOnBirthday>(player).is_some(),
         (_, []) => false,
         (FetterCondType::FetterLevel, [level, ..]) => *level <= fetter.level,
         (FetterCondType::AvatarLevel, [level, ..]) => core.is_some_and(|core| *level <= core.level),
@@ -455,14 +459,15 @@ pub(crate) fn on_avatar_fetter_level_reward(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
+    use open_shen_proto::game::{Birthday, SetPlayerBirthdayReq};
 
     use super::*;
     use crate::avatar::{AddNotify, ObtainOutcome, avatar_info, by_id, obtain};
-    use crate::basic::profile::Profile;
+    use crate::basic::profile::{Profile, on_set_birthday};
     use crate::basic::testing::{
-        AETHER, FETTER_EXP_7_2, FETTER_QUEST, FETTER_REWARD, Harness, LEVEL_2_FETTER,
-        NAME_CARD_ITEM, NOW, OPEN_FETTER, OTHER_AVATAR, POINT_FETTER, POSE_FETTER, POSE_ITEM,
-        PROMOTE_FETTER, QUEST_FETTER, UNFINISHED_FETTER,
+        AETHER, BIRTHDAY_FETTER, FETTER_EXP_7_2, FETTER_QUEST, FETTER_REWARD, Harness,
+        LEVEL_2_FETTER, NAME_CARD_ITEM, NOW, OPEN_FETTER, OTHER_AVATAR, POINT_FETTER, POSE_FETTER,
+        POSE_ITEM, PROMOTE_FETTER, QUEST_FETTER, UNFINISHED_FETTER,
     };
     use crate::event::emit_player;
     use crate::item::count;
@@ -553,6 +558,7 @@ mod tests {
                 (POINT_FETTER, FetterState::NotOpen as u32, vec![]),
                 (PROMOTE_FETTER, FetterState::NotOpen as u32, vec![]),
                 (POSE_FETTER, FetterState::NotOpen as u32, vec![]),
+                (BIRTHDAY_FETTER, FetterState::NotOpen as u32, vec![]),
             ]
         );
     }
@@ -587,6 +593,32 @@ mod tests {
     fn state_of(entries: &Entries, fetter_id: u32) -> u32 {
         let entry = entries.iter().find(|(id, ..)| *id == fetter_id).unwrap();
         entry.1
+    }
+
+    #[test]
+    fn setting_the_birthday_on_the_day_opens_the_birthday_entry() {
+        let (mut harness, _, guid) = shown_avatar();
+        let ctx = harness.ctx();
+        let birthday = |month, day| SetPlayerBirthdayReq {
+            birthday: Some(Birthday {
+                month,
+                day,
+                ..Birthday::default()
+            }),
+            ..SetPlayerBirthdayReq::default()
+        };
+
+        on_set_birthday(&mut harness.world, &ctx, birthday(11, 18));
+
+        let notifies = fetter_notifies(&mut harness);
+        let [(sent_guid, entries)] = notifies[0].as_slice() else {
+            panic!("one avatar per notify: {notifies:?}");
+        };
+        assert_eq!(*sent_guid, guid.0);
+        assert_eq!(
+            state_of(entries, BIRTHDAY_FETTER),
+            FetterState::Finish as u32
+        );
     }
 
     #[test]

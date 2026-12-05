@@ -8,7 +8,7 @@ use tracing::warn;
 
 use super::ChatBlock;
 use super::audit::{AuditState, ContentAudit, ContentAudits};
-use super::birthday::BirthdayBenefit;
+use super::birthday::{BirthdayBenefit, LoginOnBirthday};
 use super::daily::DailyReset;
 use super::guid::GuidSeq;
 use super::level::LevelRewardsTaken;
@@ -53,6 +53,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<TickPivot>(cx)
         || changed_on_root::<LoginTimes>(cx)
         || changed_on_root::<BirthdayBenefit>(cx)
+        || changed_on_root::<LoginOnBirthday>(cx)
         || changed_on_root::<ChatBlock>(cx)
 }
 
@@ -123,6 +124,9 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             end_secs: bin.chat_block_end_time,
         },
     ));
+    if bin.login_on_birthday {
+        world.entity_mut(root).insert(LoginOnBirthday);
+    }
     Ok(())
 }
 
@@ -169,6 +173,7 @@ fn to_bin(root: EntityRef) -> BasicCompBin {
         birthday_benefit_year: root
             .get::<BirthdayBenefit>()
             .map_or(0, |benefit| benefit.last_year),
+        login_on_birthday: root.get::<LoginOnBirthday>().is_some(),
         chat_block_end_time: root.get::<ChatBlock>().map_or(0, |block| block.end_secs),
         ..Default::default()
     }
@@ -374,6 +379,7 @@ mod tests {
             pivot,
             logins,
             BirthdayBenefit { last_year: 2025 },
+            LoginOnBirthday,
             ChatBlock {
                 end_secs: 1_800_000_000,
             },
@@ -416,6 +422,7 @@ mod tests {
         assert_eq!(world.get::<LoginTimes>(player), Some(&logins));
         let benefit = BirthdayBenefit { last_year: 2025 };
         assert_eq!(world.get::<BirthdayBenefit>(player), Some(&benefit));
+        assert!(world.get::<LoginOnBirthday>(player).is_some());
         let block = ChatBlock {
             end_secs: 1_800_000_000,
         };
