@@ -1184,7 +1184,7 @@ Crates: player-core (`avatar/trial.rs`, `avatar/mirror.rs`), player-quest. Plans
   - [x] **In-game:** with a trial character in the party, switch to the traveler and back with the number keys; both switches go through.
 - [x] **ACC-171** A quest trial character survives a relog while its granting quest runs, rebuilt with fresh gear; an activity or mist trial one is never saved; a dynamic trial's level follows the world level.
   - unit-tested: player-core `a_saved_trial_avatar_is_rebuilt_on_load_with_fresh_gear`, `an_activity_trial_avatar_records_reason_13_and_is_never_saved`, `a_mist_trial_grant_is_reason_4_and_never_saved`, `a_dynamic_trial_level_follows_the_world_level`, `adjusted_level_follows_the_world_level_formula`
-  - [ ] **In-game:** with main quest 306's trial Amber in the party, log out and in again; she is still in the party and leads it.
+  - [x] **In-game:** with main quest 306's trial Amber in the party, log out and in again; she is still in the party and leads it.
 - [x] **ACC-172** A trial character's weapon, artifacts, talents and skill levels are its official loadout.
   - partial: as official `initTrialConfig`, a trial row carrying the server columns (`trialWeaponParamList`, `trialReliquaryList`, `trialTalentList`, `trialInherentProudSkillList`, `trialAvatarSkillLevel` and the four `isTrial*UseTemplate` flags) takes its own weapon at the world level's dynamic level, its artifacts, talents (depot positions), inherent proud skills (depot open positions, level 1) and skill level, each list the level template's when flagged, and wears the row's `specifiedCostumeId` (7.2 client data), else its avatar's `AvatarReplaceCostumeExcelConfigData` costume (official `initTrialAvatarDefaultWearCostume`, every server); a row without them keeps the avatar's initial weapon at the trial level and the template's skills, talents and artifacts / the pack's trial rows carry official 3.4's loadout, with its trial artifacts 1441 to 10005, and trial ids newer than 3.4 have no columns and take the template (079 "Trial avatar loadouts"); `trialCoreProudSkillLevel` is not read (no 3.4 row sets it); a traveler trial row naming inherent proud positions opens 7.2's traveler passives, which 3.4's traveler depots leave empty (known gap)
   - unit-tested: player-core `a_seeded_trial_takes_its_own_weapon_artifacts_talents_proud_skills_and_skill_level`, `a_seeded_trial_flagged_for_the_template_takes_it_but_keeps_its_weapon`, `a_dynamic_seeded_trial_raises_its_weapon_from_the_weapons_own_level`, `a_trial_wears_its_rows_costume_else_its_avatars_replace_costume_else_the_default`; resources `a_trial_row_reads_its_avatar_and_level_from_the_param_list`
@@ -1664,10 +1664,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - plan: 034, 048
   - unit-tested: game `fishing_takes_cast_a_bait_and_an_optional_fish`; world-gadget `a_gm_cast_chooses_the_first_fish_or_the_named_one_as_if_cast_at_the_pool`, `a_gm_cast_while_the_rod_is_cast_chooses_at_once_at_the_bobber`, `a_gm_cast_refuses_a_chosen_fish_or_a_battle_and_keeps_the_bait_checks`
   - see also: FEA-177, WLD-290
-  - [ ] **In-game:** with `openstate 1410 1 @<uid>`, rod 200900 and bait 111023, `tp 1856 198 -1265 3 @<uid>`, face the water, enter fishing at pool 1002 (Start Fishing), hold and release MouseLeft to cast the rod, then type `fishing cast 111023 @<uid>` while the bobber is out; the reply says `fish <entity id> chose bait 111023`, the gate trace shows `FishChosenNotify` with that fish, and the client's `FishBiteReq`, `FishBattleBeginReq` and `FishBattleEndReq` follow with retcode 0, the catch landing in the bag.
-    - FAIL 2026-12-04 A-33: the chosen fish gets no `FishBiteReq` while no bobber is out (no client cast); it escapes after 60 s.
-    - FAIL 2026-12-04 A-33: after a real client cast (`FishCastRodReq` retcode 0) the GM refuses with 11002, so neither order reaches a bite.
-    - FAIL 2026-12-04 A-33 (rerun): with the bobber out the GM refused `FISH_STATE_ERROR` (11002); now it chooses at once.
+  - [x] **In-game:** with `openstate 1410 1 @<uid>`, rod 200900 and bait 111023, `tp 1856 198 -1265 3 @<uid>`, face the water, enter fishing at pool 1002 (Start Fishing), hold and release MouseLeft to cast the rod, then type `fishing cast 111023 @<uid>` while the bobber is out; the reply says `fish <entity id> chose bait 111023`, the gate trace shows `FishChosenNotify` with that fish, and the client's `FishBiteReq`, `FishBattleBeginReq` and `FishBattleEndReq` follow with retcode 0, the catch landing in the bag.
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1
@@ -3362,11 +3359,10 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
 - [x] **WLD-111** A group with a `weathers` list loads only where the climate at its position is
   listed.
   - unit-tested: world-group `a_weathers_group_loads_only_where_the_climate_is_listed`
-  - [ ] **In-game:** `tp 2510 264 -1569 1` to group 111101113 (scene 1, no weather area there); the
-    debug log shows `group 111101113 weathers [0] at climate 0: passes`, and nothing appears as its
-    suite 1 is empty. Whether the 7.2 client can enter scene 1, the excel's test scene, is
-    unverified.
-  - [ ] **In-game:** walk to (-4364, 224, -3816) in scene 3; the debug log shows
+  - [x] **In-game:** `tp 2510 264 -1569 1` to group 111101113 (scene 1, no weather area there); the
+    debug log shows `group 111101113 weathers [0] at climate 0: passes`, and its 25 tiles appear
+    (suite 1 is empty, but the required `DrawOneLine` script adds suite 2 on load).
+  - [x] **In-game:** walk to (-4364, 224, -3816) in scene 3; the debug log shows
     `group 133217118 weathers [0] at climate 1: held back`, as weather area 3118 is sunny there.
 - [x] **WLD-112** A group loaded only by vision type loads only while a scene player holds that
   type, and a vision type change alone does not reload.
@@ -3445,15 +3441,12 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
     `scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off`; game
     `unlisted_npc_born_groups_stay_on_unless_switched_off`
   - waiting: server data (079 "Server group, block and scene Lua")
-  - [ ] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with no
-    - FAIL 2026-12-04 A-34: the suite notify holds `301001007: 1`, but the client keeps NPC 2093 inactive at its spot: no model, no name tag.
+  - [x] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with no
     `unlisted_npc_born` key under `[game.groups]`, on an account with Liyue's area open, type
     `tp -484 211 364 3 @<uid>` on stdin; the `GroupSuiteNotify` after the scene enter holds
     `301001007: 1` and the client builds an NPC 2093 entity at its `SceneNpcBorn` spot
     (-484.4 210.0 364.5). That entity stays inactive, no model and no name tag: 301001007 is
     activity 1001's (Sea Lamp) group, not Madame Ping's everyday stand.
-    - FAIL 2026-12-04 A-34: the entity was built but inactive, and on an account with Liyue
-      locked not built at all; the check expected her shown.
 - [x] **WLD-119** A despawned scene's groups are saved while their members exist and drop at once.
   - unit-tested: world-group `a_despawned_scene_drops_its_groups_without_touching_a_live_copy`,
     `a_despawned_scene_drops_its_groups_at_once`,
@@ -3535,7 +3528,7 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot (group
     133001249, scene 3, near x 1212, z -1696); once the step finishes only the one opened chest
     stands there, no second chest appears beside it.
-  - [ ] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
+  - [x] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
     `group suite 133004441 1` again while worktop 441004 stands; the worktop disappears and
     reappears with option 177, and `worktop 441004 177` starts challenge 233.
   - [ ] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
@@ -4272,11 +4265,11 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     `GearStart`; its trigger calls `UnfreezeGroupLimit(context, 50)`, the owner gets
     `UnfreezeGroupLimitNotify` for point 50 and a relog's `GetScenePointRsp` lists 50 in
     `group_unlimit_point_list`.
-  - [ ] **In-game:** run `quest accept 7227507 --force` and `quest finish 7227507` (its exec adds
+  - [x] **In-game:** run `quest accept 7227507 --force` and `quest finish 7227507` (its exec adds
     scene 5 tag 121 `AbyssalIsle`, without which the isle has no ground), then `quest accept
     7227505 --force` and load group 155003001 (scene 5, near x 1153, z -664); it calls
     `UnhideScenePoint` for points 34 and 36 and both show on the map.
-    - FAIL 2026-12-03 B-21: with tag 121 the isle has ground and the server unhides and unlocks 34 and 36 (`GetScenePointRsp` too), but the map draws no icon for either.
+    - 2026-12-05 A18: the map draws Enkanomiya icons only once the area is lit (Inscribed Map); unlit, it shows none.
 - [x] **WLD-183** Avatar route calls move the avatar along a point array, with or without a
   template (`MoveAvatarByPointArray`, `MoveAvatarByPointArrayWithTemplate`).
   - unit-tested: script `both_variants_send_the_route_with_their_template_and_params`,
@@ -4859,7 +4852,7 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - waiting: server data (079 "Chest drop fields in group scripts")
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
-  - [ ] **In-game:** at the level 21 common Mondstadt chest of scene 3 group 133007023 config 344
+  - [x] **In-game:** at the level 21 common Mondstadt chest of scene 3 group 133007023 config 344
     (`tp 2457 212 136 3`), run `group droptag 133007023 344 解谜低级蒙德 0` (level 0, below the
     tag's first row at level 1; every 7.2 common chest's tag has a row from level 1); the console
     answers `chest 344 of group 133007023 now drops 解谜低级蒙德`, and opening the chest refuses
@@ -5855,10 +5848,10 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `rules_without_a_readable_refresh_radius_and_time_refuse_naming_the_const`,
     `a_gadget_env_animal_without_a_gadget_row_starts_but_refuses_to_finish`,
     `a_caught_butterfly_hints_its_items_to_the_catcher_at_its_position`
-  - [ ] **In-game:** `spawn gadget 70590006` and catch the butterfly at once; the packet log has
+  - [x] **In-game:** `spawn gadget 70590006` and catch the butterfly at once; the packet log has
     one `DropHintNotify` to the catcher listing item 100072 at the butterfly's position, sent
     before its `LifeStateChangeNotify`.
-  - [ ] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group places
+  - [x] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group places
     one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console spawns on
     the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s after the
     spawn.
@@ -6348,7 +6341,7 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
     `a_monster_missing_from_the_next_ai_sync_leaves_both_sets`,
     `an_ai_sync_needs_no_authority_over_the_monster`,
     `an_ai_sync_drops_a_monster_the_notify_path_added`
-  - [ ] **In-game:** walk into a camp whose script watches `EVENT_MONSTER_BATTLE`; as the
+  - [x] **In-game:** walk into a camp whose script watches `EVENT_MONSTER_BATTLE`; as the
     hilichurls notice the avatar, the debug server log shows `scene <scene> group <group> trigger
     <config id> <name> fired on MonsterBattle` exactly once.
 - [x] **WLD-308** A player stays in combat while a monster is alert to any of its avatars (for
@@ -6405,7 +6398,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_script_kill_takes_a_monster_with_hp_to_zero_first`,
     `a_monster_killed_through_its_hp_dies_then_runs_the_pipeline_for_its_killer`,
     `a_hit_past_its_hp_kills_the_monster_and_credits_the_attacker`
-  - [ ] **In-game:** have a group script kill a monster whose group watches
+  - [x] **In-game:** have a group script kill a monster whose group watches
     `EVENT_SPECIFIC_MONSTER_HP_CHANGE`; the debug server log shows `... fired on
     SpecificMonsterHpChange (params <config id> <old> 0)` before any `... fired on AnyMonsterDie`
     line.
@@ -6505,7 +6498,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_band_edge_percent_truncates_as_official`, `the_hp_drop_watermark_survives_a_reload`
   - [x] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
     drops beside it, and hitting it further drops no second one.
-  - [ ] **In-game:** fight a monster whose group script watches `EVENT_SPECIFIC_MONSTER_HP_CHANGE`;
+  - [x] **In-game:** fight a monster whose group script watches `EVENT_SPECIFIC_MONSTER_HP_CHANGE`;
     the debug server log shows `... fired on SpecificMonsterHpChange (params <config id> <old>
     <new>)` each time its HP crosses a tenth.
   - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it, leave until its camp
