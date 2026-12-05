@@ -189,6 +189,12 @@ impl ItemHistory {
     }
 }
 
+// The 7.2 client's Beyond coin codes, which base `retcode.proto` lacks.
+const BEYOND_COSTUME_GACHA_COIN_EXCEED_LIMIT: Retcode = Retcode(16013);
+const BEYOND_COSTUME_GACHA_COIN_NOT_ENOUGH: Retcode = Retcode(16014);
+const BEYOND_COSTUME_TRANS_COIN_EXCEED_LIMIT: Retcode = Retcode(16019);
+const BEYOND_COSTUME_TRANS_COIN_NOT_ENOUGH: Retcode = Retcode(16020);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Currency {
     Primogem,
@@ -199,10 +205,12 @@ pub enum Currency {
     LegendaryKey,
     GcgCoin,
     MusicGameBookCoin,
+    BeyondCostumeGachaCoin,
+    BeyondCostumeTransCoin,
 }
 
 impl Currency {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Primogem,
         Self::Mora,
         Self::Genesis,
@@ -211,9 +219,11 @@ impl Currency {
         Self::LegendaryKey,
         Self::GcgCoin,
         Self::MusicGameBookCoin,
+        Self::BeyondCostumeGachaCoin,
+        Self::BeyondCostumeTransCoin,
     ];
 
-    /// 205 (`UI_GcgIcon_CardCurrency`) and 207 are 7.2's card game and music game book coins.
+    /// Past 3.4: 205 card game, 207 music game book, 232 and 234 the Beyond exchange coins.
     pub const fn item_id(self) -> ItemId {
         ItemId(match self {
             Self::Primogem => 201,
@@ -224,6 +234,8 @@ impl Currency {
             Self::LegendaryKey => 107,
             Self::GcgCoin => 205,
             Self::MusicGameBookCoin => 207,
+            Self::BeyondCostumeGachaCoin => 232,
+            Self::BeyondCostumeTransCoin => 234,
         })
     }
 
@@ -237,6 +249,8 @@ impl Currency {
             Self::LegendaryKey => PlayerProp::LegendaryKey,
             Self::GcgCoin => PlayerProp::GcgCoin,
             Self::MusicGameBookCoin => PlayerProp::MusicGameBookCoin,
+            Self::BeyondCostumeGachaCoin => PlayerProp::BeyondCostumeGachaCoin,
+            Self::BeyondCostumeTransCoin => PlayerProp::BeyondCostumeTransCoin,
         }
     }
 
@@ -248,6 +262,8 @@ impl Currency {
             Self::Genesis => Some(PlayerProp::WaitSubMcoin),
             Self::RealmCurrency => Some(PlayerProp::WaitSubHomeCoin),
             Self::GcgCoin => Some(PlayerProp::WaitSubGcgCoin),
+            Self::BeyondCostumeGachaCoin => Some(PlayerProp::WaitSubBeyondCostumeGachaCoin),
+            Self::BeyondCostumeTransCoin => Some(PlayerProp::WaitSubBeyondCostumeTransCoin),
             Self::Resin | Self::LegendaryKey | Self::MusicGameBookCoin => None,
         }
     }
@@ -268,6 +284,8 @@ impl Currency {
             Self::LegendaryKey => Retcode::LEGENDARY_KEY_NOT_ENOUGH,
             Self::GcgCoin => Retcode::GCG_COIN_NOT_ENOUGH,
             Self::MusicGameBookCoin => Retcode::MUSIC_GAME_BOOK_COIN_NOT_ENOUGH,
+            Self::BeyondCostumeGachaCoin => BEYOND_COSTUME_GACHA_COIN_NOT_ENOUGH,
+            Self::BeyondCostumeTransCoin => BEYOND_COSTUME_TRANS_COIN_NOT_ENOUGH,
         }
     }
 
@@ -282,6 +300,8 @@ impl Currency {
             Self::LegendaryKey => Retcode::LEGENDARY_KEY_EXCEED_LIMIT,
             Self::GcgCoin => Retcode::GCG_COIN_EXCEED_LIMIT,
             Self::MusicGameBookCoin => Retcode::MUSIC_GAME_BOOK_COIN_EXCEED_LIMIT,
+            Self::BeyondCostumeGachaCoin => BEYOND_COSTUME_GACHA_COIN_EXCEED_LIMIT,
+            Self::BeyondCostumeTransCoin => BEYOND_COSTUME_TRANS_COIN_EXCEED_LIMIT,
         }
     }
 
@@ -366,6 +386,8 @@ mod tests {
             (Currency::LegendaryKey, 8002),
             (Currency::GcgCoin, 12101),
             (Currency::MusicGameBookCoin, 1651),
+            (Currency::BeyondCostumeGachaCoin, 16013),
+            (Currency::BeyondCostumeTransCoin, 16019),
         ];
         assert_eq!(codes, golden);
     }
@@ -421,6 +443,18 @@ mod tests {
                 PlayerProp::MusicGameBookCoin,
                 Retcode::MUSIC_GAME_BOOK_COIN_NOT_ENOUGH,
             ),
+            (
+                Currency::BeyondCostumeGachaCoin,
+                232,
+                PlayerProp::BeyondCostumeGachaCoin,
+                Retcode(16014),
+            ),
+            (
+                Currency::BeyondCostumeTransCoin,
+                234,
+                PlayerProp::BeyondCostumeTransCoin,
+                Retcode(16020),
+            ),
         ];
         let ours: Vec<_> = Currency::ALL
             .into_iter()
@@ -457,6 +491,14 @@ mod tests {
             (Currency::LegendaryKey, None),
             (Currency::GcgCoin, Some(PlayerProp::WaitSubGcgCoin)),
             (Currency::MusicGameBookCoin, None),
+            (
+                Currency::BeyondCostumeGachaCoin,
+                Some(PlayerProp::WaitSubBeyondCostumeGachaCoin),
+            ),
+            (
+                Currency::BeyondCostumeTransCoin,
+                Some(PlayerProp::WaitSubBeyondCostumeTransCoin),
+            ),
         ];
         assert_eq!(debt_props, golden);
         for (currency, prop) in golden {
@@ -647,6 +689,36 @@ mod tests {
         assert_eq!(short.unwrap_err(), Retcode::MUSIC_GAME_BOOK_COIN_NOT_ENOUGH);
         assert_eq!(count(&harness.world, player, ItemId(207)), 0);
         assert_eq!(paid[&PlayerProp::MusicGameBookCoin.id()], 0);
+    }
+
+    #[test]
+    fn the_beyond_exchange_coins_are_granted_onto_their_7_2_props() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let coins = [
+            ItemCount {
+                item: ItemId(232),
+                count: 5,
+            },
+            ItemCount {
+                item: ItemId(234),
+                count: 7,
+            },
+        ];
+
+        let report = grant(
+            &mut harness.world,
+            player,
+            &coins,
+            ActionReasonType::GM.into(),
+        );
+        let granted = props_sent(&mut harness);
+
+        assert_eq!(report.obtained.len(), 2);
+        assert_eq!(count(&harness.world, player, ItemId(232)), 5);
+        assert_eq!(count(&harness.world, player, ItemId(234)), 7);
+        assert_eq!(granted[&10065], 5);
+        assert_eq!(granted[&10061], 7);
     }
 
     #[test]

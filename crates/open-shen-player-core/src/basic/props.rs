@@ -65,6 +65,10 @@ pub enum PlayerProp {
     RoleCombatCoin = 10053,
     CurPhlogiston = 10054,
     MusicGameBookCoin = 10058,
+    BeyondCostumeTransCoin = 10061,
+    WaitSubBeyondCostumeTransCoin = 10062,
+    BeyondCostumeGachaCoin = 10065,
+    WaitSubBeyondCostumeGachaCoin = 10066,
     MaxTpsStamina = 10080,
     CurPersistTpsStamina = 10081,
 }
@@ -82,7 +86,7 @@ pub enum PropOwner {
 }
 
 impl PlayerProp {
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 52] = [
         Self::LastChangeAvatarTime,
         Self::MaxSpringVolume,
         Self::CurSpringVolume,
@@ -129,6 +133,10 @@ impl PlayerProp {
         Self::RoleCombatCoin,
         Self::CurPhlogiston,
         Self::MusicGameBookCoin,
+        Self::BeyondCostumeTransCoin,
+        Self::WaitSubBeyondCostumeTransCoin,
+        Self::BeyondCostumeGachaCoin,
+        Self::WaitSubBeyondCostumeGachaCoin,
         Self::MaxTpsStamina,
         Self::CurPersistTpsStamina,
     ];
@@ -196,6 +204,10 @@ impl PlayerProp {
             Self::RoleCombatCoin => "PLAYER_ROLE_COMBAT_COIN",
             Self::CurPhlogiston => "CUR_PHLOGISTON",
             Self::MusicGameBookCoin => "PLAYER_MUSIC_GAME_BOOK_COIN",
+            Self::BeyondCostumeTransCoin => "PLAYER_BEYOND_COSTUME_TRANS_COIN",
+            Self::WaitSubBeyondCostumeTransCoin => "PLAYER_BEYOND_WAIT_SUB_COSTUME_TRANS_COIN",
+            Self::BeyondCostumeGachaCoin => "PLAYER_BEYOND_COSTUME_GACHA_COIN",
+            Self::WaitSubBeyondCostumeGachaCoin => "PLAYER_BEYOND_WAIT_SUB_COSTUME_GACHA_COIN",
             Self::MaxTpsStamina => "MAX_TPS_STAMINA",
             Self::CurPersistTpsStamina => "CUR_PERSIST_TPS_STAMINA",
         }
@@ -211,11 +223,15 @@ impl PlayerProp {
             | Self::LegendaryKey
             | Self::GcgCoin
             | Self::MusicGameBookCoin
+            | Self::BeyondCostumeTransCoin
+            | Self::BeyondCostumeGachaCoin
             | Self::WaitSubHcoin
             | Self::WaitSubScoin
             | Self::WaitSubMcoin
             | Self::WaitSubHomeCoin
-            | Self::WaitSubGcgCoin => PropOwner::Currency,
+            | Self::WaitSubGcgCoin
+            | Self::WaitSubBeyondCostumeTransCoin
+            | Self::WaitSubBeyondCostumeGachaCoin => PropOwner::Currency,
             Self::CurPersistStamina | Self::CurTemporaryStamina => PropOwner::Stamina,
             Self::ForgePoint
             | Self::LegendaryDailyTaskNum
@@ -714,6 +730,10 @@ mod tests {
             ("PLAYER_ROLE_COMBAT_COIN", 10053),
             ("CUR_PHLOGISTON", 10054),
             ("PLAYER_MUSIC_GAME_BOOK_COIN", 10058),
+            ("PLAYER_BEYOND_COSTUME_TRANS_COIN", 10061),
+            ("PLAYER_BEYOND_WAIT_SUB_COSTUME_TRANS_COIN", 10062),
+            ("PLAYER_BEYOND_COSTUME_GACHA_COIN", 10065),
+            ("PLAYER_BEYOND_WAIT_SUB_COSTUME_GACHA_COIN", 10066),
             ("MAX_TPS_STAMINA", 10080),
             ("CUR_PERSIST_TPS_STAMINA", 10081),
         ];
