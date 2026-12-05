@@ -908,6 +908,10 @@ mod tests {
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(UNSAVABLE);
         registrar.on_player(PlayerPhase::Leaving, always_aborts);
+        // The seam's login burst reads these; world-combat, which inserts them, is left out.
+        registrar.init_world(|world, _| {
+            world.init_resource::<open_shen_world_combat::SatiationParams>();
+        });
         let registry = registrar.finish().unwrap();
         let config = LoginSaveConfig::default();
         let preset = scene_three_preset("");
