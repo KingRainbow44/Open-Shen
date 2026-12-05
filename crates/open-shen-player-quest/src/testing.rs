@@ -343,7 +343,7 @@ pub(crate) const GLIDER_FIRST: QuestId = QuestId(95301);
 pub(crate) const GLIDER_STEP: QuestId = QuestId(95302);
 pub(crate) const GLIDER_LAST: QuestId = QuestId(95303);
 
-/// GM-only steps, listed out of order; the middle one's finish exec rolls back to the first.
+/// Repeatable, GM-only steps; the middle one's finish exec rolls back to the first.
 pub(crate) const LOOP_MAIN: MainQuestId = MainQuestId(997);
 pub(crate) const LOOP_FIRST: QuestId = QuestId(99701);
 pub(crate) const LOOP_BACK: QuestId = QuestId(99702);

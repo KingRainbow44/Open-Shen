@@ -117,7 +117,7 @@ pub fn force_finish_parent(
                 step.quest
             );
         }
-        // Official leaves a step whose finish rolls back accepted, or the walk would loop.
+        // Official skips the finish on `ROLLBACK_QUEST` only, not on `ROLLBACK_PARENT_QUEST`.
         if step.rolls_back {
             continue;
         }
