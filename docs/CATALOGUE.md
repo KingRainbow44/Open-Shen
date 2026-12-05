@@ -11981,9 +11981,8 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - [x] **In-game:** unlock a new waypoint in an area whose points carry `exploreRatio` (any Sumeru
     waypoint), then open the map's exploration progress; it rose, and relogging and unlocking
     nothing new leaves it there.
-  - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
+  - [x] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
-    - FAIL 2026-12-03 B-7: the chest raised area 3 to 1 explore point, but no way into the reputation page was found on this client.
   - [x] **In-game:** `tp 1589 280 -1510 3` and interact with the temple gadget there (group
     133001328, config 328001, interact 2); Mondstadt's exploration progress rises once, and a relog
     then a second interact adds nothing.
