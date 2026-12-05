@@ -5,9 +5,9 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::player_match_agreed_result_notify::Reason;
 use open_shen_proto::game::{
-    GCGMatchInfo, GeneralMatchInfo, MatchPlayerInfo, MatchReason, PlayerGCGMatchConfirmNotify,
-    PlayerGCGMatchDismissNotify, PlayerGeneralMatchConfirmNotify, PlayerGeneralMatchDismissNotify,
-    PlayerMatchAgreedResultNotify, PlayerMatchSuccNotify,
+    GCGMatchInfo, GeneralMatchInfo, MatchPlayerInfo, MatchReason, OnlinePlayerInfo,
+    PlayerGCGMatchConfirmNotify, PlayerGCGMatchDismissNotify, PlayerGeneralMatchConfirmNotify,
+    PlayerGeneralMatchDismissNotify, PlayerMatchAgreedResultNotify, PlayerMatchSuccNotify,
 };
 use open_shen_types::{Uid, UnixMillis};
 use tracing::debug;
@@ -27,11 +27,12 @@ pub enum MatchEvent {
         host: Uid,
         guest: Uid,
     },
-    /// `param`: multi's draw from the params the team's units share.
+    /// `param`: multi's draw from the params the team's units share; `ai_seat`: a card game's AI.
     TeamConfirm {
         deadline: UnixMillis,
         members: Vec<MatchPlayer>,
         param: u32,
+        ai_seat: bool,
     },
     /// Every member agreed so far; 0 is a card game's AI seat.
     Agreed {
@@ -129,6 +130,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
                 deadline,
                 members,
                 param,
+                ai_seat,
             },
         ) if is_team(target) => {
             let confirming = Confirming {
@@ -141,7 +143,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
                 estimate,
                 members,
             };
-            team_confirm(world, player, confirming);
+            team_confirm(world, player, confirming, ai_seat);
         }
         (MatchState::Confirming(confirming), MatchEvent::Agreed { agreed })
             if is_team(confirming.target) =>
@@ -242,14 +244,14 @@ fn drawn(target: MatchTarget, param: u32) -> MatchTarget {
 }
 
 /// Official `GCGMatchTeam::notifyMatchSuccToAll` and its general twin.
-fn team_confirm(world: &mut World, player: Entity, confirming: Confirming) {
+fn team_confirm(world: &mut World, player: Entity, confirming: Confirming, ai_seat: bool) {
     let Confirming {
         target,
         deadline,
         ref members,
         ..
     } = confirming;
-    let player_list = members
+    let mut player_list: Vec<_> = members
         .iter()
         .map(|member| MatchPlayerInfo {
             player_info: Some(member.to_online()),
@@ -257,6 +259,15 @@ fn team_confirm(world: &mut World, player: Entity, confirming: Confirming) {
             ..MatchPlayerInfo::default()
         })
         .collect();
+    // The 7.2 client opens the prompt only on two seats; name and picture are server data (079).
+    if ai_seat {
+        player_list.push(MatchPlayerInfo {
+            player_info: Some(OnlinePlayerInfo::default()),
+            is_agreed: false,
+            ..MatchPlayerInfo::default()
+        });
+    }
+
     let mut succ = succ_notify(target, deadline);
     succ.host_uid = members.first().map_or(0, |member| member.uid.0);
     match target {
@@ -483,6 +494,7 @@ mod tests {
             deadline: DEADLINE,
             members: members(),
             param: 0,
+            ai_seat: false,
         }
     }
 
@@ -556,6 +568,7 @@ mod tests {
             deadline: DEADLINE,
             members: members(),
             param: 1_001_040,
+            ai_seat: false,
         };
 
         on_match_event(&mut harness.world, HOST, confirm);
@@ -762,6 +775,31 @@ mod tests {
             .collect();
         assert_eq!(uids, [(HOST.0, false), (OTHER.0, false)]);
         assert!(matches!(harness.state(), MatchState::Confirming(_)));
+    }
+
+    #[test]
+    fn a_card_game_ai_team_confirm_lists_the_ai_seat_unagreed_after_the_player() {
+        let mut harness = Harness::alone();
+        harness.set_state(queued_for(gcg()));
+        let confirm = MatchEvent::TeamConfirm {
+            deadline: DEADLINE,
+            members: members()[..1].to_vec(),
+            param: 0,
+            ai_seat: true,
+        };
+
+        on_match_event(&mut harness.world, HOST, confirm);
+        harness.settle();
+
+        let succ = harness.sent_of::<PlayerMatchSuccNotify>();
+        assert_eq!(succ[0].host_uid, HOST.0);
+        let info = succ[0].gcg_match_info.clone().unwrap();
+        let uids: Vec<_> = info
+            .player_list
+            .iter()
+            .map(|player| (player.player_info.as_ref().unwrap().uid, player.is_agreed))
+            .collect();
+        assert_eq!(uids, [(HOST.0, false), (0, false)]);
     }
 
     #[test]
@@ -988,6 +1026,7 @@ mod tests {
             deadline: DEADLINE,
             members: members(),
             param: 1_001_039,
+            ai_seat: false,
         };
 
         on_match_event(&mut harness.world, HOST, confirm);

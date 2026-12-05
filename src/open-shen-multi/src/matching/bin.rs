@@ -146,6 +146,7 @@ pub(super) fn notifies(
             members,
             deadline,
             param,
+            ai_seat,
         } => {
             let confirm = MatchTeamConfirm {
                 team_id: team.0.get(),
@@ -153,6 +154,7 @@ pub(super) fn notifies(
                 deadline_ms: clock.unix_ms(*deadline),
                 members: members.iter().map(MatchPlayer::to_bin).collect(),
                 param: *param,
+                ai_seat: *ai_seat,
                 ..MatchTeamConfirm::default()
             };
             let uids: Vec<Uid> = members.iter().map(|member| member.uid).collect();

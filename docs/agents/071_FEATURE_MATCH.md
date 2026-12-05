@@ -344,7 +344,11 @@ multi's confirm timeout then cleans up (037).
 Card game confirm, as the official `GCGMatchTeam`: `TeamConfirm` sends `PlayerMatchSuccNotify {
 match_type: MATCH_TYPE_GCG, host_uid, confirm_end_time, gcg_match_info }` whose `player_list`
 holds one `MatchPlayerInfo { player_info, is_agreed: false }` per member, `player_info` rebuilt
-from the `MatchPlayer` fields; each `Agreed` relays `PlayerGCGMatchConfirmNotify { is_agree: true,
+from the `MatchPlayer` fields, and for a team with the AI seat (multi's `ai_seat`) one more last,
+`player_info` with uid 0 and `is_agreed: false`, as official `notifyMatchSuccToAll` appends
+`ai_info_`; its name and picture are server data (079 "GCG Heated Battle Mode rules"), so they
+stay empty. The 7.2 client's confirm page reads the prompt only once its seat list holds exactly
+two uids (static), so without the AI entry the lone player's accept never went out; each `Agreed` relays `PlayerGCGMatchConfirmNotify { is_agree: true,
 uid, match_id }` for the new agree; `Dismissed` sends `PlayerGCGMatchDismissNotify { uid_list,
 match_id, reason }`, after a `PlayerGCGMatchConfirmNotify { is_agree: false }` per refuser when
 the reason is `Refused`. General teams send the same through `PlayerGeneralMatchConfirmNotify`

@@ -313,6 +313,7 @@ message MatchTeamConfirm {
   uint64 deadline_ms = 3;
   repeated MatchPlayerInfo members = 4;
   uint32 param = 5;                      // general: the team's draw from its shared params
+  bool ai_seat = 6;                      // card game: the second seat is the AI
 }
 message MatchAgreed { uint32 team_id = 1; repeated uint32 agreed = 2; }   // 0: the AI seat
 // uids: who did not agree; requeued: whether the receiver is back in the queue

@@ -424,7 +424,8 @@ each agree is an `Agreed`, which 071 relays as
 `PlayerGCGMatchConfirmNotify`; a dismissal is a `Dismissed`, sent as
 `PlayerGCGMatchDismissNotify` (`onTeamDismiss`). A unit whose `GcgUnit.ai_deck` is set and whose
 wait passed its AI time is paired with an AI seat instead, which agrees after a random 1 to 3 s
-(`GCGMatchTeam::onMatchAISucc`); plain random PvP units carry none. A refusal or the deadline
+(`GCGMatchTeam::onMatchAISucc`); its `TeamConfirm` sets `ai_seat`, so 071 lists the AI after
+the player as `notifyMatchSuccToAll` does; plain random PvP units carry none. A refusal or the deadline
 removes who did not agree (`Refused`, `ConfirmTimeout`) and puts the rest back with
 `Dismissed { requeued }`; so does removing a member mid-confirm (cancel, logout, interrupt,
 transfer: the team's `removeMatchUnit`). The match timeout and the sync check skip a confirming
@@ -480,7 +481,8 @@ message MatchGuestOffered { uint32 host_uid = 1; uint64 deadline_ms = 2; }
 message MatchGuestAgreed { uint32 host_uid = 1; uint32 guest_uid = 2; }
 // match_id: the target id (GCGMatchExcelConfigData id for a card game); blacklists left empty
 message MatchTeamConfirm { uint32 team_id = 1; uint32 match_id = 2; uint64 deadline_ms = 3;
-                           repeated MatchPlayerInfo members = 4; }
+                           repeated MatchPlayerInfo members = 4; uint32 param = 5;
+                           bool ai_seat = 6; }  // ai_seat: a card game's second seat is the AI
 message MatchAgreed { uint32 team_id = 1; repeated uint32 agreed = 2; }  // 0: the AI seat
 message MatchDismissed { uint32 team_id = 1; MatchRemoveReason reason = 2;
                          repeated uint32 uids = 3; bool requeued = 4; }  // uids: did not agree

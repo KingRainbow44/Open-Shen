@@ -375,6 +375,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - [12-03-2026] Filled from official 3.4 data, on `feat/player-avatar-duplicate-conversion`: the
   duplicate character conversion entry (the card change table) and the summer time float signal
   order entry (`relativeOrder`); the card game card count limits entry gets its equal fallback.
+- [12-05-2026] A dated line under the GCG Heated Battle Mode rules entry: the AI seat's name and
+  profile picture in a lone match's confirm prompt (074, `fix/gcg-heated-battle-solo-match`).
 
 ## Entries
 
@@ -6065,6 +6067,13 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Recoverable:** partial: the game per match and the cards placed are full; the hidden cards'
   scripts only through their effects.
 - **Recorded:** `[11-29-2026]` plan 074, `feat/feature-gcg-heated-battle-mode`.
+- `[12-05-2026]` The AI seat's entry in a lone match's `PlayerMatchSuccNotify` (071): official
+  names it from `GCGMatchNameExcelConfig` (a name list per internal or public server) and gives
+  it a profile picture drawn from the match row's `ai_profile_pictrue_list`; neither is in a 7.2
+  table, so the entry goes out with uid 0 and no name or picture. Packet: the AI match's
+  `PlayerMatchSuccNotify` (down, 20579), whose `gcg_match_info.player_list` second entry carries
+  `player_info.nickname` and `profile_picture.avatar_id`; a few dozen AI matches per match id
+  give the name list and each row's pictures (074, `fix/gcg-heated-battle-solo-match`).
 
 ### Irodori poetry inspiration
 

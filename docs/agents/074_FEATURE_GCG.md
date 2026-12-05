@@ -2046,7 +2046,9 @@ many cards that select must carry.
   `[multi.match] gcg_pick_ai_ms`, by default 120 s, official 3.4's longest card game rank AI
   wait (ranks 104 and up of match 1), so two players queueing together still meet first; the
   pool seats the AI for a pick unit without an AI deck, the AI drafting its own, and the formed
-  lone team opens the draft against the AI as built above. Plain festival modes keep no AI
+  lone team opens the draft against the AI as built above. The confirm prompt lists the AI seat
+  after the player (071, official `notifyMatchSuccToAll`), uid 0 with no name or picture (server
+  data, 079 "GCG Heated Battle Mode rules"); the 7.2 client accepts only a prompt naming two seats. Plain festival modes keep no AI
   fallback (their AI deck is server data too).
 - Not built: a 7.2 request that opens a journey draft (open question 5, q364 assumed "the match
   start request naming the pick match": no journey stage has a match row, no 7.2 journey page
