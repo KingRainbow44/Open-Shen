@@ -452,7 +452,7 @@ fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<Stri
     Ok(vec!["godmode off".to_owned()])
 }
 
-/// Official GM `QUEST ACCEPT`, `FINISH`, `CLEAR FATHER` and `FINISH FATHER`, on the normal path.
+/// Official GM `QUEST ACCEPT`, `FINISH`, `CLEAR FATHER`, `FINISH FATHER`; finishes run as normal.
 fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>, ExecError> {
     let quest = QuestId(op.quest_id);
     let refused = |error: QuestError| ExecError::QuestRefused(error.to_string());
