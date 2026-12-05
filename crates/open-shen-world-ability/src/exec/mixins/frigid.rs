@@ -1,6 +1,7 @@
 //! Snezhnaya's frigid bar and Kresnik energy, shown as the team entity's two `SGV_` values.
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_ecs::ids::owner_of;
@@ -12,6 +13,7 @@ use open_shen_resources::{
 use open_shen_types::UnixMillis;
 use open_shen_world_combat::CreatureDied;
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::info::ServerEntity;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::team::entities::TeamEntity;
 use tracing::debug;
@@ -22,7 +24,7 @@ use crate::group::teams_of;
 use crate::instance::Abilities;
 use crate::invoke::resolve;
 use crate::modifier::Modifiers;
-use crate::values::{ServerGlobalValues, set_server_global_value};
+use crate::values::{ServerGlobalValues, seed_server_global_values, set_server_global_value};
 
 const FRIGID_LIMIT: &str = "CONST_VALUE_SNEZHNAYA_FRIGID_LIMIT";
 const ENERGY_LIMIT: &str = "CONST_VALUE_SNEZHNAYA_ENERGY_LIMIT";
@@ -260,6 +262,24 @@ fn show(world: &mut World, player: Entity, meter: FrigidMeter, consts: &Consts) 
     }
 }
 
+/// Spawned hook: the 7.2 frigid HUD watches only the keys its team entity held on appearing.
+pub(crate) fn seed_team_meter(world: &mut World, team: Entity, _: ServerEntity) {
+    let Some(player) = player_of(world, team) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(consts) = consts(&data) else {
+        return;
+    };
+
+    let meter = held_meter(world, player, consts.limits);
+    let values = BTreeMap::from([
+        (consts.frigid_key, meter.frigid),
+        (consts.energy_key, meter.energy),
+    ]);
+    seed_server_global_values(world, team, &values);
+}
+
 /// 1 plus the ratios the current avatar and the team entity hold, never below 0.
 fn resist_factor(world: &World, player: Entity) -> f32 {
     let Some(resists) = world.get::<FrigidResists>(player) else {
@@ -448,7 +468,6 @@ mod tests {
         ChangeFrigidParams, DynamicFloat, ItemTables, LocalId, MixinKind, ResistFrigidParams, Site,
     };
     use open_shen_types::{FightProp, Vec3};
-    use open_shen_world_scene::info::ServerEntity;
 
     use super::*;
     use crate::exec::mixins::detach_ability;
@@ -826,5 +845,43 @@ mod tests {
         let resists = stage.harness.world.get::<FrigidResists>(player).unwrap();
         let holders: Vec<Entity> = resists.0.iter().map(|resist| resist.holder).collect();
         assert_eq!(holders, [avatar]);
+    }
+
+    fn spawned_team(stage: &mut Stage) -> Entity {
+        let scene = stage.harness.big_world();
+        let team = stage.harness.team_entity(OWNER, scene);
+        seed_team_meter(&mut stage.harness.world, team, ServerEntity::Team);
+        init_server_entity_abilities(&mut stage.harness.world, team, ServerEntity::Team);
+        team
+    }
+
+    #[test]
+    fn a_spawned_team_entity_holds_the_meter_before_the_frigid_ability_arrives() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        stage.harness.clear_sent();
+
+        let team = spawned_team(&mut stage);
+
+        assert_eq!(shown(&stage, team, FRIGID_KEY), Some(0.0));
+        assert_eq!(shown(&stage, team, ENERGY_KEY), Some(250.0));
+        let frigid = mixin(MixinKind::SnezhnayaFrigid, MixinParams::None);
+        stage.ability(team, vec![(SITE, frigid)], &[]);
+        let sent = stage.harness.sent::<ServerGlobalValueChangeNotify>();
+        assert!(
+            sent.is_empty(),
+            "seeded values go out in the team info, not as notifies"
+        );
+    }
+
+    #[test]
+    fn a_respawned_team_entity_holds_the_players_meter() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let player = player(&mut stage);
+        hold(&mut stage, player, meter(40.0, 120.0));
+
+        let team = spawned_team(&mut stage);
+
+        assert_eq!(shown(&stage, team, FRIGID_KEY), Some(40.0));
+        assert_eq!(shown(&stage, team, ENERGY_KEY), Some(120.0));
     }
 }
