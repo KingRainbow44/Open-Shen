@@ -3520,8 +3520,9 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   common chest or gadget with no official comp reverts in place; any other (worktop, seal, coin
   collector, platform, gather point, interact row, boss or blossom chest, ...) is rebuilt, as
   official `revertInitState` refuses, so its `GADGET_CREATE` runs again; so is a shared gadget
-  killed but not yet gone.
+  killed but not yet gone. Every member the change removes leaves with `VISION_REFRESH`.
   - unit-tested: world-gadget `a_suite_refresh_rebuilds_a_kept_worktop_with_its_script_options`,
+    `a_suite_refresh_takes_the_monster_away_with_refresh`,
     `revert_to_script_restores_state_and_refuses_a_worktop`,
     `only_gears_common_chests_and_comp_less_gadgets_revert_in_place`,
     `a_suite_refresh_rebuilds_a_kept_gather_point_with_the_gather_row_flag`,
@@ -5167,7 +5168,8 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
   - unit-tested: world-gadget `a_gather_row_with_init_disable_interact_starts_disabled`,
     `a_gather_row_disable_wins_over_the_script_interact_flag`,
     `a_forbid_guest_gather_point_refuses_guests`,
-    `a_kept_gather_point_reverts_to_the_script_interact_flag_not_the_gather_row`
+    `a_suite_refresh_rebuilds_a_kept_gather_point_with_the_gather_row_flag`,
+    `a_gadget_named_by_a_gather_row_only_by_id_reverts_to_the_script_interact_flag`
   - [x] **In-game:** in co-op, the guest tries to pick a plant the host's world marks as forbidden
     to guests; the guest's pick is refused and the plant stays for the host.
 - [x] **WLD-246** Picked plants respawn after `respawn_after`, also at group load when due; picked
