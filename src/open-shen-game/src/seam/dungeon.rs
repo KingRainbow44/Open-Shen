@@ -591,7 +591,7 @@ fn team_strengthen_points(
     avatar::strengthen_point_data(world, dungeon_id, &avatars)
 }
 
-/// Without play details, which the seam's feature hooks add; every player's shows are alike.
+/// Feature hooks add play details; every player's shows match, the stats being instance-wide.
 fn settle_notify(settled: &DungeonSettled) -> DungeonSettleNotify {
     let result = &settled.result;
     let shows = settled
