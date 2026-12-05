@@ -5793,7 +5793,7 @@ Crates: world-gadget (`platform.rs`, `route.rs`, `rotation.rs`). Plans: 048. Mil
     `the_rot_angle_axis_is_x_by_default_and_y_or_z_when_named`,
     `a_turn_applies_its_axis_angle_after_the_base`, `a_spin_turns_about_its_axis_after_the_start`,
     `euler_angles_convert_like_unity_quaternion_euler`
-  - [ ] **In-game:** at scene 3 group 133003439, watch the moving target (config 3834, gadget
+  - [x] **In-game:** at scene 3 group 133003439, watch the moving target (config 3834, gadget
     70380002, `ROT_ANGLE` route 3003233) run, walk out of its sight and back; it reappears turned as
     the client keeps turning it, with no snap.
   - [ ] **In-game:** follow the seelie on `ROT_ROUND` route 310600152 (scene 3 group 131061695) to
@@ -7451,7 +7451,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `a_chess_settle_keeps_each_maps_best_and_says_when_it_is_new`,
     `a_chess_settle_with_the_irodori_closed_records_nothing`; game
     `actdungeon_parses_each_kind_and_refuses_a_bad_line`
-  - [ ] **In-game:** with the Irodori activity open, `actdungeon irodori 1 <card_id...>`; the
+  - [x] **In-game:** with the Irodori activity open, `actdungeon irodori 1 <card_id...>`; the
     dungeon 7500 loads, and once its main group starts the play the build stage's
     `MultistagePlayInfoNotify` carries `irodori_chess_info` with the cards and the map's entrance
     and exit points.
@@ -9951,7 +9951,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_CONTENT_QUEST_VAR_GREATER`: `quest accept 7101306 --force @<uid>` (main 71013) and play it until var 3 passes 1; the client sends `QuestUpdateQuestVarReq` and 7101306 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_SCENERY_STATE_EQUAL`: `quest accept 4024402 --force @<uid>` then `quest finish 4024402 @<uid>` (main 40244, Should We Meet Again; its finish exec runs scenery 101002), then in scene 20358 `quest accept 4024405 --force @<uid>`; 4024405 finishes at its start.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": the scenery states)
-  - [ ] **In-game:** `QUEST_CONTENT_SCENE_LEVEL_TAG_EQ`: `quest accept 7301715 --force @<uid>` (main 73017, Slumbering Roots) and play to the step that switches level tag 55; 7301715 finishes as the tag turns on.
+  - [x] **In-game:** `QUEST_CONTENT_SCENE_LEVEL_TAG_EQ`: `quest accept 7301715 --force @<uid>` (main 73017, Slumbering Roots) and play to the step that switches level tag 55; 7301715 finishes as the tag turns on.
   - [ ] **In-game:** `QUEST_CONTENT_SHOP_SELL_OUT`: `quest accept 7411101 --force @<uid>` (main 74111) and buy shop 1103 out; 7411101 finishes.
   - [x] **In-game:** `QUEST_CONTENT_SKILL`: `quest accept 35302 --force @<uid>` (main 353, Unexpected Power) and cast skill 10067; the client sends `EvtDoSkillSuccNotify` and 35302 finishes, a normal attack never.
   - [x] **In-game:** `QUEST_CONTENT_TEAM_DEAD`: `quest accept 400809 --force @<uid>` (main 4008, The Truth Shrouded in Shadow) and let the whole team fall; the client sends `AvatarDieAnimationEndReq` and 400809's progress becomes [0,1,1] (the second counter is the team wipe). 400809 stays open and only plot 400809 finishes it, as its three contents are ANDed: the list has no `finishCondComb`, which reads AND as official 3.4 (079 "Quest accept data").
@@ -13245,7 +13245,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and log in; cond 5111008 meets (day 7 on), and the gate
     trace shows the `ActivityInfoNotify` or `GetActivityInfoRsp` info of 5111 with `score_limit` 6000
     (row 5023007).
-  - [ ] **In-game:** with 5111 open as above and battle pass schedule 3300 running (mission 76907,
+  - [x] **In-game:** with 5111 open as above and battle pass schedule 3300 running (mission 76907,
     target 3000), in chat `activity score 5111 1000` (ACC-300); the reply says `added 1000`, and
     the mission's progress on the battle pass page rises by 1000. `activity score 5111 2000`
     finishes it at 3000.
@@ -13958,6 +13958,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     so the server logs each as absent from v72.
     - FAIL 2026-12-03 D-12: the two notifies the check named are not 7.2 packets; the training
       info reached the client only in `SceneGalleryInfoNotify`. Reworded.
+    - FAIL 2026-12-05 A-37: the packets pass, but the client's 8102 entry keeps both its chosen
+      and backup lists empty all run (round and fungus details arrive).
   - [ ] **In-game:** with the same run, let fungus 1 fall, then run `fungustrain backup 5`;
     fungus 5 appears on the first point. A second `fungustrain backup 5` and a second
     `fungustrain select 1,2 5` do nothing: the console still prints its line, but no fungus
@@ -13966,7 +13968,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `transferPointConfigId` 2006), win the first round; the avatar is moved to point 2006 with
     enter reason 88, and the next `ActivityInfoNotify` for 2017 lists 8102 in `training_dungeon_progress_detail_list` at
     round 2.
-  - [ ] **In-game:** with the same run, win all three rounds, running `fungustrain select` with
+  - [x] **In-game:** with the same run, win all three rounds, running `fungustrain select` with
     fungus still alive at the start of each round (each round's select starts its gallery); the
     gate trace shows the dungeon's settle as a success, then
     `FungusFighterTrainingGallerySettleNotify` with `is_final_settle` and the score. The same on 8105 with battle pass schedule 3200 open and a
