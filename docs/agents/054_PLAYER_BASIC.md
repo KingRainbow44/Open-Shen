@@ -915,9 +915,11 @@ once from `TZ` or `/etc/localtime`, UTC when neither names one), matching the of
 its host's clock with no offset setting; every game server of a region carries the same value, so all players of a region
 roll over together. There is no per-player offset. A save that never passed a boundary (a first
 login) counts as one crossed, so a new player gets `DailyRefresh { boundaries: 1 }` (agent). A
-`Spawned` check that crossed a boundary inserts the runtime marker `FirstLoginToday`, which sets
-`PlayerDataNotify.is_first_login_today`; a refresh from the boundary timer sends
-`ServerTimeNotify`.
+`Spawned` check that crossed a boundary inserts the runtime marker `FirstLoginToday`, which the
+login daily refreshes of other parts read; a refresh from the boundary timer sends
+`ServerTimeNotify`. `PlayerDataNotify.is_first_login_today` is official `isFirstLoginToday`
+instead: no last login time, or a last login on another calendar day than this one, the day
+turning at midnight in the same zone, not at the reset.
 
 A saved `last_boundary` after the current boundary (034's admin clock was set back) holds, the
 later clock rule of 048, 049, 057, 061, 064, 070, 074, 075 and the audit month above: the check
