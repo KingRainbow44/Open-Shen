@@ -330,6 +330,8 @@ pub(crate) const PROMOTE_FETTER: u32 = 990_406;
 /// Made up: `OTHER_AVATAR`'s photograph pose entry and the item that unlocks it.
 pub(crate) const POSE_FETTER: u32 = 990_407;
 pub(crate) const POSE_ITEM: ItemId = ItemId(318_990);
+/// `OTHER_AVATAR`'s birthday voice line, opened by a login on the player's birthday.
+pub(crate) const BIRTHDAY_FETTER: u32 = 990_408;
 pub(crate) const FETTER_QUEST: u32 = 990_502;
 /// Made up: opens at rank 14 with its 4 and 8 hour rewards; the second also needs `WAYPOINT`.
 pub(crate) const EXPEDITION: u32 = 101;
@@ -1411,6 +1413,11 @@ fn fetter_rows() -> Vec<FetterRow> {
                 FetterCondType::UnlockPhotographPose,
                 vec![POSE_FETTER],
             )],
+            vec![],
+        ),
+        fetter(
+            BIRTHDAY_FETTER,
+            vec![cond(FetterCondType::PlayerBirthday, vec![])],
             vec![],
         ),
     ]

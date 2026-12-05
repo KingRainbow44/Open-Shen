@@ -198,7 +198,7 @@ pub enum Msg {
         zone: Zone,
         cards: Vec<CardGuid>,
         reason: Reason,
-        /// The first card's index in its zone; only a joining reserve character sets it.
+        /// The first card's index in its zone; hand and deck adds send 0.
         pos: u32,
     },
     RemoveCards {
@@ -322,6 +322,8 @@ pub enum Msg {
         owner: CardGuid,
         cards: Vec<CardGuid>,
         reason: Reason,
+        /// The first card's index among its holder's attached cards.
+        pos: u32,
     },
     ModifyRemove {
         controller: Controller,

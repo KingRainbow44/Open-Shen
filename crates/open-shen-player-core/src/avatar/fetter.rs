@@ -13,10 +13,11 @@ use open_shen_types::{
 };
 
 use super::{AvatarCore, PhotographPoseId, Wardrobe, by_guid, is_formal};
+use crate::basic::birthday::LoginOnBirthday;
 use crate::basic::cond::{self, CondKey, CondKind};
 use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
 use crate::item::{ActionReason, check_and_record_reward, check_grant, grant};
-use crate::team::active_avatars;
+use crate::team::team_product_avatars;
 
 /// Formal avatars only, as official `FormalAvatar` alone holds a `FetterComp`.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -42,13 +43,14 @@ impl Default for AvatarFetter {
 pub(crate) struct ShownFetters(Vec<FetterData>);
 
 /// A fact entries wait on: official `FinishQuestEvent`, `FinishParentQuestEvent` and
-/// `UnlockTransPointEvent`, and the 7.2 pose unlock.
+/// `UnlockTransPointEvent`, the 7.2 pose unlock and basic's first `LoginOnBirthday` mark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FetterFact {
     Quest(QuestId),
     ParentQuest(MainQuestId),
     Point(PointId),
     Pose(PhotographPoseId),
+    PlayerBirthday,
 }
 
 /// The client's `FetterState`; official `CONCEAL` has no 7.2 row to set it.
@@ -132,11 +134,11 @@ fn tell_level_up(world: &mut World, avatar: Entity, level: u32) {
     }
 }
 
-/// Official `addMyAvatarFetterExpForTeam` outside co-op: the active team but the travelers.
+/// Official `addMyAvatarFetterExpForTeam`: the team product avatars but the travelers.
 pub fn add_team_exp(world: &mut World, player: Entity, exp: u32) {
     let data = world.resource::<GameData>().0.clone();
     let mut changed = Vec::new();
-    for avatar in active_avatars(world, player) {
+    for avatar in team_product_avatars(world, player) {
         let master = world
             .get::<Avatar>(avatar)
             .and_then(|avatar| data.avatar().avatars.get(avatar.avatar_id))
@@ -244,6 +246,7 @@ fn cond_names(cond: &FetterCond, fact: FetterFact) -> bool {
         }
         (FetterFact::Point(point), FetterCondType::UnlockTransPoint, [_, id, ..]) => *id == point.0,
         (FetterFact::Pose(pose), FetterCondType::UnlockPhotographPose, [id, ..]) => *id == pose.0,
+        (FetterFact::PlayerBirthday, FetterCondType::PlayerBirthday, _) => true,
         _ => false,
     }
 }
@@ -321,7 +324,7 @@ fn fetter_data(
     }
 }
 
-/// Official `checkFetterCondition`; a cond short of params is false, birthdays are not built.
+/// Official `checkFetterCondition`; a cond short of params is false, the avatar birthday unbuilt.
 fn cond_holds(world: &World, avatar: Entity, fetter: &AvatarFetter, cond: &FetterCond) -> bool {
     let Some(player) = owner_of(world, avatar).map(|(player, _)| player) else {
         return false;
@@ -336,6 +339,7 @@ fn cond_holds(world: &World, avatar: Entity, fetter: &AvatarFetter, cond: &Fette
     };
 
     match (cond.cond_type, cond.param_list.as_slice()) {
+        (FetterCondType::PlayerBirthday, _) => world.get::<LoginOnBirthday>(player).is_some(),
         (_, []) => false,
         (FetterCondType::FetterLevel, [level, ..]) => *level <= fetter.level,
         (FetterCondType::AvatarLevel, [level, ..]) => core.is_some_and(|core| *level <= core.level),
@@ -455,19 +459,21 @@ pub(crate) fn on_avatar_fetter_level_reward(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
+    use open_shen_proto::game::{Birthday, SetPlayerBirthdayReq};
 
     use super::*;
     use crate::avatar::{AddNotify, ObtainOutcome, avatar_info, by_id, obtain};
-    use crate::basic::profile::Profile;
+    use crate::basic::profile::{Profile, on_set_birthday};
     use crate::basic::testing::{
-        AETHER, FETTER_EXP_7_2, FETTER_QUEST, FETTER_REWARD, Harness, LEVEL_2_FETTER,
-        NAME_CARD_ITEM, NOW, OPEN_FETTER, OTHER_AVATAR, POINT_FETTER, POSE_FETTER, POSE_ITEM,
-        PROMOTE_FETTER, QUEST_FETTER, UNFINISHED_FETTER,
+        AETHER, BIRTHDAY_FETTER, FETTER_EXP_7_2, FETTER_QUEST, FETTER_REWARD, Harness,
+        LEVEL_2_FETTER, NAME_CARD_ITEM, NOW, OPEN_FETTER, OTHER_AVATAR, POINT_FETTER, POSE_FETTER,
+        POSE_ITEM, PROMOTE_FETTER, QUEST_FETTER, UNFINISHED_FETTER,
     };
     use crate::event::emit_player;
     use crate::item::count;
     use crate::scene_progress::tests::{TEYVAT, WAYPOINT};
     use crate::scene_progress::unlock_point;
+    use crate::team::facts::{FieldAvatars, WorldFacts};
     use crate::team::tests::born;
 
     fn need(level: u32) -> Option<u32> {
@@ -553,6 +559,7 @@ mod tests {
                 (POINT_FETTER, FetterState::NotOpen as u32, vec![]),
                 (PROMOTE_FETTER, FetterState::NotOpen as u32, vec![]),
                 (POSE_FETTER, FetterState::NotOpen as u32, vec![]),
+                (BIRTHDAY_FETTER, FetterState::NotOpen as u32, vec![]),
             ]
         );
     }
@@ -587,6 +594,32 @@ mod tests {
     fn state_of(entries: &Entries, fetter_id: u32) -> u32 {
         let entry = entries.iter().find(|(id, ..)| *id == fetter_id).unwrap();
         entry.1
+    }
+
+    #[test]
+    fn setting_the_birthday_on_the_day_opens_the_birthday_entry() {
+        let (mut harness, _, guid) = shown_avatar();
+        let ctx = harness.ctx();
+        let birthday = |month, day| SetPlayerBirthdayReq {
+            birthday: Some(Birthday {
+                month,
+                day,
+                ..Birthday::default()
+            }),
+            ..SetPlayerBirthdayReq::default()
+        };
+
+        on_set_birthday(&mut harness.world, &ctx, birthday(11, 18));
+
+        let notifies = fetter_notifies(&mut harness);
+        let [(sent_guid, entries)] = notifies[0].as_slice() else {
+            panic!("one avatar per notify: {notifies:?}");
+        };
+        assert_eq!(*sent_guid, guid.0);
+        assert_eq!(
+            state_of(entries, BIRTHDAY_FETTER),
+            FetterState::Finish as u32
+        );
     }
 
     #[test]
@@ -732,6 +765,41 @@ mod tests {
     }
 
     #[test]
+    fn co_op_team_exp_reaches_only_the_players_own_field_avatars() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        born(&mut harness);
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+        crate::team::append_to_current(&mut harness.world, player, guid);
+        harness.settle();
+        let traveler = by_id(&harness.world, player, AETHER).unwrap();
+        let in_co_op = WorldFacts {
+            players: 2,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(player).insert(in_co_op);
+
+        harness.world.insert_resource(FieldAvatars(vec![traveler]));
+        add_team_exp(&mut harness.world, player, 1200);
+        let fetter = harness.world.get::<AvatarFetter>(avatar).unwrap();
+        assert_eq!((fetter.level, fetter.exp), (1, 0));
+
+        harness.world.insert_resource(FieldAvatars(vec![avatar]));
+        add_team_exp(&mut harness.world, player, 1200);
+        let fetter = harness.world.get::<AvatarFetter>(avatar).unwrap();
+        assert_eq!((fetter.level, fetter.exp), (2, 200));
+    }
+
+    #[test]
     fn trial_avatars_gain_no_fetter_exp() {
         let mut harness = Harness::spawned();
         let player = harness.player;
@@ -750,27 +818,26 @@ mod tests {
         .unwrap();
         harness.settle();
         harness.sent();
+        let avatar = crate::avatar::by_guid_with_trials(&harness.world, player, trial).unwrap();
+        harness.world.insert_resource(FieldAvatars(vec![avatar]));
+        assert!(team_product_avatars(&harness.world, player).contains(&avatar));
 
         add_team_exp(&mut harness.world, player, 5000);
 
-        let avatar = crate::avatar::by_guid_with_trials(&harness.world, player, trial).unwrap();
         assert!(harness.world.get::<AvatarFetter>(avatar).is_none());
         assert!(!add_exp(&mut harness.world, avatar, 5000));
         assert!(harness.sent().is_empty());
     }
 
     #[test]
-    fn a_mirror_in_the_active_team_gains_no_fetter_exp() {
+    fn a_mirror_on_the_field_gains_no_fetter_exp() {
         let (mut harness, _, guid) = with_avatar();
         let player = harness.player;
         let kind = crate::avatar::mirror::SnapshotKind::ROGUE_ACTIVITY;
         let copy = crate::avatar::mirror::snapshot(&mut harness.world, player, guid, kind).unwrap();
         let mirror = harness.world.resource::<GuidIndex>().get(copy).unwrap();
-        let team = ActiveTeam {
-            avatars: vec![mirror],
-            current: mirror,
-        };
-        harness.world.entity_mut(player).insert(team);
+        harness.world.insert_resource(FieldAvatars(vec![mirror]));
+        assert!(team_product_avatars(&harness.world, player).contains(&mirror));
         harness.sent();
 
         add_team_exp(&mut harness.world, player, 5000);

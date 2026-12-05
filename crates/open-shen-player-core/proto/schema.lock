@@ -66,6 +66,7 @@ message BasicCompBin
   field 19 cur_login_time_ms fixed64 implicit
   field 20 birthday_benefit_year uint32 implicit
   field 21 chat_block_end_time uint32 implicit
+  field 22 login_on_birthday bool implicit
 message BossChestTakeBin
   field 1 group_id uint32 implicit
   field 2 config_id uint32 implicit

@@ -16,6 +16,7 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{Guid, LifeState, SceneId};
 use open_shen_world_combat::{Life, saved_view};
+use open_shen_world_dungeon::tower;
 use open_shen_world_scene::enter::{ScenePresence, in_dungeon, is_entering};
 use open_shen_world_scene::events::{SceneInitFinished, SceneTeamChanged};
 use open_shen_world_scene::info::InfoHooks;
@@ -85,7 +86,7 @@ fn set_up_avatar_team(
         .copied()
         .map(Guid)
         .collect();
-    let result = check_safe_state(world, ctx.player).and_then(|()| {
+    let result = check_set_up(world, ctx.player).and_then(|()| {
         let dead = dead_avatars(world);
         let (team, lead) = (TeamId(req.team_id), Guid(req.cur_avatar_guid));
         set_up_team(world, ctx.player, team, &guids, lead, |avatar| {
@@ -99,6 +100,15 @@ fn set_up_avatar_team(
         retcode: retcode(result),
         ..SetUpAvatarTeamRsp::default()
     }
+}
+
+/// Official `onSetUpAvatarTeamReq`: a tower level refuses before the safe state check.
+fn check_set_up(world: &mut World, player: Entity) -> Result<(), Retcode> {
+    if tower::in_level(world, player) {
+        return Err(Retcode::IN_TOWER_LEVEL);
+    }
+
+    check_safe_state(world, player)
 }
 
 /// `SetUpAvatarTeamReq` on the current team, the first guid leading.
@@ -348,7 +358,9 @@ pub(super) fn dead_avatars(world: &mut World) -> Vec<Entity> {
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::team::{LastAvatarChange, TeamPreset, Teams};
-    use open_shen_types::{EntityCategory, EntityId};
+    use open_shen_types::{DungeonId, EntityCategory, EntityId};
+    use open_shen_world_dungeon::def::DungeonKind;
+    use open_shen_world_dungeon::{TowerLevelPlan, TowerRun};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::team::CurrentAvatar;
     use open_shen_world_scene::world::{WorldMode, set_mode};
@@ -431,6 +443,33 @@ mod tests {
         let active = world.get::<ActiveTeam>(host).unwrap();
         assert_eq!(active.avatars, team);
         assert_eq!(active.current, team[2]);
+    }
+
+    #[test]
+    fn a_team_set_up_in_a_tower_level_is_refused_before_the_dungeon_check() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        testing::into_dungeon(&mut world, host, DungeonKind::Tower);
+        assert_eq!(check_set_up(&mut world, host), Err(Retcode::IS_IN_DUNGEON));
+
+        let scene = world.get::<ScenePresence>(host).unwrap().scene;
+        let plan = TowerLevelPlan {
+            attempt: 1,
+            dungeon_id: DungeonId(1),
+            floor_id: 1001,
+            level_index: 1,
+            entry_point: None,
+            buffs: Vec::new(),
+            stars: Vec::new(),
+            monster_level: 0,
+            teams: Vec::new(),
+            monthly_level_config_id: 0,
+            floor_level_config_id: 0,
+        };
+        world.entity_mut(scene).insert(TowerRun::new(HOST, plan));
+
+        assert_eq!(check_set_up(&mut world, host), Err(Retcode::IN_TOWER_LEVEL));
     }
 
     #[test]

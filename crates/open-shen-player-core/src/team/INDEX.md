@@ -19,7 +19,9 @@ The `player-core/teams` part: team presets and the active team written into the 
   without the cooldown check on the new lead, as official's revive path),
   `revived_share` (official `tryAddAvatarToTeamAfterUseReviveItem`'s share and
   lead), `restore_mp_team` (a kept co-op team put back unchecked, only in co-op),
-  `selected_avatars` (the selected preset's own avatars, trials left out) and
+  `selected_avatars` (the selected preset's own avatars, trials left out), `team_product_avatars`
+  (official `getMyAvatarGuidSetForTeamProduct`: the own field avatars, the selected preset's too
+  outside co-op; team friendship and avatar exp go to them) and
   `share_grown_field` (a field a co-op leave grew back becomes the co-op share),
   `write_active` (the mode's list led by its lead; for
   a preset official `getAvatarTeamWithTempAvatar`: the preset less avatars a trial stands in for,
@@ -51,7 +53,7 @@ The `player-core/teams` part: team presets and the active team written into the 
 - `persist.rs`: `TEAMS`, the `player-core/teams` entry, preset names and backup order included.
 - `presets.rs`: The official team requests past the scene checks: `set_up_team` (a leading
   trial avatar may stay current), `takes_new_avatar` and `append_to_current` (official
-  `addAvatar`'s `enter_saved_team`, the lead kept), `choose_team`,
+  `addAvatar`'s `enter_saved_team`, none under a quest lock, the lead kept), `choose_team`,
   `change_avatar` (with the switch cooldown in `LastAvatarChange`), `replace_current` (official
   `replaceWithAliveAvatar`'s switch, no cooldown and no life check), `rename` (official
   `checkStrUtf8Len` on the trimmed name), `add_backup` and `del_backup` (backup ids 5 to 20,
