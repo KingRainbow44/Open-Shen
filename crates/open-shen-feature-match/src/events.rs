@@ -1,13 +1,15 @@
 //! Multi's match pushes, one `on_match_event` call per `MatchResultNotify`.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::player_match_agreed_result_notify::Reason;
 use open_shen_proto::game::{
-    GCGMatchInfo, GeneralMatchInfo, MatchPlayerInfo, MatchReason, PlayerGCGMatchConfirmNotify,
-    PlayerGCGMatchDismissNotify, PlayerGeneralMatchConfirmNotify, PlayerGeneralMatchDismissNotify,
-    PlayerMatchAgreedResultNotify, PlayerMatchSuccNotify,
+    GCGMatchInfo, GeneralMatchInfo, MatchPlayerInfo, MatchReason, OnlinePlayerInfo,
+    PlayerGCGMatchConfirmNotify, PlayerGCGMatchDismissNotify, PlayerGeneralMatchConfirmNotify,
+    PlayerGeneralMatchDismissNotify, PlayerMatchAgreedResultNotify, PlayerMatchSuccNotify,
+    ProfilePicture,
 };
 use open_shen_types::{Uid, UnixMillis};
 use tracing::debug;
@@ -15,6 +17,9 @@ use tracing::debug;
 use crate::join::{self, JoinHostWorld, StartMatchedPlay};
 use crate::match_state::{self, Confirming, MatchState, MatchTarget, RemoveReason, secs};
 use crate::request::MatchPlayer;
+
+/// The AI seat's picture when its match row lists none: Lumine, in official match 1's list.
+const FALLBACK_AI_PICTURE: u32 = 10_000_007;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MatchEvent {
@@ -27,11 +32,12 @@ pub enum MatchEvent {
         host: Uid,
         guest: Uid,
     },
-    /// `param`: multi's draw from the params the team's units share.
+    /// `param`: multi's draw from the params the team's units share; `ai_seat`: a card game's AI.
     TeamConfirm {
         deadline: UnixMillis,
         members: Vec<MatchPlayer>,
         param: u32,
+        ai_seat: bool,
     },
     /// Every member agreed so far; 0 is a card game's AI seat.
     Agreed {
@@ -129,6 +135,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
                 deadline,
                 members,
                 param,
+                ai_seat,
             },
         ) if is_team(target) => {
             let confirming = Confirming {
@@ -141,7 +148,8 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
                 estimate,
                 members,
             };
-            team_confirm(world, player, confirming);
+            let ai = ai_seat.then(|| ai_seat_info(world, target));
+            team_confirm(world, player, confirming, ai);
         }
         (MatchState::Confirming(confirming), MatchEvent::Agreed { agreed })
             if is_team(confirming.target) =>
@@ -242,14 +250,19 @@ fn drawn(target: MatchTarget, param: u32) -> MatchTarget {
 }
 
 /// Official `GCGMatchTeam::notifyMatchSuccToAll` and its general twin.
-fn team_confirm(world: &mut World, player: Entity, confirming: Confirming) {
+fn team_confirm(
+    world: &mut World,
+    player: Entity,
+    confirming: Confirming,
+    ai: Option<MatchPlayerInfo>,
+) {
     let Confirming {
         target,
         deadline,
         ref members,
         ..
     } = confirming;
-    let player_list = members
+    let mut player_list: Vec<_> = members
         .iter()
         .map(|member| MatchPlayerInfo {
             player_info: Some(member.to_online()),
@@ -257,6 +270,9 @@ fn team_confirm(world: &mut World, player: Entity, confirming: Confirming) {
             ..MatchPlayerInfo::default()
         })
         .collect();
+    // The 7.2 client opens the prompt only on two seats, so a lone player needs the AI listed.
+    player_list.extend(ai);
+
     let mut succ = succ_notify(target, deadline);
     succ.host_uid = members.first().map_or(0, |member| member.uid.0);
     match target {
@@ -281,6 +297,48 @@ fn team_confirm(world: &mut World, player: Entity, confirming: Confirming) {
     world
         .entity_mut(player)
         .insert(MatchState::Confirming(confirming));
+}
+
+/// Official `ai_info_`: a public-server `getMatchAIRandomName` and a match row AI picture, uid 0.
+fn ai_seat_info(world: &mut World, target: MatchTarget) -> MatchPlayerInfo {
+    let data = Arc::clone(&world.resource::<GameData>().0);
+    let tables = data.try_gcg();
+    let names: Vec<&str> = tables
+        .iter()
+        .flat_map(|tables| &tables.match_names)
+        .filter(|row| !row.is_internal_server)
+        .map(|row| row.name.as_str())
+        .collect();
+    let row = match target {
+        MatchTarget::Gcg { match_id } => tables.and_then(|tables| tables.matches.get(match_id)),
+        _ => None,
+    };
+    let pictures = row.map_or(&[][..], |row| row.ai_profile_pictrue_list.as_slice());
+
+    let mut rng = world.resource_mut::<WorldRng>();
+    let nickname = pick(&mut rng, &names).map_or_else(String::new, |name| (*name).to_owned());
+    let avatar_id = pick(&mut rng, pictures).map_or(FALLBACK_AI_PICTURE, |id| *id);
+
+    let picture = ProfilePicture {
+        avatar_id,
+        ..ProfilePicture::default()
+    };
+    let info = OnlinePlayerInfo {
+        nickname,
+        profile_picture: Some(picture),
+        ..OnlinePlayerInfo::default()
+    };
+
+    MatchPlayerInfo {
+        player_info: Some(info),
+        is_agreed: false,
+        ..MatchPlayerInfo::default()
+    }
+}
+
+fn pick<'a, T>(rng: &mut WorldRng, items: &'a [T]) -> Option<&'a T> {
+    let index = rng.below(u32::try_from(items.len()).ok()?);
+    items.get(usize::try_from(index).ok()?)
 }
 
 /// One confirm notify per agree this player has not seen yet.
@@ -449,6 +507,7 @@ fn formed(world: &mut World, player: Entity, uid: Uid, confirming: Confirming, m
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{MatchType, MpSettingType, PlayerMatchStopNotify};
+    use open_shen_resources::{GcgMatchNameRow, GcgMatchRow, GcgTables, Table};
 
     use super::*;
     use crate::join::{PreApproveGuests, SYNC_PERIOD, SetWorldMpMode};
@@ -483,6 +542,7 @@ mod tests {
             deadline: DEADLINE,
             members: members(),
             param: 0,
+            ai_seat: false,
         }
     }
 
@@ -556,6 +616,7 @@ mod tests {
             deadline: DEADLINE,
             members: members(),
             param: 1_001_040,
+            ai_seat: false,
         };
 
         on_match_event(&mut harness.world, HOST, confirm);
@@ -762,6 +823,84 @@ mod tests {
             .collect();
         assert_eq!(uids, [(HOST.0, false), (OTHER.0, false)]);
         assert!(matches!(harness.state(), MatchState::Confirming(_)));
+    }
+
+    #[test]
+    fn a_card_game_ai_team_confirm_lists_the_ai_seat_unagreed_after_the_player() {
+        let mut harness = Harness::alone();
+        harness.set_state(queued_for(gcg()));
+        let confirm = MatchEvent::TeamConfirm {
+            deadline: DEADLINE,
+            members: members()[..1].to_vec(),
+            param: 0,
+            ai_seat: true,
+        };
+
+        on_match_event(&mut harness.world, HOST, confirm);
+        harness.settle();
+
+        let succ = harness.sent_of::<PlayerMatchSuccNotify>();
+        assert_eq!(succ[0].host_uid, HOST.0);
+        let info = succ[0].gcg_match_info.clone().unwrap();
+        let uids: Vec<_> = info
+            .player_list
+            .iter()
+            .map(|player| (player.player_info.as_ref().unwrap().uid, player.is_agreed))
+            .collect();
+        assert_eq!(uids, [(HOST.0, false), (0, false)]);
+    }
+
+    fn ai_seat_of(harness: &mut Harness) -> (String, u32) {
+        let confirm = MatchEvent::TeamConfirm {
+            deadline: DEADLINE,
+            members: members()[..1].to_vec(),
+            param: 0,
+            ai_seat: true,
+        };
+        on_match_event(&mut harness.world, HOST, confirm);
+        harness.settle();
+
+        let succ = harness.sent_of::<PlayerMatchSuccNotify>();
+        let info = succ[0].gcg_match_info.clone().unwrap();
+        let ai = info.player_list[1].player_info.clone().unwrap();
+        (ai.nickname, ai.profile_picture.unwrap().avatar_id)
+    }
+
+    #[test]
+    fn the_ai_seat_takes_a_public_server_name_and_a_picture_of_its_match_row() {
+        let mut harness = Harness::alone();
+        let names =
+            [(true, "internal"), (false, "public")].map(|(internal, name)| GcgMatchNameRow {
+                is_internal_server: internal,
+                name: name.to_owned(),
+            });
+        let row = GcgMatchRow {
+            id: GENERAL,
+            ai_profile_pictrue_list: vec![10_000_031],
+            ..GcgMatchRow::default()
+        };
+        harness.set_gcg(GcgTables {
+            matches: Table::from_rows("matches", vec![row]).unwrap(),
+            match_names: names.to_vec(),
+            ..GcgTables::default()
+        });
+        harness.set_state(queued_for(gcg()));
+
+        let (nickname, avatar_id) = ai_seat_of(&mut harness);
+
+        assert_eq!(nickname, "public");
+        assert_eq!(avatar_id, 10_000_031);
+    }
+
+    #[test]
+    fn the_ai_seat_without_names_or_pictures_is_nameless_with_the_fallback_picture() {
+        let mut harness = Harness::alone();
+        harness.set_state(queued_for(gcg()));
+
+        let (nickname, avatar_id) = ai_seat_of(&mut harness);
+
+        assert_eq!(nickname, "");
+        assert_eq!(avatar_id, FALLBACK_AI_PICTURE);
     }
 
     #[test]
@@ -988,6 +1127,7 @@ mod tests {
             deadline: DEADLINE,
             members: members(),
             param: 1_001_039,
+            ai_seat: false,
         };
 
         on_match_event(&mut harness.world, HOST, confirm);

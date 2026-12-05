@@ -18,7 +18,9 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `TakeBattlePassMissionPointReq` (capped at the cycle point limit; the schedule notify even when
   nothing was taken), `TakeBattlePassRewardReq` (each option on its own, from the plans the
   schedule's options are drawn with, a level's track from one plan's list at most; the taken list
-  marks every other plan's reward of a taken level's track taken),
+  marks every other plan's reward of a taken level's track taken; with a pick, room for each
+  selector chest's pick is checked first and the chest used at once, the reply showing what it
+  granted, or the chest itself when its use is refused),
   `SetBattlePassViewedReq` (both notifies' own `is_viewed` follows the schedule's),
   `BattlePassSetRewardPlanReq` (the plan goes to every tier the
   schedule offers, an option's 1-based position; the reply listing them, then the schedule
@@ -69,13 +71,16 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `apply_buy` (pay, grant, record, the purchase to the shop watchers, `ShopSoldOut` once the buy
   leaves every goods of the type at its limit, and the save request); `is_sold_out`.
 - `src/shop/goods.rs`: `goods_view`: visibility, level range, quest, trust rank and treasure hunt
-  region preconditions and the activity sheet's display, the bought count of the current cycle, the buy limit after the
-  realm depot's limit strategies and what is left, the pick-one group check, the city discount
+  region preconditions, the bought-out ones (`pre_goods_ids`, `shown_pre_goods_ids` for the
+  client and `bought_out`) and the activity
+  sheet's display, the bought count of the current cycle, the buy limit after the realm depot's
+  limit strategies and what is left, the pick-one group check, the city discount
   price and the special keys single limit.
 - `src/shop/handlers.rs`: `GetShopmallDataReq`, `GetShopReq` (with the mall products on the
   package and crystal tabs, and the recommend tab built from `ShopmallRecommendRow`s),
-  `BuyGoodsReq` (the recommend tab buys from the goods' own shop), `BatchBuyGoodsReq` (card shop
-  only, stops at its first refusal) and `GetActivityShopSheetInfoReq` (`shop/sheets.rs`).
+  `BuyGoodsReq` (the recommend tab buys from the goods' own shop), `BatchBuyGoodsReq` (card shop,
+  Beyond exchange and realm depot only, stops at its first refusal) and
+  `GetActivityShopSheetInfoReq` (`shop/sheets.rs`).
 - `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord`, `ShopRules` (the rotation anchor and
   `free_recharge`, on by default, which the game's preset sets from `[game.shop]`) and
   `HomeReads` (the trust rank, which the game installs).
@@ -93,9 +98,11 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID` and `_AND` leaves; a row naming material types
   counts a material whose 3.4 type code it lists.
 - `src/testing.rs`: Test-only shop, a two-goods shop to sell out, activity shop (sheets and their
-  goods), realm depot goods, a pick-one pair, a discounted city goods, battle pass and product
-  tables over made-up items, and a `Harness` with one level 30 player that catches its mails and
-  can install schedule windows, a trust rank and a city reputation level.
+  goods), realm depot goods, a pick-one pair, a discounted city goods, a shop of bought-out
+  preconditions, battle pass (selector chests, one picking a weapon) and product tables over
+  made-up items, and a `Harness` with one level 30 player that catches its mails and can install
+  schedule windows, a trust rank and a city reputation level.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 rotating goods, the
   battle pass reward lists and schedule fields, the Welkin card's product id, the recommend
-  tab's row, and a realm depot limit strategy, a city discount and a single limit.
+  tab's row, a realm depot limit strategy, a city discount and a single limit, and the souvenir
+  and bargain goods' pre goods.

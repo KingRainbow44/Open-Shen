@@ -913,11 +913,15 @@ one event with `boundaries: 7`, never seven events (agent). The reset is 4:00 in
 time zone, `[game.daily] timezone` (an IANA name; unset, the host's zone, `TimeZone::host`, read
 once from `TZ` or `/etc/localtime`, UTC when neither names one), matching the official 4 am on
 its host's clock with no offset setting; every game server of a region carries the same value, so all players of a region
-roll over together. There is no per-player offset. A save that never passed a boundary (a first
-login) counts as one crossed, so a new player gets `DailyRefresh { boundaries: 1 }` (agent). A
-`Spawned` check that crossed a boundary inserts the runtime marker `FirstLoginToday`, which sets
-`PlayerDataNotify.is_first_login_today`; a refresh from the boundary timer sends
-`ServerTimeNotify`.
+roll over together. There is no per-player offset. A save that never passed a boundary (a new
+account) skips the login refresh, as official `Player::login` skips it for a new player: no
+`DailyRefresh`, no `FirstLoginToday`, but `last_boundary` is set to now's and the audit month to
+now's, as official `onFirstLogin` sets `last_daily_refresh_time_` to now. A
+`Spawned` check that crossed a boundary inserts the runtime marker `FirstLoginToday`, which the
+login daily refreshes of other parts read; a refresh from the boundary timer sends
+`ServerTimeNotify`. `PlayerDataNotify.is_first_login_today` is official `isFirstLoginToday`
+instead: no last login time, or a last login on another calendar day than this one, the day
+turning at midnight in the same zone, not at the reset.
 
 A saved `last_boundary` after the current boundary (034's admin clock was set back) holds, the
 later clock rule of 048, 049, 057, 061, 064, 070, 074, 075 and the audit month above: the check
@@ -2071,6 +2075,16 @@ each proves:
   against counts the player clock, as official `Avatar::getPlayerTime`: `player_time` was 934.28 s
   at the meal while the client's tick time had stalled near 793 for almost two minutes with the
   player clock running. No code change; an unticked check under ACC-15.
+- [12-05-2026] (10:11:48) `fix/account-login-release-audit`, review fixes: a new account no longer
+  counts as one crossed boundary. Official `Player::login` runs the login daily refresh only for a
+  player neither new nor relogging, and `onFirstLogin` sets `last_daily_refresh_time_` to now, so
+  `refresh` now stamps a never-passed boundary with now's and sets the audit month, with no
+  `DailyRefresh` and no `FirstLoginToday`. The two `FirstLoginToday` readers (h5 activity,
+  investigations) only mark that login refresh as queued, so with none they mark nothing.
+  `is_first_login_today` still reads the login times and is true on a first login. Test
+  `a_new_account_skips_the_login_refresh_but_stamps_today`, seen failing first. Not changed:
+  `stamp_login` keeps `cur` at the later of the saved login and now, where official sets now; the
+  later clock rule above (q151) needs it, or a login watcher counts a shifted day twice.
 - [12-05-2026] (055 knock-on, B-57): `MusicGameBookCoin` (10058, the 7.1 client's
   `PROP_PLAYER_MUSIC_GAME_BOOK_COIN`, after its `PROP_IS_ONLY_MP_WITH_PLATFORM_PLAYER` 10057) is a
   `Currency` prop, the music game book coin 207 of 055's material map.

@@ -30,8 +30,13 @@ use crate::basic::resin::{self, ResinRules};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::intent::SendOverflowMail;
 use crate::team::active_avatars;
+use crate::team::facts::{FieldAvatars, WorldFacts};
 
 const PHLOGISTON_LIMIT: &str = "CONST_VALUE_PLAYER_PHLOGISTON_LIMIT";
+const MULTI_PLAY_FETTER_EXP_RATIO: &str = "CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO";
+/// Official `getCurMultiPlayFetterExpRatio` applies to a field share of this many or fewer.
+const MULTI_PLAY_FETTER_SHARE: usize = 2;
+const PLAIN_FETTER_EXP_RATIO: f32 = 1.0;
 /// Official has no cap; one stops a pack drop cycle from overflowing the stack.
 const MAX_CHEST_DEPTH: u32 = 8;
 
@@ -838,6 +843,7 @@ fn apply(
             });
         }
         AppliedVirtual::FetterExp => {
+            let count = co_op_fetter_exp(world, player, count);
             avatar::fetter::add_team_exp(world, player, count);
             report.obtained.push(ObtainedItem {
                 item_id: item,
@@ -848,6 +854,37 @@ fn apply(
             });
         }
     }
+}
+
+/// Official `getCurMultiPlayFetterExpRatio`: with others here, a share of two or less gains more.
+fn co_op_fetter_exp(world: &World, player: Entity, count: u32) -> u32 {
+    let facts = WorldFacts::of(world, player);
+    let alone_at_home = facts.in_own_world && facts.players == 1;
+    let share = field_share(world, player);
+    if !facts.in_mp() || alone_at_home || share == 0 || share > MULTI_PLAY_FETTER_SHARE {
+        return count;
+    }
+
+    let consts = &world.resource::<GameData>().0.item().const_values;
+    let ratio = consts
+        .get(MULTI_PLAY_FETTER_EXP_RATIO)
+        .and_then(|values| values.first()?.parse::<f32>().ok())
+        .filter(|ratio| *ratio > 0.0)
+        .unwrap_or(PLAIN_FETTER_EXP_RATIO);
+
+    (count as f32 * ratio + f32::EPSILON) as u32
+}
+
+/// The player's own avatars on the field, the per-player count official `SceneTeam` keeps.
+fn field_share(world: &World, player: Entity) -> usize {
+    let Some(field) = world.get_resource::<FieldAvatars>() else {
+        return 0;
+    };
+    let team = active_avatars(world, player);
+
+    team.iter()
+        .filter(|avatar| field.0.contains(avatar))
+        .count()
 }
 
 /// Official `addVirtualItem` 0x84 to 0x86: lost while no roguelike is open, or past `u32`.
@@ -1203,12 +1240,13 @@ mod tests {
     use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
-        AETHER, AQUILA_FAVONIA, BOOK, CHAIR, CONSTELLATION, COSTUME_ITEM, CYCLE_CHEST,
-        DROPLESS_CHEST, DULL_BLADE, EXTRA_PROP, EXTRA_PROP_GAIN_ITEM, GAIN_CHEST, GCG_CARD,
-        Harness, ITEM_PICTURE, LEVEL_5_CARD, LIGHT_STONE_ENERGY, LUMINE, NAME_CARD_ITEM, ON_GAIN,
-        ORE, OTHER_AVATAR, OTHER_CARD, OTHER_COSTUME, OTHER_TRACE, PHLOGISTON, PICTURE_ITEM, RELIC,
-        SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM, TRACE_ITEM,
-        UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
+        AETHER, AQUILA_FAVONIA, BOOK, CAND_DEPOT_AVATAR, CHAIR, CONSTELLATION, COSTUME_ITEM,
+        CYCLE_CHEST, DROPLESS_CHEST, DULL_BLADE, EXTRA_PROP, EXTRA_PROP_GAIN_ITEM, GAIN_CHEST,
+        GCG_CARD, Harness, ITEM_PICTURE, LEVEL_5_CARD, LIGHT_STONE_ENERGY, LUMINE, NAME_CARD_ITEM,
+        ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD, OTHER_COSTUME, OTHER_TRACE, PHLOGISTON,
+        PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM, SWORD_SKIN,
+        TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR, const_values_and,
+        test_pack_with,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -1659,6 +1697,121 @@ mod tests {
         assert_eq!((core(first).level, core(first).exp), (2, 5));
         assert_eq!((core(second).level, core(second).exp), (2, 5));
         assert_eq!((core(benched).level, core(benched).exp), (1, 0));
+    }
+
+    /// The born traveler and two more, all on the active team, led by the first returned.
+    fn party_of_three(harness: &mut Harness) -> [Entity; 3] {
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        for avatar_id in [OTHER_AVATAR, CAND_DEPOT_AVATAR] {
+            let reason = ActionReasonType::ADD_AVATAR;
+            obtain(
+                &mut harness.world,
+                player,
+                avatar_id,
+                reason,
+                AddNotify::Skip,
+            );
+        }
+        let by = |avatar_id| by_id(&harness.world, player, avatar_id).unwrap();
+        let party = [by(OTHER_AVATAR), by(CAND_DEPOT_AVATAR), by(AETHER)];
+
+        let team = ActiveTeam {
+            avatars: party.to_vec(),
+            current: party[0],
+        };
+        harness.world.entity_mut(player).insert(team);
+
+        party
+    }
+
+    /// Another player in the world, `field` the player's share, the 7.2 fetter ratio of 2.
+    fn in_co_op(harness: &mut Harness, field: &[Entity]) {
+        let consts = const_values_and(MULTI_PLAY_FETTER_EXP_RATIO, &["2"]);
+        let data = GameData(Arc::new(test_pack_with(consts)));
+        let facts = WorldFacts {
+            players: 2,
+            world_mp: true,
+            ..WorldFacts::default()
+        };
+        harness.world.insert_resource(data);
+        harness.world.insert_resource(FieldAvatars(field.to_vec()));
+        harness.world.entity_mut(harness.player).insert(facts);
+    }
+
+    fn fetter(harness: &Harness, avatar: Entity) -> (u32, u32) {
+        let fetter = harness.world.get::<avatar::AvatarFetter>(avatar).unwrap();
+        (fetter.level, fetter.exp)
+    }
+
+    #[test]
+    fn fetter_exp_in_co_op_doubles_for_a_share_of_two() {
+        let mut harness = Harness::spawned();
+        let [led, _, traveler] = party_of_three(&mut harness);
+        in_co_op(&mut harness, &[led, traveler]);
+
+        let report = give(&mut harness, &[(ItemId(105), 600)]);
+
+        assert_eq!(obtained(&report), [(ItemId(105), 1200)]);
+        assert_eq!(fetter(&harness, led), (2, 200));
+    }
+
+    #[test]
+    fn fetter_exp_in_co_op_stays_whole_for_a_share_of_three() {
+        let mut harness = Harness::spawned();
+        let party = party_of_three(&mut harness);
+        in_co_op(&mut harness, &party);
+
+        let report = give(&mut harness, &[(ItemId(105), 1200)]);
+
+        assert_eq!(obtained(&report), [(ItemId(105), 1200)]);
+        assert_eq!(fetter(&harness, party[0]), (2, 200));
+    }
+
+    #[test]
+    fn fetter_exp_stays_whole_for_a_host_alone_in_its_multiplayer_world() {
+        let mut harness = Harness::spawned();
+        let [led, ..] = party_of_three(&mut harness);
+        in_co_op(&mut harness, &[led]);
+        harness.world.entity_mut(harness.player).insert(WorldFacts {
+            world_mp: true,
+            ..WorldFacts::default()
+        });
+
+        let report = give(&mut harness, &[(ItemId(105), 1200)]);
+
+        assert_eq!(obtained(&report), [(ItemId(105), 1200)]);
+        assert_eq!(fetter(&harness, led), (2, 200));
+    }
+
+    #[test]
+    fn fetter_exp_doubles_for_a_guest_with_a_share_of_two() {
+        let mut harness = Harness::spawned();
+        let [led, other, _] = party_of_three(&mut harness);
+        in_co_op(&mut harness, &[led, other]);
+        harness.world.entity_mut(harness.player).insert(WorldFacts {
+            players: 2,
+            in_own_world: false,
+            is_host: false,
+            ..WorldFacts::default()
+        });
+
+        let report = give(&mut harness, &[(ItemId(105), 600)]);
+
+        assert_eq!(obtained(&report), [(ItemId(105), 1200)]);
+        assert_eq!(fetter(&harness, led), (2, 200));
+    }
+
+    #[test]
+    fn fetter_exp_in_co_op_stays_whole_with_none_on_the_field() {
+        let mut harness = Harness::spawned();
+        let [led, ..] = party_of_three(&mut harness);
+        in_co_op(&mut harness, &[]);
+
+        let report = give(&mut harness, &[(ItemId(105), 1200)]);
+
+        assert_eq!(obtained(&report), [(ItemId(105), 1200)]);
+        assert_eq!(fetter(&harness, led), (2, 200));
     }
 
     #[test]

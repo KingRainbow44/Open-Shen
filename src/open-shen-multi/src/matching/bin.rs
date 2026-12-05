@@ -146,6 +146,7 @@ pub(super) fn notifies(
             members,
             deadline,
             param,
+            ai_seat,
         } => {
             let confirm = MatchTeamConfirm {
                 team_id: team.0.get(),
@@ -153,6 +154,7 @@ pub(super) fn notifies(
                 deadline_ms: clock.unix_ms(*deadline),
                 members: members.iter().map(MatchPlayer::to_bin).collect(),
                 param: *param,
+                ai_seat: *ai_seat,
                 ..MatchTeamConfirm::default()
             };
             let uids: Vec<Uid> = members.iter().map(|member| member.uid).collect();
@@ -207,4 +209,49 @@ pub(super) fn notifies(
         ..MatchResultNotify::default()
     };
     addressed.into_iter().map(notify).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::num::NonZeroU32;
+
+    use super::*;
+    use crate::matching::pool::TeamId;
+
+    #[test]
+    fn a_card_game_ai_team_confirm_carries_the_ai_seat_on_the_wire() {
+        let now = Instant::now();
+        let player = MatchPlayer {
+            uid: Uid(1),
+            game: ServerId::new(4).unwrap(),
+            nickname: "p1".to_owned(),
+            level: 40,
+            world_level: 5,
+            name_card_id: 210001,
+            signature: String::new(),
+            head_avatar_id: 10000007,
+            head_costume_id: 0,
+            blacklist: Vec::new(),
+            hider_count: 0,
+        };
+        let effect = MatchEffect::TeamConfirm {
+            team: TeamId(NonZeroU32::new(3).unwrap()),
+            members: vec![player],
+            deadline: now,
+            param: 0,
+            ai_seat: true,
+        };
+        let clock = Clock {
+            now,
+            unix: UnixMillis(1_700_000_000_000),
+        };
+
+        let sent = notifies(&effect, MatchKind::Gcg(104), clock);
+
+        let Some(match_result_notify::Event::TeamConfirm(confirm)) = &sent[0].event else {
+            panic!("expected a team confirm, got {sent:?}");
+        };
+        assert!(confirm.ai_seat);
+        assert_eq!(confirm.match_id, 104);
+    }
 }

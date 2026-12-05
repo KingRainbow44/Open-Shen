@@ -48,7 +48,7 @@ pub(crate) fn on_change_mail_star(
     update_known(world, ctx, op, &notify.mail_id_list);
 }
 
-/// Multi skips unclaimed and starred mails, so the reply names what actually went.
+/// Multi keeps a mail being claimed, or more under `strict_delete`; the reply names what went.
 pub(crate) fn on_del_mail(world: &mut World, ctx: &HandlerCtx, req: DelMailReq) {
     let update = UpdateMails {
         uid: ctx.uid,

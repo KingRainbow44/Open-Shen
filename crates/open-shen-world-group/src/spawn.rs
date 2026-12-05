@@ -99,6 +99,8 @@ pub struct MemberBuilders {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemoveMode {
     Silent,
+    /// `Silent`, but leaving with `VISION_REFRESH`, as official `cleanSuite`.
+    Refresh,
     /// Dies when `MemberBuilders::alive` says so, no drops; anything else leaves, no death.
     Kill,
     /// `Kill` when `MemberBuilders::alive` says so; anything else stays in its group.

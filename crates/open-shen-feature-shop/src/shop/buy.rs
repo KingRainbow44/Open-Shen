@@ -57,20 +57,45 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
     let reads_rank =
         row.shop_type == SHOP_TYPE_HOME || row.precondition == ShopPrecondition::HomeLevel;
     let home = home.filter(|_| reads_rank);
+    let home_level = home.map_or(0, |reads| (reads.level)(world, player));
     let data = &world.resource::<GameData>().0;
     let shop = data.shop().shops.get(row.shop_type);
     let cx = GoodsCtx {
         now: world.resource::<WallClock>().now(),
         player_level: props::level(world, player),
-        home_level: home.map_or(0, |reads| (reads.level)(world, player)),
+        home_level,
         choose_one_bought: choose_one_closed(world, records, row),
         scoin_discount_rate: shop.map_or(0, |shop| scoin_discount_rate(world, player, shop)),
         rules: *world.resource::<DailyRules>(),
         quest_finished: &finished,
         treasure_hunt_region_done: &region_done,
         sheet_shown: sheet_gate(world, row).shows(),
+        pre_goods_bought_out: pre_goods_bought_out(world, records, row, home_level),
     };
     goods::goods_view(row, record, &cx)
+}
+
+/// Official `checkPreconditionSatisfy` over the pre goods; with none it never holds, as official.
+fn pre_goods_bought_out(
+    world: &World,
+    records: Option<&ShopRecords>,
+    row: &ShopGoodsRow,
+    home_level: u32,
+) -> bool {
+    let data = &world.resource::<GameData>().0;
+    let goods = &data.shop().goods;
+    let ids = goods::pre_goods_ids(goods, row);
+    let now = world.resource::<WallClock>().now();
+    let rules = *world.resource::<DailyRules>();
+    let bought_out = |goods_id: u32| {
+        let Some(pre) = goods.get(goods_id) else {
+            return false;
+        };
+        let record = records.and_then(|records| records.goods.get(&goods_id));
+        goods::bought_out(pre, record, home_level, now, rules)
+    };
+
+    !ids.is_empty() && ids.into_iter().all(bought_out)
 }
 
 /// Official `getShopScoinDiscountRate`: the rate once the shop's city reputation reaches its level.
@@ -590,13 +615,13 @@ mod tests {
     #[test]
     fn a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one() {
         let mut harness = Harness::new();
-        harness.give(GEM, 10);
+        harness.give(REALM_CURRENCY, 10);
         let player = harness.player;
         let buy = |harness: &mut Harness, count| {
             let goods = ShopGoods {
                 goods_id: DEPOT_GOODS,
                 cost_item_list: vec![ItemParam {
-                    item_id: GEM.0,
+                    item_id: REALM_CURRENCY.0,
                     count: 1,
                     ..ItemParam::default()
                 }],
@@ -622,12 +647,12 @@ mod tests {
     #[test]
     fn the_buy_count_and_limit_answer_before_a_failed_precondition() {
         let mut harness = Harness::new();
-        harness.give(GEM, 10);
+        harness.give(REALM_CURRENCY, 10);
         let player = harness.player;
         let goods = ShopGoods {
             goods_id: DEPOT_GOODS,
             cost_item_list: vec![ItemParam {
-                item_id: GEM.0,
+                item_id: REALM_CURRENCY.0,
                 count: 1,
                 ..ItemParam::default()
             }],

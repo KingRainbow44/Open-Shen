@@ -35,6 +35,7 @@ pub(crate) enum MatchEffect {
         members: Vec<MatchPlayer>,
         deadline: Instant,
         param: u32,
+        ai_seat: bool,
     },
     /// `agreed` just agreed; `Uid(0)` is the AI seat, as officially.
     Agreed {
@@ -841,6 +842,7 @@ impl Pool {
             members: players.collect(),
             deadline,
             param,
+            ai_seat: ai.is_some(),
         });
 
         let confirming = Team {
@@ -1568,14 +1570,23 @@ mod tests {
         })
     }
 
+    fn ai_seat_of(effects: &[MatchEffect]) -> Option<bool> {
+        effects.iter().find_map(|effect| match effect {
+            MatchEffect::TeamConfirm { ai_seat, .. } => Some(*ai_seat),
+            _ => None,
+        })
+    }
+
     #[test]
     fn two_card_game_units_pair_and_form_after_both_agree() {
         let now = Instant::now();
         let mut pool = Pool::new(GCG, gcg_rules());
         pool.add(solo(GCG, player(1, 5), now), now).unwrap();
         pool.add(solo(GCG, player(2, 5), now), now).unwrap();
-        let (team, _, deadline) = team_of(&pool.tick(now, &mut rng())).unwrap();
+        let effects = pool.tick(now, &mut rng());
+        let (team, _, deadline) = team_of(&effects).unwrap();
         assert_eq!(deadline, now + Duration::from_secs(60));
+        assert_eq!(ai_seat_of(&effects), Some(false));
 
         let first = pool.confirm(Uid(1), true, now).unwrap();
         let agreed = MatchEffect::Agreed {
@@ -1669,9 +1680,11 @@ mod tests {
 
         let ai_time = now + Duration::from_secs(20);
         sync_all(&mut pool, ai_time);
-        let (_, members, _) = team_of(&pool.tick(ai_time, &mut rng())).unwrap();
+        let effects = pool.tick(ai_time, &mut rng());
+        let (_, members, _) = team_of(&effects).unwrap();
 
         assert_eq!(members, [player(1, 5)]);
+        assert_eq!(ai_seat_of(&effects), Some(true));
     }
 
     #[test]

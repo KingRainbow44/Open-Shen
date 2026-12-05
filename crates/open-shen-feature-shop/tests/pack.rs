@@ -1,6 +1,9 @@
+use open_shen_feature_shop::shop::goods::pre_goods_ids;
 use open_shen_feature_shop::shop::rotate::selling_item;
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_resources::{Area, LocalTime, RecommendCondType, ResourcePack, ResourcesConfig};
+use open_shen_resources::{
+    Area, LocalTime, RecommendCondType, ResourcePack, ResourcesConfig, ShopPrecondition,
+};
 use open_shen_types::{RewardId, TimeZone};
 
 fn real_pack() -> Option<ResourcePack> {
@@ -102,4 +105,20 @@ fn the_7_2_realm_depot_limits_city_discounts_and_single_limits_read_their_keys()
         (4, 90)
     );
     assert_eq!(special.single_limit, 300);
+}
+
+#[test]
+fn the_7_2_souvenir_and_bargain_goods_wait_on_their_pre_goods() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let goods = &data.shop().goods;
+    let souvenir = goods.get(201013).unwrap();
+    let bargain = goods.get(102506).unwrap();
+
+    assert_eq!(souvenir.precondition, ShopPrecondition::Rest);
+    let expected: Vec<u32> = (201001..=201012).collect();
+    assert_eq!(pre_goods_ids(goods, souvenir), expected);
+    assert_eq!(bargain.precondition, ShopPrecondition::Specify);
+    assert_eq!(pre_goods_ids(goods, bargain), [102505]);
 }

@@ -65,6 +65,7 @@ pub struct MonsterScript {
     pub ban_excel_drop: bool,
     /// Official `lua_climate_area_id_`, an activity drop subject; 0 without one.
     pub climate_area_id: u32,
+    pub mark_flag: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -103,6 +104,8 @@ pub struct GadgetScript {
     pub mark_flag: Option<u32>,
     /// The draft a board's start opens, sent to the client as official `set_draft_id`.
     pub draft_id: Option<u32>,
+    /// Official `offering_config.offering_id`; 0 without one.
+    pub offering_id: u32,
     pub vision_level: Option<u32>,
     /// Absent is true, as official `GadgetScriptConfig` starts it.
     pub is_enable_interact: bool,
@@ -429,6 +432,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         guest_ban_drop: reader.opt("guest_ban_drop")?.unwrap_or_default(),
         ban_excel_drop: reader.flag("ban_excel_drop")?,
         climate_area_id: reader.opt("climate_area_id")?.unwrap_or_default(),
+        mark_flag: reader.opt("mark_flag")?.unwrap_or_default(),
     })
 }
 
@@ -481,6 +485,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         is_use_point_array: reader.flag("is_use_point_array")?,
         mark_flag: reader.opt("mark_flag")?,
         draft_id: reader.opt("draft_id")?,
+        offering_id: offering_id(reader)?,
         vision_level: vision_level(reader)?,
         is_enable_interact: reader.opt("is_enable_interact")?.unwrap_or(true),
         talk_state: reader.opt("talk_state")?.unwrap_or_default(),
@@ -495,6 +500,14 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
             None
         }),
     })
+}
+
+fn offering_id(reader: &TableReader) -> Result<u32, LuaError> {
+    let Some(offering) = reader.child("offering_config")? else {
+        return Ok(0);
+    };
+
+    Ok(offering.opt("offering_id")?.unwrap_or_default())
 }
 
 fn crucible_config(reader: &TableReader) -> Result<Option<CrucibleConfig>, LuaError> {
@@ -1734,5 +1747,26 @@ suites = { { } }
         let group = load(FULL).unwrap();
         assert!(group.monsters[0].is_light_config);
         assert!(!group.monsters[0].is_elite);
+    }
+
+    #[test]
+    fn monster_extraction_reads_mark_flag_and_zero_without_one() {
+        let group = load(
+            r#"
+monsters = {
+    { config_id = 1, monster_id = 28023001, pos = { x = 0, y = 0, z = 0 }, mark_flag = 1 },
+    { config_id = 2, monster_id = 28023001, pos = { x = 0, y = 0, z = 0 } },
+}
+suites = { { } }
+"#,
+        )
+        .unwrap();
+
+        let flags: Vec<_> = group
+            .monsters
+            .iter()
+            .map(|monster| monster.mark_flag)
+            .collect();
+        assert_eq!(flags, [1, 0]);
     }
 }

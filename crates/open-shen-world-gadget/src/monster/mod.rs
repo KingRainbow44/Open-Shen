@@ -25,7 +25,7 @@ use open_shen_types::{
 use open_shen_world_ability::{
     Abilities, MonsterEmbryos, ability_sync_state, init_monster_abilities,
 };
-use open_shen_world_combat::{Life, init_monster_props};
+use open_shen_world_combat::{AttackTarget, Life, init_monster_props};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, Group, GroupViewers};
@@ -41,7 +41,9 @@ use tracing::warn;
 
 use crate::client::sight_visibility;
 use crate::error::SpawnError;
-use crate::gadget::{BORN, MISS, insert_authority_prefs, insert_config_tags, vision_level};
+use crate::gadget::{
+    BORN, MISS, REFRESH, insert_authority_prefs, insert_config_tags, vision_level,
+};
 use crate::guest_ban::GuestBanDrop;
 use crate::item_limit::{in_dungeon, monster_limit};
 use crate::monster::hp_drop::DroppedHpPercent;
@@ -121,6 +123,14 @@ pub(crate) struct ClimateArea(pub u32);
 /// The script's `ban_excel_drop`, official `is_ban_txt_drop_`: no kill drop, no HP drops.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BanExcelDrop;
+
+/// The script's `isLightConfig`, sent as `is_light`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LightConfig;
+
+/// The script's nonzero `mark_flag`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MarkFlag(pub u32);
 
 /// The bounty's client-walked level route, sent as `SceneMonsterInfo.level_route_id`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -305,6 +315,13 @@ pub(crate) fn spawn_monster_as(
     if climate_area != 0 {
         world.entity_mut(monster).insert(ClimateArea(climate_area));
     }
+    if script.is_some_and(|script| script.is_light_config) {
+        world.entity_mut(monster).insert(LightConfig);
+    }
+    let mark_flag = script.map_or(0, |script| script.mark_flag);
+    if mark_flag != 0 {
+        world.entity_mut(monster).insert(MarkFlag(mark_flag));
+    }
     let mp = level::mp_scale(world);
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, mp) {
         warn!("monster {} spawns without HP: {error}", spawn.monster_id.0);
@@ -449,12 +466,16 @@ pub(crate) fn build_member(
     Ok(monster)
 }
 
-/// `MemberBuilders::remove`: any mode but `Silent` runs the death pipeline.
+/// `MemberBuilders::remove`: `Kill` and `KillIfAlive` run the death pipeline.
 pub(crate) fn remove_member(world: &mut World, monster: Entity, mode: RemoveMode) {
     match mode {
         RemoveMode::Silent => {
             let leaving = leaving_with(world, monster);
             despawn_entities(world, &leaving, MISS);
+        }
+        RemoveMode::Refresh => {
+            let leaving = leaving_with(world, monster);
+            despawn_entities(world, &leaving, REFRESH);
         }
         RemoveMode::Kill | RemoveMode::KillIfAlive => death::kill_monster(world, monster, None),
     }
@@ -559,6 +580,11 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
         init_pose_id: monster.init_pose_id,
         monster_route: route.clone(),
         level_route_id: world.get::<LevelRoute>(entity).map_or(0, |route| route.0),
+        is_light: world.get::<LightConfig>(entity).is_some(),
+        mark_flag: world.get::<MarkFlag>(entity).map_or(0, |flag| flag.0),
+        attack_target_id: world
+            .get::<AttackTarget>(entity)
+            .map_or(0, |target| target.0.raw()),
         ..SceneMonsterInfo::default()
     };
     info.entity = Some(scene_entity_info::Entity::Monster(monster_info));
@@ -570,13 +596,16 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{EntityTagChangeNotify, SceneEntityAppearNotify};
+    use open_shen_proto::game::{
+        EntityTagChangeNotify, SceneEntityAppearNotify, SceneEntityDisappearNotify, VisionType,
+    };
     use open_shen_resources::{
         MonsterRow, MonsterSpecialNameRow, MultiTable, Table as ResourceTable,
     };
     use open_shen_types::{AbilityHash, ConfigId, EntityId, GroupId};
     use open_shen_world_ability::InitState;
     use open_shen_world_group::spawn::spawn_member;
+    use open_shen_world_group::suite::{ChestRecords, set_suite};
 
     use super::*;
     use crate::testing::{
@@ -664,6 +693,7 @@ mod tests {
             guest_ban_drop: 0,
             ban_excel_drop: false,
             climate_area_id: 0,
+            mark_flag: 0,
         }
     }
 
@@ -793,6 +823,62 @@ mod tests {
             Some(&Visibility::Range(VisionLevel::Remote))
         );
         assert_eq!(harness.world.get::<BornPos>(monster), Some(&BornPos(AT)));
+    }
+
+    #[test]
+    fn only_a_light_config_monster_appears_light() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, is_light_config = true }}, \
+             {{ config_id = 2, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 152 }}, \
+               level = 1 }}"
+        ))
+        .replace("monsters = { 1 }", "monsters = { 1, 2 }");
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+
+        let light = harness.monster(group, 1).unwrap();
+        let plain = harness.monster(group, 2).unwrap();
+
+        assert!(info(&harness.world, light).is_light);
+        assert!(!info(&harness.world, plain).is_light);
+    }
+
+    #[test]
+    fn a_group_monster_appears_with_its_script_mark_flag() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, mark_flag = 16 }}"
+        ));
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+
+        let monster = harness.monster(group, 1).unwrap();
+
+        assert_eq!(info(&harness.world, monster).mark_flag, 16);
+    }
+
+    #[test]
+    fn a_monster_appears_with_the_attack_target_its_client_last_set() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1 }}"
+        ));
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let monster = harness.monster(group, 1).unwrap();
+        assert_eq!(info(&harness.world, monster).attack_target_id, 0);
+
+        let target = EntityId::from_raw(16_777_300);
+        harness
+            .world
+            .entity_mut(monster)
+            .insert(AttackTarget(target));
+
+        assert_eq!(info(&harness.world, monster).attack_target_id, target.raw());
     }
 
     #[test]
@@ -1061,6 +1147,31 @@ mod tests {
         assert!(harness.world.get_entity(monster).is_err());
         assert!(harness.world.get_entity(weapon).is_err());
         assert!(harness.log().is_empty());
+    }
+
+    #[test]
+    fn a_suite_refresh_takes_the_monster_away_with_refresh() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}"
+        ));
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        let monster_id = harness.entity_id(monster);
+        harness.sent::<SceneEntityDisappearNotify>();
+
+        set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
+        harness.settle();
+
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        let [(_, notify)] = &gone[..] else {
+            panic!("one disappear: {gone:?}");
+        };
+        assert_eq!(notify.entity_list, [monster_id.raw()]);
+        assert_eq!(notify.disappear_type, VisionType::REFRESH);
     }
 
     #[test]

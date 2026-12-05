@@ -553,12 +553,14 @@ request's `channel_id`, then the response 0. Channel 0 (`CHANNEL_TEAM`) goes to 
 player, sender included (official `World::addChatInfo` -> `notifyAllPlayer`); another channel goes
 to its members (official `chat_channel_uid_map_`), and as no extra channel is built that is
 nobody, still answered 0. Each line passed counts toward the flood check, kept per player in the
-`ChatPace` component (runtime only, as official keeps it on the per-player handler): the last
-line's time, and a count within an `MpChatCheckInterval` window; the line that takes the count
-past `MpChatCheckNum` starts the cooldown and sends the sender `PlayerChatCDNotify { over_time:
-now + MpChatCheckCD }` before the response. The limits are the 7.2 `CONST_VALUE_MP_CHAT_PARAM`
-row, slots cached count 100, `MpChatTextMaxLen` 80, `MpChatInterval` 1 s, `MpChatCheckInterval` 8
-s, `MpChatCheckNum` 8, `MpChatCheckCD` 60 s, kept as constants and pinned to the pack by a test.
+`WorldChatPace` component, which wraps common's `ChatPace` (runtime only, as official keeps it on
+the per-player handler): the last line's time, and a count within an `MpChatCheckInterval` window;
+the line that takes the count past `MpChatCheckNum` starts the cooldown and sends the sender
+`PlayerChatCDNotify { over_time: now + MpChatCheckCD }` before the response. A backward `time
+shift` moves the pace's stamps back with the wall clock. The limits are the 7.2
+`CONST_VALUE_MP_CHAT_PARAM` row, slots cached count 100, `MpChatTextMaxLen` 80, `MpChatInterval` 1
+s, `MpChatCheckInterval` 8 s, `MpChatCheckNum` 8, `MpChatCheckCD` 60 s, kept as constants in
+common and pinned to the pack by a test.
 The chat ban (MP-75): after the multiplayer check and before the content check, a player whose
 `ChatBlock` end time (player-core, official `PlayerSceneComp::chat_block_end_time_`, Unix seconds)
 is still ahead gets 798 (`CHAT_FORBIDDEN`) with `chat_forbidden_endtime` set to it, and nothing
@@ -1424,8 +1426,10 @@ Unit tests:
   `a_rejected_text_sends_nothing_and_does_not_count`,
   `a_second_line_within_the_interval_is_too_frequent`,
   `the_ninth_line_in_the_window_starts_the_cooldown_and_tells_the_sender`,
+  `a_rewound_clock_lets_the_next_line_through`,
+  `the_chat_limits_match_the_7_2_mp_chat_param_row` (with `OPEN_SHEN_TEST_PACK`); common
   `the_count_restarts_once_the_window_has_passed`,
-  `the_chat_limits_match_the_7_2_mp_chat_param_row` (with `OPEN_SHEN_TEST_PACK`).
+  `a_rewind_moves_the_interval_and_the_cooldown_back_with_the_clock`.
 - `tests/transfer.rs` (two game servers in one process, in-process broker and tunnels, a fake gate
   driving `TunnelEvent::Transfer`): `a_guest_moves_across_servers_and_keeps_its_items`,
   `a_guest_moves_within_one_server_through_the_same_steps`,

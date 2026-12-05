@@ -139,7 +139,7 @@ pub(crate) fn unlock_combine(world: &mut World, player: Entity, combine_id: u32)
     send_to(world, player, mark_new(MarkNewType::COMBINE, combine_id));
 }
 
-fn mark_new(mark_new_type: MarkNewType, id: u32) -> MarkNewNotify {
+pub(crate) fn mark_new(mark_new_type: MarkNewType, id: u32) -> MarkNewNotify {
     MarkNewNotify {
         id_list: vec![id],
         mark_new_type: mark_new_type.0 as u32,
@@ -147,7 +147,7 @@ fn mark_new(mark_new_type: MarkNewType, id: u32) -> MarkNewNotify {
     }
 }
 
-fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
+pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
     if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
         send(world, Recipient::Player(uid), message);
     }
@@ -171,7 +171,8 @@ mod tests {
             .guid;
         let targets = UseTargets::default();
 
-        let plan = item::check_use(&mut harness.world, player, guid, 1, 0, &targets).unwrap();
+        let plan =
+            item::check_use(&mut harness.world, player, guid, 1, 0, &targets, Ok(())).unwrap();
         item::consume(&mut harness.world, plan);
         harness.settle();
     }

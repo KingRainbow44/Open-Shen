@@ -1,8 +1,10 @@
 //! Official `Monster::dropDie`, `dropChangeHp`, `Gadget::dropDie`, `subfieldDropItem`, per owner.
 
+use std::slice;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{
-    ActionReason, check_loose, flush_item_notifies, grant, roll_drop,
+    ActionReason, flush_item_notifies, grant_with_stack_limit, roll_drop,
 };
 use open_shen_proto::game::{ActionReasonType, GadgetBornType};
 use open_shen_resources::ResourcePack;
@@ -12,8 +14,6 @@ use open_shen_world_gadget::trifle::{
 };
 use open_shen_world_gadget::{DieDrop, GadgetDied, MonsterDied, MonsterHpDropped, SubfieldDropped};
 use tracing::warn;
-
-use super::interact::bag_checked;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_monster_died);
@@ -132,7 +132,7 @@ pub(super) fn player_level(world: &World, uid: Uid) -> u32 {
         .map_or(1, |level| level.0)
 }
 
-/// Official `dropItemsForPlayers` for one owner, returning the roll; a full bag refuses it.
+/// Official `dropItemsForPlayers` for one owner, returning the roll; it checks no bag space.
 pub(super) fn drop_for(
     world: &mut World,
     origin: &DropOrigin,
@@ -156,12 +156,11 @@ pub(super) fn drop_for(
     let max_split_count = world.resource::<DropConfig>().max_split_count;
     let drops = split_drops(&data, &items, max_split_count);
     let reason = ActionReason::limited(origin.reason, origin.item_limit);
-    if check_loose(world, player, &bag_checked(&data, &drops), reason).is_err() {
-        return Vec::new();
-    }
     let bag = bag_items(&drops);
     if !bag.is_empty() {
-        grant(world, player, &bag, reason);
+        for line in bag {
+            grant_with_stack_limit(world, player, slice::from_ref(&line), reason);
+        }
         flush_item_notifies(world, player);
     }
 
@@ -175,7 +174,7 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_player_core::basic::daily::DailyRules;
-    use open_shen_player_core::item::{BagLimits, ItemLimitRecords, count};
+    use open_shen_player_core::item::{BagLimits, ItemLimitRecords, Limit, count, grant};
     use open_shen_resources::{
         ChestDropRow, ChestDrops, CountRange, DropEntry, DropRow, DropTables, ItemLimitKey,
         ItemLimitRefresh, ItemLimits, ItemTables, MaterialRow, OutputLimit, Table, WeaponTables,
@@ -194,6 +193,7 @@ mod tests {
     const KILL_ITEM: ItemId = ItemId(104_012);
     const SCRIPT_DROP: DropId = DropId(9_000_000);
     const KILL_DROP: DropId = DropId(9_000_001);
+    const STACK_LIMIT: u32 = 9999;
 
     fn pack() -> ResourcePack {
         let row = |min_level, drop_id, drop_count| ChestDropRow {
@@ -246,7 +246,7 @@ mod tests {
         let material = |id| MaterialRow {
             id,
             item_type: ItemType::Material,
-            stack_limit: 9999,
+            stack_limit: STACK_LIMIT,
             auto_enter_bag: Some(true),
             ..MaterialRow::default()
         };
@@ -347,6 +347,41 @@ mod tests {
             )
         };
         assert_eq!((held(owner), held(guest)), ((1, 1), (1, 0)));
+    }
+
+    #[test]
+    fn a_full_material_bag_still_takes_a_kills_bag_lines() {
+        let (mut world, owner, _, died) = killed();
+        let full = Limit {
+            soft: 0,
+            hard: 2000,
+        };
+        world.resource_mut::<BagLimits>().material_kinds = full;
+
+        on_monster_died(&mut world, &died);
+
+        assert_eq!(count(&world, owner, SCRIPT_ITEM), 1);
+        assert_eq!(count(&world, owner, KILL_ITEM), 1);
+    }
+
+    #[test]
+    fn a_kill_drop_clips_a_bag_line_at_its_stack_limit() {
+        let (mut world, owner, _, died) = killed();
+        let full_stack = ItemCount {
+            item: SCRIPT_ITEM,
+            count: STACK_LIMIT,
+        };
+        grant(
+            &mut world,
+            owner,
+            &[full_stack],
+            ActionReason::new(ActionReasonType::GM),
+        );
+
+        on_monster_died(&mut world, &died);
+
+        assert_eq!(count(&world, owner, SCRIPT_ITEM), STACK_LIMIT);
+        assert_eq!(count(&world, owner, KILL_ITEM), 1);
     }
 
     #[test]

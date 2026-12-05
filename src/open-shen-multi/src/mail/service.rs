@@ -46,6 +46,7 @@ pub(crate) struct MailService {
     stuck: Mutex<BTreeSet<Uid>>,
     caps: MailCaps,
     default_expire_days: u32,
+    strict_delete: bool,
     partitions: PartitionMap,
     clock: ClockOffset,
 }
@@ -78,6 +79,7 @@ impl MailService {
             stuck: Mutex::new(BTreeSet::new()),
             caps,
             default_expire_days: config.mail.default_expire_days,
+            strict_delete: config.mail.strict_delete,
             partitions: PartitionMap::new(
                 NonZeroU16::new(config.partitions).expect("multi config validated at startup"),
             ),
@@ -141,6 +143,10 @@ impl MailService {
         let delivered = self
             .refresh(&mut mailbox, UnixMillis(request.created_ms), now)
             .await?;
+        let ids = match op {
+            MailUpdate::Delete if self.strict_delete => mailbox.strictly_deletable(&ids),
+            _ => ids,
+        };
         let changed = mailbox.update(op, &ids);
         self.save_if_changed(uid, &mut guard, mailbox).await?;
 

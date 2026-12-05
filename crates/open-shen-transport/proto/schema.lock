@@ -758,6 +758,7 @@ message MatchTeamConfirm
   field 3 deadline_ms uint64 implicit
   field 4 members MatchPlayerInfo repeated
   field 5 param uint32 implicit
+  field 6 ai_seat bool implicit
 message MatchTeamFormed
   field 1 team_id uint32 implicit
   field 2 members uint32 repeated

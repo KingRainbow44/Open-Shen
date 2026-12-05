@@ -2189,3 +2189,15 @@ None.
   check and `tryCreateRandTaskByGm`; no quest exec, script call or other component reaches
   either, so player-quest has nothing to push. Both are built in the seam's `rand_task.rs`
   (QST-128). The intent is dropped from Depends on and the Design's intents, and from 060.
+- [12-05-2026] (03:05:39) On `fix/world-scene-release-audit`: `SceneTransToPointReq` from inside a
+  domain no longer answers `FAIL`. As official `onSceneTransToPointReq` with
+  `trySettleCurDungeonBeforeTransfer`, a lone run still going skips the life check, every other
+  run is refused `AVATAR_NOT_ALIVE` (102) for a dead current avatar, and the player then leaves
+  through world-dungeon's `leave_to` for the waypoint (its `tranPos`, else its position) with
+  `TransPoint`, so `PointJumpStarted` and `ManualTransport` fire as from the world. `leave_to`
+  starts the transfer before it settles a lone run `Cancel` (`QuitReason::Transfer`), so a refused
+  transfer leaves the run alone; it skips the pass jump and `quit_to`, drops the `ReturnPoint`
+  and raises `DungeonLeft`, so the team, tower and tavern leave flows run. Point 0 and the
+  domain's own scene stay `FAIL`. Plain `begin_transfer` out of a dungeon would skip
+  `DungeonLeft`, hence the world-dungeon entry. Seam tests in `scene.rs` (WLD-432) failed on
+  `todo!()` first; in-game check not run.
