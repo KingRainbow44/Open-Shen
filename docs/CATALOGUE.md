@@ -12132,7 +12132,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - unit-tested: feature-exploration `a_relog_with_a_taken_offer_sends_the_ongoing_bounty_in_the_burst`, `leaving_a_scene_fails_a_begun_chase`, `leaving_before_the_region_keeps_the_offer_and_the_main_scene_resumes_the_poll`, `entering_the_main_scene_leaves_a_live_chase_of_the_started_offer_alone`, `the_ongoing_notify_carries_a_started_chase_and_skips_a_finished_one`
   - [x] **In-game:** take a bounty and relog; the bounty still shows as taken and its tracker
     returns.
-  - [ ] **In-game:** take a bounty and walk into its region so its clue shows, then enter a domain;
+  - [x] **In-game:** take a bounty and walk into its region so its clue shows, then enter a domain;
     the bounty fails and the board offers it again. Take one, enter a domain before reaching its
     region and come back; walking into the region still starts the chase.
 - [x] **FEA-165** A bounty's ability group follows the owner from take to claim, and co-op guests hold it while the chase runs.
@@ -12539,7 +12539,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [x] **In-game:** `openstate 1407 1`, `give 220021 1`, then place the miracle ring from the gadget bag on open ground; the ring appears a few metres away, the bag shows a 5 s cooldown, and using it again after the cooldown retracts it with no destroy notify.
   - [ ] **In-game:** place the ring, `give 113001 15`, open the ring and deliver 15 of 113001; the reply is retcode 0, the ring changes to its delivered look, and when it finishes (the gadget dies) the rewards enter the bag, `MiracleRingDropResultNotify` carries retcode 0 and a new reward time. Placing it again from the gadget bag is refused by the 7.2 client itself, which counts the reward cooldown from that time: no `UseMiracleRingReq` goes out and the bag still holds 220021 (the server's `MIRACLE_RING_CD` (9202) is unit-tested only).
     - FAIL 2026-12-03 D-2: the client refuses the re-place after the reward itself (7-day cooldown), so no 9202 reaches the server; rest as described.
-  - [ ] **In-game:** place the ring, open it and offer 14 of 113001 (value 140 of the 150 needed); the 7.2 client refuses to start the transmutation itself ("Quality of added materials insufficient"), no `MiracleRingDeliverItemReq` goes out and the bag still holds all of its 113001 (the server's `MIRACLE_RING_VALUE_NOT_ENOUGH` (9201) is unit-tested only).
+  - [x] **In-game:** place the ring, open it and offer 14 of 113001 (value 140 of the 150 needed); the 7.2 client refuses to start the transmutation itself ("Quality of added materials insufficient"), no `MiracleRingDeliverItemReq` goes out and the bag still holds all of its 113001 (the server's `MIRACLE_RING_VALUE_NOT_ENOUGH` (9201) is unit-tested only).
     - FAIL 2026-12-03 D-2: the client refuses delivering below the needed value itself; no request, so no 9201.
   - [x] **In-game:** place the ring, then attack a monster nearby; the ring disappears and `MiracleRingDestroyNotify` names its entity.
   - [x] **In-game:** place the ring, then teleport to a waypoint far away in the same scene; the ring is gone at once with `MiracleRingDestroyNotify`, and placing it again after the cooldown succeeds.
