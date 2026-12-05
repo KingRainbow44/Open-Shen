@@ -141,8 +141,6 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **Request to Join does nothing after the host accepts while you are in the middle of some story
   quest steps**, parts of the Prologue among them. The game keeps you in your own world during
   those steps. Finish the step, then join; others can still join you.
-- **After leaving a co-op world you can land in your own world at the spot where you stood in the
-  host's world, not where you were before joining.** Teleport to a waypoint.
 
 ### Resin and crafting
 
