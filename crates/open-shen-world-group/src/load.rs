@@ -367,10 +367,17 @@ fn reload_now(world: &mut World, scene: Entity) {
         .into_iter()
         .map(|(id, _)| id)
         .collect();
-    let replaced = replaced_in_scene(world, scene, &groups);
+    let replaced = replaced_in_scene(world, scene, &groups, &loaded);
+    let in_dungeon = world
+        .get::<SceneRoot>(scene)
+        .is_some_and(|root| root.kind == SceneKind::Dungeon);
+    if !in_dungeon {
+        unload_replaced(world, scene, groups.scene.scene, &replaced);
+    }
+
     let wanted: BTreeSet<GroupId> = candidates
         .into_iter()
-        .filter(|id| is_valid(world, &groups, *id) && !replaced.contains(id))
+        .filter(|id| is_valid(world, &groups, *id) && !replaced.contains_key(id))
         .collect();
     if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&scene) {
         record.wanted = wanted.clone();
@@ -381,18 +388,8 @@ fn reload_now(world: &mut World, scene: Entity) {
             Some(_) => GroupOrigin::Block,
             None => GroupOrigin::Overlay,
         };
-        match load_group(world, scene, *id, origin) {
-            Ok(group) => unload_replaced(world, scene, &groups, &replaced, group),
-            Err(error) => debug!("group {id} not loaded: {error}"),
-        }
-    }
-    // A group made replaceable while its replacement was already loaded.
-    for id in wanted.intersection(&loaded) {
-        if let Some(group) = world
-            .resource::<GroupIndex>()
-            .get(GroupKey { scene, group: *id })
-        {
-            unload_replaced(world, scene, &groups, &replaced, group);
+        if let Err(error) = load_group(world, scene, *id, origin) {
+            debug!("group {id} not loaded: {error}");
         }
     }
 }
@@ -581,25 +578,31 @@ pub fn is_dead(world: &World, scene_id: SceneId, id: GroupId) -> bool {
         .is_some_and(|dead| dead.contains(scene_id, id))
 }
 
-/// Official `all_replaced_groups_set_`: what active registered or left-for-range groups replace.
-fn replaced_in_scene(world: &World, scene: Entity, groups: &SceneGroups) -> BTreeSet<GroupId> {
+/// Official `all_replaced_groups_set_`, each replaced group with its lowest active replacer.
+pub(crate) fn replaced_in_scene(
+    world: &World,
+    scene: Entity,
+    groups: &SceneGroups,
+    loaded: &BTreeSet<GroupId>,
+) -> BTreeMap<GroupId, GroupId> {
     let scene_id = groups.scene.scene;
-    let mut nodes: Vec<GroupId> = world
+    let mut nodes: BTreeSet<GroupId> = world
         .resource::<DynamicGroups>()
         .in_scene(scene_id)
         .collect();
-    for (id, _) in world.resource::<GroupIndex>().of_scene(scene) {
-        if !nodes.contains(&id) && is_delay_unregistered(world, scene_id, id) {
-            nodes.push(id);
-        }
-    }
+    nodes.extend(
+        loaded
+            .iter()
+            .filter(|id| is_delay_unregistered(world, scene_id, **id)),
+    );
+    let nodes: Vec<GroupId> = nodes.into_iter().collect();
 
     let overridden = replaced_groups(world, scene, groups, &nodes);
-    let mut replaced = BTreeSet::new();
+    let mut replaced = BTreeMap::new();
     for new in nodes.iter().filter(|node| !overridden.contains(node)) {
         for old in groups.replaces.get(new).into_iter().flatten() {
             if is_group_replaceable(world, scene, groups, *old) {
-                replaced.insert(*old);
+                replaced.entry(*old).or_insert(*new);
             }
         }
     }
@@ -607,41 +610,29 @@ fn replaced_in_scene(world: &World, scene: Entity, groups: &SceneGroups) -> BTre
     replaced
 }
 
+/// Official `doReload`'s forced unload of every loaded replaced group.
 fn unload_replaced(
     world: &mut World,
     scene: Entity,
-    groups: &SceneGroups,
-    replaced: &BTreeSet<GroupId>,
-    group: Entity,
+    scene_id: SceneId,
+    replaced: &BTreeMap<GroupId, GroupId>,
 ) {
-    let Some(new) = world.get::<Group>(group).map(|held| held.key.group) else {
-        return;
-    };
-    let Some(olds) = groups.replaces.get(&new) else {
-        return;
-    };
-    let index = world.resource::<GroupIndex>();
-    let loaded: Vec<(GroupId, Entity)> = olds
-        .iter()
-        .filter_map(|old| {
-            index
-                .get(GroupKey { scene, group: *old })
-                .map(|e| (*old, e))
-        })
-        .filter(|(id, _)| replaced.contains(id))
-        .collect();
-    if loaded.is_empty() {
-        return;
+    let mut by_new: BTreeMap<GroupId, Vec<GroupId>> = BTreeMap::new();
+    for (old, new) in replaced {
+        let Some(group) = world
+            .resource::<GroupIndex>()
+            .get(GroupKey { scene, group: *old })
+        else {
+            continue;
+        };
+        if unload_group(world, group, UnloadReason::Replaced) {
+            by_new.entry(*new).or_default().push(*old);
+        }
     }
-    for (_, old) in &loaded {
-        unload_group(world, *old, UnloadReason::Replaced);
+
+    for (new, old) in by_new {
+        emit(world, GroupsReplaced { scene_id, new, old });
     }
-    let event = GroupsReplaced {
-        scene_id: groups.scene.scene,
-        new,
-        old: loaded.into_iter().map(|(id, _)| id).collect(),
-    };
-    emit(world, event);
 }
 
 /// A scripted group's block and entry, else 049's overlay group's.
@@ -2160,6 +2151,30 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         harness.move_anchor(OWNER, Vec3::new(160.0, 0.0, 190.0));
 
         assert_eq!(loaded(&harness, scene), [10]);
+    }
+
+    #[test]
+    fn a_registered_replacement_out_of_range_unloads_the_replaced_group_at_once() {
+        let groups = [(10, NEAR, PLAIN), (11, FAR, EMPTY)];
+        let (mut harness, scene) = harness(
+            &groups,
+            &[(10, REPLACEABLE), (11, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        assert_eq!(loaded(&harness, scene), [10]);
+
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), 0).unwrap();
+        harness.settle();
+
+        assert!(loaded(&harness, scene).is_empty());
+        let replaced = harness.events::<GroupsReplaced>();
+        assert_eq!(replaced.len(), 1);
+        assert_eq!(
+            (replaced[0].new, replaced[0].old.clone()),
+            (GroupId(11), vec![GroupId(10)])
+        );
     }
 
     #[test]
