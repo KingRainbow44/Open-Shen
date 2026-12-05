@@ -10634,7 +10634,7 @@ Crates: player-watcher (`global.rs`, `push_tips.rs`, `world_watcher.rs`), resour
   - plan: 061 ("World watchers")
   - see also: PRO-322
   - [ ] **In-game:** with world watcher 100001001 finished, claim its reward wherever the 7.2 client offers it; reward 221001 is granted once, the entry shows claimed, and a second claim is refused with the taken text.
-  - [ ] **In-game:** relog after the claim; the burst's `WorldWatcherAllDataNotify` (932) carries 100001001 taken and the page still shows it claimed.
+  - [x] **In-game:** relog after the claim; the burst's `WorldWatcherAllDataNotify` (932) carries 100001001 taken and the page still shows it claimed.
 
 ### 9.21 Watcher triggers: characters and equipment
 Crates: player-watcher (`table/avatar.rs`, `table/equip.rs`, `counters.rs`). Plans: 061. Milestones: M5, M8.
@@ -12151,7 +12151,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - [x] **In-game:** open a city's reputation page, then its bounty board; one bounty per difficulty is offered.
 - [x] **FEA-308** Taking a bounty (`TakeHuntingOfferReq`) waits for its region; entering it loads the first clue and starts the clock.
   - unit-tested: feature-exploration `taking_an_offer_waits_for_the_region_before_any_group_loads`, `the_area_check_stops_once_the_chase_starts`, `entering_the_region_loads_the_first_clue_and_starts_the_clock`
-  - [ ] **In-game:** on an account whose areas around the bounty are open (the 7.2 client walks
+  - [x] **In-game:** on an account whose areas around the bounty are open (the 7.2 client walks
     the avatar back out of a closed area, out of an interact clue's pick range), take a
     bounty at a city's reputation board and walk into its region; the clue marker appears, each
     clue reveals the next until the bounty target, defeating it completes the bounty and its
@@ -12170,7 +12170,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - [ ] **In-game:** in co-op, the host takes a Mondstadt bounty whose region is 101 and follows it
     to gather clue group 133003626; both players `tp 2777 293 -1573 3`. The clue gather stands on
     one of the group's three points for the host, and the guest sees none.
-  - [ ] **In-game:** take a bounty and walk into its region; defeating the clue monster, gathering
+  - [x] **In-game:** take a bounty and walk into its region; defeating the clue monster, gathering
     the clue or using the clue gadget moves the chase on, a second monster of a clue group does not,
     and the bounty monster's death completes the bounty. Use an account whose areas there are
     open: clue gadget 70700019 showed no F prompt only where the 7.2 client walked the avatar
@@ -12194,7 +12194,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - waiting: server data (079 "Hunting bounty finish type and associated group")
 - [x] **FEA-311** A bounty fails at its time limit and the board offers it again; setting the clock back mid-chase keeps the chase the time it had left and resends it (`HuntingOngoingNotify`).
   - unit-tested: feature-exploration `the_bounty_fails_at_its_time_limit`, `a_clock_set_back_keeps_the_chase_its_remaining_time_and_resends_it`
-  - [ ] **In-game:** take a Mondstadt bounty, walk into its region so the clock starts and wait past its time limit without defeating it; the bounty fails and the board offers it again.
+  - [x] **In-game:** take a Mondstadt bounty, walk into its region so the clock starts and wait past its time limit without defeating it; the bounty fails and the board offers it again.
   - [ ] **In-game:** type `time shift +1d` on stdin, take a Mondstadt bounty and walk into its region so the clock starts, then type `time reset`; the bounty's countdown shows the time it had left, not a day more, and the bounty fails when it ends.
 - [x] **FEA-312** A bounty's refresh conds hold the chase in the region until their game hours or weather hold.
   - unit-tested: feature-exploration `a_refresh_cond_needs_its_game_hours_or_its_weather`, `the_chase_waits_in_the_region_until_its_refresh_conds_hold`
@@ -12210,7 +12210,7 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
     region and come back; walking into the region still starts the chase.
 - [x] **FEA-165** A bounty's ability group follows the owner from take to claim, and co-op guests hold it while the chase runs.
   - unit-tested: feature-exploration `the_bounty_ability_group_follows_the_owner_from_take_to_claim`, `guests_hold_the_ability_group_while_the_chase_runs`
-  - [ ] **In-game:** take a Mondstadt bounty whose row has an `abilityGroup` (10001 has
+  - [x] **In-game:** take a Mondstadt bounty whose row has an `abilityGroup` (10001 has
     `AbilityGroup_Reputation_Hunting_BowVulnerable`); the current avatar gains that group's ability
     (`ReputationAbility_Hunting_BowVulnerable`) and loses it once the reward is claimed.
   - [ ] **In-game:** in co-op, the host takes a bounty whose row has an `abilityGroup` and walks
