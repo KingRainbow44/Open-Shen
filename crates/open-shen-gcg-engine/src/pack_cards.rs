@@ -31,6 +31,8 @@ const FOE_HP: u32 = 30;
 const COUNTER: TokenKey = TokenKey::COUNTER;
 const BOND_OF_LIFE: u32 = 122;
 const ADVENTURE_COMPLETED: u32 = 171;
+/// The status Lithic Spear creates; its `LIFE` points are the Shield the client shows.
+const LITHIC_GUARD: u32 = 301_101;
 
 fn catalog() -> Option<&'static CardCatalog> {
     static CATALOG: OnceLock<Option<CardCatalog>> = OnceLock::new();
@@ -886,6 +888,22 @@ fn prospectors_drill_trades_a_hand_card_for_a_point_and_spends_it_on_a_hit() {
 #[test]
 fn the_dockhands_assistant_trades_a_hand_card_for_a_point_and_spends_it_on_a_hit() {
     check_a_stoic_weapon(1103, 311509);
+}
+
+#[test]
+fn lithic_spear_puts_a_shield_status_on_its_holder_per_liyue_member() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1302, 1202, 1602], FOES);
+    equip(&mut duel, catalog, 311402, 0);
+    let holder = character(&duel, A, 0);
+
+    let guard = in_play(&duel, A, LITHIC_GUARD);
+    assert_eq!(guard.len(), 1);
+    assert_eq!(duel.cards[&guard[0]].attached_to, Some(holder));
+    assert_eq!(token(&duel, guard[0], TokenKey::LIFE), 2);
+    let hit = damage("Physical", 2, "OpponentActive");
+    assert_eq!(loss(&mut duel, catalog, B, &hit), 0);
+    assert!(in_play(&duel, A, LITHIC_GUARD).is_empty());
 }
 
 #[test]
