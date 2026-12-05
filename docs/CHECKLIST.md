@@ -283,7 +283,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (2 tests): ACC-205
 - [ ] **ACC 1.40** Item, prop and character commands (2 tests): ACC-326
 - [ ] **ACC 1.41** World and combat commands (6 tests): ACC-230, ACC-315, ACC-316, ACC-322, ACC-327, ACC-328
-- [ ] **ACC 1.42** Quest commands (3 tests): ACC-234, ACC-274
+- [ ] **ACC 1.42** Quest commands (5 tests): ACC-234, ACC-274, ACC-329
 - [ ] **ACC 1.43** Session, server and clock commands (2 tests): ACC-239, ACC-325
 - [ ] **ACC 1.44** Feature commands (8 tests): ACC-244, ACC-276, ACC-312, ACC-313, ACC-319, ACC-323
 - [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5, WLD-12
@@ -407,6 +407,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.12** Visitors (1 test): HOM-90
 - [ ] **HOM 11.15** Home galleries and group records (8 tests): HOM-81
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
+- [ ] **GCG 12.1** Unlocking the card game and Invokation level (2 tests): GCG-3
 - [ ] **GCG 12.4** Starting a duel (14 tests): GCG-102, GCG-103, GCG-106
 - [ ] **GCG 12.10** Duel rules engine (3 tests): GCG-57
 - [ ] **MP 13.1** Co-op availability and the co-op screen (9 tests): MP-1, MP-2, MP-6
@@ -681,9 +682,9 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Platform exclusive weapon affixes", weapons newer than 3.4): CMB-153
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159 (test), WLD-364
 - [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39 (test), QST-59 (test), QST-76 (test), QST-221 (test), QST-77 (test), QST-102 (test), QST-145 (test), QST-286 (test), QST-71
-- [ ] server data (079 "Quest accept data"): QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
-- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40 (test), QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
-- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"): QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40 (test), QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
 - [ ] server data (079 "Quest check rolls"): QST-59 (test), QST-286 (test)
 - [ ] server data (079 "Random tasks and encounter quests", the steps' exclusive and shared NPC lists): QST-297 (test)

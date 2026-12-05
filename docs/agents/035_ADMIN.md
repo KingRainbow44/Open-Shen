@@ -1493,3 +1493,7 @@ feature each proves:
 - [12-02-2026] (02:32:32) `feat/feature-mail-item-limit-type`: `SendMail` and `SendMailOp` take
   `item_limit_type` (6), the CLI's `player mail` `--item-limit-type`, so a hand-sent mail's claim
   counts under that type (065's entry of this date, FEA-72).
+- [12-05-2026] (00:24:46) `QuestAction` gains `QUEST_ACTION_FINISH_PARENT = 4` (034's `quest
+  finish-parent`, official GM `QUEST FINISH FATHER`, on `fix/game-console-quest-finish-parent`):
+  `QuestOp.quest_id` is a main id, as for `CLEAR`. The admin HTTP API and the CLI keep accept and
+  finish only.

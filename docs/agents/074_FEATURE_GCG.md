@@ -3900,3 +3900,10 @@ proves:
   `a_guide_start_skips_the_reward_check_and_needs_its_quest_s_group` and
   `continue_after_a_guide_level_starts_its_quest_s_current_level`, whose quest names no group and
   never reaches them. Three in-game checks under GCG-113 and one under ACC-313, not run.
+- [12-05-2026] (07:07:18) GCG-3 on `fix/game-console-quest-finish-parent`: the live pack carries
+  the accept rows of the four lock mains' first steps (079 "Quest accept data", 12-05), so no lock
+  is skipped and level 2 holds until main 70666 ends. 7066604 is hidden and finishes at once on
+  `LEAVE_SCENE` 79999, so the lock shows as 7066601 in the quest log; GCG-3's and ACC-329's checks
+  say so. Nothing yet shows a player can finish 70666 alone (its path checks are unticked), so the
+  known issue of the Invokation level held at 2 stays, worked around by 034's `quest finish-parent
+  70666`, until GCG-3's live-pack checks are ticked.

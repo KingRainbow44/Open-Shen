@@ -98,8 +98,9 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   "Character has insufficient Fighting Spirit".** Open with another character and switch to her
   once one of your characters has used a normal attack.
 - **The weekly guest page's Lucky Coin progress bar stays empty.** None yet.
-- **Your Invokation level can stay at 2 however much experience you earn, so the deck slots and
-  rewards of later levels stay locked.** None yet.
+- **Your Invokation level can stay at 2 with a full experience bar until the card game quest that
+  raises it (quest 70666) ends, so the deck slots and rewards of later levels stay locked.** Ask
+  the server operator to run `quest finish-parent 70666`.
 
 ### Wishes, shop, battle pass and mail
 
