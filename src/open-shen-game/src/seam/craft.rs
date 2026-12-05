@@ -52,16 +52,14 @@ fn parent_ended(world: &World, player: Entity, quest: QuestId) -> bool {
     parent_state(world, player, main).is_some_and(|state| state != ParentQuestState::None)
 }
 
-/// Official `PlayerCombineComp::onQuestStart` and `onQuestFinish`.
+/// Official `PlayerCombineComp::onQuestStart` and `onQuestFinish`; a fail raises neither.
 fn combine_steps(world: &mut World, event: &QuestStateChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
     match event.state {
         QuestState::Unfinished => combine::on_quest_accepted(world, player, event.quest_id),
-        QuestState::Finished | QuestState::Failed => {
-            combine::on_quest_ended(world, player, event.quest_id);
-        }
+        QuestState::Finished => combine::on_quest_ended(world, player, event.quest_id),
         _ => {}
     }
 }

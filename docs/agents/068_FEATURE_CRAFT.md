@@ -565,9 +565,10 @@ each; an empty cook filter list matches every food type or method, as official.
   steps through `combine::CombineQuestReads`, which the game's quest glue installs; without it the
   rows stay locked. The glue's `QuestStateChanged` handler runs `combine::on_quest_accepted` on an
   accept, sending `CombineFormulaDataNotify { is_locked: false }` and `MarkNewNotify` for each row
-  the step opens (official `unlockCombineByQuest`), and `combine::on_quest_ended` on a finish or
-  fail, sending `{ is_locked: true }` for each row it closes (`lockCombineByQuest`). No 3.4 forge
-  row unlocks by quest. The `SEA_LAMP_QUEST` and `ACTIVITY_COND_MEET` combine rows (limited events)
+  the step opens (official `unlockCombineByQuest`), and `combine::on_quest_ended` on a finish,
+  sending `{ is_locked: true }` for each row it closes (`lockCombineByQuest`). A failed step sends
+  nothing, as official raises no finish event on a fail; the server still reads the row as locked.
+  No 3.4 forge row unlocks by quest. The `SEA_LAMP_QUEST` and `ACTIVITY_COND_MEET` combine rows (limited events)
   stay locked.
 
 ### Watcher reports (`watchers.rs`)
