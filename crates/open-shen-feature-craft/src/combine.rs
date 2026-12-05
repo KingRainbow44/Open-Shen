@@ -6,15 +6,18 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::{self, open_state::OpenStateId};
 use open_shen_player_core::item::{self, ActionReason, Cost};
-use open_shen_proto::game::{ActionReasonType, CombineDataNotify, CombineReq, CombineRsp, Retcode};
-use open_shen_resources::{CombineRow, RecipeType};
-use open_shen_types::{Guid, ItemCount, ItemId, ItemLimitType};
+use open_shen_proto::game::{
+    ActionReasonType, CombineDataNotify, CombineFormulaDataNotify, CombineReq, CombineRsp,
+    MarkNewType, Retcode,
+};
+use open_shen_resources::{CombineRow, CombineUnlockMethod, RecipeType};
+use open_shen_types::{Guid, ItemCount, ItemId, ItemLimitType, QuestId};
 use tracing::warn;
 
 use crate::cook::item_params;
 use crate::life::LifeEffect;
-use crate::roll;
 use crate::watchers::{self, CombineReport};
+use crate::{roll, unlock};
 
 pub const OPEN_STATE: OpenStateId = OpenStateId(30);
 const MORA: ItemId = ItemId(202);
@@ -23,6 +26,13 @@ const RETURN_EPSILON: f32 = 1.192_092_9e-7;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct UnlockedCombines(pub BTreeSet<u32>);
+
+/// Official `isUnlockCombineByQuest`'s step reads; the quest glue installs them, else none open.
+#[derive(Resource, Clone, Copy)]
+pub struct CombineQuestReads {
+    pub started: fn(&World, Entity, QuestId) -> bool,
+    pub ended: fn(&World, Entity, QuestId) -> bool,
+}
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Combined {
@@ -38,6 +48,72 @@ pub fn is_unlocked(world: &World, player: Entity, row: &CombineRow) -> bool {
         || world
             .get::<UnlockedCombines>(player)
             .is_some_and(|unlocked| unlocked.0.contains(&row.combine_id))
+        || unlocked_by_quest(world, player, row)
+}
+
+/// Official `isUnlockByMethod` for `QUEST`: open from its start step until its end step.
+fn unlocked_by_quest(world: &World, player: Entity, row: &CombineRow) -> bool {
+    let Some((start, end)) = quest_steps(row) else {
+        return false;
+    };
+    let Some(reads) = world.get_resource::<CombineQuestReads>() else {
+        return false;
+    };
+
+    (reads.started)(world, player, start) && !(reads.ended)(world, player, end)
+}
+
+/// A `QUEST` row's start and end steps; official reads exactly these two params.
+fn quest_steps(row: &CombineRow) -> Option<(QuestId, QuestId)> {
+    if row.unlock_method != Some(CombineUnlockMethod::Quest) {
+        return None;
+    }
+    let [start, end] = row.unlock_param.as_slice() else {
+        return None;
+    };
+
+    Some((
+        QuestId(start.trim().parse().ok()?),
+        QuestId(end.trim().parse().ok()?),
+    ))
+}
+
+/// Official `unlockCombineByQuest`: rows opened by `quest` are sent unlocked and new.
+pub fn on_quest_accepted(world: &mut World, player: Entity, quest: QuestId) {
+    let data = world.resource::<GameData>().0.clone();
+    let opened = data
+        .craft()
+        .combines
+        .iter()
+        .filter(|row| quest_steps(row).is_some_and(|(start, _)| start == quest));
+    for row in opened {
+        let formula = CombineFormulaDataNotify {
+            combine_id: row.combine_id,
+            is_locked: false,
+            ..CombineFormulaDataNotify::default()
+        };
+        unlock::send_to(world, player, formula);
+        let mark = unlock::mark_new(MarkNewType::COMBINE, row.combine_id);
+        unlock::send_to(world, player, mark);
+    }
+}
+
+/// Official `lockCombineByQuest`: rows closed by `quest` are sent locked.
+pub fn on_quest_ended(world: &mut World, player: Entity, quest: QuestId) {
+    let data = world.resource::<GameData>().0.clone();
+    let closed = data
+        .craft()
+        .combines
+        .iter()
+        .filter(|row| quest_steps(row).is_some_and(|(_, end)| end == quest));
+    for row in closed {
+        let formula = CombineFormulaDataNotify {
+            combine_id: row.combine_id,
+            is_locked: true,
+            ..CombineFormulaDataNotify::default()
+        };
+        unlock::send_to(world, player, formula);
+    }
 }
 
 /// Official `onCombineReq`, check order and retcodes included.
@@ -275,7 +351,7 @@ mod tests {
 
     use open_shen_ecs::prelude::ObjectGuid;
     use open_shen_player_core::basic::open_state;
-    use open_shen_proto::game::ItemAddHintNotify;
+    use open_shen_proto::game::{ItemAddHintNotify, MarkNewNotify};
     use open_shen_resources::WatcherTriggerType;
     use open_shen_types::AvatarId;
 
@@ -299,6 +375,33 @@ mod tests {
             avatar_guid: guid(harness, avatar_id),
             ..CombineReq::default()
         }
+    }
+
+    /// The quest steps a test has started and ended, read by the installed `CombineQuestReads`.
+    #[derive(Component, Default)]
+    struct Steps {
+        started: BTreeSet<QuestId>,
+        ended: BTreeSet<QuestId>,
+    }
+
+    fn with_steps(harness: &mut Harness, started: &[QuestId], ended: &[QuestId]) {
+        let steps = Steps {
+            started: started.iter().copied().collect(),
+            ended: ended.iter().copied().collect(),
+        };
+        harness.world.entity_mut(harness.player).insert(steps);
+        harness.world.insert_resource(CombineQuestReads {
+            started: |world, player, quest| {
+                world
+                    .get::<Steps>(player)
+                    .is_some_and(|steps| steps.started.contains(&quest))
+            },
+            ended: |world, player, quest| {
+                world
+                    .get::<Steps>(player)
+                    .is_some_and(|steps| steps.ended.contains(&quest))
+            },
+        });
     }
 
     fn ready() -> Harness {
@@ -443,5 +546,96 @@ mod tests {
 
         assert_eq!(harness.watched(own_type), 3);
         assert_eq!(harness.watched(other_type), 0);
+    }
+
+    #[test]
+    fn a_quest_combine_is_open_from_its_start_step_until_its_end_step() {
+        let mut harness = ready();
+        let request = req(&harness, QUEST_COMBINE, 1, COOK);
+        let attempt = |harness: &mut Harness, started: &[QuestId], ended: &[QuestId]| {
+            with_steps(harness, started, ended);
+            combine(&mut harness.world, harness.player, &request).map(|_| ())
+        };
+
+        let before = attempt(&mut harness, &[], &[]);
+        let during = attempt(&mut harness, &[QUEST_START], &[]);
+        let after = attempt(&mut harness, &[QUEST_START], &[QUEST_END]);
+
+        assert_eq!(before, Err(Retcode::COMBINE_IS_LOCKED));
+        assert_eq!(during, Ok(()));
+        assert_eq!(after, Err(Retcode::COMBINE_IS_LOCKED));
+    }
+
+    #[test]
+    fn a_quest_combine_stays_locked_without_quest_reads() {
+        let mut harness = ready();
+        let request = req(&harness, QUEST_COMBINE, 1, COOK);
+
+        let result = combine(&mut harness.world, harness.player, &request);
+
+        assert_eq!(result, Err(Retcode::COMBINE_IS_LOCKED));
+    }
+
+    #[test]
+    fn the_login_data_lists_a_quest_combine_only_while_open() {
+        let mut harness = ready();
+        let listed = |harness: &mut Harness| {
+            notify_all(&mut harness.world, harness.player);
+            let [notify] = harness.sent_of::<CombineDataNotify>().try_into().unwrap();
+            notify.combine_id_list.contains(&QUEST_COMBINE)
+        };
+
+        with_steps(&mut harness, &[QUEST_START], &[]);
+        let during = listed(&mut harness);
+        with_steps(&mut harness, &[QUEST_START], &[QUEST_END]);
+        let after = listed(&mut harness);
+
+        assert!(during);
+        assert!(!after);
+    }
+
+    #[test]
+    fn accepting_the_start_step_sends_the_combine_unlocked_and_new() {
+        let mut harness = ready();
+
+        on_quest_accepted(&mut harness.world, harness.player, QUEST_START);
+        on_quest_accepted(&mut harness.world, harness.player, QUEST_END);
+
+        let sent = harness.sent();
+        let formulas: Vec<CombineFormulaDataNotify> = sent
+            .iter()
+            .filter_map(|packet| CombineFormulaDataNotify::try_from(packet.clone()).ok())
+            .collect();
+        let marks: Vec<MarkNewNotify> = sent
+            .into_iter()
+            .filter_map(|packet| MarkNewNotify::try_from(packet).ok())
+            .collect();
+        let formula = CombineFormulaDataNotify {
+            combine_id: QUEST_COMBINE,
+            is_locked: false,
+            ..CombineFormulaDataNotify::default()
+        };
+        let mark = MarkNewNotify {
+            id_list: vec![QUEST_COMBINE],
+            mark_new_type: MarkNewType::COMBINE.0 as u32,
+            ..MarkNewNotify::default()
+        };
+        assert_eq!(formulas, [formula]);
+        assert_eq!(marks, [mark]);
+    }
+
+    #[test]
+    fn ending_the_end_step_sends_the_combine_locked() {
+        let mut harness = ready();
+
+        on_quest_ended(&mut harness.world, harness.player, QUEST_START);
+        on_quest_ended(&mut harness.world, harness.player, QUEST_END);
+
+        let formula = CombineFormulaDataNotify {
+            combine_id: QUEST_COMBINE,
+            is_locked: true,
+            ..CombineFormulaDataNotify::default()
+        };
+        assert_eq!(harness.sent_of::<CombineFormulaDataNotify>(), [formula]);
     }
 }

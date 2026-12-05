@@ -14,7 +14,8 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   `ForgeQueueBin`, `CombineCompBin`; pinned by `proto/schema.lock`.
 - `src/combine.rs`: `UnlockedCombines`, `CombineReq` (open state 30, the chosen avatar's
   `CombineMultiplyOutput` and `CombineReturnMaterial` talents, `return_share`, the row's drop),
-  `CombineDataNotify`.
+  `CombineDataNotify`; a `QUEST` row unlocked between its two steps through `CombineQuestReads`,
+  with `on_quest_accepted` and `on_quest_ended` sending its formula notifies.
 - `src/compound.rs`: `CompoundQueues`, `PlayerCompoundMaterialReq`, `TakeCompoundOutputReq`
   (with the 7.2 claim all, `take_all`), `PlayerCompoundMaterialBoostReq`, `GetCompoundDataReq`
   and `CompoundDataNotify`; `unlock_compound` (official `unlockCompoundId`, a caught fish's

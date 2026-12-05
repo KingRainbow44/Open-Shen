@@ -558,8 +558,17 @@ each; an empty cook filter list matches every food type or method, as official.
   `unlockCombineByFormula`). The pack seeds the column from official 3.4, rows newer than 3.4
   reading `FORMULA` when a 7.2 formula item names them (`079#forge-and-combine-unlock-methods`); a
   pack without the column reads `None` and keeps the unchecked unlock.
-- Quest-gated forge and combine locks (`lockForgeByQuest`) are not built: the 7.2 tables carry no
-  named quest field (Data).
+- A combine row whose seeded method is `QUEST` (3.4's rows 16003 to 16007; 16003 crafts the item
+  main quest 1012's step 101211 waits on) is unlocked from its start step's accept until its end
+  step finishes or fails, either one also counting once its parent quest has ended (official
+  `isUnlockCombineByQuest`, param 0 the start step and param 1 the end step). Craft reads the
+  steps through `combine::CombineQuestReads`, which the game's quest glue installs; without it the
+  rows stay locked. The glue's `QuestStateChanged` handler runs `combine::on_quest_accepted` on an
+  accept, sending `CombineFormulaDataNotify { is_locked: false }` and `MarkNewNotify` for each row
+  the step opens (official `unlockCombineByQuest`), and `combine::on_quest_ended` on a finish or
+  fail, sending `{ is_locked: true }` for each row it closes (`lockCombineByQuest`). No 3.4 forge
+  row unlocks by quest. The `SEA_LAMP_QUEST` and `ACTIVITY_COND_MEET` combine rows (limited events)
+  stay locked.
 
 ### Watcher reports (`watchers.rs`)
 
@@ -1194,3 +1203,7 @@ proves:
   needs feature-craft instead of the unbuilt producer name, so mains 76033 and 76059 open at
   accept. Tests seen failing on a `todo!()` stub first. In-game checks under QST-59 and QST-286,
   not run.
+- [12-05-2026] On `fix/resin-craft-release-audit` (release audit): quest-gated combines built as
+  official `isUnlockCombineByQuest` (Unlocks); they were locked for good, so step 101211 of main
+  quest 1012 (obtain item 100490, combine 16003) could not finish. Tests seen failing on `todo!()` stubs first. In-game check
+  under FEA-404, not run.

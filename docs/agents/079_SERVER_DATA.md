@@ -5352,7 +5352,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   the 24 forge and 204 combine rows newer than 3.4 read `FORMULA` when a 7.2 material's
   `ITEM_USE_UNLOCK_FORGE` or `ITEM_USE_UNLOCK_COMBINE` names them, `NONE` otherwise, with no
   params, so a newer quest or activity unlock (combine 16008 beside the 3.4 quest rows 16003 to
-  16007, the converts 51001 to 51005 and 51011) reads `NONE`. Quest unlocks are not built.
+  16007, the converts 51001 to 51005 and 51011) reads `NONE`. The seeded 3.4 quest rows unlock
+  by their steps (068).
 - **Why server-side:** server excel columns; the 7.2 `ForgeExcelConfigData` and
   `CombineExcelConfigData` carry no unlock method (3.4's formula rows, such as forge 13011 and
   combine 22001, have no field setting them apart, and the one obfuscated flag sits on others).
