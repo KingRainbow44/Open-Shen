@@ -447,7 +447,7 @@ pub(crate) fn on_blacklist_briefs(
 
 pub(crate) fn on_set_remark(world: &mut World, ctx: &HandlerCtx, req: SetFriendRemarkNameReq) {
     let other = Uid(req.uid);
-    let remark = req.remark_name.trim().to_owned();
+    let remark = req.remark_name.trim_ascii().to_owned();
     if let Err(retcode) = check_remark(world, ctx, other, &remark) {
         return on_remarked(world, Some(*ctx), other, remark, Err(retcode));
     }
@@ -931,6 +931,26 @@ mod tests {
         let expected = SocialRequest::Remark {
             other: FRIEND,
             remark: "é".repeat(20),
+        };
+        assert_eq!(stored, expected);
+    }
+
+    #[test]
+    fn a_remark_keeps_the_unicode_spaces_around_it() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        let req = SetFriendRemarkNameReq {
+            uid: FRIEND.0,
+            remark_name: " \u{3000}pal\u{a0}\n".to_owned(),
+            ..SetFriendRemarkNameReq::default()
+        };
+
+        on_set_remark(&mut world, &ctx(player), req);
+
+        let stored = answer(&mut world, player, Ok(SocialReply::Done));
+        let expected = SocialRequest::Remark {
+            other: FRIEND,
+            remark: "\u{3000}pal\u{a0}".to_owned(),
         };
         assert_eq!(stored, expected);
     }

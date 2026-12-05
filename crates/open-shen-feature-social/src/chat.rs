@@ -123,7 +123,7 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
 
 /// Trimmed as official 3.4's `onPrivateChatReq` does before its checks, which multi repeats.
 fn trimmed(text: &str) -> Result<&str, Retcode> {
-    let text = text.trim();
+    let text = text.trim_ascii();
     open_shen_common::check_chat_text(text)?;
     Ok(text)
 }
@@ -758,6 +758,20 @@ mod tests {
 
         assert!(sent(&mut world).is_empty());
         assert_eq!(calls(&mut world).len(), 2);
+    }
+
+    #[test]
+    fn only_ascii_whitespace_is_trimmed() {
+        let (mut world, player) = world_with_player();
+        let line = say(
+            SERVER_CONTACT_UID,
+            Content::Text(" \u{3000}help\u{a0}\t".to_owned()),
+        );
+
+        on_private_chat(&mut world, &ctx(player), line);
+
+        let kept = "\u{3000}help\u{a0}";
+        assert_eq!(sent(&mut world), [notify(kept), rsp(Retcode::SUCC)]);
     }
 
     #[test]
