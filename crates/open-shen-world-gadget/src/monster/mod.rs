@@ -122,6 +122,10 @@ pub(crate) struct ClimateArea(pub u32);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BanExcelDrop;
 
+/// The script's `isLightConfig`, sent as `is_light`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LightConfig;
+
 /// The script's nonzero `mark_flag`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct MarkFlag(pub u32);
@@ -308,6 +312,9 @@ pub(crate) fn spawn_monster_as(
     let climate_area = script.map_or(0, |script| script.climate_area_id);
     if climate_area != 0 {
         world.entity_mut(monster).insert(ClimateArea(climate_area));
+    }
+    if script.is_some_and(|script| script.is_light_config) {
+        world.entity_mut(monster).insert(LightConfig);
     }
     let mark_flag = script.map_or(0, |script| script.mark_flag);
     if mark_flag != 0 {
@@ -567,6 +574,7 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
         init_pose_id: monster.init_pose_id,
         monster_route: route.clone(),
         level_route_id: world.get::<LevelRoute>(entity).map_or(0, |route| route.0),
+        is_light: world.get::<LightConfig>(entity).is_some(),
         mark_flag: world.get::<MarkFlag>(entity).map_or(0, |flag| flag.0),
         ..SceneMonsterInfo::default()
     };
@@ -803,6 +811,26 @@ mod tests {
             Some(&Visibility::Range(VisionLevel::Remote))
         );
         assert_eq!(harness.world.get::<BornPos>(monster), Some(&BornPos(AT)));
+    }
+
+    #[test]
+    fn only_a_light_config_monster_appears_light() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, is_light_config = true }}, \
+             {{ config_id = 2, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 152 }}, \
+               level = 1 }}"
+        ))
+        .replace("monsters = { 1 }", "monsters = { 1, 2 }");
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+
+        let light = harness.monster(group, 1).unwrap();
+        let plain = harness.monster(group, 2).unwrap();
+
+        assert!(info(&harness.world, light).is_light);
+        assert!(!info(&harness.world, plain).is_light);
     }
 
     #[test]

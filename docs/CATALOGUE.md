@@ -6343,6 +6343,12 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
 - [x] **WLD-305** Monster spawns carry their config's initial entity tags.
   - unit-tested: world-gadget `a_group_monster_appears_with_its_config_initial_tags_and_no_tag_notify`
   - [ ] **In-game:** on a pack edit adding `entityTags.initTags` to a monster config (no 7.2 one lists them), restart and `spawn` that monster or load its group; its appear carries the tags in `tag_list` and no `EntityTagChangeNotify` follows.
+- [x] **WLD-429** A group monster whose script sets `isLightConfig` appears with `is_light` (official
+  `MonsterEntity::toClient`); every other monster appears without it.
+  - unit-tested: world-gadget `only_a_light_config_monster_appears_light`
+  - [ ] **In-game:** enter dungeon 1275 (scene 20295) until group 220295002 spawns config 2007
+    (monster 22050201); its `SceneEntityAppearNotify` carries `is_light` true and the monster
+    shows its light form.
 - [x] **WLD-430** A group monster appears with its script `mark_flag` (official
   `SceneMonsterInfo.mark_flag`), 0 when the script sets none.
   - unit-tested: world-gadget `a_group_monster_appears_with_its_script_mark_flag`; lua
