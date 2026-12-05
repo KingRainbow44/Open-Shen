@@ -564,7 +564,8 @@ and info hooks, and the moderation callout.
   the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's
   level, rolled `dropCount` times) then the excel `kill_drop_id`, each rolled with player-core's
   `roll_drop` under the source's limit type at the owner's level, split, with no bag check (as
-  official), bag lines granted under `MONSTER_DIE` with `flush_item_notifies`, the rest landed
+  official), bag lines granted one at a time under `MONSTER_DIE`, each clipped at its stack
+  limit (official `addItemBatchWithStackLimit`), with `flush_item_notifies`, the rest landed
   by `spawn_world_drops` around the monster. The `MonsterHpDropped` subscriber, official
   `dropChangeHp`: the same per owner, under `MONSTER_CHANGE_HP`. The `GadgetDied` subscriber,
   official `Gadget::dropDie`: the script `drop_id` once at each owner's level under `GADGET_DIE`
