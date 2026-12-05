@@ -1,14 +1,15 @@
 //! Private chat: lines to the server contact stay here, lines to players go through multi.
 
+use open_shen_common::ChatPace;
 use open_shen_common::proto::{ChatMessageBin, chat_message_bin};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::ChatBlock;
 use open_shen_proto::game::private_chat_req::Content;
 use open_shen_proto::game::{
     ChatEmojiCollectionData, ChatInfo, GetChatEmojiCollectionReq, GetChatEmojiCollectionRsp,
-    PrivateChatNotify, PrivateChatReq, PrivateChatRsp, PullPrivateChatReq, PullPrivateChatRsp,
-    PullRecentChatReq, PullRecentChatRsp, ReadPrivateChatReq, ReadPrivateChatRsp,
-    SetChatEmojiCollectionReq, SetChatEmojiCollectionRsp, chat_info,
+    PlayerChatCDNotify, PrivateChatNotify, PrivateChatReq, PrivateChatRsp, PullPrivateChatReq,
+    PullPrivateChatRsp, PullRecentChatReq, PullRecentChatRsp, ReadPrivateChatReq,
+    ReadPrivateChatRsp, SetChatEmojiCollectionReq, SetChatEmojiCollectionRsp, chat_info,
 };
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::debug;
@@ -21,6 +22,10 @@ use crate::contact::{self, ContactChat, ContactMessage, SERVER_CONTACT_UID};
 const MAX_PULL: u32 = 100;
 
 const EMOJI_COLLECT_NUM_LIMIT: &str = "CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT";
+
+/// Official `SocialHandler`'s own flood check, apart from the world channel's; runtime only.
+#[derive(Component, Clone, Copy, Debug, Default)]
+struct PrivateChatPace(ChatPace);
 
 /// The chat favourites in the client's order.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -44,19 +49,49 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
         return to_contact(world, ctx, req.content);
     }
 
-    let body = match req.content {
-        Some(Content::Text(text)) => match trimmed(&text) {
+    let Some(content) = req.content else {
+        return respond(world, ctx, Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE);
+    };
+    let now = contact::seconds(world.resource::<WallClock>().now());
+    let PrivateChatPace(pace) = world
+        .get::<PrivateChatPace>(ctx.player)
+        .copied()
+        .unwrap_or_default();
+    if let Err(retcode) = pace.admits(now) {
+        return respond(world, ctx, retcode);
+    }
+    if to == ctx.uid {
+        return respond(world, ctx, Retcode::FAIL);
+    }
+
+    let body = match content {
+        Content::Text(text) => match trimmed(&text) {
             Ok(text) => ChatBody::Text(text.to_owned()),
             Err(retcode) => return respond(world, ctx, retcode),
         },
-        Some(Content::Icon(icon)) => ChatBody::Icon(icon),
-        None => return respond(world, ctx, Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE),
+        Content::Icon(icon) => ChatBody::Icon(icon),
     };
+    count_line(world, ctx, pace, now);
+
     if cache::ready(world, ctx.player).is_some_and(|cache| !cache.friends.contains(&to)) {
         return respond(world, ctx, Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND);
     }
 
     call::call(world, ctx, SocialRequest::SendChat { to, body });
+}
+
+/// Official counts a line before multi answers it, so a refused friendship still counts.
+fn count_line(world: &mut World, ctx: &HandlerCtx, mut pace: ChatPace, now: u32) {
+    let cooldown_end = pace.record(now);
+    world.entity_mut(ctx.player).insert(PrivateChatPace(pace));
+
+    if let Some(over_time) = cooldown_end {
+        let notify = PlayerChatCDNotify {
+            over_time,
+            ..PlayerChatCDNotify::default()
+        };
+        send(world, Recipient::Player(ctx.uid), notify);
+    }
 }
 
 fn to_contact(world: &mut World, ctx: &HandlerCtx, content: Option<Content>) {
@@ -78,9 +113,17 @@ fn blocked_until(world: &World, player: Entity) -> Option<u32> {
     block.until(contact::seconds(world.resource::<WallClock>().now()))
 }
 
+/// The pace is stamped in wall seconds, so a backward `time shift` moves it back too.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let mut paces = world.query::<&mut PrivateChatPace>();
+    for mut pace in paces.iter_mut(world) {
+        pace.0.rewind(rewound.back_secs());
+    }
+}
+
 /// Trimmed as official 3.4's `onPrivateChatReq` does before its checks, which multi repeats.
 fn trimmed(text: &str) -> Result<&str, Retcode> {
-    let text = text.trim();
+    let text = text.trim_ascii();
     open_shen_common::check_chat_text(text)?;
     Ok(text)
 }
@@ -596,6 +639,139 @@ mod tests {
         let [call] = calls(&mut world).try_into().unwrap();
         let body = ChatBody::Text("é".repeat(80));
         assert_eq!(call.request, SocialRequest::SendChat { to: FRIEND, body });
+    }
+
+    fn at_secs(world: &mut World, secs: u64) {
+        world.insert_resource(WallClock::new(UnixMillis(secs * 1000)));
+    }
+
+    #[test]
+    fn a_second_private_line_within_the_interval_is_too_frequent() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        at_secs(&mut world, 1_795_003_200);
+
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(6)));
+        at_secs(&mut world, 1_795_003_201);
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(7)));
+
+        assert_eq!(sent(&mut world), [rsp(Retcode::CHAT_FREQUENTLY)]);
+        let icons: Vec<_> = calls(&mut world)
+            .into_iter()
+            .map(|call| call.request)
+            .collect();
+        let send = |icon| SocialRequest::SendChat {
+            to: FRIEND,
+            body: ChatBody::Icon(icon),
+        };
+        assert_eq!(icons, [send(5), send(7)]);
+    }
+
+    #[test]
+    fn the_ninth_private_line_in_the_window_starts_the_cooldown() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        let start = 1_795_003_200;
+
+        for second in 0..9 {
+            at_secs(&mut world, start + second);
+            on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
+        }
+        let cooldown = packets(&mut world);
+        at_secs(&mut world, start + 67);
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
+        let refused = sent(&mut world);
+        at_secs(&mut world, start + 68);
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
+
+        let Packet::PlayerChatCDNotify(notify) = only_of(cooldown) else {
+            panic!("a cooldown notify expected");
+        };
+        assert_eq!(notify.over_time, 1_795_003_268);
+        assert_eq!(refused, [rsp(Retcode::CHAT_CD)]);
+        assert_eq!(calls(&mut world).len(), 10);
+    }
+
+    #[test]
+    fn a_refused_text_does_not_count_and_a_non_friend_line_does() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        let stranger = Uid(100_000_009);
+
+        on_private_chat(
+            &mut world,
+            &ctx(player),
+            say(FRIEND, Content::Text("  ".into())),
+        );
+        on_private_chat(&mut world, &ctx(player), say(stranger, Content::Icon(5)));
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
+
+        let expected = [
+            rsp(Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE),
+            rsp(Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND),
+            rsp(Retcode::CHAT_FREQUENTLY),
+        ];
+        assert_eq!(sent(&mut world), expected);
+        assert!(calls(&mut world).is_empty());
+    }
+
+    #[test]
+    fn lines_to_the_contact_are_not_paced() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
+        for line in ["help", "help"] {
+            let line = say(SERVER_CONTACT_UID, Content::Text(line.to_owned()));
+            on_private_chat(&mut world, &ctx(player), line);
+        }
+
+        let succ = rsp(Retcode::SUCC);
+        let expected = [notify("help"), succ.clone(), notify("help"), succ];
+        assert_eq!(sent(&mut world), expected);
+    }
+
+    #[test]
+    fn a_line_to_oneself_fails_and_does_not_count() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+
+        on_private_chat(&mut world, &ctx(player), say(UID, Content::Icon(5)));
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
+
+        assert_eq!(sent(&mut world), [rsp(Retcode::FAIL)]);
+        assert_eq!(calls(&mut world).len(), 1);
+    }
+
+    #[test]
+    fn a_rewound_clock_lets_the_next_line_through() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        at_secs(&mut world, 1_795_003_200);
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
+
+        let back = rewind_wall_clock(&mut world, UnixMillis(1_795_000_000_000));
+        on_clock_rewound(&mut world, &WallClockRewound { back });
+        at_secs(&mut world, 1_795_000_001);
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(6)));
+
+        assert!(sent(&mut world).is_empty());
+        assert_eq!(calls(&mut world).len(), 2);
+    }
+
+    #[test]
+    fn only_ascii_whitespace_is_trimmed() {
+        let (mut world, player) = world_with_player();
+        let line = say(
+            SERVER_CONTACT_UID,
+            Content::Text(" \u{3000}help\u{a0}\t".to_owned()),
+        );
+
+        on_private_chat(&mut world, &ctx(player), line);
+
+        let kept = "\u{3000}help\u{a0}";
+        assert_eq!(sent(&mut world), [notify(kept), rsp(Retcode::SUCC)]);
     }
 
     #[test]

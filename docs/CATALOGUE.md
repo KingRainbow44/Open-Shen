@@ -11612,11 +11612,14 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
 - [x] **FEA-83** `DeleteFriendReq` removes the friend on both sides without a relog; the server contact cannot be asked, deleted or blocked.
   - unit-tested: feature-social `the_contact_cannot_be_asked_deleted_or_blocked`
   - [x] **In-game:** A deletes friend B; B's list drops A without a relog.
-- [x] **FEA-84** Friend remarks (`SetFriendRemarkNameReq`): checked for self, then length (`MAX_REMARK_CHARS` 20), then friendship.
-  - unit-tested: feature-social `a_remark_over_twenty_characters_is_refused`, `a_remark_is_checked_for_self_then_length_then_friendship`
-  - [x] **In-game:** set a friend remark of 20 characters, then try 21; the client's own field stops
-    at its limit and the stored remark matches what the client sent. If the client allows more than
-    20, raise `MAX_REMARK_CHARS` to the client's limit.
+- [x] **FEA-84** Friend remarks (`SetFriendRemarkNameReq`): trimmed, then checked for self, then official `checkStrUtf8Len` (a control or four byte character `REMARK_UTF8_ERROR` 7030, past `MAX_REMARK_CHARS` 20 `REMARK_TOO_LONG`), then friendship.
+  - unit-tested: feature-social `a_remark_over_twenty_characters_is_refused`, `a_remark_is_checked_for_self_then_length_then_friendship`, `a_remark_is_trimmed_and_an_emoji_or_control_character_is_refused`, `a_remark_keeps_the_unicode_spaces_around_it`, `a_blank_remark_clears_it`; common `utf8_len_refuses_whichever_comes_first`
+  - [ ] **In-game:** set a friend remark of `  Bob  `, then one holding a system-keyboard emoji;
+    the first is stored as `Bob` (relog, the list shows `Bob`), the second fails with 7030 and the
+    remark stays `Bob`.
+  - [ ] **In-game:** set a friend remark of 20 characters, then try 21; the client's own field stops
+    at its limit and the stored remark is what the client sent, trimmed. If the client allows more
+    than 20, raise `MAX_REMARK_CHARS` to the client's limit.
 - [x] **FEA-85** The blacklist: `AddBlacklistReq` drops the friendship on both sides and lists the player on the blacklist page, `RemoveBlacklistReq` takes them off; `GetPlayerBlacklistReq` waits for a filled cache.
   - unit-tested: feature-social `a_block_reply_removes_the_friend_from_the_cache`, `the_blacklist_waits_for_a_filled_cache_and_a_failed_one_is_fetched_again`, `a_record_fetched_before_a_block_is_fetched_again`, `the_contact_is_a_friend_and_a_failed_cache_blocks_nobody`
   - see also: MP-55
@@ -11672,11 +11675,15 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
 - [ ] **FEA-92** `GetFriendShowNameCardInfoReq` lists another player's shown name cards.
   - blocked: human decision (066 open question 1: retire FEA-92)
   - see also: FEA-87
-- [x] **FEA-93** Private chat between friends (`PrivateChatReq`): checked locally (friendship, official 80 characters with no control character or emoji), sent through multi and echoed with multi's sequence before the response; the friend gets the line pushed.
-  - unit-tested: feature-social `chat_to_a_non_friend_is_refused_locally`, `a_blank_line_to_a_non_friend_is_refused_for_its_text_first`, `chat_text_over_80_characters_or_with_an_emoji_is_refused`, `a_sent_line_is_echoed_before_the_response`, `a_pushed_line_reaches_the_recipient`
+- [x] **FEA-93** Private chat between friends (`PrivateChatReq`): checked locally (friendship, official 80 characters with no control character or emoji, official 3.4's private chat flood check: a line within 1 s is `CHAT_FREQUENTLY` 800, the ninth counted line inside 8 s starts a 60 s `CHAT_CD` 799 with `PlayerChatCDNotify`, counted apart from the world channel's), sent through multi and echoed with multi's sequence before the response; the friend gets the line pushed.
+  - unit-tested: feature-social `chat_to_a_non_friend_is_refused_locally`, `a_blank_line_to_a_non_friend_is_refused_for_its_text_first`, `chat_text_over_80_characters_or_with_an_emoji_is_refused`, `a_sent_line_is_echoed_before_the_response`, `a_pushed_line_reaches_the_recipient`, `a_second_private_line_within_the_interval_is_too_frequent`, `the_ninth_private_line_in_the_window_starts_the_cooldown`, `a_refused_text_does_not_count_and_a_non_friend_line_does`, `lines_to_the_contact_are_not_paced`, `a_line_to_oneself_fails_and_does_not_count`, `a_rewound_clock_lets_the_next_line_through`, `only_ascii_whitespace_is_trimmed`; common `the_count_restarts_once_the_window_has_passed`, `a_rewind_moves_the_interval_and_the_cooldown_back_with_the_clock`
   - see also: MP-53
-  - [x] **In-game:** with two friends A and B online, chat both ways with text and a sticker; each
+  - [ ] **In-game:** with two friends A and B online, chat both ways with text and a sticker; each
     line appears once on each side, and after a relog the history pulls back in order.
+  - [ ] **In-game:** A sends friend B two private lines within one second; the second fails
+    (`PrivateChatRsp` 800) and B sees one. A waits more than 8 s, then sends one line a second for
+    nine seconds; the ninth gets `PlayerChatCDNotify` 60 s out and the next line fails with 799
+    until then, while A's co-op world chat still works.
 - [x] **FEA-94** Chat history: `PullPrivateChatReq` pulls a conversation, `PullRecentChatReq` lists the contact's last line then each conversation's, and `ReadPrivateChatReq` marks a conversation read; an offline friend's lines wait unread.
   - unit-tested: feature-social `pulling_the_contact_returns_its_last_lines_and_a_player_goes_to_multi`, `the_recent_list_holds_the_contact_then_each_conversation`, `the_recent_list_without_multi_carries_the_contacts_last_line`, `reading_the_contacts_chat_succeeds_and_a_non_friend_is_refused`
   - see also: MP-53
@@ -16535,7 +16542,7 @@ Crates: game (`coop/world_chat.rs`, `coop/chat.rs`). Plans: 033. Milestone: M6.
   - unit-tested: game `text_is_checked_after_trimming_with_the_raw_utf8_codes`, `a_rejected_text_sends_nothing_and_does_not_count`, `the_chat_limits_match_the_7_2_mp_chat_param_row`
   - [x] **In-game:** with A in B's world, A sends a line holding a system-keyboard emoji; the send fails (130) and B sees nothing.
 - [x] **MP-36** The chat flood check (7.2 `CONST_VALUE_MP_CHAT_PARAM`): a second line inside the 1 s interval is too frequent and does not count, and the ninth counted line inside the 8 s window starts the 60 s cooldown with `PlayerChatCDNotify`.
-  - unit-tested: game `a_second_line_within_the_interval_is_too_frequent`, `the_ninth_line_in_the_window_starts_the_cooldown_and_tells_the_sender`, `the_count_restarts_once_the_window_has_passed`
+  - unit-tested: game `a_second_line_within_the_interval_is_too_frequent`, `the_ninth_line_in_the_window_starts_the_cooldown_and_tells_the_sender`, `a_rewound_clock_lets_the_next_line_through`; common `the_count_restarts_once_the_window_has_passed`, `a_rewind_moves_the_interval_and_the_cooldown_back_with_the_clock`
   - [x] **In-game:** with A in B's world, A sends one short line each second for nine seconds (none within 1 s of the last); the ninth starts the 60 s chat cooldown (`PlayerChatCDNotify`) and the next line is refused until it ends.
 - [x] **MP-75** A chat ban (console `chatban <seconds>`, standing in for official's operator block) refuses the player's co-op chat and private chat lines with 798 (`CHAT_FORBIDDEN`) and the ban's end until it ends; `chatban off` lifts it and a relogin keeps it. The word filter is official 3.4's local mode, which passes every line.
   - unit-tested: game `a_banned_sender_is_refused_with_the_ban_end_until_it_passes`, `a_banned_sender_in_a_single_world_hears_not_in_mp_mode_first`, `chatban_sets_the_end_from_now_and_off_lifts_it`; feature-social `a_banned_sender_is_refused_before_any_other_check_with_the_ban_end`, `a_ban_that_has_ended_lets_the_line_through`; player-core `a_basic_save_round_trips_every_field`
