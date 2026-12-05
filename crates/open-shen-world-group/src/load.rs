@@ -1522,7 +1522,7 @@ mod tests {
         unregister_dynamic_group,
     };
     use crate::group::MemberKind;
-    use crate::suite::set_suite;
+    use crate::suite::{RefreshRequest, SuiteRef, add_extra_suite, refresh, set_suite};
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
     use crate::variable::{set_variable, variable};
     use crate::vm::{ScriptInputs, run_lua_call};
@@ -2653,5 +2653,66 @@ function action_loaded(context, evt) Record(context, "loaded " .. evt.param1) en
         assert_eq!(variable(&harness.world, group, "x"), Some(5));
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.opened_chests.contains(&ConfigId(9)));
+    }
+
+    /// Group 133301038's two load triggers; its boss library's refreshes to the init suite.
+    const END_SUITE_LOAD: &str = r#"
+triggers = {
+    { config_id = 1038004, name = "GROUP_LOAD_38004", event = EventType.EVENT_GROUP_LOAD, source = "", condition = "", action = "action_EVENT_GROUP_LOAD_38004", trigger_count = 0 },
+    { config_id = 50000001, name = "tri_BossBattleInit", event = EventType.EVENT_GROUP_LOAD, source = "", condition = "", action = "action_BossBattleInit", trigger_count = 0 },
+}
+init_config = { suite = 1, end_suite = 6, rand_suite = false }
+suites = {
+    { triggers = { "tri_BossBattleInit" }, rand_weight = 100 },
+    { rand_weight = 100 },
+    { rand_weight = 100 },
+    { rand_weight = 100 },
+    { rand_weight = 100 },
+    { triggers = { "GROUP_LOAD_38004" }, rand_weight = 100 },
+}
+function action_EVENT_GROUP_LOAD_38004(context, evt) Record(context, "end suite") return 0 end
+function action_BossBattleInit(context, evt) Record(context, "init") SetSuite(context, 1) return 0 end
+"#;
+
+    fn reloaded(harness: &mut Harness, scene: Entity, group: Entity) -> Entity {
+        unload_group(&mut harness.world, group, UnloadReason::Gm);
+        harness.settle();
+        harness.log();
+
+        harness.load(scene, 1)
+    }
+
+    #[test]
+    fn a_gm_refresh_to_the_end_suite_runs_its_load_trigger_on_the_next_load() {
+        let groups = [(1, NEAR, END_SUITE_LOAD)];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        let group = harness.load(scene, 1);
+        assert_eq!(harness.log(), ["1 init"]);
+
+        let request = RefreshRequest {
+            suite: SuiteRef::Index(6),
+            exclude_current: false,
+            chest_records: ChestRecords::Clear,
+        };
+        refresh(&mut harness.world, group, request).unwrap();
+        harness.settle();
+        let group = reloaded(&mut harness, scene, group);
+
+        assert_eq!(harness.log(), ["1 end suite"]);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 6);
+    }
+
+    #[test]
+    fn an_extra_end_suite_runs_its_load_trigger_before_the_init_suites_refresh() {
+        let groups = [(1, NEAR, END_SUITE_LOAD)];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        let group = harness.load(scene, 1);
+        add_extra_suite(&mut harness.world, group, 6).unwrap();
+        harness.settle();
+
+        let group = reloaded(&mut harness, scene, group);
+
+        assert_eq!(harness.log(), ["1 end suite", "1 init"]);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
     }
 }
