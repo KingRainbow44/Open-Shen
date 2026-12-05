@@ -18,12 +18,28 @@ pub fn check_chat_text(text: &str) -> Result<(), Retcode> {
         return Err(Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE);
     }
 
+    check_utf8_len(text, CHAT_TEXT_MAX_CHARS).map_err(|refusal| match refusal {
+        Utf8Refusal::Unsupported => Retcode::PRIVATE_CHAT_CONTENT_NOT_SUPPORTED,
+        Utf8Refusal::TooLong => Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG,
+    })
+}
+
+/// Official `checkStrUtf8Len`'s raw codes 130 and 131, which each caller maps to its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Utf8Refusal {
+    /// A control character or a four byte one (an emoji).
+    Unsupported,
+    TooLong,
+}
+
+/// Official 3.4 `checkStrUtf8Len`: whichever refusal comes first in `text` wins.
+pub fn check_utf8_len(text: &str, max_chars: usize) -> Result<(), Utf8Refusal> {
     for (count, character) in text.chars().enumerate() {
         if character <= '\u{1f}' || character.len_utf8() > 3 {
-            return Err(Retcode::PRIVATE_CHAT_CONTENT_NOT_SUPPORTED);
+            return Err(Utf8Refusal::Unsupported);
         }
-        if count == CHAT_TEXT_MAX_CHARS {
-            return Err(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG);
+        if count == max_chars {
+            return Err(Utf8Refusal::TooLong);
         }
     }
 
@@ -182,6 +198,17 @@ mod tests {
         assert_eq!(check_chat_text("a\nb"), unsupported);
         assert_eq!(check_chat_text("\u{1f}"), unsupported);
         assert_eq!(check_chat_text("smile \u{1f600}"), unsupported);
+    }
+
+    #[test]
+    fn utf8_len_refuses_whichever_comes_first() {
+        let too_long = Err(Utf8Refusal::TooLong);
+        let unsupported = Err(Utf8Refusal::Unsupported);
+
+        assert_eq!(check_utf8_len("abc", 3), Ok(()));
+        assert_eq!(check_utf8_len("abcd\u{1f600}", 3), too_long);
+        assert_eq!(check_utf8_len("a\u{1f600}bcd", 3), unsupported);
+        assert_eq!(check_utf8_len("a\tb", 3), unsupported);
     }
 
     #[test]
