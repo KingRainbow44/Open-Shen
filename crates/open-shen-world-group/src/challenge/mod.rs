@@ -997,47 +997,57 @@ fn for_conds(
     mut step: impl FnMut(&mut Cond, u64) -> Vec<Effect>,
 ) {
     for index in indices {
-        let count = slots(world, group)
+        let Some((trans_no, count)) = slots(world, group)
             .and_then(|slots| slots.get(*index))
             .filter(|challenge| challenge.start_ms.is_some())
-            .map_or(0, |challenge| challenge.conds.len());
+            .map(|challenge| (challenge.trans_no.clone(), challenge.conds.len()))
+        else {
+            continue;
+        };
         for position in 0..count {
             let now = scene_ms(world, group);
-            let Some(effects) = with_cond(world, group, *index, position, |cond| step(cond, now))
+            let run = (*index, trans_no.as_str());
+            let Some(effects) = with_cond(world, group, run, position, |cond| step(cond, now))
             else {
                 break;
             };
-            apply(world, group, *index, position, effects);
+            apply(world, group, run, position, effects);
         }
     }
 }
 
-/// Runs `step` on an unfinished condition; `None` once the challenge is gone.
+/// Runs `step` on an unfinished condition; `None` once the run (index and `trans_no`) is gone.
 fn with_cond(
     world: &mut World,
     group: Entity,
-    index: ChallengeIndex,
+    (index, trans_no): (ChallengeIndex, &str),
     position: usize,
     step: impl FnOnce(&mut Cond) -> Vec<Effect>,
 ) -> Option<Vec<Effect>> {
     let mut slots = world.get_mut::<ChallengeSlots>(group)?;
-    let cond = slots.challenges.get_mut(&index)?.conds.get_mut(position)?;
+    let challenge = slots
+        .challenges
+        .get_mut(&index)
+        .filter(|challenge| challenge.trans_no == trans_no)?;
+    let cond = challenge.conds.get_mut(position)?;
     if cond.is_finished() {
         return Some(Vec::new());
     }
     Some(step(cond))
 }
 
+/// Stops once the run is gone, so a challenge begun at its index gets none of its effects.
 fn apply(
     world: &mut World,
     group: Entity,
-    index: ChallengeIndex,
+    (index, trans_no): (ChallengeIndex, &str),
     position: usize,
     effects: Vec<Effect>,
 ) {
     for effect in effects {
         let Some(challenge) = slots(world, group)
             .and_then(|slots| slots.get(index))
+            .filter(|challenge| challenge.trans_no == trans_no)
             .cloned()
         else {
             return;
@@ -2675,6 +2685,29 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let table = harness.world.get::<crate::trigger::TriggerTable>(group);
         let table = table.unwrap();
         assert_eq!(table.slot("a_tagged").unwrap().count, 1);
+    }
+
+    #[test]
+    fn a_challenge_restarted_by_its_finish_trigger_misses_the_old_run_s_kill() {
+        let (mut harness, group) = restart_group();
+        let (index, id) = (ChallengeIndex(1), ChallengeId(11));
+        begin(&mut harness.world, group, index, id, vec![7, 1, 5]).unwrap();
+        harness.settle();
+
+        let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
+        harness.kill(monster);
+
+        let script: Vec<String> = harness
+            .log()
+            .into_iter()
+            .filter(|line| line.contains("won") || line.contains("began"))
+            .collect();
+        assert_eq!(script, ["7 won 1", "7 began true"]);
+        let restarted = slots(&harness.world, group)
+            .and_then(|slots| slots.get(index))
+            .unwrap();
+        assert_eq!(restarted.id, ChallengeId(1));
+        assert_eq!(restarted.conds[1].notify_value(), Some(0));
     }
 
     #[test]
