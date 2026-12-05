@@ -165,24 +165,40 @@ the refused ones to the lists below, so a new row or a new class shows.
   `PROP_PLAYER_MUSIC_GAME_BOOK_COIN` (10058), with `MUSIC_GAME_BOOK_COIN_NOT_ENOUGH` (1652) and
   `MUSIC_GAME_BOOK_COIN_EXCEED_LIMIT` (1651). The client's `PropType` has no wait-sub prop for
   it, so it carries no debt, as Resin; it has no cap below `u32` (client recovery, not 3.4).
+  The Beyond exchange coins (they price shop 103000) are `Currency::BeyondCostumeGachaCoin` (232,
+  `PROP_PLAYER_BEYOND_COSTUME_GACHA_COIN` 10065) and `Currency::BeyondCostumeTransCoin` (234,
+  `PROP_PLAYER_BEYOND_COSTUME_TRANS_COIN` 10061), each owing on its `PROP_PLAYER_BEYOND_WAIT_SUB_*`
+  prop (10066, 10062), with the 7.2 client's `RET_BEYOND_COSTUME_GACHA_COIN_*` (16013, 16014) and
+  `RET_BEYOND_COSTUME_TRANS_COIN_*` (16019, 16020), which base `retcode.proto` lacks; no cap below
+  `u32`. The mapping is the 7.2 client's virtual item count lookup (below).
 - Applied on gain (`AppliedVirtual`): the exps (101, 102, 105, 121, 146), the reputation exps
   (city rows' `virtualItemId`, 314 to 318) and the tribe exps (`TribeExp`, the
   `TribalReputation` rows' `virtualItemId`, 319 to 324 in 7.2), each emitting `ItemsObtained`
   for its feature.
 - An activity's own counter (official `addActivityCoin`, `addActivityGeneralCoin` and each
   activity's `add*`): the ones a kind keeps (114, 119, 122, 129, 130, 132 to 134, 147 to 150,
-  109, 110) and the `ActivityCoins` ones (062). The rest stay refused: official refuses each
-  while its activity is absent, and no kind on main keeps them: 111 to 113, 116, 118, 120, 124
-  to 126, 131, 135, 136, 138, 140, 141, 143 to 145, 153, and 117 (the mechanicus comp's coin).
+  109, 110) and the `ActivityCoins` ones (062), 168 among them (assumption, below). The rest
+  stay refused: official refuses each while its activity is absent, and no kind on main keeps
+  them: 111 to 113, 116, 118, 120, 124 to 126, 131, 135, 136, 138, 140, 141, 143 to 145, 153,
+  and 117 (the mechanicus comp's coin).
 - Refused by official 3.4 itself, so refused here: 108 (aster progress), 123, 142, 155 and 156
   (no `addVirtualItem` case).
-- Post-3.4 with no recovered storage, refused until one is recovered: 157 to 189, 191 to 200,
-  206 (the `SHOP_TYPE_NPC_WOLF_POSE` 2100 coin; the client's `PropType` has no prop for it and
-  its client read is open question 1), 231 to 245 (the Beyond coins: the 7.2 `PropType` has
-  eight `PROP_PLAYER_BEYOND_*` coin props, but which id each holds is not recovered; 232 and 234
-  price the Beyond exchange shop 103000) and 401 to 407. 168 is the coin of the treasure hunt V4
-  activity (5174's `activityCoinIdList`, priced by shop 1041); official 3.4 has no such
-  activity, and how the 7.2 client reads it is not recovered either.
+- Post-3.4 with no storage built, refused: 157 to 167, 169 to 189, 191 to 200, 206 (the
+  `SHOP_TYPE_NPC_WOLF_POSE` 2100 coin, open question 1), 231, 233, 235 to 245 (the other Beyond
+  coins, below) and 401 to 407. 168, the coin of the treasure hunt V4 activity (5174's
+  `activityCoinIdList`, priced by shop 1041), is an `ActivityCoins` coin: official 3.4 has no
+  such activity, and the 7.2 client's lookup reads 168 through its activity module, as it reads
+  190 (assumption banked 12-05).
+
+The 7.2 client's virtual item count lookup (`JCADOHBKLOC.LHPFBPGDCLG`, 0x148450A90) reads a
+`PropType` for 201 (10015), 202 (10016), 203 (10025), 204 (10042), 205 (10045), 106 (10020), 107
+(10027), 206 (10053, `PROP_PLAYER_ROLE_COMBAT_COIN`), 207 (10058), 231 (10063, `BEYOND_MCOIN`),
+232 (10065, `BEYOND_COSTUME_GACHA_COIN`), 233 (10069, `BEYOND_ATTENDANCE_COIN`), 234 (10061,
+`BEYOND_COSTUME_TRANS_COIN`), 236 (10067, `BEYOND_COSTUME_GACHA_FREE_COIN`), 241 (10076,
+`BEYOND_DLC_COIN`), 242 (10078, `BEYOND_DLC_FREE_COIN`) and 244 (10082, `BEYOND_FREE_MCOIN`);
+the activity coins (122, 130, 137 to 139, 145, 153, 160 to 163, 166 to 168, 170, 171, 174, 176,
+179, 182, 190, 197) through the activity module, the rest through a general count. Only 232 and
+234 are built of the Beyond ones: the others price nothing the server sells yet.
 
 ### The material map (`stacks.rs`)
 
@@ -1778,11 +1794,13 @@ gadgets) under the feature each proves:
 
 ## Open questions
 
-1. Virtual item 206 (the pose shop coin, shop type 2100; rewards 700111 to 700133 grant it):
-   official 3.4 has no such item and the 7.1 and 7.2 client's `PropType` has no prop for it, so
-   how the 7.2 client reads its count (a bag stack, as the client's virtual item lookup falls
-   back to for ids it has no branch for, or some feature's notify) is not recovered. It stays
-   refused until a static read of that lookup (062 client recovery r101) names its branch for 206.
+1. Virtual item 206 (the pose shop coin, shop type 2100; rewards 700111 to 700113 grant one
+   each): the 7.2 client's virtual item count lookup (0x148450A90, case 206) reads it from
+   `PROP_PLAYER_ROLE_COMBAT_COIN` (10053), and 7.2 has `RET_ROLE_COMBAT_COIN_NOT_ENOUGH` (1603) and
+   `_EXCEED_LIMIT` (1602). Here `feature-role-combat` writes that prop as the Theater run's coin
+   (reset to 0 with the run). Holding 206 as a currency on 10053 would give the prop two writers,
+   so it stays refused until it is decided which one 10053 is: the run coin, or a kept 206 count
+   with the run coin only in `RoleCombatCoinChangeNotify`.
 
 Answered and written into the design above: the exceed notify (`ActionReason` is a
 struct carrying the official show flag and message type, and the checks send the notify), and the
@@ -2739,3 +2757,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `tests/pack.rs` `every_7_2_virtual_item_classifies_or_is_listed_as_unhandled`; feature-shop
   `music_game_book_goods_are_bought_with_its_coin`. In-game checks under ACC-337 and FEA-40, not
   run.
+- [12-05-2026] (review fixes, `fix/player-core-virtual-shop-currencies`): the 7.2 client's
+  virtual item count lookup (above) confirms 207 on 10058 and names the Beyond coins' props, so
+  232 and 234 are currencies on 10065 and 10061, owing on 10066 and 10062. 168 is an
+  `ActivityCoins` coin. 206 is read from 10053, which the Theater run coin already writes, so it
+  stays refused (open question 1). Tests: player-core
+  `the_beyond_exchange_coins_are_granted_onto_their_7_2_props`,
+  `the_treasure_hunt_coin_is_kept_on_the_activity_coins`, the currency golden lists, and the pack
+  test pinning 232, 234, 168 and the `TribeExp` class of 319 to 324. In-game checks under ACC-337,
+  not run.
