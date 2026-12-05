@@ -1685,8 +1685,8 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   - 047 has no `finish_scene_challenges`, `FinishReason::DungeonSettled`, `SceneDungeonType` or
     `challenge_timing`: settle step 3 is skipped and the `SceneDungeonType` task stays open.
   - 049 has no `SpawnLevelOverride`; nothing is inserted for it.
-  - The protocol has no `SettleShowType`: `def.rs` keeps its own `SettleShow`, and the notify
-    leaves `settle_show` empty.
+  - The protocol has no `SettleShowType`: `def.rs` keeps its own `SettleShow`, whose `code` is
+    the notify's `settle_show` key.
   - Official over the plan: `reviveMaxCount` is one shared pool and absent is 0; a failed
     challenge leaves its condition unmet; `KillMonster` reads its count param; the result is
     checked only when a condition changes; the fallen are revived only on success.
@@ -2041,8 +2041,9 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   prompt's give up with `is_quit_immediately` settles as failed and leaves at once, as official
   `handlePlayerQuitDungeon` does; a tower level's fail sends the empty end notify official sends
   (`is_success` false, `continue_state` 0). Why the 7.2 client shows no Abyss failure screen is
-  open: official also fills `settle_show` and `strengthen_point_data_map`, the second from
-  server-only base scores and with an unmapped 7.2 `StrengthenPointData`. In-game checks on
+  open: official also fills `settle_show` (sent since the 12-04 audit below) and
+  `strengthen_point_data_map`, the second from server-only base scores and with an unmapped 7.2
+  `StrengthenPointData`. In-game checks on
   `settle.rs`, `revive.rs` and `statue.rs` reworded or unticked, not run.
 - [11-23-2026] (14:15:39) Client recovery batch 7 (009): the 7.2 client shows the Abyss failure
   screen (its dungeon end dialog) only when `DungeonSettleNotify.strengthen_point_data_map` is not
@@ -2705,5 +2706,5 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
 - [12-04-2026] (23:30:00) On `fix/dungeon-release-audit`, the release audit of the domain flow
   against official 3.4: `DungeonSettleNotify` now carries `settle_show` as official
   `composeDungeonSettleNotify` fills it (key `SettleShow::code`, one value per show, a chest count
-  followed by 0), so the 307 daily domains send their time cost; the deviation note above that
-  leaves it empty no longer holds. DUN-39's check is reworded and unticked.
+  followed by 0), so the 307 daily domains send their time cost; the deviation note above is
+  reworded to match. DUN-39's check is reworded and unticked.
