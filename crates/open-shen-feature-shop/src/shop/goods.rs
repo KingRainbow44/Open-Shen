@@ -183,7 +183,7 @@ pub fn bought_now(
 }
 
 /// Official `getPreGoodsIdVecByShopType` and `getPreGoodsIdVecBySheetId`, ascending.
-pub(crate) fn pre_goods_ids(goods: &Table<ShopGoodsRow>, row: &ShopGoodsRow) -> Vec<u32> {
+pub fn pre_goods_ids(goods: &Table<ShopGoodsRow>, row: &ShopGoodsRow) -> Vec<u32> {
     let others = goods.iter();
     let mut ids: Vec<u32> = match row.precondition {
         ShopPrecondition::Specify => {
@@ -206,6 +206,14 @@ pub(crate) fn pre_goods_ids(goods: &Table<ShopGoodsRow>, row: &ShopGoodsRow) -> 
     ids.sort_unstable();
 
     ids
+}
+
+/// Official `fillPreGoodsIdList`: as `pre_goods_ids`, but `_SPECIFY` sends its scalar param.
+pub(crate) fn shown_pre_goods_ids(goods: &Table<ShopGoodsRow>, row: &ShopGoodsRow) -> Vec<u32> {
+    match row.precondition {
+        ShopPrecondition::Specify => vec![row.precondition_param],
+        _ => pre_goods_ids(goods, row),
+    }
 }
 
 /// Official `checkGoodsBoughtNumSatisfy`: at its limit, or bought once when unlimited.
@@ -735,6 +743,26 @@ mod tests {
 
         assert_eq!(pre_goods_ids(&table, &specify("102505")), [102505]);
         assert!(pre_goods_ids(&table, &specify("")).is_empty());
+    }
+
+    #[test]
+    fn a_specify_goods_shows_its_scalar_param_but_checks_its_list() {
+        let specify = ShopGoodsRow {
+            precondition: ShopPrecondition::Specify,
+            precondition_param: 102504,
+            precondition_param_list: vec!["102505".to_owned(), String::new()],
+            ..row()
+        };
+        let rest = ShopGoodsRow {
+            goods_id: 2,
+            precondition: ShopPrecondition::Rest,
+            ..row()
+        };
+        let table = Table::from_rows("goods", vec![row(), rest.clone()]).unwrap();
+
+        assert_eq!(shown_pre_goods_ids(&table, &specify), [102504]);
+        assert_eq!(pre_goods_ids(&table, &specify), [102505]);
+        assert_eq!(shown_pre_goods_ids(&table, &rest), [201001]);
     }
 
     #[test]

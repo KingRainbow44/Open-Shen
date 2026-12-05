@@ -161,8 +161,9 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   once when unlimited (`checkGoodsBoughtNumSatisfy`). The pre goods (official
   `getPreGoodsIdVecByShopType` and `BySheetId`, `pre_goods_ids`) are the goods in slot 0 of the
   list for `_SPECIFY`, every other goods of the shop type outside a sheet for `_REST`, and every
-  other goods of the sheet for `_SHEET_REST`; none never holds. `ShopGoods.pre_goods_id_list`
-  carries them ascending, as official `fillPreGoodsIdList`.
+  other goods of the sheet for `_SHEET_REST`, whatever its shop; none never holds.
+  `ShopGoods.pre_goods_id_list` carries them ascending, but a `_SPECIFY` goods sends its scalar
+  `preconditionParam` (official `fillPreGoodsIdList`, `shown_pre_goods_ids`).
   Every other precondition (card game level 988 rows, the rest under 40 each) reads another
   leaf and hides the goods until a read for it exists.
 - `bought` counts only if `period_start(cycle, last_buy) == period_start(cycle, now)`, so a cycle
@@ -1568,3 +1569,7 @@ recharge) under the feature each proves:
   `option_idx` at once (official `takeBattlePassReward`; the 7.2 paid track's talent book and
   weapon chests), and its reply shows the pick; player-core's `selected_items` names it. Tests
   seen failing first. In-game check under FEA-50, not run.
+- [12-05-2026] Review fixes: a claim with a pick checks room for it first (a full weapon bag
+  refuses the claim instead of keeping the chest under a false popup); the reply shows what
+  `consume` granted (`ItemEffect::Picked`) or the chest; `_SPECIFY` sends its scalar param. Tests
+  seen failing first. FEA-50's ticked level 1 check unticked, as `on_take_reward` changed.

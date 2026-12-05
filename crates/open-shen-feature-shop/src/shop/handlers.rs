@@ -277,7 +277,7 @@ fn fill_goods(world: &World, row: &ShopGoodsRow, view: &GoodsView) -> Option<Sho
     Some(ShopGoods {
         goods_item: Some(goods_item),
         cost_item_list: row.cost_items.iter().map(param).collect(),
-        pre_goods_id_list: goods::pre_goods_ids(&data.shop().goods, row),
+        pre_goods_id_list: goods::shown_pre_goods_ids(&data.shop().goods, row),
         secondary_sheet_id: row.secondary_sheet_id,
         bought_num: view.bought,
         max_level: row.max_player_level,
