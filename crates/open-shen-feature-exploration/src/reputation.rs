@@ -12,9 +12,9 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{
     ActionReasonType, CityReputationDataNotify, CityReputationExploreInfo, CityReputationHuntInfo,
     CityReputationInfo, CityReputationLevelupNotify, CityReputationQuestInfo,
-    CityReputationRewardInfo, CityReputationRewardType, CityReputationSimpleInfo,
-    GetCityReputationInfoReq, GetCityReputationInfoRsp, GetCityReputationMapInfoReq,
-    GetCityReputationMapInfoRsp, TakeCityReputationExploreRewardReq,
+    CityReputationRequestInfo, CityReputationRewardInfo, CityReputationRewardType,
+    CityReputationSimpleInfo, GetCityReputationInfoReq, GetCityReputationInfoRsp,
+    GetCityReputationMapInfoReq, GetCityReputationMapInfoRsp, TakeCityReputationExploreRewardReq,
     TakeCityReputationExploreRewardRsp, TakeCityReputationLevelRewardReq,
     TakeCityReputationLevelRewardRsp, TakeCityReputationParentQuestReq,
     TakeCityReputationParentQuestRsp,
@@ -352,13 +352,17 @@ pub(crate) fn next_refresh_secs(world: &World) -> u32 {
 
 /// Official `CityReputation::toClient`.
 fn info(world: &mut World, player: Entity, city: CityId) -> Result<CityReputationInfo, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    if is_tribe_city(data.exploration(), city) {
+        return Ok(tribe_city_info());
+    }
+
     check_open(world, player, city)?;
     let request_open = is_entrance_open(world, player, city, ReputationEntrance::Request);
     if request_open {
         request::try_refresh(world, player, city);
     }
     let record = record(world, player, city).ok_or(Retcode::FAIL)?;
-    let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
 
     let quest_open = is_entrance_open(world, player, city, ReputationEntrance::Quest);
@@ -418,6 +422,23 @@ fn info(world: &mut World, player: Entity, city: CityId) -> Result<CityReputatio
         total_accept_request_num: request::accepted_num(world, player),
         ..CityReputationInfo::default()
     })
+}
+
+/// Natlan: tribes and no city row. The 7.2 client asks its info anyway and reads every page.
+fn is_tribe_city(tables: &ExplorationTables, city: CityId) -> bool {
+    let has_tribes = tables.tribes.iter().any(|row| row.city_id == city.0);
+
+    has_tribes && tables.reputation_cities.get(city.0).is_none()
+}
+
+fn tribe_city_info() -> CityReputationInfo {
+    CityReputationInfo {
+        quest_info: Some(CityReputationQuestInfo::default()),
+        request_info: Some(CityReputationRequestInfo::default()),
+        explore_info: Some(CityReputationExploreInfo::default()),
+        hunt_info: Some(CityReputationHuntInfo::default()),
+        ..CityReputationInfo::default()
+    }
 }
 
 pub(crate) fn on_get_info(
@@ -920,6 +941,26 @@ mod tests {
         assert!(info.quest_info.unwrap().is_open);
         assert!(!info.request_info.unwrap().is_open);
         assert_eq!(info.next_refresh_time, 0);
+    }
+
+    #[test]
+    fn a_tribe_city_answers_its_info_with_every_page_closed() {
+        let mut harness = Harness::new();
+        let req = |city_id| GetCityReputationInfoReq {
+            city_id,
+            ..GetCityReputationInfoReq::default()
+        };
+
+        let tribal = harness.call(on_get_info, req(TRIBE_CITY));
+        let unknown = harness.call(on_get_info, req(99));
+
+        assert_eq!((tribal.retcode, tribal.city_id), (0, TRIBE_CITY));
+        let info = tribal.city_reputation_info.unwrap();
+        assert!(!info.explore_info.unwrap().is_open);
+        assert!(!info.quest_info.unwrap().is_open);
+        assert!(!info.request_info.unwrap().is_open);
+        assert!(!info.hunt_info.unwrap().is_open);
+        assert_eq!(unknown.retcode, Retcode::FAIL.0);
     }
 
     #[test]

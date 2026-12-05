@@ -102,6 +102,10 @@ pub(crate) const REST_SHOP: u32 = 3002;
 pub(crate) const REST_PRE: u32 = 700_001;
 pub(crate) const SPECIFY_GOODS: u32 = 700_002;
 pub(crate) const REST_GOODS: u32 = 700_003;
+/// A card for 600 music game book coins, the price of every 7.2 `SHOP_TYPE_MUSIC_GAME_BOOK` goods.
+pub(crate) const MUSIC_BOOK_SHOP: u32 = 2200;
+pub(crate) const MUSIC_BOOK_GOODS: u32 = 700_004;
+pub(crate) const MUSIC_BOOK_COIN: ItemId = ItemId(207);
 const ROTATE_ID: u32 = 77;
 
 pub(crate) const SCHEDULE: u32 = 7200;
@@ -240,6 +244,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         shop(DEPOT, 0),
         shop(PICK_ONE_SHOP, 0),
         shop(REST_SHOP, 0),
+        shop(MUSIC_BOOK_SHOP, 0),
     ];
     let limited = ShopGoodsRow {
         item_count: 2,
@@ -328,6 +333,13 @@ pub(crate) fn shop_tables() -> ShopTables {
         ShopGoodsRow {
             precondition: ShopPrecondition::Rest,
             ..goods(REST_GOODS, REST_SHOP, LIMITED_ITEM)
+        },
+        ShopGoodsRow {
+            cost_items: vec![ItemCount {
+                item: MUSIC_BOOK_COIN,
+                count: 600,
+            }],
+            ..goods(MUSIC_BOOK_GOODS, MUSIC_BOOK_SHOP, CARD_A_ITEM)
         },
     ];
     let rotates = ROTATE_LIST

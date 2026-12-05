@@ -236,6 +236,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **C-38** (waiting: pack script) Lithic Spear's Shield absorbed nothing and showed 0: the
   pack's `Card_Weapon_3114021` puts Shield points on the weapon, where official creates status
   301101 on the holder. Tests: GCG-73 (Lithic Spear).
+- [ ] **B-57** (207 fixed for rerun, 206 waiting) The music game book coin (207) and the pose shop
+  coin (206) could not be held, so their shops were unbuyable. 207 is now a currency on its 7.2
+  prop (ACC-337); 206 waits on a build (section 4). Tests: ACC-337, FEA-40.
+- [ ] **B-60** (fixed for rerun) The tribe exp item 319 could not be given, so no tribe level
+  reward could wait for the map's mark, and city 6's reputation info answered -1. 319 to 324 are
+  now tribe exp items (ACC-337) and city 6 answers its info (FEA-315). Tests: PRO-97, FEA-315.
 
 ## 2. Unbuilt work
 
@@ -273,6 +279,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.6** Profile: nickname, signature, birthday, name cards and pictures (1 test): ACC-57
 - [ ] **ACC 1.8** Player props, stamina and open states (4 tests): ACC-66, ACC-67, ACC-69
 - [ ] **ACC 1.9** Adventure rank and world level (1 test): ACC-75
+- [ ] **ACC 1.12** The bag: granting items (4 tests): ACC-337
 - [ ] **ACC 1.13** Bag limits and overflow (19 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (2 tests): ACC-103, ACC-104
 - [ ] **ACC 1.16** Item use and cooldowns (14 tests): ACC-114, ACC-299, ACC-304, ACC-305, ACC-308, ACC-310, ACC-342
@@ -405,7 +412,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.9** Ley line blossoms (3 tests): FEA-129, FEA-134, FEA-132
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (5 tests): FEA-149, FEA-304, FEA-370
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (5 tests): FEA-167, FEA-162
-- [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
+- [ ] **FEA 10.13** Tribal reputation (Natlan) (8 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (10 tests): FEA-176, FEA-173
 - [ ] **FEA 10.16** Gadgets (widgets) (21 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
 - [ ] **FEA 10.17** Matching and drafts (12 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
@@ -576,6 +583,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
 ### Waiting
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
+- [ ] build (who holds item 206, the pose shop coin: the 7.2 client reads it from `PLAYER_ROLE_COMBAT_COIN` (10053), the prop the Theater's run coin writes here; 055 open question 1): FEA-40 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
 - [ ] client recovery (the 7.2 schema does not list `RoguelikeGadgetInfo`'s fields, so the operators' room info goes out at the base numbers): FEA-283 (test)

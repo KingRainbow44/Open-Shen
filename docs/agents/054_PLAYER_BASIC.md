@@ -424,8 +424,10 @@ pub enum PlayerProp {
     SpringAutoUsePercent = 10005, CurClimateMeter = 10035, CurClimateType = 10036,
     CurClimateAreaId = 10037, CurClimateAreaClimateType = 10038, IsDiveable = 10048,
     MaxDiveStamina = 10049, CurPersistDiveStamina = 10050, RoleCombatCoin = 10053,
-    CurPhlogiston = 10054, WaitSubHcoin = 10022, WaitSubScoin = 10023, WaitSubMcoin = 10026,
-    WaitSubHomeCoin = 10043, WaitSubGcgCoin = 10046,
+    CurPhlogiston = 10054, MusicGameBookCoin = 10058, BeyondCostumeTransCoin = 10061,
+    BeyondCostumeGachaCoin = 10065, WaitSubHcoin = 10022, WaitSubScoin = 10023,
+    WaitSubMcoin = 10026, WaitSubHomeCoin = 10043, WaitSubGcgCoin = 10046,
+    WaitSubBeyondCostumeTransCoin = 10062, WaitSubBeyondCostumeGachaCoin = 10066,
 }
 impl PlayerProp {
     pub const fn id(self) -> u32;
@@ -454,8 +456,9 @@ pub fn is_open(world: &World, player: Entity, id: OpenStateId) -> bool;
 ```
 
 Ownership: `Basic` props live in `PlayerProps`. `Currency` props (`Hcoin`, `Scoin`, `Mcoin`,
-`HomeCoin`, `Resin`, `LegendaryKey`, `GcgCoin`) are not stored here: they are entries of 055's
-material map, read through `item::Currency::from_prop` (human: currencies are part of the map).
+`HomeCoin`, `Resin`, `LegendaryKey`, `GcgCoin`, `MusicGameBookCoin`, the two Beyond coins and the
+wait-sub props) are not stored here: they are entries of 055's material map, read through
+`item::Currency::from_prop` (human: currencies are part of the map).
 `Stamina` props (`CurPersistStamina`, `CurTemporaryStamina`) are read from 020's shared `Stamina`;
 `MaxStamina` is a `Basic` prop. `Feature` props (`ForgePoint`, `LegendaryDailyTaskNum`,
 `MpSettingType`, `IsGameTimeLocked`) are written by the owning plan through `set_prop`; a first
@@ -2085,3 +2088,10 @@ each proves:
   `a_new_account_skips_the_login_refresh_but_stamps_today`, seen failing first. Not changed:
   `stamp_login` keeps `cur` at the later of the saved login and now, where official sets now; the
   later clock rule above (q151) needs it, or a login watcher counts a shifted day twice.
+- [12-05-2026] (055 knock-on, B-57): `MusicGameBookCoin` (10058, the 7.1 client's
+  `PROP_PLAYER_MUSIC_GAME_BOOK_COIN`, after its `PROP_IS_ONLY_MP_WITH_PLATFORM_PLAYER` 10057) is a
+  `Currency` prop, the music game book coin 207 of 055's material map.
+- [12-05-2026] (055 knock-on, review fixes): the 7.2 client's `PropType` values (not their
+  declaration order) confirm `MusicGameBookCoin` at 10058. `BeyondCostumeTransCoin` (10061),
+  `BeyondCostumeGachaCoin` (10065) and their wait-sub props (10062, 10066) are `Currency` props:
+  055's coins 234 and 232 and what is owed of them.
