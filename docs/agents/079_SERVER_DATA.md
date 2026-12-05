@@ -968,7 +968,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Plans:** `048_WORLD_GADGET.md`, `049_WORLD_MONSTER_NPC.md` (`open-shen-world-gadget`,
   `Server/DropMaterial.json`, `[game.world.drop]`).
 - **Missing:** official 3.4's `MAX_SPLIT_COUNT` (30 today, from 7.2 behaviour); the range of
-  `getDropSurroundPlayers` (owners are the killer or the world owner today);
+  `getDropSurroundPlayers` (owners are the killer or the world owner today; its list is also who
+  qualifies for a boss chest, official `onBossMonsterDie`, so it bounds the co-op claim range);
   `KillDropSightRange`. The material `autoEnterBag` flag is not here: the pack seeds its column
   (018, format 2.12).
 - **Why server-side:** server code constants.
