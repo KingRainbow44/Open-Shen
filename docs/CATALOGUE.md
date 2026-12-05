@@ -1537,9 +1537,13 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - see also: CMB-134
   - [x] **In-game:** with a full-HP team, type `hp 50 @<uid>` on stdin; the reply says `set <n> avatars to 50% of their max HP` and every team member's HP bar is at half.
 - [x] **ACC-322** `kill self` takes every living field avatar's HP to 0 with `PLAYER_DIE_KILL_BY_MONSTER`, the current avatar last, so the team is not revivable after all dead and the die prompt, revive and settle rules all run as for a real wipe (official GM `KILL SELF`'s `allAvatarDie` keeps HP, which only slips a dungeon team back); refused with no current avatar in a scene, and under godmode.
-  - unit-tested: game `kill_self_takes_the_living_field_team_to_zero_hp_as_killed_by_a_monster`, `kill_self_takes_the_current_avatar_last_so_its_death_marks_the_wipe`, `kill_self_under_godmode_says_the_team_is_still_up`, `kill_takes_only_self_and_needs_a_current_avatar_in_a_scene`
+  - unit-tested: game `kill_self_takes_the_living_field_team_to_zero_hp_as_killed_by_a_monster`, `kill_self_takes_the_current_avatar_last_so_its_death_marks_the_wipe`, `kill_self_under_godmode_says_the_team_is_still_up`, `kill_takes_self_an_entity_id_or_a_config_and_self_needs_a_current_avatar`
   - see also: DUN-94, DUN-119
   - [x] **In-game:** with `godmode off`, type `dungeon 4382 @<uid>`, then `kill self @<uid>`; the reply says `the field team is down`, every portrait greys out and the die prompt offers revive.
+- [x] **ACC-343** `kill <entity_id>` (official GM `KILL ENTITY`) and `kill config <config_id>` (the living group member of that config nearest the current avatar) kill one monster or gadget of the player's scene through `killall`'s death path (`SUB_GM`, the current avatar the killer: drops, group events, `OnDie`); anything but a monster or gadget, an id not in the scene, the dead, a gadget with no HP and a monster held by its limbo floor are refused.
+  - unit-tested: game `kill_config_takes_the_nearest_living_monster_of_that_config_in_the_scene`, `kill_an_entity_id_kills_that_monster_or_gadget_alone_as_the_current_avatar`, `kill_refuses_an_avatar_an_unknown_id_and_the_dead`, `kill_takes_self_an_entity_id_or_a_config_and_self_needs_a_current_avatar`
+  - see also: WLD-317
+  - [ ] **In-game:** type `spawn monster 21010101 2 1 --ahead 5 @<uid>`, then `kill <entity id> @<uid>` with the entity id of one of the two hilichurls (from the gate trace's `SceneEntityAppearNotify`); the reply says `killed entity <id>`, that hilichurl falls and drops as if beaten, and the other stands. Then `kill <the avatar's entity id> @<uid>`; the reply says `entity <id> is not a monster or gadget` and the avatar is unharmed.
 - [x] **ACC-226** `heal` revives and refills every field avatar.
   - unit-tested: game `heal_restores_every_team_avatar`, `heal_takes_no_arguments`
   - [x] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply says `healed <n> avatars` and every team member's HP bar is full again.
@@ -6579,8 +6583,9 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_policy_kill_keeps_a_suite_gadget_leaving_without_a_death_dead`; resources
     `a_7_2_summon_reads_its_alive_by_owner_key`,
     `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`
-  - [ ] **In-game:** let a Cryo Cicin Mage summon her cicins, then kill her; the cicins die with
-    her.
+  - [ ] **In-game:** `spawn monster 23040101 1 1 --ahead 5 @<uid>` (the Cryo Cicin Mage), let her
+    summon her cicins (26060301), then `kill <her entity id> @<uid>` (ACC-343) so only she is
+    killed; the cicins die with her.
   - [x] **In-game:** trigger a group whose script removes one of its starting gadgets by config
     (`RemoveEntityByConfigId`), walk away until the group unloads, then come back; the gadget stays
     gone until the group refreshes.

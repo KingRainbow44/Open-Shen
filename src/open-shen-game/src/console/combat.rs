@@ -1,25 +1,26 @@
-//! The custom `killall`, `kill self`, `energy`, `hp` and `serverbuff` commands.
+//! The custom `killall`, `kill`, `energy`, `hp` and `serverbuff` commands.
 
-use open_shen_ecs::prelude::{Entity, ObjectGuid, SignalQueue, World};
+use open_shen_ecs::prelude::{Entity, ObjectGuid, Or, SignalQueue, With, World};
 use open_shen_player_core::intent::{AddServerBuff, DelServerBuff};
 use open_shen_proto::game::PropChangeReason;
-use open_shen_types::{GroupId, LifeState, PlayerDieType};
+use open_shen_types::{ConfigId, EntityId, GroupId, LifeState, PlayerDieType};
 use open_shen_world_combat::{
     Blocked, EnergyGain, FightProps, HpChange, HpOutcome, HpReason, Life, add_energy,
     add_special_energy, all_avatars_dead, change_hp, kill, original_player, set_hp_ratio,
 };
-use open_shen_world_gadget::{Monster, MonsterKind, kill_monster};
+use open_shen_world_gadget::{Gadget, Monster, MonsterKind, kill_monster};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::aoi::PlayerView;
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::{current_avatar, on_field};
 
 const KILL_ALL_USAGE: &str = "usage: killall [all|group_id] [force]";
 const SERVER_BUFF_USAGE: &str = "usage: serverbuff add|del <buff_id>";
 const HP_USAGE: &str = "usage: hp <percent from 1 to 100>";
-const KILL_USAGE: &str = "usage: kill self";
+const KILL_USAGE: &str = "usage: kill self|<entity_id>|config <config_id>";
 
 /// Which monsters `killall` kills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,15 +169,128 @@ pub(super) fn hp(
     )])
 }
 
-/// A real wipe at 0 HP; official GM `KILL SELF` keeps HP, so a dungeon team just slips back.
+/// What `kill` takes down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KillTarget {
+    Team,
+    Entity(EntityId),
+    NearestOfConfig(ConfigId),
+}
+
+/// Official GM `KILL SELF` or `KILL ENTITY`; `config` picks the nearest member of a config.
 pub(super) fn kill_creature(
     world: &mut World,
     player: Entity,
     args: &[String],
 ) -> Result<Vec<String>, String> {
-    if !matches!(args, [word] if word.eq_ignore_ascii_case("self")) {
-        return Err(KILL_USAGE.to_owned());
+    let target = match kill_target(args)? {
+        KillTarget::Team => return kill_team(world, player),
+        KillTarget::Entity(id) => {
+            let scene = world
+                .get::<ScenePresence>(player)
+                .ok_or("the player is in no scene")?
+                .scene;
+            entity_by_id(world, scene, id)
+                .ok_or_else(|| format!("no entity {} in the player's scene", id.raw()))?
+        }
+        KillTarget::NearestOfConfig(config) => nearest_of_config(world, player, config)?,
+    };
+
+    kill_one(world, player, target)
+}
+
+fn kill_target(args: &[String]) -> Result<KillTarget, String> {
+    let target = match args {
+        [word] if word.eq_ignore_ascii_case("self") => Some(KillTarget::Team),
+        [id] => id
+            .parse()
+            .ok()
+            .map(|id| KillTarget::Entity(EntityId::from_raw(id))),
+        [word, id] if word.eq_ignore_ascii_case("config") => id
+            .parse()
+            .ok()
+            .map(|id| KillTarget::NearestOfConfig(ConfigId(id))),
+        _ => None,
+    };
+    target.ok_or_else(|| KILL_USAGE.to_owned())
+}
+
+/// The living monster or gadget of group config `config` nearest the current avatar.
+fn nearest_of_config(
+    world: &mut World,
+    player: Entity,
+    config: ConfigId,
+) -> Result<Entity, String> {
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or("the player is in no scene")?
+        .scene;
+    let from = current_avatar(world, player)
+        .and_then(|avatar| world.get::<Transform>(avatar))
+        .ok_or("the player has no current avatar in a scene")?
+        .pos;
+
+    let mut members = world.query_filtered::<
+        (Entity, &InScene, &FromGroup, &Transform, Option<&Life>),
+        Or<(With<Monster>, With<Gadget>)>,
+    >();
+    let mut nearest: Option<(f32, Entity)> = None;
+    for (entity, in_scene, member, at, life) in members.iter(world) {
+        let living = life.is_none_or(|life| life.state == LifeState::Alive);
+        if in_scene.scene != scene || member.config_id != config || !living {
+            continue;
+        }
+        let distance = from.distance_squared(at.pos);
+        if nearest.is_none_or(|(best, _)| distance < best) {
+            nearest = Some((distance, entity));
+        }
     }
+
+    nearest.map(|(_, entity)| entity).ok_or_else(|| {
+        format!(
+            "no living monster or gadget of config {} in the player's scene",
+            config.0
+        )
+    })
+}
+
+/// `killall`'s kill for one monster or gadget, with the current avatar as the killer.
+fn kill_one(world: &mut World, player: Entity, target: Entity) -> Result<Vec<String>, String> {
+    let id = world
+        .get::<InScene>(target)
+        .map_or(0, |in_scene| in_scene.id.raw());
+    let is_monster = world.get::<Monster>(target).is_some();
+    if !is_monster && world.get::<Gadget>(target).is_none() {
+        return Err(format!("entity {id} is not a monster or gadget"));
+    }
+
+    let killer = current_avatar(world, player);
+    match kill(world, target, HpReason::SubGm, killer) {
+        HpOutcome::Killed { .. } => {}
+        // No HP to take: world-gadget's script kill runs the pipeline straight away.
+        HpOutcome::Unchanged(Blocked::NotACreature) if is_monster => {
+            let killer_uid = killer.and_then(|killer| original_player(world, killer));
+            kill_monster(world, target, killer_uid);
+        }
+        HpOutcome::Unchanged(Blocked::NotACreature) => {
+            return Err(format!("gadget {id} has no HP to take"));
+        }
+        HpOutcome::Unchanged(Blocked::Dead) => {
+            return Err(format!("entity {id} is already dead"));
+        }
+        HpOutcome::Changed { .. } => {
+            return Err(format!("entity {id} stopped at its limbo floor"));
+        }
+        HpOutcome::Unchanged(blocked) => {
+            return Err(format!("entity {id} did not die: {blocked:?}"));
+        }
+    }
+
+    Ok(vec![format!("killed entity {id}")])
+}
+
+/// A real wipe at 0 HP; official GM `KILL SELF` keeps HP, so a dungeon team just slips back.
+fn kill_team(world: &mut World, player: Entity) -> Result<Vec<String>, String> {
     let current = current_avatar(world, player)
         .filter(|current| world.get::<InScene>(*current).is_some())
         .ok_or("the player has no current avatar in a scene")?;
@@ -259,19 +373,19 @@ mod tests {
         Registrar, Resource, Schedule, SettleLimits, SignalQueue, WallClock, settle, spawn_object,
         spawn_player,
     };
-    use open_shen_proto::game::MonsterBornType;
+    use open_shen_proto::game::{GadgetBornType, MonsterBornType};
     use open_shen_types::{
-        ConfigId, EntityCategory, EntityId, FightProp, Guid, ItemLimitType, LifeState, MonsterId,
-        Uid, UnixMillis,
+        ConfigId, EntityCategory, EntityId, FightProp, GadgetId, Guid, ItemLimitType, LifeState,
+        MonsterId, Uid, UnixMillis, Vec3,
     };
     use open_shen_world_combat::{
         AvatarDied, CreatureDied, DieRecords, FightProps, GmInvincible, HpGuards, Life, PileSlot,
         ReviveRules, refresh, set_hp_ratio, team_death,
     };
-    use open_shen_world_gadget::{Monster, MonsterKind};
+    use open_shen_world_gadget::{GadgetType, Monster, MonsterKind};
     use open_shen_world_group::group::{FromGroup, MemberKind};
     use open_shen_world_scene::aoi::{PlayerView, ViewState};
-    use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::ids::{EntityIndex, InScene};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::peer::Peer;
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
@@ -290,6 +404,7 @@ mod tests {
         world.init_resource::<PlayerIndex>();
         world.init_resource::<Outbox>();
         world.init_resource::<SignalQueue>();
+        world.init_resource::<EntityIndex>();
         world.register_component::<Peer>();
         let player = spawn_player(&mut world, UID).unwrap();
         let scene = world.spawn_empty().id();
@@ -500,11 +615,19 @@ mod tests {
     }
 
     #[test]
-    fn kill_takes_only_self_and_needs_a_current_avatar_in_a_scene() {
+    fn kill_takes_self_an_entity_id_or_a_config_and_self_needs_a_current_avatar() {
         let (mut world, player, scene) = world();
         let usage = Err(KILL_USAGE.to_owned());
 
-        for line in [&[][..], &["all"], &["self", "self"]] {
+        for line in [
+            &[][..],
+            &["all"],
+            &["self", "self"],
+            &["config"],
+            &["config", "mage"],
+            &["7", "8"],
+            &["-7"],
+        ] {
             assert_eq!(kill_creature(&mut world, player, &args(line)), usage);
         }
         let refused = kill_creature(&mut world, player, &args(&["SELF"]));
@@ -516,6 +639,125 @@ mod tests {
         let current = present(&mut world, player, scene, SceneKind::Dungeon);
         assert!(kill_creature(&mut world, player, &args(&["SELF"])).is_ok());
         assert!(!alive(&world, current));
+    }
+
+    /// Group `group`'s member `config`, a monster of `scene` standing at `x` on the x axis.
+    fn member_at(
+        world: &mut World,
+        scene: Entity,
+        seq: u32,
+        (group, config): (u32, u32),
+        x: f32,
+    ) -> Entity {
+        let member = monster(world, scene, seq, MonsterKind::Ordinary, group);
+        let mut from = *world.get::<FromGroup>(member).unwrap();
+        from.config_id = ConfigId(config);
+        let at = Transform {
+            pos: Vec3::new(x, 0.0, 0.0),
+            rot: Vec3::default(),
+        };
+        world.entity_mut(member).insert((from, at));
+        member
+    }
+
+    fn entity_id(world: &World, entity: Entity) -> String {
+        world.get::<InScene>(entity).unwrap().id.raw().to_string()
+    }
+
+    #[test]
+    fn kill_config_takes_the_nearest_living_monster_of_that_config_in_the_scene() {
+        let (mut world, player, scene) = world();
+        let current = present(&mut world, player, scene, SceneKind::BigWorld);
+        let at = Transform {
+            pos: Vec3::default(),
+            rot: Vec3::default(),
+        };
+        world.entity_mut(current).insert(at);
+        let far = member_at(&mut world, scene, 11, (7, 5), 10.0);
+        let near = member_at(&mut world, scene, 12, (8, 5), -3.0);
+        let other_config = member_at(&mut world, scene, 13, (8, 6), 1.0);
+        let fallen = member_at(&mut world, scene, 14, (9, 5), 2.0);
+        world.entity_mut(fallen).insert(Life {
+            state: LifeState::Dead,
+            ..Life::ALIVE
+        });
+        let elsewhere = world.spawn_empty().id();
+        let other_scene = member_at(&mut world, elsewhere, 15, (7, 5), 0.5);
+
+        let killed = kill_creature(&mut world, player, &args(&["CONFIG", "5"]));
+
+        let id = entity_id(&world, near);
+        assert_eq!(killed, Ok(vec![format!("killed entity {id}")]));
+        assert!(!alive(&world, near));
+        for spared in [far, other_config, other_scene] {
+            assert!(alive(&world, spared));
+        }
+        let refused = kill_creature(&mut world, player, &args(&["config", "4"]));
+        assert_eq!(
+            refused,
+            Err("no living monster or gadget of config 4 in the player's scene".to_owned())
+        );
+    }
+
+    #[test]
+    fn kill_an_entity_id_kills_that_monster_or_gadget_alone_as_the_current_avatar() {
+        let (mut world, player, scene) = world();
+        present(&mut world, player, scene, SceneKind::BigWorld);
+        let mage = monster(&mut world, scene, 11, MonsterKind::Ordinary, 0);
+        let cicin = monster(&mut world, scene, 12, MonsterKind::Ordinary, 0);
+        let gadget = Gadget {
+            gadget_id: GadgetId(70210101),
+            kind: GadgetType::Unknown,
+            born: GadgetBornType::NONE,
+            owner: None,
+            mark_flag: 0,
+            interact_id: None,
+        };
+        let id = EntityId::new(EntityCategory::Gadget, 13).unwrap();
+        let crate_box = world.spawn((gadget, InScene { scene, id })).id();
+        alive_with(&mut world, crate_box, &[(FightProp::BaseHp, 100.0)]);
+
+        let mage_id = entity_id(&world, mage);
+        let killed = kill_creature(&mut world, player, &args(&[&mage_id]));
+        let box_id = entity_id(&world, crate_box);
+        let broken = kill_creature(&mut world, player, &args(&[&box_id]));
+
+        assert_eq!(killed, Ok(vec![format!("killed entity {mage_id}")]));
+        assert_eq!(broken, Ok(vec![format!("killed entity {box_id}")]));
+        assert!(!alive(&world, mage));
+        assert!(!alive(&world, crate_box));
+        assert!(alive(&world, cicin));
+        let died = deaths(&mut world);
+        let killers: Vec<_> = died.iter().map(|died| (died.reason, died.killer)).collect();
+        assert_eq!(killers, [(HpReason::SubGm, Some(UID)); 2]);
+    }
+
+    #[test]
+    fn kill_refuses_an_avatar_an_unknown_id_and_the_dead() {
+        let (mut world, player, scene) = world();
+        let current = present(&mut world, player, scene, SceneKind::BigWorld);
+        let fallen = monster(&mut world, scene, 11, MonsterKind::Ordinary, 0);
+        world.entity_mut(fallen).insert(Life {
+            state: LifeState::Dead,
+            ..Life::ALIVE
+        });
+
+        let avatar_id = entity_id(&world, current);
+        let avatar = kill_creature(&mut world, player, &args(&[&avatar_id]));
+        let unknown = kill_creature(&mut world, player, &args(&["16777300"]));
+        let fallen_id = entity_id(&world, fallen);
+        let dead = kill_creature(&mut world, player, &args(&[&fallen_id]));
+
+        assert_eq!(
+            avatar,
+            Err(format!("entity {avatar_id} is not a monster or gadget"))
+        );
+        assert!(alive(&world, current));
+        assert_eq!(
+            unknown,
+            Err("no entity 16777300 in the player's scene".to_owned())
+        );
+        assert_eq!(dead, Err(format!("entity {fallen_id} is already dead")));
     }
 
     /// A monster of `scene` with 500 HP, in group `group` when given.
