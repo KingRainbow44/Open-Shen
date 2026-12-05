@@ -110,6 +110,10 @@ pub struct WidgetRow {
     pub sky_crystal_detector_open_level: u32,
     /// Absent from every 7.2 row; official reads 1 then.
     pub quick_use_cost_energy: Option<u32>,
+    /// The crystal toy's quick use spends this much of `meter_type`.
+    pub energy_cost: f32,
+    /// A `RegionalPlayVarType` name, kept raw so an unknown one still loads.
+    pub meter_type: String,
     pub revive_materials: Vec<ItemId>,
     pub capture_tag_array: Vec<u32>,
     /// The quick hit tree's reach from the avatar, widened by `hitRadiusTolerance`.
@@ -611,6 +615,21 @@ mod tests {
         );
         assert_eq!(levels, (2, 8));
         assert_eq!(stone.quick_use_cost_energy, None);
+    }
+
+    #[test]
+    fn a_widget_row_reads_its_crystal_toy_fields() {
+        let tables = tables(
+            r#"{ "widgetConfigMap": { "220049": { "$type": "ConfigWidgetToyCrystal",
+                "cdGroup": 24, "energyCost": 6.0,
+                "meterType": "MichiaeMatsuriCrystalEnergy" } } }"#,
+            "{}",
+        );
+
+        let crystal = tables.widget(ItemId(220049)).unwrap();
+
+        assert_eq!(crystal.energy_cost, 6.0);
+        assert_eq!(crystal.meter_type, "MichiaeMatsuriCrystalEnergy");
     }
 
     #[test]

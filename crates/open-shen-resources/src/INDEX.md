@@ -136,7 +136,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isEnterCodex`, the bonfire's and miracle ring's `combatDestroyDistance`, the ring's
   `createGadgetId`, the quick hit tree's `hitRadius`,
   `hitRadiusTolerance` and `hitNumLimit`, the light stone's level arrays, open levels and
-  optional `quickUseCostEnergy`),
+  optional `quickUseCostEnergy`, the crystal toy's `energyCost` and raw `meterType`),
   `CdGroupRow`s and the `gadgetConfigMap`'s `WidgetGadgetRow`s by gadget, the lunch box revive
   and heal sets, `camera_scans` from `WidgetCameraScanExcelConfigData`, the fireworks rows by
   material and the launch rows, `WidgetBusinessType` and the `WidgetActiveExcelConfigData` rows as
