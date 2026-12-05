@@ -196,6 +196,18 @@ pub enum SettleShow {
     Blackscreen,
 }
 
+impl SettleShow {
+    /// Official `SettleShowType`, the key of `DungeonSettleNotify.settle_show`.
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::TimeCost => 1,
+            Self::OpenChestCount => 2,
+            Self::KillMonsterCount => 3,
+            Self::Blackscreen => 4,
+        }
+    }
+}
+
 impl DungeonDef {
     /// A dungeon without a pass row (`passCond` 0 or missing) ends only by script.
     pub fn resolve(data: &GameData, id: DungeonId) -> Result<Self, DungeonError> {
@@ -243,7 +255,7 @@ impl DungeonDef {
             settle_shows: row
                 .settle_shows
                 .iter()
-                .filter_map(|name| settle_show(name))
+                .filter_map(|name| settle_show(id, name))
                 .collect(),
             dynamic_level: row.is_dynamic_level,
             level_configs: row.level_config_map.clone().into_iter().collect(),
@@ -302,13 +314,17 @@ fn statue(row: &DungeonRow) -> Option<StatueDef> {
     })
 }
 
-fn settle_show(name: &str) -> Option<SettleShow> {
+fn settle_show(id: DungeonId, name: &str) -> Option<SettleShow> {
     match name {
         "SETTLE_SHOW_TIME_COST" => Some(SettleShow::TimeCost),
         "SETTLE_SHOW_OPEN_CHEST_COUNT" => Some(SettleShow::OpenChestCount),
         "SETTLE_SHOW_KILL_MONSTER_COUNT" => Some(SettleShow::KillMonsterCount),
         "SETTLE_SHOW_BLACKSCREEN" => Some(SettleShow::Blackscreen),
-        _ => None,
+        "SETTLE_SHOW_NONE" => None,
+        _ => {
+            warn!("dungeon {id}: settle show {name} is unknown and never shown");
+            None
+        }
     }
 }
 
