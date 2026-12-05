@@ -497,7 +497,7 @@ fn promote_reduce_ratio(row: &ProudSkillRow, weapon_type: WeaponType) -> Option<
     types.contains(&weapon_type.code()).then_some(ratio)
 }
 
-/// The passives of every formal avatar the player owns, as official's life effect avatar map.
+/// `mora` cut by the best passive among all the player's formal avatars.
 fn promote_mora(world: &World, player: Entity, weapon_type: WeaponType, mora: u32) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
