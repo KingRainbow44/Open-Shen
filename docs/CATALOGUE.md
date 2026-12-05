@@ -3062,10 +3062,10 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `resuming_outside_reports_out_of_region_and_leaves_the_last_play`
   - partial: the climate area and climate type listeners, the regional play status and its
     `detail_play_type`
-  - [ ] **In-game:** with `climate_meter = true`, walk from Dragonspine's foot into its cold; the
+  - [x] **In-game:** with `climate_meter = true`, walk from Dragonspine's foot into its cold; the
     gate trace shows `AreaPlayInfoNotify` with `area_play_type` 1 on entering, and the client
     shows its climate play panel.
-  - [ ] **In-game:** with `climate_meter = true`, leave Dragonspine's cold and wait until the
+  - [x] **In-game:** with `climate_meter = true`, leave Dragonspine's cold and wait until the
     meter has drained; the gate trace shows `AreaPlayInfoNotify` with `area_play_type` 0 and the
     panel goes.
   - [x] **In-game:** with `climate_meter = true`, relog while standing in Dragonspine's cold; the
@@ -3582,15 +3582,15 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
     `group_refresh_is_raised_after_the_new_members_exist`,
     `a_lua_refresh_reads_the_suite_queued_earlier_in_the_same_call`,
     `one_off_dead_monsters_are_not_respawned_by_a_refresh`
-  - [ ] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot (group
+  - [x] **In-game:** play quest 382 to step 38202 and open its chest at the Dadaupa camp spot (group
     133001249, scene 3, near x 1212, z -1696); once the step finishes only the one opened chest
     stands there, no second chest appears beside it.
-  - [ ] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
+  - [x] **In-game:** `dynamicgroup reg 133004441`, `group suite 133004441 1`, then
     `group suite 133004441 1` again while worktop 441004 stands; the worktop disappears and
     reappears with option 177, and `worktop 441004 177` starts challenge 233.
-  - [ ] **In-game:** stand near x 2431, z -203 in scene 3 and run `group suite 133004112 1`; gather
+  - [x] **In-game:** stand near x 2431, z -203 in scene 3 and run `group suite 133004112 1`; gather
     point 599 disappears and reappears under a new entity id while chest 598 keeps its own.
-  - [ ] **In-game:** walk up to Seelie platform 118002 of group 133001118 (scene 3, near x 1383,
+  - [x] **In-game:** walk up to Seelie platform 118002 of group 133001118 (scene 3, near x 1383,
     z -1764) so it starts moving, then stand some 30 m from its script spot, well outside region
     118007, so `AVATAR_NEAR_PLATFORM` cannot start it again, and run `group suite 133001118 1`;
     the Seelie disappears and reappears stopped at its script spot under a new entity id.
@@ -5795,6 +5795,7 @@ Crates: world-gadget (`platform.rs`, `route.rs`, `rotation.rs`). Plans: 048. Mil
     `a_platform_route_carries_no_reach_event_like_official_to_client`
   - [ ] **In-game:** at scene 3 group 133210110, enter the suite whose disk starts platform 110001;
     it runs route 321000060 from its first point.
+    - FAIL 2026-12-05 D-30: the platform appears with no start scene time and the client shows it at route point 3, not point 0.
 - [x] **WLD-275** Point array platforms follow their array points (timed by pace or turn), turning
   as they go, and reach with the array and point id.
   - unit-tested: world-gadget `a_point_array_route_times_each_leg_by_its_pace`,
@@ -9724,7 +9725,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [x] **In-game:** in 306's domain, let the party fall so the domain fails; once outside, Amber has left the party, and entering the domain again grants her again.
 - [x] **QST-70** Group suite execs reach the player's own world (or the dungeon the player is in), loading the group if missing: `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an even draw), `REFRESH_GROUP_MONSTER` (the player's current scene, whoever owns it), `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE` (the forced flow suite) and `NOTIFY_GROUP_LUA` (`EVENT_QUEST_START` or `EVENT_QUEST_FINISH`, a failed quest told as finished with param 2 zero).
   - unit-tested: player-quest `refresh_group_suite_pushes_one_intent_per_pair`, `refresh_group_suite_random_draws_only_from_the_listed_suites`, `refresh_group_monster_asks_for_the_group_in_params_0`, `refresh_world_quest_flow_group_suite_stops_at_a_group_outside_a_player_scene`, `notify_group_lua_carries_the_quest_state_to_each_group`, `notify_group_lua_names_the_started_quest`; game `a_group_exec_reaches_its_own_world_or_the_dungeon_the_player_is_in`, `a_failed_quest_notifies_its_groups_as_finished_with_param2_zero`
-  - [ ] **In-game:** finish quest 73014's step that refreshes group 133303011; the group's gadgets change to its suite 4.
+  - [x] **In-game:** finish quest 73014's step that refreshes group 133303011; the group's gadgets change to its suite 4.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's gadgets or monsters appear around the step's marker.
   - [ ] **In-game:** finish a quest step whose script waits on `EVENT_QUEST_FINISH`; the group's next stage plays.
   - [x] **In-game:** `quest clear 354` (35401 waits on 35505 finished), play to 35404 at `tp 2291 213 -1124 3`; the airborne slime target spawns and killing it advances 35404.
@@ -10163,8 +10164,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - plan: 080 (tasks B9 and B10)
   - partial: 149 `Inferred` rows over 25 mains (B9) and 80 over 18 mains (B10) / B10's steps accept only once their anchor does, so they wait on its accept data or a forced accept (079 "Quest accept data"); talk gates with no anchor, anchor loops and rowless anchors of other kinds stay in 080's C1; after 080 C2 (11-30) the anchors still without a row are in 079's open list (080 C1)
   - unit-tested: player-quest `the_b9_mains_keep_no_derived_finding`, `each_b9_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`, `the_b10_mains_keep_no_derived_finding`, `each_b10_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`, `a_forced_rowless_anchor_accepts_the_step_waiting_on_it_live` (real pack built with the B9 and B10 rows)
-  - [ ] **In-game:** R7: start main 24010 (Aesthetic Critique: Practice of Aesthetics) at its first step (`quest accept 2401001 --force @<uid>` if no commission offers it) and play on until 2401004 finishes; 2401005, 2401006 and 2401007 are live together, 2401005 finishes once the other two have, and the quest completes and leaves the log.
-  - [ ] **In-game:** R8: `quest accept 7603101 --force @<uid>` (main 76031, May the Moonlight Connect Us, whose entrance has no row); 7603104 is accepted with it, its talk can be had while 7603101 runs, and playing on, the quest completes and leaves the log.
+  - [x] **In-game:** R7: start main 24010 (Aesthetic Critique: Practice of Aesthetics) at its first step (`quest accept 2401001 --force @<uid>` if no commission offers it) and play on until 2401004 finishes; 2401005, 2401006 and 2401007 are live together, 2401005 finishes once the other two have, and the quest completes and leaves the log.
+  - [x] **In-game:** R8: `quest accept 7603101 --force @<uid>` (main 76031, May the Moonlight Connect Us, whose entrance has no row); 7603104 is accepted with it, its talk can be had while 7603101 runs, and playing on, the quest completes and leaves the log.
   - [ ] **In-game:** R8 without a forced accept: on a fresh account, reach main 76031 (May the Moonlight Connect Us); 7603101 and 7603104 are accepted together on their own.
     - waiting: server data (079 "Quest accept data"): 7603101 has no accept row
 - [x] **QST-280** Quest accept audit B11: a post-3.4 Archon or story main whose first step had no accept row starts once the main its text names (the client's successor link, the wiki's previous part) ends, and its rowless shown steps follow the shown step before them (`Inferred` rows); 304 rows over 190 mains, calibrated on official 3.4's rows.
@@ -10225,7 +10226,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - unit-tested: player-quest `the_b13_mains_keep_no_derived_finding`, `each_b13_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps` (real pack 7.2.0-wave51)
   - [x] **In-game:** `dailytask set 43150 @<uid>` (a forced accept leaves the main at 2400701, as official), then R10: main 24007 (Their Childhood: A Certain Passage), talk 2400701; 2400702, 2400703, 2400704 and the hidden 2400705 are live together; the three talks can be had in any order, 2400702 and 2400704 finish once 2400703 has, 2400706 is accepted after 2400703, and the quest completes and stays finished past a relog, with 2400702 not accepted again.
   - [x] **In-game:** R11: main 74149 (Leroy: Dying Flash), `quest accept 7414901 --force @<uid>` (it has no accept row) and play on past talk 7414902; the hidden counters 7414906 and 7414907 and the three objectives 7414903, 7414904 and 7414908 are live together, each objective done moves both counters, and once all three are done 7414905 is accepted and the quest completes.
-  - [ ] **In-game:** R10 with an anchor loop inside the set: main 6011 (Rest Beyond Reach), `quest accept 601102 --force @<uid>` then `quest finish 601102 @<uid>`; 601110, 601103, 601109, 601111, 601113, 601104, 601105, 601106, 601107 and the hidden 601112 are all accepted, each objective finishes once its own talk or plot and talk 601106 are done, and played to its end the quest leaves the log.
+  - [x] **In-game:** R10 with an anchor loop inside the set: main 6011 (Rest Beyond Reach), `quest accept 601102 --force @<uid>` then `quest finish 601102 @<uid>`; 601110, 601103, 601109, 601111, 601113, 601104, 601105, 601106, 601107 and the hidden 601112 are all accepted, each objective finishes once its own talk or plot and talk 601106 are done, and played to its end the quest leaves the log.
   - [ ] **In-game:** main 6001: `quest accept 600101 --force @<uid>` and play on to steps 600115 and 600124; each is accepted and its talk can be had, and the quest completes and leaves the log.
     - waiting: server data (079 "Quest accept data"): 6001 keeps a `StateDeadlock` the rows cannot settle
 - [x] **QST-285** Quest accept audit B14: 13 non-blocking post-3.4 mains whose anchors B11 gave rows take R7 and R8 (37 `Inferred` rows), and every other `subIdSet` set the rows split is co-accepted on the accept cond of its first step (R10, 461 `Inferred` rows over 120 mains), as official 3.4 co-accepts 188 of the 197 sets the seed serializes.
