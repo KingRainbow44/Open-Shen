@@ -14,7 +14,7 @@ use open_shen_types::{ItemCount, Retcode, UnixMillis};
 use crate::recharge::{SHOP_TYPE_MCOIN, SHOP_TYPE_PACKAGE, card_products, mcoin_products};
 
 use super::buy::{apply_buy, check_buy, check_shop_open, choose_one_group, selling, view_of};
-use super::goods::{GoodsView, Visibility, single_limit};
+use super::goods::{self, GoodsView, Visibility, single_limit};
 use super::refresh::{self, RefreshCycle};
 use super::rotate::Window;
 use super::sheets::sheet_infos;
@@ -277,6 +277,7 @@ fn fill_goods(world: &World, row: &ShopGoodsRow, view: &GoodsView) -> Option<Sho
     Some(ShopGoods {
         goods_item: Some(goods_item),
         cost_item_list: row.cost_items.iter().map(param).collect(),
+        pre_goods_id_list: goods::pre_goods_ids(&data.shop().goods, row),
         secondary_sheet_id: row.secondary_sheet_id,
         bought_num: view.bought,
         max_level: row.max_player_level,
@@ -350,6 +351,43 @@ mod tests {
         assert_eq!(limited.next_refresh_time, secs(at("2026-11-19 04:00:00")));
         assert_eq!(shop.shop_type, PAIMON);
         assert_eq!(rsp.retcode, 0);
+    }
+
+    #[test]
+    fn bought_out_goods_name_their_pre_goods_and_sell_once_those_are_bought_out() {
+        let mut harness = Harness::new();
+        harness.give(GEM, 10);
+        let ctx = harness.ctx();
+        let req = GetShopReq {
+            shop_type: REST_SHOP,
+            ..GetShopReq::default()
+        };
+        let shop = on_get_shop(&mut harness.world, &ctx, req).shop.unwrap();
+        let pre_goods = |goods_id| {
+            let goods = shop
+                .goods_list
+                .iter()
+                .find(|goods| goods.goods_id == goods_id);
+            goods.unwrap().pre_goods_id_list.clone()
+        };
+        let mut buy = |goods_id| {
+            let req = BuyGoodsReq {
+                goods: Some(harness.client_goods(goods_id)),
+                shop_type: REST_SHOP,
+                buy_count: 1,
+                ..BuyGoodsReq::default()
+            };
+            on_buy_goods(&mut harness.world, &ctx, req).retcode
+        };
+
+        assert!(pre_goods(REST_PRE).is_empty());
+        assert_eq!(pre_goods(SPECIFY_GOODS), [REST_PRE]);
+        assert_eq!(pre_goods(REST_GOODS), [REST_PRE, SPECIFY_GOODS]);
+        assert_eq!(buy(SPECIFY_GOODS), Retcode::FAIL.0);
+        assert_eq!(buy(REST_PRE), 0);
+        assert_eq!(buy(REST_GOODS), Retcode::FAIL.0);
+        assert_eq!(buy(SPECIFY_GOODS), 0);
+        assert_eq!(buy(REST_GOODS), 0);
     }
 
     #[test]

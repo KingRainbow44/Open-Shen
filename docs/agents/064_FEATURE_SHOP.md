@@ -156,6 +156,13 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   `[region, 0]`, which 062's treasure hunt V4 kind registers ("Treasure hunt V4 regions"); until
   that region is done the goods are listed but not sold (official checks preconditions at the buy
   only).
+  `SHOP_PRECONDITION_SPECIFY`, `_REST` and `_SHEET_REST` (official `checkPreconditionSatisfy`)
+  hold once every pre goods is bought out this cycle: at its buy limit after strategies, or bought
+  once when unlimited (`checkGoodsBoughtNumSatisfy`). The pre goods (official
+  `getPreGoodsIdVecByShopType` and `BySheetId`, `pre_goods_ids`) are the goods in slot 0 of the
+  list for `_SPECIFY`, every other goods of the shop type outside a sheet for `_REST`, and every
+  other goods of the sheet for `_SHEET_REST`; none never holds. `ShopGoods.pre_goods_id_list`
+  carries them ascending, as official `fillPreGoodsIdList`.
   Every other precondition (card game level 988 rows, the rest under 40 each) reads another
   leaf and hides the goods until a read for it exists.
 - `bought` counts only if `period_start(cycle, last_buy) == period_start(cycle, now)`, so a cycle
@@ -1546,3 +1553,7 @@ recharge) under the feature each proves:
   group sells once region 6 is done. Its region groups are still not in the pack
   (`079#server-group-block-and-scene-lua`), so no region finishes in-game yet. In-game checks
   under FEA-377 and FEA-402, not run.
+- [12-05-2026] On `fix/shop-bp-mail-release-audit`: the bought-out preconditions
+  (`SHOP_PRECONDITION_SPECIFY`, `_REST`, `_SHEET_REST`), which hid the souvenir shops' Mora goods,
+  and `ShopGoods.pre_goods_id_list` (design under "Shop: goods and limits"). Tests seen failing
+  first. In-game check under FEA-404, not run.

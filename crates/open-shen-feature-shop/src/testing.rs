@@ -96,6 +96,11 @@ pub(crate) const PICK_ONE_HIDDEN: u32 = 600_003;
 pub(crate) const DISCOUNTED: u32 = 100_006;
 pub(crate) const DISCOUNT_CITY: u32 = 1;
 pub(crate) const DISCOUNT_LEVEL: u32 = 4;
+/// One gem each: `REST_PRE` one to buy, `SPECIFY_GOODS` after it, `REST_GOODS` after both.
+pub(crate) const REST_SHOP: u32 = 3002;
+pub(crate) const REST_PRE: u32 = 700_001;
+pub(crate) const SPECIFY_GOODS: u32 = 700_002;
+pub(crate) const REST_GOODS: u32 = 700_003;
 const ROTATE_ID: u32 = 77;
 
 pub(crate) const SCHEDULE: u32 = 7200;
@@ -224,6 +229,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         shop(ACTIVITY_SHOP, 0),
         shop(DEPOT, 0),
         shop(PICK_ONE_SHOP, 0),
+        shop(REST_SHOP, 0),
     ];
     let limited = ShopGoodsRow {
         item_count: 2,
@@ -294,6 +300,20 @@ pub(crate) fn shop_tables() -> ShopTables {
         ShopGoodsRow {
             min_show_level: 40,
             ..pick_one(PICK_ONE_HIDDEN, LIMITED_ITEM)
+        },
+        ShopGoodsRow {
+            buy_limit: 1,
+            ..goods(REST_PRE, REST_SHOP, CARD_A_ITEM)
+        },
+        ShopGoodsRow {
+            precondition: ShopPrecondition::Specify,
+            precondition_param: REST_PRE,
+            precondition_param_list: vec![REST_PRE.to_string(), String::new()],
+            ..goods(SPECIFY_GOODS, REST_SHOP, CARD_B_ITEM)
+        },
+        ShopGoodsRow {
+            precondition: ShopPrecondition::Rest,
+            ..goods(REST_GOODS, REST_SHOP, LIMITED_ITEM)
         },
     ];
     let rotates = ROTATE_LIST
