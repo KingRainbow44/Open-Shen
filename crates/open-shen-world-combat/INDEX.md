@@ -89,7 +89,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `ShieldAbsorbed` (world-ability's shields emit it under recompute, world-group's challenges
   count it), `CreatureHurt` (official `doHurt`, every hit on a defender not dead), `HitSource` and
   `HitSourceFn` (official `AttackResult::fromClient`'s ability and modifier applier, none for an
-  anim event hit, and the hit's `amplify_reaction` for every hit; the ability rides on `CreatureDamaged` and the damage's `HpChange`, with the
+  anim event hit; a dead owner's modifier takes the applier its `DieRecord` kept, else the hit's
+  attacker, and the hit's `amplify_reaction` for every hit; the ability rides on `CreatureDamaged` and the damage's `HpChange`, with the
   hit's attack tag for the kill).
 - `src/hp.rs`: `HpReason` (client `ChangeHpReason` values), `HpChange`, `HpOutcome`, `Blocked`,
   `change_hp` with the official limbo rules, `Avatar::onDie` die types and the death's move seq
@@ -105,7 +106,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   kept under the reason's die type, `DRAWN` or `ABYSS`, then `LastDeath`; `FAIL` without a
   current avatar in a scene), the `AvatarOutOfBounds` answer (official `Avatar::checkPosition`:
   the team down with `ABYSS`), the `MonsterOutOfBounds` answer (official
-  `Monster::checkPosition`: a living non-boss with an excel row `kill`ed under `SubAbyss`), `DieRecords` (a second, as official), `original_player` (up the gadget owners to
+  `Monster::checkPosition`: a living non-boss with an excel row `kill`ed under `SubAbyss`), `DieRecords` (a second, as official, with the dead creature's modifier appliers from `KillHooks::dead_modifiers`), `original_player` (up the gadget owners to
   the player, official `findOriginalPlayer`), `DieInvincible` and its
   window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player, `LastDeath` (die type and murderer
   of the player's last avatar death), `KillHooks` and `attacker_die_info` (official
@@ -157,7 +158,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `reaction_by_attack_tag` (the static 26-tag map), `ShockSource` (official
   `last_shock_modifier_ori_src_entity_id_`), `WatchedReaction` and `ReactionSite`; a hit's attack
   tag on a monster with an attacker resolves its source (the attacker for the mushroom tags, the
-  shock source for Shock, else the modifier's applier) up to its player, and reports the HP drop
+  shock source for Shock, else the modifier's applier, else the dead owner's recorded applier) up
+  to its player, and reports the HP drop
   and death after the damage. The animal checks are the watchers'. A hit whose
   `amplify_reaction` is Melt or Vaporize counts that for the attacker's player instead.
 - `src/recompute.rs`: `server_damage`, official 3.4 `Creature::onBeingHit` (defense,

@@ -26,6 +26,8 @@ use open_shen_types::{
 };
 use open_shen_world_combat::FightProps;
 use open_shen_world_dungeon::{DungeonDef, DungeonScene};
+#[cfg(feature = "feature-tower")]
+use open_shen_world_dungeon::{TowerLevelPlan, TowerRun};
 use open_shen_world_gadget::blossom_chest::BlossomChest;
 use open_shen_world_gadget::boss_chest::BossChest;
 use open_shen_world_gadget::{
@@ -81,6 +83,11 @@ const CHILDE_GROUP: GroupId = GroupId(220034001);
 /// Qualified for a boss chest but never logged in, so the owner's claim leaves it standing.
 const ABSENT: Uid = Uid(2);
 const ORIGINAL_RESIN: ItemId = ItemId(106);
+/// A Spiral Abyss chamber's dungeon and its level scene.
+#[cfg(feature = "feature-tower")]
+const ABYSS_DUNGEON: DungeonId = DungeonId(3100);
+#[cfg(feature = "feature-tower")]
+const ABYSS_LEVEL: SceneId = SceneId(33740);
 
 fn pack_dir() -> Option<PackDir> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -148,6 +155,34 @@ impl Field {
             .world
             .entity_mut(scene)
             .insert(DungeonScene::new(def, OWNER, None));
+
+        field
+    }
+
+    /// A Spiral Abyss chamber with its run started, as `TowerEnterLevelReq` leaves it.
+    #[cfg(feature = "feature-tower")]
+    fn in_abyss_level(pack: &PackDir) -> Self {
+        let mut field = Self::in_scene(pack, ABYSS_LEVEL, SceneKind::Dungeon);
+        let data = field.world.resource::<GameData>();
+        let def = DungeonDef::resolve(data, ABYSS_DUNGEON).unwrap();
+        let plan = TowerLevelPlan {
+            attempt: 1,
+            dungeon_id: ABYSS_DUNGEON,
+            floor_id: 1001,
+            level_index: 1,
+            entry_point: None,
+            buffs: Vec::new(),
+            stars: Vec::new(),
+            monster_level: 0,
+            teams: Vec::new(),
+            monthly_level_config_id: 0,
+            floor_level_config_id: 0,
+        };
+        let scene = field.scene();
+        field.world.entity_mut(scene).insert((
+            DungeonScene::new(def, OWNER, None),
+            TowerRun::new(OWNER, plan),
+        ));
 
         field
     }
@@ -577,6 +612,27 @@ fn a_rejected_item_use_leaves_inventory_and_hp_unchanged() {
     assert_eq!(used.retcode, Retcode::AVATAR_NOT_DEAD.0);
     assert_eq!(field.held(FRIED_EGG), 1);
     assert_eq!(field.cur_hp(kaeya), hp);
+}
+
+#[cfg(feature = "feature-tower")]
+#[test]
+fn item_use_inside_an_abyss_level_answers_in_tower_level_before_the_target_check() {
+    let Some(pack) = pack_dir() else { return };
+    let mut field = Field::in_abyss_level(&pack);
+    field.grant(FRIED_EGG, 1);
+    let guid = field.stack_guid(FRIED_EGG).0;
+    let target_guid = field.guid(field.kaeya).0;
+
+    let used: UseItemRsp = field.request(UseItemReq {
+        guid,
+        count: 1,
+        target_guid,
+        ..UseItemReq::default()
+    });
+
+    assert_eq!(used.retcode, Retcode::IN_TOWER_LEVEL.0);
+    assert_eq!((used.guid, used.target_guid), (guid, target_guid));
+    assert_eq!(field.held(FRIED_EGG), 1);
 }
 
 #[test]

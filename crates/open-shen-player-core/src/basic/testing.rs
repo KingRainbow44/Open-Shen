@@ -93,6 +93,8 @@ pub(crate) const OUTPUT_COUNTED_LIMIT: ItemLimitType = ItemLimitType(28);
 pub(crate) const UNCTION: ItemId = ItemId(105_003);
 /// Made-up promote materials of the Aquila Favonia's first ascension.
 pub(crate) const PROMOTE_ORE: ItemId = ItemId(114_001);
+/// 7.2 Raiden passive: swords and polearms ascend for half the Mora. No depot opens it.
+pub(crate) const HALF_PROMOTE_MORA: u32 = 522_501;
 /// `requiredExps` of five star weapons, levels 1 to 40, in the 7.2 `WeaponLevelExcelConfigData`.
 pub(crate) const WEAPON_EXP_5_STAR_7_2: [u32; 40] = [
     600, 950, 1350, 1800, 2325, 2925, 3525, 4200, 4950, 5700, 6525, 7400, 8300, 9225, 10200, 11250,
@@ -328,6 +330,8 @@ pub(crate) const PROMOTE_FETTER: u32 = 990_406;
 /// Made up: `OTHER_AVATAR`'s photograph pose entry and the item that unlocks it.
 pub(crate) const POSE_FETTER: u32 = 990_407;
 pub(crate) const POSE_ITEM: ItemId = ItemId(318_990);
+/// `OTHER_AVATAR`'s birthday voice line, opened by a login on the player's birthday.
+pub(crate) const BIRTHDAY_FETTER: u32 = 990_408;
 pub(crate) const FETTER_QUEST: u32 = 990_502;
 /// Made up: opens at rank 14 with its 4 and 8 hour rewards; the second also needs `WAYPOINT`.
 pub(crate) const EXPEDITION: u32 = 101;
@@ -1411,6 +1415,11 @@ fn fetter_rows() -> Vec<FetterRow> {
             )],
             vec![],
         ),
+        fetter(
+            BIRTHDAY_FETTER,
+            vec![cond(FetterCondType::PlayerBirthday, vec![])],
+            vec![],
+        ),
     ]
 }
 
@@ -1715,6 +1724,11 @@ fn proud_rows() -> Vec<ProudSkillRow> {
         ProudSkillRow {
             break_level: 1,
             ..proud(930_103, 9301, 3)
+        },
+        ProudSkillRow {
+            life_effect_type: "PROUD_EFFECT_WEAPON_PROMOTE_REDUCE_SCOIN".to_owned(),
+            life_effect_params: vec!["1,13".to_owned(), "0.5".to_owned()],
+            ..proud(HALF_PROMOTE_MORA, 5225, 1)
         },
     ]
 }

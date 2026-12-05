@@ -581,8 +581,10 @@ Rules (agent unless cited):
   `BlobStore`'s 1 MiB.
 - `expire_at` defaults to `sent_at` plus `expireDays` of the mail's `MailExcelConfigData` row, or
   `mail.default_expire_days` (30) for free text. Expiry removes mails even with unclaimed items.
-- `Delete` skips mails whose attachment is `Unclaimed` and starred mails; skipped ids are absent
-  from the reply.
+- `Delete` removes any mail asked, as official `onDelMailReq` does, but a `Claiming` one (agent,
+  so a refused append can still put it back); `mail.strict_delete` (off, stricter than official)
+  also skips mails whose attachment is `Unclaimed` and starred mails. Skipped ids are absent from
+  the reply.
 - Claiming a collectible mail sets `Collected`, as `takeMailAttachment` does.
 - A claim splits by the mails' item limit type, as `takeMailAttachment` checks and grants each
   mail under its own type: one `Claim`, request id and `GrantItems` op (its `item_limit_type`
@@ -1451,6 +1453,7 @@ max_inflight = 256
 [multi.mail]
 default_expire_days = 30
 claim_retry_ms = 30000
+strict_delete = false    # official deletes unclaimed and starred mails too
 
 [multi.social]
 # max_friends = 200      unset: CONST_VALUE_SOCIAL_CONFIG slot 0 of the pack
@@ -1562,7 +1565,8 @@ Unit tests (pure modules):
 - `a_revoked_global_mail_is_settled_without_a_copy`
 - `collectible_mails_count_against_their_own_cap`
 - `expired_mails_are_removed_even_with_unclaimed_items`
-- `delete_skips_unclaimed_and_starred_mails`
+- `delete_removes_any_mail_but_one_being_claimed`
+- `the_strict_delete_keeps_unclaimed_and_starred_mails`
 - `claim_merges_items_by_id_and_marks_only_unclaimed_unexpired_mails`
 - `claiming_a_collectible_mail_marks_it_collected`
 - `global_mail_is_delivered_once_and_only_inside_its_window`

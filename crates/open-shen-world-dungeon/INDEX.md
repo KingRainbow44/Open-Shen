@@ -55,6 +55,9 @@ settle and its countdown.
   them; a tower level is left at once on the player's own quit, not on the die prompt's give
   up, which also comes through here),
   a quit from a dungeon scene with no run (a GM teleport) still leaves for the return point,
+  `in_lone_run` and `leave_to` (official `trySettleCurDungeonBeforeTransfer`, a teleport out to a
+  scene point: the transfer starts, then a lone running run settles `Cancel`; no run takes its
+  pass jump or `quit_to`),
   `set_exit_point` (a scene point, its `tranPos` when set, as the run's way out and the world
   owner's logout location),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
@@ -155,7 +158,7 @@ settle and its countdown.
   monthly and floor level configs; a retry retires the scene the player stands in for a fresh
   instance, reinstated with its tags and dead groups on a refusal; a refusal, or an
   entry during a transfer, emits `TowerEnterFailed` with the level still live), `StarCond` and
-  the pure `star_met`, `TowerRun`
+  the pure `star_met`, `in_level` (official `isInTowerLevel`), `TowerRun`
   on the level's scene (team buffs cleared and put on again and a forced
   `TowerLevelStarCondNotify` on each arrival before the settle, a 1 s check that notifies on
   change, challenge left times frozen at finish, every buff cleared at settle), `surrender` (a cancel of the level the player heads into,

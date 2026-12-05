@@ -507,21 +507,29 @@ fn refuse(uid: Uid, notify: &EvtCreateGadgetNotify, why: &str) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::ENTITY_MAX_INDEX;
+    use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_proto::game::combat_invoke_entry::CombatData;
     use open_shen_proto::game::{
-        AbilityInvocationsNotify, AbilityInvokeEntry, AttackResult, CombatInvocationsNotify,
+        AbilityIdentifier, AbilityInvocationsNotify, AbilityInvokeEntry, AbilityInvokeEntryHead,
+        AbilityMetaModifierChange, AbilityString, AttackResult, CombatInvocationsNotify,
         CombatInvokeEntry, EntityMoveInfo, EvtBeingHitInfo, EvtLocalGadgetOwnerLeaveSceneNotify,
         ForwardType, LifeStateChangeNotify, MotionInfo, MotionState, SceneEntityAppearNotify,
-        SceneEntityDisappearNotify, Vector, scene_entity_info, scene_gadget_info,
+        SceneEntityDisappearNotify, Vector, ability_string, scene_entity_info, scene_gadget_info,
     };
-    use open_shen_types::{ConfigId, EntityId, PeerId, Vec3};
+    use open_shen_resources::{
+        AbilityConfigs, ActionKind, ActionParams, ActionTarget, AttackInfo, ConfigAbility,
+        ConfigAction, ConfigModifier, ConfigTypeName, LocalId, ResourcePack, Site, Sites,
+    };
+    use open_shen_types::{AbilityHash, AvatarId, ConfigId, ElementType, EntityId, PeerId, Vec3};
+    use open_shen_world_ability::{DEFAULT_OVERRIDE, Origin, add_ability};
     use open_shen_world_combat::{
-        AcceptedHit, CombatLimits, CreatureLevel, FightProps, HitVerdict, validate_hit,
+        AcceptedHit, CombatLimits, CreatureLevel, FightProps, HitVerdict, ReactionType,
+        WatchedReaction, validate_hit,
     };
     use open_shen_world_scene::aoi::{reset_view, room_of, set_visibility, viewers_of};
     use open_shen_world_scene::authority::force_authority;
     use open_shen_world_scene::entity::{Transform, hide_avatar};
-    use open_shen_world_scene::ids::entity_by_id;
+    use open_shen_world_scene::ids::{SCENE_ENTITY_ID, entity_by_id};
     use open_shen_world_scene::invoke::InvokeCtx;
     use open_shen_world_scene::peer::peer_of;
 
@@ -1668,5 +1676,185 @@ mod tests {
             field.harness.world.get::<Visibility>(arrow),
             Some(Visibility::Range(_))
         ));
+    }
+
+    const SUPERCONDUCT: &str = "ElementAbility_Superconductor";
+    const SUPERCONDUCT_SITE: LocalId = LocalId::AbilityAction {
+        config: 0,
+        action: 0,
+    };
+
+    /// The plain pack with a Superconduct ability of one modifier and one attack site.
+    fn superconduct_data() -> ResourcePack {
+        let action = ConfigAction {
+            kind: ActionKind::TriggerAttackEvent,
+            type_name: ConfigTypeName("TriggerAttackEvent".into()),
+            target: ActionTarget::SelfEntity,
+            predicates: Vec::new(),
+            params: ActionParams::Attack(Box::new(AttackInfo {
+                attack_tag: "SuperconductorDamage".to_owned(),
+                ..AttackInfo::default()
+            })),
+        };
+        let modifier = ConfigModifier {
+            name: "A".to_owned(),
+            state: None,
+            hp_threshold_ratio: None,
+            duration: None,
+            properties: Vec::new(),
+            is_limited_properties: false,
+            element: None,
+        };
+        let config = ConfigAbility {
+            name: SUPERCONDUCT.to_owned(),
+            hash: AbilityHash::of(SUPERCONDUCT),
+            is_dynamic: false,
+            modifiers: vec![modifier],
+            specials: Default::default(),
+            sites: [(SUPERCONDUCT_SITE, Site::Action(action))]
+                .into_iter()
+                .collect::<Sites>(),
+        };
+
+        let mut ability = crate::testing::monster_configs();
+        ability.configs = AbilityConfigs::from_configs("test", [config]).unwrap();
+        let mut data = crate::testing::pack();
+        data.set_ability(ability);
+        data
+    }
+
+    #[test]
+    fn a_superconduct_chain_counts_each_kill_for_the_gadget_s_player() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}, \
+               {{ config_id = 2, monster_id = {HILI}, \
+               pos = {{ x = 151, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1, 2 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::with_data(&[(7, AT, source.as_str())], superconduct_data());
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let first = harness.monster(group, 1).unwrap();
+        let second = harness.monster(group, 2).unwrap();
+        harness.give_hp(avatar, 100.0);
+        harness.give_hp(first, 100.0);
+        harness.give_hp(second, 100.0);
+        harness.world.entity_mut(avatar).insert(Avatar {
+            avatar_id: AvatarId(10000042),
+        });
+
+        let mut field = Field {
+            harness,
+            scene,
+            monster: first,
+            avatar,
+        };
+        let mut skill = field.arrow(ARROW);
+        skill.owner_entity_id = field.harness.entity_id(avatar).raw();
+        skill.prop_owner_entity_id = skill.owner_entity_id;
+        skill.target_entity_id = field.harness.entity_id(first).raw();
+        field.harness.notify(OWNER, skill);
+
+        let hash = AbilityHash::of(SUPERCONDUCT);
+        let instance = add_ability(
+            &mut field.harness.world,
+            scene,
+            hash,
+            DEFAULT_OVERRIDE,
+            Origin::Client,
+        )
+        .unwrap();
+        let first_id = field.harness.entity_id(first).raw();
+        let change = AbilityMetaModifierChange {
+            apply_entity_id: ARROW,
+            parent_ability_name: Some(AbilityString {
+                r#type: Some(ability_string::Type::Str(SUPERCONDUCT.to_owned())),
+                ..AbilityString::default()
+            }),
+            ..AbilityMetaModifierChange::default()
+        };
+        let entry = AbilityInvokeEntry {
+            head: Some(AbilityInvokeEntryHead {
+                instanced_ability_id: instance.0,
+                instanced_modifier_id: 3,
+                target_id: SCENE_ENTITY_ID.raw(),
+                ..AbilityInvokeEntryHead::default()
+            }),
+            ability_data: AbilityData::AbilityMetaModifierChange(change),
+            entity_id: first_id,
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..AbilityInvokeEntry::default()
+        };
+        let invokes = AbilityInvocationsNotify {
+            invokes: vec![entry],
+            ..AbilityInvocationsNotify::default()
+        };
+        field.harness.notify(OWNER, invokes);
+
+        let chain = AttackResult {
+            attacker_id: ARROW,
+            damage: 1454.0,
+            element_type: ElementType::Electric.code(),
+            ability_identifier: Some(AbilityIdentifier {
+                ability_caster_id: SCENE_ENTITY_ID.raw(),
+                instanced_ability_id: instance.0,
+                instanced_modifier_id: 3,
+                modifier_owner_id: first_id,
+                local_id: SUPERCONDUCT_SITE.encode(),
+                ..AbilityIdentifier::default()
+            }),
+            ..AttackResult::default()
+        };
+        let ctx = InvokeCtx {
+            uid: OWNER,
+            player: field.harness.player(OWNER),
+            scene,
+            peer: PeerId(1),
+        };
+        let mut appliers = Vec::new();
+        for victim in [first, second] {
+            let attack = AttackResult {
+                defense_id: field.harness.entity_id(victim).raw(),
+                ..chain.clone()
+            };
+            let verdict = validate_hit(
+                &field.harness.world,
+                &ctx,
+                &attack,
+                &CombatLimits::default(),
+            );
+            let HitVerdict::Apply(accepted) = verdict else {
+                panic!("the chain's hit is refused: {verdict:?}");
+            };
+            appliers.push(accepted.source.applier);
+
+            let entry = CombatInvokeEntry {
+                combat_data: CombatData::EvtBeingHit(EvtBeingHitInfo {
+                    attack_result: Some(attack),
+                    ..EvtBeingHitInfo::default()
+                }),
+                forward_type: ForwardType::TO_ALL,
+                ..CombatInvokeEntry::default()
+            };
+            let hits = CombatInvocationsNotify {
+                invoke_list: vec![entry],
+                ..CombatInvocationsNotify::default()
+            };
+            field.harness.notify(OWNER, hits);
+            field.harness.settle();
+        }
+
+        let arrow = Some(EntityId::from_raw(ARROW));
+        assert_eq!(appliers, [arrow, arrow]);
+        let watched = field.harness.events::<WatchedReaction>();
+        let seen: Vec<_> = watched
+            .iter()
+            .map(|seen| (seen.uid, seen.target, seen.reaction, seen.is_die))
+            .collect();
+        let killed = |target| (OWNER, target, ReactionType::SUPERCONDUCTOR, true);
+        assert_eq!(seen, [killed(first), killed(second)]);
     }
 }

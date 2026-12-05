@@ -1910,6 +1910,25 @@ fn the_card_limit_overlay_loads_by_card_id_and_refuses_a_repeated_card() {
 }
 
 #[test]
+fn the_match_name_overlay_loads_its_names_and_a_pack_without_it_loads_none() {
+    let names = r#"[{"isInternalServer": true, "name": "a"}, {"name": "b"}]"#;
+    let named = TempPack::new("match-names", &[("Server/Gcg/MatchName.json", Some(names))]);
+    let bare = TempPack::new("match-names-absent", &[]);
+
+    let resources = named.load_areas(&[Area::Gcg]).unwrap();
+    let bare = bare.load_areas(&[Area::Gcg]).unwrap();
+
+    let read: Vec<_> = resources
+        .gcg()
+        .match_names
+        .iter()
+        .map(|row| (row.is_internal_server, row.name.as_str()))
+        .collect();
+    assert_eq!(read, [(true, "a"), (false, "b")]);
+    assert!(bare.gcg().match_names.is_empty());
+}
+
+#[test]
 fn the_home_wood_overlay_sets_its_woods_limit_and_the_rest_keep_the_seed() {
     let woods = r#"[{"woodId": 101301, "materialList": [[101001, 3, 1]]},
                     {"woodId": 101334, "materialList": [[101001, 3, 1]]}]"#;
@@ -3258,7 +3277,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert!(scene.world_area_shapes[&SceneId(1)].level1.is_empty());
     assert_eq!(scene.weather_areas.len(), 85);
     assert_eq!(scene.environment_zones.len(), 3);
-    assert_eq!(scene.climate_areas.len(), 32);
+    assert_eq!(scene.climate_areas.len(), 33);
     assert_eq!(scene.climate_areas[&SceneId(20114)].areas, [(1, 3)].into());
     assert_eq!(scene.climate_areas[&SceneId(3)].areas.len(), 15);
     assert_eq!(
@@ -3283,7 +3302,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         .zones
         .iter()
         .filter(|zone| zone.zone_bits & ZONE_ANIMAL != 0);
-    assert_eq!(animals.count(), 359);
+    assert_eq!(animals.count(), 361);
     // Zones 79 and 90 say areas 4 and 5; the 7.2 level-1 polygons around them are 3 and 9.
     let meadow = Vec3::new(2154.0, 282.0, -282.0);
     let beach = Vec3::new(434.0, 201.0, -343.0);

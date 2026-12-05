@@ -86,13 +86,9 @@ fn level_plan(
     }
 }
 
-fn in_tower_level(world: &World, player: Entity) -> bool {
-    dungeon_of(world, player).is_some_and(|scene| world.get::<TowerRun>(scene).is_some())
-}
-
 /// From the spire, the request's point in the player's scene; from a level, none, 050 keeps it.
 fn entry_point(world: &World, player: Entity, point_id: u32) -> Option<(SceneId, PointId)> {
-    if in_tower_level(world, player) || point_id == 0 {
+    if tower::in_level(world, player) || point_id == 0 {
         return None;
     }
     let presence = world.get::<ScenePresence>(player)?;
@@ -243,7 +239,7 @@ fn tower_arrived(world: &mut World, finished: &TransferFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) else {
         return;
     };
-    if !in_tower_level(world, player) {
+    if !tower::in_level(world, player) {
         progress::leave_finished_floor(world, player);
         unlock_team(world, player);
         put_back_overworld(world, player);

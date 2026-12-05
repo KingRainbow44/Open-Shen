@@ -2,13 +2,15 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     OpenStateUpdateNotify, PlayerDataNotify, PlayerLevelRewardUpdateNotify,
 };
+use open_shen_types::UnixMillis;
 
 use super::audit::{self, AuditKind};
-use super::daily::FirstLoginToday;
+use super::daily::DailyRules;
 use super::level::LevelRewardsTaken;
 use super::open_state::OpenStates;
 use super::profile::Profile;
 use super::props::{all_props, prop_value};
+use super::time::LoginTimes;
 
 /// `[game] region_id`, official `Config::getRegionId`; 0 unless the world preset sets it.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -30,7 +32,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
             .map(|profile| profile.nickname.clone())
             .unwrap_or_default(),
         server_time: world.resource::<WallClock>().now().0,
-        is_first_login_today: world.get::<FirstLoginToday>(player).is_some(),
+        is_first_login_today: first_login_today(world, player),
         region_id: world.resource::<RegionId>().0,
         ..Default::default()
     };
@@ -61,6 +63,15 @@ pub fn notify_all(world: &mut World, player: Entity) {
         },
     );
     audit::send_audit_data(world, player, AuditKind::Signature);
+}
+
+/// Official `isFirstLoginToday`: no earlier login, or one on another day turning at midnight.
+fn first_login_today(world: &World, player: Entity) -> bool {
+    let times = world.get::<LoginTimes>(player).copied().unwrap_or_default();
+    let zone = world.resource::<DailyRules>().timezone;
+
+    times.last == UnixMillis::default()
+        || zone.local_day(times.last, 0) != zone.local_day(times.cur, 0)
 }
 
 #[cfg(test)]
@@ -110,5 +121,28 @@ mod tests {
         assert_eq!(data.region_id, 7);
         let rewards = PlayerLevelRewardUpdateNotify::try_from(sent[2].clone()).unwrap();
         assert_eq!(rewards.level_list, [5, 10, 20]);
+    }
+
+    fn first_today(harness: &mut Harness, last: UnixMillis, cur: UnixMillis) -> bool {
+        let player = harness.player;
+        harness
+            .world
+            .entity_mut(player)
+            .insert(LoginTimes { last, cur });
+        notify_all(&mut harness.world, player);
+
+        let data = PlayerDataNotify::try_from(harness.sent()[0].clone()).unwrap();
+        data.is_first_login_today
+    }
+
+    #[test]
+    fn the_first_login_of_the_day_turns_at_midnight_not_at_the_reset() {
+        let mut harness = Harness::spawned();
+        let hour = |hours: i64| UnixMillis(NOW.0.checked_add_signed(hours * 3_600_000).unwrap());
+
+        assert!(first_today(&mut harness, UnixMillis(0), NOW));
+        assert!(first_today(&mut harness, hour(-13), hour(-11)));
+        assert!(!first_today(&mut harness, hour(-9), hour(-7)));
+        assert!(!first_today(&mut harness, hour(-1), NOW));
     }
 }

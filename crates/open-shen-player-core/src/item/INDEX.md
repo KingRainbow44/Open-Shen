@@ -173,21 +173,26 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   lists their guids. A recipe without a drop id answers `FAIL`.
 - `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `UseTarget` and `UseTargets` (the
   seam's view of the field, the current, the chosen and the born screen's avatar), `check_use` (count, a weapon or
-  artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, held count, the use target, the
+  artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, the seam's `allowed` verdict, held count, the use target, the
   satiation filter, then each op's own check, the revive dish's and the craft unlocks' included:
   an unlock item whose param names no recipe, forge, combine or furniture suite row is `FAIL`), `consume` (pays, runs
   `ADD_ITEM`, `OPEN_RANDOM_CHEST`, the 7.2 `ADD_GADGET_CHAIN_LEVEL` and, on the `PLAYER_AVATAR`
   target (none is `CAN_NOT_FIND_AVATAR`), 056's `add_extra_prop` for
   `ADD_AVATAR_EXTRA_PROPERTY`, returns `ItemEffect`s for
   the energy, stamina, `ADD_CUR_HP`, `RELIVE_AVATAR`, `ADD_SERVER_BUFF`, `MAKE_GADGET` ops and the
-  satiation fill,
-  emits `ItemUsed`, starts the cooldown), `UseOpClaims` and `claim_use_op`. An item with any other
+  satiation fill, and `Picked` with what a selector chest's pick granted,
+  emits `ItemUsed`, starts the cooldown), `selected_items` (a selector chest's pick lines under
+  each op's limit, as a battle pass claim checks them), `UseOpClaims` and `claim_use_op`. An item
+  with any other
   op or target answers `ITEM_NOT_USABLE` and is kept.
 - `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned
   ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade` (a
   missing target `ITEM_NOT_EXIST`; the target, a repeat, a stranger's or an `enhanceRule` food
   `FAIL`; a full bag for the returned ores is no refusal and shows no notify), `upgrade` (grants
-  the returned ores that fit their stacks), `check_promote`, `promote`, the `WeaponUpgradeReq`,
+  the returned ores that fit their stacks), `check_promote` (its Mora cut by
+  `reduced_promote_mora`, official `modifyWeaponPromoteCostScoinCostByTalent`: the best
+  `PROUD_EFFECT_WEAPON_PROMOTE_REDUCE_SCOIN` passive of the player's characters for the weapon's
+  type), `promote`, the `WeaponUpgradeReq`,
   `CalcWeaponUpgradeReturnItemsReq` (`ITEM_EXCEED_LIMIT` with the list when the ores won't fit)
   and `WeaponPromoteReq` handlers, the `WeaponUpgraded` and `WeaponPromoted` events; a worn
   weapon's avatar props and scene info are rebuilt. `WeaponSaleRatio`, the activity sale ratio

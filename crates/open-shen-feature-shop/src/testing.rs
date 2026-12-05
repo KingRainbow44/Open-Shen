@@ -17,12 +17,12 @@ use open_shen_resources::{
     ActivityShopOverallRow, ActivityShopSheetCond, ActivityShopSheetCondType, ActivityShopSheetRow,
     AvatarTables, BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow,
     BattlePassRewardRow, BattlePassScheduleRow, CardProductType, ConstValueRow, ConstValues,
-    DropTables, ItemTables, LimitStrategy, LocalTime, MaterialRow, MultiTable, OpenStateRow,
-    ProductCardRow, ProductIdRow, ProductMcoinRow, ProductPlayRow, ProductPlayType, RecommendCond,
-    RecommendCondType, ResourcePack, RewardPlan, RewardPlanOption, RewardRow, ShopGoodsRow,
-    ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopSpecialKeysRow, ShopTables,
-    ShopmallEntranceRow, ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTables,
-    WatcherTriggerType, WeaponTables,
+    DropTables, ItemTables, ItemUse, ItemUseOp, LimitStrategy, LocalTime, MaterialRow,
+    MaterialType, MultiTable, OpenStateRow, ProductCardRow, ProductIdRow, ProductMcoinRow,
+    ProductPlayRow, ProductPlayType, RecommendCond, RecommendCondType, ResourcePack, RewardPlan,
+    RewardPlanOption, RewardRow, ShopGoodsRow, ShopPrecondition, ShopRefreshType, ShopRotateRow,
+    ShopRow, ShopSpecialKeysRow, ShopTables, ShopmallEntranceRow, ShopmallRecommendRow, Table,
+    TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
@@ -84,8 +84,9 @@ pub(crate) const CARD_B: u32 = 200_002;
 /// One gem each, one and two to buy.
 pub(crate) const SELL_OUT_A: u32 = 400_001;
 pub(crate) const SELL_OUT_B: u32 = 400_002;
-/// One gem each, from trust rank 1; one a day, three from `DEPOT_RAISED_AT`.
+/// One `REALM_CURRENCY` each, from trust rank 1; one a day, three from `DEPOT_RAISED_AT`.
 pub(crate) const DEPOT_GOODS: u32 = 500_001;
+pub(crate) const REALM_CURRENCY: ItemId = ItemId(204);
 pub(crate) const DEPOT_RAISED_AT: u32 = 10;
 /// One gem each, one of the three to buy; `PICK_ONE_HIDDEN` shows from adventure rank 40.
 pub(crate) const PICK_ONE_SHOP: u32 = 3001;
@@ -96,6 +97,11 @@ pub(crate) const PICK_ONE_HIDDEN: u32 = 600_003;
 pub(crate) const DISCOUNTED: u32 = 100_006;
 pub(crate) const DISCOUNT_CITY: u32 = 1;
 pub(crate) const DISCOUNT_LEVEL: u32 = 4;
+/// One gem each: `REST_PRE` one to buy, `SPECIFY_GOODS` after it, `REST_GOODS` after both.
+pub(crate) const REST_SHOP: u32 = 3002;
+pub(crate) const REST_PRE: u32 = 700_001;
+pub(crate) const SPECIFY_GOODS: u32 = 700_002;
+pub(crate) const REST_GOODS: u32 = 700_003;
 const ROTATE_ID: u32 = 77;
 
 pub(crate) const SCHEDULE: u32 = 7200;
@@ -138,6 +144,15 @@ pub(crate) const SEASON: u32 = 41;
 pub(crate) const EXTRA_REWARD: RewardId = RewardId(50007);
 /// One level and a half.
 pub(crate) const EXTRA_POINTS: u32 = 1500;
+/// Level 2's paid reward: `SELECT_REWARD_CHEST` and `SELECT_ITEM_CHEST`, one each.
+pub(crate) const CHEST_REWARD: RewardId = RewardId(50008);
+/// Picks reward `PICK_A_REWARD` (one `CARD_A_ITEM`) or `PICK_B_REWARD` (two `CARD_B_ITEM`).
+pub(crate) const SELECT_REWARD_CHEST: ItemId = ItemId(9301);
+/// Picks one `CARD_A_ITEM`, `CARD_B_ITEM` or `PICK_WEAPON`.
+pub(crate) const SELECT_ITEM_CHEST: ItemId = ItemId(9302);
+pub(crate) const PICK_WEAPON: ItemId = ItemId(11101);
+const PICK_A_REWARD: RewardId = RewardId(50009);
+const PICK_B_REWARD: RewardId = RewardId(50010);
 
 /// 300 crystals, then 90 primogems a day for 30 days, at most 180 days ahead; 330 crystals past it.
 pub(crate) const CARD: u32 = 101;
@@ -224,6 +239,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         shop(ACTIVITY_SHOP, 0),
         shop(DEPOT, 0),
         shop(PICK_ONE_SHOP, 0),
+        shop(REST_SHOP, 0),
     ];
     let limited = ShopGoodsRow {
         item_count: 2,
@@ -259,6 +275,10 @@ pub(crate) fn shop_tables() -> ShopTables {
         buy_limit: 1,
         refresh_type: ShopRefreshType::Daily,
         refresh_param: 1,
+        cost_items: vec![ItemCount {
+            item: REALM_CURRENCY,
+            count: 1,
+        }],
         precondition: ShopPrecondition::HomeLevel,
         precondition_param: 1,
         limit_strategy_list: vec![raised],
@@ -294,6 +314,20 @@ pub(crate) fn shop_tables() -> ShopTables {
         ShopGoodsRow {
             min_show_level: 40,
             ..pick_one(PICK_ONE_HIDDEN, LIMITED_ITEM)
+        },
+        ShopGoodsRow {
+            buy_limit: 1,
+            ..goods(REST_PRE, REST_SHOP, CARD_A_ITEM)
+        },
+        ShopGoodsRow {
+            precondition: ShopPrecondition::Specify,
+            precondition_param: REST_PRE,
+            precondition_param_list: vec![REST_PRE.to_string(), String::new()],
+            ..goods(SPECIFY_GOODS, REST_SHOP, CARD_B_ITEM)
+        },
+        ShopGoodsRow {
+            precondition: ShopPrecondition::Rest,
+            ..goods(REST_GOODS, REST_SHOP, LIMITED_ITEM)
         },
     ];
     let rotates = ROTATE_LIST
@@ -471,7 +505,7 @@ fn battle_pass_tables() -> ShopTables {
     };
     let rewards = vec![
         reward(1, 1, &[FREE_REWARD], &[PAID_REWARD, SHARED_PAID_REWARD]),
-        reward(1, 2, &[LEVEL_2_REWARD], &[]),
+        reward(1, 2, &[LEVEL_2_REWARD], &[CHEST_REWARD]),
         reward(
             PLAN_2,
             1,
@@ -561,6 +595,14 @@ fn drop_tables() -> DropTables {
         row(PLAN_2_PAID_REWARD, GEM, 2),
         row(SHARED_PAID_REWARD, GEM, 1),
         row(EXTRA_REWARD, GEM, 7),
+        row(PICK_A_REWARD, CARD_A_ITEM, 1),
+        row(PICK_B_REWARD, CARD_B_ITEM, 2),
+        RewardRow {
+            reward_id: CHEST_REWARD,
+            reward_item_list: [SELECT_REWARD_CHEST, SELECT_ITEM_CHEST]
+                .map(|item| ItemCount { item, count: 1 })
+                .to_vec(),
+        },
     ];
     DropTables {
         rewards: Table::from_rows("rewards", rows).unwrap(),
@@ -582,8 +624,28 @@ fn item_tables() -> ItemTables {
         value: product_param,
     };
     let const_values = ConstValues::from_rows("const values", vec![batch, product]).unwrap();
+    let chest = |id, use_op, picks: String| MaterialRow {
+        material_type: MaterialType::SelectableChest,
+        item_use: vec![ItemUse {
+            use_op,
+            use_param: vec![picks],
+        }],
+        max_use_count: 1,
+        ..material(id)
+    };
+    let mut materials: Vec<MaterialRow> = ids.into_iter().map(material).collect();
+    materials.push(chest(
+        SELECT_REWARD_CHEST,
+        ItemUseOp::GrantSelectReward,
+        format!("{},{}", PICK_A_REWARD.0, PICK_B_REWARD.0),
+    ));
+    materials.push(chest(
+        SELECT_ITEM_CHEST,
+        ItemUseOp::AddSelectItem,
+        format!("{},{},{}", CARD_A_ITEM.0, CARD_B_ITEM.0, PICK_WEAPON.0),
+    ));
     ItemTables {
-        materials: Table::from_rows("materials", ids.into_iter().map(material).collect()).unwrap(),
+        materials: Table::from_rows("materials", materials).unwrap(),
         const_values,
         ..ItemTables::default()
     }
@@ -600,11 +662,22 @@ fn avatar_tables(closed: &[u32]) -> AvatarTables {
     }
 }
 
+fn weapon_tables() -> WeaponTables {
+    let weapon = WeaponRow {
+        id: PICK_WEAPON,
+        ..WeaponRow::default()
+    };
+    WeaponTables {
+        weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
+        ..WeaponTables::default()
+    }
+}
+
 pub(crate) fn test_pack(closed: &[u32]) -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(avatar_tables(closed));
     pack.set_item(item_tables());
-    pack.set_weapon(WeaponTables::default());
+    pack.set_weapon(weapon_tables());
     pack.set_shop(shop_tables());
     pack.set_watcher(WatcherTables::default());
     pack.set_drops(drop_tables());

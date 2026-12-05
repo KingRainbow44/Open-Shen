@@ -19,6 +19,7 @@ use open_shen_world_combat::{
     BuffId, EnergyGain, HealAmount, HpReason, Life, ReviveHp, StaminaReason, add_avatar_buff,
     add_energy, add_satiation, add_team_buff, change_stamina, heal, revive, satiation_full,
 };
+use open_shen_world_dungeon::tower;
 use open_shen_world_gadget::spawn_at_avatar;
 use open_shen_world_scene::team::{CurrentAvatar, on_field};
 use tracing::debug;
@@ -172,6 +173,11 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
         ..Default::default()
     };
     let targets = use_targets(world, ctx.player, Guid(req.target_guid));
+    let allowed = if tower::in_level(world, ctx.player) {
+        Err(Retcode::IN_TOWER_LEVEL)
+    } else {
+        Ok(())
+    };
     let plan = match check_use(
         world,
         ctx.player,
@@ -179,6 +185,7 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
         req.count,
         option_idx,
         &targets,
+        allowed,
     ) {
         Ok(plan) => plan,
         Err(retcode) => {
@@ -307,6 +314,7 @@ fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
             }
         }
         ItemEffect::AllEnergy { value } => EnergyGain::All(value),
+        ItemEffect::Picked { .. } => return,
     };
     let Some(avatar) = current_avatar(world, player) else {
         return;

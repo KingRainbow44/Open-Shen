@@ -16,8 +16,8 @@ use open_shen_proto::game::{
 use open_shen_types::{EntityId, LifeState, SceneId};
 use open_shen_world_ability::{equip_affix_list, notify_affix_cooldowns};
 use open_shen_world_combat::{
-    DamageHooks, FightProps, Life, Satiation, avatar_satiation_data, fill_info_props, saved_view,
-    set_hp_ratio, zero_energy,
+    DamageHooks, FightProps, InCombat, Life, Satiation, avatar_satiation_data, fill_info_props,
+    saved_view, set_hp_ratio, zero_energy,
 };
 use open_shen_world_scene::enter::{Entering, SameScene};
 use open_shen_world_scene::events::EnteredScene;
@@ -43,6 +43,7 @@ pub(super) fn register(r: &mut Registrar) {
             scene: Some(avatar_scene),
             life_state: Some(avatar_life_state),
             satiation_data: Some(avatar_satiation_data),
+            in_combat: Some(avatar_in_combat),
         });
         world.get_resource_or_init::<DamageHooks>().avatar_level = Some(avatar_level);
     });
@@ -174,6 +175,11 @@ fn avatar_life_state(world: &World, avatar: Entity) -> Option<LifeState> {
         return Some(life);
     }
     world.get::<Life>(avatar).map(|life| life.state)
+}
+
+/// Official counts the player's monster alerts; the current avatar's combat mixin stands in.
+fn avatar_in_combat(world: &World, avatar: Entity) -> bool {
+    world.get::<InCombat>(avatar).is_some()
 }
 
 /// Official `Avatar::toClient`: saved state until world-combat sums props, then live, unbuffed.

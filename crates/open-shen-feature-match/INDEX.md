@@ -19,8 +19,9 @@ pushes, general match bans, drafts, the mp play and scene play records and their
   the result notifies, `MoveToDraftPositions` (a gallery exec's players, at the invite all-agree or
   a lone owner's start), `RunDraftExec` and `DraftExec`.
 - `src/events.rs`: `MatchEvent` and `on_match_event`: multi's pushes into state, the confirm
-  prompts (a general team's on multi's drawn param), the general and card game confirm and
-  dismiss notifies, a formed general team's play started by its first member with the team's
+  prompts (a general team's on multi's drawn param; a lone card game player's with the AI seat,
+  named and pictured from the pack or `FALLBACK_AI_PICTURE`), the general and card game confirm
+  and dismiss notifies, a formed general team's play started by its first member with the team's
   profiles, a formed card game team's stop.
 - `src/facts.rs`: `MatchFacts`, the world facts the checks read (members, dungeon, enabled scene
   play battles); written by the seam only.

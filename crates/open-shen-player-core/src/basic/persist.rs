@@ -8,7 +8,7 @@ use tracing::warn;
 
 use super::ChatBlock;
 use super::audit::{AuditState, ContentAudit, ContentAudits};
-use super::birthday::BirthdayBenefit;
+use super::birthday::{BirthdayBenefit, LoginOnBirthday};
 use super::daily::DailyReset;
 use super::guid::GuidSeq;
 use super::level::LevelRewardsTaken;
@@ -53,6 +53,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<TickPivot>(cx)
         || changed_on_root::<LoginTimes>(cx)
         || changed_on_root::<BirthdayBenefit>(cx)
+        || changed_on_root::<LoginOnBirthday>(cx)
         || changed_on_root::<ChatBlock>(cx)
 }
 
@@ -123,6 +124,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             end_secs: bin.chat_block_end_time,
         },
     ));
+    // Saves from before the mark: the birthday mail only goes out on a birthday login.
+    if bin.login_on_birthday || bin.birthday_benefit_year > 0 {
+        world.entity_mut(root).insert(LoginOnBirthday);
+    }
     Ok(())
 }
 
@@ -169,6 +174,7 @@ fn to_bin(root: EntityRef) -> BasicCompBin {
         birthday_benefit_year: root
             .get::<BirthdayBenefit>()
             .map_or(0, |benefit| benefit.last_year),
+        login_on_birthday: root.get::<LoginOnBirthday>().is_some(),
         chat_block_end_time: root.get::<ChatBlock>().map_or(0, |block| block.end_secs),
         ..Default::default()
     }
@@ -374,6 +380,7 @@ mod tests {
             pivot,
             logins,
             BirthdayBenefit { last_year: 2025 },
+            LoginOnBirthday,
             ChatBlock {
                 end_secs: 1_800_000_000,
             },
@@ -416,10 +423,32 @@ mod tests {
         assert_eq!(world.get::<LoginTimes>(player), Some(&logins));
         let benefit = BirthdayBenefit { last_year: 2025 };
         assert_eq!(world.get::<BirthdayBenefit>(player), Some(&benefit));
+        assert!(world.get::<LoginOnBirthday>(player).is_some());
         let block = ChatBlock {
             end_secs: 1_800_000_000,
         };
         assert_eq!(world.get::<ChatBlock>(player), Some(&block));
+    }
+
+    #[test]
+    fn a_save_from_before_the_mark_with_a_birthday_mail_loads_marked() {
+        let mut harness = Harness::spawned();
+        let envelope = harness.snapshot();
+        let unmarked = Harness::restored(&envelope, NOW, false);
+        assert!(
+            unmarked
+                .world
+                .get::<LoginOnBirthday>(unmarked.player)
+                .is_none()
+        );
+
+        let player = harness.player;
+        let benefit = BirthdayBenefit { last_year: 2025 };
+        harness.world.entity_mut(player).insert(benefit);
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+        let marked = restored.world.get::<LoginOnBirthday>(restored.player);
+        assert!(marked.is_some());
     }
 
     #[test]
