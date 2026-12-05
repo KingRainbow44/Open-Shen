@@ -1882,13 +1882,19 @@ Crates: world-scene (`enter/`), game seam (`scene.rs`). Plans: 041, 057. Milesto
     nothing unlocks a Statue of The Seven yet.
   - [x] **In-game:** log in, open the map and the waypoint list; both open without hanging, and
     waypoints unlocked before the relog still show unlocked.
-- [x] **WLD-353** A teleport is refused while another transfer runs (`IN_TRANSFER`), from inside a
-  dungeon, while the current avatar is dead, and to another scene that is neither a world nor a
-  room scene.
+- [x] **WLD-353** A teleport is refused while another transfer runs (`IN_TRANSFER`), while the
+  current avatar is dead, and to another scene that is neither a world nor a room scene.
   - unit-tested: world-scene `a_transfer_during_a_transfer_is_in_transfer`; game
     `a_teleport_to_another_scene_needs_a_world_or_a_room`
   - [ ] **In-game:** pick a waypoint on the map, then pick a second one while the first loading
     screen still runs; the second is refused and the avatar lands on the first.
+- [x] **WLD-429** Teleporting to a waypoint from inside a domain leaves the domain for the waypoint
+  (official `trySettleCurDungeonBeforeTransfer`): a lone run still going settles as cancelled first;
+  the waypoint's `tranPos` is the landing spot, else its own position. Point 0 is refused there.
+  - unit-tested: game `a_domain_quits_to_the_waypoints_tran_pos_when_it_has_one`
+  - [ ] **In-game:** enter a domain alone, open the map and teleport to an unlocked waypoint in
+    Teyvat; the domain ends without rewards, the loading screen clears on the chosen waypoint and
+    the domain entrance can be entered again.
 - [x] **WLD-354** A teleport to a waypoint the world owner has not unlocked is refused
   (`POINT_NOT_UNLOCKED`).
   - [ ] **In-game:** open the map and try a waypoint never activated; the client shows it as locked

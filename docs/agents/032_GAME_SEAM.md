@@ -2189,3 +2189,11 @@ None.
   check and `tryCreateRandTaskByGm`; no quest exec, script call or other component reaches
   either, so player-quest has nothing to push. Both are built in the seam's `rand_task.rs`
   (QST-128). The intent is dropped from Depends on and the Design's intents, and from 060.
+- [12-05-2026] (03:05:39) On `fix/world-scene-release-audit`: `SceneTransToPointReq` from inside a
+  domain no longer answers `FAIL`. As official `onSceneTransToPointReq` with
+  `getQuitPosRotByPointId` and `trySettleCurDungeonBeforeTransfer`, the waypoint's `tranPos` (else
+  its own position) becomes the player's `ReturnPoint` and world-dungeon's `quit` runs: a lone run
+  still going settles `Cancel`, then the player leaves for the waypoint. Point 0 there stays
+  `FAIL`. `quit` still prefers a won run's pass jump and a set `quit_to`, which official's
+  teleport skips. Test `a_domain_quits_to_the_waypoints_tran_pos_when_it_has_one` (WLD-429),
+  in-game check not run.
