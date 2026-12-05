@@ -6,7 +6,7 @@ use open_shen_proto::game::{AvatarDataNotify, AvatarTeam, Retcode};
 use open_shen_types::Guid;
 use tracing::warn;
 
-use super::facts::WorldFacts;
+use super::facts::{FieldAvatars, WorldFacts};
 use super::presets::{
     check_can_take_field, check_change_current, check_new_current, current_avatar, refresh_active,
 };
@@ -154,6 +154,27 @@ pub fn restore_mp_team(world: &mut World, player: Entity, team: Option<MpTeam>) 
         None => entity.remove::<MpTeam>(),
     };
     write_active(world, player);
+}
+
+/// Official `getMyAvatarGuidSetForTeamProduct`: own field avatars, the selected preset's too solo.
+pub fn team_product_avatars(world: &World, player: Entity) -> Vec<Entity> {
+    let mut avatars: Vec<Entity> = world
+        .get_resource::<FieldAvatars>()
+        .map(|field| field.0.clone())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|avatar| world.get::<ChildOf>(*avatar).map(ChildOf::parent) == Some(player))
+        .collect();
+    if WorldFacts::of(world, player).in_mp() {
+        return avatars;
+    }
+
+    for avatar in selected_avatars(world, player) {
+        if !avatars.contains(&avatar) {
+            avatars.push(avatar);
+        }
+    }
+    avatars
 }
 
 /// The selected preset's own avatars: official tops a co-op share up from these, trials skipped.

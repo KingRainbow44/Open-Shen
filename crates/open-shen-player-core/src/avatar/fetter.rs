@@ -17,7 +17,7 @@ use crate::basic::birthday::LoginOnBirthday;
 use crate::basic::cond::{self, CondKey, CondKind};
 use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
 use crate::item::{ActionReason, check_and_record_reward, check_grant, grant};
-use crate::team::active_avatars;
+use crate::team::team_product_avatars;
 
 /// Formal avatars only, as official `FormalAvatar` alone holds a `FetterComp`.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -134,11 +134,11 @@ fn tell_level_up(world: &mut World, avatar: Entity, level: u32) {
     }
 }
 
-/// Official `addMyAvatarFetterExpForTeam` outside co-op: the active team but the travelers.
+/// Official `addMyAvatarFetterExpForTeam`: the team product avatars but the travelers.
 pub fn add_team_exp(world: &mut World, player: Entity, exp: u32) {
     let data = world.resource::<GameData>().0.clone();
     let mut changed = Vec::new();
-    for avatar in active_avatars(world, player) {
+    for avatar in team_product_avatars(world, player) {
         let master = world
             .get::<Avatar>(avatar)
             .and_then(|avatar| data.avatar().avatars.get(avatar.avatar_id))
@@ -473,6 +473,7 @@ mod tests {
     use crate::item::count;
     use crate::scene_progress::tests::{TEYVAT, WAYPOINT};
     use crate::scene_progress::unlock_point;
+    use crate::team::facts::{FieldAvatars, WorldFacts};
     use crate::team::tests::born;
 
     fn need(level: u32) -> Option<u32> {
@@ -761,6 +762,41 @@ mod tests {
         let info = &notify.fetter_info_map[&guid.0];
         assert_eq!((info.exp_level, info.exp_number), (2, 200));
         assert_eq!(states(info)[1].1, FetterState::Finish as u32);
+    }
+
+    #[test]
+    fn co_op_team_exp_reaches_only_the_players_own_field_avatars() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        born(&mut harness);
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+        crate::team::append_to_current(&mut harness.world, player, guid);
+        harness.settle();
+        let traveler = by_id(&harness.world, player, AETHER).unwrap();
+        let in_co_op = WorldFacts {
+            players: 2,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(player).insert(in_co_op);
+
+        harness.world.insert_resource(FieldAvatars(vec![traveler]));
+        add_team_exp(&mut harness.world, player, 1200);
+        let fetter = harness.world.get::<AvatarFetter>(avatar).unwrap();
+        assert_eq!((fetter.level, fetter.exp), (1, 0));
+
+        harness.world.insert_resource(FieldAvatars(vec![avatar]));
+        add_team_exp(&mut harness.world, player, 1200);
+        let fetter = harness.world.get::<AvatarFetter>(avatar).unwrap();
+        assert_eq!((fetter.level, fetter.exp), (2, 200));
     }
 
     #[test]

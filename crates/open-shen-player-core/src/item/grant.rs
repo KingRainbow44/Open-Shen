@@ -29,7 +29,7 @@ use crate::basic::props::{self, PlayerProp, queue_currency_notify};
 use crate::basic::resin::{self, ResinRules};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::intent::SendOverflowMail;
-use crate::team::active_avatars;
+use crate::team::team_product_avatars;
 
 const PHLOGISTON_LIMIT: &str = "CONST_VALUE_PLAYER_PHLOGISTON_LIMIT";
 /// Official has no cap; one stops a pack drop cycle from overflowing the stack.
@@ -825,8 +825,10 @@ fn apply(
             report.lost.push(ItemCount { item, count });
         }
         AppliedVirtual::AvatarExp => {
-            for avatar in active_avatars(world, player) {
-                avatar::add_exp(world, avatar, count);
+            for avatar in team_product_avatars(world, player) {
+                if avatar::is_formal(world, avatar) {
+                    avatar::add_exp(world, avatar, count);
+                }
             }
             report.obtained.push(ObtainedItem {
                 item_id: item,
@@ -1212,6 +1214,7 @@ mod tests {
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
     use crate::item::{BagLimits, Currency, LegendaryKeyLimit, Limit, Reliquary, Weapon, count};
+    use crate::team::facts::FieldAvatars;
 
     const MORA: ItemId = ItemId(202);
     const PRIMOGEM: ItemId = ItemId(201);
@@ -1619,7 +1622,7 @@ mod tests {
     }
 
     #[test]
-    fn avatar_exp_goes_to_every_active_team_avatar() {
+    fn avatar_exp_goes_to_the_players_own_field_avatars() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let mut avatars = Vec::new();
@@ -1637,11 +1640,8 @@ mod tests {
         let [first, second, benched] = avatars[..] else {
             unreachable!()
         };
-        let team = ActiveTeam {
-            avatars: vec![first, second],
-            current: first,
-        };
-        harness.world.entity_mut(player).insert(team);
+        let field = FieldAvatars(vec![first, second]);
+        harness.world.insert_resource(field);
 
         let report = give(&mut harness, &[(AVATAR_EXP, 1_000 + 5)]);
 

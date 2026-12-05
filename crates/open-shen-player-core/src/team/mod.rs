@@ -22,6 +22,7 @@ use tracing::warn;
 pub use active::{
     MpTeam, TeamMode, active_avatars, fill_avatar_data, mode, restore_mp_team, revived_share,
     selected_avatars, set_mp_team, set_mp_team_after_revive, share_grown_field,
+    team_product_avatars,
 };
 pub(crate) use active::{lead_with, write_active_without};
 pub use persist::TEAMS;
