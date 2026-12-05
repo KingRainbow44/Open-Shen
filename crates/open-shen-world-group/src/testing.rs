@@ -272,6 +272,31 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
         })
         .map_err(probe)?;
     vm.install_global("RemoveExtraSuite", Value::Function(drop_extra))?;
+    let stop = lua
+        .create_function(|_, (context, index, success): (Table, u32, u32)| {
+            host(&context, |world: &mut World| {
+                let group = world.resource::<CurrentCall>().group;
+                let index = crate::challenge::ChallengeIndex(index);
+                crate::challenge::stop(world, group, index, success != 0).is_ok()
+            })
+        })
+        .map_err(probe)?;
+    vm.install_global("StopChallenge", Value::Function(stop))?;
+    let begin = lua
+        .create_function(
+            |_, (context, index, id, params): (Table, u32, u32, Vec<u32>)| {
+                host(&context, |world: &mut World| {
+                    let group = world.resource::<CurrentCall>().group;
+                    let (index, id) = (
+                        crate::challenge::ChallengeIndex(index),
+                        crate::challenge::ChallengeId(id),
+                    );
+                    crate::challenge::begin(world, group, index, id, params).is_ok()
+                })
+            },
+        )
+        .map_err(probe)?;
+    vm.install_global("BeginChallenge", Value::Function(begin))?;
     let find_or_load = lua
         .create_function(|_, (context, id): (Table, u32)| {
             host(&context, |world: &mut World| {

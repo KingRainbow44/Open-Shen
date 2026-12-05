@@ -39,7 +39,7 @@ use crate::challenge::mark::MarkedBy;
 use crate::challenge::team_ability::Change;
 use crate::consts::EventType;
 use crate::error::GroupError;
-use crate::event::{GroupEvent, GroupTarget, raise};
+use crate::event::{GroupEvent, GroupTarget, raise_now};
 use crate::group::{FromGroup, Group, GroupIndex, GroupKey, GroupViewers, MemberKind};
 
 /// Official `GAME_TIMER_INTERVAL`: every condition's `onTimer` runs this often.
@@ -845,6 +845,7 @@ fn settle_unsettled_child(
     }
 }
 
+/// `raise_now` as official `Group::handleEvent`, so a trigger can stop the father first.
 fn raise_finish_event(
     world: &mut World,
     group: Entity,
@@ -865,7 +866,7 @@ fn raise_finish_event(
         source_eid: owner_avatar(world),
         ..ScriptEvent::default()
     };
-    raise(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
+    raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
 
 /// Official `onChallengeBegin`: notifies, viewers, then the conditions' begin checks.
@@ -996,47 +997,57 @@ fn for_conds(
     mut step: impl FnMut(&mut Cond, u64) -> Vec<Effect>,
 ) {
     for index in indices {
-        let count = slots(world, group)
+        let Some((trans_no, count)) = slots(world, group)
             .and_then(|slots| slots.get(*index))
             .filter(|challenge| challenge.start_ms.is_some())
-            .map_or(0, |challenge| challenge.conds.len());
+            .map(|challenge| (challenge.trans_no.clone(), challenge.conds.len()))
+        else {
+            continue;
+        };
         for position in 0..count {
             let now = scene_ms(world, group);
-            let Some(effects) = with_cond(world, group, *index, position, |cond| step(cond, now))
+            let run = (*index, trans_no.as_str());
+            let Some(effects) = with_cond(world, group, run, position, |cond| step(cond, now))
             else {
                 break;
             };
-            apply(world, group, *index, position, effects);
+            apply(world, group, run, position, effects);
         }
     }
 }
 
-/// Runs `step` on an unfinished condition; `None` once the challenge is gone.
+/// Runs `step` on an unfinished condition; `None` once the run (index and `trans_no`) is gone.
 fn with_cond(
     world: &mut World,
     group: Entity,
-    index: ChallengeIndex,
+    (index, trans_no): (ChallengeIndex, &str),
     position: usize,
     step: impl FnOnce(&mut Cond) -> Vec<Effect>,
 ) -> Option<Vec<Effect>> {
     let mut slots = world.get_mut::<ChallengeSlots>(group)?;
-    let cond = slots.challenges.get_mut(&index)?.conds.get_mut(position)?;
+    let challenge = slots
+        .challenges
+        .get_mut(&index)
+        .filter(|challenge| challenge.trans_no == trans_no)?;
+    let cond = challenge.conds.get_mut(position)?;
     if cond.is_finished() {
         return Some(Vec::new());
     }
     Some(step(cond))
 }
 
+/// Stops once the run is gone, so a challenge begun at its index gets none of its effects.
 fn apply(
     world: &mut World,
     group: Entity,
-    index: ChallengeIndex,
+    (index, trans_no): (ChallengeIndex, &str),
     position: usize,
     effects: Vec<Effect>,
 ) {
     for effect in effects {
         let Some(challenge) = slots(world, group)
             .and_then(|slots| slots.get(index))
+            .filter(|challenge| challenge.trans_no == trans_no)
             .cloned()
         else {
             return;
@@ -2567,6 +2578,136 @@ function action_tagged(context, evt) return 0 end
             .collect();
         assert_eq!(settled, [(100, ChallengeResult::Success)]);
         assert!(!world.running(101) && !world.running(102));
+    }
+
+    const DODGE: &str = r#"
+gadgets = { { config_id = 3, gadget_id = 1, pos = { x = 152, y = 0, z = 150 }, level = 1 } }
+triggers = {
+    { config_id = 11, name = "won", event = EventType.EVENT_CHALLENGE_SUCCESS, source = "", action = "action_won", trigger_count = 0 },
+    { config_id = 12, name = "lost", event = EventType.EVENT_CHALLENGE_FAIL, source = "", action = "action_lost", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { gadgets = { 3 }, triggers = { "won", "lost" }, rand_weight = 100 } }
+function action_won(context, evt) Record(context, "won " .. evt.source_name) return 0 end
+function action_lost(context, evt)
+    Record(context, "lost " .. evt.source_name)
+    if evt.param1 == 13 then StopChallenge(context, 666, 1) end
+    return 0
+end
+"#;
+
+    #[test]
+    fn a_child_fail_trigger_stopping_its_father_wins_before_the_fail_points_count() {
+        let setup = Setup {
+            groups: &[(9, SPOT, DODGE)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, SPOT);
+        harness.avatar(OWNER, scene, SPOT);
+        harness.tick();
+        let group = harness.group(scene, 9).expect("loaded around the anchor");
+        let father = ChallengeIndex(666);
+        let points = ChildPoints {
+            success: 10,
+            fail: 5,
+        };
+
+        let w = &mut harness.world;
+        create_father(w, group, father, ChallengeId(4), 30, points, true).unwrap();
+        start_father(w, group, father).unwrap();
+        for (index, id, params) in [(668, 14, vec![9, 5]), (667, 13, vec![30])] {
+            let (index, id) = (ChallengeIndex(index), ChallengeId(id));
+            attach_child(w, group, father, index, id, params, vec![], points).unwrap();
+        }
+        harness.settle();
+        harness.log();
+
+        harness.advance(Duration::from_secs(31));
+
+        assert_eq!(harness.log(), ["9 lost 667", "9 won 666"]);
+        let finished: Vec<(u32, bool)> = harness
+            .sent::<DungeonChallengeFinishNotify>()
+            .into_iter()
+            .map(|(_, notify)| (notify.challenge_index, notify.is_success))
+            .collect();
+        assert_eq!(finished, [(667, false), (666, true), (668, true)]);
+    }
+
+    const RESTART: &str = r#"
+monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
+gadgets = { { config_id = 3, gadget_id = 1, pos = { x = 152, y = 0, z = 150 }, level = 1 } }
+triggers = {
+    { config_id = 11, name = "won", event = EventType.EVENT_CHALLENGE_SUCCESS, source = "", action = "action_won", trigger_count = 0 },
+    { config_id = 12, name = "a_tagged", event = EventType.EVENT_TIMER_EVENT, source = "", action = "action_tagged", trigger_count = 0, tag = "5" },
+    { config_id = 13, name = "b_after", event = EventType.EVENT_TIMER_EVENT, source = "", action = "action_after", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, gadgets = { 3 }, triggers = { "won", "a_tagged", "b_after" }, rand_weight = 100 } }
+function action_won(context, evt)
+    Record(context, "won " .. evt.source_name)
+    if evt.param1 == 11 then
+        Record(context, "began " .. tostring(BeginChallenge(context, 1, 1, { 60, 7, 2, 0 })))
+    end
+    return 0
+end
+function action_tagged(context, evt) Record(context, "tagged") return 0 end
+function action_after(context, evt) Record(context, "after") return 0 end
+"#;
+
+    fn restart_group() -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(7, SPOT, RESTART)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, SPOT);
+        harness.avatar(OWNER, scene, SPOT);
+        harness.tick();
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        harness.log();
+
+        (harness, group)
+    }
+
+    #[test]
+    fn a_finish_inside_a_trigger_loop_waits_for_the_loop_to_end() {
+        let (mut harness, group) = restart_group();
+        let (index, id) = (ChallengeIndex(3), ChallengeId(3));
+        begin(&mut harness.world, group, index, id, vec![0, 5, 1]).unwrap();
+        harness.settle();
+
+        harness.raise(group, EventType::TimerEvent, ScriptEvent::default());
+
+        assert_eq!(harness.log(), ["7 tagged", "7 after", "7 won 3"]);
+        let table = harness.world.get::<crate::trigger::TriggerTable>(group);
+        let table = table.unwrap();
+        assert_eq!(table.slot("a_tagged").unwrap().count, 1);
+    }
+
+    #[test]
+    fn a_challenge_restarted_by_its_finish_trigger_misses_the_old_run_s_kill() {
+        let (mut harness, group) = restart_group();
+        let (index, id) = (ChallengeIndex(1), ChallengeId(11));
+        begin(&mut harness.world, group, index, id, vec![7, 1, 5]).unwrap();
+        harness.settle();
+
+        let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
+        harness.kill(monster);
+
+        let script: Vec<String> = harness
+            .log()
+            .into_iter()
+            .filter(|line| line.contains("won") || line.contains("began"))
+            .collect();
+        assert_eq!(script, ["7 won 1", "7 began true"]);
+        let restarted = slots(&harness.world, group)
+            .and_then(|slots| slots.get(index))
+            .unwrap();
+        assert_eq!(restarted.id, ChallengeId(1));
+        assert_eq!(restarted.conds[1].notify_value(), Some(0));
     }
 
     #[test]
