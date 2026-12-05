@@ -636,6 +636,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   without one and the other scenes stay as above.
 - [12-04-2026] 049: pack `7.2.0-wave105` adds a fitted mountain zone in area 1. The other areas
   without one and the other scenes stay as above.
+- [12-05-2026] 049: pack `7.2.0-wave107` adds a fitted bush zone in area 3 and a fitted mountain
+  zone in area 17. The other areas without one and the other scenes stay as above.
 
 ### Gadget and monster controllers
 
@@ -3194,6 +3196,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   no file.
 - [12-04-2026] 039: pack `7.2.0-wave105` holds climate areas for 32 scenes; the new ones since
   are scenes 1034, 1075 and 51369, one fitted area each.
+- [12-05-2026] 039: pack `7.2.0-wave107` holds climate areas for 33 scenes; the new one is scene
+  1060, one fitted area.
 
 ### Exhibition keys, series and displays
 
@@ -4422,6 +4426,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   every skill order, every artifact set and the other 60 avatars' weapons.
 - [12-05-2026] ACC-177: pack `7.2.0-wave106` gives 67 of the 124 rows `weapons`. Still missing:
   every skill order, every artifact set and the other 57 avatars' weapons.
+- [12-05-2026] ACC-177: pack `7.2.0-wave107` gives 69 of the 124 rows `weapons`. Still missing:
+  every skill order, every artifact set and the other 55 avatars' weapons.
 
 ### GCG tavern character quests
 
