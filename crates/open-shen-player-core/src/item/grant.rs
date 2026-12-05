@@ -36,6 +36,7 @@ const PHLOGISTON_LIMIT: &str = "CONST_VALUE_PLAYER_PHLOGISTON_LIMIT";
 const MULTI_PLAY_FETTER_EXP_RATIO: &str = "CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO";
 /// Official `getCurMultiPlayFetterExpRatio` applies to a field share of this many or fewer.
 const MULTI_PLAY_FETTER_SHARE: usize = 2;
+const PLAIN_FETTER_EXP_RATIO: f32 = 1.0;
 /// Official has no cap; one stops a pack drop cycle from overflowing the stack.
 const MAX_CHEST_DEPTH: u32 = 8;
 
@@ -858,7 +859,8 @@ fn apply(
 fn co_op_fetter_exp(world: &World, player: Entity, count: u32) -> u32 {
     let facts = WorldFacts::of(world, player);
     let alone_at_home = facts.in_own_world && facts.players == 1;
-    if !facts.in_mp() || alone_at_home || field_share(world, player) > MULTI_PLAY_FETTER_SHARE {
+    let share = field_share(world, player);
+    if !facts.in_mp() || alone_at_home || share == 0 || share > MULTI_PLAY_FETTER_SHARE {
         return count;
     }
 
@@ -866,8 +868,8 @@ fn co_op_fetter_exp(world: &World, player: Entity, count: u32) -> u32 {
     let ratio = consts
         .get(MULTI_PLAY_FETTER_EXP_RATIO)
         .and_then(|values| values.first()?.parse::<f32>().ok())
-        .filter(|ratio| *ratio > 0.0 && *ratio <= 100.0)
-        .unwrap_or(1.0);
+        .filter(|ratio| *ratio > 0.0)
+        .unwrap_or(PLAIN_FETTER_EXP_RATIO);
 
     (count as f32 * ratio + f32::EPSILON) as u32
 }
@@ -1774,6 +1776,36 @@ mod tests {
             world_mp: true,
             ..WorldFacts::default()
         });
+
+        let report = give(&mut harness, &[(ItemId(105), 1200)]);
+
+        assert_eq!(obtained(&report), [(ItemId(105), 1200)]);
+        assert_eq!(fetter(&harness, led), (2, 200));
+    }
+
+    #[test]
+    fn fetter_exp_doubles_for_a_guest_with_a_share_of_two() {
+        let mut harness = Harness::spawned();
+        let [led, other, _] = party_of_three(&mut harness);
+        in_co_op(&mut harness, &[led, other]);
+        harness.world.entity_mut(harness.player).insert(WorldFacts {
+            players: 2,
+            in_own_world: false,
+            is_host: false,
+            ..WorldFacts::default()
+        });
+
+        let report = give(&mut harness, &[(ItemId(105), 600)]);
+
+        assert_eq!(obtained(&report), [(ItemId(105), 1200)]);
+        assert_eq!(fetter(&harness, led), (2, 200));
+    }
+
+    #[test]
+    fn fetter_exp_in_co_op_stays_whole_with_none_on_the_field() {
+        let mut harness = Harness::spawned();
+        let [led, ..] = party_of_three(&mut harness);
+        in_co_op(&mut harness, &[]);
 
         let report = give(&mut harness, &[(ItemId(105), 1200)]);
 
