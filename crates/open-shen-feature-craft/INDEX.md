@@ -49,4 +49,5 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   `UNLOCK_SPECIFIC_RECIPE_OR`, `UNLOCK_SPECIFIC_FORGE_OR`) and the refreshes of the recipe and
   forge kinds.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the cook, combine and
-  forge open state ids against the 7.2 `OpenStateConfigData` rows.
+  forge open state ids against the 7.2 `OpenStateConfigData` rows, and the quest combines 16003 and
+  16006 opening between their pack steps.
