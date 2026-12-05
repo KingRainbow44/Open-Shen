@@ -1643,6 +1643,9 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   10 giving steps with no row (7369501, 7465101 to 7465801, 7727903), which the chain check stalls
   `GivingNeverOpened`. Recoverable per step as for B12: the `GivingRecordChangeNotify` (down,
   22665, `is_deactive` false) and the `QuestListUpdateNotify` (down, 24303) in the same burst.
+- [12-05-2026] plan 074 (GCG-3): the live pack carries accept rows for 7066604, 7066704, 7066801
+  and 7066901 (`QUEST_COND_GCG_EXP_OVERFLOW` on the lock's level), so the 11-23 and 11-26 lines
+  above no longer hold for them and feature-gcg skips none of the four level locks.
 
 ### Post-3.4 quest, talk and watcher server types
 
