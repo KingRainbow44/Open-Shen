@@ -5,7 +5,7 @@ use open_shen_proto::game::{
 use open_shen_types::UnixMillis;
 
 use super::audit::{self, AuditKind};
-use super::daily::{DailyRules, local_date};
+use super::daily::DailyRules;
 use super::level::LevelRewardsTaken;
 use super::open_state::OpenStates;
 use super::profile::Profile;
@@ -68,10 +68,10 @@ pub fn notify_all(world: &mut World, player: Entity) {
 /// Official `isFirstLoginToday`: no earlier login, or one on another day turning at midnight.
 fn first_login_today(world: &World, player: Entity) -> bool {
     let times = world.get::<LoginTimes>(player).copied().unwrap_or_default();
-    let rules = *world.resource::<DailyRules>();
+    let zone = world.resource::<DailyRules>().timezone;
 
     times.last == UnixMillis::default()
-        || local_date(times.last, rules) != local_date(times.cur, rules)
+        || zone.local_day(times.last, 0) != zone.local_day(times.cur, 0)
 }
 
 #[cfg(test)]
