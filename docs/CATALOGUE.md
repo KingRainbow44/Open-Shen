@@ -12514,13 +12514,21 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - partial: the scene plays, their vars, ranges and saving, ability groups and notify, the death zone erosion math over `DeathRegionLevelExcelConfigData`, the erosion var maximums, and the death zone play's start and end on its zones, its timer, erosion level SGV, resume and respawn reset, the other plays' 1 s notify, the dark pressure and crystal timers and the play SGVs / the death zone play's stop-adding switch (`setStopAddExtraErosion`), what starts the `DirtyWater` and `MoonFatigue` plays
   - waiting: server data (079 "Death zone and regional play configs", the plays newer than 3.4)
   - [ ] **In-game:** on an account that never entered scene 7 (the vars are saved), teleport to
-    a waypoint of scene 7, the Three Realms Gateway Offering event's scene; the client gets one `RegionalPlayInfoNotify` for
-    `MichiaeMatsuri` (type 2500) with var 2500 at 0 and var 2501 at 300 (their `initValue`), and
-    the team gets `DynamicAbility_MichiaeMatsuri_Pressure`; the dark pressure and crystal meters
-    show those values (the 7.2 client keeps the play only while `is_enabled`, 1, is set and draws
-    `min(value + base_value, max_value)`, fields 2, 11 and 15). Teleport to
-    another scene 7 waypoint: no notify comes and the group stays. Teleport back to Teyvat
-    (scene 3): the notify comes again and the group is taken off the team.
+    a waypoint of scene 7, the Three Realms Gateway Offering event's scene; the scene entry sends a
+    `RegionalPlayInfoNotify` for `MichiaeMatsuri` (type 2500) with `is_enabled` set, var 2500 at 0
+    and var 2501 at 300 (their `initValue`), and the team gets
+    `DynamicAbility_MichiaeMatsuri_Pressure`. The HUD's dark pressure button shows var 2500 (the
+    7.2 client keeps the play only while `is_enabled`, 1, is set and draws
+    `min(value + base_value, max_value)`, fields 2, 11 and 15). Teleport to another scene 7
+    waypoint: the play does not start again (no `AbilityChangeNotify` for the group, the vars are
+    not reset), but the notify still comes each second and when the waypoint's group sets a
+    dark pressure level (with that area's `base_value`, 15 for level 1). The 1 s notifies stop
+    while the client is paused (`PlayerSetPauseReq` with `is_paused`, as a popup sends), since the
+    timer runs on game time as official's does. Teleport back to Teyvat
+    (scene 3): a notify without `is_enabled` comes and the group is taken off the team. The crystal
+    (var 2501) has no HUD meter of its own: it is the meter of gadget 220049 (`meterType`
+    `MichiaeMatsuriCrystalEnergy`), drawn only with that gadget in the quick-use slot
+    (`give 220049 1`). The dark pressure tip's text is the client's own; no message carries it.
     - FAIL 2026-12-03 V-1: every packet as expected, but no dark pressure or crystal meter drew at the waypoint, only a purple screen-edge tint. Fixed for rerun once the mapping in the waiting line lands: the notify now carries each var's base and maximum (official `fillVarList`), and the 7.2 mapping dropped `is_enabled`, so the client discarded the play.
   - [x] **In-game:** teleport to a waypoint of the event scene 7; after `PostEnterSceneRsp` the
     gate trace shows `ServerGlobalValueChangeNotify` on the team entity for
@@ -12530,7 +12538,9 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - [ ] **In-game:** in scene 7, walk into an area whose group sets a dark pressure level (Lua
     `SetDarkPressureLevel`, level 1 or more); each second's `RegionalPlayInfoNotify` shows var
     2500 rising and var 2501 falling, `SGV_MichiaeMatsuri_DarkPressure` steps up with each started
-    10 of the total, and the client's dark pressure and crystal meters move with them. Note
+    10 of the total, and the HUD's dark pressure number (`value + base_value`, rounded) moves with
+    var 2500. With gadget 220049 in the quick-use slot (`give 220049 1`), its meter falls with var
+    2501; without it no crystal meter draws. Keep the client unpaused, or the notifies wait. Note
     whether the rates look right: the split of the six
     `CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_REGIONAL_PLAY_PARAMS` slots into the two timers is
     built on an assumed order (client recovery).
