@@ -43,7 +43,7 @@ impl Default for AvatarFetter {
 pub(crate) struct ShownFetters(Vec<FetterData>);
 
 /// A fact entries wait on: official `FinishQuestEvent`, `FinishParentQuestEvent` and
-/// `UnlockTransPointEvent`, the 7.2 pose unlock and the first login on the player's birthday.
+/// `UnlockTransPointEvent`, the 7.2 pose unlock and basic's first `LoginOnBirthday` mark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FetterFact {
     Quest(QuestId),

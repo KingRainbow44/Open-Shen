@@ -18,7 +18,7 @@ pub struct BirthdayBenefit {
     pub last_year: u32,
 }
 
-/// Player entity: official `is_login_on_birthday_`, set by a login on the birthday, never cleared.
+/// Official `is_login_on_birthday_`: a login, reset or birthday set on the day marks it for good.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoginOnBirthday;
 
