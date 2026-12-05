@@ -14,6 +14,7 @@ use open_shen_world_scene::ids::InScene;
 use tracing::warn;
 
 use crate::client::ClientGadget;
+use crate::death::Dying;
 use crate::gadget::{DIE, record_left};
 use crate::monster::{Monster, leaving_with};
 
@@ -130,6 +131,10 @@ pub(crate) fn leave(world: &mut World, target: Entity) {
     if world.get::<InScene>(target).is_none() || world.get::<Avatar>(target).is_some() {
         return;
     }
+    // A despawn here would drop the death's queued `OnDie`; its own leave follows.
+    if world.get::<Dying>(target).is_some() {
+        return;
+    }
 
     if world.get::<Monster>(target).is_some() {
         record_left(world, target);
@@ -148,11 +153,11 @@ mod tests {
 
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_proto::game::{
-        EvtCreateGadgetNotify, ForwardType, LifeStateChangeNotify, SceneEntityDisappearNotify,
-        Vector, VisionType,
+        EvtCreateGadgetNotify, ForwardType, GadgetBornType, LifeStateChangeNotify,
+        SceneEntityDisappearNotify, Vector, VisionType,
     };
     use open_shen_resources::{ActionKind, ConfigTypeName};
-    use open_shen_types::{ConfigId, DropId, EntityId, Vec3};
+    use open_shen_types::{ConfigId, DropId, ElementType, EntityId, Vec3};
     use open_shen_world_ability::InstancedAbilityId;
     use open_shen_world_combat::Life;
     use open_shen_world_group::group::{FromGroup, MemberKind};
@@ -160,10 +165,12 @@ mod tests {
     use open_shen_world_scene::ids::entity_by_id;
 
     use super::*;
-    use crate::death::GadgetDied;
-    use crate::monster::death::MonsterDied;
+    use crate::consts::GadgetState;
+    use crate::death::{GadgetDieHooks, GadgetDied};
+    use crate::gadget::{GadgetSpawn, Interactable, spawn_gadget};
+    use crate::monster::death::{MonsterDieHooks, MonsterDied};
     use crate::monster::hp_drop::MonsterHpDropped;
-    use crate::testing::{CRATE, HILI, Harness, OWNER, PLAIN, SLIME, SLIME_HP_DROPS};
+    use crate::testing::{CRATE, HILI, Harness, Log, OWNER, PLAIN, SLIME, SLIME_HP_DROPS};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     /// A 7.2 client gadget's id as the client sends it: category 4 under the client's top bit.
@@ -508,5 +515,65 @@ mod tests {
 
         assert_eq!(harness.gadget(group, 2), None);
         assert!(harness.world.get::<InScene>(gadget).is_none());
+    }
+
+    fn gadget_die_hook(world: &mut World, gadget: Entity) {
+        let id = world.get::<InScene>(gadget).map(|at| at.id.raw());
+        world
+            .resource_mut::<Log>()
+            .0
+            .push(format!("die hook {id:?}"));
+    }
+
+    fn monster_die_hook(world: &mut World, monster: Entity, _: Option<ElementType>) {
+        gadget_die_hook(world, monster);
+    }
+
+    #[test]
+    fn kill_self_runs_a_loose_gadget_s_die_hooks_before_it_leaves() {
+        let (mut harness, _, _, _) = loaded();
+        let scene = harness.big_world();
+        let spawn = GadgetSpawn {
+            entity: None,
+            scene,
+            gadget_id: CRATE,
+            pos: AT,
+            rot: Vec3::ZERO,
+            born: GadgetBornType::NONE,
+            state: GadgetState::DEFAULT,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: None,
+            level: 1,
+        };
+        let gadget = spawn_gadget(&mut harness.world, spawn).unwrap();
+        harness.give_hp(gadget, 50.0);
+        let id = harness.entity_id(gadget);
+        let mut hooks = harness.world.resource_mut::<GadgetDieHooks>();
+        hooks.0.push(gadget_die_hook);
+        harness.sent::<SceneEntityDisappearNotify>();
+
+        run(&mut harness, gadget, KillSelfParams::default());
+
+        assert_eq!(harness.log(), [format!("die hook {:?}", Some(id.raw()))]);
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].1.entity_list, [id.raw()]);
+        assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
+    }
+
+    #[test]
+    fn kill_self_runs_a_monster_s_die_hooks_before_it_leaves() {
+        let (mut harness, group, monster, _) = loaded();
+        let id = harness.entity_id(monster);
+        let mut hooks = harness.world.resource_mut::<MonsterDieHooks>();
+        hooks.0.push(monster_die_hook);
+
+        run(&mut harness, monster, KillSelfParams::default());
+
+        assert_eq!(harness.monster(group, 1), None);
+        let log = harness.log();
+        let hook = format!("die hook {:?}", Some(id.raw()));
+        assert!(log.contains(&hook), "{log:?}");
     }
 }

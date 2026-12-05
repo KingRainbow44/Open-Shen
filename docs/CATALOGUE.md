@@ -5574,7 +5574,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     Cryo Cicin Mage until hers do; each summon's `SceneEntityAppearNotify` carries `is_elite`
     false, and no summon drops anything as its HP falls or when it dies.
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
-  removes it; HP-less gadgets leave before the next action. Without a `killSelfType` it is
+  removes it, a killed one after its `OnDie` as official; HP-less gadgets leave before the next
+  action. Without a `killSelfType` it is
   `Normal` (official data default), so `ANY_MONSTER_DIE` gets `param2` 1. A client gadget is left
   to its creator's `EvtDestroyGadgetNotify`, as official.
   - unit-tested: world-gadget `kill_self_kills_a_monster_through_its_hp`,
@@ -5584,7 +5585,9 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `kill_self_removes_a_monster_whose_hp_change_is_refused`, `kill_self_removes_an_hp_less_gadget`,
     `kill_self_removes_an_hp_less_gadget_before_the_next_action`,
     `kill_self_leaves_a_client_gadget_in_the_scene_for_its_creator`,
-    `a_kill_self_without_a_type_raises_any_monster_die_as_normal`; resources
+    `a_kill_self_without_a_type_raises_any_monster_die_as_normal`,
+    `kill_self_runs_a_loose_gadget_s_die_hooks_before_it_leaves`,
+    `kill_self_runs_a_monster_s_die_hooks_before_it_leaves`; resources
     `a_kill_self_without_a_type_is_normal_and_an_explicit_none_stays_none`
   - [x] **In-game:** in co-op, Bloom a Hydro-affected hilichurl with Dendro and let a core burst
     (either player may create it); the core vanishes on the creator's client when it bursts, while
@@ -12583,6 +12586,8 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [x] **In-game:** `openstate 1407 1`, `give 220021 1`, then place the miracle ring from the gadget bag on open ground; the ring appears a few metres away, the bag shows a 5 s cooldown, and using it again after the cooldown retracts it with no destroy notify.
   - [ ] **In-game:** place the ring, `give 113001 15`, open the ring and deliver 15 of 113001; the reply is retcode 0, the ring changes to its delivered look, and when it finishes (the gadget dies) the rewards enter the bag, `MiracleRingDropResultNotify` carries retcode 0 and a new reward time. Placing it again from the gadget bag is refused by the 7.2 client itself, which counts the reward cooldown from that time: no `UseMiracleRingReq` goes out and the bag still holds 220021 (the server's `MIRACLE_RING_CD` (9202) is unit-tested only).
     - FAIL 2026-12-03 D-2: the client refuses the re-place after the reward itself (7-day cooldown), so no 9202 reaches the server; rest as described.
+    - FAIL 2026-12-05 B-55: the delivery is answered retcode 0 and the ring turns to state 201, but its `SUB_KILL_SELF` death sends no `MiracleRingDropResultNotify` or `MiracleRingDataNotify`, nothing reaches the bag and the client still thinks the ring is placed.
+    - FIX 2026-12-05 B-55: a `KillSelf` kill no longer despawns its target ahead of the queued death, so the ring's `OnDie` runs and grants the reward (world-gadget `kill_self.rs`); not yet run in-game.
   - [ ] **In-game:** place the ring, open it and offer 14 of 113001 (value 140 of the 150 needed); the 7.2 client refuses to start the transmutation itself ("Quality of added materials insufficient"), no `MiracleRingDeliverItemReq` goes out and the bag still holds all of its 113001 (the server's `MIRACLE_RING_VALUE_NOT_ENOUGH` (9201) is unit-tested only).
     - FAIL 2026-12-03 D-2: the client refuses delivering below the needed value itself; no request, so no 9201.
   - [x] **In-game:** place the ring, then attack a monster nearby; the ring disappears and `MiracleRingDestroyNotify` names its entity.

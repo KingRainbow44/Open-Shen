@@ -3936,3 +3936,12 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
   (`serverCommonInvokeHandler`, `commonInvokeEntryDispatch`); no official path reads a modifier
   change's `onAdded` actions, so attaching it from the modifier would go past official and is not
   built. CMB-168's check now runs in co-op.
+
+[12-05-2026] (09:03:30) `KillSelf` on `fix/game-miracle-ring-reward` (B-55, WLD-266, FEA-372): since
+an HP death queues its `OnDie` and leave behind `GadgetDied` (`GadgetDying`, `MonsterDying`), the
+`KillSelfLeave` queued at the kill ran first and despawned the target, so the queued `OnDie` was
+dropped with it: a charged miracle ring died with no reward, and a monster's die hooks were
+skipped. The leave now skips a `Dying` target, leaving it to the pipeline's own leave, as 046's
+`remove_member` already does; official `killSelfHandler` runs `onDie` before `leaveScene`. Tests
+`kill_self_runs_a_loose_gadget_s_die_hooks_before_it_leaves` and
+`kill_self_runs_a_monster_s_die_hooks_before_it_leaves`, seen failing first.
