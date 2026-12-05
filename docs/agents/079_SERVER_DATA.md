@@ -699,6 +699,14 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   is the subfield `OnDie` drops, one of those the monster's `Server/EntityDropSubfield.json` row
   lists (`MoraDrop_Die`, `Dulins_Blood`, `LightBall`). One kill per controller; a script whose `OnDie`
   reads `element_type` needs one kill per element.
+- `[12-05-2026]` 060 (`fix/player-quest-daily-task-vars`): the post-3.4 cooking pots 73076009
+  (Nod-Krai), 73176094 (snow pot) and 74003011 (Natlan stove) have no row. Their abilities light
+  them as the 3.4 pots do (state 0 `Fire_Off` hit by Pyro runs `ExecuteGadgetLua` 201, state 201
+  `Fire_On`), and every 3.4 pot's row is `SetGadgetState`, so the lighting is dropped and an unlit
+  one never lights. In official play a put-out pot cooks only once Pyro lights it, so pot 30001
+  of group 133601030 (placed at state 0, The Chef's Tale) opens nothing (QST-286). To confirm
+  each, hit the unlit pot with Pyro and read `GadgetStateNotify` (down, 4303) to 201: one hit per
+  gadget id. The Fontaine stoves 70330521 and 70330585 have no lighting action and need no row.
 
 ### Vision level grid widths and ranges
 

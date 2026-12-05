@@ -296,7 +296,7 @@ pub enum CommandError {
 | `mpplay` | | `mpplay open <play_id> \| close <play_id>` | `command.mpplay` | Online | custom | 071, 032 (with `world-play`) |
 | `sceneplay` | | `sceneplay open <play_id> \| close <play_id> \| battle <play_id> <1\|2\|3\|4> [progress]` | `command.sceneplay` | Online | custom | 051, 032 (with `world-play`) |
 | `gallery` | | `gallery start <gallery_id> \| gallery stop <gallery_id>` | `command.gallery` | Online | custom | 051 (with `world-play`) |
-| `dailytask` | | `dailytask set <daily_task_id...> \| dailytask claim` | `command.dailytask` | Online | custom | 060 |
+| `dailytask` | | `dailytask set <daily_task_id...> \| dailytask claim \| dailytask resetvar [daily_task_id]` | `command.dailytask` | Online | custom | 060 |
 | `daily` | | `daily refresh` | `command.daily` | Online | custom | 054 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
@@ -642,12 +642,20 @@ them. The refresh count and the pools are left alone. An id with no row is refus
 task <id>`) before anything changes, as is a target in another player's world. It answers `set
 the daily tasks of <uid> to <ids>`. Named `set` as requested, since official has no one-step
 form; official `CLEAR`, `REFRESH`, `ADD`, `FINISH`, `ADDSURE`, `ADDPOSSIBLE`, `SETVAR`,
-`RESETVAR`, `SET_CYCLE_REFRESH`, `SETWEIGHT` and `REMOVEWEIGHT` are not built (QST-275).
+`SET_CYCLE_REFRESH`, `SETWEIGHT` and `REMOVEWEIGHT` are not built (QST-275).
 `dailytask claim` is Katheryne's score reward talk (official `onFinishTalk`, whose simulation GM
 also calls `takeScoreReward`) through 060's `daily::claim_by_gm`: the day refreshes if due, then
 the reward is taken with every check (own world, the day's commissions finished, not taken yet)
 and `DailyTaskScoreRewardNotify` sent. It answers `claimed the daily score reward of <uid>`, or
 the refusal's retcode.
+`dailytask resetvar [daily_task_id]` is official GM `DAILYTASK RESETVAR` through 060's
+`daily::reset_vars_by_gm`. Official never clears daily task vars (not at a refresh, not on
+`CLEAR`), so this is the only way back to 0: every index the task holds is set to 0 through the
+var write (one `TaskVarNotify` each, the var conditions rechecked), the list kept. Without an id
+every task holding vars is reset; a task with no vars changes nothing. A task with vars but no
+row stops the reset with `FAIL`, as official. It answers `reset the daily task vars of <uid>`
+(with `for <id>` when one is named), `no daily task vars of <uid>` (same suffix) when nothing was
+held, or the refusal's retcode.
 
 `daily refresh` has no official GM twin: 054's `daily::force_refresh` runs the target's daily
 reset now (one `DailyRefresh` with `boundaries` 1, `bought_today` cleared, the monthly audit roll

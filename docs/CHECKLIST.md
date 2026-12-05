@@ -380,7 +380,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.10** Item giving (5 tests): QST-106, QST-107, QST-108
 - [ ] **QST 9.11** Sumeru deduction pages (2 tests): QST-110, QST-111
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
-- [ ] **QST 9.13** Daily commissions (2 tests): QST-117, QST-120
+- [ ] **QST 9.13** Daily commissions (3 tests): QST-117, QST-120, QST-275
 - [ ] **QST 9.16** Story co-op (hangouts) (6 tests): QST-130, QST-135, QST-232, QST-134, QST-298
 - [ ] **QST 9.14** Encounter points (3 tests): QST-123, QST-125, QST-231
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
@@ -659,7 +659,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "GCG week guest open conditions"): GCG-43 (test)
 - [ ] server data (079 "Gacha banners and pools", all but banners 316 to 318 and their pools): FEA-2, FEA-18, FEA-23, FEA-31 (test), PLT-265
 - [ ] server data (079 "Gadget chain event groups"): WLD-369 (test)
-- [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
+- [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162, QST-286 (test)
 - [ ] server data (079 "Gadget play configs"): WLD-202 (test)
 - [ ] server data (079 "Gallery and activity ability groups", the 335 of the 575 gallery names the pack does not define): WLD-331
 - [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and the weapons of 57 of the 124 avatars, 12-05): ACC-177 (test)
