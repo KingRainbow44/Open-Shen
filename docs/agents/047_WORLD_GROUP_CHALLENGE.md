@@ -465,10 +465,21 @@ children still running then get the success (group 220136007, fail limit 1: on a
 fails and 260 gets the success, on a clear 260 fails and 261 gets it; the sandworm's father 666
 sits below 667 and 668). The timer runs children before fathers, so a child with its own time
 limit runs out first. `clear` keeps official's order. A finish raises its `CHALLENGE_SUCCESS` or
-`CHALLENGE_FAIL` at once unless a Lua call is running (official `Group::handleEvent` from
-`finishChallenge`), before the father counts the child's points: the sandworm's survive child 667
-fails at its 30 s, its trigger stops father 666 as a success, and the child's fail points then
-find no father.
+`CHALLENGE_FAIL` at once unless a Lua call is running or the group is still handling an event,
+which then queues it (official `finishChallenge` calls `Group::handleEvent`, which caches the
+event while the group's `processCachedEvent` runs). The event comes before the father counts the
+child's points: the sandworm's survive child 667 fails at its 30 s, its trigger stops father 666
+as a success, and the child's fail points then find no father. Official `finishChallenge` order,
+kept: the event, the marked event (its time left read after the event, so a child whose trigger
+stopped its father gets the no-father time, as official `getFatherTimeInfo` returns zeros), the
+child's settle on its father, then the father's children. So a father's own fail trigger that
+re-creates the father and attaches its children at the same indices finds the old children still
+held (`AlreadyExists`), as official, and `clear` wipes a challenge a fail trigger began, as
+official's `clear` empties the map after `finishUnfinishedChallenges`. A condition step or effect
+left over from a finished run never reaches a challenge begun at the same index (official walks
+the run's own conditions through weak pointers); the run is told apart by its `trans_no`. A
+child's settle finds its father by index, as official `onChildSettle` does, so a father re-created
+by the child's own trigger counts it.
 
 ### Trigger hook
 
@@ -1333,8 +1344,8 @@ each proves:
   0x68 (`AEJOIFBFFLF`), and its gadget config's field is `CircleR1.5` over `AllAvatars` where the
   working worktops use `CircleR2H2` over `LocalAvatar`. Not settled statically; client recovery
   (runtime read) recorded in `docs/CHECKLIST.md`, DUN-14 and DUN-15 wait on it.
-- [12-05-2026] Lane B fail B-51 (DUN-14's sandworm survive run): the father ended as a fail
-  where official ends it as a success. `finish` queued the script event, so child 667's fail
+- [12-05-2026] (06:56:46) Lane B fail B-51 (DUN-14's sandworm survive run): the father ended as a
+  fail where official ends it as a success. `finish` queued the script event, so child 667's fail
   points broke father 666 (`ChildFail` limit 5) before the trigger's `StopChallenge(666, 1)` ran.
   The event now runs at once as official `Group::handleEvent` does (`raise_now`); test
   `a_child_fail_trigger_stopping_its_father_wins_before_the_fail_points_count`. A static read of
@@ -1343,3 +1354,14 @@ each proves:
   param 3), each child its `ChallengeAddSub`, and the father's finish its `ChallengeCompleted`,
   whose banner the root row's `noSuccessHint`/`noFailHint` gate. Why the 7.2 client showed no side
   panel during the run stays open (DUN-14's in-game item).
+- [12-05-2026] (07:46:13) Review of the B-51 fix: running every finish event at once also ran a
+  trigger-count challenge's finish trigger inside the trigger loop that counted it, before that
+  trigger's own count moved and ahead of the event's remaining triggers. Official
+  `Group::handleEvent` caches an event while the group's `processCachedEvent` runs, so the finish
+  now queues while the group handles an event (test
+  `a_finish_inside_a_trigger_loop_waits_for_the_loop_to_end`). A challenge its own finish trigger
+  began again at the same index took the old run's remaining condition steps; those now stop at
+  the run's `trans_no` (test
+  `a_challenge_restarted_by_its_finish_trigger_misses_the_old_run_s_kill`). The rest of
+  `finishChallenge`'s order (marked event, `onChildSettle`, the father's children) and `clear`
+  were read from official 3.4 and already match.
