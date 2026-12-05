@@ -1609,12 +1609,12 @@ row names them, so she opens no weekly guest. Her Burst costs 3 Fighting Spirit
 
 How the 7.2 client learns it (client recovery, static): the 7.1 client numbers
 `GCG_COST_SPECIAL_ENERGY` 19 in `GCGCostType` and `GCG_TOKEN_SPECIAL_ENERGY` 28 and
-`GCG_TOKEN_MAX_SPECIAL_ENERGY` 29 in `GCGTokenType`, as its 6.7 and 7.0 builds do; the 7.2 values
-are not recovered yet. Its "Character has insufficient Fighting Spirit" tip says the client reads
+`GCG_TOKEN_MAX_SPECIAL_ENERGY` 29 in `GCGTokenType`, as its 6.7 and 7.0 builds do; the live 7.2
+client keeps both token values (28, 29; the cost value is not read). Its "Character has insufficient Fighting Spirit" tip says the client reads
 the token against the cost itself.
 Skirk's Serpent's Subtlety (`GCG_COST_SKIRK_SPECIAL_ENERGY`, a gauge her row sizes at 7) works
 the same way: the 7.1 client numbers the cost 20 and `GCG_TOKEN_SKIRK_SPECIAL_ENERGY` and
-`GCG_TOKEN_MAX_SKIRK_SPECIAL_ENERGY` 30 and 31; the 7.2 values are not recovered yet.
+`GCG_TOKEN_MAX_SKIRK_SPECIAL_ENERGY` 30 and 31, and the live 7.2 client keeps both token values.
 
 The engine needs (agent, unless an official source is named):
 

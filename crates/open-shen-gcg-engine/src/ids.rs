@@ -131,6 +131,19 @@ impl TokenKey {
         Some(key)
     }
 
+    /// A token a character row starts with: Automatic Artistry, Fighting Spirit and its gauges.
+    pub fn starting_named(name: &str) -> Option<Self> {
+        let key = match name {
+            "GCG_TOKEN_SPECIAL_ENERGY" => Self::SPECIAL_ENERGY,
+            "GCG_TOKEN_MAX_SPECIAL_ENERGY" => Self::MAX_SPECIAL_ENERGY,
+            "GCG_TOKEN_SKIRK_SPECIAL_ENERGY" => Self::SKIRK_SPECIAL_ENERGY,
+            "GCG_TOKEN_MAX_SKIRK_SPECIAL_ENERGY" => Self::MAX_SKIRK_SPECIAL_ENERGY,
+            _ => return Self::abc_named(name),
+        };
+
+        Some(key)
+    }
+
     /// The token a summon row's `tokenToShow` names; `None` for the rest.
     pub fn shown_named(name: &str) -> Option<Self> {
         let key = match name {

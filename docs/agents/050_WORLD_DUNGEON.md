@@ -323,7 +323,8 @@ over (046 `reset_instance_groups`; slice B's persistent dungeons then `load_inst
 the stored seeds),
 `set_team_override` per player when a `DungeonTeam` is given, store `ReturnPoint` on each player
 (its current scene position, or the entry point's `tranPos` when given, then also
-`set_return_location` so a logout returns there), then
+`set_return_location` so a logout returns there; not for a guest, whose saved spot stays the one
+in its own world, as official `recordMySceneInfo` records only the player's own scene), then
 `begin_transfer(TransferDest::Dungeon { .. }, DungeonEnter)` for each player, the requester first:
 its refusal fails the request at once and drops a scene this call created (official
 `enterDungeon`), a later member's is logged and skipped. The player-side half (enter counts, tickets, level limits,
@@ -1679,14 +1680,15 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   - 041 has no `TeamOverride`, `set_team_override` or `clear_team_override`: `EnterPlan` has no
     team and `DungeonTeam` is not built. `EnteredScene` skips same-scene entries, so the instance
     starts on `TransferFinished`. `join_scene` overwrites `prev_*` after `set_return_location`, so
-    the return location is written on the `DungeonEnter` `TransferFinished`.
+    the return location is written on the `DungeonEnter` `TransferFinished`, for the world owner
+    only (`save_return_point`).
   - 043 has no `AllAvatarsDead`; the seam's all-dead branch of `AvatarDieAnimationEndReq` calls
     `revive_by_slip` for a revivable team, else `on_all_dead` with `LastDeath`.
   - 047 has no `finish_scene_challenges`, `FinishReason::DungeonSettled`, `SceneDungeonType` or
     `challenge_timing`: settle step 3 is skipped and the `SceneDungeonType` task stays open.
   - 049 has no `SpawnLevelOverride`; nothing is inserted for it.
-  - The protocol has no `SettleShowType`: `def.rs` keeps its own `SettleShow`, and the notify
-    leaves `settle_show` empty.
+  - The protocol has no `SettleShowType`: `def.rs` keeps its own `SettleShow`, whose `code` is
+    the notify's `settle_show` key.
   - Official over the plan: `reviveMaxCount` is one shared pool and absent is 0; a failed
     challenge leaves its condition unmet; `KillMonster` reads its count param; the result is
     checked only when a condition changes; the fallen are revived only on success.
@@ -2041,8 +2043,9 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   prompt's give up with `is_quit_immediately` settles as failed and leaves at once, as official
   `handlePlayerQuitDungeon` does; a tower level's fail sends the empty end notify official sends
   (`is_success` false, `continue_state` 0). Why the 7.2 client shows no Abyss failure screen is
-  open: official also fills `settle_show` and `strengthen_point_data_map`, the second from
-  server-only base scores and with an unmapped 7.2 `StrengthenPointData`. In-game checks on
+  open: official also fills `settle_show` (sent since the 12-04 audit below) and
+  `strengthen_point_data_map`, the second from server-only base scores and with an unmapped 7.2
+  `StrengthenPointData`. In-game checks on
   `settle.rs`, `revive.rs` and `statue.rs` reworded or unticked, not run.
 - [11-23-2026] (14:15:39) Client recovery batch 7 (009): the 7.2 client shows the Abyss failure
   screen (its dungeon end dialog) only when `DungeonSettleNotify.strengthen_point_data_map` is not
@@ -2702,3 +2705,8 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   - DUN-9's check stays open: group 240606011's challenge 187 cannot be its venue; group
     133210421 (scene 3, challenge 251, quest 72146) is the other 7.2 group that starts a
     `CHALLENGE_GUARD_HP` challenge.
+- [12-04-2026] (23:30:00) On `fix/dungeon-release-audit`, the release audit of the domain flow
+  against official 3.4: `DungeonSettleNotify` now carries `settle_show` as official
+  `composeDungeonSettleNotify` fills it (key `SettleShow::code`, one value per show, a chest count
+  followed by 0), so the 307 daily domains send their time cost; the deviation note above is
+  reworded to match. DUN-39's check is reworded and unticked.

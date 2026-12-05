@@ -1761,7 +1761,7 @@ pub(crate) const MET_NPC: NpcId = NpcId(501);
 pub(crate) const MET_NPC_FIRST_MET: u32 = 14;
 pub(crate) const UNMET_NPC: NpcId = NpcId(502);
 
-fn test_pack() -> ResourcePack {
+pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let open_state = |id| OpenStateRow {
         id,

@@ -17,19 +17,20 @@ use open_shen_player_quest::intent::{ResetPersistentDungeon, SetDungeonExitPoint
 use open_shen_player_quest::state::{QuestBook, QuestState};
 use open_shen_proto::game::{
     DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
-    DungeonSettleNotify, PlayerEnterDungeonReq, PlayerEnterDungeonRsp, StrengthenPointData,
+    DungeonSettleNotify, ParamList, PlayerEnterDungeonReq, PlayerEnterDungeonRsp,
+    StrengthenPointData,
 };
 use open_shen_resources::{ItemUse, ItemUseOp};
 use open_shen_types::{DungeonId, Guid, PointId, Retcode, Uid};
 use open_shen_world_dungeon::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
 use open_shen_world_dungeon::combat_end::{self, CombatEnd};
-use open_shen_world_dungeon::def::DungeonKind;
+use open_shen_world_dungeon::def::{DungeonKind, SettleShow};
 use open_shen_world_dungeon::entry::dungeon_exists;
 use open_shen_world_dungeon::persistent::reset_scene;
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
-    EnterPlan, EntryLead, PassInput, RestartReason, TowerRun, check_enter_led, dungeon_of,
-    enter_led, pass_input, relax_time, restart, set_exit_point,
+    EnterPlan, EntryLead, PassInput, PlayerStats, RestartReason, TowerRun, check_enter_led,
+    dungeon_of, enter_led, pass_input, relax_time, restart, set_exit_point,
 };
 use open_shen_world_group::challenge::StrengthenAdviceHook;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
@@ -590,9 +591,13 @@ fn team_strengthen_points(
     avatar::strengthen_point_data(world, dungeon_id, &avatars)
 }
 
-/// Without settle shows or play details, which nothing fills yet.
+/// Feature hooks add play details; every player's shows match, the stats being instance-wide.
 fn settle_notify(settled: &DungeonSettled) -> DungeonSettleNotify {
     let result = &settled.result;
+    let shows = settled
+        .players
+        .first()
+        .map(|player| settle_shows(&player.stats));
     DungeonSettleNotify {
         dungeon_id: settled.dungeon_id.0,
         is_success: result.outcome == DungeonOutcome::Success,
@@ -601,8 +606,28 @@ fn settle_notify(settled: &DungeonSettled) -> DungeonSettleNotify {
         use_time: u32::try_from(result.use_time.as_secs()).unwrap_or(u32::MAX),
         create_player_uid: result.creator.0,
         fail_cond_list: result.fail_conds.clone(),
+        settle_show: shows.unwrap_or_default(),
         ..DungeonSettleNotify::default()
     }
+}
+
+/// Official `composeDungeonSettleNotify`: one value per show, a chest count followed by a 0.
+fn settle_shows(stats: &PlayerStats) -> BTreeMap<u32, ParamList> {
+    let mut shows = BTreeMap::new();
+    for &(show, value) in &stats.settle_show {
+        let mut param_list = vec![value];
+        if show == SettleShow::OpenChestCount {
+            param_list.push(0);
+        }
+
+        let params = ParamList {
+            param_list,
+            ..ParamList::default()
+        };
+        shows.insert(show.code(), params);
+    }
+
+    shows
 }
 
 #[cfg(test)]
@@ -955,6 +980,29 @@ mod tests {
 
         assert_eq!(points(settled.scene), [(4, 6000, 2100)]);
         assert_eq!(points(outside), []);
+    }
+
+    #[test]
+    fn the_settle_notify_carries_the_rows_settle_shows_by_official_type() {
+        let mut world = world();
+        let mut settled = settled(&mut world, true);
+        let shows = vec![
+            (SettleShow::TimeCost, 42),
+            (SettleShow::OpenChestCount, 3),
+            (SettleShow::KillMonsterCount, 7),
+        ];
+        for player in &mut settled.players {
+            player.stats.settle_show.clone_from(&shows);
+        }
+
+        let notify = settle_notify(&settled);
+
+        let shown: Vec<_> = notify
+            .settle_show
+            .into_iter()
+            .map(|(key, params)| (key, params.param_list))
+            .collect();
+        assert_eq!(shown, [(1, vec![42]), (2, vec![3, 0]), (3, vec![7])]);
     }
 
     #[test]

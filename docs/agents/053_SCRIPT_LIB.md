@@ -3339,13 +3339,14 @@ the feature each proves:
 
 ## Open questions
 
-- `StopReminder` and `SetLimitOptimization` again: the 7.2 client has no command for either
-  message (009, 11-29 entry: both 7.2 classes have no cmd id and their handlers are unreachable,
-  and the cmd-less reminder class shows a reminder rather than stopping one). The 11-23 answer
-  left both unbound while a stop notify might still turn up. Bind them now as official's return
-  values with nothing sent on 7.2 (0, and -1 for `SetLimitOptimization` without the uid in the
-  scene), or keep them unbound with their -1 stubs? Agent recommendation: bind them, since no 7.2
-  message exists to wait for. Built on the assumed answer (2026-11-30): both bound as official's
+- `StopReminder` and `SetLimitOptimization` again: neither has a confirmed 7.2 message.
+  `StopReminderNotify` is mapped to 4838 on the maintainer's 2026-11-21 ruling, but the 7.2
+  handler of 4838 shows a reminder rather than stopping one, so the mapping is unconfirmed
+  (PRO-45, 009 11-29); the 7.2 protocol has no `SetLimitOptimizationNotify` (009, 11-29 entry).
+  The 11-23 answer left both unbound while a stop notify might still turn up. Bind them now as
+  official's return values with nothing sent on 7.2 (0, and -1 for `SetLimitOptimization`
+  without the uid in the scene), or keep them unbound with their -1 stubs? Agent recommendation:
+  bind them, since no confirmed 7.2 message exists to wait for. Built on the assumed answer (2026-11-30): both bound as official's
   return values with nothing sent (WLD-160, WLD-365); the human decision stays on their in-game
   checks.
 - Answered (human, 11-19-2026): `CreateMonster` truncates a fractional `delay_time` toward zero,

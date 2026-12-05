@@ -182,12 +182,13 @@ mod tests {
     use open_shen_resources::{ConfigAbility, Sites};
     use open_shen_types::{AbilityHash, LifeState};
     use open_shen_world_combat::{
-        CreatureLevel, FightProps, HpChange, HpReason, Life, change_hp, kill,
+        CreatureLevel, FightProps, HpChange, HpOutcome, HpReason, Life, change_hp, kill,
     };
     use open_shen_world_group::api::{remove_by_config, spawn_by_config};
     use open_shen_world_group::group::{Group, MemberKind};
     use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_group::spawn::{RemoveMode, remove_member};
+    use open_shen_world_group::suite::{ChestRecords, set_suite};
     use open_shen_world_scene::team::current_avatar;
 
     use super::*;
@@ -378,18 +379,49 @@ mod tests {
 
     #[test]
     fn a_persistent_gadget_killed_by_config_stays_dead_after_its_group_reloads() {
-        let (mut harness, group, _) = loaded(&format!("gadget_id = {CRATE}, persistent = true"));
-        let config = ConfigId(1);
+        for killed in [true, false] {
+            let (mut harness, group, _) =
+                loaded(&format!("gadget_id = {CRATE}, persistent = true"));
+            let config = ConfigId(1);
 
-        let mode = RemoveMode::KillIfAlive;
-        remove_by_config(&mut harness.world, group, MemberKind::Gadget, config, mode);
-        harness.settle();
-        let scene = harness.world.get::<Group>(group).unwrap().key.scene;
-        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
-        harness.settle();
-        let group = harness.load(scene, 7);
+            if killed {
+                let mode = RemoveMode::KillIfAlive;
+                remove_by_config(&mut harness.world, group, MemberKind::Gadget, config, mode);
+                harness.settle();
+            }
+            let scene = harness.world.get::<Group>(group).unwrap().key.scene;
+            unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+            harness.settle();
+            let group = harness.load(scene, 7);
 
-        assert_eq!(harness.gadget(group, 1), None);
+            assert_eq!(
+                harness.gadget(group, 1).is_some(),
+                !killed,
+                "killed: {killed}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_gadget_dying_at_a_suite_refresh_is_built_again_not_reverted() {
+        let (mut harness, group, gadget) = loaded(&crate_with_drop());
+
+        let HpOutcome::Killed { real_delta } =
+            kill(&mut harness.world, gadget, HpReason::ByLua, None)
+        else {
+            panic!("a crate with HP dies to a kill");
+        };
+        die_by_script(&mut harness.world, gadget, HpReason::ByLua, -real_delta);
+        set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
+        harness.settle();
+
+        assert!(harness.world.get_entity(gadget).is_err());
+        let rebuilt = harness
+            .gadget(group, 1)
+            .expect("built again by the refresh");
+        assert_ne!(rebuilt, gadget);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.is_empty());
     }
 
     fn sequence_die_hook(world: &mut World, _: Entity) {
