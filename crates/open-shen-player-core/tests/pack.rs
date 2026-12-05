@@ -1,5 +1,5 @@
 use open_shen_player_core::avatar::props::depot_abilities;
-use open_shen_player_core::item::{Currency, ItemClass, classify};
+use open_shen_player_core::item::{AppliedVirtual, Currency, ItemClass, classify};
 use open_shen_player_core::scene_progress::element_trial_points;
 use open_shen_resources::formula::drop::reachable_items;
 use open_shen_resources::{
@@ -10,7 +10,7 @@ use open_shen_types::{AbilityHash, AvatarId, ItemId, ItemType, PointId, SkillDep
 /// The common Mondstadt puzzle chest, whose drops include 1 to 3 star artifacts.
 const MONDSTADT_COMMON_CHEST: &str = "解谜低级蒙德";
 
-/// Kept by an activity (117 by the mechanicus comp) no kind on main keeps; official refuses them.
+/// Coins of activities no kind runs yet (117: the mechanicus comp's), refused as official does.
 const ACTIVITY_OWNED: [u32; 20] = [
     111, 112, 113, 116, 117, 118, 120, 124, 125, 126, 131, 135, 136, 138, 140, 141, 143, 144, 145,
     153,
@@ -19,9 +19,17 @@ const ACTIVITY_OWNED: [u32; 20] = [
 /// Official 3.4 `addVirtualItem` refuses them too.
 const REFUSED_BY_3_4: [u32; 5] = [108, 123, 142, 155, 156];
 
-/// Post-3.4, with no storage recovered; 206 is the pose shop coin.
-const POST_3_4_UNKNOWN: [(u32, u32); 5] =
-    [(157, 189), (191, 200), (206, 206), (231, 245), (401, 407)];
+/// Post-3.4, with no storage built; 206 is the pose shop coin.
+const POST_3_4_UNKNOWN: [(u32, u32); 8] = [
+    (157, 167),
+    (169, 189),
+    (191, 200),
+    (206, 206),
+    (231, 231),
+    (233, 233),
+    (235, 245),
+    (401, 407),
+];
 
 #[test]
 fn every_item_a_common_mondstadt_chest_can_drop_classifies() {
@@ -339,4 +347,24 @@ fn every_7_2_virtual_item_classifies_or_is_listed_as_unhandled() {
         Some(ItemClass::Currency(Currency::MusicGameBookCoin))
     );
     assert_eq!(classify(&data, ItemId(206)), None);
+    assert_eq!(
+        classify(&data, ItemId(232)),
+        Some(ItemClass::Currency(Currency::BeyondCostumeGachaCoin))
+    );
+    assert_eq!(
+        classify(&data, ItemId(234)),
+        Some(ItemClass::Currency(Currency::BeyondCostumeTransCoin))
+    );
+    let activity_coin = AppliedVirtual::ActivityCoin(ItemId(168));
+    assert_eq!(
+        classify(&data, ItemId(168)),
+        Some(ItemClass::Applied(activity_coin))
+    );
+    for id in 319..=324 {
+        let tribe_exp = AppliedVirtual::TribeExp(ItemId(id));
+        assert_eq!(
+            classify(&data, ItemId(id)),
+            Some(ItemClass::Applied(tribe_exp))
+        );
+    }
 }
