@@ -266,11 +266,11 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.22** Talents and constellations (2 tests): ACC-137, ACC-138
 - [ ] **ACC 1.24** Character stats and the character screen (3 tests): ACC-146
 - [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (4 tests): ACC-156, ACC-158, ACC-265, ACC-285
-- [ ] **ACC 1.27** Friendship (2 tests): ACC-160, ACC-329
+- [ ] **ACC 1.27** Friendship (2 tests): ACC-160, ACC-336
 - [ ] **ACC 1.28** Expeditions (3 tests): ACC-162, ACC-166, ACC-168
 - [ ] **ACC 1.29** Trial and mirror characters (4 tests): ACC-169, ACC-171, ACC-172
 - [ ] **ACC 1.30** Renames and recommendations (4 tests): ACC-174, ACC-176, ACC-177
-- [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
+- [ ] **ACC 1.31** Party setup (3 tests): ACC-178, ACC-179
 - [ ] **ACC 1.33** Quest team locks and scene teams (2 tests): ACC-187
 - [ ] **ACC 1.34** Elemental resonance and team counters (6 tests): ACC-190, ACC-191, ACC-298
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193

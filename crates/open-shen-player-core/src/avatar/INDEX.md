@@ -91,8 +91,9 @@ the avatar save part and the avatar login notifies.
   `level_prop_pair` (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props`
   (`AvatarPropNotify` with the level, exp and promote level that changed), `WorldAvatarView` (the
   seam's reader of the avatar's scene entity id, 0 when unset or off field, its scene entity, its
-  combat state, and its fill of the world-owned fields), `notify_skill_info` (official `notifySkillInfo`:
-  `AvatarSkillInfoNotify` with the avatar's cooling skills to its own player, none when empty).
+  combat state, and its fill of the world-owned fields), `notify_skill_info` (official
+  `notifySkillInfo`: `AvatarSkillInfoNotify` with the avatar's cooling skills to its own player,
+  none when empty).
 - `level.rs`: `add_exp` (official `FormalAvatar::addExp`: zeroed at the cap, held at the last
   level row), `check_upgrade` and `upgrade` for exp books (official `checkAvatarUpgrade`: Mora
   from the quality's cost ratio, a feed that reaches the cap without one book refused),
@@ -117,8 +118,9 @@ the avatar save part and the avatar login notifies.
   `Spawned` rebuild of the item summaries, roster, depots, scene info and prop sources, which hides
   avatars the pack lacks and repeated avatar ids.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify` (a sent one joins a
-  current team of three or fewer outside co-op and a quest lock, `is_in_team` set), the initial weapon
-  granted and worn, the avatar's profile pictures unlocked, `constellation_item` and `duplicate_items` (the Masterless Stella Fortuna for a
+  current team of three or fewer outside co-op and a quest lock, `is_in_team` set), the initial
+  weapon granted and worn, the avatar's profile pictures unlocked, `constellation_item` and
+  `duplicate_items` (the Masterless Stella Fortuna for a
   five-star at six by `CONST_VALUE_RARE_GROWTH_PARAM`, then the card change row's items for the
   repeat, its rarity's row for an avatar without one; without the table the constellation
   material below six) granted for a duplicate with `AddNoGachaAvatarCardNotify`; `gain_from_card`, the

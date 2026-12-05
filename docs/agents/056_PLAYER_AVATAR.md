@@ -260,8 +260,8 @@ current preset holds 3 or fewer formal avatars and the player is not in co-op
 current preset through `set_up_team` with the current avatar kept as lead
 (`AvatarTeamUpdateNotify`, then `ActiveTeam`, which the scene team follows). Official also skips
 this while its quest lock team or lock team holds anyone: a held `QuestTeamLock` skips it here
-too; the lock team is not built (trial avatars use the temp team instead). The life checks of `set_up_team` cannot refuse an
-append that keeps the lead, so it is passed none. A `set_up_team` refusal is logged and the
+too; the lock team is not built (trial avatars use the temp team instead). The life checks of
+`set_up_team` cannot refuse an append that keeps the lead, so it is passed none. A `set_up_team` refusal is logged and the
 avatar stays out of the team, as official logs `saveAvatarTeam failed`.
 
 Avatar cards (`gain_from_card` in `obtain.rs`, official `internalUseItem`'s
@@ -641,7 +641,9 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   conds and the avatar birthday cond (no 7.2 row uses it) are false, so their rechecks are not
   wired. `FETTER_COND_PLAYER_BIRTHDAY` is official `is_login_on_birthday_`: the saved
   `LoginOnBirthday` mark, set by a login, a daily reset or `SetPlayerBirthdayReq` on the
-  birthday and never cleared; setting it rechecks `FetterFact::PlayerBirthday`.
+  birthday and never cleared; setting it rechecks `FetterFact::PlayerBirthday`. A save from
+  before the mark loads it when `birthday_benefit_year` is above 0, as the mail only goes out on
+  a birthday login.
 
 ### Expeditions (`expedition.rs`)
 
@@ -2721,5 +2723,11 @@ feature each proves:
   while the current avatar fights (128; its `InCombat` stands in for official's monster alert
   count, agent pick); `FETTER_COND_PLAYER_BIRTHDAY` reads the saved `LoginOnBirthday`; team
   friendship and avatar exp go to `team_product_avatars`, trials getting no avatar exp. Each
-  test failed against a `todo!()` stub first. Checks of ACC-126, ACC-159, ACC-265 and ACC-329
+  test failed against a `todo!()` stub first. Checks of ACC-126, ACC-159, ACC-265 and ACC-336
   recorded unticked, not run.
+- [12-05-2026] `fix/avatar-team-release-audit` review fixes: a save from before the birthday
+  mark loads it when its birthday mail year is above 0
+  (`a_save_from_before_the_mark_with_a_birthday_mail_loads_marked`, failing first); the trial
+  and mirror friendship tests put the avatar on the field so `add_team_exp` reaches it;
+  `a_trial_avatar_on_the_field_gains_no_avatar_exp` covers the avatar exp filter. Official
+  `onSetUpAvatarTeamReq` echoes `avatar_team_guid_list` in its response, so the echo stays.
