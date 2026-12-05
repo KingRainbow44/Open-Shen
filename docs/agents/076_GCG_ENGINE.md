@@ -4334,8 +4334,7 @@ proves; 037 (duel play) and 074 (player side) have their own:
   `GCGActionPlayCard::exec` takes the card out of the hand with `delCard` (`RemoveCards`, reason
   `PLAY_CARD`), deletes a replaced support, then `addCard`s it to the assist zone, whose notify is
   `AddCards` with `pos` the card's index in the zone. Built: `Placement::Support` emits exactly
-  that, after the revealing `CardUpdate`; equipment keeps `MoveCard` and `ModifyAdd`, which the
-  client shows. Seen failing first:
+  that, after the revealing `CardUpdate`; equipment follows in the entry below. Seen failing first:
   `a_played_support_leaves_the_hand_and_is_added_at_its_support_slot`. C-38: Lithic Spear's
   Shield absorbed nothing because the pack's `Card_Weapon_3114021` sets `SHIELD` 2 on the weapon
   itself, which carries no `AddShield` (Official shields, above: only an `AddShield` absorbs).
@@ -4347,3 +4346,20 @@ proves; 037 (duel play) and 074 (player side) have their own:
   `place` `Status` on `Character`, `usage` 1 and `max_stack` 3. The pack test
   `lithic_spear_puts_a_shield_status_on_its_holder_per_liyue_member` fails on the live pack and
   passes on one carrying that script. In-game checks under GCG-73, GCG-74 and GCG-76, not run.
+- [12-05-2026] (13:45:00) Zone `pos` and equipment play, as official 3.4
+  (`fix/gcg-support-zone-and-lithic-shield`). Official `GCGCardZone::addCard` sends the zone's
+  size before the push as `pos`, and `addNewCard` its size after less one, the same index; the
+  modify zone's `GCGMsgModifyAdd` carries it too. Created supports, summons and combat statuses,
+  a support moved to the other side, a status created or moved onto a character and a played
+  equipment now send that index (`ModifyAdd` gained `pos`); hand and deck adds still send 0.
+  Official plays equipment as `delCard` from the hand (`RemoveCards`, `PLAY_CARD`), the slot's
+  old equipment leaving in `preAddCard`, then `addCard` to the holder's modify zone (`ModifyAdd`),
+  with no `MoveCard`; `place` now emits the hand `RemoveCards` once for every placement. Preview:
+  official `onAddCard` records every add outside the modify zone during a snapshot, and the
+  modify zone records its own, so an `AddCards` to the assist zone counting as added is kept.
+  Seen failing first: `a_created_support_is_added_after_the_supports_already_out`,
+  `transfer_to_opponent_adds_the_support_after_the_opponents_supports`,
+  `a_created_status_is_added_after_its_holders_attached_cards`,
+  `a_played_equipment_leaves_the_hand_and_is_added_after_its_holders_cards`. The equipment checks ticked before (GCG-67, GCG-71, GCG-80, GCG-101) and the Lepine-Pauline
+  plan check are unticked for a rerun. The Lithic Spear pack test stays without `#[ignore]`: the
+  fixed pack script lands as wave108 in the same gate as this branch.
