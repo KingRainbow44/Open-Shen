@@ -1,14 +1,27 @@
 use open_shen_player_core::avatar::props::depot_abilities;
-use open_shen_player_core::item::{ItemClass, classify};
+use open_shen_player_core::item::{Currency, ItemClass, classify};
 use open_shen_player_core::scene_progress::element_trial_points;
 use open_shen_resources::formula::drop::reachable_items;
 use open_shen_resources::{
     Area, FetterCond, FetterCondType, ItemUseOp, MaterialType, ResourcePack, ResourcesConfig,
 };
-use open_shen_types::{AbilityHash, AvatarId, ItemId, PointId, SkillDepotId};
+use open_shen_types::{AbilityHash, AvatarId, ItemId, ItemType, PointId, SkillDepotId};
 
 /// The common Mondstadt puzzle chest, whose drops include 1 to 3 star artifacts.
 const MONDSTADT_COMMON_CHEST: &str = "解谜低级蒙德";
+
+/// Kept by an activity (117 by the mechanicus comp) no kind on main keeps; official refuses them.
+const ACTIVITY_OWNED: [u32; 20] = [
+    111, 112, 113, 116, 117, 118, 120, 124, 125, 126, 131, 135, 136, 138, 140, 141, 143, 144, 145,
+    153,
+];
+
+/// Official 3.4 `addVirtualItem` refuses them too.
+const REFUSED_BY_3_4: [u32; 5] = [108, 123, 142, 155, 156];
+
+/// Post-3.4, with no storage recovered; 206 is the pose shop coin.
+const POST_3_4_UNKNOWN: [(u32, u32); 5] =
+    [(157, 189), (191, 200), (206, 206), (231, 245), (401, 407)];
 
 #[test]
 fn every_item_a_common_mondstadt_chest_can_drop_classifies() {
@@ -288,4 +301,42 @@ fn the_real_pack_tips_every_element_trial_at_the_mondstadt_door() {
     let points = element_trial_points(&data);
 
     assert_eq!(points.into_iter().collect::<Vec<_>>(), [PointId(22)]);
+}
+
+#[test]
+fn every_7_2_virtual_item_classifies_or_is_listed_as_unhandled() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let config = ResourcesConfig { path: pack.into() };
+    let areas = [Area::Item, Area::Weapon, Area::Exploration];
+    let data = ResourcePack::load(&config, &areas).unwrap();
+    let listed = |id: u32| {
+        let post_3_4 = POST_3_4_UNKNOWN
+            .iter()
+            .any(|&(first, last)| (first..=last).contains(&id));
+        ACTIVITY_OWNED.contains(&id) || REFUSED_BY_3_4.contains(&id) || post_3_4
+    };
+
+    let mut wrong = Vec::new();
+    let mut virtual_items = 0;
+    for row in data.item().materials.iter() {
+        if row.item_type != ItemType::Virtual {
+            continue;
+        }
+        virtual_items += 1;
+        let classified = classify(&data, row.id).is_some();
+        if classified == listed(row.id.0) {
+            wrong.push(row.id.0);
+        }
+    }
+
+    assert_eq!(virtual_items, 134);
+    assert!(wrong.is_empty(), "{wrong:?}");
+    assert_eq!(
+        classify(&data, ItemId(207)),
+        Some(ItemClass::Currency(Currency::MusicGameBookCoin))
+    );
+    assert_eq!(classify(&data, ItemId(206)), None);
 }
