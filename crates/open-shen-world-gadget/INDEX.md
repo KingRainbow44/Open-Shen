@@ -169,8 +169,9 @@ monster weapons and the monster death pipeline.
   `report_death` (`record_death`, then the event), `record_left` (dead record through world-group's
   `record_deleted`, current suite only), `leave_dead` and `leave_dead_as`
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
-  `SceneGadgetInfo` hook (with `gadget_talk_state`, `ClientGadgetInfo` for a client gadget, and
-  `statue_gadget` from `StatueClaims` for every reward statue)
+  `SceneGadgetInfo` hook (with `gadget_talk_state`, `ClientGadgetInfo` for a client gadget,
+  `statue_gadget` from `StatueClaims` for every reward statue, and `offering_info` from
+  `Offering`, an `OfferingGadget`'s script `offering_config` id, official `OfferingComp`)
   and the `KillHooks::gadget_owner` and `gadget_type` hooks, `lua_gadget_id`, 045's
   `LuaCallHooks::gadget_id`, and `movable`, 039's `InfoHooks::movable`.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered` (with the gather row's area and point type),

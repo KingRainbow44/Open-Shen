@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
-    EchoShellInfo, GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo,
-    SceneGadgetInfo, StatueGadgetInfo, VisionType, WorktopInfo, scene_entity_info,
+    EchoShellInfo, GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, OfferingInfo,
+    SceneEntityInfo, SceneGadgetInfo, StatueGadgetInfo, VisionType, WorktopInfo, scene_entity_info,
     scene_gadget_info,
 };
 use open_shen_resources::{ChestDropFixRow, ConfigCommon};
@@ -99,6 +99,10 @@ pub(crate) fn lua_gadget_id(world: &World, gadget: Entity) -> Option<GadgetId> {
 /// A script entry's `draft_id`: the 7.2 board starts nothing without it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DraftBoard(pub u32);
+
+/// Official `OfferingComp`: the 7.2 client redraws an open offering panel only through this gadget.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Offering(pub u32);
 
 /// Official `QuestGadgetComp`: using it raises quest content `INTERACT_GADGET`, then it dies.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -446,6 +450,10 @@ fn insert_kind(
             world.entity_mut(entity).insert(Worktop::for_script(script));
         }
         GadgetType::EnvAnimal => env_animal::attach(world, entity, gadget_id),
+        GadgetType::OfferingGadget => {
+            let offering_id = script.map_or(0, |script| script.offering_id);
+            world.entity_mut(entity).insert(Offering(offering_id));
+        }
         GadgetType::Gear => {
             world.entity_mut(entity).insert(Gear::default());
             crate::gear::start(world, entity);
@@ -724,6 +732,11 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         Some(scene_gadget_info::Content::RoguelikeGadgetInfo(
             operator.info(),
         ))
+    } else if let Some(offering) = world.get::<Offering>(entity) {
+        Some(scene_gadget_info::Content::OfferingInfo(OfferingInfo {
+            offering_id: offering.0,
+            ..OfferingInfo::default()
+        }))
     } else {
         world.get::<Worktop>(entity).map(|worktop| {
             scene_gadget_info::Content::Worktop(WorktopInfo {
@@ -789,7 +802,8 @@ mod tests {
     use super::*;
     use crate::testing::{
         CHEST, CRATE, FLOWER, FLOWER_ITEM, GATHER_POINT, HALF_REMOTE, Harness, IN_AIR_POINT,
-        LEVELED, NEARBY_PLANT, NEARBY_POINT, OWNER, PLAIN, SEARCH_POINT, tagged_pack,
+        LEVELED, NEARBY_PLANT, NEARBY_POINT, OFFERING_TREE, OWNER, PLAIN, SEARCH_POINT,
+        tagged_pack,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -1005,6 +1019,30 @@ mod tests {
 
         assert_eq!(draft_id(", draft_id = 1001"), 1001);
         assert_eq!(draft_id(""), 0);
+    }
+
+    #[test]
+    fn an_offering_gadget_appears_with_its_scripts_offering_id() {
+        let source = group(&format!(
+            "{{ config_id = 1, gadget_id = {OFFERING_TREE}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, \
+               offering_config = {{ offering_id = 1 }} }}"
+        ));
+        let (harness, _, gadget) = loaded(&source);
+        let mut info = SceneEntityInfo::default();
+        scene_gadget_info(&harness.world, gadget, &mut info);
+
+        let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
+            panic!("no gadget member");
+        };
+        let expected = OfferingInfo {
+            offering_id: 1,
+            ..OfferingInfo::default()
+        };
+        assert_eq!(
+            gadget.content,
+            Some(scene_gadget_info::Content::OfferingInfo(expected))
+        );
     }
 
     #[test]
