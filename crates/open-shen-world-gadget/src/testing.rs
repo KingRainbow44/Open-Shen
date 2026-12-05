@@ -85,6 +85,8 @@ pub(crate) const IN_AIR_POINT: u32 = 3011;
 /// Names `NEARBY_PLANT`, a `VISION_LEVEL_NEARBY` row, like 7.2's point 2036.
 pub(crate) const NEARBY_POINT: u32 = 2036;
 pub(crate) const NEARBY_PLANT: GadgetId = GadgetId(70520028);
+/// Named by a gather row that starts it uninteractable, and placed with no `point_type`.
+pub(crate) const SHY_PLANT: GadgetId = GadgetId(70520029);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const PROJECTOR: GadgetId = GadgetId(70360275);
 /// Typed `Screen`, the one 7.2's projector group 111101178 creates.
@@ -455,6 +457,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(FLOWER, "GatherObject", ""),
         gadget_row(GATHER_POINT, "GatherPoint", ""),
         gadget_row(NEARBY_PLANT, "GatherObject", "VISION_LEVEL_NEARBY"),
+        gadget_row(SHY_PLANT, "GatherObject", ""),
         gadget_row(WORKTOP, "Worktop", ""),
         gadget_row(PROJECTOR, "Projector", ""),
         gadget_row(SCREEN, "Screen", ""),
@@ -550,6 +553,13 @@ fn gadget_tables() -> GadgetTables {
         point_type: ORE_VEIN_POINT,
         gadget_id: ORE_VEIN,
         item_id: ORE,
+        ..GatherRow::default()
+    });
+    gathers.push(GatherRow {
+        point_type: 1008,
+        gadget_id: SHY_PLANT,
+        item_id: FLOWER_ITEM,
+        init_disable_interact: true,
         ..GatherRow::default()
     });
     gathers.push(GatherRow {
