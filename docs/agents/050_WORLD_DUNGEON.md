@@ -323,7 +323,8 @@ over (046 `reset_instance_groups`; slice B's persistent dungeons then `load_inst
 the stored seeds),
 `set_team_override` per player when a `DungeonTeam` is given, store `ReturnPoint` on each player
 (its current scene position, or the entry point's `tranPos` when given, then also
-`set_return_location` so a logout returns there), then
+`set_return_location` so a logout returns there; not for a guest, whose saved spot stays the one
+in its own world, as official `recordMySceneInfo` records only the player's own scene), then
 `begin_transfer(TransferDest::Dungeon { .. }, DungeonEnter)` for each player, the requester first:
 its refusal fails the request at once and drops a scene this call created (official
 `enterDungeon`), a later member's is logged and skipped. The player-side half (enter counts, tickets, level limits,
@@ -1679,7 +1680,8 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   - 041 has no `TeamOverride`, `set_team_override` or `clear_team_override`: `EnterPlan` has no
     team and `DungeonTeam` is not built. `EnteredScene` skips same-scene entries, so the instance
     starts on `TransferFinished`. `join_scene` overwrites `prev_*` after `set_return_location`, so
-    the return location is written on the `DungeonEnter` `TransferFinished`.
+    the return location is written on the `DungeonEnter` `TransferFinished`, for the world owner
+    only (`save_return_point`).
   - 043 has no `AllAvatarsDead`; the seam's all-dead branch of `AvatarDieAnimationEndReq` calls
     `revive_by_slip` for a revivable team, else `on_all_dead` with `LastDeath`.
   - 047 has no `finish_scene_challenges`, `FinishReason::DungeonSettled`, `SceneDungeonType` or

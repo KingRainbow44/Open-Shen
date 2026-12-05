@@ -16365,7 +16365,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
 Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031. Milestone: M6.
 
 - [x] **MP-27** A guest returns to its own world (the 7.2 co-op menu's `ChangeWorldToSingleModeReq`, or `BackMyWorldReq`; `TEAM_BACK`) where it stood before joining, its own world as it left it; the host sees the leave line, its party bar grows back, and the world stays multiplayer until the host asks for single mode.
-  - unit-tested: game `a_guest_returns_to_its_own_world_as_team_back`, `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`, `back_my_world_responds_before_the_quit_notify`, `a_guest_goes_back_and_a_host_of_a_multiplayer_world_goes_single`, `a_guests_single_mode_request_sends_it_home_after_the_response`
+  - unit-tested: game `a_guest_returns_to_its_own_world_as_team_back`, `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`, `back_my_world_responds_before_the_quit_notify`, `a_guest_goes_back_and_a_host_of_a_multiplayer_world_goes_single`, `a_guests_single_mode_request_sends_it_home_after_the_response`; world-dungeon `a_guest_entering_the_hosts_dungeon_keeps_its_own_worlds_saved_spot`, `a_guests_exit_point_moves_its_quit_but_not_its_own_worlds_saved_spot`
   - see also: PRO-296
   - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the quit, loads into A's world where A stood before joining, and B's world shows A gone.
   - [x] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
@@ -16374,11 +16374,16 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - [x] **In-game:** with A in B's world, A opens the co-op menu, browses it and closes it without
     pressing a leave button; A stays in B's world and the gate trace shows no
     `ChangeWorldToSingleModeReq` (6686) from A.
+  - [ ] **In-game:** A notes its spot in its own world, joins B's world far from that spot, enters
+    a co-op domain with B, leaves it, then returns to its own world; A loads at the noted spot, not
+    at B's domain entrance.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `a_kicked_guest_arrives_in_its_own_world_as_team_kick`, `coop_reason_maps_joins_to_team_join_kicks_to_team_kick_and_returns_to_team_back`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
   - [x] **In-game:** as B, kick A from the co-op menu; A's client toasts "World host has
     disconnected" (the 7.2 kick toast), then loads into A's own world behind "Co-Op team has been
     changed, returning to your own world...".
+  - [ ] **In-game:** A joins B's world, enters a co-op domain with B and leaves it; B kicks A. A
+    loads at the spot it left its own world from, not at B's domain entrance.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
   - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.

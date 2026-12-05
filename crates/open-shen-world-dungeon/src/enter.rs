@@ -350,9 +350,19 @@ pub fn set_exit_point(
     let back = return_point(world, player, Some(exit))
         .map_err(|retcode| DungeonError::Refused(dungeon_id, retcode))?;
     world.entity_mut(player).insert(back);
-    set_return_location(world, player, back.scene_id, back.pos, back.rot);
+    save_return_point(world, player, back);
 
     Ok(())
+}
+
+/// Official `recordMySceneInfo` skips a guest: its saved spot stays the one in its own world.
+pub(crate) fn save_return_point(world: &mut World, player: Entity, back: ReturnPoint) {
+    let owner = world.resource::<WorldOwner>().uid;
+    if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
+        return;
+    }
+
+    set_return_location(world, player, back.scene_id, back.pos, back.rot);
 }
 
 /// The entrance's `tranPos` when given, else where the player stands.
@@ -904,6 +914,46 @@ mod tests {
             (saved.prev_scene, saved.prev_pos),
             (Some(DUNGEON_SCENE), SLIP_TRAN_POS)
         );
+    }
+
+    fn own_world_spot() -> SavedPresence {
+        SavedPresence {
+            cur_scene: Some(SECOND_SCENE),
+            prev_scene: Some(BIG_WORLD),
+            prev_pos: Vec3::new(1.0, 2.0, 3.0),
+            prev_rot: Vec3::new(0.0, 45.0, 0.0),
+            resume_at_prev: false,
+        }
+    }
+
+    #[test]
+    fn a_guest_entering_the_hosts_dungeon_keeps_its_own_worlds_saved_spot() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest();
+        harness.world.entity_mut(guest).insert(own_world_spot());
+
+        harness.enter_together(&[OWNER, GUEST], COOP);
+
+        let back = harness.world.get::<ReturnPoint>(guest).copied().unwrap();
+        let saved = harness.world.get::<SavedPresence>(guest).copied();
+        assert_eq!((back.scene_id, back.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
+        assert_eq!(saved, Some(own_world_spot()));
+    }
+
+    #[test]
+    fn a_guests_exit_point_moves_its_quit_but_not_its_own_worlds_saved_spot() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest();
+        harness.enter_together(&[OWNER, GUEST], COOP);
+        harness.world.entity_mut(guest).insert(own_world_spot());
+
+        let exit = (DUNGEON_SCENE, SLIP_POINT);
+        set_exit_point(&mut harness.world, guest, COOP, exit).unwrap();
+
+        let back = harness.world.get::<ReturnPoint>(guest).copied().unwrap();
+        let saved = harness.world.get::<SavedPresence>(guest).copied();
+        assert_eq!((back.scene_id, back.pos), (DUNGEON_SCENE, SLIP_TRAN_POS));
+        assert_eq!(saved, Some(own_world_spot()));
     }
 
     #[test]
