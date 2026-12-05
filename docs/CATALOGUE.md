@@ -6340,7 +6340,7 @@ Crates: world-gadget (`monster/alert.rs`, `monster/hate.rs`). Plans: 049, 043. M
     `a_monster_missing_from_the_next_ai_sync_leaves_both_sets`,
     `an_ai_sync_needs_no_authority_over_the_monster`,
     `an_ai_sync_drops_a_monster_the_notify_path_added`
-  - [ ] **In-game:** walk into a camp whose script watches `EVENT_MONSTER_BATTLE`; as the
+  - [x] **In-game:** walk into a camp whose script watches `EVENT_MONSTER_BATTLE`; as the
     hilichurls notice the avatar, the debug server log shows `scene <scene> group <group> trigger
     <config id> <name> fired on MonsterBattle` exactly once.
 - [x] **WLD-308** A player stays in combat while a monster is alert to any of its avatars (for
@@ -6397,7 +6397,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_script_kill_takes_a_monster_with_hp_to_zero_first`,
     `a_monster_killed_through_its_hp_dies_then_runs_the_pipeline_for_its_killer`,
     `a_hit_past_its_hp_kills_the_monster_and_credits_the_attacker`
-  - [ ] **In-game:** have a group script kill a monster whose group watches
+  - [x] **In-game:** have a group script kill a monster whose group watches
     `EVENT_SPECIFIC_MONSTER_HP_CHANGE`; the debug server log shows `... fired on
     SpecificMonsterHpChange (params <config id> <old> 0)` before any `... fired on AnyMonsterDie`
     line.
@@ -6497,7 +6497,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_band_edge_percent_truncates_as_official`, `the_hp_drop_watermark_survives_a_reload`
   - [x] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
     drops beside it, and hitting it further drops no second one.
-  - [ ] **In-game:** fight a monster whose group script watches `EVENT_SPECIFIC_MONSTER_HP_CHANGE`;
+  - [x] **In-game:** fight a monster whose group script watches `EVENT_SPECIFIC_MONSTER_HP_CHANGE`;
     the debug server log shows `... fired on SpecificMonsterHpChange (params <config id> <old>
     <new>)` each time its HP crosses a tenth.
   - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it, leave until its camp
