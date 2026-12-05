@@ -165,7 +165,7 @@ in-memory SQLite `Store` without a broker. `service.rs` only decodes, enqueues a
 | `R.dbgate.multi.delete` | `DeleteMultiBlobReq` | multi | multi | `delete_multi_blob` |
 | `R.dbgate.player.find` | `FindPlayerReq` | admin | none | `load_player`, `uid_for_account`, `find_players_by_nickname` |
 | `R.dbgate.player.exists` | `UidReq` | multi (036's first mail to a never-stored mailbox) | none | `player_uid_exists` |
-| `R.dbgate.player.import` | `ImportPlayerReq` | admin | player | `load_player`, `save_player` |
+| `R.dbgate.player.import` | `ImportPlayerReq` | admin | player | node `player.hold`, then `load_player`, `load_blocks`, `save_blocks`, `delete_blocks`, `save_player` |
 | `R.dbgate.player.ban` | `BanUidReq` | admin | player | `set_uid_ban` |
 | `R.dbgate.player.unban` | `UidReq` | admin | player | `set_uid_ban` |
 | `R.dbgate.player.delete` | `UidReq` | admin | player | `mark_player_deleted` |
@@ -280,9 +280,11 @@ message PlayerExistsRsp { int32 retcode = 1; bool exists = 2; }
 message ImportPlayerReq {
   uint32 uid = 1; uint32 expected_data_version = 2; string nickname = 3; uint32 level = 4;
   bytes blob = 5;
+  repeated BlockData blocks = 6;   // every block; data_version unused, dbgate writes stored + 1
 }
 message ImportPlayerRsp {
-  int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3;
+  int32 retcode = 1;               // SUCC, or ANOTHER_LOGIN when the uid is not held offline
+  SaveResult result = 2; uint32 stored_data_version = 3;
 }
 
 message BanUidReq {
@@ -591,10 +593,17 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
 - **Multi blobs.** Straight calls to 036's store methods, one lane per `(kind, owner)` so one
   mailbox's saves stay ordered; `save` answers `stale` with the stored version as 036 defines.
   Dbgate never decodes them.
-- **Import.** Reads the row; if `stored data_version != expected_data_version` the import is
-  `STALE` and nothing is written. Otherwise it verifies the blob and saves it at
+- **Import.** Replaces the whole player as one unit, so a refused import changes nothing. First
+  the node hold, as for a block delete (`ANOTHER_LOGIN` answers
+  `ImportPlayerRsp { retcode: ANOTHER_LOGIN }`, node unreachable is `FailStatus::Unavailable`).
+  Then it reads the row; if `stored data_version != expected_data_version` the import is `STALE`
+  and nothing is written. Then it verifies the player blob and every block blob; one failing is
+  `REJECTED` and nothing is written. Only then it writes each block at its stored version + 1 (1
+  when new), deletes the stored blocks the import does not carry, and writes the row last at
   `expected + 1`, keeping the row's `finished_res_collections` (a corrupt one is dropped, as at
-  the uid lookup). Callers must hold logins in node first (035); dbgate cannot check that.
+  the uid lookup). A store error part way leaves the row at `expected`, so rerunning the same
+  import finishes it. The blocks follow `block.save`'s request rules (`max_blocks_per_save`, no id
+  0, no id twice).
 
 ```rust
 pub(crate) struct LoadedPlayer {
@@ -842,6 +851,8 @@ Integration tests in `tests/ops.rs`, on an in-memory SQLite `Store`:
 - `find_by_nickname_never_returns_blobs`
 - `import_with_a_wrong_expected_version_writes_nothing`
 - `an_import_keeps_the_stored_finished_res_collections`
+- `a_refused_import_leaves_the_record_and_blocks_unchanged`
+- `an_import_replaces_the_record_and_every_block`
 - `a_corrupt_finished_res_collections_column_answers_none_and_still_imports` (SQLite on a
   temporary file)
 - `a_banned_uid_is_answered_black_uid`
@@ -1109,3 +1120,13 @@ each proves:
   an empty list with a warning instead of failing, and the import keeps the stored list. Tests:
   dbgate `an_import_keeps_the_stored_finished_res_collections` and
   `a_corrupt_finished_res_collections_column_answers_none_and_still_imports`.
+- [12-05-2026) (15:59:02) `fix/dbgate-player-import-blocks` (PLT-210, in-game fail D-33): `player.import` took only
+  the row and the admin wrote blocks through `block.save`, which is game only, so a refused import
+  left the export's row over the live blocks. `ImportPlayerReq` now carries every block (6); the
+  import holds the uid offline in node, refuses a stale version or any bad blob before writing,
+  then writes the blocks at stored + 1, deletes the stored blocks the import lacks and writes the
+  row last. `block.save` stays game only; `block.delete` keeps serving but has no caller now.
+  Tests: dbgate `a_refused_import_leaves_the_record_and_blocks_unchanged`,
+  `an_import_replaces_the_record_and_every_block`,
+  `an_admin_import_writes_the_blocks_once_node_grants_the_hold`,
+  `an_import_holds_its_blocks_to_the_block_save_rules`.

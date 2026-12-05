@@ -205,6 +205,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   before `DungeonSettleNotify`; official settles the dungeon first, and now so do we. Tests: FEA-267.
 - [ ] **D-21** (built) `dailytask claim` takes the day's commission score reward as Katheryne's
   talk does, so PRO-239's `DailyTaskScoreRewardNotify` can be seen. Tests: QST-275, then PRO-239.
+- [ ] **D-33** (fixed for rerun) `player import` answered `admin may not call block.save` after
+  the player record was already replaced, leaving the export's record over the live blocks. The
+  import now carries every block to dbgate, which holds the uid offline, refuses before writing
+  anything and writes the blocks, the old blocks' delete and the record last (029, 035 12-05
+  entries). Tests: PLT-210.
 - [ ] **C-32** (fixed for rerun) Mavuika as the opening active character: the 7.2 client refused
   every action ("Character has insufficient Fighting Spirit") until her Fighting Spirit token was
   sent. Her row's starting tokens (Fighting Spirit 0, gauge 6) are now on her card from the duel

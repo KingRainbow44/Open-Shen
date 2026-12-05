@@ -115,19 +115,9 @@ pub(crate) fn block_writes(
     max: usize,
 ) -> Result<(Uid, Vec<BlockWrite>), InvalidRequest> {
     let owner = uid(req.uid)?;
-    if req.blocks.len() > max {
-        let count = req.blocks.len();
-        return Err(InvalidRequest::TooManyBlocks { count, max });
-    }
-    let mut seen = HashSet::with_capacity(req.blocks.len());
+    check_block_ids(&req.blocks, max)?;
     let mut writes = Vec::with_capacity(req.blocks.len());
     for block in req.blocks {
-        if block.block_id == 0 {
-            return Err(InvalidRequest::ZeroBlock);
-        }
-        if !seen.insert(block.block_id) {
-            return Err(InvalidRequest::DuplicateBlock(block.block_id));
-        }
         writes.push(BlockWrite {
             block_id: BlockId(block.block_id),
             data_version: version(block.data_version)?,
@@ -135,6 +125,23 @@ pub(crate) fn block_writes(
         });
     }
     Ok((owner, writes))
+}
+
+fn check_block_ids(blocks: &[BlockData], max: usize) -> Result<(), InvalidRequest> {
+    if blocks.len() > max {
+        let count = blocks.len();
+        return Err(InvalidRequest::TooManyBlocks { count, max });
+    }
+    let mut seen = HashSet::with_capacity(blocks.len());
+    for block in blocks {
+        if block.block_id == 0 {
+            return Err(InvalidRequest::ZeroBlock);
+        }
+        if !seen.insert(block.block_id) {
+            return Err(InvalidRequest::DuplicateBlock(block.block_id));
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn block_deletes(
@@ -223,15 +230,22 @@ pub(crate) fn find_by(req: FindPlayerReq) -> Result<(FindBy, u32), InvalidReques
     Ok((by, limit))
 }
 
-pub(crate) fn import(req: ImportPlayerReq) -> Result<ImportRequest, InvalidRequest> {
+/// `max` is `max_blocks_per_save`; the blocks' own versions are ignored, dbgate picks them.
+pub(crate) fn import(req: ImportPlayerReq, max: usize) -> Result<ImportRequest, InvalidRequest> {
     if req.expected_data_version == u32::MAX {
         return Err(InvalidRequest::VersionExhausted);
     }
+    check_block_ids(&req.blocks, max)?;
+    let blocks = req.blocks.into_iter().map(|block| {
+        let blob = SealedBlob::from_stored(block.blob);
+        (BlockId(block.block_id), blob)
+    });
     Ok(ImportRequest {
         uid: uid(req.uid)?,
         expected: DataVersion(req.expected_data_version),
         summary: summary(req.nickname, req.level)?,
         blob: SealedBlob::from_stored(req.blob),
+        blocks: blocks.collect(),
     })
 }
 
@@ -688,12 +702,40 @@ mod tests {
             expected_data_version,
             ..ImportPlayerReq::default()
         };
+        let max = DbgateConfig::default().max_blocks_per_save;
         assert_eq!(
-            import(import_at(u32::MAX)).unwrap_err(),
+            import(import_at(u32::MAX), max).unwrap_err(),
             InvalidRequest::VersionExhausted
         );
-        let below = import(import_at(u32::MAX - 1)).unwrap();
+        let below = import(import_at(u32::MAX - 1), max).unwrap();
         assert_eq!(below.expected, DataVersion(u32::MAX - 1));
+    }
+
+    #[test]
+    fn an_import_holds_its_blocks_to_the_block_save_rules() {
+        let import_of = |block_ids: &[u32]| ImportPlayerReq {
+            uid: 7,
+            blocks: block_ids
+                .iter()
+                .map(|&block_id| BlockData {
+                    block_id,
+                    blob: vec![1],
+                    ..BlockData::default()
+                })
+                .collect(),
+            ..ImportPlayerReq::default()
+        };
+
+        let duplicate = import(import_of(&[3, 4, 3]), 10).unwrap_err();
+        let zero = import(import_of(&[0]), 10).unwrap_err();
+        let over = import(import_of(&[1, 2, 3]), 2).unwrap_err();
+        let good = import(import_of(&[2, 1]), 2).unwrap();
+
+        assert_eq!(duplicate, InvalidRequest::DuplicateBlock(3));
+        assert_eq!(zero, InvalidRequest::ZeroBlock);
+        assert_eq!(over, InvalidRequest::TooManyBlocks { count: 3, max: 2 });
+        let blocks: Vec<_> = good.blocks.iter().map(|(id, _)| *id).collect();
+        assert_eq!(blocks, [BlockId(2), BlockId(1)]);
     }
 
     #[test]

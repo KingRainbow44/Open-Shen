@@ -36,8 +36,8 @@ use crate::ops::{self, AppendOutcome, SaveResult};
 use crate::paging::LoginPages;
 
 const SUCC: i32 = Retcode::SUCC.0;
-/// Under node's 60 s hold cap; a retried delete only extends the hold.
-const BLOCK_DELETE_HOLD_MS: u32 = 30_000;
+/// Under node's 60 s hold cap; a retried delete or import only extends the hold.
+const OFFLINE_HOLD_MS: u32 = 30_000;
 
 type Work<R> = Pin<Box<dyn Future<Output = Result<R, DataError>> + Send>>;
 type JobWork<R> = Pin<Box<dyn Future<Output = Result<R, JobError>> + Send>>;
@@ -635,24 +635,11 @@ fn delete_blocks(
     let (store, broker) = (Arc::clone(&shared.store), shared.broker.clone());
     let hold_timeout = shared.node_hold_timeout;
     Ok(Planned::with_job_error(LaneKey::Player(uid), async move {
-        let hold = HoldLoginsReq {
-            uid: uid.0,
-            hold_ms: BLOCK_DELETE_HOLD_MS,
-            ..HoldLoginsReq::default()
-        };
-        let route = broker.route(&node::PLAYER_HOLD);
-        let context = Context::default();
-        let held = broker
-            .request_with_timeout(&route, &hold, &context, hold_timeout)
-            .await;
-        let held = held.map_err(JobError::NodeUnavailable)?;
-        if held.retcode != SUCC {
-            debug!(
-                "block delete for uid {uid} refused by node: retcode {}",
-                held.retcode
-            );
+        let held = hold_offline(&broker, uid, hold_timeout).await?;
+        if held != SUCC {
+            debug!("block delete for uid {uid} refused by node: retcode {held}");
             return Ok(DeleteBlocksRsp {
-                retcode: held.retcode,
+                retcode: held,
                 ..DeleteBlocksRsp::default()
             });
         }
@@ -664,6 +651,20 @@ fn delete_blocks(
             ..DeleteBlocksRsp::default()
         })
     }))
+}
+
+/// Node's retcode: `SUCC` leaves the uid held offline, `ANOTHER_LOGIN` while it is online.
+async fn hold_offline(broker: &Broker, uid: Uid, timeout: Duration) -> Result<i32, JobError> {
+    let hold = HoldLoginsReq {
+        uid: uid.0,
+        hold_ms: OFFLINE_HOLD_MS,
+        ..HoldLoginsReq::default()
+    };
+    let route = broker.route(&node::PLAYER_HOLD);
+    let held = broker
+        .request_with_timeout(&route, &hold, &Context::default(), timeout)
+        .await;
+    Ok(held.map_err(JobError::NodeUnavailable)?.retcode)
 }
 
 fn load_home(shared: &Shared, req: LoadHomeReq) -> Result<Planned<LoadHomeRsp>, InvalidRequest> {
@@ -856,10 +857,19 @@ fn import_player(
     shared: &Shared,
     req: ImportPlayerReq,
 ) -> Result<Planned<ImportPlayerRsp>, InvalidRequest> {
-    let import = convert::import(req)?;
+    let import = convert::import(req, shared.max_blocks_per_save)?;
     let (uid, version) = (import.uid, import.expected.0 + 1);
-    let store = Arc::clone(&shared.store);
-    Ok(Planned::new(LaneKey::Player(uid), async move {
+    let (store, broker) = (Arc::clone(&shared.store), shared.broker.clone());
+    let hold_timeout = shared.node_hold_timeout;
+    Ok(Planned::with_job_error(LaneKey::Player(uid), async move {
+        let held = hold_offline(&broker, uid, hold_timeout).await?;
+        if held != SUCC {
+            debug!("import of uid {uid} refused by node: retcode {held}");
+            return Ok(ImportPlayerRsp {
+                retcode: held,
+                ..ImportPlayerRsp::default()
+            });
+        }
         let result = ops::import_player(&store, import, UnixMillis::now()).await?;
         record_save("player", &format_args!("uid {uid}"), version, result);
         let (result, stored_data_version) = convert::save_result(result);

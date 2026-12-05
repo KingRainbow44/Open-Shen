@@ -561,6 +561,7 @@ message ImportPlayerReq
   field 3 nickname string implicit
   field 4 level uint32 implicit
   field 5 blob bytes implicit
+  field 6 blocks BlockData repeated
 message ImportPlayerRsp
   field 1 retcode int32 implicit
   field 2 result SaveResult implicit

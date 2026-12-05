@@ -1,11 +1,12 @@
 //! One function per dbgate operation over a `Store`, with no broker types.
 
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use open_shen_data::{
-    BlobKind, BlockWrite, DataError, DataVersion, DeadOfflineOpRow, GachaRecordRow, HomeWrite,
-    OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite,
-    SaveOutcome, SealedBlob, Store, UidRow,
+    BlobKind, BlockRecord, BlockWrite, DataError, DataVersion, DeadOfflineOpRow, GachaRecordRow,
+    HomeWrite, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary,
+    PlayerWrite, SaveOutcome, SealedBlob, Store, UidRow,
 };
 use open_shen_types::{AccountId, BlockId, Retcode, Uid, UnixMillis};
 use tracing::{error, warn};
@@ -111,6 +112,7 @@ pub struct ImportRequest {
     pub expected: DataVersion,
     pub summary: PlayerSummary,
     pub blob: SealedBlob,
+    pub blocks: Vec<(BlockId, SealedBlob)>,
 }
 
 /// An active region ban answers `Banned`, a deleted player `Deleted`; the store races safely.
@@ -325,27 +327,89 @@ pub async fn find(store: &Store, by: FindBy, limit: u32) -> Result<Vec<FoundPlay
     }])
 }
 
-/// Writes at `expected + 1` only when the stored version is still `expected`.
+/// Blocks, old block deletes, then the row at `expected + 1`; a refusal writes nothing.
 pub async fn import_player(
     store: &Store,
     request: ImportRequest,
     now: UnixMillis,
 ) -> Result<SaveResult, DataError> {
+    let uid = request.uid;
     let stored = store
-        .load_player(request.uid)
+        .load_player(uid)
         .await?
         .map_or(DataVersion(0), |record| record.data_version);
     if stored != request.expected {
         return Ok(SaveResult::Stale { stored });
     }
+    let (request, valid) = verify_import(request).await;
+    if !valid {
+        return Ok(SaveResult::Rejected);
+    }
+
+    let held = store.load_blocks(uid).await?;
+    let writes = import_block_writes(&held, request.blocks);
+    let saved = store.save_blocks(uid, &writes, now).await?;
+    if saved
+        .iter()
+        .any(|&(_, outcome)| outcome != SaveOutcome::Written)
+    {
+        return Ok(SaveResult::Stale { stored });
+    }
+
+    let kept: HashSet<BlockId> = writes.iter().map(|write| write.block_id).collect();
+    let old: Vec<BlockId> = held
+        .iter()
+        .map(|block| block.block_id)
+        .filter(|id| !kept.contains(id))
+        .collect();
+    store.delete_blocks(uid, &old).await?;
+
     let write = PlayerWrite {
-        uid: request.uid,
+        uid,
         data_version: DataVersion(request.expected.0.saturating_add(1)),
         summary: request.summary,
         blob: request.blob,
-        finished_res_collections: finished_res_collections(store, request.uid).await?,
+        finished_res_collections: finished_res_collections(store, uid).await?,
     };
-    save_player(store, write, now).await
+    Ok(store.save_player(&write, now).await?.into())
+}
+
+/// Each block one version above the stored one, 1 when new.
+fn import_block_writes(
+    held: &[BlockRecord],
+    blocks: Vec<(BlockId, SealedBlob)>,
+) -> Vec<BlockWrite> {
+    let versions: HashMap<BlockId, DataVersion> = held
+        .iter()
+        .map(|block| (block.block_id, block.data_version))
+        .collect();
+    blocks
+        .into_iter()
+        .map(|(block_id, blob)| {
+            let next = versions
+                .get(&block_id)
+                .map_or(1, |stored| stored.0.saturating_add(1));
+            BlockWrite {
+                block_id,
+                data_version: DataVersion(next),
+                blob,
+            }
+        })
+        .collect()
+}
+
+async fn verify_import(request: ImportRequest) -> (ImportRequest, bool) {
+    tokio::task::spawn_blocking(move || {
+        let uid = request.uid;
+        let valid = verified(&request.blob, BlobKind::Player, uid)
+            && request
+                .blocks
+                .iter()
+                .all(|(_, blob)| verified(blob, BlobKind::Block, uid));
+        (request, valid)
+    })
+    .await
+    .unwrap_or_else(|panicked| std::panic::resume_unwind(panicked.into_panic()))
 }
 
 pub async fn ban(

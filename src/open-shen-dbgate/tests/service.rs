@@ -9,8 +9,8 @@ use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{dbgate, node};
 use open_shen_transport::proto::{
     AppendOfflineOpReq, BlockData, DeleteBlocksReq, FindPlayerRsp, GetPlayerUidReq,
-    HeartbeatResult, HoldLoginsRsp, ListGachaRecordsReq, LoadBlocksReq, LoadPlayerReq,
-    RegisterServerRsp, SaveBlocksReq, SavePlayerReq, SaveResult, ServerHeartbeatRsp,
+    HeartbeatResult, HoldLoginsRsp, ImportPlayerReq, ListGachaRecordsReq, LoadBlocksReq,
+    LoadPlayerReq, RegisterServerRsp, SaveBlocksReq, SavePlayerReq, SaveResult, ServerHeartbeatRsp,
     TrimOfflineOpsReq, UidReq,
 };
 use open_shen_transport::{
@@ -504,6 +504,70 @@ async fn block_delete_takes_the_hold_before_deleting() {
     assert_eq!(stored_block_ids(&db).await, [2]);
     shutdown.cancel();
     served.await.unwrap().unwrap();
+}
+
+fn import_blocks(ids: &[u32]) -> ImportPlayerReq {
+    let blob = SealedBlob::seal(BlobKind::Block, b"imported").unwrap();
+    let blocks = ids.iter().map(|&block_id| BlockData {
+        block_id,
+        blob: blob.as_bytes().to_vec(),
+        ..BlockData::default()
+    });
+    ImportPlayerReq {
+        uid: UID,
+        blob: SealedBlob::seal(BlobKind::Player, b"imported")
+            .unwrap()
+            .as_bytes()
+            .to_vec(),
+        blocks: blocks.collect(),
+        ..ImportPlayerReq::default()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_admin_import_writes_the_blocks_once_node_grants_the_hold() {
+    for (hold, blocks) in [
+        (Retcode::SUCC, vec![2, 3]),
+        (Retcode::ANOTHER_LOGIN, vec![1, 2]),
+    ] {
+        let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
+        let node = broker(&bus, ServiceKind::Node, 1);
+        let route = node.route(&node::PLAYER_HOLD);
+        let mut holds = node.serve(&route, node_group()).await.unwrap();
+        let served = start(&bus, 1, &db, &shutdown);
+        let game = broker(&bus, ServiceKind::Game, 1);
+        until_served(&game).await;
+        save_blocks(&game, [1, 2]).await;
+
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let req = import_blocks(&[2, 3]);
+        let import = once_served(&admin, &dbgate::PLAYER_IMPORT, &req);
+        let answered = async {
+            let request = tokio::time::timeout(WAIT, holds.next())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                stored_block_ids(&db).await,
+                [1, 2],
+                "written before the hold"
+            );
+            let reply = HoldLoginsRsp {
+                retcode: hold.0,
+                ..HoldLoginsRsp::default()
+            };
+            request.reply(&reply).await.unwrap();
+        };
+        let (reply, ()) = tokio::join!(import, answered);
+
+        let reply = reply.unwrap();
+        assert_eq!(reply.retcode, hold.0);
+        let written = hold == Retcode::SUCC;
+        assert_eq!(reply.result == SaveResult::WRITTEN, written, "{hold:?}");
+        assert_eq!(stored_block_ids(&db).await, blocks, "{hold:?}");
+        shutdown.cancel();
+        served.await.unwrap().unwrap();
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -27,9 +27,9 @@ queue-group rpcs.
   each login took.
 - `src/purge.rs`: `run_purge`, the hourly purge of deleted players past their grace.
 - `src/service.rs`: `Shared`, `subscribe` and `Serving`: one listener per subject (`player.exists`
-  for multi, the `player_uid` row official muip's `isUidExist` reads), the caller kind check, validation, lane submit, the supersede skip, the block delete's node hold, replies,
+  for multi, the `player_uid` row official muip's `isUidExist` reads), the caller kind check, validation, lane submit, the supersede skip, the block delete's and import's node hold, replies,
   metrics and the shutdown drain.
 - `tests/ops.rs`: The operations against an in-memory SQLite `Store`.
 - `tests/service.rs`: `run` on the in-process broker: a uid existing before any save, undecodable
   requests, two instances on one
-  SQLite file, node registration and supersede, block delete against a stub node.
+  SQLite file, node registration and supersede, block delete and import against a stub node.

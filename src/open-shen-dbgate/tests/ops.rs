@@ -393,6 +393,89 @@ async fn find_by_account_reads_its_uid_player() {
     assert!(none.is_empty());
 }
 
+fn import(uid: Uid, expected: u32, blocks: Vec<(BlockId, SealedBlob)>) -> ImportRequest {
+    ImportRequest {
+        uid,
+        expected: DataVersion(expected),
+        summary: PlayerSummary {
+            nickname: "imported".into(),
+            level: 9,
+        },
+        blob: SealedBlob::seal(BlobKind::Player, b"imported").unwrap(),
+        blocks,
+    }
+}
+
+fn imported_block(id: u32) -> (BlockId, SealedBlob) {
+    let blob = SealedBlob::seal(BlobKind::Block, format!("imported {id}").as_bytes());
+    (BlockId(id), blob.unwrap())
+}
+
+/// The stored player at version 5 with blocks 1 and 2 at version 3.
+async fn live_player(store: &Store) {
+    ops::save_player(store, player(FIRST, 5, "live"), NOW)
+        .await
+        .unwrap();
+    let blocks = vec![block(1, 3), block(2, 3)];
+    ops::save_blocks(store, FIRST, blocks, NOW).await.unwrap();
+}
+
+async fn stored_blocks(store: &Store) -> Vec<(u32, u32, Vec<u8>)> {
+    let blocks = store.load_blocks(FIRST).await.unwrap().into_iter();
+    blocks
+        .map(|block| {
+            let opened = block.blob.open(BlobKind::Block).unwrap();
+            (block.block_id.0, block.data_version.0, opened)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_refused_import_leaves_the_record_and_blocks_unchanged() {
+    let store = store().await;
+    live_player(&store).await;
+    let before = stored_blocks(&store).await;
+    let corrupt_record = ImportRequest {
+        blob: corrupt(),
+        ..import(FIRST, 5, vec![imported_block(2)])
+    };
+    let corrupt_block = vec![imported_block(2), (BlockId(3), corrupt())];
+
+    let stale = ops::import_player(&store, import(FIRST, 4, vec![imported_block(2)]), NOW).await;
+    let bad_record = ops::import_player(&store, corrupt_record, NOW).await;
+    let bad_block = ops::import_player(&store, import(FIRST, 5, corrupt_block), NOW).await;
+
+    let stored = DataVersion(5);
+    assert_eq!(stale.unwrap(), SaveResult::Stale { stored });
+    assert_eq!(bad_record.unwrap(), SaveResult::Rejected);
+    assert_eq!(bad_block.unwrap(), SaveResult::Rejected);
+    let record = store.load_player(FIRST).await.unwrap().unwrap();
+    assert_eq!(
+        (record.data_version, record.summary.nickname.as_str()),
+        (stored, "live")
+    );
+    assert_eq!(stored_blocks(&store).await, before);
+}
+
+#[tokio::test]
+async fn an_import_replaces_the_record_and_every_block() {
+    let store = store().await;
+    live_player(&store).await;
+
+    let blocks = vec![imported_block(2), imported_block(3)];
+    let imported = ops::import_player(&store, import(FIRST, 5, blocks), NOW).await;
+
+    assert_eq!(imported.unwrap(), SaveResult::Written);
+    let record = store.load_player(FIRST).await.unwrap().unwrap();
+    assert_eq!(record.data_version, DataVersion(6));
+    assert_eq!(record.blob.open(BlobKind::Player).unwrap(), b"imported");
+    let expected = vec![
+        (2, 4, b"imported 2".to_vec()),
+        (3, 1, b"imported 3".to_vec()),
+    ];
+    assert_eq!(stored_blocks(&store).await, expected);
+}
+
 #[tokio::test]
 async fn import_with_a_wrong_expected_version_writes_nothing() {
     let store = store().await;
@@ -407,6 +490,7 @@ async fn import_with_a_wrong_expected_version_writes_nothing() {
             level: 9,
         },
         blob: SealedBlob::seal(BlobKind::Player, b"imported").unwrap(),
+        blocks: Vec::new(),
     };
     let wrong = ops::import_player(&store, import(4), NOW).await.unwrap();
     assert_eq!(
@@ -615,6 +699,7 @@ async fn a_corrupt_finished_res_collections_column_answers_none_and_still_import
             level: 9,
         },
         blob: SealedBlob::seal(BlobKind::Player, b"imported").unwrap(),
+        blocks: Vec::new(),
     };
     let imported = ops::import_player(&store, import, NOW).await;
     pool.close().await;
@@ -651,6 +736,7 @@ async fn an_import_keeps_the_stored_finished_res_collections() {
             level: 9,
         },
         blob: SealedBlob::seal(BlobKind::Player, b"imported").unwrap(),
+        blocks: Vec::new(),
     };
     let imported = ops::import_player(&store, import, NOW).await.unwrap();
     assert_eq!(imported, SaveResult::Written);

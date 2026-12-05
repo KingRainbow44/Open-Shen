@@ -122,9 +122,11 @@ message PlayerExistsRsp { int32 retcode = 1; bool exists = 2; }
 message ImportPlayerReq {
   uint32 uid = 1; uint32 expected_data_version = 2; string nickname = 3; uint32 level = 4;
   bytes blob = 5;
+  repeated BlockData blocks = 6;   // every block; data_version unused, dbgate writes stored + 1
 }
 message ImportPlayerRsp {
-  int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3;
+  int32 retcode = 1;               // SUCC, or ANOTHER_LOGIN when the uid is not held offline
+  SaveResult result = 2; uint32 stored_data_version = 3;
 }
 
 message BanUidReq {

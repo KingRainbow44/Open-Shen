@@ -21,7 +21,7 @@ pub struct DbgateConfig {
     pub drain_timeout_ms: u64,
     pub delete_grace_secs: u64,
     pub max_blocks_per_save: usize,
-    /// The admin import sends the ids to delete in requests of at most this many.
+    /// Ids in one `block.delete` request.
     pub max_blocks_per_delete: usize,
     /// The hold waits on the player's lane, so a slow node must not stall its saves for long.
     pub max_node_hold_ms: u64,
