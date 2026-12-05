@@ -1956,5 +1956,7 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   its `KillSelf` ability, whose queued leave despawned it ahead of the death pipeline's `OnDie`, so
   `ring_died` never ran (no reward, no drop result, the ring left placed). Fixed in world-gadget's
   `kill_self.rs` (045 Progress 12-05); the view-exit and scene teardown destroys are unchanged.
-  Game tests for the reward on the ring's death and for a view-exit destroy granting nothing. The
-  FEA-372 finish check keeps its FAIL line until it is run in-game.
+  The regression is pinned by world-gadget's `kill_self` tests: the game crate cannot run the
+  `KillSelf` action, so its ring tests reach the reward through `die_by_script` (which passed
+  before the fix too) and check a view-exit destroy grants nothing. The FEA-372 finish check
+  keeps its FAIL line until it is run in-game.
