@@ -2125,6 +2125,44 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
     }
 
     #[test]
+    fn a_forced_unregister_of_a_replacement_out_of_range_brings_the_replaced_group_back_at_once() {
+        let groups = [(10, NEAR, PLAIN), (11, FAR, EMPTY)];
+        let (mut harness, scene) = harness(
+            &groups,
+            &[(10, REPLACEABLE), (11, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), 0).unwrap();
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+
+        let eleven = GroupId(11);
+        unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, eleven, Unload::Now);
+        harness.settle();
+
+        assert_eq!(loaded(&harness, scene), [10]);
+    }
+
+    #[test]
+    fn a_registration_left_with_its_player_reloads_at_the_next_anchor_move() {
+        let groups = [(10, NEAR, PLAIN), (11, FAR, EMPTY)];
+        let (mut harness, scene) = harness(
+            &groups,
+            &[(10, REPLACEABLE), (11, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), 0).unwrap();
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+
+        let player = harness.player(OWNER);
+        crate::dynamic::drop_registrations(&mut harness.world, player);
+        harness.move_anchor(OWNER, Vec3::new(160.0, 0.0, 190.0));
+
+        assert_eq!(loaded(&harness, scene), [10]);
+    }
+
+    #[test]
     fn a_group_whose_replacement_is_itself_replaced_comes_back() {
         let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY), (12, NEAR, EMPTY)];
         let dynamic_replaceable = "dynamic_load = true, \
