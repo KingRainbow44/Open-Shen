@@ -250,6 +250,8 @@ fn widget_tables() -> WidgetTables {
     let scan_camera = row(SCAN_CAMERA, "ConfigWidgetScanCamera", 6, &[ActionPanel]);
     let crystal = WidgetRow {
         business_type: WidgetBusinessType::Activity,
+        energy_cost: 6.0,
+        meter_type: "MichiaeMatsuriCrystalEnergy".to_owned(),
         ..row(CRYSTAL, "ConfigWidgetToyCrystal", 24, &[ActionPanel])
     };
     let both_slots_crystal = WidgetRow {

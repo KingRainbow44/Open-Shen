@@ -993,7 +993,8 @@ and info hooks, and the moderation callout.
   one-off gather point detector, a camera scan and the treasure map detector go to
   `widget/detect.rs` inside the quick use; the gather detector's answer fills the Rsp's
   `detector_data`. With feature-exploration the light stone's quick use goes to
-  `widget/light_stone.rs`, its result in the Rsp's `sky_crystal_detector_quick_use_result`, and
+  `widget/light_stone.rs`, its result in the Rsp's `sky_crystal_detector_quick_use_result`, the
+  crystal toy's to `widget/toy_crystal.rs`, and
   the world gets feature-exploration's `LightStoneLimit` over feature-widget's
   `slotted_energy_limit`. Widget gadget lifetime, on timers owned by the gadget: a placed gadget
   dies at its lasting time (a bonfire leaves with `MISS`), a fight starting closer than the
@@ -1061,6 +1062,10 @@ and info hooks, and the moderation callout.
   own scene, scene, the city of the current level 1 area in that scene (with feature-exploration's
   `city_of_area`), the scene's running galleries (with world-play) and the regions holding the
   current avatar.
+- `widget/toy_crystal.rs`: With feature-exploration, the crystal toy's quick use (official
+  `WidgetToyCrystal::onQuickUse`): feature-widget's `check_energy` on its meter's value, the
+  energy left set through feature-exploration's `set_var` (a refusal is
+  `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH` too), then `apply_use` starts its group.
 - `widget/treasure_detector.rs`: With feature-activity, the treasure map detector's play team
   entity per detector material (official `treasure_detector_entity_wtr_`): `place` spawns it in
   the player's scene with its gadget's abilities, syncs it to the scene and arms the
