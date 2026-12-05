@@ -229,6 +229,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   7.2 client redraws it only from the offering gadget its appear's `offering_info` names, which
   the server never sent; offering gadgets now carry their script's `offering_config`. Tests:
   FEA-140 (the Frostbearing Tree check; R-7's Fountain of Lucine waits on server data).
+- [ ] **C-37** (fixed for rerun) A support played from the hand never showed in the player's own
+  support zone: the 7.2 client leaves its proxy inactive after a `move_card` from `HAND` to
+  `ASSIST`; a played support now goes out as `remove_cards` and `add_cards`, as official. Tests:
+  GCG-74 (Wagner), GCG-76 (Parametric Transformer).
+- [ ] **C-38** (waiting: pack script) Lithic Spear's Shield absorbed nothing and showed 0: the
+  pack's `Card_Weapon_3114021` puts Shield points on the weapon, where official creates status
+  301101 on the holder. Tests: GCG-73 (Lithic Spear).
 
 ## 2. Unbuilt work
 

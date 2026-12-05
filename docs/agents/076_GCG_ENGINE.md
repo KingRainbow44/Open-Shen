@@ -4327,3 +4327,23 @@ proves; 037 (duel play) and 074 (player side) have their own:
   either reaches the client before the phase change. Seen failing first:
   `a_pick_frees_the_pickers_seat_before_the_phase_leaves_discover`. In-game check under GCG-71,
   not run.
+- [12-05-2026] (07:40:00) In-game C-37 and C-38 (`fix/gcg-support-zone-and-lithic-shield`).
+  C-37: supports the player played from the hand never showed in their own support zone; the 7.2
+  client keeps the card's proxy inactive after a `MoveCard` from `Hand` to `Assist`, while the
+  supports it learns of through `AddCards` show (the Lepine-Pauline plans under GCG-72). Official
+  `GCGActionPlayCard::exec` takes the card out of the hand with `delCard` (`RemoveCards`, reason
+  `PLAY_CARD`), deletes a replaced support, then `addCard`s it to the assist zone, whose notify is
+  `AddCards` with `pos` the card's index in the zone. Built: `Placement::Support` emits exactly
+  that, after the revealing `CardUpdate`; equipment keeps `MoveCard` and `ModifyAdd`, which the
+  client shows. Seen failing first:
+  `a_played_support_leaves_the_hand_and_is_added_at_its_support_slot`. C-38: Lithic Spear's
+  Shield absorbed nothing because the pack's `Card_Weapon_3114021` sets `SHIELD` 2 on the weapon
+  itself, which carries no `AddShield` (Official shields, above: only an `AddShield` absorbs).
+  Official Lithic Spear runs three `CreateModifyCard` effects of status 301101 on the holder,
+  gated on 1, 2 and 3 Liyue characters, each adding one point of the status's `GCG_TOKEN_LIFE`
+  up to 3; 301101's own `_Attached_LifeAsShield` absorbs with `LIFE`, so the engine needs no
+  change. The script lives in the pack, outside this change: its fix is three `Conditional`s on
+  `CharactersWithTag` `GCG_TAG_NATION_LIYUE` `Ge` 1, 2 and 3, each a `CreateCard` of 301101 with
+  `place` `Status` on `Character`, `usage` 1 and `max_stack` 3. The pack test
+  `lithic_spear_puts_a_shield_status_on_its_holder_per_liyue_member` fails on the live pack and
+  passes on one carrying that script. In-game checks under GCG-73, GCG-74 and GCG-76, not run.
