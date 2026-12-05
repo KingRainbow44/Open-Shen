@@ -2788,3 +2788,12 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `SceneNpcBorn` nor any pack group. The server owes nothing more; WLD-118's check now asks for
   the built entity only. What the client tests before it activates such an NPC was not recovered
   (the 7.2 client is obfuscated and no name led to it). Docs only.
+- [12-05-2026] On `fix/world-group-suite-reload-trigger` (B-18, B-21): a load keeps a saved end
+  suite and runs its `GROUP_LOAD` triggers, and a saved extra suite's load trigger runs before an
+  init suite trigger that refreshes the group, by name as official's `std::set` order. Tests
+  `a_gm_refresh_to_the_end_suite_runs_its_load_trigger_on_the_next_load` and
+  `an_extra_end_suite_runs_its_load_trigger_before_the_init_suites_refresh`, with group
+  133301038's triggers, pass on main's code: WLD-178's check expected suite 6's trigger on a first
+  load, which official never runs, and now sets the suite with `group suite` before `group
+  reload`. WLD-182's points 34 and 36 get official `unhidePoint`'s notify; why the 7.2 map draws
+  neither is queued as client recovery. No code changed.

@@ -4197,12 +4197,16 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   (`AddSceneTag`, `DelSceneTag`, `CheckSceneTag`; a loading tag reloads the terrain), and read level
   tag names (`GetLevelTagNameById`).
   - unit-tested: script `scene_tags_act_on_the_owners_world_and_scene_zero_is_the_frames`,
-    `get_level_tag_name_by_id_reads_the_row_and_is_empty_without_one`
-  - [ ] **In-game:** with quest 7303709 finished, load group 133301038 (scene 3, near x -676, z
-    4027) for the first time; its load trigger removes scene tags 1101, 1103 and 1105, adds 1102,
-    1104 and 1106. The tags lack `isSkipLoading`, so a short loading screen plays and the forest
-    shows its after state with the avatar on the same spot. Waits on `GetHostQuestState`
-    (player-quest bindings).
+    `get_level_tag_name_by_id_reads_the_row_and_is_empty_without_one`; world-group
+    `a_gm_refresh_to_the_end_suite_runs_its_load_trigger_on_the_next_load`,
+    `an_extra_end_suite_runs_its_load_trigger_before_the_init_suites_refresh`
+  - [ ] **In-game:** with quest 7303709 finished, stand by group 133301038 (scene 3, near x -676, z
+    4027) and run `group suite 133301038 6 @<uid>`, then `group reload 133301038 @<uid>`. A first
+    load runs only suite 1's `tri_BossBattleInit`; the end suite 6 outlives the reload (official
+    `refreshSuiteIndex`), so its `GROUP_LOAD_38004` runs: the log shows its `protectValue = 0`
+    line, and it removes scene tags 1101, 1103 and 1105 and adds 1102, 1104 and 1106. The tags
+    lack `isSkipLoading`, so a short loading screen plays and the forest shows its after state
+    with the avatar on the same spot.
     - FAIL 2026-12-03 B-18: SLOW, the group loads on suite 1, where `GROUP_LOAD_38004` is not; a console `suite 6` before a reload did not run it either.
   - [x] **In-game:** in the Scaramouche weekly boss domain (scene 20154, group 220154001), reach
     phase two, where the script swaps scene tag 1179 for 1180, then leave and enter the domain
