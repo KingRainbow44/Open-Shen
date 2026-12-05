@@ -94,6 +94,8 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **Where Is the Unseen Razor? leaves the weapon on the character instead of returning it to your
   hand.** None yet.
 - **The weekly guest page's Lucky Coin progress bar stays empty.** None yet.
+- **Your Invokation level can stay at 2 however much experience you earn, so the deck slots and
+  rewards of later levels stay locked.** None yet.
 
 ### Wishes, shop, battle pass and mail
 
@@ -104,8 +106,6 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   even when the server operator opens them: the game lacks their banner art.** None yet.
 - **The Battle Pass stays closed unless the server operator has started a season.** Ask the server
   operator.
-- **Paimon's Bargains may sell a different month's characters than the official servers.** None
-  needed.
 - **Pick-one shop goods that need the treasure hunt regions finished can't be bought.** None yet.
 
 ### Exploration, achievements and the Archive
@@ -149,9 +149,6 @@ feature not built, or failing its smoke step, gets an entry too.
 
 - ACC-17, blocked: server data (079 "Security channel decrypt tables": a server white-box key no
   packet carries) Feature: The security channel report on `PingReq` is checked as official ...
-- ACC-76, FAIL 2026-11-26 L15-5 rerun: with `quest_id` 21023 in the hint the Obtained popup still
-  listed only Primogem 20, no Mora. Check: at adventure rank 60, `quest accept 2102301 --force
-  @<uid>` and `quest finish` 2102301, 2102302 and 2102303 so world quest 21023 rewards ...
 
 ### Server platform
 
@@ -235,14 +232,14 @@ feature not built, or failing its smoke step, gets an entry too.
 
 ### World: groups and scripts
 
-- WLD-160, blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command
-  reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29) Check: in scene 9,
-  interact with conch gadget 81001 of group 199001081 (`EchoConch.lua`) so its reminder plays, then
-  walk out of region 81003; the ...
-- WLD-365, blocked: human decision (053 open question: bind with nothing sent, since no 7.2 command
-  reaches `StopReminderNotify` or `SetLimitOptimizationNotify`, 009 11-29) Check: `tp 1882 196 -1551
-  3` and start arena level 1, difficulty 2 at the selector of control group 133001101, which loads
-  group 133001111 ...
+- WLD-160, blocked: human decision (053 open question: bind with nothing sent;
+  `StopReminderNotify` maps to 4838, unconfirmed as the 7.2 client's 4838 handler shows a reminder
+  rather than stopping one, PRO-45, 009 11-29) Check: in scene 9, interact with conch gadget 81001
+  of group 199001081 (`EchoConch.lua`) so its reminder plays, then walk out of region 81003; the ...
+- WLD-365, blocked: human decision (053 open question: bind with nothing sent; the 7.2 protocol has
+  no `SetLimitOptimizationNotify`, and `StopReminderNotify`'s 4838 is unconfirmed, PRO-45, 009
+  11-29) Check: `tp 1882 196 -1551 3` and start arena level 1, difficulty 2 at the selector of
+  control group 133001101, which loads group 133001111 ...
 - WLD-174, FAIL 2026-12-03 D-6: Start Game sends `GadgetInteractReq` with field 15 = 1 unmapped and
   gets 829 (`GADGET_INTERACT_COND_NOT_MEET`); no gallery starts. Fixed for rerun: the 7.2 protocol
   maps field 15 as `ui_interact_id` (PRO-99). Check: in the own realm with "Leisure Device: On the
@@ -251,11 +248,6 @@ feature not built, or failing its smoke step, gets an entry too.
   a console `suite 6` before a reload did not run it either. Check: with quest 7303709 finished,
   load group 133301038 (scene 3, near x -676, z 4027) for the first time; its load trigger removes
   scene tags ...
-- WLD-179, FAIL 2026-11-29 L23-5 rerun (MAIN121, uid 9): `quest accept 7302506 --force` reached the
-  group (`action_CheckUnlock`) and the stone was at 201, but F gave no prompt at 1 to 3 m and the
-  client sent no `AraraDreamStone` notify. ... Check: `tp -181 236 3471 3` (Vanarana dream stone,
-  group 133301306), run `quest accept 7302506 --force` (its begin exec notifies the group) so the
-  ...
 - WLD-179, FAIL 2026-12-03 B-17: scene 9 has no ground at the spot (the avatar falls into the
   abyss); 4006809 sets level tag 16 and scene tag 1015, 4007010 stays unstarted. Check: `tp 333 120
   307 9` (Golden Apple, group 199001071), run `quest accept 4006809 --force` and `quest finish
@@ -286,8 +278,8 @@ feature not built, or failing its smoke step, gets an entry too.
   Fixed for rerun: the 7.2 protocol maps field 15 as `ui_interact_id` (PRO-99). Check: in the own
   realm with "Leisure Device: On the Pulse" (376151) placed, choose "Start Game" on its record
   board; the gate trace shows ...
-- WLD-422, blocked: server data (079 "Kill-self creature flag": whether a creature that ends itself
-  drops; the client never reads the flag) Check: with `open_shen_world_gadget=debug`, make a
+- WLD-422, waiting: server data (079 "Kill-self creature flag": whether a creature that ends itself
+  drops; the client never reads the flag, 12-04) Check: with `open_shen_world_gadget=debug`, make a
   Magbeast gecko (ability `ConfigAbility_Monster_Magbeast_Gecko`) end itself, as when it flees ...
 - WLD-291, FAIL 2026-12-03 B-2: before unlocking, F unlocks the waypoint (no summon is offered); the
   summoned boat was not seen on screen. Check: at the Waverider waypoint 1003 (`tp 4887 440 4703 3`)
@@ -439,9 +431,10 @@ feature not built, or failing its smoke step, gets an entry too.
 - MP-7, blocked: server data (079 "Gallery transfer points and timeout": island party galleries
   started by a draft or a general match; a limited event that never reruns) Feature: The listing
   conditions with no fact on this server yet: the island party gallery transfer ...
-- MP-7, blocked: prerequisite (no play here starts a transfer guard; waiting on the coin collect
-  multistage play, WLD-426) Check: B and a guest start a coin collect draft and agree; while the
-  transfer guard runs, A refreshes the co-op list and B is not listed; once the ...
+- MP-7, blocked: prerequisite (no 7.2 client starts a coin collect play, the guard's only starter:
+  its requests have no command id, 009 12-03; the guard itself is built, WLD-426, 12-04) Check: B
+  and a guest start a coin collect draft and agree; while the transfer guard runs, A refreshes the
+  co-op list and B is not listed; once the ...
 - PRO-81, blocked: prerequisite (the 7.2 client builds neither request, 009 11-30 and 12-03; a
   non-7.2 client that sends them) Check: send `PSPlayerApplyEnterMpReq` from a non-PlayStation
   client; the answer carries 1218 and the target id, and no join starts.

@@ -121,7 +121,7 @@ The `R-<n>` failures the smoke raised, and where each stands.
 | 13. Spiral Abyss | 35 | pass, known issues: 32 ready, 3 with issues, 0 not ready; floors 9 to 12 chamber scripts new in pack wave99, cleared in-game on MAIN251 (DUN-117) | pass on MAIN248 on floor 1; floors 9 to 12 on MAIN251 after R-2 | DUN-59, DUN-117 |
 | 14. Card game (TCG) | 130 | pass, known issues: 107 ready, 22 with issues, 1 not ready (GCG-103) | pass: steps 2 to 5 on MAIN246, step 1 on MAIN251 after R-3 | GCG-42, GCG-45, GCG-57, GCG-65, GCG-71, GCG-80, GCG-102, GCG-103, GCG-104 |
 | 15. Wishes | 37 | pass, known issues: 31 ready, 5 with issues, 1 not ready (FEA-7) | pass on MAIN246; the wish menu on MAIN253 after R-9 (FEA-15) | FEA-2, FEA-7, FEA-31 |
-| 16. Shop, battle pass and mail | 64 | pass, known issues: 57 ready, 7 with issues, 0 not ready | pass on MAIN248 | FEA-35, FEA-43, FEA-74, FEA-377 |
+| 16. Shop, battle pass and mail | 64 | pass, known issues: 57 ready, 7 with issues, 0 not ready | pass on MAIN248 | FEA-43, FEA-74, FEA-377 |
 | 17. Exploration | 78 | | pass on MAIN246 and MAIN247 with R-7 at step 5; step 4's server half passed, its map percentage not seen (the Fontaine map stayed fogged) | |
 | 18. Achievements, watchers and the Archive | 101 | | pass on MAIN246 | |
 | 19. Co-op | 78 | | pass: two players on MAIN246 and MAIN247 (R-1 known); four players on MAIN249, every step including the join request popup and a co-op domain; step 4's reward claim not run, and a leaving guest can land at its spot in the host's world | |
