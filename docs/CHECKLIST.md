@@ -226,10 +226,12 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **C-20** (built) `gcg hand <card_id>` puts an action card into the target's duel hand at once
   (official GM `HAND`), so a single-card check needs no drawing. Tests: ACC-313, then GCG-71,
   GCG-80.
-- [ ] **C-15** (half fixed for rerun) After finishing commission 10102 and a relog, group
+- [ ] **C-15** (fixed for rerun) After finishing commission 10102 and a relog, group
   133001306 showed again and the camp 133001034 it replaced stayed away. The camp now returns as
-  soon as 133001306 stops being an active replacer (046, 12-05 entries); 133001306 still showing
-  is open. Tests: QST-117, then WLD-116.
+  soon as 133001306 stops being an active replacer (046, 12-05 entries). 133001306 showing again
+  is official: `relog` is a reconnect inside the grace, which keeps a finished task's groups until
+  the 1800 s or a logout; QST-117's check now logs out from the Paimon menu (060 daily state).
+  Tests: QST-117, then WLD-116.
 - [ ] **B8** (not a server position bug) `tp 494 613 -1601` inside dungeon 1139 (scene 20134)
   dropped the avatar to an `ABYSS` death, and so did revives at waypoint 7: the server sent the
   typed spot; the 7.2 client seems to draw no floor there (034, 12-04 entry). Rerun after a walk

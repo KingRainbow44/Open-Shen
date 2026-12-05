@@ -10266,9 +10266,9 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
 - [x] **QST-116** Commission progress counts only in the owner's own world and the task's groups, by its finish type (monster and gadget deaths, chests, challenges), with `DailyTaskProgressNotify` before the reward; the reward lands under the daily cap, and one past the cap is withheld with a message.
   - unit-tested: player-quest `a_kill_outside_the_task_groups_never_counts`, `kills_in_another_world_never_count`, `finishing_a_task_notifies_progress_before_the_reward`, `a_reward_past_the_daily_max_is_withheld_with_a_message`
   - [x] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the commission completes and its reward lands in the bag.
-- [x] **QST-117** A finished commission's groups unregister 1800 s later, or at once when the player leaves.
-  - unit-tested: player-quest `a_finished_task_s_groups_unregister_after_the_delay`, `leaving_unregisters_a_finished_task_s_groups_at_once`
-  - [ ] **In-game:** finish a monster commission, relog at once and go back to its marker; its groups are gone without waiting the 30 minutes.
+- [x] **QST-117** A finished commission's groups unregister 1800 s later, or at once when the player leaves; a relogin inside the reconnect grace is no leave and keeps them, as official.
+  - unit-tested: player-quest `a_finished_task_s_groups_unregister_after_the_delay`, `leaving_unregisters_a_finished_task_s_groups_at_once`, `a_relogin_keeps_a_finished_task_s_groups_until_the_delay`
+  - [ ] **In-game:** finish a monster commission, then choose Exit to Login Interface from the Paimon menu (the game log shows the player leaving with `Logout`; `relog` is a reconnect and keeps them), log in again and go back to its marker; its groups are gone without waiting the 30 minutes.
     - FAIL 2026-12-04 C-15: commission 10102 finished (8/8, reward in the bag), relog at once and back at the marker; group 133001306's gadgets (configs 3241, 3242) appear again, and the camp group 133001034 it replaced does not come back.
 - [x] **QST-118** The daily bonus: with four of the day's commissions done, Katheryne's reward talk (or `TakeDailyTaskScoreRewardReq`) takes the score reward once.
   - unit-tested: player-quest `the_score_reward_needs_enough_finished_tasks_and_is_taken_once`, `finishing_the_score_talk_takes_the_score_reward_once`
