@@ -476,45 +476,62 @@ fn way_out(back: Option<ReturnPoint>) -> TransferDest {
 
 /// A lone player leaving a running instance settles it first: a cancel, or a fail on giving up.
 pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(), DungeonError> {
-    let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
-    let uid = world
-        .get::<PlayerUid>(player)
-        .ok_or(DungeonError::NotInDungeon)?
-        .0;
-    let id = world
-        .get::<DungeonScene>(scene)
-        .ok_or(DungeonError::NotInDungeon)?
-        .def
-        .id;
+    let (scene, left) = leaving(world, player, reason)?;
     settle_lone_run(world, player, scene, reason);
 
-    let left = DungeonLeft {
-        uid,
-        dungeon_id: id,
-        reason,
-    };
     let jump = world
         .get::<DungeonScene>(scene)
         .and_then(|instance| pass_jump(instance).or(instance.quit_to));
     if let Some(jump) = jump {
-        jump_on(world, player, uid, scene, jump)?;
+        jump_on(world, player, left.uid, scene, jump)?;
         emit(world, left);
         return Ok(());
     }
 
+    let (uid, id) = (left.uid, left.dungeon_id);
     let back = world.get::<ReturnPoint>(player).copied();
     if back.is_none() {
         warn!("{uid} quits dungeon {id} without a return point, sent to the born point");
     }
     begin_transfer(world, player, way_out(back), TransferReason::DungeonQuit)
         .map_err(|retcode| DungeonError::Refused(id, retcode))?;
+    depart(world, player, scene, left);
 
+    Ok(())
+}
+
+/// The run `player` stands in, and the `DungeonLeft` its leaving raises.
+fn leaving(
+    world: &World,
+    player: Entity,
+    reason: QuitReason,
+) -> Result<(Entity, DungeonLeft), DungeonError> {
+    let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
+    let uid = world
+        .get::<PlayerUid>(player)
+        .ok_or(DungeonError::NotInDungeon)?
+        .0;
+    let dungeon_id = world
+        .get::<DungeonScene>(scene)
+        .ok_or(DungeonError::NotInDungeon)?
+        .def
+        .id;
+    let left = DungeonLeft {
+        uid,
+        dungeon_id,
+        reason,
+    };
+
+    Ok((scene, left))
+}
+
+/// Off the run once the transfer started; `DungeonLeft` runs the game's leave flows.
+fn depart(world: &mut World, player: Entity, scene: Entity, left: DungeonLeft) {
     world.entity_mut(player).remove::<ReturnPoint>();
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
-        instance.players.retain(|other| *other != uid);
+        instance.players.retain(|other| *other != left.uid);
     }
     emit(world, left);
-    Ok(())
 }
 
 fn settle_lone_run(world: &mut World, player: Entity, scene: Entity, reason: QuitReason) -> bool {
