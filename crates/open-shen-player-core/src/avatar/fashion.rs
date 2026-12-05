@@ -17,6 +17,7 @@ use crate::basic::LoginPlatform;
 use crate::basic::open_state::OpenStateId;
 use crate::basic::profile;
 use crate::event::{PlayerEventKind, emit_player};
+use crate::team::facts::WorldFacts;
 
 const OPEN_STATE_AVATAR_FASHION: OpenStateId = OpenStateId(54);
 
@@ -96,6 +97,13 @@ pub fn check_change_costume(
     guid: Guid,
     costume: Option<CostumeId>,
 ) -> Result<CostumePlan, Retcode> {
+    if WorldFacts::of(world, player).in_dungeon {
+        return Err(Retcode::IS_IN_DUNGEON);
+    }
+    let current = world.get::<ActiveTeam>(player).map(|team| team.current);
+    if current.is_some_and(|avatar| info::in_combat(world, avatar)) {
+        return Err(Retcode::AVATAR_IN_COMBAT);
+    }
     let avatar = by_guid(world, player, guid).ok_or(Retcode::AVATAR_ID_ERROR)?;
     if !crate::basic::is_open(world, player, OPEN_STATE_AVATAR_FASHION) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
@@ -370,7 +378,9 @@ mod tests {
     use open_shen_types::SkillId;
 
     use super::*;
-    use crate::avatar::{AddNotify, ObtainOutcome, avatar_data_notify, avatar_info, by_id, obtain};
+    use crate::avatar::{
+        AddNotify, ObtainOutcome, WorldAvatarView, avatar_data_notify, avatar_info, by_id, obtain,
+    };
     use crate::basic::profile::Profile;
     use crate::basic::testing::{
         AETHER, AETHER_COSTUME, COSTUME_PICTURE, Harness, OTHER_AVATAR, OTHER_COSTUME,
@@ -462,6 +472,39 @@ mod tests {
         unlock_costume(&mut harness.world, player, AETHER_COSTUME);
         let foreign = check_change_costume(&harness.world, player, guid, Some(AETHER_COSTUME));
         assert_eq!(foreign.unwrap_err(), Retcode::COSTUME_AVATAR_ERROR);
+    }
+
+    #[test]
+    fn a_costume_change_is_refused_in_a_dungeon_then_in_combat() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let player = harness.player;
+        unlock_costume(&mut harness.world, player, OTHER_COSTUME);
+        let team = ActiveTeam {
+            avatars: vec![avatar],
+            current: avatar,
+        };
+        let in_dungeon = WorldFacts {
+            in_dungeon: true,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(player).insert((team, in_dungeon));
+        harness.world.insert_resource(WorldAvatarView {
+            in_combat: Some(|_, _| true),
+            ..WorldAvatarView::default()
+        });
+
+        let refused = check_change_costume(&harness.world, player, guid, Some(OTHER_COSTUME));
+        assert_eq!(refused.unwrap_err(), Retcode::IS_IN_DUNGEON);
+
+        harness
+            .world
+            .entity_mut(player)
+            .insert(WorldFacts::default());
+        let refused = check_change_costume(&harness.world, player, guid, Some(OTHER_COSTUME));
+        assert_eq!(refused.unwrap_err(), Retcode::AVATAR_IN_COMBAT);
+
+        harness.world.remove_resource::<WorldAvatarView>();
+        assert!(check_change_costume(&harness.world, player, guid, Some(OTHER_COSTUME)).is_ok());
     }
 
     #[test]

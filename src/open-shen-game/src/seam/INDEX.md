@@ -565,8 +565,9 @@ and info hooks, and the moderation callout.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's
   level, rolled `dropCount` times) then the excel `kill_drop_id`, each rolled with player-core's
-  `roll_drop` under the source's limit type at the owner's level, split, refused whole by a failed
-  `check_loose`, bag lines granted under `MONSTER_DIE` with `flush_item_notifies`, the rest landed
+  `roll_drop` under the source's limit type at the owner's level, split, with no bag check (as
+  official), bag lines granted one at a time under `MONSTER_DIE`, each clipped at its stack
+  limit (official `addItemBatchWithStackLimit`), with `flush_item_notifies`, the rest landed
   by `spawn_world_drops` around the monster. The `MonsterHpDropped` subscriber, official
   `dropChangeHp`: the same per owner, under `MONSTER_CHANGE_HP`. The `GadgetDied` subscriber,
   official `Gadget::dropDie`: the script `drop_id` once at each owner's level under `GADGET_DIE`
@@ -837,7 +838,8 @@ and info hooks, and the moderation callout.
   `duel::on_settle_option` with whether
   the player is in dungeon 2162 (official `isInGCGDungeon`).
 - `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
-  `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
+  `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: a team set up in a tower level
+  refused with `IN_TOWER_LEVEL` first (official `onSetUpAvatarTeamReq`), official
   `checkIsInSafeStateForChangeTeam` (dungeon, transfer, quest lock team, current avatar alive, a
   scene row listing specified avatars), then player-core's team requests, with avatar life from
   world-combat. Player-core's `specified::enter_scene` is world-scene's `joining` hook, and

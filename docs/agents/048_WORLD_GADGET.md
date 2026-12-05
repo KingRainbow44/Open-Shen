@@ -496,7 +496,10 @@ pub enum ChestKind { Common, Boss, Blossom }
   clears the script's id, so a chest on an empty drop row can take a tag instead. The pack seeds
   the table empty; `docs/wiki/missing-resources/` says how to contribute a row.
 - Check: state `Default`, any other state answers `Retcode::CHEST_IS_LOCKED`; only the world owner
-  opens chests (official `isInMyPlayerWorld`; a guest gets `Retcode::NOT_IN_SELF_SCENE`); a
+  opens chests (official `isInMyPlayerWorld`; a guest gets `Retcode::NOT_IN_SELF_SCENE`); the
+  three chests official names (group 133104622, configs 622005, 622018 and 622019) answer
+  `CHEST_IS_LOCKED` until the world owner's city level passes 9, read through `CityLevelRead`
+  for city 2 (Liyue, confirmed: official `ChestComp::interactCheck` passes 2 to `findCity`); a
   one-off chest whose loot is banned by its record (official `isBanLootByOneoff`) opens without a
   drop (not built in M2).
 - Kind: official `EntityMgr::addGadgetComp` gives a `Chest` gadget `BossChestComp` when its

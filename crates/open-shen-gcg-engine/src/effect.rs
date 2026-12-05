@@ -1842,16 +1842,19 @@ impl Duel {
             cards: vec![card],
             reason: Reason::Effect,
         });
-        self.character_mut(to)
+        let attachments = &mut self
+            .character_mut(to)
             .expect("living targets are characters")
-            .attachments
-            .push(card);
+            .attachments;
+        let pos = u32::try_from(attachments.len()).expect("a character holds a handful");
+        attachments.push(card);
         self.cards.get_mut(&card).expect("in play").attached_to = Some(to);
         self.emit(Msg::ModifyAdd {
             controller: owner,
             owner: to,
             cards: vec![card],
             reason: Reason::Effect,
+            pos,
         });
     }
 
@@ -2531,7 +2534,9 @@ impl Duel {
             reason: Reason::Effect,
         });
         self.cards.get_mut(&card).expect("in play").owner = to;
-        self.fields[to.index()].supports.push(card);
+        let supports = &mut self.fields[to.index()].supports;
+        let pos = u32::try_from(supports.len()).expect("a support zone holds a handful");
+        supports.push(card);
         let snapshot = self.snapshot(card);
         self.emit(Msg::NewCard { card: snapshot });
         self.emit(Msg::AddCards {
@@ -2539,7 +2544,7 @@ impl Duel {
             zone: Zone::Assist,
             cards: vec![card],
             reason: Reason::Effect,
-            pos: 0,
+            pos,
         });
     }
 
@@ -2721,6 +2726,8 @@ impl Duel {
         card: CardGuid,
         offered: Option<CardGuid>,
     ) {
+        let held = self.zone_cards(controller, zone, holder).len();
+        let pos = u32::try_from(held).expect("a zone holds a handful");
         let field = &mut self.fields[controller.index()];
         match zone {
             Zone::OnStage => field.combat_statuses.push(card),
@@ -2736,7 +2743,7 @@ impl Duel {
                 zone,
                 cards: vec![card],
                 reason: Reason::Effect,
-                pos: 0,
+                pos,
             });
             return;
         };
@@ -2750,6 +2757,7 @@ impl Duel {
             owner: character,
             cards: vec![card],
             reason: Reason::Effect,
+            pos,
         });
     }
 
@@ -5659,6 +5667,75 @@ mod tests {
         assert_eq!(duel.field(Controller::A).supports, []);
         assert_eq!(duel.field(Controller::B).supports, [support]);
         assert_eq!(duel.owner(support), Controller::B);
+    }
+
+    #[test]
+    fn transfer_to_opponent_adds_the_support_after_the_opponents_supports() {
+        let catalog = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::Assist, "").build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = Place::Support { side: Side::Own };
+        let support = create(&mut duel, &catalog, Controller::A, STATUS, own);
+        let theirs = duel.add_card(TestCatalog::SUPPORT, Controller::B, Zone::Assist);
+        duel.fields[1].supports.push(theirs);
+        duel.log.clear();
+
+        run(&mut duel, &catalog, support, Effect::TransferToOpponent);
+
+        let msgs: Vec<&Msg> = duel.log.iter().flat_map(|pack| &pack.msgs).collect();
+        let added = Msg::AddCards {
+            controller: Controller::B,
+            zone: Zone::Assist,
+            cards: vec![support],
+            reason: Reason::Effect,
+            pos: 1,
+        };
+        assert!(msgs.contains(&&added), "{msgs:?}");
+    }
+
+    #[test]
+    fn a_created_support_is_added_after_the_supports_already_out() {
+        let catalog = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::Assist, "").build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        for _ in 0..2 {
+            let out = duel.add_card(TestCatalog::SUPPORT, Controller::A, Zone::Assist);
+            duel.fields[0].supports.push(out);
+        }
+        duel.log.clear();
+
+        let own = Place::Support { side: Side::Own };
+        let support = create(&mut duel, &catalog, Controller::A, STATUS, own);
+
+        let msgs: Vec<&Msg> = duel.log.iter().flat_map(|pack| &pack.msgs).collect();
+        let added = Msg::AddCards {
+            controller: Controller::A,
+            zone: Zone::Assist,
+            cards: vec![support],
+            reason: Reason::Effect,
+            pos: 2,
+        };
+        assert!(msgs.contains(&&added), "{msgs:?}");
+    }
+
+    #[test]
+    fn a_created_status_is_added_after_its_holders_attached_cards() {
+        let catalog = status("");
+        let mut duel = in_main(&catalog, [0, 0]);
+        let active = duel.active(Controller::A).unwrap();
+        let held = duel.add_card(TestCatalog::SUPPORT, Controller::A, Zone::Modify);
+        duel.character_mut(active).unwrap().attachments.push(held);
+        duel.log.clear();
+
+        let created = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+
+        let msgs: Vec<&Msg> = duel.log.iter().flat_map(|pack| &pack.msgs).collect();
+        let added = Msg::ModifyAdd {
+            controller: Controller::A,
+            owner: active,
+            cards: vec![created],
+            reason: Reason::Effect,
+            pos: 1,
+        };
+        assert!(msgs.contains(&&added), "{msgs:?}");
     }
 
     #[test]

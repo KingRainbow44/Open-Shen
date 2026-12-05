@@ -34,6 +34,7 @@ pub struct WorldAvatarView {
     /// The scene entity the avatar stands in.
     pub scene: Option<fn(&World, Entity) -> Option<Entity>>,
     pub life_state: Option<fn(&World, Entity) -> Option<LifeState>>,
+    pub in_combat: Option<fn(&World, Entity) -> bool>,
 }
 
 /// 0 when off field or when no game registered a view.
@@ -58,6 +59,14 @@ pub fn life_state(world: &World, avatar: Entity) -> LifeState {
         .and_then(|view| view.life_state)
         .and_then(|read| read(world, avatar))
         .unwrap_or(LifeState::Alive)
+}
+
+/// False when no game registered a view.
+pub(crate) fn in_combat(world: &World, avatar: Entity) -> bool {
+    world
+        .get_resource::<WorldAvatarView>()
+        .and_then(|view| view.in_combat)
+        .is_some_and(|read| read(world, avatar))
 }
 
 /// `None` when `avatar` is not an avatar.

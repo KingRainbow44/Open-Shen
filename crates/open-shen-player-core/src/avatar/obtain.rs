@@ -405,6 +405,7 @@ mod tests {
     use crate::event::PlayerEventKind;
     use crate::item::Weapon;
     use crate::team::facts::WorldFacts;
+    use crate::team::lock::lock_avatar_ids;
     use crate::team::{TeamId, TeamPreset, Teams};
 
     fn obtain_other(harness: &mut Harness, notify: AddNotify) -> ObtainOutcome {
@@ -690,6 +691,20 @@ mod tests {
             ..WorldFacts::default()
         };
         harness.world.entity_mut(player).insert(facts);
+
+        obtain_other(&mut harness, AddNotify::Send);
+
+        assert!(!add_notify(&harness.sent()).is_in_team);
+        assert_eq!(first_team(&harness).avatars, [aether]);
+    }
+
+    #[test]
+    fn a_new_avatar_stays_out_of_the_team_under_a_quest_lock() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let aether = born_aether(&mut harness);
+        lock_avatar_ids(&mut harness.world, player, &[AETHER]).unwrap();
+        harness.sent();
 
         obtain_other(&mut harness, AddNotify::Send);
 

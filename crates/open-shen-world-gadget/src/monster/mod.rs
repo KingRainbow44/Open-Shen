@@ -25,7 +25,7 @@ use open_shen_types::{
 use open_shen_world_ability::{
     Abilities, MonsterEmbryos, ability_sync_state, init_monster_abilities,
 };
-use open_shen_world_combat::{Life, init_monster_props};
+use open_shen_world_combat::{AttackTarget, Life, init_monster_props};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, Group, GroupViewers};
@@ -123,6 +123,14 @@ pub(crate) struct ClimateArea(pub u32);
 /// The script's `ban_excel_drop`, official `is_ban_txt_drop_`: no kill drop, no HP drops.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BanExcelDrop;
+
+/// The script's `isLightConfig`, sent as `is_light`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LightConfig;
+
+/// The script's nonzero `mark_flag`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MarkFlag(pub u32);
 
 /// The bounty's client-walked level route, sent as `SceneMonsterInfo.level_route_id`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -306,6 +314,13 @@ pub(crate) fn spawn_monster_as(
     let climate_area = script.map_or(0, |script| script.climate_area_id);
     if climate_area != 0 {
         world.entity_mut(monster).insert(ClimateArea(climate_area));
+    }
+    if script.is_some_and(|script| script.is_light_config) {
+        world.entity_mut(monster).insert(LightConfig);
+    }
+    let mark_flag = script.map_or(0, |script| script.mark_flag);
+    if mark_flag != 0 {
+        world.entity_mut(monster).insert(MarkFlag(mark_flag));
     }
     let mp = level::mp_scale(world);
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, mp) {
@@ -565,6 +580,11 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
         init_pose_id: monster.init_pose_id,
         monster_route: route.clone(),
         level_route_id: world.get::<LevelRoute>(entity).map_or(0, |route| route.0),
+        is_light: world.get::<LightConfig>(entity).is_some(),
+        mark_flag: world.get::<MarkFlag>(entity).map_or(0, |flag| flag.0),
+        attack_target_id: world
+            .get::<AttackTarget>(entity)
+            .map_or(0, |target| target.0.raw()),
         ..SceneMonsterInfo::default()
     };
     info.entity = Some(scene_entity_info::Entity::Monster(monster_info));
@@ -673,6 +693,7 @@ mod tests {
             guest_ban_drop: 0,
             ban_excel_drop: false,
             climate_area_id: 0,
+            mark_flag: 0,
         }
     }
 
@@ -802,6 +823,62 @@ mod tests {
             Some(&Visibility::Range(VisionLevel::Remote))
         );
         assert_eq!(harness.world.get::<BornPos>(monster), Some(&BornPos(AT)));
+    }
+
+    #[test]
+    fn only_a_light_config_monster_appears_light() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, is_light_config = true }}, \
+             {{ config_id = 2, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 152 }}, \
+               level = 1 }}"
+        ))
+        .replace("monsters = { 1 }", "monsters = { 1, 2 }");
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+
+        let light = harness.monster(group, 1).unwrap();
+        let plain = harness.monster(group, 2).unwrap();
+
+        assert!(info(&harness.world, light).is_light);
+        assert!(!info(&harness.world, plain).is_light);
+    }
+
+    #[test]
+    fn a_group_monster_appears_with_its_script_mark_flag() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, mark_flag = 16 }}"
+        ));
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+
+        let monster = harness.monster(group, 1).unwrap();
+
+        assert_eq!(info(&harness.world, monster).mark_flag, 16);
+    }
+
+    #[test]
+    fn a_monster_appears_with_the_attack_target_its_client_last_set() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1 }}"
+        ));
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let monster = harness.monster(group, 1).unwrap();
+        assert_eq!(info(&harness.world, monster).attack_target_id, 0);
+
+        let target = EntityId::from_raw(16_777_300);
+        harness
+            .world
+            .entity_mut(monster)
+            .insert(AttackTarget(target));
+
+        assert_eq!(info(&harness.world, monster).attack_target_id, target.raw());
     }
 
     #[test]

@@ -131,9 +131,17 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_blob_loads_no_teams() {
+    fn an_empty_blob_spawns_the_empty_default_teams_with_none_selected() {
         let harness = Harness::spawned();
         let teams = harness.world.get::<Teams>(harness.player).unwrap();
-        assert!(teams.presets.is_empty());
+        let ids: Vec<_> = teams.presets.keys().map(|id| id.0).collect();
+        assert_eq!(ids, [1, 2, 3, 4]);
+        assert!(
+            teams
+                .presets
+                .values()
+                .all(|preset| preset.avatars.is_empty())
+        );
+        assert_eq!(teams.current, TeamId(0));
     }
 }

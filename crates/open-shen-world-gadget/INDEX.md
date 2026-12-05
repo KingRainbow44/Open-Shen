@@ -68,10 +68,11 @@ monster weapons and the monster death pipeline.
   seam checks the week's takes, pays and grants.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss chests refuse, as they claim through `boss_chest`, and so
-  do blossom chests `blossom_chest` did not make), the `Finish` reward (the script's nonzero
-  `chest_drop_id` once, else the `drop_tag` row of 017's `ChestDrops` at the script level, else
-  `FAIL`) and open in official `ChestComp`
-  order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
+  do blossom chests `blossom_chest` did not make; official's three group 133104622 chests stay
+  locked below Liyue's statue level 10, through `CityLevelRead`), the `Finish` reward (the
+  script's nonzero `chest_drop_id` once, else the `drop_tag` row of 017's `ChestDrops` at the
+  script level, else `FAIL`) and open in official `ChestComp` order (die event, `ChestOpened`,
+  state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state. A `Server/ChestDropFix` row (017's
   `ChestDropFixes`, by scene, group and config id) replaces the script's `chest_drop_id` and
   `drop_tag` at spawn. `set_chest_drop` gives a client-made chest its `chest_drop_id`,
@@ -272,7 +273,8 @@ monster weapons and the monster death pipeline.
   finds none), the
   group builder (a script spawn's born type and level route) raising `ANY_MONSTER_LIVE` (at the adjusted level,
   `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
-  `ai_config_id`, the `LevelRoute` as `level_route_id` and each weapon's ability state) and `force_alert`
+  `ai_config_id`, the `LevelRoute` as `level_route_id`, each weapon's ability state, `is_light`
+  from the script's `LightConfig`, its `MarkFlag` and world-combat's cached `AttackTarget`) and `force_alert`
   (`MonsterForceAlertNotify` to group viewers), `spawn_monster` gives each monster its config's
   `SummonSlots`, `leaving_with` (the weapons and the living summons alive by it leave with a
   monster; `summons_alive_by` is also 039's `InfoHooks::leaving_with`), and the saved
