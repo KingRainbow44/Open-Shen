@@ -157,18 +157,16 @@ fn statistic_from_bin(bin: FightStatisticBin) -> FightStatistic {
 
 fn progress_to_bin(run: &TowerProgress) -> TowerProgressBin {
     // Official resets a finished floor's run at login, so the save holds none.
-    if run.state == RunState::FloorFinished {
-        return TowerProgressBin::default();
-    }
+    let state = match run.state {
+        RunState::FloorFinished => return TowerProgressBin::default(),
+        RunState::Idle => 0,
+        RunState::TeamsChosen => 1,
+        RunState::InLevel => 2,
+    };
     let teams = run.teams.iter().map(|team| TeamBin {
         avatar_guids: team.iter().map(|guid| guid.0).collect(),
         ..TeamBin::default()
     });
-    let state = match run.state {
-        RunState::Idle | RunState::FloorFinished => 0,
-        RunState::TeamsChosen => 1,
-        RunState::InLevel => 2,
-    };
 
     TowerProgressBin {
         floor_id: run.floor.map_or(0, |floor| floor.0),
