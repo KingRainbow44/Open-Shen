@@ -382,7 +382,9 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange);
 #[derive(Resource, Default)]
 pub struct DieRecords(VecDeque<DieRecord>);   // newest last, kept 1 s as official
 pub struct DieRecord { pub scene: Entity, pub entity_id: EntityId, pub owner: Option<Uid>,
-    pub hit_reason: HpReason, pub died_at: UnixMillis }
+    pub hit_reason: HpReason, pub died_at: UnixMillis, pub modifiers: Vec<DeadModifier> }
+/// A modifier the creature carried when it died, keyed as an `AbilityIdentifier` names it.
+pub struct DeadModifier { pub server_buff: bool, pub instanced_modifier_id: u32, pub applier: EntityId }
 
 #[derive(Component, Clone, Copy, Debug)]
 pub struct DieInvincible { pub until_ms: u64 }   // on the player, in its PausableClock time
@@ -395,7 +397,8 @@ pub struct LastDeath { pub die_type: PlayerDieType, pub murderer: Option<Entity>
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct KillHooks { pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
     pub gadget_type: Option<fn(&World, Entity) -> Option<u32>>,   // official `EntityType` code
-    pub monster_is_boss: Option<fn(&World, Entity) -> bool> }     // `MONSTER_BOSS` or no excel row
+    pub monster_is_boss: Option<fn(&World, Entity) -> bool>,      // `MONSTER_BOSS` or no excel row
+    pub dead_modifiers: Option<fn(&World, Entity) -> Vec<DeadModifier>> }  // 045 fills it
 
 /// 041's `TeamDeath` for the player, which 032's revive transaction passes to `revive_destination`.
 pub fn team_death(world: &World, player: Entity) -> TeamDeath;
@@ -417,7 +420,8 @@ any avatar of the player's scene team has `cur_hp - max_hp * p / 100 > 0.01`, wi
 `on_killed`, in order:
 
 1. Push a `DieRecord` (the official `Scene::addDieCreatureRecord`), so late hits and invokes whose
-   attacker or caster just died still resolve.
+   attacker or caster just died still resolve. It keeps the creature's modifier appliers, which
+   official's record does not, for the reaction credit below.
 2. Resolve the killer's original player (`Creature::findOriginalPlayer`): `PlayerOwned` gives
    the uid directly (client gadgets, summons); a weapon or avatar walks `ChildOf` to the player.
 3. Emit `CreatureDied { entity, scene, killer: Option<Uid>, killer_entity: Option<Entity>,
@@ -583,7 +587,12 @@ pub fn reaction_by_attack_tag(tag: &str) -> Option<ReactionType>;
    `instanced_ability_id`, and only when found, the modifier owner's applied modifier by
    `instanced_modifier_id` in the scope `is_serverbuff_modifier` names, as official. The
    applier is the modifier's `apply_entity_id`, else its owner. Two id lookups, two map lookups and
-   an `Arc` clone per hit, as official's; no allocation.
+   an `Arc` clone per hit, as official's; no allocation. The 7.2 client names the first victim's
+   reaction modifier on every hit of a Superconduct chain and handles them one by one. Unlike
+   official 3.4, which credits none of the rest after the first kill, a hit whose modifier owner
+   died less than a second ago takes the applier the owner's die record kept for that modifier,
+   else the hit's attacker. A miss on the living owner costs one more scan of the last second's
+   deaths.
 2. `attack_tag` reads the site at `local_id`: a `DamageByAttackValue` or `TriggerAttackEvent`'s
    `attackTag`.
 3. `apply_pending_hits` runs `reaction::on_hurt` per hit, as official `doHurt`: a hit of 0 damage
@@ -2116,3 +2125,24 @@ None.
   after die heals send it empty, having no tag. Tests `the_heal_tag_fills_the_entrys_tag` and
   `a_heal_sends_its_heal_tag`, the second seen failing first. In-game check under CMB-174, not
   run.
+- [12-05-2026] (04:11:57) B-53 on `fix/world-ability-client-entity-attacker`: achievement 82028 stayed open
+  after four Superconduct kills. The attacker (Keqing's client gadget) was found; the cause was
+  the modifier: the 7.2 client sends every hit of the chain under the first victim's
+  Superconduct modifier, whose `apply_entity_id` and the hit's `attacker_id` are the gadget, and
+  each hit is settled before the next, so the first kill removed the owner and the later hits
+  had no applier. Unlike official 3.4, which credits none of the rest after the first kill
+  (`fromClient` keeps only the die record, for global values), `hit_source` now takes the hit's
+  attacker as the applier when the named modifier's owner has a die record in the scene. Tests
+  seen failing first:
+  world-combat `a_hit_naming_a_killed_creature_s_modifier_is_applied_by_its_attacker`, world-gadget
+  `a_superconduct_chain_counts_each_kill_for_the_gadget_s_player`. In-game checks under CMB-74 and
+  QST-178, not run.
+- [12-05-2026] (05:10:00) B-53 review fixes on `fix/world-ability-client-entity-attacker`: a
+  co-op hit from another player under a dead owner's modifier no longer takes the credit. The
+  `DieRecord` keeps the dead creature's modifier appliers (`KillHooks::dead_modifiers`, filled by
+  045), `hit_source` takes the recorded applier for the named modifier and falls back to the
+  hit's attacker only when the record holds none; the 1 s window stays. Tests: world-ability
+  `a_hit_under_a_dead_owner_s_modifier_takes_the_applier_recorded_at_its_death`, seen failing
+  on a `todo!()` first; world-combat `a_hit_a_second_after_the_modifier_owner_died_has_no_applier`;
+  the world-gadget chain test now checks each hit's applier, both targets and the reaction.
+  In-game checks under CMB-74 and QST-178, not run.

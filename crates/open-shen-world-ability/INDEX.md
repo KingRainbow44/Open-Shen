@@ -75,7 +75,8 @@ authorities read.
   `ATTACKER_7_2`, audited against the whole 7.2 pack), or the attacker's or defender's team entity
   holds `AreaLevelOverrideMixin` (walked as official `AbilityGlobalSubShieldMixin` walks it).
   `DamageHooks.hit_source` runs whatever the switch: the hit's ability from its caster's instance,
-  and its modifier's applier, else the modifier owner.
+  and its modifier's applier, else the modifier owner, else the applier the dead owner's
+  `DieRecord` kept (filled by its `KillHooks::dead_modifiers`).
 - `src/exec/lua.rs`: `ServerLuaCall` as the ability half of official `handleAbilityLuaCall`: the
   `AbilityLuaCall` intent for the script side to run, resolved when the action runs (`LuaCallSrc`:
   the source or, under `isTarget`, the target, its gadget owner under the `Owner` call types,
