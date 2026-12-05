@@ -55,7 +55,6 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **A character's Story Quest added after version 3.4 takes the Story Key but does not start.** Do
   not unlock those.
 - **A Hangout Event added after version 3.4 may not record the ending you reach.** None yet.
-- **A quest step that asks you to catch an animal may not move on after the catch.** None yet.
 - **Every anecdote is open at once, and they do not rotate.** None yet.
 - **Two quests that need the same NPC or place can run at the same time.** Finish one before
   taking the other.
@@ -281,8 +280,8 @@ feature not built, or failing its smoke step, gets an entry too.
   Fixed for rerun: the 7.2 protocol maps field 15 as `ui_interact_id` (PRO-99). Check: in the own
   realm with "Leisure Device: On the Pulse" (376151) placed, choose "Start Game" on its record
   board; the gate trace shows ...
-- WLD-422, blocked: server data (079 "Kill-self creature flag": whether a creature that ends itself
-  drops; the client never reads the flag) Check: with `open_shen_world_gadget=debug`, make a
+- WLD-422, waiting: server data (079 "Kill-self creature flag": whether a creature that ends itself
+  drops; the client never reads the flag, 12-04) Check: with `open_shen_world_gadget=debug`, make a
   Magbeast gecko (ability `ConfigAbility_Monster_Magbeast_Gecko`) end itself, as when it flees ...
 - WLD-291, FAIL 2026-12-03 B-2: before unlocking, F unlocks the waypoint (no summon is offered); the
   summoned boat was not seen on screen. Check: at the Waverider waypoint 1003 (`tp 4887 440 4703 3`)
@@ -434,9 +433,10 @@ feature not built, or failing its smoke step, gets an entry too.
 - MP-7, blocked: server data (079 "Gallery transfer points and timeout": island party galleries
   started by a draft or a general match; a limited event that never reruns) Feature: The listing
   conditions with no fact on this server yet: the island party gallery transfer ...
-- MP-7, blocked: prerequisite (no play here starts a transfer guard; waiting on the coin collect
-  multistage play, WLD-426) Check: B and a guest start a coin collect draft and agree; while the
-  transfer guard runs, A refreshes the co-op list and B is not listed; once the ...
+- MP-7, blocked: prerequisite (no 7.2 client starts a coin collect play, the guard's only starter:
+  its requests have no command id, 009 12-03; the guard itself is built, WLD-426, 12-04) Check: B
+  and a guest start a coin collect draft and agree; while the transfer guard runs, A refreshes the
+  co-op list and B is not listed; once the ...
 - PRO-81, blocked: prerequisite (the 7.2 client builds neither request, 009 11-30 and 12-03; a
   non-7.2 client that sends them) Check: send `PSPlayerApplyEnterMpReq` from a non-PlayStation
   client; the answer carries 1218 and the target id, and no join starts.
