@@ -2147,6 +2147,24 @@ mod tests {
         assert!(intents[0].starts_with("UnregisterDailyTaskGroups"));
     }
 
+    // Official `onLogin` never unregisters; only `onLogout` after the reconnect wait does.
+    #[test]
+    fn a_relogin_keeps_a_finished_task_s_groups_until_the_delay() {
+        let mut harness = refreshed();
+        kill(&mut harness, DAILY_GROUP);
+        kill(&mut harness, DAILY_GROUP);
+        harness.clear_events();
+
+        on_login(&mut harness.world, harness.player);
+        harness.settle();
+
+        let intents = harness.intents();
+        let unregister = "UnregisterDailyTaskGroups";
+        assert!(!intents.iter().any(|intent| intent.starts_with(unregister)));
+        let pending = harness.world.get::<PendingUnregister>(harness.player);
+        assert_eq!(pending.unwrap().0.len(), 1);
+    }
+
     #[test]
     fn the_score_reward_needs_enough_finished_tasks_and_is_taken_once() {
         let mut harness = refreshed();
