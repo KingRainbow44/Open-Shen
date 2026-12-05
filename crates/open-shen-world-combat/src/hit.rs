@@ -85,7 +85,7 @@ pub struct HitSource {
     pub ability: Option<Arc<ConfigAbility>>,
     /// The invoke site of `ability` the attack came from.
     pub local_id: i32,
-    /// Official `ActorModifier::getApplyEntityId`, else the modifier's owner.
+    /// Official `ActorModifier::getApplyEntityId`, else its owner; the attacker if the owner died.
     pub applier: Option<EntityId>,
     /// The hit's `amplify_reaction_type`, read for anim event hits too.
     pub amplify_reaction: ReactionType,
@@ -262,10 +262,30 @@ fn hit_source(world: &World, scene: Entity, attack: &AttackResult) -> HitSource 
         return HitSource::default();
     }
     let resolve = world.resource::<DamageHooks>().hit_source;
-    match (attack.ability_identifier.as_ref(), resolve) {
-        (Some(id), Some(resolve)) => resolve(world, scene, id),
-        _ => HitSource::default(),
+    let (Some(id), Some(resolve)) = (attack.ability_identifier.as_ref(), resolve) else {
+        return HitSource::default();
+    };
+
+    let mut source = resolve(world, scene, id);
+    if source.applier.is_none() && modifier_owner_died(world, scene, id) {
+        source.applier = Some(EntityId::from_raw(attack.attacker_id));
     }
+
+    source
+}
+
+/// The 7.2 client keeps naming a chain's modifier after an earlier hit killed its owner.
+fn modifier_owner_died(world: &World, scene: Entity, id: &AbilityIdentifier) -> bool {
+    if id.modifier_owner_id == 0 {
+        return false;
+    }
+
+    let owner = EntityId::from_raw(id.modifier_owner_id);
+    let now = world.resource::<WallClock>().now();
+    world
+        .resource::<DieRecords>()
+        .find(scene, owner, now)
+        .is_some()
 }
 
 /// Official `doHurt` still runs on a lock-HP or prop-less defender, at zero damage.
@@ -1053,6 +1073,41 @@ mod tests {
         assert_eq!(anim, HitSource::default());
         assert_eq!(elsewhere.attack_tag(), None);
         assert_eq!(HitSource::default().attack_tag(), None);
+    }
+
+    #[test]
+    fn a_hit_naming_a_killed_creature_s_modifier_is_applied_by_its_attacker() {
+        let mut hit = Hit::new();
+        hit.scene.world.insert_resource(DamageHooks {
+            hit_source: Some(resolve_ability),
+            ..DamageHooks::default()
+        });
+        let killed = hit.scene.monster(with_base(&[(FightProp::BaseHp, 500.0)]));
+        let killed_id = hit.id(killed);
+        let modifier_of = |owner: u32| AttackResult {
+            ability_identifier: Some(AbilityIdentifier {
+                modifier_owner_id: owner,
+                instanced_modifier_id: 3,
+                ..AbilityIdentifier::default()
+            }),
+            ..hit.attack(hit.avatar, hit.monster, 10.0)
+        };
+        let dead_owner = modifier_of(killed_id);
+        let living = modifier_of(hit.id(hit.monster));
+        let unowned = modifier_of(0);
+        crate::kill::kill(&mut hit.scene.world, killed, HpReason::SubAvatar, None);
+        hit.scene.world.despawn(killed);
+
+        let applier = |attack: &AttackResult| {
+            accepted(hit.validate(attack, CombatLimits::default()))
+                .source
+                .applier
+        };
+
+        let avatar = EntityId::from_raw(hit.id(hit.avatar));
+        assert_eq!(applier(&dead_owner), Some(avatar));
+        assert_eq!(applier(&living), None);
+        assert_eq!(applier(&unowned), None);
     }
 
     /// The monster's killing hit on the avatar, by an ability, applied.
