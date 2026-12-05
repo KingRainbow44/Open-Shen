@@ -4281,6 +4281,9 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     7227505 --force` and load group 155003001 (scene 5, near x 1153, z -664); it calls
     `UnhideScenePoint` for points 34 and 36 and both show on the map.
     - FAIL 2026-12-03 B-21: with tag 121 the isle has ground and the server unhides and unlocks 34 and 36 (`GetScenePointRsp` too), but the map draws no icon for either.
+    - waiting: client recovery (a runtime read of the 7.2 client in scene 5: what its map needs
+      to draw the model-hidden trans points 34 and 36 once unhidden; the server sends official
+      `unhidePoint`'s notify and lists both as unhidden in `GetScenePointRsp`)
 - [x] **WLD-183** Avatar route calls move the avatar along a point array, with or without a
   template (`MoveAvatarByPointArray`, `MoveAvatarByPointArrayWithTemplate`).
   - unit-tested: script `both_variants_send_the_route_with_their_template_and_params`,
