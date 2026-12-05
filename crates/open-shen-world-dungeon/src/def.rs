@@ -255,7 +255,7 @@ impl DungeonDef {
             settle_shows: row
                 .settle_shows
                 .iter()
-                .filter_map(|name| settle_show(name))
+                .filter_map(|name| settle_show(id, name))
                 .collect(),
             dynamic_level: row.is_dynamic_level,
             level_configs: row.level_config_map.clone().into_iter().collect(),
@@ -314,13 +314,17 @@ fn statue(row: &DungeonRow) -> Option<StatueDef> {
     })
 }
 
-fn settle_show(name: &str) -> Option<SettleShow> {
+fn settle_show(id: DungeonId, name: &str) -> Option<SettleShow> {
     match name {
         "SETTLE_SHOW_TIME_COST" => Some(SettleShow::TimeCost),
         "SETTLE_SHOW_OPEN_CHEST_COUNT" => Some(SettleShow::OpenChestCount),
         "SETTLE_SHOW_KILL_MONSTER_COUNT" => Some(SettleShow::KillMonsterCount),
         "SETTLE_SHOW_BLACKSCREEN" => Some(SettleShow::Blackscreen),
-        _ => None,
+        "SETTLE_SHOW_NONE" => None,
+        _ => {
+            warn!("dungeon {id}: settle show {name} is unknown and never shown");
+            None
+        }
     }
 }
 
