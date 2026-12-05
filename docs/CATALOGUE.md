@@ -16956,7 +16956,7 @@ Crates: dispatch, transport (`ticket.rs`, `hotfix.rs`, `settings.rs`), crypto. P
   - [ ] **In-game:** run two gates, log in twice from two clients; each lands on a different gate (gate logs). Stop one gate and wait 20 s; a new login lands on the remaining one.
 - [x] **PLT-60** `/query_cur_region` is limited per client address (`cur_region_limit_per_minute`, 30 by default, 429 past it) and its sealing is capped across clients (`cur_region_max_in_flight`, 503 past it).
   - unit-tested: dispatch `query_cur_region_is_limited_per_client_address`, `query_cur_region_answers_503_while_sealing_is_at_its_cap`, `a_zero_cap_leaves_sealing_unbounded`
-  - [ ] **In-game:** with the default limit, log out and back in five times in a row; every login reaches the door screen.
+  - [x] **In-game:** with the default limit, log out and back in five times in a row; every login reaches the door screen.
 - [x] **PLT-61** dispatch registers with each configured region's node and stops when superseded; it serves `/query_security_file` and `/healthz`.
   - unit-tested: dispatch `dispatch_registers_and_heartbeats_with_the_node_of_each_configured_region`, `a_superseded_heartbeat_unregisters_every_region_then_ends_dispatch`
   - [x] **In-game:** with dispatch running, `curl -i http://127.0.0.1:8080/query_security_file` answers 200.
@@ -17667,7 +17667,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-212** `maintenance set|clear <region>` writes or clears the region's runtime maintenance window.
   - unit-tested: cli `maintenance_times_parse_as_rfc3339`; admin `a_maintenance_window_parses_its_allowed_ips`
   - see also: PLT-250
-  - [ ] **In-game:** `open-shen-cli maintenance set <region> --begin <now> --end <in an hour> --message test`; a new login shows the maintenance dialog with the message; `maintenance clear <region>`; login works again; `audit list` shows both operations with the token's name.
+  - [x] **In-game:** `open-shen-cli maintenance set <region> --begin <now> --end <in an hour> --message test`; a new login shows the maintenance dialog with the message; `maintenance clear <region>`; login works again; `audit list` shows both operations with the token's name.
 - [x] **PLT-304** `audit list` shows every admin operation with its token's name (run by PLT-212's check).
   - unit-tested: cli `audit_rows_print_one_line_each`; admin `audit_reads_keep_their_filter_and_rows`
 - [x] **PLT-213** `activity calendar set activity` (with `--cond` conditions) and `activity calendar remove` open and close an event without a restart.
