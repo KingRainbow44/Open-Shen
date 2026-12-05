@@ -4878,11 +4878,19 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
   - [ ] **In-game:** open a chest, have its script refresh the group with `ChestRecords::Keep`, then
     with `ChestRecords::Clear` keeping the chest; it opens again.
 - [x] **WLD-226** A chest locked by its puzzle answers `CHEST_IS_LOCKED`; a guest cannot open the
-  host's chest.
+  host's chest; official's three chests of group 133104622 (configs 622005, 622018, 622019) stay
+  locked until Liyue's Statue of The Seven reaches level 10.
+  - partial: the lock reads city 2 (the group's area 6 is Liyue's; official's city id is lost in
+    the decompile)
   - unit-tested: world-gadget `a_locked_chest_answers_chest_is_locked`,
-    `a_guest_cannot_open_the_hosts_chest`
+    `a_guest_cannot_open_the_hosts_chest`,
+    `the_three_liyue_chests_stay_locked_until_liyue_s_statue_reaches_level_ten`,
+    `another_chest_ignores_liyue_s_statue_level`
   - [ ] **In-game:** try to open a chest still locked by its puzzle; the client shows the locked
     message and nothing drops.
+  - [ ] **In-game:** with Liyue's Statue of The Seven below level 10, finish the puzzle of scene 3
+    group 133104622 (near x 334, z 1005) and try to open chest 622005; it answers
+    `CHEST_IS_LOCKED` and stays. Level the statue to 10 and try again; it opens.
 - [x] **WLD-227** A chest guarded by a camp unlocks once the camp's monsters die.
   - [x] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.

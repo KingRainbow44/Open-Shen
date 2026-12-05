@@ -8,6 +8,7 @@ use open_shen_world_group::records::GroupRecords;
 use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
 
+use crate::amber_wind::CityLevelRead;
 use crate::consts::GadgetState;
 use crate::gadget::{Gadget, GadgetStateComp, Interactable, leave_dead, report_death};
 use crate::interact::{InteractReward, ItemLimit, is_guest};
@@ -132,12 +133,38 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity, chest: &Chest) -> R
     if is_guest(world, uid) {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
+    if city_locked(world, gadget) {
+        return Err(Retcode::CHEST_IS_LOCKED);
+    }
     // Boss chests would open free at the wrong level; blossom chests claim through the seam.
     if chest.kind != ChestKind::Common {
         debug!("{:?} chest refused: not built", chest.kind);
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
     Ok(())
+}
+
+/// Official locks these below Liyue's (city 2, the group's area 6) statue level 10.
+const CITY_LOCKED_CHESTS: [(GroupId, ConfigId); 3] = [
+    (GroupId(133_104_622), ConfigId(622_005)),
+    (GroupId(133_104_622), ConfigId(622_018)),
+    (GroupId(133_104_622), ConfigId(622_019)),
+];
+const LIYUE: u32 = 2;
+const CITY_UNLOCK_LEVEL: u32 = 10;
+
+fn city_locked(world: &World, gadget: Entity) -> bool {
+    let Some(from) = world.get::<FromGroup>(gadget) else {
+        return false;
+    };
+    if !CITY_LOCKED_CHESTS.contains(&(from.group_id, from.config_id)) {
+        return false;
+    }
+    let Some(read) = world.get_resource::<CityLevelRead>() else {
+        return false;
+    };
+
+    (read.0)(world, LIYUE).is_none_or(|level| level < CITY_UNLOCK_LEVEL)
 }
 
 /// Official `findDropIdCountByFallbackDropIdOrDropTag`; no drop fails, as official's -1 does.
@@ -295,6 +322,55 @@ mod tests {
         assert_eq!(
             try_open(&harness, GUEST, chest),
             Err(Retcode::NOT_IN_SELF_SCENE)
+        );
+    }
+
+    #[test]
+    fn the_three_liyue_chests_stay_locked_until_liyue_s_statue_reaches_level_ten() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 622005, gadget_id = {CHEST}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1{OPENABLE} }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 622005 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(133_104_622, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 133_104_622).unwrap();
+        let chest = harness.gadget(group, 622_005).unwrap();
+
+        harness.world.insert_resource(CityLevelRead(|_, city| {
+            assert_eq!(city, 2);
+            Some(9)
+        }));
+        assert_eq!(
+            try_open(&harness, OWNER, chest),
+            Err(Retcode::CHEST_IS_LOCKED)
+        );
+        harness.world.insert_resource(CityLevelRead(|_, _| None));
+        assert_eq!(
+            try_open(&harness, OWNER, chest),
+            Err(Retcode::CHEST_IS_LOCKED)
+        );
+        harness
+            .world
+            .insert_resource(CityLevelRead(|_, _| Some(10)));
+
+        assert_eq!(
+            try_open(&harness, OWNER, chest),
+            Ok(InteractEffect::OpenChest)
+        );
+    }
+
+    #[test]
+    fn another_chest_ignores_liyue_s_statue_level() {
+        let (mut harness, _, chest) = harness(OPENABLE);
+
+        harness.world.insert_resource(CityLevelRead(|_, _| Some(1)));
+
+        assert_eq!(
+            try_open(&harness, OWNER, chest),
+            Ok(InteractEffect::OpenChest)
         );
     }
 

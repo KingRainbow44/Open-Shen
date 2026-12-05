@@ -68,7 +68,9 @@ monster weapons and the monster death pipeline.
   seam checks the week's takes, pays and grants.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss chests refuse, as they claim through `boss_chest`, and so
-  do blossom chests `blossom_chest` did not make), the `Finish` reward (the script's nonzero
+  do blossom chests `blossom_chest` did not make; official's three group 133104622 chests stay
+  locked below Liyue's statue level 10, through `CityLevelRead`), the `Finish` reward
+  (the script's nonzero
   `chest_drop_id` once, else the `drop_tag` row of 017's `ChestDrops` at the script level, else
   `FAIL`) and open in official `ChestComp`
   order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
