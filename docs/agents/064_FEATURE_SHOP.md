@@ -424,10 +424,14 @@ Requests:
   an empty list answers `FAIL` alone.
 - `TakeBattlePassRewardReq { take_option_list }`: each tag needs `level <= state.level`, its
   track unlocked (`Paid` needs `Paid` or `PaidExtra`), not taken; items are
-  `reward::items(reward_id)`; a granted selector chest (`MATERIAL_SELECTABLE_CHEST`) with a
-  non-zero `option_idx` is used at once with that pick, and the reply's `item_list` shows the pick
-  in its place (official `takeBattlePassReward`). All-or-nothing; taken answers
-  `REWARD_HAS_TAKEN`.
+  `reward::items(reward_id)`; with a non-zero `option_idx`, the bag must first hold each selector
+  chest's (`MATERIAL_SELECTABLE_CHEST`) pick: `ITEM_USE_GRANT_SELECT_REWARD` picks under
+  `ITEM_LIMIT_USE_ITEM_REWARD`, `ITEM_USE_ADD_SELECT_ITEM` picks under `ITEM_LIMIT_USE_ITEM` (one
+  past the list names item 0, so it fails), then the reward and picks together unlimited; a
+  refusal takes nothing (official `checkCanTakeBattlePassReward`). The granted chest is then used
+  at once with that pick, and the reply's `item_list` shows what the pick granted in its place, or
+  the chest when its use is refused (official `takeBattlePassReward` shows the pick from the row
+  whatever the use did). All-or-nothing; taken answers `REWARD_HAS_TAKEN`.
 - `BuyBattlePassLevelReq { buy_level }` (official `tryBuyBattlePassLevel`): no current schedule
   or no row for it is `BATTLE_PASS_NO_SCHEDULE`, zero levels `FAIL`, a target level past the last
   `BATTLE_PASS_LEVEL_OVERFLOW` (official `SAFE_ADD` saturates, so a count past `u32` is the same),

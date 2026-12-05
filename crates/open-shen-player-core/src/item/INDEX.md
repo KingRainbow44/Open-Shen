@@ -180,9 +180,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   target (none is `CAN_NOT_FIND_AVATAR`), 056's `add_extra_prop` for
   `ADD_AVATAR_EXTRA_PROPERTY`, returns `ItemEffect`s for
   the energy, stamina, `ADD_CUR_HP`, `RELIVE_AVATAR`, `ADD_SERVER_BUFF`, `MAKE_GADGET` ops and the
-  satiation fill,
-  emits `ItemUsed`, starts the cooldown), `selected_items` (a selector chest's pick, as a battle
-  pass claim shows it), `UseOpClaims` and `claim_use_op`. An item with any other
+  satiation fill, and `Picked` with what a selector chest's pick granted,
+  emits `ItemUsed`, starts the cooldown), `selected_items` (a selector chest's pick lines under
+  each op's limit, as a battle pass claim checks them), `UseOpClaims` and `claim_use_op`. An item
+  with any other
   op or target answers `ITEM_NOT_USABLE` and is kept.
 - `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned
   ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade` (a

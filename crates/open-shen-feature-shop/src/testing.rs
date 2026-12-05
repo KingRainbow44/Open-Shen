@@ -22,7 +22,7 @@ use open_shen_resources::{
     ProductPlayRow, ProductPlayType, RecommendCond, RecommendCondType, ResourcePack, RewardPlan,
     RewardPlanOption, RewardRow, ShopGoodsRow, ShopPrecondition, ShopRefreshType, ShopRotateRow,
     ShopRow, ShopSpecialKeysRow, ShopTables, ShopmallEntranceRow, ShopmallRecommendRow, Table,
-    TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponTables,
+    TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
@@ -147,8 +147,9 @@ pub(crate) const EXTRA_POINTS: u32 = 1500;
 pub(crate) const CHEST_REWARD: RewardId = RewardId(50008);
 /// Picks reward `PICK_A_REWARD` (one `CARD_A_ITEM`) or `PICK_B_REWARD` (two `CARD_B_ITEM`).
 pub(crate) const SELECT_REWARD_CHEST: ItemId = ItemId(9301);
-/// Picks one `CARD_A_ITEM` or one `CARD_B_ITEM`.
+/// Picks one `CARD_A_ITEM`, `CARD_B_ITEM` or `PICK_WEAPON`.
 pub(crate) const SELECT_ITEM_CHEST: ItemId = ItemId(9302);
+pub(crate) const PICK_WEAPON: ItemId = ItemId(11101);
 const PICK_A_REWARD: RewardId = RewardId(50009);
 const PICK_B_REWARD: RewardId = RewardId(50010);
 
@@ -636,7 +637,7 @@ fn item_tables() -> ItemTables {
     materials.push(chest(
         SELECT_ITEM_CHEST,
         ItemUseOp::AddSelectItem,
-        format!("{},{}", CARD_A_ITEM.0, CARD_B_ITEM.0),
+        format!("{},{},{}", CARD_A_ITEM.0, CARD_B_ITEM.0, PICK_WEAPON.0),
     ));
     ItemTables {
         materials: Table::from_rows("materials", materials).unwrap(),
@@ -656,11 +657,22 @@ fn avatar_tables(closed: &[u32]) -> AvatarTables {
     }
 }
 
+fn weapon_tables() -> WeaponTables {
+    let weapon = WeaponRow {
+        id: PICK_WEAPON,
+        ..WeaponRow::default()
+    };
+    WeaponTables {
+        weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
+        ..WeaponTables::default()
+    }
+}
+
 pub(crate) fn test_pack(closed: &[u32]) -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(avatar_tables(closed));
     pack.set_item(item_tables());
-    pack.set_weapon(WeaponTables::default());
+    pack.set_weapon(weapon_tables());
     pack.set_shop(shop_tables());
     pack.set_watcher(WatcherTables::default());
     pack.set_drops(drop_tables());

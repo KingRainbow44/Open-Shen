@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::intent::RequestSave;
 use open_shen_player_core::item::{
-    self, ActionReason, Cost, Currency, ItemStacks, UseTargets, check_cost, check_grant,
+    self, ActionReason, Cost, Currency, ItemEffect, ItemStacks, UseTargets, check_cost, check_grant,
 };
 use open_shen_player_watcher::{self as watcher, WatcherId, WatcherKind};
 use open_shen_proto::game::battle_pass_mission::MissionStatus as ProtoMissionStatus;
@@ -23,9 +23,9 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow, BattlePassScheduleRow,
-    MaterialType, MultiTable, ProductPlayType, RewardPlanOption, ShopTables, reward,
+    MaterialType, MultiTable, ProductPlayType, ResourcePack, RewardPlanOption, ShopTables, reward,
 };
-use open_shen_types::{ItemCount, ItemLimitType, Retcode, RewardId, UnixMillis};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode, RewardId, UnixMillis};
 use tracing::warn;
 
 use super::points::add_points;
@@ -423,14 +423,10 @@ fn open_picked_chests(
     option_idx: u32,
 ) -> Vec<ItemCount> {
     let data = world.resource::<GameData>().0.clone();
-    let is_chest = |item| {
-        let row = data.item().materials.get(item);
-        row.is_some_and(|row| row.material_type == MaterialType::SelectableChest)
-    };
 
     let mut shown = Vec::new();
     for line in items {
-        if option_idx == 0 || !is_chest(line.item) {
+        if option_idx == 0 || !is_selectable_chest(&data, line.item) {
             shown.push(*line);
             continue;
         }
@@ -446,18 +442,75 @@ fn open_picked_chests(
         let count = line.count.min(stack.count);
         let targets = UseTargets::default();
         match item::check_use(world, player, stack.guid, count, option_idx, &targets) {
-            Ok(plan) => {
-                item::consume(world, plan);
+            Ok(plan) => shown.extend(picked_items(item::consume(world, plan))),
+            Err(code) => {
+                warn!(
+                    "battle pass chest {:?} pick {option_idx} refused: {code:?}",
+                    line.item
+                );
+                shown.push(*line);
             }
-            Err(code) => warn!(
-                "battle pass chest {:?} pick {option_idx} refused: {code:?}",
-                line.item
-            ),
         }
-        shown.extend(item::selected_items(&data, line.item, option_idx));
     }
 
     shown
+}
+
+fn picked_items(effects: Vec<ItemEffect>) -> impl Iterator<Item = ItemCount> {
+    let picks = effects.into_iter().filter_map(|effect| match effect {
+        ItemEffect::Picked { items } => Some(items),
+        _ => None,
+    });
+    picks.flatten()
+}
+
+fn is_selectable_chest(data: &ResourcePack, item: ItemId) -> bool {
+    let row = data.item().materials.get(item);
+    row.is_some_and(|row| row.material_type == MaterialType::SelectableChest)
+}
+
+/// Official `checkCanTakeBattlePassReward`: room for each chest's pick, then for all of it at once.
+fn check_picks(
+    world: &mut World,
+    player: Entity,
+    items: &[ItemCount],
+    option_idx: u32,
+) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let mut picks = Vec::new();
+    for line in items
+        .iter()
+        .filter(|line| is_selectable_chest(&data, line.item))
+    {
+        let lines = item::selected_items(&data, line.item, option_idx);
+        picks.extend(lines.map_err(|code| Retcode(code.0))?);
+    }
+
+    for limit in [ItemLimitType::USE_ITEM_REWARD, ItemLimitType::USE_ITEM] {
+        let lines: Vec<ItemCount> = picks
+            .iter()
+            .filter(|(pick_limit, _)| *pick_limit == limit)
+            .map(|&(_, line)| line)
+            .collect();
+        if !lines.is_empty() {
+            check_under(world, player, &lines, limit)?;
+        }
+    }
+
+    let mut all = items.to_vec();
+    all.extend(picks.iter().map(|&(_, line)| line));
+
+    check_under(world, player, &all, ItemLimitType::UNLIMITED)
+}
+
+fn check_under(
+    world: &mut World,
+    player: Entity,
+    items: &[ItemCount],
+    limit: ItemLimitType,
+) -> Result<(), Retcode> {
+    let reason = ActionReason::limited(ActionReasonType::BATTLE_PASS_LEVEL_REWARD, limit);
+    check_grant(world, player, items, reason).map_err(|code| Retcode(code.0))
 }
 
 /// Official `checkCanTakeBattlePassReward`; every refusal is `FAIL` but a full bag's own code.
@@ -499,6 +552,10 @@ fn check_reward(
         ItemLimitType::BATTLE_PASS_LEVEL_REWARD,
     );
     check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+    if option.option_idx != 0 {
+        check_picks(world, player, &items, option.option_idx)?;
+    }
+
     Ok((tag, items))
 }
 
@@ -739,6 +796,7 @@ pub fn unlock_paid(world: &mut World, player: Entity) -> Result<(), Retcode> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::item::BagLimits;
     use open_shen_proto::Packet;
 
     use super::*;
@@ -915,6 +973,63 @@ mod tests {
             .map(|item| (item.item_id, item.count))
             .collect();
         assert_eq!(shown, [(CARD_B_ITEM.0, 3)]);
+    }
+
+    #[test]
+    fn a_pick_the_bag_cannot_hold_refuses_the_whole_claim() {
+        let mut harness = at_level(2);
+        harness.pass_mut().track = Track::Paid;
+        harness.world.resource_mut::<BagLimits>().weapons.soft = 0;
+        let picked = BattlePassRewardTakeOption {
+            option_idx: 3,
+            ..option(2, Track::Paid, CHEST_REWARD)
+        };
+
+        let rsp = take(&mut harness, vec![picked]);
+
+        assert_eq!(rsp.retcode, Retcode::ITEM_EXCEED_LIMIT.0);
+        assert!(rsp.take_option_list.is_empty());
+        assert!(harness.pass().taken.is_empty());
+        assert_eq!(harness.count(SELECT_ITEM_CHEST), 0);
+        assert_eq!(harness.count(SELECT_REWARD_CHEST), 0);
+    }
+
+    #[test]
+    fn a_pick_past_an_item_chests_list_refuses_the_claim() {
+        let mut harness = at_level(2);
+        harness.pass_mut().track = Track::Paid;
+        let picked = BattlePassRewardTakeOption {
+            option_idx: 4,
+            ..option(2, Track::Paid, CHEST_REWARD)
+        };
+
+        let rsp = take(&mut harness, vec![picked]);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert!(harness.pass().taken.is_empty());
+        assert_eq!(harness.count(SELECT_ITEM_CHEST), 0);
+    }
+
+    #[test]
+    fn a_reward_chest_its_pick_cannot_open_stays_whole_and_shown() {
+        let mut harness = at_level(2);
+        harness.pass_mut().track = Track::Paid;
+        let picked = BattlePassRewardTakeOption {
+            option_idx: 3,
+            ..option(2, Track::Paid, CHEST_REWARD)
+        };
+
+        let rsp = take(&mut harness, vec![picked]);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(harness.count(SELECT_REWARD_CHEST), 1);
+        assert_eq!(harness.count(SELECT_ITEM_CHEST), 0);
+        let shown: Vec<(u32, u32)> = rsp
+            .item_list
+            .iter()
+            .map(|item| (item.item_id, item.count))
+            .collect();
+        assert_eq!(shown, [(SELECT_REWARD_CHEST.0, 1), (PICK_WEAPON.0, 1)]);
     }
 
     #[test]
