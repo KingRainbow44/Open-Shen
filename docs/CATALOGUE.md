@@ -16374,7 +16374,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
 - [x] **MP-76** In co-op, friendship exp (item 105) is multiplied by the 7.2 `CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO` (2) while the player has two or fewer of its own avatars on the field, as official `getCurMultiPlayFetterExpRatio`; a host alone in its multiplayer world, or a player with none of its avatars on the field, gains the plain amount.
   - unit-tested: player-core `fetter_exp_in_co_op_doubles_for_a_share_of_two`, `fetter_exp_in_co_op_stays_whole_for_a_share_of_three`, `fetter_exp_stays_whole_for_a_host_alone_in_its_multiplayer_world`, `fetter_exp_doubles_for_a_guest_with_a_share_of_two`, `fetter_exp_in_co_op_stays_whole_with_none_on_the_field`
   - see also: ACC-159
-  - [ ] **In-game:** with two 7.2 clients in co-op (two avatars each on the field), note the friendship exp of one of the guest's field avatars, then `give 105 100` to the guest; that avatar gains 200.
+  - [ ] **In-game:** with two 7.2 clients in co-op (two avatars each on the field), pick one of the guest's field avatars that is not the traveler and is below friendship level 10, then type `give 105 100 @<guest's uid>` on stdin; a script reading that avatar's friendship exp from the guest's client shows it 200 higher than before the give.
 - [x] **MP-58** A world level change is refused for co-op, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-78, PRO-71
   - [x] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the Paimon menu; the in-world clock keeps running, and changing the world level is refused for co-op.
