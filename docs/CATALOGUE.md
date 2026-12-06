@@ -16201,7 +16201,7 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 - [x] **GCG-55** Statuses, combat statuses and summons with usages and round durations show their counts, which drop as they are used or each End phase, and leave at 0.
   - unit-tested: gcg-engine `a_created_cards_duration_counts_down_each_round_and_removes_it_at_zero`, `a_created_card_with_no_usage_left_leaves_play_at_once`
   - [x] **In-game:** use a skill or card that adds a status lasting rounds; the status shows its round count, which drops each End phase, and it leaves after its last round.
-  - [ ] **In-game:** use a skill that creates a status on your active character, then let its usages run out; the status appears on that character and disappears when its count reaches 0.
+  - [x] **In-game:** use a skill that creates a status on your active character, then let its usages run out; the status appears on that character and disappears when its count reaches 0.
 - [x] **GCG-56** A prepared skill spends its side's next turn by itself; a reroll granted in Main opens the reroll screen for the same side and returns to Main.
   - unit-tested: gcg-engine `a_prepared_skill_spends_its_sides_next_turn_and_its_card_leaves`, `a_character_that_cannot_attack_loses_its_preparation_and_acts`, `reroll_opens_a_reroll_phase_once_the_operation_resolves_then_main_resumes`
   - [x] **In-game:** with Candace, use Sacred Rite: Heron's Sanctum; Heron Shield shows 2 Shield, and on your next turn she uses Heron Strike by herself.
@@ -16357,7 +16357,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Arlecchino on your side holding Bond of Life, heal her with a card; nothing is healed, and her Balemoon Rising removes the stacks and heals 1 HP per stack.
   - [x] **In-game:** with Klee holding Explosive Spark and an even number of dice, use her Normal Attack; it costs one Pyro die less, deals 1 more and Explosive Spark leaves.
   - [ ] **In-game:** summon Eula's Lightfall Sword, then use her Normal Attack and Elemental Skill; her energy stays put, the sword's Zeal rises by 2 each time, and at the End phase it deals 4 plus its Zeal and leaves.
-  - [ ] **In-game:** with Wagner holding at least as many Forging Billets as a weapon's dice cost, equip that weapon; it costs no dice and Wagner shows that many billets less (a 2-cost weapon takes his 2 starting billets).
+  - [x] **In-game:** with Wagner holding at least as many Forging Billets as a weapon's dice cost, equip that weapon; it costs no dice and Wagner shows that many billets less (a 2-cost weapon takes his 2 starting billets).
     - FAIL 2026-12-05 C-37: supports played from the hand (Collective of Plenty, Wagner, Parametric Transformer) never showed in the player's support zone: the server sent `card_update` then `move_card` `HAND` to `ASSIST`, and each card's proxy stayed inactive while the supports the opponent got through `add_cards` showed. Fixed for rerun: a played support now leaves the hand with `remove_cards` and joins the zone with `add_cards` (`ASSIST`, `pos` its slot), as official `GCGActionPlayCard` does.
   - [x] **In-game:** with Albedo's Descent of Divinity and Solar Isotoma out, switch characters and use a Normal Attack; it costs one unaligned die less and deals 1 more.
 - [x] **GCG-75** Cards that change what can be played: Tideseal Stone's taxed untunable card, Nasha Town's empowered cards, Nightsoul's Blessing greying out a skill.
