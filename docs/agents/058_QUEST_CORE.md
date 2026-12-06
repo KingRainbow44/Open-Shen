@@ -412,8 +412,7 @@ impl QuestScripts {
 - `transmit_points_enter_dungeon` (`point_id`, `dungeon_id`, `pos`) is read into each quest's
   `enter_dungeon_points`, the first of a point id kept (official `emplace`). Its `pos` is placed at
   the entry, not at startup, since the loader has no dungeon rows: a placed name takes its own
-  pose, a bare name the dummy point of the dungeon's scene. Every 7.2 pack entry (55 files) uses
-  the placed form.
+  pose, a bare name the dummy point of the dungeon's scene. The 7.2 pack holds both forms.
 - Not read: random parents' own script data (`random.rs` is built but reads no template
   script).
 
@@ -2230,4 +2229,4 @@ its permission node).
   quest's parent runs (`getEnterPosFromQuestConfig`), refusing any miss with `FAIL`. The parent
   finish, fail and cancel actions QST-18 listed as missing were already built under QST-9, so
   QST-18 is complete. The pose is placed at the entry (placed form, else the dungeon scene's
-  dummy point); every 7.2 pack point uses the placed form. Each new test was seen failing first.
+  dummy point); the 7.2 pack holds both forms. Each new test was seen failing first.
