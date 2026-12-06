@@ -39,6 +39,7 @@ pub struct QuestScript {
     pub gadgets: Vec<GadgetScript>,
     pub quest_var: Vec<i32>,
     pub transmit_points: Vec<TransmitPointScript>,
+    pub enter_dungeon_points: Vec<EnterDungeonPointScript>,
 }
 
 /// A dummy point name of its scene; `placed` stays `None` until resolved, or when it never is.
@@ -79,6 +80,30 @@ pub struct GadgetScript {
 pub struct TransmitPointScript {
     pub point_id: PointId,
     pub point: ScriptPoint,
+}
+
+/// Official `QuestEnterDungeonPointScriptConfig`; `pos` is placed in the dungeon's scene.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EnterDungeonPointScript {
+    pub point_id: PointId,
+    pub dungeon_id: DungeonId,
+    pub pos: Arc<str>,
+}
+
+impl EnterDungeonPointScript {
+    /// Official places it at startup; the loader has no dungeon rows, so the entry does.
+    pub fn place(
+        &self,
+        dungeon_scene: SceneId,
+        dummy_point: impl Fn(SceneId, &str) -> Option<Placement>,
+    ) -> Option<Placement> {
+        let point = ScriptPoint {
+            scene_id: dungeon_scene,
+            name: self.pos.clone(),
+            placed: None,
+        };
+        place(&point, dummy_point)
+    }
 }
 
 impl QuestScripts {
@@ -127,6 +152,20 @@ impl QuestScripts {
             ParentQuestState::Failed => &parent.fail,
             ParentQuestState::Canceled => &parent.cancel,
         }
+    }
+
+    /// Official `findEnterDungeonPointConfig`: `quest_data` only, the first of a point id.
+    pub fn enter_dungeon_point(
+        &self,
+        main: MainQuestId,
+        quest: QuestId,
+        point_id: PointId,
+    ) -> Option<&EnterDungeonPointScript> {
+        let script = self.0.get(&main)?.quest.get(&quest)?;
+        script
+            .enter_dungeon_points
+            .iter()
+            .find(|point| point.point_id == point_id)
     }
 
     fn rewind(&self, main: MainQuestId, quest: QuestId) -> Option<&QuestScript> {
@@ -290,5 +329,32 @@ mod tests {
         let (scripts, _) = QuestScripts::resolve(one_parent(rewind, QuestScript::default()), known);
         let found = scripts.rewind_avatar(MAIN, STEP).unwrap();
         assert_eq!(found.point.placed, known(SceneId(3), "Q381Player"));
+    }
+
+    #[test]
+    fn an_enter_dungeon_point_is_found_in_quest_data_only() {
+        let point = |point_id, dungeon_id, pos: &str| EnterDungeonPointScript {
+            point_id: PointId(point_id),
+            dungeon_id: DungeonId(dungeon_id),
+            pos: pos.into(),
+        };
+        let quest = QuestScript {
+            enter_dungeon_points: vec![point(1, 1188, "first"), point(1, 1189, "second")],
+            ..QuestScript::default()
+        };
+        let rewind = QuestScript {
+            enter_dungeon_points: vec![point(2, 1188, "rewind")],
+            ..QuestScript::default()
+        };
+        let (scripts, _) = QuestScripts::resolve(one_parent(rewind, quest), known);
+
+        let found = scripts.enter_dungeon_point(MAIN, STEP, PointId(1));
+
+        assert_eq!(found, Some(&point(1, 1188, "first")));
+        assert_eq!(scripts.enter_dungeon_point(MAIN, STEP, PointId(2)), None);
+        assert_eq!(
+            scripts.enter_dungeon_point(MAIN, QuestId(38102), PointId(1)),
+            None
+        );
     }
 }

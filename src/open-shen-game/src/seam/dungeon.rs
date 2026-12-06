@@ -12,16 +12,19 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::lock;
+use open_shen_player_quest::QuestScripts;
+use open_shen_player_quest::api::parent_state;
 use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::intent::{ResetPersistentDungeon, SetDungeonExitPoint};
-use open_shen_player_quest::state::{QuestBook, QuestState};
+use open_shen_player_quest::scripts::{EnterDungeonPointScript, Placement};
+use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_proto::game::{
     DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
-    DungeonSettleNotify, ParamList, PlayerEnterDungeonReq, PlayerEnterDungeonRsp,
-    StrengthenPointData,
+    DungeonEnterPosInfo, DungeonSettleNotify, ParamList, PlayerEnterDungeonReq,
+    PlayerEnterDungeonRsp, StrengthenPointData,
 };
 use open_shen_resources::{ItemUse, ItemUseOp};
-use open_shen_types::{DungeonId, Guid, PointId, Retcode, Uid};
+use open_shen_types::{DungeonId, Guid, PointId, QuestId, Retcode, Uid, Vec3};
 use open_shen_world_dungeon::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
 use open_shen_world_dungeon::combat_end::{self, CombatEnd};
 use open_shen_world_dungeon::def::{DungeonKind, SettleShow};
@@ -34,6 +37,7 @@ use open_shen_world_dungeon::{
 };
 use open_shen_world_group::challenge::StrengthenAdviceHook;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
+use open_shen_world_scene::scene::dummy_point;
 use tracing::{debug, warn};
 
 use super::dungeon_entry::live_start;
@@ -79,9 +83,13 @@ fn player_enter_dungeon(
 ) -> PlayerEnterDungeonRsp {
     let dungeon_id = DungeonId(req.dungeon_id);
     let point_id = PointId(req.point_id);
-    let plan = plan_from(world, ctx.player, dungeon_id, point_id);
+    let mut plan = plan_from(world, ctx.player, dungeon_id, point_id);
     let entered = check_exists(world, ctx.player, dungeon_id, point_id)
-        .and_then(|()| enter_checked(world, ctx.player, plan, EntryLead::Owner));
+        .and_then(|()| quest_arrival(world, ctx.player, dungeon_id, req.enter_pos_info.as_ref()))
+        .and_then(|arrival| {
+            plan.arrival = arrival;
+            enter_checked(world, ctx.player, plan, EntryLead::Owner)
+        });
     let retcode = match entered {
         Ok(_) => Retcode::SUCC,
         Err(retcode) => {
@@ -132,6 +140,58 @@ fn check_exists(
     );
 
     exists.then_some(()).ok_or(Retcode::NOT_FOUND_CONFIG)
+}
+
+/// Official `getEnterPosFromQuestConfig`: no quest keeps the born point, any miss is `FAIL`.
+fn quest_arrival(
+    world: &World,
+    player: Entity,
+    dungeon_id: DungeonId,
+    pos_info: Option<&DungeonEnterPosInfo>,
+) -> Result<Option<(Vec3, Vec3)>, Retcode> {
+    let Some(info) = pos_info.filter(|info| info.quest_id != 0) else {
+        return Ok(None);
+    };
+
+    let quest = QuestId(info.quest_id);
+    let point_id = PointId(info.point_id);
+    let placed = quest_enter_point(world, player, quest, point_id)
+        .filter(|point| point.dungeon_id == dungeon_id)
+        .and_then(|point| place_in_dungeon(world, point));
+    let Some(placed) = placed else {
+        debug!("quest {quest} names no live point {point_id} into dungeon {dungeon_id}");
+        return Err(Retcode::FAIL);
+    };
+
+    Ok(Some((placed.pos, placed.rot)))
+}
+
+fn quest_enter_point<'a>(
+    world: &'a World,
+    player: Entity,
+    quest: QuestId,
+    point_id: PointId,
+) -> Option<&'a EnterDungeonPointScript> {
+    let data = &world.resource::<GameData>().0;
+    let main = data.quest().subs.get(quest)?.main;
+    if parent_state(world, player, main) != Some(ParentQuestState::None) {
+        return None;
+    }
+
+    let scripts = world.get_resource::<QuestScripts>()?;
+    scripts.enter_dungeon_point(main, quest, point_id)
+}
+
+fn place_in_dungeon(world: &World, point: &EnterDungeonPointScript) -> Option<Placement> {
+    let data = &world.resource::<GameData>().0;
+    let scene_id = data.dungeon().dungeons.get(point.dungeon_id)?.scene_id;
+    point.place(scene_id, |scene_id, name| {
+        let dummy = dummy_point(world, scene_id, name)?;
+        Some(Placement {
+            pos: dummy.pos,
+            rot: dummy.rot,
+        })
+    })
 }
 
 /// A candidate team enters whole, then disbands without a notify, as official; gives the scene.
@@ -632,6 +692,7 @@ fn settle_shows(stats: &PlayerStats) -> BTreeMap<u32, ParamList> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -639,16 +700,22 @@ mod tests {
     use open_shen_player_core::avatar::{AvatarDepots, DepotState};
     use open_shen_player_core::dungeon_records::DungeonRecords;
     use open_shen_player_core::item::{BagLimits, count};
+    use open_shen_player_quest::QuestScripts;
+    use open_shen_player_quest::scripts::{
+        EnterDungeonPointScript, ParentQuestScript, QuestScript,
+    };
+    use open_shen_player_quest::state::{ParentQuest, ParentQuestState};
     use open_shen_proto::Command;
     use open_shen_proto::game::ServerCombatEndNotify;
     use open_shen_resources::{
-        DropTables, DungeonRow, DungeonTables, ItemTables, MaterialRow, ResourcePack, RewardRow,
-        SceneRow, SceneTables, StrengthenBasePointRow, StrengthenBaseScore, StrengthenPointRow,
-        StrengthenPointType, Table, WeaponTables,
+        DropTables, DungeonRow, DungeonTables, ItemTables, MainQuestRow, MaterialRow, QuestTables,
+        ResourcePack, RewardRow, SceneRow, SceneTables, StrengthenBasePointRow,
+        StrengthenBaseScore, StrengthenPointRow, StrengthenPointType, SubQuestRow, Table,
+        WeaponTables,
     };
     use open_shen_types::{
-        ItemCount, ItemId, ItemType, QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId,
-        UnixMillis,
+        ItemCount, ItemId, ItemType, MainQuestId, RewardId, SceneId, SceneType, SkillDepotId,
+        SkillId, UnixMillis,
     };
     use open_shen_world_dungeon::candidate::CandidateMember;
     use open_shen_world_dungeon::def::DungeonKind;
@@ -656,6 +723,7 @@ mod tests {
         DungeonDef, DungeonPhase, FailReason, PassCond, PassLogic, PassRule, PassTracker,
         PlayerSettle, PlayerStats, SettleResult, TowerLevelPlan,
     };
+    use open_shen_world_scene::scene::{DummyPoint, SceneDummyPoints};
 
     use super::*;
 
@@ -685,6 +753,10 @@ mod tests {
     }
 
     fn world() -> World {
+        world_with(pack())
+    }
+
+    fn pack() -> ResourcePack {
         let mut pack = ResourcePack::for_tests("7.2.0");
         let row = DungeonRow {
             id: DUNGEON,
@@ -749,6 +821,10 @@ mod tests {
             ..DropTables::default()
         });
 
+        pack
+    }
+
+    fn world_with(pack: ResourcePack) -> World {
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(pack)));
         world.insert_resource(BagLimits::default());
@@ -1098,6 +1174,119 @@ mod tests {
         let refused = check_exists(&world, owner, DungeonId(9999), PointId(1));
 
         assert_eq!(refused, Err(Retcode::FAIL));
+    }
+
+    const ENTRY_MAIN: MainQuestId = MainQuestId(14014);
+    const ENTRY_QUEST: QuestId = QuestId(1_401_401);
+
+    fn quest_entry_world(parent: Option<ParentQuestState>) -> (World, Entity) {
+        let mut pack = pack();
+        let sub = SubQuestRow {
+            id: ENTRY_QUEST,
+            main: ENTRY_MAIN,
+            ..SubQuestRow::default()
+        };
+        let main = MainQuestRow {
+            id: ENTRY_MAIN,
+            ..MainQuestRow::default()
+        };
+        pack.set_quest(QuestTables::new(
+            Table::from_rows("mains", vec![main]).unwrap(),
+            Table::from_rows("subs", vec![sub]).unwrap(),
+            Table::default(),
+            Table::default(),
+        ));
+        let mut world = world_with(pack);
+
+        let point = |point_id, dungeon_id, pos: &str| EnterDungeonPointScript {
+            point_id: PointId(point_id),
+            dungeon_id,
+            pos: pos.into(),
+        };
+        let script = QuestScript {
+            enter_dungeon_points: vec![
+                point(1, DUNGEON, "[20007_6:-6.4,-2.9,51.2,0.0,178.0,0.0]"),
+                point(2, DUNGEON, "Q14014Gate"),
+                point(3, PLOT, "[20007_7:1.0,2.0,3.0]"),
+            ],
+            ..QuestScript::default()
+        };
+        let share = ParentQuestScript {
+            quest: [(ENTRY_QUEST, script)].into(),
+            ..ParentQuestScript::default()
+        };
+        let (scripts, _) = QuestScripts::resolve([(ENTRY_MAIN, share)].into(), |_, _| None);
+        world.insert_resource(scripts);
+        let gate = DummyPoint {
+            pos: Vec3::new(7.0, 8.0, 9.0),
+            rot: Vec3::new(0.0, 45.0, 0.0),
+        };
+        let points = HashMap::from([(
+            DUNGEON_SCENE,
+            HashMap::from([(Arc::from("Q14014Gate"), gate)]),
+        )]);
+        world.insert_resource(SceneDummyPoints(Arc::new(points)));
+
+        let owner = player(&world, OWNER);
+        if let Some(state) = parent {
+            let mut parent = ParentQuest::new(ENTRY_MAIN);
+            parent.state = state;
+            world
+                .entity_mut(owner)
+                .insert(QuestBook::with_parents([parent]));
+        }
+        (world, owner)
+    }
+
+    fn pos_info(quest_id: QuestId, point_id: u32) -> DungeonEnterPosInfo {
+        DungeonEnterPosInfo {
+            quest_id: quest_id.0,
+            point_id,
+            ..DungeonEnterPosInfo::default()
+        }
+    }
+
+    #[test]
+    fn a_quest_entry_lands_at_the_quest_point_of_its_live_parent() {
+        let (world, owner) = quest_entry_world(Some(ParentQuestState::None));
+        let arrival = |info: Option<DungeonEnterPosInfo>| {
+            quest_arrival(&world, owner, DUNGEON, info.as_ref())
+        };
+
+        let placed = (Vec3::new(-6.4, -2.9, 51.2), Vec3::new(0.0, 178.0, 0.0));
+        assert_eq!(arrival(Some(pos_info(ENTRY_QUEST, 1))), Ok(Some(placed)));
+        let gate = (Vec3::new(7.0, 8.0, 9.0), Vec3::new(0.0, 45.0, 0.0));
+        assert_eq!(arrival(Some(pos_info(ENTRY_QUEST, 2))), Ok(Some(gate)));
+        assert_eq!(arrival(Some(pos_info(QuestId(0), 1))), Ok(None));
+        assert_eq!(arrival(None), Ok(None));
+    }
+
+    #[test]
+    fn a_quest_entry_is_refused_unless_the_live_parent_names_the_point_for_that_dungeon() {
+        let (world, owner) = quest_entry_world(Some(ParentQuestState::None));
+        let arrival =
+            |dungeon, info: DungeonEnterPosInfo| quest_arrival(&world, owner, dungeon, Some(&info));
+
+        assert_eq!(
+            arrival(DUNGEON, pos_info(ENTRY_QUEST, 3)),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(
+            arrival(DUNGEON, pos_info(ENTRY_QUEST, 4)),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(
+            arrival(DUNGEON, pos_info(QuestId(1_401_402), 1)),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(arrival(PLOT, pos_info(ENTRY_QUEST, 1)), Err(Retcode::FAIL));
+
+        for parent in [None, Some(ParentQuestState::Finished)] {
+            let (world, owner) = quest_entry_world(parent);
+            let info = pos_info(ENTRY_QUEST, 1);
+            let refused = quest_arrival(&world, owner, DUNGEON, Some(&info));
+            assert_eq!(refused, Err(Retcode::FAIL));
+        }
     }
 
     #[test]

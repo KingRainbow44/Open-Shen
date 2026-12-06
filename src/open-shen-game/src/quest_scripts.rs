@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashMap};
 use open_shen_lua::{ChunkKey, LuaError, TableReader, Vm};
 use open_shen_player_quest::QuestScripts;
 use open_shen_player_quest::scripts::{
-    AvatarScript, GadgetScript, NpcScript, ParentQuestScript, Placement, QuestScript, ScriptPoint,
-    TransmitPointScript,
+    AvatarScript, EnterDungeonPointScript, GadgetScript, NpcScript, ParentQuestScript, Placement,
+    QuestScript, ScriptPoint, TransmitPointScript,
 };
 use open_shen_resources::{QuestExec, QuestExecType, TypeName};
 use open_shen_types::{
@@ -151,6 +151,10 @@ fn quest_script(entry: &TableReader) -> Result<QuestScript, LuaError> {
             .iter()
             .map(transmit_point)
             .collect::<Result<_, _>>()?,
+        enter_dungeon_points: rows("transmit_points_enter_dungeon")?
+            .iter()
+            .map(enter_dungeon_point)
+            .collect::<Result<_, _>>()?,
     })
 }
 
@@ -180,6 +184,15 @@ fn transmit_point(row: &TableReader) -> Result<TransmitPointScript, LuaError> {
     Ok(TransmitPointScript {
         point_id: PointId(row.req("point_id")?),
         point: point(row)?,
+    })
+}
+
+fn enter_dungeon_point(row: &TableReader) -> Result<EnterDungeonPointScript, LuaError> {
+    let pos: String = row.req("pos")?;
+    Ok(EnterDungeonPointScript {
+        point_id: PointId(row.req("point_id")?),
+        dungeon_id: DungeonId(row.req("dungeon_id")?),
+        pos: pos.into(),
     })
 }
 
@@ -238,6 +251,10 @@ mod tests {
             items = { { id = 100004, pos = "Q404Pos2" } },
             gadgets = { { id = 70300004 }, { id = 70210101, chest_drop_id = 4001 } },
             transmit_points = { { point_id = 1, pos = "[3_7940:1.5,2.5,3.5]" } },
+            transmit_points_enter_dungeon = {
+                { point_id = 1, dungeon_id = 1188, pos = "[20201_6:-6.4,-2.9,51.2]" },
+                { point_id = "2", dungeon_id = "1216", pos = "Q381Gate" },
+            },
         }
     "#;
 
@@ -324,6 +341,16 @@ mod tests {
             rot: Vec3::ZERO,
         };
         assert_eq!(transmit.point.placed, Some(inline));
+        let enter = |point_id, dungeon_id, pos: &str| EnterDungeonPointScript {
+            point_id: PointId(point_id),
+            dungeon_id: DungeonId(dungeon_id),
+            pos: pos.into(),
+        };
+        let enters = [
+            enter(1, 1188, "[20201_6:-6.4,-2.9,51.2]"),
+            enter(2, 1216, "Q381Gate"),
+        ];
+        assert_eq!(quest.enter_dungeon_points, enters);
 
         let cancel: Vec<_> = parent
             .cancel
