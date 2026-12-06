@@ -109,12 +109,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   (`FINISH_PLOT` 7608504) comes during talk 7608502, before 7608504 to 7608506 are accepted, and
   official 3.4 drops such progress as the server does, so their accept waits on server-only data
   (079); 7608503's finish list still reads AND. Tests: QST-94.
-- [ ] **L25-1** (fixed for rerun) Main 6008 never started after 600713 finished: the gate refused
-  its exec `SET_OPEN_STATE_V2` (600802, open state 6001 to 1), which had no handler. It and
-  `BATCH_SET_OPEN_STATE` are now recovered (059, 11-28 entry), so 6008 is startable. On 600713,
-  `UNLOCK_MIRROR_AVATAR_TEAM` and `DEL_SCENE_TEMP_RES` are built on assumed readings (QST-76,
-  QST-77, 079).
-  Tests: QST-280, QST-217.
 - [ ] **L25-2** (MAIN89, fixed for rerun in part, needs a pack build) Stygian Onslaught 5269:
   its cond group 526901 had no row, so 5269001 to 5269005 never met and intro quest 71670's talks
   took the not-met branch; the resource pack's 7.2.0 overlay now infers it and the other 163
@@ -140,15 +134,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   The login burst now sends both at rank 2300 after the schedule and the activity login hook sends
   nothing; the trial dungeon index notify moved to the burst the same way (083 and 062, 11-29
   entries). Tests: FUT-12, PRO-308.
-- [ ] **L29-3** (fixed for rerun) The Imaginarium Theater enter page read "This event has
-  finished": it counts down to the season detail's end (28867's 11, field 15), which the server
-  never sent. 28867 now carries the detail with the season at 1 and its end at 15 (082 and 009,
-  11-29 L29-3 entries). Tests: FUT-11.
-- [ ] **L30-1** (fixed for rerun) On the Imaginarium Theater enter page, Performance Prep,
-  Supporting Cast, Reward Preview and the close did nothing after Performance Prep: it sent 29957,
-  which the server could not decode, and every button and the close wait on the Theater's request
-  lock until its answer. 29957 is answered by 25789 and Supporting Cast's 21938 by 3785 (082 and
-  009, 11-29 L30-1 entries). Tests: FUT-11.
 - [ ] **L31-2** (fixed for rerun) After the Imaginarium Theater cast pick the event page read
   "Currently battling in Act 0" with no opponents: it shows the run's field 7 as the act and
   builds the opponents from the level at 2, neither of which 312 carried. 312 now carries the
@@ -182,13 +167,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   monster tide, and the refresh asked from Lua ran only after the action, removing the tide's first
   six monsters. A Lua refresh now switches at once, as official `setSuite` (046). Tests: WLD-133,
   DUN-62.
-- [ ] **D-9 / D-10 / D-11** (reworded for rerun) Abyss war and quest check steps failed or never
-  moved: the runs were in the Serenitea Pot, where official single-mode steps do not move and
-  501105's and 501124's `LEAVE_SCENE` 20238 fail cond holds at accept; `quest finish 1918215`
-  needs the step live. The server matches official 3.4; the checks now set up scene 20238, the
-  big world and the live step. Tests: QST-286, QST-59.
-- [ ] **D-12** (reworded for rerun) FEA-267's runtime check named two notifies with no 7.2 command
-  id; it now reads the training info in `SceneGalleryInfoNotify`. Tests: FEA-267.
 - [ ] **AREA-PUSH** (fixed for rerun) Every account on client 4 was boxed into Aster's
   limit region 32001 (red minimap, pushback, HP drain): the client kept scene play 2's battle
   from a run the server lost to a restart. Its out-of-region report with no battle running now
@@ -207,26 +185,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   server-side (official GM `FISHING CAST`), so the catch checks can run. The 7.2 client bites only
   with a bobber out (A-33), so it now also chooses at once while the rod is cast. Tests: ACC-323,
   then FEA-177, WLD-290.
-- [ ] **A-39** (fixed for rerun) With `[gate.kcp] receive_window = 8` every session stopped
-  delivering client packets 2 to 3 s after login and closed on `PingTimeout`: the client's 9-segment
-  `ClientAbilityChangeNotify` could never pass a window of 8. An unfinished message's fragments no
-  longer count against the window (005), and the gate's inbound cap no longer follows it (026).
-  Rerun with no `packet is too large` warning in the gate log. Tests: PLT-313.
 - [ ] **A-17** (fixed for rerun) The final `FungusFighterTrainingGallerySettleNotify` went out
   before `DungeonSettleNotify`; official settles the dungeon first, and now so do we. Tests: FEA-267.
 - [ ] **D-21** (built) `dailytask claim` takes the day's commission score reward as Katheryne's
   talk does, so PRO-239's `DailyTaskScoreRewardNotify` can be seen. Tests: QST-275, then PRO-239.
-- [ ] **D-33** (fixed for rerun) `player import` answered `admin may not call block.save` after
-  the player record was already replaced, leaving the export's record over the live blocks. The
-  import now runs as dbgate's begin, block pages and commit, each holding the uid offline, with
-  the old blocks' delete and the record written last; the whole export is checked before the
-  first write, and a cut-short run is rerun to finish (029, 035 12-05 and 12-06 entries). Tests:
-  PLT-210.
-- [ ] **D-32** (fixed for rerun) `mail global revoke` answered ok but left the delivered,
-  unopened copies in the mailbox, live and after a relog. A revoke now drops every copy on the
-  mailbox's next fetch, as official muip's delete by ticket, and every game refetches at once and
-  sends an online client the drop in `MailChangeNotify` (036, 065). Tests: PLT-208, then FEA-74
-  (unticked: its fetch path changed).
 - [ ] **C-32** (fixed for rerun) Mavuika as the opening active character: the 7.2 client refused
   every action ("Character has insufficient Fighting Spirit") until her Fighting Spirit token was
   sent. Her row's starting tokens (Fighting Spirit 0, gauge 6) are now on her card from the duel
@@ -266,28 +228,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   could not be held, so their shops were unbuyable. Both are now currencies on their 7.2 props
   (ACC-337), 206 on 10053, which the Theater's run coin no longer writes. Tests: ACC-337, FEA-40,
   FUT-11.
-- [ ] **B-60** (fixed for rerun) The tribe exp item 319 could not be given, so no tribe level
-  reward could wait for the map's mark, and city 6's reputation info answered -1. 319 to 324 are
-  now tribe exp items (ACC-337) and city 6 answers its info (FEA-315). Tests: PRO-97, FEA-315.
 - [ ] **B-63** (reworded for rerun) A co-op guest whose whole team died beside the host's statue
   was revived in place, with no "Down" screen and no waypoint load. That is official 3.4: the
   statue revives all but the current avatar each second, so the die animation's end fields a
   living one; MP-24's feature and check now say so. Tests: MP-24.
-- [ ] **A-40** (fixed for rerun) With `accept_versions = ["7.1"]` the 7.2 client stopped on 4205
-  instead of the update dialog: the region list left the region out, so query_cur_region was
-  never asked. A version with a built codec that no region accepts is now offered every region,
-  which answers `CLIENT_FORCE_UPDATE` with the url, as official 3.4. Tests: PLT-57.
-- [ ] **D-31** (fixed for rerun) Each bag or map open sent 14 frames of cmd_id 27372, all
-  dropped by the gate as undecodable. Fixed for rerun: the 7.2 protocol maps 27372 as
-  `GetMultiAreaExplorePercentReq` (PRO-326), which the game answers with
-  `GetMultiAreaExplorePercentRsp` (7858), the asked areas' pooled percent. Tests: PLT-73, PRO-326.
 - [ ] **B-64** (fixed for rerun) The placed "On the Pulse" board showed no interact prompt from
   1.1 to 2.4 m away. No server change: its appear matches D-6's, whose prompt showed at 0.8 m,
   and the board's 7.2 intee reaches only 1 m; the checks now stand within 1 m. Tests: WLD-427,
   WLD-333, WLD-174, PRO-138.
-- [ ] **A-41** (reworded for rerun) The crystal's 1598 refusal opened an empty toast. Fixed for
-  rerun: no server change, as official 3.4 answers 1598 the same way; the 7.2 client toasts 1598
-  on its own but has no text for it, so the check now expects the empty toast. Tests: FEA-322.
 - [ ] **A-11** (reworded for rerun) Expedition 5017 showed closed content, no paths and no
   challenge group on day 1. No server change: the account already held schedule 5017001 closed,
   and setting a held schedule again keeps its record, as official; the checks now name a schedule
@@ -322,17 +270,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   away. Fixed for rerun: no server change found; the spot is quest 351's rewind point, which
   official's login rollback applies too, and the server's replies match the reconnects that
   posted. Rerun, and on a hang read the client's loading state. Tests: MP-29.
-- [ ] **A-43** (reworded for rerun) No durability invoke arrived while a Hydro aura faded. No
-  server change: official 3.4 stores the reported durability and models no decay, and the 7.2
-  client reports it on hits only, so the check now expects invokes on hits. Tests: PRO-314.
-- [ ] **A-44** (fixed for rerun) The 7.2 password login never asks `/account/risky/api/check`,
-  and the Other Account logout `ma-passport/api/logout` got 404. Fixed for rerun: the logout
-  answers as hk4e-api does (PLT-316); the risk check line is reworded to the requests the 7.2 login
-  makes, since its sdk raises a captcha only from a passport reply header. Tests: PLT-247,
-  PLT-316.
-- [ ] **A-45** (reworded for rerun) The overridden shield config `name` showed on no 7.2 login
-  screen. No server change: the 7.2 sdk showed the name on no screen, so the check now confirms the
-  override is served and the login still passes. Tests: PLT-41.
 - [ ] **C-27** (reworded for rerun) The sandworm worktop 102001 (gadget 70350082) shows no
   prompt even within 1 m. No server change: the 7.2 client builds no interaction component for
   that gadget from its own data (not the appear, not the 0x68 row flag), so the checks start the
@@ -442,7 +379,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.20** Obtaining characters (1 test): ACC-126
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-307
 - [ ] **ACC 1.22** Talents and constellations (1 test): ACC-137, ACC-138
-- [ ] **ACC 1.24** Character stats and the character screen (3 tests): ACC-146
+- [ ] **ACC 1.24** Character stats and the character screen (4 tests): ACC-146, ACC-296
 - [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (4 tests): ACC-156, ACC-158, ACC-265, ACC-285
 - [ ] **ACC 1.27** Friendship (1 test): ACC-160, ACC-336
 - [ ] **ACC 1.28** Expeditions (3 tests): ACC-162, ACC-166, ACC-168
@@ -556,10 +493,10 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (2 tests): FEA-129, FEA-134, FEA-132
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (5 tests): FEA-149, FEA-304, FEA-370
-- [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (2 tests): FEA-167, FEA-162
+- [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (4 tests): FEA-167, FEA-162, FEA-353
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (4 tests): FEA-176, FEA-173
-- [ ] **FEA 10.16** Gadgets (widgets) (13 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-322, FEA-372
+- [ ] **FEA 10.16** Gadgets (widgets) (14 tests): FEA-191, FEA-196, FEA-201, FEA-204, FEA-205, FEA-321, FEA-322, FEA-372
 - [ ] **FEA 10.17** Matching and drafts (9 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (5 tests): FEA-250, FEA-254, FEA-367, FEA-368
@@ -603,7 +540,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PRO 15.1** Codec crate and generator (3 tests): PRO-8, PRO-15
 - [ ] **PRO 15.2** Session and login (1 test): PRO-18
 - [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-26
-- [ ] **PRO 15.4** Entities, AI and movement (1 test): PRO-36
+- [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36, PRO-37
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
 - [ ] **PRO 15.12** Quests, talks, watchers and the codex (5 tests): PRO-87, PRO-89, PRO-92, PRO-164, PRO-324
 - [ ] **PRO 15.13** Map, exploration, reputation and commissions (2 tests): PRO-168, PRO-167
