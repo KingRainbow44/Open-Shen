@@ -244,8 +244,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   301101 on the holder. Tests: GCG-73 (Lithic Spear).
 - [ ] **D-31** (fixed for rerun) Each bag or map open sent 14 frames of cmd_id 27372, all
   dropped by the gate as undecodable. Fixed for rerun: the 7.2 protocol maps 27372 as
-  `GetMultiAreaExplorePercentReq` (PRO-326), which the game takes unanswered, as official 3.4 has
-  no such request. Tests: PLT-73, PRO-326.
+  `GetMultiAreaExplorePercentReq` (PRO-326), which the game answers with
+  `GetMultiAreaExplorePercentRsp` (7858), the asked areas' pooled percent. Tests: PLT-73, PRO-326.
 
 ## 2. Unbuilt work
 
