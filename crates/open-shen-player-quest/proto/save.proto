@@ -148,6 +148,8 @@ message CoopCompBin {
   repeated uint32 viewed = 2;
   uint32 point = 3;
   MainCoopBin main = 4;
+  // Official `main_coop_map`'s quest keys: the running coop as each point quest started.
+  map<uint32, MainCoopBin> snapshots = 5;
 }
 
 message CoopChapterBin {

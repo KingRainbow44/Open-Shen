@@ -16,6 +16,7 @@ message CoopCompBin
   field 2 viewed uint32 repeated
   field 3 point uint32 implicit
   field 4 main MainCoopBin implicit
+  field 5 snapshots map<uint32,MainCoopBin> repeated
 message CoopPointBin
   field 1 state uint32 implicit
   field 2 start MainCoopBin implicit
