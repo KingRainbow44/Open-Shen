@@ -10,6 +10,7 @@ use tracing::{debug, warn};
 
 use crate::binout::ability_group::AbilityGroupTable;
 use crate::binout::gadget::GadgetConfigs;
+use crate::binout::level_layout::LevelLayout;
 use crate::binout::scene_npc_born::NpcBornGroups;
 use crate::binout::scene_of_file;
 use crate::binout::scene_point::{
@@ -434,6 +435,8 @@ const ROLE_COMBAT_TARGET_EXCEL: &str =
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
 const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
+const LEVEL_LAYOUT_DIR: &str = "BinOutput/Scene/LevelLayout";
+const LEVEL_LAYOUT_SUFFIX: &str = "_levelLayout.json";
 pub(crate) const WORLD_AREA_SUFFIX: &str = "_worldArea.json";
 const NPC_BORN_DIR: &str = "BinOutput/Scene/SceneNpcBorn";
 const NPC_BORN_SUFFIX: &str = "_npcborn.json";
@@ -899,6 +902,8 @@ pub struct SceneTables {
     pub world_levels: Table<WorldLevelRow>,
     /// Empty when the pack has no `BinOutput/Scene/WorldArea`.
     pub world_area_shapes: HashMap<SceneId, WorldAreaShapes>,
+    /// Empty when the pack has no `BinOutput/Scene/LevelLayout`.
+    pub level_layouts: HashMap<SceneId, LevelLayout>,
     /// The 7.1-era set; empty when the pack has no `BinOutput/Scene/PointArray`.
     pub point_arrays: ScenePointArrays,
     /// Empty when the pack has no `BinOutput/Scene/SceneNpcBorn`.
@@ -2203,6 +2208,7 @@ impl SceneTables {
         }
         debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
         let world_area_shapes = world_area_shapes(&mut load);
+        let level_layouts = level_layouts(&mut load);
         let point_arrays = point_arrays(&mut load);
         let npc_born = npc_born(&mut load);
         let routes = routes(&mut load);
@@ -2249,6 +2255,7 @@ impl SceneTables {
             vision: vision_rows,
             world_levels,
             world_area_shapes,
+            level_layouts,
             point_arrays,
             npc_born,
             routes,
@@ -2311,6 +2318,7 @@ impl SceneTables {
             self.vision.len(),
             self.world_levels.len(),
             shapes,
+            self.level_layouts.len(),
             self.point_arrays.len(),
             self.routes.len(),
             weather_areas,
@@ -2426,6 +2434,27 @@ fn world_area_shapes(load: &mut AreaLoad) -> HashMap<SceneId, WorldAreaShapes> {
         }
     }
     shapes
+}
+
+fn level_layouts(load: &mut AreaLoad) -> HashMap<SceneId, LevelLayout> {
+    if !load.pack.exists(LEVEL_LAYOUT_DIR) {
+        debug!("{LEVEL_LAYOUT_DIR}: not in the pack, no area levels");
+        return HashMap::new();
+    }
+    let files = read_dir::<LevelLayout>(load.pack, LEVEL_LAYOUT_DIR).unwrap_or_else(|errors| {
+        load.errors.extend(errors);
+        Vec::new()
+    });
+    let mut layouts = HashMap::with_capacity(files.len());
+    for (name, file) in files {
+        match scene_of_file(&name, LEVEL_LAYOUT_SUFFIX) {
+            Some(scene) => {
+                layouts.insert(scene, file);
+            }
+            None => warn!("{LEVEL_LAYOUT_DIR}/{name}: not scene<N>_levelLayout.json, skipped"),
+        }
+    }
+    layouts
 }
 
 /// Every `Scripts/Scene/**/scene<N><suffix>` file by scene; none without `Scripts/Scene`.

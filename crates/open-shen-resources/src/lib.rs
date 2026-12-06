@@ -78,6 +78,7 @@ pub use binout::global_combat::{
     DefaultAbilities, ElementReactions, EliteShieldRatios, EliteShieldTable,
 };
 pub use binout::level_entity::LevelEntity;
+pub use binout::level_layout::LevelLayout;
 pub use binout::quest::{QuestBanGroup, QuestShowType, SubQuestRow};
 pub use binout::scene_npc_born::{NpcBorn, NpcBornGroups};
 pub use binout::scene_point::{
