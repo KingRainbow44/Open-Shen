@@ -1394,7 +1394,6 @@ const GCG_USAGE: &str = "gcg week <guest_id...> \
 #[derive(Debug, PartialEq, Eq)]
 enum GcgOp {
     Week(Vec<u32>),
-    /// The Invokation level to set.
     Level(u32),
     Deck {
         characters: Vec<u32>,
