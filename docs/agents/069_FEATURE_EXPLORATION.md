@@ -564,6 +564,9 @@ official `calculateCityExplorePercent`: when the city's first area has a non-zer
 `reputationRatio`, each area's truncated percent times its ratio, truncated, summed; otherwise
 `100 * points / totals` over the city's areas; capped at 100. `GetAreaExplorePointReq` answers the
 world owner's points of the asked areas that have any.
+The 7.2 client's `GetMultiAreaExplorePercentReq` (27372, the area ids at 13), sent on each bag
+or map open, has no official 3.4 counterpart, so it decodes and goes unanswered; its reply (7858:
+the areas at 5, a percent at 8, the retcode at 10) stays unmapped until answering it is decided.
 
 Every points add also re-reads the three post-3.4 `*_AREA_EXPLORE_PERCENT` watcher kinds (061,
 QST-145), built on the assumed answer: `MULTI_AREA_EXPLORE_PERCENT` shows the listed areas' pooled
