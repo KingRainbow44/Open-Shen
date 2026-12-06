@@ -86,6 +86,28 @@ pub fn is_finished(world: &World, owner: Entity, activity_id: u32, bundle_id: u3
     finished.is_some_and(|finished| finished.bundles.contains(&bundle_id))
 }
 
+/// `is_registered`, false for a bundle of a schedule its activity's open one replaced.
+pub fn is_registered_current(world: &World, owner: Entity, bundle_id: u32) -> bool {
+    let bundle = held(world, owner, bundle_id);
+    bundle.is_some_and(|bundle| !replaced(world, owner, bundle.activity_id, bundle.schedule_id))
+}
+
+/// `is_finished`, false for a set kept from a schedule its activity's open one replaced.
+pub fn is_finished_current(world: &World, owner: Entity, activity_id: u32, bundle_id: u32) -> bool {
+    let links = world.get::<GroupLinks>(owner);
+    let finished = links.and_then(|links| links.finished.get(&activity_id));
+    finished.is_some_and(|finished| {
+        finished.bundles.contains(&bundle_id)
+            && !replaced(world, owner, activity_id, finished.schedule_id)
+    })
+}
+
+/// The replaced schedule's settle, which drops these, runs after the new schedule's start.
+fn replaced(world: &World, owner: Entity, activity_id: u32, schedule_id: u32) -> bool {
+    let open = (reads(world).open_schedule)(world, owner, activity_id);
+    open.is_some_and(|open| open != schedule_id)
+}
+
 /// Official `registerGroupBundle`; false for no row, a closed activity or a bundle already held.
 pub fn register(world: &mut World, owner: Entity, bundle_id: u32, activity_id: u32) -> bool {
     let data = data(world);
@@ -546,6 +568,34 @@ mod tests {
         assert!(!register_open(&mut harness, LINK_BUNDLE));
         assert!(is_registered(&harness.world, player, LINK_BUNDLE));
         assert!(!is_registered(&harness.world, player, UNPAID_BUNDLE));
+    }
+
+    #[test]
+    fn a_replaced_schedules_bundles_read_as_neither_current_nor_finished() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        assert!(register_open(&mut harness, LINK_BUNDLE));
+        let finished = FinishedBundles {
+            schedule_id: GROUP_LINK_SCHEDULE,
+            bundles: [UNPAID_BUNDLE].into(),
+        };
+        update(&mut harness.world, player, |links| {
+            links.finished.insert(GROUP_LINK_ACTIVITY, finished);
+        });
+        let current = |harness: &Harness| {
+            let world = &harness.world;
+            (
+                is_registered_current(world, player, LINK_BUNDLE),
+                is_finished_current(world, player, GROUP_LINK_ACTIVITY, UNPAID_BUNDLE),
+            )
+        };
+
+        let own_schedule = current(&harness);
+        harness.open_activity(GROUP_LINK_ACTIVITY, GROUP_LINK_SCHEDULE + 1);
+
+        assert_eq!(own_schedule, (true, true));
+        assert_eq!(current(&harness), (false, false));
+        assert!(is_registered(&harness.world, player, LINK_BUNDLE));
     }
 
     #[test]
