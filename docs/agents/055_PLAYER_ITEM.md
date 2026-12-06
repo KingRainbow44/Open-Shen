@@ -149,8 +149,14 @@ all `ITEM_USE_GAIN_NAME_CARD`, `ITEM_USE_UNLOCK_PROFILE_PICTURE`, `ITEM_USE_GAIN
 `ITEM_USE_ADD_WEAPON_SKIN`, `ITEM_USE_UNLOCK_AVATAR_TRACE`, `ITEM_USE_UNLOCK_CODEX`,
 `ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY` (on the `ChooseAvatar` avatar), `ITEM_USE_OPEN_RANDOM_CHEST`,
 `ITEM_USE_ADD_PHLOGISTON` or one of the four
-`ITEM_USE_GAIN_GCG_*` (card, face, back, field) is `UsedOnGain` (054, 056, 067, 074);
-one with any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and
+`ITEM_USE_GAIN_GCG_*` (card, face, back, field) is `UsedOnGain` (054, 056, 067, 074).
+So is one of the 7.2-only unlock ops no feature here runs (`ITEM_USE_MUSIC_GAME_BOOK_UNLOCK_THEME`,
+`ITEM_USE_UNLOCK_PROFILE_FRAME`, `ITEM_USE_ADD_ALCHEMY_SIM_ITEM`,
+`ITEM_USE_UNLOCK_ICE_CREATURE_GADGET`): 3.4 has no handler for them, and its `autoUseItem` still
+uses the item and sends `UseItemEvent` while `internalUseItem`'s default does nothing, so the
+item is used, `ItemUsed` emitted and nothing kept (ACC-344). What each unlocks and the notify the
+7.2 client reads it from is client recovery (none of their messages is in the 7.2 dump).
+One with any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and
 `grant` reports it unknown, rather than storing what official applies. So does a chest whose
 drop, param 0, no drop table has, so a buy or claim of it charges nothing (31 7.2 chests;
 `079#on-gain-chest-drops`).
@@ -2793,3 +2799,20 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `an_activity_coin_change_sends_no_bag_or_prop_notify_and_reports_the_coin` and feature-activity
   `every_activity_coin_has_a_7_2_owner_and_the_client_s_lookup_owners_hold_theirs` pin it. In-game:
   FEA-339, not run.
+- [12-06-2026] (03:11:32) Built on `fix/player-core-music-theme-grant` (B-61): the music game
+  book themes (319001 to 319026, shop 2200) were refused with `FAIL` because `classify` answered
+  `None` for their `ITEM_USE_MUSIC_GAME_BOOK_UNLOCK_THEME`, an op `ON_GAIN_OPS` lacked, so the
+  shop's grant check refused the buy. 017's `ItemUseOp` gains it and the other 7.2-only unlock
+  ops of `useOnGain` rows granted by a shop or reward (`UNLOCK_PROFILE_FRAME` 216001 to 216011,
+  `ADD_ALCHEMY_SIM_ITEM` 120815 on, `UNLOCK_ICE_CREATURE_GADGET` 121713 and 223301 to 223307);
+  all four join `ON_GAIN_OPS` and are used with no effect, as 3.4's `autoUseItem` and
+  `internalUseItem` default (Item classes). Left as they were, still `None`: the 3.4 ops grant
+  cannot apply on gain yet (`ADD_CUR_HP`, `ADD_SERVER_BUFF`, `ADD_ITEM`, and `ADD_ITEM` with the
+  7.2 `SET_OPEN_STATE` on 121657 and 121737), the particles the seam's pickup applies (energy,
+  and the 7.2 `ADD_MAGNET_POWER` and `ADD_SNEZHNAYA_*` adsorbates), and the 38 `useOnGain` rows
+  with no op, whose 7.2 `itemUse` may be stripped. Tests, seen failing first: resources
+  `the_7_2_only_unlock_ops_read_as_their_own_ops`, player-core
+  `the_7_2_only_unlock_ops_are_used_on_gain`,
+  `a_music_game_book_theme_is_granted_used_and_never_stored` and the real-pack
+  `every_7_2_item_of_a_7_2_only_unlock_op_is_used_on_gain`. In-game: FEA-40's theme buy, ACC-344,
+  not run.
