@@ -1,8 +1,7 @@
 # Known issues
 
 What does not work yet in this playtest, and how to get past it. Written for players: say what you
-will see and what to do, not why. The part below the line is the auditors' working seed; it goes
-before the list is handed out.
+will see and what to do, not why.
 
 ## For playtesters
 
@@ -34,6 +33,7 @@ Stygian Onslaught and Stellar Reunion.
   and return.** None yet.
 - **Some elite enemies a world puzzle raises, such as the Eye of the Storm by the Windwail Highland
   ruins, show a plain red HP bar instead of their named bar.** None needed: the fight is the same.
+- **A few open-world monsters in areas the game loads only on demand never appear.** None yet.
 
 ### Characters, combat and upgrades
 
@@ -100,8 +100,10 @@ Stygian Onslaught and Stellar Reunion.
 - **The weekly guest page's Lucky Coin progress bar stays empty.** None yet.
 - **Heated Battle Mode can't be played alone: when the match against the AI is found, Accept on
   the prompt does nothing and the match is dismissed.** Queue at the same time as another player.
-- **After Reptilian Rage raises a character's Max HP, its card can show 1 HP less than it has.**
-  None needed: the duel uses the right HP.
+- **Eula's Elemental Burst can't be used: her Elemental Skill and Normal Attack give her no
+  Energy.** Build your deck around other characters for now.
+- **Against the card game guest Maruf, the Abyss Lector comes back at 4 HP without its Aegis of
+  Abyssal Flame.** None needed: the duel can still be won.
 - **Your Invokation level can stay at 2 with a full experience bar until the card game quest that
   raises it (quest 70666) ends, so the deck slots and rewards of later levels stay locked.** Ask
   the server operator to run `quest finish-parent 70666`.
@@ -120,6 +122,8 @@ Stygian Onslaught and Stellar Reunion.
   co-op can stay in your mailbox.** Log in again and it is gone.
 - **A Music Game book theme, profile frame or ice creature you buy or receive still shows as
   locked.** None needed: the server keeps it, and it will show once supported.
+- **A Battle Pass mission you have finished keeps counting past its goal, such as 200/150.** None
+  needed: its points are claimed once.
 
 ### Exploration, achievements and the Archive
 
@@ -140,18 +144,15 @@ Stygian Onslaught and Stellar Reunion.
 
 - **In a Theater Mechanicus domain no enemy waves come, and the build countdown shows a huge
   number such as 71582788:01.** None yet.
+- **In the Vintage hunting event, defeated boars add nothing to your hunt score.** None yet.
+- **The Party Setup of a character trial event, such as the Misty Dungeon, lists no characters,
+  so its levels can't be started.** None yet.
 
 ### Co-op, friends and chat
 
 - **Request to Join does nothing after the host accepts while you are in the middle of some story
   quest steps**, parts of the Prologue among them. The game keeps you in your own world during
   those steps. Finish the step, then join; others can still join you.
-- **After a co-op domain, leaving the host's world can put you in your own world where the host's
-  domain entrance stands, not where you were before joining.** A fix is merged; its in-game check
-  is pending. Teleport to a waypoint.
-- **On the all-in-one server, a busy machine can disconnect every player at once, most often
-  during co-op.** Return to the title screen and log in again; if that fails, the server operator
-  restarts the server. Run the all-in-one server on a machine with CPU and memory to spare.
 
 ### Resin and crafting
 
@@ -175,37 +176,3 @@ Stygian Onslaught and Stellar Reunion.
   even after a relog: the game picks that title by wish type.** Change the banner's art
   (`gachaPrefabPath`, `gachaPreviewPrefabPath`) instead; that shows the next time the wish menu
   opens.
-
----
-
-## Seed: open lines on MAJOR features
-
-Every `FAIL` and `blocked:` line on a MAJOR feature of `docs/CATALOGUE.md` at
-`dfaf41239`, by release component. An auditor confirms each against the release candidate, writes
-the player-facing entry above for the ones players will meet, and deletes the seed line. A
-`blocked:` line under a check usually blocks only that check's setup, not the feature. A MAJOR
-feature not built, or failing its smoke step, gets an entry too.
-
-### World: groups and scripts
-
-- WLD-160, blocked: human decision (053 open question: bind with nothing sent;
-  `StopReminderNotify` maps to 4838, unconfirmed as the 7.2 client's 4838 handler shows a reminder
-  rather than stopping one, PRO-45, 009 11-29) Check: in scene 9, interact with conch gadget 81001
-  of group 199001081 (`EchoConch.lua`) so its reminder plays, then walk out of region 81003; the ...
-- WLD-365, blocked: human decision (053 open question: bind with nothing sent; the 7.2 protocol has
-  no `SetLimitOptimizationNotify`, and `StopReminderNotify`'s 4838 is unconfirmed, PRO-45, 009
-  11-29) Check: `tp 1882 196 -1551 3` and start arena level 1, difficulty 2 at the selector of
-  control group 133001101, which loads group 133001111 ...
-
-### World: gadgets, monsters and NPCs
-
-- WLD-422, waiting: server data (079 "Kill-self creature flag": whether a creature that ends itself
-  drops; the client never reads the flag, 12-04) Check: with `open_shen_world_gadget=debug`, make a
-  Magbeast gecko (ability `ConfigAbility_Monster_Magbeast_Gecko`) end itself, as when it flees ...
-
-### Co-op
-
-- MP-7, blocked: prerequisite (no 7.2 client starts a coin collect play, the guard's only starter:
-  its requests have no command id, 009 12-03; the guard itself is built, WLD-426, 12-04) Check: B
-  and a guest start a coin collect draft and agree; while the transfer guard runs, A refreshes the
-  co-op list and B is not listed; once the ...

@@ -11,8 +11,8 @@ static audit, the smoke paths and the player-facing known issues.
 
 - `COMPONENTS.md`: Every catalogue feature by release component, classed MAJOR or SMALL, with the
   sub-area map and the assumptions behind it.
-- `KNOWN_ISSUES.md`: The playtester-facing list of what does not work and its workaround, with the
-  auditors' seed of open `FAIL` and `blocked:` lines on MAJOR features.
+- `KNOWN_ISSUES.md`: The playtester-facing list of what does not work and its workaround, by
+  area, with a section for server operators.
 - `READINESS.md`: The static readiness criteria, the snapshot counts of open lines per MAJOR
   component and the results table (Static, Smoke, Known issues) the auditors fill.
 - `SMOKE.md`: One 10 to 20 minute smoke path per MAJOR component on a release candidate, from a
