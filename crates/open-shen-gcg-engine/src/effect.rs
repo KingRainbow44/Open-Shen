@@ -1463,7 +1463,13 @@ impl Duel {
             max_after,
             Reason::Effect,
         );
-        self.emit_token(target, TokenKey::HP, hp_before, hp_after, Reason::Effect);
+        self.emit_token(
+            target,
+            TokenKey::HP,
+            hp_before,
+            hp_after,
+            Reason::RefreshLifeToken,
+        );
     }
 
     /// The dice `card` costs after its marks, play cost revises left out (keyword 3002).
@@ -6448,6 +6454,44 @@ mod tests {
             .collect();
         assert_eq!(hp(&duel, &own), [9, 12, 0]);
         assert_eq!(max, [12, 12, 10]);
+    }
+
+    #[test]
+    fn increase_max_hp_sends_the_max_then_the_hp_as_a_life_token_refresh() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters[0];
+        set_hp(&mut duel, own, 7);
+        duel.take_log();
+
+        let effect = Effect::IncreaseMaxHp {
+            amount: Value::Const(1),
+            target: Target::AllCharacters,
+            tag: None,
+            random: false,
+        };
+        run(&mut duel, &catalog, own, effect);
+
+        let log = duel.take_log();
+        let sent: Vec<&Msg> = msgs(&log)
+            .into_iter()
+            .filter(|msg| matches!(msg, Msg::TokenChange { card, .. } if *card == own))
+            .collect();
+        let max = Msg::TokenChange {
+            card: own,
+            token: TokenKey::MAX_HP,
+            before: 10,
+            after: 11,
+            reason: Reason::Effect,
+        };
+        let hp = Msg::TokenChange {
+            card: own,
+            token: TokenKey::HP,
+            before: 7,
+            after: 8,
+            reason: Reason::RefreshLifeToken,
+        };
+        assert_eq!(sent, [&max, &hp]);
     }
 
     #[test]
