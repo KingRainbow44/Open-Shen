@@ -40,7 +40,6 @@ mod tests {
     use open_shen_feature_exploration::regional_play::enter_scene;
     use open_shen_feature_widget::cooldown::Cooldowns;
     use open_shen_feature_widget::slot::WidgetSlots;
-    use open_shen_feature_widget::use_plan::{UseContext, check_quick_use};
     use open_shen_player_core::item::{self, ActionReason};
     use open_shen_proto::game::{ActionReasonType, QuickUseWidgetReq};
     use open_shen_resources::{
@@ -49,9 +48,8 @@ mod tests {
         RegionalPlayVar, RegionalPlayVarType, ResourcePack, Table, WeaponTables, WidgetOccupyTag,
         WidgetRow, WidgetTables,
     };
-    use open_shen_types::{
-        ItemCount, ItemId, ItemType, PermissionSet, SceneId, Uid, UnixMillis, Vec3,
-    };
+    use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, SceneId, Uid, UnixMillis};
+    use open_shen_world_scene::world::{WorldMode, WorldState};
 
     use super::*;
 
@@ -136,6 +134,15 @@ mod tests {
             now: UnixMillis(1_795_003_200_000),
         };
         let mut world = registry.new_world(&init, &|_| {}).world;
+        let root = world.spawn_empty().id();
+        world.insert_resource(WorldState {
+            owner: UID,
+            mode: WorldMode::Single,
+            main_scene: Some(SceneId(3)),
+            root,
+            owner_pause: ClockState::Running,
+        });
+
         let save = SaveEnvelope::default();
         let player = registry
             .restore_player(&mut world, UID, &save, WorldRole::Owner)
@@ -157,19 +164,17 @@ mod tests {
         (world, player)
     }
 
-    fn quick_use(world: &mut World, player: Entity) -> Result<(), Retcode> {
-        let permissions = PermissionSet::empty();
-        let cx = UseContext {
-            scene: SCENE,
-            avatar_pos: Vec3::default(),
-            avatar_rot: Vec3::default(),
-            in_own_world: true,
-            permissions: &permissions,
+    /// Through the seam's handler, so the crystal's own arm of its effect match is covered.
+    fn quick_use(world: &mut World, player: Entity) -> i32 {
+        let ctx = HandlerCtx {
+            uid: UID,
+            player,
+            client_seq: ClientSeq(1),
+            sent_ms: None,
         };
-        let req = QuickUseWidgetReq::default();
-        let plan = check_quick_use(world, player, &req, &cx)?;
+        let rsp = super::super::on_quick_use(world, &ctx, QuickUseWidgetReq::default());
 
-        use_toy_crystal(world, player, plan)
+        rsp.retcode
     }
 
     fn cooling(world: &World, player: Entity) -> Vec<u32> {
@@ -183,7 +188,7 @@ mod tests {
 
         let used = quick_use(&mut world, player);
 
-        assert_eq!(used, Ok(()));
+        assert_eq!(used, Retcode::SUCC.0);
         assert_eq!(var_value(&world, player, ENERGY), 4.0);
         assert_eq!(cooling(&world, player), [GROUP]);
     }
@@ -194,7 +199,7 @@ mod tests {
 
         let used = quick_use(&mut world, player);
 
-        assert_eq!(used, Err(Retcode::WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH));
+        assert_eq!(used, Retcode::WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH.0);
         assert_eq!(var_value(&world, player, ENERGY), 5.0);
         assert!(cooling(&world, player).is_empty());
     }
