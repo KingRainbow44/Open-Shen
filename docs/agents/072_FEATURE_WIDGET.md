@@ -683,7 +683,7 @@ pub fn check_energy(cost: f32, energy: f32) -> Result<f32, Retcode>; // the ener
 - Quick use (the seam, behind `feature-exploration`), official `quickUseWidgetNew` then
   `onQuickUse`: the slot, the active check and the group cooldown come first (`check_quick_use`);
   then official `strictSubVarValue`: no meter, a cost not above 0 or a meter below the cost answers
-  `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH` (1598 in 7.2, which has its own toast) and starts no
+  `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH` (1598 in 7.2, whose own toast has no text) and starts no
   group; else 069's `set_var` writes what is left, which sends `RegionalPlayInfoNotify` and the
   play's crystal energy SGV, and the group starts as success. A `set_var` refusal (no held play
   owns the meter) is 1598 too, as official's `setVarValue` failure is.
@@ -2017,3 +2017,9 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
     120 in the client against the pack's 300.
   - Pack rows that differ from the client: 220106 sits in cooldown group 46, not 24, and 220133
     carries `allowCityId` 8, which its pack row lacks.
+- [12-06-2026] (11:42:24) On `fix/feature-widget-refusal-toast` (A-41, FEA-322), no code change:
+  the crystal's 1598 toast opened empty in-game. Official 3.4 answers the short meter with 1598
+  and sets only the retcode and the material, as the server does. The 7.2 `QuickUseWidgetRsp`
+  handler toasts 1598 on its own, like 682 and 686, but only those two have a `Ret` row in
+  `ManualTextMapConfigData`; `RetWidgetToyCrystalEnergyNotEnough` has none, in 7.2 or in 3.x's
+  data, so the toast has no text. FEA-322's check now expects the empty toast.

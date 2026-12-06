@@ -288,6 +288,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   1.1 to 2.4 m away. No server change: its appear matches D-6's, whose prompt showed at 0.8 m,
   and the board's 7.2 intee reaches only 1 m; the checks now stand within 1 m. Tests: WLD-427,
   WLD-333, WLD-174, PRO-138.
+- [ ] **A-41** (reworded for rerun) The crystal's 1598 refusal opened an empty toast. Fixed for
+  rerun: no server change, as official 3.4 answers 1598 the same way; the 7.2 client toasts 1598
+  on its own but has no text for it, so the check now expects the empty toast. Tests: FEA-322.
 
 ## 2. Unbuilt work
 

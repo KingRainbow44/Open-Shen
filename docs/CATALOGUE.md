@@ -12824,10 +12824,17 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     `AbilityChangeNotify` adding `SceneObj_Toys_MichiaeMatsuri_Crystal` to the team entity, and
     clearing the slot removes it. Type `time reset` once the check is done.
   - [ ] **In-game:** in scene 7, keep quick-using the crystal 5 s apart until var 2501 is below 6;
-    the next use answers `QuickUseWidgetRsp` retcode 1598 with the client's own toast and sends no
-    `WidgetCoolDownNotify`, var 2501 never drops by 6 at once (the per-second
-    `RegionalPlayInfoNotify` still comes, carrying only the play's own drain), and the next try
-    right after is answered 1598 again, not a cooldown refusal.
+    the next use answers `QuickUseWidgetRsp` retcode 1598 and sends no `WidgetCoolDownNotify`,
+    the client opens its toast box with no text (the 7.2 client has no text for 1598), var 2501
+    never drops by 6 at once (the per-second `RegionalPlayInfoNotify` still comes, carrying only
+    the play's own drain), and the next try right after is answered 1598 again, not a cooldown
+    refusal.
+    - FAIL 2026-12-06 A-41: the server half passed twice (1598 with `material_id` 220049, no
+      `WidgetCoolDownNotify`), but the toast box opened with an empty string. Fixed for rerun: no
+      server change. Official 3.4's `WidgetToyCrystal::onQuickUse` answers 1598 too and its
+      handler sets only the retcode and the material; the 7.2 reply handler toasts 1598 on its
+      own, but `ManualTextMapConfigData` has no `RetWidgetToyCrystalEnergyNotEnough` row (nor
+      did 3.x's), so the toast is empty. The check now expects the empty toast.
 - [x] **FEA-360** The quick hit tree (The Boon of the Elder Tree, 220059) gives the wood of the trees around the character (official `widgetQuickHitTree`): its ability group rides the quick-use slot, a quick use allows one `WidgetQuickHitTreeReq`, which in the big world takes up to 20 trees of a known tree type within 8.5 m (`hitRadius` plus `hitRadiusTolerance`) and gives each tree the drops it has left (3 a tree, `CONST_VALUE_HIT_TREE_DROP_PARAM` slot 2) of its tree type's drop straight to the bag. A spent tree gives nothing until the hit tree memory (10 trees, shared with plain hits) forgets it; a tree type whose wood the bag can't take keeps its trees (`ITEM_EXCEED_LIMIT`); no wood at all is `QUICK_HIT_TREE_EMPTY_TREES`.
   - unit-tested: player-core `a_quick_hit_owes_each_new_tree_its_full_drops_past_the_cooldown`, `a_quick_hit_owes_a_tree_only_the_drops_plain_hits_left`, `a_spent_tree_owes_nothing_but_counts_as_hit`, `a_quick_hit_skips_a_known_spot_of_another_type`, `a_full_memory_forgets_the_least_recently_hit_tree_for_a_quick_hit`; feature-widget `a_quick_use_arms_one_tree_request_and_starts_the_group`, `an_armed_hit_tree_out_of_quick_use_is_refused`, `known_tree_types_in_reach_are_kept_by_type_farthest_first`, `a_quick_hit_tree_carries_its_ability_group_in_quick_use`, `the_7_2_quick_hit_tree_reads_its_reach_and_tree_limit`
   - partial: the trees, limits and drops / the talent extra drop (7.2's tree drop rows have no `talentExtraDropId`) and official's `ITEM_LIMIT_HIT_TREE_DROP` item limit
