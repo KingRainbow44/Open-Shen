@@ -53,6 +53,8 @@ pub enum GroupError {
     NoSuchConfig { group: GroupId, config: ConfigId },
     #[error("group {group} config {config} is a dead one-off")]
     OneoffDead { group: GroupId, config: ConfigId },
+    #[error("group {group} config {config} is already a member")]
+    MemberExists { group: GroupId, config: ConfigId },
     #[error("no pattern group script {0}")]
     NoPatternScript(u32),
     #[error("{0:?} has 9999 live pattern groups")]

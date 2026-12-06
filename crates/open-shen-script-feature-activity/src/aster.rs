@@ -4,7 +4,7 @@ use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, ItemLimitType};
 use open_shen_world_gadget::{GeneralReward, RewardDrop};
 use open_shen_world_group::GroupError;
-use open_shen_world_group::api::spawn_by_config;
+use open_shen_world_group::api::spawn_by_config_with;
 use open_shen_world_group::group::MemberKind;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
@@ -32,10 +32,6 @@ fn create_mid_reward_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, Scr
         message: format!("no Aster mid difficulty {difficulty_id}"),
     })?;
 
-    let gadget = match spawn_by_config(cx.world, group, MemberKind::Gadget, ConfigId(config_id)) {
-        Err(GroupError::OneoffDead { .. }) => return Ok(0),
-        spawned => spawned?,
-    };
     let players = cx.world.resource::<PlayerIndex>().iter();
     let players = players.map(|(uid, _)| uid).collect();
     let drop = RewardDrop {
@@ -49,9 +45,12 @@ fn create_mid_reward_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, Scr
         item_limit: ItemLimitType::ACTIVITY_ASTER_DROP,
         ..GeneralReward::for_players(difficulty.reward_id, players)
     };
-    cx.world.entity_mut(gadget).insert(reward);
 
-    Ok(0)
+    let config = ConfigId(config_id);
+    match spawn_by_config_with(cx.world, group, MemberKind::Gadget, config, reward) {
+        Err(GroupError::OneoffDead { .. }) => Ok(0),
+        spawned => spawned.map(|_| 0).map_err(Into::into),
+    }
 }
 
 /// Official `getTableValue`: a missing or non-number key fails the call.

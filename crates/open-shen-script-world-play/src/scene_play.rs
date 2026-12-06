@@ -7,7 +7,7 @@ use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, RewardId, Uid};
 use open_shen_world_gadget::{GeneralReward, RewardDrop};
-use open_shen_world_group::api::spawn_by_config;
+use open_shen_world_group::api::spawn_by_config_with;
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_play::PlayError;
 use open_shen_world_play::scene_play::{self, BattleParam, ScenePlayBattle, UidOp};
@@ -82,7 +82,7 @@ fn prestart(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
-/// Official `createGeneralRewardGadget`: the entry's own reward config only, at its reward group.
+/// Official `createGeneralRewardGadget`, entry's config only; no item limit or reward point.
 fn create_reward(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let found = find(cx, params.get("group_id").unwrap_or_default())?;
     let config_id: u32 = params.get("config_id").unwrap_or_default();
@@ -99,7 +99,6 @@ fn create_reward(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     }
 
     let group = cx.load_group_in_scene(row.reward_group_id)?;
-    let gadget = spawn_by_config(cx.world, group, MemberKind::Gadget, ConfigId(config_id))?;
     let column_drop = |level| row.reward_for(level).map(|column| column.drop_id);
     let player_drops = player_drops(cx.world, column_drop);
     let players: BTreeSet<Uid> = player_drops.keys().copied().collect();
@@ -108,7 +107,8 @@ fn create_reward(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
         resin: row.resin_cost,
         ..GeneralReward::for_players(RewardId(0), players)
     };
-    cx.world.entity_mut(gadget).insert(reward);
+    let config = ConfigId(config_id);
+    spawn_by_config_with(cx.world, group, MemberKind::Gadget, config, reward)?;
 
     Ok(0)
 }

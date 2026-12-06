@@ -323,6 +323,20 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   that gadget from its own data (not the appear, not the 0x68 row flag), so the checks start the
   challenge with `worktop 102001 177 @<uid>` (ACC-328); the client read stays in section 4 and a
   known issue covers players. Tests: DUN-14, DUN-15.
+- [ ] **D-37** (fixed for rerun) The slab camp's reward gadget (70210114) was born without its
+  qualified takers; only a later MEET appear carried `general_reward`. The general reward
+  creators now spawn the gadget with its reward, so the BORN appear carries it, and refuse a
+  gadget already standing, as official. Tests: FEA-256, WLD-242 (both camp take checks
+  unticked: the gadget's create path changed).
+- [ ] **D-38** (reworded for rerun) The balloon board hides its options while its game runs, so
+  its start could not be pressed twice. No server change; the check now starts a second home
+  device's board (376171) while the balloon game runs. Tests: WLD-174.
+- [ ] **D-39** (reworded for rerun) No 3001 drop from 16 tagged kills: every 3001 row also needs
+  climate area 1, which camp 133104674 and spawned monsters lack, as official 3.4 reads it from
+  the group script. No server change; the check now kills in Dragonspine. Tests: WLD-425.
+- [ ] **B-65** (reworded for rerun) No result screen after "Abandon Challenge" on the balloon
+  gallery. No server change: `HomeBalloonGallerySettleNotify` (`CLIENT_INTERRUPT`) is sent before
+  the stop notify, as official 3.4; the check now names that settle. Tests: WLD-327.
 
 ## 2. Unbuilt work
 

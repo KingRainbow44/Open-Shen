@@ -37,8 +37,9 @@ use open_shen_resources::{
 };
 use open_shen_script::{GadgetCall, call_gadget};
 use open_shen_types::{
-    AvatarId, ConfigId, DropId, DungeonId, EntityCategory, GadgetId, GroupId, Guid, ItemCount,
-    ItemId, ItemType, MonsterId, RewardId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, ConfigId, DropId, DungeonId, EntityCategory, EntityId, GadgetId, GroupId, Guid,
+    ItemCount, ItemId, ItemType, MonsterId, RewardId, SceneId, SceneType, Uid, UnixMillis, Vec2,
+    Vec3,
 };
 use open_shen_world_dungeon::{DungeonDef, DungeonScene};
 use open_shen_world_gadget::Monster;
@@ -52,7 +53,7 @@ use open_shen_world_group::pool_tide::{FromMonsterPool, load_monster_pools};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, VmInstallers};
 use open_shen_world_play::gallery::{self, GalleryId};
-use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable};
+use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{
@@ -61,6 +62,7 @@ use open_shen_world_scene::entity::{
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene_of_kind};
 use open_shen_world_scene::team::entities::TeamEntity;
+use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const SUMMER: u32 = 2014;
@@ -1090,6 +1092,35 @@ impl Harness {
             .insert((TeamEntity { owner: OWNER }, PlayerOwned(OWNER)));
 
         team
+    }
+
+    /// Stands the owner's viewing avatar at `pos` in scene 3, so appears reach the outbox.
+    pub fn stand_avatar(&mut self, pos: Vec3) {
+        self.enter_scene();
+        let owner = self.owner();
+        let avatar = spawn_object(&mut self.world, owner, Guid::new(OWNER, 1)).unwrap();
+        let spec = SpawnSpec {
+            scene: self.scene,
+            category: EntityCategory::Avatar,
+            transform: Transform {
+                pos,
+                rot: Vec3::ZERO,
+            },
+            visibility: Visibility::Always,
+            authority: AuthorityRule::Owner(OWNER),
+            id: SpawnId::Allocate,
+        };
+        let avatar = spawn_entities(&mut self.world, vec![(Some(avatar), spec)], MEET).unwrap()[0];
+
+        let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
+        let marker = Avatar { avatar_id: AVATAR };
+        let on_field = OnField { slot: 0, weapon_id };
+        self.world
+            .entity_mut(avatar)
+            .insert((marker, on_field, CurrentAvatar));
+
+        activate_view(&mut self.world, owner, None);
+        self.settle();
     }
 
     pub fn leave_scene(&mut self) {
