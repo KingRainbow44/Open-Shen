@@ -9667,7 +9667,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [x] **In-game:** `quest accept 701608 --force @<uid>`, then `train call @<uid>` standing farther than 35 m from (8731.4, 292.8, 6488.9) in scene 3, then again within 35 m of it; the step (`CALL_PLAYER_TRAIN_IN_RANGE` 3 35) stays open after the first call and finishes on the second.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": `CALL_PLAYER_TRAIN_IN_RANGE` is read as a call made from inside the range)
   - [ ] **In-game:** `quest accept 701129 --force @<uid>` with widget 220133 in the bag, then put it in the gadget slot; the step (`SPECIFIC_WIDGET_ATTACHED` 220133) finishes on that slot change, and at its start when the widget already sits there.
-    - waiting: client recovery (a runtime read of the 7.2 client: its widget config of 220133, which the pack's `ConfigWidgetNew` lacks, so feature-widget refuses to slot it; 701608's hint ties it to the train, 059 12-03)
+    - waiting: build (a pack `ConfigWidgetNew` row for 220133 as the 7.2 client holds it, `tags` `[ActionPanel]` and `cdGroup` 19, then lifting `UNBUILT_WIDGET_ATTACH`; 059 12-06)
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types":
       `SPECIFIC_WIDGET_ATTACHED` is read as the widget sitting in a slot; 7016's 701608 names 220133
       in its guide hint `QUEST_GUIDE_HINT_OPEN_BAG_ITEM` for the train call, so the glasses may

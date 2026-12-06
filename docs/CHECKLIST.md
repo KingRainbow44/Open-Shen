@@ -587,6 +587,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
 ### Waiting
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
+- [ ] build (a pack `ConfigWidgetNew` row for widget 220133 as the 7.2 client holds it, `tags` `[ActionPanel]` and `cdGroup` 19, then lifting `UNBUILT_WIDGET_ATTACH`, 059 12-06): QST-59 (test)
 - [ ] build (who holds item 206, the pose shop coin: the 7.2 client reads it from `PLAYER_ROLE_COMBAT_COIN` (10053), the prop the Theater's run coin writes here; 055 open question 1): FEA-40 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
@@ -603,7 +604,6 @@ queued: builds, client recovery by method, then server data.
 
 - [ ] client recovery (IDA: what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
 - [ ] client recovery (IDA: the Wonderland play messages main lacks, with those plays): QST-145 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: the 7.2 widget config of 220133, which the pack's `ConfigWidgetNew` lacks, 059 12-03): QST-59 (test)
 - [ ] client recovery (the version dump, then IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: trace RVA 0xBDB6C30, the `AvatarChangeAnimHashReq` builder, with its caller while switching avatars and walking, sprinting and standing; caller 0xA9B2FA0 is an animator state event, 0x10FF4490 the humanoid move tick, 009 12-04): ACC-297 (test)
 - [ ] client recovery (a runtime read of the 7.2 client at worktop 102001 of group 133314102, gadget 70350082, which appears with `is_enable_interact` and option 177 but shows no prompt while worktops of 70360001 do: read its gadget row's flag at offset 0x68 (`AEJOIFBFFLF`, a column 3.4 lacks, set on 160 gadgets among them the other sandworm starters 70350083 and 70350084; the interaction component's own interact check reads no gadget row), whether its interaction component lists option 177, and whether its field (`CircleR1.5`, `AllAvatars`) reports the avatar inside, C-27): DUN-14 (test), DUN-15 (test)
