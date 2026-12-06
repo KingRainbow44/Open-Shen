@@ -11,7 +11,7 @@ use open_shen_types::{ConfigId, DungeonId, GroupId, ItemLimitType};
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_gadget::GeneralReward;
-use open_shen_world_group::api::spawn_by_config;
+use open_shen_world_group::api::spawn_by_config_with;
 use open_shen_world_group::group::{Group, GroupMembers, MemberKind};
 use open_shen_world_group::pool_tide::{FromMonsterPool, MonsterPools};
 use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
@@ -183,13 +183,13 @@ fn create_camp_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, S
     let reward = dungeon_context::slab_camp_reward(data.activity(), oneoff, cx.frame.group_id);
     let reward = reward.ok_or_else(|| refused("no camp reward"))?;
 
-    let gadget = spawn_by_config(cx.world, group, MemberKind::Gadget, ConfigId(config_id))?;
     let players = BTreeSet::from([cx.frame.owner_uid]);
     let reward = GeneralReward {
         item_limit: ItemLimitType::ACTIVITY_CHANNELLER_SLAB,
         ..GeneralReward::for_players(reward, players)
     };
-    cx.world.entity_mut(gadget).insert(reward);
+    let config = ConfigId(config_id);
+    spawn_by_config_with(cx.world, group, MemberKind::Gadget, config, reward)?;
 
     Ok(0)
 }
