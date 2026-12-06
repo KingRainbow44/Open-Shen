@@ -127,8 +127,9 @@ authorities read.
   `GrantedTalents` change (config abilities, the `avatarAbilities` of each level entity config
   its scene holds, in order (`scene_levels`), `defaultAvatarAbilities`, then grants in source order, then the owner's avatar ability
   groups;
-  talent `ModifyAbility` specials, then `AbilityOverrideExcelConfigData` values (any holder), into
-  the server override map before the added hooks run, those under 7.2's unnamed
+  talent `ModifyAbility` specials (the holder's top owner's talents, else its own), then
+  `AbilityOverrideExcelConfigData` values (any holder), into the server override map before the
+  added hooks run, those under 7.2's unnamed
   `Hexenzirkel` condition left out, `UnlockTalentParam` into `TalentParams`),
   `sync_field_grants` (official `RefreshAbilityGuard` of a team change: the same sync for every
   listed avatar, run by the seam before a team change's scene team update so it carries every

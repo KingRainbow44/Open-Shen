@@ -11,6 +11,7 @@ use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::level_config::LevelConfigs;
 use tracing::{debug, warn};
 
+use crate::exec::actions::top_owner;
 use crate::exec::mixins::attach_ability;
 use crate::exec::predicates::{FeatureTags, GadgetEntityType};
 use crate::group::avatar_group_wanted;
@@ -476,11 +477,12 @@ fn talent_effects(data: &ResourcePack, granted: &GrantedTalents) -> TalentEffect
     effects
 }
 
-/// Official `refreshServerTalentOverrideMap`: the talent change, then the excel override value.
+/// Official `refreshServerTalentOverrideMap`: the top owner's talent change, then the excel value.
 pub(crate) fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[InstancedAbilityId]) {
     let data = world.resource::<GameData>().0.clone();
+    let top = top_owner(world, entity).unwrap_or(entity);
     let specials = world
-        .get::<GrantedTalents>(entity)
+        .get::<GrantedTalents>(top)
         .map(|granted| talent_effects(&data, granted).specials)
         .unwrap_or_default();
     let overrides = &data.ability().special_overrides;
@@ -581,6 +583,7 @@ mod tests {
         AbilityOverrideRow, AbilityTables, AvatarTables, OpenConfigTable, SpecialOverrides,
     };
     use open_shen_types::{EntityCategory, Vec3};
+    use open_shen_world_combat::KillHooks;
     use open_shen_world_scene::aoi::Visibility;
     use open_shen_world_scene::authority::AuthorityRule;
     use open_shen_world_scene::entity::{
@@ -785,6 +788,32 @@ mod tests {
 
         let seen = &harness.world.resource::<SeenOnAdd>().0;
         assert_eq!(seen, &[Some(0.75), Some(0.75)]);
+    }
+
+    #[derive(Component)]
+    struct TestOwner(Entity);
+
+    fn test_owner(world: &World, entity: Entity) -> Option<Entity> {
+        world.get::<TestOwner>(entity).map(|owner| owner.0)
+    }
+
+    #[test]
+    fn an_ability_on_an_owned_gadget_takes_its_top_owners_talent_change() {
+        let mut harness = Harness::new();
+        let talents = vec![talent("Talent_A", &[0.25, 0.5])];
+        let avatar = talented_avatar(&mut harness, Vec::new(), talents);
+        harness.world.insert_resource(KillHooks {
+            gadget_owner: Some(test_owner),
+            ..KillHooks::default()
+        });
+        let middle = harness.world.spawn(TestOwner(avatar)).id();
+        let gadget = harness.world.spawn(TestOwner(middle)).id();
+        let wanted = Wanted::named("Test_Guarded", "Default", Origin::Config);
+
+        reconcile(&mut harness.world, gadget, &[wanted]);
+
+        let guarded = instance(&harness, gadget, GUARDED);
+        assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), Some(0.75));
     }
 
     #[test]
