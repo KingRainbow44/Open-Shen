@@ -8318,7 +8318,7 @@ Crates: world-combat (`buff.rs`, `creature_buff.rs`, `satiation.rs`, `persist.rs
   - unit-tested: world-combat `satiation_decays_at_point_three_per_second_after_the_penalty`, `a_decayed_satiation_is_written_back_and_no_longer_encoded`, `satiation_is_saved_refreshed_to_the_save_time`, `a_loaded_full_avatar_decays_from_the_load_as_the_burst_says`, `the_avatar_info_carries_the_stored_satiation_in_hundredths`, `the_login_entry_runs_the_stored_satiation_from_the_player_s_time`, `a_zero_decay_rate_still_gives_the_avatar_a_blank_entry`; player-core `the_burst_sends_every_avatar_s_satiation_after_the_expeditions`
   - [x] **In-game:** eat healing dishes until full, log out and back in at once; the next dish is still refused, and eating works again once the rest of the penalty and decay has run.
   - [x] **In-game:** eat healing dishes until full, log out and back in at once; the character's satiation bar still shows on their portrait in the food's target dialog (7.2 shows no satiation on the party list), and the gate trace shows the login `AvatarDataNotify` carrying props 1003 and 1004 above 0 for it.
-  - [ ] **In-game:** feed three characters until full, restart the server and log in; the burst carries `AvatarSatiationDataNotify` (9478) right after `AvatarExpeditionDataNotify`, with a `finish_time` past the player's time for each fed one, the food's use dialog shows them full, and a dish for them is refused with 672 while the client agrees.
+  - [x] **In-game:** feed three characters until full, restart the server and log in; the burst carries `AvatarSatiationDataNotify` (9478) right after `AvatarExpeditionDataNotify`, with a `finish_time` past the player's time for each fed one, the food's use dialog shows them full, and a dish for them is refused with 672 while the client agrees.
 
 ### 7.11 HP debts (Bond of Life)
 Crates: world-combat (`debt.rs`), world-ability (`exec/actions/debt.rs`, `exec/mixins/debt.rs`). Plans: 043, 045. Milestones: M3.
@@ -12425,7 +12425,7 @@ Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Mileston
   - unit-tested: proto-v72 `v72_city_tribal_info_and_total_reward_claim_take_5191_28423_26462_and_4144`; feature-exploration `a_total_reward_needs_its_count_of_tribes_at_max_level_and_pays_once`, `an_unknown_total_reward_or_one_of_another_city_is_refused`, `the_city_info_lists_its_tribes_and_only_its_taken_total_rewards`, `a_tribe_city_answers_its_info_with_every_page_closed`, `the_total_reward_claim_echoes_its_city_and_id_and_needs_the_own_world`, `tribes_round_trip`; resources `city_total_reward_rows_read_their_obfuscated_7_2_key`
   - partial: the city info (`GetCityTribalReputationInfoReq` 5191, answered on 28423) and the claim (`TakeCityReputationTotalRewardReq` 26462, answered on 4144) are answered by the recovered rule (a row needs `LLJPGFLHBBJ` of the city's tribes at their max level), the reward paid once and the taken id saved; the refusal retcodes 7207 and 7208 are agent picks (069) ; of the unused `TribalReputation` fields, `CADGKKNAGKF` and `OAOIJDKDCHM` are the bounty and donation rewards (FEA-352, FEA-353) and `LMDHIMJPCMJ`, `LBDENHFGIFO` and `HLJNNCJBMMA` are the client's own keys (069, 12-03) / `AAJDGNCEFMG` has no 7.2 client reader
   - partial: `TribalReputationInfo`'s uint32 at 15 is `total_accept_request_num` (the 7.2 name of `CityReputationInfo`'s), mapped (009, 11-30) / the info's member at 213 and `TribalReputationHuntInfo`'s 4 carry names nothing else in the 7.2 dump names, so they stay unmapped
-  - [ ] **In-game:** in Natlan with the gate trace on, open a tribe's reputation page by its page
+  - [x] **In-game:** in Natlan with the gate trace on, open a tribe's reputation page by its page
     class (the 7.2 Paimon menu has no Reputation entry); the city 6 donation info (5202), the
     tribe info (2632) and the city tribal info (5191) it asks for are answered with retcode 0, no
     error text shows and the tribe page opens.
@@ -18123,7 +18123,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
 - [x] **PRO-151** `AbilityMetaModifierChange` carries `is_durability_zero` at 3 and `is_mute_remote` at 13.
   - unit-tested: proto-v72 `v72_modifier_change_reads_durability_zero_at_3_and_mute_remote_at_13`
   - partial: the client's fields 2 and 4 are unmapped
-  - [ ] **In-game:** cast Zhongli's Jade Shield; the gate trace decodes each modifier add (`AbilityMetaModifierChange`) with no unknown field but 2 and 4, `is_mute_remote` at 13 and `is_durability_zero` at 3 only on a modifier whose durability ran out.
+  - [x] **In-game:** cast Zhongli's Jade Shield; the gate trace decodes each modifier add (`AbilityMetaModifierChange`) with no unknown field but 2 and 4, `is_mute_remote` at 13 and `is_durability_zero` at 3 only on a modifier whose durability ran out.
 - [x] **PRO-314** `AbilityMetaModifierDurabilityChange` (argument 16) carries `reduce_durability` at 5 and `remain_durability` at 9, so the server stores a 7.2 modifier's durability instead of keeping the old one.
   - unit-tested: proto-v72 `v72_modifier_durability_change_reads_the_reduce_ratio_at_5_and_the_remainder_at_9`
   - partial: the 7.2 bool at 4 has no base field and stays unmapped
