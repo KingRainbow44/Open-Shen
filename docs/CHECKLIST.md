@@ -256,6 +256,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **C-38** (waiting: pack script) Lithic Spear's Shield absorbed nothing and showed 0: the
   pack's `Card_Weapon_3114021` puts Shield points on the weapon, where official creates status
   301101 on the holder. Tests: GCG-73 (Lithic Spear).
+- [ ] **C-42** (fixed for rerun) After a Lepine-Pauline play the skill buttons stayed hidden and
+  the hand raised: the play never reached the server. Two plays had filled the support zone, so
+  the 7.2 client waited on its own pick of a support to replace. The check now starts with fewer
+  than 4 supports out. Tests: GCG-71 (Lepine-Pauline).
 - [ ] **B-57** (fixed for rerun) The music game book coin (207) and the pose shop coin (206)
   could not be held, so their shops were unbuyable. Both are now currencies on their 7.2 props
   (ACC-337), 206 on 10053, which the Theater's run coin no longer writes. Tests: ACC-337, FEA-40,
