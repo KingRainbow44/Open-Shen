@@ -8095,7 +8095,7 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - [ ] **In-game:** with `[game.ability] use_server_override_map = true` and `open_shen_world_gadget=debug`, stand in scene 3 and type `gallery start 89305 @<uid>` on stdin to start The Grey's level 3 gallery, whose team ability group `AbilityGroup_TheGrey_AreaLevelOverride_Team` holds `AreaLevelOverrideMixin` at level 20, then get hit by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; the avatar's HP bar moves by the client's numbers and the log has no "no element coeff row" line. `gallery stop 89305 @<uid>` ends it.
     - waiting: client recovery (IDA: the listeners of the 7.2 client's area level change event;
       the getter, its refresh triggers and the owner rule are read, 045 12-06)
-  - [ ] **In-game:** at world level 8, with `[game.ability] use_server_override_map = true` and `open_shen_world_gadget=debug`, start The Grey's level 3 gallery as in the first check (`AreaLevelOverrideMixin` at level 20 with its world level flag and no world level) and get hit by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; a scripted read of the 7.2 client's area level getter (address 0x14D625FF0, not an RVA) inside the gallery returns 20, not 85, and the server's debug line for that hit reads `<key> at level 20`.
+  - [x] **In-game:** at world level 8, with `[game.ability] use_server_override_map = true` and `open_shen_world_gadget=debug`, start The Grey's level 3 gallery as in the first check (`AreaLevelOverrideMixin` at level 20 with its world level flag and no world level) and get hit by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; a scripted read of the 7.2 client's area level getter (address 0x14D625FF0, not an RVA) inside the gallery returns 20, not 85, and the server's debug line for that hit reads `<key> at level 20`.
 
 ### 7.5 Kills, deaths and life state
 Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestones: M3.
@@ -17009,10 +17009,12 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
   - [x] **In-game:** stay in the world for 10 minutes; no SDK dialog appears (the 7.2 client never requests the guard ping, so the debug log has none to answer).
   - [x] **In-game:** start the 7.2 client against the all-in-one; it passes the title screen with no `FormatException` from `ConfigManager.OnGetComboConfig` in the client log and no HoYoPass `NetworkError`.
   - [ ] **In-game:** put an override `shield_load_config.json` with another `name` in `sdk.static_dir`, restart sdk; the client's login screen shows the new name.
+    - FAIL 2026-12-06 A-45: the client fetches the overridden `shield/api/loadConfig`, but its login screen and password form show no text with the shield `name` (only the HoYoverse logo), so the new name never shows.
 - [x] **PLT-246** The user agreement dialog passes: `getAgreementInfos` and `operateAgreement` answer canned JSON.
   - [x] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, log in on a fresh client install; no agreement dialog blocks the login and the log has no `unhandled` line for `/mdk/agreement/api/`.
 - [x] **PLT-247** The risk check (`POST /account/risky/api/check`) answers no risk, so the login shows no captcha.
   - [ ] **In-game:** with sdk debug logging, log in by password; no captcha appears and the log shows `/account/risky/api/check` answered, with no `unhandled` line for it.
+    - FAIL 2026-12-06 A-44: no captcha, but the 7.2 password login (`ma-passport/api/appLoginByPassword`) never requests `/account/risky/api/check`, so the log has no answer for it; its Other Account logout `ma-passport/api/logout` is unhandled (404).
 - [x] **PLT-248** The login alert announcement and picture (`getAlertAnn`, `getAlertPic`) answer empty, so no alert pops up.
   - [x] **In-game:** with sdk debug logging, reach the door screen; no alert popup shows and the log has no `unhandled` line for `getAlertAnn` or `getAlertPic`.
 - [x] **PLT-249** The client's telemetry sinks (`/sdk/dataUpload`, `/crash/dataUpload`, `/apm/dataUpload`, `/common/h5log/log/batch`, `/log`, `/log/sdk/upload`, `/h5/upload`) are accepted and dropped.
@@ -17046,7 +17048,7 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
 - [x] **PLT-48** The wish history and details pages can be replaced by a page file in `sdk.static_dir`.
   - unit-tested: sdk `a_page_in_static_dir_replaces_the_compiled_in_one`, `the_compiled_in_page_has_every_placeholder`
   - see also: FEA-27, FEA-28
-  - [ ] **In-game:** put a `gacha_record.html` with a visible marker in `sdk.static_dir`, restart sdk and open wish History; the custom page shows.
+  - [x] **In-game:** put a `gacha_record.html` with a visible marker in `sdk.static_dir`, restart sdk and open wish History; the custom page shows.
 - [x] **PLT-49** `GET /dispatch/dispatch/getGateAddress` answers the configured `[sdk] gate_address` as the client's one `address_list` entry (an IP, a bracketed v6 or a host name with its port); 404 while unset.
   - unit-tested: sdk `a_gate_endpoint_reads_an_ip_a_bracketed_v6_or_a_name_with_its_port`, `a_gate_endpoint_without_a_host_or_a_usable_port_is_refused`
   - [x] **In-game:** with `sdk.gate_address` set to the gate's advertised address and port, start the 7.2 client and log in; the sdk debug log shows `GET /dispatch/dispatch/getGateAddress -> 200 OK` and no `unhandled` line for it, and login reaches the world as before.
@@ -17076,7 +17078,7 @@ Crates: dispatch, transport (`ticket.rs`, `hotfix.rs`, `settings.rs`), crypto. P
   - [x] **In-game:** with no `[[dispatch.hotfix]]` entry (every hotfix field empty), log in; the client starts no resource download and enters the world. If it downloads, record which fields it asked for. Run 2026-11-18, with the since removed built-in 7.2 revisions: it downloaded. It fetched `/output_49291486/client_silence/General/AssetBundles/data_versions` with no base URL and stopped on `-9000`; an all-zero entry entered the world.
 - [x] **PLT-57** A client version outside `accept_versions` gets the update-required answer with the configured url; a version without a built codec answers not found. A version no region accepts is offered every region when it has a built codec, so it reaches that answer; without one the region list answers `FAIL`.
   - unit-tested: dispatch `an_unaccepted_version_answers_force_update_with_the_configured_url`, `a_built_version_no_region_accepts_is_offered_every_region`, `a_version_without_a_built_codec_no_region_accepts_is_retcode_fail_only`, `a_client_version_without_a_built_codec_answers_not_found_version_config`, `client_version_parses_prefix_and_three_numbers`, `accept_versions_are_two_numbers`, `load_config_rejects_an_accept_version_without_minor`, `a_7_2_client_where_only_7_1_is_accepted_reaches_the_force_update`
-  - [ ] **In-game:** set `accept_versions = ["7.1"]`; the 7.2 client shows the update required dialog.
+  - [x] **In-game:** set `accept_versions = ["7.1"]`; the 7.2 client shows the update required dialog.
     - FAIL 2026-12-06 A-40: the 7.2 client stops on 'Failed to connect to the server' (4205): the region list comes back without the region, so query_cur_region is never asked and no update dialog shows.
       - Fixed for rerun: a version no region accepts is now offered every region (official 3.4 keeps an outdated version bound to its regions), so the client asks query_cur_region and gets `CLIENT_FORCE_UPDATE` with the url.
 - [x] **PLT-58** Maintenance from config: a `stop_server` window answers the maintenance dialog with its message and times, except to addresses in `allow_ips` (behind a trusted proxy, the address it forwards).
@@ -17149,7 +17151,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - unit-tested: gate `a_session_without_a_token_request_closes_at_the_deadline`, `a_detected_session_outlives_the_token_deadline`, `first_frame_that_is_not_a_token_request_closes_with_login_unfinished`
 - [x] **PLT-73** Inbound client packets are decoded per version and forwarded to the game with their head's sequence and `sent_ms`; `UnionCmdNotify` is split in order (nested unions and pings inside a union dropped); unknown cmd ids, undecodable bodies and bad entity ids are dropped and counted.
   - unit-tested: gate `the_token_request_sets_the_version_and_is_forwarded_with_its_seq`, `union_is_split_in_list_order`, `forwarded_packets_carry_the_head_sent_ms_and_union_entries_share_it`, `nested_union_entry_is_dropped`, `a_ping_inside_a_union_is_dropped`, `union_over_the_entry_limit_is_dropped`, `unknown_cmd_id_is_dropped`, `invalid_entity_id_is_dropped_as_decode`, `a_body_that_does_not_decode_is_dropped_as_decode`
-  - [ ] **In-game:** open the character, inventory and map screens repeatedly for a minute; no frame is dropped as undecodable and no rate-limit close happens.
+  - [x] **In-game:** open the character, inventory and map screens repeatedly for a minute; no frame is dropped as undecodable and no rate-limit close happens.
     - FAIL 2026-12-05 D-31: each bag or map open sends 14 frames of cmd_id 27372 (field 13 packed varints), and the gate drops every one as an undecodable client packet; no rate-limit close. Fixed for rerun: the 7.2 protocol maps 27372 as `GetMultiAreaExplorePercentReq` (PRO-326), which the game answers with `GetMultiAreaExplorePercentRsp` (7858).
 - [x] **PLT-74** Every `PingReq` after the login is forwarded to the game, which answers `PingRsp`; the gate never answers pings itself.
   - unit-tested: gate `every_ping_is_forwarded`
@@ -18159,6 +18161,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - partial: the 7.2 bool at 4 has no base field and stays unmapped
   - see also: CMB-150
   - [ ] **In-game:** apply Hydro to a hilichurl and wait for the aura to fade; the gate trace decodes each argument 16 invoke with `remain_durability` falling tick by tick beside a fixed `reduce_durability` and no unknown field.
+    - FAIL 2026-12-06 A-43: every durability invoke decodes with no unknown field, but they come only on hits; while the aura fades the 7.2 client sends none, so `remain_durability` never falls tick by tick.
 - [x] **PRO-48** `EvtBeingHitNotify`'s `AttackResult` carries the amplify and add-hurt reactions (1612, 592), the hit collision's entity and force angles (14, 7), `resolved_dir` at 8, `bullet_fly_time_ms` at 1496 and the other recovered hit fields.
   - unit-tested: proto-v72 `v72_attack_result_reads_the_amplify_and_addhurt_reactions_at_1612_and_592`, `v72_hit_collision_reads_the_entity_and_force_angles_at_14_and_7`, `v72_attack_result_reads_each_recovered_hit_field_at_its_7_2_number`
   - partial: 778, 897, 547, 550, 636 and other 7.2-only `AttackResult` numbers stay unmapped
