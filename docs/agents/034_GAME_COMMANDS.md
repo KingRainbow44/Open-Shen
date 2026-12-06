@@ -255,6 +255,7 @@ pub enum CommandError {
 | `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
 | `chatban` | | `chatban <seconds> \| chatban off` | `command.chatban` | Online | custom | 033 |
 | `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
+| `avatar` | | `avatar level <avatar_id> <level>` | `command.avatar` | Online | custom | 056 |
 | `talent` | | `talent unlock <avatar_id> <count>` | `command.talent` | Online | custom | 056 |
 | `team` | | `team set <avatar_id...>` | `command.team` | Online | custom | 056 |
 | `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert [forecasts] \| weather clear` | `command.weather` | Online | custom | 039, 049 |
@@ -380,6 +381,20 @@ collide with avatar ids, so they are refused as unknown, and the other `AVATAR` 
 (`ADD_BATCH`, `DEL`, `CHANGE`, `ELEM` and the trial and slot ones) are not built. A name
 resolves through the pack's name index (`NameKind::Avatar`, `ArgReader::id`) in English only, as
 the world running a custom command does not know the caller's language (agent).
+
+`avatar level <avatar_id> <level>` is official GM `BREAK` then `LEVEL` on an owned avatar, free,
+through 056's `set_level_by_gm`: official `LEVEL` (`FormalAvatar::setLevelByGm`) only sets the
+current avatar's level and clamps it to its promote cap, so the promote level is first raised to
+the lowest `AvatarPromoteExcelConfigData` row whose `unlockMaxLevel` holds the level, as official
+`BREAK` (`setPromoteLevelByGm`) does, one step at a time and never lowered. A changed level is
+set with its exp at 0 (official keeps it) over the same paths an ascension and a level-up take:
+the inherent proud skills and depot rows the promote level opens, the rebuilt base props,
+`AvatarPropNotify` with the break level and level, `ProudSkillChangeNotify` when a proud skill
+opened, an `AvatarPromoted` event for each promote step and the `AvatarLevelUp` event. A level outside 1 to the top row's cap (90 on 7.2) is refused (`level must be in
+1..=<cap>`), and so is an avatar not owned (`<uid> has no avatar <id>`); levels 95 and 100 stay
+with the extra level path. It answers `avatar <id> of <uid> is level <n>, promote level <p>`.
+Testers use it to field own characters at a level, as the Imaginarium Theater's cast pick wants
+(C-43).
 
 `talent unlock <avatar_id> <count>` is official GM `TALENT UNLOCK <talent_id>` (`procTalent`,
 `TalentComp::forceUnlockTalent`), taken by count as requested: 056's `unlock_constellations`
@@ -1372,6 +1387,8 @@ feature each proves:
   `set_game_time_by_gm`, tested in world-scene.
 - [x] `commands.rs`: the argument test, then the stock `talent unlock` custom command over 056's
   `unlock_constellations`, tested in player-core.
+- [x] `commands.rs`: the argument test, then the stock `avatar level` custom command over 056's
+  `set_level_by_gm`, tested in player-core.
 - [x] `scene.rs`: the argument test, then `group suite` over 046's `refresh` with
   `SuiteRef::Index`.
 - [x] `scene.rs`: the argument test, then the stock `worktop` custom command over 048's
@@ -2177,3 +2194,9 @@ None.
   the target's Invokation level as official GM `GCG_GROWTH LEVEL` (074's `progress::gm_set_level`),
   so a weekly guest can be pinned on a lower level's duel. Test `gcg_level_takes_one_level`, seen
   failing on `todo!()` first. ACC-345 added with an unticked check; not run.
+- [12-06-2026] On `fix/game-avatar-level-gm` (C22 C-43): `avatar level <avatar_id> <level>` sets
+  an owned avatar's level as official GM `BREAK` then `LEVEL` (056's `set_level_by_gm`), so the
+  Theater's cast pick can be given Lv. 60 own characters. Tests
+  `avatar_level_raises_an_owned_avatar_and_the_promote_level_it_needs` and
+  `avatar_level_refuses_an_unowned_avatar_a_level_past_the_cap_and_a_bad_line`, seen failing on
+  `todo!()` first. ACC-346 added with an unticked check; not run.

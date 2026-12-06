@@ -41,6 +41,14 @@ pub(crate) struct ExpApplied {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TakenPromoteRewards(pub BTreeSet<u32>);
 
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum GmLevelError {
+    #[error("not a formal avatar")]
+    NotFormal,
+    #[error("level must be in 1..={0}")]
+    OutOfRange(u32),
+}
+
 /// Built only by `check_upgrade`.
 #[derive(Debug)]
 pub struct UpgradePlan {
@@ -358,12 +366,16 @@ pub fn promote(world: &mut World, plan: PromotePlan) {
     let Some(before) = world.get::<AvatarCore>(avatar).copied() else {
         return;
     };
+    pay(world, cost);
+    set_promote_level(world, avatar, before, before.promote_level + 1);
+}
+
+fn set_promote_level(world: &mut World, avatar: Entity, before: AvatarCore, promote_level: u32) {
     let proud_before = inherent_proud(world, avatar);
     let extra_before = skill::extra_index_of(world, avatar);
-    pay(world, cost);
 
     let after = AvatarCore {
-        promote_level: before.promote_level + 1,
+        promote_level,
         ..before
     };
     world.entity_mut(avatar).insert(after);
@@ -378,7 +390,7 @@ pub fn promote(world: &mut World, plan: PromotePlan) {
         send_proud_skill_change(world, avatar);
     }
     skill::notify_extra_levels(world, avatar, &extra_before);
-    emit_promoted(world, avatar, after.promote_level);
+    emit_promoted(world, avatar, promote_level);
 }
 
 pub(crate) fn inherent_proud(world: &World, avatar: Entity) -> Vec<u32> {
@@ -491,9 +503,17 @@ pub fn extra_level(world: &mut World, plan: ExtraLevelPlan) -> AvatarExpOutcome 
         };
     };
     pay(world, cost);
+    set_level(world, avatar, before, to_level)
+}
 
+fn set_level(
+    world: &mut World,
+    avatar: Entity,
+    before: AvatarCore,
+    level: u32,
+) -> AvatarExpOutcome {
     let after = AvatarCore {
-        level: to_level,
+        level,
         exp: 0,
         ..before
     };
@@ -501,12 +521,59 @@ pub fn extra_level(world: &mut World, plan: ExtraLevelPlan) -> AvatarExpOutcome 
     props::rebuild_base(world, avatar);
     info::write_scene_info(world, avatar);
     info::send_changed_props(world, avatar, &before);
-    emit_level_up(world, avatar, before.level, to_level);
+    emit_level_up(world, avatar, before.level, level);
 
     AvatarExpOutcome {
         old_level: before.level,
-        new_level: to_level,
+        new_level: level,
     }
+}
+
+/// Official GM `BREAK` then `LEVEL`: promote raised a step at a time to the row `level` needs.
+pub fn set_level_by_gm(
+    world: &mut World,
+    avatar: Entity,
+    level: u32,
+) -> Result<AvatarExpOutcome, GmLevelError> {
+    let (Some(avatar_id), Some(mut core)) = (
+        world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),
+        world.get::<AvatarCore>(avatar).copied(),
+    ) else {
+        return Err(GmLevelError::NotFormal);
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let rows = tables
+        .avatars
+        .get(avatar_id)
+        .map(|row| tables.promotes.get(row.avatar_promote_id))
+        .unwrap_or_default();
+    let top = rows
+        .iter()
+        .map(|row| row.unlock_max_level)
+        .max()
+        .unwrap_or(0);
+    let needed = rows
+        .iter()
+        .filter(|row| row.unlock_max_level >= level)
+        .map(|row| row.promote_level)
+        .min();
+    let Some(needed) = needed.filter(|_| level > 0) else {
+        return Err(GmLevelError::OutOfRange(top));
+    };
+
+    for promote_level in core.promote_level + 1..=needed {
+        set_promote_level(world, avatar, core, promote_level);
+        core.promote_level = promote_level;
+    }
+    if level == core.level {
+        return Ok(AvatarExpOutcome {
+            old_level: level,
+            new_level: level,
+        });
+    }
+
+    Ok(set_level(world, avatar, core, level))
 }
 
 /// 7.2 only: the level reaches the client by `AvatarPropNotify`, both levels 0 on a refusal.
@@ -625,7 +692,7 @@ pub(crate) fn on_avatar_promote_get_reward(
 mod tests {
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::AvatarPropNotify;
-    use open_shen_resources::Table;
+    use open_shen_resources::{MultiTable, Table};
     use open_shen_types::{EntityId, FightProp, SkillDepotId};
 
     use super::*;
@@ -634,7 +701,7 @@ mod tests {
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
         AVATAR_EXP_7_2, GEM, HEROS_WIT, Harness, NOW, ORE, OTHER_AVATAR, PROMOTE_REWARD, STELLA,
-        WANDERERS_ADVICE,
+        WANDERERS_ADVICE, avatar_tables, test_pack,
     };
     use crate::item::{count, grant};
 
@@ -643,7 +710,10 @@ mod tests {
     }
 
     fn with_avatar() -> (Harness, Entity, Guid) {
-        let mut harness = Harness::spawned();
+        avatar_in(Harness::spawned())
+    }
+
+    fn avatar_in(mut harness: Harness) -> (Harness, Entity, Guid) {
         let player = harness.player;
         let reason = ActionReasonType::ADD_AVATAR;
         let outcome = obtain(
@@ -1206,6 +1276,108 @@ mod tests {
         assert_eq!(short.err(), Some(Retcode::ITEM_COUNT_NOT_ENOUGH));
         assert_eq!(count(&harness.world, player, STELLA), 1);
         assert_eq!(core(&harness, avatar), (45, 0, 1));
+    }
+
+    #[test]
+    fn the_gm_level_raises_the_promote_level_to_the_lowest_row_that_allows_it() {
+        let (mut harness, avatar, guid) = with_avatar();
+
+        let outcome = set_level_by_gm(&mut harness.world, avatar, 30);
+
+        let raised = AvatarExpOutcome {
+            old_level: 1,
+            new_level: 30,
+        };
+        assert_eq!(outcome, Ok(raised));
+        assert_eq!(core(&harness, avatar), (30, 0, 1));
+        let data = harness.world.resource::<GameData>().0.clone();
+        let rebuilt = props::base_props(data.avatar(), OTHER_AVATAR, 30, 1).unwrap();
+        let sources = harness.world.get::<PropSources>(avatar).unwrap();
+        let base = sources.get(PropSource::Base).unwrap();
+        assert!(rebuilt.0.iter().all(|prop| base.0.contains(prop)));
+
+        let sent = harness.sent();
+        let props: Vec<_> = sent
+            .iter()
+            .filter_map(|packet| AvatarPropNotify::try_from(packet.clone()).ok())
+            .flat_map(|notify| notify.prop_map)
+            .collect();
+        assert_eq!(props, [(1002, 1), (4001, 30)]);
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        assert!(kinds.contains(&MessageKind::ProudSkillChangeNotify));
+        harness.settle();
+        let events = harness.events();
+        let promoted = PlayerEventKind::AvatarPromoted {
+            guid,
+            promote_level: 1,
+        };
+        let level_up = PlayerEventKind::AvatarLevelUp {
+            guid,
+            old_level: 1,
+            new_level: 30,
+        };
+        assert!(events.contains(&promoted));
+        assert!(events.contains(&level_up));
+    }
+
+    #[test]
+    fn the_gm_level_emits_one_promoted_event_for_each_promote_step() {
+        let mut tables = avatar_tables();
+        let promote_id = tables.avatars.get(OTHER_AVATAR).unwrap().avatar_promote_id;
+        let row = |promote_level, unlock_max_level| AvatarPromoteRow {
+            avatar_promote_id: promote_id,
+            promote_level,
+            unlock_max_level,
+            ..Default::default()
+        };
+        tables.promotes =
+            MultiTable::from_rows("promotes", vec![row(0, 20), row(1, 40), row(2, 50)]);
+        let mut pack = test_pack();
+        pack.set_avatar(tables);
+        let harness = Harness::restored_on(pack, &SaveEnvelope::default(), NOW, true);
+        let (mut harness, avatar, guid) = avatar_in(harness);
+
+        set_level_by_gm(&mut harness.world, avatar, 45).unwrap();
+
+        assert_eq!(core(&harness, avatar), (45, 0, 2));
+        harness.settle();
+        let promoted: Vec<_> = harness
+            .events()
+            .into_iter()
+            .filter_map(|event| match event {
+                PlayerEventKind::AvatarPromoted {
+                    guid: promoted,
+                    promote_level,
+                } if promoted == guid => Some(promote_level),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(promoted, [1, 2]);
+    }
+
+    #[test]
+    fn the_gm_level_keeps_a_promote_level_that_already_allows_it() {
+        let (mut harness, avatar, _) = with_avatar();
+
+        set_level_by_gm(&mut harness.world, avatar, 20).unwrap();
+        assert_eq!(core(&harness, avatar), (20, 0, 0));
+
+        set_core(&mut harness, avatar, 40, 0, 1);
+        set_level_by_gm(&mut harness.world, avatar, 10).unwrap();
+        assert_eq!(core(&harness, avatar), (10, 0, 1));
+    }
+
+    #[test]
+    fn the_gm_level_refuses_zero_and_a_level_past_the_top_cap() {
+        let (mut harness, avatar, _) = with_avatar();
+        harness.sent();
+
+        for refused in [0, 41] {
+            let outcome = set_level_by_gm(&mut harness.world, avatar, refused);
+            assert_eq!(outcome, Err(GmLevelError::OutOfRange(40)), "{refused}");
+        }
+        assert_eq!(core(&harness, avatar), (1, 0, 0));
+        assert!(harness.sent().is_empty());
     }
 
     #[test]
