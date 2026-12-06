@@ -24,6 +24,7 @@ pub struct FieldView {
     pub field_show: u32,
     /// The side's whole reserve lineup, entered cards included, as official `waiting_list`.
     pub reserve: Vec<ReserveCard>,
+    pub discover_refreshes: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +112,7 @@ impl Duel {
             card_back: seat.card_back,
             field_show: seat.field_show,
             reserve: seat.reserve.clone(),
+            discover_refreshes: field.discover_refreshes,
         }
     }
 

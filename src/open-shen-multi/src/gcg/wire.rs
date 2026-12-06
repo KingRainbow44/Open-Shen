@@ -793,6 +793,7 @@ pub(crate) fn duel_snapshot(
                     ..GCGWaitingCharacter::default()
                 })
                 .collect(),
+            refresh_count: field.discover_refreshes,
             ..GCGPlayerField::default()
         })
         .collect();
@@ -1727,6 +1728,40 @@ mod tests {
             })
             .collect();
         assert_eq!(lists, [vec![], vec![(1101, 2)]]);
+    }
+
+    #[test]
+    fn the_snapshot_carries_each_side_s_discover_refreshes_as_its_refresh_count() {
+        let catalog = test_catalog();
+        let setup = DuelSetup {
+            rule: TestCatalog::RULE,
+            first: FirstHand::Fixed(Controller::A),
+            seats: [seat_setup(SeatKind::Built), seat_setup(SeatKind::Built)],
+            timers: None,
+            mode: DuelMode {
+                discover_refreshes: 2,
+                ..DuelMode::default()
+            },
+            last_round: None,
+        };
+        let duel = Duel::new(&catalog, setup, 1).unwrap();
+        let meta = RoomMeta {
+            duel_id: 1,
+            verify_code: 0,
+            business: 18,
+            game_id: 26,
+            seats: [SeatShow::default(), SeatShow::default()],
+            epoch_ms: 0,
+        };
+
+        let snapshot = duel_snapshot(&duel, &catalog, Controller::B, &meta, 0, &[]);
+
+        let counts: Vec<u32> = snapshot
+            .field_list
+            .iter()
+            .map(|field| field.refresh_count)
+            .collect();
+        assert_eq!(counts, [2, 2]);
     }
 
     #[test]

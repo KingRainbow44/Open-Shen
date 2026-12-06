@@ -882,8 +882,9 @@ starts each side at `discover_refreshes` (multi's `ARTISTRY_DISCOVER_REFRESHES`,
 "Automatic Artistry runs") and sends each side's `discover_refresh_count` at its start. Op 3 is
 taken in the preparation (`AUTO_BATTLE_CARD_PRE_MAIN`, 15), the one phase that allows both sides
 while the lineup can still change (agent: the client checks only its controller permission);
-every other phase still refuses it. The player field's count (623) stays unsent on the base
-schema.
+every other phase still refuses it. The duel snapshot carries each side's count as the player
+field's `refresh_count` (base 18, 7.2 623), which the 7.2 client's duel load copies into the
+side's count (12-06-2026).
 
 Subjects (lines for 011's catalogue, all `Q` except pushes; `{part}` is 036's partition token,
 rendered `p<n>` by 011's grammar: `p0` for `mp` and `match`, `of_key(duel_id)` for a duel, `of_uid`
@@ -1638,3 +1639,8 @@ each proves:
 - [12-02-2026] (05:00:00) Review fix on `feat/feature-match-general-match-start` (FEA-382): a
   general pass forms several teams, each unit joining the first it fits or starting its own, as
   official `GeneralMatchPool::processSingleMatchUnit`. Test seen failing first.
+- [12-06-2026] (17:18:24) GCG-30 on `feat/gcg-partials`: `duel_snapshot` fills
+  `GCGPlayerField.refresh_count` from the side's discover refreshes (`FieldView`'s
+  `discover_refreshes`), now that the base schema holds the field. Test
+  `the_snapshot_carries_each_side_s_discover_refreshes_as_its_refresh_count` seen failing first.
+  In-game check under GCG-30, not run.
