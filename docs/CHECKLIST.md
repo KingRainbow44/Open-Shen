@@ -205,6 +205,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   before `DungeonSettleNotify`; official settles the dungeon first, and now so do we. Tests: FEA-267.
 - [ ] **D-21** (built) `dailytask claim` takes the day's commission score reward as Katheryne's
   talk does, so PRO-239's `DailyTaskScoreRewardNotify` can be seen. Tests: QST-275, then PRO-239.
+- [ ] **D-32** (fixed for rerun) `mail global revoke` answered ok but left the delivered,
+  unopened copies in the mailbox, live and after a relog. A revoke now drops every copy on the
+  mailbox's next fetch, as official muip's delete by ticket, and every game refetches at once and
+  sends an online client the drop in `MailChangeNotify` (036, 065). Tests: PLT-208.
 - [ ] **C-32** (fixed for rerun) Mavuika as the opening active character: the 7.2 client refused
   every action ("Character has insufficient Fighting Spirit") until her Fighting Spirit token was
   sent. Her row's starting tokens (Fighting Spirit 0, gauge 6) are now on her card from the duel
