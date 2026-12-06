@@ -16385,7 +16385,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
 - [x] **GCG-78** NPC guest decks play their monsters' mechanics (wards, shields, revives, absorbed elements, stuns).
   - unit-tested: gcg-engine `starter_deck_duels_against_each_scripted_deck_run_a_few_rounds`
   - [ ] **In-game:** challenge NPC guest Patton (game 1013); the Cryo Abyss Mage starts with Cryo Ward and Cryo applied, and the Anemoboxer's Stormwind Barrier shields 2 while it prepares Avenging Squall.
-  - [ ] **In-game:** against Patton (game 1013), hit the Cryo Abyss Mage twice with reactions on its Cryo; Cryo Ward takes all damage until then, breaks on the second, and the Mage is Stunned.
+  - [x] **In-game:** against Patton (game 1013), hit the Cryo Abyss Mage twice with reactions on its Cryo; Cryo Ward takes all damage until then, breaks on the second, and the Mage is Stunned.
   - [ ] **In-game:** challenge NPC guest Maruf (game 1165); bring the Abyss Lector to 0 HP, it heals to 4 and Aegis of Abyssal Flame appears, and Electro Crystal Core saves the Electro Hypostasis.
   - [ ] **In-game:** against Maruf (game 1165), break Aegis of Abyssal Flame; every one of your characters takes 1 Piercing DMG.
   - [ ] **In-game:** against Maruf with Chains of Warding Thunder summoned, switch twice in a round; the first switch costs 2 dice, the second 1.
