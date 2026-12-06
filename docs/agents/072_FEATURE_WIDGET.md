@@ -2002,3 +2002,18 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   the meter) answers 1598 too, as official's `strictSubVarValue` returns `setVarValue`'s failure.
   The crystal's ability group rides the quick-use slot as the attach ability trigger it extends
   in official 3.4.
+- [12-06-2026] (10:55:31) Client recovery, the widget rows the pack lacks: a passive runtime read
+  of the 7.2 client's widget config map lists 132 widgets, the pack 105, so 27 are missing:
+  200005 to 200007, 220114 to 220118, 220120 to 220132 and 220134 to 220139 (220133 is already in
+  the pack). Every field of each, the runtime class and the pack `$type` its class shares, was
+  read for the pack tooling to add. Kinds: 200007 `ConfigWidgetToyGadgetBuilder`; 220114
+  `ConfigWidgetToyCamera`; 220115, 220120 and 220137 `ConfigWidgetToyAbilityGroupGenerator`;
+  220116, 220117 and 220129 `ConfigWidgetToyOpenPage`; 220118 and 220139
+  `ConfigWidgetToyTakePhoto`; 220122, 220128 and 220135 `ConfigWidgetScanCamera`; 220127
+  `ConfigWidgetToyAnchorPoint`; 220121 and 220138 share a class with a pack row, as do 220124 to
+  220126, 220131 and 220134. Six classes have no pack peer, so their `$type` is still unknown:
+  200005 and 200006 (one class), 220123, 220130, 220132 and 220136.
+  - The 7.2 cooldown groups add 46 to 51 (`coolDownSuccess` 5, 5, 120, 60, 5 and 5); group 1 is
+    120 in the client against the pack's 300.
+  - Pack rows that differ from the client: 220106 sits in cooldown group 46, not 24, and 220133
+    carries `allowCityId` 8, which its pack row lacks.

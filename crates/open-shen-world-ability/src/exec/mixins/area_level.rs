@@ -1,5 +1,5 @@
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ConfigMixin, MixinParams};
+use open_shen_resources::{AreaLevelOverrideParams, ConfigMixin, MixinParams};
 use open_shen_world_scene::ids::InScene;
 
 use crate::exec::mixins::MixinSlot;
@@ -12,7 +12,7 @@ pub(super) const HOOKS: MixinHooks = MixinHooks {
     on_owner_killed: None,
 };
 
-/// The 7.2 client's level manager override list, in the order added; read by holder's scene.
+/// The 7.2 client's held `AreaLevelOverrideMixin`s, in the order added; read by holder's scene.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AreaLevelOverrides(Vec<AreaLevelOverride>);
 
@@ -20,24 +20,38 @@ pub(crate) struct AreaLevelOverrides(Vec<AreaLevelOverride>);
 struct AreaLevelOverride {
     holder: Entity,
     slot: MixinSlot,
-    level: u32,
+    params: AreaLevelOverrideParams,
 }
 
-/// The 7.2 client's area level: the last override whose holder stands in `scene`, else None.
-pub fn area_level_override(world: &World, scene: Entity) -> Option<u32> {
-    let overrides = world.get_resource::<AreaLevelOverrides>()?;
-    let held = |listed: &&AreaLevelOverride| {
+/// What the overrides held in a scene give the 7.2 client's area level getter.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeldAreaLevel {
+    /// The last listed override's level, which stands in for the layout area's.
+    pub level: Option<u32>,
+    /// The last world level flagged override's world level, which stands in for the player's.
+    pub world_level: Option<u32>,
+}
+
+/// The 7.2 client's area manager and world module lists, kept to overrides held in `scene`.
+pub fn held_area_level(world: &World, scene: Entity) -> HeldAreaLevel {
+    let Some(overrides) = world.get_resource::<AreaLevelOverrides>() else {
+        return HeldAreaLevel::default();
+    };
+    let mut held = overrides.0.iter().rev().filter(|listed| {
         world
             .get::<InScene>(listed.holder)
             .is_some_and(|at| at.scene == scene)
-    };
+    });
 
-    overrides
-        .0
-        .iter()
-        .rev()
-        .find(held)
-        .map(|listed| listed.level)
+    HeldAreaLevel {
+        level: held
+            .clone()
+            .find(|listed| listed.params.listed)
+            .map(|listed| listed.params.level),
+        world_level: held
+            .find(|listed| listed.params.sets_world_level)
+            .map(|listed| listed.params.world_level),
+    }
 }
 
 fn list_override(
@@ -49,14 +63,14 @@ fn list_override(
     let MixinParams::AreaLevelOverride(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
-    if !params.listed {
+    if !params.listed && !params.sets_world_level {
         return Ok(());
     }
 
     let listed = AreaLevelOverride {
         holder: ctx.entity,
         slot,
-        level: params.level,
+        params: *params,
     };
     let mut overrides = world
         .remove_resource::<AreaLevelOverrides>()
@@ -87,7 +101,7 @@ fn drop_override(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{AreaLevelOverrideParams, LocalId, MixinKind, Site};
+    use open_shen_resources::{LocalId, MixinKind, Site};
     use open_shen_types::FightProp;
 
     use super::*;
@@ -101,7 +115,26 @@ mod tests {
     };
 
     fn override_site(level: u32, listed: bool) -> (LocalId, Site) {
-        let params = AreaLevelOverrideParams { level, listed };
+        let params = AreaLevelOverrideParams {
+            level,
+            listed,
+            ..AreaLevelOverrideParams::default()
+        };
+        params_site(params)
+    }
+
+    /// An unlisted override flagged to set the world level to `world_level`.
+    fn world_level_site(world_level: u32) -> (LocalId, Site) {
+        let params = AreaLevelOverrideParams {
+            world_level,
+            level: 20,
+            sets_world_level: true,
+            ..AreaLevelOverrideParams::default()
+        };
+        params_site(params)
+    }
+
+    fn params_site(params: AreaLevelOverrideParams) -> (LocalId, Site) {
         (
             SITE,
             mixin(
@@ -111,14 +144,18 @@ mod tests {
         )
     }
 
-    fn scene_level(stage: &Stage) -> Option<u32> {
+    fn held(stage: &Stage) -> HeldAreaLevel {
         let scene = stage
             .harness
             .world
             .get::<InScene>(stage.avatar)
             .unwrap()
             .scene;
-        area_level_override(&stage.harness.world, scene)
+        held_area_level(&stage.harness.world, scene)
+    }
+
+    fn scene_level(stage: &Stage) -> Option<u32> {
+        held(stage).level
     }
 
     #[test]
@@ -155,6 +192,45 @@ mod tests {
         stage.ability(avatar, vec![override_site(20, false)], &[]);
 
         assert_eq!(scene_level(&stage), None);
+    }
+
+    #[test]
+    fn a_world_level_flagged_override_sets_its_scene_s_world_level_until_removed() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let avatar = stage.avatar;
+
+        let id = stage.ability(avatar, vec![world_level_site(0)], &[]);
+        assert_eq!(held(&stage).world_level, Some(0));
+
+        detach_ability(&mut stage.harness.world, avatar, id);
+        assert_eq!(held(&stage).world_level, None);
+    }
+
+    #[test]
+    fn the_last_world_level_flagged_override_wins() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+
+        stage.ability(avatar, vec![world_level_site(0)], &[]);
+        stage.ability(monster, vec![world_level_site(4)], &[]);
+
+        assert_eq!(held(&stage).world_level, Some(4));
+    }
+
+    #[test]
+    fn the_two_flags_feed_their_own_lists() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+
+        stage.ability(avatar, vec![override_site(35, true)], &[]);
+        assert_eq!(held(&stage).world_level, None);
+
+        stage.ability(monster, vec![world_level_site(0)], &[]);
+        let expected = HeldAreaLevel {
+            level: Some(35),
+            world_level: Some(0),
+        };
+        assert_eq!(held(&stage), expected);
     }
 
     #[test]
@@ -196,7 +272,7 @@ mod tests {
             ..left
         });
 
-        assert_eq!(area_level_override(world, left.scene), None);
-        assert_eq!(area_level_override(world, entered), Some(20));
+        assert_eq!(held_area_level(world, left.scene).level, None);
+        assert_eq!(held_area_level(world, entered).level, Some(20));
     }
 }

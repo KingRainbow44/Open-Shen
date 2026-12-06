@@ -3944,3 +3944,18 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   `main_7011_needs_feature_widget_and_no_other_plugin` and
   `the_7_2_glasses_220133_sit_in_quick_use_with_no_kind` (pack). In-game check under QST-59,
   not run.
+- [12-06-2026] (11:30:00) Client recovery for QST-77 and QST-102 on
+  `docs/client-recovery-12-06-5` (the maintainer-supplied 7.2 version dump matched against the
+  7.0 names, then the 7.2 client's classes):
+  - `QuestSceneryInfoUpdateNotify` is 7.2 cmd 7226 (7.0's 21478): `info` at 4, a
+    `QuestSceneryInfo` whose scenery list is at 7. A `QuestScenery` carries its
+    `QuestSceneryState` at 12 (none 0, pausing 1, running 2, finish 3) and two uint32s at 5 and
+    3; which is the scenery id and which the sub scenery id is unread (7.0 had them at 7 and 10).
+    No other message embeds the info, so the client learns sceneries only from this notify.
+  - Weapon modes: the 7.2 `Weapon` gains a bool at 5 and `SceneWeaponInfo` the same bool at 10,
+    both absent from 7.0 and base. It is the likely carrier of `CHANGE_WEAPON_MODE`'s 0 or 1
+    (weapon 11428), not confirmed: no client reader of it was traced.
+  - Holy soil and events items: no 7.2 message was matched; the events handbook page reads its
+    entries from a view model whose source module is untraced.
+  - Not built: the scenery notify needs the protocol repository (outside this task) and the
+    field order above; the rest still waits on client recovery.

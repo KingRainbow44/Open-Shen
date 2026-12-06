@@ -34,7 +34,7 @@ use crate::ids::InstancedAbilityId;
 use crate::instance::Abilities;
 use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers};
 
-pub use area_level::area_level_override;
+pub use area_level::{HeldAreaLevel, held_area_level};
 pub(crate) use climate::climate_resist_ratio;
 pub(crate) use frigid::{meter_owner, seed_team_meter};
 pub(crate) use phlogiston::route as route_phlogiston;
