@@ -11523,7 +11523,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - unit-tested: player-watcher `consume_resin_counts_only_original_resin_paid`, `the_reunion_gift_kinds_are_recovered_a_leaf_and_a_resin_spend`
   - crates: player-watcher (`table/item.rs`)
   - see also: FUT-13
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, clear a domain for 20 Original Resin; mission 72004 shows 20/150 and cross mission 73006 20/1200. Claim a normal boss's reward for 40 more; they show 60/150 and 60/1200, and a relog keeps both.
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, clear a domain for 20 Original Resin; mission 72004 shows 20/150 and cross mission 73006 20/1200. Claim a normal boss's reward for 40 more; they show 60/150 and 60/1200, and a relog keeps both.
 - [x] **FEA-47** Monster-death and weekly boss missions count for every player who fought the monster, host and guest alike in co-op (`MpMonsterKilled`, `BossKilledByHate`).
   - crates: player-watcher, game (`seam/watcher.rs`)
   - [ ] **In-game:** in co-op, defeat the open-world weekly boss of scene 3 group 133002259 (config
@@ -16752,7 +16752,6 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - see also: WLD-33, PLT-75
   - [x] **In-game:** in co-op with a guest, as the host with four avatars in the team, press the number key of an avatar outside your two on the field; nothing switches.
   - [x] **In-game:** in co-op, change the co-op team from the party screen; your share of the field shows the picked avatars led by the picked lead, and leaving co-op brings back team one.
-    - FAIL 2026-12-06 B-68: the guest's search for host 100000063 answered `PLAYER_NOT_ONLINE` (140) and its online list came back empty. Fixed for rerun: no server change; 63 runs started quest 4006810, an `isMpBlock` step, so its `IS_MP_MODE_AVAILABLE` is 0 and official `updateMpPlayerInfo` unlists it (MP-4, MP-5). Rerun with a host whose Co-Op Mode shows no quest badge, or after `questblock unlock @<host uid>` (ACC-319).
   - [x] **In-game:** in co-op, pick a new lead for your co-op team on the party screen, close it and at once press the number key of your other avatar on the field; nothing switches for about 3 s and the gate trace shows no `ChangeAvatarReq` (the 7.2 client holds that cooldown itself; the server's refusal is unit-tested), then the same key switches with `retcode` 0.
   - [ ] **In-game:** as host, set a two-avatar co-op team, then let the last guest leave; you keep that co-op team and party edits still send `ChangeMpTeamAvatarReq` (official: the world stays co-op), and "Return to Single-Player" reconnects you into your selected team.
     - FAIL 2026-12-06 B-68: the guest's search for host 100000063 answered `PLAYER_NOT_ONLINE` (140) and its online list came back empty. Fixed for rerun: no server change; 63 runs started quest 4006810, an `isMpBlock` step, so its `IS_MP_MODE_AVAILABLE` is 0 and official `updateMpPlayerInfo` unlists it (MP-4, MP-5). Rerun with a host whose Co-Op Mode shows no quest badge, or after `questblock unlock @<host uid>` (ACC-319).
