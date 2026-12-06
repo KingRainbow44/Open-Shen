@@ -16806,7 +16806,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - [x] **In-game:** with A in B's world, A opens the co-op menu, browses it and closes it without
     pressing a leave button; A stays in B's world and the gate trace shows no
     `ChangeWorldToSingleModeReq` (6686) from A.
-  - [ ] **In-game:** A notes its spot in its own world, joins B's world far from that spot, enters
+  - [x] **In-game:** A notes its spot in its own world, joins B's world far from that spot, enters
     a co-op domain with B, leaves it, then returns to its own world; A loads at the noted spot, not
     at B's domain entrance.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
