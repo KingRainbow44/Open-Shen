@@ -252,6 +252,7 @@ pub(crate) fn import_blocks(req: ImportBlocksReq) -> Result<ImportBlocks, Invali
         uid: uid(req.uid)?,
         expected: DataVersion(req.expected_data_version),
         blocks: blocks.collect(),
+        check_only: req.check_only,
     })
 }
 

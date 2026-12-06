@@ -412,6 +412,14 @@ fn import_page(expected: u32, blocks: Vec<(BlockId, SealedBlob)>) -> ImportBlock
         uid: FIRST,
         expected: DataVersion(expected),
         blocks,
+        check_only: false,
+    }
+}
+
+fn check_page(expected: u32, blocks: Vec<(BlockId, SealedBlob)>) -> ImportBlocks {
+    ImportBlocks {
+        check_only: true,
+        ..import_page(expected, blocks)
     }
 }
 
@@ -515,20 +523,59 @@ async fn a_staged_import_writes_pages_one_version_up_then_drops_old_blocks_and_w
 }
 
 #[tokio::test]
+async fn a_check_only_page_verifies_every_blob_and_writes_nothing() {
+    let store = store().await;
+    live_player(&store).await;
+    let before = stored_blocks(&store).await;
+    let corrupt_page = vec![imported_block(2), (BlockId(3), corrupt())];
+
+    let bad = ops::import_blocks(&store, check_page(5, corrupt_page), NOW).await;
+    let good = ops::import_blocks(&store, check_page(5, vec![imported_block(2)]), NOW).await;
+
+    assert_eq!(bad.unwrap(), SaveResult::Rejected);
+    assert_eq!(good.unwrap(), SaveResult::Written);
+    assert_eq!(stored_blocks(&store).await, before);
+}
+
+#[tokio::test]
 async fn a_rerun_after_a_partial_import_finishes_it() {
     let store = store().await;
     live_player(&store).await;
-    let page = || import_page(5, vec![imported_block(2), imported_block(3)]);
-    ops::import_blocks(&store, page(), NOW).await.unwrap();
+    let pages = || {
+        [
+            import_page(5, vec![imported_block(2)]),
+            import_page(5, vec![imported_block(3)]),
+        ]
+    };
+    let [first, _] = pages();
+    ops::import_blocks(&store, first, NOW).await.unwrap();
 
-    let rerun = ops::import_blocks(&store, page(), NOW).await;
+    let begun = ops::begin_import(&store, &import(5, &[2, 3])).await;
+    for page in pages() {
+        let check = ImportBlocks {
+            check_only: true,
+            ..page.clone()
+        };
+        let checked = ops::import_blocks(&store, check, NOW).await;
+        assert_eq!(checked.unwrap(), SaveResult::Written);
+    }
+    for page in pages() {
+        let written = ops::import_blocks(&store, page, NOW).await;
+        assert_eq!(written.unwrap(), SaveResult::Written);
+    }
     let committed = ops::commit_import(&store, import(5, &[2, 3]), NOW).await;
 
-    assert_eq!(rerun.unwrap(), SaveResult::Written);
+    assert_eq!(begun.unwrap(), SaveResult::Written);
     assert_eq!(committed.unwrap(), SaveResult::Written);
-    let stored = stored_blocks(&store).await;
-    let versions: Vec<_> = stored.iter().map(|block| (block.0, block.1)).collect();
-    assert_eq!(versions, [(2, 5), (3, 2)]);
+    assert_eq!(
+        stored_record(&store).await,
+        (DataVersion(6), "imported".into())
+    );
+    let expected = vec![
+        (2, 5, b"imported 2".to_vec()),
+        (3, 1, b"imported 3".to_vec()),
+    ];
+    assert_eq!(stored_blocks(&store).await, expected);
 }
 
 #[tokio::test]

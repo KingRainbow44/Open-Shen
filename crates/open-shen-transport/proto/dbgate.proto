@@ -118,16 +118,17 @@ message PlayerExistsRsp { int32 retcode = 1; bool exists = 2; }
 message ImportPlayerReq {
   uint32 uid = 1; uint32 expected_data_version = 2; string nickname = 3; uint32 level = 4;
   bytes blob = 5;
-  repeated uint32 block_ids = 6;   // commit: every imported block; stored blocks not named go
+  repeated uint32 block_ids = 6;   // every block kept; the commit deletes stored blocks not named
 }
 message ImportBlocksReq {
   uint32 uid = 1; uint32 expected_data_version = 2;
   repeated BlockData blocks = 3;   // at most 30; data_version unused, dbgate writes stored + 1
+  bool check_only = 4;             // verify every blob and write nothing
 }
 message ImportPlayerRsp {
   int32 retcode = 1;               // SUCC, or ANOTHER_LOGIN when the uid is not held offline
   SaveResult result = 2;           // WRITTEN once the step went through
-  uint32 stored_data_version = 3;
+  uint32 stored_data_version = 3;  // the row's version once WRITTEN: expected, + 1 after the commit
 }
 
 message BanUidReq {

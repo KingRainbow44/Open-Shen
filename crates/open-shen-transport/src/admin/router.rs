@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::time::Duration;
 
 use base64::Engine;
@@ -1441,6 +1442,7 @@ impl AdminRouter {
                 player.uid
             )));
         }
+        check_block_ids(&player.blocks)?;
         self.hold(scope, uid).await?;
         let located = self.locate_all(scope, &[uid]).await?;
         let online = located
@@ -1450,34 +1452,44 @@ impl AdminRouter {
             return Err(must_be_offline());
         }
 
-        let mut record = ImportPlayerReq {
+        let pages = |check_only| {
+            player.blocks.chunks(IMPORT_PAGE).map(move |page| {
+                let blocks = page.iter().map(|block| BlockData {
+                    block_id: block.block_id,
+                    blob: block.blob.clone(),
+                    ..BlockData::default()
+                });
+                ImportBlocksReq {
+                    uid: uid.0,
+                    expected_data_version,
+                    blocks: blocks.collect(),
+                    check_only,
+                    ..ImportBlocksReq::default()
+                }
+            })
+        };
+        for page in pages(true) {
+            self.import_step(dbgate::PLAYER_IMPORT_BLOCKS.to(scope), &page)
+                .await?;
+        }
+
+        let record = ImportPlayerReq {
             uid: uid.0,
             expected_data_version,
             nickname: player.nickname,
             level: player.level,
             blob: player.player_blob,
+            block_ids: player.blocks.iter().map(|block| block.block_id).collect(),
             ..ImportPlayerReq::default()
         };
         self.import_step(dbgate::PLAYER_IMPORT_BEGIN.to(scope), &record)
             .await?;
 
-        for page in player.blocks.chunks(IMPORT_PAGE) {
-            let blocks = page.iter().map(|block| BlockData {
-                block_id: block.block_id,
-                blob: block.blob.clone(),
-                ..BlockData::default()
-            });
-            let request = ImportBlocksReq {
-                uid: uid.0,
-                expected_data_version,
-                blocks: blocks.collect(),
-                ..ImportBlocksReq::default()
-            };
-            self.import_step(dbgate::PLAYER_IMPORT_BLOCKS.to(scope), &request)
+        for page in pages(false) {
+            self.import_step(dbgate::PLAYER_IMPORT_BLOCKS.to(scope), &page)
                 .await?;
         }
 
-        record.block_ids = player.blocks.iter().map(|block| block.block_id).collect();
         self.import_step(dbgate::PLAYER_IMPORT_COMMIT.to(scope), &record)
             .await
     }
@@ -1649,6 +1661,21 @@ fn exported_block(block: BlockData) -> ExportedBlock {
         blob: block.blob,
         ..ExportedBlock::default()
     }
+}
+
+fn check_block_ids(blocks: &[ExportedBlock]) -> Result<(), AdminError> {
+    let mut seen = HashSet::new();
+    for block in blocks {
+        if block.block_id == 0 {
+            let zero = "the export holds block id 0";
+            return Err(AdminError::BadArgument(zero.to_owned()));
+        }
+        if !seen.insert(block.block_id) {
+            let twice = format!("the export holds block {} twice", block.block_id);
+            return Err(AdminError::BadArgument(twice));
+        }
+    }
+    Ok(())
 }
 
 fn must_be_offline() -> AdminError {
@@ -4175,6 +4202,16 @@ mod tests {
 
     /// Like `stored`, with node answering the hold with `hold`.
     async fn stored_held(bus: &InProcessBus, result: SaveResult, hold: Retcode) -> Stored {
+        stored_paged(bus, result, hold, |_| SaveResult::WRITTEN).await
+    }
+
+    /// Like `stored_held`, with each block page answered by `page`.
+    async fn stored_paged(
+        bus: &InProcessBus,
+        result: SaveResult,
+        hold: Retcode,
+        page: fn(&ImportBlocksReq) -> SaveResult,
+    ) -> Stored {
         let dbgate = || broker(bus, ServiceKind::Dbgate, 1);
         let begin = move |_: &ImportPlayerReq| ImportPlayerRsp {
             result,
@@ -4182,8 +4219,8 @@ mod tests {
         };
         let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_IMPORT_BEGIN);
         let begins = fake(dbgate(), pick, begin).await;
-        let page = |_: &ImportBlocksReq| ImportPlayerRsp {
-            result: SaveResult::WRITTEN,
+        let page = move |request: &ImportBlocksReq| ImportPlayerRsp {
+            result: page(request),
             ..ImportPlayerRsp::default()
         };
         let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_IMPORT_BLOCKS);
@@ -4378,6 +4415,7 @@ mod tests {
         assert_eq!((begin.uid, begin.expected_data_version), (UID.0, 4));
         assert_eq!((begin.nickname.as_str(), begin.level), ("Traveler", 60));
         assert_eq!(begin.blob, [1, 2, 3]);
+        assert!(stored.pages.try_recv().unwrap().check_only);
         assert!(stored.pages.try_recv().is_err());
         assert!(stored.commits.try_recv().is_err());
     }
@@ -4402,20 +4440,84 @@ mod tests {
             .await;
 
         assert_eq!(imported, Ok(5));
-        let mut paged = Vec::new();
+        let (mut checked, mut written) = (Vec::new(), Vec::new());
         while let Ok(page) = stored.pages.try_recv() {
             assert!(page.blocks.len() <= 16);
             assert_eq!((page.uid, page.expected_data_version), (UID.0, 4));
-            paged.extend(page.blocks.iter().map(|block| block.block_id));
+            assert!(
+                written.is_empty() || !page.check_only,
+                "every page is checked before the first is written"
+            );
+            let ids = page.blocks.iter().map(|block| block.block_id);
+            if page.check_only {
+                checked.extend(ids);
+            } else {
+                written.extend(ids);
+            }
         }
         let every: Vec<u32> = (1..=48).collect();
-        assert_eq!(paged, every);
+        assert_eq!((&checked, &written), (&every, &every));
+        assert_eq!(stored.begins.recv().await.unwrap().block_ids, every);
         let commit = stored.commits.recv().await.unwrap();
         assert_eq!(commit.block_ids, every);
         assert_eq!(
             (commit.expected_data_version, commit.blob),
             (4, vec![1, 2, 3])
         );
+    }
+
+    #[tokio::test]
+    async fn an_export_with_a_zero_or_repeated_block_id_is_refused_before_any_step() {
+        for (ids, error) in [
+            (vec![1, 0], "the export holds block id 0"),
+            (vec![1, 2, 1], "the export holds block 1 twice"),
+        ] {
+            let bus = InProcessBus::new();
+            let mut stored = stored(&bus, SaveResult::WRITTEN).await;
+            let _audits = answered_audits(&bus).await;
+
+            let imported = router(&bus)
+                .import_player(&token(), None, UID, exported(UID, ids), 4)
+                .await;
+
+            assert_eq!(imported, Err(AdminError::BadArgument(error.to_owned())));
+            assert!(stored.holds.try_recv().is_err());
+            assert!(stored.pages.try_recv().is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_bad_blob_in_the_last_page_is_refused_before_any_block_is_written() {
+        let bus = InProcessBus::new();
+        let corrupt = |page: &ImportBlocksReq| {
+            if page.blocks.iter().any(|block| block.block_id == 40) {
+                SaveResult::REJECTED
+            } else {
+                SaveResult::WRITTEN
+            }
+        };
+        let mut stored = stored_paged(&bus, SaveResult::WRITTEN, Retcode::SUCC, corrupt).await;
+        let _node = node(&bus, vec![located(PlayerPresence::OFFLINE, 0)]).await;
+        let _audits = answered_audits(&bus).await;
+
+        let imported = router(&bus)
+            .import_player(&token(), None, UID, exported(UID, 1..=48), 4)
+            .await;
+
+        let rejected = AdminError::BadArgument("blob failed verification".to_owned());
+        assert_eq!(imported, Err(rejected));
+        let mut pages = 0;
+        while let Ok(page) = stored.pages.try_recv() {
+            assert!(
+                page.check_only,
+                "page {:?} was written",
+                page.blocks[0].block_id
+            );
+            pages += 1;
+        }
+        assert_eq!(pages, 3);
+        assert!(stored.begins.try_recv().is_err());
+        assert!(stored.commits.try_recv().is_err());
     }
 
     #[tokio::test]
@@ -4435,7 +4537,7 @@ mod tests {
         let _audits = answered_audits(&bus).await;
 
         let imported = router(&bus)
-            .import_player(&token(), None, UID, exported(UID, [1]), 4)
+            .import_player(&token(), None, UID, exported(UID, []), 4)
             .await;
 
         assert_eq!(imported, Err(must_be_offline()));
@@ -4487,7 +4589,7 @@ mod tests {
         let _audits = answered_audits(&bus).await;
 
         let imported = router(&bus)
-            .import_player(&token(), None, UID, exported(UID, [1]), 4)
+            .import_player(&token(), None, UID, exported(UID, []), 4)
             .await;
 
         let unavailable = AdminError::Unavailable("node or dbgate".to_owned());

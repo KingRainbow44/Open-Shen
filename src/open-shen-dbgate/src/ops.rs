@@ -122,6 +122,8 @@ pub struct ImportBlocks {
     pub uid: Uid,
     pub expected: DataVersion,
     pub blocks: Vec<(BlockId, SealedBlob)>,
+    /// Verify every blob and write nothing, so a bad page is refused before any page is written.
+    pub check_only: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -372,6 +374,9 @@ pub async fn import_blocks(
     let (blocks, valid) = verify_page(uid, page.blocks).await;
     if !valid {
         return Ok(SaveResult::Rejected);
+    }
+    if page.check_only {
+        return Ok(SaveResult::Written);
     }
 
     let versions: HashMap<BlockId, DataVersion> =
