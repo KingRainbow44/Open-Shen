@@ -9686,7 +9686,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [x] **In-game:** on an account where achievement 81230 is not achieved, `quest accept 80402 --force @<uid>`; 80402 (`ACHIEVEMENT_STATE_EQUAL` 81233 1, the wire `UNFINISHED` under the assumed reading) finishes at its start, and main 804 goes on to 80403.
   - [x] **In-game:** `quest accept 701608 --force @<uid>`, then `train call @<uid>` standing farther than 35 m from (8731.4, 292.8, 6488.9) in scene 3, then again within 35 m of it; the step (`CALL_PLAYER_TRAIN_IN_RANGE` 3 35) stays open after the first call and finishes on the second.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": `CALL_PLAYER_TRAIN_IN_RANGE` is read as a call made from inside the range)
-  - [ ] **In-game:** `quest accept 701129 --force @<uid>` with widget 220133 in the bag, then put it in the gadget slot; the step (`SPECIFIC_WIDGET_ATTACHED` 220133) finishes on that slot change, and at its start when the widget already sits there.
+  - [x] **In-game:** `quest accept 701129 --force @<uid>` with widget 220133 in the bag, then put it in the gadget slot; the step (`SPECIFIC_WIDGET_ATTACHED` 220133) finishes on that slot change, and at its start when the widget already sits there.
     - waiting: build (a pack `ConfigWidgetNew` row for 220133 as the 7.2 client holds it, `tags` `[ActionPanel]` and `cdGroup` 19, then lifting `UNBUILT_WIDGET_ATTACH`; 059 12-06)
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types":
       `SPECIFIC_WIDGET_ATTACHED` is read as the widget sitting in a slot; 7016's 701608 names 220133
@@ -13354,7 +13354,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
 - [x] **FEA-392** Transfer point interaction (official `disable_transfer_point_interaction_set_`): `DISABLE_`/`ENABLE_TRANSFER_POINT_INTERACTION` keep a waypoint of the main world (or the named scene) unusable while the activity's record holds it, each sending `ActivityDisableTransferPointInteractionNotify`; the pairs are saved, listed in `ActivityCondStateChangeNotify` and in `GetActivityInfoRsp` for the opening records asked for, and gone with the next schedule.
   - unit-tested: feature-activity `a_disabled_transfer_point_is_notified_kept_and_listed_until_enabled`, `the_cond_notify_lists_the_records_disabled_points`, `activity_info_lists_the_disabled_transfer_points_of_the_opening_records_asked_for`, `activities_round_trip_through_the_save_part`, `each_run_exec_reads_its_params`
   - see also: FEA-349
-  - [ ] **In-game:** schedule Sumo 5040, `quest accept 7266001 --force` and `quest finish 7266001` so cond 5040102 meets (`DISABLE_TRANSFER_POINT_INTERACTION` `["357"]`); the gate trace shows `ActivityDisableTransferPointInteractionNotify` for scene 3 point 357 with `is_disable` and `ActivityCondStateChangeNotify` listing the pair, a relog's `GetActivityInfoRsp` lists it, and finishing quest 7266002 (cond 5040103, `ENABLE_`) sends the notify without `is_disable` and drops the pair from both lists. Packet only: the 7.2 client's scene 3 point data hold no point 357 (the server's hold it as the Sumo dungeon entry), so the map shows nothing.
+  - [x] **In-game:** schedule Sumo 5040, `quest accept 7266001 --force` and `quest finish 7266001` so cond 5040102 meets (`DISABLE_TRANSFER_POINT_INTERACTION` `["357"]`); the gate trace shows `ActivityDisableTransferPointInteractionNotify` for scene 3 point 357 with `is_disable` and `ActivityCondStateChangeNotify` listing the pair, a relog's `GetActivityInfoRsp` lists it, and finishing quest 7266002 (cond 5040103, `ENABLE_`) sends the notify without `is_disable` and drops the pair from both lists. Packet only: the 7.2 client's scene 3 point data hold no point 357 (the server's hold it as the Sumo dungeon entry), so the map shows nothing.
 - [x] **FEA-395** Music game kind (official `MusicGameActivity`, reruns 5050 and 5072): `UNLOCK_MUSIC_BY_MUSIC_GAME_ACTIVITY` unlocks each level of the song and resends the info; a finished watcher steps the unfinished easier watcher of its song; `FINISH_MUSIC_GAME_ALL_LEVEL` meets once the first watcher of every song the activity lists is finished; the detail lists each level's record.
   - unit-tested: feature-activity `an_unlocked_song_unlocks_each_of_its_levels_and_resends_the_info`, `a_song_without_a_row_unlocks_nothing`, `a_finished_harder_watcher_steps_its_unfinished_easier_one`, `the_all_levels_cond_meets_once_every_listed_songs_first_watcher_finished`, `an_activity_listing_no_songs_watcher_never_finishes_all_levels`, `a_record_held_from_before_its_songs_unlocks_those_its_met_conds_name_at_login`, `each_run_exec_reads_its_params`; resources `the_music_game_rows_read_their_7_2_shapes`, `the_cond_exec_names_read_as_their_actions`
   - partial: the unlock exec, watcher chain, all-levels cond and detail / the start and settle requests and UGC are not built (062 "Login banner and the rerun kinds")
@@ -14059,6 +14059,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     check's `activity calendar set` with a new `<begin>` earlier today and log in; the gate trace
     shows `GroupLinkMarkUpdateNotify` showing the land and sea bundles nearest where the avatar
     last stood in scene 3, sent before the scene loads.
+    - FAIL 2026-12-06 D-34: after the new begin the login sends no `GroupLinkMarkUpdateNotify`; `GroupLinkAllNotify` keeps the marks on 20104103 and 20104203, nearest the spot where 4003912 was finished, not where the avatar stood.
   - [ ] **In-game:** run the first check's `activity calendar set` with `<begin>` 19 days before
     now, so the entry's `CLOSE_LANTERN_RITE_CONTENT` exec has run, and log in; the gate trace
     shows `GroupLinkDeleteNotify` for every salvage bundle the stages held and the 2010
@@ -14097,6 +14098,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with the same calendar entry and sub quest 4008116 (waiting on
     `ACTIVITY_TRIGGER_UPDATE [2017, 4008120]`) in progress, in chat `fungus capture 1` and `fungus
     cultivate 1 1`; the step finishes.
+    - FAIL 2026-12-06 D-35: after `fungus capture 1` and `fungus cultivate 1 1` (cultivate run twice) 4008116 stays in progress; nothing moves the `[2017, 4008120]` trigger.
   - [x] **In-game:** with the same calendar entry, in chat `fungus capture 1`; the gate trace shows
     `ActivityUpdateWatcherNotify` with watcher 1201701 at 1 of 1 without a relog, and a second
     `fungus capture 1` sends no watcher update.
