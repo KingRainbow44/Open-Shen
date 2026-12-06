@@ -19306,7 +19306,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - partial: the three details are mapped / `GCGAutoBattleCardDetailInfo`'s other fields are not: the 7.2 client reads 9 as a list of lineups, 10 and 13 as one lineup each and the list at 6 as a preparation list, but no reading names them (009, 12-01-2026)
   - unit-tested: proto-v72 `v72_activity_info_takes_the_card_game_pve_details_at_1059_1374_and_1700`, `v72_automatic_artistry_detail_takes_its_mode_open_flag_at_1`
   - [ ] **In-game:** with Endless Swarm (5148) and the card game puzzle activity (5152) open, open each activity page; the gate trace shows their `ActivityInfo` with `gcg_pve_infinite_info` at 1059 and `gcg_pve_puzzle_info` at 1374, none undecodable, and both pages open.
-  - [ ] **In-game:** with Automatic Artistry (5230) open, open its page; the gate trace shows its `ActivityInfo` with `gcg_auto_battle_card_detail_info` at 1700 and `is_mode_open` set at 1, none undecodable, and the page opens.
+  - [x] **In-game:** with Automatic Artistry (5230) open, open its page; the gate trace shows its `ActivityInfo` with `gcg_auto_battle_card_detail_info` at 1700 and `is_mode_open` set at 1, none undecodable, and the page opens.
 - [x] **PRO-298** `GCGSkillPreviewNotify` (20893) carries the per-target skill previews at 11, each a preview at 1 and its target card at 12 (base field 6); the 7.2 client draws skill previews only from it, keyed by skill and target, 0 for a skill with no target choice. Behaviour: GCG-68.
   - unit-tested: proto-v72 `v72_gcg_skill_preview_notify_carries_target_previews_at_11_with_the_target_at_12`
 
