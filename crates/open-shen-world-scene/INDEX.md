@@ -131,7 +131,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `can_transfer_replacing` and
   `begin_transfer_replacing` (an entry whose notify the client never answered is replaced, a
   refusal keeps it), `begin_login_enter`,
-  `begin_arrival` (its `ArrivalFrom`: the own home, a relogin in place or elsewhere),
+  `begin_arrival` (its `ArrivalFrom`: the own home, a guest's relogin or elsewhere),
   `jump_in_place`, the transfer guards, `set_return_location`.
 - `src/entity.rs`: Base components (`Transform`, `Motion`, `EntityKind` and others),
   `spawn_entities` and `despawn_entities` with their appear and disappear batches (an avatar

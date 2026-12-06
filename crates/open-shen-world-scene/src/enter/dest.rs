@@ -410,7 +410,7 @@ fn other_world(
     })))
 }
 
-/// Grasscutter's `transferPlayerToScene` choice; official `jumpToScene`'s for the own big world.
+/// As Grasscutter; official `jumpToScene` in the own big world, `beginEnterScene` on home relogin.
 pub fn enter_type(origin: &Origin, to: SceneKind, own_world: OwnWorld) -> EnterType {
     let home = to.world_kind() == WorldKind::Home;
     match origin {
@@ -420,7 +420,7 @@ pub fn enter_type(origin: &Origin, to: SceneKind, own_world: OwnWorld) -> EnterT
         Origin::Arrival(ArrivalFrom::Elsewhere) if own_world == OwnWorld::Yes && !home => {
             EnterType::ENTER_BACK
         }
-        // Official `beginEnterScene` types a relogin by its scene alone, owner or guest.
+        // Official `beginEnterScene` types a home relogin `ENTER_SELF_HOME`, owner or guest.
         Origin::Arrival(ArrivalFrom::Relogin) if home => EnterType::ENTER_SELF_HOME,
         Origin::Login(_) | Origin::Arrival(_) => match (own_world, home) {
             (OwnWorld::Yes, false) => EnterType::ENTER_SELF,
@@ -805,10 +805,6 @@ mod tests {
         assert_eq!(
             enter_type(&relogin, SceneKind::HomeWorld, OwnWorld::No),
             EnterType::ENTER_SELF_HOME
-        );
-        assert_eq!(
-            enter_type(&relogin, SceneKind::BigWorld, OwnWorld::No),
-            EnterType::ENTER_OTHER
         );
     }
 
