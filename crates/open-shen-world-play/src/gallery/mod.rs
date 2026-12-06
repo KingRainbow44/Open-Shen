@@ -21,7 +21,7 @@ pub mod progress;
 pub(crate) mod revive;
 pub mod vintage_hunting;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use bevy_ecs::query::QueryState;
@@ -560,6 +560,22 @@ pub fn stop(world: &mut World, gallery: Entity, reason: StopReason, interrupt: b
 
     remove(world, gallery);
     revive::refresh(world, scene);
+}
+
+/// Official `SceneGalleryComp::fillControlGroupSet`: galleries prepared or running.
+pub fn control_groups(world: &World, scene: Entity) -> BTreeSet<GroupId> {
+    let Some(galleries) = world.get::<SceneGalleries>(scene) else {
+        return BTreeSet::new();
+    };
+
+    galleries
+        .0
+        .values()
+        .filter_map(|gallery| world.get::<Gallery>(*gallery))
+        .filter(|held| held.stage == GalleryStage::Init || held.stage.is_running())
+        .map(|held| held.control_group)
+        .filter(|group| group.0 != 0)
+        .collect()
 }
 
 pub fn find(world: &World, scene: Entity, id: GalleryId) -> Option<Entity> {
@@ -1250,6 +1266,35 @@ mod tests {
         let gallery = start(&mut harness.world, scene, id).unwrap();
         harness.settle();
         gallery
+    }
+
+    #[test]
+    fn the_control_groups_are_those_of_galleries_at_init_or_running() {
+        let mut harness = Harness::new();
+        let scene = harness.scene();
+        assert!(control_groups(&harness.world, scene).is_empty());
+
+        let prepared = prepare_for(&mut harness.world, scene, TIMED, vec![OWNER]).unwrap();
+        assert_eq!(
+            control_groups(&harness.world, scene),
+            [CONTROL_GROUP].into()
+        );
+        discard_prepared(&mut harness.world, prepared);
+
+        let gallery = started(&mut harness, TIMED);
+        assert_eq!(
+            control_groups(&harness.world, scene),
+            [CONTROL_GROUP].into()
+        );
+
+        stop(
+            &mut harness.world,
+            gallery,
+            StopReason::ClientInterrupt,
+            true,
+        );
+        harness.settle();
+        assert!(control_groups(&harness.world, scene).is_empty());
     }
 
     #[test]

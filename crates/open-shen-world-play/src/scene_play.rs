@@ -308,6 +308,21 @@ pub fn battle(world: &World, scene: Entity, play_id: u32) -> Option<&ScenePlayBa
     world.get::<ScenePlayBattles>(scene)?.0.get(&play_id)
 }
 
+/// Official `fillServerLuaCallGroupSet`: each battle not cleared names its entry row's groups.
+pub fn server_lua_call_groups(world: &World, scene: Entity) -> BTreeSet<GroupId> {
+    let Some(battles) = world.get::<ScenePlayBattles>(scene) else {
+        return BTreeSet::new();
+    };
+
+    battles
+        .0
+        .values()
+        .filter(|battle| battle.state != BattleState::None)
+        .filter_map(|battle| entry(world, battle.play.entry_id))
+        .flat_map(|row| row.server_lua_call_group_list)
+        .collect()
+}
+
 /// Official `checkHasBattleWithDirectType`, the co-op listing's 1227.
 pub fn direct_battle_running(world: &World, scene: Entity) -> bool {
     world.get::<ScenePlayBattles>(scene).is_some_and(|battles| {
@@ -1698,6 +1713,24 @@ mod tests {
 
         assert_eq!(state(&harness), BattleState::None);
         assert_eq!(harness.events::<ScenePlayBattleSettled>().len(), 1);
+    }
+
+    #[test]
+    fn the_server_lua_call_groups_are_those_of_battles_not_cleared() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        let scene = harness.scene();
+        assert!(server_lua_call_groups(&harness.world, scene).is_empty());
+
+        enable_direct(&mut harness);
+        assert_eq!(
+            server_lua_call_groups(&harness.world, scene),
+            [CONTROL_GROUP].into()
+        );
+
+        interrupt(&mut harness.world, scene, SCENE_PLAY).unwrap();
+        harness.settle();
+        assert!(server_lua_call_groups(&harness.world, scene).is_empty());
     }
 
     #[test]

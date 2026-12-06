@@ -98,7 +98,8 @@ seek, Irodori chess and mechanicus kinds.
   `GalleryStage`, `StopReason`, `SettleDetail` and `PlayerScores` (the balloon and fall settles; the coin
   collect one is `CoinCollectResult`),
   `is_single`, `SceneGalleries` on the scene, `start` (every scene player, the
-  scene owner's, official refusal order), `start_for` (a given uid set, or a prepared gallery), `prepare_for` (official `initGallery` alone), `start_home` (052's home galleries), `any_running`, `in_running_gallery`,
+  scene owner's, official refusal order), `start_for` (a given uid set, or a prepared gallery), `prepare_for` (official `initGallery` alone), `start_home` (052's home galleries), `any_running`, `in_running_gallery`, `control_groups`
+  (official `fillControlGroupSet`),
   the single prepare (the co-op prepare in co-op), the duration timer on the scene clock, `stop` (the caller's interrupt flag,
   group event, notify, `GallerySettled`), progress `init_progress`, `add_progress_score`,
   `set_progress_score`, `set_revive_point`, `update_player_score` (`scoring_player` for the
@@ -231,7 +232,8 @@ seek, Irodori chess and mechanicus kinds.
   `ScenePlayBattleToggled` on each enable and clear, the state, stage, result and interrupt
   events to the entry's notify groups (found or loaded, run at once outside Lua; under a Lua call
   they queue and the clear queues behind them), `ScenePlayBattleInfoNotify` to the scene and
-  `direct_battle_running` (co-op listing 1227), joins (`joined`: the world's players at the
+  `direct_battle_running` (co-op listing 1227), `server_lua_call_groups` (the entry rows'
+  `CurScenePlay` groups of battles not cleared), joins (`joined`: the world's players at the
   prepare, a player entering after it on `PlayerPhase::Spawned`, a direct battle interrupted
   instead; the play's ability group rows on their avatar or all, and `BattleWatchers`, the game's
   mp play watcher hooks) and exits (on `PlayerPhase::Leaving` until the clear runs, a direct
