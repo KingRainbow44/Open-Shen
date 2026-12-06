@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{ResourcePack, effective_birthday_mail, reward};
 use open_shen_types::{ItemLimitType, TimeZone, Uid, UnixMillis};
-use tracing::warn;
+use tracing::{error, warn};
 
 use super::daily::{DailyRules, local_date};
 use super::profile::{Birthday, Profile};
@@ -17,6 +17,10 @@ use crate::intent::{MailAttachment, MailContent, MailImportance, OutgoingMail, S
 pub struct BirthdayBenefit {
     pub last_year: u32,
 }
+
+/// Runtime only: official `birthday_timer_`, set for midnight when tomorrow is the birthday.
+#[derive(Component)]
+struct BirthdayTimer(TimerId);
 
 /// Official `is_login_on_birthday_`: a login, reset or birthday set on the day marks it for good.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -34,7 +38,7 @@ pub(crate) fn is_birthday(birthday: Birthday, (year, month, day): (i64, u32, u32
     (birthday.month(), birthday.day()) == (month, day) || falls_back && (month, day) == (2, 28)
 }
 
-/// Official `onDailyRefresh`; official also arms a midnight timer, which is not built.
+/// Official `onDailyRefresh`.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         try_grant(world, event.player);
@@ -51,7 +55,7 @@ pub(crate) fn try_grant(world: &mut World, player: Entity) {
     let now = world.resource::<WallClock>().now();
     let today = local_date(now, rules);
     if !is_birthday(birthday, today) {
-        return;
+        return arm_midnight(world, player, birthday, now, rules);
     }
     mark_login_on_birthday(world, player);
 
@@ -73,6 +77,43 @@ pub(crate) fn try_grant(world: &mut World, player: Entity) {
     world
         .entity_mut(player)
         .insert(BirthdayBenefit { last_year: year });
+}
+
+/// Official `isTimeBirthday(now + 1 day)`: the next local midnight runs `try_grant` again.
+fn arm_midnight(
+    world: &mut World,
+    player: Entity,
+    birthday: Birthday,
+    now: UnixMillis,
+    rules: DailyRules,
+) {
+    let tomorrow = rules.timezone.local_day(now, 0) + 1;
+    let midnight = rules.timezone.day_start(tomorrow, 0);
+    if !is_birthday(birthday, local_date(midnight, rules)) {
+        return;
+    }
+
+    if let Some(BirthdayTimer(id)) = world.entity_mut(player).take::<BirthdayTimer>() {
+        cancel(world, id);
+    }
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: midnight.saturating_since(now),
+        repeat: Repeat::Once,
+        owner: player,
+        callback: on_midnight,
+        payload: 0,
+    };
+    match schedule(world, spec) {
+        Ok(id) => {
+            world.entity_mut(player).insert(BirthdayTimer(id));
+        }
+        Err(error) => error!("birthday timer for {player} not scheduled: {error}"),
+    }
+}
+
+fn on_midnight(world: &mut World, fired: Fired) {
+    try_grant(world, fired.owner);
 }
 
 /// Official `checkRefreshLoginOnBirthday`; the first mark rechecks the birthday fetter entries.
@@ -135,6 +176,9 @@ mod tests {
 
     const DAY_MS: u64 = 86_400_000;
     const YEAR_MS: u64 = 365 * DAY_MS;
+    const HOUR_MS: u64 = 3_600_000;
+    /// 2026-11-19 00:00 UTC.
+    const NEXT_MIDNIGHT: UnixMillis = UnixMillis(NOW.0 + 12 * HOUR_MS);
 
     fn birthday_mail(month: u32, day: u32, year: u32) -> SendKeyedMail {
         let content = MailContent::Template {
@@ -223,6 +267,49 @@ mod tests {
         on_player_event(&mut harness.world, &event);
 
         assert_eq!(harness.keyed_posted(), [birthday_mail(11, 19, 2026)]);
+    }
+
+    fn fire_at(harness: &mut Harness, at: UnixMillis) {
+        harness.set_now(at);
+        fire_due(&mut harness.world, &mut |_| {});
+        harness.settle();
+    }
+
+    #[test]
+    fn a_player_online_across_midnight_into_the_birthday_is_mailed_at_midnight() {
+        let mut harness = Harness::spawned();
+        set_birthday(&mut harness, 11, 19);
+        assert!(harness.keyed_posted().is_empty());
+
+        fire_at(&mut harness, NEXT_MIDNIGHT);
+
+        assert_eq!(harness.keyed_posted(), [birthday_mail(11, 19, 2026)]);
+    }
+
+    #[test]
+    fn a_login_the_day_before_sets_the_midnight_mail() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let mut profile = harness.world.get_mut::<Profile>(player).unwrap();
+        profile.birthday = Some(Birthday::new(11, 19).unwrap());
+        harness.login();
+
+        fire_at(&mut harness, NEXT_MIDNIGHT);
+
+        assert_eq!(harness.keyed_posted(), [birthday_mail(11, 19, 2026)]);
+    }
+
+    #[test]
+    fn the_reset_the_day_before_sets_the_midnight_mail_and_none_comes_earlier() {
+        let mut harness = Harness::spawned();
+        set_birthday(&mut harness, 11, 20);
+
+        fire_at(&mut harness, NEXT_MIDNIGHT);
+        assert!(harness.keyed_posted().is_empty());
+        fire_at(&mut harness, UnixMillis(NEXT_MIDNIGHT.0 + 4 * HOUR_MS));
+        fire_at(&mut harness, UnixMillis(NEXT_MIDNIGHT.0 + DAY_MS));
+
+        assert_eq!(harness.keyed_posted(), [birthday_mail(11, 20, 2026)]);
     }
 
     #[test]

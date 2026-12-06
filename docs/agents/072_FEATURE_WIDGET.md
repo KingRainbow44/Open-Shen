@@ -734,9 +734,9 @@ can reach (official `checkFrontLooseGrantDropItems`); a full bag answers `ITEM_E
 leaves that type's memory as it was. Otherwise the copy is kept, the drop time set, the drop
 rolled once per owed drop straight into the bag (`HIT_TREE_DROP`), the tree type marked obtained
 and 075's obtain wood watcher told. No type granting anything, with no other refusal, is
-`QUICK_HIT_TREE_EMPTY_TREES`. Not built: the talent extra drop (7.2's tree drop rows have no
-`talentExtraDropId`) and official's `ITEM_LIMIT_HIT_TREE_DROP` item limit, which nothing here
-models yet, the same as for plain hits.
+`QUICK_HIT_TREE_EMPTY_TREES`. The roll and the grant run under `ITEM_LIMIT_HIT_TREE_DROP` (1501),
+as plain hits do, so 055's item output limits apply to both. Not built: the talent extra drop
+(7.2's tree drop rows have no `talentExtraDropId`).
 
 Tests: `quick_hit` (full drops for a new tree, the rest for a tree plain hits already dropped,
 nothing for a spent one, another type's spot skipped, a full memory forgetting the least recently
@@ -2023,3 +2023,7 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   handler toasts 1598 on its own, like 682 and 686, but only those two have a `Ret` row in
   `ManualTextMapConfigData`; `RetWidgetToyCrystalEnergyNotEnough` has none, in 7.2 or in 3.x's
   data, so the toast has no text. FEA-322's check now expects the empty toast.
+- [12-06-2026] `feat/feature-activity-partials` (FEA-360): audit only. The quick hit tree's roll
+  (`roll_drop`) and grant already run under `ITEM_LIMIT_HIT_TREE_DROP`, official's
+  `getWidgetQuickHitTreeOutput` reason, since 055's output limits landed, so that part of the
+  partial is closed; the talent extra drop stays open.
