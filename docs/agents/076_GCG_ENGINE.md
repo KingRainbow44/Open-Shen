@@ -1251,7 +1251,9 @@ Weekly guest 266 Sigewinne needs (agent):
 - A drawn card hears its own `Draw` from the hand, and `DestroyCard` of `This` takes a hand card
   out of the hand without a discard: a Bubblebalm runs on being drawn and is used up.
 - `Effect::IncreaseMaxHp { amount, target }`: living targets gain that much maximum HP and as
-  much HP (Glittering Gemstones, Detailed Diagnosis).
+  much HP (Glittering Gemstones, Detailed Diagnosis). The HP goes out with reason
+  `REFRESH_LIFE_TOKEN` (28): inside a skill's pack the 7.2 client drops an HP change with reason
+  `EFFECT` that no hit or heal of that skill explains, and applies one with this reason (C-44).
 - `Condition::Compare { value, cmp, than }`: two numbers.
 - `Event.holder` and `Target::EventHolder`: the character a card leaving play was attached to,
   on `LeavePlay` and `CardLeavePlay` (Bond of Life fully removed).
@@ -4375,3 +4377,15 @@ proves; 037 (duel play) and 074 (player side) have their own:
   Lightning Stiletto, GCG-80's Furina, Clorinde invitation and Mavuika talent) are unticked for a
   rerun; the deck-only ones (GCG-57's Chasca shells, GCG-73's Bubblebalm, GCG-77's Freminet) keep
   their ticks.
+- [12-06-2026] Max HP raise HP reason (`fix/feature-gcg-max-hp-order`, C-44). Client recovery
+  (static): while a pack's performs play, the 7.2 client applies a character's HP token change
+  only when that perform hit or healed it, or the reason is `EFFECT_HEAL`, `EFFECT_REVIVE`,
+  `ABC_RECALCULATE` with a change, or `REFRESH_LIFE_TOKEN` (28) with a change; any other HP
+  change is skipped, so the card keeps the last HP it applied. Its token store clamps nothing, so
+  the order of the `MAX_HP` and `HP` changes never mattered. Reptilian Rage's second Max HP raise
+  sent its HP +1 with `EFFECT` after the block's two heals, and the card stayed one short.
+  `IncreaseMaxHp` now sends the HP with `REFRESH_LIFE_TOKEN` (`Reason::RefreshLifeToken`), after
+  the `MAX_HP` change as before. Seen failing first:
+  `increase_max_hp_sends_the_max_then_the_hp_as_a_life_token_refresh`. `SetHp` still sends
+  `EFFECT` and may hit the same skip inside a skill; not changed here. In-game: the GCG-81
+  Horned Crocodile check is reworded for a rerun, not run.
