@@ -217,9 +217,10 @@ The 88 mixin types with action lists are transcribed the same way from the 3.4 g
 `AttachActionToModifierMixin`: `onAdded`, `onRemoved`; `ButtonHoldChargeMixin`: its seven charge
 lists in declared order; `AttachModifierToSelfGlobalValueMixin`: each list of `actionQueues`).
 23 action types in 7.2 nest action lists, some under obfuscated keys; a type the 3.4 table does
-not have takes its field order from the 7.2 client's config class (static analysis of the
-client's deserializer, marked as recovered in the table), and a type that cannot be recovered is
-numbered in key order and listed by the bring-up check. Like a 3.4 member, a list key outside the
+not have takes its member order from the 7.2 client's config class (`RECOVERED_NESTING`: the
+order of the class's generated member visitor, see Progress 12-06), which also replaces the 3.4
+members of a class 7.2 reworked, and a type that cannot be recovered is numbered in key order and
+listed by the bring-up check. Like a 3.4 member, a list key outside the
 3.4 table takes its config id even where a config leaves it out: the load gathers, per `$type`,
 every such key any config in the pack holds (`ExtraLists` in `site.rs`), and a config holding one
 is numbered again once every file is read, so a config read before the one naming a list still
@@ -1116,12 +1117,12 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
 - [x] Resources: transcribe the 3.4 nested list field order (8 action types, 88 mixin types) from
   the generated `foreachMember` functions. Built: `ACTION_NESTING` and `MIXIN_NESTING` in
   `crates/open-shen-resources/src/binout/ability/site.rs`.
-- [ ] Resources: recover the field order of the 7.2 types the table lacks from the 7.2 client's
-  config classes and mark each as recovered; list the types that cannot be recovered. Until then
-  they number in key order, every key the type holds anywhere in the pack taking its config id
-  (11-28-2026 19:40 entry), and a mixin holding only one 3.4 class's keys takes that class's
-  order (11-28-2026 19:12 entry). Blocked: client recovery (the 7.2 client binary names no config
-  class, so its field order is not readable there).
+- [x] Resources: recover the field order of the 7.2 types the table lacks from the 7.2 client's
+  config classes and mark each as recovered; list the types that cannot be recovered. Built:
+  `RECOVERED_NESTING` in `binout/ability/site.rs`, 100 types (Progress 12-06). The 35 types listed
+  there as unrecovered still number in key order, every key the type holds anywhere in the pack
+  taking its config id (11-28-2026 19:40 entry), and a mixin holding only one 3.4 class's keys
+  takes that class's order (11-28-2026 19:12 entry).
 - [x] Bring-up: compare a gate trace's local ids against the numbering and fix the table
   where they disagree. Done over the gate traces (11-30-2026 entry); the fixes are CMB-166's,
   and each logged id is pinned in a real-pack site test.
@@ -2203,3 +2204,58 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   but each loaded config object's runtime class ties a `$type` to one class, and that class's
   binary reader gives its field order. A runtime read of a loaded ability's mixins is the next
   step; every type the table lacks stays unrecovered until then.
+- [12-06-2026] On `docs/client-recovery-12-06-1`, the 7.2 field order task (CMB-101), client
+  recovery by static read of the 7.2 client and its dump (nothing for 079).
+  - The pack's obfuscated config keys are the 7.2 config classes' own field names: 7.2 hashes a
+    member name per version, so one name gives one key in every class (the same key holds
+    `successActions` in the predicated actions and in `ModifyDamageCountMixin`). A `$type` names
+    the one class whose fields hold all of its obfuscated keys. A plain key the pack tool named is
+    placed where it is the class's only unplaced action member, and that placement then holds in
+    every class (`actions`, `actionQueue`, `onEnter` and 16 more were placed so).
+  - Each config class has a generated member visitor (dump slot 17, `Action<object>`) that hands
+    every reference member to its callback, its parents' first. Its order is the original
+    declaration order, not the field offset order: `ButtonHoldChargeMixin`'s class visits its
+    dynamic float first, then the seven charge lists, then the charge state list, as official 3.4
+    declares them, while its field offsets interleave them. Arlecchino's `HPDebtsMixin` visits five
+    lists, `GJDEPALJKHI` (in no pack config), `IIHEAEEODAI`, `LFFPKMPAFGA`, `PCHKKPAMFJL`,
+    `JIJNCMIHHEB`, so `PCHKKPAMFJL` is config 3, as the client's invokes say.
+  - Recovered, 100 types (`RECOVERED_NESTING`): 89 mixins and 8 actions the 3.4 tables lack, each
+    with every action member in visitor order up to the last one a pack config holds, members no
+    config holds included; and three reworked 3.4 classes: `ListenWindZoneMixin` holds one list
+    (`HPCKEGNBAOA`, so config 0, where 3.4's `onWindZone` gave it 1), `VelocityDetectMixin`
+    `CFFBCBJINHF` then `onNegedge`, and `AttachToWidgetStateMixin` `DHKHIFJGOCA` then `onActive`,
+    as the 7.2-only `WidgetUseableMixin` (both candidate classes visit them so). 42 of the
+    7.2-only types move at least one list, among them `PredicatedBySelectTarget` (`successActions`,
+    `failActions`, then `KHNBKLMBLPM`, where key order put `KHNBKLMBLPM` first) and
+    `DoActionByMultiAimMixin` (`CKOINIKAIFD`'s lists after three lists and a list of lists no
+    config holds). Unchanged by the read: `AttachModifierToGlobalValueMixin`,
+    `GrapplingHookMoveMixin`, `InputActionHoldChargeMixin` and `ModifyDamageCountMixin` already
+    number their extra keys after their 3.4 members.
+  - Not recovered, still in key order: 27 mixins and 8 actions with no unique class (every pack key
+    plain, or the obfuscated keys shared by several classes): `AttachToWeaponOverrideMixin`,
+    `AvatarFollowRouteStateChangeMixin`, `AvatarStruggleInteractionMixin`,
+    `BlockVehicleSwimMixin`, `CheckVehicleVelocityChangeMixin`, `DHFEOAKMPOO`,
+    `DoActionByCreateShieldMixin`, `DoActionByNyxInstantMixin`,
+    `DoActionBySelfArkheReactionMixin`, `DoActionByShieldChangeMixin`,
+    `DoActionBySkillEventMixin`, `DoActionOnEquipOwnerAndEquipsReadyMixin`,
+    `DoActionOnVehicleInteractPostMixin`, `EnergyCrystalTargetMixin`, `EntityAreaMixin`,
+    `GHFKNABJGLL`, `KIJJBJEKELN`, `LIFBJIECEDK`, `ModifyBeHitNewElementReactionDamageCountMixin`,
+    `ModifyNewElementReactionDamageCountMixin`, `MoonCrystallizeWaterResonanceBulletMixin`,
+    `MoonShockDamageDelayMixin`, `OnAttackReceivedMixin`, `SkillDepotIdChangedMixin`,
+    `SpecialEnergyMonitorMixin`, `TimeTrackEventReceiverMixin`, `TpsAimButtonTriggerMixin`;
+    `DoActionBySelectTargetsInShape`, `DoActionBySelectTargetsInShapeV2`,
+    `DoActionByTargetElementType`, `DoActionsByAbilityStartTriggerEvent`, `KHDEMEKNJOE`,
+    `MoleMole.Config.Predicated`, `MultiTargetGlobalValueCount`, `OIDAEPDOMEP`. Four reworked
+    3.4 classes keep their 3.4 members because their plain keys cannot be placed among the 7.2
+    lists: `DoActionByEnergyChangeMixin` (four lists, `FAFLEGNHBPD` third),
+    `ElectricCoreMoveMixin` (four lists, `FJOBAHLOFGI` and `KLJAPKGLLNK` first),
+    `OnAvatarUseSkillMixin` (six lists, `KCJFDINOJLA` and `DKCLDLLGDMK` fourth and fifth, where
+    key order puts `DKCLDLLGDMK` first) and `TumbleweedMoveMixin` (three lists, `OLGLINPGCAD`
+    second). A gate trace of any of these settles it.
+  - Tests seen failing on the key order first:
+    `a_recovered_7_2_mixin_counts_the_members_no_config_holds`,
+    `a_recovered_7_2_action_numbers_its_lists_in_the_client_order`,
+    `a_recovered_order_replaces_a_3_4_class_the_7_2_client_reworked`; the two extra-lists tests
+    (`a_7_2_list_absent_from_a_config_keeps_the_id_another_config_gives_it` and
+    `a_config_read_before_another_shows_a_7_2_list_takes_that_lists_id`) now use an unrecovered
+    type, as `HPDebtsMixin` takes the client's order. In-game: CMB-101's check, reworded.

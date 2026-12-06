@@ -929,10 +929,10 @@ mod tests {
     fn a_config_read_before_another_shows_a_7_2_list_takes_that_lists_id() {
         let configs = parse(
             r#"[{ "Default": { "abilityName": "Arlecchino",
-                    "abilityMixins": [{ "$type": "HPDebtsMixin",
+                    "abilityMixins": [{ "$type": "NewMixin",
                       "PCHKKPAMFJL": [{ "$type": "SetOverrideMapValue" }] }] } },
                 { "Default": { "abilityName": "Sigewinne",
-                    "abilityMixins": [{ "$type": "HPDebtsMixin",
+                    "abilityMixins": [{ "$type": "NewMixin",
                       "IIHEAEEODAI": [{ "$type": "A" }], "JIJNCMIHHEB": [{ "$type": "B" }],
                       "LFFPKMPAFGA": [{ "$type": "C" }] }] } }]"#,
         );

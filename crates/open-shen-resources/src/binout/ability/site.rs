@@ -375,6 +375,396 @@ const MIXIN_SIBLINGS: &[(&str, &str)] = &[
     ("VehicleButtonHoldChargeMixin", "ButtonHoldChargeMixin"),
 ];
 
+/// 7.2 classes the 3.4 tables lack or 7.2 reworked, in the client's member visitor order.
+const RECOVERED_NESTING: &[(&str, &[Member])] = &[
+    (
+        "AITargetChangeMixin",
+        &[
+            List("GBPKJGLBIKB"),
+            List("AECPPPBEBPB"),
+            List("FIIEOCFGGJI"),
+        ],
+    ),
+    (
+        "AbsorbThrowGadgetMixin",
+        &[
+            List("BIPENIFFNGG"),
+            List("onAttach"),
+            List("IPMMHFEFOBD"),
+            List("PPBDOMPHHEA"),
+            List("BLICOIPBNCL"),
+        ],
+    ),
+    (
+        "AbsorbThrowMixin",
+        &[
+            List("BIPENIFFNGG"),
+            List("onAttach"),
+            List("IPMMHFEFOBD"),
+            List("PPBDOMPHHEA"),
+            List("BLICOIPBNCL"),
+        ],
+    ),
+    ("ActionsQueueOnMultiBorn", &[List("HDKPIGLHMLE")]),
+    (
+        "ActivityDigV2BombSequenceMixin",
+        &[List("FNBCFJMAEEJ"), List("CCKBGKFMHNL")],
+    ),
+    (
+        "ActivityDigV2LevelManagerMixin",
+        &[
+            List("LLINJFFGMKH"),
+            List("LKEKCALGNAH"),
+            List("CAIDEIDHHOP"),
+        ],
+    ),
+    (
+        "ActivityDigV2RegionListenMixin",
+        &[List("KKJHEKNCOFJ"), List("FBHHIAHBGPI")],
+    ),
+    ("ApplyOverrideAnimeGroupMixin", &[List("IIGEDFPOLFA")]),
+    (
+        "AttachModifierToFightPropMixin",
+        &[List("OKOEHJLJBID"), List("GMPNFLPOFHP")],
+    ),
+    (
+        "AttachModifierToMultiHPStageMixin",
+        &[List("EPHAKLFAHID"), List("FALECAODJEJ")],
+    ),
+    (
+        "AttachToWidgetStateMixin",
+        &[List("DHKHIFJGOCA"), List("onActive")],
+    ),
+    (
+        "AvatarInDivableWaterMixin",
+        &[List("NCECEBGOFNO"), List("OCLNGNKIBHG")],
+    ),
+    (
+        "BlockAvatarSwimMixin",
+        &[
+            List("FIMBIHBOGKC"),
+            List("KFEMLPILAKB"),
+            List("FPOKMKDCAMN"),
+            List("CHEPIOLJPMD"),
+        ],
+    ),
+    ("CalamityCrystalHitMixin", &[List("onBeingHit")]),
+    ("CarVelocityDirectionChangeMixin", &[List("EMJPLBAKKOO")]),
+    ("CarpJumpSecondMoveMixin", &[List("KLJAPKGLLNK")]),
+    (
+        "ChairPointWatcherMixin",
+        &[List("FKCJPDFGNGP"), List("COCHNJEBMIL")],
+    ),
+    ("ChangeNyxValueMixin", &[List("FGLPGAEBNMO")]),
+    ("ChangePhlogistonMixin", &[List("HIMJMCDHNPG")]),
+    (
+        "CheckAvatarOnSingleMagnetMixin",
+        &[
+            List("GPNGODDOCGL"),
+            List("ADLHOJJNNDF"),
+            List("IADFOAEGAFJ"),
+        ],
+    ),
+    (
+        "CheckScanEntityMixin",
+        &[List("PODMPGMKMJK"), List("MPMGDFIOGEP")],
+    ),
+    (
+        "CheckSubTagScanEntityMixin",
+        &[
+            List("PODMPGMKMJK"),
+            List("MPMGDFIOGEP"),
+            List("BKCGNBGCNOK"),
+            List("ODBALPEKHNK"),
+        ],
+    ),
+    (
+        "CollisionHelperMixin",
+        &[List("EHIABEFEKHI"), List("AELEHBKGAGK")],
+    ),
+    ("CreateGadget", &[List("MONEIOHPMKI")]),
+    (
+        "CustomSkillFieldMixin",
+        &[List("FGNNKIBFDEH"), List("onFieldExit")],
+    ),
+    ("DamageLoanPayMixin", &[List("payActions")]),
+    ("DamageShareMixin", &[List("actions")]),
+    ("DamageShieldBarMixin", &[List("onShieldBroken")]),
+    (
+        "DamageStatisticsByCustomRulesMixin",
+        &[List("onExitActions")],
+    ),
+    (
+        "DamageStatisticsWithPredicatesMixin",
+        &[List("onExitActions")],
+    ),
+    (
+        "DoActionByGlobalValue",
+        &[Lists("FEHIJIOIEFC"), List("MMBGJEJPFHK")],
+    ),
+    ("DoActionByHourPassMixin", &[Lists("CNLMEKKIKHE")]),
+    (
+        "DoActionByMultiAimMixin",
+        &[
+            List("CJNNHEPKCBD"),
+            List("ECPILCEIAAD"),
+            List("JHIAKFNBMGM"),
+            Lists("LNBOEIIPAOK"),
+            Lists("CKOINIKAIFD"),
+        ],
+    ),
+    (
+        "DoActionByRayCastTarget",
+        &[
+            List("PCFEADFJDLB"),
+            List("CBAOCHEJOBF"),
+            List("KHNBKLMBLPM"),
+        ],
+    ),
+    (
+        "DoActionByTargetsCountMixin",
+        &[List("actionQueues"), List("FELBPOPGHEJ")],
+    ),
+    ("DoActionOnGlobalValueListChangeMixin", &[List("actions")]),
+    (
+        "DoActionOnTriggerStarSuperconductorFieldMixin",
+        &[List("onEnter"), List("onExit"), List("OBLCBLNDFFL")],
+    ),
+    (
+        "DoDiffActionToTargets",
+        &[
+            Lists("FIIJKOPNDHP"),
+            Lists("NKEEILBNLJH"),
+            List("FCFGBFGKAPO"),
+            List("KHNBKLMBLPM"),
+        ],
+    ),
+    (
+        "DrawPlayActivityEliminateMixin",
+        &[List("actions"), List("successActions")],
+    ),
+    ("DrawPlayBoardUpdateMixin", &[List("actions")]),
+    ("ElementCubeEmitterMixin", &[List("actions")]),
+    (
+        "EntityInCombatMixin",
+        &[List("EJJBKLOFNMG"), List("DFDKOCMCNCI")],
+    ),
+    ("EnviroLerpMixin", &[List("AGEGNMKOPIN")]),
+    ("EscenarioMixin", &[One("DDKGKDBHLFE")]),
+    (
+        "EscoffierFoodListenMixin",
+        &[List("onSuccess"), List("ENCIIBKBJIP")],
+    ),
+    ("FindValidPointsByPointMixin", &[List("IJNKLOJKBED")]),
+    (
+        "FirmamentCarMixin",
+        &[List("KDMNPBOGOEG"), List("MHOGNCPLLEB")],
+    ),
+    (
+        "FirmamentDeformMixin",
+        &[
+            List("DLIEOKGNAPK"),
+            List("ENLOBKOJFNM"),
+            List("LDAPKOFFMOE"),
+            List("FFPLMJJIOFO"),
+        ],
+    ),
+    (
+        "FixedGrapnelMoveMixin",
+        &[
+            List("IPMMHFEFOBD"),
+            List("FLGILLFKHDO"),
+            List("onArrived"),
+            List("KLJAPKGLLNK"),
+            List("FDHELCPOOLP"),
+        ],
+    ),
+    ("FrequencyShieldBarMixin", &[List("onShieldBroken")]),
+    (
+        "GrapnelMoveMixin",
+        &[
+            List("IPMMHFEFOBD"),
+            List("FLGILLFKHDO"),
+            List("onArrived"),
+            List("KLJAPKGLLNK"),
+        ],
+    ),
+    (
+        "GrappleCannonMixin",
+        &[
+            List("IMGDLPFJHHK"),
+            List("DHDLIAKONLG"),
+            List("FNKIMHKCJAP"),
+            List("OPLJGBJPLFP"),
+            List("OFGMIKDFGJG"),
+            List("DPENOFCMNGI"),
+        ],
+    ),
+    (
+        "HPDebtsMixin",
+        &[
+            List("GJDEPALJKHI"),
+            List("IIHEAEEODAI"),
+            List("LFFPKMPAFGA"),
+            List("PCHKKPAMFJL"),
+            List("JIJNCMIHHEB"),
+        ],
+    ),
+    ("LevelCurveMixin", &[Lists("DJBCIKCEECN")]),
+    ("LevelCurveMoveGVMixin", &[List("AIHJOLLFECF")]),
+    (
+        "ListenMultiPlayerMixin",
+        &[List("OHELLMKLONB"), List("BAAGJOMKHBH")],
+    ),
+    ("ListenWindZoneMixin", &[List("HPCKEGNBAOA")]),
+    ("LocalActionAttachToTriggerMixin", &[List("NCJGJOAEODK")]),
+    ("LocalTeamTriggerMixin", &[List("JKMJMNAEAEI")]),
+    (
+        "LunarisLinkManagerMixin",
+        &[List("CKCCDCLMPFP"), List("NECFDOCKHMD")],
+    ),
+    (
+        "MagnetCarrierMixin",
+        &[
+            List("HAGMAPCEMGM"),
+            List("MMCKJMFHLHL"),
+            List("CKGANJFJLHK"),
+            List("MPLODCCGKNO"),
+        ],
+    ),
+    (
+        "MixedMagnetMixin",
+        &[
+            List("BIPENIFFNGG"),
+            List("onAttach"),
+            List("IPMMHFEFOBD"),
+            List("PPBDOMPHHEA"),
+            List("BLICOIPBNCL"),
+        ],
+    ),
+    ("ModifyBeHealByFriendshipMixin", &[List("PCBEKFGBCLK")]),
+    (
+        "ModifyDamageCountAfterAmplifyReactionMixin",
+        &[
+            List("MLJNNELMEFL"),
+            List("KFNJNNEOFCB"),
+            List("NEHFOLEBPGM"),
+        ],
+    ),
+    (
+        "MonitorAITargetMixin",
+        &[List("KGKKKNFHFCF"), List("PMKHJPCKDNN")],
+    ),
+    ("MonopoleTrackObjectMixin", &[List("OFKBOPILIBA")]),
+    (
+        "MoonCrystallizeWaterResonanceMixin",
+        &[List("NKNBACPDMCN"), List("FLIMEOAOGPF")],
+    ),
+    ("MoonOvergrowMonitorMixin", &[List("actions")]),
+    ("MultiBadmintonShootMixinV2", &[List("DABOIIDFJNL")]),
+    (
+        "NyxStateMonitorMixin",
+        &[List("onEnter"), List("PMHPLICFPFE")],
+    ),
+    ("OnToggleElementViewMixin", &[List("DDCCLLKGAFP")]),
+    (
+        "PartFollowMixin",
+        &[
+            List("NAIGFPIMCDA"),
+            List("AJAMNOINMPK"),
+            List("LKFBHCOBDNB"),
+            List("OFHNGMCPOKJ"),
+        ],
+    ),
+    ("PartMoveMixin", &[List("OAKJKFHBPNP"), List("AGEGNMKOPIN")]),
+    (
+        "PlacementDetectEffectMixin",
+        &[List("IMGDLPFJHHK"), List("DHDLIAKONLG")],
+    ),
+    ("PlayerChildGadgetHelperMixin", &[List("JGGKMEGIMIO")]),
+    (
+        "PluginMoveAbsorberGadgetMixin",
+        &[List("EGNHPHFKOMO"), List("DDMPPJCGAIN")],
+    ),
+    (
+        "PredicatedBySelectTarget",
+        &[
+            List("successActions"),
+            List("failActions"),
+            List("KHNBKLMBLPM"),
+        ],
+    ),
+    (
+        "RaycastSelectTargetMixin",
+        &[List("FCMECDJLLEE"), List("FEFCJCFGLOK")],
+    ),
+    ("RecordMovementToGlobalValueMixin", &[List("MCJBDMADPMD")]),
+    ("RollerCoasterStationMixin", &[List("BHALIMINFIM")]),
+    (
+        "RoundTripEffectMixin",
+        &[
+            List("MHMHJBHCLKL"),
+            List("FNJDAEKFMJH"),
+            List("CIDBBLAAOHJ"),
+        ],
+    ),
+    (
+        "RoundTripSingleMagnetMixin",
+        &[
+            List("MHMHJBHCLKL"),
+            List("FNJDAEKFMJH"),
+            List("CIDBBLAAOHJ"),
+        ],
+    ),
+    (
+        "ShamanViewTargetMixin",
+        &[List("HKCGJKCPHBK"), List("PKHMCOFHCFM")],
+    ),
+    (
+        "SightObstructDetectMixin",
+        &[List("actionQueue"), List("FGAFLIFKAPC")],
+    ),
+    (
+        "SingleMagnetMixin",
+        &[
+            List("BNGINILBJJD"),
+            List("NFBKNPPEKGB"),
+            List("EGNHPHFKOMO"),
+            List("DDMPPJCGAIN"),
+        ],
+    ),
+    (
+        "SpecialChangeAvatar",
+        &[List("successActions"), List("failActions")],
+    ),
+    ("SprayGunDriveMoverMixin", &[List("GHMEDFPMDGD")]),
+    (
+        "SprayGunDriveWheelMixin",
+        &[List("KAEBHKDOHJL"), List("BKCEGLKLMCH")],
+    ),
+    ("SupportSkillMixin", &[List("actionList")]),
+    (
+        "SwitchTargetFollowMoveMixin",
+        &[List("JFKPLNCFMEK"), List("OHCKFBDJLIJ")],
+    ),
+    ("TDPlayMixinV3", &[List("onFireActions")]),
+    ("TPSSelectCoverPointMixin", &[List("ODEMBLMLALM")]),
+    ("TPSTriggerSelectCoverPointAction", &[List("FKPDBILPMBB")]),
+    ("TalkStartMixin", &[List("actionList")]),
+    ("TeamAvatarEatMixin", &[List("JNPBJINDLEJ")]),
+    ("TpsMonsterSniperAimMixin", &[List("FMCCHFBOKLN")]),
+    ("TryEnterVehicleMixin", &[List("AKJKOOIAGNP")]),
+    (
+        "VelocityDetectMixin",
+        &[List("CFFBCBJINHF"), List("onNegedge")],
+    ),
+    ("VoxelRockIceExcavationMixin", &[List("FHAFCIIGBLJ")]),
+    (
+        "WidgetUseableMixin",
+        &[List("DHKHIFJGOCA"), List("onActive")],
+    ),
+];
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Site {
     Action(ConfigAction),
@@ -710,8 +1100,15 @@ enum Owner {
 }
 
 impl Owner {
-    /// The 3.4 members of `type_name`, or of the 3.4 class a 7.2 sibling mixin follows.
+    /// The recovered 7.2 members of `type_name`, else its or its sibling's 3.4 members.
     fn members(self, type_name: &str) -> &'static [Member] {
+        if let Some((_, members)) = RECOVERED_NESTING
+            .iter()
+            .find(|(name, _)| *name == type_name)
+        {
+            return members;
+        }
+
         let (table, class) = match self {
             Self::Action => (ACTION_NESTING, type_name),
             Self::Mixin => {
@@ -992,18 +1389,34 @@ mod tests {
             number_sites(&ability, [], &mut names, &mut extra_lists)
         };
         let (_, numbered) = number(
-            r#"{ "abilityMixins": [{ "$type": "HPDebtsMixin",
+            r#"{ "abilityMixins": [{ "$type": "NewMixin",
                     "IIHEAEEODAI": [{ "$type": "A" }], "JIJNCMIHHEB": [{ "$type": "B" }],
                     "LFFPKMPAFGA": [{ "$type": "C" }], "PCHKKPAMFJL": [{ "$type": "D" }] }] }"#,
         );
-        let (arlecchino, _) = number(
+        let (later, _) = number(
+            r#"{ "abilityMixins": [{ "$type": "NewMixin", "DIPKEEMKEGJ": true,
+                    "PCHKKPAMFJL": [{ "$type": "SetOverrideMapValue" },
+                                    { "$type": "SetGlobalValue" }] }] }"#,
+        );
+
+        assert_eq!(numbered, Numbered::Provisional);
+        assert_eq!(type_at(&later, mixin(3, 1)), "SetOverrideMapValue");
+        assert_eq!(type_at(&later, mixin(3, 2)), "SetGlobalValue");
+    }
+
+    #[test]
+    fn a_recovered_7_2_mixin_counts_the_members_no_config_holds() {
+        let arlecchino = sites(
             r#"{ "abilityMixins": [{ "$type": "HPDebtsMixin", "DIPKEEMKEGJ": true,
                     "PCHKKPAMFJL": [{ "$type": "SetOverrideMapValue" }, { "$type": "ApplyModifier" },
                                     { "$type": "RemoveModifier" }, { "$type": "SetGlobalValue" },
                                     { "$type": "SetGlobalValueToOverrideMap" }] }] }"#,
         );
+        let multi_aim = sites(
+            r#"{ "abilityMixins": [{ "$type": "DoActionByMultiAimMixin",
+                    "CKOINIKAIFD": [[{ "$type": "A" }], [{ "$type": "B" }]] }] }"#,
+        );
 
-        assert_eq!(numbered, Numbered::Provisional);
         // Local ids the 7.2 client sent for Arlecchino's Bond of Life burst.
         assert_eq!(LocalId::decode(34_306), Some(mixin(3, 1)));
         assert_eq!(LocalId::decode(165_378), Some(mixin(3, 5)));
@@ -1012,6 +1425,32 @@ mod tests {
             type_at(&arlecchino, mixin(3, 5)),
             "SetGlobalValueToOverrideMap"
         );
+        assert_eq!(type_at(&multi_aim, mixin(3, 1)), "A");
+        assert_eq!(type_at(&multi_aim, mixin(4, 2)), "B");
+    }
+
+    #[test]
+    fn a_recovered_7_2_action_numbers_its_lists_in_the_client_order() {
+        let sites = sites(
+            r#"{ "onAdded": [{ "$type": "PredicatedBySelectTarget",
+                    "KHNBKLMBLPM": [{ "$type": "X" }], "failActions": [{ "$type": "F" }],
+                    "successActions": [{ "$type": "S" }] }] }"#,
+        );
+
+        let names: Vec<&str> = (2..=4).map(|id| type_at(&sites, action(0, id))).collect();
+        assert_eq!(names, ["S", "F", "X"]);
+    }
+
+    #[test]
+    fn a_recovered_order_replaces_a_3_4_class_the_7_2_client_reworked() {
+        let sites = sites(
+            r#"{ "abilityMixins": [{ "$type": "VelocityDetectMixin",
+                    "onNegedge": [{ "$type": "B" }], "CFFBCBJINHF": [{ "$type": "A" }] }] }"#,
+        );
+
+        assert_eq!(type_at(&sites, mixin(0, 1)), "A");
+        assert_eq!(type_at(&sites, mixin(1, 2)), "B");
+        assert_eq!(sites.len(), 3);
     }
 
     #[test]
