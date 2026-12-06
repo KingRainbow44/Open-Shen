@@ -1380,3 +1380,15 @@ each proves:
     a domain the HUD page `BFIFKIIDFKN` held no context at all (+0x378 null), so the context is
     made on demand. Runtime read left: during a sandworm run, trace `SetupView` and read the
     context's +0x10, +0x290 and +0x298.
+- [12-06-2026] (13:05:00) C-27 (DUN-14, DUN-15) after lane A24's runtime read (no interaction
+  component on any 70350082 gadget, even within 1 m): static read of the 7.2 client. No server
+  change.
+  - The interaction component of a gadget is a logic component whose type id is 0x100F002; its
+    own interact check reads no gadget row, and the server already sends every appear field a
+    working worktop carries.
+  - The 0x68 row flag (`AEJOIFBFFLF`) does not decide it: chest 70211102 carries the flag and
+    builds the component. 70350082 shares its gadget config with 70350092 and its prefab hash
+    with operators such as 70291141; the client read compares the components built for those.
+  - No field the server sends was found to add it. The checks start the challenge with
+    `worktop 102001 177 @<uid>` (ACC-328); the client read that names the deciding data stays in
+    `docs/CHECKLIST.md`, and `docs/release/KNOWN_ISSUES.md` gives players the workaround.

@@ -80,8 +80,9 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   open.** None yet. Dvalin, Childe, Azhdaha, La Signora, the Raiden Shogun and the Balladeer work.
 - **Some world boss and ley line reward chests won't open, mostly in regions added after version
   3.4.** None yet.
-- **The sandworm dodging challenges in Sumeru show no prompt, so they can't be started.** None
-  yet.
+- **The sandworm dodging challenges in Sumeru show no prompt, so they can't be started.** A
+  server operator can start one for you with `worktop <config_id> <option> @<uid>` while you
+  stand beside its starter.
 - **In a character challenge domain, such as Jean's, Leave Domain on the pause menu only closes
   the menu.** Relog to leave the domain.
 - **A world challenge in an area that the game never loads on its own shows no challenge banner
