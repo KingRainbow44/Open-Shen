@@ -12913,7 +12913,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     the teleport lands there.
   - [x] **In-game:** `give 220005 1` (the portable waypoint, `$type` `MJDPJJBINAD`), place one and
     stay online past its lasting time; the waypoint leaves the map and its gadget vanishes.
-  - [ ] **In-game:** place a portable waypoint, then once its use cooldown ends place a second one
+  - [x] **In-game:** place a portable waypoint, then once its use cooldown ends place a second one
     with the first still standing, accepting a replace prompt if the client shows one (official 3.4
     refuses a second past `maxCountInScene` 1, so a replacing client removes the first itself);
     read the scene's waypoint gadgets (70500004); the first gadget is gone and only the second
@@ -18717,7 +18717,7 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
   - see also: FEA-191
   - [x] **In-game:** use a portable waypoint from the bag; the gate trace shows `AnchorPointDataNotify` on 29928 with the anchor at 2 (not empty), and the big map shows the portable waypoint icon where the character stood.
   - [x] **In-game:** place a portable waypoint, walk away and teleport to it from the map; the gate trace shows `AnchorPointOpReq` on 27029 with op 1 at 2 and the anchor id at 15, and the avatar lands at the waypoint.
-  - [ ] **In-game:** place a portable waypoint, then once its use cooldown ends place a second one with the first still standing, accepting a replace prompt if the client shows one; the gate trace shows `AnchorPointOpReq` on 27029 with op 2 and the first anchor's id, answered by `AnchorPointOpRsp` on 3964 with op 2 at 12 and the id at 9, then `AnchorPointDataNotify` without that anchor. Packet-only, so a replay of that session keeps the tick.
+  - [x] **In-game:** place a portable waypoint, then once its use cooldown ends place a second one with the first still standing, accepting a replace prompt if the client shows one; the gate trace shows `AnchorPointOpReq` on 27029 with op 2 and the first anchor's id, answered by `AnchorPointOpRsp` on 3964 with op 2 at 12 and the id at 9, then `AnchorPointDataNotify` without that anchor. Packet-only, so a replay of that session keeps the tick.
   - [ ] **In-game:** place a portable waypoint and relog at once; the gate trace shows `AllWidgetDataNotify` with the list at 696 holding the material's pair and the anchor's, and the gadget bag's waypoint shows its cooldown ring with the time left. Then find the key the client reads: with only the material pair in `anchor::usable_time_list`, place and relog again; a ring means the material key, none means the anchor id. Drop the other key.
 - [x] **PRO-105** The widget requests carry every flag the server reads.
   - unit-tested: proto-v72 `v72_widget_report_req_carries_the_collect_at_2_and_the_hint_clears_at_8_and_11`, `v72_quick_use_widget_req_carries_the_force_ignore_cd_flag_at_758`
