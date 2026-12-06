@@ -5282,7 +5282,8 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_create_after_a_script_kill_in_one_action_is_not_recorded_dead`,
     `a_one_off_killed_then_created_in_one_action_stays_dead`,
     `a_gadget_killed_through_its_hp_runs_the_die_effects_then_on_die_then_raises_its_death`,
-    `a_hit_killing_two_one_offs_whose_first_trigger_refreshes_runs_both_deaths_once`
+    `a_hit_killing_two_one_offs_whose_first_trigger_refreshes_runs_both_deaths_once`,
+    `a_gadget_death_whose_leave_a_queue_clear_dropped_still_leaves`
   - [x] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
   - [x] **In-game:** break a destructible gadget whose group has an `ANY_GADGET_DIE` trigger by
@@ -6506,6 +6507,15 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     server log shows the trigger).
   - [x] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
     the whole animation plays from the `Die` disappear, with nothing cut short.
+- [x] **WLD-433** A monster weapon killed through its HP (a broken wooden shield) dies as a
+  gadget, as official `Gadget::onDie`: its death reaches quests and watchers by its gadget id, then
+  it leaves the scene and its monster's weapons, so the monster's next appear no longer carries it.
+  A weapon dying as its monster dies still runs its own leave.
+  - unit-tested: world-gadget
+    `a_monster_weapon_killed_through_its_hp_dies_as_a_gadget_and_leaves_its_monster`,
+    `a_dying_weapon_keeps_its_own_leave_when_its_monster_leaves_first`
+  - [ ] **In-game:** break a shield hilichurl's wooden shield, then walk out of sight and back; the
+    hilichurl's `SceneEntityAppearNotify` has no shield in `weapon_list` and it shows no shield.
 - [x] **WLD-312** A script or command kill takes a monster with HP to zero through the death
   pipeline.
   - unit-tested: world-gadget `kill_if_alive_kills_a_group_monster_through_the_pipeline`,
@@ -6600,7 +6610,8 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   after its death drops, still in the scene (the killing hit's element and strike 0, else 0 and
   5), and `ScriptLib.DropSubfield` drops from the context monster.
   - unit-tested: world-gadget `die_hooks_run_after_the_kill_event_while_the_monster_is_in_the_scene`,
-    `a_hit_killing_two_monsters_whose_first_trigger_refreshes_runs_both_deaths_once`;
+    `a_hit_killing_two_monsters_whose_first_trigger_refreshes_runs_both_deaths_once`,
+    `a_monster_death_whose_leave_a_queue_clear_dropped_still_leaves`;
     script-world-gadget
     `a_monster_controllers_on_die_runs_in_the_scene_and_one_without_runs_nothing`,
     `on_die_takes_the_killing_hits_element_or_the_no_hurt_defaults`; world-combat
