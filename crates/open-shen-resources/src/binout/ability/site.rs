@@ -53,7 +53,7 @@ const MODIFIER_LISTS: [&str; 18] = [
     "onBeingHealed",
 ];
 
-/// An action-holding field of a 3.4 config class, as official `getAllSubActions` reads it.
+/// An action-holding field of a 3.4 or recovered 7.2 config class, as `getAllSubActions` reads it.
 #[derive(Clone, Copy)]
 enum Member {
     List(&'static str),
@@ -375,7 +375,7 @@ const MIXIN_SIBLINGS: &[(&str, &str)] = &[
     ("VehicleButtonHoldChargeMixin", "ButtonHoldChargeMixin"),
 ];
 
-/// 7.2 classes the 3.4 tables lack or 7.2 reworked, in the client's member visitor order.
+/// 7.2 classes the 3.4 tables lack or 7.2 reworked, in the client's visitor order; beats a 3.4 row.
 const RECOVERED_NESTING: &[(&str, &[Member])] = &[
     (
         "AITargetChangeMixin",
@@ -951,7 +951,7 @@ impl TypeNames {
     }
 }
 
-/// Each `$type`'s list keys outside the 3.4 table, gathered over the whole load.
+/// Each `$type`'s list keys outside its known members, gathered over the whole load.
 #[derive(Default)]
 pub(crate) struct ExtraLists(HashMap<String, BTreeMap<String, Shape>>);
 
@@ -1096,7 +1096,7 @@ impl Numbering<'_> {
         }
     }
 
-    /// The 3.4 members, then every list key the type holds anywhere in the load.
+    /// The known members (recovered 7.2, else 3.4), then every other list key the type holds.
     fn nested_lists<'v>(
         &mut self,
         object: &'v Map<String, Value>,
