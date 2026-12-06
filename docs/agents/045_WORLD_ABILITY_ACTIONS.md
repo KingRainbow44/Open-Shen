@@ -4014,7 +4014,8 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
     level. Official keys its polygons by area id, the first kept; the 7.2 client data repeats an
     id only with the same polygon, so each area keeps its own.
   - Design. World-gadget `system_value.rs`: `area_level(data, world_level, overridden, laid_out)`
-    is the 7.2 client's getter: the last `AreaLevelOverrideMixin` level, else the layout's, then
+    follows the 7.2 client's getter for the override and official 3.4 for the layout: the last
+    `AreaLevelOverrideMixin` level, else the layout's, then
     `adjust_monster_level` (official `getAdjustedLevel`) at the world owner's level, the one
     group monsters spawn at; none when neither has a level, as official's 0 has no coefficient
     row. `place` answers `Area` with it outside a dungeon. Without any layout in the pack, an
@@ -4026,7 +4027,7 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
     `a_priority_tie_goes_to_the_higher_level`,
     `a_position_outside_the_block_or_the_area_box_has_no_area_level`; world-gadget
     `the_area_level_is_the_override_else_the_layout_s`,
-    `the_area_level_is_adjusted_by_the_owner_s_world_level`,
+    `the_area_level_is_adjusted_by_the_world_level`,
     `an_open_world_target_reads_its_layout_area_at_the_world_level`,
     `with_layouts_a_monster_outside_every_area_gets_no_level`,
     `without_layouts_a_monster_still_stands_in_with_its_own_level`. Which level the 7.2 client
@@ -4035,3 +4036,30 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
     which clamps the world level by `ConfigGlobalCombat`'s `bigWorldEnvironmentDamageClamp`; the
     7.2 file holds that block only under unnamed keys, so its values are client recovery. Nothing
     for 079: the layout is client data.
+- [12-06-2026] (12:40:00) CMB-33 and CMB-109 on `feat/world-ability-area-level`, review fixes
+  (static read of the 7.2 client; nothing for 079):
+  - 0x14D6197F0, the 7.2 client's `getAdjustedLevel` (12 callers, the area level getter one of
+    them), is official 3.4's formula with one change: a result below the base level returns the
+    base level. `area_level` now keeps the larger of the two for the override and the layout
+    alike, so the 7.2 pack's WL1 no longer drops a level 50 area to 48. Monster spawn levels keep
+    official 3.4's unclamped formula; whether the 7.2 server clamps those too is unread.
+  - 0x14AA57530, the world level the getter adjusts by, is the client's general world level (8
+    callers): the last entry of a list on the world module, else its own level. The server's
+    analogue is the world owner's `WorldLevel`. Client recovery: what writes that list.
+  - The getter's fallback when no override is held is a value it also caches by (its object's
+    field at +0x1B8, read at +24), refreshed on scene entry, world level changes and entity
+    destroys, never on a move. Nothing read shows it is the layout's level at the avatar's
+    position, so the layout fallback is official 3.4's server rule, not a client match. Client
+    recovery: what that object is and who sets it.
+  - A target with no `Transform` reads no layout area instead of the area at the origin.
+  - Official `getElementLevel` clamps the world level of a caster of entity type 11 (the MP
+    level) by `bigWorldEnvironmentDamageClamp` before `getAreaLevel`. Its values are unrecovered,
+    so an overgrow core whose caster is the `MpLevelEntity` writes nothing outside a dungeon; a
+    dungeon still gives the revise level, as official.
+  - `SetSystemValueToOverrideMap` logs the level it writes at debug, so CMB-33's world level 8
+    check can tell 20 from 85.
+  - Tests first: world-gadget `the_adjusted_area_level_never_drops_below_its_base`,
+    `a_world_level_without_a_row_keeps_the_area_level`,
+    `a_target_without_a_position_reads_no_layout_area`,
+    `an_mp_level_caster_gets_no_level_outside_a_dungeon`; resources
+    `the_real_pack_level_layout_reads_its_area_levels` (a pack holding the layout only).
