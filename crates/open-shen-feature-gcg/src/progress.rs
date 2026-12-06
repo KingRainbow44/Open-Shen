@@ -665,11 +665,11 @@ mod tests {
         assert_eq!((progress.level, progress.exp), (1, 0));
     }
 
+    /// A (level, exp) or (before, after) pair.
+    type Pairs = Vec<(u32, u32)>;
+
     /// `gm_set_level`'s answer, its growth notifies and the level-ups it ran.
-    fn gm_level(
-        harness: &mut crate::testing::Harness,
-        level: u32,
-    ) -> (bool, Vec<(u32, u32)>, Vec<(u32, u32)>) {
+    fn gm_level(harness: &mut crate::testing::Harness, level: u32) -> (bool, Pairs, Pairs) {
         let set = gm_set_level(
             &mut harness.world,
             harness.player,
