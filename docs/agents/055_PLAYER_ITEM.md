@@ -154,7 +154,10 @@ So is one of the 7.2-only unlock ops no feature here runs (`ITEM_USE_MUSIC_GAME_
 `ITEM_USE_UNLOCK_PROFILE_FRAME`, `ITEM_USE_ADD_ALCHEMY_SIM_ITEM`,
 `ITEM_USE_UNLOCK_ICE_CREATURE_GADGET`): 3.4 has no handler for them, and its `autoUseItem` still
 uses the item and sends `UseItemEvent` while `internalUseItem`'s default does nothing, so the
-item is used, `ItemUsed` emitted and nothing kept (ACC-344). What each unlocks and the notify the
+item is used, `ItemUsed` emitted and nothing stored in the bag (ACC-344). Its id joins the
+player's saved `UsedUnlocks` set (orchestrator, 12-06), so the goods' buy limit 1 or a one-time
+reward spent now is not lost: the feature that applies the unlock later reads the set (the item's
+param 0 names the theme, frame or gadget). Nothing is sent. What each unlocks and the notify the
 7.2 client reads it from is client recovery (none of their messages is in the 7.2 dump).
 One with any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and
 `grant` reports it unknown, rather than storing what official applies. So does a chest whose
@@ -1466,7 +1469,8 @@ is shared; checked against the 7.2 dump).
 
 Tag `player-core/items`, scope `Player`, schema 1. `changed`:
 `changed_on_root::<ItemStacks>`, `ItemHistory`, `ItemCooldowns`, `CurrencyDebt`,
-`MaterialDeletes`, `DeleteReturns`, `ItemLimitRecords`, `DropCounts`, `ObtainTotals`, or
+`MaterialDeletes`, `DeleteReturns`, `ItemLimitRecords`, `DropCounts`, `ObtainTotals`,
+`UsedUnlocks`, or
 `changed_on_objects::<Weapon>`,
 `Reliquary`, `EquipLock`. The tag claims every weapon and artifact entity it lists
 (`LoadCx::claim`); `TrialEquip` entities are skipped on save.
@@ -1485,6 +1489,7 @@ message ItemCompBin {
   map<uint32, ItemLimitRecordBin> item_limits = 10;  // limit type code to its record
   DropCountsBin drop_counts = 11;
   map<uint32, uint32> obtain_totals = 12;         // item id to all ever obtained
+  repeated uint32 used_unlocks = 17;              // 7.2-only unlock items used on gain
 }
 message ItemLimitRecordBin { fixed64 last_refresh_ms = 1; repeated ItemLimitCountBin counts = 2; }
 message DropCountsBin { fixed64 daily_refresh_ms = 1; map<uint32, uint32> daily = 2;
@@ -1504,6 +1509,7 @@ Load rules (agent):
 - A stack or equipment whose item id is no longer in the pack is kept unchanged and not sent to the
   client (`warn!` once per id), so a pack rollback does not destroy items.
 - A guid seen twice keeps the first and logs `error!`.
+- A save without `used_unlocks` loads with no `UsedUnlocks`, the same as one that used none.
 - Migrations follow 015: a meaning change bumps the schema and adds an `upgrade_v<n>` step with a
   saved payload test. New fields get their lines in the crate's lock file (007, 010).
 - 021's one blob per tag (all equipment in this one) is measured here once a full account exists.
@@ -2816,3 +2822,11 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `a_music_game_book_theme_is_granted_used_and_never_stored` and the real-pack
   `every_7_2_item_of_a_7_2_only_unlock_op_is_used_on_gain`. In-game: FEA-40's theme buy, ACC-344,
   not run.
+- [12-06-2026] (05:30:00) Fixed on `fix/player-core-music-theme-grant` after review: a buy (limit
+  1) or one-time reward of a 7.2-only unlock item spent its cost and kept nothing, so the unlock
+  could never be replayed. The used item id now joins the player's `UsedUnlocks`, saved as
+  `ItemCompBin.used_unlocks` (17) in `player-core/items` (Item classes, Persistence); no notify.
+  Tests, seen failing first: player-core `a_7_2_only_unlock_used_on_gain_is_recorded`,
+  `used_unlocks_survive_a_relog` and
+  `a_save_from_before_used_unlocks_loads_with_none_and_records_the_next`. In-game: ACC-344, not
+  run.

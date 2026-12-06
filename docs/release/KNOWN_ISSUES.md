@@ -112,6 +112,8 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **The Battle Pass stays closed unless the server operator has started a season.** Ask the server
   operator.
 - **Pick-one shop goods that need the treasure hunt regions finished can't be bought.** None yet.
+- **A Music Game book theme, profile frame or ice creature you buy or receive still shows as
+  locked.** None needed: the server keeps it, and it will show once supported.
 
 ### Exploration, achievements and the Archive
 
