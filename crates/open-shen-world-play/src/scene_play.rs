@@ -313,13 +313,14 @@ pub fn server_lua_call_groups(world: &World, scene: Entity) -> BTreeSet<GroupId>
     let Some(battles) = world.get::<ScenePlayBattles>(scene) else {
         return BTreeSet::new();
     };
+    let rows = &world.resource::<GameData>().0.dungeon().mp_play_groups;
 
     battles
         .0
         .values()
         .filter(|battle| battle.state != BattleState::None)
-        .filter_map(|battle| entry(world, battle.play.entry_id))
-        .flat_map(|row| row.server_lua_call_group_list)
+        .filter_map(|battle| rows.get(battle.play.entry_id))
+        .flat_map(|row| row.server_lua_call_group_list.iter().copied())
         .collect()
 }
 
