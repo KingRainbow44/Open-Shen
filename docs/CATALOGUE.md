@@ -1713,8 +1713,8 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - plan: 052
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`, `a_gm_level_in_the_owners_home_lowers_the_home_and_the_owners_copy_once`, `a_gm_level_outside_the_home_lowers_the_owners_copy_at_once_and_starts_the_home`, `a_gm_level_for_a_player_with_no_realm_starts_no_home`; world-home `a_gm_level_keeps_the_exp_and_moves_everything_a_level_up_does`, `a_gm_level_without_a_row_changes_nothing`; feature-home `a_gm_level_below_the_snapshot_still_lowers_it`, `a_level_change_equal_to_the_snapshot_sends_nothing`
   - see also: FEA-376
-  - [ ] **In-game:** in your own realm at rank 10, type `home level 9 @<uid>`; the reply says `trust rank 9 set on <uid>'s copy; ...`, the Trust Rank page shows rank 9 at once, and Tubby's realm depot shows the goods limits of rank 9.
-  - [ ] **In-game:** outside your realm at rank 10, type `home level 9 @<uid>`, then relog; the login's
+  - [x] **In-game:** in your own realm at rank 10, type `home level 9 @<uid>`; the reply says `trust rank 9 set on <uid>'s copy; ...`, the Trust Rank page shows rank 9 at once, and Tubby's realm depot shows the goods limits of rank 9.
+  - [x] **In-game:** outside your realm at rank 10, type `home level 9 @<uid>`, then relog; the login's
     `HomeBasicInfoNotify` carries level 9, and entering the realm shows rank 9.
 - [x] **ACC-289** `gcg week <guest_id...>` pins the target's weekly guests for this week, in order (the first unlocking first), refusing an id that is no weekly guest, a repeated id or more than the week holds; the guest list is notified as a refresh (GCG-42).
   - plan: 074
@@ -11350,7 +11350,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
       the client lists only with open state 3309 open (quest 7066521 finished) and whose shop tab
       needs 3311 (card game level 1); with both open, talk to Prince at the Cat's Tail counter.
   - [x] **In-game:** in the card game shop, select several card goods and buy them together; each count drops and the cards arrive.
-  - [ ] **In-game:** in the Beyond exchange shop (103000), buy one coin row; the 7.2 page sends
+  - [x] **In-game:** in the Beyond exchange shop (103000), buy one coin row; the 7.2 page sends
     `BuyGoodsReq` with shop type 103000, answered retcode 0, the coins arrive and the price is
     taken.
     - Reworded for rerun: B27 (12-06) saw the exchange page's row buy send `BuyGoodsReq`, not
