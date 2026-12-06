@@ -24,7 +24,7 @@ fn the_7_2_widgets_load_with_every_cooldown_group() {
     };
     let tables = data.widget();
 
-    assert_eq!((tables.widgets.len(), tables.cd_groups.len()), (104, 44));
+    assert_eq!((tables.widgets.len(), tables.cd_groups.len()), (105, 44));
     for row in tables.widgets.values() {
         assert!(
             tables.cd_group(row.cd_group).is_some(),
@@ -45,7 +45,7 @@ fn the_recovered_and_legacy_names_resolve_89_of_the_7_2_widgets() {
 
     let unresolved = kind::unresolved(tables);
 
-    assert_eq!(unresolved.len(), 104 - 89);
+    assert_eq!(unresolved.len(), 105 - 89);
     assert!(
         unresolved.contains(&ItemId(220019)),
         "the blessing camera has no kind"
