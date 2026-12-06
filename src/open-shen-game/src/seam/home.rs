@@ -23,12 +23,14 @@ use open_shen_types::Uid;
 use open_shen_world_home::root::{HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{DjinnSpot as HomeDjinnSpot, OwnerShopCopy, owner_shop_info};
 use open_shen_world_home::{
-    HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeShopRefreshed, add_home_exp,
-    comfort, home_root, notify_basic_info,
+    HomeArrangementChanged, HomeComfortChanged, HomeLevel, HomeLevelChanged, HomeShopRefreshed,
+    add_home_exp, comfort, home_root, notify_basic_info,
 };
 use open_shen_world_scene::events::WorldSceneListSent;
 use tracing::{debug, warn};
 
+use super::home_world::owner_facts;
+use crate::coop::home_entry::start_home;
 use crate::login::burst::RANK_HOME;
 use crate::multi::calls;
 use crate::runtime::{HomeFact, WorldCx, WorldKey, defer};
@@ -413,12 +415,49 @@ fn add_exp(world: &mut World, intent: AddHomeExp) {
     );
 }
 
-/// The console's `home level`, dropped with a warning when the owner's home is not loaded.
-pub(crate) fn set_level_by_gm(world: &mut World, owner: Uid, level: u32) {
-    in_home(world, owner, "home level", Unloaded::Drop, move |world| {
-        if open_shen_world_home::set_level_by_gm(world, level).is_none() {
-            warn!("home level {level} for {owner} refused: no such level");
-        }
+/// The console's `home level` on the player's own home, which is started here when not loaded.
+pub(crate) fn set_level_by_gm(
+    world: &mut World,
+    player: Entity,
+    level: u32,
+) -> Result<(), Retcode> {
+    let Some(&PlayerUid(owner)) = world.get::<PlayerUid>(player) else {
+        return Err(Retcode::FAIL);
+    };
+    if is_home_of(world, owner) {
+        set_home_level(world, owner, level);
+        return Ok(());
+    }
+
+    let facts = owner_facts(world, player);
+    if facts.module.is_none() {
+        return Err(Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME);
+    }
+    defer(world, move |cx| {
+        let env = cx.env().clone();
+        cx.env().login.spawn(async move {
+            let home = match start_home(&env, owner, Some(facts)).await {
+                Ok(home) => home,
+                Err(error) => return warn!("home level {level} for {owner} dropped: {error}"),
+            };
+            let set = home.run(move |cx| set_home_level(cx.world, owner, level));
+            if let Err(error) = set.await {
+                warn!("home level {level} for {owner} not delivered: {error}");
+            }
+        });
+    });
+
+    Ok(())
+}
+
+/// The owner's copy is set apart from `HomeLevelChanged`, whose route drops a lower rank.
+fn set_home_level(world: &mut World, owner: Uid, level: u32) {
+    let Some(change) = open_shen_world_home::set_level_by_gm(world, level) else {
+        return warn!("home level {level} for {owner} refused: no such level");
+    };
+    let HomeLevel { level, exp } = change.after;
+    on_owner(world, owner, move |world, player| {
+        snapshot::on_level_by_gm(world, player, level, exp);
     });
 }
 
@@ -522,13 +561,15 @@ mod tests {
         FriendEnterHomeOption, FurnitureCurModuleArrangeCountNotify, HomeComfortInfoNotify,
         HomeMarkPointNotify, PlayerHomeCompInfoNotify,
     };
+    use open_shen_resources::{HomeLevelRow, HomeTables, ResourcePack, Table};
     use open_shen_types::SceneId;
-    use open_shen_world_home::{HomeLevel, HomeWeekClock};
+    use open_shen_world_home::HomeWeekClock;
 
     use super::*;
+    use crate::config::LoginSaveConfig;
     use crate::login::{LoginEpoch, OnlineEntry};
-    use crate::runtime::testing::{LEVEL, big, fixture_pack, within};
-    use crate::runtime::{RuntimeEnv, WorldHandle};
+    use crate::runtime::testing::{Homes, LEVEL, big, env_on, fixture_pack, game_broker, within};
+    use crate::runtime::{RuntimeConfig, RuntimeEnv, WorldHandle};
     use crate::save::offline::{self, OfflineOpHandler, OfflineOpKind, OfflineOpTable, RunStop};
 
     const OWNER: Uid = Uid(10001);
@@ -540,14 +581,18 @@ mod tests {
         owner: OWNER,
     };
 
-    fn env() -> RuntimeEnv {
+    fn registry() -> Registry {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
         registrar.add(open_shen_world_home::PLUGIN);
         registrar.add(open_shen_feature_home::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
-        let mut env = crate::runtime::testing::env(registrar.finish().unwrap());
+        registrar.finish().unwrap()
+    }
+
+    fn env() -> RuntimeEnv {
+        let mut env = crate::runtime::testing::env(registry());
         env.data = Arc::new(fixture_pack());
         env
     }
@@ -794,6 +839,117 @@ mod tests {
         })
         .await;
         assert_eq!(level, 4);
+    }
+
+    /// The fixture pack with trust ranks 9 and 10 and no other home rows.
+    fn ranks_pack() -> ResourcePack {
+        let rank = |level| HomeLevelRow {
+            level,
+            ..HomeLevelRow::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_home(HomeTables {
+            levels: Table::from_rows("levels", vec![rank(9), rank(10)]).unwrap(),
+            ..HomeTables::default()
+        });
+        pack
+    }
+
+    /// Node's claims and dbgate's home rows served, so a home can start here.
+    async fn hosting() -> (RuntimeEnv, Homes) {
+        let (bus, broker) = game_broker();
+        let homes = Homes::serve(&bus).await;
+        let config = RuntimeConfig::default();
+        let (mut env, _events) = env_on(registry(), config, broker, LoginSaveConfig::default());
+        env.data = Arc::new(ranks_pack());
+        (env, homes)
+    }
+
+    fn trust_level(world: &World) -> u32 {
+        let player = world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        HomeSnapshot::of(world, player).trust_level
+    }
+
+    fn home_level(world: &World) -> Option<HomeLevel> {
+        let root = home_root(world)?;
+        world.get::<HomeLevel>(root).copied()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_gm_level_in_the_owners_home_lowers_the_home_and_the_owners_copy() {
+        let mut env = env();
+        env.data = Arc::new(ranks_pack());
+        let home = env.directory.get_or_start(HOME, &env);
+
+        let (set, copy, level) = home
+            .run(|cx| {
+                let player = spawn_player(cx.world, OWNER).unwrap();
+                snapshot::on_level(cx.world, player, 10, 0);
+                let set = set_level_by_gm(cx.world, player, 9);
+                (set, trust_level(cx.world), home_level(cx.world))
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(set, Ok(()));
+        assert_eq!(copy, 9);
+        assert_eq!(level.map(|level| level.level), Some(9));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_gm_level_outside_the_home_starts_it_and_lowers_the_owners_copy() {
+        let (env, _homes) = hosting().await;
+        let big = owner_online(&env).await;
+
+        let set = big
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+                let realm = ArrangementFacts {
+                    module: HomeModuleId(1),
+                    ..ArrangementFacts::default()
+                };
+                snapshot::on_arrangement(cx.world, player, realm);
+                snapshot::on_level(cx.world, player, 10, 0);
+                set_level_by_gm(cx.world, player, 9)
+            })
+            .await
+            .unwrap();
+        assert_eq!(set, Ok(()));
+
+        let (copy, level) = within(async {
+            loop {
+                let copy = big.run(|cx| trust_level(cx.world)).await.unwrap();
+                let level = match env.directory.get(HOME) {
+                    Some(home) => home.run(|cx| home_level(cx.world)).await.unwrap(),
+                    None => None,
+                };
+                if copy == 9 && level.is_some_and(|level| level.level == 9) {
+                    return (copy, level);
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+        assert_eq!(copy, 9);
+        assert_eq!(level.map(|level| level.level), Some(9));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_gm_level_for_a_player_with_no_realm_starts_no_home() {
+        let (env, _homes) = hosting().await;
+        let big = owner_online(&env).await;
+
+        let set = big
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+                set_level_by_gm(cx.world, player, 9)
+            })
+            .await
+            .unwrap();
+        drained(&big).await;
+
+        assert_eq!(set, Err(Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME));
+        assert!(env.directory.get(HOME).is_none());
     }
 
     fn help_op() -> OfflineOp {
