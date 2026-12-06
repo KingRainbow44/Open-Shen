@@ -10789,5 +10789,6 @@ most need an operator calendar entry, set through admin:
   `checkCanStartGallery`: gallery row, not already in a gallery, owner alone, no quest trial, no
   quest or team lock), still all `FAIL`, and each refusal and a failed jump now log their reason
   at debug. Tests `start_hunting_names_the_gallery_and_group_point_of_an_open_stage` (renamed,
-  seen failing on a zero group first) and the real-pack row test with the three groups. FEA-340's
-  checks stay unticked.
+  seen failing on a zero group first), the real-pack row test with the three groups, and
+  `a_hunting_start_jumps_to_its_group_point_and_one_missing_from_the_group_fails` on the seam's
+  `jump_to_stage` (seen failing on `todo!()` first). FEA-340's checks stay unticked.

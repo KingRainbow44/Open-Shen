@@ -330,7 +330,7 @@ fn recycle(world: &mut World, player: Entity, lent: LentMaster) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -351,8 +351,8 @@ mod tests {
 
     const OWNER: Uid = Uid(1);
     const MAIN_SCENE: SceneId = SceneId(3);
-    const LEVEL_GROUP: GroupId = GroupId(133_209_075);
-    const LEVEL_POINT: u32 = 75_001;
+    pub(in crate::seam) const LEVEL_GROUP: GroupId = GroupId(133_209_075);
+    pub(in crate::seam) const LEVEL_POINT: u32 = 75_001;
     const LEVEL: u32 = 1;
     /// The minimal pack's only trial row.
     const TRIAL: TrialId = TrialId(1);
@@ -415,7 +415,7 @@ suites = { { rand_weight = 100 } }
     }
 
     /// The owner alone in its big world, its first team fielded, scene 3's level group scripted.
-    fn world() -> (World, Entity) {
+    pub(in crate::seam) fn world() -> (World, Entity) {
         let files = [
             ("Scene/3/scene3.lua", SCENE_3),
             ("Scene/3/scene3_block1.lua", BLOCK_1),

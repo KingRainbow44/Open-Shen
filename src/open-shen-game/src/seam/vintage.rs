@@ -12,7 +12,7 @@ use open_shen_feature_activity::vintage_booth::{
     BoothDecoration, check_content_open, check_edit_group, decorate_booth,
 };
 use open_shen_feature_activity::vintage_hunting::{
-    HuntingSettled, hunting_gallery_started, hunting_settled, start_hunting,
+    HuntingSettled, HuntingStart, hunting_gallery_started, hunting_settled, start_hunting,
 };
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialGrant};
 use open_shen_player_core::avatar::{TrialId, by_guid, choose_avatar};
@@ -215,6 +215,12 @@ fn check_booth_tree(
 /// Official `onVintageHuntingStartGalleryReq`: the checks, then the jump with reason 87.
 fn start_hunting_gallery(world: &mut World, player: Entity, stage_id: u32) -> Result<(), Retcode> {
     let start = start_hunting(world, player, stage_id)?;
+    jump_to_stage(world, player, start)
+}
+
+/// The scene checks, then the jump to the stage group's point; the arrival starts the gallery.
+fn jump_to_stage(world: &mut World, player: Entity, start: HuntingStart) -> Result<(), Retcode> {
+    let stage_id = start.stage_id;
     check_scene(world, player, GalleryId(start.gallery_id))?;
 
     let Some(dest) = group_point_dest(world, MAIN_SCENE, start.group_id, start.point_id) else {
@@ -478,13 +484,15 @@ mod tests {
         ActivityTables, CustomConfigRow, CustomSlotRow, GadgetConfigs, GadgetRow, Table,
         TrialAvatarRow, VintageHuntingRow,
     };
-    use open_shen_types::{ItemId, MainQuestId, QuestId, Uid, UnixMillis};
+    use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, Uid, UnixMillis, Vec3};
+    use open_shen_world_scene::enter::Entering;
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::scene::get_or_spawn_scene;
     use open_shen_world_scene::world::WorldMode;
 
     use super::*;
     use crate::runtime::testing::{first_team, fixture_pack};
+    use crate::seam::irodori_master;
 
     const BOOTH: GadgetId = GadgetId(70_800_253);
     const SHED: u32 = 10_092;
@@ -752,6 +760,45 @@ mod tests {
 
         assert_eq!((refused, waiting, lent), (None, None, None));
         assert!(find(&world, scene, HUNT_GALLERY).is_some());
+    }
+
+    #[test]
+    fn a_hunting_start_jumps_to_its_group_point_and_one_missing_from_the_group_fails() {
+        let (mut world, player) = irodori_master::tests::world();
+        stand_in(&mut world, player, MAIN_SCENE);
+        let start = HuntingStart {
+            stage_id: 1,
+            gallery_id: HUNT_GALLERY.0,
+            group_id: irodori_master::tests::LEVEL_GROUP,
+            point_id: PointId(irodori_master::tests::LEVEL_POINT),
+        };
+        let unknown = HuntingStart {
+            point_id: PointId(irodori_master::tests::LEVEL_POINT + 1),
+            ..start
+        };
+
+        let missing = jump_to_stage(&mut world, player, unknown);
+        let nothing = world.get::<WaitingHunt>(player).copied();
+        let unmoved = world.get::<Entering>(player).is_none();
+        let jumped = jump_to_stage(&mut world, player, start);
+
+        assert_eq!(
+            (missing, nothing, unmoved),
+            (Err(Retcode::FAIL), None, true)
+        );
+        assert_eq!(jumped, Ok(()));
+        assert_eq!(world.get::<WaitingHunt>(player), Some(&WaitingHunt(1)));
+        let entering = world.get::<Entering>(player).unwrap();
+        let landing = (entering.dest.scene_id, entering.dest.pos, entering.dest.rot);
+        let point = (
+            MAIN_SCENE,
+            Vec3::new(151.0, 2.0, 152.0),
+            Vec3::new(0.0, 90.0, 0.0),
+        );
+        assert_eq!(
+            (landing, entering.reason),
+            (point, TransferReason::VintageHunting)
+        );
     }
 
     #[test]
