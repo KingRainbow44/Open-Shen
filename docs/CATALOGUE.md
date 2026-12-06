@@ -1247,7 +1247,8 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
     recommends the row's main stats, and an avatar without a row recommends none.
   - [ ] **In-game:** open an avatar's recommended artifact sets and its recommended weapons on the
     character screen; each lists the sets and weapons official recommends for that avatar.
-    - waiting: client recovery (IDA: what the set entry's two uint32 lists and two maps and the reliquary responses' 7.2-only pairs of two uint32s at 7 and 9 hold: the 9326 handler caches both per avatar and slot, their page readers are untraced, 009 12-01; 9326's set lists at 2 and 8 are not in base; the weapon entry's availability rule is unread and sent as `NONE`)
+    - waiting: build (map the set entry's set map at 4, main prop map at 5 and sub-stat list at 6 and the reliquary responses' pairs, prop at 7 and weight at 12, in base and v72, then fill the set requests from `AvatarRecommendDataExcelConfigData`, 056 12-06)
+    - waiting: client recovery (IDA: the set entry's list at 14, which of 9326's lists at 2 and 8 holds the per-element sets, and the weapon entry's availability rule, sent as `NONE`, 056 12-06)
     - waiting: server data (079 "Gameplay recommendation config": the artifact sets and the weapons of the 55 avatars whose row has none, 12-05)
   - [ ] **In-game:** with a `Server/GameplayRecommendation.json` row listing an avatar's
     `weapons`, open the page that asks 28383's weapon variant (1901, or 989 for an element) for that
