@@ -13,7 +13,9 @@ use super::expire::{DeleteReturns, MaterialDeletes};
 use super::guarantee::{GuaranteeCount, MainPropGuarantees};
 use super::obtain_total::ObtainTotals;
 use super::output_limit::{ItemLimitRecord, ItemLimitRecords};
-use super::stacks::{ActivityCoins, Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack};
+use super::stacks::{
+    ActivityCoins, Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, UsedUnlocks,
+};
 use crate::proto::{
     ActivityDropCountsBin, DeleteBatchesBin, DropCountsBin, GuaranteeDepotBin, ItemCompBin,
     ItemLimitCountBin, ItemLimitRecordBin, MainPropGuaranteeBin, ReliquaryBin, StackBin, WeaponBin,
@@ -43,6 +45,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<RewardCounts>(cx)
         || changed_on_root::<ObtainTotals>(cx)
         || changed_on_root::<MainPropGuarantees>(cx)
+        || changed_on_root::<UsedUnlocks>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<Reliquary>(cx)
         || changed_on_objects::<EquipLock>(cx)
@@ -114,6 +117,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .get::<ActivityCoins>()
             .map(|coins| coins.0.iter().map(|(item, held)| (item.0, *held)).collect())
             .unwrap_or_default(),
+        used_unlocks: root
+            .get::<UsedUnlocks>()
+            .map(|unlocks| unlocks.0.iter().map(|id| id.0).collect())
+            .unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -159,6 +166,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     }
     if !bin.guarantee_depots.is_empty() {
         root.insert(guarantees_from_bin(bin.guarantee_depots));
+    }
+    if !bin.used_unlocks.is_empty() {
+        let unlocks = bin.used_unlocks.into_iter().map(ItemId);
+        root.insert(UsedUnlocks(unlocks.collect()));
     }
     for weapon in bin.weapons {
         let guid = Guid(weapon.guid);
@@ -506,7 +517,7 @@ mod tests {
     use open_shen_types::ItemCount;
 
     use super::*;
-    use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, NOW, RELIC, UID};
+    use crate::basic::testing::{AQUILA_FAVONIA, BOOK_THEME, DULL_BLADE, Harness, NOW, RELIC, UID};
     use crate::item::{EquipInit, TrialGear, count, grant, grant_equipment, item_proto};
 
     const MORA: ItemId = ItemId(202);
@@ -814,6 +825,55 @@ mod tests {
             restored.world.get::<ActivityCoins>(restored.player),
             Some(&coins)
         );
+    }
+
+    #[test]
+    fn used_unlocks_survive_a_relog() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let theme = [ItemCount {
+            item: BOOK_THEME,
+            count: 1,
+        }];
+        grant(
+            &mut harness.world,
+            player,
+            &theme,
+            ActionReasonType::SHOP.into(),
+        );
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let unlocks = restored.world.get::<UsedUnlocks>(restored.player);
+        assert_eq!(unlocks, Some(&UsedUnlocks([BOOK_THEME].into())));
+    }
+
+    #[test]
+    fn a_save_from_before_used_unlocks_loads_with_none_and_records_the_next() {
+        let bin = ItemCompBin {
+            history: vec![MORA.0],
+            ..Default::default()
+        };
+        let mut harness = restored(&bin);
+        let player = harness.player;
+        assert_eq!(harness.world.get::<UsedUnlocks>(player), None);
+
+        let theme = [ItemCount {
+            item: BOOK_THEME,
+            count: 1,
+        }];
+        grant(
+            &mut harness.world,
+            player,
+            &theme,
+            ActionReasonType::SHOP.into(),
+        );
+        let resaved = harness.snapshot();
+
+        let saved = ItemCompBin::decode(&resaved.components[ITEMS.tag].data).unwrap();
+        assert_eq!(saved.history, [MORA.0, BOOK_THEME.0]);
+        assert_eq!(saved.used_unlocks, [BOOK_THEME.0]);
     }
 
     #[test]

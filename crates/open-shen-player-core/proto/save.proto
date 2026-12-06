@@ -229,6 +229,8 @@ message ItemCompBin {
   map<uint32, GuaranteeDepotBin> guarantee_depots = 15;
   // Activity coin item id to its count, official `addActivityCoin` and its kin.
   map<uint32, uint32> activity_coins = 16;
+  // Items of the 7.2-only unlock ops used on gain; 3.4 has no such ops to name it.
+  repeated uint32 used_unlocks = 17;
 }
 
 // Main prop id to its counts, the official `ReliquaryMainPropGuaranteeDataBin`.

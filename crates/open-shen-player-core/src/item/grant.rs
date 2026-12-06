@@ -16,7 +16,9 @@ use super::notify::{
     send_store_change,
 };
 use super::output_limit::{check_output_limit, limit_output, roll_drop};
-use super::stacks::{ActivityCoins, CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
+use super::stacks::{
+    ActivityCoins, CurrencyDebt, ItemHistory, ItemStacks, Stack, UsedUnlocks, count,
+};
 use super::{
     ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, RoguelikeCoin, classify,
     stack_limit,
@@ -990,8 +992,9 @@ fn use_on_gain(
             | ItemUseOp::UnlockProfileFrame
             | ItemUseOp::AddAlchemySimItem
             | ItemUseOp::UnlockIceCreatureGadget => {
-                let op = item_use.use_op;
-                warn!("item {item} used on gain; nothing here runs its 7.2-only {op:?}");
+                let mut entity = world.entity_mut(player);
+                let mut unlocks = entity.entry::<UsedUnlocks>().or_default().into_mut();
+                unlocks.0.insert(item);
             }
             _ => {}
         }
@@ -2720,6 +2723,18 @@ mod tests {
             count: 1,
         };
         assert!(harness.events().contains(&used));
+    }
+
+    #[test]
+    fn a_7_2_only_unlock_used_on_gain_is_recorded() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        give(&mut harness, &[(BOOK_THEME, 1)]);
+        harness.settle();
+
+        let unlocks = harness.world.get::<UsedUnlocks>(player);
+        assert_eq!(unlocks, Some(&UsedUnlocks([BOOK_THEME].into())));
     }
 
     #[test]

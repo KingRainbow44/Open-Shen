@@ -68,7 +68,7 @@ pub use relic_upgrade::{
 };
 pub use stacks::{
     ActivityCoins, ChargeBackError, Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack,
-    charge_back, count, real_balance, set_debt,
+    UsedUnlocks, charge_back, count, real_balance, set_debt,
 };
 pub use use_item::{
     ItemEffect, UseOpClaims, UsePlan, UseTarget, UseTargets, check_use, claim_use_op, consume,
@@ -129,7 +129,7 @@ pub enum ItemClass {
     UsedOnGain,
 }
 
-/// The `useOnGain` ops; features run some on `ItemUsed`, and the 7.2-only unlocks run nowhere.
+/// The `useOnGain` ops; features run some on `ItemUsed`, and the 7.2-only unlocks are only kept.
 const ON_GAIN_OPS: [ItemUseOp; 24] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
