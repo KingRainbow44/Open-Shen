@@ -12632,7 +12632,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - [x] **In-game:** on the live pack (its `Server/ConfigDeathZone.json` lists zone 330101 closed
     by default), log in with a fresh account; the client gets a `DeathZoneInfoNotify` listing 330101
     closed on scene entry, after each teleport and again after a relog, with no client error.
-  - [ ] **In-game:** on the live pack, let Marana's group 133301038 open zone 330111 on the host
+  - [x] **In-game:** on the live pack, let Marana's group 133301038 open zone 330111 on the host
     (FEA-175's walk), then have a second account join in co-op; the guest gets the host's
     `DeathZoneInfoNotify` with 330111 open on joining and on each scene entry.
 - [x] **FEA-175** Walking into a death zone: a 1 s timer walks the scene's common polygons and sends `PlayerDeathZoneNotify` when the zone stood in changes.
@@ -13925,19 +13925,11 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     the same round; none of its monsters load.
   - [x] **In-game:** with the same entry, run `open-shen-cli activity calendar remove activity
     2004001` while standing at group 133104674; its monsters go at once.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5053001 5053
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5053001 5053
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (only 5053's `levelRewardGadgetID` is the 7.2 camps'
     reward gadget), log in, `tp 1145 212 849 3`, clear group 133104674's camp and take its reward
     gadget, walk away, then `tp 980 240 918 3`; group 133104668, the round's next camp, has loaded
     its monsters. After a relog it still loads and 133104674 does not.
-    - FAIL 2026-12-06 B-71: the reward gadget left untaken came back without `general_reward`
-      after its group reloaded (and after a relog), every take answered 829 and the next camp
-      never loaded.
-      Fixed for rerun: a persistent gadget's general reward (takers, reward, dead time, limit
-      type) is now saved with its group and restored at load, as official `GroupGadgetBin` field
-      104; rerun also leaving the camp before the take and coming back. A camp saved before the
-      fix heals at its next load: its reward point, saved with no reward, is not restored, and the
-      group's `GROUP_LOAD` trigger (`CHEST_CREATED` is 1) makes it again with the owner as taker.
   - [x] **In-game:** with schedule 2004001 open, `tp 1145 212 849 3` to the slab camp of group
     133104674 (stage 1's first camp, the one feature-activity's kind loads) and defeat its treasure
     hoarders; the reward gadget (config 674007) appears with the owner as its qualified taker.
