@@ -244,7 +244,7 @@ pub enum CommandError {
 | `killall` | `kill_all_monster` | `killall [all\|group_id] [force]` | `command.killall` | Online | custom | 043, 049 |
 | `energy` | | `energy` | `command.energy` | Online | custom | 042 |
 | `hp` | | `hp <percent>` | `command.hp` | Online | custom | 042, 043 |
-| `kill` | | `kill self\|<entity_id>\|config <config_id>` | `command.kill` | Online | custom | 043, 049 |
+| `kill` | | `kill self\|<entity_id>\|config <config_id>\|gadget <gadget_id>` | `command.kill` | Online | custom | 043, 049 |
 | `serverbuff` | | `serverbuff add\|del <buff_id>` | `command.serverbuff` | Online | custom | 054's intent, 043 |
 | `kick` | | `kick` | `command.kick` | Online | `Kick` | node (035) |
 | `list` | `online` | `list` | `command.list` | None | `OnlineCount` | node (035) |
@@ -2137,3 +2137,14 @@ None.
   `kill_config_takes_the_nearest_living_monster_of_that_config_in_the_scene`),
   `kill_refuses_the_scene_a_gadget_with_no_hp_and_a_monster_at_its_limbo_floor` and
   `kill_an_hp_less_monster_runs_the_script_kill_pipeline`, seen failing on the old code first.
+- [12-06-2026] On `fix/feature-vintage-hunt-scene-check` (D-18's FEA-265 run): `kill gadget
+  <gadget_id>` is official GM `KILL GADGET`, whose `foreachEntity` stops at its first match: one
+  gadget a call, the living one of that gadget id with the lowest entity id in the player's scene
+  (official's map is unordered, so the lowest id stands in for its first; another loaded group's
+  gadget may come first). It dies through `kill`'s path (`SUB_GM`, the current avatar the killer),
+  so group `ANY_GADGET_DIE` triggers run as for a real kill; when that first match has no HP, the
+  command is refused and nothing dies, as official's `subCurHpToZero` leaves it. Escort stops that
+  wait on abyss cores (5079's challenge 2009006) are cleared with one call per core. Tests
+  `kill_gadget_takes_the_lowest_entity_id_of_that_gadget_id_in_the_scene_and_stops` and
+  `kill_takes_self_an_entity_id_a_config_or_a_gadget_id_and_self_needs_a_current_avatar`
+  (renamed, widened), seen failing first. In-game check under ACC-343, not run.

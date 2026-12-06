@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::irodori_master::{
-    MasterSettled, MasterStart, is_current_master, mark_master_cg_viewed, master_gallery_started,
+    MasterSettled, is_current_master, mark_master_cg_viewed, master_gallery_started,
     master_settled, start_master,
 };
 use open_shen_lua::ScriptEvent;
@@ -15,7 +15,7 @@ use open_shen_proto::game::{
     IrodoriMasterGallerySettleNotify, IrodoriMasterStartGalleryReq,
 };
 use open_shen_resources::IrodoriMasterLevelRow;
-use open_shen_types::{ConfigId, Guid, Retcode, Uid};
+use open_shen_types::{ConfigId, GroupId, Guid, PointId, Retcode, SceneId, Uid};
 use open_shen_world_combat::del_all_buffs;
 use open_shen_world_group::api::find_or_load_group;
 use open_shen_world_group::consts::EventType;
@@ -93,7 +93,7 @@ fn start_gallery(
     };
     world.entity_mut(player).insert(lent);
 
-    let jumped = level_dest(world, &start)
+    let jumped = group_point_dest(world, start.scene_id, start.group_id, start.point_id)
         .ok_or(Retcode::NOT_FOUND_CONFIG)
         .and_then(|dest| {
             begin_transfer(world, player, dest, TransferReason::IrodoriMaster)
@@ -137,17 +137,22 @@ fn holds_quest_trial(world: &World, player: Entity) -> bool {
     })
 }
 
-/// Official `getIrodoriMasterLevelTransferPosAndRot`: a point of the level group's script.
-fn level_dest(world: &mut World, start: &MasterStart) -> Option<TransferDest> {
-    let script = group_script(world, start.scene_id, start.group_id).ok()?;
-    let config_id = ConfigId(start.point_id.0);
+/// Official `getIrodoriMasterLevelTransferPosAndRot` and vintage hunting's: a group script's point.
+pub(super) fn group_point_dest(
+    world: &mut World,
+    scene_id: SceneId,
+    group_id: GroupId,
+    point_id: PointId,
+) -> Option<TransferDest> {
+    let script = group_script(world, scene_id, group_id).ok()?;
+    let config_id = ConfigId(point_id.0);
     let point = script
         .points
         .iter()
         .find(|point| point.config_id == config_id)?;
 
     Some(TransferDest::Pos {
-        scene_id: start.scene_id,
+        scene_id,
         pos: point.pos,
         rot: Some(point.rot),
     })
@@ -325,7 +330,7 @@ fn recycle(world: &mut World, player: Entity, lent: LentMaster) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -346,8 +351,8 @@ mod tests {
 
     const OWNER: Uid = Uid(1);
     const MAIN_SCENE: SceneId = SceneId(3);
-    const LEVEL_GROUP: GroupId = GroupId(133_209_075);
-    const LEVEL_POINT: u32 = 75_001;
+    pub(in crate::seam) const LEVEL_GROUP: GroupId = GroupId(133_209_075);
+    pub(in crate::seam) const LEVEL_POINT: u32 = 75_001;
     const LEVEL: u32 = 1;
     /// The minimal pack's only trial row.
     const TRIAL: TrialId = TrialId(1);
@@ -410,7 +415,7 @@ suites = { { rand_weight = 100 } }
     }
 
     /// The owner alone in its big world, its first team fielded, scene 3's level group scripted.
-    fn world() -> (World, Entity) {
+    pub(in crate::seam) fn world() -> (World, Entity) {
         let files = [
             ("Scene/3/scene3.lua", SCENE_3),
             ("Scene/3/scene3_block1.lua", BLOCK_1),
@@ -507,24 +512,19 @@ suites = { { rand_weight = 100 } }
     #[test]
     fn the_jump_lands_on_the_level_groups_own_point() {
         let (mut world, _) = world();
-        let start = |point_id| MasterStart {
-            gallery_id: 17_001,
-            scene_id: MAIN_SCENE,
-            group_id: LEVEL_GROUP,
-            point_id: PointId(point_id),
-            trial_avatar_list: Vec::new(),
-            is_cg_viewed: false,
+        let dest = |world: &mut World, point_id| {
+            group_point_dest(world, MAIN_SCENE, LEVEL_GROUP, PointId(point_id))
         };
 
-        let dest = level_dest(&mut world, &start(LEVEL_POINT));
-        let unknown = level_dest(&mut world, &start(LEVEL_POINT + 1));
+        let known = dest(&mut world, LEVEL_POINT);
+        let unknown = dest(&mut world, LEVEL_POINT + 1);
 
         let expected = TransferDest::Pos {
             scene_id: MAIN_SCENE,
             pos: Vec3::new(151.0, 2.0, 152.0),
             rot: Some(Vec3::new(0.0, 90.0, 0.0)),
         };
-        assert_eq!(dest, Some(expected));
+        assert_eq!(known, Some(expected));
         assert_eq!(unknown, None);
     }
 

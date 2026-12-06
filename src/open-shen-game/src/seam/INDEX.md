@@ -507,7 +507,8 @@ and info hooks, and the moderation callout.
   062's `chess_dungeon_settled`, the Irodori chess settle's level record.
 - `irodori_master.rs`: With world-play and feature-activity, `IrodoriMasterStartGalleryReq`
   (062's checks, the level's scene, official `checkCanStartGallery`'s owner-alone checks,
-  world-play's gallery, then a reason 82 jump to the level group's own point; its reply has no
+  world-play's gallery, then a reason 82 jump to the level group's own point, `group_point_dest`
+  shared with `vintage.rs`; its reply has no
   base command id), the arrival's dynamic group registered and loaded, trial (reason 8), buffs
   dropped and `EVENT_SELECT_DIFFICULTY`, `IrodoriMasterGalleryCgEndNotify` (the clock and
   `EVENT_IRODORI_MASTER_READY`) and the `GallerySettled` recycle (the group unregistered before
@@ -897,7 +898,8 @@ and info hooks, and the moderation callout.
   by the console's `vintage`: `VintageDecorateBoothReq` (official's scene, entity and tree checks
   in order around 062's booth checks, then world-gadget's `update_tree`) and
   `VintageHuntingStartGalleryReq` (scene 3 and official `checkCanStartGallery`, every refusal
-  `FAIL`, then a reason 87 jump whose `TransferFinished` checks again and starts the stage's
+  `FAIL` and logged at debug, then a reason 87 jump to the stage group's point whose
+  `TransferFinished` checks again and starts the stage's
   gallery, or stops it after another jump); on a hunting `GalleryStarted` the
   traveller's trial (reason 12) is the team alone and the stage's bundles register, on its
   `GallerySettled` they are undone, forced, before 062's `hunting_settled`; a joining hook lends

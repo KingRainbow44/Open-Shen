@@ -19,7 +19,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `combat.rs`: Custom `kill self` (each living field avatar to 0 HP through world-combat's
   `change_hp` with `KILL_BY_MONSTER`, the current avatar last, so the wipe is not revivable;
   official GM `KILL SELF` keeps HP), `kill <entity_id>` and `kill config <config_id>` (one monster or
-  gadget, by runtime id or the nearest of a group config, through `killall`'s kill), `killall` (`KillScope`, `kill_monsters`: the monsters in the player's view,
+  gadget, by runtime id or the nearest of a group config, through `killall`'s kill), `kill gadget
+  <gadget_id>` (official GM `KILL GADGET`: one a call, the scene's living one of that id with
+  the lowest entity id, refused without HP), `killall` (`KillScope`, `kill_monsters`: the monsters in the player's view,
   or in a dungeon, with `all` or a group id the scene's or that group's, partners spared, through
   world-combat's `kill`, under `SUB_KILL_SELF` past limbo with `force`, or world-gadget's
   `kill_monster` for one without HP), `energy` (field

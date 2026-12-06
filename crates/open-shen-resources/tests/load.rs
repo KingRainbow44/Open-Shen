@@ -5495,6 +5495,7 @@ fn the_real_pack_vintage_hunting_rows_match_the_7_2_data() {
             (
                 row.id,
                 row.gallery_id,
+                row.group_id,
                 row.point_id,
                 row.quest_trigger_id,
                 row.open_day,
@@ -5502,9 +5503,9 @@ fn the_real_pack_vintage_hunting_rows_match_the_7_2_data() {
         })
         .collect();
     let expected = [
-        (1, 27_001, PointId(75_028), 101, 1),
-        (2, 27_002, PointId(81_020), 102, 4),
-        (3, 27_003, PointId(68_106), 103, 7),
+        (1, 27_001, GroupId(133_002_075), PointId(75_028), 101, 1),
+        (2, 27_002, GroupId(133_002_081), PointId(81_020), 102, 4),
+        (3, 27_003, GroupId(133_002_068), PointId(68_106), 103, 7),
     ];
     assert_eq!(stages, expected);
 
