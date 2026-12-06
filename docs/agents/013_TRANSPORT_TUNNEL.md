@@ -599,7 +599,9 @@ empty, so a batch of many frames becomes few syscalls.
 Each end sends `Ping` every 5 s; the peer answers `Pong`. Any frame received resets the timer. 15 s
 without a received frame is `LostReason::PingTimeout`, checked once a second. A check over 3 s
 after the last one means this process stalled, and in the all-in-one (`mem:`) the peer's pings
-stalled with it, so the gap less the 1 s period is left out of the silence (agent).
+stalled with it, so the gap less the 1 s period is left out of the silence (agent). At most
+twice the ping timeout is forgiven between two received frames, so repeated stalls still lose a
+dead peer within 45 s (agent).
 
 ### When an end dies
 
@@ -767,6 +769,7 @@ Unit tests:
   `pings_keep_an_idle_tunnel_alive`,
   `a_stall_of_the_whole_process_past_the_ping_timeout_keeps_both_ends`,
   `a_peer_still_silent_after_a_local_stall_is_lost_with_ping_timeout`,
+  `repeated_local_stalls_forgive_at_most_twice_the_ping_timeout`,
   `data_for_an_unopened_session_is_dropped`,
   `a_frame_with_an_unknown_message_kind_is_dropped_and_the_tunnel_stays_open`,
   `second_open_for_one_session_is_a_protocol_error`,

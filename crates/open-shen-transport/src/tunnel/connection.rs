@@ -25,6 +25,8 @@ const PING_INTERVAL: Duration = Duration::from_secs(5);
 const PING_TIMEOUT: Duration = Duration::from_secs(15);
 const LIVENESS_CHECK: Duration = Duration::from_secs(1);
 const STALL: Duration = Duration::from_secs(3);
+/// Stalls forgiven per silence; past it a dead peer is lost however often we stall.
+const MAX_FORGIVEN: Duration = PING_TIMEOUT.saturating_mul(2);
 const EVENT_CAPACITY: usize = 4096;
 const WRITE_CHUNK: usize = 64 * 1024;
 /// `Hello` and `HelloOk` are tens of bytes; an unauthenticated dialer gets no 8 MiB buffer.
@@ -200,6 +202,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
 struct Silence {
     heard: Instant,
     checked: Instant,
+    forgiven: Duration,
 }
 
 impl Silence {
@@ -207,22 +210,28 @@ impl Silence {
         Self {
             heard: now,
             checked: now,
+            forgiven: Duration::ZERO,
         }
     }
 
     fn heard(&mut self, now: Instant) {
         self.heard = now;
+        self.forgiven = Duration::ZERO;
     }
 
     /// Called every `LIVENESS_CHECK`; a check later than `STALL` is our stall, not silence.
     fn timed_out(&mut self, now: Instant) -> bool {
         let gap = now.saturating_duration_since(self.checked);
         self.checked = now;
+
+        let silent = now.saturating_duration_since(self.heard);
         if gap > STALL {
-            self.heard = (self.heard + (gap - LIVENESS_CHECK)).min(now);
+            self.forgiven = (self.forgiven + (gap - LIVENESS_CHECK))
+                .min(silent)
+                .min(MAX_FORGIVEN);
         }
 
-        now.saturating_duration_since(self.heard) >= PING_TIMEOUT
+        silent.saturating_sub(self.forgiven) >= PING_TIMEOUT
     }
 }
 
@@ -636,8 +645,24 @@ mod tests {
         tokio::time::advance(Duration::from_secs(21)).await;
         let resumed = tokio::time::Instant::now();
 
-        assert_eq!(expect_lost(&mut tunnel).await, LostReason::PingTimeout);
-        assert!(resumed.elapsed() >= Duration::from_secs(10));
+        let lost = tokio::time::timeout(Duration::from_secs(15), expect_lost(&mut tunnel)).await;
+
+        assert_eq!(lost, Ok(LostReason::PingTimeout));
+        let waited = resumed.elapsed();
+        assert!((Duration::from_secs(12)..=Duration::from_secs(14)).contains(&waited));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn repeated_local_stalls_forgive_at_most_twice_the_ping_timeout() {
+        let (mut tunnel, _peer) = raw_peer(Role::Game, 256 * 1024, DEFAULT_MAX_QUEUED_BYTES);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        for _ in 0..9 {
+            tokio::time::advance(Duration::from_secs(5)).await;
+        }
+
+        let lost = tokio::time::timeout(Duration::from_secs(1), expect_lost(&mut tunnel)).await;
+
+        assert_eq!(lost, Ok(LostReason::PingTimeout));
     }
 
     #[tokio::test(start_paused = true)]
