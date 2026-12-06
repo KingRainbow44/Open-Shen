@@ -1383,6 +1383,7 @@ fn widget_arg(args: &[String]) -> Result<WidgetOp, String> {
 
 #[cfg(feature = "feature-gcg")]
 const GCG_USAGE: &str = "gcg week <guest_id...> \
+    | gcg level <invokation_level> \
     | gcg deck <char_id,char_id,char_id> [action_card_id...] \
     | gcg duel const|week|world|boss|character|quest|guide <level_id> [config_id] \
     | gcg hp <char_id|card_guid> <hp> \
@@ -1393,6 +1394,8 @@ const GCG_USAGE: &str = "gcg week <guest_id...> \
 #[derive(Debug, PartialEq, Eq)]
 enum GcgOp {
     Week(Vec<u32>),
+    /// The Invokation level to set.
+    Level(u32),
     Deck {
         characters: Vec<u32>,
         cards: Vec<u32>,
@@ -1418,6 +1421,7 @@ fn gcg(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     match gcg_arg(args)? {
         GcgOp::Week(ids) => gcg_week(world, player, uid, &ids),
+        GcgOp::Level(level) => gcg_level(world, player, uid, level),
         GcgOp::Deck { characters, cards } => gcg_deck(world, player, uid, &characters, &cards),
         GcgOp::Duel {
             level_type,
@@ -1496,6 +1500,21 @@ fn gcg_week(
         "pinned {} weekly guests, unlocked now: {unlocked}",
         ids.len()
     )])
+}
+
+/// Official GM `GCG_GROWTH LEVEL`, so a weekly guest can be pinned at a lower level's duel.
+#[cfg(feature = "feature-gcg")]
+fn gcg_level(
+    world: &mut World,
+    player: Entity,
+    uid: open_shen_types::Uid,
+    level: u32,
+) -> Result<Vec<String>, String> {
+    if !open_shen_feature_gcg::progress::gm_set_level(world, player, uid, level) {
+        return Err(format!("no Invokation level {level}"));
+    }
+
+    Ok(vec![format!("Invokation level set to {level}")])
 }
 
 #[cfg(feature = "feature-gcg")]
@@ -1593,6 +1612,12 @@ fn gcg_arg(args: &[String]) -> Result<GcgOp, String> {
 
     if action.eq_ignore_ascii_case("week") {
         return ids(rest).map(GcgOp::Week);
+    }
+    if action.eq_ignore_ascii_case("level") {
+        return match ids(rest)?[..] {
+            [level] => Ok(GcgOp::Level(level)),
+            _ => Err(usage()),
+        };
     }
     if action.eq_ignore_ascii_case("duel") {
         let (level_type, numbers) = rest.split_first().ok_or_else(usage)?;
@@ -4057,6 +4082,19 @@ mod tests {
         assert_eq!(parse("WEEK 268 256"), Ok(GcgOp::Week(vec![268, 256])));
         let usage = Err(format!("usage: {GCG_USAGE}"));
         for refused in ["", "week", "guests 268", "week x", "week 268 -1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-gcg")]
+    #[test]
+    fn gcg_level_takes_one_level() {
+        let parse = |line: &str| gcg_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("level 1"), Ok(GcgOp::Level(1)));
+        assert_eq!(parse("LEVEL 10"), Ok(GcgOp::Level(10)));
+        let usage = Err(format!("usage: {GCG_USAGE}"));
+        for refused in ["level", "level x", "level -1", "level 1 2"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }
