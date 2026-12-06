@@ -4235,6 +4235,8 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     - FAIL 2026-12-06 B-64: no prompt on the placed board from 1.1 to 2.4 m away, so no
       `GadgetInteractReq`. Fixed for rerun: no server change (WLD-427 holds why); stand within
       1 m of the board's appear position.
+    - FAIL 2026-12-06 D-38: while the gallery runs the board sits in state 201 and the client
+      hides its options, so its start cannot be pressed again; a second 376151 is refused (617).
 
 ### 3.13 ScriptLib: scene, weather, time and cutscenes
 Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.rs`, `fns/avatar_route.rs`, `fns/vision.rs`). Plans: 053. Milestones: M2, M5.
@@ -5175,7 +5177,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `a_general_reward_take_grants_its_reward_once_and_a_start_only_checks`,
     `a_general_reward_take_pays_its_resin_and_refuses_when_short`,
     `a_general_reward_drop_goes_to_the_bag_only_when_auto_picked`
-  - [ ] **In-game:** run
+  - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5053001 5053 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`,
     log in, `tp 1145 212 849 3` and defeat the treasure hoarders of group 133104674 until the camp's
     reward gadget (70210114) appears; interact with it. Reward 3031003's items arrive in the bag and
@@ -6755,6 +6757,8 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     operator calendar, kill a monster whose drop tag a row names at or above its level; the row's
     drop lands beside the usual drops (or in the bag), and a kill after the activity closes drops
     only the usual ones.
+    - FAIL 2026-12-06 D-39: with 3001 open, 16 kills of 盗宝团 and 丘丘人 tagged monsters (by `killall`)
+      drop the usual loot but never 3001's item 200101 (rows at 50% each).
 
 ### 5.4 Monster routes
 Crates: world-gadget (`monster/route.rs`). Plans: 049. Milestones: M2.
@@ -13878,6 +13882,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     133104674 (stage 1's first camp, the one feature-activity's kind loads) and defeat its treasure
     hoarders; the reward gadget (config 674007) appears with the owner as its qualified taker.
     Taking it is not built.
+    - FAIL 2026-12-06 D-37: the BORN `SceneEntityAppearNotify` of 70210114 (config 674007) has no
+      `general_reward` and no `GadgetGeneralRewardInfoNotify` follows; only a later MEET appear
+      carries the owner in `qualify_uid_list`.
 - [x] **FEA-257** The slab event page: every stage with its rounds' camps and active camp, the loop dungeon stages, the play end time; resent on a camp take and on a daily refresh that opens something.
   - unit-tested: feature-activity `the_detail_lists_each_stage_with_its_rounds_camps_and_active_index`, `stages_and_loop_dungeons_open_from_their_open_day`, `open_times_and_the_play_end_fall_on_the_begin_of_their_days`, `days_open_something_only_when_a_listed_stage_or_loop_dungeon_opens_in_them`, `a_daily_refresh_resends_the_slab_only_on_a_day_something_opens`, `a_refresh_crossing_several_days_resends_the_slab_when_a_skipped_day_opened_something`, `a_slab_whose_calendar_entry_is_removed_keeps_its_opened_stages_open`, `an_activity_without_a_slab_preview_row_has_no_detail`, `taking_a_camp_reward_resends_the_detail_at_the_rounds_next_camp`
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
