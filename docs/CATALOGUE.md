@@ -4232,6 +4232,9 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     the client shows "There is a furnishing-related game. You will be able to activate this once
     the game ends" (`ServerMessageNotify` index 9).
     - FAIL 2026-12-03 D-6: Start Game sends `GadgetInteractReq` with field 15 = 1 unmapped and gets 829 (`GADGET_INTERACT_COND_NOT_MEET`); no gallery starts. Fixed for rerun: the 7.2 protocol maps field 15 as `ui_interact_id` (PRO-99).
+    - FAIL 2026-12-06 B-64: no prompt on the placed board from 1.1 to 2.4 m away, so no
+      `GadgetInteractReq`. Fixed for rerun: no server change (WLD-427 holds why); stand within
+      1 m of the board's appear position.
 
 ### 3.13 ScriptLib: scene, weather, time and cutscenes
 Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.rs`, `fns/avatar_route.rs`, `fns/vision.rs`). Plans: 053. Milestones: M2, M5.
@@ -4873,10 +4876,15 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   `EVENT_SELECT_UIINTERACT` on its group with the option as `param1`, answered
   `INTERACT_TYPE_UI_INTERACT` (official `UIInteractComp`); a gadget off a group is refused.
   - unit-tested: world-gadget `a_selected_option_raises_its_id_on_the_boards_group`
-  - [ ] **In-game:** in the own realm with "Leisure Device: On the Pulse" (376151) placed, choose
-    "Start Game" on its record board; the gate trace shows `GadgetInteractReq` with
-    `ui_interact_id` 1 answered with `retcode` 0 and the balloon gallery starts.
+  - [ ] **In-game:** in the own realm with "Leisure Device: On the Pulse" (376151) placed, stand
+    within 1 m of its record board's position and choose "Start Game"; the gate trace shows
+    `GadgetInteractReq` with `ui_interact_id` 1 answered with `retcode` 0 and the balloon gallery
+    starts.
     - FAIL 2026-12-03 D-6: the board answered 829 to "Start Game"; field 15 was not decoded. Fixed for rerun: the 7.2 protocol maps field 15 as `ui_interact_id` (PRO-99).
+    - FAIL 2026-12-06 B-64: no prompt on the placed board (77307012, config 6001) from 1.1 to
+      2.4 m away, so no `GadgetInteractReq`. Fixed for rerun: no server change. Its appear
+      carries the same fields as D-6's, where the prompt showed at 0.8 m, and official 3.4 sends
+      nothing more; the board's 7.2 config reaches only 1 m (`intee.triggerRadius` 1.0).
 
 ### 4.2 Chests and search points
 Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans: 048, 055. Milestones: M2, M3.
@@ -6931,6 +6939,9 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     "Leisure Device: On the Pulse" (376151), leave edit mode and start its balloon gallery from the
     piece's record board; the gallery starts for the player with the realm owner as its owner.
     - FAIL 2026-12-03 D-6: Start Game sends `GadgetInteractReq` with field 15 = 1 unmapped and gets 829 (`GADGET_INTERACT_COND_NOT_MEET`); no gallery starts. Fixed for rerun: the 7.2 protocol maps field 15 as `ui_interact_id` (PRO-99).
+    - FAIL 2026-12-06 B-64: no prompt on the placed board from 1.1 to 2.4 m away, so no
+      `GadgetInteractReq`. Fixed for rerun: no server change (WLD-427 holds why); stand within
+      1 m of the board's appear position.
 - [x] **WLD-334** A quest-started gallery shows its target marker and distance (the client draws it
   for a gallery started as WLD-325).
   - [ ] **In-game:** `tp -4739 240 -3708 3`, run `quest accept 7221001 --force` (its begin exec
@@ -16620,9 +16631,9 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - see also: WLD-33, PLT-75
   - [x] **In-game:** in co-op with a guest, as the host with four avatars in the team, press the number key of an avatar outside your two on the field; nothing switches.
   - [x] **In-game:** in co-op, change the co-op team from the party screen; your share of the field shows the picked avatars led by the picked lead, and leaving co-op brings back team one.
-  - [ ] **In-game:** in co-op, pick a new lead for your co-op team on the party screen, close it and at once press the number key of your other avatar on the field; the server log shows that `ChangeAvatarReq` answered `AVATAR_IN_CD`, and the same key a few seconds later switches.
+  - [ ] **In-game:** in co-op, pick a new lead for your co-op team on the party screen, close it and at once press the number key of your other avatar on the field; nothing switches for about 3 s and the gate trace shows no `ChangeAvatarReq` (the 7.2 client holds that cooldown itself; the server's refusal is unit-tested), then the same key switches with `retcode` 0.
   - [x] **In-game:** as host, set a two-avatar co-op team, then let the last guest leave; you keep that co-op team and party edits still send `ChangeMpTeamAvatarReq` (official: the world stays co-op), and "Return to Single-Player" reconnects you into your selected team.
-  - [ ] **In-game:** in co-op, set up the current team on the party screen with other avatars; your share of the field does not change until co-op ends.
+  - [ ] **In-game:** in co-op, open Party Setup from the Paimon menu; it opens the co-op team page and offers no edit of the current team, so no `SetUpAvatarTeamReq` reaches the server in co-op (that request leaving the field alone is unit-tested).
 - [x] **MP-23** A multiplayer world's facts drive the client: the in-world clock keeps running while the Paimon menu is open, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-85
   - [x] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing the in-world clock.
@@ -19016,6 +19027,9 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - unit-tested: proto-v72 `v72_home_group_record_requests_read_the_group_at_6`
   - [ ] **In-game:** in a home, open a balloon or racing gallery's record board, then clear it; the gate trace shows `HomeGetGroupRecordReq` on 26657 and `HomeClearGroupRecordReq` on 25578, each with the gallery's group id at 6.
     - FAIL 2026-12-03 D-6: the get half decodes (26657, group 420010006 at 6, Rsp `record_type` 2); no record to clear, since the gallery cannot start.
+    - FAIL 2026-12-06 B-64: no prompt on the placed board from 1.1 to 2.4 m away, so no game
+      to clear. Fixed for rerun: no server change (WLD-427 holds why); stand within 1 m of the
+      board's appear position.
 - [x] **PRO-170** The realm limited shop decodes: `HomeLimitedShopGoodsListReq` (8208, empty) answered on 2917.
   - unit-tested: proto-v72 `v72_home_limited_shop_goods_list_req_is_the_empty_class_at_8208`, `v72_home_limited_shop_goods_carry_the_goods_id_at_13_disable_type_at_3_and_buy_limit_at_8`
   - unblocked: `HomeLimitedShopGoods`' `goods_id` (13), `disable_type` (3) and `buy_limit` (8) recovered, nothing left to build
