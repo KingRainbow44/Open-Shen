@@ -176,7 +176,7 @@ mod tests {
         assert_eq!(is_captured(&world, player, activity, MONSTER), Some(true));
     }
 
-    /// The 7.2 step waiting on fungus 1's first cultivation, `[2017, 4008120]`.
+    /// The 7.2 step waiting on cultivate row 1's first cultivation, `[2017, 4008120]`.
     const CULTIVATE_STEP: QuestId = QuestId(4_008_116);
     const CULTIVATE_TASK: u32 = 4_008_120;
 
