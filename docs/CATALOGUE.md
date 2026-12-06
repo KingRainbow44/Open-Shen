@@ -14061,7 +14061,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-264** Lantern Rite (2010): the runtime Lua-use value (`GetLanternRiteValue`, `SetLanternRiteValue`); salvage stages open once their unlock cond holds with their land and sea bundles registered, then their carriage and escort.
   - unit-tested: feature-activity `the_lua_use_value_reads_zero_until_set_and_is_never_saved`, `a_new_schedule_starts_the_lua_use_value_at_zero`, `a_salvage_stage_opens_once_its_unlock_cond_holds_with_its_bundles_registered`, `finishing_a_stages_land_and_sea_bundles_registers_its_challenges_and_opens_the_next`, `a_bundle_of_a_closed_stage_or_finished_twice_is_ignored`, `the_detail_lists_every_salvage_stage_with_its_challenges`; script-feature-activity `lantern_rite_value_is_0_until_set_and_needs_the_activity`, `set_lantern_rite_value_is_minus_one_without_the_activity`, `luna_rite_sacrifice_num_is_0`
   - partial: the salvage tracking marks (`UpdateSalvageBundleMarkReq` on the base schema) / the challenge galleries
-  - unit-tested: feature-activity `an_opened_stage_marks_its_nearest_land_and_sea_bundles_by_plane_distance`, `a_finished_marked_bundle_moves_its_mark_and_a_finished_stage_clears_them`, `a_mark_request_moves_a_land_or_sea_mark_and_refuses_another_type`, `a_mark_request_without_a_lantern_rite_answers_activity_close`, `the_close_exec_unregisters_the_held_salvage_bundles_once_and_resends_the_info`, `a_closed_content_ignores_a_finished_bundle_and_a_mark_request_moves_nothing`, `a_reform_with_the_content_closed_answers_content_closed_with_no_echo`; resources `the_cond_exec_names_read_as_their_actions`; game `a_bundle_mark_measures_from_the_big_world_scene_else_the_owners_main_world_place`
+  - unit-tested: feature-activity `an_opened_stage_marks_its_nearest_land_and_sea_bundles_by_plane_distance`, `a_finished_marked_bundle_moves_its_mark_and_a_finished_stage_clears_them`, `a_mark_request_moves_a_land_or_sea_mark_and_refuses_another_type`, `a_mark_request_without_a_lantern_rite_answers_activity_close`, `the_close_exec_unregisters_the_held_salvage_bundles_once_and_resends_the_info`, `a_closed_content_ignores_a_finished_bundle_and_a_mark_request_moves_nothing`, `a_reform_with_the_content_closed_answers_content_closed_with_no_echo`; resources `the_cond_exec_names_read_as_their_actions`; game `a_bundle_mark_measures_from_the_big_world_scene_else_the_owners_main_world_place`, `a_schedule_replacing_a_live_one_registers_its_bundles_afresh`; feature-activity `a_new_schedule_replacing_a_live_record_settles_the_old_schedule_once`; feature-exploration `a_replaced_schedules_bundles_read_as_neither_current_nor_finished`
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin> <end>`,
     with `<begin>` a time earlier today and `<end>` a month later (both like
     `2026-11-22T05:00:00Z`), log in, then `quest accept 4003912 --force` and `quest finish 4003912`;
@@ -14078,14 +14078,24 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     shows `GroupLinkMarkUpdateNotify` showing the land bundle of 20104101 to 20104103 and the sea
     bundle of 20104201 to 20104205 nearest the avatar, and the map marks them. Finish the marked
     land bundle; the mark moves to the nearest unfinished land bundle.
-  - [ ] **In-game:** finish quest 4003912 as the first check does, log out, then run the first
-    check's `activity calendar set` with a new `<begin>` earlier today and log in; the gate trace
-    shows `GroupLinkMarkUpdateNotify` showing the land and sea bundles nearest where the avatar
-    last stood in scene 3, sent before the scene loads.
+  - [ ] **In-game:** finish quest 4003912 as the first check does, `tp -341 215 -780 3` (8 m from
+    land bundle 20104101) and log out; run `open-shen-cli activity calendar remove activity
+    2010001`, then the first check's `activity calendar set` with schedule `2010002` in place of
+    `2010001` and `<begin>` earlier today, and log in. The login's group link data
+    (`GroupLinkAllNotify`, or a `GroupLinkMarkUpdateNotify` after it) marks land bundle 20104101
+    and the sea bundle nearest that spot, and 20104103 and 20104203 carry no mark. Official
+    re-marks only when a stage opens, a marked bundle finishes or the client asks: moving the
+    `<begin>` of the same schedule 2010001 keeps the record and its saved marks.
+    - FAIL 2026-12-06 D-34: after the new begin the login sends no `GroupLinkMarkUpdateNotify`; `GroupLinkAllNotify` keeps the marks on 20104103 and 20104203, nearest the spot where 4003912 was finished, not where the avatar stood.
+      Fixed for rerun: a new `<begin>` of the same schedule 2010001 is no new start, so official
+      keeps the marks too; the check now starts schedule 2010002. A schedule replacing a live one
+      left the old schedule's bundles and marks in place; it now settles the old one first, as
+      official, so the new start registers its bundles afresh and marks from the player.
   - [ ] **In-game:** run the first check's `activity calendar set` with `<begin>` 19 days before
     now, so the entry's `CLOSE_LANTERN_RITE_CONTENT` exec has run, and log in; the gate trace
-    shows `GroupLinkDeleteNotify` for every salvage bundle the stages held and the 2010
-    `ActivityInfoNotify` carries `lantern_rite_info.is_content_closed` true.
+    shows `GroupLinkDeleteNotify` for every salvage bundle the stages held, and the login's
+    `GetActivityInfoRsp` for 2010 carries `lantern_rite_info.is_content_closed` true (the close
+    runs inside the login, so the reply carries it).
 - [x] **FEA-265** Luminance stone challenge (5079): the lowest stage on start, its bundle registered from its day; finishing the stage's bundle (`TryFinishLuminanceStoneChallengeStage`) moves to the next, and at the highest the final gallery; the final gallery keeps the best score and moves `LUMINANCE_STONE_CHALLENGE_SCORE_REACH`.
   - unit-tested: feature-activity `a_started_record_is_at_the_lowest_stage`, `finishing_the_current_stages_bundle_moves_to_the_next_stage`, `a_bundle_of_another_stage_or_no_stage_is_refused`, `the_final_stage_completes_the_final_gallery_once`, `a_settled_record_refuses_the_finish`, `a_record_without_a_stage_gets_the_lowest_at_login`, `a_record_without_a_stage_gets_the_lowest_at_the_daily_refresh`, `the_current_stage_registers_its_bundle_from_its_day`, `the_stage_conds_read_the_current_stage`, `the_final_gallery_keeps_the_best_score_and_resends_the_record`, `a_score_counts_only_from_the_final_gallery_of_the_final_stage_at_home`, `a_quit_counts_once_the_final_gallery_is_complete`, `the_score_watcher_counts_a_best_at_or_over_its_target`; script-feature-activity `try_finish_luminance_stage_takes_an_unloaded_group_of_the_stage_by_id`, `try_finish_luminance_stage_is_minus_one_without_the_frames_group`, `try_finish_luminance_stage_moves_the_stage_for_the_frames_group`, `try_finish_luminance_stage_is_minus_one_for_another_stage_or_no_bundle`
   - see also: WLD-341
@@ -14102,7 +14112,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     your own world with 2000 points or more; the event page shows the best score and the 2000 point
     watcher (1507905) completes, and a lower score later keeps the best.
 - [x] **FEA-266** Fungus fighter (2017) camps: each open camp's bundle groups register from its unlock day (also at login and each daily refresh) and spawn their fungus; capturing (the capture gallery, or the GM `fungus capture`) holds a fungus once, which no longer spawns there, and moves `FUNGUS_FIGHTER_CAPTURE_FUNGUS`; the GM `fungus cultivate <cultivate_id> <step>` cultivates the row's held fungus and counts its cultivate task; each login counts every finished camp's task once.
-  - unit-tested: feature-activity `capture_holds_a_fungus_of_an_open_camp_once`, `a_new_capture_moves_its_fungus_watcher_once`, `capture_refuses_a_closed_camp_an_unknown_monster_or_no_activity`, `is_captured_reads_the_record_by_capture_monster`, `gm_capture_skips_the_camp_and_cultivate_needs_a_held_fungus`, `gm_cultivation_counts_the_cultivate_task_once`, `gm_cultivation_refuses_an_unknown_row_or_a_step_under_its_min`, `the_detail_lists_held_fungus_and_stages`, `the_open_camps_register_their_bundle_groups_until_settle`, `a_login_before_the_first_calendar_registers_the_camps_once_it_lands`, `the_daily_refresh_sends_the_newly_open_stages`, `a_login_counts_each_finished_camp_s_task_once`; script-feature-activity `is_fungus_captured_reads_the_owners_record_and_is_minus_one_for_an_unknown_monster`
+  - unit-tested: feature-activity `capture_holds_a_fungus_of_an_open_camp_once`, `a_new_capture_moves_its_fungus_watcher_once`, `capture_refuses_a_closed_camp_an_unknown_monster_or_no_activity`, `is_captured_reads_the_record_by_capture_monster`, `gm_capture_skips_the_camp_and_cultivate_needs_a_held_fungus`, `gm_cultivation_counts_the_cultivate_task_once`, `gm_cultivation_refuses_an_unknown_row_or_a_step_under_its_min`, `the_detail_lists_held_fungus_and_stages`, `the_open_camps_register_their_bundle_groups_until_settle`, `a_login_before_the_first_calendar_registers_the_camps_once_it_lands`, `the_daily_refresh_sends_the_newly_open_stages`, `a_login_counts_each_finished_camp_s_task_once`; script-feature-activity `is_fungus_captured_reads_the_owners_record_and_is_minus_one_for_an_unknown_monster`; game `the_gm_cultivation_finishes_the_step_waiting_on_its_task`
   - blocked: server data (079 "Fungus fighter opening execs": a limited event that never reruns)
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279, QST-273
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`
@@ -14117,9 +14127,17 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     in; in chat `fungus capture 1` and `fungus cultivate 1 1`; the gate trace shows
     `ActivityInfoNotify` for 2017 listing fungus 1 with `is_cultivate`, and the `GetActivityInfoRsp`
     after a relog still does.
-  - [ ] **In-game:** with the same calendar entry and sub quest 4008116 (waiting on
+  - [ ] **In-game:** with the same calendar entry, on a uid that has never cultivated fungus 1
+    and a world in single-player mode (the login's `WorldDataNotify` reads world prop 2 as 0; a
+    world that hosted co-op may still read 1), and sub quest 4008116 (waiting on
     `ACTIVITY_TRIGGER_UPDATE [2017, 4008120]`) in progress, in chat `fungus capture 1` and `fungus
     cultivate 1 1`; the step finishes.
+    - FAIL 2026-12-06 D-35: after `fungus capture 1` and `fungus cultivate 1 1` (cultivate run twice) 4008116 stays in progress; nothing moves the `[2017, 4008120]` trigger.
+      Fixed for rerun: no server change. The cultivation counted 4008120 as official
+      `cultivateByGm` does, but the world still had its multiplayer flag from hosting co-op
+      (`WorldDataNotify` prop 2 = 1 at 11:24:40), and main 40081 is `PLAY_MODE_SINGLE`, whose
+      contents official `internalUpdateQuestContentProgress` skips in multiplayer. The check now
+      names both preconditions.
   - [x] **In-game:** with the same calendar entry, in chat `fungus capture 1`; the gate trace shows
     `ActivityUpdateWatcherNotify` with watcher 1201701 at 1 of 1 without a relog, and a second
     `fungus capture 1` sends no watcher update.
@@ -14163,8 +14181,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `training_dungeon_progress_detail_list` lists 8102 at round 1 with fungus 1 and 2 chosen and 5
     as backup; a client read of that list during the run shows the same entry, with 1 and 2 in
     the uint32 list at 0x28 and 5 in the one at 0x20.
-    `FungusFighterRuntimeDataNotify` and `FungusFighterTrainingInfoNotify` have no 7.2 command id,
-    so the server logs each as absent from v72.
+    `FungusFighterRuntimeDataNotify` and `FungusFighterTrainingInfoNotify` have no 7.2 command id
+    and never reach the client; the gate's drop warning is throttled across every session, so the
+    check does not look for it.
     - FAIL 2026-12-03 D-12: the two notifies the check named are not 7.2 packets; the training
       info reached the client only in `SceneGalleryInfoNotify`. Reworded.
     - FAIL 2026-12-05 A-37: the packets pass, but the client's 8102 entry keeps both its chosen

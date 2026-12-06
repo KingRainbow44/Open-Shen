@@ -288,6 +288,16 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   1.1 to 2.4 m away. No server change: its appear matches D-6's, whose prompt showed at 0.8 m,
   and the board's 7.2 intee reaches only 1 m; the checks now stand within 1 m. Tests: WLD-427,
   WLD-333, WLD-174, PRO-138.
+- [ ] **D-34** (fixed for rerun) After a new Lantern Rite `<begin>` the login kept the old salvage
+  marks and sent no `GroupLinkMarkUpdateNotify`. Fixed for rerun: a new `<begin>` of the same
+  schedule is no new start, so official keeps the marks too, and the check now starts schedule
+  2010002. A schedule replacing a live one now settles the old one first, as official, so its
+  bundles register afresh and mark from the player (062, 069 12-06). Tests: FEA-264.
+- [ ] **D-35** (reworded for rerun) `fungus capture 1` and `fungus cultivate 1 1` left 4008116 in
+  progress. Fixed for rerun: no server change; the cultivation counts 4008120 as official
+  `cultivateByGm`, but the world still read multiplayer from hosting co-op and main 40081 is
+  `PLAY_MODE_SINGLE`, whose contents official skips in multiplayer. The check now names a
+  single-player world and a uid that never cultivated fungus 1 (062 12-06). Tests: FEA-266.
 
 ## 2. Unbuilt work
 
@@ -673,6 +683,9 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own, 045 12-03; asked of lane B 12-06): ACC-305
 - [ ] client recovery (the Snezhnaya train curves, which no pack carries yet: the 7.2 client's LevelDesign curves written to `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, which the server reads; statically still unread: what a route line holds and which overall column is the called train, 045 "Snezhnaya trains"; the curve dump asked of lane B 12-06): CMB-173 (test)
 - [ ] client recovery (the 7.2 client's `Quest/Share/Q75145ShareConfig.lua`, which the live pack lacks: 7514502's transmit point 1, 059 12-04; whether the client loads it at all asked of lane C 12-06): QST-82 (test)
+- [ ] client recovery (IDA: the name and reply of 7.2 cmd 4804, which the gate drops as
+  undecodable; the event page sends it on opening the banner tabs of 5353, 5354, 5356 and 5099,
+  a schedule id at 4, a `uint32` at 10 and a `uint64` at 15, 081 "Activities" 30, 12-06): PRO-131
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,147 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127, WLD-408 (test)
