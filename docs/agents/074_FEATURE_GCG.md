@@ -2126,9 +2126,10 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     request of its own exists; the rest is the shared match flow (071).
   - Match id to mode (0x1478F7000): 0 is none, 1 the plain match, any other the festival row
     whose `matchId` it is.
-  - Not recovered: what the `ABC` page sends (the pick page keeps the plain page's start, see
-    "Pick duels"), and `closeDay`'s use; the bool at 0xA3 of
-    `ActivityInfo` the plain page also reads is not placed.
+  - Not recovered: `closeDay`'s use, and the bool at 0xA3 of `ActivityInfo` the plain page also
+    reads is not placed (the `ABC` page shows it as content closed). The `ABC` page's start is
+    7.2 cmd 7097 ("Built" below, 12-06-2026); the pick page keeps the plain page's start (see
+    "Pick duels").
 - Design (agent, from the client recovery):
   - `GCG_FESTIVAL` (3404, 062's kind): `GCGFestivalDetailInfo.is_gcg_festival_mode_open` is
     true while the opening record's schedule names a festival row and the schedule's day index
@@ -2229,8 +2230,18 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   match 116 and an `ABC` invite play the game whose `gameType` is `PVE_ABC` (26); multi starts it
   as an automatic duel. With both activities open, a match plays the first open schedule naming
   it, 5119's before 5230's (agent). Activity 5230's detail (`GCGAutoBattleCardDetailInfo`, oneof
-  1700) carries the page's open flag at 1 (`is_mode_open`); what the `ABC` page sends to start is
-  not recovered.
+  1700) carries the page's open flag at 1 (`is_mode_open`).
+- Client recovery (static, 12-06-2026): the `ABC` page (`OICGEPMPIEJ`) takes its state from the
+  `NEW_ACTIVITY_GCG_AUTO_BATTLE_CARD` (5201) activity alone: no `ActivityInfo` is Closed, the info's bool at 0xA3 is
+  ContentClosed, and otherwise the detail at 1700 decides, `is_mode_open` (its bool at 0x38, tag
+  8) giving OnGoing (the match buttons) and false NotOpen. No other detail field is read for it,
+  so the open flag the server sends is all the page needs. Its buttons are Record, Codex, Build,
+  Continue, Give Up and Instruction. The start (0x150F5A800) calls the card game module's sender
+  (0x14ED2BFA0) with `false`, and the settle page's continue (0x14B5EC730) calls it with `true`;
+  it sends 7.2 cmd 7097, a message the v72 mapping lacks (client class `HOOJFMCJILK`, packed
+  repeated uint32 at 1, never filled by either sender, and the bool at 5). Its reply and what the
+  server does next (the run's lineup, the match) are not located; 079 "Automatic Artistry runs"
+  keeps the run itself.
 - Design and built (12-01-2026, agent, from activity 5230's watcher rows and the client's
   challenge text: "Play 10 matches", "Win 7 times", "Win at least 4 times in a single match",
   whose Chinese counts fights for the first and one run for the third): the trigger names count
@@ -3943,3 +3954,7 @@ proves:
   its won level, so 7052602 starts as a group 1 guide duel; the start keeps official's check
   order (level, enter, quest state). Main merged in; C-39's and C-40's FAIL lines are main's, with
   the rerun note on each. Tests seen failing on `todo!()` stubs first. In-game checks not run.
+- [12-06-2026] `docs/client-recovery-12-06-2`: the `ABC` page's state and start read from the
+  7.2 client ("Built" under Heated Battle Mode, 12-06-2026): only `is_mode_open` drives the
+  page, and its start is the unmapped 7.2 cmd 7097. GCG-65 and PRO-319's waiting lines now name
+  7097's reply; mapping 7097 is a build line in the checklist.

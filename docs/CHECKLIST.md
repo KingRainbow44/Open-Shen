@@ -587,6 +587,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
 ### Waiting
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
+- [ ] build (map 7.2 cmd 7097 in the protocol repository, the `ABC` page's start: packed repeated uint32 at 1, bool at 5, 074 12-06): GCG-65 (test)
 - [ ] build (who holds item 206, the pose shop coin: the 7.2 client reads it from `PLAYER_ROLE_COMBAT_COIN` (10053), the prop the Theater's run coin writes here; 055 open question 1): FEA-40 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
@@ -617,7 +618,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: Stygian Onslaught request-reply pairs, the boss's dungeon, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value since the unlock round, counting past seasons' clears since wave 2, this season's from the next (whether they count at once is still server data)): FUT-12
 - [ ] client recovery (a runtime read of the 7.2 client: each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client): FEA-7
 - [ ] client recovery (a runtime read of the 7.2 client: our gate trace of a 7.2 session of hits with their client numbers): CMB-31
-- [ ] client recovery (a runtime read of the 7.2 client: activity 5230's detail at 1700 maps only its mode open flag, and what the `ABC` page sends to start): GCG-65 (test), PRO-319 (test)
+- [ ] client recovery (static: the reply to 7.2 cmd 7097, the `ABC` page's start, and the match it leads to; the page itself needs only `is_mode_open`, 074 12-06): GCG-65 (test), PRO-319 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: what `GCGSettleNotify`'s Automatic Artistry detail, 7.2 1843, holds in its two uint32s at 1 and 3, read only by the client's scripts; the settle carries none): GCG-65 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which table set the 7.2 Stellar Reunion page reads, whether a Reunion Gifts task's button claims its EXP and 7064 answers 6352, and the V2 request ids other than Reunion Gifts' (first gift, privilege info, video, 29902), 084): FUT-13
 - [ ] client recovery (a runtime read of the 7.2 client: which table set the 7.2 Reunion page reads, 084 open question 1): DUN-96 (test), WLD-397 (test)
