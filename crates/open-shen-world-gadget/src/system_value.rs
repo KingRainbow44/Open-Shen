@@ -235,14 +235,14 @@ fn mastery_or_zero(world: &World, target: Entity, curve: MasteryCurve) -> f32 {
     })
 }
 
-fn position(world: &World, entity: Entity) -> Vec3 {
+fn position(world: &World, entity: Entity) -> Option<Vec3> {
     world
         .get::<Transform>(entity)
-        .map_or(Vec3::ZERO, |transform| transform.pos)
+        .map(|transform| transform.pos)
 }
 
 /// Official reads the scene of `in_scene`'s entity at `pos`; `subject` is whose level stands in.
-fn place(world: &World, in_scene: Entity, pos: Vec3, subject: Entity) -> Place {
+fn place(world: &World, in_scene: Entity, pos: Option<Vec3>, subject: Entity) -> Place {
     let Some(at) = world.get::<InScene>(in_scene) else {
         return Place::OffScene;
     };
@@ -257,7 +257,8 @@ fn place(world: &World, in_scene: Entity, pos: Vec3, subject: Entity) -> Place {
     let laid_out = world
         .get::<SceneRoot>(at.scene)
         .and_then(|root| layouts.get(&root.id))
-        .and_then(|layout| layout.area_level(pos));
+        .zip(pos)
+        .and_then(|(layout, pos)| layout.area_level(pos));
     let overridden = area_level_override(world, at.scene);
     if let Some(level) = area_level(data, owner_world_level(world), overridden, laid_out) {
         return Place::Area { level };
@@ -320,12 +321,13 @@ mod tests {
 
     const DUNGEON: Place = Place::Dungeon { revise_level: 25 };
 
-    /// One level 30 area, x and z 100 to 300, in a block holding the whole test scene.
-    const LAYOUT: &str = r#"{"blocks": [{"min": {"x": 0, "z": 0}, "max": {"x": 2000, "z": 2000},
+    /// One level 30 area, x and z -100 to 300, in a block holding the whole test scene.
+    const LAYOUT: &str = r#"{"blocks": [{"min": {"x": -2000, "z": -2000},
+        "max": {"x": 2000, "z": 2000},
         "levelAreas": [{"id": 1, "level": 30, "polygonData": {
-            "minArea": {"x": 100, "z": 100}, "maxArea": {"x": 300, "z": 300},
-            "roadPoints": [{"x": 100, "z": 100}, {"x": 300, "z": 100}, {"x": 300, "z": 300},
-                {"x": 100, "z": 300}]}}]}]}"#;
+            "minArea": {"x": -100, "z": -100}, "maxArea": {"x": 300, "z": 300},
+            "roadPoints": [{"x": -100, "z": -100}, {"x": 300, "z": -100}, {"x": 300, "z": 300},
+                {"x": -100, "z": 300}]}}]}]}"#;
 
     fn laid_out_pack() -> ResourcePack {
         let mut data = pack();
@@ -552,6 +554,15 @@ mod tests {
 
         let outside = Vec3::new(1500.0, 0.0, 1500.0);
         harness.world.get_mut::<Transform>(slime).unwrap().pos = outside;
+
+        assert_eq!(place_of(&harness, slime), Place::OpenWorld);
+    }
+
+    #[test]
+    fn a_target_without_a_position_reads_no_layout_area() {
+        let (mut harness, slime) = slime_in(laid_out_pack(), 8);
+
+        harness.world.entity_mut(slime).remove::<Transform>();
 
         assert_eq!(place_of(&harness, slime), Place::OpenWorld);
     }
