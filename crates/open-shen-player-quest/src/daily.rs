@@ -35,7 +35,7 @@ use crate::intent::{RegisterDailyTaskGroups, UnregisterDailyTaskGroups};
 use crate::lifecycle::start_all;
 use crate::notify::{Refreshing, audience, uid};
 use crate::ops::{QuestOp, push};
-use crate::reads::WorldReads;
+use crate::reads::{ACHIEVEMENT_UNFINISHED, WorldReads};
 use crate::state::{ParentQuestState, QuestState};
 use crate::tables;
 use crate::talk::TalkCx;
@@ -400,9 +400,6 @@ fn satisfied_tasks(world: &World, player: Entity, pool: &Table<DailyTaskPoolRow>
     let rows = pool.iter().filter(|row| conds_hold(row, &holds));
     rows.map(|row| row.id).collect()
 }
-
-/// Wire `Achievement.Status`; the finished and reward-taken codes sit above it.
-const ACHIEVEMENT_UNFINISHED: u32 = 1;
 
 /// Official `isDailyTaskSatisfiedCondition`; the activity type cond is not built.
 fn cond_holds(world: &World, player: Entity, cond: &DailyTaskSatisfiedCond) -> bool {

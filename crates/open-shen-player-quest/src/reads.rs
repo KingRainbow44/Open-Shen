@@ -1,9 +1,15 @@
 //! World state the conds, content refreshes and talk handlers read, via seam-installed fns.
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::achievement::Status as AchievementStatus;
 use open_shen_types::{
     ConfigId, DungeonId, EntityId, GadgetId, GroupId, ItemId, QuestId, SceneId, Uid, Vec3,
 };
+
+/// Wire `Achievement.Status` codes, as `WorldReads::achievement_status` returns them.
+pub(crate) const ACHIEVEMENT_UNFINISHED: u32 = AchievementStatus::UNFINISHED.0.cast_unsigned();
+pub(crate) const ACHIEVEMENT_FINISHED: u32 = AchievementStatus::FINISHED.0.cast_unsigned();
+pub(crate) const ACHIEVEMENT_REWARD_TAKEN: u32 = AchievementStatus::REWARD_TAKEN.0.cast_unsigned();
 
 /// Reads answer "unknown" (the checks yes) until the seam installs the world's.
 #[derive(Resource, Clone, Copy)]
