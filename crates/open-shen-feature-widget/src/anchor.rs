@@ -72,18 +72,15 @@ pub fn next_usable(state: &WidgetState, config: &WidgetConfig) -> UnixMillis {
     UnixMillis(last.0 + config.cooldown.as_millis() as u64)
 }
 
-/// 7.2's cooldown list, keyed by the waypoint material and by each anchor id until probed.
+/// 7.2's cooldown list; the client looks each key up as a material and skips a miss.
 pub(crate) fn usable_time_list(state: &WidgetState, config: &WidgetConfig) -> Vec<Uint32Pair> {
-    let next_usable_time = seconds(next_usable(state, config));
-    let keys = state.anchors.iter().map(|anchor| anchor.id);
-    std::iter::once(config.material.0)
-        .chain(keys)
-        .map(|key| Uint32Pair {
-            key,
-            value: next_usable_time,
-            ..Uint32Pair::default()
-        })
-        .collect()
+    let pair = Uint32Pair {
+        key: config.material.0,
+        value: seconds(next_usable(state, config)),
+        ..Uint32Pair::default()
+    };
+
+    vec![pair]
 }
 
 pub fn place(
@@ -343,27 +340,22 @@ mod tests {
     }
 
     #[test]
-    fn the_cooldown_list_keys_the_next_use_by_the_waypoint_material_and_each_anchor() {
+    fn the_cooldown_list_keys_the_next_use_by_the_waypoint_material_alone() {
         let config = config();
         let mut state = WidgetState::default();
         let origin = Vec3::default();
-        let first = place(&mut state, &config, SCENE, origin, origin, NOW);
-        let second = place(&mut state, &config, SCENE, origin, origin, NOW);
+        place(&mut state, &config, SCENE, origin, origin, NOW);
+        place(&mut state, &config, SCENE, origin, origin, NOW);
         let ready = seconds(next_usable(&state, &config));
 
         let list = usable_time_list(&state, &config);
 
-        let pair = |key, value| Uint32Pair {
-            key,
-            value,
+        let expected = Uint32Pair {
+            key: WAYPOINT.0,
+            value: ready,
             ..Uint32Pair::default()
         };
-        let expected = [
-            pair(WAYPOINT.0, ready),
-            pair(first.id, ready),
-            pair(second.id, ready),
-        ];
-        assert_eq!(list, expected);
+        assert_eq!(list, [expected]);
     }
 
     #[test]

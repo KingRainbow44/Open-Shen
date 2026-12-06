@@ -11715,7 +11715,7 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
     "Receiving Mail".
 - [x] **FEA-68** The mailbox icon's badge (`ClientNewMailNotify`): on 7.2 the badge is the red dot flag alone, raised while unread or unclaimed mail exists; a new mail pushed by multi reaches the open mailbox and the badge without a relog.
   - unit-tested: feature-mail `counts_ignore_expired_and_collected_mails`, `the_badge_raises_the_red_dot_flag_only_while_a_count_is_nonzero`, `a_new_mail_push_reaches_the_open_mailbox_and_the_badge`, `a_new_mail_while_a_fetch_is_in_flight_fetches_again`
-  - partial: the red dot flag is mapped / which 7.2 uint32 is the unread and which the unclaimed count is not settled, so both counts are left out
+  - partial: the red dot flag is mapped / the unread and unclaimed counts are left out; the 7.2 client's 1412 handler stores only the flag and never reads the uint32s at 13 and 14, so no 7.2 badge shows a count (12-06)
   - see also: MP-45, MP-47
   - [x] **In-game:** with the mailbox closed, have a mail sent to the player; the mailbox icon shows
     its red dot, and it clears once every mail is read and claimed.
@@ -12298,7 +12298,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - [x] **In-game:** log in on a day the account has already acked and, before the client sends `EnterSceneReadyReq`, type `daily refresh @<uid>` on stdin; the gate trace shows `InvestigationQuestDailyNotify` (20737) at once, ahead of `EnterSceneReadyReq` (official `onDailyRefresh`). Only the login's own reset waits for the scene entry.
 - [x] **FEA-152** The handbook Enemies tab (`GetInvestigationMonsterReq`): each enemy's places by create type, quest-locked enemies shown locked but off the map, a group's next refresh (loaded or saved, its scene spawned or not; a group whose scene is neither world nor room is skipped; a group never loaded counts from 0, as official, so an interval policy sends its bare interval) and its policy's refresh interval, and a boss chest's resin with the weekly boss discount.
   - unit-tested: feature-exploration `a_quest_locked_enemy_shows_its_lock_but_hides_from_the_map`, `the_map_lists_only_enemies_its_create_type_allows`; game `a_place_lists_its_group_s_refresh_interval`, `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`, `a_group_without_a_refresh_id_or_its_row_has_no_next_refresh`, `an_enemy_whose_scene_has_no_row_or_is_neither_world_nor_room_is_left_out`, `a_killed_enemy_in_a_scene_not_spawned_since_keeps_its_saved_kill_and_refresh`; resources `an_interval_or_day_begin_policy_refreshes_every_period`, `a_daily_or_weekly_interval_is_the_gap_between_the_points_around_the_next`; proto-v72 `v72_investigation_monster_info_carries_the_area_lock_at_3`
-  - partial: places, locks, area locks (`is_area_locked` at 7.2's 3, read by the track button, 009 11-28-2026 15:50:44), refresh times and intervals (0 for both without a refresh id or policy row, where official sends `u32::MAX`, which the 7.2 client would count down on a dead place as about 694000 hours; 069 11-28-2026) and boss chest resin are sent / the 7.2 bool at 4 (one 3.4 lacks, that Starlight-Protocol's 7.0 dump calls `is_respawning`) stays unmapped
+  - partial: places, locks, area locks (`is_area_locked` at 7.2's 3, read by the track button, 009 11-28-2026 15:50:44), refresh times and intervals (0 for both without a refresh id or policy row, where official sends `u32::MAX`, which the 7.2 client would count down on a dead place as about 694000 hours; 069 11-28-2026) and boss chest resin are sent / the 7.2 bool at 4 (one 3.4 lacks, that Starlight-Protocol's 7.0 dump calls `is_respawning`) stays unmapped: the Enemies page fill copies it to its record's 0x44, and no reader of that byte turned up in the page's code (12-06)
   - [x] **In-game:** defeat an Enemies tab monster whose group refreshes on a timer, then open its
     Enemies tab entry while its group is still loaded; the respawn countdown counts down each
     second.
@@ -12337,7 +12337,6 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
       but Andrius's; weekly boss chests are 1. The check now claims Andrius's.
 - [x] **FEA-154** Tracking an enemy marks it on the map; `InvestigationMonsterUpdateNotify` moves the mark to the next live place when it dies or its group is replaced, and stops at none.
   - unit-tested: feature-exploration `retracking_follows_a_living_best_place_and_stops_at_a_dead_one`, `a_tracked_enemy_is_marked_whatever_its_create_type`
-  - partial: `MarkTargetInvestigationMonsterNotify` is partly mapped on 7.2
   - [x] **In-game:** open the handbook's Enemies tab; the list shows, and tracking an enemy marks it
     on the map.
   - [x] **In-game:** in the handbook's Enemies tab, track a Hilichurl camp's enemy and kill the
@@ -12838,12 +12837,15 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - unit-tested: feature-widget `the_runtime_read_types_take_their_official_class_kind`, `a_class_official_builds_no_widget_for_has_no_kind`, `the_recovered_and_legacy_names_resolve_108_of_the_7_2_widgets`
 - [x] **FEA-183** Slots (`GetWidgetSlotReq`, `SetWidgetSlotReq`, the 7.2 `GetWidgetQuickSlotListReq` and `SetWidgetQuickSlotListReq`): the config's tags pick the quick-use or attach-avatar slot, an owned widget with a config is needed, and the slot survives a relog (`AllWidgetDataNotify` in the login burst).
   - unit-tested: feature-widget `setting_quick_use_needs_an_owned_widget_with_a_config`, `an_activity_widget_still_takes_its_slot`, `detaching_clears_the_slot_and_an_empty_slot_detaches_silently`, `the_slot_list_names_both_slots_in_official_order`, `the_quick_slot_list_is_answered_and_kept_as_sent`, `the_login_burst_sends_all_widget_data_and_fireworks_at_their_own_ranks`, `the_burst_ranks_match_the_game_table`
-  - partial: `AllWidgetDataNotify` and `QuickUseWidgetReq` are partly mapped on 7.2
+  - unit-tested: proto-v72 `v72_all_widget_data_notify_carries_the_quick_slot_extra_at_340`
   - see also: PRO-103
   - [x] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon shows
     it after a relog.
   - [x] **In-game:** run `openstate all` on an account in the opening quests; the gate trace shows
     each `GetWidgetQuickSlotListReq` answered and the burst stops short of the rate limit.
+  - [ ] **In-game:** change the gadget wheel's quick slots, then relog; the gate trace shows
+    `AllWidgetDataNotify` carrying at 340 the uint32 `SetWidgetQuickSlotListReq` sent at 9, and the
+    wheel shows the same slots as before the relog.
 - [x] **FEA-184** Cooldown groups (official `checkWidgetGroupCoolDown`, 60 s and 5 s defaults; an `isUnderTimeScale` group counts the player's game time): a group's cooldown blocks every widget of it, a failed detection uses the fail cooldown, and a use stamped on a clock later rewound is clamped at login; setting the clock back while online keeps every wall clock group the cooldown it had left and resends it (`WidgetCoolDownNotify`); `widget clearcd` clears them all.
   - unit-tested: feature-widget `a_clock_set_back_keeps_a_wall_group_its_remaining_cooldown_and_resends_it`, `a_group_cooldown_blocks_every_widget_of_the_group`, `a_failed_detection_uses_the_fail_cooldown`, `a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group`, `settling_keeps_a_use_stamped_before_now`, `settling_a_player_keeps_the_clamped_uses`, `a_relog_after_a_rewind_restarts_a_later_stamped_use_at_now`, `a_wall_stamped_use_of_a_game_time_group_restarts_at_the_game_time`, `a_relog_settles_a_game_time_group_on_the_player_time`, `clearing_drops_every_cooldown_and_sends_each_group_ready`, `a_group_without_a_config_row_is_not_found`, `stock_is_checked_before_the_group_cooldown`
   - see also: ACC-242
@@ -12952,8 +12954,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     the character enters combat the bonfire vanishes.
 - [x] **FEA-191** Portable waypoints: placed at the avatar in the own world (capped, behind their own cooldown), teleported to from the map (`AnchorPointOpReq`), removed with their gadget, respawned on scene entry, and expired on a timer at their lasting time (`AnchorPointDataNotify`); setting the clock back keeps each, and the placing cooldown, the time it had left and resends them.
   - unit-tested: feature-widget `a_clock_set_back_keeps_an_anchor_its_remaining_time_and_resends_it`, `a_clock_set_back_keeps_the_anchor_cooldown_its_remaining_time_and_resends_it`, `placing_past_the_anchor_cap_is_refused`, `an_expired_anchor_no_longer_counts_toward_the_cap`, `placing_again_waits_for_the_anchor_cooldown`, `expired_anchors_are_dropped_at_login`, `using_an_anchor_returns_a_transfer_effect`, `the_expiry_timer_waits_for_the_earliest_live_end`, `the_expiry_timer_drops_the_anchor_at_its_end_and_tells_the_client`, `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`, `an_anchor_point_outside_the_players_own_world_is_refused`, `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`, `an_expired_anchor_point_makes_room_for_the_next`
-  - unit-tested: feature-widget `the_cooldown_list_keys_the_next_use_by_the_waypoint_material_and_each_anchor`
-  - partial: the 7.2 cooldown list is filled / its pair key is not probed (PRO-104)
+  - unit-tested: feature-widget `the_cooldown_list_keys_the_next_use_by_the_waypoint_material_alone`
   - see also: PRO-104
   - [x] **In-game:** place a portable waypoint, walk
     away and teleport to it from the map; the waypoint gadget stands where the character stood and
@@ -13045,7 +13046,6 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [ ] **In-game:** scan a scannable gadget with the camera 220036; the scan quest step completes.
 - [x] **FEA-199** Collectors (wind-catcher style): client collect reports add points up to the maximum while slotted or owned; a collector report without the collect flag answers `FAIL`; a quick use spends one, refused with none left.
   - unit-tested: feature-widget `collector_points_stop_at_max_points`, `a_client_collect_report_adds_points_and_notifies`, `a_collect_report_needs_the_collector_slotted_then_owned`, `a_collector_quick_use_spends_a_point_and_none_left_is_refused`, `a_flag_meant_for_another_kind_is_ignored`
-  - partial: `WidgetReportReq` is partly mapped on 7.2
   - [ ] **In-game:** (stage 2) with a wind-catcher style collector in the quick-use slot, collect
     points in the field; the point count rises to its maximum.
   - [ ] **In-game:** with that collector holding points, use it; the point count drops by one, and
@@ -13092,7 +13092,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
 
 - [x] **FEA-207** Co-op matching for a domain (`PlayerStartMatchReq`, answered before multi is called): the whole world is sent host first, the matching banner shows an estimate and cancelling (`PlayerCancelMatchReq`) clears it.
   - unit-tested: feature-match `a_dungeon_start_sends_every_world_member_host_first`, `a_multi_reply_moves_starting_to_queued_and_broadcasts_the_info`, `a_failed_start_stops_the_match_and_resets_the_setting`, `a_start_multi_accepts_after_the_match_stopped_removes_the_unit_again`, `cancelling_while_idle_answers_without_calling_multi`, `a_cancel_calls_multi_and_a_cancel_multi_did_not_know_stops_at_once`, `a_target_fills_its_own_id_field_of_the_info_notify`
-  - partial: `PlayerStartMatchReq` and `PlayerMatchInfoNotify` are partly mapped on 7.2
+  - partial: every field a domain match reads or sends is mapped / base `mechanicus_difficult_level` has no 7.2 field in either message, and the info notify's 7.2-only message at 1126 (one `level_id`) is left out; a domain match fills neither (12-06)
   - [x] **In-game:** at a domain entrance choose co-op matching; the matching banner with an
     estimate shows. Cancel; the banner disappears.
 - [x] **FEA-327** Matching a domain without multiplayer, or one above the player's level, is refused.
@@ -16254,7 +16254,7 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - [ ] **In-game:** with operation timers configured, keep the opening hand while the opponent still chooses; your countdown disappears and theirs keeps running.
 - [x] **GCG-54** The rule row's own timer keys (`turnTime` and the three bonus pools) read into the rule config and time the duel, as official; `[multi.gcg.operation_timers]`, when set, is an operator override timing every duel instead, and a row without timers runs none.
   - unit-tested: resources `the_rule_row_reads_its_turn_time_and_bonus_pools_from_the_7_2_keys`; gcg-engine `a_rule_row_with_a_turn_time_carries_its_timers_and_one_without_none`, `the_operators_timers_override_the_rule_rows_own`, `without_operator_timers_the_rule_rows_own_time_the_duel`
-  - partial: the opening hands read `firstDrawNum` and `secondDrawNum` in an unconfirmed order (the 7.2 client reads neither, and both are 5 on every row)
+  - partial: the side that acts first draws `firstDrawNum` and the other `secondDrawNum`, as official `GCGPhaseDraw` draws for the first hand's controller first / which 7.2 key (`AGHKEPGNNDE`, `NMIOMMNKBEF`) is which is unread; both are 5 on every row and the 7.2 client reads neither, so no duel can tell (12-06)
   - [x] **In-game:** with no `[multi.gcg.operation_timers]`, challenge another player to a duel (rule 1); each side's countdown runs out after 25 s plus what is left of the phase's pool (45 s more for the redraw), and a side that lets it run out gets the phase's default operation.
   - [x] **In-game:** with no `[multi.gcg.operation_timers]`, challenge another player to a duel (rule 1) and play into the Action Phase; the acting side's turn countdown shows and counts down, and at 0 (25 s plus what is left of the 60 s round pool) that side declares the round end, the rule's default.
   - [x] **In-game:** with no `[multi.gcg.operation_timers]`, challenge a world card game NPC (rule 2); no countdown shows and nothing times out.
@@ -18775,13 +18775,12 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
 - [x] **PRO-104** Portable waypoints decode: `AnchorPointDataNotify` (29928, anchors 2), `AnchorPointOpReq` (27029, op 2, id 15) and `AnchorPointOpRsp` (3964, op 12, id 9).
   - unit-tested: proto-v72 `v72_anchor_point_data_notify_lists_the_anchors_at_2`, `v72_anchor_point_op_req_takes_27029_with_the_id_at_15_and_the_op_at_2`, `v72_anchor_point_op_rsp_echoes_the_op_at_12_and_the_id_at_9`
   - unit-tested: proto-v72 `v72_anchor_point_cooldowns_ride_the_material_pair_lists_at_13_and_696`
-  - unit-tested: feature-widget `the_cooldown_list_keys_the_next_use_by_the_waypoint_material_and_each_anchor`
-  - partial: 7.2 has no single cooldown time; `anchor_point_material_next_usable_time_list` (`AnchorPointDataNotify` 13, `AllWidgetDataNotify` 696) is filled / what its pair key holds is not probed, so each list carries a pair keyed by the waypoint material and one per anchor id
+  - unit-tested: feature-widget `the_cooldown_list_keys_the_next_use_by_the_waypoint_material_alone`
   - see also: FEA-191
   - [x] **In-game:** use a portable waypoint from the bag; the gate trace shows `AnchorPointDataNotify` on 29928 with the anchor at 2 (not empty), and the big map shows the portable waypoint icon where the character stood.
   - [x] **In-game:** place a portable waypoint, walk away and teleport to it from the map; the gate trace shows `AnchorPointOpReq` on 27029 with op 1 at 2 and the anchor id at 15, and the avatar lands at the waypoint.
   - [x] **In-game:** place a portable waypoint, then once its use cooldown ends place a second one with the first still standing, accepting a replace prompt if the client shows one; the gate trace shows `AnchorPointOpReq` on 27029 with op 2 and the first anchor's id, answered by `AnchorPointOpRsp` on 3964 with op 2 at 12 and the id at 9, then `AnchorPointDataNotify` without that anchor. Packet-only, so a replay of that session keeps the tick.
-  - [ ] **In-game:** place a portable waypoint and relog at once; the gate trace shows `AllWidgetDataNotify` with the list at 696 holding the material's pair and the anchor's, and the gadget bag's waypoint shows its cooldown ring with the time left. Then find the key the client reads: with only the material pair in `anchor::usable_time_list`, place and relog again; a ring means the material key, none means the anchor id. Drop the other key.
+  - [ ] **In-game:** place a portable waypoint and relog at once; the gate trace shows `AllWidgetDataNotify` with the list at 696 holding one pair, keyed by the waypoint material, and the gadget bag's waypoint shows its cooldown ring with the time left.
 - [x] **PRO-105** The widget requests carry every flag the server reads.
   - unit-tested: proto-v72 `v72_widget_report_req_carries_the_collect_at_2_and_the_hint_clears_at_8_and_11`, `v72_quick_use_widget_req_carries_the_force_ignore_cd_flag_at_758`
   - unblocked: `QuickUseWidgetReq.is_force_ignore_cd` recovered (758), nothing left to build
@@ -18925,7 +18924,7 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
 
 - [x] **PRO-120** The shops decode: `GetShopmallDataReq` (27698) with `Rsp` (23106), `GetShopReq` (8825, shop type 12) with `Rsp` (6040), and `ShopGoods` with the limits the client checks (`buy_limit` 11) and the Primogem, Genesis Crystal and Mora prices (`hcoin` 2, `mcoin` 9, `scoin` 10).
   - unit-tested: proto-v72 `v72_get_shopmall_data_req_is_27698`, `v72_get_shop_req_reads_the_shop_type_at_12`, `v72_shop_goods_reads_the_limits_the_client_checks`, `v72_shop_goods_reads_the_primogem_crystal_and_mora_prices_at_2_9_and_10`
-  - partial: `secondary_sheet_id`, `discount_id` and the 7.2-only uint32 at 1473 are unmapped
+  - partial: the goods list, prices and limits are mapped / `secondary_sheet_id` and `discount_id` are unmapped. 1411 is likely `discount_id`: the goods cell (0x14ABB6D10) looks it up in a client table with three price columns it sets against the goods row's prices, the shape of the 7.2 `ShopmallGoodsSaleConfigData`, whose every row ended by 2026-08-10, so no sale is live and none is built. 1473 is a 7.2-only price in item 231 or 244 by the goods row's type (cost list builder 0x14B6810C0). `secondary_sheet_id` is one of 263, 695 and 1739, none read by the goods code probed (12-06)
   - see also: PRO-297
   - [x] **In-game:** open the Paimon menu's shop, then a city souvenir shop; the gate trace shows `GetShopmallDataReq` on 27698 answered by `GetShopmallDataRsp` on 23106, then `GetShopReq` on 8825 with the shop type at 12 answered by `GetShopRsp` on 6040, and the shop lists its goods.
   - [x] **In-game:** open a city souvenir shop and pick goods with a purchase limit; it shows the limit minus what was bought, and once bought up to the limit it shows sold out, which needs `ShopGoods.buy_limit` at 11.

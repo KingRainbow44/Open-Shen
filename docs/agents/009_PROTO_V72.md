@@ -8317,3 +8317,17 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     and the goods model copy (0x14B6810C0) reads only the prices and 1473, so their readers need
     the shop page's own code; `GetCityReputationMapInfoRsp`'s three bools (PRO-97) stay a runtime
     read; `DraftInviteResultNotify`'s 7.2 `repeated uint32` at 10 has no 3.4 field (PRO-111).
+- [12-06-2026] (19:53:25) `feat/client-recovery-partials`, static read of the 7.2 client:
+  - Mapped: `AllWidgetDataNotify.EHHHNEBOJIL` 340 (FEA-183), the class's only uint32: the 1743
+    handler (0x14CCB0880) hands it with `material_id_list` to the quick slot setter (0x150EDF4D0),
+    as the quick slot list reply handler (0x14CCAFBF0) does with its own `EHHHNEBOJIL`. Golden test
+    `v72_all_widget_data_notify_carries_the_quick_slot_extra_at_340`.
+  - Read, nothing to map: the anchor cooldown list's pair key is a material (072, PRO-104);
+    `ClientNewMailNotify`'s uint32s at 13 and 14 have no reader; `InvestigationMonsterInfo`'s bool
+    at 4 lands in the Enemies page record at 0x44 with no reader found;
+    `MarkTargetInvestigationMonsterNotify` and `WidgetReportReq` hold no field beyond the mapped
+    ones.
+  - `ShopGoods` (PRO-120): 1411 is likely `discount_id` (the goods cell 0x14ABB6D10 looks it up
+    in a table with three price columns, the sale table's shape), 1473 a 7.2-only price in item
+    231 or 244 (0x14B6810C0); `secondary_sheet_id` is one of 263, 695 and 1739, unread. No sale
+    row is live, so neither is mapped.

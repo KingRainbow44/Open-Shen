@@ -1059,9 +1059,9 @@ box, slots, cooldown groups, collectors, backgrounds, weather wizard shield, sky
 quick slot list (official `notifyAllData`). 7.2 has no single anchor cooldown time: both
 `AllWidgetDataNotify` (696) and `AnchorPointDataNotify` (13) carry
 `anchor_point_material_next_usable_time_list` instead, which `anchor::usable_time_list` fills
-with one pair keyed by the waypoint material and one per anchor id, each holding the next
-placing time; whichever key the 7.2 client does not read is dropped once PRO-104's check has
-run. `FireworksReformDataNotify` and `FireworksLaunchDataNotify` go at their own rank,
+with one pair keyed by the waypoint material, holding the next placing time in seconds; the 7.2
+client looks each key up as a material and skips a miss. The quick slot list's second field
+(`quick_list_extra`) rides `AllWidgetDataNotify` at 340 on 7.2. `FireworksReformDataNotify` and `FireworksLaunchDataNotify` go at their own rank,
 `RANK_FIREWORKS` 6000 (official `PlayerFireworksComp`, the 60th component), in the official
 fireworks `notifyAllData` order.
 `WidgetGadgetAllDataNotify` follows `AllWidgetDataNotify` at the same rank, from the seam.
@@ -2027,3 +2027,14 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   (`roll_drop`) and grant already run under `ITEM_LIMIT_HIT_TREE_DROP`, official's
   `getWidgetQuickHitTreeOutput` reason, since 055's output limits landed, so that part of the
   partial is closed; the talent extra drop stays open.
+- [12-06-2026] (19:53:25) Client recovery on `feat/client-recovery-partials` (FEA-191, PRO-104,
+  FEA-183): the 7.2 cooldown pair list reader (0x15187F5E0, called by the 29928 handler and the
+  1743 handler 0x14CCB0880) looks each pair's key up in a typed id dictionary, skipping a miss,
+  and sets that entry's cooldown group to the value times 1000; `Uint32Pair` keeps `value` before
+  `key` in the client class, so the key is the material. `anchor::usable_time_list` now sends the
+  material's pair alone (test
+  `the_cooldown_list_keys_the_next_use_by_the_waypoint_material_alone`, seen failing first). The
+  1743 handler hands `material_id_list` (1931) and the uint32 at 340 to the quick slot setter
+  (0x150EDF4D0) that the quick slot list reply handler (0x14CCAFBF0) feeds its list and
+  `EHHHNEBOJIL`, so `AllWidgetDataNotify.EHHHNEBOJIL` is mapped at 340 and the relogged
+  wheel gets `quick_list_extra` back.
