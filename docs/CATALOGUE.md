@@ -17240,7 +17240,7 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
   - [x] **In-game:** log in, then stop the gate with Ctrl+C; the client shows its server shutdown disconnect at once, not a timeout after the idle limit.
 - [x] **PLT-262** A draining gate reports `Draining` so dispatch stops handing it out, sends `GoAway` on every tunnel and refuses new connects.
   - unit-tested: gate `drain_marks_draining_and_closes_every_session_with_server_shutdown`, `drain_sends_go_away_on_every_tunnel`, `draining_refuses_connects_and_keeps_sessions_open`
-  - [ ] **In-game:** restart the gate with `SIGTERM` while a client is logged in; the client shows the server shutdown prompt, dispatch stops handing out that gate, and logging in again works after it is back.
+  - [x] **In-game:** restart the gate with `SIGTERM` while a client is logged in; the client shows the server shutdown prompt, dispatch stops handing out that gate, and logging in again works after it is back.
 - [x] **PLT-98** The gate reports its session count and capacity to node and shuts down when superseded.
   - unit-tested: gate `the_load_report_carries_session_count_and_capacity`, `the_load_report_follows_sessions_opening_and_closing`, `superseded_shuts_the_gate_down`
 - [x] **PLT-99** Every server checks its own broker heartbeat against the region node's server TTL when it registers, startup included: node's register reply carries `server_ttl_ms`, and a heartbeat over half of it is logged at `error!`.
