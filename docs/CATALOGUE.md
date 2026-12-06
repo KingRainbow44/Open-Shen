@@ -522,7 +522,7 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
   - unit-tested: player-core `check_grant_refuses_the_whole_batch_when_one_item_passes_a_soft_limit`, `check_grant_answers_the_currency_s_own_code_past_its_cap`, `the_bag_checks_refuse_an_id_the_pack_does_not_classify`, `check_loose_passes_a_batch_that_goes_past_the_soft_limit`
   - see also: PRO-66
   - [x] **In-game:** with 2700 artifacts in the bag (the 7.2 soft limit, or a lower `[game.player.bag] relics` soft limit), open a chest that can drop an artifact; the full-bag notice shows and nothing is picked up.
-  - [ ] **In-game:** with the weapon bag at its soft limit, open a chest whose drop is only Mora and a weapon; nothing from the chest is picked up. With weapon room, the same chest's Mora and weapon reach the bag.
+  - [x] **In-game:** with the weapon bag at its soft limit, open a chest whose drop is only Mora and a weapon; nothing from the chest is picked up. With weapon room, the same chest's Mora and weapon reach the bag.
   - [x] **In-game:** set `[game.player.bag] weapons = { soft = 1, hard = 2000 }` (any held weapon fills it), restart, `tp 1927 219 -1130 3` and open exquisite chest 370001 of group 133001370 (drop tag `解谜中级蒙德`, a weapon in 9 of 10 rolls); a roll holding a weapon shows the client's full bag notice, nothing from the chest is picked up and the chest stays closed. Reset the limit, restart, and the chest opens.
 - [x] **ACC-96** The bag-full notice names the items that did not fit.
   - unblocked: both item lists recovered (`CheckAddItemExceedLimitNotify` 9 and 5), nothing left to build
@@ -10812,7 +10812,7 @@ Crates: player-watcher (`table/avatar.rs`, `table/equip.rs`, `counters.rs`). Pla
   - see also: QST-145 (the post-3.4 `ANY_WEAPON_UPGRADE_LEVEL` counts the levels each upgrade gains instead)
   - [ ] **In-game:** on an account in a reunion, feed one Enhancement Ore to any weapon without levelling it; reunion mission 52017 (`ANY_WEAPON_UPGRADE_NUM`) completes.
   - [ ] **In-game:** on an account in a reunion, feed one artifact to another without levelling it; reunion mission 52018 (`ANY_RELIQUARY_UPGRADE_NUM`) completes.
-  - [ ] **In-game:** add a `Server/H5ActivitySchedule.json` row `{"scheduleId": 1002001, "activityId": 1002, "beginTime": <a day ago>, "endTime": <a week ahead>}` (times like `2026-12-01T04:00:00Z`) to the pack, restart the game server and log in at adventure rank 10 or above, so web event 1002 adds watcher 5002005 (`ANY_RELIQUARY_UPGRADE`, FEA-381); enhance any artifact once without levelling it; the server log shows `web event 1002 schedule 1002001 finished watcher 5002005`.
+  - [x] **In-game:** add a `Server/H5ActivitySchedule.json` row `{"scheduleId": 1002001, "activityId": 1002, "beginTime": <a day ago>, "endTime": <a week ahead>}` (times like `2026-12-01T04:00:00Z`) to the pack, restart the game server and log in at adventure rank 10 or above, so web event 1002 adds watcher 5002005 (`ANY_RELIQUARY_UPGRADE`, FEA-381); enhance any artifact once without levelling it; the server log shows `web event 1002 schedule 1002001 finished watcher 5002005`.
 - [x] **QST-256** `FETTER_LEVEL_AVATAR_NUM` counts the formal characters at friendship p0 or above, on add and after each exp add that raised a friendship level (player-core's `FetterLevelUp`, official `FetterLevelUpdateEvent`).
   - unit-tested: player-core `an_exp_add_that_moves_the_level_tells_the_watchers_once`; player-watcher `fetter_level_avatar_num_counts_avatars_at_its_level_on_add_and_on_a_level_up`
   - [ ] **In-game:** on an account with three characters at friendship 10, raise a fourth to 10 (party exp from commissions, or `avatar fetter` if the command exists); achievement 80020 (`FETTER_LEVEL_AVATAR_NUM` 10, 4) completes, and on a relog the count stays at 4.
@@ -12099,7 +12099,7 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
 - **FEA-133** Blossom chest double claim: see WLD-235.
 - [x] **FEA-134** A claimed camp moves once its claims reach the count, otherwise it starts its next round (`RefreshBlossomGroup`, `RefreshBlossomDropRewardByGroupId`); a replaced camp group moves its camp.
   - unit-tested: feature-exploration `a_camp_moves_once_its_claims_reach_the_count`, `a_camp_not_due_to_move_starts_its_next_round`, `a_replaced_camp_group_moves_its_camp_to_the_next_camp`, `a_replaced_group_of_no_camp_moves_nothing`; script-feature-exploration `refresh_blossom_group_refreshes_the_group_and_starts_the_next_round`, `refresh_blossom_drop_reward_and_refresh_group_are_minus_one_without_a_camp`
-  - [ ] **In-game:** claim today's Mondstadt blossom chest the camp's claim count of times (across resets if needed); the blossom moves to another camp on the map.
+  - [x] **In-game:** claim today's Mondstadt blossom chest the camp's claim count of times (across resets if needed); the blossom moves to another camp on the map.
 - [x] **FEA-135** Island blossoms finish into the bag (`TO_BAG`): one roll to each player whose avatar stands within `CONST_VALUE_BLOSSOM_BAG_REWARD_RADIUS` of the group, at the camp's world level.
   - unit-tested: feature-exploration `only_an_island_to_bag_blossom_pays_into_the_bag_at_the_camp_world_level`
   - [ ] **In-game:** with activity 2005 open and its cond 2005041 met, finish island blossom 17
