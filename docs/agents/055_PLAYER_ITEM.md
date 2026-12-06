@@ -2779,5 +2779,5 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   sends no prop or store notify, as official, and the 7.2 client reads 190 and 168 from their
   activity's coin map ("Store notifies and their order"). No code changed; player-core
   `an_activity_coin_change_sends_no_bag_or_prop_notify_and_reports_the_coin` and feature-activity
-  `every_activity_coin_has_a_7_2_owner_and_the_lantern_rite_owns_its_token` pin it. In-game:
+  `every_activity_coin_has_a_7_2_owner_and_the_client_s_lookup_owners_hold_theirs` pin it. In-game:
   FEA-339, not run.

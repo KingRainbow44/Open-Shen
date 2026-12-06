@@ -8168,8 +8168,8 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent);
   `the_owner_s_info_carries_its_held_coins`,
   `a_grant_or_a_payment_of_an_owned_coin_notifies_the_owner`,
   `a_coin_no_open_activity_owns_notifies_nothing`,
-  `every_activity_coin_has_a_7_2_owner_and_the_lantern_rite_owns_its_token` (real pack). In-game:
-  FEA-339.
+  `every_activity_coin_has_a_7_2_owner_and_the_client_s_lookup_owners_hold_theirs` (real pack).
+  In-game: FEA-339.
 - This notify is the only one: player-core sends no prop or store notify for these coins, and
   the 7.2 client reads 190 and 168 from the coin map of the open activity of their type (055
   "Store notifies and their order").

@@ -96,6 +96,8 @@ mod tests {
 
     const LANTERN_TOKEN: ItemId = ItemId(190);
     const LANTERN_RITE: u32 = 2045;
+    const TREASURE_HUNT_TOKEN: ItemId = ItemId(168);
+    const TREASURE_HUNT: u32 = 5174;
     const BLITZ_TOKEN: ItemId = ItemId(127);
 
     fn row(activity_type: NewActivityType, coins: Vec<ItemId>) -> NewActivityRow {
@@ -181,7 +183,7 @@ mod tests {
     }
 
     #[test]
-    fn every_activity_coin_has_a_7_2_owner_and_the_lantern_rite_owns_its_token() {
+    fn every_activity_coin_has_a_7_2_owner_and_the_client_s_lookup_owners_hold_theirs() {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
@@ -195,9 +197,11 @@ mod tests {
             .filter(|&coin| !rows.iter().any(|row| owns(row, coin)))
             .collect();
         let lantern_rite = rows.get(LANTERN_RITE).unwrap();
+        let treasure_hunt = rows.get(TREASURE_HUNT).unwrap();
 
         assert!(unowned.is_empty(), "no 7.2 activity owns {unowned:?}");
         assert!(owns(lantern_rite, LANTERN_TOKEN));
+        assert!(owns(treasure_hunt, TREASURE_HUNT_TOKEN));
     }
 
     #[test]
