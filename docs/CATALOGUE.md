@@ -553,7 +553,7 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
   - [x] **In-game:** break a wooden crate or another breakable open world gadget that drops items; its drops land and pick up as before (type 22 or its drop tag's, which no 3.4 row forbids).
   - [x] **In-game:** win a card game duel finishing one of its challenges; the challenge reward arrives (type 3303, which no 3.4 row forbids).
   - [x] **In-game:** catch a crab or a bird with a capture net (a capture whose monster row names a trifle item); the trifle lands at the monster and picks up into the bag (it counts under its tag row's 2300 or 2303, which no 3.4 row forbids).
-  - [ ] **In-game:** open Lantern Rite activity 2010 with an activity calendar entry and finish one of its salvage stages' group link bundles (rewards 2010401 and 2010402 roll drops); the reward arrives with `ItemAddHintNotify.reason` 1131 (`LANTERN_RITE_GROUP_REWARD`), where a bundle of any other activity hints 1107.
+  - [x] **In-game:** open Lantern Rite activity 2010 with an activity calendar entry and finish one of its salvage stages' group link bundles (rewards 2010401 and 2010402 roll drops); the reward arrives with `ItemAddHintNotify.reason` 1131 (`LANTERN_RITE_GROUP_REWARD`), where a bundle of any other activity hints 1107.
   - [x] **In-game:** pack edit: add `{"itemLimitType": 32, "itemType": "ITEM_VIRTUAL", "indexValue": 202, "outputLimit": 1, "isForbidOutput": true}` to `Server/ItemLimit.json`, restart, then kill the hilichurls of an open world camp whose group entries name only a `drop_tag` (no `drop_id`, which would roll under the scene's type 22); their Mora never drops (no Mora on the ground or in the add hint) while their other drops land as before, and with the row removed the Mora drops again.
   - [x] **In-game:** pack edit: set `"everydayLimit": 1` on `Server/DropTable.json` row 23010101, restart, then `give 115020 3` and use the Adventurer's Ore Bundles one at a time; the first two each add 25 Mystic Enhancement Ore and 30000 Mora, the third is used up and adds nothing (official refuses only past twice the cap), and after the next daily reset one more bundle adds them again.
   - [x] **In-game:** send the server contact `mail Keepsake Keepsake 101501:8`, claim it, then `mail Keepsake Keepsake 101501:5` and claim that; the bag holds 10 Torn Page: Toki Alley Tales (Prologue), its `globalItemLimit`, and a third such mail claims without adding any.
@@ -13896,7 +13896,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     reward gadget), log in, `tp 1145 212 849 3`, clear group 133104674's camp and take its reward
     gadget, walk away, then `tp 980 240 918 3`; group 133104668, the round's next camp, has loaded
     its monsters. After a relog it still loads and 133104674 does not.
-  - [ ] **In-game:** with schedule 2004001 open, `tp 1145 212 849 3` to the slab camp of group
+  - [x] **In-game:** with schedule 2004001 open, `tp 1145 212 849 3` to the slab camp of group
     133104674 (stage 1's first camp, the one feature-activity's kind loads) and defeat its treasure
     hoarders; the reward gadget (config 674007) appears with the owner as its qualified taker.
     - FAIL 2026-12-06 D-37: the BORN `SceneEntityAppearNotify` of 70210114 (config 674007) has no
@@ -14099,7 +14099,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `2026-11-22T05:00:00Z`), log in, then `quest accept 4003912 --force` and `quest finish 4003912`;
     the gate trace shows `GroupLinkChangeNotify` for bundles 20104101 to 20104103 and 20104201 to
     20104205, and none for 20104301.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin> <end>`
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin> <end>`
     (`SEA_LAMP_2_4`), with `<begin>` before now and `<end>` a month later (both like
     `2026-11-22T05:00:00Z`), log in, run `grouplink register 20104401 2010` in the console, then `tp
     167 201 -900 3`. Entering region 201075 of group 133108201 (scene 3) pops the Lantern Rite
