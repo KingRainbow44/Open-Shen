@@ -95,6 +95,8 @@ pub struct Arrival {
 pub enum ArrivalFrom {
     OwnHome,
     Elsewhere,
+    /// A guest's relogin back onto its own spot in this world.
+    Relogin,
 }
 
 /// In a scene and no transfer running: `CUR_SCENE_IS_NULL` or `IN_TRANSFER` otherwise.

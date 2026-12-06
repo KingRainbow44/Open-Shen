@@ -420,6 +420,8 @@ pub fn enter_type(origin: &Origin, to: SceneKind, own_world: OwnWorld) -> EnterT
         Origin::Arrival(ArrivalFrom::Elsewhere) if own_world == OwnWorld::Yes && !home => {
             EnterType::ENTER_BACK
         }
+        // Official `beginEnterScene` types a relogin by its scene alone, owner or guest.
+        Origin::Arrival(ArrivalFrom::Relogin) if home => EnterType::ENTER_SELF_HOME,
         Origin::Login(_) | Origin::Arrival(_) => match (own_world, home) {
             (OwnWorld::Yes, false) => EnterType::ENTER_SELF,
             (OwnWorld::Yes, true) => EnterType::ENTER_SELF_HOME,
@@ -794,6 +796,19 @@ mod tests {
         assert_eq!(
             enter_type(&login, SceneKind::HomeWorld, OwnWorld::Yes),
             EnterType::ENTER_SELF_HOME
+        );
+    }
+
+    #[test]
+    fn a_relogin_into_a_home_is_self_home_even_for_a_guest() {
+        let relogin = Origin::Arrival(ArrivalFrom::Relogin);
+        assert_eq!(
+            enter_type(&relogin, SceneKind::HomeWorld, OwnWorld::No),
+            EnterType::ENTER_SELF_HOME
+        );
+        assert_eq!(
+            enter_type(&relogin, SceneKind::BigWorld, OwnWorld::No),
+            EnterType::ENTER_OTHER
         );
     }
 

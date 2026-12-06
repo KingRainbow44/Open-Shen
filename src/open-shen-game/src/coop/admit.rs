@@ -385,7 +385,7 @@ pub(crate) fn rejoin(world: &mut World, player: Entity) -> Option<Arrival> {
         return Some(Arrival {
             dest,
             reason: TransferReason::Login,
-            from: ArrivalFrom::Elsewhere,
+            from: ArrivalFrom::Relogin,
         });
     }
 
@@ -679,6 +679,23 @@ mod tests {
         assert_eq!(coop_reason(CrossWorld, started), TransferReason::Lua);
         assert_eq!(coop_reason(CrossWorld, None), TransferReason::TransPoint);
         assert_eq!(coop_reason(EnterHome, None), TransferReason::EnterHome);
+    }
+
+    #[test]
+    fn a_guests_relogin_where_it_stands_arrives_as_a_relogin() {
+        let (registry, mut world, _) = host_world();
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        let mut location = world.get_mut::<PlayerLocation>(guest).unwrap();
+        location.last_valid_pos = Vec3::new(4.0, 5.0, 6.0);
+
+        let arrival = rejoin(&mut world, guest).unwrap();
+
+        assert_eq!(arrival.from, ArrivalFrom::Relogin);
+        assert_eq!(arrival.reason, TransferReason::Login);
+        let TransferDest::Pos { pos, .. } = arrival.dest else {
+            panic!("a relogin arrives at a spot, got {:?}", arrival.dest);
+        };
+        assert_eq!(pos, Vec3::new(4.0, 5.0, 6.0));
     }
 
     #[test]
