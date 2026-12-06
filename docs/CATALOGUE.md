@@ -263,6 +263,7 @@ Crates: game (`runtime/`), gate. Plans: 030, 031, 035. Milestones: M1, M6.
     - FAIL 2026-11-28 L25-5: on MAIN93 the host world's `slow_inputs` went from 21 to 68 over the three cycles, all at the second and third rejoins (`CombatInvocationsNotify took 113.946868ms` and `141.926679ms`, 0 major faults each). Not a code path: those were the host's own packets queued behind the guest's `enter of` call (106.9 and 137.8 ms, 6995 and 7338 major faults) and a 162 ms leave (5096), while the warm rejoin took 37.3 ms with 494 and added none. Waits on the swap decision above.
     - FAIL 2026-11-28 L26-4: on MAIN97 the host world's `slow_inputs` went from 215 to 224 over the three cycles and the host world logged `a world call took 168.307674ms` on the second join, with 11752 major faults and 24 GiB of swap in use.
     - FAIL 2026-11-29 L28-7: on MAIN117 the host world's `slow_inputs` went from 9 to 18 over the three cycles (8 of them at the first join), and the host world logged `a world call took 170.7ms` (10568 major faults) on the first join and `75.5ms` (2113 major faults) on the third.
+    - FAIL 2026-12-06 A-51: on MAIN287 RC3 the host world's `slow_inputs` stayed 0 over the three cycles, but it logged `a world call took 55.667531ms` (744 major faults, 40 GiB of zram swap in use) at the first join, right after the guest's 15 ms leave; the later joins and the leaves logged nothing slow.
   - [x] **In-game:** host and guest in co-op, the guest stays in the host's world for at least five minutes, then leaves; the host world's `leave of <guest uid> took` debug line ends with `N major faults`, and a leave over 50 ms shows thousands of them (swap) rather than a handful (a slow path in the code).
 - [x] **ACC-43** A request's response is flushed after every notify it caused, carries the request's client sequence, and unknown, undecodable or misrouted packets are dropped without a response.
   - unit-tested: game `a_response_is_flushed_after_the_notifies_its_request_caused`, `a_response_carries_its_request_client_seq`, `an_unhandled_kind_is_dropped_without_a_response`, `a_body_that_fails_to_decode_is_dropped`
@@ -12846,7 +12847,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     it after a relog.
   - [x] **In-game:** run `openstate all` on an account in the opening quests; the gate trace shows
     each `GetWidgetQuickSlotListReq` answered and the burst stops short of the rate limit.
-  - [ ] **In-game:** change the gadget wheel's quick slots, then relog; the gate trace shows
+  - [x] **In-game:** change the gadget wheel's quick slots, then relog; the gate trace shows
     `AllWidgetDataNotify` carrying at 340 the uint32 `SetWidgetQuickSlotListReq` sent at 9, and the
     wheel shows the same slots as before the relog.
 - [x] **FEA-184** Cooldown groups (official `checkWidgetGroupCoolDown`, 60 s and 5 s defaults; an `isUnderTimeScale` group counts the player's game time): a group's cooldown blocks every widget of it, a failed detection uses the fail cooldown, and a use stamped on a clock later rewound is clamped at login; setting the clock back while online keeps every wall clock group the cooldown it had left and resends it (`WidgetCoolDownNotify`); `widget clearcd` clears them all.
@@ -18052,7 +18053,7 @@ Crates: `resources/` (Dockerfile, compose files, Caddyfile, nats.conf, keys over
   - [ ] **In-game:** push a `v0.0.1-test`-style tag on a fork, then run `deploy-compose.yml` and `region-compose.yml` with `OPEN_SHEN_IMAGE` set to the published tag; login works with no local build.
 - [x] **PLT-237** The wiki guides (`DEV_SETUP.md`, `USER_RUNNING.md`, `CONFIGURATION.md`) describe cloning with the protocol submodule, running from `cargo run` or Compose, the environment overlay and metrics.
   - headless, no client, 2026-12-06: the release and image runs of `62a6bf9cb` (throwaway tag `v0.0.0-rc.2`, private remote) built every archive and the image; the Linux archive's quick start with the 7.2.0 pack `.zip` and the image's `docker run` with the pack folder both logged `game serving tunnels at` and stopped clean, and an account made before `docker stop` and `docker rm` logged in again on the same volume.
-  - [ ] **In-game:** on a machine with no checkout, follow `USER_RUNNING.md`'s quick start with a release's `open-shen` binary and source archive, the 7.2.0 pack `.zip` and the patch; the log shows `game serving tunnels at`, a new name logs in, and the avatar spawns.
+  - [x] **In-game:** on a machine with no checkout, follow `USER_RUNNING.md`'s quick start with a release's `open-shen` binary and source archive, the 7.2.0 pack `.zip` and the patch; the log shows `game serving tunnels at`, a new name logs in, and the avatar spawns.
   - [ ] **In-game:** run `USER_RUNNING.md`'s `docker run` of a pulled release image with the pack folder mounted, log in with the patched client, then `docker stop`, `docker rm` and run it again on the same volume; the account logs in again and the avatar spawns where it stood.
 
 ## 15. The 7.2 client protocol
@@ -18769,7 +18770,7 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
   - [x] **In-game:** use a portable waypoint from the bag; the gate trace shows `AnchorPointDataNotify` on 29928 with the anchor at 2 (not empty), and the big map shows the portable waypoint icon where the character stood.
   - [x] **In-game:** place a portable waypoint, walk away and teleport to it from the map; the gate trace shows `AnchorPointOpReq` on 27029 with op 1 at 2 and the anchor id at 15, and the avatar lands at the waypoint.
   - [x] **In-game:** place a portable waypoint, then once its use cooldown ends place a second one with the first still standing, accepting a replace prompt if the client shows one; the gate trace shows `AnchorPointOpReq` on 27029 with op 2 and the first anchor's id, answered by `AnchorPointOpRsp` on 3964 with op 2 at 12 and the id at 9, then `AnchorPointDataNotify` without that anchor. Packet-only, so a replay of that session keeps the tick.
-  - [ ] **In-game:** place a portable waypoint and relog at once; the gate trace shows `AllWidgetDataNotify` with the list at 696 holding one pair, keyed by the waypoint material, and the gadget bag's waypoint shows its cooldown ring with the time left.
+  - [x] **In-game:** place a portable waypoint and relog at once; the gate trace shows `AllWidgetDataNotify` with the list at 696 holding one pair, keyed by the waypoint material, and the gadget bag's waypoint shows its cooldown ring with the time left.
 - [x] **PRO-105** The widget requests carry every flag the server reads.
   - unit-tested: proto-v72 `v72_widget_report_req_carries_the_collect_at_2_and_the_hint_clears_at_8_and_11`, `v72_quick_use_widget_req_carries_the_force_ignore_cd_flag_at_758`
   - unblocked: `QuickUseWidgetReq.is_force_ignore_cd` recovered (758), nothing left to build
