@@ -247,10 +247,15 @@ mod tests {
         open(&mut world);
         force_accept(&mut world, player, CULTIVATE_STEP, Gate::Skip).unwrap();
         settled(&mut world);
+        let accepted = state(&world, player, CULTIVATE_STEP);
         capture_by_gm(&mut world, player, 4).unwrap();
+        settled(&mut world);
+        let captured = state(&world, player, CULTIVATE_STEP);
         cultivate_by_gm(&mut world, player, 1, 1).unwrap();
         settled(&mut world);
 
+        assert_eq!(accepted, QuestState::Unfinished);
+        assert_eq!(captured, QuestState::Unfinished);
         assert_eq!(state(&world, player, CULTIVATE_STEP), QuestState::Finished);
     }
 
