@@ -349,7 +349,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **C21-GCG-67** (fixed for rerun) Marjorie's first duel (game 1021) could not be met at
   Invokation level 5 or more, as her week level follows the player's level and no GM lowered it.
   `gcg level <invokation_level>` (ACC-345) now sets it as official GM `GCG_GROWTH LEVEL`; the
-  checks run `gcg level 1` before `gcg week 102`. Tests: ACC-345, GCG-67.
+  checks run `gcg level 1` before `gcg week 102` and restore the noted level after, its exp at 0.
+  Tests: ACC-345, GCG-67.
 
 ## 2. Unbuilt work
 
