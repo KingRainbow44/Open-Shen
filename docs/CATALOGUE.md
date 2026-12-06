@@ -13350,21 +13350,25 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - [x] **In-game:** claim one finished activity watcher on a page with a claim button; the gate
     trace shows `ActivityTakeWatcherRewardRsp` (6246) and no `ActivityUpdateWatcherNotify`, and
     the entry still turns claimed at once, without a relog.
-    - waiting: client recovery (a runtime read of the 7.2 client: R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none)
   - [x] **In-game:** with QST-273's 2017 calendar entry, log in and in chat `fungus capture 1`, then `fungus cultivate 1 9` twice; the gate trace shows one `ActivityUpdateWatcherNotify` for watcher 1201711 (1 of 1) and none for the second, and after a relog `GetActivityInfoRsp` lists 1201711 at 1 of 1, never 2 of 1.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5177001 5177 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog; the gate trace shows one `ActivityUpdateWatcherNotify` for watcher 1517701 at 0 of 0, `GetActivityInfoRsp` lists it at 0 of 0 and not taken, and claiming it (`ActivityTakeWatcherRewardReq`) pays reward 3089001 once.
   - [x] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it in
     the events menu; the reward items appear in the bag and the claim button turns to claimed.
   - [ ] **In-game:** finish one watcher of a scheduled activity and claim it alone (7.2
     `ActivityTakeWatcherRewardReq`, 1504); its reward arrives and only it turns claimed.
-    - waiting: client recovery (a runtime read of the 7.2 client: R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none)
+    - Fixed for rerun: the 7.2 events page of activity 5177 (`NEW_ACTIVITY_FURNITURE_BROADCAST`)
+      draws a claim button for its one watcher (1517701, player level 5); run
+      `open-shen-cli activity calendar set activity 5177001 5177 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`,
+      relog on an account at player level 5 or above and claim it there.
   - [ ] **In-game:** fill a material's stack to its cap, then claim, in the events menu, a finished activity watcher whose reward carries that material; the client shows the bag-full message, nothing arrives and the watcher stays claimable.
 - [x] **FEA-338** The batch claim (`ActivityTakeWatcherRewardBatchReq`, 24101) takes every finished watcher and merges their items; a closed activity or no watcher fails. Like the single claim it sends no `ActivityUpdateWatcherNotify`.
   - unit-tested: feature-activity `a_batch_claim_takes_the_finished_watchers_and_merges_their_items`, `a_batch_claim_of_a_closed_activity_or_no_watcher_fails`, `a_claim_and_a_batch_claim_send_no_watcher_notify`
   - [ ] **In-game:** finish two watchers of one scheduled activity and claim them with the page's
     claim-all button, where it has one; both rewards arrive together and both turn claimed, with
     no `ActivityUpdateWatcherNotify` in the gate trace.
-    - waiting: client recovery (a runtime read of the 7.2 client: R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none)
+    - waiting: client recovery (a runtime read of the 7.2 client: the page that sends
+      `ActivityTakeWatcherRewardBatchReq` (24101) is not located; 5177's page has one claim button
+      and one watcher, R12-1)
 - [x] **FEA-234** Score rewards (`ActivityTakeScoreRewardReq`, 25112): a reached row pays, one above the score or of a closed activity is refused. Both score claims count under the activity type's reward item limit type (official `getRewardItemLimitType`, the pack's optional `Server/NewActivityItemLimit`), so a reward past twice its cap is refused with `ITEM_EXCEED_OUTPUT_LIMIT` (ACC-101).
   - unit-tested: feature-activity `a_score_reward_above_the_score_is_not_claimable`, `a_score_reward_of_a_closed_activity_is_refused`, `a_score_reward_counts_against_its_activity_types_reward_limit`; resources `each_activity_type_takes_its_reward_limit_type_and_an_unlisted_one_none`, `an_activity_type_listed_twice_names_file_and_row`
   - partial: the limit type is passed, from the official 3.4 rows `Server/NewActivityItemLimit` carries since pack format 2.23 (018); none of them forbids, so a reward only counts
