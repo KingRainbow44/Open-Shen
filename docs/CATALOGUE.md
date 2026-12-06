@@ -12842,7 +12842,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     it after a relog.
   - [x] **In-game:** run `openstate all` on an account in the opening quests; the gate trace shows
     each `GetWidgetQuickSlotListReq` answered and the burst stops short of the rate limit.
-  - [ ] **In-game:** change the gadget wheel's quick slots, then relog; the gate trace shows
+  - [x] **In-game:** change the gadget wheel's quick slots, then relog; the gate trace shows
     `AllWidgetDataNotify` carrying at 340 the uint32 `SetWidgetQuickSlotListReq` sent at 9, and the
     wheel shows the same slots as before the relog.
 - [x] **FEA-184** Cooldown groups (official `checkWidgetGroupCoolDown`, 60 s and 5 s defaults; an `isUnderTimeScale` group counts the player's game time): a group's cooldown blocks every widget of it, a failed detection uses the fail cooldown, and a use stamped on a clock later rewound is clamped at login; setting the clock back while online keeps every wall clock group the cooldown it had left and resends it (`WidgetCoolDownNotify`); `widget clearcd` clears them all.
@@ -18061,7 +18061,7 @@ Crates: `resources/` (Dockerfile, compose files, Caddyfile, nats.conf, keys over
   - unit-tested: open-shen `the_image_workflow_builds_resources_dockerfile_on_version_tags`
   - [ ] **In-game:** push a `v0.0.1-test`-style tag on a fork, then run `deploy-compose.yml` and `region-compose.yml` with `OPEN_SHEN_IMAGE` set to the published tag; login works with no local build.
 - [x] **PLT-237** The wiki guides (`DEV_SETUP.md`, `USER_RUNNING.md`, `CONFIGURATION.md`) describe cloning with the protocol submodule, running from `cargo run` or Compose, the environment overlay and metrics.
-  - [ ] **In-game:** on a machine with no checkout, follow `USER_RUNNING.md`'s quick start with a release's `open-shen` binary and source archive, the 7.2.0 pack `.zip` and the patch; the log shows `game serving tunnels at`, a new name logs in, and the avatar spawns.
+  - [x] **In-game:** on a machine with no checkout, follow `USER_RUNNING.md`'s quick start with a release's `open-shen` binary and source archive, the 7.2.0 pack `.zip` and the patch; the log shows `game serving tunnels at`, a new name logs in, and the avatar spawns.
   - [ ] **In-game:** run `USER_RUNNING.md`'s `docker run` of a pulled release image with the pack folder mounted, log in with the patched client, then `docker stop`, `docker rm` and run it again on the same volume; the account logs in again and the avatar spawns where it stood.
 
 ## 15. The 7.2 client protocol
