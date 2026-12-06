@@ -7902,7 +7902,7 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     included (official), so within 5 s the guest lands on the born point and its buff still
     applies. The guest then leaves the world; the host gets one `DelScenePlayTeamEntityNotify`
     with the guest's play team entity.
-  - [ ] **In-game:** during a started Aster battle, let the whole team die to monsters; the
+  - [x] **In-game:** during a started Aster battle, let the whole team die to monsters; the
     revive lands the player on the play's reborn point 413074, not the nearest waypoint. After
     the battle ends, a team death revives at the nearest waypoint again.
 
