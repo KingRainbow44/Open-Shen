@@ -373,7 +373,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.20** Obtaining characters (1 test): ACC-126
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-307
 - [ ] **ACC 1.22** Talents and constellations (2 tests): ACC-137, ACC-138
-- [ ] **ACC 1.24** Character stats and the character screen (3 tests): ACC-146
+- [ ] **ACC 1.24** Character stats and the character screen (4 tests): ACC-146, ACC-296
 - [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (4 tests): ACC-156, ACC-158, ACC-265, ACC-285
 - [ ] **ACC 1.27** Friendship (2 tests): ACC-160, ACC-336
 - [ ] **ACC 1.28** Expeditions (3 tests): ACC-162, ACC-166, ACC-168
@@ -495,10 +495,10 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (3 tests): FEA-129, FEA-134, FEA-132
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (5 tests): FEA-149, FEA-304, FEA-370
-- [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (5 tests): FEA-167, FEA-162
+- [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (7 tests): FEA-167, FEA-162, FEA-353
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (8 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (10 tests): FEA-176, FEA-173
-- [ ] **FEA 10.16** Gadgets (widgets) (24 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-322, FEA-372
+- [ ] **FEA 10.16** Gadgets (widgets) (25 tests): FEA-191, FEA-196, FEA-201, FEA-204, FEA-205, FEA-321, FEA-322, FEA-372
 - [ ] **FEA 10.17** Matching and drafts (12 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (8 tests): FEA-250, FEA-254, FEA-367, FEA-368
@@ -544,7 +544,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PRO 15.1** Codec crate and generator (3 tests): PRO-8, PRO-15
 - [ ] **PRO 15.2** Session and login (1 test): PRO-18
 - [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-26
-- [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
+- [ ] **PRO 15.4** Entities, AI and movement (3 tests): PRO-36, PRO-37
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
 - [ ] **PRO 15.12** Quests, talks, watchers and the codex (6 tests): PRO-87, PRO-89, PRO-92, PRO-164, PRO-324
 - [ ] **PRO 15.13** Map, exploration, reputation and commissions (2 tests): PRO-168, PRO-167
