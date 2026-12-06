@@ -136,7 +136,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/mail/mailbox.rs`: The pure mailbox rules: `Mailbox`, `Mail`, `NewMail`, ids, the text
   limits, the item caps (20 for admin and global sends as official muip, 50 for game mails and a
   stored global reloaded), the
-  mailbox cap, the byte budget and making room, expiry, global delivery with its cursor, updates
+  mailbox cap, the byte budget and making room, expiry, global delivery with its cursor, a
+  revoked global's copies dropped (`drop_revoked`), updates
   (a delete keeps only a mail being claimed; `strictly_deletable` also keeps unclaimed and
   starred mails), the claim states and `insert_from_op`.
 - `src/mail/mod.rs`: `start`: serves the mail subjects of each served partition (global send and
@@ -146,7 +147,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/mail/service.rs`: `MailService`: the partition owner check, list, update, claim (append
   through dbgate, retries, put back on a refusal, partial answers), send (`PLAYER_NOT_EXIST` from
   dbgate's `player.exists`, so a player not yet saved gets the mail, and the mail limit retcodes,
-  offline op duplicates), global send (refusing a copy no mailbox can hold) and tombstone revoke,
+  offline op duplicates), global send (refusing a copy no mailbox can hold) and tombstone revoke
+  (every game told to refetch, as on a send),
   write-through saves and `NewMailNotify` pushes.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/matching/bin.rs`: `MatchKind`, `RemoveReason` and `MatchPlayer` from and to `multi.proto`,

@@ -324,7 +324,7 @@ impl MailService {
         }
         drop(cached);
         if maybe_stored {
-            self.announce_global(id, true).await;
+            self.announce_global(id).await;
         }
         saved?;
 
@@ -354,7 +354,7 @@ impl MailService {
             .await?;
         *cached = None;
         drop(cached);
-        self.announce_global(request.id, false).await;
+        self.announce_global(request.id).await;
 
         Ok(RevokeGlobalMailRsp::default())
     }
@@ -363,8 +363,8 @@ impl MailService {
         *self.globals.lock().await = None;
     }
 
-    /// Every mail partition reloads the list; on a send every game also refetches its mailboxes.
-    async fn announce_global(&self, id: u32, sent: bool) {
+    /// Every mail partition reloads the list, then every game refetches its mailboxes.
+    async fn announce_global(&self, id: u32) {
         let changed = GlobalMailChangedNotify {
             id,
             ..GlobalMailChangedNotify::default()
@@ -373,9 +373,6 @@ impl MailService {
         let context = Context::default();
         if let Err(error) = self.broker.publish(&route, &changed, &context).await {
             warn!("global mail {id} changed but the other partitions were not told: {error}");
-        }
-        if !sent {
-            return;
         }
 
         let notify = GlobalMailNotify {
@@ -430,6 +427,8 @@ impl MailService {
     ) -> Result<Vec<MailId>, Fail> {
         mailbox.expire(now);
         let globals = self.globals().await?;
+        mailbox.drop_revoked(&globals);
+
         Ok(mailbox.deliver_global(&globals, created, now, self.caps))
     }
 
@@ -1131,6 +1130,47 @@ mod tests {
             ..GetMailsReq::default()
         };
         assert!(fixture.service.list(other).await.unwrap().mails.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_revoke_removes_delivered_copies_and_tells_every_game_to_refetch() {
+        let fixture = Fixture::new().await;
+        let broker = fixture.service.broker();
+        let route = broker.topic(&game::MAIL_GLOBAL);
+        let mut refetch = broker.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let now = UnixMillis::now();
+        let send = SendGlobalMailReq {
+            mail: Some(item_body(202, 1)),
+            begin_at_ms: now.0 - 1000,
+            end_at_ms: now.0 + 60_000,
+            ..SendGlobalMailReq::default()
+        };
+        let sent = fixture.service.send_global(send).await.unwrap();
+        let veteran = GetMailsReq {
+            uid: 7,
+            created_ms: now.0 - 5000,
+            ..GetMailsReq::default()
+        };
+        let listed = fixture.service.list(veteran.clone()).await.unwrap();
+        assert_eq!(listed.mails.len(), 1);
+        assert!(refetch.next().await.is_some());
+
+        let revoke = RevokeGlobalMailReq {
+            id: sent.id,
+            ..RevokeGlobalMailReq::default()
+        };
+        fixture.service.revoke_global(revoke).await.unwrap();
+
+        let announced = tokio::time::timeout(Duration::from_secs(5), refetch.next());
+        assert!(announced.await.expect("announced").is_some());
+        let restarted = MailService::new(
+            broker.clone(),
+            &MultiConfig::default(),
+            MailCaps::OFFICIAL,
+            ClockOffset::default(),
+        );
+        assert!(restarted.list(veteran).await.unwrap().mails.is_empty());
+        assert!(fixture.stored_mailbox(7).mails.is_empty());
     }
 
     #[tokio::test(start_paused = true)]

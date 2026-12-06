@@ -720,8 +720,13 @@ instead of a write per player and applies the same filter:
   global delivery to the next of those.
 - `R.multi.{part}.mail.global.revoke` (partition 0) keeps the record as a tombstone
   (`GlobalMailBin.revoked`, body cleared) that no mailbox receives (agent), so its id is never
-  handed out again; mailboxes that already hold a copy keep it, as an official mail already
-  delivered stays.
+  handed out again. A mailbox drops every copy it holds on its next `list`, `update` or `claim`,
+  read, claimed or not, as official muip's delete by ticket (`MAIL_DEL_OP_MUIP_BY_TICKET`,
+  multiserver `delRedisMailByTicketByMuip`) deletes each copy sent under the ticket; a copy
+  being claimed waits until its claim settles. The revoke publishes `R.game.mail.global` as a send
+  does, so each game refetches its mailboxes and tells an online client of the dropped copies in
+  `MailChangeNotify.del_mail_id_list`, the official `notifyRedisMailChange`; an offline player's
+  next login fetch no longer lists them (065).
 
 Mail slice shapes and picks (agent, from slice B):
 
@@ -1563,6 +1568,7 @@ Unit tests (pure modules):
 - `claiming_a_mail_marks_it_read_unless_starred`
 - `a_delivered_global_mail_expires_when_its_window_ends`
 - `a_revoked_global_mail_is_settled_without_a_copy`
+- `a_revoked_global_mail_drops_every_copy_but_one_being_claimed`
 - `collectible_mails_count_against_their_own_cap`
 - `expired_mails_are_removed_even_with_unclaimed_items`
 - `delete_removes_any_mail_but_one_being_claimed`
@@ -1608,6 +1614,7 @@ and the offline op subjects (time paused):
 - `a_claim_over_two_item_limit_types_appends_one_grant_per_type`
 - `a_claim_that_settles_part_of_its_mails_answers_the_failure`
 - `a_mail_over_a_limit_is_answered_with_its_retcode_so_the_op_parks`
+- `a_revoke_removes_delivered_copies_and_tells_every_game_to_refetch`
 - `a_revoked_global_mail_id_is_never_handed_out_again_after_a_restart`
 - `a_global_mail_whose_save_reply_is_lost_is_still_announced`
 - `a_uid_another_partition_owns_is_a_bad_request`
@@ -2090,3 +2097,12 @@ MP-56 (two partitions).
   reads as `MAIL_ATTACHMENT`, so `grant_op` passes it through. The reason test now claims each
   mail alone instead of leaning on claim order. The new mailbox and bin tests were seen failing
   on a `todo!()` stub first.
+- [12-06-2026] `fix/player-core-global-mail-revoke` (D-32, PLT-208): a revoke left the delivered
+  copies in every mailbox. Official 3.4's muip deletes a mail by its ticket in each mailbox
+  (`MAIL_DEL_OP_MUIP_BY_TICKET`), read, claimed or not, and tells the online game
+  (`notifyRedisMailChange`). `Mailbox::drop_revoked` now drops each copy of a revoked global mail
+  on the mailbox's next `list`, `update` or `claim` (a copy being claimed waits for its claim),
+  and the revoke publishes `R.game.mail.global` as a send does (Global mail above). Tests seen
+  failing on a `todo!()` stub first: `a_revoked_global_mail_drops_every_copy_but_one_being_claimed`,
+  `a_revoke_removes_delivered_copies_and_tells_every_game_to_refetch`. PLT-208's check stays
+  unticked for a rerun.

@@ -318,6 +318,30 @@ impl Mailbox {
         delivered
     }
 
+    /// Drops every copy of a revoked global mail, read or claimed, but one being claimed.
+    pub(crate) fn drop_revoked(&mut self, globals: &[GlobalMail]) -> Vec<MailId> {
+        let revoked: BTreeSet<GlobalMailId> = globals
+            .iter()
+            .filter(|global| global.revoked)
+            .map(|global| global.id)
+            .collect();
+
+        let mut dropped = Vec::new();
+        self.mails.retain(|&id, mail| {
+            let MailSource::Global(global) = mail.source else {
+                return true;
+            };
+            let claiming = matches!(mail.attachment, Attachment::Claiming(_));
+            if claiming || !revoked.contains(&global) {
+                return true;
+            }
+            dropped.push(id);
+            false
+        });
+
+        dropped
+    }
+
     /// At the cap or the byte budget it first drops mails to make room; `Full` drops none.
     pub(crate) fn insert(
         &mut self,
@@ -1117,6 +1141,29 @@ pub(crate) mod tests {
             let delivered = mailbox.deliver_global(&[revoked], UnixMillis(0), NOW, caps(10));
             assert!(delivered.is_empty());
             assert_eq!(mailbox.global_cursor, 6);
+        }
+
+        #[test]
+        fn a_revoked_global_mail_drops_every_copy_but_one_being_claimed() {
+            let window = global(6, NOW, NOW.saturating_add(DAY));
+            let mut mailbox = mailbox_of(&[vec![], vec![item(201, 1)]]);
+            for _ in 0..4 {
+                mailbox.insert(window.copy_at(NOW), NOW, caps(10)).unwrap();
+            }
+            mailbox.update(MailUpdate::MarkRead, &[id(4)]);
+            mailbox.claim(&[id(5)], NOW, || request(1));
+            mailbox.confirm(request(1));
+            mailbox.claim(&[id(6)], NOW, || request(2));
+
+            let other = global(7, NOW, NOW.saturating_add(DAY));
+            let revoked = GlobalMail {
+                revoked: true,
+                ..window
+            };
+            let dropped = mailbox.drop_revoked(&[revoked.clone(), other]);
+            assert_eq!(dropped, [id(3), id(4), id(5)]);
+            assert_eq!(ids(&mailbox), [1, 2, 6]);
+            assert!(mailbox.drop_revoked(&[revoked]).is_empty());
         }
 
         #[test]
