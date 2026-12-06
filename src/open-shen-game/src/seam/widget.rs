@@ -8,6 +8,8 @@ mod hit_tree;
 mod light_stone;
 mod miracle_ring;
 mod place;
+#[cfg(feature = "feature-exploration")]
+mod toy_crystal;
 #[cfg(feature = "feature-activity")]
 mod treasure_detector;
 
@@ -232,6 +234,10 @@ fn quick_use(
         }
         WidgetEffect::DetectTreasureSpots { .. } => {
             detect::detect_treasure(world, ctx.player, cx.in_own_world, plan)
+        }
+        #[cfg(feature = "feature-exploration")]
+        WidgetEffect::None if plan.kind == WidgetKind::ToyCrystal => {
+            toy_crystal::use_toy_crystal(world, ctx.player, plan)
         }
         WidgetEffect::ScanEntity { entity_id } => {
             detect::scan(world, ctx.player, ctx.uid, &plan, entity_id)?;

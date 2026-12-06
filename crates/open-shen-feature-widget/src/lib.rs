@@ -21,6 +21,7 @@ pub mod slot;
 pub mod state;
 #[cfg(test)]
 mod testing;
+pub mod toy_crystal;
 pub mod use_plan;
 pub mod weather_wizard;
 
