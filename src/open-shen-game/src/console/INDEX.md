@@ -51,7 +51,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `talk finish <talk_id>` is custom, player-quest's `talk::on_talk` with no NPC entity; `team set <avatar_id...>`
   is custom, the seam's `set_up_current_team` with the owned avatars in order; `avatar add <id>` is custom, player-core's `obtain`
   with the add notify, taking an English name too, refusing an unknown or already owned avatar
-  and a player still on the born screen; `talent unlock <avatar_id> <count>` is custom, official
+  and a player still on the born screen; `avatar level <id> <level>` is custom, official GM `BREAK`
+  then `LEVEL` through player-core's `set_level_by_gm` on an owned avatar; `talent unlock <avatar_id> <count>` is custom, official
   GM `TALENT UNLOCK` by count through player-core's `unlock_constellations`, refusing a count below
   the unlocked ones; `clock <hour>[:<minute>]` is custom, official GM `PLAYER CHANGE_GAME_TIME`
   through world-scene's `set_game_time_by_gm`, refused to a co-op guest;
