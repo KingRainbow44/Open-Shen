@@ -1013,7 +1013,7 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
 - **Round 4: the act and its end.** A 29804 that entered the act calls `begin_act`, marking the
   run's act as under way (unsaved: no instance outlives a session). On the act's settle
   `Run::end_act` ends it: a `Success` pays the act's coin (`act_coin` of `act_row` for the
-  current act, the row that was entered) as `LEVEL_REWARD` (7853, the prop, 312) or, for an act
+  current act, the row that was entered) as `LEVEL_REWARD` (7853, 312) or, for an act
   paying 0, sends 312 alone, moves the run's act to the next one and attaches 677 with the coin
   after the pay; a `Fail` or a `Cancel` ends the act and keeps the run on it, so the same act is
   entered again. A won act is paid once: a second settle, or a settle of a Theater dungeon not
@@ -1253,7 +1253,7 @@ pub fn clear_finished_run(world: &mut World, player: Entity) -> bool;
   163 after a win, after the lounge's clear and after a surrender, and the seam's 312
   `ALL_FINISH` on leaving the last act, then 312 `NONE` and 163 on the lounge entry. Whether the
   client shows each state as official's does: in-game.
-- **Coin.** Every change sends 7853 with its reason, then the prop, then 312; a change of 0 or a
+- **Coin.** Every change sends 7853 with its reason, then 312; a change of 0 or a
   refused one sends none of them and leaves the run unmarked for the save (open question 16);
   `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602) and `_NOT_ENOUGH` (1603) bound it, also for a
   delta past `i64`. The act's
@@ -1284,8 +1284,8 @@ pub fn clear_finished_run(world: &mut World, player: Entity) -> bool;
   the first row naming a dungeon in file order (not the lowest `levelId`) and ignores other
   seasons and difficulties; the resources fixture (its first row the higher `levelId`, without
   waves or entries) and load tests pin the act table's columns, its file order, its absence and
-  the unknown-field error's file. Coin changes: 7853, the prop and 312 in that order; a zero or
-  refused change sends none and leaves the run unmarked.
+  the unknown-field error's file. Coin changes: 7853 then 312; a zero or refused
+  change sends none and leaves the run unmarked.
 - Unit, round 4: `Run::end_act` (a win moves on once, a loss or quit keeps the act, no act under
   way moves nothing); the save keeps the act and team, not the act under way, and reads an old
   save on act 1; `act_coin` sums the entries; after a won act `act_dungeon` names the next act's

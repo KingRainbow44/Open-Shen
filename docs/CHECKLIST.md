@@ -280,7 +280,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.6** Profile: nickname, signature, birthday, name cards and pictures (1 test): ACC-57
 - [ ] **ACC 1.8** Player props, stamina and open states (4 tests): ACC-66, ACC-67, ACC-69
 - [ ] **ACC 1.9** Adventure rank and world level (1 test): ACC-75
-- [ ] **ACC 1.12** The bag: granting items (4 tests): ACC-337
+- [ ] **ACC 1.12** The bag: granting items (5 tests): ACC-337
 - [ ] **ACC 1.13** Bag limits and overflow (19 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (2 tests): ACC-103, ACC-104
 - [ ] **ACC 1.16** Item use and cooldowns (14 tests): ACC-114, ACC-299, ACC-304, ACC-305, ACC-308, ACC-310, ACC-342

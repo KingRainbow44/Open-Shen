@@ -174,11 +174,12 @@ the refused ones to the lists below, so a new row or a new class shows.
   prop (10066, 10062), with the 7.2 client's `RET_BEYOND_COSTUME_GACHA_COIN_*` (16013, 16014) and
   `RET_BEYOND_COSTUME_TRANS_COIN_*` (16019, 16020), which base `retcode.proto` lacks; no cap below
   `u32`. 206, the pose shop coin (shop type `SHOP_TYPE_NPC_WOLF_POSE` 2100 is priced in it alone;
-  rewards 700111 to 700113 grant one each), is `Currency::RoleCombatCoin` on
-  `PROP_PLAYER_ROLE_COMBAT_COIN` (10053), with `ROLE_COMBAT_COIN_NOT_ENOUGH` (1603) and
-  `ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602). The Theater's run coin is not on that prop (082 open
-  question 5). Its neighbours 10052 and 10054 are other props, so there is no wait-sub prop and no
-  debt; no cap below `u32`. The mapping is the 7.2 client's virtual item count lookup (below).
+  the Theater's season rewards 700111 to 700173, twelve rows, grant one each), is
+  `Currency::RoleCombatCoin` on `PROP_PLAYER_ROLE_COMBAT_COIN` (10053), with
+  `ROLE_COMBAT_COIN_NOT_ENOUGH` (1603) and `ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602). The Theater's run
+  coin is not on that prop (082 open question 5). Its neighbours 10052 and 10054 are other props, so
+  there is no wait-sub prop and no debt; no cap below `u32`. The mapping is the 7.2 client's virtual
+  item count lookup (below).
 - Applied on gain (`AppliedVirtual`): the exps (101, 102, 105, 121, 146), the reputation exps
   (city rows' `virtualItemId`, 314 to 318) and the tribe exps (`TribeExp`, the
   `TribalReputation` rows' `virtualItemId`, 319 to 324 in 7.2), each emitting `ItemsObtained`
@@ -2772,7 +2773,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   not run.
 - [12-05-2026] (open question 1, `fix/player-core-role-combat-coin-prop`): the Theater run coin
   left prop 10053 (082 open question 5), so 206 is `Currency::RoleCombatCoin` on it, with no
-  debt; the console `give`, rewards 700111 to 700113 and the pose shop (2100) take it. Tests:
+  debt; the console `give`, the Theater's season rewards and the pose shop (2100) take it. Tests:
   player-core `the_pose_shop_coin_is_granted_and_spent_as_the_role_combat_coin_prop`, the
   currency golden lists, the classify test and the pack test pinning 206; feature-shop
   `pose_shop_goods_are_bought_with_the_pose_shop_coin`. In-game checks under ACC-337 and FEA-40,

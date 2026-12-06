@@ -11304,7 +11304,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [ ] **In-game:** with achievement 82209 open, buy three photograph poses (goods 1054001 to
     1054003) from the pose shop (shop type 2100); the achievement finishes on the third.
     - FAIL 2026-12-05 B-57: `give 206` is refused (retcode -1, the server knows no item 206), so no pose can be paid for; the client refuses the buy and 82209 stays open.
-    - Fixed for rerun: 206 is a currency on the 7.2 prop `PLAYER_ROLE_COMBAT_COIN` (10053), which the Theater's run coin no longer writes, so the give, rewards 700111 to 700113 and the pose shop's cost take it (ACC-337).
+    - Fixed for rerun: 206 is a currency on the 7.2 prop `PLAYER_ROLE_COMBAT_COIN` (10053), which the Theater's run coin no longer writes, so the give, the Theater's season rewards (700111 to 700173) and the pose shop's cost take it (ACC-337).
 - [x] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
   - unit-tested: feature-shop `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`, `an_activity_shop_with_no_opening_schedule_is_not_open`, `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`; resources `an_activity_shop_row_reads_its_shop_type_as_a_code`, `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`, `the_real_pack_activity_shop_sheets_match_the_7_2_data`
   - plan: 064, 062 (calendar)
