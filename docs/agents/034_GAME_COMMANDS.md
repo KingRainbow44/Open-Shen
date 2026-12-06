@@ -386,11 +386,11 @@ the world running a custom command does not know the caller's language (agent).
 through 056's `set_level_by_gm`: official `LEVEL` (`FormalAvatar::setLevelByGm`) only sets the
 current avatar's level and clamps it to its promote cap, so the promote level is first raised to
 the lowest `AvatarPromoteExcelConfigData` row whose `unlockMaxLevel` holds the level, as official
-`BREAK` (`setPromoteLevelByGm`) does, and never lowered. The level is set with its exp at 0 over
-the same paths an ascension and a level-up take: the inherent proud skills and depot rows the
-promote level opens, the rebuilt base props, `AvatarPropNotify` with the break level and level,
-`ProudSkillChangeNotify` when a proud skill opened, and the `AvatarPromoted` and `AvatarLevelUp`
-events. A level outside 1 to the top row's cap (90 on 7.2) is refused (`level must be in
+`BREAK` (`setPromoteLevelByGm`) does, one step at a time and never lowered. A changed level is
+set with its exp at 0 (official keeps it) over the same paths an ascension and a level-up take:
+the inherent proud skills and depot rows the promote level opens, the rebuilt base props,
+`AvatarPropNotify` with the break level and level, `ProudSkillChangeNotify` when a proud skill
+opened, an `AvatarPromoted` event for each promote step and the `AvatarLevelUp` event. A level outside 1 to the top row's cap (90 on 7.2) is refused (`level must be in
 1..=<cap>`), and so is an avatar not owned (`<uid> has no avatar <id>`); levels 95 and 100 stay
 with the extra level path. It answers `avatar <id> of <uid> is level <n>, promote level <p>`.
 Testers use it to field own characters at a level, as the Imaginarium Theater's cast pick wants

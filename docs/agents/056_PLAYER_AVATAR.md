@@ -388,18 +388,20 @@ The GM level set (034's `avatar level`):
 
 ```rust
 pub enum GmLevelError { NotFormal, OutOfRange(u32) }
-/// Official GM `BREAK` then `LEVEL`: promote raised to the lowest row allowing `level`, never lowered.
+/// Official GM `BREAK` then `LEVEL`: promote raised a step at a time to the row `level` needs.
 pub fn set_level_by_gm(world: &mut World, avatar: Entity, level: u32)
     -> Result<AvatarExpOutcome, GmLevelError>;
 ```
 
 - A level outside 1 to the top promote row's `unlockMaxLevel` is `OutOfRange(top)`. The promote
-  level is raised to the lowest row whose `unlockMaxLevel` holds the level, through the body
-  `promote` runs after paying (depots, `Base`, `Talent`, scene info, `AvatarPropNotify`,
-  `ProudSkillChangeNotify`, extra levels, `AvatarPromoted`), then the level is set with exp 0
-  through the body `extra_level` runs after paying. No cost, no open state or player level check.
-- Official `setLevelByGm` also fills the HP and rechecks friendship conds; neither is built here,
-  as `add_exp` does neither.
+  level is raised one step at a time to the lowest row whose `unlockMaxLevel` holds the level,
+  each step through the body `promote` runs after paying (depots, `Base`, `Talent`, scene info,
+  `AvatarPropNotify`, `ProudSkillChangeNotify`, extra levels, `AvatarPromoted`), so watchers and
+  friendship conds see one `AvatarPromoted` a step as they assume. Then a changed level is set
+  with exp 0 (official keeps the exp) through the body `extra_level` runs after paying. No cost,
+  no open state or player level check.
+- Official `setLevelByGm` also fills the HP and rechecks friendship conds; both come from the
+  `AvatarLevelUp` and `AvatarPromoted` events (the seam's HP fill, `fetter::on_player_event`).
 
 ### Skills and constellations (`skill.rs`)
 
@@ -1354,6 +1356,7 @@ Unit tests, in the file they cover:
   `an_extra_level_short_of_the_cost_answers_the_cost_retcode`,
   `the_extra_level_handler_answers_both_levels_on_success_and_none_on_a_refusal`,
   `the_gm_level_raises_the_promote_level_to_the_lowest_row_that_allows_it`,
+  `the_gm_level_emits_one_promoted_event_for_each_promote_step`,
   `the_gm_level_keeps_a_promote_level_that_already_allows_it`,
   `the_gm_level_refuses_zero_and_a_level_past_the_top_cap`.
 - `seam/equip.rs` (032's seam): `the_single_pair_goes_first_then_every_list_entry_in_order`,
