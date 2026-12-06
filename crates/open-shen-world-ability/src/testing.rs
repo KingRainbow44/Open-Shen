@@ -10,13 +10,13 @@ use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
 use open_shen_resources::{
     AbilityConfigs, AbilityGroup, AbilityGroupTable, AbilityPropRow, AbilityProps, AbilityState,
     AbilityTables, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow,
-    ClimateConfig, ConfigAbility, ConfigEntity, ConfigModifier, ConstValueRow, ConstValues,
-    CoolDown, DefaultAbilities, DynamicFloat, EntityAbility, FeatureTagGroupRow, FeatureTagGroups,
-    GadgetRow, GadgetTables, ItemTables, LevelEntity, ModifierElement, MonsterAffixRow, MonsterRow,
-    MonsterTables, OpenConfigTable, PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow,
-    SceneTables, ServerBuffType, ShareCdRow, Sites, SpecialEnergyType, StateResistanceRow, Table,
-    TalentMixin, TeamAbilityZoneRow, TeamAbilityZones, WorldAreaRow, WorldAreaType, ZonePoint,
-    key_hash,
+    ClimateConfig, ConfigAbility, ConfigEntity, ConfigMixin, ConfigModifier, ConstValueRow,
+    ConstValues, CoolDown, DefaultAbilities, DynamicFloat, EntityAbility, FeatureTagGroupRow,
+    FeatureTagGroups, GadgetRow, GadgetTables, ItemTables, LevelEntity, LocalId, MixinKind,
+    MixinParams, ModifierElement, MonsterAffixRow, MonsterRow, MonsterTables, OpenConfigTable,
+    PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, ServerBuffType,
+    ShareCdRow, Sites, SpecialEnergyType, StateResistanceRow, Table, TalentMixin,
+    TeamAbilityZoneRow, TeamAbilityZones, WorldAreaRow, WorldAreaType, ZonePoint, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
@@ -38,8 +38,11 @@ use open_shen_world_scene::scene::{
 use open_shen_world_scene::team::entities::{MpLevelEntity, TeamEntity};
 use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
+use crate::exec::mixins::MixinSlot;
+use crate::exec::testing::mixin;
+use crate::exec::{ExecCtx, ExecError, Executors, MixinHooks};
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
-use crate::instance::DEFAULT_OVERRIDE;
+use crate::instance::{Abilities, DEFAULT_OVERRIDE};
 use crate::modifier::{AppliedModifier, ModifierScope};
 use crate::state::AbilityStateChanged;
 
@@ -625,6 +628,52 @@ pub(crate) fn ability_groups() -> AbilityGroupTable {
 pub(crate) fn config(name: AbilityHash) -> Arc<ConfigAbility> {
     let tables = ability_tables();
     tables.configs.by_hash(name).unwrap().clone()
+}
+
+/// Each `Test_Guarded` add hook's view of its server `LimboHPRatio`, from `watch_guarded_adds`.
+#[derive(Resource, Default)]
+pub(crate) struct SeenOnAdd(pub Vec<Option<f32>>);
+
+/// `ability` cut to `Test_Guarded`, given an ability mixin whose added hook fills `SeenOnAdd`.
+pub(crate) fn watch_guarded_adds(world: &mut World, ability: AbilityTables) -> AbilityTables {
+    let hooks = MixinHooks {
+        on_added: Some(seen_on_add),
+        ..MixinHooks::default()
+    };
+    let kind = MixinKind::ServerCreateGadgetOnKill;
+    world
+        .resource_mut::<Executors>()
+        .mixin(kind, hooks)
+        .unwrap();
+    world.init_resource::<SeenOnAdd>();
+
+    let mut guarded = ConfigAbility::clone(ability.configs.by_hash(GUARDED).unwrap());
+    let site = LocalId::AbilityMixin {
+        mixin: 0,
+        config: 0,
+        action: 0,
+    };
+    guarded.sites = [(site, mixin(kind, MixinParams::None))]
+        .into_iter()
+        .collect();
+    AbilityTables {
+        configs: AbilityConfigs::from_configs("test", [guarded]).unwrap(),
+        ..ability
+    }
+}
+
+fn seen_on_add(
+    world: &mut World,
+    ctx: &ExecCtx,
+    _: &ConfigMixin,
+    _: MixinSlot,
+) -> Result<(), ExecError> {
+    let seen = world
+        .get::<Abilities>(ctx.entity)
+        .and_then(|abilities| abilities.get(ctx.ability))
+        .and_then(|instance| instance.server_overrides.get(key_hash("LimboHPRatio")));
+    world.resource_mut::<SeenOnAdd>().0.push(seen);
+    Ok(())
 }
 
 /// A plain modifier of `SWORD` owned by `owner`.

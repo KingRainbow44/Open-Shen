@@ -31,7 +31,8 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   `InstableSprayRandomBuffs` (always `{}`, its gacha table is server-only) and
   `InstableSprayGetSGVByBuffId`.
 - `src/lib.rs`: `PLUGIN` (`script-world-play`), the installer pushed into 046's `VmInstallers`
-  after the core's.
+  after the core's, and world-group's `CurPlayGroups` set to world-play's gallery control groups
+  and battle groups.
 - `src/multistage.rs`: The multistage play and char amusement calls over world-play's
   `multistage`: init (with the param table's number lists), stage start and end, play end and
   values on the frame group's play; uid values through `Scene::findGroup`;

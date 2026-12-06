@@ -928,6 +928,7 @@ fn scene_play() -> MpPlayGroupRow {
             })
             .to_vec(),
         ability_group_list: vec![1, 2, 3],
+        server_lua_call_group_list: vec![CONTROL_GROUP],
         ..MpPlayGroupRow::default()
     }
 }

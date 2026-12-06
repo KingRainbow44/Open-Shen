@@ -18,6 +18,7 @@ use crate::error::AbilityError;
 use crate::exec::actions::state_duration_ratio;
 use crate::exec::mixins::{attach_ability, detach_ability};
 use crate::exec::{ExecError, eval_with, run_lose_hp};
+use crate::grant::seed_talent_specials;
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::{
     Abilities, AbilityInstance, DEFAULT_OVERRIDE, Origin, remove_ability, remove_child_modifiers,
@@ -480,6 +481,7 @@ fn add_new_ability(
     for (key, value) in overrides {
         instance.overrides.set(key, value);
     }
+    seed_talent_specials(world, entity, &[id]);
     attach_ability(world, entity, id);
     Ok(())
 }
@@ -496,7 +498,10 @@ mod tests {
         AbilityScalarValueEntry, AbilityString, AnimatorParameterValueInfoPair, ModifierProperty,
         ModifierSource, ability_scalar_value_entry, ability_string,
     };
-    use open_shen_resources::{AbilityState, AbilityTables, DefaultAbilities, key_hash};
+    use open_shen_resources::{
+        AbilityOverrideRow, AbilityState, AbilityTables, DefaultAbilities, SpecialOverrides,
+        key_hash,
+    };
     use open_shen_types::{FightProp, Vec3};
     use open_shen_world_combat::{
         AvatarBuff, ElementReactionTriggered, FightProps, HpGuards, ServerBuffs, add_avatar_buff,
@@ -507,7 +512,10 @@ mod tests {
     use crate::instance::add_ability;
     use crate::state::AbilityStates;
     use crate::sync::ability_control_block;
-    use crate::testing::{AVATAR_CONFIG_ABILITY, GUARDED, HEAL_BUFF, Harness, OWNER, SHIELD};
+    use crate::testing::{
+        AVATAR_CONFIG_ABILITY, GUARDED, HEAL_BUFF, Harness, OWNER, SHIELD, SeenOnAdd,
+        watch_guarded_adds,
+    };
     use crate::values::{GlobalValues, set_dynamic_value};
 
     struct Meta {
@@ -1274,6 +1282,43 @@ mod tests {
         assert_eq!(meta.instance(41).config.hash, SHIELD);
         let names = meta.harness.world.resource::<KeyNames>();
         assert_eq!(names.get(key_hash("Range")), Some("Range"));
+    }
+
+    #[test]
+    fn a_client_added_ability_gets_the_override_rows_values_before_its_added_hooks() {
+        let mut meta = Meta::new();
+        let row = AbilityOverrideRow {
+            ability_name: "Test_Guarded".to_owned(),
+            param_name_list: vec!["LimboHPRatio".to_owned()],
+            param_value_list: vec![0.5],
+        };
+        let tables = AbilityTables {
+            special_overrides: SpecialOverrides::from_rows("test", vec![row]).unwrap(),
+            ..crate::testing::ability_tables()
+        };
+        let mut pack = crate::testing::pack();
+        pack.set_ability(watch_guarded_adds(&mut meta.harness.world, tables));
+        meta.harness.world.insert_resource(GameData(Arc::new(pack)));
+        let added = AbilityMetaAddAbility {
+            ability: Some(AbilityAppliedAbility {
+                ability_name: Some(named("Test_Guarded")),
+                instanced_ability_id: 40,
+                ..AbilityAppliedAbility::default()
+            }),
+            ..AbilityMetaAddAbility::default()
+        };
+
+        meta.run(on(0), AbilityData::AbilityMetaAddNewAbility(added))
+            .unwrap();
+
+        let instance = meta.instance(40);
+        assert_eq!(
+            instance.server_overrides.get(key_hash("LimboHPRatio")),
+            Some(0.75)
+        );
+        assert_eq!(instance.overrides.get(key_hash("LimboHPRatio")), None);
+        let seen = &meta.harness.world.resource::<SeenOnAdd>().0;
+        assert_eq!(seen, &[Some(0.75)]);
     }
 
     #[test]

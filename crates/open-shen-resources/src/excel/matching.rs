@@ -81,6 +81,8 @@ pub struct MpPlayGroupRow {
     pub reward_vec: Vec<MpPlayReward>,
     /// `MpPlayAbilityGroupExcelConfigData` indices the play's joiners take.
     pub ability_group_list: Vec<u32>,
+    /// The groups a battle not cleared runs its `CurScenePlay` ability calls in.
+    pub server_lua_call_group_list: Vec<GroupId>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -426,6 +428,7 @@ mod tests {
         assert_eq!((row.prepare_secs, row.single_prepare_secs), (20, 0));
         assert_eq!((row.center_radius, row.resin_cost), (250, 40));
         assert_eq!(row.center(), Some(Vec3::new(1883.0, 196.0113, -1553.0)));
+        assert_eq!(row.server_lua_call_group_list, [GroupId(133_001_413)]);
     }
 
     #[test]
