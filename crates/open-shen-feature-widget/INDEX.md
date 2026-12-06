@@ -138,6 +138,6 @@ and fireworks.
   change and through `refresh` after a scene entry, which also sends its shield.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
   cooldown group counts, the 26 kinds the legacy names and the teapot resolve, the 18 fireworks
-  and four launch rows, 220029's second group, the gadget builder's config, the Sumeru detector and capture nets left without a kind, the teapot 220026's
+  and four launch rows, 220029's second group, the gadget builder's config, the Sumeru detector and capture nets left without a kind, the glasses 220133 in quick use with no kind, the teapot 220026's
   kind, row and gadget config, the quick hit tree's reach and tree limit, the miracle ring's rules
   and its 349 value and 6 drop rows.
