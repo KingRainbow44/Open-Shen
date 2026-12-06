@@ -37,8 +37,8 @@ and senders, two decompiled functions), the 7.2 client tables in the pack, the m
 field numbers 009 says are verified from the client before use. Official 3.4 has no Theater, so
 nothing here has an official reference.
 
-Round 1 is built: the season, the 4700 gate, the cast pick starting a saved run, the data notify
-and the coin prop. Round 2 adds the act team, the start fight and stage quit requests, coin
+Round 1 is built: the season, the 4700 gate, the cast pick starting a saved run and the data
+notify. Round 2 adds the act team, the start fight and stage quit requests, coin
 changes with 7853 and the act settle's field 677. Round 3 loads the act table
 `Server/RoleCombatAct.json` and enters an act's dungeon from it (see "Progress"). Round 4 moves the run past
 act 1, pays each won act's coin from the act table, fields the act team and refuses the
@@ -284,8 +284,11 @@ support character): every Theater character is a mirror of a source, like the to
   bool at 7 is set; a target with no entry falls back to the row's own flag and value. The
   current act's list at 13 has the same entry type. A target's count is not on the wire.
 - **Coin.** 7853 carries the coin with a reason: `INIT`, `LEVEL_REWARD`, `CARD_COST`,
-  `CHANCE_EFFECT`, `GM`, `BONUS_REBATE`, `TAROT_LEVEL_REWARD`. `RoleCombatCoin` (player prop
-  10053) is a separate player prop; how it relates to the in-run coin is open question 5.
+  `CHANCE_EFFECT`, `GM`, `BONUS_REBATE`, `TAROT_LEVEL_REWARD`. The module keeps the run's coin
+  at 0x1BC, written by 312's field 3 (the apply, 0x149D7F5A0) and by 7853's coin (0x149D787A0);
+  its getter (0x149D840F0) and the module's and the Theater pages' code never read player prop
+  10053. `PLAYER_ROLE_COMBAT_COIN` (10053) is the count of virtual item 206, the pose shop coin
+  (055's material map, open question 5).
 
 Other 7.2 values the build needs: watcher triggers 4706 to 4714 and 6001
 (`TRIGGER_ROLE_COMBAT_*`), quest conds 128, 130, 133, 143 and 147 (`QUEST_COND_*ROLE_COMBAT*`),
@@ -639,8 +642,7 @@ fn continue_fight(world: &mut World, ctx: &HandlerCtx, req: RoleCombatContinueFi
   move into the lounge, so 20120 frees the lock with a run going or without one.
 - End Challenge with a run going (any state but `ALL_FINISH`): 20120 with retcode 0, the run's
   difficulty and its act list as 312 lists it (`is_finish` on each act before the current one),
-  then the run is dropped as `rolecombat reset` drops it (the coin prop to 0, 312 with the empty
-  run), then the player moves into the lounge (156, the first `DUNGEON_ROLE_COMBAT_REST` row):
+  then the run is dropped as `rolecombat reset` drops it (312 with the empty run), then the player moves into the lounge (156, the first `DUNGEON_ROLE_COMBAT_REST` row):
   from inside the lounge the lounge restarts in place (050's `restart`, `Reenter`), from another
   dungeon `enter_from` with the lounge's `quit_to` cleared, so its quits keep the first way out,
   and from outside any dungeon a plain entry. The level load into type 84 then opens the
@@ -951,8 +953,8 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
 
 - **Login.** Send 312 (`RoleCombatDataNotify`, burst rank 7000) with the current run, or an
   empty `RoleCombatData` (state `None`) when there is none; 312 also goes out after every run
-  change (orchestrator assumption, q264). `RoleCombatCoin` (10053) mirrors the run's coin and is
-  0 outside a run (q265), set at login and on every run change.
+  change (orchestrator assumption, q264). The run's coin goes out only in 312 and 7853; player
+  prop 10053 is item 206's count and the run never writes it (open question 5).
 - **Season change.** At the schedule boundary the run ends (`AllFinish` kept for the record) and
   the next 312 carries the new season's state. Round 1, with no record yet: a run whose schedule
   is not current is dropped at login.
@@ -1011,7 +1013,7 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
 - **Round 4: the act and its end.** A 29804 that entered the act calls `begin_act`, marking the
   run's act as under way (unsaved: no instance outlives a session). On the act's settle
   `Run::end_act` ends it: a `Success` pays the act's coin (`act_coin` of `act_row` for the
-  current act, the row that was entered) as `LEVEL_REWARD` (7853, the prop, 312) or, for an act
+  current act, the row that was entered) as `LEVEL_REWARD` (7853, 312) or, for an act
   paying 0, sends 312 alone, moves the run's act to the next one and attaches 677 with the coin
   after the pay; a `Fail` or a `Cancel` ends the act and keeps the run on it, so the same act is
   entered again. A won act is paid once: a second settle, or a settle of a Theater dungeon not
@@ -1080,7 +1082,7 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   player stands in as won through 050's `settle`, the path its pass takes: the seam's settle
   then runs `on_act_settled` as for a real win. Round 4 review: it refuses (and settles nothing)
   when no fight entered through 29804 is under way, since such a win would pay nothing, and
-  `rolecombat reset` clears the run (312 with no run, the coin prop 0), so a stuck or finished
+  `rolecombat reset` clears the run (312 with no run), so a stuck or finished
   run can be started again by a cast pick.
 - **Stage quit.** 23111 always answers 21673 `SUCC` (open question 15). Round 3: the client
   sends no dungeon quit after 21673 (see "The client module"), so the game's seam answers 23111
@@ -1209,7 +1211,7 @@ pub fn act_waves(world: &World, player: Entity) -> Option<ActWaves>;
   enter page reachable (the book sends 26752 only in state `NONE`; see "Reaching the enter
   page", Risks). On joining a `DUNGEON_ROLE_COMBAT_REST` scene the seam calls
   `clear_finished_run`: a run in `ALL_FINISH` is dropped as `rolecombat reset` drops it (312
-  with the empty run, the coin prop 0); a run still going is kept and nothing is sent.
+  with the empty run); a run still going is kept and nothing is sent.
 
 ```rust
 /// For the game's seam on entering the lounge, where official drops a finished run.
@@ -1251,7 +1253,7 @@ pub fn clear_finished_run(world: &mut World, player: Entity) -> bool;
   163 after a win, after the lounge's clear and after a surrender, and the seam's 312
   `ALL_FINISH` on leaving the last act, then 312 `NONE` and 163 on the lounge entry. Whether the
   client shows each state as official's does: in-game.
-- **Coin.** Every change sends 7853 with its reason, then the prop, then 312; a change of 0 or a
+- **Coin.** Every change sends 7853 with its reason, then 312; a change of 0 or a
   refused one sends none of them and leaves the run unmarked for the save (open question 16);
   `RETCODE_ROLE_COMBAT_COIN_EXCEED_LIMIT` (1602) and `_NOT_ENOUGH` (1603) bound it, also for a
   delta past `i64`. The act's
@@ -1282,8 +1284,8 @@ pub fn clear_finished_run(world: &mut World, player: Entity) -> bool;
   the first row naming a dungeon in file order (not the lowest `levelId`) and ignores other
   seasons and difficulties; the resources fixture (its first row the higher `levelId`, without
   waves or entries) and load tests pin the act table's columns, its file order, its absence and
-  the unknown-field error's file. Coin changes: 7853, the prop and 312 in that order; a zero or
-  refused change sends none and leaves the run unmarked.
+  the unknown-field error's file. Coin changes: 7853 then 312; a zero or refused
+  change sends none and leaves the run unmarked.
 - Unit, round 4: `Run::end_act` (a win moves on once, a loss or quit keeps the act, no act under
   way moves nothing); the save keeps the act and team, not the act under way, and reads an old
   save on act 1; `act_coin` sums the entries; after a won act `act_dungeon` names the next act's
@@ -1531,7 +1533,9 @@ Events entry, and none goes out while 4700 is closed.
    446 stay unset. 1 counts the rounds won in the run (one per won act, a tarot act not
    counted, 0 before the first win); unmapped, so still unsent. Built on the assumed answer (q362): mapped as
    `won_round_count` and sent; every won act counts, as no act is told apart as a tarot act.
-5. Assumed (q265): the prop mirrors the run's coin and is 0 outside a run.
+5. Answered (12-05, client): the prop is not the run's coin. q265 had it mirror the run; the 7.2
+   client keeps the run's coin from 312 and 7853 only (see "Coin") and reads 10053 as the count
+   of item 206, the pose shop coin, so the run no longer writes it and 055 holds 206 on it.
 6. The run state right after a cast pick, and what moves it between `ReadySelectCard` and
    `ReadyEnterFight`. Agent pick for round 1: `ReadyEnterFight`, since the client's
    `DungeonSettleNotify` handler (0x149D70290) treats `READY_ENTER_FIGHT` as the state a fight
@@ -2155,3 +2159,12 @@ Tests (feature-role-combat): `every_between_acts_request_is_refused_without_a_ru
 `every_claim_is_answered_with_nothing_recorded_in_an_open_season`,
 `every_claim_is_refused_while_closed_or_off_season`. In-game: FUT-11's between-acts and reward
 claim checks.
+- [12-05-2026] (15:00:00) Open question 5 on `fix/player-core-role-combat-coin-prop`, static:
+  the 7.2 Theater module keeps the run's coin at 0x1BC from 312's field 3 and 7853, and no
+  module or Theater page code reads prop 10053, while the virtual item lookup reads 206 from it.
+  The run's coin left the prop: `change_coin`, `reset_run`, the cast pick and login no longer
+  write 10053, and 7853 is followed by 312 alone. 055 holds 206 on the prop. Tests:
+  `the_run_coin_never_moves_the_pose_shop_coin_on_its_prop`,
+  `a_coin_change_sends_the_new_coin_with_its_reason_and_in_the_run`,
+  `a_coin_change_sends_its_notify_then_the_run`; game's two console win tests read the run's
+  coin from 312. No FUT-11 in-game check was ticked, so none is unticked.

@@ -19,12 +19,11 @@ const ACTIVITY_OWNED: [u32; 20] = [
 /// Official 3.4 `addVirtualItem` refuses them too.
 const REFUSED_BY_3_4: [u32; 5] = [108, 123, 142, 155, 156];
 
-/// Post-3.4, with no storage built; 206 is the pose shop coin.
-const POST_3_4_UNKNOWN: [(u32, u32); 8] = [
+/// Post-3.4, with no storage built.
+const POST_3_4_UNKNOWN: [(u32, u32); 7] = [
     (157, 167),
     (169, 189),
     (191, 200),
-    (206, 206),
     (231, 231),
     (233, 233),
     (235, 245),
@@ -346,7 +345,10 @@ fn every_7_2_virtual_item_classifies_or_is_listed_as_unhandled() {
         classify(&data, ItemId(207)),
         Some(ItemClass::Currency(Currency::MusicGameBookCoin))
     );
-    assert_eq!(classify(&data, ItemId(206)), None);
+    assert_eq!(
+        classify(&data, ItemId(206)),
+        Some(ItemClass::Currency(Currency::RoleCombatCoin))
+    );
     assert_eq!(
         classify(&data, ItemId(232)),
         Some(ItemClass::Currency(Currency::BeyondCostumeGachaCoin))

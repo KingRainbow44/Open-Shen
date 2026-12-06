@@ -3,7 +3,6 @@ use open_shen_player_core::avatar::trial::{self, TrialGrant};
 use open_shen_player_core::avatar::{self, AvatarCore, TrialId};
 use open_shen_player_core::basic;
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_player_core::basic::props::{PlayerProp, set_prop, set_prop_and_notify};
 use open_shen_proto::game::{
     AvatarInfo, RoleCombatAvatar, RoleCombatAvatarType, RoleCombatCoinChangeNotify,
     RoleCombatCoinChangeReason, RoleCombatData, RoleCombatDataNotify, RoleCombatGetRentCountReq,
@@ -76,15 +75,13 @@ fn notify_init_coin(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// A run left from an ended season is dropped; the coin prop then mirrors what remains.
+/// A run left from an ended season is dropped.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let current = current_row(world).map(|row| ScheduleId(row.schedule_id));
     let stale = run(world, player).is_some_and(|run| Some(run.schedule) != current);
     if stale {
         world.entity_mut(player).insert(RoleCombat::default());
     }
-
-    sync_coin(world, player);
 }
 
 /// 26752: 28867 opens the enter page for a run in state `NONE`; the request's bool is unread.
@@ -287,7 +284,6 @@ pub fn reset_run(world: &mut World, player: Entity) -> bool {
     }
 
     world.entity_mut(player).insert(RoleCombat::default());
-    set_prop_and_notify(world, player, PlayerProp::RoleCombatCoin, 0);
     notify_data(world, player);
 
     true
@@ -340,7 +336,7 @@ fn run_summary(world: &World, run: &Run) -> RoleCombatSurrenderRsp {
     }
 }
 
-/// Moves the run's coin; a real change goes out as 7853, the prop and 312.
+/// Moves the run's coin; a real change goes out as 7853 and 312, never as prop 10053 (item 206).
 pub(crate) fn change_coin(
     world: &mut World,
     player: Entity,
@@ -368,7 +364,6 @@ pub(crate) fn change_coin(
         send(world, Recipient::Player(uid), notify);
     }
 
-    set_prop_and_notify(world, player, PlayerProp::RoleCombatCoin, i64::from(coin));
     notify_data(world, player);
 
     Ok(())
@@ -431,7 +426,6 @@ fn start_run(
     world
         .entity_mut(player)
         .insert(RoleCombat { run: Some(run) });
-    sync_coin(world, player);
     Ok(())
 }
 
@@ -444,11 +438,6 @@ pub(crate) fn current_row(world: &World) -> Option<RoleCombatScheduleRow> {
 
 pub(crate) fn run(world: &World, player: Entity) -> Option<&Run> {
     world.get::<RoleCombat>(player)?.run.as_ref()
-}
-
-fn sync_coin(world: &mut World, player: Entity) {
-    let coin = run(world, player).map_or(0, |run| run.coin);
-    set_prop(world, player, PlayerProp::RoleCombatCoin, i64::from(coin));
 }
 
 fn data(world: &World, player: Entity) -> RoleCombatData {
@@ -510,15 +499,16 @@ fn cast_avatar(world: &World, player: Entity, source: CastSource) -> RoleCombatA
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_core::basic::props::prop;
+    use open_shen_player_core::basic::props::{PlayerProp, prop};
+    use open_shen_player_core::item;
     use open_shen_proto::game::role_combat_avatar_pick::Detail;
     use open_shen_proto::game::{
-        PlayerPropNotify, RoleCombatAvatar, RoleCombatAvatarPick, RoleCombatAvatarType,
-        RoleCombatState,
+        ActionReasonType, PlayerPropNotify, RoleCombatAvatar, RoleCombatAvatarPick,
+        RoleCombatAvatarType, RoleCombatState,
     };
     use open_shen_proto::{Command, Packet};
     use open_shen_resources::LocalTime;
-    use open_shen_types::Retcode;
+    use open_shen_types::{ItemCount, ItemId, Retcode};
 
     use super::*;
     use crate::cast::CastSource;
@@ -605,8 +595,7 @@ mod tests {
             data.avatar_list[0].avatar_type,
             RoleCombatAvatarType::FORMAL_MIRROR
         );
-        let coin = prop(&harness.world, harness.player, PlayerProp::RoleCombatCoin);
-        assert_eq!(coin, 0);
+        assert_eq!(data.coin, 0);
     }
 
     #[test]
@@ -982,8 +971,34 @@ mod tests {
         let sent = harness.sent_of::<RoleCombatDataNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].data, Some(RoleCombatData::default()));
+    }
+
+    #[test]
+    fn the_run_coin_never_moves_the_pose_shop_coin_on_its_prop() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let three_poses = [ItemCount {
+            item: ItemId(206),
+            count: 3,
+        }];
+        item::grant(
+            &mut harness.world,
+            player,
+            &three_poses,
+            ActionReasonType::GM.into(),
+        );
+        harness.settle();
+        harness.sent();
+
+        harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
+        let reason = RoleCombatCoinChangeReason::LEVEL_REWARD;
+        change_coin(&mut harness.world, player, 30, reason).unwrap();
+        reset_run(&mut harness.world, player);
+        harness.login();
+
+        assert!(harness.sent_of::<PlayerPropNotify>().is_empty());
         let coin = prop(&harness.world, player, PlayerProp::RoleCombatCoin);
-        assert_eq!(coin, 0);
+        assert_eq!(coin, 3);
     }
 
     fn finished() -> Harness {
@@ -1131,7 +1146,7 @@ mod tests {
     }
 
     #[test]
-    fn a_coin_change_sends_the_new_coin_with_its_reason_and_mirrors_the_prop() {
+    fn a_coin_change_sends_the_new_coin_with_its_reason_and_in_the_run() {
         let mut harness = started();
         let player = harness.player;
         let reason = RoleCombatCoinChangeReason::LEVEL_REWARD;
@@ -1139,15 +1154,23 @@ mod tests {
         change_coin(&mut harness.world, player, 30, reason).unwrap();
         harness.settle();
 
-        let sent = harness.sent_of::<RoleCombatCoinChangeNotify>();
-        assert_eq!(sent.len(), 1);
-        assert_eq!((sent[0].reason, sent[0].coin), (reason, 30));
-        let coin = prop(&harness.world, player, PlayerProp::RoleCombatCoin);
-        assert_eq!(coin, 30);
+        let sent = harness.sent();
+        let coin_changes: Vec<_> = sent
+            .iter()
+            .filter_map(|packet| RoleCombatCoinChangeNotify::try_from(packet.clone()).ok())
+            .collect();
+        assert_eq!(coin_changes.len(), 1);
+        assert_eq!((coin_changes[0].reason, coin_changes[0].coin), (reason, 30));
+        let run_coins: Vec<_> = sent
+            .into_iter()
+            .filter_map(|packet| RoleCombatDataNotify::try_from(packet).ok())
+            .map(|notify| notify.data.unwrap_or_default().coin)
+            .collect();
+        assert_eq!(run_coins, [30]);
     }
 
     #[test]
-    fn a_coin_change_sends_its_notify_then_the_prop_then_the_run() {
+    fn a_coin_change_sends_its_notify_then_the_run() {
         let mut harness = started();
         let player = harness.player;
         let reason = RoleCombatCoinChangeReason::LEVEL_REWARD;
@@ -1156,11 +1179,7 @@ mod tests {
         harness.settle();
 
         let kinds: Vec<_> = harness.sent().iter().map(Packet::kind).collect();
-        let expected = [
-            RoleCombatCoinChangeNotify::KIND,
-            PlayerPropNotify::KIND,
-            RoleCombatDataNotify::KIND,
-        ];
+        let expected = [RoleCombatCoinChangeNotify::KIND, RoleCombatDataNotify::KIND];
         assert_eq!(kinds, expected);
     }
 

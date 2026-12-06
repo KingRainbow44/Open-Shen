@@ -37,7 +37,7 @@ the act's dungeon, the stage quit, the act settle and coin changes.
 - `src/handlers.rs`: `RoleCombatDataNotify` at login and after a run change,
   `RoleCombatScheduleDetailNotify` (163, while 4700 is open: at login, after a cast pick, a won
   act, the lounge's clear and a surrender), the login drop of an
-  ended season's run and the `RoleCombatCoin` prop, `RoleCombatOpenPageReq` answered with the run
+  ended season's run, `RoleCombatOpenPageReq` answered with the run
   (the refusals of a closed open state or no current season), `RoleCombatSelectAvatarReq`
   starting a run (a finished one replaced) with its acts' levels rolled, its `INIT` coin, 312
   (the run in `READY_SELECT_CARD`) and 163,

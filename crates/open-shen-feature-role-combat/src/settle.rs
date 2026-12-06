@@ -70,7 +70,7 @@ fn end_act(
     Some((coin, targets))
 }
 
-/// The moved run goes out as 312, after the coin's 7853 and prop when the act paid any.
+/// The moved run goes out as 312, after the coin's 7853 when the act paid any.
 fn pay(world: &mut World, player: Entity, coin: i64) {
     if coin == 0 {
         notify_data(world, player);
