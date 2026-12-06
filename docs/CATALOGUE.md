@@ -6869,13 +6869,9 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     `interrupt_is_refused_for_a_gallery_not_running`,
     `interrupt_is_refused_when_the_row_forbids_it`, `interrupt_is_refused_in_co_op`,
     `interrupt_ignores_a_uid_absent_at_the_start`
-  - [ ] **In-game:** quit the realm balloon gallery (410002) from its in-UI exit button; it stops
+  - [x] **In-game:** quit the realm balloon gallery (410002) from its in-UI exit button; it stops
     at once (`GalleryStopNotify` `CLIENT_INTERRUPT`), and `HomeBalloonGallerySettleNotify` with
     reason `CLIENT_INTERRUPT` reaches the client just before it.
-    - FAIL 2026-12-06 B-65: on the realm balloon gallery (410002) "Abandon Challenge" + Confirm stops it at once (`GalleryStopNotify` `CLIENT_INTERRUPT`, `InterruptGalleryRsp` 0), but no `HomeBalloonGallerySettleNotify` follows, so no result screen shows.
-      Fixed for rerun: no server change; the server log holds the settle (reason
-      `CLIENT_INTERRUPT`) right before the stop notify, the packets and order of official 3.4's
-      `onStop`, and the 7.2 client draws no result screen for it. The check now names the settle.
 - [x] **WLD-380** `GetAllSceneGalleryInfoReq` lists the requester's running galleries.
   - unit-tested: world-play `all_scene_gallery_info_lists_the_requesters_running_galleries`
 - [x] **WLD-328** Gallery progress scores move through their stage thresholds (no-degrade kept),
@@ -13896,14 +13892,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     reward gadget), log in, `tp 1145 212 849 3`, clear group 133104674's camp and take its reward
     gadget, walk away, then `tp 980 240 918 3`; group 133104668, the round's next camp, has loaded
     its monsters. After a relog it still loads and 133104674 does not.
-  - [ ] **In-game:** with schedule 2004001 open, `tp 1145 212 849 3` to the slab camp of group
+    - FAIL 2026-12-06 B-71: after leaving camp 133104674 before taking its reward gadget, the group reload makes 70210114 again (BORN/MEET) without `general_reward`; every take is refused with 829 and a second `killall` makes no new one, so 133104668 never loads.
+  - [x] **In-game:** with schedule 2004001 open, `tp 1145 212 849 3` to the slab camp of group
     133104674 (stage 1's first camp, the one feature-activity's kind loads) and defeat its treasure
     hoarders; the reward gadget (config 674007) appears with the owner as its qualified taker.
-    - FAIL 2026-12-06 D-37: the BORN `SceneEntityAppearNotify` of 70210114 (config 674007) has no
-      `general_reward` and no `GadgetGeneralRewardInfoNotify` follows; only a later MEET appear
-      carries the owner in `qualify_uid_list`.
-      Fixed for rerun: the reward gadget is created with its reward, as official passes it in the
-      create param, so the BORN appear carries `general_reward`.
 - [x] **FEA-257** The slab event page: every stage with its rounds' camps and active camp, the loop dungeon stages, the play end time; resent on a camp take and on a daily refresh that opens something.
   - unit-tested: feature-activity `the_detail_lists_each_stage_with_its_rounds_camps_and_active_index`, `stages_and_loop_dungeons_open_from_their_open_day`, `open_times_and_the_play_end_fall_on_the_begin_of_their_days`, `days_open_something_only_when_a_listed_stage_or_loop_dungeon_opens_in_them`, `a_daily_refresh_resends_the_slab_only_on_a_day_something_opens`, `a_refresh_crossing_several_days_resends_the_slab_when_a_skipped_day_opened_something`, `a_slab_whose_calendar_entry_is_removed_keeps_its_opened_stages_open`, `an_activity_without_a_slab_preview_row_has_no_detail`, `taking_a_camp_reward_resends_the_detail_at_the_rounds_next_camp`
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
