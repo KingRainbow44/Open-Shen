@@ -17,7 +17,7 @@ serde = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
 tokio-util = { workspace = true }
 tonic = { workspace = true, features = ["router", "server", "tls-ring"] }
 tracing = { workspace = true }
