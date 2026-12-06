@@ -726,7 +726,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   The stage finish notify has no base command id.
 - `src/vintage_hunting.rs`: The `VINTAGE` kind's hunting stages, their activity half (official
   `VintageActivity`): `open_stages` for the `OPEN_VINTAGE_HUNTING_STAGE` cond exec, the detail's
-  `hunting_stage_map`, `start_hunting` (official's activity checks, then the gallery and transfer
+  `hunting_stage_map`, `start_hunting` (official's activity checks, then the gallery and the group
   point `HuntingStart` names), `hunting_gallery_started`, which counts the stage's
   `questTriggerId`, and `hunting_settled` (`HuntingSettled`, official's three stage settle
   events: the hunting watchers, `SceneGalleryVintageHuntingSettleNotify`, the stage's record),

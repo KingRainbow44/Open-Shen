@@ -10,7 +10,7 @@ use open_shen_proto::game::{
     scene_gallery_vintage_hunting_settle_notify::Info,
 };
 use open_shen_resources::{NewActivityType, ResourcePack, VintageHuntingRow, WatcherTriggerType};
-use open_shen_types::{PointId, Retcode, UnixMillis};
+use open_shen_types::{GroupId, PointId, Retcode, UnixMillis};
 use tracing::debug;
 
 use crate::dungeon_context::opening_of_type;
@@ -26,7 +26,8 @@ use crate::record::{Activities, read_detail, write_detail};
 pub struct HuntingStart {
     pub stage_id: u32,
     pub gallery_id: u32,
-    /// The transfer point in scene 3, official `getVintageHuntingTransferPosAndRot`.
+    /// Official `getVintageHuntingTransferPosAndRot`: point `point_id` of this group's script.
+    pub group_id: GroupId,
     pub point_id: PointId,
 }
 
@@ -72,6 +73,7 @@ pub fn start_hunting(
     Ok(HuntingStart {
         stage_id,
         gallery_id: row.gallery_id,
+        group_id: row.group_id,
         point_id: row.point_id,
     })
 }
@@ -303,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn start_hunting_names_the_gallery_and_point_of_an_open_stage() {
+    fn start_hunting_names_the_gallery_and_group_point_of_an_open_stage() {
         let mut harness = Harness::open(VINTAGE);
         open(&mut harness, &[HUNTING_STAGE]);
 
@@ -312,6 +314,7 @@ mod tests {
         let expected = HuntingStart {
             stage_id: HUNTING_STAGE,
             gallery_id: HUNTING_GALLERY,
+            group_id: HUNTING_GROUP,
             point_id: HUNTING_POINT,
         };
         assert_eq!(start, Ok(expected));

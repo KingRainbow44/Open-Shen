@@ -337,6 +337,8 @@ pub(crate) const VINTAGE_DECORATION_WATCHER: u32 = 12_016_015;
 pub(crate) const HUNTING_STAGE: u32 = 1;
 pub(crate) const HUNTING_LATE_STAGE: u32 = 2;
 pub(crate) const HUNTING_GALLERY: u32 = 27_001;
+/// The first hunting stage's group, whose script holds `HUNTING_POINT`.
+pub(crate) const HUNTING_GROUP: GroupId = GroupId(133_002_075);
 pub(crate) const HUNTING_POINT: PointId = PointId(75_028);
 /// The first and boss hunting stages' bundles, as the 7.2 rows list them.
 pub(crate) const HUNTING_BUNDLES: [u32; 2] = [20_160_101, 20_160_106];
@@ -2441,6 +2443,7 @@ fn vintage_hunts() -> Vec<VintageHuntingRow> {
 
     vec![
         VintageHuntingRow {
+            group_id: HUNTING_GROUP,
             watcher_ids: vec![HUNTING_SCORE_WATCHER, 12_016_007],
             group_bundle_id_list: vec![HUNTING_BUNDLES[0]],
             ..stage(

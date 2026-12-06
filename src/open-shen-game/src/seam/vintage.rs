@@ -31,7 +31,7 @@ use open_shen_world_group::group::FromGroup;
 use open_shen_world_play::gallery::vintage_hunting::{HuntingSettle, VintageHunting};
 use open_shen_world_play::gallery::{find, in_running_gallery, start_for, stop};
 use open_shen_world_play::{GalleryId, GallerySettled, GalleryStarted, SettleDetail, StopReason};
-use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
+use open_shen_world_scene::enter::{ScenePresence, TransferReason, begin_transfer};
 use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::info::InfoHooks;
@@ -39,7 +39,7 @@ use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
-use super::irodori_master::check_can_start;
+use super::irodori_master::{check_can_start, group_point_dest};
 use crate::console::args::ArgReader;
 
 pub(super) const PARTS_MAX: &str = "CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM";
@@ -217,35 +217,51 @@ fn start_hunting_gallery(world: &mut World, player: Entity, stage_id: u32) -> Re
     let start = start_hunting(world, player, stage_id)?;
     check_scene(world, player, GalleryId(start.gallery_id))?;
 
-    let dest = TransferDest::Point {
-        scene_id: MAIN_SCENE,
-        point_id: start.point_id,
+    let Some(dest) = group_point_dest(world, MAIN_SCENE, start.group_id, start.point_id) else {
+        let (group_id, point_id) = (start.group_id, start.point_id);
+        debug!("hunting stage {stage_id} refused: no point {point_id:?} in group {group_id:?}");
+        return Err(Retcode::FAIL);
     };
-    begin_transfer(world, player, dest, TransferReason::VintageHunting)
-        .map_err(|_| Retcode::FAIL)?;
+    if let Err(retcode) = begin_transfer(world, player, dest, TransferReason::VintageHunting) {
+        debug!("hunting stage {stage_id} refused: the transfer answered {retcode:?}");
+        return Err(Retcode::FAIL);
+    }
+
     world.entity_mut(player).insert(WaitingHunt(stage_id));
     Ok(())
 }
 
 /// The owner's own world, scene 3, then official `checkCanStartGallery`'s vintage hunting branch.
 fn check_scene(world: &World, player: Entity, gallery_id: GalleryId) -> Result<(), Retcode> {
+    let refuse = |reason: &str| -> Result<(), Retcode> {
+        debug!("hunting gallery {gallery_id:?} refused: {reason}");
+        Err(Retcode::FAIL)
+    };
+
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player) != Some(&PlayerUid(owner)) {
-        return Err(Retcode::FAIL);
+        return refuse("not in the player's own world");
     }
-    let presence = world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
+    let Some(presence) = world.get::<ScenePresence>(player) else {
+        return refuse("in no scene");
+    };
     if presence.scene_id != MAIN_SCENE {
-        return Err(Retcode::FAIL);
+        return refuse(&format!("in scene {:?}, not scene 3", presence.scene_id));
     }
 
     let data = &world.resource::<GameData>().0;
-    let row = data.dungeon().galleries.get(gallery_id.0);
-    if row.is_none() || in_running_gallery(world, presence.scene, owner) {
-        return Err(Retcode::FAIL);
+    if data.dungeon().galleries.get(gallery_id.0).is_none() {
+        return refuse("no gallery row");
+    }
+    if in_running_gallery(world, presence.scene, owner) {
+        return refuse("already in a running gallery of scene 3");
     }
 
     // Official answers `FAIL` here, not `checkCanStartGallery`'s own retcode.
-    check_can_start(world, player).map_err(|_| Retcode::FAIL)
+    match check_can_start(world, player) {
+        Ok(()) => Ok(()),
+        Err(retcode) => refuse(&format!("checkCanStartGallery answered {retcode:?}")),
+    }
 }
 
 /// Official `onPostEnterSceneEvent`: the hunting jump starts its gallery, another stops it.

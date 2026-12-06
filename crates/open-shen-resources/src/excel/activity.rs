@@ -936,7 +936,9 @@ impl Row for VintageDecoRow {
 pub struct VintageHuntingRow {
     pub id: u32,
     pub gallery_id: u32,
-    /// The scene 3 point the start transfers to.
+    /// Its script holds `point_id`, the scene 3 spot the start transfers to.
+    pub group_id: GroupId,
+    /// A point of `group_id`'s script, not of the scene's point table.
     pub point_id: PointId,
     /// The `ACTIVITY_TRIGGER_UPDATE` key each started gallery counts.
     pub quest_trigger_id: u32,
