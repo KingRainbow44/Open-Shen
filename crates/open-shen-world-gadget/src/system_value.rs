@@ -79,6 +79,7 @@ pub(crate) fn set_system_value_to_override_map(
 
     let add_hurt = mastery_or_zero(world, ctx.target, MasteryCurve::AddHurt);
     let value = row.system_value(params.value_type, add_hurt);
+    debug!("{}: {} at level {level}", ctx.target, params.key);
     set_server_override(world, ctx, &params.key, value);
     Ok(())
 }
