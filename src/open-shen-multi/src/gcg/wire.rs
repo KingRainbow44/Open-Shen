@@ -1153,7 +1153,7 @@ fn enum_value(wire: u32) -> i32 {
 mod tests {
     use open_shen_gcg_engine::{
         ActionKind, CardId, CostItem, DamageDetail, DuelMode, DuelSetup, Element, FirstHand,
-        PlannedIntention, ReserveCard, SeatKind, TestCatalog, TokenKey,
+        GmChange, PlannedIntention, ReserveCard, SeatKind, SkillTag, TestCatalog, TokenKey,
     };
     use open_shen_proto::game::{
         GCGOperationAttack, GCGOperationChangeCharacterIndex, GCGOperationDiscover,
@@ -1161,6 +1161,7 @@ mod tests {
     };
     use open_shen_proto::{Packet, Version};
     use open_shen_protobuf::Message;
+    use open_shen_resources::GcgCardType;
 
     use super::*;
     use crate::gcg::room::tests::seat_setup;
@@ -1732,7 +1733,18 @@ mod tests {
 
     #[test]
     fn the_snapshot_carries_each_side_s_discover_refreshes_as_its_refresh_count() {
-        let catalog = test_catalog();
+        let (event, skill, offers) = (900_010, 900_020, [900_021, 900_022, 900_023]);
+        let script = r#"{"name": "Test_Discover", "on_use": [{"type": "Discover",
+            "cards": [900021, 900022, 900023], "offer": 2, "place": {"type": "Hand"}}]}"#;
+        let catalog = offers
+            .into_iter()
+            .fold(CardCatalog::for_tests(), |catalog, offer| {
+                catalog.card(offer, GcgCardType::Event, &[], &[])
+            })
+            .card(event, GcgCardType::Event, &[], &[skill])
+            .skill(skill, "Test_Discover", SkillTag::Passive, &[], 0)
+            .script("Test_Discover", script)
+            .build();
         let setup = DuelSetup {
             rule: TestCatalog::RULE,
             first: FirstHand::Fixed(Controller::A),
@@ -1744,7 +1756,6 @@ mod tests {
             },
             last_round: None,
         };
-        let duel = Duel::new(&catalog, setup, 1).unwrap();
         let meta = RoomMeta {
             duel_id: 1,
             verify_code: 0,
@@ -1753,15 +1764,49 @@ mod tests {
             seats: [SeatShow::default(), SeatShow::default()],
             epoch_ms: 0,
         };
+        let now = DuelTime(0);
 
-        let snapshot = duel_snapshot(&duel, &catalog, Controller::B, &meta, 0, &[]);
+        let mut duel = Duel::new(&catalog, setup, 1).unwrap();
+        duel.start(&catalog, now);
+        for controller in Controller::ALL {
+            let redraw = Operation::Redraw { cards: Vec::new() };
+            duel.apply(&catalog, controller, redraw, now).unwrap();
+        }
+        for controller in Controller::ALL {
+            let character = duel.field(controller).characters[0];
+            let select = Operation::SelectOnStage {
+                character,
+                dice: Vec::new(),
+            };
+            duel.apply(&catalog, controller, select, now).unwrap();
+        }
+        for controller in Controller::ALL {
+            let reroll = Operation::Reroll { dice: Vec::new() };
+            duel.apply(&catalog, controller, reroll, now).unwrap();
+        }
+        let add = Operation::Gm(GmChange::AddHand {
+            card: CardId(event),
+        });
+        duel.apply(&catalog, Controller::A, add, now).unwrap();
+        let card = *duel.field(Controller::A).hand.last().unwrap();
+        let play = Operation::PlayCard {
+            card,
+            dice: Vec::new(),
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, now).unwrap();
+        duel.apply(&catalog, Controller::A, Operation::DiscoverRefresh, now)
+            .unwrap();
 
-        let counts: Vec<u32> = snapshot
-            .field_list
-            .iter()
-            .map(|field| field.refresh_count)
-            .collect();
-        assert_eq!(counts, [2, 2]);
+        let counts = |viewer| -> Vec<u32> {
+            let snapshot = duel_snapshot(&duel, &catalog, viewer, &meta, 0, &[]);
+            let fields = snapshot.field_list.iter();
+            fields.map(|field| field.refresh_count).collect()
+        };
+
+        assert_eq!(counts(Controller::A), [1, 2]);
+        assert_eq!(counts(Controller::B), [1, 2]);
     }
 
     #[test]
