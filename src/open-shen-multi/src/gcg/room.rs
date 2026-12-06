@@ -9,7 +9,8 @@ use open_shen_gcg_engine::{
 };
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
-    GCGAskDuelRsp, GCGChallengeUpdateNotify, GCGDuel, GCGHeartBeatNotify, GCGOperation,
+    GCGAskDuelRsp, GCGChallengeUpdateNotify, GCGDuel, GCGGameBusinessType, GCGHeartBeatNotify,
+    GCGOperation,
 };
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{GcgDuelStats, GcgOperationAnswer, GcgSettle, gcg_gm_req};
@@ -573,7 +574,7 @@ impl Room {
                     custom_params: self.custom_params.clone(),
                     stats: Some(stats_bin(&outcome, controller)),
                     character_cards: deck.characters.iter().map(|card| card.0).collect(),
-                    winner_controller: outcome.winner.map_or(0, Controller::wire),
+                    winner_controller: shown_winner(self.meta.business, outcome.winner, controller),
                     forbid_finish_challenges: self.meta.seats[controller.index()]
                         .forbid_finish_challenges
                         .clone(),
@@ -892,6 +893,16 @@ fn first_action_of_round(last: &mut Option<u32>, round: u32, phase: Option<Phase
     *last = Some(round);
 
     first
+}
+
+/// The 7.2 settle page draws an Endless Swarm score only for its winner, and every run end scores.
+fn shown_winner(business: u32, winner: Option<Controller>, seat: Controller) -> u32 {
+    let endless_swarm = u32::try_from(GCGGameBusinessType::ACTIVITY_PVE_INFINITE.0).ok();
+    if endless_swarm == Some(business) {
+        return seat.wire();
+    }
+
+    winner.map_or(0, Controller::wire)
 }
 
 #[cfg(test)]
@@ -2153,6 +2164,33 @@ pub(crate) mod tests {
         );
         assert_eq!(settle.custom_params, [9]);
         assert_eq!(settle.character_cards, [1101, 1201, 1301]);
+    }
+
+    #[test]
+    fn an_endless_swarm_give_up_names_its_player_the_winner_on_the_settle_page() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut new = new_room([player(1), Seat::Ai { deck: DeckId(7) }]);
+        new.meta.business = u32::try_from(GCGGameBusinessType::ACTIVITY_PVE_INFINITE.0).unwrap();
+        let mut room = Room::create(new, &catalog, now).unwrap();
+
+        room.give_up(Uid(1), &catalog, now);
+
+        let settle = &room.take_settles()[0].settle;
+        assert_eq!((settle.is_win, settle.winner_controller), (false, 1));
+    }
+
+    #[test]
+    fn a_give_up_outside_endless_swarm_names_the_other_side_the_winner() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let new = new_room([player(1), Seat::Ai { deck: DeckId(7) }]);
+        let mut room = Room::create(new, &catalog, now).unwrap();
+
+        room.give_up(Uid(1), &catalog, now);
+
+        let settle = &room.take_settles()[0].settle;
+        assert_eq!((settle.is_win, settle.winner_controller), (false, 2));
     }
 
     #[test]

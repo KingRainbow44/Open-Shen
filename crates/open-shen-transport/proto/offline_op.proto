@@ -41,7 +41,7 @@ message GcgSettle {
   repeated uint32 custom_params = 8;
   GcgDuelStats stats = 9;          // the settled player's own counters
   repeated uint32 character_cards = 10;
-  uint32 winner_controller = 11;   // GCGControllerValue; 0: nobody won
+  uint32 winner_controller = 11;   // GCGControllerValue; 0: nobody won; Endless Swarm: the seat's
   repeated uint32 forbid_finish_challenges = 12;  // the seat's GcgPlayerData set, returned
   repeated uint32 defeated_opponent_cards = 13;   // the other seat's, one per defeat
 }
