@@ -742,9 +742,8 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     `value`, each from an `ONLY_SERVER` ability invoke with no argument.
   - [ ] **In-game:** stand in a Natlan phlogiston wind (gadget ability
     `PhlogistonwindChangePhlogiston_Team`); the bar fills by 9 per tick up to 100.
-    - waiting: client recovery (a runtime read of the 7.2 client: whether the server adds `Add`
-      mode's `interval * speed` per tick; the client applies none of it, so it is built on that
-      guess)
+    - waiting: server data (079 "Phlogiston wind refill": the 7.2 client applies none of an
+      `Add` tick, so what official adds is the server's; built on `interval * speed` per tick)
   - [ ] **In-game:** with prop 10054 at 100, operate a Natlan collaboration drillhead saurian
     (gadget 45003012, `Natsaurus_Drillhead_Vehicle_HumanDragonCollaboration_01`) and hold its
     elemental art to climb and drill until it ends; prop 10054 and the team bar stay at 100, a
@@ -6193,9 +6192,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     getting off the avatar stands where the boat is.
   - [ ] **In-game:** with `[game.world.speed_check] enforce = true`, ride a Waverider off a high
     ledge onto water below; the avatar stays seated on the boat where it lands, and the gate
-    trace shows no `ForceDragAvatarNotify` and no `VehicleInteractRsp` `OUT`.
-    - waiting: client recovery (a runtime read of the 7.2 client: whether a vehicle landing's x
-      and z are 0; 20 and 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` 84 both keep them)
+    trace shows no `ForceDragAvatarNotify` and no `VehicleInteractRsp` `OUT`. Note the landing
+    move's state (20 or 84) and whether its x and z are 0; the check passes on either.
 - [x] **WLD-421** A vehicle move in `MOTION_DESTROY_VEHICLE` kills the vehicle through its HP
   (`CHANGE_HP_SUB_KILL_SELF`, no killer) and carries no rider; its riders get off as it leaves
   (official `processVehicleExtraMove`).
@@ -8080,8 +8078,10 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - partial: the readers the 7.2 client is known to have / its level getter's other readers not traced, so the hit recompute keeps the client's number
   - unit-tested: resources `the_area_level_override_mixin_reads_its_7_2_level_and_list_flag`; world-ability `a_held_override_sets_its_scene_s_area_level_until_removed`, `the_last_override_added_wins_and_the_one_before_returns_when_it_goes`, `an_unlisted_override_leaves_the_area_level_alone`, `an_override_whose_holder_left_the_scene_no_longer_counts`; world-gadget `an_element_level_co_reads_the_scene_s_area_level_override`, `a_player_level_type_ignores_the_area_level_override`
   - [ ] **In-game:** with `[game.ability] use_server_override_map = true` and `open_shen_world_gadget=debug`, stand in scene 3 and type `gallery start 89305 @<uid>` on stdin to start The Grey's level 3 gallery, whose team ability group `AbilityGroup_TheGrey_AreaLevelOverride_Team` holds `AreaLevelOverrideMixin` at level 20, then get hit by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; the avatar's HP bar moves by the client's numbers and the log has no "no element coeff row" line. `gallery stop 89305 @<uid>` ends it.
-    - waiting: client recovery (a runtime read of the 7.2 client: the overridden area level's
-      readers left untraced, 045 12-03)
+    - waiting: client recovery (IDA: the listeners of the 7.2 client's area level change event;
+      the getter, its refresh triggers and the owner rule are read, 045 12-06)
+    - waiting: build (the area level override adjusted by the world level, official
+      `PlayerWorld::getAdjustedLevel`, as the 7.2 client's getter does; 045 12-06)
 
 ### 7.5 Kills, deaths and life state
 Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestones: M3.
@@ -8609,7 +8609,7 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - unit-tested: resources `element_coeff_rows_load_by_level`, `a_system_value_reads_its_coeff_column_by_type`, `the_system_value_actions_read_their_keys`, `the_overgrow_damage_action_reads_its_trigger_and_none_when_absent`; world-combat `each_mastery_curve_reads_its_slot_pair`; world-ability `try_eval_reads_none_only_for_a_lone_key_nothing_holds`; world-gadget `a_level_at_or_above_zero_is_used_as_given`, `an_unset_level_writes_nothing`, `an_element_level_co_takes_the_dungeon_revise_level_in_a_dungeon`, `an_open_world_element_level_co_falls_back_to_a_monsters_own_level`, `an_open_world_element_level_co_on_another_target_writes_nothing`, `an_element_level_co_off_any_scene_has_no_level`, `a_player_type_takes_the_targets_level`, `each_trigger_names_its_reaction_and_a_variation_core_bloom`, `an_avatar_side_caster_reads_its_own_level_wherever_it_stands`, `another_caster_reads_the_place_s_level_as_an_element_level_co`, `the_bonus_is_the_reaction_s_add_hurt_and_mastery_and_a_variation_core_adds_its_deltas`, `the_damage_is_one_plus_the_bonus_times_the_side_s_level_co`, `a_core_s_caster_is_its_prop_owner_and_none_without_one_whoever_owns_it`, `an_avatar_or_what_an_avatar_tops_is_the_avatar_side_and_any_other_caster_itself`
   - [ ] **In-game:** with `[game.ability] use_server_override_map = true`, enter the crystallize tutorial with `dungeon 4028 @<uid>` (scene 40035, whose hilichurls carry Pyro or Cryo), hit one with a Geo skill (Zhongli's held skill reaches several) and pick the shard up, noting the shield's HP; the server log has no "no element coeff row" line. Repeat with the switch off; the shield holds the same HP. Open-world aura setups are slow to land a Geo hit on.
   - [ ] **In-game:** with `[game.ability] use_server_override_map = true` and `[game.combat] recompute_damage = true`, get hit in the open world by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; the avatar's HP bar moves by the client's numbers.
-    - waiting: client recovery (a runtime read of the 7.2 client: the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; a monster's own level stands in, other targets get none)
+    - waiting: build (the pack's `BinOutput/Scene/LevelLayout` from the 7.2 client data, block `min` and `max` renamed from `cityDeltaOffset` and `cityDeltaRotation`, and official `Scene::getAreaLevel` reading it; until then a monster's own level stands in, other targets get none; 045 12-06)
 - [x] **CMB-168** `AttachAbilityStateResistance` shields its target from the action's `resistanceBuffDebuffs` and the states of its `AbilityStateResistanceByIDExcelConfigData` row until the modifier or ability that ran it detaches; a modifier change of a listed state on that target keeps `1 - durationRatio` of its `duration` per resistance (official `getAbilityStateDurationRatio`). The duration is read only by the code switch `expire_modifiers` (CMB-94). The 7.2 client sends the action only while another player's avatar shares its scene; alone, the server sees only the modifier change and attaches nothing, as official reads the action from invokes alone (009, 045 12-04).
   - unit-tested: resources `the_state_resistance_action_reads_its_list_states_and_ratio`, `a_state_resistance_row_drops_its_none_padding`; world-ability `a_resistance_joins_its_list_row_to_its_own_states_on_the_target`, `an_unknown_list_keeps_the_action_s_own_states_and_full_immunity_is_zero`, `two_resistances_on_one_state_multiply`, `removing_the_modifier_that_attached_it_drops_the_resistance`, `a_resistance_whose_holder_is_gone_no_longer_counts`, `a_resisted_state_shortens_the_modifier_duration_on_its_holder`
   - [ ] **In-game:** with `open_shen_world_ability=debug` and a co-op guest in the same scene, cast Noelle's (10000034) elemental burst, whose `ApplyModifier` adds `Invincible` with an `AttachAbilityStateResistance` (list 11002); the gate trace has an `AbilityInvocationsNotify` entry for that action on her avatar, and the server log has a `resists` line naming her avatar and no "AttachAbilityStateResistance not implemented" line.
@@ -9386,7 +9386,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
   - [ ] **In-game:** with a step holding an exclusive NPC running, relog; a step of another main listing that NPC still waits until the first ends.
     - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** with a step holding a daily NPC (`isDaily`) its share config does not place running, take a step of another main listing that NPC; it waits until the first ends.
-    - waiting: client recovery (the pack's scene NPC born files); the step lists are in the live pack's `Server/QuestAccept.json` (12-04)
+    - unblocked 12-06: the live pack carries `BinOutput/Scene/SceneNpcBorn` (the 7.2 client's 41 scene files), and the step lists are in its `Server/QuestAccept.json` (12-04)
   - [ ] **In-game:** with a step holding an exclusive NPC running, open in the quest log a fixed quest of another main, not yet accepted, whose step lists that NPC; the client sends `GetQuestLackingResourceReq` for it, the reply lists the NPC with the holding step in `lacked_npc_map`, and the tracker shows the lacking hint.
     - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** with a step holding an exclusive NPC running, accept a fixed quest of another main whose step lists that NPC; its `QuestListUpdateNotify` quest carries the NPC with the holding step in `lacking_resource_info`, the quest log shows the lacking hint without sending `GetQuestLackingResourceReq`, and once the holder ends the step starts and is sent without the lists.
@@ -9687,7 +9687,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [x] **In-game:** `quest accept 701608 --force @<uid>`, then `train call @<uid>` standing farther than 35 m from (8731.4, 292.8, 6488.9) in scene 3, then again within 35 m of it; the step (`CALL_PLAYER_TRAIN_IN_RANGE` 3 35) stays open after the first call and finishes on the second.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": `CALL_PLAYER_TRAIN_IN_RANGE` is read as a call made from inside the range)
   - [ ] **In-game:** `quest accept 701129 --force @<uid>` with widget 220133 in the bag, then put it in the gadget slot; the step (`SPECIFIC_WIDGET_ATTACHED` 220133) finishes on that slot change, and at its start when the widget already sits there.
-    - waiting: client recovery (a runtime read of the 7.2 client: its widget config of 220133, which the pack's `ConfigWidgetNew` lacks, so feature-widget refuses to slot it; 701608's hint ties it to the train, 059 12-03)
+    - waiting: build (a pack `ConfigWidgetNew` row for 220133 as the 7.2 client holds it, `tags` `[ActionPanel]` and `cdGroup` 19, then lifting `UNBUILT_WIDGET_ATTACH`; 059 12-06)
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types":
       `SPECIFIC_WIDGET_ATTACHED` is read as the widget sitting in a slot; 7016's 701608 names 220133
       in its guide hint `QUEST_GUIDE_HINT_OPEN_BAG_ITEM` for the train call, so the glasses may

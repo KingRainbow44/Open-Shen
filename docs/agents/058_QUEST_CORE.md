@@ -2199,3 +2199,8 @@ its permission node).
   `a_gm_parent_finish_of_a_repeatable_main_finished_before_walks_on_to_its_next_end`,
   `a_gm_parent_finish_of_a_main_already_ended_ends_nothing` and
   `a_gm_parent_finish_refuses_a_main_with_no_row`, seen failing on `todo!()` first.
+- [12-06-2026] (08:05:00) On `docs/client-recovery-12-06-4`, client recovery: the live pack
+  (7.2.0-gacha-next) carries `BinOutput/Scene/SceneNpcBorn`, the 41 `scene<N>_npcborn.json` files
+  of the 7.2 client, byte for byte as animegamedata2 holds them, so the "live pack carries no
+  `SceneNpcBorn`" line above is stale. A daily NPC no share config places now reads its born
+  positions; QST-297's daily NPC check no longer waits.

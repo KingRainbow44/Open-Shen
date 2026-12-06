@@ -2793,3 +2793,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `an_activity_coin_change_sends_no_bag_or_prop_notify_and_reports_the_coin` and feature-activity
   `every_activity_coin_has_a_7_2_owner_and_the_client_s_lookup_owners_hold_theirs` pin it. In-game:
   FEA-339, not run.
+- [12-06-2026] (08:20:00) On `docs/client-recovery-12-06-4`, ACC-305: the `Add` tick's amount
+  is server data, not client recovery. The 12-02 static read already shows the 7.2 client
+  applies nothing under `Add` or `Set`, so no runtime read of it can tell what official adds;
+  the guess stays and the packets that settle it are in 079 "Phlogiston wind refill"
+  (`079#phlogiston-wind-refill`).
