@@ -27,6 +27,7 @@ pub trait Intent: fmt::Debug + Send + Sync + 'static {}
 pub struct SignalQueue {
     pending: VecDeque<Signal>,
     rerun_react: bool,
+    clears: u64,
 }
 
 struct Signal {
@@ -61,8 +62,14 @@ impl SignalQueue {
         self.pending.is_empty()
     }
 
+    /// Counts `clear` calls: a signal pushed before the latest one was never delivered.
+    pub fn clears(&self) -> u64 {
+        self.clears
+    }
+
     /// Drops every pending signal and a pending rerun request.
     pub fn clear(&mut self) -> usize {
+        self.clears += 1;
         self.rerun_react = false;
         let dropped = self.pending.len();
         self.pending.clear();
@@ -545,6 +552,7 @@ mod tests {
         assert_eq!(sample.len(), 1);
         assert!(sample[0].ends_with("Ping"));
         assert!(world.resource::<SignalQueue>().is_empty());
+        assert_eq!(world.resource::<SignalQueue>().clears(), 1);
     }
 
     #[test]
