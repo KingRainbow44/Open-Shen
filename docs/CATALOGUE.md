@@ -502,7 +502,7 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - plan: 055 ("Virtual items by storage")
   - [x] **In-game:** send the server contact `give 207 600`; the reply grants it and the music game book shop (shop type 2200) shows 600 of its coin.
   - [x] **In-game:** in Natlan with a tribe open, send `give 319 100`; the tribe's reputation page shows 100 more exp.
-  - [ ] **In-game:** with the gate trace on, send the server contact `give 206 3`; the reply grants it, `PlayerPropNotify` carries 10053 at 3 and the pose shop (shop type 2100) shows 3 of its coin.
+  - [x] **In-game:** with the gate trace on, send the server contact `give 206 3`; the reply grants it, `PlayerPropNotify` carries 10053 at 3 and the pose shop (shop type 2100) shows 3 of its coin.
   - [x] **In-game:** with the gate trace on, send `give 232 5`, then `give 234 7`; both are granted and `PlayerPropNotify` carries 10065 at 5, then 10061 at 7.
   - [ ] **In-game:** with the treasure hunt activity (5174) open, send `give 168 10`; the reply grants it and the activity's shop (shop type 1041) shows 10 of its coin.
 - [x] **ACC-344** A `useOnGain` material whose op is a 7.2-only unlock no feature here runs (music game book themes 319001 to 319026, profile frames 216001 to 216011, alchemy simulation items 120815 to 120840 and 120875, ice creature gadgets 121713 and 223301 to 223307) is granted, used at once and never stored, with `ItemUsed` emitted (3.4 `autoUseItem`, whose `internalUseItem` default does nothing); its id is kept in the player's saved `UsedUnlocks` for the unlock to read later, and nothing is sent. Before, its grant refused with `FAIL`.
@@ -510,7 +510,7 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - plan: 055 ("Item classes")
   - partial: the grant and the saved record / what each op unlocks and the notify the 7.2 client reads it from
   - waiting: client recovery (static: the music game book, profile frame, alchemy simulation and ice creature messages, none in the 7.2 dump)
-  - [ ] **In-game:** send the server contact `give 216001 1`; the reply grants it (no retcode -1) and item 216001 is not in the bag.
+  - [x] **In-game:** send the server contact `give 216001 1`; the reply grants it (no retcode -1) and item 216001 is not in the bag.
 
 ### 1.13 Bag limits and overflow
 Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game (`preset.rs`). Plans: 055, 065. Milestones: M2, M6.
@@ -1206,6 +1206,7 @@ Crates: player-core (`avatar/trial.rs`, `avatar/mirror.rs`), player-quest. Plans
   - [x] **In-game:** on a fresh account, reach the domain of main quest 306; the granted trial character (Amber) is in the party and leads it, and is gone from the party once the quest removes it.
   - [x] **In-game:** same for main quest 307 (Kaeya) and 308 (Lisa).
   - [ ] **In-game:** own Amber, level her well past 20 and put her in the party, then reach 306's domain; your own Amber stays in the party and no trial Amber is added.
+    - FAIL 2026-12-06 B-67: with own Amber at level 36 in the party, entering dungeon 1001 still sends `AvatarAddNotify` for a trial 10000021 and the team swaps the own Amber's guid for the trial's.
 - [x] **ACC-170** The player can switch between a trial character and the team; trial gear stays out of the bag and off other avatars.
   - unit-tested: player-core `the_player_can_switch_between_the_trial_avatar_and_the_team`, `trial_gear_stays_out_of_the_bag_and_off_other_avatars`
   - see also: WLD-32, QST-69
@@ -4422,6 +4423,7 @@ Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047
     -654, z 244), leave and come back so the group reloads; its load trigger reads the first scene
     player's avatar through `GetAvatarEntityIdByUid` into `GetQuestState`, refreshes to the empty
     suite 1 and the gadgets are gone.
+    - FAIL 2026-12-06 B-66: on the reload `GROUP_LOAD_87010` fires and calls `RefreshGroup` to suite 1, but the server logs `RefreshGroup: group 133107087 to suite 2, target 1` and the seven suite 2 gadgets appear again (suite 2 has `ban_refresh`).
     - 2026-12-04: the server half holds (suite 2 added, the group unloads out of range and its reload trigger calls `RefreshGroup` to suite 1), but the 7.2 client never creates suite 2's gadgets, so their going away cannot be seen.
 - [x] **WLD-188** Gadget chain levels (`GetChainLevel`, `SetChainLevel`) read and raise a player's
   chain (`GadgetChainLevelChangeNotify`), raising `EVENT_GADGET_CHAIN_LEVEL_CHANGE` on the groups
@@ -4876,15 +4878,10 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   `EVENT_SELECT_UIINTERACT` on its group with the option as `param1`, answered
   `INTERACT_TYPE_UI_INTERACT` (official `UIInteractComp`); a gadget off a group is refused.
   - unit-tested: world-gadget `a_selected_option_raises_its_id_on_the_boards_group`
-  - [ ] **In-game:** in the own realm with "Leisure Device: On the Pulse" (376151) placed, stand
+  - [x] **In-game:** in the own realm with "Leisure Device: On the Pulse" (376151) placed, stand
     within 1 m of its record board's position and choose "Start Game"; the gate trace shows
     `GadgetInteractReq` with `ui_interact_id` 1 answered with `retcode` 0 and the balloon gallery
     starts.
-    - FAIL 2026-12-03 D-6: the board answered 829 to "Start Game"; field 15 was not decoded. Fixed for rerun: the 7.2 protocol maps field 15 as `ui_interact_id` (PRO-99).
-    - FAIL 2026-12-06 B-64: no prompt on the placed board (77307012, config 6001) from 1.1 to
-      2.4 m away, so no `GadgetInteractReq`. Fixed for rerun: no server change. Its appear
-      carries the same fields as D-6's, where the prompt showed at 0.8 m, and official 3.4 sends
-      nothing more; the board's 7.2 config reaches only 1 m (`intee.triggerRadius` 1.0).
 
 ### 4.2 Chests and search points
 Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans: 048, 055. Milestones: M2, M3.
@@ -6858,6 +6855,7 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     `interrupt_ignores_a_uid_absent_at_the_start`
   - [ ] **In-game:** quit a single-player gallery from its in-UI exit button; it stops at once and
     the result screen shows the interrupt result.
+    - FAIL 2026-12-06 B-65: on the realm balloon gallery (410002) "Abandon Challenge" + Confirm stops it at once (`GalleryStopNotify` `CLIENT_INTERRUPT`, `InterruptGalleryRsp` 0), but no `HomeBalloonGallerySettleNotify` follows, so no result screen shows.
 - [x] **WLD-380** `GetAllSceneGalleryInfoReq` lists the requester's running galleries.
   - unit-tested: world-play `all_scene_gallery_info_lists_the_requesters_running_galleries`
 - [x] **WLD-328** Gallery progress scores move through their stage thresholds (no-degrade kept),
@@ -6935,13 +6933,9 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
   - unit-tested: world-play `a_home_gallery_starts_for_the_given_players_with_the_given_owner`,
     `a_home_gallery_is_refused_outside_a_home_or_beside_a_running_gallery`,
     `a_home_start_refuses_a_non_home_kind_and_an_owner_outside_the_players_or_scene`
-  - [ ] **In-game:** in the own realm, place
+  - [x] **In-game:** in the own realm, place
     "Leisure Device: On the Pulse" (376151), leave edit mode and start its balloon gallery from the
     piece's record board; the gallery starts for the player with the realm owner as its owner.
-    - FAIL 2026-12-03 D-6: Start Game sends `GadgetInteractReq` with field 15 = 1 unmapped and gets 829 (`GADGET_INTERACT_COND_NOT_MEET`); no gallery starts. Fixed for rerun: the 7.2 protocol maps field 15 as `ui_interact_id` (PRO-99).
-    - FAIL 2026-12-06 B-64: no prompt on the placed board from 1.1 to 2.4 m away, so no
-      `GadgetInteractReq`. Fixed for rerun: no server change (WLD-427 holds why); stand within
-      1 m of the board's appear position.
 - [x] **WLD-334** A quest-started gallery shows its target marker and distance (the client draws it
   for a gallery started as WLD-325).
   - [ ] **In-game:** `tp -4739 240 -3708 3`, run `quest accept 7221001 --force` (its begin exec
@@ -9582,7 +9576,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
     - waiting: server data (079 "Quest accept data")
 - [x] **QST-46** Capture and fishing objectives: `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST`, `CAPTURE_USE_CAPTURETAG_LIST` (any listed param, none for any) and `FISHING_SUCC` (param 0 refuses furniture or other fish; no params never counts).
   - unit-tested: player-quest `a_capture_counts_for_a_listed_monster_or_widget_and_an_empty_list_takes_any`, `a_tag_list_needs_a_listed_tag_the_widget_and_monster_share`, `fishing_succ_filters_furniture_by_param_0_and_an_empty_list_never_counts`
-  - [ ] **In-game:** run world quest 70661 to step 7066104 (`FISHING_SUCC` refusing furniture fish) and catch a plain fish at any pond; the step finishes.
+  - [x] **In-game:** run world quest 70661 to step 7066104 (`FISHING_SUCC` refusing furniture fish) and catch a plain fish at any pond; the step finishes.
 - [x] **QST-47** Player objectives: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL` (each cast of its skill, not the normal attack), `TEAM_DEAD`, `UNLOCK_TRANS_POINT` and `UNLOCK_AREA`.
   - unit-tested: player-quest `player_level_up_counts_the_level_itself`, `skill_counts_each_cast_of_its_skill`; game `the_normal_attack_is_the_current_depot_s_first_skill`
   - [ ] **In-game:** in Act I's 353, use the elemental skill, sprint, then the burst as each objective asks; each objective ticks and the next one shows.
@@ -11021,11 +11015,11 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
 - [x] **QST-191** A new animal entry reports `UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type, so fish and animal achievements count.
   - unit-tested: feature-achievement `a_new_animal_entry_moves_only_its_count_type_watcher`, `the_animal_watcher_matches_the_count_type_code`
   - see also: QST-244
-  - [ ] **In-game:** catch a fish kind the Archive lacks; achievement 81140 (20 fish kinds) counts one more.
+  - [x] **In-game:** catch a fish kind the Archive lacks; achievement 81140 (20 fish kinds) counts one more.
 - [x] **QST-244** A caught fish unlocks its Living Beings entry through the fish row's `monsterId` (official `onFishingSucc`), and a capture widget catch unlocks the captured animal's when the widget's `isEnterCodex` is set (official `onCaptureSuccEvent`); a new entry notifies and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX` as a kill's does. The fish and capture counts are QST-241.
   - unit-tested: resources `a_capture_widget_reads_its_capture_tags`
   - see also: QST-191, QST-241, FEA-194, FEA-320
-  - [ ] **In-game:** at fish pool 1002 (`tp 1850 196 -1271 3`), catch a fish whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the fish.
+  - [x] **In-game:** at fish pool 1002 (`tp 1850 196 -1271 3`), catch a fish whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the fish.
   - [x] **In-game:** `give 220043 1` (its row has `isEnterCodex`), slot it and catch a crab whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the crab.
 - [x] **QST-268** Catching a monster env animal by hand (a lizard, a crab) unlocks its Living Beings entry (official `PlayerCodexComp::onCatchEnvAnimal`); a new entry notifies and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX` as a kill's does. A gadget env animal (a butterfly) names no monster and unlocks nothing, as official.
   - see also: WLD-285, QST-235, QST-244
@@ -11352,16 +11346,12 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [x] **In-game:** with achievement 81138 open, buy a fishing rod (item 200901, goods 215004)
     from a fishing association shop (shop type 1064); the achievement finishes. Buying the
     shop's other goods first leaves it open.
-  - [ ] **In-game:** with achievement 80373 open, buy one music game book theme (goods 1055001,
+  - [x] **In-game:** with achievement 80373 open, buy one music game book theme (goods 1055001,
     item 319001) from the music game book shop (shop type 2200); the achievement finishes.
-    - FAIL 2026-12-05 B-57: `give 207` is refused (retcode -1, the server knows no item 207), so goods 1055001 (600 of 207) cannot be paid for; the client refuses the buy and 80373 stays open.
     - Fixed for rerun: 207 is a currency on the 7.2 prop `PLAYER_MUSIC_GAME_BOOK_COIN` (10058), so the give, rewards 4120001 on and the shop's cost take it (ACC-337).
-    - FAIL 2026-12-06 B-61: 207 is now granted (600 held), but buying goods 1055001 answers `BuyGoodsRsp` retcode -1 and 80373 stays open; `give 319001` is refused with -1 too (the theme item, `ITEM_USE_MUSIC_GAME_BOOK_UNLOCK_THEME` on gain).
-    - FAIL 2026-12-06 B-61: with 600 of 207 held, the buy answers `BuyGoodsRsp` retcode -1 and nothing is spent; `give 319001 1` is refused with -1 too, and 80373 stays open.
     - Fixed for rerun: the theme's `ITEM_USE_MUSIC_GAME_BOOK_UNLOCK_THEME` was an op `classify` did not know, so the grant check refused the buy; the theme is now used on gain, never stored and its id kept in `UsedUnlocks` (ACC-344).
-  - [ ] **In-game:** with achievement 82209 open, buy three photograph poses (goods 1054001 to
+  - [x] **In-game:** with achievement 82209 open, buy three photograph poses (goods 1054001 to
     1054003) from the pose shop (shop type 2100); the achievement finishes on the third.
-    - FAIL 2026-12-05 B-57: `give 206` is refused (retcode -1, the server knows no item 206), so no pose can be paid for; the client refuses the buy and 82209 stays open.
     - Fixed for rerun: 206 is a currency on the 7.2 prop `PLAYER_ROLE_COMBAT_COIN` (10053), which the Theater's run coin no longer writes, so the give, the Theater's season rewards (700111 to 700173) and the pose shop's cost take it (ACC-337).
 - [x] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
   - unit-tested: feature-shop `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`, `an_activity_shop_with_no_opening_schedule_is_not_open`, `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`; resources `an_activity_shop_row_reads_its_shop_type_as_a_code`, `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`, `the_real_pack_activity_shop_sheets_match_the_7_2_data`
@@ -11415,7 +11405,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
     1003105 to 1003110 are listed, and buying one is refused with `FAIL` and takes no currency.
 - [x] **FEA-404** Goods behind a bought-out precondition (`SHOP_PRECONDITION_SPECIFY`, `_REST`, `_SHEET_REST`: the souvenir shops' Mora goods, two of Paimon's Bargains', shop 1037's 1002010 and 1002025, the alchemy sim shop's chain and shop 15001's 15001124) are listed with the goods they wait on in `ShopGoods.pre_goods_id_list` (a `_SPECIFY` goods sends its `preconditionParam`, its check reads the list), and sold once each of those is bought to its limit, or once when unlimited, this cycle (official `checkPreconditionSatisfy`, `checkGoodsBoughtNumSatisfy` and `fillPreGoodsIdList`): `_SPECIFY` waits on the goods its list names, `_REST` on every other goods of its shop outside a sheet, `_SHEET_REST` on every other goods of its sheet.
   - unit-tested: feature-shop `rest_goods_wait_on_their_shops_goods_outside_a_sheet_and_sheet_rest_on_their_sheets`, `a_specify_goods_waits_on_the_goods_its_list_names_and_a_garbled_one_on_none`, `a_pre_goods_is_bought_out_at_its_limit_or_once_when_unlimited`, `a_pre_goods_bought_in_a_past_cycle_is_not_bought_out`, `bought_out_goods_name_their_pre_goods_and_sell_once_those_are_bought_out`, `a_specify_goods_shows_its_scalar_param_but_checks_its_list`, pack `the_7_2_souvenir_and_bargain_goods_wait_on_their_pre_goods`; resources `souvenir_and_bargain_rows_read_their_bought_out_preconditions`
-  - [ ] **In-game:** with quest 35901 finished, open Marjorie's souvenir shop (shop type 1002); the 1600 Mora goods 201013 is listed, locked behind the shop's other goods, and buying it is refused. Buy goods 201001 to 201012 up to their limits (`give 305 2000` first); goods 201013 then sells 1600 Mora for 2 of item 305.
+  - [x] **In-game:** with quest 35901 finished, open Marjorie's souvenir shop (shop type 1002); the 1600 Mora goods 201013 is listed, locked behind the shop's other goods, and buying it is refused. Buy goods 201001 to 201012 up to their limits (`give 305 2000` first); goods 201013 then sells 1600 Mora for 2 of item 305.
 
 ### 10.3 Battle pass
 Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (missions). Plans: 064, 036, 035, 061. Milestone: M8.
@@ -12105,14 +12095,9 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
     Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward can
     be claimed from the offering menu, one time only.
-  - [ ] **In-game:** with the offering panel of the Frostbearing Tree (offering 1) open, offer
+  - [x] **In-game:** with the offering panel of the Frostbearing Tree (offering 1) open, offer
     twice; after each offer the panel closes, the level's cutscene plays on the tree and the panel
     comes back showing the new level and the item count still needed.
-    - FAIL 2026-12-03 B-8: the panel stayed at level 2 and "60 / 10" after replies with levels 3
-      and 4 (the Fountain of Lucine likewise until reopened). Fixed for rerun: a successful offer
-      now resends `PlayerOfferingDataNotify`, which the 7.2 client's panel redraws from.
-    - FAIL 2026-12-03 B-31: rerun on e7b5597f7: two offers (Notify then Rsp, levels 9 and 10) leave the panel at 8 and "370 / 10" until reopened. Fixed for rerun: the notify now follows the reply, since the 7.2 reply handler raises its level change event (986) and runs the offering's handler only for a level above the one it holds, which the earlier notify had already set. If the panel still stays, read which of events 984 to 987 the open panel listens to and whether the reply handler runs patched.
-    - FAIL 2026-12-04 B-39: rerun on cdd6ee806 (notify after the reply): replies with levels 11 and 12, the open panel stays at 10 and "380 / 10"; reopening shows 12. Fixed for rerun: the 7.2 panel never redraws itself; the tree's level change handler plays the level row's `cutSceneId` on the offering gadget and reopens the panel, and finds that gadget only through its appear's `offering_info`, which the server never sent. Offering gadgets now carry their script's `offering_config.offering_id` there.
   - [ ] **In-game:** run `openstate all`, `openstate 4004 1`, `give 302 30` and
     `tp 3465.2 460 3666.8 3`, open the Fountain of Lucine (offering 7) and offer; cutscene 126
     plays and the panel comes back at level 1 with 0 / 30 Hydro Sigils.
@@ -19035,11 +19020,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** start a furniture craft and collect it; the gate trace shows `FurnitureMakeStartReq` on 23474 (make at 5, avatar at 3) and `TakeFurnitureMakeReq` on 22440 (make at 10, index at 4), answered on 7946 and 27476.
 - [x] **PRO-138** Realm gallery records decode: `HomeGetGroupRecordReq` (26657) and `HomeClearGroupRecordReq` (25578) with the group at 6.
   - unit-tested: proto-v72 `v72_home_group_record_requests_read_the_group_at_6`
-  - [ ] **In-game:** in a home, open a balloon or racing gallery's record board, then clear it; the gate trace shows `HomeGetGroupRecordReq` on 26657 and `HomeClearGroupRecordReq` on 25578, each with the gallery's group id at 6.
-    - FAIL 2026-12-03 D-6: the get half decodes (26657, group 420010006 at 6, Rsp `record_type` 2); no record to clear, since the gallery cannot start.
-    - FAIL 2026-12-06 B-64: no prompt on the placed board from 1.1 to 2.4 m away, so no game
-      to clear. Fixed for rerun: no server change (WLD-427 holds why); stand within 1 m of the
-      board's appear position.
+  - [x] **In-game:** in a home, open a balloon or racing gallery's record board, then clear it; the gate trace shows `HomeGetGroupRecordReq` on 26657 and `HomeClearGroupRecordReq` on 25578, each with the gallery's group id at 6.
 - [x] **PRO-170** The realm limited shop decodes: `HomeLimitedShopGoodsListReq` (8208, empty) answered on 2917.
   - unit-tested: proto-v72 `v72_home_limited_shop_goods_list_req_is_the_empty_class_at_8208`, `v72_home_limited_shop_goods_carry_the_goods_id_at_13_disable_type_at_3_and_buy_limit_at_8`
   - unblocked: `HomeLimitedShopGoods`' `goods_id` (13), `disable_type` (3) and `buy_limit` (8) recovered, nothing left to build
