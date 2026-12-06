@@ -208,7 +208,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **D-32** (fixed for rerun) `mail global revoke` answered ok but left the delivered,
   unopened copies in the mailbox, live and after a relog. A revoke now drops every copy on the
   mailbox's next fetch, as official muip's delete by ticket, and every game refetches at once and
-  sends an online client the drop in `MailChangeNotify` (036, 065). Tests: PLT-208.
+  sends an online client the drop in `MailChangeNotify` (036, 065). Tests: PLT-208, then FEA-74
+  (unticked: its fetch path changed).
 - [ ] **C-32** (fixed for rerun) Mavuika as the opening active character: the 7.2 client refused
   every action ("Character has insufficient Fighting Spirit") until her Fighting Spirit token was
   sent. Her row's starting tokens (Fighting Spirit 0, gauge 6) are now on her card from the duel
@@ -409,7 +410,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.27** The Archive (codex) (6 tests): QST-190, QST-194, QST-268, QST-293
 - [ ] **FEA 10.1** Wishes (4 tests): FEA-15, FEA-17, FEA-19
 - [ ] **FEA 10.4** Top-up and recharge (1 test): FEA-295
-- [ ] **FEA 10.5** Mail (5 tests): FEA-71, FEA-76, FEA-77
+- [ ] **FEA 10.5** Mail (6 tests): FEA-71, FEA-74, FEA-76, FEA-77
 - [ ] **FEA 10.6** Friends, profiles and private chat (8 tests): FEA-82, FEA-84, FEA-91, FEA-93, FEA-96
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (6 tests): FEA-100, FEA-101, FEA-300, FEA-302, FEA-119, FEA-405
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127

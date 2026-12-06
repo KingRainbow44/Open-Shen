@@ -184,7 +184,8 @@ pub fn on_mails_updated(world: &mut World, player: Entity, op: MailOp, ctx: Opti
     result: Result<Updated, Retcode>);              // the changed mails as multi now holds them
 pub fn on_mails_claimed(world: &mut World, player: Entity, ctx: HandlerCtx,
     result: Result<Claimed, Retcode>);
-pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<CachedMail>); // NewMailNotify
+pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<CachedMail>,
+    dropped: Vec<u32>);                         // NewMailNotify, dropped_ids: revoked copies
 pub fn on_global_mail(world: &mut World);    // GlobalMailNotify: refetch; changes go out
 pub struct Updated { pub ids: Vec<u32>, pub mails: Vec<CachedMail> }
 pub struct Claimed { pub mails: Vec<CachedMail>, pub items: Vec<MailAttachment> }
@@ -366,7 +367,7 @@ Executor contract for 036's glue:
 | `SendMail`, items | `R.dbgate.offline_op.append` (`send_mail`) | the recipient's game applies it through `R.multi.mail.send`, then `FetchMailbox` |
 | `SendOverflowMail` (055) | as `SendMail` with items, per `overflow_mails` entry | as above |
 | offline op `SendMail` (015 run, `Handoff`) | `R.multi.mail.send` with `from_offline_op_seq`, to `of_uid(to_uid)` | cursor moves on a reply and the run resumes; parked on a refusal |
-| push `NewMailNotify` | none | `on_new_mail` |
+| push `NewMailNotify` | none | `on_new_mail`: merges the mails, removes `dropped_ids`, one `MailChangeNotify` with both, then the badge |
 | push `GlobalMailNotify` | none | `on_global_mail` on each world, then `on_mailbox_fetched` sends the added mails and the dropped ids in `MailChangeNotify` |
 
 ## Packets
@@ -408,7 +409,9 @@ Unit tests:
   `a_claim_counts_the_items_of_a_claim_still_in_flight`,
   `a_delete_answers_only_the_ids_multi_deleted`,
   `a_claim_reply_sends_change_then_badge_then_response`,
-  `a_revoked_global_mail_leaves_an_open_mailbox_as_a_delete_then_the_cleared_badge`.
+  `a_revoked_global_mail_leaves_an_open_mailbox_as_a_delete_then_the_cleared_badge`,
+  `an_expired_mail_a_refetch_drops_leaves_as_a_delete_with_no_badge`,
+  `a_pushed_drop_leaves_an_open_mailbox_as_a_delete_then_the_badge`.
 - `system.rs`: `split_items_merges_equal_ids_and_keeps_chunks_at_fifty`,
   `first_login_pushes_one_send_per_configured_mail`,
   `an_overflow_of_120_items_becomes_three_mails`, `the_stock_config_has_no_first_login_mails`,
@@ -693,3 +696,15 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   `a_revoked_global_mail_leaves_an_open_mailbox_as_a_delete_then_the_cleared_badge`;
   `a_later_fetch_reports_the_mails_it_adds_and_the_ids_it_drops` replaces
   `a_later_fetch_reports_only_the_mails_the_cache_lacked`. Not run in-game (PLT-208).
+- [12-06-2026] Review fixes, same branch: official `onRedisMailChangeNotify` sends no
+  `ClientNewMailNotify` on a muip delete; ours sends the badge after a fetch when a count is
+  nonzero or changed, since the 7.2 red dot clears only on a badge whose flag is off (agent pick,
+  unverified until PLT-208's rerun). A mail a refetch drops only because it expired moves no
+  count, so it goes out in `del_mail_id_list` with no badge. `on_new_mail` takes the ids multi's
+  `update` or `claim` dropped (`NewMailNotify.dropped_ids`, 036) and sends them in the same
+  `MailChangeNotify`, so a revoked copy the player touched before any refetch leaves at once
+  instead of at the next relog. Still open: a co-op move while the revoke is announced (036's
+  known gap, `docs/release/KNOWN_ISSUES.md`). The rewritten fetch path is FEA-74's too, so its
+  check is unticked for a rerun with PLT-208's. Tests seen failing first:
+  `an_expired_mail_a_refetch_drops_leaves_as_a_delete_with_no_badge`,
+  `a_pushed_drop_leaves_an_open_mailbox_as_a_delete_then_the_badge`.

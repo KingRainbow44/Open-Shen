@@ -723,10 +723,23 @@ instead of a write per player and applies the same filter:
   handed out again. A mailbox drops every copy it holds on its next `list`, `update` or `claim`,
   read, claimed or not, as official muip's delete by ticket (`MAIL_DEL_OP_MUIP_BY_TICKET`,
   multiserver `delRedisMailByTicketByMuip`) deletes each copy sent under the ticket; a copy
-  being claimed waits until its claim settles. The revoke publishes `R.game.mail.global` as a send
-  does, so each game refetches its mailboxes and tells an online client of the dropped copies in
-  `MailChangeNotify.del_mail_id_list`, the official `notifyRedisMailChange`; an offline player's
-  next login fetch no longer lists them (065).
+  being claimed waits until its claim settles, then leaves on the player's next mailbox call. The
+  revoke publishes `R.game.mail.global` as a send does, so each game refetches its mailboxes and
+  tells an online client of the dropped copies in `MailChangeNotify.del_mail_id_list`, the
+  official `notifyRedisMailChange`; an offline player's next login fetch no longer lists them
+  (065). A copy an `update` or `claim` drops (the refetch was lost, or the copy was still being
+  claimed) goes to the game in `NewMailNotify.dropped_ids`, since those replies answer only the
+  ids they changed.
+- Each process clears its global list on `mail.global.changed`, which a peer process's games may
+  have refetched against first. A process that sees a peer's change (a sender id other than its
+  own) publishes `R.game.mail.global` again once its list is cleared, so the last refetch of
+  every game reads the new list; with one multi process, the only notice is the revoking or
+  sending process's own (agent).
+- Known gap: a player whose entity moves between worlds (a co-op enter or leave) while the
+  revoke is announced gets a fresh cache in the new world, whose first fetch reports no drops. If
+  the 7.2 client keeps its mail list across the move without asking for it again, it shows the
+  revoked copy until a relog or its next mailbox action; not built, as the client's behaviour on
+  the move is unverified.
 
 Mail slice shapes and picks (agent, from slice B):
 
@@ -741,7 +754,8 @@ Mail slice shapes and picks (agent, from slice B):
   mails }` (the ids changed or deleted, and the changed mails as now stored);
   `ClaimMailsReq { uid, created_ms, mail_ids }` to `{ retcode, claimed, seq, op }` (the highest
   seq this claim settled and its op; `apply_through` fetches lower ones);
-  `NewMailNotify { uid, mails }`, `GlobalMailNotify { id }`, `GlobalMailChangedNotify { id }`.
+  `NewMailNotify { uid, mails, dropped_ids }`, `GlobalMailNotify { id }`,
+  `GlobalMailChangedNotify { id }`.
 - "`MAIL_FULL`" is `Retcode::MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH` (1318), what the official
   multiserver's `addRedisMailByGame` and `addRedisMailByMuip` answer when
   `ensureSpaceForNewMail` fails; the 7.2 retcodes have no `MAIL_FULL`.
@@ -769,7 +783,8 @@ Mail slice shapes and picks (agent, from slice B):
   dbgate. Anything else keeps it `Claiming` for the retry task.
 - One mail service per process, shared by its partitions (slots are keyed by uid). Store
   failures answer `Unavailable` when dbgate was unreachable, `Internal` otherwise. A plain send
-  and a global mail delivered during an update or claim push `NewMailNotify`; a list does not.
+  and a global mail delivered or a revoked copy dropped during an update or claim push
+  `NewMailNotify`; a list does not.
 - In-flight requests are dropped on shutdown, not drained: a claim cut short stays `Claiming`
   in the store and the retry task settles it after the restart.
 - Exactly once rests on dbgate deduplicating a request id after its op was applied and trimmed
@@ -1337,8 +1352,9 @@ here and in the feature plans names a multi subject without its `{part}` word
 (`R.multi.mail.send`); the caller always adds it.
 Removed from 011's catalogue: `R.multi.offline_msg.fetch` and `R.multi.offline_op.fetch` (reads go
 to dbgate, above). `SocialPushNotify` is a oneof of `FriendAsked`, `FriendAdded`,
-`FriendRemoved`, `ChatReceived`. `NewMailNotify { uid, repeated Mail mails }` carries the mails so
-the cache appends without a refetch. Every `Rsp` starts with `int32 retcode = 1` (010).
+`FriendRemoved`, `ChatReceived`. `NewMailNotify { uid, repeated Mail mails, repeated uint32
+dropped_ids }` carries the mails, and the revoked copies dropped, so the cache changes without a
+refetch. Every `Rsp` starts with `int32 retcode = 1` (010).
 
 ### Game side
 
@@ -1615,6 +1631,9 @@ and the offline op subjects (time paused):
 - `a_claim_that_settles_part_of_its_mails_answers_the_failure`
 - `a_mail_over_a_limit_is_answered_with_its_retcode_so_the_op_parks`
 - `a_revoke_removes_delivered_copies_and_tells_every_game_to_refetch`
+- `an_update_pushes_the_revoked_copies_it_drops_to_the_game`
+- `a_peers_global_change_is_told_to_the_games_once_this_cache_forgets`
+- `its_own_global_change_is_not_told_to_the_games_twice`
 - `a_revoked_global_mail_id_is_never_handed_out_again_after_a_restart`
 - `a_global_mail_whose_save_reply_is_lost_is_still_announced`
 - `a_uid_another_partition_owns_is_a_bad_request`
@@ -2106,3 +2125,11 @@ MP-56 (two partitions).
   failing on a `todo!()` stub first: `a_revoked_global_mail_drops_every_copy_but_one_being_claimed`,
   `a_revoke_removes_delivered_copies_and_tells_every_game_to_refetch`. PLT-208's check stays
   unticked for a rerun.
+- [12-06-2026] Review fixes, same branch: a copy an `update` or `claim` drops now reaches the game
+  in `NewMailNotify.dropped_ids` (transport field 3), and a process that sees a peer's
+  `mail.global.changed` tells the games again once its list is cleared, so a refetch that read a
+  stale list is followed by one that reads the new one (Global mail above). The co-op move gap is
+  recorded there and in `docs/release/KNOWN_ISSUES.md`. Tests seen failing first (no push, and a
+  `todo!()` stub): `an_update_pushes_the_revoked_copies_it_drops_to_the_game`,
+  `a_peers_global_change_is_told_to_the_games_once_this_cache_forgets`,
+  `its_own_global_change_is_not_told_to_the_games_twice`.

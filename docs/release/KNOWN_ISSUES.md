@@ -112,6 +112,8 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **The Battle Pass stays closed unless the server operator has started a season.** Ask the server
   operator.
 - **Pick-one shop goods that need the treasure hunt regions finished can't be bought.** None yet.
+- **A mail the server operator withdraws while you are entering or leaving someone's world in
+  co-op can stay in your mailbox.** Log in again and it is gone.
 
 ### Exploration, achievements and the Archive
 
