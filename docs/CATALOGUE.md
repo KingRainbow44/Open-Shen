@@ -500,9 +500,9 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
 - [x] **ACC-337** Virtual items by storage: the music game book coin (207) is a currency on the 7.2 prop `PLAYER_MUSIC_GAME_BOOK_COIN` (10058), granted and spent like the card game coin with no debt; the Beyond exchange coins 232 and 234 are currencies on `PLAYER_BEYOND_COSTUME_GACHA_COIN` (10065) and `PLAYER_BEYOND_COSTUME_TRANS_COIN` (10061), owing on their wait-sub props; the treasure hunt coin (168) is kept with the activity coins, as 190 is; a tribe's exp item (319 to 324) is granted from any source and paid to its tribe; every other 7.2 virtual item no storage is known for stays refused, by a listed group.
   - unit-tested: player-core `the_music_game_book_coin_is_granted_and_spent_as_its_prop`, `the_beyond_exchange_coins_are_granted_onto_their_7_2_props`, `the_treasure_hunt_coin_is_kept_on_the_activity_coins`, `currency_ids_and_props_map_both_ways`, `each_currency_past_its_cap_answers_the_official_retcode`, `resin_and_legendary_keys_carry_no_debt`, `prop_ids_match_the_client_prop_type_numbers`, `a_tribe_s_virtual_item_is_applied_as_that_tribe_s_exp`, `every_7_2_virtual_item_classifies_or_is_listed_as_unhandled`; feature-shop `music_game_book_goods_are_bought_with_its_coin`
   - plan: 055 ("Virtual items by storage")
-  - [ ] **In-game:** send the server contact `give 207 600`; the reply grants it and the music game book shop (shop type 2200) shows 600 of its coin.
+  - [x] **In-game:** send the server contact `give 207 600`; the reply grants it and the music game book shop (shop type 2200) shows 600 of its coin.
   - [ ] **In-game:** in Natlan with a tribe open, send `give 319 100`; the tribe's reputation page shows 100 more exp.
-  - [ ] **In-game:** with the gate trace on, send `give 232 5`, then `give 234 7`; both are granted and `PlayerPropNotify` carries 10065 at 5, then 10061 at 7.
+  - [x] **In-game:** with the gate trace on, send `give 232 5`, then `give 234 7`; both are granted and `PlayerPropNotify` carries 10065 at 5, then 10061 at 7.
   - [ ] **In-game:** with the treasure hunt activity (5174) open, send `give 168 10`; the reply grants it and the activity's shop (shop type 1041) shows 10 of its coin.
 
 ### 1.13 Bag limits and overflow
@@ -11313,6 +11313,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
     item 319001) from the music game book shop (shop type 2200); the achievement finishes.
     - FAIL 2026-12-05 B-57: `give 207` is refused (retcode -1, the server knows no item 207), so goods 1055001 (600 of 207) cannot be paid for; the client refuses the buy and 80373 stays open.
     - Fixed for rerun: 207 is a currency on the 7.2 prop `PLAYER_MUSIC_GAME_BOOK_COIN` (10058), so the give, rewards 4120001 on and the shop's cost take it (ACC-337).
+    - FAIL 2026-12-06 B-61: 207 is now granted (600 held), but buying goods 1055001 answers `BuyGoodsRsp` retcode -1 and 80373 stays open; `give 319001` is refused with -1 too (the theme item, `ITEM_USE_MUSIC_GAME_BOOK_UNLOCK_THEME` on gain).
   - [ ] **In-game:** with achievement 82209 open, buy three photograph poses (goods 1054001 to
     1054003) from the pose shop (shop type 2100); the achievement finishes on the third.
     - FAIL 2026-12-05 B-57: `give 206` is refused (retcode -1, the server knows no item 206), so no pose can be paid for; the client refuses the buy and 82209 stays open.
@@ -16753,7 +16754,7 @@ Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `so
   - [ ] **In-game:** fill an account's mailbox to its cap with mails holding unclaimed items and send one more through admin; it is refused as full. Claim one mail and send again; the new mail arrives and the claimed mail closest to expiry is gone.
 - [x] **MP-69** A friend request to a target already holding the most asks is refused (`TARGET_ASKS_FULL`), and rejecting one ask drops only that ask.
   - unit-tested: multi `asking_a_target_with_too_many_asks_fails_with_target_asks_full`, `rejecting_drops_only_the_ask`
-  - [ ] **In-game:** with two pending friend requests on B, B rejects one; the other stays in B's request list and can still be accepted.
+  - [x] **In-game:** with two pending friend requests on B, B rejects one; the other stays in B's request list and can still be accepted.
 - [x] **MP-70** A private chat keeps only the newest history messages.
   - unit-tested: multi `conversation_keeps_only_the_newest_history_messages`
 
