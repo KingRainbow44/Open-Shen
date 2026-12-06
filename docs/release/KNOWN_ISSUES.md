@@ -171,6 +171,10 @@ Stygian Onslaught and Stellar Reunion.
   game server and one multi, so it never meets either case.
 - **Two `player import` runs for the same player at the same time can leave that player with a mix
   of both saves.** Run one import per player at a time.
+- **A banner's `titleTextmap` changed by `gacha reload` never shows as its wish panel's title, not
+  even after a relog: the game picks that title by wish type.** Change the banner's art
+  (`gachaPrefabPath`, `gachaPreviewPrefabPath`) instead; that shows the next time the wish menu
+  opens.
 
 ---
 
