@@ -5788,7 +5788,7 @@ mod tests {
         );
 
         let deck = &duel.field(Controller::A).deck;
-        let (top, spread) = (deck[length + 1], deck[(length + 1) / 2]);
+        let (top, spread) = (deck[length + 1], deck[length.div_ceil(2)]);
         let added = |card: CardGuid| Msg::AddCards {
             controller: Controller::A,
             zone: Zone::Deck,
