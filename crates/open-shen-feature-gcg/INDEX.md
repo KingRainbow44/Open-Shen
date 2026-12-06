@@ -154,7 +154,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   cond), exp from item 146, `GCGGrowthLevelNotify` after the level-up hooks, the
   `CondKind::GcgLevel` evaluator, and level rewards: `level_reward` (official `takeLevelReward`'s
   checks) and the `GCGGrowthLevelTakeRewardReq` handler (bag check, mark taken, grant,
-  `GCGGrowthLevelRewardNotify`).
+  `GCGGrowthLevelRewardNotify`); official GM `onGMSetLevel` (`set_level`, `gm_set_level` for 034's
+  `gcg level`).
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/pve.rs`: `PveView` and `plan_start` for the 7.2 card game PvE activity start: the opening
   schedule's challenge (`ACTIVITY_CLOSE` without one), one of its levels' games and its offered
