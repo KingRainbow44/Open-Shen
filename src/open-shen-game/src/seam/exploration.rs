@@ -889,7 +889,7 @@ fn group_bundle_reads() -> open_shen_feature_activity::group_bundle::GroupBundle
         player_pos: |world, player| Some(bundle_measure_pos(world, player)),
         hint_group_var: bundle_hint_var,
         unregister_now: |world, player, bundle_id| {
-            group_link::unregister(world, player, bundle_id, true)
+            group_link::unregister(world, player, bundle_id, true);
         },
     }
 }

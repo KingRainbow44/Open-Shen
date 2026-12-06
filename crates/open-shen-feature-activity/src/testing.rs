@@ -4097,7 +4097,7 @@ fn group_bundle_reads() -> GroupBundleReads {
         unregister_now: |world, _, bundle_id| {
             let mut caught = world.resource_mut::<Caught>();
             caught.unregistered_now.push(bundle_id);
-            caught.held.remove(&bundle_id)
+            caught.held.remove(&bundle_id);
         },
     }
 }
