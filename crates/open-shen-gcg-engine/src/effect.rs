@@ -2613,7 +2613,7 @@ impl Duel {
             zone: Zone::Deck,
             cards: vec![card],
             reason: Reason::Effect,
-            pos: u32::try_from(slot).expect("a deck fits u32"),
+            pos: 0,
         });
 
         Vec::new()
@@ -5766,7 +5766,7 @@ mod tests {
     }
 
     #[test]
-    fn a_card_created_in_a_deck_is_added_at_the_slot_it_went_into() {
+    fn a_card_created_in_a_deck_is_added_at_pos_zero_whatever_its_slot() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = in_main(&catalog, [0, 0]);
         let a = duel.active(Controller::A).unwrap();
@@ -5788,18 +5788,17 @@ mod tests {
         );
 
         let deck = &duel.field(Controller::A).deck;
-        let spread_into = (length + 1) / 2;
-        let (top, spread) = (deck[length + 1], deck[spread_into]);
-        let added = |card: CardGuid, pos: usize| Msg::AddCards {
+        let (top, spread) = (deck[length + 1], deck[(length + 1) / 2]);
+        let added = |card: CardGuid| Msg::AddCards {
             controller: Controller::A,
             zone: Zone::Deck,
             cards: vec![card],
             reason: Reason::Effect,
-            pos: u32::try_from(pos).unwrap(),
+            pos: 0,
         };
         let msgs: Vec<&Msg> = duel.log.iter().flat_map(|pack| &pack.msgs).collect();
-        assert!(msgs.contains(&&added(top, length)), "{msgs:?}");
-        assert!(msgs.contains(&&added(spread, spread_into)), "{msgs:?}");
+        assert!(msgs.contains(&&added(top)), "{msgs:?}");
+        assert!(msgs.contains(&&added(spread)), "{msgs:?}");
     }
 
     #[test]
