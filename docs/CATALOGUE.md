@@ -549,7 +549,7 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
   - [x] **In-game:** open a common Mondstadt chest (a `drop_tag` chest, type 19 or 24); its items arrive and its drops land as before (no 3.4 row of either type forbids, so they only count).
   - [x] **In-game:** kill hilichurls and a slime in the open world; their drops land and pick up as before (script drops count under 32, kill drops under 37; no 3.4 row of either forbids).
   - [x] **In-game:** claim a world boss chest with 40 Original Resin (type 34 or 35); the rewards arrive and the resin is paid (no 3.4 row of either forbids).
-  - [ ] **In-game:** claim a domain's reward statue, an achievement reward and a Statue of The Seven level reward; each arrives as before (types 27, 68 and 4, which only count).
+  - [x] **In-game:** claim a domain's reward statue, an achievement reward and a Statue of The Seven level reward; each arrives as before (types 27, 68 and 4, which only count).
   - [ ] **In-game:** use a chest material from the bag, chop a tree and catch a fish; each gives its items as before (types 53, 1501 and 2102, which only count).
   - [x] **In-game:** break a wooden crate or another breakable open world gadget that drops items; its drops land and pick up as before (type 22 or its drop tag's, which no 3.4 row forbids).
   - [x] **In-game:** win a card game duel finishing one of its challenges; the challenge reward arrives (type 3303, which no 3.4 row forbids).
