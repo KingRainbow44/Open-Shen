@@ -4363,3 +4363,15 @@ proves; 037 (duel play) and 074 (player side) have their own:
   `a_played_equipment_leaves_the_hand_and_is_added_after_its_holders_cards`. The equipment checks ticked before (GCG-67, GCG-71, GCG-80, GCG-101) and the Lepine-Pauline
   plan check are unticked for a rerun. The Lithic Spear pack test stays without `#[ignore]`: the
   fixed pack script lands as wave108 in the same gate as this branch.
+- [12-05-2026] (15:42:00) Hand and deck `pos` (`fix/gcg-engine-add-cards-pos`). Official 3.4 has
+  no hand override of `GCGCardZone::addCard`, so a hand `AddCards` carries the same index as every
+  other zone: the hand's size before the push. A card created in the hand, returned to it or added
+  by the GM `HAND` command now sends that. A card created in the deck keeps `pos` 0: official 3.4
+  adds deck cards with no notify at all, so no deck `AddCards` exists to copy, and the slot of a
+  randomly inserted card must not reach either seat. Draws and hand-to-deck moves are `MoveCard`,
+  which has no `pos`. Seen failing first: `a_card_created_in_hand_is_added_after_the_cards_held`,
+  `a_card_returned_to_hand_is_added_after_the_cards_held` and the GM hand test. The ticked checks
+  that create or add a hand card (ACC-313's `gcg hand`, GCG-71's Lepine-Pauline pick, GCG-73's
+  Lightning Stiletto, GCG-80's Furina, Clorinde invitation and Mavuika talent) are unticked for a
+  rerun; the deck-only ones (GCG-57's Chasca shells, GCG-73's Bubblebalm, GCG-77's Freminet) keep
+  their ticks.

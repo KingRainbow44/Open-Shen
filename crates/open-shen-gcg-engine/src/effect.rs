@@ -2497,7 +2497,9 @@ impl Duel {
         state.tokens.clear();
         state.round_uses.clear();
         state.absorbed.clear();
-        self.fields[owner.index()].hand.push(card);
+        let hand = &mut self.fields[owner.index()].hand;
+        let pos = u32::try_from(hand.len()).expect("a hand fits u32");
+        hand.push(card);
         let snapshot = self.snapshot(card);
         self.emit(Msg::NewCard { card: snapshot });
         self.emit(Msg::AddCards {
@@ -2505,7 +2507,7 @@ impl Duel {
             zone: Zone::Hand,
             cards: vec![card],
             reason: Reason::Effect,
-            pos: 0,
+            pos,
         });
         actions.push(Action::Fire(Event {
             card: Some(card),
@@ -2562,14 +2564,16 @@ impl Duel {
         }
 
         let card = self.take_or_add(offered, id, owner, Zone::Hand);
-        self.fields[owner.index()].hand.push(card);
+        let hand = &mut self.fields[owner.index()].hand;
+        let pos = u32::try_from(hand.len()).expect("a hand fits u32");
+        hand.push(card);
         self.announce(card, offered);
         self.emit(Msg::AddCards {
             controller: owner,
             zone: Zone::Hand,
             cards: vec![card],
             reason: Reason::Effect,
-            pos: 0,
+            pos,
         });
 
         vec![Action::Fire(Event {
@@ -5734,6 +5738,88 @@ mod tests {
             cards: vec![created],
             reason: Reason::Effect,
             pos: 1,
+        };
+        assert!(msgs.contains(&&added), "{msgs:?}");
+    }
+
+    #[test]
+    fn a_card_created_in_hand_is_added_after_the_cards_held() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let held = duel.field(Controller::A).hand.len();
+        duel.log.clear();
+
+        let to_hand = r#"{"type": "CreateCard", "card": 330001, "place": {"type": "Hand"}}"#;
+        run(&mut duel, &catalog, a, effect(to_hand));
+
+        let created = *duel.field(Controller::A).hand.last().unwrap();
+        let msgs: Vec<&Msg> = duel.log.iter().flat_map(|pack| &pack.msgs).collect();
+        let added = Msg::AddCards {
+            controller: Controller::A,
+            zone: Zone::Hand,
+            cards: vec![created],
+            reason: Reason::Effect,
+            pos: u32::try_from(held).unwrap(),
+        };
+        assert!(msgs.contains(&&added), "{msgs:?}");
+    }
+
+    #[test]
+    fn a_card_created_in_a_deck_is_added_at_pos_zero_whatever_its_slot() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let into = |at: &str| {
+            effect(&format!(
+                r#"{{"type": "CreateCard", "card": 332001,
+                "place": {{"type": "Deck", "side": "Own", "at": {at}}}}}"#
+            ))
+        };
+        let length = duel.field(Controller::A).deck.len();
+        duel.log.clear();
+
+        run(&mut duel, &catalog, a, into(r#""Top""#));
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            into(r#"{"Spread": {"part": 1, "parts": 2}}"#),
+        );
+
+        let deck = &duel.field(Controller::A).deck;
+        let (top, spread) = (deck[length + 1], deck[length.div_ceil(2)]);
+        let added = |card: CardGuid| Msg::AddCards {
+            controller: Controller::A,
+            zone: Zone::Deck,
+            cards: vec![card],
+            reason: Reason::Effect,
+            pos: 0,
+        };
+        let msgs: Vec<&Msg> = duel.log.iter().flat_map(|pack| &pack.msgs).collect();
+        assert!(msgs.contains(&&added(top)), "{msgs:?}");
+        assert!(msgs.contains(&&added(spread)), "{msgs:?}");
+    }
+
+    #[test]
+    fn a_card_returned_to_hand_is_added_after_the_cards_held() {
+        let catalog = status("");
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let card = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let held = duel.field(Controller::A).hand.len();
+        duel.log.clear();
+
+        let back = r#"{"type": "ReturnToHand", "target": "Selected"}"#;
+        run_on(&mut duel, &catalog, a, vec![card], back);
+
+        let msgs: Vec<&Msg> = duel.log.iter().flat_map(|pack| &pack.msgs).collect();
+        let added = Msg::AddCards {
+            controller: Controller::A,
+            zone: Zone::Hand,
+            cards: vec![card],
+            reason: Reason::Effect,
+            pos: u32::try_from(held).unwrap(),
         };
         assert!(msgs.contains(&&added), "{msgs:?}");
     }
