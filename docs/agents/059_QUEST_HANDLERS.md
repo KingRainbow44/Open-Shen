@@ -3929,3 +3929,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   2). Its runtime widget takes quick use button calls. So 220133 sits in the quick use slot like
   any `ActionPanel` widget, which fits the slotted reading of `SPECIFIC_WIDGET_ATTACHED`. Built
   next: a pack row for 220133 with those fields, then lifting `UNBUILT_WIDGET_ATTACH` (QST-59).
+- [12-06-2026] (08:25:00) On `docs/client-recovery-12-06-4`, QST-82's share config: a passive
+  trace of the 7.2 client's Lua loader (`MoleMole.LuaManager.LoadCustomLuaFile` and its by-hash
+  twin) saw no load across a scene change, so the client either caches its scripts or loads a
+  quest's share config only with the quest. Whether it loads `Q75145ShareConfig` at all is queued
+  for an in-game lane with 7514502 accepted; no load would make 7514502's point 1 server data.

@@ -3974,3 +3974,11 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
   renamed, and resources and world-ability answer `Scene::getAreaLevel` (the blocks holding the
   position, then the highest-priority area whose polygon holds it, a tie to the higher level)
   for the override map's -1.
+- [12-06-2026] (08:25:00) On `docs/client-recovery-12-06-4`, CMB-173, client recovery (runtime
+  read of the 7.2 client, passive): the static curve lookup the train apply uses
+  (`JONLALGLDBM.GJINCOGENAM`, rva 0x10A573A0, over the loaded curve containers'
+  `Dictionary<uint, ConfigCurve>`) answers none of the 114 curve ids the track rows name while the
+  client stands in scene 40508 or 9, so the curves load with their scene 3 blocks, not at start.
+  `MoleMole.Config.ConfigCurve` keeps its real field names (`_groupID`, `_points`, `_isLoop`,
+  `_type`); a point's vectors are three-float structs, the first at +0x34 taken as `pos`.
+  The dump at a Snezhnaya station is queued for an in-game lane.
