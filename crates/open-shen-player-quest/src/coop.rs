@@ -1010,6 +1010,7 @@ pub(crate) fn repair_point(world: &mut World, player: Entity) {
         }
     }
     book.point = point;
+    book.snapshots.clear();
 
     warn!("coop point {saved} was saved behind its quests, moved to {point}");
 }
@@ -2274,6 +2275,27 @@ mod tests {
         assert_eq!(book.point, COOP_MIDDLE);
         let middle = &book.chapters[&COOP_CHAPTER].points[&COOP_MIDDLE];
         assert_eq!(middle.state, PointState::Started);
+    }
+
+    #[test]
+    fn login_repairing_a_saved_point_drops_the_old_point_s_snapshots() {
+        let mut harness = started();
+        harness.push(QuestOp::Accept {
+            quest: COOP_MIDDLE_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        });
+        let stale = coop_with(&[], 1);
+        let mut book = coop_book_mut(&mut harness);
+        book.point = COOP_POINT;
+        book.snapshots = BTreeMap::from([(COOP_QUEST, stale.clone())]);
+        set_point(&mut harness, COOP_MIDDLE, PointState::Unstarted);
+
+        harness.login();
+
+        let book = coop_book(&harness);
+        assert_eq!(book.point, COOP_MIDDLE);
+        assert_eq!(book.snapshots.get(&COOP_QUEST), None);
     }
 
     #[test]
