@@ -10,8 +10,9 @@ and carried inside TLS on `tcp:` endpoints.
 ---
 
 - `connection.rs`: `FrameReader`, `Handshake` and the connection task: reader and writer, pings
-  and the 15 s liveness timeout, the byte budget, received frames turned into `TunnelEvent`s;
-  ordering and liveness tests on paused time over duplex streams.
+  and the 15 s liveness timeout (`Silence`, leaving out the process's own stall), the byte
+  budget, received frames turned into `TunnelEvent`s; ordering and liveness tests on paused time
+  over duplex streams.
 - `connector.rs`: `TunnelConnector` (gate side): the pool, `tunnel.open` negotiation, dial and
   `Hello`, backoff, the merged event receiver; `TunnelDialConfig`.
 - `endpoint.rs`: `TunnelEndpoint` (`tcp:` with an IP or a host name resolved at dial and never

@@ -597,7 +597,9 @@ empty, so a batch of many frames becomes few syscalls.
 ### Liveness
 
 Each end sends `Ping` every 5 s; the peer answers `Pong`. Any frame received resets the timer. 15 s
-without a received frame is `LostReason::PingTimeout`.
+without a received frame is `LostReason::PingTimeout`, checked once a second. A check over 3 s
+after the last one means this process stalled, and in the all-in-one (`mem:`) the peer's pings
+stalled with it, so the gap less the 1 s period is left out of the silence (agent).
 
 ### When an end dies
 
@@ -762,7 +764,10 @@ Unit tests:
 - `connection.rs` (paused time, duplex streams):
   `frames_arrive_in_write_order`, `one_batch_is_never_interleaved_with_another`,
   `silence_for_fifteen_seconds_loses_the_tunnel_with_ping_timeout`,
-  `pings_keep_an_idle_tunnel_alive`, `data_for_an_unopened_session_is_dropped`,
+  `pings_keep_an_idle_tunnel_alive`,
+  `a_stall_of_the_whole_process_past_the_ping_timeout_keeps_both_ends`,
+  `a_peer_still_silent_after_a_local_stall_is_lost_with_ping_timeout`,
+  `data_for_an_unopened_session_is_dropped`,
   `a_frame_with_an_unknown_message_kind_is_dropped_and_the_tunnel_stays_open`,
   `second_open_for_one_session_is_a_protocol_error`,
   `out_of_direction_frame_loses_the_tunnel_with_protocol`.
@@ -950,3 +955,9 @@ In-game checks live in `docs/CATALOGUE.md` (14.13) under the feature each proves
     holds under PLT-140 to PLT-143, where their state lives (the two-client and `mem` ones are
     ticked there, the rest open; none was run in this task). The list now names the catalogue
     features.
+- [12-06-2026] (12:20:05) CAT-4: the all-in-one stalled for 21 s under a load average of about 45
+  (no log line from any task), and on resume both ends of the `mem:` tunnel lost on
+  `PingTimeout` at the same instant: the peer's pings had stalled too. Liveness now leaves the
+  process's own stall out of the silence (Liveness). Test seen failing first:
+  `a_stall_of_the_whole_process_past_the_ping_timeout_keeps_both_ends`. A-39 (sessions going
+  silent 2 to 3 s after login at `receive_window = 8`) is a KCP window bug, fixed in 005.

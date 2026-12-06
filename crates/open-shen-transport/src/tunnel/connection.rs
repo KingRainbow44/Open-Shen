@@ -9,7 +9,7 @@ use metrics::{counter, gauge};
 use open_shen_proto::MessageKind;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::sync::mpsc;
-use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
+use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
@@ -23,6 +23,8 @@ use crate::tunnel::{
 pub(crate) const DEFAULT_MAX_QUEUED_BYTES: usize = 32 * 1024 * 1024;
 const PING_INTERVAL: Duration = Duration::from_secs(5);
 const PING_TIMEOUT: Duration = Duration::from_secs(15);
+const LIVENESS_CHECK: Duration = Duration::from_secs(1);
+const STALL: Duration = Duration::from_secs(3);
 const EVENT_CAPACITY: usize = 4096;
 const WRITE_CHUNK: usize = 64 * 1024;
 /// `Hello` and `HelloOk` are tens of bytes; an unauthenticated dialer gets no 8 MiB buffer.
@@ -150,17 +152,31 @@ async fn read_loop<R: AsyncRead + Unpin>(
     events: &mpsc::Sender<TunnelEvent>,
 ) -> LostReason {
     let mut go_away = false;
+    let mut silence = Silence::new(Instant::now());
+    let mut check = interval_at(Instant::now() + LIVENESS_CHECK, LIVENESS_CHECK);
+    check.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
-        let frame = match timeout(PING_TIMEOUT, reader.next()).await {
-            Err(_) => return LostReason::PingTimeout,
-            Ok(Ok(Some(frame))) => frame,
-            Ok(Ok(None)) if go_away => return LostReason::PeerClosed,
-            Ok(Ok(None)) => return LostReason::Io,
-            Ok(Err(TunnelError::Protocol(error))) => {
+        let read = tokio::select! {
+            biased;
+            read = reader.next() => read,
+            _ = check.tick() => {
+                if silence.timed_out(Instant::now()) {
+                    return LostReason::PingTimeout;
+                }
+                continue;
+            }
+        };
+        silence.heard(Instant::now());
+
+        let frame = match read {
+            Ok(Some(frame)) => frame,
+            Ok(None) if go_away => return LostReason::PeerClosed,
+            Ok(None) => return LostReason::Io,
+            Err(TunnelError::Protocol(error)) => {
                 warn!("tunnel from {}: {error}", peer_name(&inner.peer));
                 return LostReason::Protocol;
             }
-            Ok(Err(error)) => {
+            Err(error) => {
                 debug!("tunnel read from {}: {error}", peer_name(&inner.peer));
                 return LostReason::Io;
             }
@@ -177,6 +193,36 @@ async fn read_loop<R: AsyncRead + Unpin>(
         if events.send(event).await.is_err() {
             return LostReason::LocalClose;
         }
+    }
+}
+
+/// The peer's silence, less any stall of this process: the all-in-one's peer stalls with it.
+struct Silence {
+    heard: Instant,
+    checked: Instant,
+}
+
+impl Silence {
+    fn new(now: Instant) -> Self {
+        Self {
+            heard: now,
+            checked: now,
+        }
+    }
+
+    fn heard(&mut self, now: Instant) {
+        self.heard = now;
+    }
+
+    /// Called every `LIVENESS_CHECK`; a check later than `STALL` is our stall, not silence.
+    fn timed_out(&mut self, now: Instant) -> bool {
+        let gap = now.saturating_duration_since(self.checked);
+        self.checked = now;
+        if gap > STALL {
+            self.heard = (self.heard + (gap - LIVENESS_CHECK)).min(now);
+        }
+
+        now.saturating_duration_since(self.heard) >= PING_TIMEOUT
     }
 }
 
@@ -569,6 +615,29 @@ mod tests {
         assert!(tokio::time::timeout(idle, gate.rx.recv()).await.is_err());
         assert!(tokio::time::timeout(idle, game.rx.recv()).await.is_err());
         assert!(!gate.tx.is_closed() && !game.tx.is_closed());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stall_of_the_whole_process_past_the_ping_timeout_keeps_both_ends() {
+        let (mut gate, mut game) = pair(DEFAULT_MAX_QUEUED_BYTES);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+
+        tokio::time::advance(Duration::from_secs(21)).await;
+
+        let idle = Duration::from_secs(60);
+        assert!(tokio::time::timeout(idle, gate.rx.recv()).await.is_err());
+        assert!(tokio::time::timeout(idle, game.rx.recv()).await.is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_peer_still_silent_after_a_local_stall_is_lost_with_ping_timeout() {
+        let (mut tunnel, _peer) = raw_peer(Role::Game, 256 * 1024, DEFAULT_MAX_QUEUED_BYTES);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        tokio::time::advance(Duration::from_secs(21)).await;
+        let resumed = tokio::time::Instant::now();
+
+        assert_eq!(expect_lost(&mut tunnel).await, LostReason::PingTimeout);
+        assert!(resumed.elapsed() >= Duration::from_secs(10));
     }
 
     #[tokio::test(start_paused = true)]
