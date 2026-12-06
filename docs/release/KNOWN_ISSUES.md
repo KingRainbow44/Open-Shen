@@ -114,6 +114,8 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **Pick-one shop goods that need the treasure hunt regions finished can't be bought.** None yet.
 - **A mail the server operator withdraws while you are entering or leaving someone's world in
   co-op can stay in your mailbox.** Log in again and it is gone.
+- **A Music Game book theme, profile frame or ice creature you buy or receive still shows as
+  locked.** None needed: the server keeps it, and it will show once supported.
 
 ### Exploration, achievements and the Archive
 

@@ -195,6 +195,8 @@ pub(crate) const LIGHT_STONE_ENERGY: ItemId = ItemId(101_713);
 pub(crate) const GAIN_CHEST: ItemId = ItemId(101_689);
 /// The 7.2 phlogiston gather extra: `ITEM_USE_ADD_PHLOGISTON` 20, on gain.
 pub(crate) const PHLOGISTON: ItemId = ItemId(120_961);
+/// 7.2's first music game book theme, sold by shop 2200 and used on gain.
+pub(crate) const BOOK_THEME: ItemId = ItemId(319_001);
 /// A made-up on-gain chest whose drop rolls one `ORE` and the chest itself, a pack drop cycle.
 pub(crate) const CYCLE_CHEST: ItemId = ItemId(900_011);
 pub(crate) const CYCLE_DROP: DropId = DropId(9_100_005);
@@ -1126,6 +1128,14 @@ fn material_rows() -> Vec<MaterialRow> {
         },
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),
+        MaterialRow {
+            material_type: MaterialType::MusicGameBookTheme,
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::MusicGameBookUnlockTheme,
+                use_param: vec!["1".to_owned()],
+            }],
+            ..material(BOOK_THEME, 1, true)
+        },
         MaterialRow {
             item_use: vec![ItemUse {
                 use_op: ItemUseOp::GainNameCard,

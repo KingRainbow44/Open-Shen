@@ -1955,3 +1955,21 @@ feature each proves:
   whose drop 212000002 gives one 100085 at weight 10000 (ACC-303); the capture row's drop is for
   net and ability captures, not a hand catch. The drop hint names 101689, as official. In-game:
   one WLD-285 check, unticked.
+- [12-06-2026] WLD-300 (open question 4) on `docs/client-recovery-12-06-1`, client recovery by
+  static read of the 7.2 client, not built.
+  - Every byte write at offset 0x16D in the 7.2 binary was listed: in `CIPDMGDJEDH` only its
+    reset (0x1511746A0, clears the flag) and `FOCDBPDGOEJ` (0x15116BBB0) write
+    `AMNJIIIALIG`. So the bar flag has no writer outside the latter.
+  - `FOCDBPDGOEJ` sets the flag in one of two branches by the owner entity's class. For one class
+    it reads a bool of the row 0x14FAA41F0 finds (the entity's id at 0x3D4, row field 94); for a
+    monster it reads the bool of the override row 0x1483E0570 finds (row field 246, the native
+    row's byte 444), and a missing row leaves the flag clear. That lookup takes the client's own
+    record of the entity (the table at manager offset 42224, keyed by the entity's 0x3D4 value),
+    then asks 0x1476FD920 with the current scene and the record's values at 0x174 and 0x12C.
+  - So 11-28's reading stands with one change: the monster's flag comes from that table only, and
+    the 133002114 monster that got the bar must have had a row there under whatever key the two
+    record values make. Which server-sent values become them is the next read, at runtime: trace
+    0x1476FD920's arguments and result near both Eyes of the Storm. If the ruins monster's key
+    differs from the row's only by a value the server sends (its group or config id), the server
+    is to send what official sends; if no row exists for it, the bar is client data and WLD-300
+    is done as official.

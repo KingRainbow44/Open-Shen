@@ -190,6 +190,16 @@ impl ItemHistory {
     }
 }
 
+/// Items of the four 7.2-only unlock ops used on gain, kept for the features that will apply them.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct UsedUnlocks(pub(crate) BTreeSet<ItemId>);
+
+impl UsedUnlocks {
+    pub fn contains(&self, id: ItemId) -> bool {
+        self.0.contains(&id)
+    }
+}
+
 // The 7.2 client's Beyond coin codes, which base `retcode.proto` lacks.
 const BEYOND_COSTUME_GACHA_COIN_EXCEED_LIMIT: Retcode = Retcode(16013);
 const BEYOND_COSTUME_GACHA_COIN_NOT_ENOUGH: Retcode = Retcode(16014);

@@ -5,8 +5,9 @@ use std::sync::Once;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
     ActionParams, ConfigAction, ElementCoeffRow, OvergrowTrigger, REACTION_DAMAGE_SUFFIX,
-    SystemValueType,
+    ResourcePack, SystemValueType,
 };
+use open_shen_types::Vec3;
 use open_shen_world_ability::exec::try_eval;
 use open_shen_world_ability::{
     ExecCtx, ExecError, area_level_override, key_hash, modifier_applier, set_server_dynamic_value,
@@ -14,16 +15,19 @@ use open_shen_world_ability::{
 };
 use open_shen_world_combat::{
     DamageProps, MasteryCurve, OVERGROW_VARIATION, OVERGROW_VARIATION_EXTRA, ReactionType,
-    creature_level, mastery_bonus, reaction_add_hurt_prop,
+    adjust_monster_level, creature_level, mastery_bonus, reaction_add_hurt_prop,
 };
+use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::team::entities::MpLevelEntity;
 use tracing::debug;
 
 use crate::client::ClientGadget;
 use crate::gadget::Gadget;
 use crate::monster::Monster;
-use crate::monster::level::dungeon_revise_level;
+use crate::monster::level::{dungeon_revise_level, owner_world_level};
 use crate::vehicle::top_owner;
 
 /// Where an `ElementLevelCo` target stands, which official reads its level from.
@@ -33,12 +37,22 @@ enum Place {
     Dungeon {
         revise_level: u32,
     },
-    /// A scene an `AreaLevelOverrideMixin` holder stands in, outside a dungeon.
-    Overridden {
+    /// Outside a dungeon, the world level adjusted override or layout area level.
+    Area {
         level: u32,
     },
+    /// A pack without level layouts, where a monster's own level stands in.
     OpenWorldMonster,
+    /// No area (official's 0 has no row), or a non-monster without layouts: the client's stands.
     OpenWorld,
+}
+
+/// Whose level an overgrow core's caster reads, as official `getElementLevel` sorts it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CasterSide {
+    Avatar,
+    MpLevel,
+    Other,
 }
 
 /// Official `setSystemValueToOverrideMapHandler`, with 7.2's configured `level`.
@@ -52,7 +66,7 @@ pub(crate) fn set_system_value_to_override_map(
     };
     let configured = try_eval(world, ctx, &action.type_name, &params.level);
     let own = creature_level(world, ctx.target);
-    let place = place(world, ctx.target);
+    let place = place(world, ctx.target, position(world, ctx.target), ctx.target);
     let Some(level) = system_value_level(params.value_type, configured, place, own) else {
         debug!("{}: no level for {}", ctx.target, params.key);
         return Ok(());
@@ -65,6 +79,7 @@ pub(crate) fn set_system_value_to_override_map(
 
     let add_hurt = mastery_or_zero(world, ctx.target, MasteryCurve::AddHurt);
     let value = row.system_value(params.value_type, add_hurt);
+    debug!("{}: {} at level {level}", ctx.target, params.key);
     set_server_override(world, ctx, &params.key, value);
     Ok(())
 }
@@ -107,7 +122,10 @@ pub(crate) fn set_overgrow_damage_to_global_value(
         .sender
         .and_then(|uid| world.resource::<PlayerIndex>().get(uid))
         .and_then(|player| current_avatar(world, player));
-    if sender_avatar.is_none() || world.get::<Gadget>(ctx.entity).is_none() {
+    let Some(sender_avatar) = sender_avatar else {
+        return Ok(());
+    };
+    if world.get::<Gadget>(ctx.entity).is_none() {
         return Ok(());
     }
     let trigger = params.reaction_trigger_type;
@@ -117,7 +135,13 @@ pub(crate) fn set_overgrow_damage_to_global_value(
     };
     let (caster, is_avatar) = avatar_side(world, caster);
     let own = creature_level(world, caster);
-    let Some(level) = overgrow_level(is_avatar, place(world, caster), own) else {
+    let place = place(world, ctx.entity, position(world, sender_avatar), caster);
+    let side = match is_avatar {
+        true => CasterSide::Avatar,
+        false if world.get::<MpLevelEntity>(caster).is_some() => CasterSide::MpLevel,
+        false => CasterSide::Other,
+    };
+    let Some(level) = overgrow_level(side, place, own) else {
         debug!("{}: no element level for the overgrow core", ctx.entity);
         return Ok(());
     };
@@ -180,12 +204,18 @@ fn overgrow_reaction(trigger: OvergrowTrigger) -> (&'static str, ReactionType) {
 }
 
 /// Official `getElementLevel`: an avatar side's own level, else the place's as for system values.
-fn overgrow_level(is_avatar: bool, place: Place, own: Option<u32>) -> Option<u32> {
-    if is_avatar {
-        return own;
+fn overgrow_level(side: CasterSide, place: Place, own: Option<u32>) -> Option<u32> {
+    match side {
+        CasterSide::Avatar => own,
+        // Official clamps its world level by `bigWorldEnvironmentDamageClamp`, still unrecovered.
+        CasterSide::MpLevel => match place {
+            Place::Dungeon { revise_level } => Some(revise_level),
+            _ => None,
+        },
+        CasterSide::Other => {
+            system_value_level(SystemValueType::ElementLevelCo, Some(-1.0), place, own)
+        }
     }
-
-    system_value_level(SystemValueType::ElementLevelCo, Some(-1.0), place, own)
 }
 
 /// Official B1: the reaction's add hurt and the mastery curve, plus a variation core's deltas.
@@ -226,8 +256,15 @@ fn mastery_or_zero(world: &World, target: Entity, curve: MasteryCurve) -> f32 {
     })
 }
 
-fn place(world: &World, target: Entity) -> Place {
-    let Some(at) = world.get::<InScene>(target) else {
+fn position(world: &World, entity: Entity) -> Option<Vec3> {
+    world
+        .get::<Transform>(entity)
+        .map(|transform| transform.pos)
+}
+
+/// Official reads the scene of `in_scene`'s entity at `pos`; `subject` is whose level stands in.
+fn place(world: &World, in_scene: Entity, pos: Option<Vec3>, subject: Entity) -> Place {
+    let Some(at) = world.get::<InScene>(in_scene) else {
         return Place::OffScene;
     };
 
@@ -235,14 +272,35 @@ fn place(world: &World, target: Entity) -> Place {
     if let Some(revise_level) = dungeon_revise_level(world, at.scene) {
         return Place::Dungeon { revise_level };
     }
-    if let Some(level) = area_level_override(world, at.scene) {
-        return Place::Overridden { level };
+
+    let data = &world.resource::<GameData>().0;
+    let layouts = &data.scene().level_layouts;
+    let laid_out = world
+        .get::<SceneRoot>(at.scene)
+        .and_then(|root| layouts.get(&root.id))
+        .zip(pos)
+        .and_then(|(layout, pos)| layout.area_level(pos));
+    let overridden = area_level_override(world, at.scene);
+    if let Some(level) = area_level(data, owner_world_level(world), overridden, laid_out) {
+        return Place::Area { level };
     }
 
-    match world.get::<Monster>(target) {
-        Some(_) => Place::OpenWorldMonster,
-        None => Place::OpenWorld,
+    match world.get::<Monster>(subject) {
+        Some(_) if layouts.is_empty() => Place::OpenWorldMonster,
+        _ => Place::OpenWorld,
     }
+}
+
+/// The override as the 7.2 client's getter, else 3.4's layout level (no 0.001 edge slack).
+fn area_level(
+    data: &ResourcePack,
+    world_level: u32,
+    overridden: Option<u32>,
+    laid_out: Option<u32>,
+) -> Option<u32> {
+    let level = overridden.or(laid_out)?;
+    // The 7.2 client's `getAdjustedLevel` never goes below the base; official 3.4's can.
+    Some(adjust_monster_level(data, world_level, level).max(level))
 }
 
 /// A 7.2 `level` at or above 0 is used as given, an unset one writes nothing; below 0, official's.
@@ -263,10 +321,8 @@ fn system_value_level(
     match place {
         Place::OffScene => None,
         Place::Dungeon { revise_level } => Some(revise_level),
-        Place::Overridden { level } => Some(level),
-        // The pack lacks official's area level; a monster's own level is the fallback.
+        Place::Area { level } => Some(level),
         Place::OpenWorldMonster => own,
-        // A gadget's or avatar's own level is far off its area's; writing none keeps the client's.
         Place::OpenWorld => None,
     }
 }
@@ -275,14 +331,61 @@ fn system_value_level(
 mod tests {
     use open_shen_proto::game::GadgetBornType;
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
+    use open_shen_resources::{LevelLayout, SceneTables};
     use open_shen_types::{AvatarId, GadgetId, Uid};
     use open_shen_world_ability::InstancedAbilityId;
 
     use super::*;
     use crate::client::{ClientGadgetEcho, ClientGadgetLife};
     use crate::consts::GadgetType;
+    use crate::testing::{BIG_WORLD, Harness, OWNER, SLIME, pack, scene_tables};
 
     const DUNGEON: Place = Place::Dungeon { revise_level: 25 };
+
+    /// One level 30 area, x and z -100 to 300, in a block holding the whole test scene.
+    const LAYOUT: &str = r#"{"blocks": [{"min": {"x": -2000, "z": -2000},
+        "max": {"x": 2000, "z": 2000},
+        "levelAreas": [{"id": 1, "level": 30, "polygonData": {
+            "minArea": {"x": -100, "z": -100}, "maxArea": {"x": 300, "z": 300},
+            "roadPoints": [{"x": -100, "z": -100}, {"x": 300, "z": -100}, {"x": 300, "z": 300},
+                {"x": -100, "z": 300}]}}]}]}"#;
+
+    fn laid_out_pack() -> ResourcePack {
+        let mut data = pack();
+        let layout: LevelLayout = serde_json::from_str(LAYOUT).unwrap();
+        data.set_scene(SceneTables {
+            level_layouts: [(BIG_WORLD, layout)].into(),
+            ..scene_tables()
+        });
+        data
+    }
+
+    /// A slime spawned at (150, 0, 150) of the big world, the owner at `world_level`.
+    fn slime_in(data: ResourcePack, world_level: u32) -> (Harness, Entity) {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {SLIME}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 30 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let at = Vec3::new(150.0, 0.0, 150.0);
+        let mut harness = Harness::with_data(&[(7, at, source.as_str())], data);
+        let player = harness.player(OWNER);
+        harness
+            .world
+            .entity_mut(player)
+            .insert(WorldLevel(world_level));
+
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let slime = harness.monster(group, 1).unwrap();
+        (harness, slime)
+    }
+
+    fn place_of(harness: &Harness, target: Entity) -> Place {
+        let world = &harness.world;
+        place(world, target, position(world, target), target)
+    }
 
     fn gadget(owner: Option<Entity>) -> Gadget {
         Gadget {
@@ -413,7 +516,7 @@ mod tests {
     #[test]
     fn an_element_level_co_reads_the_scene_s_area_level_override() {
         let element = SystemValueType::ElementLevelCo;
-        let overridden = Place::Overridden { level: 20 };
+        let overridden = Place::Area { level: 20 };
 
         assert_eq!(
             system_value_level(element, Some(-1.0), overridden, Some(72)),
@@ -423,19 +526,91 @@ mod tests {
             system_value_level(element, Some(-1.0), overridden, None),
             Some(20)
         );
-        assert_eq!(overgrow_level(false, overridden, Some(72)), Some(20));
+        assert_eq!(
+            overgrow_level(CasterSide::Other, overridden, Some(72)),
+            Some(20)
+        );
+    }
+
+    #[test]
+    fn the_area_level_is_the_override_else_the_layout_s() {
+        let data = pack();
+
+        assert_eq!(area_level(&data, 0, Some(20), Some(30)), Some(20));
+        assert_eq!(area_level(&data, 0, None, Some(30)), Some(30));
+        assert_eq!(area_level(&data, 0, None, None), None);
+    }
+
+    #[test]
+    fn the_area_level_is_adjusted_by_the_world_level() {
+        let data = pack();
+
+        assert_eq!(area_level(&data, 8, Some(20), None), Some(85));
+        assert_eq!(area_level(&data, 1, Some(20), None), Some(25));
+        assert_eq!(area_level(&data, 8, None, Some(30)), Some(90));
+    }
+
+    #[test]
+    fn a_world_level_without_a_row_keeps_the_area_level() {
+        let data = pack();
+
+        assert_eq!(area_level(&data, 5, Some(20), None), Some(20));
+    }
+
+    #[test]
+    fn the_adjusted_area_level_never_drops_below_its_base() {
+        let data = pack();
+
+        assert_eq!(area_level(&data, 1, Some(50), None), Some(50));
+        assert_eq!(area_level(&data, 1, None, Some(50)), Some(50));
+    }
+
+    #[test]
+    fn an_open_world_target_reads_its_layout_area_at_the_world_level() {
+        let (harness, slime) = slime_in(laid_out_pack(), 8);
+
+        assert_eq!(place_of(&harness, slime), Place::Area { level: 90 });
+    }
+
+    #[test]
+    fn with_layouts_a_monster_outside_every_area_gets_no_level() {
+        let (mut harness, slime) = slime_in(laid_out_pack(), 8);
+
+        let outside = Vec3::new(1500.0, 0.0, 1500.0);
+        harness.world.get_mut::<Transform>(slime).unwrap().pos = outside;
+
+        assert_eq!(place_of(&harness, slime), Place::OpenWorld);
+    }
+
+    #[test]
+    fn a_target_without_a_position_reads_no_layout_area() {
+        let (mut harness, slime) = slime_in(laid_out_pack(), 8);
+
+        harness.world.entity_mut(slime).remove::<Transform>();
+
+        assert_eq!(place_of(&harness, slime), Place::OpenWorld);
+    }
+
+    #[test]
+    fn without_layouts_a_monster_still_stands_in_with_its_own_level() {
+        let (harness, slime) = slime_in(pack(), 8);
+
+        assert_eq!(place_of(&harness, slime), Place::OpenWorldMonster);
     }
 
     #[test]
     fn a_player_level_type_ignores_the_area_level_override() {
         let shield = SystemValueType::PlayerShieldLevelCo;
-        let overridden = Place::Overridden { level: 20 };
+        let overridden = Place::Area { level: 20 };
 
         assert_eq!(
             system_value_level(shield, Some(-1.0), overridden, Some(72)),
             Some(72)
         );
-        assert_eq!(overgrow_level(true, overridden, Some(90)), Some(90));
+        assert_eq!(
+            overgrow_level(CasterSide::Avatar, overridden, Some(90)),
+            Some(90)
+        );
     }
 
     #[test]
@@ -469,20 +644,44 @@ mod tests {
     #[test]
     fn an_avatar_side_caster_reads_its_own_level_wherever_it_stands() {
         for place in [DUNGEON, Place::OpenWorld, Place::OffScene] {
-            assert_eq!(overgrow_level(true, place, Some(90)), Some(90));
+            assert_eq!(
+                overgrow_level(CasterSide::Avatar, place, Some(90)),
+                Some(90)
+            );
         }
-        assert_eq!(overgrow_level(true, DUNGEON, None), None);
+        assert_eq!(overgrow_level(CasterSide::Avatar, DUNGEON, None), None);
+    }
+
+    #[test]
+    fn an_mp_level_caster_gets_no_level_outside_a_dungeon() {
+        let mp_level = CasterSide::MpLevel;
+
+        assert_eq!(overgrow_level(mp_level, DUNGEON, None), Some(25));
+        assert_eq!(
+            overgrow_level(mp_level, Place::Area { level: 90 }, None),
+            None
+        );
+        assert_eq!(overgrow_level(mp_level, Place::OpenWorld, None), None);
     }
 
     #[test]
     fn another_caster_reads_the_place_s_level_as_an_element_level_co() {
-        assert_eq!(overgrow_level(false, DUNGEON, Some(90)), Some(25));
         assert_eq!(
-            overgrow_level(false, Place::OpenWorldMonster, Some(72)),
+            overgrow_level(CasterSide::Other, DUNGEON, Some(90)),
+            Some(25)
+        );
+        assert_eq!(
+            overgrow_level(CasterSide::Other, Place::OpenWorldMonster, Some(72)),
             Some(72)
         );
-        assert_eq!(overgrow_level(false, Place::OpenWorld, Some(1)), None);
-        assert_eq!(overgrow_level(false, Place::OffScene, Some(90)), None);
+        assert_eq!(
+            overgrow_level(CasterSide::Other, Place::OpenWorld, Some(1)),
+            None
+        );
+        assert_eq!(
+            overgrow_level(CasterSide::Other, Place::OffScene, Some(90)),
+            None
+        );
     }
 
     #[test]

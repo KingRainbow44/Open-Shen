@@ -2564,7 +2564,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         }
     }
     println!("{total} sites, server kinds (sites, invalid): {kinds:?}");
-    assert_eq!(total, 383_715);
+    assert_eq!(total, 383_718);
     let expected = [
         ("AddClimateMeter", (36, 0)),
         ("AddHPDebts", (22, 0)),
@@ -3198,6 +3198,22 @@ fn the_real_pack_player_rows_match_the_7_2_data() {
         .map(|row| row.avatar_id)
         .collect();
     assert_eq!(heroes, [AvatarId(10000005), AvatarId(10000007)]);
+}
+
+#[test]
+fn the_real_pack_level_layout_reads_its_area_levels() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
+
+    let Some(teyvat) = resources.scene().level_layouts.get(&SceneId(3)) else {
+        eprintln!("the pack has no scene 3 level layout");
+        return;
+    };
+    assert_eq!(teyvat.area_level(Vec3::new(1800.0, 0.0, -1300.0)), Some(5));
+    assert_eq!(teyvat.area_level(Vec3::new(1200.0, 0.0, -900.0)), Some(30));
 }
 
 #[test]

@@ -7,6 +7,7 @@ pub(crate) mod entity;
 pub(crate) mod gadget;
 pub(crate) mod global_combat;
 pub(crate) mod level_entity;
+pub(crate) mod level_layout;
 pub(crate) mod quest;
 pub(crate) mod scene_npc_born;
 pub(crate) mod scene_point;

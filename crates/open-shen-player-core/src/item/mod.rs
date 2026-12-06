@@ -68,7 +68,7 @@ pub use relic_upgrade::{
 };
 pub use stacks::{
     ActivityCoins, ChargeBackError, Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack,
-    charge_back, count, real_balance, set_debt,
+    UsedUnlocks, charge_back, count, real_balance, set_debt,
 };
 pub use use_item::{
     ItemEffect, UseOpClaims, UsePlan, UseTarget, UseTargets, check_use, claim_use_op, consume,
@@ -129,8 +129,8 @@ pub enum ItemClass {
     UsedOnGain,
 }
 
-/// The `useOnGain` ops; codex, card game, dungeon, slab and exploration run theirs on `ItemUsed`.
-const ON_GAIN_OPS: [ItemUseOp; 20] = [
+/// The `useOnGain` ops; features run some on `ItemUsed`, and the 7.2-only unlocks are only kept.
+const ON_GAIN_OPS: [ItemUseOp; 24] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
     ItemUseOp::GainAvatar,
@@ -151,6 +151,10 @@ const ON_GAIN_OPS: [ItemUseOp; 20] = [
     ItemUseOp::AddRegionalPlayVar,
     ItemUseOp::OpenRandomChest,
     ItemUseOp::AddPhlogiston,
+    ItemUseOp::MusicGameBookUnlockTheme,
+    ItemUseOp::UnlockProfileFrame,
+    ItemUseOp::AddAlchemySimItem,
+    ItemUseOp::UnlockIceCreatureGadget,
 ];
 
 /// Virtual items that are applied on gain and never stored.
@@ -630,6 +634,39 @@ mod tests {
             item_use: vec![ItemUse {
                 use_op,
                 use_param: vec!["0".to_owned()],
+            }],
+            ..MaterialRow::default()
+        };
+        let rows = (1..).zip(ops).map(row).collect();
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_weapon(WeaponTables::default());
+        pack.set_item(ItemTables {
+            materials: Table::from_rows("materials", rows).unwrap(),
+            ..ItemTables::default()
+        });
+
+        for (id, op) in (1..).zip(ops) {
+            let class = classify(&pack, ItemId(id));
+            assert_eq!(class, Some(ItemClass::UsedOnGain), "{op:?}");
+        }
+    }
+
+    #[test]
+    fn the_7_2_only_unlock_ops_are_used_on_gain() {
+        let ops = [
+            ItemUseOp::MusicGameBookUnlockTheme,
+            ItemUseOp::UnlockProfileFrame,
+            ItemUseOp::AddAlchemySimItem,
+            ItemUseOp::UnlockIceCreatureGadget,
+        ];
+        let row = |(id, use_op)| MaterialRow {
+            id: ItemId(id),
+            item_type: ItemType::Material,
+            stack_limit: 1,
+            use_on_gain: true,
+            item_use: vec![ItemUse {
+                use_op,
+                use_param: vec!["1".to_owned()],
             }],
             ..MaterialRow::default()
         };

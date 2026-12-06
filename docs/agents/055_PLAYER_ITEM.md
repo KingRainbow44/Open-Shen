@@ -149,8 +149,17 @@ all `ITEM_USE_GAIN_NAME_CARD`, `ITEM_USE_UNLOCK_PROFILE_PICTURE`, `ITEM_USE_GAIN
 `ITEM_USE_ADD_WEAPON_SKIN`, `ITEM_USE_UNLOCK_AVATAR_TRACE`, `ITEM_USE_UNLOCK_CODEX`,
 `ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY` (on the `ChooseAvatar` avatar), `ITEM_USE_OPEN_RANDOM_CHEST`,
 `ITEM_USE_ADD_PHLOGISTON` or one of the four
-`ITEM_USE_GAIN_GCG_*` (card, face, back, field) is `UsedOnGain` (054, 056, 067, 074);
-one with any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and
+`ITEM_USE_GAIN_GCG_*` (card, face, back, field) is `UsedOnGain` (054, 056, 067, 074).
+So is one of the 7.2-only unlock ops no feature here runs (`ITEM_USE_MUSIC_GAME_BOOK_UNLOCK_THEME`,
+`ITEM_USE_UNLOCK_PROFILE_FRAME`, `ITEM_USE_ADD_ALCHEMY_SIM_ITEM`,
+`ITEM_USE_UNLOCK_ICE_CREATURE_GADGET`): 3.4 has no handler for them, and its `autoUseItem` still
+uses the item and sends `UseItemEvent` while `internalUseItem`'s default does nothing, so the
+item is used, `ItemUsed` emitted and nothing stored in the bag (ACC-344). Its id joins the
+player's saved `UsedUnlocks` set (orchestrator, 12-06), so the goods' buy limit 1 or a one-time
+reward spent now is not lost: the feature that applies the unlock later reads the set (the item's
+param 0 names the theme, frame or gadget). Nothing is sent. What each unlocks and the notify the
+7.2 client reads it from is client recovery (none of their messages is in the 7.2 dump).
+One with any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and
 `grant` reports it unknown, rather than storing what official applies. So does a chest whose
 drop, param 0, no drop table has, so a buy or claim of it charges nothing (31 7.2 chests;
 `079#on-gain-chest-drops`).
@@ -1460,7 +1469,8 @@ is shared; checked against the 7.2 dump).
 
 Tag `player-core/items`, scope `Player`, schema 1. `changed`:
 `changed_on_root::<ItemStacks>`, `ItemHistory`, `ItemCooldowns`, `CurrencyDebt`,
-`MaterialDeletes`, `DeleteReturns`, `ItemLimitRecords`, `DropCounts`, `ObtainTotals`, or
+`MaterialDeletes`, `DeleteReturns`, `ItemLimitRecords`, `DropCounts`, `ObtainTotals`,
+`UsedUnlocks`, or
 `changed_on_objects::<Weapon>`,
 `Reliquary`, `EquipLock`. The tag claims every weapon and artifact entity it lists
 (`LoadCx::claim`); `TrialEquip` entities are skipped on save.
@@ -1479,6 +1489,7 @@ message ItemCompBin {
   map<uint32, ItemLimitRecordBin> item_limits = 10;  // limit type code to its record
   DropCountsBin drop_counts = 11;
   map<uint32, uint32> obtain_totals = 12;         // item id to all ever obtained
+  repeated uint32 used_unlocks = 17;              // 7.2-only unlock items used on gain
 }
 message ItemLimitRecordBin { fixed64 last_refresh_ms = 1; repeated ItemLimitCountBin counts = 2; }
 message DropCountsBin { fixed64 daily_refresh_ms = 1; map<uint32, uint32> daily = 2;
@@ -1498,6 +1509,7 @@ Load rules (agent):
 - A stack or equipment whose item id is no longer in the pack is kept unchanged and not sent to the
   client (`warn!` once per id), so a pack rollback does not destroy items.
 - A guid seen twice keeps the first and logs `error!`.
+- A save without `used_unlocks` loads with no `UsedUnlocks`, the same as one that used none.
 - Migrations follow 015: a meaning change bumps the schema and adds an `upgrade_v<n>` step with a
   saved payload test. New fields get their lines in the crate's lock file (007, 010).
 - 021's one blob per tag (all equipment in this one) is measured here once a full account exists.
@@ -2798,3 +2810,28 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   applies nothing under `Add` or `Set`, so no runtime read of it can tell what official adds;
   the guess stays and the packets that settle it are in 079 "Phlogiston wind refill"
   (`079#phlogiston-wind-refill`).
+- [12-06-2026] (03:11:32) Built on `fix/player-core-music-theme-grant` (B-61): the music game
+  book themes (319001 to 319026, shop 2200) were refused with `FAIL` because `classify` answered
+  `None` for their `ITEM_USE_MUSIC_GAME_BOOK_UNLOCK_THEME`, an op `ON_GAIN_OPS` lacked, so the
+  shop's grant check refused the buy. 017's `ItemUseOp` gains it and the other 7.2-only unlock
+  ops of `useOnGain` rows granted by a shop or reward (`UNLOCK_PROFILE_FRAME` 216001 to 216011,
+  `ADD_ALCHEMY_SIM_ITEM` 120815 on, `UNLOCK_ICE_CREATURE_GADGET` 121713 and 223301 to 223307);
+  all four join `ON_GAIN_OPS` and are used with no effect, as 3.4's `autoUseItem` and
+  `internalUseItem` default (Item classes). Left as they were, still `None`: the 3.4 ops grant
+  cannot apply on gain yet (`ADD_CUR_HP`, `ADD_SERVER_BUFF`, `ADD_ITEM`, and `ADD_ITEM` with the
+  7.2 `SET_OPEN_STATE` on 121657 and 121737), the particles the seam's pickup applies (energy,
+  and the 7.2 `ADD_MAGNET_POWER` and `ADD_SNEZHNAYA_*` adsorbates), and the 38 `useOnGain` rows
+  with no op, whose 7.2 `itemUse` may be stripped. Tests, seen failing first: resources
+  `the_7_2_only_unlock_ops_read_as_their_own_ops`, player-core
+  `the_7_2_only_unlock_ops_are_used_on_gain`,
+  `a_music_game_book_theme_is_granted_used_and_never_stored` and the real-pack
+  `every_7_2_item_of_a_7_2_only_unlock_op_is_used_on_gain`. In-game: FEA-40's theme buy, ACC-344,
+  not run.
+- [12-06-2026] (05:30:00) Fixed on `fix/player-core-music-theme-grant` after review: a buy (limit
+  1) or one-time reward of a 7.2-only unlock item spent its cost and kept nothing, so the unlock
+  could never be replayed. The used item id now joins the player's `UsedUnlocks`, saved as
+  `ItemCompBin.used_unlocks` (17) in `player-core/items` (Item classes, Persistence); no notify.
+  Tests, seen failing first: player-core `a_7_2_only_unlock_used_on_gain_is_recorded`,
+  `used_unlocks_survive_a_relog` and
+  `a_save_from_before_used_unlocks_loads_with_none_and_records_the_next`. In-game: ACC-344, not
+  run.

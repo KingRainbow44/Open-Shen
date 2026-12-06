@@ -1562,3 +1562,15 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   group link bundles 51740101 to 51740106 list each row's group alone. The groups have no script
   in the pack, so no chest confirms the list by value. Not yet in the map; 017 reads both through
   aliases (062).
+- [12-06-2026] On `docs/client-recovery-12-06-1`, PLT-287's order-only pairs and candidates, client
+  recovery by static read of the 7.2 dump (nothing for 079): 7.2 names a member by a per-version
+  hash of its original name, so one name gives one key in every class of the client (044 Progress
+  12-06 uses it for the ability configs), and a key the name map lacks could be placed by a class
+  where the pack tool already names the same member. None of the open keys can be: `MatchExcelConfigData`'s
+  `JNFFFEJOJCH` and `KPJOLGGKMLH`, `DraftExcelConfigData`'s `MMAEHAEJPDE`,
+  `ReputationLevelExcelConfigData`'s `LBPGCPBMBBK` and `OOHICIKJAHN`,
+  `RoutineTypeExcelConfigData`'s `AGOEELJPFGM` and `JBCBBJKPJNC` and
+  `AvatarWeaponSkinExcelConfigData`'s `OHIOEHOEJMI` and `NJOCABMDBMO` occur in their own row class
+  only, and `BattlePassScheduleExcelConfigData`'s `KJCEFNKLGBO` and `KMGNKDNHNOM` also only in
+  `BeyondBattlePassScheduleExcelConfigData`'s, which leaves both obfuscated too. The rows stay as
+  the table above says.

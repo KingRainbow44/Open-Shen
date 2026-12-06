@@ -129,6 +129,7 @@ message ItemCompBin
   field 14 reward_counts DropCountsBin implicit
   field 15 guarantee_depots map<uint32,GuaranteeDepotBin> repeated
   field 16 activity_coins map<uint32,uint32> repeated
+  field 17 used_unlocks uint32 repeated
 message ItemLimitCountBin
   field 1 item_type uint32 implicit
   field 2 index_value uint32 implicit

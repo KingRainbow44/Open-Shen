@@ -86,7 +86,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   obtained at the used count and never stored, the rest of the line logged and reported lost.
   A book's `ITEM_USE_UNLOCK_CODEX`, the four `ITEM_USE_GAIN_GCG_*` ops and a maze time item's
   `ITEM_USE_ADD_DUNGEON_COND_TIME` run nothing here: the codex, feature-gcg and the game seam's
-  dungeon glue act on the `ItemUsed`.
+  dungeon glue act on the `ItemUsed`. An item of the four 7.2-only unlock ops (music game book
+  theme, profile frame, alchemy simulation item, ice creature gadget) is only added to the
+  player's `UsedUnlocks`.
 - `guarantee.rs`: The artifact main stat guarantee, official `generateReliquaryMainPropId` past
   the plain roll: `MainPropGuarantees` (official `reliquary_guarantee_depot_map_`, per guarantee
   depot each guarantee row's `GuaranteeCount`), `guarantee_depot` (a rank 5 artifact whose main
@@ -103,8 +105,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
   name card, profile picture, gain avatar, weapon skin, trace effect, extra prop, book unlock
   codex, slab buff
-  (a `Material` when its buff has no row), random chest, phlogiston and card game card,
-  face, back and field ops,
+  (a `Material` when its buff has no row), random chest, phlogiston, card game card,
+  face, back and field ops, and the four 7.2-only unlock ops,
   furniture, artifacts the pack's weights can roll, and a city's reputation exp item, the
   treasure map token, the slab token, the fleur fair token and the chess exp, obtained for their
   feature to apply),
@@ -145,8 +147,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   despawns them), `ItemsLost`; paying resin calls 054's `resin::on_changed`.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
   history, the cooldowns, the currency debt, the main stat guarantee counts, the expiry batches, the owed delete returns, the
-  item limit counts, the drop row, limit type and reward counts and the obtain totals; trial gear
-  is not saved.
+  item limit counts, the drop row, limit type and reward counts, the obtain totals and the
+  `UsedUnlocks`; trial gear is not saved.
 - `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new` (the main roll through the guarantee), and `rollable`, which `classify` asks: true only when
@@ -158,7 +160,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `roll_power_up` (official `randomPowerUpRate`, 1 when no row is weighted), `upgrade`, the
   `ReliquaryUpgradeReq` handler and the `RelicUpgraded` event; a worn artifact's avatar props are
   rebuilt.
-- `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory` (`contains`), `count`, `CurrencyDebt`,
+- `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory` (`contains`), `UsedUnlocks` (`contains`, the
+  7.2-only unlock items used on gain, none applied yet), `count`, `CurrencyDebt`,
   `set_debt` (the console's debt props), `charge_back` and `ChargeBackError` (official
   `subHcoinNegative`, the `ChargeBack` offline op's), `real_balance`, and `Currency` with its item
   ids, props, debt props, and not-enough and exceed-limit retcodes; `ActivityCoins`, the
