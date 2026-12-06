@@ -13,7 +13,8 @@ Each issue is one entry under its area: what goes wrong, then the workaround, or
 ```
 
 Areas not part of this playtest may not work at all: limited-time events, the Serenitea Pot,
-minigames, fishing, gadgets, expeditions, top-up and user-generated content.
+minigames, fishing, gadgets, expeditions, top-up, user-generated content, Imaginarium Theater,
+Stygian Onslaught and Stellar Reunion.
 
 ### Account and login
 
@@ -74,15 +75,13 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 
 - **An arena challenge event's selector opens no page when you press F, so its levels cannot be
   started.** None yet.
-- **Retrying a failed Spiral Abyss chamber may not let you confirm the blessing you picked
-  before.** Pick another blessing.
 - **Weekly bosses added after version 3.4, such as The Knave, give no reward: their chest won't
   open.** None yet. Dvalin, Childe, Azhdaha, La Signora, the Raiden Shogun and the Balladeer work.
 - **Some world boss and ley line reward chests won't open, mostly in regions added after version
   3.4.** None yet.
 - **The sandworm dodging challenges in Sumeru show no prompt, so they can't be started.** A
   server operator can start one for you with `worktop <config_id> <option> @<uid>` while you
-  stand beside its starter.
+  stand beside its starter. Once started, it shows only its countdown, not its challenge panel.
 - **In a character challenge domain, such as Jean's, Leave Domain on the pause menu only closes
   the menu.** Relog to leave the domain.
 - **A world challenge in an area that the game never loads on its own shows no challenge banner
@@ -99,6 +98,10 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   "Character has insufficient Fighting Spirit".** Open with another character and switch to her
   once one of your characters has used a normal attack.
 - **The weekly guest page's Lucky Coin progress bar stays empty.** None yet.
+- **Heated Battle Mode can't be played alone: when the match against the AI is found, Accept on
+  the prompt does nothing and the match is dismissed.** Queue at the same time as another player.
+- **After Reptilian Rage raises a character's Max HP, its card can show 1 HP less than it has.**
+  None needed: the duel uses the right HP.
 - **Your Invokation level can stay at 2 with a full experience bar until the card game quest that
   raises it (quest 70666) ends, so the deck slots and rewards of later levels stay locked.** Ask
   the server operator to run `quest finish-parent 70666`.
@@ -125,6 +128,8 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **The Adventurer's Handbook shows no claims-left line for a world boss's reward.** None yet.
 - **An achievement added after version 3.4, or one tied to an event, may not count your
   progress.** None yet.
+- **The achievement for defeating four enemies with Superconduct within two seconds never
+  completes.** None yet.
 - **The seat in the hands of Mondstadt's Statue of the Anemo Archon offers no Sit prompt, so its
   hidden achievement can't be earned.** None yet.
 - **Riding a wind current doesn't add its tip to the tips list.** None needed.
@@ -144,6 +149,9 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **After a co-op domain, leaving the host's world can put you in your own world where the host's
   domain entrance stands, not where you were before joining.** A fix is merged; its in-game check
   is pending. Teleport to a waypoint.
+- **On the all-in-one server, a busy machine can disconnect every player at once, most often
+  during co-op.** Return to the title screen and log in again; if that fails, the server operator
+  restarts the server. Run the all-in-one server on a machine with CPU and memory to spare.
 
 ### Resin and crafting
 
@@ -158,6 +166,9 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   server has swapped its memory out.** Give the game server enough memory that it does not swap.
 - **Setting `[game.segment_crc] dir` makes every 7.2 client crash a few seconds after login.**
   Leave it unset, the default.
+- **Private chat between friends on different game servers, and social records split across
+  several multi partitions, need the multi-server deployment.** The all-in-one server runs one
+  game server and one multi, so it never meets either case.
 - **Two `player import` runs for the same player at the same time can leave that player with a mix
   of both saves.** Run one import per player at a time.
 

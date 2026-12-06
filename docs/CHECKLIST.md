@@ -405,77 +405,73 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (275 tests): ACC-20, ACC-250, ACC-44, ACC-69, ACC-186, WLD-78, WLD-110, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-276, WLD-308, CMB-77, CMB-104, CMB-168, DUN-84, QST-84, QST-129, QST-130, QST-168, QST-171, FEA-47, FEA-135, FEA-161, FEA-165, FEA-219, HOM-23, HOM-43, HOM-55, HOM-61, HOM-64, HOM-66, HOM-69, HOM-82, GCG-42, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, ACC-271, CMB-163, DUN-111, WLD-261, ACC-42, GCG-41, QST-16, WLD-406, MP-63, MP-17, MP-22, MP-24, MP-71, MP-37, MP-38, MP-39, MP-42, PLT-153, WLD-70, GCG-102, HOM-42, CMB-166, HOM-77, WLD-49, WLD-72, WLD-258, GCG-106, QST-222, FEA-174, FEA-176, GCG-104, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, WLD-302, FEA-285, WLD-326, WLD-413, PRO-81, FEA-380, PRO-261, FEA-382, FEA-383, DUN-116, FEA-216, FEA-328, FEA-388, FEA-389, FEA-390, FEA-393, FEA-394, DUN-45, FEA-391, WLD-418, HOM-109, WLD-291, WLD-102, FEA-171, FEA-275, GCG-46, PLT-103, WLD-347, ACC-305, ACC-306, WLD-420, ACC-310, MP-73, MP-74, MP-12, MP-10, GCG-44, WLD-47, MP-75, MP-76, CMB-177, WLD-404, QST-113, ACC-159, ACC-325 (its two checks need three clients)
-- [ ] **Batch 2** Fresh account (32 tests): ACC-89, ACC-169, WLD-95, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-133, PLT-141, PLT-224, FEA-174, QST-281, QST-294, CMB-172, WLD-291, FEA-176, FEA-398, FEA-403, ACC-70, ACC-324
-- [ ] **Batch 3** Needs a pack edit (94 tests): WLD-87, WLD-117, WLD-118, WLD-190, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, DUN-21, ACC-101, QST-240, QST-269, FEA-176, QST-181, QST-237, WLD-113, WLD-221, WLD-222, WLD-254, WLD-305, DUN-94, QST-39, QST-253, QST-236, QST-246, FEA-137, FEA-138, FEA-220, HOM-108, GCG-104, FEA-234, QST-160, QST-167, FEA-381, FEA-318, WLD-62, WLD-324, QST-231, FEA-51, ACC-121, FEA-398, DUN-119, GCG-22
-- [ ] **Batch 4** Needs time shift / reset (49 tests): ACC-86, ACC-205, WLD-173, WLD-177, WLD-178, WLD-238, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-47, HOM-60, GCG-42, GCG-102, FEA-364, FUT-11, FUT-12, ACC-101, FEA-173, QST-114, FEA-266
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (200 tests): DUN-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-264, FEA-265, FEA-269, FEA-356, PRO-302, FEA-272, FEA-263, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358, FEA-279, FEA-280, FEA-342, FEA-284, FEA-334, FEA-255, WLD-343, WLD-388, WLD-389, FEA-346, FEA-283, PRO-159, PRO-320, FEA-369, GCG-65, FEA-267, FEA-343, FEA-285, ACC-173, QST-235, QST-236, QST-270, QST-263, QST-181, QST-271, FEA-367, FEA-368, WLD-325, WLD-326, WLD-329, PRO-173, FEA-228, FEA-234, FEA-380, FEA-382, FEA-216, FEA-328, FEA-388, FEA-393, FEA-394, WLD-110, FEA-391, FEA-392, FEA-395, FEA-396, FEA-397, WLD-349, WLD-331, FEA-172, FEA-235, FEA-246, FEA-249, FEA-256, FEA-266, FEA-401, WLD-425, PRO-182, FEA-403, FEA-337
-- [ ] **Batch 6** Serenitea Pot (own realm) (33 tests): WLD-333, WLD-174, WLD-77, HOM-28, HOM-46, HOM-47, HOM-55, HOM-56, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-83, HOM-84, PRO-138, PRO-139, HOM-77, HOM-57, HOM-21, HOM-80 (one of its checks needs a realm saved by a build before its virtual pieces were mapped), WLD-427, PRO-133
-- [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-10, GCG-13, GCG-41 (two of its checks need a pre-7.2 client), PRO-140, PRO-141, FEA-38, PRO-297
-- [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (11 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
-- [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (20 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241, PRO-97, FEA-160, FEA-162
-- [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (20 tests): ACC-149, QST-158, QST-167, QST-175, FEA-123, FEA-124, FEA-141, FEA-143, FEA-148, FEA-152, FEA-153, PRO-95, PRO-98
-- [ ] **Batch 11** Achievements and watchers (open world) (44 tests): QST-148, QST-150, QST-151, QST-162, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270, FEA-195, QST-292
-- [ ] **Batch 12** Galleries, event dungeons, mist trial (12 tests): WLD-173, WLD-184, WLD-327, WLD-330, WLD-339, WLD-381, WLD-382, QST-148, FEA-222, FEA-252, PRO-115
-- [ ] **Batch 13** Gadgets and widgets (31 tests): WLD-154, WLD-169, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-194, FEA-385, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, QST-244, FEA-197, WLD-410, FEA-372
-- [ ] **Batch 14** Shop, gacha, battle pass (19 tests): FEA-10, FEA-38, FEA-40, FEA-355, PRO-140, QST-255, FEA-376, FEA-378, FEA-379, QST-145, FEA-399, FEA-377, FEA-404, FEA-50
-- [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (32 tests): WLD-162, WLD-169, WLD-173, WLD-178, WLD-179, WLD-182, WLD-184, WLD-188, WLD-167, WLD-321, FEA-287, FEA-176, WLD-340, WLD-239
-- [ ] **Batch 16** Other (55 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, PRO-83, PRO-132, PRO-140, ACC-290, QST-129, CMB-132
-- [ ] **Batch 17** Card game duels (211 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-89, GCG-32, PRO-142, QST-37, GCG-2, GCG-16, GCG-29, GCG-30, GCG-35, GCG-42, GCG-50, GCG-105, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-292, GCG-100, GCG-101, GCG-49, GCG-67, GCG-81, GCG-113
-- [ ] **Batch 18** Server config and restarts (72 tests): ACC-10, ACC-86, ACC-95, WLD-52, WLD-190, WLD-193, WLD-210, WLD-214, WLD-228, WLD-229, WLD-276, CMB-5, CMB-27, CMB-126, CMB-132, CMB-133, CMB-143, CMB-30, CMB-65, CMB-88, DUN-28, DUN-87, DUN-51, QST-246, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-226, PRO-88, PRO-275, PLT-114, PLT-124, CMB-109, CMB-131, PLT-68, PLT-142, PLT-59, CMB-169, HOM-14, HOM-15, PLT-312, PLT-108, CMB-175
-- [ ] **Batch 19** Packet checks (read the gate trace) (109 tests): ACC-263, WLD-50, WLD-412, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-40, PRO-193, PRO-196, PRO-200, PRO-47, PRO-48, PRO-56, PRO-57, PRO-59, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-229, PRO-231, PRO-232, PRO-233, PRO-235, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-118, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, HOM-77, PRO-105, WLD-65, PRO-163, PRO-165, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-314, PRO-26, CMB-52, CMB-71, QST-291, PRO-322, FEA-243, CMB-164, WLD-105, PRO-127, CMB-38, ACC-333, PRO-326
-- [ ] **ACC 1.1** Logging in and the login burst (5 tests): ACC-248, ACC-12, ACC-18, ACC-15
+- [ ] **Batch 1** Co-op / second client (165 tests): ACC-20, ACC-250, ACC-44, ACC-69, ACC-186, WLD-78, WLD-110, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-276, WLD-308, CMB-77, CMB-104, CMB-168, DUN-84, QST-84, QST-129, QST-130, QST-168, QST-171, FEA-47, FEA-135, FEA-161, FEA-165, FEA-219, HOM-23, HOM-43, HOM-55, HOM-61, HOM-64, HOM-66, HOM-69, HOM-82, GCG-42, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, ACC-271, CMB-163, DUN-111, WLD-261, ACC-42, GCG-41, QST-16, WLD-406, MP-63, MP-17, MP-22, MP-24, MP-71, MP-37, MP-38, MP-39, MP-42, PLT-153, WLD-70, GCG-102, HOM-42, CMB-166, HOM-77, WLD-49, WLD-72, WLD-258, GCG-106, QST-222, FEA-174, FEA-176, GCG-104, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, WLD-302, FEA-285, WLD-326, WLD-413, PRO-81, FEA-380, PRO-261, FEA-382, FEA-383, DUN-116, FEA-216, FEA-328, FEA-388, FEA-389, FEA-390, FEA-393, FEA-394, DUN-45, FEA-391, WLD-418, HOM-109, WLD-291, WLD-102, FEA-171, FEA-275, GCG-46, PLT-103, WLD-347, ACC-305, ACC-306, WLD-420, ACC-310, MP-73, MP-74, MP-12, MP-10, GCG-44, WLD-47, MP-75, MP-76, CMB-177, WLD-404, QST-113, ACC-159, ACC-325 (its two checks need three clients)
+- [ ] **Batch 2** Fresh account (11 tests): ACC-89, ACC-169, WLD-95, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-133, PLT-141, PLT-224, FEA-174, QST-281, QST-294, CMB-172, WLD-291, FEA-176, FEA-398, FEA-403, ACC-70, ACC-324
+- [ ] **Batch 3** Needs a pack edit (49 tests): WLD-87, WLD-117, WLD-118, WLD-190, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, DUN-21, ACC-101, QST-240, QST-269, FEA-176, QST-181, QST-237, WLD-113, WLD-221, WLD-222, WLD-254, WLD-305, DUN-94, QST-39, QST-253, QST-236, QST-246, FEA-137, FEA-138, FEA-220, HOM-108, GCG-104, FEA-234, QST-160, QST-167, FEA-381, FEA-318, WLD-62, WLD-324, QST-231, FEA-51, ACC-121, FEA-398, DUN-119, GCG-22
+- [ ] **Batch 4** Needs time shift / reset (30 tests): ACC-86, ACC-205, WLD-173, WLD-177, WLD-178, WLD-238, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-47, HOM-60, GCG-42, GCG-102, FEA-364, FUT-11, FUT-12, ACC-101, FEA-173, QST-114, FEA-266
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (83 tests): DUN-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-264, FEA-265, FEA-269, FEA-356, PRO-302, FEA-272, FEA-263, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358, FEA-279, FEA-280, FEA-342, FEA-284, FEA-334, FEA-255, WLD-343, WLD-388, WLD-389, FEA-346, FEA-283, PRO-159, PRO-320, FEA-369, GCG-65, FEA-267, FEA-343, FEA-285, ACC-173, QST-235, QST-236, QST-270, QST-263, QST-181, QST-271, FEA-367, FEA-368, WLD-325, WLD-326, WLD-329, PRO-173, FEA-228, FEA-234, FEA-380, FEA-382, FEA-216, FEA-328, FEA-388, FEA-393, FEA-394, WLD-110, FEA-391, FEA-392, FEA-395, FEA-396, FEA-397, WLD-349, WLD-331, FEA-172, FEA-235, FEA-246, FEA-249, FEA-256, FEA-266, FEA-401, WLD-425, PRO-182, FEA-403, FEA-337
+- [ ] **Batch 6** Serenitea Pot (own realm) (17 tests): WLD-333, WLD-174, WLD-77, HOM-28, HOM-46, HOM-47, HOM-55, HOM-56, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-83, HOM-84, PRO-138, PRO-139, HOM-77, HOM-57, HOM-21, HOM-80 (one of its checks needs a realm saved by a build before its virtual pieces were mapped), WLD-427, PRO-133
+- [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (4 tests): GCG-5, GCG-10, GCG-13, GCG-41 (two of its checks need a pre-7.2 client), PRO-140, PRO-141, FEA-38, PRO-297
+- [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (2 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
+- [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (6 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241, PRO-97, FEA-160, FEA-162
+- [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (13 tests): ACC-149, QST-158, QST-167, QST-175, FEA-123, FEA-124, FEA-141, FEA-143, FEA-148, FEA-152, FEA-153, PRO-95, PRO-98
+- [ ] **Batch 11** Achievements and watchers (open world) (26 tests): QST-148, QST-150, QST-151, QST-162, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270, FEA-195, QST-292
+- [ ] **Batch 12** Galleries, event dungeons, mist trial (10 tests): WLD-173, WLD-184, WLD-327, WLD-330, WLD-339, WLD-381, WLD-382, QST-148, FEA-222, FEA-252, PRO-115
+- [ ] **Batch 13** Gadgets and widgets (11 tests): WLD-154, WLD-169, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-194, FEA-385, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, QST-244, FEA-197, WLD-410, FEA-372
+- [ ] **Batch 14** Shop, gacha, battle pass (6 tests): FEA-10, FEA-38, FEA-40, FEA-355, PRO-140, QST-255, FEA-376, FEA-378, FEA-379, QST-145, FEA-399, FEA-377, FEA-404, FEA-50
+- [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (8 tests): WLD-162, WLD-169, WLD-173, WLD-178, WLD-179, WLD-182, WLD-184, WLD-188, WLD-167, WLD-321, FEA-287, FEA-176, WLD-340, WLD-239
+- [ ] **Batch 16** Other (47 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, PRO-83, PRO-132, PRO-140, ACC-290, QST-129, CMB-132
+- [ ] **Batch 17** Card game duels (139 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-89, GCG-32, PRO-142, QST-37, GCG-2, GCG-16, GCG-29, GCG-30, GCG-35, GCG-42, GCG-50, GCG-105, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-292, GCG-100, GCG-101, GCG-49, GCG-67, GCG-81, GCG-113
+- [ ] **Batch 18** Server config and restarts (39 tests): ACC-10, ACC-86, ACC-95, WLD-52, WLD-190, WLD-193, WLD-210, WLD-214, WLD-228, WLD-229, WLD-276, CMB-5, CMB-27, CMB-126, CMB-132, CMB-133, CMB-143, CMB-30, CMB-65, CMB-88, DUN-28, DUN-87, DUN-51, QST-246, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-226, PRO-88, PRO-275, PLT-114, PLT-124, CMB-109, CMB-131, PLT-68, PLT-142, PLT-59, CMB-169, HOM-14, HOM-15, PLT-312, PLT-108, CMB-175
+- [ ] **Batch 19** Packet checks (read the gate trace) (73 tests): ACC-263, WLD-50, WLD-412, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-40, PRO-193, PRO-196, PRO-200, PRO-47, PRO-48, PRO-56, PRO-57, PRO-59, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-229, PRO-231, PRO-232, PRO-233, PRO-235, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-118, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, HOM-77, PRO-105, WLD-65, PRO-163, PRO-165, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-314, PRO-26, CMB-52, CMB-71, QST-291, PRO-322, FEA-243, CMB-164, WLD-105, PRO-127, CMB-38, ACC-333, PRO-326
+- [ ] **ACC 1.1** Logging in and the login burst (4 tests): ACC-248, ACC-12, ACC-18, ACC-15
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
 - [ ] **ACC 1.3** Leaving, saving and offline grants (4 tests): ACC-34, ACC-37, ACC-39, ACC-40
 - [ ] **ACC 1.5** Game server startup and configuration (1 test): ACC-52
 - [ ] **ACC 1.6** Profile: nickname, signature, birthday, name cards and pictures (1 test): ACC-57
 - [ ] **ACC 1.8** Player props, stamina and open states (4 tests): ACC-66, ACC-67, ACC-69
 - [ ] **ACC 1.9** Adventure rank and world level (1 test): ACC-75
-- [ ] **ACC 1.12** The bag: granting items (6 tests): ACC-337, ACC-344
-- [ ] **ACC 1.13** Bag limits and overflow (19 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
+- [ ] **ACC 1.12** The bag: granting items (1 test): ACC-337, ACC-344
+- [ ] **ACC 1.13** Bag limits and overflow (6 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (2 tests): ACC-103, ACC-104
-- [ ] **ACC 1.16** Item use and cooldowns (14 tests): ACC-114, ACC-299, ACC-304, ACC-305, ACC-308, ACC-310, ACC-342
+- [ ] **ACC 1.16** Item use and cooldowns (7 tests): ACC-114, ACC-299, ACC-304, ACC-305, ACC-308, ACC-310, ACC-342
 - [ ] **ACC 1.17** Weapons (1 test): ACC-341
-- [ ] **ACC 1.18** Artifacts (1 test): ACC-121
 - [ ] **ACC 1.19** Destroying, converting and expiring items (1 test): ACC-264
 - [ ] **ACC 1.20** Obtaining characters (1 test): ACC-126
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-307
-- [ ] **ACC 1.22** Talents and constellations (2 tests): ACC-137, ACC-138
+- [ ] **ACC 1.22** Talents and constellations (1 test): ACC-137, ACC-138
 - [ ] **ACC 1.24** Character stats and the character screen (3 tests): ACC-146
 - [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (4 tests): ACC-156, ACC-158, ACC-265, ACC-285
-- [ ] **ACC 1.27** Friendship (2 tests): ACC-160, ACC-336
+- [ ] **ACC 1.27** Friendship (1 test): ACC-160, ACC-336
 - [ ] **ACC 1.28** Expeditions (3 tests): ACC-162, ACC-166, ACC-168
-- [ ] **ACC 1.29** Trial and mirror characters (4 tests): ACC-169, ACC-171, ACC-172
-- [ ] **ACC 1.30** Renames and recommendations (4 tests): ACC-174, ACC-176, ACC-177
-- [ ] **ACC 1.31** Party setup (3 tests): ACC-178, ACC-179
-- [ ] **ACC 1.33** Quest team locks and scene teams (2 tests): ACC-187
+- [ ] **ACC 1.29** Trial and mirror characters (2 tests): ACC-169, ACC-171, ACC-172
+- [ ] **ACC 1.30** Renames and recommendations (3 tests): ACC-174, ACC-176, ACC-177
+- [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
 - [ ] **ACC 1.34** Elemental resonance and team counters (6 tests): ACC-190, ACC-191, ACC-298
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
-- [ ] **ACC 1.36** Map pins and map areas (3 tests): ACC-290, ACC-293
-- [ ] **ACC 1.38** Domain records and the weekly boss discount (2 tests): ACC-205
-- [ ] **ACC 1.40** Item, prop and character commands (3 tests): ACC-326, ACC-346
-- [ ] **ACC 1.41** World and combat commands (9 tests): ACC-230, ACC-315, ACC-316, ACC-322, ACC-327, ACC-328, ACC-343
-- [ ] **ACC 1.42** Quest commands (5 tests): ACC-234, ACC-274, ACC-329
-- [ ] **ACC 1.43** Session, server and clock commands (2 tests): ACC-239, ACC-325
-- [ ] **ACC 1.44** Feature commands (12 tests): ACC-244, ACC-276, ACC-312, ACC-313, ACC-317, ACC-319, ACC-323, ACC-345
+- [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290, ACC-293
+- [ ] **ACC 1.41** World and combat commands (1 test): ACC-230, ACC-315, ACC-316, ACC-322, ACC-327, ACC-328, ACC-343
+- [ ] **ACC 1.42** Quest commands (3 tests): ACC-234, ACC-274, ACC-329
+- [ ] **ACC 1.43** Session, server and clock commands (1 test): ACC-239, ACC-325
+- [ ] **ACC 1.44** Feature commands (7 tests): ACC-244, ACC-276, ACC-312, ACC-313, ACC-317, ACC-319, ACC-323, ACC-345
 - [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-21, WLD-432
-- [ ] **WLD 2.3** World and scene membership (3 tests): WLD-23, WLD-28, WLD-414
+- [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28, WLD-414
 - [ ] **WLD 2.4** Scene team and field avatars (3 tests): WLD-32, WLD-33
 - [ ] **WLD 2.5** Entity ids and the scene entity (3 tests): WLD-39, WLD-401, WLD-356
-- [ ] **WLD 2.6** Movement, position and the speed check (5 tests): WLD-47, WLD-51, WLD-54, WLD-415
-- [ ] **WLD 2.7** Sight: appear and disappear (5 tests): WLD-55, WLD-59, WLD-62
+- [ ] **WLD 2.6** Movement, position and the speed check (4 tests): WLD-47, WLD-51, WLD-54, WLD-415
+- [ ] **WLD 2.7** Sight: appear and disappear (4 tests): WLD-55, WLD-59, WLD-62
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (2 tests): WLD-66, WLD-67
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
-- [ ] **WLD 2.10** Areas, scene unlocks and forces (10 tests): WLD-74, WLD-78, WLD-409, WLD-417
-- [ ] **WLD 2.11** Weather and climate (9 tests): WLD-81, WLD-398, WLD-86, WLD-423
+- [ ] **WLD 2.10** Areas, scene unlocks and forces (8 tests): WLD-74, WLD-78, WLD-409, WLD-417
+- [ ] **WLD 2.11** Weather and climate (6 tests): WLD-81, WLD-398, WLD-86, WLD-423
 - [ ] **WLD 2.12** Game time (2 tests): WLD-92, WLD-94
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (2 tests): WLD-96, WLD-97
 - [ ] **WLD 2.14** Cutscenes and avatar routes (2 tests): WLD-101, WLD-103
-- [ ] **WLD 3.1** Group loading and unloading (17 tests): WLD-107, WLD-109, WLD-111, WLD-112, WLD-114, WLD-116, WLD-119, WLD-120, WLD-121, WLD-122, WLD-108, WLD-106
-- [ ] **WLD 3.2** Suites and flow groups (11 tests): WLD-124, WLD-125, WLD-126, WLD-128, WLD-129
+- [ ] **WLD 3.1** Group loading and unloading (11 tests): WLD-107, WLD-109, WLD-111, WLD-112, WLD-114, WLD-116, WLD-119, WLD-120, WLD-121, WLD-122, WLD-108, WLD-106
+- [ ] **WLD 3.2** Suites and flow groups (6 tests): WLD-124, WLD-125, WLD-126, WLD-128, WLD-129
 - [ ] **WLD 3.3** Triggers, events, variables and timers (3 tests): WLD-130, WLD-134, WLD-135
-- [ ] **WLD 3.4** Regions (7 tests): WLD-136, WLD-137, WLD-140, WLD-138
+- [ ] **WLD 3.4** Regions (4 tests): WLD-136, WLD-137, WLD-140, WLD-138
 - [ ] **WLD 3.5** Group members, tides and pool tides (6 tests): WLD-141, WLD-142, WLD-143, WLD-145
 - [ ] **WLD 3.6** Group persistence and dead groups (4 tests): WLD-146, WLD-147, WLD-148, WLD-149
 - [ ] **WLD 3.7** Pattern groups (1 test): WLD-150
@@ -484,93 +480,88 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 3.10** ScriptLib: groups, variables and suites (1 test): WLD-164
 - [ ] **WLD 3.13** ScriptLib: scene, weather, time and cutscenes (1 test): WLD-175
 - [ ] **WLD 3.14** ScriptLib: players, chains and challenges (1 test): WLD-186
-- [ ] **WLD 3.15** ScriptLib: gadgets and gadget controllers (10 tests): WLD-190, WLD-191, WLD-192, WLD-197, WLD-198, WLD-199, WLD-200, WLD-201, WLD-195
-- [ ] **WLD 3.16** ScriptLib: monsters and tides (5 tests): WLD-207, WLD-208
+- [ ] **WLD 3.15** ScriptLib: gadgets and gadget controllers (9 tests): WLD-190, WLD-191, WLD-192, WLD-197, WLD-198, WLD-199, WLD-200, WLD-201, WLD-195
+- [ ] **WLD 3.16** ScriptLib: monsters and tides (3 tests): WLD-207, WLD-208
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (8 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-370, WLD-219
-- [ ] **WLD 4.2** Chests and search points (8 tests): WLD-225, WLD-226, WLD-227, WLD-229
+- [ ] **WLD 4.2** Chests and search points (6 tests): WLD-225, WLD-226, WLD-227, WLD-229
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (5 tests): WLD-234, WLD-236
-- [ ] **WLD 4.4** Gathering, trees and ore (9 tests): WLD-244, WLD-416, WLD-247, WLD-249, WLD-250
-- [ ] **WLD 4.5** Ground drops and energy particles (9 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257, WLD-252
+- [ ] **WLD 4.4** Gathering, trees and ore (5 tests): WLD-244, WLD-416, WLD-247, WLD-249, WLD-250
+- [ ] **WLD 4.5** Ground drops and energy particles (6 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257, WLD-252
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (8 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-371, WLD-267
 - [ ] **WLD 4.7** Platforms, routes and seelies (11 tests): WLD-271, WLD-272, WLD-273, WLD-274, WLD-277, WLD-278, WLD-275
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
-- [ ] **WLD 4.10** Env animals (15 tests): WLD-284, WLD-285, WLD-286
+- [ ] **WLD 4.10** Env animals (12 tests): WLD-284, WLD-285, WLD-286
 - [ ] **WLD 4.12** Vehicles (5 tests): WLD-291, WLD-294, WLD-295, WLD-424, WLD-400
-- [ ] **WLD 5.1** Monster spawn, names and levels (9 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304, WLD-429, WLD-430, WLD-431, WLD-306
-- [ ] **WLD 5.2** Alert and engaged players (1 test): WLD-307
-- [ ] **WLD 5.3** Monster death and drops (14 tests): WLD-311, WLD-312, WLD-314, WLD-317, WLD-318, WLD-319, WLD-411, WLD-315, WLD-433
+- [ ] **WLD 5.1** Monster spawn, names and levels (7 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304, WLD-429, WLD-430, WLD-431, WLD-306
+- [ ] **WLD 5.3** Monster death and drops (9 tests): WLD-311, WLD-312, WLD-314, WLD-317, WLD-318, WLD-319, WLD-411, WLD-315, WLD-433
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
-- [ ] **WLD 6.1** Galleries (timed minigames) (3 tests): WLD-328, WLD-334, WLD-418
-- [ ] **WLD 6.3** Multistage plays (11 tests): WLD-345, WLD-387, WLD-419
+- [ ] **WLD 6.1** Galleries (timed minigames) (2 tests): WLD-328, WLD-334, WLD-418
+- [ ] **WLD 6.3** Multistage plays (9 tests): WLD-345, WLD-387, WLD-419
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
-- [ ] **WLD 6.5** Scene play battles (18 tests): WLD-352, WLD-413, WLD-420
-- [ ] **CMB 7.1** Fight properties and the attributes page (3 tests): CMB-1, CMB-3, CMB-7
-- [ ] **CMB 7.2** HP changes, healing, guards and godmode (5 tests): CMB-13, CMB-14, CMB-174
+- [ ] **WLD 6.5** Scene play battles (5 tests): WLD-352, WLD-413, WLD-420
+- [ ] **CMB 7.1** Fight properties and the attributes page (2 tests): CMB-1, CMB-3, CMB-7
+- [ ] **CMB 7.2** HP changes, healing, guards and godmode (3 tests): CMB-13, CMB-14, CMB-174
 - [ ] **CMB 7.4** Server damage recompute (2 tests): CMB-26, CMB-30
-- [ ] **CMB 7.5** Kills, deaths and life state (4 tests): CMB-36, CMB-40, CMB-176
-- [ ] **CMB 7.6** Team death, revive and drowning (5 tests): CMB-170, CMB-172
-- [ ] **CMB 7.7** Fall damage (2 tests): CMB-46, CMB-47
-- [ ] **CMB 7.8** Elemental energy and special gauges (1 test): CMB-53
+- [ ] **CMB 7.5** Kills, deaths and life state (1 test): CMB-36, CMB-40, CMB-176
+- [ ] **CMB 7.7** Fall damage (1 test): CMB-46, CMB-47
 - [ ] **CMB 7.9** Stamina (3 tests): CMB-57, CMB-59, CMB-60
 - [ ] **CMB 7.11** HP debts (Bond of Life) (3 tests): CMB-69, CMB-70, CMB-72
-- [ ] **CMB 7.12** Elemental auras and reactions (3 tests): CMB-74
-- [ ] **CMB 7.15** Skill cooldowns and share cooldowns (8 tests): CMB-82, CMB-83, CMB-84, CMB-153
+- [ ] **CMB 7.12** Elemental auras and reactions (1 test): CMB-74
+- [ ] **CMB 7.15** Skill cooldowns and share cooldowns (7 tests): CMB-82, CMB-83, CMB-84, CMB-153
 - [ ] **CMB 7.16** Fight statistics (3 tests): CMB-85, CMB-86
-- [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (9 tests): CMB-88, CMB-91, CMB-95, CMB-166, CMB-169, CMB-97, CMB-98
+- [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (4 tests): CMB-88, CMB-91, CMB-95, CMB-166, CMB-169, CMB-97, CMB-98
 - [ ] **CMB 7.18** Ability actions and values (5 tests): CMB-104, CMB-105, CMB-111, CMB-173
 - [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (6 tests): CMB-114, CMB-115, CMB-116
-- [ ] **CMB 7.20** Ability ScriptLib bindings (4 tests): CMB-117, CMB-118, CMB-119
-- [ ] **DUN 8.1** Group challenges: start, banners, timers and view (3 tests): DUN-1, DUN-3, DUN-5
-- [ ] **DUN 8.2** Group challenge conditions (13 tests): DUN-7, DUN-9, DUN-10, DUN-11, DUN-12, DUN-77, DUN-78
-- [ ] **DUN 8.3** Father and child challenges (5 tests): DUN-13, DUN-14, DUN-15, DUN-111
+- [ ] **CMB 7.20** Ability ScriptLib bindings (2 tests): CMB-117, CMB-118, CMB-119
+- [ ] **DUN 8.1** Group challenges: start, banners, timers and view (2 tests): DUN-1, DUN-3, DUN-5
+- [ ] **DUN 8.2** Group challenge conditions (5 tests): DUN-7, DUN-9, DUN-10, DUN-11, DUN-12, DUN-77, DUN-78
+- [ ] **DUN 8.3** Father and child challenges (3 tests): DUN-13, DUN-14, DUN-15, DUN-111
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
-- [ ] **DUN 8.5** Domain entrances and the entry panel (2 tests): DUN-17, DUN-18
-- [ ] **DUN 8.8** Dungeon instances, levels and pass rules (5 tests): DUN-31, DUN-32, DUN-89, DUN-114
-- [ ] **DUN 8.9** Death, revive and way points in dungeons (4 tests): DUN-36, DUN-37, DUN-38, DUN-118
-- [ ] **DUN 8.10** Settle and the result screen (1 test): DUN-39
+- [ ] **DUN 8.5** Domain entrances and the entry panel (1 test): DUN-17, DUN-18
+- [ ] **DUN 8.8** Dungeon instances, levels and pass rules (1 test): DUN-31, DUN-32, DUN-89, DUN-114
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
-- [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (14 tests): DUN-53, DUN-54, DUN-102, DUN-55, DUN-115
-- [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (3 tests): DUN-59, DUN-60
-- [ ] **DUN 8.16** Spiral Abyss: chamber runtime (4 tests): DUN-62, DUN-63, DUN-64, DUN-66
+- [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (13 tests): DUN-53, DUN-54, DUN-102, DUN-55, DUN-115
+- [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (1 test): DUN-59, DUN-60
+- [ ] **DUN 8.16** Spiral Abyss: chamber runtime (1 test): DUN-62, DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-70, DUN-107
-- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (17 tests): QST-3, QST-9, QST-10, QST-13, QST-18, QST-16, QST-297
-- [ ] **QST 9.2** The quest log, variables and quest notifies (9 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29
-- [ ] **QST 9.3** Accept conditions (2 tests): QST-32, QST-261
-- [ ] **QST 9.4** Quest objectives (contents) (12 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
-- [ ] **QST 9.5** Quest effects (execs) (25 tests): QST-62, QST-219, QST-64, QST-68, QST-69, QST-70, QST-74, QST-75, QST-222, QST-77, QST-71
-- [ ] **QST 9.6** Quest entities, quest teleports and world routes (6 tests): QST-79, QST-81, QST-82, QST-84
-- [ ] **QST 9.7** The startability gate and quest accept data (134 tests): QST-87, QST-88, QST-224, QST-225, QST-286, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-284, QST-285, QST-299
-- [ ] **QST 9.8** NPC talks (5 tests): QST-97, QST-99, QST-100, QST-257, QST-294
+- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (11 tests): QST-3, QST-9, QST-10, QST-13, QST-18, QST-16, QST-297
+- [ ] **QST 9.2** The quest log, variables and quest notifies (7 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29
+- [ ] **QST 9.3** Accept conditions (1 test): QST-32, QST-261
+- [ ] **QST 9.4** Quest objectives (contents) (6 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
+- [ ] **QST 9.5** Quest effects (execs) (12 tests): QST-62, QST-219, QST-64, QST-68, QST-69, QST-70, QST-74, QST-75, QST-222, QST-77, QST-71
+- [ ] **QST 9.6** Quest entities, quest teleports and world routes (5 tests): QST-79, QST-81, QST-82, QST-84
+- [ ] **QST 9.7** The startability gate and quest accept data (96 tests): QST-87, QST-88, QST-224, QST-225, QST-286, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-284, QST-285, QST-299
+- [ ] **QST 9.8** NPC talks (4 tests): QST-97, QST-99, QST-100, QST-257, QST-294
 - [ ] **QST 9.9** Bargains (3 tests): QST-103, QST-104, QST-105
-- [ ] **QST 9.10** Item giving (5 tests): QST-106, QST-107, QST-108
+- [ ] **QST 9.10** Item giving (4 tests): QST-106, QST-107, QST-108
 - [ ] **QST 9.11** Sumeru deduction pages (2 tests): QST-110, QST-111
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
-- [ ] **QST 9.13** Daily commissions (3 tests): QST-117, QST-120, QST-275
+- [ ] **QST 9.13** Daily commissions (1 test): QST-117, QST-120, QST-275
 - [ ] **QST 9.16** Story co-op (hangouts) (6 tests): QST-130, QST-135, QST-232, QST-134, QST-298
-- [ ] **QST 9.14** Encounter points (3 tests): QST-123, QST-125, QST-231
+- [ ] **QST 9.14** Encounter points (4 tests): QST-123, QST-125, QST-231
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
 - [ ] **QST 9.17** Story quests and story keys (1 test): QST-136
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147
 - [ ] **QST 9.22** Watcher triggers: items, logins, world level and quests (2 tests): QST-165, QST-239
-- [ ] **QST 9.27** The Archive (codex) (6 tests): QST-190, QST-194, QST-268, QST-293
-- [ ] **FEA 10.1** Wishes (4 tests): FEA-15, FEA-17, FEA-19
+- [ ] **QST 9.27** The Archive (codex) (4 tests): QST-190, QST-194, QST-268, QST-293
+- [ ] **FEA 10.1** Wishes (7 tests): FEA-15, FEA-17, FEA-19
 - [ ] **FEA 10.4** Top-up and recharge (1 test): FEA-295
-- [ ] **FEA 10.5** Mail (6 tests): FEA-71, FEA-74, FEA-76, FEA-77
+- [ ] **FEA 10.5** Mail (4 tests): FEA-71, FEA-74, FEA-76, FEA-77
 - [ ] **FEA 10.6** Friends, profiles and private chat (8 tests): FEA-82, FEA-84, FEA-91, FEA-93, FEA-96
-- [ ] **FEA 10.7** Cooking, processing, forging and crafting (6 tests): FEA-100, FEA-101, FEA-300, FEA-302, FEA-119, FEA-405
+- [ ] **FEA 10.7** Cooking, processing, forging and crafting (5 tests): FEA-100, FEA-101, FEA-300, FEA-302, FEA-119, FEA-405
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
-- [ ] **FEA 10.9** Ley line blossoms (3 tests): FEA-129, FEA-134, FEA-132
+- [ ] **FEA 10.9** Ley line blossoms (2 tests): FEA-129, FEA-134, FEA-132
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (5 tests): FEA-149, FEA-304, FEA-370
-- [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (5 tests): FEA-167, FEA-162
-- [ ] **FEA 10.13** Tribal reputation (Natlan) (8 tests): FEA-169, FEA-315, PRO-97
-- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (10 tests): FEA-176, FEA-173
-- [ ] **FEA 10.16** Gadgets (widgets) (24 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-322, FEA-372
-- [ ] **FEA 10.17** Matching and drafts (12 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
+- [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (2 tests): FEA-167, FEA-162
+- [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
+- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (4 tests): FEA-176, FEA-173
+- [ ] **FEA 10.16** Gadgets (widgets) (13 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-322, FEA-372
+- [ ] **FEA 10.17** Matching and drafts (9 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
-- [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (8 tests): FEA-250, FEA-254, FEA-367, FEA-368
-- [ ] **FEA 10.22** Open-world activities (31 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-356, FEA-359, FEA-362, FEA-365, FEA-285
+- [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (5 tests): FEA-250, FEA-254, FEA-367, FEA-368
+- [ ] **FEA 10.22** Open-world activities (29 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-356, FEA-359, FEA-362, FEA-365, FEA-285
 - [ ] **HOM 11.1** Unlocking the pot and choosing the first realm (1 test): HOM-110
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.7** Companions, animals and the teapot spirit (1 test): HOM-109
@@ -580,45 +571,42 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.15** Home galleries and group records (8 tests): HOM-81
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
 - [ ] **GCG 12.1** Unlocking the card game and Invokation level (2 tests): GCG-3
-- [ ] **GCG 12.4** Starting a duel (14 tests): GCG-102, GCG-103, GCG-106
+- [ ] **GCG 12.4** Starting a duel (7 tests): GCG-102, GCG-103, GCG-106
 - [ ] **GCG 12.10** Duel rules engine (3 tests): GCG-57
 - [ ] **MP 13.1** Co-op availability and the co-op screen (9 tests): MP-1, MP-2, MP-6
-- [ ] **MP 13.2** Applying, accepting and joining a world (10 tests): MP-10, MP-12, MP-14, MP-18, MP-59, MP-73, MP-74
+- [ ] **MP 13.2** Applying, accepting and joining a world (8 tests): MP-10, MP-12, MP-14, MP-18, MP-59, MP-73, MP-74
 - [ ] **MP 13.4** Leaving, kicking and the dissolve (3 tests): MP-27, MP-28, MP-32
 - [ ] **MP 13.6** Co-op matching (2 tests): MP-41
-- [ ] **MP 13.7** Region services in multi (18 tests): MP-43, MP-45, MP-46, MP-47, MP-48, MP-49, MP-50, MP-51, MP-52, MP-53, MP-54, MP-55, MP-56, MP-57, MP-68, MP-69
+- [ ] **MP 13.7** Region services in multi (6 tests): MP-43, MP-45, MP-46, MP-47, MP-48, MP-49, MP-50, MP-51, MP-52, MP-53, MP-54, MP-55, MP-56, MP-57, MP-68, MP-69
 - [ ] **PLT 14.1** The client patch (13 tests): PLT-1, PLT-238, PLT-3, PLT-4, PLT-5, PLT-6, PLT-8, PLT-9, PLT-10, PLT-11
 - [ ] **PLT 14.2** Keys and crypto (2 tests): PLT-14, PLT-18
-- [ ] **PLT 14.3** Accounts and the account login (12 tests): PLT-239, PLT-240, PLT-22, PLT-24, PLT-26, PLT-27, PLT-28, PLT-241, PLT-30, PLT-31, PLT-34, PLT-38
-- [ ] **PLT 14.4** SDK web endpoints (11 tests): PLT-40, PLT-247, PLT-248, PLT-249, PLT-45, PLT-46, PLT-47, PLT-316
-- [ ] **PLT 14.5** Region list and dispatch (4 tests): PLT-56, PLT-57, PLT-60, PLT-61
+- [ ] **PLT 14.3** Accounts and the account login (3 tests): PLT-239, PLT-240, PLT-22, PLT-24, PLT-26, PLT-27, PLT-28, PLT-241, PLT-30, PLT-31, PLT-34, PLT-38
+- [ ] **PLT 14.4** SDK web endpoints (6 tests): PLT-40, PLT-247, PLT-248, PLT-249, PLT-45, PLT-46, PLT-47, PLT-316
 - [ ] **PLT 14.6** KCP (6 tests): PLT-62, PLT-64, PLT-65, PLT-66, PLT-251, PLT-254
-- [ ] **PLT 14.7** Gate sessions: frames, keys, version and limits (9 tests): PLT-73, PLT-75, PLT-83, PLT-84, PLT-313
-- [ ] **PLT 14.8** Gate login, routing and kicks (10 tests): PLT-87, PLT-255, PLT-256, PLT-257, PLT-258, PLT-90, PLT-95, PLT-97
+- [ ] **PLT 14.7** Gate sessions: frames, keys, version and limits (3 tests): PLT-73, PLT-75, PLT-83, PLT-84, PLT-313
+- [ ] **PLT 14.8** Gate login, routing and kicks (4 tests): PLT-87, PLT-255, PLT-256, PLT-257, PLT-258, PLT-90, PLT-95, PLT-97
 - [ ] **PLT 14.9** Node: the region registry and login arbitration (5 tests): PLT-100, PLT-102, PLT-107, PLT-109
 - [ ] **PLT 14.10** Dbgate: the region's database door (5 tests): PLT-111, PLT-116, PLT-117, PLT-118, PLT-119
 - [ ] **PLT 14.11** Storage backends and the save blob (3 tests): PLT-125
-- [ ] **PLT 14.12** The broker: in-process, hub and NATS (1 test): PLT-131
 - [ ] **PLT 14.13** The gate to game tunnel (1 test): PLT-143
 - [ ] **PLT 14.14** Game engine core: ECS, signals, timers and persistence (2 tests): PLT-151, PLT-263
 - [ ] **PLT 14.15** The Lua VM (4 tests): PLT-157, PLT-161, PLT-160, PLT-164
 - [ ] **PLT 14.16** The resource pack (4 tests): PLT-165, PLT-167, PLT-176
-- [ ] **PLT 14.17** The protocol toolchain and client versions (4 tests): PLT-188, PLT-190, PLT-191
+- [ ] **PLT 14.17** The protocol toolchain and client versions (3 tests): PLT-188, PLT-190, PLT-191
 - [ ] **PLT 14.18** Shared types (1 test): PLT-196
-- [ ] **PLT 14.19** Operator tools: admin API and CLI (15 tests): PLT-201, PLT-203, PLT-291, PLT-298, PLT-299, PLT-208, PLT-210, PLT-212, PLT-214, PLT-216
+- [ ] **PLT 14.19** Operator tools: admin API and CLI (2 tests): PLT-201, PLT-203, PLT-291, PLT-298, PLT-299, PLT-208, PLT-210, PLT-212, PLT-214, PLT-216
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (4 tests): PLT-225, PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (14 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236, PLT-237, PLT-315
 - [ ] **PRO 15.1** Codec crate and generator (3 tests): PRO-8, PRO-15
 - [ ] **PRO 15.2** Session and login (1 test): PRO-18
 - [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-26
-- [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36
+- [ ] **PRO 15.4** Entities, AI and movement (1 test): PRO-36
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
-- [ ] **PRO 15.12** Quests, talks, watchers and the codex (6 tests): PRO-87, PRO-89, PRO-92, PRO-164, PRO-324
+- [ ] **PRO 15.12** Quests, talks, watchers and the codex (5 tests): PRO-87, PRO-89, PRO-92, PRO-164, PRO-324
 - [ ] **PRO 15.13** Map, exploration, reputation and commissions (2 tests): PRO-168, PRO-167
 - [ ] **PRO 15.14** Gadget wheel and portable waypoints (2 tests): PRO-104
 - [ ] **PRO 15.15** Dungeons, tower and matching (5 tests): PRO-113
-- [ ] **PRO 15.16** Crafting and fishing (1 test): PRO-118
 - [ ] **PRO 15.17** Shops, wishes, battle pass and top-up (1 test): PRO-122
 
 ## 4. Blocked and waiting
