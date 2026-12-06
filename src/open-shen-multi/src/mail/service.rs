@@ -34,6 +34,11 @@ const CLAIM_TRIES: u32 = 3;
 
 type Globals = Option<Arc<Vec<GlobalMail>>>;
 
+struct Refreshed {
+    delivered: Vec<MailId>,
+    dropped: Vec<MailId>,
+}
+
 /// One per process, shared by every mail partition it serves; mailboxes are keyed by uid.
 pub(crate) struct MailService {
     broker: Broker,
@@ -140,7 +145,7 @@ impl MailService {
         let mut guard = self.lock(uid).await?;
         let mut mailbox = loaded(&guard).clone();
         let now = self.clock.now();
-        let delivered = self
+        let refreshed = self
             .refresh(&mut mailbox, UnixMillis(request.created_ms), now)
             .await?;
         let ids = match op {
@@ -155,9 +160,9 @@ impl MailService {
             MailUpdate::Delete => Vec::new(),
             _ => bins(stored, &changed),
         };
-        let delivered = bins(stored, &delivered);
+        let delivered = bins(stored, &refreshed.delivered);
         drop(guard);
-        self.push(uid, delivered).await;
+        self.push(uid, delivered, &refreshed.dropped).await;
 
         Ok(UpdateMailsRsp {
             mail_ids: changed.iter().map(|id| id.0.get()).collect(),
@@ -174,7 +179,7 @@ impl MailService {
         let mut guard = self.lock(uid).await?;
         let mut mailbox = loaded(&guard).clone();
         let now = self.clock.now();
-        let delivered = self
+        let refreshed = self
             .refresh(&mut mailbox, UnixMillis(request.created_ms), now)
             .await?;
         let mut claims: Vec<Claim> = mailbox
@@ -184,7 +189,7 @@ impl MailService {
             .collect();
         claims.extend(mailbox.claim(&ids, now, random_request));
         self.save_if_changed(uid, &mut guard, mailbox).await?;
-        let delivered = bins(loaded(&guard), &delivered);
+        let delivered = bins(loaded(&guard), &refreshed.delivered);
 
         let mut mailbox = loaded(&guard).clone();
         let settled = self
@@ -198,7 +203,7 @@ impl MailService {
         saved?;
         let claimed = bins(loaded(&guard), &settled.confirmed);
         drop(guard);
-        self.push(uid, delivered).await;
+        self.push(uid, delivered, &refreshed.dropped).await;
         // All or nothing, as official; the game's lost-claim path still applies a confirmed op.
         if let Some(failure) = settled.failure {
             return Err(failure);
@@ -258,7 +263,7 @@ impl MailService {
         self.save(uid, &mut guard, mailbox).await?;
         let mails = bins(loaded(&guard), &[id]);
         drop(guard);
-        self.push(uid, mails).await;
+        self.push(uid, mails, &[]).await;
 
         Ok(SendMailRsp {
             mail_id: id.0.get(),
@@ -424,12 +429,13 @@ impl MailService {
         mailbox: &mut Mailbox,
         created: UnixMillis,
         now: UnixMillis,
-    ) -> Result<Vec<MailId>, Fail> {
+    ) -> Result<Refreshed, Fail> {
         mailbox.expire(now);
         let globals = self.globals().await?;
-        mailbox.drop_revoked(&globals);
+        let dropped = mailbox.drop_revoked(&globals);
+        let delivered = mailbox.deliver_global(&globals, created, now, self.caps);
 
-        Ok(mailbox.deliver_global(&globals, created, now, self.caps))
+        Ok(Refreshed { delivered, dropped })
     }
 
     /// Official muip `isUidExist`: the uid's row, which a player has before its first save.
@@ -584,14 +590,15 @@ impl MailService {
         settled
     }
 
-    pub(super) async fn push(&self, uid: Uid, mails: Vec<MailBin>) {
-        if mails.is_empty() {
+    pub(super) async fn push(&self, uid: Uid, mails: Vec<MailBin>, dropped: &[MailId]) {
+        if mails.is_empty() && dropped.is_empty() {
             return;
         }
 
         let notify = NewMailNotify {
             uid: uid.0,
             mails,
+            dropped_ids: dropped.iter().map(|id| id.0.get()).collect(),
             ..NewMailNotify::default()
         };
         if let Err(error) = self.pusher.push(&game::PUSH_MAIL, uid, &notify).await {
@@ -692,11 +699,11 @@ fn mail_ids(raw: &[u32]) -> Vec<MailId> {
 #[cfg(test)]
 mod tests {
     use open_shen_common::proto::{MailBody, MailTemplate, MailText, mail_body};
-    use open_shen_transport::Delivery;
     use open_shen_transport::proto::AppendResult;
+    use open_shen_transport::{Delivery, ServerId};
 
     use super::*;
-    use crate::mail::fake::{Fixture, item_body, mailbox_rows};
+    use crate::mail::fake::{Fixture, broker, item_body, mailbox_rows, online_on_game_four};
     use crate::mail::mailbox::GrantReason;
 
     fn claim_request(uid: u32, ids: &[u32]) -> ClaimMailsReq {
@@ -704,6 +711,15 @@ mod tests {
             uid,
             mail_ids: ids.to_vec(),
             ..ClaimMailsReq::default()
+        }
+    }
+
+    fn open_window(now: UnixMillis) -> SendGlobalMailReq {
+        SendGlobalMailReq {
+            mail: Some(item_body(202, 1)),
+            begin_at_ms: now.0 - 1000,
+            end_at_ms: now.0 + 60_000,
+            ..SendGlobalMailReq::default()
         }
     }
 
@@ -1171,6 +1187,43 @@ mod tests {
         );
         assert!(restarted.list(veteran).await.unwrap().mails.is_empty());
         assert!(fixture.stored_mailbox(7).mails.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_update_pushes_the_revoked_copies_it_drops_to_the_game() {
+        let fixture = Fixture::new().await;
+        online_on_game_four(&fixture).await;
+        let game = broker(&fixture.bus, ServiceKind::Game, 4);
+        let route = game.topic_to(&game::PUSH_MAIL, ServerId::new(4).unwrap());
+        let mut pushes = game.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let now = UnixMillis::now();
+        let sent = fixture.service.send_global(open_window(now)).await.unwrap();
+        let veteran = GetMailsReq {
+            uid: 7,
+            created_ms: now.0 - 5000,
+            ..GetMailsReq::default()
+        };
+        let copy = fixture.service.list(veteran).await.unwrap().mails[0].id;
+        let revoke = RevokeGlobalMailReq {
+            id: sent.id,
+            ..RevokeGlobalMailReq::default()
+        };
+        fixture.service.revoke_global(revoke).await.unwrap();
+
+        let read = UpdateMailsReq {
+            uid: 7,
+            created_ms: now.0 - 5000,
+            op: MailUpdateOp::MARK_READ,
+            mail_ids: vec![copy],
+            ..UpdateMailsReq::default()
+        };
+        let updated = fixture.service.update(read).await.unwrap();
+
+        assert!(updated.mail_ids.is_empty());
+        let pushed = tokio::time::timeout(Duration::from_secs(5), pushes.next());
+        let pushed = pushed.await.expect("pushed").unwrap().message;
+        assert!(pushed.mails.is_empty());
+        assert_eq!(pushed.dropped_ids, [copy]);
     }
 
     #[tokio::test(start_paused = true)]

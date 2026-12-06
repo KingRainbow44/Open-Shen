@@ -408,7 +408,7 @@ mod tests {
         assert!(!cleared.aabeckmmeac);
 
         let sent = harness.run(|world, player| {
-            reply::on_new_mail(world, player, vec![unread_with_items(2).into()]);
+            reply::on_new_mail(world, player, vec![unread_with_items(2).into()], Vec::new());
         });
         let Packet::ClientNewMailNotify(raised) = &sent[1].packet else {
             unreachable!();
@@ -679,7 +679,7 @@ mod tests {
         harness.ready(vec![mail(1)]);
 
         let sent = harness.run(|world, player| {
-            reply::on_new_mail(world, player, vec![unread_with_items(2).into()]);
+            reply::on_new_mail(world, player, vec![unread_with_items(2).into()], Vec::new());
         });
 
         assert_eq!(
@@ -750,6 +750,29 @@ mod tests {
     }
 
     #[test]
+    fn a_pushed_drop_leaves_an_open_mailbox_as_a_delete_then_the_badge() {
+        let mut harness = Harness::new();
+        harness.ready(vec![mail(1), unread_with_items(2)]);
+
+        let sent = harness.run(|world, player| {
+            reply::on_new_mail(world, player, Vec::new(), vec![2]);
+        });
+
+        let [
+            Packet::MailChangeNotify(change),
+            Packet::ClientNewMailNotify(badge),
+        ] = packets(&sent)[..]
+        else {
+            panic!("a change then the badge expected, got {sent:?}");
+        };
+        assert!(change.mail_list.is_empty());
+        assert_eq!(change.del_mail_id_list, [2]);
+        assert_eq!((badge.not_got_attachment_num, badge.not_read_num), (0, 1));
+        let cache = harness.world.get::<MailboxCache>(harness.player).unwrap();
+        assert!(cache.get(2).is_none());
+    }
+
+    #[test]
     fn an_older_fetch_answering_last_is_dropped() {
         let mut harness = Harness::new();
         let older = harness.pushed().fetches.remove(0).generation;
@@ -774,7 +797,9 @@ mod tests {
         let mut harness = Harness::new();
         harness.pushed();
 
-        harness.run(|world, player| reply::on_new_mail(world, player, vec![mail(2).into()]));
+        harness.run(|world, player| {
+            reply::on_new_mail(world, player, vec![mail(2).into()], Vec::new())
+        });
 
         let [fetch] = &harness.pushed().fetches[..] else {
             panic!("one fetch expected");

@@ -129,7 +129,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `GlobalMailBin`.
 - `src/mail/fake.rs`: Test-only fake dbgate (multi blobs, offline op append, player exists) that
   refuses callers outside dbgate's lists, with failing saves, refused or unanswered appends, and
-  the `Fixture` around a `MailService`; the social tests use its dbgate too.
+  the `Fixture` around a `MailService`, and `online_on_game_four` (a fake node locating every uid on
+  game 4); the social tests use its dbgate too.
 - `src/mail/global.rs`: `GlobalMail`, its window, creation filter, revoked tombstone and the
   copy a mailbox takes (expiring at the window's end), and `next_id` (above every stored id,
   never behind the clock).
@@ -148,8 +149,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   through dbgate, retries, put back on a refusal, partial answers), send (`PLAYER_NOT_EXIST` from
   dbgate's `player.exists`, so a player not yet saved gets the mail, and the mail limit retcodes,
   offline op duplicates), global send (refusing a copy no mailbox can hold) and tombstone revoke
-  (every game told to refetch, as on a send),
-  write-through saves and `NewMailNotify` pushes.
+  (every game told to refetch, as on a send), write-through saves and `NewMailNotify` pushes (with
+  the revoked copies an update or claim dropped).
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/matching/bin.rs`: `MatchKind`, `RemoveReason` and `MatchPlayer` from and to `multi.proto`,
   and `notifies`, each effect as one `MatchResultNotify` per player it concerns.

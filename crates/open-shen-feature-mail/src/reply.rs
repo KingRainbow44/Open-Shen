@@ -176,13 +176,16 @@ pub fn on_mails_claimed(
     world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
-/// `NewMailNotify`: mails multi added or settled for this player.
-pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<CachedMail>) {
-    cache_mut(world, player).merge(mails.iter().cloned());
+/// `NewMailNotify`: mails multi added or settled for this player, and revoked copies it dropped.
+pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<CachedMail>, dropped: Vec<u32>) {
+    let mut cache = cache_mut(world, player);
+    cache.merge(mails.iter().cloned());
+    cache.remove(&dropped);
     refetch_if_loading(world, player);
 
     let change = MailChangeNotify {
         mail_list: client_mails(mails),
+        del_mail_id_list: dropped,
         ..MailChangeNotify::default()
     };
     send_to(world, player, change);

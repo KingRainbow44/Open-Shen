@@ -815,6 +815,7 @@ message MultiBlob
 message NewMailNotify
   field 1 uid uint32 implicit
   field 2 mails open_shen.common.MailBin repeated
+  field 3 dropped_ids uint32 repeated
 message NodeStartedNotify
   field 1 node_incarnation fixed64 implicit
 message OfflineOp
