@@ -711,6 +711,13 @@ Official 3.4 over the text above, where they differ:
   decided). The 7.2 Realm Depot page (1048) buys through it as well, so 1048 is let through too
   (7.2 deviation: official 3.4's `onBatchBuyGoodsReq` admits 2000 alone); every other shop is
   still refused.
+- Card shop entry (client recovery, 12-06): the 7.2 client opens the card shop (217,
+  `SHOP_TYPE_GCG_CARD`) from Prince's (NPC 1713) free talk 6171301 in the Cat's Tail, option
+  "View the Card Shop's Commodities." (talks 6171304 and 6171308, dialog action
+  `GCG/open_GcgShopPage`; the two differ only in `QUEST_COND_GCG_SHOP_NEW_GOODS` 0 or 1). Both
+  also need `QUEST_COND_OPEN_STATE_EQUAL` 3309 (quest 7066521), and the page opens a tab only
+  with 3311 (card game level 1) and the `GCGShopTab` row's own open state. Every condition is
+  the client's own, so the server owes nothing beyond those open states and `GetShopReq`.
 - Shop type codes come from AnimeGameDataModels' table, open state codes from Grasscutter; 16 newer
   7.2 shop type names have no code and their shops answer `FAIL` until the client codes are
   recovered. A product id is the config id's first non-internal row.
@@ -1576,3 +1583,6 @@ recharge) under the feature each proves:
   refuses the claim instead of keeping the chest under a false popup); the reply shows what
   `consume` granted (`ItemEffect::Picked`) or the chest; `_SPECIFY` sends its scalar param. Tests
   seen failing first. FEA-50's ticked level 1 check unticked, as `on_take_reward` changed.
+- [12-06-2026] `docs/client-recovery-12-06-2`: the card shop's entry read from the 7.2 client's
+  Prince talks ("Card shop entry" under As built); FEA-38, PRO-297 and PRO-140's waiting lines
+  become runnable steps.
