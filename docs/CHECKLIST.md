@@ -286,11 +286,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **A-41** (reworded for rerun) The crystal's 1598 refusal opened an empty toast. Fixed for
   rerun: no server change, as official 3.4 answers 1598 the same way; the 7.2 client toasts 1598
   on its own but has no text for it, so the check now expects the empty toast. Tests: FEA-322.
-- [ ] **D-34** (fixed for rerun) After a new Lantern Rite `<begin>` the login kept the old salvage
-  marks and sent no `GroupLinkMarkUpdateNotify`. Fixed for rerun: a new `<begin>` of the same
-  schedule is no new start, so official keeps the marks too, and the check now starts schedule
-  2010002. A schedule replacing a live one now settles the old one first, as official, so its
-  bundles register afresh and mark from the player (062, 069 12-06). Tests: FEA-264.
 - [ ] **D-35** (reworded for rerun) `fungus capture 1` and `fungus cultivate 1 1` left 4008116 in
   progress. Fixed for rerun: no server change; the cultivation counts 4008120 as official
   `cultivateByGm`, but the world still read multiplayer from hosting co-op and main 40081 is

@@ -14149,7 +14149,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     shows `GroupLinkMarkUpdateNotify` showing the land bundle of 20104101 to 20104103 and the sea
     bundle of 20104201 to 20104205 nearest the avatar, and the map marks them. Finish the marked
     land bundle; the mark moves to the nearest unfinished land bundle.
-    - FAIL 2026-12-06 D-34: after the new begin the login sends no `GroupLinkMarkUpdateNotify`; `GroupLinkAllNotify` keeps the marks on 20104103 and 20104203, nearest the spot where 4003912 was finished, not where the avatar stood.
   - [x] **In-game:** finish quest 4003912 as the first check does, `tp -341 215 -780 3` (8 m from
     land bundle 20104101) and log out; run `open-shen-cli activity calendar remove activity
     2010001`, then the first check's `activity calendar set` with schedule `2010002` in place of
@@ -14158,10 +14157,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     and the sea bundle nearest that spot, and 20104103 and 20104203 carry no mark. Official
     re-marks only when a stage opens, a marked bundle finishes or the client asks: moving the
     `<begin>` of the same schedule 2010001 keeps the record and its saved marks.
-      Fixed for rerun: a new `<begin>` of the same schedule 2010001 is no new start, so official
-      keeps the marks too; the check now starts schedule 2010002. A schedule replacing a live one
-      left the old schedule's bundles and marks in place; it now settles the old one first, as
-      official, so the new start registers its bundles afresh and marks from the player.
   - [x] **In-game:** run the first check's `activity calendar set` with `<begin>` 19 days before
     now, so the entry's `CLOSE_LANTERN_RITE_CONTENT` exec has run, and log in; the gate trace
     shows `GroupLinkDeleteNotify` for every salvage bundle the stages held, and the login's
@@ -14259,11 +14254,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     check does not look for it.
     - FAIL 2026-12-03 D-12: the two notifies the check named are not 7.2 packets; the training
       info reached the client only in `SceneGalleryInfoNotify`. Reworded.
-    - FAIL 2026-12-05 A-37: the packets pass, but the client's 8102 entry keeps both its chosen
-      and backup lists empty all run (round and fungus details arrive).
-      - FIX 2026-12-05: v72 left both lists unmapped; the 7.2 parser reads them at 4 and 5
-        (the uint32 lists at 0x28 and 0x20), now sent as chosen at 4 and backup at 5. No 7.2
-        code reads either list, so which one means chosen is unconfirmed.
   - [x] **In-game:** with the same run, let fungus 1 fall, then run `fungustrain backup 5`;
     fungus 5 appears on the first point. A second `fungustrain backup 5` and a second
     `fungustrain select 1,2 5` do nothing: the console still prints its line, but no fungus
