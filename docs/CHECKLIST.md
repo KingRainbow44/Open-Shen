@@ -49,6 +49,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   client sends no quit for console-entered char master 10001 (client side; the server follows
   official 3.4), so the 999 s check now runs on `DUNGEON_STAMINA_FIGHT` 4069 and the char
   master check waits on client recovery. Tests: DUN-85.
+- [ ] **CAT-3** (reworded for rerun) The 2016 coin A checks need 32000 and 40000, but the three
+  bargains pay 16000 and official's other coin A sources hang on store and delivery requests the
+  7.2 client has no command for. No server change; the checks top coin A up with `give 148`,
+  which lands on the open vintage as official `addVirtualItem` does. Tests: FEA-356, FEA-336.
 
 - [ ] **L13-3** Dungeon 3001 (scene 30001, the only foggy maze) dropped the team from its born
   point (-4.706, 0.016, 4.189) into the abyss until all four were down. Not a server bug: the
@@ -343,6 +347,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **D-39** (reworded for rerun) No 3001 drop from 16 tagged kills: every 3001 row also needs
   climate area 1, which camp 133104674 and spawned monsters lack, as official 3.4 reads it from
   the group script. No server change; the check now kills in Dragonspine. Tests: WLD-425.
+- [ ] **D-40** (reworded for rerun) The Misty Dungeon (5022) Party Setup offered no characters
+  and Start sent nothing. No server change: 5022001's levels list no trial lineup in the 7.2
+  client's data or official 3.4's, and the detail carries none; the check now picks the player's
+  own Xingqiu in 5114001's Howling Trial. Tests: ACC-173.
 - [ ] **B-65** (reworded for rerun) No result screen after "Abandon Challenge" on the balloon
   gallery. No server change: `HomeBalloonGallerySettleNotify` (`CLIENT_INTERRUPT`) is sent before
   the stop notify, as official 3.4; the check now names that settle. Tests: WLD-327.

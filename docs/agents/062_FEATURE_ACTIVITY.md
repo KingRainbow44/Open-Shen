@@ -10792,3 +10792,13 @@ most need an operator calendar entry, set through admin:
   seen failing on a zero group first), the real-pack row test with the three groups, and
   `a_hunting_start_jumps_to_its_group_point_and_one_missing_from_the_group_fails` on the seam's
   `jump_to_stage` (seen failing on `todo!()` first). FEA-340's checks stay unticked.
+- [12-06-2026] (16:20:00) On `fix/feature-misty-dungeon-party`, D-40 (ACC-173) and the 2016 coin A
+  checks, no server change. Official `MistTrialActivity::toClient` sends only the level data, and
+  the party lineup is each level row's `trialAvatarIdList` (official `mist_trial_avatar_id_map`);
+  schedule 5022001's six levels carry none in the 7.2 client's data or official 3.4's, so its
+  Party Setup is empty and official refuses every pick there. ACC-173's check moved to 5114001's
+  level 14 with the player's own Xingqiu. FEA-252's dungeon 7100 check has the same 5022 problem
+  if it is entered from the page. Official coin A comes from bargains, trader deliveries, store
+  rounds with their NPC events, help dividends and any grant of item 148; only the bargains
+  (16000 in all) are reachable from the 7.2 client, so FEA-356's and FEA-336's checks add the rest
+  with `give 148`, which lands on the open vintage (`vintage_market::on_player_event`).
