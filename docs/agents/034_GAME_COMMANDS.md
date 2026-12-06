@@ -443,14 +443,17 @@ run as for a combat kill), and a monster spawned without HP goes through world-g
 `kill_monster`. Unlike official, which zeroes any creature, it refuses anything but a monster or
 gadget (`entity <id> is not a monster or gadget`), so an avatar is never its target. It exists so
 a tester can kill a summoner without its summons (WLD-317), which `killall` cannot. `kill config
-<config_id>` takes the living monster or gadget of that group config id in the target's scene
-nearest the current avatar (agent: official's `MONSTER <monster_id>` and `GADGET <gadget_id>`
-forms match by excel id and kill every match; a config id names a group member, and nearest picks
-one where several groups share it). It replies `killed entity <id>`; it refuses an id not in the
-scene, a config with no living match, the already dead (`entity <id> is already dead`), a gadget
-with no HP to take, and a monster its limbo floor stops (no `force` form; `killall force` has
-one). Official `KILL`'s `PARTNER` form and the excel id forms are not built (`killall` covers
-`MONSTER ALL`).
+<config_id>` kills the one killable member of that group config id in the target's scene: a
+monster, or a gadget with HP, still alive (agent: official's `MONSTER <monster_id>` and `GADGET
+<gadget_id>` forms match by excel id and kill every match; a config id names a group member).
+Config ids repeat across groups, so several matches are refused and listed as `config <c> matches
+entities <id> (group <g>), ...; kill one by its id`, as `worktop config` does, rather than one
+killed in a group the tester never meant. It replies `killed entity <id>`; it refuses an id not in
+the scene, a config with no living match, the already dead (`entity <id> is already dead`), a
+gadget with no HP to take, and a monster its limbo floor stops, on the first try and after (no
+`force` form; `killall force` has one). Official `KILL`'s `PARTNER` form and the excel id forms
+are not built (`killall` covers `MONSTER ALL`). The node stays `command.kill`, so a holder of it
+can kill any monster or gadget of the scene with its drops, not only wipe its own team.
 
 `serverbuff add <buff_id>` pushes player-core's `AddServerBuff` intent (054) for the target's
 current avatar with `secs` 0, so the seam's executor (032) runs 043's `add_server_buff`
@@ -1228,9 +1231,12 @@ Unit tests:
   `energy_fills_a_special_gauge_to_its_size`, `energy_takes_no_arguments`,
   `hp_sets_the_living_field_avatars_and_leaves_the_bench_and_the_drowned`,
   `hp_takes_one_percent_from_1_to_100`,
-  `kill_config_takes_the_nearest_living_monster_of_that_config_in_the_scene`,
+  `kill_config_kills_its_one_killable_member_in_the_scene`,
+  `kill_config_lists_several_killable_members_and_kills_none`,
   `kill_an_entity_id_kills_that_monster_or_gadget_alone_as_the_current_avatar`,
+  `kill_an_hp_less_monster_runs_the_script_kill_pipeline`,
   `kill_refuses_an_avatar_an_unknown_id_and_the_dead`,
+  `kill_refuses_the_scene_a_gadget_with_no_hp_and_a_monster_at_its_limbo_floor`,
   `kill_takes_self_an_entity_id_or_a_config_and_self_needs_a_current_avatar`,
   `serverbuff_add_pushes_add_server_buff_for_the_current_avatar`,
   `serverbuff_del_pushes_del_server_buff_for_the_current_avatar`,
@@ -2122,3 +2128,12 @@ None.
   `kill_takes_self_an_entity_id_or_a_config_and_self_needs_a_current_avatar` (renamed from
   `kill_takes_only_self_and_needs_a_current_avatar_in_a_scene`), seen failing on `todo!()` first.
   In-game check under ACC-343, not run.
+- [12-06-2026] On `feat/game-console-kill-one` (review fixes): `kill config` no longer picks the
+  nearest match; HP-less gadgets are no candidates, one killable member dies and several are
+  listed with their groups for `kill <entity_id>`. Error replies name the typed id (the scene's
+  own id no longer reads as 0), and a second kill on a monster held at its limbo floor says so
+  instead of `ZeroDelta`. Tests `kill_config_kills_its_one_killable_member_in_the_scene`,
+  `kill_config_lists_several_killable_members_and_kills_none` (replacing
+  `kill_config_takes_the_nearest_living_monster_of_that_config_in_the_scene`),
+  `kill_refuses_the_scene_a_gadget_with_no_hp_and_a_monster_at_its_limbo_floor` and
+  `kill_an_hp_less_monster_runs_the_script_kill_pipeline`, seen failing on the old code first.
