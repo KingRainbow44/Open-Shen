@@ -8,7 +8,8 @@ use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::records::{GroupRecords, record_oneoff_death};
 use open_shen_world_scene::aoi::room_of;
 use open_shen_world_scene::entity::{Transform, despawn_entities};
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{InScene, sort_by_entity_id};
+use tracing::warn;
 
 use crate::gadget::{DIE, Gadget, raise_death, record_death};
 use crate::gather::Gather;
@@ -61,12 +62,17 @@ pub(crate) struct ScriptDeath;
 pub(crate) struct Dying {
     /// The signal queue's `clears` at the death; a later clear dropped the queued leave.
     clears: u64,
+    /// Set once `finish_stranded` reran the leave, so a leave that panics runs at most twice.
+    retried: bool,
 }
 
 impl Dying {
     pub(crate) fn now(world: &World) -> Self {
         let clears = world.resource::<SignalQueue>().clears();
-        Self { clears }
+        Self {
+            clears,
+            retried: false,
+        }
     }
 }
 
@@ -133,19 +139,30 @@ pub(crate) fn on_gadget_dying(world: &mut World, dying: &GadgetDying) {
     leave(world, dying.0);
 }
 
-/// React: runs the leave of each death whose queued one a signal queue clear dropped.
+/// React: reruns, once, the leave of each death whose queued one a signal queue clear dropped.
 pub(crate) fn finish_stranded(world: &mut World, dying: &mut QueryState<(Entity, &Dying)>) {
     let clears = world.resource::<SignalQueue>().clears();
-    let stranded: Vec<Entity> = dying
+    let mut stranded: Vec<Entity> = dying
         .iter(world)
         .filter(|(_, dying)| dying.clears != clears)
         .map(|(entity, _)| entity)
         .collect();
+    sort_by_entity_id(world, &mut stranded);
 
     for entity in stranded {
-        if world.get_entity(entity).is_err() {
+        let Some(mut dying) = world.get_mut::<Dying>(entity) else {
+            continue;
+        };
+        if dying.retried {
+            warn!("the leave of dead {entity} failed twice; left in place");
+            world.entity_mut(entity).remove::<Dying>();
             continue;
         }
+        *dying = Dying {
+            clears,
+            retried: true,
+        };
+
         if world.get::<Monster>(entity).is_some() {
             crate::monster::death::finish_dying(world, entity);
         } else {
@@ -218,6 +235,7 @@ fn leave(world: &mut World, gadget: Entity) {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::Arc;
 
     use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
@@ -488,6 +506,40 @@ mod tests {
         assert_eq!(harness.log(), ["die hook true"]);
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
+    }
+
+    fn failing_die_hook(world: &mut World, _: Entity) {
+        world.resource_mut::<Log>().0.push("die hook".to_owned());
+        panic!("die hook failed");
+    }
+
+    #[test]
+    fn a_stranded_death_whose_retry_fails_too_is_not_retried_again() {
+        let (mut harness, _, gadget) = loaded(&crate_with_drop());
+        harness
+            .world
+            .resource_mut::<GadgetDieHooks>()
+            .0
+            .push(failing_die_hook);
+        let HpOutcome::Killed { real_delta } =
+            kill(&mut harness.world, gadget, HpReason::ByLua, None)
+        else {
+            panic!("a crate with HP dies to a kill");
+        };
+        die_by_script(&mut harness.world, gadget, HpReason::ByLua, -real_delta);
+        harness.world.resource_mut::<SignalQueue>().clear();
+
+        let mut dying = harness.world.query::<(Entity, &Dying)>();
+        for _ in 0..3 {
+            let world = &mut harness.world;
+            let retry = catch_unwind(AssertUnwindSafe(|| finish_stranded(world, &mut dying)));
+            if retry.is_err() {
+                harness.world.resource_mut::<SignalQueue>().clear();
+            }
+        }
+
+        assert_eq!(harness.log(), ["die hook"]);
+        assert!(harness.world.get::<Dying>(gadget).is_none());
     }
 
     fn sequence_die_hook(world: &mut World, _: Entity) {
