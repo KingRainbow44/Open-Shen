@@ -1205,8 +1205,7 @@ Crates: player-core (`avatar/trial.rs`, `avatar/mirror.rs`), player-quest. Plans
   - see also: QST-68, WLD-32, QST-69
   - [x] **In-game:** on a fresh account, reach the domain of main quest 306; the granted trial character (Amber) is in the party and leads it, and is gone from the party once the quest removes it.
   - [x] **In-game:** same for main quest 307 (Kaeya) and 308 (Lisa).
-  - [ ] **In-game:** on world level 0, where trial 1 stays at level 5, own Amber, level her well past 20 and put her in the party, then reach 306's domain; your own Amber stays in the party (her guid in `SceneTeamUpdateNotify`), no trial Amber is added and the server logs `trial avatar 1 not granted: the fielded formal one weighs as much`.
-    - FAIL 2026-12-06 B-67: with own Amber at level 36 in the party, entering dungeon 1001 still sends `AvatarAddNotify` for a trial 10000021 and the team swaps the own Amber's guid for the trial's. Fixed for rerun: no server change, as official 3.4 `setUpTrialAvatarInTeam` keeps a fielded formal avatar only when its combat force times its comparison factor is at least the trial's. On world level 3 trial 1 is dynamic at level 34 with the template's gear, and outweighs a bare level 36 Amber, so official swaps her too; the check now runs on world level 0.
+  - [x] **In-game:** on world level 0, where trial 1 stays at level 5, own Amber, level her well past 20 and put her in the party, then reach 306's domain; your own Amber stays in the party (her guid in `SceneTeamUpdateNotify`), no trial Amber is added and the server logs `trial avatar 1 not granted: the fielded formal one weighs as much`.
 - [x] **ACC-170** The player can switch between a trial character and the team; trial gear stays out of the bag and off other avatars.
   - unit-tested: player-core `the_player_can_switch_between_the_trial_avatar_and_the_team`, `trial_gear_stays_out_of_the_bag_and_off_other_avatars`
   - see also: WLD-32, QST-69
