@@ -21,6 +21,7 @@ use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::team::entities::MpLevelEntity;
 use tracing::debug;
 
 use crate::client::ClientGadget;
@@ -44,6 +45,14 @@ enum Place {
     OpenWorldMonster,
     /// No area (official's 0 has no row), or a non-monster without layouts: the client's stands.
     OpenWorld,
+}
+
+/// Whose level an overgrow core's caster reads, as official `getElementLevel` sorts it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CasterSide {
+    Avatar,
+    MpLevel,
+    Other,
 }
 
 /// Official `setSystemValueToOverrideMapHandler`, with 7.2's configured `level`.
@@ -126,7 +135,12 @@ pub(crate) fn set_overgrow_damage_to_global_value(
     let (caster, is_avatar) = avatar_side(world, caster);
     let own = creature_level(world, caster);
     let place = place(world, ctx.entity, position(world, sender_avatar), caster);
-    let Some(level) = overgrow_level(is_avatar, place, own) else {
+    let side = match is_avatar {
+        true => CasterSide::Avatar,
+        false if world.get::<MpLevelEntity>(caster).is_some() => CasterSide::MpLevel,
+        false => CasterSide::Other,
+    };
+    let Some(level) = overgrow_level(side, place, own) else {
         debug!("{}: no element level for the overgrow core", ctx.entity);
         return Ok(());
     };
@@ -189,12 +203,18 @@ fn overgrow_reaction(trigger: OvergrowTrigger) -> (&'static str, ReactionType) {
 }
 
 /// Official `getElementLevel`: an avatar side's own level, else the place's as for system values.
-fn overgrow_level(is_avatar: bool, place: Place, own: Option<u32>) -> Option<u32> {
-    if is_avatar {
-        return own;
+fn overgrow_level(side: CasterSide, place: Place, own: Option<u32>) -> Option<u32> {
+    match side {
+        CasterSide::Avatar => own,
+        // Official clamps its world level by `bigWorldEnvironmentDamageClamp`, still unrecovered.
+        CasterSide::MpLevel => match place {
+            Place::Dungeon { revise_level } => Some(revise_level),
+            _ => None,
+        },
+        CasterSide::Other => {
+            system_value_level(SystemValueType::ElementLevelCo, Some(-1.0), place, own)
+        }
     }
-
-    system_value_level(SystemValueType::ElementLevelCo, Some(-1.0), place, own)
 }
 
 /// Official B1: the reaction's add hurt and the mastery curve, plus a variation core's deltas.
@@ -505,7 +525,10 @@ mod tests {
             system_value_level(element, Some(-1.0), overridden, None),
             Some(20)
         );
-        assert_eq!(overgrow_level(false, overridden, Some(72)), Some(20));
+        assert_eq!(
+            overgrow_level(CasterSide::Other, overridden, Some(72)),
+            Some(20)
+        );
     }
 
     #[test]
@@ -583,7 +606,10 @@ mod tests {
             system_value_level(shield, Some(-1.0), overridden, Some(72)),
             Some(72)
         );
-        assert_eq!(overgrow_level(true, overridden, Some(90)), Some(90));
+        assert_eq!(
+            overgrow_level(CasterSide::Avatar, overridden, Some(90)),
+            Some(90)
+        );
     }
 
     #[test]
@@ -617,20 +643,44 @@ mod tests {
     #[test]
     fn an_avatar_side_caster_reads_its_own_level_wherever_it_stands() {
         for place in [DUNGEON, Place::OpenWorld, Place::OffScene] {
-            assert_eq!(overgrow_level(true, place, Some(90)), Some(90));
+            assert_eq!(
+                overgrow_level(CasterSide::Avatar, place, Some(90)),
+                Some(90)
+            );
         }
-        assert_eq!(overgrow_level(true, DUNGEON, None), None);
+        assert_eq!(overgrow_level(CasterSide::Avatar, DUNGEON, None), None);
+    }
+
+    #[test]
+    fn an_mp_level_caster_gets_no_level_outside_a_dungeon() {
+        let mp_level = CasterSide::MpLevel;
+
+        assert_eq!(overgrow_level(mp_level, DUNGEON, None), Some(25));
+        assert_eq!(
+            overgrow_level(mp_level, Place::Area { level: 90 }, None),
+            None
+        );
+        assert_eq!(overgrow_level(mp_level, Place::OpenWorld, None), None);
     }
 
     #[test]
     fn another_caster_reads_the_place_s_level_as_an_element_level_co() {
-        assert_eq!(overgrow_level(false, DUNGEON, Some(90)), Some(25));
         assert_eq!(
-            overgrow_level(false, Place::OpenWorldMonster, Some(72)),
+            overgrow_level(CasterSide::Other, DUNGEON, Some(90)),
+            Some(25)
+        );
+        assert_eq!(
+            overgrow_level(CasterSide::Other, Place::OpenWorldMonster, Some(72)),
             Some(72)
         );
-        assert_eq!(overgrow_level(false, Place::OpenWorld, Some(1)), None);
-        assert_eq!(overgrow_level(false, Place::OffScene, Some(90)), None);
+        assert_eq!(
+            overgrow_level(CasterSide::Other, Place::OpenWorld, Some(1)),
+            None
+        );
+        assert_eq!(
+            overgrow_level(CasterSide::Other, Place::OffScene, Some(90)),
+            None
+        );
     }
 
     #[test]
