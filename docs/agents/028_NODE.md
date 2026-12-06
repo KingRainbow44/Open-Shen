@@ -124,6 +124,9 @@ pub async fn run(config: NodeConfig, broker: Broker, shutdown: CancellationToken
 4. Publish `R.node.started` (`NodeStartedNotify`).
 5. Loop on `tokio::select!` over every service and subscription, a 1 s `interval` that calls
    `store.expire(now)` and refreshes the gauges, the probe result channel, and `shutdown`. A
+   tick over 3 s after the last one means node itself stalled (in the all-in-one every heartbeat
+   stalls with it): `store.forgive_stall` first moves every `last_seen` forward by the gap less
+   the 1 s interval, capped at now (agent). A
    subscription that ends means the broker closed: `run` returns `NodeError::Broker(Closed)`
    (agent).
 
@@ -851,6 +854,7 @@ Unit tests, all on `NodeStore` and its parts with an explicit `now`:
   `heartbeat_from_a_newer_incarnation_asks_it_to_register`,
   `register_with_a_lower_incarnation_keeps_the_registered_one`,
   `server_silent_past_the_ttl_goes_down_and_its_players_are_purged`,
+  `a_stall_of_node_itself_past_the_ttl_takes_no_server_down`,
   `unregister_takes_a_server_down_at_once`,
   `a_global_server_goes_down_only_on_a_missed_heartbeat_or_unregister`,
   `multi_endpoints_are_listed_verbatim`.
@@ -1126,3 +1130,8 @@ player landing on the other), PLT-107 (an admin kick and the online gauge).
   - STALE, the 5 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
     holds under PLT-102, PLT-103, PLT-107 and PLT-108, where their state lives (all unticked;
     none was run in this task). The list now names the catalogue features.
+- [12-06-2026] (12:20:05) CAT-4: the all-in-one stalled for 21 s under a load average of about 45,
+  and node's first expiry tick after it took every server down on `heartbeat_missed`, though
+  their heartbeats had stalled with node. The expiry loop now forgives a tick over 3 s late
+  (Design, step 5). Test seen failing first:
+  `a_stall_of_node_itself_past_the_ttl_takes_no_server_down`.

@@ -24,8 +24,8 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
   begin, commit, abort, player status, locate (a pending relogin as the entry it replaces), holds
   and pending expiry on `NodeStore`.
 - `src/registry.rs`: `ServerRegistry`, `ServerRecord`, `HeartbeatOutcome`, `RegisteredCommand`,
-  `CommandMatch`; register, heartbeat, unregister, `mark_down`, list, the merged command table and
-  `command_servers` (names only for a `Custom` route) on `NodeStore`.
+  `CommandMatch`; register, heartbeat, unregister, `mark_down`, `forgive_stall`, list, the merged
+  command table and `command_servers` (names only for a `Custom` route) on `NodeStore`.
 - `src/service.rs`: `run` and `NodeError`: the one-node-per-region check, `node.started`, the
   select loop over every `node.*` subject, liveness probes, kick and `DropHomeNotify` publishing
   and the replies.

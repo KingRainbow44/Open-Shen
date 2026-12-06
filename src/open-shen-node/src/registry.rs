@@ -1,6 +1,7 @@
 use std::cmp::Ordering as CmpOrdering;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use open_shen_transport::proto::{CommandInfo, Endpoint};
 use open_shen_transport::{
@@ -287,6 +288,13 @@ impl NodeStore {
             players_purged,
             homes_purged,
         })
+    }
+
+    /// Node's own stall moves every last heartbeat forward, so it takes no server down.
+    pub(crate) fn forgive_stall(&mut self, stall: Duration, now: Instant) {
+        for record in self.servers.records.values_mut() {
+            record.last_seen = (record.last_seen + stall).min(now);
+        }
     }
 
     pub(crate) fn expire_servers(&mut self, now: Instant) -> Vec<StoreChange> {

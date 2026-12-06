@@ -38,6 +38,7 @@ use crate::store::{AnnouncedHome, AnnouncedPlayer, DownReason, NodeStore, StoreC
 /// How long startup waits for another node to answer `server.list`.
 const ANOTHER_NODE_TIMEOUT: Duration = Duration::from_secs(1);
 const EXPIRE_INTERVAL: Duration = Duration::from_secs(1);
+const STALL: Duration = Duration::from_secs(3);
 
 #[derive(Debug, thiserror::Error)]
 pub enum NodeError {
@@ -246,11 +247,20 @@ impl Node {
     ) -> Result<(), NodeError> {
         let mut ticker = tokio::time::interval(EXPIRE_INTERVAL);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut ticked = Instant::now();
         loop {
             tokio::select! {
                 () = shutdown.cancelled() => return Ok(()),
                 _ = ticker.tick() => {
-                    let changes = self.store.expire(Instant::now());
+                    let now = Instant::now();
+                    let gap = now.saturating_duration_since(ticked);
+                    ticked = now;
+                    // In the all-in-one every heartbeat stalls with node, so the gap isn't silence.
+                    if gap > STALL {
+                        self.store.forgive_stall(gap - EXPIRE_INTERVAL, now);
+                    }
+
+                    let changes = self.store.expire(now);
                     self.publish_changes(changes, &Context::default()).await;
                     // Once a second, not per message: the gauges walk every entry.
                     metrics::gauges(&self.store);
@@ -1609,6 +1619,22 @@ mod tests {
         let pinged = tokio::time::timeout(PROBE_WAIT, pings.next()).await;
 
         assert!(pinged.is_err());
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stall_of_node_itself_past_the_ttl_takes_no_server_down() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+
+        tokio::time::advance(Duration::from_secs(21)).await;
+
+        assert_eq!(listed(&gate).await, [(5, 1)]);
         node.stop().await;
     }
 
