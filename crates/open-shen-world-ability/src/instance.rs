@@ -169,8 +169,8 @@ pub fn add_ability(
     let mut holder = world.entity_mut(entity);
     let mut abilities = holder.entry::<Abilities>().or_default().into_mut();
     let id = abilities.insert(None, config, override_name, origin);
-    attach_ability(world, entity, id);
     seed_talent_specials(world, entity, &[id]);
+    attach_ability(world, entity, id);
     Ok(id)
 }
 

@@ -174,11 +174,11 @@ pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) ->
         let mut abilities = world.get_mut::<Abilities>(entity).expect("inserted above");
         added.push(abilities.insert(None, config.clone(), want.override_name, want.origin));
     }
+    seed_talent_specials(world, entity, &added);
     for id in &added {
         attach_ability(world, entity, *id);
     }
 
-    seed_talent_specials(world, entity, &added);
     changed || !added.is_empty()
 }
 
@@ -596,7 +596,8 @@ mod tests {
     use crate::testing::{
         self, AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, DRIVEN_GADGET, EXTRA_AVATAR_ABILITY,
         EXTRA_LEVEL, GRANTED, GUARDED, HIDDEN_MOVE_GADGET, Harness, LEVEL_AVATAR_ABILITY, MONSTER,
-        OWNER, POST_AFFIX, PRE_AFFIX, ROLLING_GADGET, SHIELD, STILL_GADGET, SWORD,
+        OWNER, POST_AFFIX, PRE_AFFIX, ROLLING_GADGET, SHIELD, STILL_GADGET, SWORD, SeenOnAdd,
+        watch_guarded_adds,
     };
 
     const LIMBO_RATIO: AbilityKey = AbilityKey(AbilityHash::of("LimboHPRatio"));
@@ -765,12 +766,15 @@ mod tests {
     }
 
     #[test]
-    fn an_ability_added_past_the_embryos_gets_the_override_rows_values() {
+    fn the_added_hooks_see_the_seeded_server_overrides() {
         let mut harness = Harness::new();
-        open_configs_with(&mut harness, limbo_override());
+        let tables = watch_guarded_adds(&mut harness.world, limbo_override());
+        open_configs_with(&mut harness, tables);
         let entity = harness.world.spawn_empty().id();
+        let wanted = Wanted::named("Test_Guarded", "Default", Origin::Config);
 
-        let id = add_ability(
+        reconcile(&mut harness.world, entity, &[wanted]);
+        add_ability(
             &mut harness.world,
             entity,
             GUARDED,
@@ -779,9 +783,8 @@ mod tests {
         )
         .unwrap();
 
-        let abilities = harness.world.get::<Abilities>(entity).unwrap();
-        let guarded = abilities.get(id).unwrap();
-        assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), Some(0.75));
+        let seen = &harness.world.resource::<SeenOnAdd>().0;
+        assert_eq!(seen, &[Some(0.75), Some(0.75)]);
     }
 
     #[test]

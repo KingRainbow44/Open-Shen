@@ -481,8 +481,8 @@ fn add_new_ability(
     for (key, value) in overrides {
         instance.overrides.set(key, value);
     }
-    attach_ability(world, entity, id);
     seed_talent_specials(world, entity, &[id]);
+    attach_ability(world, entity, id);
     Ok(())
 }
 
@@ -512,7 +512,10 @@ mod tests {
     use crate::instance::add_ability;
     use crate::state::AbilityStates;
     use crate::sync::ability_control_block;
-    use crate::testing::{AVATAR_CONFIG_ABILITY, GUARDED, HEAL_BUFF, Harness, OWNER, SHIELD};
+    use crate::testing::{
+        AVATAR_CONFIG_ABILITY, GUARDED, HEAL_BUFF, Harness, OWNER, SHIELD, SeenOnAdd,
+        watch_guarded_adds,
+    };
     use crate::values::{GlobalValues, set_dynamic_value};
 
     struct Meta {
@@ -1282,18 +1285,19 @@ mod tests {
     }
 
     #[test]
-    fn a_client_added_ability_gets_the_override_rows_values() {
+    fn a_client_added_ability_gets_the_override_rows_values_before_its_added_hooks() {
         let mut meta = Meta::new();
         let row = AbilityOverrideRow {
             ability_name: "Test_Guarded".to_owned(),
             param_name_list: vec!["LimboHPRatio".to_owned()],
             param_value_list: vec![0.5],
         };
-        let mut pack = crate::testing::pack();
-        pack.set_ability(AbilityTables {
+        let tables = AbilityTables {
             special_overrides: SpecialOverrides::from_rows("test", vec![row]).unwrap(),
             ..crate::testing::ability_tables()
-        });
+        };
+        let mut pack = crate::testing::pack();
+        pack.set_ability(watch_guarded_adds(&mut meta.harness.world, tables));
         meta.harness.world.insert_resource(GameData(Arc::new(pack)));
         let added = AbilityMetaAddAbility {
             ability: Some(AbilityAppliedAbility {
@@ -1313,6 +1317,8 @@ mod tests {
             Some(0.75)
         );
         assert_eq!(instance.overrides.get(key_hash("LimboHPRatio")), None);
+        let seen = &meta.harness.world.resource::<SeenOnAdd>().0;
+        assert_eq!(seen, &[Some(0.75)]);
     }
 
     #[test]

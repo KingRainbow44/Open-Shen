@@ -128,7 +128,7 @@ authorities read.
   its scene holds, in order (`scene_levels`), `defaultAvatarAbilities`, then grants in source order, then the owner's avatar ability
   groups;
   talent `ModifyAbility` specials, then `AbilityOverrideExcelConfigData` values (any holder), into
-  the server override map, those under 7.2's unnamed
+  the server override map before the added hooks run, those under 7.2's unnamed
   `Hexenzirkel` condition left out, `UnlockTalentParam` into `TalentParams`),
   `sync_field_grants` (official `RefreshAbilityGuard` of a team change: the same sync for every
   listed avatar, run by the seam before a team change's scene team update so it carries every
@@ -222,7 +222,8 @@ authorities read.
   and on a team entity the `teamAbilities` of every level config its scene holds, then its
   owner's team ability groups, then its held zone abilities (`server_entity_wanted`);
   `level_configs_changed` rebuilds the scene entity's list on `InfoHooks::level_configs_changed`.
-- `src/testing.rs`: Test harness with a small ability pack.
+- `src/testing.rs`: Test harness with a small ability pack; `watch_guarded_adds` records what
+  `Test_Guarded`'s added hooks see in `SeenOnAdd`.
 - `src/values.rs`: `OverrideMap`, `KeyNames` (override keys by the names clients sent them),
   `GlobalValues`, `ServerGlobalValues`, `key_of`,
   `set_global_value` (client writes to `SGV_` keys are ignored, a 7.2 entry without a float
