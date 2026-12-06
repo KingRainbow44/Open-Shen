@@ -1,4 +1,4 @@
-use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -14,10 +14,11 @@ use open_shen_transport::{
     Broker, BrokerConfig, Delivery, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
 };
 use open_shen_types::PermissionSet;
+use tokio::net::TcpListener;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
-use tonic::transport::{Certificate, Channel, ClientTlsConfig, Endpoint};
+use tonic::transport::{Certificate, ClientTlsConfig, Endpoint};
 use tonic::{Code, Request, Status};
 
 const OPS: &str = "ops-token-0123456789abcdef0123456789";
@@ -32,11 +33,6 @@ fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
     let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
     let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
     Broker::in_process(bus, identity, &config)
-}
-
-fn free_port() -> SocketAddr {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-    listener.local_addr().unwrap()
 }
 
 fn token(name: &str, secret: &str, permissions: &str) -> TokenConfig {
@@ -126,22 +122,17 @@ impl Running {
     }
 }
 
-fn start(bus: &InProcessBus, config: AdminConfig) -> Running {
+/// The test holds the port from bind to serve, so no other test's server can take it.
+async fn start(bus: &InProcessBus, tls: Option<AdminTlsConfig>) -> (Running, SocketAddr) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let listen = listener.local_addr().unwrap();
     let shutdown = CancellationToken::new();
     let admin = broker(bus, ServiceKind::Admin, 1);
-    let task = tokio::spawn(open_shen_admin::run(config, admin, shutdown.clone()));
-    Running { shutdown, task }
-}
 
-/// Retries while the server is still binding.
-async fn connect(endpoint: Endpoint) -> Channel {
-    for _ in 0..100 {
-        if let Ok(channel) = endpoint.connect().await {
-            return channel;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    panic!("the admin server never accepted a connection");
+    let serving = open_shen_admin::run_on(listener, config(listen, tls), admin, shutdown.clone());
+    let task = tokio::spawn(serving);
+
+    (Running { shutdown, task }, listen)
 }
 
 fn bearer<T>(secret: &str, message: T) -> Request<T> {
@@ -172,10 +163,9 @@ fn code(result: Result<impl Sized, Status>) -> Code {
 async fn a_full_round_trip_from_client_to_fake_game_returns_its_output() {
     let bus = InProcessBus::new();
     fake_region(&bus).await;
-    let listen = free_port();
-    let running = start(&bus, config(listen, None));
+    let (running, listen) = start(&bus, None).await;
     let endpoint = Endpoint::from_shared(format!("http://{listen}")).unwrap();
-    let mut client = AdminServiceClient::new(connect(endpoint).await);
+    let mut client = AdminServiceClient::new(endpoint.connect().await.unwrap());
 
     let reply = client.run_op(bearer(OPS, give())).await.unwrap();
 
@@ -187,10 +177,9 @@ async fn a_full_round_trip_from_client_to_fake_game_returns_its_output() {
 async fn a_token_without_the_node_is_denied_and_a_wrong_one_unauthenticated() {
     let bus = InProcessBus::new();
     fake_region(&bus).await;
-    let listen = free_port();
-    let running = start(&bus, config(listen, None));
+    let (running, listen) = start(&bus, None).await;
     let endpoint = Endpoint::from_shared(format!("http://{listen}")).unwrap();
-    let mut client = AdminServiceClient::new(connect(endpoint).await);
+    let mut client = AdminServiceClient::new(endpoint.connect().await.unwrap());
 
     let denied = client.run_op(bearer(READER, give())).await;
     let wrong = client.run_op(bearer("not-a-token", give())).await;
@@ -206,10 +195,9 @@ async fn a_token_without_the_node_is_denied_and_a_wrong_one_unauthenticated() {
 async fn a_frontend_refusal_is_recorded_through_audit() {
     let bus = InProcessBus::new();
     let mut rows = audit_rows(&bus).await;
-    let listen = free_port();
-    let running = start(&bus, config(listen, None));
+    let (running, listen) = start(&bus, None).await;
     let endpoint = Endpoint::from_shared(format!("http://{listen}")).unwrap();
-    let mut client = AdminServiceClient::new(connect(endpoint).await);
+    let mut client = AdminServiceClient::new(endpoint.connect().await.unwrap());
 
     let denied = client.run_op(bearer(READER, give())).await;
 
@@ -229,10 +217,9 @@ async fn a_frontend_refusal_is_recorded_through_audit() {
 async fn a_request_refused_after_the_node_check_is_audited() {
     let bus = InProcessBus::new();
     let mut rows = audit_rows(&bus).await;
-    let listen = free_port();
-    let running = start(&bus, config(listen, None));
+    let (running, listen) = start(&bus, None).await;
     let endpoint = Endpoint::from_shared(format!("http://{listen}")).unwrap();
-    let mut client = AdminServiceClient::new(connect(endpoint).await);
+    let mut client = AdminServiceClient::new(endpoint.connect().await.unwrap());
     let import = v1::ImportPlayerRequest {
         uid: UID,
         export: Some(v1::PlayerExport {
@@ -282,8 +269,7 @@ async fn a_round_trip_over_tls_with_the_generated_certificate_as_ca() {
     };
     let bus = InProcessBus::new();
     fake_region(&bus).await;
-    let listen = free_port();
-    let running = start(&bus, config(listen, Some(tls)));
+    let (running, listen) = start(&bus, Some(tls)).await;
 
     let mut cert = None;
     for _ in 0..100 {
@@ -301,7 +287,7 @@ async fn a_round_trip_over_tls_with_the_generated_certificate_as_ca() {
         .unwrap()
         .tls_config(tls)
         .unwrap();
-    let mut client = AdminServiceClient::new(connect(endpoint).await);
+    let mut client = AdminServiceClient::new(endpoint.connect().await.unwrap());
 
     let reply = client.run_op(bearer(OPS, give())).await.unwrap();
 
@@ -315,7 +301,8 @@ async fn a_non_loopback_listen_without_tls_never_serves() {
     let bus = InProcessBus::new();
     let open = SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0));
 
-    let ran = start(&bus, config(open, None)).task.await.unwrap();
+    let admin = broker(&bus, ServiceKind::Admin, 1);
+    let ran = open_shen_admin::run(config(open, None), admin, CancellationToken::new()).await;
 
     assert!(matches!(ran, Err(AdminServerError::Config(_))), "{ran:?}");
 }

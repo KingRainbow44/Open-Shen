@@ -12,10 +12,12 @@ use std::net::SocketAddr;
 use open_shen_admin_api::v1::admin_service_server::AdminServiceServer;
 use open_shen_transport::admin::AdminRouter;
 use open_shen_transport::{Broker, BrokerError, LoadReport, Presence, PresenceEvent, Scope};
+use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tonic::service::interceptor::InterceptedService;
 use tonic::transport::Server;
+use tonic::transport::server::TcpIncoming;
 use tracing::{error, info};
 
 pub use crate::auth::{TokenAuth, TokenCaller};
@@ -26,6 +28,11 @@ use crate::service::Admin;
 pub enum AdminServerError {
     #[error("config: {0}")]
     Config(String),
+    #[error("bind {addr}: {source}")]
+    Bind {
+        addr: SocketAddr,
+        source: std::io::Error,
+    },
     #[error("listen on {addr}: {source}")]
     Listen {
         addr: SocketAddr,
@@ -37,14 +44,39 @@ pub enum AdminServerError {
     Superseded,
 }
 
-/// Serves the gRPC API until `shutdown` or a newer admin takes this id.
+/// Binds `config.listen`, then serves as `run_on` does.
 pub async fn run(
     config: AdminConfig,
     broker: Broker,
     shutdown: CancellationToken,
 ) -> Result<(), AdminServerError> {
-    let auth = TokenAuth::from_config(&config.tokens, |name| std::env::var(name).ok())?;
     tls::check_listen(config.listen, config.tls.as_ref())?;
+    let listener =
+        TcpListener::bind(config.listen)
+            .await
+            .map_err(|source| AdminServerError::Bind {
+                addr: config.listen,
+                source,
+            })?;
+
+    run_on(listener, config, broker, shutdown).await
+}
+
+/// Serves the gRPC API on `listener` until `shutdown` or a newer admin takes this id.
+pub async fn run_on(
+    listener: TcpListener,
+    config: AdminConfig,
+    broker: Broker,
+    shutdown: CancellationToken,
+) -> Result<(), AdminServerError> {
+    let listen = listener
+        .local_addr()
+        .map_err(|source| AdminServerError::Bind {
+            addr: config.listen,
+            source,
+        })?;
+    let auth = TokenAuth::from_config(&config.tokens, |name| std::env::var(name).ok())?;
+    tls::check_listen(listen, config.tls.as_ref())?;
     let tls = config.tls.as_ref().map(tls::server_tls).transpose()?;
     // Other crates link rustls with aws-lc too, and tonic's server takes the process default.
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -74,26 +106,28 @@ pub async fn run(
         server = server
             .tls_config(tls)
             .map_err(|source| AdminServerError::Listen {
-                addr: config.listen,
+                addr: listen,
                 source,
             })?;
     }
     info!(
         "admin listening on {} ({})",
-        config.listen,
+        listen,
         if config.tls.is_some() {
             "tls"
         } else {
             "plaintext"
         }
     );
+    // Unlike `serve_with_shutdown`, an incoming stream skips the builder's default nodelay.
+    let incoming = TcpIncoming::from(listener).with_nodelay(Some(true));
     let serving = server
         .add_service(InterceptedService::new(service, auth))
-        .serve_with_shutdown(config.listen, stop.clone().cancelled_owned());
+        .serve_with_incoming_shutdown(incoming, stop.clone().cancelled_owned());
 
     let served = tokio::select! {
         served = serving => served.map_err(|source| AdminServerError::Listen {
-            addr: config.listen,
+            addr: listen,
             source,
         }),
         followed = follow_presence(events, &stop) => followed,

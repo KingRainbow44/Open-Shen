@@ -17,8 +17,8 @@ sets, each call checked and handed to `AdminRouter`.
   accounts, player rows, presence, servers, region names, server kind labels, the export file,
   bans and standings, global mail, calendar entries, dead ops, proto ops, maintenance windows
   and audit rows.
-- `src/lib.rs`: `run` (tokens, TLS, ping, node presence, the tonic server) and
-  `AdminServerError`.
+- `src/lib.rs`: `run` (binds `listen`), `run_on` (tokens, TLS, ping, node presence, the tonic
+  server on a bound listener) and `AdminServerError`.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/service.rs`: `Admin`, the `AdminService` methods: the token's node check, then the router
   call; a refusal before the router (a missing node, a bad export or maintenance window) is
