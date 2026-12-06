@@ -10324,7 +10324,7 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
   - [ ] **In-game:** on main 4002, finish talk 400215 (`UNLOCK_EVENTS_ITEM` `["4001", "10105"]`); the talk ends, and the events book of 4001 shows entry 10105.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types"), client recovery (IDA: no base message carries events items, so nothing is sent)
   - [ ] **In-game:** on main 74179, finish talk 7417902 (`CHANGE_WEAPON_MODE` `["11428", "1"]`); the talk ends, and weapon 11428 shows its second mode until talk 7417903 sets it back.
-    - waiting: server data (079 "Post-3.4 quest, talk and watcher server types"), client recovery (IDA: no base message carries a weapon mode, so nothing is sent)
+    - waiting: server data (079 "Post-3.4 quest, talk and watcher server types"), client recovery (IDA: no base message carries a weapon mode, so nothing is sent; the 7.2-only bool of `Weapon` at 5 and `SceneWeaponInfo` at 10 is the likely carrier, unconfirmed, 059 12-06)
   - [ ] **In-game:** with NPC 9801, finish talk 6980101 of anecdote 100001 (`FINISH_ANECDOTE` `["100001"]`); the talk ends, and anecdote 100001 reads finished.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
     - blocked: server data (079 "Anecdote states and refresh": the refresh rule; QST-301 opens every anecdote until it is recovered)
