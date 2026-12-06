@@ -1147,7 +1147,7 @@ Crates: player-core (`avatar/fetter.rs`). Plans: 056, 075. Milestones: M4, M8.
 - [x] **ACC-159** Friendship exp levels the team but the travelers on the 7.2 table (official `getMyAvatarGuidSetForTeamProduct`: the selected team and the player's own field avatars, in co-op only the own field avatars) (one `AvatarFetterDataNotify`), never a trial character or a mirror; a new avatar starts at level 1 with its entries listed by state; the home's companionship exp reaches listed avatars.
   - unit-tested: player-core `fetter_exp_crosses_each_level_of_the_7_2_table`, `a_new_avatar_starts_at_friendship_one_and_lists_its_entries_by_state`, `team_exp_levels_the_team_but_the_traveler_and_notifies_once`, `co_op_team_exp_reaches_only_the_players_own_field_avatars`, `trial_avatars_gain_no_fetter_exp`, `a_mirror_on_the_field_gains_no_fetter_exp`, `friendship_round_trips`
   - [x] **In-game:** give an avatar in the team friendship exp (item 105) by command up to level 10, open its friendship page and claim the reward (the 7.2 claim names no level); the level and voice lines update, and the reward shows as claimed after a relog.
-  - [ ] **In-game:** in co-op of two players, the guest with four in its selected team, `give 105 1000 @<guest uid>`; only the guest's two field avatars gain friendship exp on their friendship pages, the other two keep theirs.
+  - [x] **In-game:** in co-op of two players, the guest with four in its selected team, `give 105 1000 @<guest uid>`; only the guest's two field avatars gain friendship exp on their friendship pages, the other two keep theirs.
 - [x] **ACC-160** The friendship level 10 reward (`AvatarFetterLevelRewardReq`, the 7.2 claim names no level) is granted once and unlocks the character's name card; a granted claim lists the reward in `reward_id_list` (9), the list the 7.2 reward popup reads.
   - unit-tested: player-core `the_level_ten_reward_is_granted_once`, `the_reward_handler_echoes_the_request_and_names_a_found_reward`, `a_reward_request_without_a_level_takes_the_reached_card`, `the_reward_list_names_the_reward_only_once_it_is_granted`; proto-v72 `v72_avatar_fetter_level_reward_rsp_lists_the_rewards_at_9`
   - [x] **In-game:** after that claim, the avatar's name card shows in the name card list.
@@ -2851,7 +2851,7 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     shows world scene 101 locked or does not offer it. `quest accept 7514807 --force`, then
     `quest finish 7514807` (its finish exec is `UNLOCK_PLAYER_WORLD_SCENE` 101); open the map, and
     its scene switch offers world scene 101, whose map opens. Relog; the map still offers it.
-  - [ ] **In-game:** on an account that has unlocked world scene 101, enter the Serenitea Pot; the
+  - [x] **In-game:** on an account that has unlocked world scene 101, enter the Serenitea Pot; the
     gate trace shows `PlayerWorldSceneInfoListNotify` (29592) in the entry burst with scene 3 and
     101 unlocked, then leave the realm and open the map; its scene switch still offers world scene
     101.
@@ -5460,7 +5460,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `every_7_2_peer_id_carries_the_client_mark_and_no_server_id_does`,
     `each_sender_version_has_its_own_client_mark`, `a_peerless_id_is_judged_by_its_senders_version`,
     `a_7_2_marked_id_is_accepted_from_either_version`
-  - [ ] **In-game:** solo on a 7.2 client, cast the Anemo Traveler's skill, then fire a charged shot
+  - [x] **In-game:** solo on a 7.2 client, cast the Anemo Traveler's skill, then fire a charged shot
     with a bow at a hilichurl; the vortex and the arrow appear and hit, and the server log has no
     `has no client mark, dropped` warning.
 - [x] **WLD-260** Hits from a client gadget count for its owner: a hilichurl arrow takes the
@@ -10998,7 +10998,7 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
 - [x] **QST-190** Living Beings: a monster type's entry unlocks on its first kill for every player on the hate list, and its defeated count shows (`QueryCodexMonsterBeKilledNumReq`, 0 until unlocked, a repeated id failing the query); a capture count animal's field 3 carries its captures instead (QST-241).
   - unit-tested: feature-achievement `kills_count_even_after_the_entry_is_unlocked`, `kill_counts_answer_0_until_the_entry_is_unlocked`, `a_repeated_codex_id_fails_the_query`
   - [x] **In-game:** kill a monster type never killed before; the Archive's living beings page shows it with a kill count of 1.
-  - [ ] **In-game:** in co-op, let one player hit a monster and another land the kill; both players' Archive pages show the kill.
+  - [x] **In-game:** in co-op, let one player hit a monster and another land the kill; both players' Archive pages show the kill.
   - [x] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
 - [x] **QST-241** Living Beings shows the captured or caught count on capture and fish entries (`QueryCodexMonsterBeKilledNumRsp.be_captured_num_list`): official 3.4's counts (kills and fish catches in the killed map, every capture widget catch in the captured map, whether or not it enters the codex; a hand catch counts nothing), except that a capture entry answers its captures in field 3 in place of its kills, and a fish entry its catches in field 10 in place of its captures, the lists the 7.2 page reads for those count types.
   - unit-tested: feature-achievement `an_entry_answers_its_count_type_s_own_count_in_the_list_the_page_reads`, `a_net_capture_counts_without_unlocking_and_a_fish_catch_counts_as_a_kill`, `kill_counts_answer_0_until_the_entry_is_unlocked`, `both_parts_round_trip`, `schema_matches_the_lock_file`
@@ -15148,8 +15148,7 @@ Crates: world-home (`module.rs`, `scenes.rs`, `root.rs`), game seam `home_world.
   - unit-tested: world-home `a_new_main_house_swaps_the_live_room_for_its_own`, `a_new_main_house_reports_the_new_room_and_empties_the_old_one`, `another_house_piece_may_become_the_main_house`, `a_room_change_replaces_the_old_room_with_the_new_ones_default`
   - [ ] **In-game:** swap the main house for another house piece and save; walking through its door loads the new house's interior with its default furniture.
 - [x] **HOM-21** The map's teleport to the realm's safe point (`HomeTransferReq`) lands at the exterior's scene script born pose, as official.
-  - [ ] **In-game:** in the realm's exterior, walk away from the spawn point and use the exterior map's teleport to the realm's safe point; the player lands at the exterior's spawn point (the room's 7.2 map offers no teleport points, so the check runs outside).
-    - FAIL 2026-12-03 D-8: the 7.2 room map shows only the room's floor plan, with no teleport points; the safe point is not offered from the room.
+  - [x] **In-game:** in the realm's exterior, walk away from the spawn point and use the exterior map's teleport to the realm's safe point; the player lands at the exterior's spawn point (the room's 7.2 map offers no teleport points, so the check runs outside).
 - [x] **HOM-102** Teleporting to a placed teleport waypoint from the realm map (`HomeTransferReq` by guid) lands at its transfer point, as official `getTransferScenePoint`: the piece moved by its block's centre, then by its `HomeWorldExtraFurnitureExcelConfigData` offset turned by the piece, facing the piece's rotation turned by the offset's yaw; only teleport waypoints in unlocked blocks are targets.
   - unit-tested: world-home `a_teleport_point_lands_past_its_block_centre_by_its_turned_offset_and_yaw`, `only_the_open_blocks_teleport_points_are_transfer_points`, `a_teleport_point_without_an_offset_row_sends_to_its_own_pose`, `a_transfer_point_is_found_in_the_other_live_scene_and_no_other_piece_is_one`, pack test `the_sub_space_waypoint_sends_two_metres_ahead_turned_45_degrees`; resources `a_teleport_point_reads_its_offset_and_other_or_short_rows_none`
   - see also: PRO-134, HOM-22
@@ -16619,7 +16618,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - unit-tested: player-core `the_co_op_team_applies_only_in_co_op`, `a_co_op_team_past_the_share_is_refused`, `setting_up_the_current_team_in_co_op_leaves_the_field_alone`, `switching_in_co_op_leaves_the_preset_lead_alone`, `leaving_co_op_drops_the_co_op_team`, `a_co_op_team_moving_the_lead_starts_the_switch_cooldown`
   - see also: WLD-33, PLT-75
   - [x] **In-game:** in co-op with a guest, as the host with four avatars in the team, press the number key of an avatar outside your two on the field; nothing switches.
-  - [ ] **In-game:** in co-op, change the co-op team from the party screen; your share of the field shows the picked avatars led by the picked lead, and leaving co-op brings back team one.
+  - [x] **In-game:** in co-op, change the co-op team from the party screen; your share of the field shows the picked avatars led by the picked lead, and leaving co-op brings back team one.
   - [ ] **In-game:** in co-op, pick a new lead for your co-op team on the party screen, close it and at once press the number key of your other avatar on the field; the server log shows that `ChangeAvatarReq` answered `AVATAR_IN_CD`, and the same key a few seconds later switches.
   - [x] **In-game:** as host, set a two-avatar co-op team, then let the last guest leave; you keep that co-op team and party edits still send `ChangeMpTeamAvatarReq` (official: the world stays co-op), and "Return to Single-Player" reconnects you into your selected team.
   - [ ] **In-game:** in co-op, set up the current team on the party screen with other avatars; your share of the field does not change until co-op ends.
@@ -18503,7 +18502,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - [x] **In-game:** open the map's investigation monster filter and the reputation page; the gate trace shows `GetInvestigationMonsterReq` on 29386 with the city ids at 13 and the mark flag at 4, and `GetCityReputationMapInfoReq` on 29401, each with no unknown fields.
 - [x] **PRO-95** The handbook's Experience and the city pages decode: `TakeInvestigationTargetRewardReq` (29063, quest 15), `TakeInvestigationRewardReq` (9056, chapter 3), `GetCityReputationInfoReq` (26100, city 4) and `GetCityHuntingOfferReq` (26957, city 10).
   - unit-tested: proto-v72 `v72_investigation_and_city_requests_take_their_7_2_cmd_ids`
-  - [ ] **In-game:** in the handbook's Experience tab, claim a met target, then a finished chapter's reward; the gate trace shows `TakeInvestigationTargetRewardReq` on 29063 with the quest at 15 and `TakeInvestigationRewardReq` on 9056 with the chapter at 3.
+  - [x] **In-game:** in the handbook's Experience tab, claim a met target, then a finished chapter's reward; the gate trace shows `TakeInvestigationTargetRewardReq` on 29063 with the quest at 15 and `TakeInvestigationRewardReq` on 9056 with the chapter at 3.
   - [x] **In-game:** open a city's reputation page, then its bounties; the gate trace shows `GetCityReputationInfoReq` on 26100 with the city at 4 and `GetCityHuntingOfferReq` on 26957 with the city at 10.
 - [x] **PRO-96** Bounties and requests decode: `TakeHuntingOfferReq` (22553, city 1, pair 4), `GetHuntingOfferRewardReq` (25097, pair 6, city 7), `AcceptCityReputationRequestReq` (2948, request 15, city 4) and `CancelCityReputationRequestReq` (22728, request 11, city 15).
   - unit-tested: proto-v72 `v72_take_hunting_offer_req_takes_22553_with_the_pair_at_4`, `v72_get_hunting_offer_reward_req_takes_25097_with_the_pair_at_6`, `v72_accept_city_reputation_request_req_takes_2948_with_the_request_at_15`, `v72_cancel_city_reputation_request_req_takes_22728_with_the_request_at_11`
@@ -19035,8 +19034,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** save a searched blueprint into an own slot and open the slot list; the gate trace shows the saved slot in `HomeGetBlueprintSlotInfoRsp` (9551) with field 4 unset.
 - [x] **PRO-139** Realm wood exchange decodes: `GetHomeExchangeWoodInfoRsp` (25452) lists each `HomeExchangeWoodInfo` with the wood at 13, the weekly limit at 14, the exchanged count at 2 and the refresh time at 10, and `HomeExchangeWoodReq` (25790, wood 2, materials 13) is answered by `HomeExchangeWoodRsp` (5942, wood 8, count 15, exchanged 7, retcode 13). Behaviour: HOM-78, HOM-91.
   - unit-tested: proto-v72 `v72_home_wood_info_and_exchange_rsp_carry_the_wood_and_its_counts`, `v72_single_field_requests_read_their_recovered_numbers`
-  - [ ] **In-game:** exchange wood at the realm depot; the gate trace shows `HomeExchangeWoodReq` on 25790 with the wood at 2 and the materials at 13. (A read tip goes out as `ViewCodexReq` and `SetCodexPushtipsReadReq`, PRO-154; the 7.2 client was not seen sending 23199.)
-    - FAIL 2026-12-03 D-7: wood half seen (25790 `wood_id` 101302, materials map, Rsp 5942); closing a tip sends `ViewCodexReq` and `SetCodexPushtipsReadReq` (594), never 23199.
+  - [x] **In-game:** exchange wood at the realm depot; the gate trace shows `HomeExchangeWoodReq` on 25790 with the wood at 2 and the materials at 13. (A read tip goes out as `ViewCodexReq` and `SetCodexPushtipsReadReq`, PRO-154; the 7.2 client was not seen sending 23199.)
   - [x] **In-game:** in your realm, ask Tubby to Create Furnishing and open the Convert Wood tab; every wood type is listed with its icon (no single "?" card), and converting one sends `HomeExchangeWoodReq` and the bag gains the wood.
 - [x] **PRO-155** Taking the realm currency has a 7.2 command: `HomeResourceTakeHomeCoinReq` (3464, empty) and `HomeResourceTakeHomeCoinRsp` (1322: `home_coin` 9, `retcode` 11). Behaviour: HOM-38.
   - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_recorded_empty_bodies`, `v72_home_resource_take_home_coin_rsp_reads_the_coin_at_9_and_retcode_at_11`
