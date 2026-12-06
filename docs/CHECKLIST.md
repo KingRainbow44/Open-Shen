@@ -600,7 +600,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, holy soil, events items, weapon modes): QST-77 (test), QST-102 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: what Frostbite's shown token `ABC_ATK_DOWN` should hold while its stacks sit in `LIFE`; the card info proxy reads only 1003, 076 12-03): GCG-65 (test)
 
-- [ ] client recovery (IDA: what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
+- [ ] client recovery (a runtime read of the 7.2 client: the arguments and result of the override row lookup 0x1476FD920 at the Eye of the Storm of 133002114, which gets the named bar, and of 133001112, which does not; the boss flag has no other writer, 049 Progress 12-06, noted for lane C 12-06): WLD-300
 - [ ] client recovery (IDA: the Wonderland play messages main lacks, with those plays): QST-145 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 widget config of 220133, which the pack's `ConfigWidgetNew` lacks, 059 12-03): QST-59 (test)
 - [ ] client recovery (the version dump, then IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287

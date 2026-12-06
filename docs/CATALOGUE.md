@@ -6357,7 +6357,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
     name), not "BOSS NAME".
 - [ ] **WLD-300** A script-raised elite (the Eye of the Storm near the ruins) shows its named top
   bar.
-  - waiting: client recovery (IDA: what makes the 7.2 client give a monster its named top bar; live trace 11-28: both monsters get the same title and name ids and their client entities differ in no bar flag; live trace 11-28 20:35: the bar needs the client-side flag `CIPDMGDJEDH.AMNJIIIALIG` at monster ready, which the client's per-group override table does not set for either monster, so its other writer is still open, 049)
+  - waiting: client recovery (a runtime read of the 7.2 client: the key of the row the monster ready flag reads; statically the flag `CIPDMGDJEDH.AMNJIIIALIG` has no other writer than the per-group override row, looked up by the scene and two values of the client's own record of the monster, 049 Progress 12-06; trace 0x1476FD920's three arguments and result at both Eyes of the Storm)
   - [ ] **In-game:** walk into the region of group 133001112 near the ruins in the woods; the Eye of
     the Storm it raises shows its named top bar ("Eye of the Storm" with its special name), not just
     a red HP bar with its level.
