@@ -90,6 +90,8 @@ pub enum Reason {
     CharacterDie,
     /// Automatic Artistry's ATK written again (7.2 `GCG_REASON_ABC_RECALCULATE`).
     AbcRecalculate,
+    /// HP the client applies mid-skill with no hit behind it (7.2 `GCG_REASON_REFRESH_LIFE_TOKEN`).
+    RefreshLifeToken,
 }
 
 impl Reason {
@@ -113,6 +115,7 @@ impl Reason {
             Self::SelectOnStage => 15,
             Self::CharacterDie => 16,
             Self::AbcRecalculate => 23,
+            Self::RefreshLifeToken => 28,
         }
     }
 }

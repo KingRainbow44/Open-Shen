@@ -1251,7 +1251,11 @@ Weekly guest 266 Sigewinne needs (agent):
 - A drawn card hears its own `Draw` from the hand, and `DestroyCard` of `This` takes a hand card
   out of the hand without a discard: a Bubblebalm runs on being drawn and is used up.
 - `Effect::IncreaseMaxHp { amount, target }`: living targets gain that much maximum HP and as
-  much HP (Glittering Gemstones, Detailed Diagnosis).
+  much HP (Glittering Gemstones, Detailed Diagnosis). The HP goes out with reason
+  `REFRESH_LIFE_TOKEN` (28): between a skill's `UseSkill` and `UseSkillEnd` the 7.2 client drops
+  an HP change on a character no `SkillResult` of that skill hit unless its own reason is
+  `EFFECT_HEAL`, `EFFECT_REVIVE`, or `ABC_RECALCULATE` or this one with a change (C-44). Outside
+  that frame it applies every HP change, so this reason is harmless on card plays and triggers.
 - `Condition::Compare { value, cmp, than }`: two numbers.
 - `Event.holder` and `Target::EventHolder`: the character a card leaving play was attached to,
   on `LeavePlay` and `CardLeavePlay` (Bond of Life fully removed).
@@ -4381,3 +4385,29 @@ proves; 037 (duel play) and 074 (player side) have their own:
   the HP change to the old Max HP. No reference holds official's card game server, so neither the
   order nor whether official sends both in one message is known; a packet set of the card settles
   it (`079#gcg-skill-configs`). GCG-81's Horned Crocodile check stays unticked.
+- [12-06-2026] Max HP raise HP reason (`fix/feature-gcg-max-hp-order`, C-44). Client recovery
+  (static). The 7.2 client's pack reader (0x14C2BC550) sends every perform straight to the board
+  until a `UseSkill` opens a skill frame (0x14C2BB680); from there to the `UseSkillEnd`
+  (0x14C2BA960) token changes are held in the skill's record (0x14C2B8D30), and a `SkillResult`
+  adds a hit on its target (0x14C2BAFF0). When the skill plays (0x147826C00, and 0x147828200 per
+  hit), each held HP change of a character goes through 0x14A99CA10 and is applied only when:
+  - its reason is `REFRESH_LIFE_TOKEN` (28) and it changes the HP; or
+  - a `SkillResult` of that skill hit the character; or
+  - its reason is `EFFECT_HEAL` (11) or `EFFECT_REVIVE` (12), or `ABC_RECALCULATE` (23) with a
+    change.
+
+  Anything else is dropped (0x14A99C610 skips it), and the card keeps the `after` of the last HP
+  change it applied. A heal passes on its own reason and lets no other change through: a heal
+  sends no `SkillResult`. Outside a skill frame every HP change is applied whatever its reason
+  (0x15278FA00), and the token store writes `after` as sent with no clamp (0x15278F3D0), so the
+  order of the `MAX_HP` and `HP` changes never mattered. In C-44 each Energy Block's two heals
+  (`EFFECT_HEAL`) were applied with their absolute `after`, and the HP +1 after each Max HP raise
+  (`EFFECT`, no hit on the Crocodile) was dropped: the second block's heals already carried the
+  first +1, so only the last +1 went missing and the card read 12 against the server's 13.
+  `IncreaseMaxHp` now sends the HP with `REFRESH_LIFE_TOKEN` (`Reason::RefreshLifeToken`), after
+  the `MAX_HP` change as before. Seen failing first:
+  `increase_max_hp_sends_the_max_then_the_hp_as_a_life_token_refresh`. `SetHp` (Plan to Save the
+  World, an End Phase trigger) and `EqualizeHp` (Water and Justice, a card play) never run inside
+  a skill frame, so their `EFFECT` HP changes are applied and stay as they are; GCG-72 gains an
+  unticked check for each. In-game: the GCG-81 Horned Crocodile check is reworded for a rerun,
+  not run.
