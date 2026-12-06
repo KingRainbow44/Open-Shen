@@ -6147,11 +6147,10 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     the water at waypoint 1003 (`tp 4887 440 4703 3`) and summon a Waverider, then do the same on
     an account at world level 8 (level 90) with no boat of its own on the summon spot; both boats
     are drawn on the water and offer the board prompt.
-  - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
+  - [x] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
     the prompt offers only "Waverider Waypoint" (the 7.2 client sends no summon for a locked point,
     so the refusal is unit-tested only). Unlock it, stand facing the water and summon; the boat
     appears on the water in front of the waypoint.
-    - FAIL 2026-12-03 B-2: before unlocking, F unlocks the waypoint (no summon is offered); the summoned boat was not seen on screen.
   - [ ] **In-game:** the host boards its Waverider at waypoint 1003 (`tp 4887 440 4703 3`, swim in
     from outside 4 m) and sails; a guest joins the host's world meanwhile. The guest loads
     normally beside the host with its own team names and skill bar, and sees the boat.
