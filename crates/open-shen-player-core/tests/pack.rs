@@ -11,9 +11,8 @@ use open_shen_types::{AbilityHash, AvatarId, ItemId, ItemType, PointId, SkillDep
 const MONDSTADT_COMMON_CHEST: &str = "解谜低级蒙德";
 
 /// Coins of activities no kind runs yet (117: the mechanicus comp's), refused as official does.
-const ACTIVITY_OWNED: [u32; 20] = [
-    111, 112, 113, 116, 117, 118, 120, 124, 125, 126, 131, 135, 136, 138, 140, 141, 143, 144, 145,
-    153,
+const ACTIVITY_OWNED: [u32; 19] = [
+    111, 112, 113, 116, 117, 118, 120, 124, 125, 126, 131, 135, 136, 140, 141, 143, 144, 145, 153,
 ];
 
 /// Official 3.4 `addVirtualItem` refuses them too.
