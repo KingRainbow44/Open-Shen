@@ -7,11 +7,11 @@ use open_shen_resources::{
     ActionParams, ConfigAction, ElementCoeffRow, OvergrowTrigger, REACTION_DAMAGE_SUFFIX,
     ResourcePack, SystemValueType,
 };
-use open_shen_types::Vec3;
+use open_shen_types::{Uid, Vec3};
 use open_shen_world_ability::exec::try_eval;
 use open_shen_world_ability::{
-    ExecCtx, ExecError, area_level_override, key_hash, modifier_applier, set_server_dynamic_value,
-    set_server_override,
+    ExecCtx, ExecError, HeldAreaLevel, held_area_level, key_hash, modifier_applier,
+    set_server_dynamic_value, set_server_override,
 };
 use open_shen_world_combat::{
     DamageProps, MasteryCurve, OVERGROW_VARIATION, OVERGROW_VARIATION_EXTRA, ReactionType,
@@ -66,7 +66,8 @@ pub(crate) fn set_system_value_to_override_map(
     };
     let configured = try_eval(world, ctx, &action.type_name, &params.level);
     let own = creature_level(world, ctx.target);
-    let place = place(world, ctx.target, position(world, ctx.target), ctx.target);
+    let at = layout_position(world, ctx.sender, ctx.target);
+    let place = place(world, ctx.target, at, ctx.target);
     let Some(level) = system_value_level(params.value_type, configured, place, own) else {
         debug!("{}: no level for {}", ctx.target, params.key);
         return Ok(());
@@ -118,11 +119,7 @@ pub(crate) fn set_overgrow_damage_to_global_value(
     let ActionParams::OvergrowDamage(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
-    let sender_avatar = ctx
-        .sender
-        .and_then(|uid| world.resource::<PlayerIndex>().get(uid))
-        .and_then(|player| current_avatar(world, player));
-    let Some(sender_avatar) = sender_avatar else {
+    let Some(sender_avatar) = sender_avatar(world, ctx.sender) else {
         return Ok(());
     };
     if world.get::<Gadget>(ctx.entity).is_none() {
@@ -262,6 +259,19 @@ fn position(world: &World, entity: Entity) -> Option<Vec3> {
         .map(|transform| transform.pos)
 }
 
+fn sender_avatar(world: &World, sender: Option<Uid>) -> Option<Entity> {
+    let player = world.resource::<PlayerIndex>().get(sender?)?;
+    current_avatar(world, player)
+}
+
+/// The 7.2 client reads the layout area its own avatar stands in; unsent, official's target's.
+fn layout_position(world: &World, sender: Option<Uid>, target: Entity) -> Option<Vec3> {
+    match sender {
+        Some(_) => sender_avatar(world, sender).and_then(|avatar| position(world, avatar)),
+        None => position(world, target),
+    }
+}
+
 /// Official reads the scene of `in_scene`'s entity at `pos`; `subject` is whose level stands in.
 fn place(world: &World, in_scene: Entity, pos: Option<Vec3>, subject: Entity) -> Place {
     let Some(at) = world.get::<InScene>(in_scene) else {
@@ -280,8 +290,8 @@ fn place(world: &World, in_scene: Entity, pos: Option<Vec3>, subject: Entity) ->
         .and_then(|root| layouts.get(&root.id))
         .zip(pos)
         .and_then(|(layout, pos)| layout.area_level(pos));
-    let overridden = area_level_override(world, at.scene);
-    if let Some(level) = area_level(data, owner_world_level(world), overridden, laid_out) {
+    let held = held_area_level(world, at.scene);
+    if let Some(level) = area_level(data, owner_world_level(world), held, laid_out) {
         return Place::Area { level };
     }
 
@@ -291,14 +301,16 @@ fn place(world: &World, in_scene: Entity, pos: Option<Vec3>, subject: Entity) ->
     }
 }
 
-/// The override as the 7.2 client's getter, else 3.4's layout level (no 0.001 edge slack).
+/// The 7.2 client's getter over a held override, else 3.4's layout level (no 0.001 edge slack).
 fn area_level(
     data: &ResourcePack,
-    world_level: u32,
-    overridden: Option<u32>,
+    owner_world_level: u32,
+    held: HeldAreaLevel,
     laid_out: Option<u32>,
 ) -> Option<u32> {
-    let level = overridden.or(laid_out)?;
+    let level = held.level.or(laid_out)?;
+    let world_level = held.world_level.unwrap_or(owner_world_level);
+
     // The 7.2 client's `getAdjustedLevel` never goes below the base; official 3.4's can.
     Some(adjust_monster_level(data, world_level, level).max(level))
 }
@@ -380,6 +392,10 @@ mod tests {
         let group = harness.load(scene, 7);
         let slime = harness.monster(group, 1).unwrap();
         (harness, slime)
+    }
+
+    fn held(level: Option<u32>, world_level: Option<u32>) -> HeldAreaLevel {
+        HeldAreaLevel { level, world_level }
     }
 
     fn place_of(harness: &Harness, target: Entity) -> Place {
@@ -536,33 +552,54 @@ mod tests {
     fn the_area_level_is_the_override_else_the_layout_s() {
         let data = pack();
 
-        assert_eq!(area_level(&data, 0, Some(20), Some(30)), Some(20));
-        assert_eq!(area_level(&data, 0, None, Some(30)), Some(30));
-        assert_eq!(area_level(&data, 0, None, None), None);
+        assert_eq!(
+            area_level(&data, 0, held(Some(20), None), Some(30)),
+            Some(20)
+        );
+        assert_eq!(area_level(&data, 0, held(None, None), Some(30)), Some(30));
+        assert_eq!(area_level(&data, 0, held(None, None), None), None);
     }
 
     #[test]
     fn the_area_level_is_adjusted_by_the_world_level() {
         let data = pack();
 
-        assert_eq!(area_level(&data, 8, Some(20), None), Some(85));
-        assert_eq!(area_level(&data, 1, Some(20), None), Some(25));
-        assert_eq!(area_level(&data, 8, None, Some(30)), Some(90));
+        assert_eq!(area_level(&data, 8, held(Some(20), None), None), Some(85));
+        assert_eq!(area_level(&data, 1, held(Some(20), None), None), Some(25));
+        assert_eq!(area_level(&data, 8, held(None, None), Some(30)), Some(90));
+    }
+
+    #[test]
+    fn a_held_world_level_stands_in_for_the_owner_s() {
+        let data = pack();
+
+        assert_eq!(
+            area_level(&data, 8, held(Some(20), Some(0)), None),
+            Some(20)
+        );
+        assert_eq!(
+            area_level(&data, 8, held(Some(20), Some(1)), None),
+            Some(25)
+        );
+        assert_eq!(
+            area_level(&data, 1, held(None, Some(8)), Some(30)),
+            Some(90)
+        );
     }
 
     #[test]
     fn a_world_level_without_a_row_keeps_the_area_level() {
         let data = pack();
 
-        assert_eq!(area_level(&data, 5, Some(20), None), Some(20));
+        assert_eq!(area_level(&data, 5, held(Some(20), None), None), Some(20));
     }
 
     #[test]
     fn the_adjusted_area_level_never_drops_below_its_base() {
         let data = pack();
 
-        assert_eq!(area_level(&data, 1, Some(50), None), Some(50));
-        assert_eq!(area_level(&data, 1, None, Some(50)), Some(50));
+        assert_eq!(area_level(&data, 1, held(Some(50), None), None), Some(50));
+        assert_eq!(area_level(&data, 1, held(None, None), Some(50)), Some(50));
     }
 
     #[test]
@@ -589,6 +626,21 @@ mod tests {
         harness.world.entity_mut(slime).remove::<Transform>();
 
         assert_eq!(place_of(&harness, slime), Place::OpenWorld);
+    }
+
+    #[test]
+    fn a_sent_system_value_reads_the_layout_area_its_sender_s_avatar_stands_in() {
+        let (mut harness, slime) = slime_in(laid_out_pack(), 8);
+        let outside = Vec3::new(1500.0, 0.0, 1500.0);
+        harness.world.get_mut::<Transform>(slime).unwrap().pos = outside;
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::new(150.0, 0.0, 150.0));
+
+        let world = &harness.world;
+        let sent = layout_position(world, Some(OWNER), slime);
+        assert_eq!(place(world, slime, sent, slime), Place::Area { level: 90 });
+        let unsent = layout_position(world, None, slime);
+        assert_eq!(place(world, slime, unsent, slime), Place::OpenWorld);
     }
 
     #[test]

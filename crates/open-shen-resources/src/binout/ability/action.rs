@@ -1520,11 +1520,17 @@ pub struct ResistFrigidParams {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct AreaLevelOverrideParams {
+    /// The world level the 7.2 client adjusts by while this is its last world level entry.
+    #[serde(rename = "KKFOFBIAFKN")]
+    pub world_level: u32,
     #[serde(rename = "DIBHNMPHEKA")]
     pub level: u32,
     /// The 7.2 client lists the override in its level manager only when this is set.
     #[serde(rename = "IAMCMEKCMII")]
     pub listed: bool,
+    /// The 7.2 client lists `world_level` in its world module only when this is set.
+    #[serde(rename = "JJGNJAJMCOL")]
+    pub sets_world_level: bool,
 }
 
 /// Official `ClimateSourceType`: what moved the meter, the area's climate or an ability.
@@ -2889,17 +2895,19 @@ mod tests {
     }
 
     #[test]
-    fn the_area_level_override_mixin_reads_its_7_2_level_and_list_flag() {
+    fn the_area_level_override_mixin_reads_its_7_2_levels_and_flags() {
         let object = object(
             r#"{ "$type": "AreaLevelOverrideMixin", "DIBHNMPHEKA": 20, "IAMCMEKCMII": true,
-                 "JJGNJAJMCOL": true }"#,
+                 "JJGNJAJMCOL": true, "KKFOFBIAFKN": 3 }"#,
         );
         let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
         let unlisted = self::object(r#"{ "$type": "AreaLevelOverrideMixin", "DIBHNMPHEKA": 7 }"#);
 
         let listed = AreaLevelOverrideParams {
+            world_level: 3,
             level: 20,
             listed: true,
+            sets_world_level: true,
         };
         assert_eq!(kind, MixinKind::AreaLevelOverride);
         assert_eq!(
@@ -2908,7 +2916,7 @@ mod tests {
         );
         let unlisted_params = AreaLevelOverrideParams {
             level: 7,
-            listed: false,
+            ..AreaLevelOverrideParams::default()
         };
         assert_eq!(
             MixinParams::parse(kind, &unlisted),

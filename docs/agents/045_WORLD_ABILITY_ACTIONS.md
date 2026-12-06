@@ -4036,6 +4036,24 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
     which clamps the world level by `ConfigGlobalCombat`'s `bigWorldEnvironmentDamageClamp`; the
     7.2 file holds that block only under unnamed keys, so its values are client recovery. Nothing
     for 079: the layout is client data.
+- [12-06-2026] (11:05:00) On `docs/client-recovery-12-06-5`, CMB-33, client recovery (static read
+  of the 7.2 client; nothing for 079):
+  - The world level adjust list (the world module's +0x88, read by 0x14AA57530) holds
+    `AreaLevelOverrideMixin` configs. Its writer is the mixin itself: 0x151707D10 and 0x151707DE0,
+    read as an entity's destroy on 12-06, are the mixin's add and remove. On add, a config with
+    `JJGNJAJMCOL` set goes on the world module's list and one with `IAMCMEKCMII` set on the area
+    manager's override list, then the area level refreshes; on remove it leaves both.
+  - The config's uint at +0x30 (`KKFOFBIAFKN`) is the world level the module reports while that
+    entry is last, so a held override with `JJGNJAJMCOL` makes the client adjust by its own world
+    level, not the player's. The only 7.x config (`ConfigAbility_Scene_V7_0_ShadowArea`, level
+    20) sets both flags and no world level, so the client adjusts 20 by world level 0 and keeps
+    20, which `area_level_override` already returns. The world level adjustment listed for
+    CMB-33 is therefore not owed for the 7.2 data.
+  - The getter's fallback (area manager +0x1B8) is the `levelAreas` entry of the scene's
+    `LevelLayout` the local avatar stands in, looked up by position (0x14D617BA0); its +0x18 is
+    that area's base level, also the key of the getter's adjusted level cache (+0xC8). A change of
+    it against the cached level (+0x224) fires the same area level change event. That is
+    official 3.4's `Scene::getAreaLevel`, which CMB-109 already names.
 - [12-06-2026] (12:40:00) CMB-33 and CMB-109 on `feat/world-ability-area-level`, review fixes
   (static read of the 7.2 client; nothing for 079):
   - 0x14D6197F0, the 7.2 client's `getAdjustedLevel` (12 callers, the area level getter one of
@@ -4063,3 +4081,35 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
     `a_target_without_a_position_reads_no_layout_area`,
     `an_mp_level_caster_gets_no_level_outside_a_dungeon`; resources
     `the_real_pack_level_layout_reads_its_area_levels` (a pack holding the layout only).
+- [12-06-2026] (13:00:00) CMB-33 and CMB-109 on `docs/client-recovery-12-06-5`: the two 12-06
+  reads reconciled and the server's area level matched to the 7.2 client's (static read of the
+  7.2 client; nothing for 079):
+  - Read again: the getter 0x14D625FF0 adjusts the last override list entry's level (+0x34),
+    else the fallback area's (+0x1B8, its +0x18), through 0x14D6197F0 by 0x14AA57530's world
+    level. 0x14AA57530 returns the last world module list entry's +0x30, else the module's own
+    level (+0x100). The mixin's add 0x151707D10 puts its config on the world module's list
+    (0x14AA5BC90, once per config) when +0x39 is set and on the area manager's when +0x38 is;
+    the 7.2 config class lays out `KKFOFBIAFKN` +0x30, `DIBHNMPHEKA` +0x34, `IAMCMEKCMII` +0x38
+    and `JJGNJAJMCOL` +0x39. 0x14D6197F0 returns the base level at world level 0, with no row,
+    or at 10001 and over, else never below it. 0x14D617BA0 sets +0x1B8 to the layout area at
+    the position of the client's own avatar and keeps the old one outside every area.
+  - So the 12:40 entry's open points are settled by the 11:05 entry: the adjust list holds the
+    mixin's own world level, and the fallback is the layout area the client's avatar stands in.
+    The 10:30 design's "at the world owner's level" holds only while no override with
+    `JJGNJAJMCOL` is held. The Grey's gallery override (level 20, both flags, no world level)
+    stays 20 at any world level, not 85.
+  - Built: `AreaLevelOverrideParams` reads `KKFOFBIAFKN` as `world_level` and `JJGNJAJMCOL` as
+    `sets_world_level`. `AreaLevelOverrides` keeps an override that sets either flag, and
+    `held_area_level(scene)` (renamed from `area_level_override`) answers the last listed level
+    and the last flagged world level. World-gadget's `area_level` adjusts by that world level,
+    else the world owner's, keeping the base floor. `SetSystemValueToOverrideMap` reads the
+    layout area at the sending player's current avatar, as the overgrow core already did, and at
+    its target only when no player sent it (official 3.4's rule).
+  - Not built: the client keeping its last area while its avatar stands outside every area; the
+    server writes nothing there. One config on the world module's list once however many hold it.
+  - Tests first, each seen failing on a `todo!()` or a missing field: resources
+    `the_area_level_override_mixin_reads_its_7_2_levels_and_flags`; world-ability
+    `a_world_level_flagged_override_sets_its_scene_s_world_level_until_removed`,
+    `the_last_world_level_flagged_override_wins`, `the_two_flags_feed_their_own_lists`;
+    world-gadget `a_held_world_level_stands_in_for_the_owner_s`,
+    `a_sent_system_value_reads_the_layout_area_its_sender_s_avatar_stands_in`.

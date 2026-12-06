@@ -2732,3 +2732,22 @@ feature each proves:
   and mirror friendship tests put the avatar on the field so `add_team_exp` reaches it;
   `a_trial_avatar_on_the_field_gains_no_avatar_exp` covers the avatar exp filter. Official
   `onSetUpAvatarTeamReq` echoes `avatar_team_guid_list` in its response, so the echo stays.
+- [12-06-2026] (11:20:00) Client recovery for ACC-177 on `docs/client-recovery-12-06-5` (static
+  read of the 7.2 client; nothing for 079):
+  - The set entry of the set responses: field 4 is a map of set id to piece count (4 for a
+    one-set combo, 2 each for a two-set combo), field 5 a map of equip type to an entry whose
+    field 3 maps each recommended main prop id to 1, field 6 the recommended sub-stat fight prop
+    ids, field 2 the `permillage`. Field 14 is a list the client's own builder never fills.
+  - The reliquary responses' pair (the lists at 7 and 9): field 7 a sub-stat fight prop id,
+    field 12 its weight.
+  - The client builds the same entries from its own `AvatarRecommendDataExcelConfigData` (28
+    rows, in the pack), so the table fills them: sands (equip 3), goblet (4) and circlet (5) main
+    props from their three columns, the flower fixed at prop 2 and the plume at 5; the set combos
+    from the combo column; the sub-stat ids and weights (2000, 1500, 1000) from two columns,
+    paired only when both lists are the same length. The skill order column (`talents`) is the
+    same table's.
+  - The 9326 handler caches the entries per avatar and element. Still unread: field 14, which of
+    9326's lists at 2 and 8 holds the per-element sets, the weapon entry's availability rule and
+    which screen sends the 1901 and 989 weapon variants.
+  - Not built: mapping the set entry and pair fields needs base and v72 changes in the protocol
+    repository, outside this task (build line in the checklist).
