@@ -2845,7 +2845,7 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     shows world scene 101 locked or does not offer it. `quest accept 7514807 --force`, then
     `quest finish 7514807` (its finish exec is `UNLOCK_PLAYER_WORLD_SCENE` 101); open the map, and
     its scene switch offers world scene 101, whose map opens. Relog; the map still offers it.
-  - [ ] **In-game:** on an account that has unlocked world scene 101, enter the Serenitea Pot; the
+  - [x] **In-game:** on an account that has unlocked world scene 101, enter the Serenitea Pot; the
     gate trace shows `PlayerWorldSceneInfoListNotify` (29592) in the entry burst with scene 3 and
     101 unlocked, then leave the realm and open the map; its scene switch still offers world scene
     101.
@@ -19024,8 +19024,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** save a searched blueprint into an own slot and open the slot list; the gate trace shows the saved slot in `HomeGetBlueprintSlotInfoRsp` (9551) with field 4 unset.
 - [x] **PRO-139** Realm wood exchange decodes: `GetHomeExchangeWoodInfoRsp` (25452) lists each `HomeExchangeWoodInfo` with the wood at 13, the weekly limit at 14, the exchanged count at 2 and the refresh time at 10, and `HomeExchangeWoodReq` (25790, wood 2, materials 13) is answered by `HomeExchangeWoodRsp` (5942, wood 8, count 15, exchanged 7, retcode 13). Behaviour: HOM-78, HOM-91.
   - unit-tested: proto-v72 `v72_home_wood_info_and_exchange_rsp_carry_the_wood_and_its_counts`, `v72_single_field_requests_read_their_recovered_numbers`
-  - [ ] **In-game:** exchange wood at the realm depot; the gate trace shows `HomeExchangeWoodReq` on 25790 with the wood at 2 and the materials at 13. (A read tip goes out as `ViewCodexReq` and `SetCodexPushtipsReadReq`, PRO-154; the 7.2 client was not seen sending 23199.)
-    - FAIL 2026-12-03 D-7: wood half seen (25790 `wood_id` 101302, materials map, Rsp 5942); closing a tip sends `ViewCodexReq` and `SetCodexPushtipsReadReq` (594), never 23199.
+  - [x] **In-game:** exchange wood at the realm depot; the gate trace shows `HomeExchangeWoodReq` on 25790 with the wood at 2 and the materials at 13. (A read tip goes out as `ViewCodexReq` and `SetCodexPushtipsReadReq`, PRO-154; the 7.2 client was not seen sending 23199.)
   - [x] **In-game:** in your realm, ask Tubby to Create Furnishing and open the Convert Wood tab; every wood type is listed with its icon (no single "?" card), and converting one sends `HomeExchangeWoodReq` and the bag gains the wood.
 - [x] **PRO-155** Taking the realm currency has a 7.2 command: `HomeResourceTakeHomeCoinReq` (3464, empty) and `HomeResourceTakeHomeCoinRsp` (1322: `home_coin` 9, `retcode` 11). Behaviour: HOM-38.
   - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_recorded_empty_bodies`, `v72_home_resource_take_home_coin_rsp_reads_the_coin_at_9_and_retcode_at_11`
