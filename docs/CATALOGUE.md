@@ -5454,7 +5454,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `every_7_2_peer_id_carries_the_client_mark_and_no_server_id_does`,
     `each_sender_version_has_its_own_client_mark`, `a_peerless_id_is_judged_by_its_senders_version`,
     `a_7_2_marked_id_is_accepted_from_either_version`
-  - [ ] **In-game:** solo on a 7.2 client, cast the Anemo Traveler's skill, then fire a charged shot
+  - [x] **In-game:** solo on a 7.2 client, cast the Anemo Traveler's skill, then fire a charged shot
     with a bow at a hilichurl; the vortex and the arrow appear and hit, and the server log has no
     `has no client mark, dropped` warning.
 - [x] **WLD-260** Hits from a client gadget count for its owner: a hilichurl arrow takes the
