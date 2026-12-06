@@ -14012,11 +14012,13 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     with `<begin>` a time after today's 04:00 reset and before now and `<end>` a month later (a
     schedule id the account never held, as FEA-258 says), log
     in with the gate trace on; `ActivityInfoNotify` (or `GetActivityInfoRsp`) for 5017 lists seven
-    paths on seven distinct marks, the difficulty 1 path locked under the current challenge, and
-    the expedition page shows them.
+    paths on seven distinct marks, the difficulty 1 path locked under the current challenge; with
+    the "Energy Amplifier Fruition" tab open, a script reads the expedition page context's view
+    (offset 536) as set and the page shows the paths. A null view blocks the page part: prerequisite
+    (the 7.2 page prefab lacks its view, so the client draws nothing), and the info part alone passes.
     - FAIL 2026-12-03 A-11: the info for 5017 had seven challenges but no `path_info_list`, no `cur_challenge_id`, and `is_content_closed` true on day 1 with the close time a week ahead.
     - FAIL 2026-12-06 CAT-7: on schedule 5017009 the info listed seven paths on seven marks and path 1 locked under current challenge 1, but the "Energy Amplifier Fruition" tab opened a blank page.
-      No server change: the 7.2 client's expedition page (activity type 1301, 0x152FB88E0) returns before reading any info when its prefab lacks the page's view (0x152FB9A60), and once built reads only `is_content_closed`, `content_close_time` and `expedition_count` (0x152FB89F0), each sent or at its default in that reply. The tab's "?" icon points at retired page assets; rerun with a script reading the page context's view (offset 536), where null means the client draws nothing.
+      No server change: the 7.2 client's expedition page (activity type 1301, 0x152FB88E0) returns before reading any info when its prefab lacks the page's view (0x152FB9A60), and once built reads only `is_content_closed`, `content_close_time` and `expedition_count` (0x152FB89F0), each sent or at its default in that reply. The tab's "?" icon points at retired page assets.
   - [ ] **In-game:** with that entry, in chat `expedition start <path_id> <avatar_id> <avatar_id>`
     on a difficulty 2 path of the list with two owned avatars not on an avatar expedition; the
     reply is `started path <path_id>` and the page shows the path under way with both avatars.
@@ -15261,11 +15263,12 @@ Crates: game (`coop/home_entry.rs`, `coop/home.rs`, `coop/home_save.rs`, seam `h
   - see also: HOM-66, HOM-65
   - [ ] **In-game:** with three game servers in one region (the dev stack plus games 2 and 3 started from `cargo run` as in `docs/wiki/DEV_SETUP.md`, each with its own `OPEN_SHEN__SERVER__ID` and tunnel socket), B uses the Serenitea Pot and goes back to Teyvat, then relogs until node's log puts B on another game than the one hosting B's realm, and sets the realm to "friends need my approval"; within ten minutes A, a friend logged in on the third game, visits B's Serenitea Pot from the friend list. B gets the visit request popup (not A an owner-offline refusal), B accepts, and A loads into B's realm.
 - [x] **HOM-16** Entering a home scene sends `HomeBasicInfoNotify` and the comfort notify first; after `HomeSceneInitFinishReq` (7.2 9118) the companions' reward events, the plant, pond, scene point fish, custom furniture and picture frame notifies, then the blueprint info.
-  - unit-tested: world-home `after_init_sends_plants_pond_and_scene_point_fish_marks_custom_furniture_then_frames`; world-scene `a_relogin_into_a_home_is_self_home_even_for_a_guest`; game `a_guests_relogin_where_it_stands_arrives_as_a_relogin`
+  - unit-tested: world-home `after_init_sends_plants_pond_and_scene_point_fish_marks_custom_furniture_then_frames`; world-scene `a_relogin_into_a_home_is_self_home_even_for_a_guest`; game `a_guests_relogin_where_it_stands_arrives_as_a_relogin`, `a_guests_relogin_mid_entry_arrives_as_a_relogin_with_the_entrys_reason`, `a_guests_second_relogin_before_the_first_loads_still_arrives_as_a_relogin`, `a_guests_relogin_before_its_first_entry_arrives_at_the_host_as_a_relogin`
   - [x] **In-game:** enter the realm, sow a field and open the merchant's goods; the loading finishes, the Plant page lists the fields, the seeds are taken and the goods list.
   - [ ] **In-game:** with a second client visiting your realm, relog the visitor inside it; the visitor's login `PlayerEnterSceneNotify` carries `ENTER_SELF_HOME`, its client sends `HomeSceneInitFinishReq` after `SceneInitFinishRsp`, and `HomeMarkPointNotify` follows before `HomeSceneInitFinishRsp`.
     - FAIL 2026-11-29 CAT-6: a visitor relogging inside another player's realm sent `SceneInitFinishReq` and then `EnterSceneDoneReq` with no `HomeSceneInitFinishReq` between, so it got no realm marks; the owner's relog inside its own realm sent it.
-      Fixed for rerun: official `beginEnterScene` picks the relogin's enter type by scene alone, `ENTER_SELF_HOME` in any home; a visitor's relog was sent `ENTER_OTHER_HOME` and now gets `ENTER_SELF_HOME` (world-scene `a_relogin_into_a_home_is_self_home_even_for_a_guest`, game `a_guests_relogin_where_it_stands_arrives_as_a_relogin`).
+      Fixed for rerun: official `beginEnterScene` picks the relogin's enter type by scene alone, `ENTER_SELF_HOME` in any home; a visitor's relog was sent `ENTER_OTHER_HOME` and now gets `ENTER_SELF_HOME`, also mid-entry, before its first entry and on a second relog before the first loads (unit tests above).
+  - [ ] **In-game:** with a second client visiting your realm, kill the visitor's client on the loading screen of the realm's room door and log it in again; it loads into the room, its login `PlayerEnterSceneNotify` carries `ENTER_SELF_HOME`, and `HomeMarkPointNotify` follows its `HomeSceneInitFinishReq`.
 - [x] **HOM-105** `HomeGetBasicInfoReq` (7.2 28172, which the 7.2 client sends once per home entry and after the current scene's arrangement reply) is answered with `HomeBasicInfoNotify` to the asker in a home world and with nothing outside one, as official `onHomeGetBasicInfoReq`.
   - unit-tested: world-home `a_basic_info_request_is_answered_to_the_asker_in_a_home_only`
   - see also: PRO-295

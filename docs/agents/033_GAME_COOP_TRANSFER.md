@@ -2715,3 +2715,14 @@ the feature each proves:
   `a_relogin_into_a_home_is_self_home_even_for_a_guest`,
   `a_guests_relogin_where_it_stands_arrives_as_a_relogin`, seen failing first. In-game check under
   HOM-16, not run.
+- [12-06-2026] (19:30:00) CAT-6 review on `fix/feature-home-guest-init-and-5017-tab`: `rejoin`'s
+  other two branches, a relogin mid-entry (a second relogin before the first loads included) and
+  the host join for a guest that never entered, still arrived as `ArrivalFrom::Elsewhere`, so a
+  visitor relogging there got `ENTER_OTHER_HOME`. Official `reloginInHomeWorld` picks the current
+  scene, else the destination, else the main scene, and types each through `beginEnterScene`, so
+  every `rejoin` branch now arrives as `ArrivalFrom::Relogin`. The big-world guest relogin keeping
+  `ENTER_OTHER` is an open item under MP-18 in the checklist. Tests
+  `a_guests_relogin_mid_entry_arrives_as_a_relogin_with_the_entrys_reason`,
+  `a_guests_second_relogin_before_the_first_loads_still_arrives_as_a_relogin`,
+  `a_guests_relogin_before_its_first_entry_arrives_at_the_host_as_a_relogin`, seen failing first.
+  In-game check under HOM-16, not run.

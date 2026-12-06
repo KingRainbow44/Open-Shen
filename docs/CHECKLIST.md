@@ -365,7 +365,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Tests: FEA-259.
 - [ ] **CAT-6** (fixed for rerun) A visitor relogging inside another player's realm sent no
   `HomeSceneInitFinishReq`, so it got no realm marks. Its relog was entered as `ENTER_OTHER_HOME`;
-  official picks `ENTER_SELF_HOME` for any relog into a home, and so do we now. Tests: HOM-16.
+  official picks `ENTER_SELF_HOME` for any relog into a home, and so do we now, mid-entry too.
+  Tests: HOM-16.
+- [ ] **MP-18** (open, not seen failing) A guest's relog inside the host's big world is entered as
+  `ENTER_OTHER`, where official `beginEnterScene` sends `ENTER_SELF` for any big world relogin.
+  Kept until the 7.2 client is seen taking `ENTER_SELF` for a guest (033 12-06). Tests: MP-18.
 - [ ] **CAT-7** (explained for rerun) The 5017 expedition tab opened a blank page while its info
   carried the paths. No server change: the 7.2 page returns before reading any info when its
   prefab lacks the view, and reads nothing the reply misses; the rerun reads that view by script.
