@@ -859,9 +859,9 @@ fn import_begin(
     req: ImportPlayerReq,
 ) -> Result<Planned<ImportPlayerRsp>, InvalidRequest> {
     let import = convert::import(req)?;
-    let uid = import.uid;
+    let (uid, version) = (import.uid, import.expected.0);
     let store = Arc::clone(&shared.store);
-    Ok(held_import(shared, uid, async move {
+    Ok(held_import(shared, uid, version, async move {
         Ok(ops::begin_import(&store, &import).await?)
     }))
 }
@@ -871,9 +871,9 @@ fn import_blocks(
     req: ImportBlocksReq,
 ) -> Result<Planned<ImportPlayerRsp>, InvalidRequest> {
     let page = convert::import_blocks(req)?;
-    let uid = page.uid;
+    let (uid, version) = (page.uid, page.expected.0);
     let store = Arc::clone(&shared.store);
-    Ok(held_import(shared, uid, async move {
+    Ok(held_import(shared, uid, version, async move {
         Ok(ops::import_blocks(&store, page, UnixMillis::now()).await?)
     }))
 }
@@ -885,17 +885,18 @@ fn import_commit(
     let import = convert::import(req)?;
     let (uid, version) = (import.uid, import.expected.0 + 1);
     let store = Arc::clone(&shared.store);
-    Ok(held_import(shared, uid, async move {
+    Ok(held_import(shared, uid, version, async move {
         let result = ops::commit_import(&store, import, UnixMillis::now()).await?;
         record_save("player", &format_args!("uid {uid}"), version, result);
         Ok(result)
     }))
 }
 
-/// Runs `step` only once node holds the uid offline; node's refusal is the reply's retcode.
+/// Runs `step` once node holds the uid offline; a `WRITTEN` reply reports the row at `written`.
 fn held_import(
     shared: &Shared,
     uid: Uid,
+    written: u32,
     step: impl Future<Output = Result<SaveResult, JobError>> + Send + 'static,
 ) -> Planned<ImportPlayerRsp> {
     let broker = shared.broker.clone();
@@ -910,7 +911,13 @@ fn held_import(
             });
         }
 
-        let (result, stored_data_version) = convert::save_result(step.await?);
+        let outcome = step.await?;
+        let (result, stored) = convert::save_result(outcome);
+        let stored_data_version = if outcome == SaveResult::Written {
+            written
+        } else {
+            stored
+        };
         Ok(ImportPlayerRsp {
             retcode: SUCC,
             result,

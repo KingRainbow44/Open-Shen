@@ -496,6 +496,30 @@ async fn an_import_page_writes_its_blocks_only_once_node_grants_the_hold() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_written_import_commit_reports_the_new_data_version() {
+    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
+    let node = broker(&bus, ServiceKind::Node, 1);
+    let route = node.route(&node::PLAYER_HOLD);
+    let mut holds = node.serve(&route, node_group()).await.unwrap();
+    tokio::spawn(async move {
+        while let Some(request) = holds.next().await {
+            request.reply(&HoldLoginsRsp::default()).await.unwrap();
+        }
+    });
+    let served = start(&bus, 1, &db, &shutdown);
+
+    let admin = broker(&bus, ServiceKind::Admin, 1);
+    let req = import_commit(&[]);
+    let commit = once_served(&admin, &dbgate::PLAYER_IMPORT_COMMIT, &req).await;
+
+    let commit = commit.unwrap();
+    assert_eq!(commit.result, SaveResult::WRITTEN);
+    assert_eq!(commit.stored_data_version, 1);
+    shutdown.cancel();
+    served.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_import_commit_without_a_node_is_unavailable_and_deletes_nothing() {
     let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
     let served = start(&bus, 1, &db, &shutdown);
