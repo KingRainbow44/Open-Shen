@@ -829,17 +829,27 @@ in hundredths (`appendHundredIntPropValue`); `AvatarSatiationData` carries `fini
 now + penalty + value / recover and `penalty_finish_time` = now + penalty, in player seconds.
 A loaded satiation decays from the player's time at load: official `Avatar::init` runs after
 `fromBin` and sets the refresh time to the loaded player time, and the player clock does not run
-offline. Built as the `joined` hook `start_decay_on_entry`, which gives every loaded satiation
-still without a refresh time the player's time at the first scene entry (the load parts have no
-order, so the clock may not be loaded yet). The save writes the value and penalty refreshed to
+offline. Built as the `PlayerPhase::Spawned` hook `start_decay_on_load`, which gives every loaded
+satiation still without a refresh time the player's time once every load part has run (the load
+parts have no order, so the clock may not be loaded yet). It runs before the login burst, so the
+burst's finish times and the server's decay share one start; a later scene entry, co-op join or
+revive leaves a started decay alone. The save writes the value and penalty refreshed to
 the save time, as official `Avatar::toBin`, which also writes the refreshed value back. A save
-here cannot write, so `add_satiation` and `start_decay_on_entry` set a game clock timer 1 s past
+here cannot write, so `add_satiation` and `start_decay_on_load` set a game clock timer 1 s past
 the end of the decay that refreshes the satiation in place; without it a decayed satiation would
 stay above zero until the next meal and the tag would be encoded again on every snapshot.
 Official `FullSatiationEvent` is `AvatarSatiationFull` (`events.rs`), which the game seam feeds to
 061's `FullSatiationTeamAvatarNum` watcher. `AvatarInfo` carries both props as official
 `getAvatarPropMap`: the stored value and penalty, not refreshed, in hundredths
-(`fill_info_props`, through the seam's `WorldAvatarView::fill_info`).
+(`fill_info_props`, through the seam's `WorldAvatarView::fill_info`). The login burst's
+`AvatarSatiationDataNotify` (official `PlayerAvatarComp::notifyAllData`, after the expeditions)
+takes each avatar's entry from `avatar_satiation_data`, through the seam's
+`WorldAvatarView::satiation_data`, over the avatars `AvatarDataNotify` lists: an avatar never fed
+gets now for both times, and a zero decay rate gives each avatar a blank entry with a warning, as
+official `getProtoSatiationData`. Official uses the
+stored value, which its periodic `toBin` keeps fresh; a copy refreshed to now stands in for it,
+since a reconnect inside the grace would otherwise count from the last meal. Official sends the
+notify only there, after a meal and on a death: no scene entry or co-op join resends it.
 
 ### Share cooldowns (`share_cd.rs`)
 
@@ -1183,9 +1193,11 @@ Unit tests:
   `going_over_the_bound_adds_the_thirty_second_penalty`,
   `added_satiation_uses_max_hp_floored_at_one`, `full_means_a_penalty_or_the_bound_reached`,
   `adding_satiation_sends_the_props_then_the_finish_times`,
+  `the_login_entry_runs_the_stored_satiation_from_the_player_s_time`,
+  `a_zero_decay_rate_still_gives_the_avatar_a_blank_entry`,
   `a_death_resets_satiation_and_says_so`; in `persist.rs`:
   `satiation_is_saved_refreshed_to_the_save_time`,
-  `a_loaded_full_avatar_decays_from_the_first_scene_entry`,
+  `a_loaded_full_avatar_decays_from_the_load_as_the_burst_says`,
   `a_decayed_satiation_is_written_back_and_no_longer_encoded`.
 - `share_cd.rs`: `a_share_cd_never_used_passes`, `a_share_cd_rejects_when_every_charge_is_cooling`,
   `an_elapsed_charge_is_reusable_after_the_server_buffer`, `a_one_charge_update_overwrites_the_last`,

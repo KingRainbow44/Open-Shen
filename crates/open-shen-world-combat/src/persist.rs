@@ -81,7 +81,7 @@ fn time_running(cx: &DirtyCx) -> bool {
                 .iter()
                 .any(|buff| matches!(buff.source, BuffSource::Own(BuffTime::Until(_))))
         });
-        // A loaded one waits for the scene entry; a started one is written back once decayed.
+        // A loaded one waits for the spawn hooks; a started one is written back once decayed.
         let satiation = object.get::<Satiation>().is_some_and(|satiation| {
             satiation.last_refresh_s.is_some()
                 && (satiation.value > 0.0 || satiation.penalty_s > 0.0)
@@ -934,8 +934,10 @@ mod tests {
     }
 
     #[test]
-    fn a_loaded_full_avatar_decays_from_the_first_scene_entry() {
-        use crate::satiation::{SatiationParams, satiation_full, start_decay_on_entry};
+    fn a_loaded_full_avatar_decays_from_the_load_as_the_burst_says() {
+        use crate::satiation::{
+            SatiationParams, avatar_satiation_data, satiation_full, start_decay_on_load,
+        };
 
         let registry = registry();
         let (mut world, player, avatar) = fed_player(&registry);
@@ -956,9 +958,16 @@ mod tests {
             let clock = PausableClock::new(seconds * 1000, crate::testing::START);
             world.entity_mut(player).insert(clock);
         };
+        let times = |world: &World| {
+            let data = avatar_satiation_data(world, avatar).unwrap();
+            (data.finish_time, data.penalty_finish_time)
+        };
 
         at(&mut world, 5_000);
-        start_decay_on_entry(&mut world, player);
+        start_decay_on_load(&mut world, player);
+        assert_eq!(times(&world), (5_420.0, 5_020.0));
+        at(&mut world, 5_010);
+        assert_eq!(times(&world), (5_420.0, 5_020.0));
         at(&mut world, 5_080);
         assert!(satiation_full(&world, avatar));
         at(&mut world, 5_090);

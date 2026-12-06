@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     AvatarPropNotify, AvatarSatiationData, AvatarSatiationDataNotify, PropValue, prop_value,
 };
 use open_shen_resources::ConstValues;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::events::AvatarSatiationFull;
 use crate::props::FightProps;
@@ -23,7 +23,7 @@ const PROP_SATIATION_PENALTY_TIME: u32 = 1004;
 pub struct Satiation {
     pub value: f32,
     pub penalty_s: f32,
-    /// `None` until the first refresh after a spawn or the first scene entry after a load.
+    /// `None` until the first refresh, or from a load until the spawn hooks start the decay.
     pub last_refresh_s: Option<f64>,
 }
 
@@ -153,6 +153,16 @@ pub fn add_satiation(
     }
 }
 
+/// Official `notifyAllData`'s entry for one avatar, refreshed to now so a reconnect is not stale.
+pub fn avatar_satiation_data(world: &World, avatar: Entity) -> Option<AvatarSatiationData> {
+    let now_s = player_now_s(world, avatar)?;
+    let params = world.resource::<SatiationParams>();
+    let mut satiation = world.get::<Satiation>(avatar).copied().unwrap_or_default();
+    refresh(&mut satiation, now_s, params);
+
+    satiation_data(world, avatar, &satiation, now_s, params)
+}
+
 /// Official `resetSatiation`, which `Avatar::onDie` runs.
 pub fn reset_satiation(world: &mut World, avatar: Entity) {
     let Some(satiation) = world.get::<Satiation>(avatar).copied() else {
@@ -183,8 +193,8 @@ pub fn reset_satiation(world: &mut World, avatar: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `Avatar::init` after a load: a loaded satiation decays from here, not the next meal.
-pub(crate) fn start_decay_on_entry(world: &mut World, player: Entity) {
+/// Official `Avatar::init` after a load, so the login burst's finish times hold through loading.
+pub(crate) fn start_decay_on_load(world: &mut World, player: Entity) {
     let Some(clock) = world.get::<PausableClock>(player) else {
         return;
     };
@@ -289,7 +299,7 @@ fn hundredths(value: f32) -> i64 {
     (value * 100.0) as i64
 }
 
-/// Official `getProtoSatiationData`; a zero decay rate leaves the entry out.
+/// Official `getProtoSatiationData`; a zero decay rate leaves the entry blank, not out.
 fn satiation_data(
     world: &World,
     avatar: Entity,
@@ -298,7 +308,8 @@ fn satiation_data(
     params: &SatiationParams,
 ) -> Option<AvatarSatiationData> {
     if params.recover_per_s == 0.0 {
-        return None;
+        warn!("satiation recover speed is 0, {avatar}'s satiation entry is blank");
+        return Some(AvatarSatiationData::default());
     }
     let (avatar_guid, _) = avatar_owner(world, avatar)?;
     let penalty_finish = now_s + f64::from(satiation.penalty_s);
@@ -468,6 +479,52 @@ mod tests {
             scene.events::<AvatarSatiationFull>(),
             [AvatarSatiationFull { player }; 2]
         );
+    }
+
+    #[test]
+    fn the_login_entry_runs_the_stored_satiation_from_the_player_s_time() {
+        let (mut scene, avatar) = fed_scene();
+        let hungry = avatar_satiation_data(&scene.world, avatar).unwrap();
+        assert_eq!(hungry.avatar_guid, GUID.0);
+        assert_eq!(
+            (hungry.finish_time, hungry.penalty_finish_time),
+            (500.0, 500.0)
+        );
+
+        let loaded = Satiation {
+            value: 33.0,
+            penalty_s: 10.0,
+            last_refresh_s: None,
+        };
+        scene.world.entity_mut(avatar).insert(loaded);
+        let full = avatar_satiation_data(&scene.world, avatar).unwrap();
+        assert_eq!((full.finish_time, full.penalty_finish_time), (620.0, 510.0));
+
+        scene.world.entity_mut(avatar).insert(at(33.0, 10.0, 490.0));
+        let stale = avatar_satiation_data(&scene.world, avatar).unwrap();
+        assert_eq!(
+            (stale.finish_time, stale.penalty_finish_time),
+            (610.0, 500.0)
+        );
+        assert_eq!(
+            scene.world.get::<Satiation>(avatar),
+            Some(&at(33.0, 10.0, 490.0))
+        );
+    }
+
+    #[test]
+    fn a_zero_decay_rate_still_gives_the_avatar_a_blank_entry() {
+        let (mut scene, avatar) = fed_scene();
+        let stalled = SatiationParams {
+            recover_per_s: 0.0,
+            ..PARAMS
+        };
+        scene.world.insert_resource(stalled);
+        scene.world.entity_mut(avatar).insert(at(33.0, 10.0, 500.0));
+
+        let blank = avatar_satiation_data(&scene.world, avatar);
+
+        assert_eq!(blank, Some(AvatarSatiationData::default()));
     }
 
     #[test]
