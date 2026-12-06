@@ -4228,16 +4228,20 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `a_lua_key_on_two_rows_is_an_error_naming_the_key`; script
     `a_server_message_by_lua_key_goes_to_the_listed_uids_in_the_scene`,
     `a_server_message_by_lua_key_is_minus_1_for_an_unknown_key_or_over_four_uids`
-  - [ ] **In-game:** in the own realm with "Leisure Device: On the Pulse" (376151) placed, start
-    its balloon gallery from the record board, then press the board's start again while it runs;
-    the client shows "There is a furnishing-related game. You will be able to activate this once
-    the game ends" (`ServerMessageNotify` index 9).
+  - [ ] **In-game:** in the own realm with "Leisure Device: On the Pulse" (376151) and the
+    hide-and-seek board (376171, group 420010008; `give 376171` if not held) both placed, start the
+    balloon gallery from the On the Pulse board, then, while it runs, stand within 1 m of the
+    376171 board and choose its Start Game; `StartHomeGallery` answers -1 (a gallery runs) and the
+    client shows "There is a furnishing-related game. You will be able to activate this once the
+    game ends" (`ServerMessageNotify` index 9).
     - FAIL 2026-12-03 D-6: Start Game sends `GadgetInteractReq` with field 15 = 1 unmapped and gets 829 (`GADGET_INTERACT_COND_NOT_MEET`); no gallery starts. Fixed for rerun: the 7.2 protocol maps field 15 as `ui_interact_id` (PRO-99).
     - FAIL 2026-12-06 B-64: no prompt on the placed board from 1.1 to 2.4 m away, so no
       `GadgetInteractReq`. Fixed for rerun: no server change (WLD-427 holds why); stand within
       1 m of the board's appear position.
     - FAIL 2026-12-06 D-38: while the gallery runs the board sits in state 201 and the client
       hides its options, so its start cannot be pressed again; a second 376151 is refused (617).
+      Reworded for rerun: no server change, as official 3.4's home galleries refuse a start while
+      any gallery of the scene runs; the check now starts a second device's board instead.
 
 ### 3.13 ScriptLib: scene, weather, time and cutscenes
 Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.rs`, `fns/avatar_route.rs`, `fns/vision.rs`). Plans: 053. Milestones: M2, M5.
@@ -6750,12 +6754,17 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_ban_drop_kill_self_names_no_drop_for_the_dying_monster`; game
     `a_tag_dropping_monster_offers_its_id_tag_and_climate_area`,
     `a_monster_with_a_script_drop_id_offers_no_drop_tag`
-  - [ ] **In-game:** with an activity that has rows in `Server/NewActivityDrop.json` opened by the
-    operator calendar, kill a monster whose drop tag a row names at or above its level; the row's
-    drop lands beside the usual drops (or in the bag), and a kill after the activity closes drops
-    only the usual ones.
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 3001001 3001
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (every 3001 row in `Server/NewActivityDrop.json`
+    needs a drop tag and climate area 1), log in, `tp 1532 272 -858 3` and
+    defeat the five treasure hoarders of group 133008027 (Dragonspine, script `climate_area_id = 1`,
+    drop tag 盗宝团); 3001's drop 211010004 (item 200101, 50% a kill) lands beside the usual
+    drops, and a kill after the activity closes drops only the usual ones.
     - FAIL 2026-12-06 D-39: with 3001 open, 16 kills of 盗宝团 and 丘丘人 tagged monsters (by `killall`)
       drop the usual loot but never 3001's item 200101 (rows at 50% each).
+      Fixed for rerun: no server change; each 3001 row also needs climate area 1, which official
+      3.4 reads from the monster's group script `climate_area_id`, and neither camp 133104674 nor a
+      spawned monster carries it. The check now kills in Dragonspine.
 
 ### 5.4 Monster routes
 Crates: world-gadget (`monster/route.rs`). Plans: 049. Milestones: M2.
@@ -6857,9 +6866,13 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     `interrupt_is_refused_for_a_gallery_not_running`,
     `interrupt_is_refused_when_the_row_forbids_it`, `interrupt_is_refused_in_co_op`,
     `interrupt_ignores_a_uid_absent_at_the_start`
-  - [ ] **In-game:** quit a single-player gallery from its in-UI exit button; it stops at once and
-    the result screen shows the interrupt result.
+  - [ ] **In-game:** quit the realm balloon gallery (410002) from its in-UI exit button; it stops
+    at once (`GalleryStopNotify` `CLIENT_INTERRUPT`), and `HomeBalloonGallerySettleNotify` with
+    reason `CLIENT_INTERRUPT` reaches the client just before it.
     - FAIL 2026-12-06 B-65: on the realm balloon gallery (410002) "Abandon Challenge" + Confirm stops it at once (`GalleryStopNotify` `CLIENT_INTERRUPT`, `InterruptGalleryRsp` 0), but no `HomeBalloonGallerySettleNotify` follows, so no result screen shows.
+      Fixed for rerun: no server change; the server log holds the settle (reason
+      `CLIENT_INTERRUPT`) right before the stop notify, the packets and order of official 3.4's
+      `onStop`, and the 7.2 client draws no result screen for it. The check now names the settle.
 - [x] **WLD-380** `GetAllSceneGalleryInfoReq` lists the requester's running galleries.
   - unit-tested: world-play `all_scene_gallery_info_lists_the_requesters_running_galleries`
 - [x] **WLD-328** Gallery progress scores move through their stage thresholds (no-degrade kept),
@@ -13857,7 +13870,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
 Crates: feature-activity (the `KINDS`), script-feature-activity, feature-exploration (group link bundles), game (`seam/fungus_fighter.rs`, `seam/luminance.rs`, `seam/hide_and_seek.rs`, `seam/exploration.rs`). Plans: 062, 069, 051, 053, 058. Milestone: M8 (last).
 
 - [x] **FEA-256** Channeller slab (Energy Amplifier Initiation, 2004 and 5053): each open stage's active camp of each round loads (registered dynamic groups), stages opening from their chapter's open day at login and each daily refresh; taking a camp's reward gadget unregisters it out of range, rechecks the activity's conds (official `updateAllConds`) and registers the round's next camp, kept across a relog; all unregistered at settle.
-  - unit-tested: feature-activity `active_camp_groups_take_each_open_rounds_active_camp`, `the_open_stages_register_their_first_camps_until_settle`, `taking_a_camp_reward_moves_the_round_to_its_next_camp`, `the_last_camp_of_a_round_registers_nothing_and_stays_done_after_a_relog`, `another_gadget_or_a_group_that_is_no_camp_moves_nothing`, `a_camp_take_rechecks_the_slab_conds_before_its_info`; script-feature-activity `create_channeller_slab_camp_reward_gadget_makes_the_camp_gadget_with_its_reward`, `create_channeller_slab_camp_reward_gadget_refuses_no_activity_and_a_loop_dungeon`
+  - unit-tested: feature-activity `active_camp_groups_take_each_open_rounds_active_camp`, `the_open_stages_register_their_first_camps_until_settle`, `taking_a_camp_reward_moves_the_round_to_its_next_camp`, `the_last_camp_of_a_round_registers_nothing_and_stays_done_after_a_relog`, `another_gadget_or_a_group_that_is_no_camp_moves_nothing`, `a_camp_take_rechecks_the_slab_conds_before_its_info`; script-feature-activity `create_channeller_slab_camp_reward_gadget_makes_the_camp_gadget_with_its_reward`, `create_channeller_slab_camp_reward_gadget_refuses_no_activity_and_a_loop_dungeon`; world-group `a_component_given_to_the_spawn_rides_in_the_members_first_appear`
   - blocked: server data (079 "Activity group loading execs": a limited event that never reruns)
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, then `tp 1145 212 849 3`; group 133104674
@@ -13878,6 +13891,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     - FAIL 2026-12-06 D-37: the BORN `SceneEntityAppearNotify` of 70210114 (config 674007) has no
       `general_reward` and no `GadgetGeneralRewardInfoNotify` follows; only a later MEET appear
       carries the owner in `qualify_uid_list`.
+      Fixed for rerun: the reward gadget is created with its reward, as official passes it in the
+      create param, so the BORN appear carries `general_reward`.
 - [x] **FEA-257** The slab event page: every stage with its rounds' camps and active camp, the loop dungeon stages, the play end time; resent on a camp take and on a daily refresh that opens something.
   - unit-tested: feature-activity `the_detail_lists_each_stage_with_its_rounds_camps_and_active_index`, `stages_and_loop_dungeons_open_from_their_open_day`, `open_times_and_the_play_end_fall_on_the_begin_of_their_days`, `days_open_something_only_when_a_listed_stage_or_loop_dungeon_opens_in_them`, `a_daily_refresh_resends_the_slab_only_on_a_day_something_opens`, `a_refresh_crossing_several_days_resends_the_slab_when_a_skipped_day_opened_something`, `a_slab_whose_calendar_entry_is_removed_keeps_its_opened_stages_open`, `an_activity_without_a_slab_preview_row_has_no_detail`, `taking_a_camp_reward_resends_the_detail_at_the_rounds_next_camp`
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
