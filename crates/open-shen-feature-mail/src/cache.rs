@@ -124,23 +124,26 @@ impl MailboxCache {
             .collect()
     }
 
-    /// The mails this fetch adds, none on the first since spawn (the client lists that one).
-    pub(crate) fn replace(&mut self, mails: Vec<CachedMail>) -> Vec<CachedMail> {
-        let added = if self.fetched {
-            mails
+    /// The mails this fetch adds and the ids it drops, none on the first since spawn.
+    pub(crate) fn replace(&mut self, mails: Vec<CachedMail>) -> (Vec<CachedMail>, Vec<u32>) {
+        let changed = if self.fetched {
+            let added = mails
                 .iter()
                 .filter(|mail| !self.mails.contains_key(&mail.data.mail_id))
                 .cloned()
-                .collect()
+                .collect();
+            let kept: BTreeSet<u32> = mails.iter().map(|mail| mail.data.mail_id).collect();
+            let dropped = self.mails.keys().filter(|id| !kept.contains(id)).copied();
+            (added, dropped.collect())
         } else {
-            Vec::new()
+            (Vec::new(), Vec::new())
         };
         self.fetched = true;
 
         self.mails.clear();
         self.merge(mails);
 
-        added
+        changed
     }
 }
 
@@ -237,23 +240,25 @@ pub(crate) mod tests {
     fn the_first_fetch_since_spawn_reports_no_added_mails() {
         let mut cache = MailboxCache::default();
 
-        let added = cache.replace(cached(vec![mail(1), mail(2)]));
+        let (added, dropped) = cache.replace(cached(vec![mail(1), mail(2)]));
 
         assert!(added.is_empty());
+        assert!(dropped.is_empty());
         assert_eq!(ids(&cache.list(Collected::Inbox, NOW)), [1, 2]);
     }
 
     #[test]
-    fn a_later_fetch_reports_only_the_mails_the_cache_lacked() {
+    fn a_later_fetch_reports_the_mails_it_adds_and_the_ids_it_drops() {
         let mut cache = MailboxCache::default();
         cache.replace(cached(vec![mail(1), mail(2)]));
 
         let mut read = mail(1);
         read.is_read = true;
-        let added = cache.replace(cached(vec![read, mail(3)]));
+        let (added, dropped) = cache.replace(cached(vec![read, mail(3)]));
 
         let added_ids: Vec<u32> = added.iter().map(|mail| mail.data.mail_id).collect();
         assert_eq!(added_ids, [3]);
+        assert_eq!(dropped, [2]);
         assert_eq!(ids(&cache.list(Collected::Inbox, NOW)), [1, 3]);
         assert!(cache.get(1).unwrap().is_read);
     }

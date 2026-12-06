@@ -185,7 +185,7 @@ pub fn on_mails_updated(world: &mut World, player: Entity, op: MailOp, ctx: Opti
 pub fn on_mails_claimed(world: &mut World, player: Entity, ctx: HandlerCtx,
     result: Result<Claimed, Retcode>);
 pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<CachedMail>); // NewMailNotify
-pub fn on_global_mail(world: &mut World);    // GlobalMailNotify: refetch; added mails go out
+pub fn on_global_mail(world: &mut World);    // GlobalMailNotify: refetch; changes go out
 pub struct Updated { pub ids: Vec<u32>, pub mails: Vec<CachedMail> }
 pub struct Claimed { pub mails: Vec<CachedMail>, pub items: Vec<MailAttachment> }
 ```
@@ -367,7 +367,7 @@ Executor contract for 036's glue:
 | `SendOverflowMail` (055) | as `SendMail` with items, per `overflow_mails` entry | as above |
 | offline op `SendMail` (015 run, `Handoff`) | `R.multi.mail.send` with `from_offline_op_seq`, to `of_uid(to_uid)` | cursor moves on a reply and the run resumes; parked on a refusal |
 | push `NewMailNotify` | none | `on_new_mail` |
-| push `GlobalMailNotify` | none | `on_global_mail` on each world, then `on_mailbox_fetched` sends the added mails in `MailChangeNotify` |
+| push `GlobalMailNotify` | none | `on_global_mail` on each world, then `on_mailbox_fetched` sends the added mails and the dropped ids in `MailChangeNotify` |
 
 ## Packets
 
@@ -407,7 +407,8 @@ Unit tests:
   `two_capped_mails_claimed_together_are_checked_as_their_sum`,
   `a_claim_counts_the_items_of_a_claim_still_in_flight`,
   `a_delete_answers_only_the_ids_multi_deleted`,
-  `a_claim_reply_sends_change_then_badge_then_response`.
+  `a_claim_reply_sends_change_then_badge_then_response`,
+  `a_revoked_global_mail_leaves_an_open_mailbox_as_a_delete_then_the_cleared_badge`.
 - `system.rs`: `split_items_merges_equal_ids_and_keeps_chunks_at_fifty`,
   `first_login_pushes_one_send_per_configured_mail`,
   `an_overflow_of_120_items_becomes_three_mails`, `the_stock_config_has_no_first_login_mails`,
@@ -684,3 +685,11 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   `mail_takes_an_item_limit_type_wherever_it_stands` and
   `a_valued_flag_is_read_wherever_it_stands_and_needs_its_value`; cli
   `a_mail_takes_an_item_limit_type_and_none_when_left_out` only failed to compile before its field.
+- [12-06-2026] `fix/player-core-global-mail-revoke` (D-32, PLT-208): a revoked global mail stayed
+  in an open 7.2 mailbox. `MailboxCache::replace` now also returns the ids a refetch drops, and
+  `on_mailbox_fetched` sends them in the same `MailChangeNotify` as the added mails
+  (`del_mail_id_list`, as official `onRedisMailChangeNotify`), then the badge even at zero so
+  the red dot clears. Test seen failing first:
+  `a_revoked_global_mail_leaves_an_open_mailbox_as_a_delete_then_the_cleared_badge`;
+  `a_later_fetch_reports_the_mails_it_adds_and_the_ids_it_drops` replaces
+  `a_later_fetch_reports_only_the_mails_the_cache_lacked`. Not run in-game (PLT-208).

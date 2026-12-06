@@ -725,6 +725,31 @@ mod tests {
     }
 
     #[test]
+    fn a_revoked_global_mail_leaves_an_open_mailbox_as_a_delete_then_the_cleared_badge() {
+        let mut harness = Harness::new();
+        harness.ready(vec![unread_with_items(2)]);
+        harness.run(|world, _| reply::on_global_mail(world));
+        harness.pushed();
+
+        let generation = harness.generation();
+        let sent = harness.run(|world, player| {
+            reply::on_mailbox_fetched(world, player, generation, Ok(Vec::new()));
+        });
+
+        let [
+            Packet::MailChangeNotify(change),
+            Packet::ClientNewMailNotify(badge),
+        ] = packets(&sent)[..]
+        else {
+            panic!("a change then the badge expected, got {sent:?}");
+        };
+        assert!(change.mail_list.is_empty());
+        assert_eq!(change.del_mail_id_list, [2]);
+        assert_eq!((badge.not_got_attachment_num, badge.not_read_num), (0, 0));
+        assert!(!badge.aabeckmmeac);
+    }
+
+    #[test]
     fn an_older_fetch_answering_last_is_dropped() {
         let mut harness = Harness::new();
         let older = harness.pushed().fetches.remove(0).generation;

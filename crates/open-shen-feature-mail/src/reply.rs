@@ -34,7 +34,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     fetch(world, player);
 }
 
-/// Replaces the cache, sends the mails it added (a global mail's way in), answers the waiting.
+/// Replaces the cache, sends what it added or dropped (global mail sends and revokes), answers.
 pub fn on_mailbox_fetched(
     world: &mut World,
     player: Entity,
@@ -49,23 +49,25 @@ pub fn on_mailbox_fetched(
         );
     }
     let waiting = std::mem::take(&mut cache.waiting);
-    let (ready, added) = match result {
+    let (ready, (added, dropped)) = match result {
         Ok(mails) => {
-            let added = cache.replace(mails);
+            let changed = cache.replace(mails);
             cache.state = CacheState::Ready;
-            (true, added)
+            (true, changed)
         }
         Err(retcode) => {
             cache.state = CacheState::Failed;
             debug!("mailbox fetch failed with retcode {}", retcode.0);
-            (false, Vec::new())
+            (false, (Vec::new(), Vec::new()))
         }
     };
 
     // The 7.2 client lists a mail only once a `MailChangeNotify` or a full list carries it.
-    if !added.is_empty() {
+    let cleared = !dropped.is_empty();
+    if !added.is_empty() || cleared {
         let change = MailChangeNotify {
             mail_list: client_mails(added),
+            del_mail_id_list: dropped,
             ..MailChangeNotify::default()
         };
         send_to(world, player, change);
@@ -74,9 +76,9 @@ pub fn on_mailbox_fetched(
     for request in waiting {
         answer(world, player, request, ready);
     }
-    // Official `sendClientNewMailNotify` stays silent while both counts are zero.
+    // Official `sendClientNewMailNotify` stays silent at zero; a drop may have to clear the dot.
     let badge = badge(world, player);
-    if ready && (badge.not_got_attachment_num, badge.not_read_num) != (0, 0) {
+    if ready && ((badge.not_got_attachment_num, badge.not_read_num) != (0, 0) || cleared) {
         send_to(world, player, badge);
     }
 }
