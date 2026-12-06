@@ -86,6 +86,12 @@ The smoke and the blocker reruns ran on these main builds of 2026-12-04, each on
 MAIN248 `f10559134`, MAIN249 `76cf02506`, MAIN250 `fdd872067`, MAIN251 `8266b66b0`, MAIN252
 `2cc5d2c9a`, MAIN253 `f49736494`, MAIN254 `5839afa9f`, MAIN255 `da18b4580`.
 
+Artifacts, RC2 `62a6bf9cb` on the private remote, 2026-12-06: CI run 47702361758, release run
+47705035451 and image run 47705035484 all passed. The Linux and Windows server archives, the
+client patch and the image hold what `USER_RUNNING.md` names; the Linux quick start and the
+image's `docker run`, headless, reached `game serving tunnels at`, and the image kept an account
+across `docker rm` on its volume. PLT-237's two client logins are not run.
+
 ## Release blockers
 
 The `R-<n>` failures the smoke raised, and where each stands.
