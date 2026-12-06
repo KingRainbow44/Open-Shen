@@ -874,8 +874,7 @@ stored but refused in every phase, as no recovered phase takes it; the engine se
 `change_character_index` (the side's guids in their new order) when an effect swaps places
 (rule 3's Overloaded, 076 "Rule 3 reactions (7.2)"). Still to recover with the mode: which wire
 phase takes op 3 (the client checks only its controller permission), which overall column is
-the refresh count, whether a refresh costs anything, and the player field's count (623), which
-the base snapshot has no field for.
+the refresh count and whether a refresh costs anything.
 
 Built with the mode (12-01-2026, 076 "Automatic Artistry (7.2)"): an Automatic Artistry duel
 starts each side at `discover_refreshes` (multi's `ARTISTRY_DISCOVER_REFRESHES`, 1, agent; 079
