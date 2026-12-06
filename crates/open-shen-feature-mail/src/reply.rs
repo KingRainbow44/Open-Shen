@@ -34,13 +34,14 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     fetch(world, player);
 }
 
-/// Replaces the cache, sends the mails it added (a global mail's way in), answers the waiting.
+/// Replaces the cache, sends what it added or dropped (global mail sends and revokes), answers.
 pub fn on_mailbox_fetched(
     world: &mut World,
     player: Entity,
     generation: u32,
     result: Result<Vec<CachedMail>, Retcode>,
 ) {
+    let before = counts(world, player);
     let mut cache = cache_mut(world, player);
     if generation != cache.fetch_gen {
         return debug!(
@@ -49,23 +50,24 @@ pub fn on_mailbox_fetched(
         );
     }
     let waiting = std::mem::take(&mut cache.waiting);
-    let (ready, added) = match result {
+    let (ready, (added, dropped)) = match result {
         Ok(mails) => {
-            let added = cache.replace(mails);
+            let changed = cache.replace(mails);
             cache.state = CacheState::Ready;
-            (true, added)
+            (true, changed)
         }
         Err(retcode) => {
             cache.state = CacheState::Failed;
             debug!("mailbox fetch failed with retcode {}", retcode.0);
-            (false, Vec::new())
+            (false, (Vec::new(), Vec::new()))
         }
     };
 
     // The 7.2 client lists a mail only once a `MailChangeNotify` or a full list carries it.
-    if !added.is_empty() {
+    if !added.is_empty() || !dropped.is_empty() {
         let change = MailChangeNotify {
             mail_list: client_mails(added),
+            del_mail_id_list: dropped,
             ..MailChangeNotify::default()
         };
         send_to(world, player, change);
@@ -74,9 +76,10 @@ pub fn on_mailbox_fetched(
     for request in waiting {
         answer(world, player, request, ready);
     }
-    // Official `sendClientNewMailNotify` stays silent while both counts are zero.
+    // Official sends none at zero or on a revoke; the 7.2 red dot clears only on a zero badge.
     let badge = badge(world, player);
-    if ready && (badge.not_got_attachment_num, badge.not_read_num) != (0, 0) {
+    let counts = (badge.not_got_attachment_num, badge.not_read_num);
+    if ready && (counts != (0, 0) || counts != before) {
         send_to(world, player, badge);
     }
 }
@@ -174,13 +177,16 @@ pub fn on_mails_claimed(
     world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
-/// `NewMailNotify`: mails multi added or settled for this player.
-pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<CachedMail>) {
-    cache_mut(world, player).merge(mails.iter().cloned());
+/// `NewMailNotify`: mails multi added or settled for this player, and revoked copies it dropped.
+pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<CachedMail>, dropped: Vec<u32>) {
+    let mut cache = cache_mut(world, player);
+    cache.merge(mails.iter().cloned());
+    cache.remove(&dropped);
     refetch_if_loading(world, player);
 
     let change = MailChangeNotify {
         mail_list: client_mails(mails),
+        del_mail_id_list: dropped,
         ..MailChangeNotify::default()
     };
     send_to(world, player, change);
@@ -188,7 +194,7 @@ pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<CachedMail>) {
     send_to(world, player, badge);
 }
 
-/// `GlobalMailNotify`: multi delivers a global mail on the next list, so every mailbox refetches.
+/// `GlobalMailNotify`: multi applies a global send or revoke on the next list, so all refetch.
 pub fn on_global_mail(world: &mut World) {
     let mut cached = world.query_filtered::<Entity, With<MailboxCache>>();
     let players: Vec<Entity> = cached.iter(world).collect();

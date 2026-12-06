@@ -129,25 +129,30 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `GlobalMailBin`.
 - `src/mail/fake.rs`: Test-only fake dbgate (multi blobs, offline op append, player exists) that
   refuses callers outside dbgate's lists, with failing saves, refused or unanswered appends, and
-  the `Fixture` around a `MailService`; the social tests use its dbgate too.
+  the `Fixture` around a `MailService`, and `online_on_game_four` (a fake node locating every uid on
+  game 4); the social tests use its dbgate too.
 - `src/mail/global.rs`: `GlobalMail`, its window, creation filter, revoked tombstone and the
   copy a mailbox takes (expiring at the window's end), and `next_id` (above every stored id,
   never behind the clock).
 - `src/mail/mailbox.rs`: The pure mailbox rules: `Mailbox`, `Mail`, `NewMail`, ids, the text
   limits, the item caps (20 for admin and global sends as official muip, 50 for game mails and a
   stored global reloaded), the
-  mailbox cap, the byte budget and making room, expiry, global delivery with its cursor, updates
+  mailbox cap, the byte budget and making room, expiry, global delivery with its cursor, a
+  revoked global's copies dropped (`drop_revoked`), updates
   (a delete keeps only a mail being claimed; `strictly_deletable` also keeps unclaimed and
   starred mails), the claim states and `insert_from_op`.
 - `src/mail/mod.rs`: `start`: serves the mail subjects of each served partition (global send and
-  revoke on partition 0) and runs the global-changed follower, the retry task and the slot sweep.
+  revoke on partition 0) and runs the global-changed follower (`on_global_changed`), the retry task
+  and the slot sweep.
 - `src/mail/retry.rs`: The stuck-claim task: resends each `Claiming` claim's append under its
   stored request id, settles it and pushes `NewMailNotify` and the grant's `OfflineOpNotify`.
 - `src/mail/service.rs`: `MailService`: the partition owner check, list, update, claim (append
   through dbgate, retries, put back on a refusal, partial answers), send (`PLAYER_NOT_EXIST` from
   dbgate's `player.exists`, so a player not yet saved gets the mail, and the mail limit retcodes,
-  offline op duplicates), global send (refusing a copy no mailbox can hold) and tombstone revoke,
-  write-through saves and `NewMailNotify` pushes.
+  offline op duplicates), global send (refusing a copy no mailbox can hold) and tombstone revoke
+  (every game told to refetch, as on a send, and again by each peer process once its globals cache
+  forgets), write-through saves and `NewMailNotify` pushes (with the revoked copies an update or
+  claim dropped).
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/matching/bin.rs`: `MatchKind`, `RemoveReason` and `MatchPlayer` from and to `multi.proto`,
   and `notifies`, each effect as one `MatchResultNotify` per player it concerns.

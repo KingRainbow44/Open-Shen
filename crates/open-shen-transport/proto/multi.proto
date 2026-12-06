@@ -43,7 +43,11 @@ message ClaimMailsRsp {
 }
 
 // Multi to the game the player is online on.
-message NewMailNotify { uint32 uid = 1; repeated open_shen.common.MailBin mails = 2; }
+message NewMailNotify {
+  uint32 uid = 1;
+  repeated open_shen.common.MailBin mails = 2;
+  repeated uint32 dropped_ids = 3; // copies of a revoked global mail an update or claim dropped
+}
 // Multi to every game, and to every mail partition as GlobalMailChangedNotify.
 message GlobalMailNotify { uint32 id = 1; }
 message GlobalMailChangedNotify { uint32 id = 1; }

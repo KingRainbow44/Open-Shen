@@ -22,12 +22,12 @@ the new-mail badge, the first-login mails and the bag overflow mails.
 - `src/intent.rs`: The multi intents `FetchMailbox`, `UpdateMails`, `ClaimMails` and `MailOp`.
 - `src/lib.rs`: `PLUGIN` (`feature-mail`).
 - `src/reply.rs`: Multi's answers back on the world task: `on_mailbox_fetched` (drops an older
-  fetch's reply, sends the mails a later fetch adds in `MailChangeNotify`, answers the waiting
-  requests, the badge only when a count is above zero),
+  fetch's reply, sends the mails a later fetch adds and the ids it drops in `MailChangeNotify`,
+  answers the waiting requests, the badge only when a count is above zero or changed),
   `on_mails_updated` (`Updated`), `on_mails_claimed` (`Claimed`: change, badge, then
-  `GetMailItemRsp`), `on_new_mail`, `on_global_mail`, `refetch` (also after a change that lands
-  while a fetch is in flight); pages of 100 under one `transaction`. The badge's 7.2 red dot
-  flag is set while either count is above zero.
+  `GetMailItemRsp`), `on_new_mail` (also the dropped ids), `on_global_mail`, `refetch` (also after
+  a change that lands while a fetch is in flight); pages of 100 under one `transaction`. The
+  badge's 7.2 red dot flag is set while either count is above zero.
 - `src/system.rs`: `MailSettings`, `MAX_ATTACHMENTS`, the `FirstLogin` mails, `split_items` and
   `overflow_mails` (one mail per 50 attachments, the grant's own mail id, else the reason's
   template or the overflow text).

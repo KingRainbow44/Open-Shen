@@ -3,10 +3,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use open_shen_common::proto::{ItemCount, MailAttachment, MailBody};
 use open_shen_protobuf::Message;
-use open_shen_transport::catalogue::dbgate;
+use open_shen_transport::catalogue::{dbgate, node};
 use open_shen_transport::proto::{
-    AppendOfflineOpRsp, AppendResult, DeleteMultiBlobRsp, LoadMultiBlobsRsp, MultiBlob,
-    PlayerExistsRsp, SaveMultiBlobRsp, SaveResult,
+    AppendOfflineOpRsp, AppendResult, DeleteMultiBlobRsp, LoadMultiBlobsRsp, LocatePlayersRsp,
+    MultiBlob, PlayerExistsRsp, PlayerLocation, PlayerPresence, SaveMultiBlobRsp, SaveResult,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, ClockOffset, Delivery, FailStatus, Identity, InProcessBus, Incarnation,
@@ -121,6 +121,36 @@ pub(crate) fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
     let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
     let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
     Broker::in_process(bus, identity, &config)
+}
+
+/// Node reports every uid online on game 4.
+pub(crate) async fn online_on_game_four(fixture: &Fixture) {
+    let node = broker(&fixture.bus, ServiceKind::Node, 1);
+    let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+    let mut locate = node
+        .serve(&node.route(&node::PLAYER_LOCATE), group)
+        .await
+        .unwrap();
+    tokio::spawn(async move {
+        while let Some(request) = locate.next().await {
+            let players = request
+                .message
+                .uids
+                .iter()
+                .map(|&uid| PlayerLocation {
+                    uid,
+                    presence: PlayerPresence::ONLINE,
+                    game_id: 4,
+                    ..PlayerLocation::default()
+                })
+                .collect();
+            let reply = LocatePlayersRsp {
+                players,
+                ..LocatePlayersRsp::default()
+            };
+            request.reply(&reply).await.unwrap();
+        }
+    });
 }
 
 pub(crate) fn item_body(item: u32, count: u32) -> MailBody {

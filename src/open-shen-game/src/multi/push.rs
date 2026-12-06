@@ -68,9 +68,10 @@ fn on_new_mail(env: &RuntimeEnv, notify: NewMailNotify) {
         .into_iter()
         .map(|bin| cached_mail(&env.data, bin))
         .collect();
+    let dropped = notify.dropped_ids;
     env.login.spawn(async move {
         let ran = world
-            .run(move |cx| deliver_mail(cx.world, uid, mails))
+            .run(move |cx| deliver_mail(cx.world, uid, mails, dropped))
             .await;
         if let Err(error) = ran {
             debug!("new mail for {uid} skipped: {error}");
@@ -78,7 +79,7 @@ fn on_new_mail(env: &RuntimeEnv, notify: NewMailNotify) {
     });
 }
 
-/// Multi hands a global mail out on the next list, so each world refetches its mailboxes.
+/// Multi applies a global send or revoke on the next list, so each world refetches its mailboxes.
 fn on_global_mail(env: &RuntimeEnv) {
     let worlds = worlds_here(env);
     env.login.spawn(async move {
@@ -197,7 +198,7 @@ fn on_social_push(_: &RuntimeEnv, notify: SocialPushNotify) {
 }
 
 /// Without a cache the player's spawn fetch is still to come, or the mail plugin is not loaded.
-fn deliver_mail(world: &mut World, uid: Uid, mails: Vec<CachedMail>) {
+fn deliver_mail(world: &mut World, uid: Uid, mails: Vec<CachedMail>, dropped: Vec<u32>) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return debug!("new mail for {uid}, who left, skipped");
     };
@@ -205,7 +206,7 @@ fn deliver_mail(world: &mut World, uid: Uid, mails: Vec<CachedMail>) {
         return;
     }
 
-    reply::on_new_mail(world, player, mails);
+    reply::on_new_mail(world, player, mails, dropped);
 }
 
 #[cfg(test)]
