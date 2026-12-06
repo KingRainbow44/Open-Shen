@@ -6188,9 +6188,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     getting off the avatar stands where the boat is.
   - [ ] **In-game:** with `[game.world.speed_check] enforce = true`, ride a Waverider off a high
     ledge onto water below; the avatar stays seated on the boat where it lands, and the gate
-    trace shows no `ForceDragAvatarNotify` and no `VehicleInteractRsp` `OUT`.
-    - waiting: client recovery (a runtime read of the 7.2 client: whether a vehicle landing's x
-      and z are 0; 20 and 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` 84 both keep them)
+    trace shows no `ForceDragAvatarNotify` and no `VehicleInteractRsp` `OUT`. Note the landing
+    move's state (20 or 84) and whether its x and z are 0; the check passes on either.
 - [x] **WLD-421** A vehicle move in `MOTION_DESTROY_VEHICLE` kills the vehicle through its HP
   (`CHANGE_HP_SUB_KILL_SELF`, no killer) and carries no rider; its riders get off as it leaves
   (official `processVehicleExtraMove`).
