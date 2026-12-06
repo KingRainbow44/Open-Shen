@@ -11295,7 +11295,10 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
 - [x] **FEA-38** `BatchBuyGoodsReq` buys several card shop goods at once, stopping at the first refusal; the 7.2 Beyond exchange shop's coin buy (shop 103000) and realm depot buy (shop 1048) are let through too, and any other shop is refused (`SHOP_BATCH_BUY_SHOP_LIMIT`).
   - unit-tested: feature-shop `a_batch_stops_at_its_first_bad_entry`, `a_batch_outside_the_card_shop_or_past_the_limit_is_refused`, `the_beyond_exchange_shop_may_batch_buy_its_coins`, `the_realm_depot_may_batch_buy_within_its_trust_rank_limit`
   - see also: PRO-297
-    - waiting: client recovery (a runtime read of the 7.2 client: which talk or menu opens the card game shop, shop 217, C-4)
+    - Fixed for rerun: the card shop opens from Prince's (NPC 1713) talk option "View the Card
+      Shop's Commodities." (7.2 talks 6171304 and 6171308, both under his free talk 6171301), which
+      the client lists only with open state 3309 open (quest 7066521 finished) and whose shop tab
+      needs 3311 (card game level 1); with both open, talk to Prince at the Cat's Tail counter.
   - [x] **In-game:** in the card game shop, select several card goods and buy them together; each count drops and the cards arrive.
   - [ ] **In-game:** in the Beyond exchange shop (103000), buy coins; `BatchBuyGoodsRsp` answers retcode 0 with shop type 103000, the coins arrive and the price is taken.
 - [x] **FEA-39** A purchase moves the shop watchers (`TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID`, `_AND`), so buying achievements and handbook targets finish.
@@ -18702,7 +18705,10 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
 - [x] **PRO-297** `BatchBuyGoodsReq` decodes on 1447 with the goods list at 11 and the shop type at 13, as the 7.2 shop module's batch buy and the Beyond exchange shop's coin buy send it; the uint32 at 9 neither sender sets stays unmapped. Behaviour: FEA-38.
   - unit-tested: proto-v72 `v72_batch_buy_goods_req_is_1447_with_the_list_at_11_and_the_shop_type_at_13`
   - [ ] **In-game:** in the card game shop, select several card goods and buy them together; the gate trace shows `BatchBuyGoodsReq` on 1447 with the shop type at 13 and one entry per goods at 11, never undecodable, answered by `BatchBuyGoodsRsp` on 1773.
-    - waiting: client recovery (a runtime read of the 7.2 client: which talk or menu opens the card game shop, shop 217, C-4)
+    - Fixed for rerun: the card shop opens from Prince's (NPC 1713) talk option "View the Card
+      Shop's Commodities." (7.2 talks 6171304 and 6171308, both under his free talk 6171301), which
+      the client lists only with open state 3309 open (quest 7066521 finished) and whose shop tab
+      needs 3311 (card game level 1); with both open, talk to Prince at the Cat's Tail counter.
 - [x] **PRO-302** `GetActivityShopSheetInfoReq` decodes on 26076 with the shop type at 1, as the 7.2 activity shop page sends it on opening, and is answered on 29854. Behaviour: FEA-41.
   - unit-tested: proto-v72 `v72_get_activity_shop_sheet_info_req_is_26076_with_the_shop_type_at_1`
   - [ ] **In-game:** with an activity shop's schedule open (FEA-41's calendar entry), open that shop from its event page; the gate trace shows `GetActivityShopSheetInfoReq` on 26076 with the shop type at 1, never undecodable, answered by `GetActivityShopSheetInfoRsp` on 29854.
@@ -19011,7 +19017,10 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 - [x] **PRO-140** The deck system decodes: `GCGDSDataNotify` (card list with card 11, count 4, face 6, unlocked faces 14 and proficiency; unlocked decks 6, fields 15, card backs 14), `GCGDSDeckData` (card back 3, field 12), `GCGDSCardNumChangeNotify` (7436, card 2, count 13), `GCGDSCardProficiencyNotify` (7416, card 6, proficiency 7), `GCGDSCardBackUnlockNotify` (8953, back 2) and `GCGDSFieldUnlockNotify` (8809, field 9).
   - unit-tested: proto-v72 `v72_gcg_ds_data_notify_carries_each_card_s_count_faces_and_proficiency`, `v72_gcg_ds_data_notify_reads_unlocked_decks_at_6_fields_at_15_and_card_backs_at_14`, `v72_gcg_ds_deck_data_reads_the_card_back_at_3_and_the_field_at_12`, `v72_gcg_ds_card_num_change_notify_reads_the_card_at_2_and_the_count_at_13`, `v72_gcg_ds_card_proficiency_notify_reads_the_card_at_6_and_the_proficiency_at_7`, `v72_gcg_deck_notifies_take_their_7_2_cmd_ids_and_numbers`
   - [x] **In-game:** play a few duels with one card in the deck until its proficiency rises; the collection shows the new proficiency without a relog, from `GCGDSCardProficiencyNotify` on 7416 (card at 6, proficiency at 7).
-    - waiting: client recovery (a runtime read of the 7.2 client: which talk or menu opens the card game shop, shop 217, C-4)
+    - Fixed for rerun: the card shop opens from Prince's (NPC 1713) talk option "View the Card
+      Shop's Commodities." (7.2 talks 6171304 and 6171308, both under his free talk 6171301), which
+      the client lists only with open state 3309 open (quest 7066521 finished) and whose shop tab
+      needs 3311 (card game level 1); with both open, talk to Prince at the Cat's Tail counter.
   - [x] **In-game:** buy a card in the card shop; the purchase dialog and the collection show the owned count one higher at once, from `GCGDSCardNumChangeNotify` on 7436 (count at 13, card at 2).
   - [x] **In-game:** log in with owned cards and a golden face worn; the collection lists each card's count and face, from `GCGDSDataNotify`'s card list (card 11, count 4, face 6, unlocked faces 14).
   - [x] **In-game:** at Invokation level 3, open My Deck from a tavern challenge; the Deck List shows its slots open with deck 1 in the first, from `GCGDSDataNotify`'s unlocked decks at 6 (fields at 15, card backs at 14).
