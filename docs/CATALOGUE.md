@@ -11762,7 +11762,7 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - [x] **In-game:** with the first-login mail above, open the mailbox; the list loads (no endless "Receiving Mail"), mail 84 shows its title and sender, and it expires 3 days after it was sent.
 - [x] **FEA-77** Mails sent by reason with the official templates and attachments (level-up rewards, birthday, compensation...): the birthday mail once a year on the day (official `tryGrantBirthdayBenefit`) at login, at the daily reset and when the birthday is set, keyed on the uid and year so a replay before the save mails once, and at local midnight for a player online across it (official `birthday_timer_`, set by the same three on the day before), with the rename, overflow, activity condition and battle pass mails built elsewhere; official 3.4 mails no level-up reward, and its compensation, gift card and rebate mails follow payments this server does not have.
   - unit-tested: player-core `a_player_online_across_midnight_into_the_birthday_is_mailed_at_midnight`, `a_login_the_day_before_sets_the_midnight_mail`, `the_reset_the_day_before_sets_the_midnight_mail_and_none_comes_earlier`, `the_midnight_mail_leaves_the_birthday_login_mark_to_the_next_login`, `a_second_login_the_day_before_replaces_the_midnight_timer`, `a_birthday_set_on_the_day_is_mailed_once_that_year`, `a_login_on_the_birthday_mails_it_and_the_next_year_mails_it_again`, `the_daily_refresh_on_the_birthday_mails_it`, `a_birthday_mail_replayed_before_its_year_is_saved_carries_the_same_key`, `birthday_mail_keys_differ_per_player_and_year`, `a_feb_29_birthday_falls_on_feb_28_in_a_common_year_only`, `no_mail_goes_out_without_a_birthday`, `a_basic_save_round_trips_every_field`; resources `the_latest_birthday_mail_in_effect_is_picked_and_none_before_the_first`
-  - [ ] **In-game:** on a fresh account, set the birthday to today's date in the profile; a birthday mail (template 82) arrives at once with its reward and the date in its text, and a relog the same day sends no second one.
+  - [x] **In-game:** on a fresh account, set the birthday to today's date in the profile; a birthday mail (template 82) arrives at once with its reward and the date in its text, and a relog the same day sends no second one.
   - [ ] **In-game:** on a fresh account, a few minutes before midnight in the server's `[game.daily]` time zone, set the birthday to tomorrow's date and stay logged in; no birthday mail arrives before midnight, and at midnight one arrives without a relog.
 ### 10.6 Friends, profiles and private chat
 Crates: feature-social, game (`multi/` social glue, console chat frontend), multi (social service, see MP 13.7). Plans: 066, 036, 034, 054. Milestones: M2 (server contact), M6.
@@ -11876,7 +11876,7 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
 - [x] **FEA-93** Private chat between friends (`PrivateChatReq`): checked locally (friendship, official 80 characters with no control character or emoji, official 3.4's private chat flood check: a line within 1 s is `CHAT_FREQUENTLY` 800, the ninth counted line inside 8 s starts a 60 s `CHAT_CD` 799 with `PlayerChatCDNotify`, counted apart from the world channel's), sent through multi and echoed with multi's sequence before the response; the friend gets the line pushed.
   - unit-tested: feature-social `chat_to_a_non_friend_is_refused_locally`, `a_blank_line_to_a_non_friend_is_refused_for_its_text_first`, `chat_text_over_80_characters_or_with_an_emoji_is_refused`, `a_sent_line_is_echoed_before_the_response`, `a_pushed_line_reaches_the_recipient`, `a_second_private_line_within_the_interval_is_too_frequent`, `the_ninth_private_line_in_the_window_starts_the_cooldown`, `a_refused_text_does_not_count_and_a_non_friend_line_does`, `lines_to_the_contact_are_not_paced`, `a_line_to_oneself_fails_and_does_not_count`, `a_rewound_clock_lets_the_next_line_through`, `only_ascii_whitespace_is_trimmed`; common `the_count_restarts_once_the_window_has_passed`, `a_rewind_moves_the_interval_and_the_cooldown_back_with_the_clock`
   - see also: MP-53
-  - [ ] **In-game:** with two friends A and B online, chat both ways with text and a sticker; each
+  - [x] **In-game:** with two friends A and B online, chat both ways with text and a sticker; each
     line appears once on each side, and after a relog the history pulls back in order.
   - [ ] **In-game:** A sends friend B two private lines within one second; the second fails
     (`PrivateChatRsp` 800) and B sees one. A waits more than 8 s, then sends one line a second for
@@ -14118,15 +14118,11 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
       finished, within activity days 1 to 18); the account had 7367701 running. Before the hunt,
       `quest finish 7367701 @<uid>` and log in; the 2016 `ActivityInfoNotify` should list cond
       2016011 met and group 133002146 loaded.
-  - [ ] **In-game:** with the same entry, run `vintage hunt 1`, then quit the game mid-hunt,
+    - FAIL 2026-12-06 A-50: with 7367701 and 4007813 finished, `start` is set by 133002146 and boars spawn and die (18 of them 28020311/28020312), the gallery times up and stage 1 shows `is_finish`, but 133002146's variable change never runs, so no score and no `record_value`.
+  - [x] **In-game:** with the same entry, run `vintage hunt 1`, then quit the game mid-hunt,
     wait out the reconnect grace and log in again (a quick reconnect is a relogin and keeps
     them); the login's group link notifies no longer list bundle 20160101, and group 133002075
     is gone from scene 3 with groups 133002084 and 133002085 back in its place.
-    - FAIL 2026-12-06 A-48: after a kick mid-hunt and 150 s offline, the login's first `GroupLinkAllNotify` still lists 20160101 and a `GroupLinkDeleteNotify` follows 2 ms later; the second `GroupLinkAllNotify` omits it, and 133002084/133002085 are back with no 133002075 entity.
-    - FAIL 2026-12-06 A-48: after a kick mid-hunt and 150 s offline, the login's first
-      `GroupLinkAllNotify` still listed bundle 20160101, and its `GroupLinkDeleteNotify` came 2 ms
-      later. Fixed for rerun: the login now drops each held hunting bundle in place before the
-      group link list is built, as official `tryUnregisterHuntingGroupBundle` does.
   - [ ] **In-game:** with the same entry and battle pass schedule 3100 open, run `vintage hunt 3`
     and beat the boss until the stage settles as a success; the gate trace shows battle pass
     mission 76706 (`VINTAGE_HUNTING_FINISH_BOSS`) finished.
@@ -16823,7 +16819,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - [x] **In-game:** with A in B's world, A opens the co-op menu, browses it and closes it without
     pressing a leave button; A stays in B's world and the gate trace shows no
     `ChangeWorldToSingleModeReq` (6686) from A.
-  - [ ] **In-game:** A notes its spot in its own world, joins B's world far from that spot, enters
+  - [x] **In-game:** A notes its spot in its own world, joins B's world far from that spot, enters
     a co-op domain with B, leaves it, then returns to its own world; A loads at the noted spot, not
     at B's domain entrance.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
@@ -16831,7 +16827,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - [x] **In-game:** as B, kick A from the co-op menu; A's client toasts "World host has
     disconnected" (the 7.2 kick toast), then loads into A's own world behind "Co-Op team has been
     changed, returning to your own world...".
-  - [ ] **In-game:** A joins B's world, enters a co-op domain with B and leaves it; B kicks A. A
+  - [x] **In-game:** A joins B's world, enters a co-op domain with B and leaves it; B kicks A. A
     loads at the spot it left its own world from, not at B's domain entrance.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
@@ -17563,8 +17559,8 @@ Crates: transport (`tunnel/`), gate, game. Plans: 013, 027, 030. Milestones: M1,
 - [x] **PLT-140** One tunnel per gate and game carries every session between them: frames in write order, batches never interleaved, pings with a 15 s liveness timeout, a byte budget that loses a stalled tunnel. A stall of the tunnel's own process (a liveness check over 3 s after the previous one) does not count as the peer's silence, since the all-in-one's peer stalls with it; at most twice the ping timeout is forgiven between two received frames.
   - unit-tested: transport `frames_arrive_in_write_order`, `one_batch_is_never_interleaved_with_another`, `silence_for_fifteen_seconds_loses_the_tunnel_with_ping_timeout`, `pings_keep_an_idle_tunnel_alive`, `a_stall_of_the_whole_process_past_the_ping_timeout_keeps_both_ends`, `a_peer_still_silent_after_a_local_stall_is_lost_with_ping_timeout`, `repeated_local_stalls_forgive_at_most_twice_the_ping_timeout`, `send_past_the_byte_budget_fails_with_stalled_and_loses_the_tunnel`, `batch_end_is_set_on_the_last_data_frame_of_each_session`
   - see also: PLT-100
-  - [ ] **In-game:** log in two clients on two accounts through the same gate to the same game; both avatars spawn and the gate log still shows one tunnel.
-  - [ ] **In-game:** on the all-in-one with two clients logged in, freeze the server process for 21 s (`kill -STOP <pid>`, wait, `kill -CONT <pid>`); both clients keep playing, and the log shows no `tunnel to game 1 lost: PingTimeout` and no node `game 1 down (heartbeat_missed)`.
+  - [x] **In-game:** log in two clients on two accounts through the same gate to the same game; both avatars spawn and the gate log still shows one tunnel.
+  - [x] **In-game:** on the all-in-one with two clients logged in, freeze the server process for 21 s (`kill -STOP <pid>`, wait, `kill -CONT <pid>`); both clients keep playing, and the log shows no `tunnel to game 1 lost: PingTimeout` and no node `game 1 down (heartbeat_missed)`.
     - FAIL 2026-12-05 CAT-4: under a load average of about 45 the all-in-one logged nothing for 21 s, then both tunnel ends lost on `PingTimeout` at the same instant and node took every server down on `heartbeat_missed`, closing all sessions.
     - Fixed for rerun: the whole process had stalled, and with it the in-process peer's pings and every heartbeat, so the first liveness checks after it counted the stall as silence. The tunnel and node now leave a check over 3 s after the previous one out of the silence. Only heartbeats are forgiven: node's pending logins, holds and recovery window still count the stall.
 - [x] **PLT-141** Tunnel endpoints: `mem:` in the all-in-one, `unix:`, and `tcp:` over TLS 1.3 pinned to the game's per-process self-signed certificate; a host name endpoint is resolved at each dial and never bound.
@@ -19322,7 +19318,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - partial: the three details are mapped / `GCGAutoBattleCardDetailInfo`'s other fields are not: the 7.2 client reads 9 as a list of lineups, 10 and 13 as one lineup each and the list at 6 as a preparation list, but no reading names them (009, 12-01-2026)
   - unit-tested: proto-v72 `v72_activity_info_takes_the_card_game_pve_details_at_1059_1374_and_1700`, `v72_automatic_artistry_detail_takes_its_mode_open_flag_at_1`
   - [ ] **In-game:** with Endless Swarm (5148) and the card game puzzle activity (5152) open, open each activity page; the gate trace shows their `ActivityInfo` with `gcg_pve_infinite_info` at 1059 and `gcg_pve_puzzle_info` at 1374, none undecodable, and both pages open.
-  - [ ] **In-game:** with Automatic Artistry (5230) open, open its page; the gate trace shows its `ActivityInfo` with `gcg_auto_battle_card_detail_info` at 1700 and `is_mode_open` set at 1, none undecodable, and the page opens.
+  - [x] **In-game:** with Automatic Artistry (5230) open, open its page; the gate trace shows its `ActivityInfo` with `gcg_auto_battle_card_detail_info` at 1700 and `is_mode_open` set at 1, none undecodable, and the page opens.
 - [x] **PRO-298** `GCGSkillPreviewNotify` (20893) carries the per-target skill previews at 11, each a preview at 1 and its target card at 12 (base field 6); the 7.2 client draws skill previews only from it, keyed by skill and target, 0 for a skill with no target choice. Behaviour: GCG-68.
   - unit-tested: proto-v72 `v72_gcg_skill_preview_notify_carries_target_previews_at_11_with_the_target_at_12`
 
