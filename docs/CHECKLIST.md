@@ -241,10 +241,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   dropped the avatar to an `ABYSS` death, and so did revives at waypoint 7: the server sent the
   typed spot; the 7.2 client seems to draw no floor there (034, 12-04 entry). Rerun after a walk
   from the born point instead of `tp`. Tests: ACC-222, QST-108.
-- [ ] **B-39** (fixed for rerun) An open offering panel kept its old level after an offer: the
-  7.2 client redraws it only from the offering gadget its appear's `offering_info` names, which
-  the server never sent; offering gadgets now carry their script's `offering_config`. Tests:
-  FEA-140 (the Frostbearing Tree check; R-7's Fountain of Lucine waits on server data).
 - [ ] **B-59** (fixed for rerun) After a relog the 7.2 client showed fed characters hungry and
   every dish for them answered 672: the login burst sent no `AvatarSatiationDataNotify`. It now
   follows the expeditions with an entry for every avatar, as official `notifyAllData`, and a
@@ -264,11 +260,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   could not be held, so their shops were unbuyable. Both are now currencies on their 7.2 props
   (ACC-337), 206 on 10053, which the Theater's run coin no longer writes. Tests: ACC-337, FEA-40,
   FUT-11.
-- [ ] **B-61** (fixed for rerun) A music game book theme (319001, goods 1055001) could not be
-  bought: its `useOnGain` op was one `classify` did not know, so the grant check refused it with
-  -1. The four 7.2-only unlock ops on shop and reward items are now used on gain, as 3.4's
-  `autoUseItem`, and the item ids kept on the player for the unlocks to come (ACC-344). Tests:
-  FEA-40, ACC-344.
 - [ ] **B-60** (fixed for rerun) The tribe exp item 319 could not be given, so no tribe level
   reward could wait for the map's mark, and city 6's reputation info answered -1. 319 to 324 are
   now tribe exp items (ACC-337) and city 6 answers its info (FEA-315). Tests: PRO-97, FEA-315.
@@ -301,6 +292,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `cultivateByGm`, but the world still read multiplayer from hosting co-op and main 40081 is
   `PLAY_MODE_SINGLE`, whose contents official skips in multiplayer. The check now names a
   single-player world and a uid that never cultivated fungus 1 (062 12-06). Tests: FEA-266.
+- [ ] **B-66** (reworded for rerun) Group 133107087's load trigger asked `RefreshGroup` for suite
+  1, but the group stayed on its `ban_refresh` suite 2. Fixed for rerun: no server change, as
+  official 3.4 only keeps suite 1 as the target on the first ask and moves on the second ask or an
+  expired refresh on load; the check now reloads the group twice. Tests: WLD-187.
+- [ ] **B-67** (reworded for rerun) Dungeon 1001 swapped the player's own level 36 Amber for trial
+  Amber. Fixed for rerun: no server change, as official 3.4 keeps a fielded formal avatar only
+  when it weighs at least the trial's combat force, and on world level 3 trial 1 is level 34 with
+  template gear; the check now runs on world level 0, where the trial stays at level 5. Tests:
+  ACC-169.
 
 ## 2. Unbuilt work
 

@@ -1205,8 +1205,8 @@ Crates: player-core (`avatar/trial.rs`, `avatar/mirror.rs`), player-quest. Plans
   - see also: QST-68, WLD-32, QST-69
   - [x] **In-game:** on a fresh account, reach the domain of main quest 306; the granted trial character (Amber) is in the party and leads it, and is gone from the party once the quest removes it.
   - [x] **In-game:** same for main quest 307 (Kaeya) and 308 (Lisa).
-  - [ ] **In-game:** own Amber, level her well past 20 and put her in the party, then reach 306's domain; your own Amber stays in the party and no trial Amber is added.
-    - FAIL 2026-12-06 B-67: with own Amber at level 36 in the party, entering dungeon 1001 still sends `AvatarAddNotify` for a trial 10000021 and the team swaps the own Amber's guid for the trial's.
+  - [ ] **In-game:** on world level 0, where trial 1 stays at level 5, own Amber, level her well past 20 and put her in the party, then reach 306's domain; your own Amber stays in the party (her guid in `SceneTeamUpdateNotify`), no trial Amber is added and the server logs `trial avatar 1 not granted: the fielded formal one weighs as much`.
+    - FAIL 2026-12-06 B-67: with own Amber at level 36 in the party, entering dungeon 1001 still sends `AvatarAddNotify` for a trial 10000021 and the team swaps the own Amber's guid for the trial's. Fixed for rerun: no server change, as official 3.4 `setUpTrialAvatarInTeam` keeps a fielded formal avatar only when its combat force times its comparison factor is at least the trial's. On world level 3 trial 1 is dynamic at level 34 with the template's gear, and outweighs a bare level 36 Amber, so official swaps her too; the check now runs on world level 0.
 - [x] **ACC-170** The player can switch between a trial character and the team; trial gear stays out of the bag and off other avatars.
   - unit-tested: player-core `the_player_can_switch_between_the_trial_avatar_and_the_team`, `trial_gear_stays_out_of_the_bag_and_off_other_avatars`
   - see also: WLD-32, QST-69
@@ -4420,10 +4420,13 @@ Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047
     z -3266), choose the electro core trial option; `CheckIsInMpMode` answers true, reminder 400053
     shows and the trial does not start. Alone, the same option starts it.
   - [ ] **In-game:** with quest 101610 finished and group 133107087 on suite 2 (scene 3, near x
-    -654, z 244), leave and come back so the group reloads; its load trigger reads the first scene
-    player's avatar through `GetAvatarEntityIdByUid` into `GetQuestState`, refreshes to the empty
-    suite 1 and the gadgets are gone.
-    - FAIL 2026-12-06 B-66: on the reload `GROUP_LOAD_87010` fires and calls `RefreshGroup` to suite 1, but the server logs `RefreshGroup: group 133107087 to suite 2, target 1` and the seven suite 2 gadgets appear again (suite 2 has `ban_refresh`).
+    -654, z 244), leave and come back twice so the group reloads twice; each load trigger reads
+    the first scene player's avatar through `GetAvatarEntityIdByUid` into `GetQuestState` and asks
+    `RefreshGroup` for the empty suite 1. The first ask leaves the `ban_refresh` suite 2 in place
+    and keeps suite 1 as its target (`to suite 2, target 1`); the second reload applies it (`to
+    suite 1, target 0`, or the group loads straight on suite 1 when its refresh period has run
+    out) and the gadgets are gone.
+    - FAIL 2026-12-06 B-66: on the reload `GROUP_LOAD_87010` fires and calls `RefreshGroup` to suite 1, but the server logs `RefreshGroup: group 133107087 to suite 2, target 1` and the seven suite 2 gadgets appear again (suite 2 has `ban_refresh`). Fixed for rerun: no server change, as official 3.4 `Group::refresh` (`checkBanSuiteLogic`) only records an unbanned suite as the target when leaving a `ban_refresh` suite, and moves only on a second ask for that target or an expired refresh on load (`findInitSuiteIndex`). In the quest, 101603's suite 1 exec is the first ask; the console setup skipped it, so the check now reloads twice.
     - 2026-12-04: the server half holds (suite 2 added, the group unloads out of range and its reload trigger calls `RefreshGroup` to suite 1), but the 7.2 client never creates suite 2's gadgets, so their going away cannot be seen.
 - [x] **WLD-188** Gadget chain levels (`GetChainLevel`, `SetChainLevel`) read and raise a player's
   chain (`GadgetChainLevelChangeNotify`), raising `EVENT_GADGET_CHAIN_LEVEL_CHANGE` on the groups
