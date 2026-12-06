@@ -266,12 +266,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   when it weighs at least the trial's combat force, and on world level 3 trial 1 is level 34 with
   template gear; the check now runs on world level 0, where the trial stays at level 5. Tests:
   ACC-169.
-- [ ] **B-68** (fixed for rerun) The guest's search for host 100000063 answered
-  `PLAYER_NOT_ONLINE` and the online list was empty. Fixed for rerun: no server change, and
-  nothing a restart left unpublished; 63 runs started quest 4006810, an `isMpBlock` step, so
-  official `updateMpPlayerInfo` unlists it, and no other online player was listable either. Rerun
-  with a host whose Co-Op Mode shows no quest badge, or after `questblock unlock @<uid>` on the
-  host (ACC-319). Tests: MP-22.
 - [ ] **B-69** (reworded for rerun) A host whose guests all left, still in its co-op world, saw a
   working Revive button on its Down screen. Fixed for rerun: no server change; the 7.2
   `InLevelReviveMPDialog` offers it and official `onWorldPlayerReviveReq` revives in any world
