@@ -2706,3 +2706,12 @@ the feature each proves:
   `only_an_unfinished_step_with_a_ban_group_bans_the_clients_join`,
   `a_running_ban_group_quest_refuses_an_apply_only_with_the_option_on`. In-game check under MP-10,
   not run.
+- [12-06-2026] (17:55:00) CAT-6 on `fix/feature-home-guest-init-and-5017-tab`: a visitor relogging
+  inside another player's realm sent no `HomeSceneInitFinishReq`, so it got no realm marks. Official
+  `beginEnterScene` (the relogin path) picks `ENTER_SELF_HOME` for any home scene, owner or not;
+  `rejoin` sent the visitor `ENTER_OTHER_HOME`. A relogin where the player stands now arrives as
+  `ArrivalFrom::Relogin`, which `enter_type` turns into `ENTER_SELF_HOME` in a home. A big-world
+  guest's relogin keeps `ENTER_OTHER`, though official sends `ENTER_SELF` there too. Tests
+  `a_relogin_into_a_home_is_self_home_even_for_a_guest`,
+  `a_guests_relogin_where_it_stands_arrives_as_a_relogin`, seen failing first. In-game check under
+  HOM-16, not run.

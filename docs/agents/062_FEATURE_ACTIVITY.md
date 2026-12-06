@@ -10817,3 +10817,9 @@ most need an operator calendar entry, set through admin:
     had it running, so the call found no script, as it would on official. Boar kills then reach
     the gallery score through 133002146's `add_*_cnt` variables. FEA-340's stage 1 check now
     names the precondition.
+- [12-06-2026] (17:55:00) CAT-7 on `fix/feature-home-guest-init-and-5017-tab`, static reading of the
+  7.2 client, no server change: the 5017 tab drew a blank page while the info carried the paths.
+  The expedition page (activity type 1301, constructor 0x152FB88E0) returns from its load
+  (0x152FB9A60) before reading any info when its prefab lacks the page's view, and its refresh
+  (0x152FB89F0) reads only `is_content_closed`, `content_close_time` and `expedition_count`, each
+  sent or at its default. FEA-259's check now carries a script rerun reading that view.
