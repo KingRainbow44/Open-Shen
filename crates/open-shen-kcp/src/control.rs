@@ -141,7 +141,7 @@ impl Control {
         if self.rcv_queue.len() <= usize::from(first.frg) {
             return None;
         }
-        let recover = self.rcv_queue.len() >= usize::from(self.rcv_wnd);
+        let recover = self.queued_whole() >= usize::from(self.rcv_wnd);
         let mut message = Vec::new();
         while let Some(segment) = self.rcv_queue.pop_front() {
             if message.is_empty() {
@@ -154,7 +154,7 @@ impl Control {
             }
         }
         self.move_buf();
-        if recover && self.rcv_queue.len() < usize::from(self.rcv_wnd) {
+        if recover && self.queued_whole() < usize::from(self.rcv_wnd) {
             self.probe.ask_tell = true;
         }
         Some(message)
@@ -457,20 +457,31 @@ impl Control {
     }
 
     fn move_buf(&mut self) {
-        while self.rcv_queue.len() < usize::from(self.rcv_wnd)
+        let mut whole = self.queued_whole();
+        while whole < usize::from(self.rcv_wnd)
             && self
                 .rcv_buf
                 .front()
                 .is_some_and(|segment| segment.sn == self.rcv_nxt)
         {
             let segment = self.rcv_buf.pop_front().expect("front checked above");
+            let last = segment.frg == 0;
             self.rcv_queue.push_back(segment);
             self.rcv_nxt = self.rcv_nxt.wrapping_add(1);
+            if last {
+                whole = self.rcv_queue.len();
+            }
         }
     }
 
+    /// Unlike `ikcp.c`, fragments of an unfinished message are free, so a big one can't wedge.
+    fn queued_whole(&self) -> usize {
+        let last = self.rcv_queue.iter().rposition(|segment| segment.frg == 0);
+        last.map_or(0, |index| index + 1)
+    }
+
     fn wnd_unused(&self) -> u16 {
-        let queued = u16::try_from(self.rcv_queue.len()).unwrap_or(u16::MAX);
+        let queued = u16::try_from(self.queued_whole()).unwrap_or(u16::MAX);
         self.rcv_wnd.saturating_sub(queued)
     }
 
@@ -708,6 +719,62 @@ mod tests {
     }
 
     #[test]
+    fn message_with_more_fragments_than_the_receive_window_is_still_delivered() {
+        let config = KcpConfig {
+            receive_window: 8,
+            ..KcpConfig::default()
+        };
+        let mut server = Control::new(CONV, TOKEN, &config);
+        let mut client = Control::new(CONV, TOKEN, &KcpConfig::default());
+        server.update(0, &mut |_| {});
+        client.update(0, &mut |_| {});
+
+        // The 7.2 client's sends right after login: the third is 9 segments.
+        let mss = KcpConfig::default().mtu - 32;
+        let messages = [
+            vec![1; 5170],
+            vec![2; 19],
+            vec![3; 8 * mss + 11],
+            vec![4; 19],
+        ];
+        for message in &messages {
+            client.send(message).unwrap();
+        }
+
+        let mut delivered = Vec::new();
+        for now_ms in (10..5000).step_by(10) {
+            deliver(&mut server, &updated(&mut client, now_ms));
+            delivered.extend(received(&mut server));
+            deliver(&mut client, &updated(&mut server, now_ms));
+        }
+
+        assert_eq!(delivered, messages);
+        assert_eq!(client.wait_snd(), 0);
+    }
+
+    #[test]
+    fn ack_of_an_unfinished_message_keeps_the_window_open() {
+        let config = KcpConfig {
+            receive_window: 8,
+            ..KcpConfig::default()
+        };
+        let mut server = Control::new(CONV, TOKEN, &config);
+        server.update(0, &mut |_| {});
+
+        let datagram: Vec<u8> = (0..8u8)
+            .flat_map(|sn| fragment(u32::from(sn), 8 - sn, b"part"))
+            .collect();
+        server.input(&datagram).unwrap();
+
+        assert_eq!(server.recv(), None);
+        let windows: Vec<u16> = headers(&flushed(&mut server))
+            .iter()
+            .map(|header| header.wnd)
+            .collect();
+        assert_eq!(windows, [8; 8]);
+    }
+
+    #[test]
     fn zero_remote_window_starts_probing_after_seven_seconds() {
         let (mut client, _) = pair();
         client.rmt_wnd = 0;
@@ -794,6 +861,22 @@ mod tests {
         };
         let mut datagram = Vec::new();
         header.encode(form, data, &mut datagram);
+        datagram
+    }
+
+    fn fragment(sn: u32, frg: u8, data: &[u8]) -> Vec<u8> {
+        let header = SegmentHeader {
+            conv: CONV,
+            token: TOKEN,
+            cmd: Command::Push,
+            frg,
+            wnd: 256,
+            ts: 0,
+            sn,
+            una: 0,
+        };
+        let mut datagram = Vec::new();
+        header.encode(HeaderForm::Checked, data, &mut datagram);
         datagram
     }
 
