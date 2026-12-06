@@ -1977,24 +1977,37 @@ runs whole and ends in `leaveScene(VISION_DIE)`. `MonsterWeaponGadget::leaveScen
 `Monster::delWeaponGadget(attach_to, is_clear_entity, is_by_die)`. Here `GadgetDied` carries the
 weapon's gadget id with no group, config or drop, and `GadgetDying`'s leave takes the weapon out of
 its monster's `weapons` before the despawn, so the monster's next appear no longer carries it.
-- A weapon marked `Dying` stays out of its monster's leave set (`leaving_with`), as
-  `leaving_with_owner` does for dying sub creatures: a monster leaving in the same settle no
-  longer drops the weapon's queued `OnDie` and leave.
+- A weapon marked `Dying`, or whose `Life` is no longer alive while its `CreatureDied` is still
+  queued, stays out of its monster's leave set (`leaving_with`), as `leaving_with_owner` does for
+  dying sub creatures: a monster leaving in the same settle no longer drops the weapon's death,
+  `OnDie` or leave.
+- 053's controller calls (`gadget_call`) take a weapon's gadget id from `MonsterWeapon`, as
+  official `Gadget::getScript` serves every gadget class, so a weapon whose gadget id has a
+  `GadgetController` row runs its controller, `OnDie` included. No 7.2 monster weapon has one.
 - Agent: a weapon already dropped or thrown (out of `weapons`) is despawned too; official's
   `delWeaponGadget` fails to find it and keeps the dead gridless entity, which no client sees.
 - Not built: `delWeaponGadget`'s `Scene::onMonsterDelWeapon`, which only feeds the mist trial
   stats (062's kill shield count).
 - Tests: `a_monster_weapon_killed_through_its_hp_dies_as_a_gadget_and_leaves_its_monster`,
-  `a_dying_weapon_keeps_its_own_leave_when_its_monster_leaves_first`. In-game: break a shield
-  hilichurl's wooden shield and walk out of sight and back (WLD-433).
+  `a_dying_weapon_keeps_its_own_leave_when_its_monster_leaves_first`,
+  `a_dead_weapon_whose_death_is_still_queued_outlives_its_monsters_leave`, script-world-gadget's
+  `a_dead_monster_weapon_runs_its_gadget_controllers_on_die`. In-game: break a shield hilichurl's
+  wooden shield and walk out of sight and back (WLD-433); the shield breaks of WLD-267 and WLD-306
+  run this path too and are rerun.
 
 `Dying` holds the signal queue's `clears` count from the death. A clear (a settle guard trip, a
 wake panic's recovery) drops the queued `GadgetDying` or `MonsterDying`, so the react system
-`finish_stranded` runs the leave of every `Dying` entity stamped before the latest clear: `OnDie`,
-the despawn and the records, a monster's `OnDie` with no hit element. A death during that react
-pass carries the current count and keeps its queued leave. Tests (no in-game check: a trip needs
-4096 signals in one settle): `a_gadget_death_whose_leave_a_queue_clear_dropped_still_leaves`,
-`a_monster_death_whose_leave_a_queue_clear_dropped_still_leaves`, and ecs's
+`finish_stranded` runs the leave of every `Dying` entity stamped before the latest clear, in
+entity id order: `OnDie`, the despawn and the records, a monster's `OnDie` with no hit element. A
+death during that react pass carries the current count and keeps its queued leave. The rerun
+happens once: it restamps `Dying` as retried first, so a leave that panics again (its own panic
+clears the queue once more) is not rerun on every settle until the panic limit stops the world;
+the second strand logs a warning and drops `Dying`, leaving the dead entity to a later group
+removal. A leave that panicked after `OnDie` runs `OnDie` a second time on the rerun. Tests (no
+in-game check: a trip needs 4096 signals in one settle):
+`a_gadget_death_whose_leave_a_queue_clear_dropped_still_leaves`,
+`a_monster_death_whose_leave_a_queue_clear_dropped_still_leaves`,
+`a_stranded_death_whose_retry_fails_too_is_not_retried_again`, and ecs's
 `settle_trips_after_4096_signals_and_clears_the_queue` counting the clear.
 
 ### Ability executors (`ability.rs`)

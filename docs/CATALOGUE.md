@@ -5283,7 +5283,8 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_one_off_killed_then_created_in_one_action_stays_dead`,
     `a_gadget_killed_through_its_hp_runs_the_die_effects_then_on_die_then_raises_its_death`,
     `a_hit_killing_two_one_offs_whose_first_trigger_refreshes_runs_both_deaths_once`,
-    `a_gadget_death_whose_leave_a_queue_clear_dropped_still_leaves`
+    `a_gadget_death_whose_leave_a_queue_clear_dropped_still_leaves`,
+    `a_stranded_death_whose_retry_fails_too_is_not_retried_again`
   - [x] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
   - [x] **In-game:** break a destructible gadget whose group has an `ANY_GADGET_DIE` trigger by
@@ -5684,7 +5685,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_created_equip_weapon_starts_on_the_monsters_holder_and_outlives_its_leaving`,
     `create_gadget_to_equip_part_adds_a_weapon_and_tells_the_viewers`,
     `create_gadget_to_equip_part_on_a_held_part_adds_nothing`
-  - [x] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest join
+  - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest join
     and walk up at once; the guest sees the Mitachurl without its shield until the Mitachurl grows
     a new one (its own skill, `TriggerCreateGadgetToEquipPartNotify` with gadget 50004012), which
     both players then see.
@@ -6433,7 +6434,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
 - [x] **WLD-306** Monster and equip part weapons get their props and HP at spawn (avatar weapons:
   WLD-269).
   - unit-tested: world-gadget `monster_weapons_spawn_with_their_config_props_at_full_hp`
-  - [x] **In-game:** in co-op, fight a shield Mitachurl and hit its wooden shield until it breaks;
+  - [ ] **In-game:** in co-op, fight a shield Mitachurl and hit its wooden shield until it breaks;
     the shield breaks off on both screens and the server log shows no refused hit on its weapon.
 - [x] **WLD-396** Monster and equip part weapons hold their gadget config's abilities from spawn
   (official `WeaponGadget::init`, as field weapons: WLD-395), and a monster's appear carries each
@@ -6513,7 +6514,9 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   A weapon dying as its monster dies still runs its own leave.
   - unit-tested: world-gadget
     `a_monster_weapon_killed_through_its_hp_dies_as_a_gadget_and_leaves_its_monster`,
-    `a_dying_weapon_keeps_its_own_leave_when_its_monster_leaves_first`
+    `a_dying_weapon_keeps_its_own_leave_when_its_monster_leaves_first`,
+    `a_dead_weapon_whose_death_is_still_queued_outlives_its_monsters_leave`; script-world-gadget
+    `a_dead_monster_weapon_runs_its_gadget_controllers_on_die`
   - [ ] **In-game:** break a shield hilichurl's wooden shield, then walk out of sight and back; the
     hilichurl's `SceneEntityAppearNotify` has no shield in `weapon_list` and it shows no shield.
 - [x] **WLD-312** A script or command kill takes a monster with HP to zero through the death
