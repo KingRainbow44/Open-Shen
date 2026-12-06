@@ -16357,6 +16357,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Arlecchino on your side holding Bond of Life, heal her with a card; nothing is healed, and her Balemoon Rising removes the stacks and heals 1 HP per stack.
   - [x] **In-game:** with Klee holding Explosive Spark and an even number of dice, use her Normal Attack; it costs one Pyro die less, deals 1 more and Explosive Spark leaves.
   - [ ] **In-game:** summon Eula's Lightfall Sword, then use her Normal Attack and Elemental Skill; her energy stays put, the sword's Zeal rises by 2 each time, and at the End phase it deals 4 plus its Zeal and leaves.
+    - FAIL 2026-12-06 C-47: Eula gains no Energy from Icetide Vortex or her Normal Attack with no Lightfall Sword out (no energy `token_change` for her in the packs, pips stay empty), so the Burst never unlocks and the sword can't be summoned.
   - [x] **In-game:** with Wagner holding at least as many Forging Billets as a weapon's dice cost, equip that weapon; it costs no dice and Wagner shows that many billets less (a 2-cost weapon takes his 2 starting billets).
     - FAIL 2026-12-05 C-37: supports played from the hand (Collective of Plenty, Wagner, Parametric Transformer) never showed in the player's support zone: the server sent `card_update` then `move_card` `HAND` to `ASSIST`, and each card's proxy stayed inactive while the supports the opponent got through `add_cards` showed. Fixed for rerun: a played support now leaves the hand with `remove_cards` and joins the zone with `add_cards` (`ASSIST`, `pos` its slot), as official `GCGActionPlayCard` does.
   - [x] **In-game:** with Albedo's Descent of Divinity and Solar Isotoma out, switch characters and use a Normal Attack; it costs one unaligned die less and deals 1 more.
@@ -16367,7 +16368,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Mualani in Nightsoul's Blessing, the client greys out Surfshark Wavebreaker and a Sharky Surfboard from Bitey Shark switches to your previous character.
 - [x] **GCG-76** Triggered cards: counters on equipment and supports, summons with extra usages, End phase effects run early.
   - unit-tested: gcg-engine `round_start_triggers_run_in_premain_first_side_first`, `end_phase_triggers_run_before_the_draws_and_use_up_their_card`, `deal_and_take_damage_fire_for_the_source_and_target_sides`
-  - [ ] **In-game:** with Crown of Watatsumi equipped, heal your characters for 3 HP, then deal damage with its holder; the hit deals 1 more and the card's counter drops back.
+  - [x] **In-game:** with Crown of Watatsumi equipped, heal your characters for 3 HP, then deal damage with its holder; the hit deals 1 more and the card's counter drops back.
   - [x] **In-game:** with Parametric Transformer in play, let either side use skills that deal elemental damage; its progress counts up on the card and at 3 it leaves and grants 3 dice.
   - [x] **In-game:** with Cyno, use Secret Rite and end the round; the Pactsworn Pathclearer level on him rises and his Normal Attacks turn Electro from level 2.
   - [ ] **In-game:** with "People of the Springs" in play, create a summon; it enters with one usage more and the support shows one usage fewer.
