@@ -230,6 +230,42 @@ pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
     send(world, Recipient::Player(uid), notify);
 }
 
+/// Official `GCGBasic::onGMSetLevel`: the level needs its row and the bar empties; the old level.
+pub fn set_level(
+    progress: &mut GcgProgress,
+    levels: &Table<GcgLevelRow>,
+    level: u32,
+) -> Option<u32> {
+    levels.get(level)?;
+
+    let old = progress.level;
+    progress.level = level;
+    progress.exp = 0;
+
+    Some(old)
+}
+
+/// The console's `gcg level`: `set_level`, level-up hooks only if it rose; false without a row.
+pub fn gm_set_level(world: &mut World, player: Entity, uid: Uid, level: u32) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    let mut progress = world
+        .get::<GcgProgress>(player)
+        .cloned()
+        .unwrap_or_default();
+    let Some(old) = set_level(&mut progress, &data.gcg().levels, level) else {
+        return false;
+    };
+
+    let notify = growth_notify(&progress);
+    world.entity_mut(player).insert(progress);
+    if old < level {
+        on_level_up(world, player, uid, old, level);
+    }
+    send(world, Recipient::Player(uid), notify);
+
+    true
+}
+
 /// Official `onFinishParentQuestEvent`: a lock's quest done lets the held level go up.
 pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state != ParentQuestState::Finished {
@@ -396,6 +432,7 @@ pub(crate) fn basic_notify(progress: &GcgProgress) -> GCGBasicDataNotify {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::GCGDSDataNotify;
     use open_shen_resources::{AcceptData, OverlaySource, SubQuestRow};
     use open_shen_types::QuestId;
 
@@ -614,6 +651,58 @@ mod tests {
             panic!("one growth notify expected");
         };
         assert_eq!((notify.level, notify.exp), (3, 0));
+    }
+
+    #[test]
+    fn a_set_level_needs_its_row_and_empties_the_bar_either_way() {
+        let mut progress = at(2, 700);
+
+        assert_eq!(set_level(&mut progress, &levels(), 4), None);
+        assert_eq!((progress.level, progress.exp), (2, 700));
+        assert_eq!(set_level(&mut progress, &levels(), 3), Some(2));
+        assert_eq!((progress.level, progress.exp), (3, 0));
+        progress.exp = 10;
+        assert_eq!(set_level(&mut progress, &levels(), 1), Some(3));
+        assert_eq!((progress.level, progress.exp), (1, 0));
+    }
+
+    /// `gm_set_level`'s answer, its growth notifies and how many deck data notifies it sent.
+    fn gm_level(
+        harness: &mut crate::testing::Harness,
+        level: u32,
+    ) -> (bool, Vec<(u32, u32)>, usize) {
+        let set = gm_set_level(
+            &mut harness.world,
+            harness.player,
+            crate::testing::UID,
+            level,
+        );
+        harness.settle();
+
+        let sent = harness.sent();
+        let growth = sent
+            .iter()
+            .filter_map(|packet| GCGGrowthLevelNotify::try_from(packet.clone()).ok())
+            .map(|notify| (notify.level, notify.exp))
+            .collect();
+        let deck_data = sent
+            .into_iter()
+            .filter_map(|packet| GCGDSDataNotify::try_from(packet).ok())
+            .count();
+
+        (set, growth, deck_data)
+    }
+
+    #[test]
+    fn the_gm_level_notifies_each_set_and_runs_the_level_up_only_when_it_rose() {
+        let mut harness = crate::testing::Harness::new();
+        harness.open(LEVEL_OPEN_STATE);
+        harness.sent();
+
+        assert_eq!(gm_level(&mut harness, 3), (true, vec![(3, 0)], 1));
+        assert_eq!(gm_level(&mut harness, 1), (true, vec![(1, 0)], 0));
+        assert_eq!(gm_level(&mut harness, 4), (false, vec![], 0));
+        assert_eq!(level_and_exp(&harness), (1, 0));
     }
 
     #[test]
