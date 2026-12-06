@@ -90,7 +90,7 @@ pub enum Reason {
     CharacterDie,
     /// Automatic Artistry's ATK written again (7.2 `GCG_REASON_ABC_RECALCULATE`).
     AbcRecalculate,
-    /// Lets the 7.2 client apply an HP change mid-skill that no hit or heal explains.
+    /// HP the client applies mid-skill with no hit behind it (7.2 `GCG_REASON_REFRESH_LIFE_TOKEN`).
     RefreshLifeToken,
 }
 
