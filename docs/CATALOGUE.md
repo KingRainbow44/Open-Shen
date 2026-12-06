@@ -18957,8 +18957,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** use the Serenitea Pot on an account that owns a realm; the gate trace shows `TryEnterHomeReq` on 1084 with the own uid at 10, and the realm loads.
   - [x] **In-game:** on an account with the Serenitea Pot and no realm, place the pot and press F; the realm choice page opens instead of a `TryEnterHomeReq`, which needs `HomeBasicInfo`'s `cur_module_id` read at 3 (0) and the owner's uid at 13.
   - [x] **In-game:** pick a realm and relog; the gate trace shows `PlayerHomeCompInfoNotify` on 25564 with the realm at 2, and the pot then loads into it with no choice page.
-  - [ ] **In-game:** enter the realm through the main house option of the teapot menu; the gate trace shows `TryEnterHomeReq` on 1084 with the main house flag at 14.
-    - waiting: client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly)
+  - [ ] **In-game:** outside the realm, open the map and use its realm entry to teleport to the main house (the 7.2 client sends the main house flag only from the map page, 075 12-06); the gate trace shows `TryEnterHomeReq` on 1084 with the main house flag at 14.
   - [x] **In-game:** with a companion's trust rank reward claimed in the realm, relog and open the trust rank page; the claimed rank shows taken, from `PlayerHomeCompInfo`'s taken levels at 15.
 - [x] **PRO-300** `GetHomeLevelUpRewardReq` decodes on 4857 with the level at 9 and is answered on 2562 with the level at 13 and the retcode at 10 (base commands 1811 and 1812). Behaviour: HOM-36.
   - unit-tested: proto-v72 `v72_get_home_level_up_reward_takes_4857_with_the_level_at_9_and_answers_on_2562`

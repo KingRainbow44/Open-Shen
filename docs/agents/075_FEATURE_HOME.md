@@ -1815,3 +1815,10 @@ marked blocked in the crate's `INDEX.md`.
   official reads, until 079 "Home blueprint cooldown slots" names them from server-only data. The
   save to slot waits none. Four tests seen failing on stubs first; one
   create test now waits out the cooldown between its two creates. In-game: one check, not run.
+- [12-06-2026] (11:12:00) Client recovery, PRO-133 (static read of the 7.2 client): the
+  `TryEnterHomeReq` builder (0x151B8DFB0: uid, point, safe point, main house) has six callers.
+  Two lambdas of the big map page send the flags: one sets the main house flag (14), the other
+  the safe point flag (2). Another map page method sends a point from its own state; the teapot's
+  direct entry (two callers in one class) and a method taking a uid send neither flag. So the
+  main house entry is on the map, as in 6.x's realm layer, not in the teapot's menu; the exact
+  button was not traced.
