@@ -1246,7 +1246,7 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
 - [x] **ACC-176** The character screen's recommendation requests (`GetAvatarRecommendationReq`, `GetReliquaryRecommendationReq`) and the Training Guide's `BatchGetGameplayRecommendationReq` are answered so the screens open (empty, or refused per avatar).
   - unit-tested: player-core `the_batch_answer_echoes_the_request_and_answers_each_avatar_in_order`
   - [x] **In-game:** open the character screen and switch between several avatars, the traveler among them; the gate trace shows both requests answered and no undecodable frame.
-  - [ ] **In-game:** open the Adventurer's Handbook, Domains tab, Training Guide entry, and press its Training Guide button; the guide opens on the party and lists each avatar's talent and level-up materials instead of dropping back to the Paimon menu.
+  - [x] **In-game:** open the Adventurer's Handbook, Domains tab, Training Guide entry, and press its Training Guide button; the guide opens on the party and lists each avatar's talent and level-up materials instead of dropping back to the Paimon menu.
 - [x] **ACC-177** Recommendations show real skill orders, artifact stats and sets, and weapons.
   - partial: official 3.4's skill order and artifact main stats from `Server/GameplayRecommendation.json`: the skill order on the single request and the Training Guide batch; the main stats on the character screen's `GetReliquaryRecommendationRsp` (9326: an entry per slot at 5, or per slot of the asked element at 14 for the two travelers) and on 28383's reliquary responses, each share with `main_prop_id` at 9 and `permillage` at 2 (009, 11-30) / the 7.2 request's set and weapon variants (802, 1929, 1901, 989) answer `SUCC` in 3.4's shape (agent pick, 056 12-01): weapons from the row's `weapons` with availability `NONE`, sets with no entries, since the set entry maps only `permillage`; official 3.4 has no set or weapon data; the live pack's rows carry main stats and some avatars' weapons, no skill orders or sets
   - unit-tested: player-core `the_batch_answer_echoes_the_request_and_answers_each_avatar_in_order`, `a_depot_or_slot_without_config_answers_succ_with_nothing`, `a_slot_answers_its_main_props_plain_or_for_its_element`, `a_request_without_a_detail_is_refused_with_minus_one`, `the_character_screen_gets_each_slots_main_props_plain_or_for_its_element`, `the_character_screen_gets_an_empty_answer_for_an_avatar_without_a_row`, `the_set_variants_answer_succ_with_no_sets_and_echo_the_element`, `the_weapon_variants_list_the_rows_weapons_plain_or_for_their_element`; resources `a_recommendation_row_reads_its_skill_orders_and_main_props`, `a_recommendation_row_reads_its_weapons_plain_and_per_element`; proto-v72 `v72_reliquary_recommendation_rsp_lists_main_props_on_5_and_14`, `v72_gameplay_recommendation_req_asks_sets_at_802_and_1929_and_weapons_at_1901_and_989`, `v72_gameplay_recommendation_rsp_lists_set_shares_and_weapon_entries`
@@ -6483,6 +6483,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
     `monster_extraction_reads_mark_flag_and_zero_without_one`
   - [ ] **In-game:** walk to group 133004163 (scene 3) until config 163001 (monster 28023001)
     appears; its `SceneEntityAppearNotify` carries `mark_flag` 1.
+    - FAIL 2026-12-06 C-46: on a walk (and a teleport) onto group 133004163 nothing loaded it (`dynamic_load = true` in block 3004): no log line names the group, no appear carries config 163001 and no 28023001 shows on the client.
 - [x] **WLD-431** A monster appears with the attack target its authority client last set (official
   `SceneMonsterInfo.attack_target_id`), 0 before any.
   - unit-tested: world-gadget `a_monster_appears_with_the_attack_target_its_client_last_set`
@@ -6658,7 +6659,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_policy_kill_keeps_a_suite_gadget_leaving_without_a_death_dead`; resources
     `a_7_2_summon_reads_its_alive_by_owner_key`,
     `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`
-  - [ ] **In-game:** `spawn monster 23040101 1 1 --ahead 5 @<uid>` (the Cryo Cicin Mage), let her
+  - [x] **In-game:** `spawn monster 23040101 1 1 --ahead 5 @<uid>` (the Cryo Cicin Mage), let her
     summon her cicins (26060301), then `kill <her entity id> @<uid>` (ACC-343) so only she is
     killed; the cicins die with her.
   - [x] **In-game:** trigger a group whose script removes one of its starting gadgets by config
@@ -11126,7 +11127,7 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
   - unit-tested: player-core `a_first_sighting_is_kept_notified_and_raised_once`, `a_monster_without_a_row_fails_and_is_not_kept`, `the_request_answers_the_add_s_retcode`, `the_login_notify_lists_every_seen_monster_ascending_and_goes_out_empty`, `seen_monsters_round_trip`, `schema_matches_the_lock_file`; feature-achievement `a_see_monster_request_unlocks_a_seen_active_animal_once`
   - see also: QST-188, QST-190
   - [ ] **In-game:** walk up to a fox (monster 28020701, a seen-active entry) whose Living Beings entry is still missing, without catching or killing it; `SeeMonsterReq` (1882) is answered with retcode 0, `AddSeenMonsterNotify` (4537) and `CodexDataUpdateNotify` with type 3 arrive, and the Archive shows the fox.
-  - [ ] **In-game:** after that, relog with the gate trace on; the login burst's `AllSeenMonsterNotify` (22409) lists 28020701, and walking up to the fox again sends no `AddSeenMonsterNotify`.
+  - [x] **In-game:** after that, relog with the gate trace on; the login burst's `AllSeenMonsterNotify` (22409) lists 28020701, and walking up to the fox again sends no `AddSeenMonsterNotify`.
 
 ## 10. Wishes, shop, mail, social, crafting, exploration, gadgets, matching and activities
 Crates: feature-gacha, feature-shop, feature-mail, feature-social, feature-craft, feature-exploration, script-feature-exploration, feature-widget, script-feature-widget, feature-match, feature-ugc, feature-activity, script-feature-activity, game (seam glue). Plans: 062-066, 068, 069, 071-073. Milestones: M2 (server contact), M4 (crafting), M6 (mail, social, matching), M8 and later (the rest; activities and UGC last), After the roadmap.
@@ -15721,8 +15722,8 @@ Crates: feature-gcg (`lib.rs`, `progress.rs`, `login.rs`). Plans: 074, 054, 059.
   - unit-tested: feature-gcg `a_level_lock_holds_its_level_and_reports_an_overflow_on_reaching_and_filling_it`, `a_finished_lock_quest_lets_the_held_level_go_up`, `finishing_the_lock_quest_lifts_the_held_level_and_notifies_it`, `a_lock_holds_only_when_its_quests_first_step_has_accept_data`, `the_exp_overflow_cond_holds_below_the_level_and_at_a_full_bar`
   - [x] **In-game:** on a pack without accept data for 70666's first step, gain Invokation exp past level 2's bar; the level goes up to 3 as before the lock rows, and the server log names the skipped locks once at start.
   - [x] **In-game:** once 70666's first step has accept data, with main quest 70666 not finished gain Invokation exp past level 2's bar; the level stays 2 with a full bar and the step is offered.
-  - [ ] **In-game:** on the live pack, with main quest 70666 not finished gain Invokation exp past level 2's bar; the level stays 2 with a full bar and 70666 starts (7066601 shows in the quest log).
-  - [ ] **In-game:** on the live pack, finish main quest 70666 (or `quest finish-parent 70666 @<uid>`) while level 2's bar is full; the level goes up to 3 and the level screen shows it without a relog.
+  - [x] **In-game:** on the live pack, with main quest 70666 not finished gain Invokation exp past level 2's bar; the level stays 2 with a full bar and 70666 starts (7066601 shows in the quest log).
+  - [x] **In-game:** on the live pack, finish main quest 70666 (or `quest finish-parent 70666 @<uid>`) while level 2's bar is full; the level goes up to 3 and the level screen shows it without a relog.
   - [x] **In-game:** once 70666's first step has accept data, finish main quest 70666 while level 2's bar is full; the level goes up to 3 and the level screen shows it without a relog.
 - [x] **GCG-4** Invokation level rewards (`GCGGrowthLevelTakeRewardReq` 5850, reply 25925): the level reached and not yet taken, the bag check, then the grant and `GCGGrowthLevelRewardNotify`.
   - unit-tested: feature-gcg `a_level_reward_needs_the_level_reached_and_not_yet_taken`, `a_level_without_a_row_or_a_reward_refuses_in_officials_order`, `taking_a_level_reward_grants_it_once_and_lists_every_taken_level`
@@ -16109,7 +16110,7 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - unit-tested: feature-gcg `due_guests_grow_a_day_at_a_time_up_to_the_refresh_days`, `a_guest_unlocks_at_the_reset_of_its_day`, `a_level_up_into_a_longer_week_appends_guests_and_keeps_the_old_ones`, `the_week_refreshes_once_per_monday_reset`, `a_refresh_at_a_later_clock_holds_through_its_own_week_after_a_rewind`, `a_won_settle_of_this_week_finishes_its_guest_once_every_challenge_is_done`, `a_settle_of_a_past_week_grants_and_drops_its_level_only_while_its_guest_was_unfinished`, `a_refresh_notifies_the_finished_guests_levels_once_each_and_nothing_without_one`, `a_week_start_needs_both_states_the_guest_its_level_and_its_unlock`
   - see also: PRO-294
   - [ ] **In-game:** at Invokation level 2 or 3, in a week whose guests were rolled and unlocked without a clock shift, relog and open the weekly guest list; it lists four guests, one unlocking per day from Monday (from level 4 all four on Monday, as official), those of later days with their unlock day (7.2: `unlock_time` at 1 of each locked guest in `GCGWeekChallengeInfoNotify`).
-  - [ ] **In-game:** open the card game handbook's weekly guest page after beating one guest; that guest's row reads Challenge Complete and the unbeaten unlocked guests still offer Navigate. The 7.2 page shows no guest count: the `0/0` under the guests is the weekly reward bar, the blocked check below.
+  - [x] **In-game:** open the card game handbook's weekly guest page after beating one guest; that guest's row reads Challenge Complete and the unbeaten unlocked guests still offer Navigate. The 7.2 page shows no guest count: the `0/0` under the guests is the weekly reward bar, the blocked check below.
     - FAIL 2026-12-05 C-40: after Marjorie (uid 50) and Xilonen (uid 59) were beaten the page's count
       still reads 0/0, also after a relog. Reworded for rerun: the `0/0` is the Sennight Gauntlet
       reward bar (open question 2), not a guest count; an earlier run saw a beaten guest's row read
@@ -16205,7 +16206,7 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 - [x] **GCG-50** Operations: attack, play card, switch (one die, passing the turn), pass, surrender; a refused operation changes nothing; a played event's face shows to the opponent; equipping a second weapon replaces the first and a talent takes its energy from its character.
   - unit-tested: gcg-engine `an_op_error_changes_nothing_and_emits_no_pack`, `an_attack_pays_its_dice_deals_damage_and_gains_energy`, `switching_costs_one_die_and_passes_the_turn`, `surrender_ends_the_duel_for_the_other_side`, `a_played_card_shows_its_id_to_the_opponent`, `equipping_a_second_weapon_replaces_the_first`, `a_talents_energy_cost_comes_from_the_character_it_equips`
   - [x] **In-game:** play an event card while the opponent watches; its face shows on their client before it leaves the hand.
-  - [ ] **In-game:** equip a second weapon on a character holding one; the old weapon leaves and the new one shows. Equip a talent card; its energy comes off that character and the character uses the talent's skill.
+  - [x] **In-game:** equip a second weapon on a character holding one; the old weapon leaves and the new one shows. Equip a talent card; its energy comes off that character and the character uses the talent's skill.
 - [x] **GCG-51** Draws stop at the rule's hand limit: each card past 10 is shown to its owner, then discarded, and the opponent sees only a card back.
   - unit-tested: gcg-engine `a_draw_past_the_hand_limit_removes_the_overflow`, `a_card_burned_past_the_hand_limit_shows_only_to_its_owner`
   - [x] **In-game:** hold 10 cards and end a round; each card drawn past 10 is shown to its owner, then discarded, and the opponent sees only a card back; the hand stays at 10 and the deck count drops by every card drawn.
@@ -16228,11 +16229,11 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 - [x] **GCG-55** Statuses, combat statuses and summons with usages and round durations show their counts, which drop as they are used or each End phase, and leave at 0.
   - unit-tested: gcg-engine `a_created_cards_duration_counts_down_each_round_and_removes_it_at_zero`, `a_created_card_with_no_usage_left_leaves_play_at_once`
   - [x] **In-game:** use a skill or card that adds a status lasting rounds; the status shows its round count, which drops each End phase, and it leaves after its last round.
-  - [ ] **In-game:** use a skill that creates a status on your active character, then let its usages run out; the status appears on that character and disappears when its count reaches 0.
+  - [x] **In-game:** use a skill that creates a status on your active character, then let its usages run out; the status appears on that character and disappears when its count reaches 0.
 - [x] **GCG-56** A prepared skill spends its side's next turn by itself; a reroll granted in Main opens the reroll screen for the same side and returns to Main.
   - unit-tested: gcg-engine `a_prepared_skill_spends_its_sides_next_turn_and_its_card_leaves`, `a_character_that_cannot_attack_loses_its_preparation_and_acts`, `reroll_opens_a_reroll_phase_once_the_operation_resolves_then_main_resumes`
   - [x] **In-game:** with Candace, use Sacred Rite: Heron's Sanctum; Heron Shield shows 2 Shield, and on your next turn she uses Heron Strike by herself.
-  - [ ] **In-game:** with Beidou, use Tidecaller; she shows Surf Embrace with 2 Shield, and on your next turn she uses Wavestrider by herself and the turn passes to the opponent.
+  - [x] **In-game:** with Beidou, use Tidecaller; she shows Surf Embrace with 2 Shield, and on your next turn she uses Wavestrider by herself and the turn passes to the opponent.
   - [x] **In-game:** play a card that grants a reroll in the Main phase; the reroll screen opens for the same side, and the duel returns to Main with that side still to act.
 - [x] **GCG-57** Each viewer sees a redacted board: the opponent's hand as card backs, dice as a count, no tuned faces or rerolled indices.
   - unit-tested: gcg-engine `opponent_hand_cards_render_with_id_zero`, `a_henshin_in_the_opponents_hand_renders_as_a_card_back`, `opponent_dice_render_as_a_count`, `the_opponent_sees_neither_tuned_faces_nor_rerolled_indices`, `the_opponent_sees_how_many_dice_came_but_not_their_slots_or_faces`, `the_view_places_every_visible_card_and_no_deck_card`, `a_discover_offer_and_its_pick_show_only_to_the_picker`, `a_pending_discover_offer_is_in_the_view_and_hidden_from_the_opponent`; multi `a_picker_back_mid_discover_is_shown_the_offer_and_can_finish_the_pick`, `the_opponents_copy_of_a_dice_gain_reaches_the_7_2_client_as_its_count_alone`
@@ -16272,10 +16273,10 @@ Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plan
   - [ ] **In-game:** trigger Bloom, Quicken and Burning; Dendro Core and Catalyzing Field appear as your combat statuses and Burning Flame as your summon, each with the usage count the client expects, and the next matching hit or the End phase uses them up.
 - [x] **GCG-63** Overloaded switches the target's side to its next character; Crystallize shields the attacker's side up to 2.
   - unit-tested: gcg-engine `overloaded_adds_two_and_switches_the_targets_side_to_its_next_character`, `crystallize_adds_one_and_shields_the_attackers_side_up_to_two_points`
-  - [ ] **In-game:** trigger Overloaded on the opposing active character; their next character is switched in. Trigger Crystallize twice; your shield shows 1, then 2.
+  - [x] **In-game:** trigger Overloaded on the opposing active character; their next character is switched in. Trigger Crystallize twice; your shield shows 1, then 2.
 - [x] **GCG-87** Superconduct and Electro-Charged add 1 to the hit and deal 1 Piercing to the rest of the target's side.
   - unit-tested: gcg-engine `superconduct_and_electro_charged_add_one_and_pierce_the_targets_side_for_one`
-  - [ ] **In-game:** trigger Superconduct on the opposing active character; it takes 1 more and each benched opposing character takes 1 Piercing.
+  - [x] **In-game:** trigger Superconduct on the opposing active character; it takes 1 more and each benched opposing character takes 1 Piercing.
 - [x] **GCG-88** Swirl spreads 1 of the swirled element to the rest of the target's side.
   - unit-tested: gcg-engine `swirl_spreads_one_of_the_swirled_element_to_the_rest_of_the_targets_side`
   - [x] **In-game:** with a Pyro-affected opposing active character, hit it with Anemo; Swirl shows and each benched opposing character takes 1 Pyro.
@@ -16384,7 +16385,8 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Arlecchino on your side holding Bond of Life, heal her with a card; nothing is healed, and her Balemoon Rising removes the stacks and heals 1 HP per stack.
   - [x] **In-game:** with Klee holding Explosive Spark and an even number of dice, use her Normal Attack; it costs one Pyro die less, deals 1 more and Explosive Spark leaves.
   - [ ] **In-game:** summon Eula's Lightfall Sword, then use her Normal Attack and Elemental Skill; her energy stays put, the sword's Zeal rises by 2 each time, and at the End phase it deals 4 plus its Zeal and leaves.
-  - [ ] **In-game:** with Wagner holding at least as many Forging Billets as a weapon's dice cost, equip that weapon; it costs no dice and Wagner shows that many billets less (a 2-cost weapon takes his 2 starting billets).
+    - FAIL 2026-12-06 C-47: Eula gains no Energy from Icetide Vortex or her Normal Attack with no Lightfall Sword out (no energy `token_change` for her in the packs, pips stay empty), so the Burst never unlocks and the sword can't be summoned.
+  - [x] **In-game:** with Wagner holding at least as many Forging Billets as a weapon's dice cost, equip that weapon; it costs no dice and Wagner shows that many billets less (a 2-cost weapon takes his 2 starting billets).
     - FAIL 2026-12-05 C-37: supports played from the hand (Collective of Plenty, Wagner, Parametric Transformer) never showed in the player's support zone: the server sent `card_update` then `move_card` `HAND` to `ASSIST`, and each card's proxy stayed inactive while the supports the opponent got through `add_cards` showed. Fixed for rerun: a played support now leaves the hand with `remove_cards` and joins the zone with `add_cards` (`ASSIST`, `pos` its slot), as official `GCGActionPlayCard` does.
   - [x] **In-game:** with Albedo's Descent of Divinity and Solar Isotoma out, switch characters and use a Normal Attack; it costs one unaligned die less and deals 1 more.
 - [x] **GCG-75** Cards that change what can be played: Tideseal Stone's taxed untunable card, Nasha Town's empowered cards, Nightsoul's Blessing greying out a skill.
@@ -16394,7 +16396,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Mualani in Nightsoul's Blessing, the client greys out Surfshark Wavebreaker and a Sharky Surfboard from Bitey Shark switches to your previous character.
 - [x] **GCG-76** Triggered cards: counters on equipment and supports, summons with extra usages, End phase effects run early.
   - unit-tested: gcg-engine `round_start_triggers_run_in_premain_first_side_first`, `end_phase_triggers_run_before_the_draws_and_use_up_their_card`, `deal_and_take_damage_fire_for_the_source_and_target_sides`
-  - [ ] **In-game:** with Crown of Watatsumi equipped, heal your characters for 3 HP, then deal damage with its holder; the hit deals 1 more and the card's counter drops back.
+  - [x] **In-game:** with Crown of Watatsumi equipped, heal your characters for 3 HP, then deal damage with its holder; the hit deals 1 more and the card's counter drops back.
   - [x] **In-game:** with Parametric Transformer in play, let either side use skills that deal elemental damage; its progress counts up on the card and at 3 it leaves and grants 3 dice.
   - [x] **In-game:** with Cyno, use Secret Rite and end the round; the Pactsworn Pathclearer level on him rises and his Normal Attacks turn Electro from level 2.
   - [ ] **In-game:** with "People of the Springs" in play, create a summon; it enters with one usage more and the support shows one usage fewer.
@@ -18558,6 +18560,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - unit-tested: proto-v72 `v72_chapter_state_notify_carries_the_begin_time_at_8`, `v72_chapter_state_notify_carries_the_player_level_at_11`; player-quest `an_under_level_chapter_names_the_level_it_needs`, `an_unable_to_begin_chapter_whose_level_is_met_names_no_level_lock`, `a_begun_chapter_names_no_requirement`
   - partial: the level lock is sent on `UnableToBegin`, the in-activity level while the chapter is pre-open (QST-296) / the begin time lock never is (every 7.2 `needBeginTimeStr` is in the past, the latest 2024-07-01) (058 11-28-2026)
   - [ ] **In-game:** at Adventure Rank below 28, run `quest accept 102001 --force` (chapter 1103's begin quest); the gate trace shows `ChapterStateNotify` (21105) with state 1 and field 11 holding 28 at 7 and the bool at 11 set, and after the chapter notice dialog a second window opens, which the 7.2 client opens only for that bool (0x150A942C0); write down what the window is. The notice dialog's Adventure Rank 28 line proves nothing about field 11: the 7.2 client works it out from the chapter row.
+    - FAIL 2026-12-06 C-45: `quest accept 102001 --force` at Adventure Rank 2 sent `ChapterStateNotify` for 1103 with state BEGIN and no `need_player_level`, and the client showed the chapter's Started dialog with no second window; the forced accept skips the level gate.
   - [ ] **In-game:** open a story chapter whose Adventure Rank requirement is not met; the quest page shows the rank it needs.
 - [x] **PRO-165** A quest time var change reaches the 7.2 client, which lacks `QuestUpdateQuestTimeVarNotify`: the change also sends the parent's `FinishedParentQuestUpdateNotify` (26691), whose `time_var_map` carries the whole map. The official notify still goes out for clients that have it.
   - unit-tested: player-quest `a_time_var_change_also_sends_its_parent_carrying_the_map`
