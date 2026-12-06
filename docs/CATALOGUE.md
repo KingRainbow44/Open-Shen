@@ -4422,6 +4422,7 @@ Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047
     -654, z 244), leave and come back so the group reloads; its load trigger reads the first scene
     player's avatar through `GetAvatarEntityIdByUid` into `GetQuestState`, refreshes to the empty
     suite 1 and the gadgets are gone.
+    - FAIL 2026-12-06 B-66: on the reload `GROUP_LOAD_87010` fires and calls `RefreshGroup` to suite 1, but the server logs `RefreshGroup: group 133107087 to suite 2, target 1` and the seven suite 2 gadgets appear again (suite 2 has `ban_refresh`).
     - 2026-12-04: the server half holds (suite 2 added, the group unloads out of range and its reload trigger calls `RefreshGroup` to suite 1), but the 7.2 client never creates suite 2's gadgets, so their going away cannot be seen.
 - [x] **WLD-188** Gadget chain levels (`GetChainLevel`, `SetChainLevel`) read and raise a player's
   chain (`GadgetChainLevelChangeNotify`), raising `EVENT_GADGET_CHAIN_LEVEL_CHANGE` on the groups
@@ -6853,6 +6854,7 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     `interrupt_ignores_a_uid_absent_at_the_start`
   - [ ] **In-game:** quit a single-player gallery from its in-UI exit button; it stops at once and
     the result screen shows the interrupt result.
+    - FAIL 2026-12-06 B-65: on the realm balloon gallery (410002) "Abandon Challenge" + Confirm stops it at once (`GalleryStopNotify` `CLIENT_INTERRUPT`, `InterruptGalleryRsp` 0), but no `HomeBalloonGallerySettleNotify` follows, so no result screen shows.
 - [x] **WLD-380** `GetAllSceneGalleryInfoReq` lists the requester's running galleries.
   - unit-tested: world-play `all_scene_gallery_info_lists_the_requesters_running_galleries`
 - [x] **WLD-328** Gallery progress scores move through their stage thresholds (no-degrade kept),
@@ -9573,7 +9575,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
     - waiting: server data (079 "Quest accept data")
 - [x] **QST-46** Capture and fishing objectives: `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST`, `CAPTURE_USE_CAPTURETAG_LIST` (any listed param, none for any) and `FISHING_SUCC` (param 0 refuses furniture or other fish; no params never counts).
   - unit-tested: player-quest `a_capture_counts_for_a_listed_monster_or_widget_and_an_empty_list_takes_any`, `a_tag_list_needs_a_listed_tag_the_widget_and_monster_share`, `fishing_succ_filters_furniture_by_param_0_and_an_empty_list_never_counts`
-  - [ ] **In-game:** run world quest 70661 to step 7066104 (`FISHING_SUCC` refusing furniture fish) and catch a plain fish at any pond; the step finishes.
+  - [x] **In-game:** run world quest 70661 to step 7066104 (`FISHING_SUCC` refusing furniture fish) and catch a plain fish at any pond; the step finishes.
 - [x] **QST-47** Player objectives: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL` (each cast of its skill, not the normal attack), `TEAM_DEAD`, `UNLOCK_TRANS_POINT` and `UNLOCK_AREA`.
   - unit-tested: player-quest `player_level_up_counts_the_level_itself`, `skill_counts_each_cast_of_its_skill`; game `the_normal_attack_is_the_current_depot_s_first_skill`
   - [ ] **In-game:** in Act I's 353, use the elemental skill, sprint, then the burst as each objective asks; each objective ticks and the next one shows.
@@ -11347,9 +11349,8 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
     item 319001) from the music game book shop (shop type 2200); the achievement finishes.
     - Fixed for rerun: 207 is a currency on the 7.2 prop `PLAYER_MUSIC_GAME_BOOK_COIN` (10058), so the give, rewards 4120001 on and the shop's cost take it (ACC-337).
     - Fixed for rerun: the theme's `ITEM_USE_MUSIC_GAME_BOOK_UNLOCK_THEME` was an op `classify` did not know, so the grant check refused the buy; the theme is now used on gain, never stored and its id kept in `UsedUnlocks` (ACC-344).
-  - [ ] **In-game:** with achievement 82209 open, buy three photograph poses (goods 1054001 to
+  - [x] **In-game:** with achievement 82209 open, buy three photograph poses (goods 1054001 to
     1054003) from the pose shop (shop type 2100); the achievement finishes on the third.
-    - FAIL 2026-12-05 B-57: `give 206` is refused (retcode -1, the server knows no item 206), so no pose can be paid for; the client refuses the buy and 82209 stays open.
     - Fixed for rerun: 206 is a currency on the 7.2 prop `PLAYER_ROLE_COMBAT_COIN` (10053), which the Theater's run coin no longer writes, so the give, the Theater's season rewards (700111 to 700173) and the pose shop's cost take it (ACC-337).
 - [x] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
   - unit-tested: feature-shop `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`, `an_activity_shop_with_no_opening_schedule_is_not_open`, `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`; resources `an_activity_shop_row_reads_its_shop_type_as_a_code`, `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`, `the_real_pack_activity_shop_sheets_match_the_7_2_data`
