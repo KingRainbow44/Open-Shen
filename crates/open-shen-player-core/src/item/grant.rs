@@ -986,6 +986,13 @@ fn use_on_gain(
                 Some(amount) => add_phlogiston(world, player, amount, used),
                 None => warn!("item {item} names no phlogiston amount; nothing added"),
             },
+            ItemUseOp::MusicGameBookUnlockTheme
+            | ItemUseOp::UnlockProfileFrame
+            | ItemUseOp::AddAlchemySimItem
+            | ItemUseOp::UnlockIceCreatureGadget => {
+                let op = item_use.use_op;
+                warn!("item {item} used on gain; nothing here runs its 7.2-only {op:?}");
+            }
             _ => {}
         }
     }
@@ -1231,13 +1238,13 @@ mod tests {
     use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
-        AETHER, AQUILA_FAVONIA, BOOK, CAND_DEPOT_AVATAR, CHAIR, CONSTELLATION, COSTUME_ITEM,
-        CYCLE_CHEST, DROPLESS_CHEST, DULL_BLADE, EXTRA_PROP, EXTRA_PROP_GAIN_ITEM, GAIN_CHEST,
-        GCG_CARD, Harness, ITEM_PICTURE, LEVEL_5_CARD, LIGHT_STONE_ENERGY, LUMINE, LUMINE_TRIAL,
-        NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD, OTHER_COSTUME, OTHER_TRACE,
-        PHLOGISTON, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM, SWORD_SKIN,
-        TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR, const_values_and,
-        test_pack_with,
+        AETHER, AQUILA_FAVONIA, BOOK, BOOK_THEME, CAND_DEPOT_AVATAR, CHAIR, CONSTELLATION,
+        COSTUME_ITEM, CYCLE_CHEST, DROPLESS_CHEST, DULL_BLADE, EXTRA_PROP, EXTRA_PROP_GAIN_ITEM,
+        GAIN_CHEST, GCG_CARD, Harness, ITEM_PICTURE, LEVEL_5_CARD, LIGHT_STONE_ENERGY, LUMINE,
+        LUMINE_TRIAL, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD, OTHER_COSTUME,
+        OTHER_TRACE, PHLOGISTON, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM,
+        SWORD_SKIN, TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
+        const_values_and, test_pack_with,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -2693,6 +2700,26 @@ mod tests {
         assert!(report.unknown.is_empty());
         assert_eq!(count(&harness.world, player, ORE), 8);
         assert_eq!(count(&harness.world, player, CYCLE_CHEST), 0);
+    }
+
+    #[test]
+    fn a_music_game_book_theme_is_granted_used_and_never_stored() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let batch = items(&[(BOOK_THEME, 1)]);
+        assert_eq!(strict(&mut harness, &batch), Ok(()));
+
+        let report = give(&mut harness, &[(BOOK_THEME, 1)]);
+        harness.settle();
+
+        assert!(report.unknown.is_empty());
+        assert_eq!(obtained(&report), [(BOOK_THEME, 1)]);
+        assert_eq!(count(&harness.world, player, BOOK_THEME), 0);
+        let used = PlayerEventKind::ItemUsed {
+            item: BOOK_THEME,
+            count: 1,
+        };
+        assert!(harness.events().contains(&used));
     }
 
     #[test]
