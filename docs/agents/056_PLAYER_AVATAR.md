@@ -384,6 +384,23 @@ pub fn extra_level(world: &mut World, plan: ExtraLevelPlan) -> AvatarExpOutcome;
 - `AvatarInfo` carries nothing for it: the 7.2 client reads the extra level from `PROP_LEVEL`
   alone (009 open question 3).
 
+The GM level set (034's `avatar level`):
+
+```rust
+pub enum GmLevelError { NotFormal, OutOfRange(u32) }
+/// Official GM `BREAK` then `LEVEL`: promote raised to the lowest row allowing `level`, never lowered.
+pub fn set_level_by_gm(world: &mut World, avatar: Entity, level: u32)
+    -> Result<AvatarExpOutcome, GmLevelError>;
+```
+
+- A level outside 1 to the top promote row's `unlockMaxLevel` is `OutOfRange(top)`. The promote
+  level is raised to the lowest row whose `unlockMaxLevel` holds the level, through the body
+  `promote` runs after paying (depots, `Base`, `Talent`, scene info, `AvatarPropNotify`,
+  `ProudSkillChangeNotify`, extra levels, `AvatarPromoted`), then the level is set with exp 0
+  through the body `extra_level` runs after paying. No cost, no open state or player level check.
+- Official `setLevelByGm` also fills the HP and rechecks friendship conds; neither is built here,
+  as `add_exp` does neither.
+
 ### Skills and constellations (`skill.rs`)
 
 ```rust
@@ -1335,7 +1352,10 @@ Unit tests, in the file they cover:
   `an_extra_level_pays_the_row_and_raises_the_level_with_the_props_and_the_event`,
   `an_extra_level_needs_the_top_promote_row_its_cap_and_a_row_for_the_level`,
   `an_extra_level_short_of_the_cost_answers_the_cost_retcode`,
-  `the_extra_level_handler_answers_both_levels_on_success_and_none_on_a_refusal`.
+  `the_extra_level_handler_answers_both_levels_on_success_and_none_on_a_refusal`,
+  `the_gm_level_raises_the_promote_level_to_the_lowest_row_that_allows_it`,
+  `the_gm_level_keeps_a_promote_level_that_already_allows_it`,
+  `the_gm_level_refuses_zero_and_a_level_past_the_top_cap`.
 - `seam/equip.rs` (032's seam): `the_single_pair_goes_first_then_every_list_entry_in_order`,
   `a_7_2_request_feeds_only_its_list`,
   `an_empty_request_keeps_the_zero_count_pair_for_its_retcode`,
@@ -2751,3 +2771,6 @@ feature each proves:
     which screen sends the 1901 and 989 weapon variants.
   - Not built: mapping the set entry and pair fields needs base and v72 changes in the protocol
     repository, outside this task (build line in the checklist).
+- [12-06-2026] `fix/game-avatar-level-gm` (C22 C-43): `set_level_by_gm` for 034's `avatar level`,
+  official GM `BREAK` then `LEVEL` over the bodies `promote` and `extra_level` run after paying,
+  now shared. Three tests, seen failing on `todo!()` first.
