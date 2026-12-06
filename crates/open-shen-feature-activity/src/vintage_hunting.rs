@@ -92,7 +92,7 @@ pub fn hunting_gallery_started(world: &mut World, player: Entity, stage_id: u32)
     update_quest_content(world, player, activity, row.quest_trigger_id);
 }
 
-/// Official `tryUnregisterHuntingGroupBundle`: in place, so the login burst no longer lists them.
+/// Official `tryUnregisterHuntingGroupBundle`, in place so the login burst never lists them.
 pub(crate) fn unregister_held_bundles(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let reads = group_bundle::reads(world);
