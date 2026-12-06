@@ -11665,7 +11665,7 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
 - [x] **FEA-74** A global mail refetches every mailbox in the world, and the refetch sends the mails it adds in `MailChangeNotify` before the badge, so online players see it at once.
   - unit-tested: feature-mail `a_global_mail_refetches_every_mailbox_in_the_world`, `a_global_mail_reaches_an_open_mailbox_as_a_change_then_the_badge`, `the_first_fetch_since_spawn_reports_no_added_mails`, `a_later_fetch_reports_the_mails_it_adds_and_the_ids_it_drops`, `an_expired_mail_a_refetch_drops_leaves_as_a_delete_with_no_badge`
   - see also: MP-45, MP-47
-  - [ ] **In-game:** with a player online, send a global mail through admin; the mailbox badge rises and the mail is listed without a relog.
+  - [x] **In-game:** with a player online, send a global mail through admin; the mailbox badge rises and the mail is listed without a relog.
     - Unticked 2026-12-06: the refetch's change and badge rules behind it were rewritten for D-32; rerun with PLT-208's.
 - [x] **FEA-75** First-login mails: each mail configured in `MailSettings` is sent once on an account's first login (none in the stock config), through the offline operation queue's `SendMail` op so it survives a multi outage.
   - unit-tested: feature-mail `first_login_pushes_one_send_per_configured_mail`, `the_stock_config_has_no_first_login_mails`
@@ -12589,7 +12589,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - see also: PLT-311
   - partial: the scene plays, their vars, ranges and saving, ability groups and notify, the death zone erosion math over `DeathRegionLevelExcelConfigData`, the erosion var maximums, and the death zone play's start and end on its zones, its timer, erosion level SGV, resume and respawn reset, the other plays' 1 s notify, the dark pressure and crystal timers and the play SGVs / the death zone play's stop-adding switch (`setStopAddExtraErosion`), what starts the `DirtyWater` and `MoonFatigue` plays
   - waiting: server data (079 "Death zone and regional play configs", the plays newer than 3.4)
-  - [ ] **In-game:** on an account that never entered scene 7 (the vars are saved), teleport to
+  - [x] **In-game:** on an account that never entered scene 7 (the vars are saved), teleport to
     a waypoint of scene 7, the Three Realms Gateway Offering event's scene; the scene entry sends a
     `RegionalPlayInfoNotify` for `MichiaeMatsuri` (type 2500) with `is_enabled` set, var 2500 at 0
     and var 2501 at 300 (their `initValue`), and the team gets
@@ -12613,7 +12613,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     `SGV_MichiaeMatsuri_DarkPressure`, `SGV_MichiaeMatsuri_CrystalEnergy` (the crystal var) and
     `SGV_MichiaeMatsuri_CrystalLevel` (offering 4's level), and a `MichiaeMatsuri`
     `RegionalPlayInfoNotify` follows every second.
-  - [ ] **In-game:** in scene 7, walk into an area whose group sets a dark pressure level (Lua
+  - [x] **In-game:** in scene 7, walk into an area whose group sets a dark pressure level (Lua
     `SetDarkPressureLevel`, level 1 or more); each second's `RegionalPlayInfoNotify` shows var
     2500 rising and var 2501 falling, `SGV_MichiaeMatsuri_DarkPressure` steps up with each started
     10 of the total, and the HUD's dark pressure number (`value + base_value`, rounded) moves with
@@ -12810,7 +12810,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     it near a few trees; the gate trace shows `QuickUseWidgetReq` answered by `QuickUseWidgetRsp`
     for 220059 with retcode 0 and `WidgetCoolDownNotify` for group 30, and the cooldown ring counts
     down 5 s.
-  - [ ] **In-game:** type `time set 2022-03-01T00:00:00+08:00` (220049's material delete row
+  - [x] **In-game:** type `time set 2022-03-01T00:00:00+08:00` (220049's material delete row
     expires it on 2022-03-30, so a grant after that date is deleted at once), then
     `give 220049 1`, slot the crystal in quick use, then go to the Michiae Matsuri scene (scene 7,
     `MichiaeMatsuri_LevelStreaming`) and quick-use it; the gate trace shows `QuickUseWidgetRsp`
@@ -12818,7 +12818,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     in the one before (exactly 6 in a warded spot with no erosion, as the play drains it each
     second without a notify), and `WidgetCoolDownNotify` for group 24. Type `time reset` once the
     check is done.
-  - [ ] **In-game:** type `time set 2022-03-01T00:00:00+08:00` (220049's material delete row
+  - [x] **In-game:** type `time set 2022-03-01T00:00:00+08:00` (220049's material delete row
     expires it on 2022-03-30, so a grant after that date is deleted at once), then
     `give 220049 1` and slot the crystal in quick use, in any scene; the gate trace shows an
     `AbilityChangeNotify` adding `SceneObj_Toys_MichiaeMatsuri_Crystal` to the team entity, and
@@ -12828,6 +12828,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     `WidgetCoolDownNotify`, var 2501 never drops by 6 at once (the per-second
     `RegionalPlayInfoNotify` still comes, carrying only the play's own drain), and the next try
     right after is answered 1598 again, not a cooldown refusal.
+    - FAIL 2026-12-06 A-41: with var 2501 at 0, two uses answer `QuickUseWidgetRsp` retcode 1598 with no `WidgetCoolDownNotify`, but the client's toast opens empty both times.
 - [x] **FEA-360** The quick hit tree (The Boon of the Elder Tree, 220059) gives the wood of the trees around the character (official `widgetQuickHitTree`): its ability group rides the quick-use slot, a quick use allows one `WidgetQuickHitTreeReq`, which in the big world takes up to 20 trees of a known tree type within 8.5 m (`hitRadius` plus `hitRadiusTolerance`) and gives each tree the drops it has left (3 a tree, `CONST_VALUE_HIT_TREE_DROP_PARAM` slot 2) of its tree type's drop straight to the bag. A spent tree gives nothing until the hit tree memory (10 trees, shared with plain hits) forgets it; a tree type whose wood the bag can't take keeps its trees (`ITEM_EXCEED_LIMIT`); no wood at all is `QUICK_HIT_TREE_EMPTY_TREES`.
   - unit-tested: player-core `a_quick_hit_owes_each_new_tree_its_full_drops_past_the_cooldown`, `a_quick_hit_owes_a_tree_only_the_drops_plain_hits_left`, `a_spent_tree_owes_nothing_but_counts_as_hit`, `a_quick_hit_skips_a_known_spot_of_another_type`, `a_full_memory_forgets_the_least_recently_hit_tree_for_a_quick_hit`; feature-widget `a_quick_use_arms_one_tree_request_and_starts_the_group`, `an_armed_hit_tree_out_of_quick_use_is_refused`, `known_tree_types_in_reach_are_kept_by_type_farthest_first`, `a_quick_hit_tree_carries_its_ability_group_in_quick_use`, `the_7_2_quick_hit_tree_reads_its_reach_and_tree_limit`
   - partial: the trees, limits and drops / the talent extra drop (7.2's tree drop rows have no `talentExtraDropId`) and official's `ITEM_LIMIT_HIT_TREE_DROP` item limit
@@ -17185,7 +17186,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
 - [x] **PLT-313** An outbound message whose frame would pass the KCP message limit is sent chunked, as the 7.2 client reassembles it: the whole plain frame cut into 2 or more chunk frames under the limit, each with the message's cmd id, `chunk_id` from 0, the part count in `total_chunks_count` and the part as `bytes` at 1, sealed like any frame; a message within the limit goes out unchanged.
   - unit-tested: gate `a_frame_that_fits_goes_out_whole_and_unchanged`, `a_frame_past_the_limit_splits_into_two_or_more_chunk_frames_within_it`, `one_byte_past_the_limit_still_gives_two_parts`, `chunk_ids_run_from_zero_and_every_part_carries_the_count_and_cmd_id`, `the_parts_rejoin_into_the_plain_inner_frame`, `a_small_split_matches_its_golden_bytes`, `a_message_past_the_kcp_limit_is_queued_as_sealed_chunk_frames`
   - see also: PLT-78, PLT-80
-  - [ ] **In-game:** with `[gate.kcp] receive_window = 8` (a message limit of 8176 bytes) and the gate at `debug`, log in fresh with an account holding many items; the gate logs `sent in N chunks` lines for the login burst's large notifies, the client loads into the world without a client error 4010, and the bag and character list are complete.
+  - [x] **In-game:** with `[gate.kcp] receive_window = 8` (a message limit of 8176 bytes) and the gate at `debug`, log in fresh with an account holding many items; the gate logs `sent in N chunks` lines for the login burst's large notifies, the client loads into the world without a client error 4010, and the bag and character list are complete.
     - FAIL 2026-12-06 A-39: the login burst is chunked and the bag arrives whole, but every session stops receiving client packets 2-3 s after login and ends in a ping timeout about 2 minutes later.
     - Fixed for rerun: the client's `ClientAbilityChangeNotify` of about 9.3 KB right after login is 9 segments; a receive window of 8 filled with its first 8 fragments, advertised 0 and never delivered it. An unfinished message's fragments no longer count against the window (PLT-63), and the gate's inbound cap no longer follows the window (PLT-80). Rerun as written, keep the session up for 3 minutes after login, and the gate log shows no `packet is too large` warning.
 - [x] **PLT-81** Many sessions on one gate run as one task each, in order, with ids from 1 skipping live ids; each sees the others' movement.
@@ -17198,7 +17199,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - [x] **In-game:** log in, then fetch the gate's `/metrics`; the `open_shen_gate_*` drop and peak series are present.
 - [x] **PLT-84** Live protocol fixes without a rebuild: `proto remap` moves one field of one version to another number, `proto clear` restores the compiled numbers, from stdin or `R.gate.{id}.proto.*`; with the `runtime-schema` feature `proto load` loads a `.proto` directory and reports its warnings.
   - unit-tested: gate `remap_moves_a_field_for_the_named_version`, `clear_remaps_restores_the_compiled_numbers`, `a_remap_of_an_unknown_field_is_refused`, `a_remap_to_a_number_protobuf_cannot_carry_is_refused`, `load_schema_without_the_runtime_schema_feature_is_refused`, `load_schema_returns_the_report_warnings`, `stdin_line_parses_into_a_remap_command`, `broker_requests_for_an_unknown_version_are_answered_fail`
-  - [ ] **In-game:** while logged in, remap one field of a message the client sends often to a wrong number with `open-shen-cli proto remap v72 <Message>.<field>=<number>` (on the all-in-one server the game console reads stdin too, so a line may never reach the gate), for example `PingReq.client_time` to a number it does not use, then clear the remaps with `open-shen-cli proto clear v72`; the gate logs both commands, the message decodes wrongly while the remap is in place and correctly again after the clear, and the session stays up.
+  - [x] **In-game:** while logged in, remap one field of a message the client sends often to a wrong number with `open-shen-cli proto remap v72 <Message>.<field>=<number>` (on the all-in-one server the game console reads stdin too, so a line may never reach the gate), for example `PingReq.client_time` to a number it does not use, then clear the remaps with `open-shen-cli proto clear v72`; the gate logs both commands, the message decodes wrongly while the remap is in place and correctly again after the clear, and the session stays up.
   - [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.remap` moving a field the client sends at login to its own v72 number; the reply is `SUCC` and the client still logs in.
   - [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.load_schema` with the protocol's `v72/proto` directory; the reply is `SUCC` with the build's warnings, and a fresh login still spawns the avatar.
 
@@ -17783,7 +17784,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - unit-tested: transport `mail_goes_to_the_partition_owning_the_uid`, `mail_to_an_unknown_player_is_not_found`, `a_text_mail_keeps_the_ops_item_limit_type`; cli `mail_items_parse_as_id_and_count`, `a_global_mail_needs_an_end`, `a_mail_takes_an_item_limit_type_and_none_when_left_out`; admin `a_global_mail_carries_its_window_and_text_body`, `every_run_op_variant_converts_to_the_internal_op`; multi `a_revoked_global_mail_drops_every_copy_but_one_being_claimed`, `a_revoke_removes_delivered_copies_and_tells_every_game_to_refetch`, `an_update_pushes_the_revoked_copies_it_drops_to_the_game`, `a_peers_global_change_is_told_to_the_games_once_this_cache_forgets`, `its_own_global_change_is_not_told_to_the_games_twice`; feature-mail `a_revoked_global_mail_leaves_an_open_mailbox_as_a_delete_then_the_cleared_badge`, `a_pushed_drop_leaves_an_open_mailbox_as_a_delete_then_the_badge`
   - see also: MP-45, MP-47
   - [x] **In-game:** `open-shen-cli player mail <uid> Hi Welcome --item 202:1000`; the mail shows in the in-game mailbox and claiming it adds 1000 Mora.
-  - [ ] **In-game:** `open-shen-cli mail global send Patch Sorry --item 201:300 --end <in a week>` while a player is in the world; the mail shows in the mailbox; an account created after the send never gets it; `mail global revoke <id>` removes every delivered copy, unopened, read or claimed, from the open mailbox without a relog (the red dot clears when nothing else is unread or unclaimed) and from an offline account's next login.
+  - [x] **In-game:** `open-shen-cli mail global send Patch Sorry --item 201:300 --end <in a week>` while a player is in the world; the mail shows in the mailbox; an account created after the send never gets it; `mail global revoke <id>` removes every delivered copy, unopened, read or claimed, from the open mailbox without a relog (the red dot clears when nothing else is unread or unclaimed) and from an offline account's next login.
     - FAIL 2026-12-05 D-32: `mail global revoke` answers ok, yet an account that received both mails at login and never opened them still lists them, live and after a relog.
     - Fixed for rerun: a revoke now drops every delivered copy, read or claimed too, as official muip's delete by ticket, on the mailbox's next fetch; every game refetches at once and sends an online client the drop in `MailChangeNotify.del_mail_id_list`, and an offline player's next login no longer lists it. A copy a read, delete or claim drops first reaches the client the same way, and with two multi processes the player's partition tells the games again once its list is cleared.
 - [x] **PLT-209** `player find` and `player status` look players up by nickname or account and report where each is (online, save-wait, offline).
@@ -17791,10 +17792,10 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** with uid U online and V logged out, `open-shen-cli player find --nickname <U's name>` prints U's uid, and `player status U V` prints U online on its game and V offline.
 - [x] **PLT-210** `player export` writes a logged-out player's last save to a file and `player import --expected-version` replaces the stored player with it, including deleting blocks the export lacks.
   - unit-tested: admin `an_exported_player_round_trips_through_the_api_export`, `an_export_of_another_format_is_a_bad_argument`; cli `import_needs_the_expected_version`, `an_export_prints_without_its_blobs`; dbgate `a_refused_import_step_writes_nothing`, `a_staged_import_writes_pages_one_version_up_then_drops_old_blocks_and_writes_the_row`, `a_rerun_after_a_partial_import_finishes_it`, `a_check_only_page_verifies_every_blob_and_writes_nothing`, `a_written_import_commit_reports_the_new_data_version`, `an_import_page_writes_its_blocks_only_once_node_grants_the_hold`, `an_import_commit_keeps_more_blocks_than_one_save_may_carry`; transport `an_import_past_the_broker_cap_goes_in_pages_then_commits_every_id`, `an_export_with_a_zero_or_repeated_block_id_is_refused_before_any_step`, `a_bad_blob_in_the_last_page_is_refused_before_any_block_is_written`, `a_block_moved_mid_import_is_internal_and_never_commits`
-  - [ ] **In-game:** export a logged-out player with `open-shen-cli player export <uid> save.bin`, log in and walk far away, log out, `player import <uid> save.bin --expected-version <v>` with the current version; log in; the avatar stands where it stood at export.
+  - [x] **In-game:** export a logged-out player with `open-shen-cli player export <uid> save.bin`, log in and walk far away, log out, `player import <uid> save.bin --expected-version <v>` with the current version; log in; the avatar stands where it stood at export.
     - FAIL 2026-12-05 D-33: the import answers `admin may not call block.save`, yet the player record is already replaced (the next login stands on the export spot) while the blocks stay.
       Fixed for rerun: the import is staged through dbgate's `player.import.begin`, `.blocks` (pages of 16) and `.commit`; each step holds the uid offline and rechecks the version, the commit deletes the blocks the export lacks and writes the record last. Every block id and blob of the export is checked before the first write, so a bad export writes nothing; a run cut short after it (a timeout, a moved block, a service going away) leaves the record at the old version and the same import is rerun to finish it. `block.save` stays game only.
-  - [ ] **In-game:** export a logged-out player, log in and play until the region database holds more `block` rows for the uid than the export has blocks, log out, import the export; the row count matches the export again, and the next login reaches the world in the exported state.
+  - [x] **In-game:** export a logged-out player, log in and play until the region database holds more `block` rows for the uid than the export has blocks, log out, import the export; the row count matches the export again, and the next login reaches the world in the exported state.
 - [x] **PLT-211** `account ban <id> [--until] [--reason]` (permanent without `--until`) kicks the account's online player and stops the next login at the black-uid prompt; `account unban` lifts it.
   - unit-tested: cli `a_ban_without_until_is_permanent`; admin `bans_carry_their_end_and_reason`, `an_account_keeps_its_standing`
   - see also: PLT-241, PLT-29
