@@ -97,9 +97,12 @@ pub fn field_avatars(team: &[Entity], current: Entity, allowed: u32) -> Vec<Enti
     kept
 }
 
-/// The field kept in order, topped up from the team to `allowed`; it never shrinks.
+/// Official `onWorldPlayerChangeEvent`'s `max_allow_num`: a leave never grows a field past it.
+const GROWN_FIELD_MAX: u32 = 4;
+
+/// The field kept in order, topped up from the team to `allowed` capped at four; it never shrinks.
 pub fn grown_field(field: &[Entity], team: &[Entity], allowed: u32) -> Vec<Entity> {
-    let allowed = usize::try_from(allowed).unwrap_or(usize::MAX);
+    let allowed = usize::try_from(allowed.min(GROWN_FIELD_MAX)).unwrap_or(usize::MAX);
     let mut grown = field.to_vec();
     for avatar in team {
         if grown.len() >= allowed {
@@ -584,6 +587,17 @@ mod tests {
             [team[3], team[1]]
         );
         assert_eq!(grown_field(&[team[0]], &team[..1], 4), [team[0]]);
+    }
+
+    #[test]
+    fn a_field_grown_back_solo_stops_at_four() {
+        let avatars = entities(5);
+        let selected = &avatars[1..];
+        let co_op = [avatars[0], avatars[1]];
+
+        let grown = grown_field(&co_op, selected, allowed_avatars(1, Host::Yes));
+
+        assert_eq!(grown, avatars[..4]);
     }
 
     /// The owner's three-avatar field, cut to the current second one by three other players.
