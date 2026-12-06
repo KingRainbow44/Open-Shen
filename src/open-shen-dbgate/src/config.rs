@@ -4,7 +4,9 @@ use open_shen_bootstrap::{ConfigDoc, ConfigError};
 use open_shen_data::{Backend, DatabaseConfig};
 use open_shen_transport::BrokerConfig;
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 use tokio::sync::Semaphore;
+use tracing::warn;
 
 pub(crate) const MAX_BLOCK_PAGE: u32 = 30;
 const DEFAULT_MAX_NODE_HOLD_MS: u64 = 1000;
@@ -23,6 +25,9 @@ pub struct DbgateConfig {
     pub max_blocks_per_save: usize,
     /// The hold waits on the player's lane, so a slow node must not stall its saves for long.
     pub max_node_hold_ms: u64,
+    /// Removed with `block.delete`; still read so an old config loads, with a warning.
+    #[serde(rename = "max_blocks_per_delete")]
+    pub removed_max_blocks_per_delete: Option<IgnoredAny>,
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
@@ -43,6 +48,7 @@ impl Default for DbgateConfig {
             delete_grace_secs: 7 * 24 * 60 * 60,
             max_blocks_per_save: 1000,
             max_node_hold_ms: DEFAULT_MAX_NODE_HOLD_MS,
+            removed_max_blocks_per_delete: None,
             heartbeat_interval: Duration::from_secs(5),
             node_hold_timeout: Duration::from_millis(DEFAULT_MAX_NODE_HOLD_MS),
         }
@@ -52,6 +58,9 @@ impl Default for DbgateConfig {
 /// Reads `[dbgate]` and `[broker]`.
 pub fn load_config(doc: &ConfigDoc) -> Result<DbgateConfig, ConfigError> {
     let mut config: DbgateConfig = doc.section("dbgate")?;
+    if config.removed_max_blocks_per_delete.is_some() {
+        warn!("[dbgate] max_blocks_per_delete is no longer read; remove it");
+    }
     if config.database.max_connections == Some(0) {
         return Err(ConfigError::Invalid {
             path: "dbgate.database".into(),
@@ -242,6 +251,12 @@ mod tests {
     fn a_database_url_without_a_backend_fails_to_load() {
         let doc = ConfigDoc::from_parts("[dbgate]\n", Vec::new()).unwrap();
         assert_eq!(rejected_key(load_config(&doc)), "database");
+    }
+
+    #[test]
+    fn a_removed_max_blocks_per_delete_still_loads() {
+        let config = load("max_blocks_per_delete = 1000").unwrap();
+        assert_eq!(config.max_blocks_per_save, 1000);
     }
 
     #[test]
