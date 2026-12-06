@@ -6,7 +6,8 @@ use open_shen_ecs::prelude::{
     Entity, GameData, ObjectGuid, PlayerUid, Recipient, WallClock, World, emit, send,
 };
 use open_shen_player_core::avatar::{
-    AddNotify, ObtainOutcome, by_id, count, obtain, unlock_constellations,
+    AddNotify, AvatarCore, ObtainOutcome, by_id, count, obtain, set_level_by_gm,
+    unlock_constellations,
 };
 use open_shen_player_core::basic::ChatBlock;
 use open_shen_player_core::basic::daily::force_refresh;
@@ -435,8 +436,8 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "avatar",
             aliases: &[],
-            usage: "avatar add <avatar_id>",
-            summary: "give the player an avatar",
+            usage: AVATAR_USAGE,
+            summary: "give the player an avatar, or set an owned avatar's level",
             node: Some("command.avatar"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(avatar),
@@ -1008,16 +1009,20 @@ fn clock_minute(args: &[String]) -> Result<u32, String> {
     Ok(hour * MINUTES_PER_HOUR + minute)
 }
 
-/// Official GM `AVATAR ADD`: an owned id is refused, not turned into constellation items.
-fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let usage = || "usage: avatar add <avatar_id>".to_owned();
-    let [add, _] = args else {
-        return Err(usage());
-    };
-    if !add.eq_ignore_ascii_case("add") {
-        return Err(usage());
-    }
+const AVATAR_USAGE: &str = "avatar add <avatar_id> | avatar level <avatar_id> <level>";
 
+fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    match args {
+        [verb, _] if verb.eq_ignore_ascii_case("add") => avatar_add(world, player, args),
+        [verb, rest @ ..] if verb.eq_ignore_ascii_case("level") && rest.len() == 2 => {
+            avatar_level(world, player, rest)
+        }
+        _ => Err(format!("usage: {AVATAR_USAGE}")),
+    }
+}
+
+/// Official GM `AVATAR ADD`: an owned id is refused, not turned into constellation items.
+fn avatar_add(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let data = world.resource::<GameData>().0.clone();
     // The world never learns the caller's language, so names are English.
     let names = Names {
@@ -1047,6 +1052,36 @@ fn avatar(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
         ObtainOutcome::Created { .. } => Ok(vec![format!("added avatar {}", id.0)]),
         outcome => Err(format!("avatar {} not added: {outcome:?}", id.0)),
     }
+}
+
+/// Official GM `BREAK` then `LEVEL` on an owned avatar, free; `args` is `<avatar_id> <level>`.
+fn avatar_level(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let data = world.resource::<GameData>().0.clone();
+    // The world never learns the caller's language, so names are English.
+    let names = Names {
+        index: data.names(),
+        lang: Lang::En,
+        quests: data.quest(),
+    };
+    let mut reader = ArgReader::new(args);
+    let id = reader
+        .id("avatar_id", NameKind::Avatar, &names)
+        .map(AvatarId)
+        .map_err(|error| error.to_string())?;
+    let level = reader.u32("level").map_err(|error| error.to_string())?;
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let avatar = by_id(world, player, id).ok_or_else(|| format!("{uid} has no avatar {}", id.0))?;
+
+    set_level_by_gm(world, avatar, level)
+        .map_err(|error| format!("avatar {} of {uid}: {error}", id.0))?;
+
+    let promote_level = world
+        .get::<AvatarCore>(avatar)
+        .map_or(0, |core| core.promote_level);
+    Ok(vec![format!(
+        "avatar {} of {uid} is level {level}, promote level {promote_level}",
+        id.0
+    )])
 }
 
 const TALENT_USAGE: &str = "talent unlock <avatar_id> <count>";
@@ -3570,7 +3605,7 @@ mod tests {
     #[test]
     fn avatar_add_refuses_an_owned_or_unknown_avatar_and_a_bad_line() {
         let (mut world, player) = avatar_world();
-        let usage = Err("usage: avatar add <avatar_id>".to_owned());
+        let usage = Err(format!("usage: {AVATAR_USAGE}"));
 
         let cases = [
             (
@@ -3590,6 +3625,56 @@ mod tests {
             assert_eq!(add(&mut world, player, line), expected, "{line}");
         }
         assert_eq!(count(&world, player), 1);
+    }
+
+    #[test]
+    fn avatar_level_raises_an_owned_avatar_and_the_promote_level_it_needs() {
+        let (mut world, player) = avatar_world();
+
+        let set = add(&mut world, player, "level 10000901 30");
+
+        let reply = "avatar 10000901 of 100000001 is level 30, promote level 1";
+        assert_eq!(set, Ok(vec![reply.to_owned()]));
+        let avatar = by_id(&world, player, AvatarId(TRAVELLER)).unwrap();
+        let core = world.get::<AvatarCore>(avatar).unwrap();
+        assert_eq!((core.level, core.promote_level), (30, 1));
+        let sent = world.resource_mut::<Outbox>().take();
+        assert!(
+            sent.iter()
+                .any(|sent| matches!(sent.packet, Packet::AvatarPropNotify(_)))
+        );
+    }
+
+    #[test]
+    fn avatar_level_refuses_an_unowned_avatar_a_level_past_the_cap_and_a_bad_line() {
+        let (mut world, player) = avatar_world();
+        let usage = Err(format!("usage: {AVATAR_USAGE}"));
+
+        let cases = [
+            (
+                "level 10000025 30",
+                Err("100000001 has no avatar 10000025".to_owned()),
+            ),
+            (
+                "level 10000901 41",
+                Err("avatar 10000901 of 100000001: level must be in 1..=40".to_owned()),
+            ),
+            (
+                "level 10000901 0",
+                Err("avatar 10000901 of 100000001: level must be in 1..=40".to_owned()),
+            ),
+            (
+                "level 10000901 x",
+                Err("level must be a number, got x".to_owned()),
+            ),
+            ("level 10000901", usage.clone()),
+            ("level 10000901 30 1", usage),
+        ];
+        for (line, expected) in cases {
+            assert_eq!(add(&mut world, player, line), expected, "{line}");
+        }
+        let avatar = by_id(&world, player, AvatarId(TRAVELLER)).unwrap();
+        assert_eq!(world.get::<AvatarCore>(avatar).unwrap().level, 1);
     }
 
     #[cfg(feature = "feature-activity")]
