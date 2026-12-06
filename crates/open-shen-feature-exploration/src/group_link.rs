@@ -86,13 +86,13 @@ pub fn is_finished(world: &World, owner: Entity, activity_id: u32, bundle_id: u3
     finished.is_some_and(|finished| finished.bundles.contains(&bundle_id))
 }
 
-/// `is_registered`, false for a bundle of a schedule its activity's open one replaced.
+/// `is_registered`, false for a bundle whose schedule the open one replaced.
 pub fn is_registered_current(world: &World, owner: Entity, bundle_id: u32) -> bool {
     let bundle = held(world, owner, bundle_id);
     bundle.is_some_and(|bundle| !replaced(world, owner, bundle.activity_id, bundle.schedule_id))
 }
 
-/// `is_finished`, false for a set kept from a schedule its activity's open one replaced.
+/// `is_finished`, false for a set whose schedule the open one replaced.
 pub fn is_finished_current(world: &World, owner: Entity, activity_id: u32, bundle_id: u32) -> bool {
     let links = world.get::<GroupLinks>(owner);
     let finished = links.and_then(|links| links.finished.get(&activity_id));
@@ -102,7 +102,7 @@ pub fn is_finished_current(world: &World, owner: Entity, activity_id: u32, bundl
     })
 }
 
-/// The replaced schedule's settle, which drops these, runs after the new schedule's start.
+/// The old schedule's settle, which drops these, runs after the new one's start.
 fn replaced(world: &World, owner: Entity, activity_id: u32, schedule_id: u32) -> bool {
     let open = (reads(world).open_schedule)(world, owner, activity_id);
     open.is_some_and(|open| open != schedule_id)
