@@ -277,7 +277,8 @@ fn area_level(
     laid_out: Option<u32>,
 ) -> Option<u32> {
     let level = overridden.or(laid_out)?;
-    Some(adjust_monster_level(data, world_level, level))
+    // The 7.2 client's `getAdjustedLevel` never goes below the base; official 3.4's can.
+    Some(adjust_monster_level(data, world_level, level).max(level))
 }
 
 /// A 7.2 `level` at or above 0 is used as given, an unset one writes nothing; below 0, official's.
@@ -521,7 +522,21 @@ mod tests {
         assert_eq!(area_level(&data, 8, Some(20), None), Some(85));
         assert_eq!(area_level(&data, 1, Some(20), None), Some(25));
         assert_eq!(area_level(&data, 8, None, Some(30)), Some(90));
+    }
+
+    #[test]
+    fn a_world_level_without_a_row_keeps_the_area_level() {
+        let data = pack();
+
         assert_eq!(area_level(&data, 5, Some(20), None), Some(20));
+    }
+
+    #[test]
+    fn the_adjusted_area_level_never_drops_below_its_base() {
+        let data = pack();
+
+        assert_eq!(area_level(&data, 1, Some(50), None), Some(50));
+        assert_eq!(area_level(&data, 1, None, Some(50)), Some(50));
     }
 
     #[test]
