@@ -166,12 +166,12 @@ fn quest_arrival(
     Ok(Some((placed.pos, placed.rot)))
 }
 
-fn quest_enter_point<'a>(
-    world: &'a World,
+fn quest_enter_point(
+    world: &World,
     player: Entity,
     quest: QuestId,
     point_id: PointId,
-) -> Option<&'a EnterDungeonPointScript> {
+) -> Option<&EnterDungeonPointScript> {
     let data = &world.resource::<GameData>().0;
     let main = data.quest().subs.get(quest)?.main;
     if parent_state(world, player, main) != Some(ParentQuestState::None) {
