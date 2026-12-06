@@ -557,7 +557,7 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use open_shen_types::{GroupId, ItemLimitType, RewardId, Vec3};
+    use open_shen_types::{GroupId, Vec3};
     use open_shen_world_group::api::spawn_by_config_with;
     use open_shen_world_group::load::{GroupLoadHooks, UnloadReason, unload_group};
     use open_shen_world_group::spawn::RemoveMode;
@@ -573,7 +573,6 @@ mod tests {
     use super::*;
     use crate::consts::GadgetState;
     use crate::interact::{InteractOp, apply, plan};
-    use crate::reward::{GeneralReward, RewardDrop};
     use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
         CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, ROUND_ROUTE,
@@ -1013,8 +1012,9 @@ mod tests {
         reward.dead_time_s = dead_time_s;
 
         let group = reload(&mut harness, scene, group);
+        harness.advance(Duration::from_secs(3));
         assert!(harness.gadget(group, 1).is_some());
-        harness.advance(Duration::from_secs(6));
+        harness.advance(Duration::from_secs(3));
         assert!(harness.gadget(group, 1).is_none());
     }
 
