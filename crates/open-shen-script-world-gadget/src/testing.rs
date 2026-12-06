@@ -47,6 +47,8 @@ pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
 /// Its row names controller `MonsterProbe`, `MONSTER_PROBE` below; it drops `MoraDrop_Die` once.
 pub(crate) const MOLE: MonsterId = MonsterId(28050201);
+/// Holds a `PLAIN` weapon.
+pub(crate) const ARMED: MonsterId = MonsterId(21020101);
 pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
 pub(crate) const GEAR: GadgetId = GadgetId(70000002);
 pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
@@ -193,7 +195,13 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         server_script: "MonsterProbe".to_owned(),
         ..MonsterRow::default()
     };
-    let monsters = vec![hili, mole];
+    let armed = MonsterRow {
+        id: ARMED,
+        monster_type: "MONSTER_ORDINARY".to_owned(),
+        equips: vec![PLAIN],
+        ..MonsterRow::default()
+    };
+    let monsters = vec![hili, mole, armed];
     pack.set_monster(MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", monsters).unwrap(),
         ..MonsterTables::default()
@@ -546,7 +554,7 @@ impl Harness {
 }
 
 /// One controller for `PLAIN` and `GEAR`; `param1` picks what `OnClientExecuteReq` does.
-const PROBE: &str = "\
+pub(crate) const PROBE: &str = "\
 count = 0
 function OnClientExecuteReq(context, a, b, c)
     if a == 1 then
