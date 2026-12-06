@@ -11216,12 +11216,18 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     promotional items (the panel art is a baked prefab and keeps its own).
 - [x] **FEA-13** Banner rows (art, title, type, pool, rule) changeable without a restart, by a reload of the gacha area with every known banner as a pack row (human, 11-24-2026): the game console's `gacha reload` reads the pack's gacha area again and swaps it into every world of that game, keeping each calendar window and override, then resends `GachaSimpleInfoNotify`.
   - unit-tested: feature-gacha `a_reload_keeps_the_open_windows_and_overrides_and_picks_up_a_changed_row`, `a_reload_closes_an_entry_whose_row_the_new_tables_drop`, `a_reload_opens_an_entry_the_old_rows_refused`, `a_reload_of_the_tables_already_held_changes_nothing`, `a_world_without_gacha_ignores_a_reload`, `a_reload_resends_the_simple_info_to_every_player_here`, `a_reload_check_counts_the_rows_of_tables_that_all_pass`, `a_reload_check_refuses_naming_each_failing_row`, `a_reload_check_refuses_an_empty_banner_schedule`; game `gacha_reload_runs_here_and_refuses_any_other_action`, `a_reload_of_a_pack_without_banner_rows_refuses_and_stores_nothing`
-  - partial: each game server's worlds swap the reloaded rows in / multi's calendar banner ids and the SDK details page keep the startup tables until those processes restart
+  - partial: each game server's worlds swap the reloaded rows in / multi's calendar banner ids and the SDK details page keep the startup tables until those processes restart; a changed `titleTextmap` never shows as the panel title, which the 7.2 client picks by wish type (known limit, 063 "Banner rows at runtime", `docs/release/KNOWN_ISSUES.md`)
   - [ ] **In-game:** run the game server on a copy of the pack, log in and open the wish menu; in
-    the copy's `Server/GachaScheduleConfig.json` set Wanderlust Invocation's `titleTextmap` to
-    Beginners' Wish's, type `gacha reload` on the game console, then reopen the wish menu; without
-    a restart or relog the standard banner shows the new title, and the other banners, their
-    windows and up lists are as before.
+    the copy's `Server/GachaScheduleConfig.json` set Wanderlust Invocation's (row 22)
+    `gachaPrefabPath` to `GachaShowPanel_A019` and `gachaPreviewPrefabPath` to
+    `UI_Tab_GachaShowPanel_A019`, type `gacha reload` on the game console, then reopen the wish
+    menu; without a restart or relog the standard banner's panel is `GachaShowPanel_A019` (Ballad
+    in Goblets' art) and its tab the A019 tab, and the other banners, their windows and up lists
+    are as before.
+    - FAIL 2026-12-06 A-49: with the title change this check asked for, `GetGachaInfoRsp` carried
+      the new `title_textmap` after the reload, but the standard panel still read "Wanderlust
+      Invocation" on every reopen. The 7.2 panel's title is the client's own text for the wish
+      type, so the check now changes the prefab paths, which the client reads on every opening.
 - [x] **FEA-14** A wish costs the banner's fate: one or ten Acquaint or Intertwined Fate (Beginners' Wish ten-pull for 8 Acquaint Fate, no single pull there); without enough fates nothing is charged.
   - unit-tested: feature-gacha `a_single_pull_on_the_beginner_banner_is_refused`, `a_ten_pull_charges_ten_fates_and_hands_out_a_new_random`, `a_wish_without_enough_fates_charges_nothing`, `a_wish_on_a_schedule_that_is_not_open_is_refused`
   - [x] **In-game:** on Beginners' Wish, make a ten-pull holding 8 Acquaint Fate; it goes through

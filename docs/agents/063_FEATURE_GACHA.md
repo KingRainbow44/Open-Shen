@@ -332,6 +332,13 @@ Built as follows (agent picks unless quoted):
   servers it runs once on each (admin's `run` on each server). Multi's banner id list and sdk's
   details page keep the rows read at their start; a new row id or a changed pool shows there
   after their restart.
+- A reload reaches the client at the next wish menu opening: the 7.2 client asks
+  `GetGachaInfoReq` on every opening and rebuilds its banner list from the reply, so no notify or
+  changed id is needed. It does not show a changed title, though (A-49): the panel's title label
+  takes a fixed text the client picks by `gacha_type`, and `title_textmap` only fills the panel's
+  banner name label (`gachaNameText`, which the standard panel `A022` does not show). The prefab paths are read
+  on every opening, so a changed panel shows at once. A known limit, in
+  `docs/release/KNOWN_ISSUES.md`; no server change can move the title.
 
 No unit test fakes the console run (wiring); the swap's checks are unit tests in `banner.rs` and
 `handlers.rs`, the wish page an in-game check (FEA-13).
