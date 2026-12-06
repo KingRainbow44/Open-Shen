@@ -71,6 +71,7 @@ pub struct Gallery {
     /// Official `getPlayerCount`: how many of `players` stood in the scene at the start.
     pub player_count: u32,
     pub stage: GalleryStage,
+    /// Official virtual `getControlGroupId`; a home kind's `init` puts its furniture group here.
     pub control_group: GroupId,
     pub can_interrupt: bool,
     pub progress: BTreeMap<String, GalleryProgress>,
