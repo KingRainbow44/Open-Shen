@@ -79,7 +79,7 @@ fn on_new_mail(env: &RuntimeEnv, notify: NewMailNotify) {
     });
 }
 
-/// Multi hands a global mail out on the next list, so each world refetches its mailboxes.
+/// Multi applies a global send or revoke on the next list, so each world refetches its mailboxes.
 fn on_global_mail(env: &RuntimeEnv) {
     let worlds = worlds_here(env);
     env.login.spawn(async move {

@@ -194,7 +194,7 @@ pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<CachedMail>, dr
     send_to(world, player, badge);
 }
 
-/// `GlobalMailNotify`: multi delivers a global mail on the next list, so every mailbox refetches.
+/// `GlobalMailNotify`: multi applies a global send or revoke on the next list, so all refetch.
 pub fn on_global_mail(world: &mut World) {
     let mut cached = world.query_filtered::<Entity, With<MailboxCache>>();
     let players: Vec<Entity> = cached.iter(world).collect();

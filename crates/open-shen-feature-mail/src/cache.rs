@@ -17,7 +17,7 @@ pub struct MailboxCache {
     pub(crate) next_transaction: u32,
     /// The latest fetch asked; a reply to an older one is dropped.
     pub(crate) fetch_gen: u32,
-    /// A fetch landed since spawn, so a later one reports the mails it adds.
+    /// A fetch landed since spawn, so a later one reports the mails it adds and drops.
     fetched: bool,
 }
 
