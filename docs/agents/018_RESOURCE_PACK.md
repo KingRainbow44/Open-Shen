@@ -742,7 +742,7 @@ one stage's points), `commonChestPoint` and `exquisiteChestPoint` (100, a quarte
 
 `GachaProbRule` carries an optional `radiance` object, present only on the character event
 banners' rules: `{ "chanceByStreak": [<u32 per ten thousand>, ...], "source": "Recovered" }`, the
-Capturing Radiance reconstruction 063 defines.
+Capturing Radiance rule 063 defines.
 
 Group scripts spawn the open world's monsters. `WorldSpawns` keeps Grasscutter's `Spawns.json`
 shape so the seed imports without renaming: per entry `sceneId`, `groupId`, `blockId`, `pos`

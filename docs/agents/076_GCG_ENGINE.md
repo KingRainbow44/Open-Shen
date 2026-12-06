@@ -2395,8 +2395,8 @@ pub fn tree_choice(duel: &Duel, catalog: &CardCatalog, tree: &AiTree, who: Contr
 // ai/tree.rs
 pub struct AiTree { root: AiNode, protected: BTreeMap<CardId, u32> }
 impl AiTree {
-    /// The built-in `ai/default.json`, reconstructed from the official node set.
-    pub fn reconstructed() -> &'static AiTree;
+    /// The built-in `ai/default.json`, authored over the official node set.
+    pub fn built_in() -> &'static AiTree;
 }
 pub struct AiTrees { decks: BTreeMap<DeckId, AiTree>, default: AiTree }
 impl AiTrees {
@@ -2453,7 +2453,7 @@ pub(crate) enum Plan { Attack { .. }, PlayCard { .. }, Switch { .. }, Tune { .. 
   so a diamond of includes inside the depth limit would grow exponentially. `AiError` keeps the
   `serde_json` error as its source.
 - Trees are pack data: the official XML files and `DeckAi` rows (see "Official trees and AI rows"
-  below). A deck with no row uses the built-in `ai/default.json`, reconstructed from the official
+  below). A deck with no row uses the built-in `ai/default.json`, authored over the official
   node set.
 
 Unit tests cover the runtime, every pricing and payment rule and the never-illegal property;
@@ -2525,7 +2525,7 @@ pub played: BTreeMap<CardId, u32>,   // official `round_play_card_count_map_`
   and leaves only the decks naming it on the default, as official fails only that AI's init;
   multi logs each error at `error!`. A malformed `DeckAi`, `CardAi` or `RuleAi` file, an unknown
   key included, still fails the whole `Gcg` area, as every overlay does. A deck without a row
-  keeps the reconstructed `default` (agent pick: official refuses the AI's init there, and
+  keeps the built-in `default` (agent pick: official refuses the AI's init there, and
   `default_ai.xml` passes in every phase, so it would leave post-3.4 decks idle). No row names
   `default_ai`. The pack's `default.json` and `AiDecks.json` are no longer read.
 - Protected priority: official `rewriteDeckConfig` pairs `protectPriority[i]` with the deck's
@@ -2892,7 +2892,7 @@ resolution order; `GameOver` is the last message of the last pack.
 | `BinOutput/GCG/Gcg_DeclaredValueSet` | declared numbers per skill script | exists (903 files) |
 | `Server/Gcg/Skill/*.json` | skill scripts | **blocked**: does not exist, must be authored; the reaction skills ship as built-ins |
 | `GCGChooseExcelConfigData` | target choice per `chooseTargetList` entry | exists; read by the NPC's target choice |
-| `Server/Gcg/Ai/*.xml`, `Server/Gcg/DeckAi.json`, `CardAi.json`, `RuleAi.json` | official 3.4 AI trees, deck, card and rule AI rows | exists for 3.4's rows (post-3.4 rows: `079#gcg-ai-trees-and-timing`); the built-in `default` reconstructed from the official node set |
+| `Server/Gcg/Ai/*.xml`, `Server/Gcg/DeckAi.json`, `CardAi.json`, `RuleAi.json` | official 3.4 AI trees, deck, card and rule AI rows | exists for 3.4's rows (post-3.4 rows: `079#gcg-ai-trees-and-timing`); the built-in `default` authored over the official node set |
 
 Stage 1 can be built and tested with the test catalog; a real duel needs stage 3 content.
 
@@ -3271,7 +3271,7 @@ proves; 037 (duel play) and 074 (player side) have their own:
   reaction table, so the owner card is unset; agent reading). On 7.2 only `detail_list` and
   `skill_id` have numbers.
 - [11-23-2026] (05:46:52) Stage 4 (`feat/gcg-engine-ai`): `ai/` runtime, nodes and plan manager
-  from the official `card_ai`, the reconstructed `default` tree, `decide` with the never-illegal
+  from the official `card_ai`, the built-in `default` tree, `decide` with the never-illegal
   property test, two AI moves in the replay log, and the multi AI seat on `decide`. Tavern deck
   trees and pack loading of `AiTrees` stay open until server-only data exists.
 - [11-23-2026] (06:51:10) Review fixes of integration K, on `fix/game-integration-k-review`: a
@@ -3847,7 +3847,7 @@ proves; 037 (duel play) and 074 (player side) have their own:
   3.4's `card_ai` XML trees per `DeckAi` row (agent pick: read in the engine, not converted in the
   pack tool), with each deck's protected priorities, the `CardAi` card plan fields and
   `GenPlayCardPlan`'s per-tag round limit; multi draws each rule's `RuleAi` think time per wait.
-  Agent picks: a deck without a row keeps the reconstructed `default`, not the all-pass
+  Agent picks: a deck without a row keeps the built-in `default`, not the all-pass
   `default_ai.xml`; a rule without a row keeps `gcg.ai_think_ms`; `Switch`, `Subtree`,
   `ForceSuccess` and `AssignInt32` XML elements fail the load (no official file uses them);
   `targetExcludeTags` loads unread until targeted cards are planned. The pack test plays every

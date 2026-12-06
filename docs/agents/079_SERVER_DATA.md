@@ -2691,7 +2691,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   `pay_card_ai_min_dice_num`, `pay_card_ai_max_dice_num`, `revise_priority` and target exclude
   tags, and the rules' five `ai_*_think_time` lists, all read since GCG-67. Still missing:
   - the same rows for decks, cards and rules added after 3.4: the later NPC decks play the
-    reconstructed `default` tree with no protected priorities, later cards have no AI row, and a
+    built-in `default` tree with no protected priorities, later cards have no AI row, and a
     rule without a `RuleAi` row waits `gcg.ai_think_ms`;
   - the skill AI columns of 3.4's `GCGSkillData` (`block_ai_card_id`, `block_ai_card_list`,
     `block_ai_card_sum_num`, `block_ai_summon_num`, `is_not_add_ai_direct_use_skill_num`):
