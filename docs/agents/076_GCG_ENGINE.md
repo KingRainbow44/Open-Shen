@@ -4375,3 +4375,9 @@ proves; 037 (duel play) and 074 (player side) have their own:
   Lightning Stiletto, GCG-80's Furina, Clorinde invitation and Mavuika talent) are unticked for a
   rerun; the deck-only ones (GCG-57's Chasca shells, GCG-73's Bubblebalm, GCG-77's Freminet) keep
   their ticks.
+- [12-06-2026] On `fix/feature-vintage-hunt-start`, C-44 (after Reptilian Rage with two Energy
+  Blocks the 7.2 client showed the Horned Crocodile at 12, the server at 13/13). Not changed: our
+  Max HP raise sends the MAX_HP token change and then the HP one, and the client seems to clamp
+  the HP change to the old Max HP. No reference holds official's card game server, so neither the
+  order nor whether official sends both in one message is known; a packet set of the card settles
+  it (`079#gcg-skill-configs`). GCG-81's Horned Crocodile check stays unticked.

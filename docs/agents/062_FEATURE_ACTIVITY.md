@@ -10792,3 +10792,17 @@ most need an operator calendar entry, set through admin:
   seen failing on a zero group first), the real-pack row test with the three groups, and
   `a_hunting_start_jumps_to_its_group_point_and_one_missing_from_the_group_fails` on the seam's
   `jump_to_stage` (seen failing on `todo!()` first). FEA-340's checks stay unticked.
+- [12-06-2026] On `fix/feature-vintage-hunt-start`:
+  - A-48 (after a kick mid-hunt and 150 s offline the login still listed bundle 20160101, with a
+    delete 2 ms later): official `tryUnregisterHuntingGroupBundle` unregisters in place before
+    `notifyAllData`, while ours raised `UnregisterGroupBundle`, which settled after the login burst.
+    The login now drops each held hunting bundle in place through the new
+    `GroupBundleReads::unregister_now`, so the burst's `GroupLinkAllNotify` no longer lists it.
+    Test `a_login_forces_out_every_held_hunting_bundle_in_place_and_a_relogin_keeps_them` (renamed,
+    seen failing first).
+  - A-47 (no boar spawned, as nothing set group 133002075's `start`): no server change. Official
+    sets it from control group 133002146's `SLC_onStageReady`, which the gallery's stage 1 avatar
+    ability calls on scene load. That group is dynamic and loads only through activity cond
+    2016011, which needs quest 7367701 finished; the test account had it running, so the call
+    found no script, as it would on official. Boar kills then reach the gallery score through
+    133002146's `add_*_cnt` variables. FEA-340's stage 1 check now names the precondition.

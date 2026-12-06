@@ -360,6 +360,16 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   `gcg level <invokation_level>` (ACC-345) now sets it as official GM `GCG_GROWTH LEVEL`; the
   checks run `gcg level 1` before `gcg week 102` and restore the noted level after, its exp at 0.
   Tests: ACC-345, GCG-67.
+- [ ] **A-47** (reworded for rerun) After `vintage hunt 1` no boar spawned, as nothing set group
+  133002075's `start`. No server change: official sets it from control group 133002146, which
+  loads only through activity cond 2016011 (quest 7367701 finished); the account had 7367701
+  running. The check now finishes 7367701 first (062 12-06). Tests: FEA-340.
+- [ ] **A-48** (fixed for rerun) After a kick mid-hunt and 150 s offline, the login's first
+  `GroupLinkAllNotify` still listed bundle 20160101. Fixed for rerun: the login drops held hunting
+  bundles in place before the group link list, as official (062 12-06). Tests: FEA-340.
+- [ ] **C-44** (waiting: server data) After Reptilian Rage with two Energy Blocks the 7.2 client
+  showed the Crocodile 1 HP under the server's 13/13. Not changed: official's Max HP and HP order
+  is unknown (076 12-06, 079 "GCG skill configs"). Tests: GCG-81.
 
 ## 2. Unbuilt work
 
