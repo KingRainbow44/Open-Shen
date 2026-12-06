@@ -15,7 +15,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `birthday.rs`: `BirthdayBenefit` (the year last mailed, saved), `LoginOnBirthday` (official
   `is_login_on_birthday_`, saved, set on the day and never cleared) and `try_grant`, official
   `tryGrantBirthdayBenefit`: the birthday mail in effect with its reward, once a year on the day,
-  at login, the daily refresh and `SetPlayerBirthdayReq`.
+  at login, the daily refresh and `SetPlayerBirthdayReq`, and by a midnight timer those three set
+  the day before (official `onBirthdayTimer`, which leaves `LoginOnBirthday` alone).
 - `born.rs`: `check_born_data` and `set_born_data`: the born avatar from the hero rows, kept as
   `ChooseAvatar`, its first team, the spring auto use percent, the nickname set without an audit.
 - `cond.rs`: `CondKind`, `CondKey`, `CondTable`, `register_cond`, `eval`.

@@ -45,7 +45,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Also run by `SetPlayerBirthdayReq`, as official `setBirthday`.
+/// Official `onLogin` and `onDailyRefresh`; also run by `SetPlayerBirthdayReq` (`setBirthday`).
 pub(crate) fn try_grant(world: &mut World, player: Entity) {
     let profile = world.get::<Profile>(player);
     let Some(birthday) = profile.and_then(|profile| profile.birthday) else {
@@ -53,13 +53,33 @@ pub(crate) fn try_grant(world: &mut World, player: Entity) {
     };
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
-    let today = local_date(now, rules);
-    if !is_birthday(birthday, today) {
+    if !is_birthday(birthday, local_date(now, rules)) {
         return arm_midnight(world, player, birthday, now, rules);
     }
-    mark_login_on_birthday(world, player);
 
-    let year = u32::try_from(today.0).unwrap_or(0);
+    mark_login_on_birthday(world, player);
+    grant_benefit(world, player, birthday);
+}
+
+/// Official `onBirthdayTimer`: the mail alone, `LoginOnBirthday` waits for a login or reset.
+fn on_midnight(world: &mut World, fired: Fired) {
+    let player = fired.owner;
+    let profile = world.get::<Profile>(player);
+    let Some(birthday) = profile.and_then(|profile| profile.birthday) else {
+        return;
+    };
+    let rules = *world.resource::<DailyRules>();
+    let now = world.resource::<WallClock>().now();
+    if is_birthday(birthday, local_date(now, rules)) {
+        grant_benefit(world, player, birthday);
+    }
+}
+
+/// Official `tryGrantBirthdayBenefit`: this year's mail, once.
+fn grant_benefit(world: &mut World, player: Entity, birthday: Birthday) {
+    let rules = *world.resource::<DailyRules>();
+    let now = world.resource::<WallClock>().now();
+    let year = u32::try_from(local_date(now, rules).0).unwrap_or(0);
     let benefit = world.get::<BirthdayBenefit>(player);
     if benefit.is_some_and(|benefit| benefit.last_year == year) {
         return;
@@ -79,7 +99,7 @@ pub(crate) fn try_grant(world: &mut World, player: Entity) {
         .insert(BirthdayBenefit { last_year: year });
 }
 
-/// Official `isTimeBirthday(now + 1 day)`: the next local midnight runs `try_grant` again.
+/// Official `isTimeBirthday(now + 1 day)`: the next local midnight runs `on_midnight`.
 fn arm_midnight(
     world: &mut World,
     player: Entity,
@@ -110,10 +130,6 @@ fn arm_midnight(
         }
         Err(error) => error!("birthday timer for {player} not scheduled: {error}"),
     }
-}
-
-fn on_midnight(world: &mut World, fired: Fired) {
-    try_grant(world, fired.owner);
 }
 
 /// Official `checkRefreshLoginOnBirthday`; the first mark rechecks the birthday fetter entries.
@@ -284,6 +300,41 @@ mod tests {
         fire_at(&mut harness, NEXT_MIDNIGHT);
 
         assert_eq!(harness.keyed_posted(), [birthday_mail(11, 19, 2026)]);
+    }
+
+    #[test]
+    fn the_midnight_mail_leaves_the_birthday_login_mark_to_the_next_login() {
+        let mut harness = Harness::spawned();
+        set_birthday(&mut harness, 11, 19);
+        let player = harness.player;
+
+        fire_at(&mut harness, NEXT_MIDNIGHT);
+        assert_eq!(harness.keyed_posted(), [birthday_mail(11, 19, 2026)]);
+        assert!(harness.world.get::<LoginOnBirthday>(player).is_none());
+        harness.login();
+
+        assert!(harness.world.get::<LoginOnBirthday>(player).is_some());
+        assert!(harness.keyed_posted().is_empty());
+    }
+
+    fn midnight_timer(harness: &Harness) -> TimerId {
+        harness
+            .world
+            .get::<BirthdayTimer>(harness.player)
+            .unwrap()
+            .0
+    }
+
+    #[test]
+    fn a_second_login_the_day_before_replaces_the_midnight_timer() {
+        let mut harness = Harness::spawned();
+        set_birthday(&mut harness, 11, 19);
+        let first = midnight_timer(&harness);
+
+        harness.login();
+
+        assert_ne!(midnight_timer(&harness), first);
+        assert!(!cancel(&mut harness.world, first));
     }
 
     #[test]

@@ -335,8 +335,10 @@ overflow_expire_days = 30
   is saved (`BasicCompBin.birthday_benefit_year`), so one a year. When the day is not the
   birthday but the next local calendar day is, the same three points set a runtime wall timer for
   the next local midnight (official `birthday_timer_`, `isTimeBirthday(now + 1 day)`), replacing
-  any earlier one, whose firing runs the grant again (official `onBirthdayTimer`), so a player
-  online across midnight gets the mail at midnight. Not built: official's pre-release register
+  any earlier one. Its firing mails the birthday if the day is the birthday (official
+  `onBirthdayTimer`, `tryGrantBirthdayBenefit` alone), so a player online across midnight gets the
+  mail at midnight; `LoginOnBirthday` and the fetter refresh wait for the next login, reset or
+  birthday set, as official. Not built: official's pre-release register
   time branch, which no account here reaches.
 - The other official `addMailById` callers: the rename mails (056) and the overflow mails above
   are built; the Welkin reminder has no mail in official 3.4 data (its remind mail id and day are
@@ -389,12 +391,13 @@ None read here. `ConstValueExcelConfigData` mail caps are read by multi (036). T
 carry their config id, and the client renders the text. The game's `SendMail` executor reads the
 template's `MailExcelConfigData` row (official `addExcelMail`): a mail sent without
 `expire_days` takes the row's `expireDays`, a row with `isStar` (7.2 `OAOJAGPMNPM`, the same
-seven ids) stars the mail, and one sent without items takes the row's `rewardId` items. That
-reward first passes 055's `check_and_record_reward` under the mail's `item_limit` (official
-`checkAndRecordBeforeReward`) when the receiver is in the sender's world; a refused one drops the
-mail with a warning and counts nothing, as official returns -1. A receiver in another world has
-no counts there, so its reward goes unchecked (agent: every caller official routes here mails its
-own player).
+seven ids) stars the mail, and one sent without items takes the row's `rewardId` items; a reward
+with no row drops the mail. The executor checks no output limit. Official runs
+`checkAndRecordBeforeReward` only in `addExcelMailAndTryAttachRewardWhenAvailable`, whose callers
+are the activity cond and battle pass notify mails; those senders run 055's
+`check_and_record_mail_reward` themselves before they mark the mail sent (062, 064), so a refused
+reward leaves it unsent and is retried, as official. Official `addExcelMail`, which every other
+template sender reaches, attaches no row reward; here they carry it, unchecked.
 
 ## Tests
 
@@ -729,3 +732,16 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   `a_login_the_day_before_sets_the_midnight_mail`,
   `the_reset_the_day_before_sets_the_midnight_mail_and_none_comes_earlier`. In-game check under
   FEA-77, not run.
+- [12-06-2026] `feat/feature-activity-partials`, after review: the reward check left the mail
+  executor (`attach_checked_reward` and its two tests are gone) for the two senders official runs
+  it for, which now check before they mark the mail sent (062, 064), so a refused reward is
+  retried instead of lost; other template mails, first-login and rename mails included, are no
+  longer checked or counted. FEA-350's checks are back to main's. Tests seen failing first:
+  player-core `a_template_s_reward_past_its_counts_refuses_the_mail_and_counts_nothing`,
+  `a_template_without_a_reward_passes_and_one_naming_no_reward_row_is_refused` (062 and 064 list
+  the senders' own).
+- [12-06-2026] `feat/feature-activity-partials`, after review (FEA-77): the midnight timer now
+  mails only (official `onBirthdayTimer`), leaving `LoginOnBirthday` and the fetter refresh to the
+  next login or reset. Test seen failing first: player-core
+  `the_midnight_mail_leaves_the_birthday_login_mark_to_the_next_login`; also
+  `a_second_login_the_day_before_replaces_the_midnight_timer`, which pins behaviour already built.

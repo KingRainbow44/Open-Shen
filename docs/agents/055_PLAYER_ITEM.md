@@ -817,11 +817,12 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   echo shell, fleur fair, expedition, slab loop, trial avatar and vintage rewards, card game level
   and challenge rewards, trust rank and companion events, reunion, battle pass level and paid
   rewards, tower floor star chests and first pass rewards (whose settle notify still lists the
-  reward), and the template reward a mail takes (official
-  `addExcelMailAndTryAttachRewardWhenAvailable`, game's mail executor, for a receiver in its
-  world; 065). A multi-reward grant checks each reward in turn and grants the items of those kept. Not
-  called where official grants a reward's items without it: fishing (`tryGrantFishReward`) and the
-  birthday mail.
+  reward), and the template reward of the activity cond and battle pass notify mails
+  (`check_and_record_mail_reward`, official `addExcelMailAndTryAttachRewardWhenAvailable`, run by
+  their senders before they mark the mail sent; 062, 064). Other template mails are not checked,
+  as official `addExcelMail` runs no check. A multi-reward grant checks each reward in turn and
+  grants the items of those kept. Not called where official grants a reward's items without it:
+  fishing (`tryGrantFishReward`) and the birthday mail.
 - Sources carrying their official type: gathering (`ITEM_LIMIT_GATHER`), both env animal comps
   (`ITEM_LIMIT_ENV_ANIMAL`), blossom chests (their `BlossomRefresh` row's `itemLimitType`, else
   `ITEM_LIMIT_BLOSSOM_CHEST_DROP`, as official `createBlossomChestByGroup`), the Realm Currency
