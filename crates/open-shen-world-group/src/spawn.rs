@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use bevy_ecs::bundle::Bundle;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, MonsterScript, NpcScript, RegionScript};
 use open_shen_proto::game::{MonsterBornType, VisionType};
@@ -149,6 +150,31 @@ pub fn spawn_member_with_values(
     source: SpawnSource,
     values: &BTreeMap<String, f32>,
 ) -> Result<Entity, GroupError> {
+    spawn_seeded(world, group, level, source, |world, entity| {
+        seed_server_global_values(world, entity, values);
+    })
+}
+
+/// `spawn_member` in the group's scene, `extra` on the member before its appear.
+pub(crate) fn spawn_member_with(
+    world: &mut World,
+    group: Entity,
+    level: u32,
+    source: SpawnSource,
+    extra: impl Bundle,
+) -> Result<Entity, GroupError> {
+    spawn_seeded(world, group, level, source, |world, entity| {
+        world.entity_mut(entity).insert(extra);
+    })
+}
+
+fn spawn_seeded(
+    world: &mut World,
+    group: Entity,
+    level: u32,
+    source: SpawnSource,
+    seed: impl FnOnce(&mut World, Entity),
+) -> Result<Entity, GroupError> {
     let held = world
         .get::<Group>(group)
         .ok_or(GroupError::NotAGroup(group))?;
@@ -156,7 +182,7 @@ pub fn spawn_member_with_values(
     let vision_type = held.entry.vision_type.unwrap_or_default();
 
     let entity = placeholder(world, group, group_id, vision_type, &source)?;
-    seed_server_global_values(world, entity, values);
+    seed(world, entity);
 
     let spec = SpawnSpec {
         entity,
@@ -341,7 +367,7 @@ mod tests {
     use open_shen_world_scene::info::InfoHooks;
 
     use super::*;
-    use crate::api::spawn_by_config;
+    use crate::api::{spawn_by_config, spawn_by_config_with};
     use crate::testing::{Harness, OWNER, Setup};
 
     const GROUP: &str = r#"
@@ -539,6 +565,38 @@ suites = { { rand_weight = 100 } }
         let value = ability_scalar_value_entry::Value::FloatValue(2.0);
         assert_eq!(sent, [(Some(hash), Some(value))]);
         assert!(harness.sent::<ServerGlobalValueChangeNotify>().is_empty());
+    }
+
+    #[derive(Component)]
+    struct Marked;
+
+    /// Stands in for a feature's entity hook that reads a component given at the spawn.
+    fn marked_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
+        if world.get::<Marked>(entity).is_some() {
+            info.life_state = MARKED_LIFE_STATE;
+        }
+    }
+
+    const MARKED_LIFE_STATE: u32 = 7;
+
+    #[test]
+    fn a_component_given_to_the_spawn_rides_in_the_members_first_appear() {
+        let (mut harness, group) = created();
+        let hooks = &mut harness.world.resource_mut::<InfoHooks>().entity;
+        hooks.push(marked_info);
+        harness.sent::<SceneEntityAppearNotify>();
+
+        let kind = MemberKind::Monster;
+        let monster = spawn_by_config_with(&mut harness.world, group, kind, ConfigId(4), Marked);
+        let monster = monster.unwrap();
+        harness.settle();
+
+        assert!(harness.world.get::<Marked>(monster).is_some());
+        let appears = harness.sent::<SceneEntityAppearNotify>();
+        let [(_, appear)] = appears.as_slice() else {
+            panic!("one appear, got {appears:?}");
+        };
+        assert_eq!(appear.entity_list[0].life_state, MARKED_LIFE_STATE);
     }
 
     #[test]

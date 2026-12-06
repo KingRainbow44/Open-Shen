@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use bevy_ecs::bundle::Bundle;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_types::{ConfigId, GroupId};
@@ -24,7 +25,7 @@ use crate::load::{
 use crate::persist::DeadGroups;
 use crate::records::{GroupRecords, record_deleted};
 use crate::scripts::SceneGroups;
-use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
+use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member_with};
 use crate::suite::{SuiteState, suite_script};
 use crate::vm::{CurrentCall, lua_running};
 
@@ -57,14 +58,26 @@ pub fn spawn_by_config(
     kind: MemberKind,
     config: ConfigId,
 ) -> Result<Entity, GroupError> {
+    spawn_by_config_with(world, group, kind, config, ())
+}
+
+/// `spawn_by_config`, `extra` in its first appear (official create param); a held member takes it.
+pub fn spawn_by_config_with(
+    world: &mut World,
+    group: Entity,
+    kind: MemberKind,
+    config: ConfigId,
+    extra: impl Bundle,
+) -> Result<Entity, GroupError> {
     if let Some(existing) = member(world, group, kind, config) {
+        world.entity_mut(existing).insert(extra);
         return Ok(existing);
     }
     let held = world
         .get::<Group>(group)
         .ok_or(GroupError::NotAGroup(group))?;
     let script = held.script.clone();
-    let (scene, group_id) = (held.key.scene, held.key.group);
+    let group_id = held.key.group;
     // Official `createMonster` and `createGadget` refuse a dead one-off.
     let oneoff_dead = world
         .get::<GroupRecords>(group)
@@ -75,7 +88,6 @@ pub fn spawn_by_config(
             config,
         });
     }
-    let vision_type = held.entry.vision_type.unwrap_or_default();
     let no_config = GroupError::NoSuchConfig {
         group: group_id,
         config,
@@ -103,7 +115,7 @@ pub fn spawn_by_config(
             .map(|region| (0, SpawnSource::Region(region))),
     }
     .ok_or(no_config)?;
-    spawn_member(world, scene, group, group_id, level, vision_type, source)
+    spawn_member_with(world, group, level, source, extra)
 }
 
 /// Official `Group::refreshAllMonsterInGroup`, quest exec `REFRESH_GROUP_MONSTER`; kills nothing.
