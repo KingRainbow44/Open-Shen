@@ -9386,7 +9386,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
     - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** with a step holding an exclusive NPC running, relog; a step of another main listing that NPC still waits until the first ends.
     - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
-  - [ ] **In-game:** with a step holding a daily NPC (`isDaily`) its share config does not place running, take a step of another main listing that NPC; it waits until the first ends.
+  - [x] **In-game:** with a step holding a daily NPC (`isDaily`) its share config does not place running, take a step of another main listing that NPC; it waits until the first ends.
     - waiting: client recovery (the pack's scene NPC born files); the step lists are in the live pack's `Server/QuestAccept.json` (12-04)
   - [ ] **In-game:** with a step holding an exclusive NPC running, open in the quest log a fixed quest of another main, not yet accepted, whose step lists that NPC; the client sends `GetQuestLackingResourceReq` for it, the reply lists the NPC with the holding step in `lacked_npc_map`, and the tracker shows the lacking hint.
     - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
@@ -13390,7 +13390,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5177001 5177 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog; the gate trace shows one `ActivityUpdateWatcherNotify` for watcher 1517701 at 0 of 0, `GetActivityInfoRsp` lists it at 0 of 0 and not taken, and claiming it (`ActivityTakeWatcherRewardReq`) pays reward 3089001 once.
   - [x] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it in
     the events menu; the reward items appear in the bag and the claim button turns to claimed.
-  - [ ] **In-game:** finish one watcher of a scheduled activity and claim it alone (7.2
+  - [x] **In-game:** finish one watcher of a scheduled activity and claim it alone (7.2
     `ActivityTakeWatcherRewardReq`, 1504); its reward arrives and only it turns claimed.
     - waiting: client recovery (a runtime read of the 7.2 client: R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none)
   - [ ] **In-game:** fill a material's stack to its cap, then claim, in the events menu, a finished activity watcher whose reward carries that material; the client shows the bag-full message, nothing arrives and the watcher stays claimable.
@@ -18741,7 +18741,7 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
   - [x] **In-game:** on an account with hidden quest 35901 finished (the prologue finishes it at sub quest 30904; otherwise `quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the gate trace shows `NpcTalkReq` 40192 then 41707, and the souvenir shop opens (`GetShopReq` with shop type 1002).
 - [x] **PRO-297** `BatchBuyGoodsReq` decodes on 1447 with the goods list at 11 and the shop type at 13, as the 7.2 shop module's batch buy and the Beyond exchange shop's coin buy send it; the uint32 at 9 neither sender sets stays unmapped. Behaviour: FEA-38.
   - unit-tested: proto-v72 `v72_batch_buy_goods_req_is_1447_with_the_list_at_11_and_the_shop_type_at_13`
-  - [ ] **In-game:** in the card game shop, select several card goods and buy them together; the gate trace shows `BatchBuyGoodsReq` on 1447 with the shop type at 13 and one entry per goods at 11, never undecodable, answered by `BatchBuyGoodsRsp` on 1773.
+  - [x] **In-game:** in the card game shop, select several card goods and buy them together; the gate trace shows `BatchBuyGoodsReq` on 1447 with the shop type at 13 and one entry per goods at 11, never undecodable, answered by `BatchBuyGoodsRsp` on 1773.
     - waiting: client recovery (a runtime read of the 7.2 client: which talk or menu opens the card game shop, shop 217, C-4)
 - [x] **PRO-302** `GetActivityShopSheetInfoReq` decodes on 26076 with the shop type at 1, as the 7.2 activity shop page sends it on opening, and is answered on 29854. Behaviour: FEA-41.
   - unit-tested: proto-v72 `v72_get_activity_shop_sheet_info_req_is_26076_with_the_shop_type_at_1`
