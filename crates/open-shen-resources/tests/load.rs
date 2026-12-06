@@ -3201,6 +3201,22 @@ fn the_real_pack_player_rows_match_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_level_layout_reads_its_area_levels() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
+
+    let Some(teyvat) = resources.scene().level_layouts.get(&SceneId(3)) else {
+        eprintln!("the pack has no scene 3 level layout");
+        return;
+    };
+    assert_eq!(teyvat.area_level(Vec3::new(1800.0, 0.0, -1300.0)), Some(5));
+    assert_eq!(teyvat.area_level(Vec3::new(1200.0, 0.0, -900.0)), Some(30));
+}
+
+#[test]
 fn the_real_pack_scene_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
