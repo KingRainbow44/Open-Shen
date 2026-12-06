@@ -477,7 +477,7 @@ fn talent_effects(data: &ResourcePack, granted: &GrantedTalents) -> TalentEffect
 }
 
 /// Official `refreshServerTalentOverrideMap`: the talent change, then the excel override value.
-fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[InstancedAbilityId]) {
+pub(crate) fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[InstancedAbilityId]) {
     let data = world.resource::<GameData>().0.clone();
     let specials = world
         .get::<GrantedTalents>(entity)
@@ -592,7 +592,7 @@ mod tests {
 
     use super::*;
     use crate::group::{GroupTarget, attach_ability_groups};
-    use crate::instance::AbilityInstance;
+    use crate::instance::{AbilityInstance, add_ability};
     use crate::testing::{
         self, AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, DRIVEN_GADGET, EXTRA_AVATAR_ABILITY,
         EXTRA_LEVEL, GRANTED, GUARDED, HIDDEN_MOVE_GADGET, Harness, LEVEL_AVATAR_ABILITY, MONSTER,
@@ -761,6 +761,26 @@ mod tests {
         );
 
         let guarded = instance(&harness, entity, GUARDED);
+        assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), Some(0.75));
+    }
+
+    #[test]
+    fn an_ability_added_past_the_embryos_gets_the_override_rows_values() {
+        let mut harness = Harness::new();
+        open_configs_with(&mut harness, limbo_override());
+        let entity = harness.world.spawn_empty().id();
+
+        let id = add_ability(
+            &mut harness.world,
+            entity,
+            GUARDED,
+            DEFAULT_OVERRIDE,
+            Origin::Default,
+        )
+        .unwrap();
+
+        let abilities = harness.world.get::<Abilities>(entity).unwrap();
+        let guarded = abilities.get(id).unwrap();
         assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), Some(0.75));
     }
 

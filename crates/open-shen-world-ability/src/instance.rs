@@ -8,6 +8,7 @@ use tracing::debug;
 
 use crate::error::AbilityError;
 use crate::exec::mixins::{attach_ability, detach_ability};
+use crate::grant::seed_talent_specials;
 use crate::ids::InstancedAbilityId;
 use crate::modifier::{Modifiers, remove_modifier};
 use crate::values::OverrideMap;
@@ -169,6 +170,7 @@ pub fn add_ability(
     let mut abilities = holder.entry::<Abilities>().or_default().into_mut();
     let id = abilities.insert(None, config, override_name, origin);
     attach_ability(world, entity, id);
+    seed_talent_specials(world, entity, &[id]);
     Ok(id)
 }
 
