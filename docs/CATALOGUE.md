@@ -1225,6 +1225,8 @@ Crates: player-core (`avatar/trial.rs`, `avatar/mirror.rs`), player-quest. Plans
   - [ ] **In-game:** own Xingqiu (`avatar add 10000025` if not), run `open-shen-cli activity calendar set activity 5114001 5114 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, relog and enter the Howling Trial (level 14, dungeon 8301, scene 47201) from the event page, picking your own Xingqiu in Party Setup (`MistTrialSelectAvatarAndEnterDungeonReq` with his guid); the pick lends a `MIST_TRIAL_ACTIVITY` mirror of him. The console `dungeon 8301` enters without a pick and lends nothing. Field the mirror: it shows its source's level, talents and gear, levelling the source leaves it unchanged, and it is gone from the character list once the activity ends.
     - FAIL 2026-12-06 D-40: the Misty Dungeon page's Party Setup shows four empty slots and no character list, and Start sends nothing, so no pick can be made.
     - Fixed for rerun: no server change; the official detail carries no lineup, and schedule 5022001's six levels have no `trialAvatarIdList` in the 7.2 client's data or official 3.4's, so its Party Setup has nobody to offer and official would refuse any pick. The check now runs on 5114001, whose level 14 lists Xingqiu (a formal pick must be one of the level's trial avatars, as official).
+    - FAIL 2026-12-06 D-42: on 5114001 level 14 (card "Plunging Trial") Party Setup's Trial Character tab is
+      empty and My Characters reads "No selectable characters", so own Xingqiu cannot be picked.
 
 ### 1.30 Renames and recommendations
 Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Milestone: M8.
