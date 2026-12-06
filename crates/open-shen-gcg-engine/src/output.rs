@@ -198,7 +198,7 @@ pub enum Msg {
         zone: Zone,
         cards: Vec<CardGuid>,
         reason: Reason,
-        /// The first card's index in its zone, deck slots counted from the bottom.
+        /// The first card's index in its zone; deck adds send 0, keeping the slot hidden.
         pos: u32,
     },
     RemoveCards {
