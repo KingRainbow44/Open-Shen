@@ -99,6 +99,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `EliteShieldTable`, the shield cost ratios per shield type and hit element.
 - `binout/level_entity.rs`: `LevelEntity`, a level entity config's `avatarAbilities`,
   `abilities` and `teamAbilities` (7.2's obfuscated keys by alias).
+- `binout/level_layout.rs`: `LevelLayout`, official `ConfigLevelLayout` from
+  `BinOutput/Scene/LevelLayout/scene<N>_levelLayout.json` (`SceneTables::level_layouts`), and
+  `area_level`, official `findLevelAreaConfig`'s level at a position.
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block,
   `QuestShowType`, `subIdSet`) from
