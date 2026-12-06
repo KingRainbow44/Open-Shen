@@ -14006,11 +14006,11 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `ActivityInfoNotify` for 2016 lists hunting stages 1 to 3 in `hunting_stage_map`, stage 1
     open (exec 2016015) and stage 2's `open_time` on day 4.
   - [ ] **In-game:** with the same entry, start hunting stage 1 from the event page; the avatar
-    lands on scene 3's point 75028, gallery 27001 starts and activity trigger key
+    lands on group 133002075's point 75028 (about 1780, 247, -785), gallery 27001 starts and activity trigger key
     101 counts once.
     - blocked: prerequisite (the 7.2 client has no `VintageHuntingStartGalleryReq`: no 7.2 code drives the hunting page, 009 12-04)
   - [ ] **In-game:** with the same entry, run `vintage hunt 1` in scene 3; the avatar lands on
-    point 75028 as the lent traveller alone (trial 10002 or 10003), gallery 27001 starts and
+    group 133002075's point 75028 (about 1780, 247, -785) as the lent traveller alone (trial 10002 or 10003), gallery 27001 starts and
     group bundle 20160101 loads. Hunt boars until the script finishes the stage; the gallery
     stops, the own team comes back, the trial goes, and the next `ActivityInfoNotify` for 2016
     shows stage 1 with `is_finish` and the score as `record_value`.
