@@ -511,6 +511,18 @@ pub enum ItemUseOp {
     /// Param 0 lists item ids, picked as `ChestSelectItem` picks; one per request, not per use.
     #[serde(rename = "ITEM_USE_ADD_SELECT_ITEM")]
     AddSelectItem,
+    /// 7.2 only; param 0 is the music game book theme.
+    #[serde(rename = "ITEM_USE_MUSIC_GAME_BOOK_UNLOCK_THEME")]
+    MusicGameBookUnlockTheme,
+    /// 7.2 only; param 0 is the profile frame.
+    #[serde(rename = "ITEM_USE_UNLOCK_PROFILE_FRAME")]
+    UnlockProfileFrame,
+    /// 7.2 only, the alchemy simulation activity's.
+    #[serde(rename = "ITEM_USE_ADD_ALCHEMY_SIM_ITEM")]
+    AddAlchemySimItem,
+    /// 7.2 only; param 0 is the ice creature's gadget.
+    #[serde(rename = "ITEM_USE_UNLOCK_ICE_CREATURE_GADGET")]
+    UnlockIceCreatureGadget,
     #[serde(other)]
     Other,
 }
@@ -1329,6 +1341,34 @@ mod tests {
 
         assert_eq!(row.item_use[0].use_op, ItemUseOp::MakeGadget);
         assert_eq!(row.item_use[0].use_param[0], "70300080");
+    }
+
+    #[test]
+    fn the_7_2_only_unlock_ops_read_as_their_own_ops() {
+        let ops = [
+            ("ITEM_USE_MUSIC_GAME_BOOK_UNLOCK_THEME", 319001),
+            ("ITEM_USE_UNLOCK_PROFILE_FRAME", 216001),
+            ("ITEM_USE_ADD_ALCHEMY_SIM_ITEM", 120815),
+            ("ITEM_USE_UNLOCK_ICE_CREATURE_GADGET", 121713),
+        ];
+        let read = |(op, id)| {
+            let json = format!(
+                r#"{{"id": {id}, "useOnGain": true, "itemUse": [{{"useOp": "{op}",
+                    "useParam": ["1", "", "", "", ""]}}]}}"#
+            );
+            let row: MaterialRow = serde_json::from_str(&json).unwrap();
+            row.item_use[0].use_op
+        };
+
+        let read_ops = ops.map(read);
+
+        let expected = [
+            ItemUseOp::MusicGameBookUnlockTheme,
+            ItemUseOp::UnlockProfileFrame,
+            ItemUseOp::AddAlchemySimItem,
+            ItemUseOp::UnlockIceCreatureGadget,
+        ];
+        assert_eq!(read_ops, expected);
     }
 
     #[test]

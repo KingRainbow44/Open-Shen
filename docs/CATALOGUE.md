@@ -505,6 +505,12 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - [ ] **In-game:** with the gate trace on, send the server contact `give 206 3`; the reply grants it, `PlayerPropNotify` carries 10053 at 3 and the pose shop (shop type 2100) shows 3 of its coin.
   - [x] **In-game:** with the gate trace on, send `give 232 5`, then `give 234 7`; both are granted and `PlayerPropNotify` carries 10065 at 5, then 10061 at 7.
   - [ ] **In-game:** with the treasure hunt activity (5174) open, send `give 168 10`; the reply grants it and the activity's shop (shop type 1041) shows 10 of its coin.
+- [x] **ACC-344** A `useOnGain` material whose op is a 7.2-only unlock no feature here runs (music game book themes 319001 to 319026, profile frames 216001 to 216011, alchemy simulation items 120815 to 120840 and 120875, ice creature gadgets 121713 and 223301 to 223307) is granted, used at once and never stored, with `ItemUsed` emitted (3.4 `autoUseItem`, whose `internalUseItem` default does nothing); its id is kept in the player's saved `UsedUnlocks` for the unlock to read later, and nothing is sent. Before, its grant refused with `FAIL`.
+  - unit-tested: resources `the_7_2_only_unlock_ops_read_as_their_own_ops`; player-core `the_7_2_only_unlock_ops_are_used_on_gain`, `a_music_game_book_theme_is_granted_used_and_never_stored`, `a_7_2_only_unlock_used_on_gain_is_recorded`, `used_unlocks_survive_a_relog`, `a_save_from_before_used_unlocks_loads_with_none_and_records_the_next`, `every_7_2_item_of_a_7_2_only_unlock_op_is_used_on_gain`
+  - plan: 055 ("Item classes")
+  - partial: the grant and the saved record / what each op unlocks and the notify the 7.2 client reads it from
+  - waiting: client recovery (static: the music game book, profile frame, alchemy simulation and ice creature messages, none in the 7.2 dump)
+  - [ ] **In-game:** send the server contact `give 216001 1`; the reply grants it (no retcode -1) and item 216001 is not in the bag.
 
 ### 1.13 Bag limits and overflow
 Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game (`preset.rs`). Plans: 055, 065. Milestones: M2, M6.
@@ -11338,6 +11344,8 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
     - FAIL 2026-12-05 B-57: `give 207` is refused (retcode -1, the server knows no item 207), so goods 1055001 (600 of 207) cannot be paid for; the client refuses the buy and 80373 stays open.
     - Fixed for rerun: 207 is a currency on the 7.2 prop `PLAYER_MUSIC_GAME_BOOK_COIN` (10058), so the give, rewards 4120001 on and the shop's cost take it (ACC-337).
     - FAIL 2026-12-06 B-61: 207 is now granted (600 held), but buying goods 1055001 answers `BuyGoodsRsp` retcode -1 and 80373 stays open; `give 319001` is refused with -1 too (the theme item, `ITEM_USE_MUSIC_GAME_BOOK_UNLOCK_THEME` on gain).
+    - FAIL 2026-12-06 B-61: with 600 of 207 held, the buy answers `BuyGoodsRsp` retcode -1 and nothing is spent; `give 319001 1` is refused with -1 too, and 80373 stays open.
+    - Fixed for rerun: the theme's `ITEM_USE_MUSIC_GAME_BOOK_UNLOCK_THEME` was an op `classify` did not know, so the grant check refused the buy; the theme is now used on gain, never stored and its id kept in `UsedUnlocks` (ACC-344).
   - [ ] **In-game:** with achievement 82209 open, buy three photograph poses (goods 1054001 to
     1054003) from the pose shop (shop type 2100); the achievement finishes on the third.
     - FAIL 2026-12-05 B-57: `give 206` is refused (retcode -1, the server knows no item 206), so no pose can be paid for; the client refuses the buy and 82209 stays open.

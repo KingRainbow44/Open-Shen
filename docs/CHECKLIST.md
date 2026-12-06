@@ -260,6 +260,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   could not be held, so their shops were unbuyable. Both are now currencies on their 7.2 props
   (ACC-337), 206 on 10053, which the Theater's run coin no longer writes. Tests: ACC-337, FEA-40,
   FUT-11.
+- [ ] **B-61** (fixed for rerun) A music game book theme (319001, goods 1055001) could not be
+  bought: its `useOnGain` op was one `classify` did not know, so the grant check refused it with
+  -1. The four 7.2-only unlock ops on shop and reward items are now used on gain, as 3.4's
+  `autoUseItem`, and the item ids kept on the player for the unlocks to come (ACC-344). Tests:
+  FEA-40, ACC-344.
 - [ ] **B-60** (fixed for rerun) The tribe exp item 319 could not be given, so no tribe level
   reward could wait for the map's mark, and city 6's reputation info answered -1. 319 to 324 are
   now tribe exp items (ACC-337) and city 6 answers its info (FEA-315). Tests: PRO-97, FEA-315.
@@ -312,7 +317,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.6** Profile: nickname, signature, birthday, name cards and pictures (1 test): ACC-57
 - [ ] **ACC 1.8** Player props, stamina and open states (4 tests): ACC-66, ACC-67, ACC-69
 - [ ] **ACC 1.9** Adventure rank and world level (1 test): ACC-75
-- [ ] **ACC 1.12** The bag: granting items (5 tests): ACC-337
+- [ ] **ACC 1.12** The bag: granting items (6 tests): ACC-337, ACC-344
 - [ ] **ACC 1.13** Bag limits and overflow (19 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (2 tests): ACC-103, ACC-104
 - [ ] **ACC 1.16** Item use and cooldowns (14 tests): ACC-114, ACC-299, ACC-304, ACC-305, ACC-308, ACC-310, ACC-342
