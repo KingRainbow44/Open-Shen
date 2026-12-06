@@ -16738,11 +16738,11 @@ Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `so
 - [x] **MP-54** An offline friend's profile (nickname, signature, name card, showcased characters) comes from the published brief.
   - unit-tested: game `published_show_avatars_decode_and_a_broken_one_fails`, `show_avatar_details_go_to_the_shown_players_partition`
   - see also: FEA-87
-  - [ ] **In-game:** with B offline, open B's profile from A's friend list; nickname, signature, name card and showcased characters match what B last had.
+  - [x] **In-game:** with B offline, open B's profile from A's friend list; nickname, signature, name card and showcased characters match what B last had.
 - [x] **MP-55** Blocking removes the friend and turns away the blocked player's next request without it reaching the blocker.
   - unit-tested: multi `blocking_a_friend_removes_the_friendship_on_both_sides`, `asking_someone_who_blocked_you_is_refused_and_stores_nothing`
   - see also: FEA-85
-  - [ ] **In-game:** B blocks A; A's friend list no longer shows B and A's next request to B shows the client's in-target-blacklist message and never reaches B.
+  - [x] **In-game:** B blocks A; A's friend list no longer shows B and A's next request to B shows the client's in-target-blacklist message and never reaches B.
 - [x] **MP-56** Social records and chats stay consistent across multi partitions and restarts.
   - [ ] **In-game:** with `partitions = 2` and two multi processes, A and B in different partitions become friends and chat; both lists and both histories match, and after restarting one multi both still do.
 - [x] **MP-57** The friend, ask and blacklist caps come from the 7.2 pack (`CONST_VALUE_SOCIAL_CONFIG`), unless `[multi.social]` sets them.
