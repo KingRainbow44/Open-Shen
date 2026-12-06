@@ -48,11 +48,6 @@ message BlockSaveResult {
   uint32 block_id = 1; SaveResult result = 2; uint32 stored_data_version = 3;
 }
 message SaveBlocksRsp { int32 retcode = 1; repeated BlockSaveResult results = 2; }
-message DeleteBlocksReq { uint32 uid = 1; repeated uint32 block_ids = 2; }
-message DeleteBlocksRsp {
-  int32 retcode = 1;               // SUCC, or ANOTHER_LOGIN when the uid is not held offline
-  uint32 deleted = 2;
-}
 
 message LoadHomeReq { uint32 owner_uid = 1; }
 message LoadHomeRsp { int32 retcode = 1; bool exists = 2; uint32 data_version = 3; bytes blob = 4; }
@@ -119,12 +114,21 @@ message FindPlayerRsp { int32 retcode = 1; repeated PlayerRowSummary players = 2
 // A `player_uid` row, there from the first login before any save; official muip `isUidExist`.
 message PlayerExistsRsp { int32 retcode = 1; bool exists = 2; }
 
+// Staged import: begin, block pages, commit; each re-holds the uid and rechecks the version.
 message ImportPlayerReq {
   uint32 uid = 1; uint32 expected_data_version = 2; string nickname = 3; uint32 level = 4;
   bytes blob = 5;
+  repeated uint32 block_ids = 6;   // every block kept; the commit deletes stored blocks not named
+}
+message ImportBlocksReq {
+  uint32 uid = 1; uint32 expected_data_version = 2;
+  repeated BlockData blocks = 3;   // at most 30; data_version unused, dbgate writes stored + 1
+  bool check_only = 4;             // verify every blob and write nothing
 }
 message ImportPlayerRsp {
-  int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3;
+  int32 retcode = 1;               // SUCC, or ANOTHER_LOGIN when the uid is not held offline
+  SaveResult result = 2;           // WRITTEN once the step went through
+  uint32 stored_data_version = 3;  // the row's version once WRITTEN: expected, + 1 after the commit
 }
 
 message BanUidReq {

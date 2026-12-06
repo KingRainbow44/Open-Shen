@@ -53,7 +53,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `open_shen_game_offline_op_holds_total` (label `step`).
 - `R.game.{id}.push.offline_op` with `OfflineOpNotify`, which the game answers by applying the
   player's queue.
-- `[dbgate]` `max_blocks_per_save` and `max_blocks_per_delete` (1000 each) and
+- `[dbgate]` `max_blocks_per_save` (1000) and
   `max_node_hold_ms` (1000, capped at `[broker] request_timeout_ms`), each refused at 0.
 - Game commands for the builder: `CommandSpec` (`node` is `None` only for a builtin),
   `TargetRule`, `SpecKind` (`Op`, `Custom`, `Builtin`), `CustomExec`, `OpParser`, and
@@ -164,3 +164,5 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and `open_shen_game::stock_registry` is gone.
 - `[multi.social]` `chat_text_max_bytes`: a config setting it no longer loads; chat length is the
   official 80 characters.
+- `[dbgate]` `max_blocks_per_delete`: a config setting it still loads, with a warning that the key
+  is ignored, since the import no longer deletes blocks in batches.

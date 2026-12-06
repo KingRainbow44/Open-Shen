@@ -1,5 +1,6 @@
 //! One function per dbgate operation over a `Store`, with no broker types.
 
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use open_shen_data::{
@@ -105,12 +106,32 @@ pub struct FoundPlayer {
     pub sealed_bytes: usize,
 }
 
+/// The record an import begins and commits with; `block_ids` names every block it keeps.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportRequest {
     pub uid: Uid,
     pub expected: DataVersion,
     pub summary: PlayerSummary,
     pub blob: SealedBlob,
+    pub block_ids: Vec<BlockId>,
+}
+
+/// One page of an import's blocks, each written one version above the stored one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportBlocks {
+    pub uid: Uid,
+    pub expected: DataVersion,
+    pub blocks: Vec<(BlockId, SealedBlob)>,
+    /// Verify every blob and write nothing, so a bad page is refused before any page is written.
+    pub check_only: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ImportError {
+    #[error(transparent)]
+    Data(#[from] DataError),
+    #[error("block {} moved during import, rerun", .0.0)]
+    BlockMoved(BlockId),
 }
 
 /// An active region ban answers `Banned`, a deleted player `Deleted`; the store races safely.
@@ -325,27 +346,126 @@ pub async fn find(store: &Store, by: FindBy, limit: u32) -> Result<Vec<FoundPlay
     }])
 }
 
-/// Writes at `expected + 1` only when the stored version is still `expected`.
-pub async fn import_player(
+/// Writes nothing; `Written` means the version and the record blob let the import go on.
+pub async fn begin_import(store: &Store, request: &ImportRequest) -> Result<SaveResult, DataError> {
+    if let Some(stale) = stale_import(store, request.uid, request.expected).await? {
+        return Ok(stale);
+    }
+    let record = (request.blob.clone(), request.uid);
+    let (_, valid) = verify(record, |(blob, uid)| (blob, BlobKind::Player, *uid)).await;
+
+    Ok(if valid {
+        SaveResult::Written
+    } else {
+        SaveResult::Rejected
+    })
+}
+
+/// A stale version or any bad blob writes none of the page; a block written since is `BlockMoved`.
+pub async fn import_blocks(
+    store: &Store,
+    page: ImportBlocks,
+    now: UnixMillis,
+) -> Result<SaveResult, ImportError> {
+    let uid = page.uid;
+    if let Some(stale) = stale_import(store, uid, page.expected).await? {
+        return Ok(stale);
+    }
+    let (blocks, valid) = verify_page(uid, page.blocks).await;
+    if !valid {
+        return Ok(SaveResult::Rejected);
+    }
+    if page.check_only {
+        return Ok(SaveResult::Written);
+    }
+
+    let versions: HashMap<BlockId, DataVersion> =
+        store.block_versions(uid).await?.into_iter().collect();
+    let writes: Vec<BlockWrite> = blocks
+        .into_iter()
+        .map(|(block_id, blob)| BlockWrite {
+            block_id,
+            data_version: next_version(versions.get(&block_id).copied()),
+            blob,
+        })
+        .collect();
+    let saved = store.save_blocks(uid, &writes, now).await?;
+    if let Some(&(block_id, _)) = saved
+        .iter()
+        .find(|&&(_, outcome)| outcome != SaveOutcome::Written)
+    {
+        return Err(ImportError::BlockMoved(block_id));
+    }
+
+    Ok(SaveResult::Written)
+}
+
+/// Deletes the stored blocks `block_ids` lacks, then writes the row last at `expected + 1`.
+pub async fn commit_import(
     store: &Store,
     request: ImportRequest,
     now: UnixMillis,
 ) -> Result<SaveResult, DataError> {
-    let stored = store
-        .load_player(request.uid)
-        .await?
-        .map_or(DataVersion(0), |record| record.data_version);
-    if stored != request.expected {
-        return Ok(SaveResult::Stale { stored });
+    let uid = request.uid;
+    if let Some(stale) = stale_import(store, uid, request.expected).await? {
+        return Ok(stale);
     }
+    let record = (request.blob, uid);
+    let ((blob, _), valid) = verify(record, |(blob, uid)| (blob, BlobKind::Player, *uid)).await;
+    if !valid {
+        return Ok(SaveResult::Rejected);
+    }
+
+    let kept: HashSet<BlockId> = request.block_ids.into_iter().collect();
+    let old: Vec<BlockId> = store
+        .block_versions(uid)
+        .await?
+        .into_iter()
+        .map(|(block_id, _)| block_id)
+        .filter(|block_id| !kept.contains(block_id))
+        .collect();
+    store.delete_blocks(uid, &old).await?;
+
     let write = PlayerWrite {
-        uid: request.uid,
+        uid,
         data_version: DataVersion(request.expected.0.saturating_add(1)),
         summary: request.summary,
-        blob: request.blob,
-        finished_res_collections: finished_res_collections(store, request.uid).await?,
+        blob,
+        finished_res_collections: finished_res_collections(store, uid).await?,
     };
-    save_player(store, write, now).await
+    Ok(store.save_player(&write, now).await?.into())
+}
+
+/// `Stale` with the stored version when the row moved off `expected`; no row counts as 0.
+async fn stale_import(
+    store: &Store,
+    uid: Uid,
+    expected: DataVersion,
+) -> Result<Option<SaveResult>, DataError> {
+    let stored = store
+        .load_player(uid)
+        .await?
+        .map_or(DataVersion(0), |record| record.data_version);
+    Ok((stored != expected).then_some(SaveResult::Stale { stored }))
+}
+
+/// One above the stored version, 1 when new.
+fn next_version(stored: Option<DataVersion>) -> DataVersion {
+    DataVersion(stored.map_or(1, |stored| stored.0.saturating_add(1)))
+}
+
+async fn verify_page(
+    uid: Uid,
+    blocks: Vec<(BlockId, SealedBlob)>,
+) -> (Vec<(BlockId, SealedBlob)>, bool) {
+    tokio::task::spawn_blocking(move || {
+        let valid = blocks
+            .iter()
+            .all(|(_, blob)| verified(blob, BlobKind::Block, uid));
+        (blocks, valid)
+    })
+    .await
+    .unwrap_or_else(|panicked| std::panic::resume_unwind(panicked.into_panic()))
 }
 
 pub async fn ban(

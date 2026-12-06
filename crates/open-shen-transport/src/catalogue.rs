@@ -4,15 +4,15 @@ pub mod dbgate {
     use crate::identity::ServiceKind;
     use crate::proto::{
         AppendGachaRecordsReq, AppendGachaRecordsRsp, AppendOfflineOpReq, AppendOfflineOpRsp,
-        BanUidReq, DeleteBlocksReq, DeleteBlocksRsp, DeleteDeadOfflineOpReq,
-        DeleteDeadOfflineOpRsp, DeleteMultiBlobReq, DeleteMultiBlobRsp, FindPlayerReq,
-        FindPlayerRsp, GetPlayerUidReq, GetPlayerUidRsp, ImportPlayerReq, ImportPlayerRsp,
-        ListDeadOfflineOpsReq, ListDeadOfflineOpsRsp, ListGachaRecordsReq, ListGachaRecordsRsp,
-        ListOfflineOpsReq, ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp, LoadHomeReq,
-        LoadHomeRsp, LoadMultiBlobsReq, LoadMultiBlobsRsp, LoadPlayerReq, LoadPlayerRsp,
-        ParkOfflineOpReq, ParkOfflineOpRsp, PlayerExistsRsp, SaveBlocksReq, SaveBlocksRsp,
-        SaveHomeReq, SaveHomeRsp, SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp,
-        TrimOfflineOpsReq, TrimOfflineOpsRsp, UidReq, UidStandingRsp,
+        BanUidReq, DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, DeleteMultiBlobReq,
+        DeleteMultiBlobRsp, FindPlayerReq, FindPlayerRsp, GetPlayerUidReq, GetPlayerUidRsp,
+        ImportBlocksReq, ImportPlayerReq, ImportPlayerRsp, ListDeadOfflineOpsReq,
+        ListDeadOfflineOpsRsp, ListGachaRecordsReq, ListGachaRecordsRsp, ListOfflineOpsReq,
+        ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp, LoadHomeReq, LoadHomeRsp,
+        LoadMultiBlobsReq, LoadMultiBlobsRsp, LoadPlayerReq, LoadPlayerRsp, ParkOfflineOpReq,
+        ParkOfflineOpRsp, PlayerExistsRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp,
+        SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq,
+        TrimOfflineOpsRsp, UidReq, UidStandingRsp,
     };
     use crate::typed::Rpc;
 
@@ -26,8 +26,12 @@ pub mod dbgate {
         Rpc::new(ServiceKind::Dbgate, "player.find");
     pub const PLAYER_EXISTS: Rpc<UidReq, PlayerExistsRsp> =
         Rpc::new(ServiceKind::Dbgate, "player.exists");
-    pub const PLAYER_IMPORT: Rpc<ImportPlayerReq, ImportPlayerRsp> =
-        Rpc::new(ServiceKind::Dbgate, "player.import");
+    pub const PLAYER_IMPORT_BEGIN: Rpc<ImportPlayerReq, ImportPlayerRsp> =
+        Rpc::new(ServiceKind::Dbgate, "player.import.begin");
+    pub const PLAYER_IMPORT_BLOCKS: Rpc<ImportBlocksReq, ImportPlayerRsp> =
+        Rpc::new(ServiceKind::Dbgate, "player.import.blocks");
+    pub const PLAYER_IMPORT_COMMIT: Rpc<ImportPlayerReq, ImportPlayerRsp> =
+        Rpc::new(ServiceKind::Dbgate, "player.import.commit");
     pub const PLAYER_BAN: Rpc<BanUidReq, UidStandingRsp> =
         Rpc::new(ServiceKind::Dbgate, "player.ban");
     pub const PLAYER_UNBAN: Rpc<UidReq, UidStandingRsp> =
@@ -40,8 +44,6 @@ pub mod dbgate {
         Rpc::new(ServiceKind::Dbgate, "block.load");
     pub const BLOCK_SAVE: Rpc<SaveBlocksReq, SaveBlocksRsp> =
         Rpc::new(ServiceKind::Dbgate, "block.save");
-    pub const BLOCK_DELETE: Rpc<DeleteBlocksReq, DeleteBlocksRsp> =
-        Rpc::new(ServiceKind::Dbgate, "block.delete");
     pub const HOME_LOAD: Rpc<LoadHomeReq, LoadHomeRsp> = Rpc::new(ServiceKind::Dbgate, "home.load");
     pub const HOME_SAVE: Rpc<SaveHomeReq, SaveHomeRsp> = Rpc::new(ServiceKind::Dbgate, "home.save");
     pub const OFFLINE_OP_APPEND: Rpc<AppendOfflineOpReq, AppendOfflineOpRsp> =
@@ -549,14 +551,15 @@ mod tests {
             dbgate::PLAYER_SAVE.to(&dev).unwrap().subject,
             dbgate::PLAYER_FIND.to(&dev).unwrap().subject,
             dbgate::PLAYER_EXISTS.to(&dev).unwrap().subject,
-            dbgate::PLAYER_IMPORT.to(&dev).unwrap().subject,
+            dbgate::PLAYER_IMPORT_BEGIN.to(&dev).unwrap().subject,
+            dbgate::PLAYER_IMPORT_BLOCKS.to(&dev).unwrap().subject,
+            dbgate::PLAYER_IMPORT_COMMIT.to(&dev).unwrap().subject,
             dbgate::PLAYER_BAN.to(&dev).unwrap().subject,
             dbgate::PLAYER_UNBAN.to(&dev).unwrap().subject,
             dbgate::PLAYER_DELETE.to(&dev).unwrap().subject,
             dbgate::PLAYER_REACTIVATE.to(&dev).unwrap().subject,
             dbgate::BLOCK_LOAD.to(&dev).unwrap().subject,
             dbgate::BLOCK_SAVE.to(&dev).unwrap().subject,
-            dbgate::BLOCK_DELETE.to(&dev).unwrap().subject,
             dbgate::HOME_LOAD.to(&dev).unwrap().subject,
             dbgate::HOME_SAVE.to(&dev).unwrap().subject,
             dbgate::OFFLINE_OP_APPEND.to(&dev).unwrap().subject,

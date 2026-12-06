@@ -10,8 +10,8 @@ use sqlx::{AssertSqlSafe, MySql, Pool, Row, Transaction};
 use tracing::warn;
 
 use crate::sql::{
-    Columns, account_row, block_record, is_unique_violation, migrate, multi_blob_label,
-    multi_blob_record, offline_op_row, uid_row,
+    Columns, account_row, block_record, block_version, is_unique_violation, migrate,
+    multi_blob_label, multi_blob_record, offline_op_row, uid_row,
 };
 use crate::store::{
     INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, random_replay_request, read_u32, read_u64,
@@ -145,6 +145,8 @@ const FIND_BY_NICKNAME: &str =
 
 const LOAD_BLOCKS: &str =
     "SELECT block_id, data_version, `blob` FROM block WHERE uid = ? ORDER BY block_id";
+const BLOCK_VERSIONS: &str =
+    "SELECT block_id, data_version FROM block WHERE uid = ? ORDER BY block_id";
 const LOAD_BLOCKS_AFTER: &str = "SELECT block_id, data_version, `blob` FROM block \
     WHERE uid = ? AND block_id > ? ORDER BY block_id LIMIT ?";
 const UPDATE_BLOCK: &str = "UPDATE block SET data_version = ?, `blob` = ?, updated_at = ? \
@@ -985,6 +987,14 @@ impl MySqlStore {
             .fetch_all(&self.pool)
             .await?;
         rows.iter().map(|row| block_record(row, uid)).collect()
+    }
+
+    pub async fn block_versions(&self, uid: Uid) -> Result<Vec<(BlockId, DataVersion)>, DataError> {
+        let rows = sqlx::query(BLOCK_VERSIONS)
+            .bind(i64::from(uid.0))
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(|row| block_version(row, uid)).collect()
     }
 
     pub async fn load_blocks_after(

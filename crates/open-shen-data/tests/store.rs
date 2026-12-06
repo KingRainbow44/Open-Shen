@@ -542,6 +542,7 @@ suite!(
         renaming_an_account_onto_another_accounts_email_is_refused,
         purging_an_account_frees_its_names,
         block_pages_after_a_cursor_are_ascending_and_capped_at_the_limit,
+        block_versions_list_one_uids_ids_ascending_with_their_versions,
         a_zero_limit_returns_no_rows,
         uid_created_at_and_exists_read_the_player_uid_row,
         uid_row_reads_the_ban_and_delete_columns_by_uid,
@@ -2820,6 +2821,26 @@ async fn block_pages_after_a_cursor_are_ascending_and_capped_at_the_limit(db: &T
         .await
         .unwrap();
     assert!(past.is_empty());
+}
+
+async fn block_versions_list_one_uids_ids_ascending_with_their_versions(db: &TestDb) {
+    let store = db.store().await;
+    let writes = [block(9, 4, "b"), block(3, 1, "b"), block(5, 2, "b")];
+    store
+        .save_blocks(FIRST_UID, &writes, UnixMillis(1))
+        .await
+        .unwrap();
+    let other = Uid(FIRST_UID.0 + 1);
+    store
+        .save_blocks(other, &[block(4, 1, "o")], UnixMillis(1))
+        .await
+        .unwrap();
+
+    let versions = store.block_versions(FIRST_UID).await.unwrap();
+
+    let expected =
+        [(3, 1), (5, 2), (9, 4)].map(|(id, version)| (BlockId(id), DataVersion(version)));
+    assert_eq!(versions, expected);
 }
 
 async fn uid_created_at_and_exists_read_the_player_uid_row(db: &TestDb) {
