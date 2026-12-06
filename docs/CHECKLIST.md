@@ -588,6 +588,9 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
 ### Waiting
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
+- [ ] build (a pack `ConfigWidgetNew` row for widget 220133 as the 7.2 client holds it, `tags` `[ActionPanel]` and `cdGroup` 19, then lifting `UNBUILT_WIDGET_ATTACH`, 059 12-06): QST-59 (test)
+- [ ] build (the area level override adjusted by the world level, official `PlayerWorld::getAdjustedLevel`, as the 7.2 client's area level getter does, 045 12-06): CMB-33 (test)
+- [ ] build (the pack's `BinOutput/Scene/LevelLayout` from the 7.2 client data, block `min` and `max` renamed from `cityDeltaOffset` and `cityDeltaRotation`, and official `Scene::getAreaLevel` reading it, 045 12-06): CMB-109 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
 - [ ] client recovery (the 7.2 schema does not list `RoguelikeGadgetInfo`'s fields, so the operators' room info goes out at the base numbers): FEA-283 (test)
@@ -598,12 +601,12 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client in dungeon 1139, scene 20134 (`Level_DreamIsland_Mona01`): trace RVA 0x15A268890 (`SceneManager.LoadSceneAsyncNameIndexInternal`) during the entry and, standing at the born point, list `SceneManager.GetSceneAt` (0x15A268830) up to `sceneCount` (0x15A2687F0) with their root objects, and read the game log for a failed level load; then the same in dungeon 1140, scene 20136 (`Level_DreamIsland_Mona02`, default tag 1065 `DI_Mona01`), for comparison. The server owes nothing: 20134 has no scene tag in 3.4 or 7.2, no level config but its own, no map layer row, and the enter notify carries what official sets. No level loaded means the 7.2 install lacks it and the dungeon is blocked, 034 12-04): ACC-222 (test), QST-108 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 cmd ids of the other UGC dungeon editor requests and replies, whose shapes a static read cannot tell apart, 009 12-03): FEA-222 (test)
 - [ ] client recovery (IDA: the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
+- [ ] client recovery (IDA: the listeners of the 7.2 client's area level change event; the getter, its refresh triggers and the reaction level owner rule are read, 045 12-06): CMB-33 (test)
 - [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, holy soil, events items, weapon modes): QST-77 (test), QST-102 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: what Frostbite's shown token `ABC_ATK_DOWN` should hold while its stacks sit in `LIFE`; the card info proxy reads only 1003, 076 12-03): GCG-65 (test)
 
 - [ ] client recovery (IDA: what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
 - [ ] client recovery (IDA: the Wonderland play messages main lacks, with those plays): QST-145 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: the 7.2 widget config of 220133, which the pack's `ConfigWidgetNew` lacks, 059 12-03): QST-59 (test)
 - [ ] client recovery (the version dump, then IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: trace RVA 0xBDB6C30, the `AvatarChangeAnimHashReq` builder, with its caller while switching avatars and walking, sprinting and standing; caller 0xA9B2FA0 is an animator state event, 0x10FF4490 the humanoid move tick, 009 12-04): ACC-297 (test)
 - [ ] client recovery (a runtime read of the 7.2 client at worktop 102001 of group 133314102, gadget 70350082, which appears with `is_enable_interact` and option 177 but shows no prompt while worktops of 70360001 do: read its gadget row's flag at offset 0x68 (`AEJOIFBFFLF`, a column 3.4 lacks, set on 160 gadgets among them the other sandworm starters 70350083 and 70350084; the interaction component's own interact check reads no gadget row), whether its interaction component lists option 177, and whether its field (`CircleR1.5`, `AllAvatars`) reports the avatar inside, C-27): DUN-14 (test), DUN-15 (test)
@@ -623,21 +626,16 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: which table set the 7.2 Stellar Reunion page reads, whether a Reunion Gifts task's button claims its EXP and 7064 answers 6352, and the V2 request ids other than Reunion Gifts' (first gift, privilege info, video, 29902), 084): FUT-13
 - [ ] client recovery (a runtime read of the 7.2 client: which table set the 7.2 Reunion page reads, 084 open question 1): DUN-96 (test), WLD-397 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether the 7.2 page shows the V2 watchers' progress, 084 open question 2): QST-145 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its capacity is the wiki's three, `Fishtank.json` unreadable in the dump): HOM-56 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its born map, water height, fish scale and pose, `Fishtank.json` unreadable in the dump): HOM-56 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its capacity is the wiki's three, `Fishtank.json` unreadable in the dump; asked of lane D 12-06): HOM-56 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its born map, water height, fish scale and pose, `Fishtank.json` unreadable in the dump; asked of lane D 12-06): HOM-56 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether it boards a saurian through the vehicle interact world-gadget hears): QST-59 (test), QST-286 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; a monster's own level stands in, other targets get none, 045): CMB-109 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly; asked of lane D 12-06): PRO-133 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which of `EvtBeingHealedNotify`'s floats at 9 and 12 the heal number shows; its heal tag and its bool at 13 are read, 043 12-03): CMB-174 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: whether a vehicle landing's x and z are 0; 20 and 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` 84 both keep them, 048 12-03): WLD-400 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: when it sends a vehicle move in `MOTION_DESTROY_VEHICLE`, 048 12-03): WLD-421 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: whether the server adds `ChangePhlogistonMixin`'s `Add` mode `interval * speed` per tick, 045 12-03): ACC-305 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own, 045 12-03): ACC-305
-- [ ] client recovery (a runtime read of the 7.2 client: the overridden area level's readers left untraced, the reaction level coefficient's owner rule and the area level refresh's listeners, 045 12-03): CMB-33 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: when it sends a vehicle move in `MOTION_DESTROY_VEHICLE`, 048 12-03; asked of lane B 12-06): WLD-421 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own, 045 12-03; asked of lane B 12-06): ACC-305
 - [ ] client recovery (a runtime read of the 7.2 client: only the client's scripts reach the getters of `GetCityReputationMapInfoRsp` bools 2, 3 and 10, 009 12-04; live trace 11-28: the map does not call them): PRO-97
-- [ ] client recovery (the scene NPC born files, which the live pack lacks: the 7.2 client's `BinOutput/Scene/SceneNpcBorn`, each entry's NPC, room and position, read for a daily NPC's born positions): QST-297 (test)
-- [ ] client recovery (the Snezhnaya train curves, which no pack carries yet: the 7.2 client's LevelDesign curves written to `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, which the server reads; statically still unread: what a route line holds and which overall column is the called train, 045 "Snezhnaya trains"): CMB-173 (test)
-- [ ] client recovery (the 7.2 client's `Quest/Share/Q75145ShareConfig.lua`, which the live pack lacks: 7514502's transmit point 1, 059 12-04): QST-82 (test)
+- [ ] client recovery (the Snezhnaya train curves, which no pack carries yet: the 7.2 client's LevelDesign curves written to `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, which the server reads; statically still unread: what a route line holds and which overall column is the called train, 045 "Snezhnaya trains"; the curve dump asked of lane B 12-06): CMB-173 (test)
+- [ ] client recovery (the 7.2 client's `Quest/Share/Q75145ShareConfig.lua`, which the live pack lacks: 7514502's transmit point 1, 059 12-04; whether the client loads it at all asked of lane C 12-06): QST-82 (test)
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,147 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127, WLD-408 (test)
@@ -703,6 +701,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "On-gain chest drops"): ACC-303
 - [ ] server data (079 "Offering gadget ids"): FEA-140 (test)
 - [ ] server data (079 "Pari search hint gadgets"): FEA-173 (test)
+- [ ] server data (079 "Phlogiston wind refill": the 7.2 client applies none of an `Add` tick): ACC-305 (test)
 - [ ] server data (079 "Photo positions of later photo activities"): FEA-397
 - [ ] server data (079 "Platform exclusive gliders", gliders newer than 3.4): ACC-285
 - [ ] server data (079 "Platform exclusive weapon affixes", weapons newer than 3.4): CMB-153

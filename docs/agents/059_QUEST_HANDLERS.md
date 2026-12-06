@@ -3919,3 +3919,18 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   The config is client recovery (the 7.2 client holds it, as 058's 11-19 note says), not 079
   data. Test `a_parent_with_no_share_config_is_told_apart_from_a_missing_point`, seen failing
   on a `todo!()` first. In-game: QST-82's 7514502 check, waiting on that recovery.
+- [12-06-2026] (07:59:28) On `docs/client-recovery-12-06-4`, client recovery (runtime read of the
+  7.2 client, passive; nothing for 079): widget 220133 has a widget config. The client's widget
+  manager keeps 132 configs by material, 28 more than the pack's `ConfigWidgetNew` (101516,
+  200005 to 200007 and most of 220114 to 220139). 220133's config extends the root widget config
+  class directly with one number field of its own (8), a class no pack row uses, so its 7.2
+  `$type` and name stay unknown. Its root fields read: `tags` `[ActionPanel]`, `cdGroup` 19 (the
+  cooldown group of 220110), `isConsumeMaterial` false, business type 1 (220113's `Activity` is
+  2). Its runtime widget takes quick use button calls. So 220133 sits in the quick use slot like
+  any `ActionPanel` widget, which fits the slotted reading of `SPECIFIC_WIDGET_ATTACHED`. Built
+  next: a pack row for 220133 with those fields, then lifting `UNBUILT_WIDGET_ATTACH` (QST-59).
+- [12-06-2026] (08:25:00) On `docs/client-recovery-12-06-4`, QST-82's share config: a passive
+  trace of the 7.2 client's Lua loader (`MoleMole.LuaManager.LoadCustomLuaFile` and its by-hash
+  twin) saw no load across a scene change, so the client either caches its scripts or loads a
+  quest's share config only with the quest. Whether it loads `Q75145ShareConfig` at all is queued
+  for an in-game lane with 7514502 accepted; no load would make 7514502's point 1 server data.

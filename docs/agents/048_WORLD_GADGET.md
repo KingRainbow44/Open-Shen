@@ -4377,3 +4377,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   failing first), `a_load_that_cleans_the_saved_suite_drops_the_waiting_boss_death`,
   `a_boss_death_a_chest_took_is_not_saved_for_a_second_chest` and
   `a_boss_death_restored_into_a_restarted_scene_clock_still_counts_as_fresh`.
+- [12-06-2026] (08:15:00) On `docs/client-recovery-12-06-4`, WLD-400: the landing's x and z no
+  longer gate its check. 039's `landing_pos` takes 20 and 84 alike and keeps the rider's x and z
+  on a landing at 0, and a landing with a position is applied as sent, so the seated rider stays
+  on the boat whichever the 7.2 client sends. The check now records the state and the x and z
+  from the gate trace instead of waiting on a runtime read.
