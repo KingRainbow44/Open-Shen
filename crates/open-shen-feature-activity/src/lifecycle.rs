@@ -304,7 +304,7 @@ pub(crate) fn settle_activity(
     }
 }
 
-/// An earlier schedule's record makes way for a new one: no settle event, nothing left behind.
+/// An earlier schedule's record makes way for a new one; an open one ends as official `settle`.
 fn drop_record(
     world: &mut World,
     player: Entity,
@@ -315,8 +315,8 @@ fn drop_record(
     let held = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity))
-        .map(|record| (record.is_open(), record.end <= now));
-    let Some((open, ended)) = held else {
+        .map(|record| (record.is_open(), record.end <= now, record.schedule_id));
+    let Some((open, ended, schedule_id)) = held else {
         return;
     };
 
@@ -334,6 +334,15 @@ fn drop_record(
     release(world, player, &data, activity);
     if let Some(mut activities) = world.get_mut::<Activities>(player) {
         activities.records.remove(&activity);
+    }
+
+    if open && let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
+        let settled = ActivitySettled {
+            uid,
+            activity_id: activity,
+            schedule_id,
+        };
+        emit(world, settled);
     }
 }
 
@@ -695,6 +704,21 @@ mod tests {
             WatcherId::new(WatcherKind::Activity, WATCHER),
         );
         assert_eq!(live.map(|live| live.cur), Some(0));
+    }
+
+    #[test]
+    fn a_new_schedule_replacing_a_live_record_settles_the_old_schedule_once() {
+        let mut harness = Harness::open(BANNER);
+
+        harness.apply_next(vec![month(2, BANNER)]);
+        harness.apply_next(vec![month(2, BANNER)]);
+
+        let replaced = ActivitySettled {
+            uid: UID,
+            activity_id: ActivityId(BANNER),
+            schedule_id: ActivityScheduleId(1),
+        };
+        assert_eq!(harness.caught().settled, [replaced]);
     }
 
     #[test]
