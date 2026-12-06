@@ -1730,7 +1730,11 @@ scrambled key, each with a repeat count.
     `cond_count` 11) carries each side's whole reserve in `GCGAskDuelRsp`'s duel; 7.2 has no
     `cur_waiting_index`, so the entered count reaches the client only through
     `GCGMsgWaitingListChange`. How the 7.2 client shows the reserve and an entry is not
-    recovered (client recovery: a runtime read of the duel page's waiting list).
+    recovered (client recovery: a runtime read of the duel page's waiting list). Static, 12-06:
+    the duel load (0x14F5BFFD0) hands the list to the side's setter (0x14D2386B0), which keeps
+    it as pairs of uint32 in the side's list at 0x38; the duel's PVE info panel
+    (`MonoGcgUIActiveProxyPveInfo`) has a reinforcement tip (`PveTipsReinforce`) beside its wave,
+    round and score tips, driven by the proxy's declared values, not traced to that list.
   - Every AI deck (built 12-03-2026): official 3.4 `GCGGameMode::initController` runs
     `initCardGroup` for any seat with a deck id, and it adds every `waiting_character_list` entry
     to the side's waiting zone whatever the business type. Multi does the same for the AI seat's
