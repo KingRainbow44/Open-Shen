@@ -406,17 +406,18 @@ impl KcpServer {
             count_segments(&mut self.rejections, rejection, segments, from);
         }
 
+        while let Some(message) = session.control.recv() {
+            if session.linger.is_none() {
+                self.events.push_back(KcpEvent::Message { conv, message });
+            }
+        }
+
         // Acks leave now, not on the next tick: the 7.x client shows its ping from them.
         let mut out = transmit_to(&mut self.transmits, from);
         session
             .control
             .update(clock::millis_since(self.epoch, now), &mut out);
         session.control.flush(&mut out);
-        while let Some(message) = session.control.recv() {
-            if session.linger.is_none() {
-                self.events.push_back(KcpEvent::Message { conv, message });
-            }
-        }
         Ok(())
     }
 
@@ -1018,6 +1019,32 @@ mod tests {
         assert!(harness.transmits().is_empty());
         harness.server.set_accepting(Accepting::Yes);
         harness.connect(A);
+    }
+
+    #[test]
+    fn acks_advertise_the_window_after_the_messages_are_drained() {
+        let config = KcpConfig {
+            receive_window: 8,
+            ..KcpConfig::default()
+        };
+        let mut harness = Harness::with(config);
+        let (_, mut client) = harness.connected_client(A);
+        for index in 0..8u8 {
+            client.send(&[index; 20]).unwrap();
+        }
+        harness.deliver(10, A, &flushed(&mut client));
+
+        let mut windows = Vec::new();
+        for datagram in segments(&harness.transmits()) {
+            let mut rest = datagram.as_slice();
+            while !rest.is_empty() {
+                let (decoded, tail) = segment::decode(rest, HeaderForm::Checked).unwrap();
+                windows.push(decoded.header.wnd);
+                rest = tail;
+            }
+        }
+        assert!(windows.len() >= 8, "{windows:?}");
+        assert!(windows.iter().all(|wnd| *wnd == 8), "{windows:?}");
     }
 
     #[test]
