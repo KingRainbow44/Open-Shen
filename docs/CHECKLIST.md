@@ -185,6 +185,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   server-side (official GM `FISHING CAST`), so the catch checks can run. The 7.2 client bites only
   with a bobber out (A-33), so it now also chooses at once while the rod is cast. Tests: ACC-323,
   then FEA-177, WLD-290.
+- [ ] **CAT-4** (fixed for rerun) Under a load average of about 45 the all-in-one stalled for 21 s;
+  both ends of the in-process tunnel then lost on `PingTimeout` and node took every server down on
+  `heartbeat_missed`, closing every session. The tunnel and node no longer count their own stall
+  as the peer's silence (013, 028). Tests: PLT-140.
 - [ ] **A-17** (fixed for rerun) The final `FungusFighterTrainingGallerySettleNotify` went out
   before `DungeonSettleNotify`; official settles the dungeon first, and now so do we. Tests: FEA-267.
 - [ ] **D-21** (built) `dailytask claim` takes the day's commission score reward as Katheryne's
@@ -527,7 +531,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.9** Node: the region registry and login arbitration (5 tests): PLT-100, PLT-102, PLT-107, PLT-109
 - [ ] **PLT 14.10** Dbgate: the region's database door (5 tests): PLT-111, PLT-116, PLT-117, PLT-118, PLT-119
 - [ ] **PLT 14.11** Storage backends and the save blob (3 tests): PLT-125
-- [ ] **PLT 14.13** The gate to game tunnel (1 test): PLT-143
+- [ ] **PLT 14.13** The gate to game tunnel (3 tests): PLT-140, PLT-143
 - [ ] **PLT 14.14** Game engine core: ECS, signals, timers and persistence (2 tests): PLT-151, PLT-263
 - [ ] **PLT 14.15** The Lua VM (4 tests): PLT-157, PLT-161, PLT-160, PLT-164
 - [ ] **PLT 14.16** The resource pack (4 tests): PLT-165, PLT-167, PLT-176
