@@ -282,6 +282,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **A-41** (reworded for rerun) The crystal's 1598 refusal opened an empty toast. Fixed for
   rerun: no server change, as official 3.4 answers 1598 the same way; the 7.2 client toasts 1598
   on its own but has no text for it, so the check now expects the empty toast. Tests: FEA-322.
+- [ ] **B-66** (reworded for rerun) Group 133107087's load trigger asked `RefreshGroup` for suite
+  1, but the group stayed on its `ban_refresh` suite 2. Fixed for rerun: no server change, as
+  official 3.4 only keeps suite 1 as the target on the first ask and moves on the second ask or an
+  expired refresh on load; the check now reloads the group twice. Tests: WLD-187.
+- [ ] **B-67** (reworded for rerun) Dungeon 1001 swapped the player's own level 36 Amber for trial
+  Amber. Fixed for rerun: no server change, as official 3.4 keeps a fielded formal avatar only
+  when it weighs at least the trial's combat force, and on world level 3 trial 1 is level 34 with
+  template gear; the check now runs on world level 0, where the trial stays at level 5. Tests:
+  ACC-169.
 
 ## 2. Unbuilt work
 
