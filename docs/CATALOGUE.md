@@ -16814,7 +16814,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - [x] **In-game:** as B, kick A from the co-op menu; A's client toasts "World host has
     disconnected" (the 7.2 kick toast), then loads into A's own world behind "Co-Op team has been
     changed, returning to your own world...".
-  - [ ] **In-game:** A joins B's world, enters a co-op domain with B and leaves it; B kicks A. A
+  - [x] **In-game:** A joins B's world, enters a co-op domain with B and leaves it; B kicks A. A
     loads at the spot it left its own world from, not at B's domain entrance.
 - [x] **MP-29** "Return to Single-Player" for a lone host turns the world single at once (`WorldDataNotify`, `PlayerQuitFromMpNotify`, `ClientReconnectNotify`) and the client reconnects into single-player with its full team.
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
