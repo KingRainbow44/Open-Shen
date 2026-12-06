@@ -16716,7 +16716,7 @@ Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `so
   - [x] **In-game:** send a global mail through admin; an existing account receives it at next login, and an account created afterwards does not.
   - [ ] **In-game:** with two players online, on two game servers if the region has them, send a global mail through admin; both mailboxes list it without a relog.
 - [x] **MP-48** A mail to an account not yet saved is accepted (dbgate's `player.exists`), not refused as a missing player.
-  - [ ] **In-game:** create an account and log in, then before its first save send it a text mail through admin; the send succeeds and the mailbox lists it.
+  - [x] **In-game:** create an account and log in, then before its first save send it a text mail through admin; the send succeeds and the mailbox lists it.
 - [x] **MP-49** An admin or global mail carries at most 20 items, as official muip; a game mail 50.
   - [x] **In-game:** send a mail with 21 items through admin; it is refused with `MAIL_ITEM_NUM_EXCEED`. With 20 items it arrives and claiming adds all twenty.
 - [x] **MP-50** A claim stuck mid-grant is resent under its stored request id by the retry task, so the items arrive once.
@@ -17664,7 +17664,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** `open-shen-cli player setprop <uid> <prop> <value>` naming the Mora currency prop and a new amount; the bag shows exactly that amount of Mora.
 - [x] **PLT-291** `player quest <uid> accept|finish <id> [--force]` accepts or finishes a quest as the console does; `--force` accepts past the startability gate and is refused on a finish.
   - unit-tested: cli `quest_parses_uid_action_id_and_force`
-  - [ ] **In-game:** on an account at the end of main quest 353, `open-shen-cli player quest <uid> accept 35501`, then `player quest <uid> finish <its running step>`, then let a team member fall and run `player heal <uid>`; each prints the console's line (`accepted quest`, `finished quest`, `healed <n> avatars`) and the quest log and HP bars change as they do for the console's `quest` and `heal`.
+  - [x] **In-game:** on an account at the end of main quest 353, `open-shen-cli player quest <uid> accept 35501`, then `player quest <uid> finish <its running step>`, then let a team member fall and run `player heal <uid>`; each prints the console's line (`accepted quest`, `finished quest`, `healed <n> avatars`) and the quest log and HP bars change as they do for the console's `quest` and `heal`.
 - [x] **PLT-292** `player heal <uid>` heals and revives the team (run by PLT-291's check).
   - unit-tested: cli `heal_parses_the_uid`
 - [x] **PLT-293** `player godmode <uid> on|off` keeps the team from taking damage.
