@@ -10,15 +10,15 @@ use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{dbgate, node};
 use open_shen_transport::proto::{
     AppendGachaRecordsReq, AppendGachaRecordsRsp, AppendOfflineOpReq, AppendOfflineOpRsp,
-    AppendResult, BanUidReq, BlockSaveResult, DeleteBlocksReq, DeleteBlocksRsp,
-    DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, DeleteMultiBlobReq, DeleteMultiBlobRsp,
-    FindPlayerReq, FindPlayerRsp, GetPlayerUidReq, GetPlayerUidRsp, HoldLoginsReq, ImportPlayerReq,
-    ImportPlayerRsp, ListDeadOfflineOpsReq, ListDeadOfflineOpsRsp, ListGachaRecordsReq,
-    ListGachaRecordsRsp, ListOfflineOpsReq, ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp,
-    LoadHomeReq, LoadHomeRsp, LoadMultiBlobsReq, LoadMultiBlobsRsp, LoadPlayerReq, LoadPlayerRsp,
-    ParkOfflineOpReq, ParkOfflineOpRsp, PlayerExistsRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq,
-    SaveHomeRsp, SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp,
-    TrimOfflineOpsReq, TrimOfflineOpsRsp, UidReq, UidStandingRsp,
+    AppendResult, BanUidReq, BlockSaveResult, DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp,
+    DeleteMultiBlobReq, DeleteMultiBlobRsp, FindPlayerReq, FindPlayerRsp, GetPlayerUidReq,
+    GetPlayerUidRsp, HoldLoginsReq, ImportBlocksReq, ImportPlayerReq, ImportPlayerRsp,
+    ListDeadOfflineOpsReq, ListDeadOfflineOpsRsp, ListGachaRecordsReq, ListGachaRecordsRsp,
+    ListOfflineOpsReq, ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp, LoadHomeReq, LoadHomeRsp,
+    LoadMultiBlobsReq, LoadMultiBlobsRsp, LoadPlayerReq, LoadPlayerRsp, ParkOfflineOpReq,
+    ParkOfflineOpRsp, PlayerExistsRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp,
+    SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq,
+    TrimOfflineOpsRsp, UidReq, UidStandingRsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Request, Responder, Rpc,
@@ -32,11 +32,11 @@ use tracing::{Instrument, debug, error, info, warn};
 use crate::config::DbgateConfig;
 use crate::convert::{self, InvalidRequest};
 use crate::lanes::{Job, LaneKey, Lanes, SupersedeTable};
-use crate::ops::{self, AppendOutcome, SaveResult};
+use crate::ops::{self, AppendOutcome, ImportError, SaveResult};
 use crate::paging::LoginPages;
 
 const SUCC: i32 = Retcode::SUCC.0;
-/// Under node's 60 s hold cap; a retried delete or import only extends the hold.
+/// Under node's 60 s hold cap; each import step renews it.
 const OFFLINE_HOLD_MS: u32 = 30_000;
 
 type Work<R> = Pin<Box<dyn Future<Output = Result<R, DataError>> + Send>>;
@@ -57,11 +57,21 @@ const MULTI_OR_GAME: &[ServiceKind] = &[ServiceKind::Multi, ServiceKind::Game];
 enum JobError {
     Data(DataError),
     NodeUnavailable(BrokerError),
+    BlockMoved(BlockId),
 }
 
 impl From<DataError> for JobError {
     fn from(error: DataError) -> Self {
         Self::Data(error)
+    }
+}
+
+impl From<ImportError> for JobError {
+    fn from(error: ImportError) -> Self {
+        match error {
+            ImportError::Data(error) => Self::Data(error),
+            ImportError::BlockMoved(block_id) => Self::BlockMoved(block_id),
+        }
     }
 }
 
@@ -76,7 +86,6 @@ pub(crate) struct Shared {
     first_uid: Uid,
     block_page: u32,
     max_blocks_per_save: usize,
-    max_blocks_per_delete: usize,
     delete_grace: Duration,
     drain_timeout: Duration,
     node_hold_timeout: Duration,
@@ -94,7 +103,6 @@ impl Shared {
             first_uid: Uid(config.first_uid),
             block_page: config.block_page,
             max_blocks_per_save: config.max_blocks_per_save,
-            max_blocks_per_delete: config.max_blocks_per_delete,
             delete_grace: Duration::from_secs(config.delete_grace_secs),
             drain_timeout: Duration::from_millis(config.drain_timeout_ms),
             node_hold_timeout: config.node_hold_timeout,
@@ -201,10 +209,26 @@ pub(crate) async fn subscribe(
         .await?;
     listeners
         .add(
-            "player.import",
+            "player.import.begin",
             ADMIN,
-            &dbgate::PLAYER_IMPORT,
-            import_player,
+            &dbgate::PLAYER_IMPORT_BEGIN,
+            import_begin,
+        )
+        .await?;
+    listeners
+        .add(
+            "player.import.blocks",
+            ADMIN,
+            &dbgate::PLAYER_IMPORT_BLOCKS,
+            import_blocks,
+        )
+        .await?;
+    listeners
+        .add(
+            "player.import.commit",
+            ADMIN,
+            &dbgate::PLAYER_IMPORT_COMMIT,
+            import_commit,
         )
         .await?;
     listeners
@@ -239,9 +263,6 @@ pub(crate) async fn subscribe(
         .await?;
     listeners
         .add("block.save", GAME, &dbgate::BLOCK_SAVE, save_blocks)
-        .await?;
-    listeners
-        .add("block.delete", ADMIN, &dbgate::BLOCK_DELETE, delete_blocks)
         .await?;
     listeners
         .add("home.load", GAME, &dbgate::HOME_LOAD, load_home)
@@ -423,6 +444,12 @@ async fn run_job<R: Message + Sync>(
                 .fail(FailStatus::Unavailable, "node unreachable")
                 .await;
             (failed, "node_unavailable")
+        }
+        Err(JobError::BlockMoved(block_id)) => {
+            let moved = ImportError::BlockMoved(block_id).to_string();
+            warn!("{operation} stopped: {moved}");
+            let failed = responder.fail(FailStatus::Internal, &moved).await;
+            (failed, "block_moved")
         }
     };
     match sent {
@@ -627,32 +654,6 @@ fn save_blocks(
     }))
 }
 
-fn delete_blocks(
-    shared: &Shared,
-    req: DeleteBlocksReq,
-) -> Result<Planned<DeleteBlocksRsp>, InvalidRequest> {
-    let (uid, ids) = convert::block_deletes(req, shared.max_blocks_per_delete)?;
-    let (store, broker) = (Arc::clone(&shared.store), shared.broker.clone());
-    let hold_timeout = shared.node_hold_timeout;
-    Ok(Planned::with_job_error(LaneKey::Player(uid), async move {
-        let held = hold_offline(&broker, uid, hold_timeout).await?;
-        if held != SUCC {
-            debug!("block delete for uid {uid} refused by node: retcode {held}");
-            return Ok(DeleteBlocksRsp {
-                retcode: held,
-                ..DeleteBlocksRsp::default()
-            });
-        }
-        let deleted = store.delete_blocks(uid, &ids).await?;
-        info!("deleted {deleted} of {} blocks of uid {uid}", ids.len());
-        Ok(DeleteBlocksRsp {
-            retcode: SUCC,
-            deleted: u32::try_from(deleted).unwrap_or(u32::MAX),
-            ..DeleteBlocksRsp::default()
-        })
-    }))
-}
-
 /// Node's retcode: `SUCC` leaves the uid held offline, `ANOTHER_LOGIN` while it is online.
 async fn hold_offline(broker: &Broker, uid: Uid, timeout: Duration) -> Result<i32, JobError> {
     let hold = HoldLoginsReq {
@@ -853,33 +854,70 @@ fn player_exists(shared: &Shared, req: UidReq) -> Result<Planned<PlayerExistsRsp
     }))
 }
 
-fn import_player(
+fn import_begin(
     shared: &Shared,
     req: ImportPlayerReq,
 ) -> Result<Planned<ImportPlayerRsp>, InvalidRequest> {
-    let import = convert::import(req, shared.max_blocks_per_save)?;
+    let import = convert::import(req)?;
+    let uid = import.uid;
+    let store = Arc::clone(&shared.store);
+    Ok(held_import(shared, uid, async move {
+        Ok(ops::begin_import(&store, &import).await?)
+    }))
+}
+
+fn import_blocks(
+    shared: &Shared,
+    req: ImportBlocksReq,
+) -> Result<Planned<ImportPlayerRsp>, InvalidRequest> {
+    let page = convert::import_blocks(req)?;
+    let uid = page.uid;
+    let store = Arc::clone(&shared.store);
+    Ok(held_import(shared, uid, async move {
+        Ok(ops::import_blocks(&store, page, UnixMillis::now()).await?)
+    }))
+}
+
+fn import_commit(
+    shared: &Shared,
+    req: ImportPlayerReq,
+) -> Result<Planned<ImportPlayerRsp>, InvalidRequest> {
+    let import = convert::import(req)?;
     let (uid, version) = (import.uid, import.expected.0 + 1);
-    let (store, broker) = (Arc::clone(&shared.store), shared.broker.clone());
+    let store = Arc::clone(&shared.store);
+    Ok(held_import(shared, uid, async move {
+        let result = ops::commit_import(&store, import, UnixMillis::now()).await?;
+        record_save("player", &format_args!("uid {uid}"), version, result);
+        Ok(result)
+    }))
+}
+
+/// Runs `step` only once node holds the uid offline; node's refusal is the reply's retcode.
+fn held_import(
+    shared: &Shared,
+    uid: Uid,
+    step: impl Future<Output = Result<SaveResult, JobError>> + Send + 'static,
+) -> Planned<ImportPlayerRsp> {
+    let broker = shared.broker.clone();
     let hold_timeout = shared.node_hold_timeout;
-    Ok(Planned::with_job_error(LaneKey::Player(uid), async move {
+    Planned::with_job_error(LaneKey::Player(uid), async move {
         let held = hold_offline(&broker, uid, hold_timeout).await?;
         if held != SUCC {
-            debug!("import of uid {uid} refused by node: retcode {held}");
+            debug!("import step for uid {uid} refused by node: retcode {held}");
             return Ok(ImportPlayerRsp {
                 retcode: held,
                 ..ImportPlayerRsp::default()
             });
         }
-        let result = ops::import_player(&store, import, UnixMillis::now()).await?;
-        record_save("player", &format_args!("uid {uid}"), version, result);
-        let (result, stored_data_version) = convert::save_result(result);
+
+        let (result, stored_data_version) = convert::save_result(step.await?);
         Ok(ImportPlayerRsp {
             retcode: SUCC,
             result,
             stored_data_version,
             ..ImportPlayerRsp::default()
         })
-    }))
+    })
 }
 
 fn ban(shared: &Shared, req: BanUidReq) -> Result<Planned<UidStandingRsp>, InvalidRequest> {

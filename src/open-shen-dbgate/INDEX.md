@@ -10,8 +10,7 @@ queue-group rpcs.
 
 ---
 
-- `src/config.rs`: `[dbgate]` (`DbgateConfig`, `[dbgate.database]`, the block save and delete
-  limits), `load_config` and its checks (`max_connections` above 0, `lanes` at most a set one;
+- `src/config.rs`: `[dbgate]` (`DbgateConfig`, `[dbgate.database]`, the block save limit), `load_config` and its checks (`max_connections` above 0, `lanes` at most a set one;
   it also takes `[broker] heartbeat_interval_ms`, 0 refused, as `heartbeat_interval`, and
   `[broker] request_timeout_ms`, capped at `max_node_hold_ms`, as `node_hold_timeout`).
 - `src/convert.rs`: `InvalidRequest`, request validation and the proto to row conversions both
@@ -22,14 +21,14 @@ queue-group rpcs.
   `load_config` re-export.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/ops.rs`: One function per operation over a `Store`: uid lookup, loads, saves with blob
-  verification, offline ops, find, import, bans, deletes, wish history.
+  verification, offline ops, find, the staged import (begin, block pages, commit), bans, deletes, wish history.
 - `src/paging.rs`: `BlockPage`, the block page cursor rule and `LoginPages`, the block pages
   each login took.
 - `src/purge.rs`: `run_purge`, the hourly purge of deleted players past their grace.
 - `src/service.rs`: `Shared`, `subscribe` and `Serving`: one listener per subject (`player.exists`
-  for multi, the `player_uid` row official muip's `isUidExist` reads), the caller kind check, validation, lane submit, the supersede skip, the block delete's and import's node hold, replies,
+  for multi, the `player_uid` row official muip's `isUidExist` reads), the caller kind check, validation, lane submit, the supersede skip, each import step's node hold, replies,
   metrics and the shutdown drain.
 - `tests/ops.rs`: The operations against an in-memory SQLite `Store`.
 - `tests/service.rs`: `run` on the in-process broker: a uid existing before any save, undecodable
   requests, two instances on one
-  SQLite file, node registration and supersede, block delete and import against a stub node.
+  SQLite file, node registration and supersede, import steps against a stub node.

@@ -8,9 +8,9 @@ use open_shen_dbgate::{DbgateConfig, DbgateError, run};
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{dbgate, node};
 use open_shen_transport::proto::{
-    AppendOfflineOpReq, BlockData, DeleteBlocksReq, FindPlayerRsp, GetPlayerUidReq,
-    HeartbeatResult, HoldLoginsRsp, ImportPlayerReq, ListGachaRecordsReq, LoadBlocksReq,
-    LoadPlayerReq, RegisterServerRsp, SaveBlocksReq, SavePlayerReq, SaveResult, ServerHeartbeatRsp,
+    AppendOfflineOpReq, BlockData, FindPlayerRsp, GetPlayerUidReq, HeartbeatResult, HoldLoginsRsp,
+    ImportBlocksReq, ImportPlayerReq, ListGachaRecordsReq, LoadBlocksReq, LoadPlayerReq,
+    RegisterServerRsp, SaveBlocksReq, SavePlayerReq, SaveResult, ServerHeartbeatRsp,
     TrimOfflineOpsReq, UidReq,
 };
 use open_shen_transport::{
@@ -128,11 +128,14 @@ async fn stored_block_ids(db: &TempDb) -> Vec<u32> {
         .collect()
 }
 
-fn delete_blocks(ids: &[u32]) -> DeleteBlocksReq {
-    DeleteBlocksReq {
+/// A commit of a player never saved, keeping `ids`; the blocks the store holds besides go.
+fn import_commit(ids: &[u32]) -> ImportPlayerReq {
+    let blob = SealedBlob::seal(BlobKind::Player, b"imported").unwrap();
+    ImportPlayerReq {
         uid: UID,
+        blob: blob.as_bytes().to_vec(),
         block_ids: ids.to_vec(),
-        ..DeleteBlocksReq::default()
+        ..ImportPlayerReq::default()
     }
 }
 
@@ -427,107 +430,24 @@ async fn a_superseded_dbgate_shuts_down() {
     assert!(matches!(ended.unwrap(), Err(DbgateError::Superseded)));
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn block_delete_for_an_online_uid_is_refused_with_another_login() {
-    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
-    let node = broker(&bus, ServiceKind::Node, 1);
-    let hold = node.route(&node::PLAYER_HOLD);
-    let mut hold = node.serve(&hold, node_group()).await.unwrap();
-    let served = start(&bus, 1, &db, &shutdown);
-    let game = broker(&bus, ServiceKind::Game, 1);
-    until_served(&game).await;
-    save_blocks(&game, [1, 2]).await;
-
-    let admin = broker(&bus, ServiceKind::Admin, 1);
-    let req = delete_blocks(&[1]);
-    let delete = once_served(&admin, &dbgate::BLOCK_DELETE, &req);
-    let online = async {
-        let request = tokio::time::timeout(WAIT, hold.next())
-            .await
-            .unwrap()
-            .unwrap();
-        let refused = HoldLoginsRsp {
-            retcode: Retcode::ANOTHER_LOGIN.0,
-            ..HoldLoginsRsp::default()
-        };
-        request.reply(&refused).await.unwrap();
-    };
-    let (reply, ()) = tokio::join!(delete, online);
-    let reply = reply.unwrap();
-    assert_eq!(
-        (reply.retcode, reply.deleted),
-        (Retcode::ANOTHER_LOGIN.0, 0)
-    );
-    assert_eq!(stored_block_ids(&db).await, [1, 2]);
-    shutdown.cancel();
-    served.await.unwrap().unwrap();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn block_delete_takes_the_hold_before_deleting() {
-    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
-    let node = broker(&bus, ServiceKind::Node, 1);
-    let hold = node.route(&node::PLAYER_HOLD);
-    let mut hold = node.serve(&hold, node_group()).await.unwrap();
-    let served = start(&bus, 1, &db, &shutdown);
-    let game = broker(&bus, ServiceKind::Game, 1);
-    until_served(&game).await;
-    save_blocks(&game, [1, 2]).await;
-
-    let admin = broker(&bus, ServiceKind::Admin, 1);
-    let req = delete_blocks(&[1, 9]);
-    let delete = once_served(&admin, &dbgate::BLOCK_DELETE, &req);
-    let held = async {
-        let request = tokio::time::timeout(WAIT, hold.next())
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(request.sender.kind, ServiceKind::Dbgate);
-        assert_eq!(
-            (request.message.uid, request.message.hold_ms),
-            (UID, 30_000)
-        );
-        assert_eq!(
-            stored_block_ids(&db).await,
-            [1, 2],
-            "deleted before the hold"
-        );
-        let granted = HoldLoginsRsp {
-            retcode: Retcode::SUCC.0,
-            ..HoldLoginsRsp::default()
-        };
-        request.reply(&granted).await.unwrap();
-    };
-    let (reply, ()) = tokio::join!(delete, held);
-    let reply = reply.unwrap();
-    assert_eq!((reply.retcode, reply.deleted), (Retcode::SUCC.0, 1));
-    assert_eq!(stored_block_ids(&db).await, [2]);
-    shutdown.cancel();
-    served.await.unwrap().unwrap();
-}
-
-fn import_blocks(ids: &[u32]) -> ImportPlayerReq {
+fn import_page(ids: &[u32]) -> ImportBlocksReq {
     let blob = SealedBlob::seal(BlobKind::Block, b"imported").unwrap();
     let blocks = ids.iter().map(|&block_id| BlockData {
         block_id,
         blob: blob.as_bytes().to_vec(),
         ..BlockData::default()
     });
-    ImportPlayerReq {
+    ImportBlocksReq {
         uid: UID,
-        blob: SealedBlob::seal(BlobKind::Player, b"imported")
-            .unwrap()
-            .as_bytes()
-            .to_vec(),
         blocks: blocks.collect(),
-        ..ImportPlayerReq::default()
+        ..ImportBlocksReq::default()
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_admin_import_writes_the_blocks_once_node_grants_the_hold() {
+async fn an_import_page_writes_its_blocks_only_once_node_grants_the_hold() {
     for (hold, blocks) in [
-        (Retcode::SUCC, vec![2, 3]),
+        (Retcode::SUCC, vec![1, 2, 3]),
         (Retcode::ANOTHER_LOGIN, vec![1, 2]),
     ] {
         let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
@@ -540,13 +460,18 @@ async fn an_admin_import_writes_the_blocks_once_node_grants_the_hold() {
         save_blocks(&game, [1, 2]).await;
 
         let admin = broker(&bus, ServiceKind::Admin, 1);
-        let req = import_blocks(&[2, 3]);
-        let import = once_served(&admin, &dbgate::PLAYER_IMPORT, &req);
+        let req = import_page(&[2, 3]);
+        let page = once_served(&admin, &dbgate::PLAYER_IMPORT_BLOCKS, &req);
         let answered = async {
             let request = tokio::time::timeout(WAIT, holds.next())
                 .await
                 .unwrap()
                 .unwrap();
+            assert_eq!(request.sender.kind, ServiceKind::Dbgate);
+            assert_eq!(
+                (request.message.uid, request.message.hold_ms),
+                (UID, 30_000)
+            );
             assert_eq!(
                 stored_block_ids(&db).await,
                 [1, 2],
@@ -558,7 +483,7 @@ async fn an_admin_import_writes_the_blocks_once_node_grants_the_hold() {
             };
             request.reply(&reply).await.unwrap();
         };
-        let (reply, ()) = tokio::join!(import, answered);
+        let (reply, ()) = tokio::join!(page, answered);
 
         let reply = reply.unwrap();
         assert_eq!(reply.retcode, hold.0);
@@ -571,7 +496,7 @@ async fn an_admin_import_writes_the_blocks_once_node_grants_the_hold() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn block_delete_without_a_node_is_unavailable_and_deletes_nothing() {
+async fn an_import_commit_without_a_node_is_unavailable_and_deletes_nothing() {
     let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
     let served = start(&bus, 1, &db, &shutdown);
     let game = broker(&bus, ServiceKind::Game, 1);
@@ -579,7 +504,7 @@ async fn block_delete_without_a_node_is_unavailable_and_deletes_nothing() {
     save_blocks(&game, [1]).await;
 
     let admin = broker(&bus, ServiceKind::Admin, 1);
-    let reply = once_served(&admin, &dbgate::BLOCK_DELETE, &delete_blocks(&[1])).await;
+    let reply = once_served(&admin, &dbgate::PLAYER_IMPORT_COMMIT, &import_commit(&[])).await;
     assert!(matches!(
         reply,
         Err(BrokerError::Remote {
@@ -593,7 +518,7 @@ async fn block_delete_without_a_node_is_unavailable_and_deletes_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn block_delete_gives_up_on_a_slow_node_before_the_caller_times_out() {
+async fn an_import_step_gives_up_on_a_slow_node_before_the_caller_times_out() {
     let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
     let node = broker(&bus, ServiceKind::Node, 1);
     let hold = node.route(&node::PLAYER_HOLD);
@@ -604,9 +529,9 @@ async fn block_delete_gives_up_on_a_slow_node_before_the_caller_times_out() {
     save_blocks(&game, [1]).await;
 
     let admin = broker(&bus, ServiceKind::Admin, 1);
-    let req = delete_blocks(&[1]);
-    let delete = once_served(&admin, &dbgate::BLOCK_DELETE, &req);
-    let (reply, unanswered) = tokio::join!(delete, hold.next());
+    let req = import_commit(&[]);
+    let commit = once_served(&admin, &dbgate::PLAYER_IMPORT_COMMIT, &req);
+    let (reply, unanswered) = tokio::join!(commit, hold.next());
     assert!(
         matches!(
             reply,

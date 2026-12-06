@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use open_shen_common::proto::{MailAttachment, MailBody, MailText, mail_body};
@@ -25,12 +27,13 @@ use crate::proto::{
     AccountIdReq, AccountInfo, AccountRsp, AddOfflineOpReq, AddOfflineOpRsp, AdminCommandReq,
     AuditEntry, BanAccountReq, BanUidReq, BlockData, CommandServersReq, CreateAccountReq,
     DeadOfflineOp, DeleteDeadOfflineOpReq, FindPlayerReq, GetAccountReq, GrantItems, HoldLoginsReq,
-    ImportPlayerReq, KickOutcome, KickPlayerReq, ListAuditReq, ListDeadOfflineOpsReq,
-    ListServersReq, ListSettingsReq, LoadBlocksReq, LoadPlayerReq, LocatePlayersReq, OfflineOp,
-    OnlineCountReq, PlayerLocation, PlayerPresence, PlayerRowSummary, PutSettingReq,
-    RemoveCalendarEntriesReq, ReplacePermissionsReq, RevokeGlobalMailReq, RunCommandReq,
-    SaveResult, SendGlobalMailReq, SendMailReq, ServerAnnounce, ServerInfo, SetCalendarEntriesReq,
-    SetPermissionsReq, UidReq, UidStandingRsp, find_player_req, get_account_req, offline_op,
+    ImportBlocksReq, ImportPlayerReq, ImportPlayerRsp, KickOutcome, KickPlayerReq, ListAuditReq,
+    ListDeadOfflineOpsReq, ListServersReq, ListSettingsReq, LoadBlocksReq, LoadPlayerReq,
+    LocatePlayersReq, OfflineOp, OnlineCountReq, PlayerLocation, PlayerPresence, PlayerRowSummary,
+    PutSettingReq, RemoveCalendarEntriesReq, ReplacePermissionsReq, RevokeGlobalMailReq,
+    RunCommandReq, SaveResult, SendGlobalMailReq, SendMailReq, ServerAnnounce, ServerInfo,
+    SetCalendarEntriesReq, SetPermissionsReq, UidReq, UidStandingRsp, find_player_req,
+    get_account_req, offline_op,
 };
 use crate::settings::{ClockSetting, StopServerWindow, clock_key, maintenance_key};
 use crate::typed::{Route, Rpc};
@@ -1424,7 +1427,7 @@ impl AdminRouter {
         }
     }
 
-    /// 035's import order: hold, check offline, then dbgate replaces row and blocks as one unit.
+    /// 035's import order: hold, check offline, then begin, block pages and commit in dbgate.
     async fn import(
         &self,
         scope: &Scope,
@@ -1447,23 +1450,51 @@ impl AdminRouter {
             return Err(must_be_offline());
         }
 
-        let blocks = player.blocks.into_iter().map(|block| BlockData {
-            block_id: block.block_id,
-            blob: block.blob,
-            ..BlockData::default()
-        });
-        let request = ImportPlayerReq {
+        let mut record = ImportPlayerReq {
             uid: uid.0,
             expected_data_version,
             nickname: player.nickname,
             level: player.level,
             blob: player.player_blob,
-            blocks: blocks.collect(),
             ..ImportPlayerReq::default()
         };
-        let rsp = self
-            .ask(dbgate::PLAYER_IMPORT.to(scope), &request, "dbgate")
+        self.import_step(dbgate::PLAYER_IMPORT_BEGIN.to(scope), &record)
             .await?;
+
+        for page in player.blocks.chunks(IMPORT_PAGE) {
+            let blocks = page.iter().map(|block| BlockData {
+                block_id: block.block_id,
+                blob: block.blob.clone(),
+                ..BlockData::default()
+            });
+            let request = ImportBlocksReq {
+                uid: uid.0,
+                expected_data_version,
+                blocks: blocks.collect(),
+                ..ImportBlocksReq::default()
+            };
+            self.import_step(dbgate::PLAYER_IMPORT_BLOCKS.to(scope), &request)
+                .await?;
+        }
+
+        record.block_ids = player.blocks.iter().map(|block| block.block_id).collect();
+        self.import_step(dbgate::PLAYER_IMPORT_COMMIT.to(scope), &record)
+            .await
+    }
+
+    /// The stored version once dbgate wrote the step; its refusals become operator errors.
+    async fn import_step<Q: Message>(
+        &self,
+        route: Result<Route<Q, ImportPlayerRsp>, crate::subject::SubjectError>,
+        request: &Q,
+    ) -> Result<u32, AdminError> {
+        let route = route.map_err(|error| AdminError::Internal(error.to_string()))?;
+        let context = Context::new_trace();
+        let rsp = self
+            .broker
+            .request_with_timeout(&route, request, &context, IMPORT_STEP_TIMEOUT)
+            .await
+            .map_err(import_error)?;
         if Retcode(rsp.retcode) == Retcode::ANOTHER_LOGIN {
             return Err(must_be_offline());
         }
@@ -1505,6 +1536,12 @@ impl AdminRouter {
 const LOCATE_ATTEMPTS: usize = 2;
 
 const IMPORT_HOLD_MS: u32 = 30_000;
+
+/// Past the 5 s broker default: a step waits on node's hold, then writes a whole page.
+const IMPORT_STEP_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// dbgate takes 30 at most; 16 of 029's largest sealed blocks stay far under the broker cap.
+const IMPORT_PAGE: usize = 16;
 
 /// dbgate's cap on a dead-letter page; a limit of 0 asks for it.
 const MAX_DEAD_LIST: u32 = 100;
@@ -1650,6 +1687,22 @@ fn maybe_queued(error: &BrokerError) -> bool {
     )
 }
 
+/// dbgate's own text for a moved block; `Unavailable` is node unreachable or a full lane.
+fn import_error(error: BrokerError) -> AdminError {
+    match error {
+        BrokerError::Remote {
+            status: FailStatus::Unavailable,
+            ..
+        } => AdminError::Unavailable("node or dbgate".to_owned()),
+        BrokerError::Remote {
+            status: FailStatus::Internal,
+            error,
+            ..
+        } => AdminError::Internal(error),
+        other => broker_error("dbgate", other),
+    }
+}
+
 fn broker_error(service: &'static str, error: BrokerError) -> AdminError {
     match error {
         BrokerError::NoResponders { .. } | BrokerError::Closed => {
@@ -1690,13 +1743,14 @@ mod tests {
         AppendAuditReq, AppendAuditRsp, AuditKind, AuditResult, AvatarRenameAuditResult, BlockData,
         CalendarKeyBin, ChargeBack, CommandServersRsp, CreateAccountRsp, DeleteDeadOfflineOpReq,
         DeleteDeadOfflineOpRsp, FieldRemapEntry, FindPlayerRsp, GetAccountRsp, HoldLoginsReq,
-        HoldLoginsRsp, ImportPlayerReq, ImportPlayerRsp, KickPlayerRsp, ListAuditRsp,
-        ListDeadOfflineOpsRsp, ListServersRsp, LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq,
-        LoadPlayerRsp, LocatePlayersRsp, OnlineCountRsp, ProtoLoadSchemaReq, ProtoLoadSchemaRsp,
-        ProtoRemapReq, ProtoRemapRsp, PutSettingReq, PutSettingRsp, RemoveCalendarEntriesRsp,
-        ReplacePermissionsRsp, ResetAvatarRename, ResetAvatarRenameReason, RevokeGlobalMailRsp,
-        RunCommandRsp, SaveResult, SendGlobalMailRsp, SendMailRsp, ServerStatus,
-        SetCalendarEntriesRsp, SetPermissionsRsp, UidReq, online_count_rsp,
+        HoldLoginsRsp, ImportBlocksReq, ImportPlayerReq, ImportPlayerRsp, KickPlayerRsp,
+        ListAuditRsp, ListDeadOfflineOpsRsp, ListServersRsp, LoadBlocksReq, LoadBlocksRsp,
+        LoadPlayerReq, LoadPlayerRsp, LocatePlayersRsp, OnlineCountRsp, ProtoLoadSchemaReq,
+        ProtoLoadSchemaRsp, ProtoRemapReq, ProtoRemapRsp, PutSettingReq, PutSettingRsp,
+        RemoveCalendarEntriesRsp, ReplacePermissionsRsp, ResetAvatarRename,
+        ResetAvatarRenameReason, RevokeGlobalMailRsp, RunCommandRsp, SaveResult, SendGlobalMailRsp,
+        SendMailRsp, ServerStatus, SetCalendarEntriesRsp, SetPermissionsRsp, UidReq,
+        online_count_rsp,
     };
     use crate::subject::{Delivery, QueueGroup};
 
@@ -4109,28 +4163,38 @@ mod tests {
     /// What an import asked dbgate and node.
     struct Stored {
         holds: UnboundedReceiver<HoldLoginsReq>,
-        imports: UnboundedReceiver<ImportPlayerReq>,
+        begins: UnboundedReceiver<ImportPlayerReq>,
+        pages: UnboundedReceiver<ImportBlocksReq>,
+        commits: UnboundedReceiver<ImportPlayerReq>,
     }
 
-    /// A stored player whose import answers `result`.
+    /// A stored player whose import begin answers `result`; pages and the commit are written.
     async fn stored(bus: &InProcessBus, result: SaveResult) -> Stored {
         stored_held(bus, result, Retcode::SUCC).await
     }
 
     /// Like `stored`, with node answering the hold with `hold`.
     async fn stored_held(bus: &InProcessBus, result: SaveResult, hold: Retcode) -> Stored {
-        let dbgate = broker(bus, ServiceKind::Dbgate, 1);
-        let import = move |request: &ImportPlayerReq| ImportPlayerRsp {
+        let dbgate = || broker(bus, ServiceKind::Dbgate, 1);
+        let begin = move |_: &ImportPlayerReq| ImportPlayerRsp {
             result,
+            ..ImportPlayerRsp::default()
+        };
+        let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_IMPORT_BEGIN);
+        let begins = fake(dbgate(), pick, begin).await;
+        let page = |_: &ImportBlocksReq| ImportPlayerRsp {
+            result: SaveResult::WRITTEN,
+            ..ImportPlayerRsp::default()
+        };
+        let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_IMPORT_BLOCKS);
+        let pages = fake(dbgate(), pick, page).await;
+        let commit = |request: &ImportPlayerReq| ImportPlayerRsp {
+            result: SaveResult::WRITTEN,
             stored_data_version: request.expected_data_version + 1,
             ..ImportPlayerRsp::default()
         };
-        let imports = fake(
-            dbgate,
-            |dbgate| dbgate.route(&dbgate::PLAYER_IMPORT),
-            import,
-        )
-        .await;
+        let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_IMPORT_COMMIT);
+        let commits = fake(dbgate(), pick, commit).await;
         let node = broker(bus, ServiceKind::Node, 1);
         let held = move |_: &HoldLoginsReq| HoldLoginsRsp {
             retcode: hold.0,
@@ -4138,7 +4202,30 @@ mod tests {
         };
         let holds = fake(node, |node| node.route(&node::PLAYER_HOLD), held).await;
 
-        Stored { holds, imports }
+        Stored {
+            holds,
+            begins,
+            pages,
+            commits,
+        }
+    }
+
+    async fn failing<Q>(
+        bus: &InProcessBus,
+        rpc: &Rpc<Q, ImportPlayerRsp>,
+        status: FailStatus,
+        error: &'static str,
+    ) where
+        Q: Message + Send + Sync + 'static,
+    {
+        let dbgate = broker(bus, ServiceKind::Dbgate, 2);
+        let route = dbgate.route(rpc);
+        let mut service = dbgate.serve(&route, Delivery::Fanout).await.unwrap();
+        tokio::spawn(async move {
+            while let Some(request) = service.next().await {
+                request.fail(status, error).await.unwrap();
+            }
+        });
     }
 
     #[tokio::test]
@@ -4238,7 +4325,7 @@ mod tests {
         let online = AdminError::BadArgument("player must be offline".to_owned());
         assert_eq!(imported, Err(online));
         assert_eq!(stored.holds.recv().await.unwrap().hold_ms, 30_000);
-        assert!(stored.imports.try_recv().is_err());
+        assert!(stored.begins.try_recv().is_err());
     }
 
     #[tokio::test]
@@ -4256,7 +4343,7 @@ mod tests {
             let online = AdminError::BadArgument("player must be offline".to_owned());
             assert_eq!(imported, Err(online), "{presence:?}");
             assert_eq!(stored.holds.recv().await.unwrap().hold_ms, 30_000);
-            assert!(stored.imports.try_recv().is_err());
+            assert!(stored.begins.try_recv().is_err());
         }
     }
 
@@ -4271,7 +4358,7 @@ mod tests {
             .await;
 
         assert_eq!(imported, Err(AdminError::Unavailable("node".to_owned())));
-        assert!(stored.imports.try_recv().is_err());
+        assert!(stored.begins.try_recv().is_err());
     }
 
     #[tokio::test]
@@ -4287,40 +4374,60 @@ mod tests {
 
         let stale = "save changed since export; pass the current version".to_owned();
         assert_eq!(imported, Err(AdminError::BadArgument(stale)));
-        let import = stored.imports.recv().await.unwrap();
-        assert_eq!((import.uid, import.expected_data_version), (UID.0, 4));
-        assert_eq!((import.nickname.as_str(), import.level), ("Traveler", 60));
-        assert_eq!(import.blob, [1, 2, 3]);
+        let begin = stored.begins.recv().await.unwrap();
+        assert_eq!((begin.uid, begin.expected_data_version), (UID.0, 4));
+        assert_eq!((begin.nickname.as_str(), begin.level), ("Traveler", 60));
+        assert_eq!(begin.blob, [1, 2, 3]);
+        assert!(stored.pages.try_recv().is_err());
+        assert!(stored.commits.try_recv().is_err());
     }
 
     #[tokio::test]
-    async fn an_import_sends_every_block_in_the_one_request() {
+    async fn an_import_past_the_broker_cap_goes_in_pages_then_commits_every_id() {
+        // 029's largest sealed block.
+        const BLOCK_BYTES: usize = 256 * 1024;
         let bus = InProcessBus::new();
         let mut stored = stored(&bus, SaveResult::WRITTEN).await;
         let _node = node(&bus, vec![located(PlayerPresence::OFFLINE, 0)]).await;
         let _audits = answered_audits(&bus).await;
+        let mut export = exported(UID, 1..=48);
+        for block in &mut export.blocks {
+            block.blob = vec![0xff; BLOCK_BYTES];
+        }
+        let total: usize = export.blocks.iter().map(|block| block.blob.len()).sum();
+        assert!(total > crate::config::DEFAULT_MAX_PAYLOAD);
 
         let imported = router(&bus)
-            .import_player(&token(), None, UID, exported(UID, 1..=20), 4)
+            .import_player(&token(), None, UID, export, 4)
             .await;
 
         assert_eq!(imported, Ok(5));
-        let import = stored.imports.recv().await.unwrap();
-        let blocks: Vec<_> = import.blocks.iter().map(|block| block.block_id).collect();
-        assert_eq!(blocks, (1..=20).collect::<Vec<_>>());
-        assert_eq!(import.blocks[0].blob, 1_u32.to_le_bytes());
+        let mut paged = Vec::new();
+        while let Ok(page) = stored.pages.try_recv() {
+            assert!(page.blocks.len() <= 16);
+            assert_eq!((page.uid, page.expected_data_version), (UID.0, 4));
+            paged.extend(page.blocks.iter().map(|block| block.block_id));
+        }
+        let every: Vec<u32> = (1..=48).collect();
+        assert_eq!(paged, every);
+        let commit = stored.commits.recv().await.unwrap();
+        assert_eq!(commit.block_ids, every);
+        assert_eq!(
+            (commit.expected_data_version, commit.blob),
+            (4, vec![1, 2, 3])
+        );
     }
 
     #[tokio::test]
     async fn an_import_dbgate_cannot_hold_is_refused_as_online() {
         let bus = InProcessBus::new();
         let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
-        let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_IMPORT);
+        let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_IMPORT_BEGIN);
         let refused = |_: &ImportPlayerReq| ImportPlayerRsp {
             retcode: Retcode::ANOTHER_LOGIN.0,
             ..ImportPlayerRsp::default()
         };
-        let _imports = fake(dbgate, pick, refused).await;
+        let _begins = fake(dbgate, pick, refused).await;
         let holder = broker(&bus, ServiceKind::Node, 1);
         let pick = |node: &Broker| node.route(&node::PLAYER_HOLD);
         let _holds = fake(holder, pick, |_| HoldLoginsRsp::default()).await;
@@ -4332,5 +4439,90 @@ mod tests {
             .await;
 
         assert_eq!(imported, Err(must_be_offline()));
+    }
+
+    #[tokio::test]
+    async fn a_block_moved_mid_import_is_internal_and_never_commits() {
+        let bus = InProcessBus::new();
+        let moved = "block 3 moved during import, rerun";
+        let begin = |_: &ImportPlayerReq| ImportPlayerRsp {
+            result: SaveResult::WRITTEN,
+            ..ImportPlayerRsp::default()
+        };
+        let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_IMPORT_BEGIN);
+        let _begins = fake(broker(&bus, ServiceKind::Dbgate, 1), pick, begin).await;
+        failing(
+            &bus,
+            &dbgate::PLAYER_IMPORT_BLOCKS,
+            FailStatus::Internal,
+            moved,
+        )
+        .await;
+        let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_IMPORT_COMMIT);
+        let commit = |_: &ImportPlayerReq| ImportPlayerRsp::default();
+        let mut commits = fake(broker(&bus, ServiceKind::Dbgate, 3), pick, commit).await;
+        let holder = broker(&bus, ServiceKind::Node, 1);
+        let pick = |node: &Broker| node.route(&node::PLAYER_HOLD);
+        let _holds = fake(holder, pick, |_| HoldLoginsRsp::default()).await;
+        let _node = node(&bus, vec![LocatePlayersRsp::default()]).await;
+        let _audits = answered_audits(&bus).await;
+
+        let imported = router(&bus)
+            .import_player(&token(), None, UID, exported(UID, [1, 2, 3]), 4)
+            .await;
+
+        assert_eq!(imported, Err(AdminError::Internal(moved.to_owned())));
+        assert!(commits.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn an_import_step_dbgate_cannot_serve_is_unavailable() {
+        let bus = InProcessBus::new();
+        let begin = &dbgate::PLAYER_IMPORT_BEGIN;
+        failing(&bus, begin, FailStatus::Unavailable, "node unreachable").await;
+        let holder = broker(&bus, ServiceKind::Node, 1);
+        let pick = |node: &Broker| node.route(&node::PLAYER_HOLD);
+        let _holds = fake(holder, pick, |_| HoldLoginsRsp::default()).await;
+        let _node = node(&bus, vec![LocatePlayersRsp::default()]).await;
+        let _audits = answered_audits(&bus).await;
+
+        let imported = router(&bus)
+            .import_player(&token(), None, UID, exported(UID, [1]), 4)
+            .await;
+
+        let unavailable = AdminError::Unavailable("node or dbgate".to_owned());
+        assert_eq!(imported, Err(unavailable));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_import_step_may_run_past_the_default_request_timeout() {
+        let bus = InProcessBus::new();
+        let dbgate = broker(&bus, ServiceKind::Dbgate, 1);
+        let route = dbgate.route(&dbgate::PLAYER_IMPORT_BEGIN);
+        let mut slow = dbgate.serve(&route, Delivery::Fanout).await.unwrap();
+        let written = |_: &ImportPlayerReq| ImportPlayerRsp {
+            result: SaveResult::WRITTEN,
+            stored_data_version: 5,
+            ..ImportPlayerRsp::default()
+        };
+        let pick = |dbgate: &Broker| dbgate.route(&dbgate::PLAYER_IMPORT_COMMIT);
+        let _commits = fake(broker(&bus, ServiceKind::Dbgate, 2), pick, written).await;
+        let holder = broker(&bus, ServiceKind::Node, 1);
+        let pick = |node: &Broker| node.route(&node::PLAYER_HOLD);
+        let _holds = fake(holder, pick, |_| HoldLoginsRsp::default()).await;
+        let _node = node(&bus, vec![LocatePlayersRsp::default()]).await;
+        let _audits = answered_audits(&bus).await;
+
+        let (router, caller) = (router(&bus), token());
+        let import = router.import_player(&caller, None, UID, exported(UID, []), 4);
+        let late = async {
+            let request = slow.next().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            let reply = written(&request.message);
+            request.reply(&reply).await.unwrap();
+        };
+        let (imported, ()) = tokio::join!(import, late);
+
+        assert_eq!(imported, Ok(5));
     }
 }

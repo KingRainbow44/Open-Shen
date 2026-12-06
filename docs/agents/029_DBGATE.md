@@ -26,7 +26,8 @@ block and home rows. It serves these broker operations, all as queue-group rpcs:
 - uid lookup and creation for an account;
 - player load (row, sealed blob, first page of blocks) and block page load;
 - player save, block save, home load and home save, each with `data_version` stale rejection;
-- block delete for a uid held offline, so an admin import replaces the whole player;
+- a staged admin import (begin, block pages, commit) for a uid held offline, which replaces
+  the whole player;
 - offline operation append (for multi, and for the game's durable system mails), list and trim
   (for the game; a trim parks any dead-letter seqs it carries before deleting the rest), and the
   dead-letter list of offline ops the game could not apply: park (game), list and delete (admin;
@@ -76,8 +77,8 @@ reactivation, then a purge.
   messages are entered in 010's checked-in lock file of message, field number and type.
 - `028_NODE`: `Presence` (registration and heartbeat) and the login hold
   (`R.node.player.hold`, `HoldLoginsReq { uid, hold_ms }` to `HoldLoginsRsp { retcode }`,
-  `ANOTHER_LOGIN` while the uid is online) that the admin takes before an import and that block
-  delete takes again to prove the uid is held offline.
+  `ANOTHER_LOGIN` while the uid is online) that the admin takes before an import and that every
+  import step takes again to prove the uid is held offline.
 - `003_TYPES`: `Uid`, `AccountId`, `BlockId`, `Retcode` (`SUCC`, `BLACK_UID`,
   `ACCOUNT_NOT_EXIST`), `UnixMillis`.
 - `022_SERVER_FACADE`: `ConfigDoc`, `ConfigError`, `load_config` and `run(config, broker,
@@ -86,8 +87,7 @@ reactivation, then a purge.
   `ListDeadOfflineOpsReq`, `DeadOfflineOp`, `DeleteDeadOfflineOpReq` and their `Rsp`s, fields
   owned there) and the flow: the game parks an op it could not apply and waits for the reply
   before its cursor passes it; replay re-queues through multi with the row's `replay_request`.
-  `035_ADMIN` builds the operator commands over them and deletes the blocks an import does not
-  carry.
+  `035_ADMIN` builds the operator commands over them.
 - `063_FEATURE_GACHA`: the `AppendGachaRecords` intent the game turns into `R.dbgate.gacha.append`,
   and the history page's `R.dbgate.gacha.list { uid, gacha_types, page, size, since_ms }`; records
   are kept forever and deleted only by the player purge.
@@ -100,17 +100,19 @@ reactivation, then a purge.
 - `065_FEATURE_MAIL`: the game appends durable system mails to a recipient's queue itself, through
   `R.dbgate.offline_op.append` with a random `request_id`, so they do not depend on multi.
 - Changes this plan makes to plans already written, to be reconciled there:
-  - 011 catalogue gains `R.dbgate.block.load`, `R.dbgate.block.delete`,
+  - 011 catalogue gains `R.dbgate.block.load`,
     `R.dbgate.offline_op.append`, `R.dbgate.offline_op.list`, `R.dbgate.offline_op.trim`,
     `R.dbgate.offline_op.park`, `R.dbgate.offline_op.dead.list`,
-    `R.dbgate.offline_op.dead.delete` (the last three as 015 lists them), `R.dbgate.player.import`,
+    `R.dbgate.offline_op.dead.delete` (the last three as 015 lists them),
+    `R.dbgate.player.import.{begin,blocks,commit}`,
     `R.dbgate.player.ban`, `R.dbgate.player.unban`, `R.dbgate.player.delete`,
     `R.dbgate.player.reactivate`, `R.dbgate.gacha.append`, `R.dbgate.gacha.list`, and the
     owner of `R.dbgate.player.find` becomes 029. `R.multi.offline_op.fetch` is dropped, as 036
     also says: the game reads its queue from dbgate directly. `R.dbgate.offline_op.append` is
     called by multi and game, and `R.node.player.hold` by admin and dbgate.
   - 014 `Store` gains `load_blocks_after`, `player_uid_exists`, `uid_created_at`, an idempotent
-    `append_offline_op`, `delete_blocks`, the dead-letter methods and a `trim_offline_ops` that
+    `append_offline_op`, `delete_blocks`, `block_versions`, the dead-letter methods and a
+    `trim_offline_ops` that
     moves the dead seqs (below), with migration
     `0004_offline_op_request` per backend and 015's `0006_offline_op_dead` (014's ledger);
     `trim_gacha_records` is not called by anything and `gacha_records` gains `since`.
@@ -151,7 +153,6 @@ in-memory SQLite `Store` without a broker. `service.rs` only decodes, enqueues a
 | `R.dbgate.player.save` | `SavePlayerReq` | game | player | `save_player` |
 | `R.dbgate.block.load` | `LoadBlocksReq` | game, admin | player | `load_blocks_after` |
 | `R.dbgate.block.save` | `SaveBlocksReq` | game | player | `save_blocks` |
-| `R.dbgate.block.delete` | `DeleteBlocksReq` | admin | player | node `player.hold`, then `delete_blocks` |
 | `R.dbgate.home.load` | `LoadHomeReq` | game | home | `load_home` |
 | `R.dbgate.home.save` | `SaveHomeReq` | game | home | `save_home` |
 | `R.dbgate.offline_op.append` | `AppendOfflineOpReq` | multi, game | player | `append_offline_op` |
@@ -165,7 +166,9 @@ in-memory SQLite `Store` without a broker. `service.rs` only decodes, enqueues a
 | `R.dbgate.multi.delete` | `DeleteMultiBlobReq` | multi | multi | `delete_multi_blob` |
 | `R.dbgate.player.find` | `FindPlayerReq` | admin | none | `load_player`, `uid_for_account`, `find_players_by_nickname` |
 | `R.dbgate.player.exists` | `UidReq` | multi (036's first mail to a never-stored mailbox) | none | `player_uid_exists` |
-| `R.dbgate.player.import` | `ImportPlayerReq` | admin | player | node `player.hold`, then `load_player`, `load_blocks`, `save_blocks`, `delete_blocks`, `save_player` |
+| `R.dbgate.player.import.begin` | `ImportPlayerReq` | admin | player | node `player.hold`, then `load_player` |
+| `R.dbgate.player.import.blocks` | `ImportBlocksReq` | admin | player | node `player.hold`, then `load_player`, `block_versions`, `save_blocks` |
+| `R.dbgate.player.import.commit` | `ImportPlayerReq` | admin | player | node `player.hold`, then `load_player`, `block_versions`, `delete_blocks`, `save_player` |
 | `R.dbgate.player.ban` | `BanUidReq` | admin | player | `set_uid_ban` |
 | `R.dbgate.player.unban` | `UidReq` | admin | player | `set_uid_ban` |
 | `R.dbgate.player.delete` | `UidReq` | admin | player | `mark_player_deleted` |
@@ -227,11 +230,6 @@ message BlockSaveResult {
   uint32 block_id = 1; SaveResult result = 2; uint32 stored_data_version = 3;
 }
 message SaveBlocksRsp { int32 retcode = 1; repeated BlockSaveResult results = 2; }
-message DeleteBlocksReq { uint32 uid = 1; repeated uint32 block_ids = 2; }
-message DeleteBlocksRsp {
-  int32 retcode = 1;               // SUCC, or ANOTHER_LOGIN when the uid is not held offline
-  uint32 deleted = 2;
-}
 
 message LoadHomeReq { uint32 owner_uid = 1; }
 message LoadHomeRsp { int32 retcode = 1; bool exists = 2; uint32 data_version = 3; bytes blob = 4; }
@@ -277,14 +275,20 @@ message FindPlayerRsp { int32 retcode = 1; repeated PlayerRowSummary players = 2
 // A `player_uid` row, there from the first login before any save; official muip `isUidExist`.
 message PlayerExistsRsp { int32 retcode = 1; bool exists = 2; }
 
+// Staged import: begin, block pages, commit; each re-holds the uid and rechecks the version.
 message ImportPlayerReq {
   uint32 uid = 1; uint32 expected_data_version = 2; string nickname = 3; uint32 level = 4;
   bytes blob = 5;
-  repeated BlockData blocks = 6;   // every block; data_version unused, dbgate writes stored + 1
+  repeated uint32 block_ids = 6;   // commit: every imported block; stored blocks not named go
+}
+message ImportBlocksReq {
+  uint32 uid = 1; uint32 expected_data_version = 2;
+  repeated BlockData blocks = 3;   // at most 30; data_version unused, dbgate writes stored + 1
 }
 message ImportPlayerRsp {
   int32 retcode = 1;               // SUCC, or ANOTHER_LOGIN when the uid is not held offline
-  SaveResult result = 2; uint32 stored_data_version = 3;
+  SaveResult result = 2;           // WRITTEN once the step went through
+  uint32 stored_data_version = 3;
 }
 
 message BanUidReq {
@@ -366,13 +370,15 @@ pub enum InvalidRequest {
 pub(crate) fn player_write(req: SavePlayerReq) -> Result<PlayerWrite, InvalidRequest>;
 pub(crate) fn block_writes(req: SaveBlocksReq, max: usize)
     -> Result<(Uid, Vec<BlockWrite>), InvalidRequest>;
-pub(crate) fn block_deletes(req: DeleteBlocksReq, max: usize)
-    -> Result<(Uid, Vec<BlockId>), InvalidRequest>;
+pub(crate) fn import(req: ImportPlayerReq) -> Result<ImportRequest, InvalidRequest>;
+pub(crate) fn import_blocks(req: ImportBlocksReq) -> Result<ImportBlocks, InvalidRequest>;
 ```
 
-The two block limits are `[dbgate] max_blocks_per_save` and `max_blocks_per_delete`, both 1000
-(human: kept, but in the config so they are easy to change if problems arise); `Shared` passes
-them in.
+The block limit is `[dbgate] max_blocks_per_save`, 1000 (human: kept, but in the config so it is
+easy to change if problems arise); `Shared` passes it in. An import page holds at most
+`MAX_BLOCK_PAGE` (30) blocks, the most that fit under the broker cap; the commit's `block_ids` has
+no cap, since a player may hold more blocks than one save carries. `max_blocks_per_delete` is
+gone with `block.delete`, whose only caller was the import.
 
 Validation errors are answered with `BadRequest` and logged at `warn!`; they mean a caller bug,
 since only trusted servers reach the broker (028 trust note).
@@ -480,7 +486,11 @@ pub(crate) async fn save_home(store: &Store, write: HomeWrite, now: UnixMillis)
     -> Result<SaveResult, DataError>;
 pub(crate) async fn append(store: &Store, op: NewOfflineOp, now: UnixMillis)
     -> Result<AppendOutcome, DataError>;
-pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMillis)
+pub(crate) async fn begin_import(store: &Store, req: &ImportRequest)
+    -> Result<SaveResult, DataError>;
+pub(crate) async fn import_blocks(store: &Store, page: ImportBlocks, now: UnixMillis)
+    -> Result<SaveResult, ImportError>; // ImportError::{Data, BlockMoved(BlockId)}
+pub(crate) async fn commit_import(store: &Store, req: ImportRequest, now: UnixMillis)
     -> Result<SaveResult, DataError>;
 ```
 
@@ -568,15 +578,6 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
   seq, so it is the generic `FAIL` (human, open question 1).
   A dead seq with no live row is skipped. It answers the rows removed and parked. The game parks
   through `park` first and sends `dead` empty (015), so its trims park nothing.
-- **Block delete.** Refused unless the uid is held offline: dbgate first sends
-  `R.node.player.hold { uid, hold_ms: 30000 }` (028), which succeeds only for a uid with no
-  online, save-wait or pending entry and leaves it held. `ANOTHER_LOGIN` answers
-  `DeleteBlocksRsp { retcode: ANOTHER_LOGIN, deleted: 0 }`; node unreachable, or silent for
-  `[broker] request_timeout_ms` capped at `[dbgate] max_node_hold_ms` (1000, human; the hold
-  waits on the player's lane), is `FailStatus::Unavailable`. Then `delete_blocks(uid, ids)`
-  removes the listed blocks of that uid and returns the count; ids it does not hold count 0, so a
-  retry is harmless. Only the admin import calls it (035), for the blocks the database holds and
-  the export does not, so an import replaces the whole player.
 - **Dead-letter offline ops** (015's flow). `park` validates the reason length (at most 1024
   bytes) and nonzero `replay_request`, then `park_offline_op` inserts the op as the game sent it,
   with `parked_at = now`, guarded by its `(uid, seq)` key: parking an op already parked is a
@@ -593,17 +594,29 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
 - **Multi blobs.** Straight calls to 036's store methods, one lane per `(kind, owner)` so one
   mailbox's saves stay ordered; `save` answers `stale` with the stored version as 036 defines.
   Dbgate never decodes them.
-- **Import.** Replaces the whole player as one unit, so a refused import changes nothing. First
-  the node hold, as for a block delete (`ANOTHER_LOGIN` answers
-  `ImportPlayerRsp { retcode: ANOTHER_LOGIN }`, node unreachable is `FailStatus::Unavailable`).
-  Then it reads the row; if `stored data_version != expected_data_version` the import is `STALE`
-  and nothing is written. Then it verifies the player blob and every block blob; one failing is
-  `REJECTED` and nothing is written. Only then it writes each block at its stored version + 1 (1
-  when new), deletes the stored blocks the import does not carry, and writes the row last at
-  `expected + 1`, keeping the row's `finished_res_collections` (a corrupt one is dropped, as at
-  the uid lookup). A store error part way leaves the row at `expected`, so rerunning the same
-  import finishes it. The blocks follow `block.save`'s request rules (`max_blocks_per_save`, no id
-  0, no id twice).
+- **Import.** Three admin steps, so no message nears the broker cap (one `ImportPlayerReq` with
+  every block failed `PayloadTooLarge` for a well-explored player). Every step first sends
+  `R.node.player.hold { uid, hold_ms: 30000 }` (028), which succeeds only for a uid with no
+  online, save-wait or pending entry and renews the hold; `ANOTHER_LOGIN` answers
+  `ImportPlayerRsp { retcode: ANOTHER_LOGIN }` and the step runs nothing; node unreachable, or
+  silent for `[broker] request_timeout_ms` capped at `[dbgate] max_node_hold_ms` (1000, human; the
+  hold waits on the player's lane), is `FailStatus::Unavailable`. Every step then reads the row;
+  `stored data_version != expected_data_version` is `STALE` and the step writes nothing. No step
+  keeps state in dbgate, so any instance serves any step; the uid and expected version tie them
+  together.
+  - `player.import.begin` verifies the record blob (`REJECTED` on failure) and writes nothing.
+  - `player.import.blocks` verifies every blob of the page first (one failing is `REJECTED` and
+    none of the page is written), reads the stored `(block_id, data_version)` pairs without blobs
+    and writes each block at its stored version + 1 (1 when new). A block the store then refuses
+    as stale was written by someone else under the import; the step fails with
+    `FailStatus::Internal` and `block <id> moved during import, rerun`, never `STALE`, since the
+    row version still matches.
+  - `player.import.commit` verifies the record blob, deletes the stored blocks `block_ids` does not
+    name, and writes the row last at `expected + 1`, keeping the row's `finished_res_collections`
+    (a corrupt one is dropped, as at the uid lookup).
+  There is no store transaction (the MongoDB backend runs standalone): the row is written last, so
+  a run cut short leaves the row at `expected` over some imported blocks, and rerunning the same
+  import finishes it. Page ids follow `block.save`'s rules (no id 0, no id twice).
 
 ```rust
 pub(crate) struct LoadedPlayer {
@@ -642,6 +655,9 @@ impl Store {
 ```rust
 impl Store {
     pub async fn delete_blocks(&self, uid: Uid, ids: &[BlockId]) -> Result<u64, DataError>;
+    /// Every block's id and version without its blob, ascending; the import's version map.
+    pub async fn block_versions(&self, uid: Uid)
+        -> Result<Vec<(BlockId, DataVersion)>, DataError>;
     /// Parks each `dead` seq's live row with its reason, then deletes up to `upto`; returns
     /// (removed, parked), or `TrimPastIssued` for an `upto` above the last issued seq.
     pub async fn trim_offline_ops(&self, uid: Uid, upto: OfflineOpSeq,
@@ -686,12 +702,12 @@ id store 0 and are never deduplicated.
 | append without one | a second row | nothing; 036 decides whether to send an id |
 | trim | removes and parks 0 the second time | delete by range; dead rows guarded by `(uid, seq)` |
 | reactivate | `SUCC` with the standing again | a player no longer deleted is not refused |
-| block delete | deletes 0 the second time | delete by id; the hold is only extended |
+| import begin, block page | `WRITTEN` again, each page block one version higher | version map read per page; the hold is only extended |
 | park | `SUCC` again, nothing changes | insert guarded by `(uid, seq)` |
 | multi save | `WRITTEN` again | equal `data_version` overwrites (036, the `save_player` rule) |
 | multi delete | `SUCC` again, nothing deleted | delete by key |
 | dead delete | `deleted = false` the second time | delete by key |
-| import | `STALE` the second time | `expected_data_version` no longer matches |
+| import commit | `STALE` the second time | `expected_data_version` no longer matches |
 
 A caller that timed out does not know whether its request ran; it resends the same body. That is
 why the game reuses the `data_version` of a save it retries and multi reuses the `request_id`.
@@ -724,8 +740,7 @@ pub struct DbgateConfig {
     pub drain_timeout_ms: u64,        // 10000
     pub delete_grace_secs: u64,       // 604800, 7 days, as sdk's (023)
     pub max_blocks_per_save: usize,   // 1000 (human)
-    pub max_blocks_per_delete: usize, // 1000 (human), the admin import's request size
-    pub max_node_hold_ms: u64,        // 1000 (human), the block delete's node hold cap
+    pub max_node_hold_ms: u64,        // 1000 (human), the import's node hold cap
     #[serde(skip)]
     pub heartbeat_interval: Duration, // [broker] heartbeat_interval_ms, 0 refused, as sdk's
     #[serde(skip)]
@@ -754,8 +769,7 @@ pub enum DbgateError {
    most a set `max_connections`,
    `block_page` in 1..=30 (human: 30 stays; 011 raised the broker's one payload cap, every
    route's, to 10 MiB), `first_uid > 0`,
-   `delete_grace_secs > 0`, `max_blocks_per_save`, `max_blocks_per_delete` and `max_node_hold_ms`
-   above 0; `ConfigError::Invalid`).
+   `delete_grace_secs > 0`, `max_blocks_per_save` and `max_node_hold_ms` above 0; `ConfigError::Invalid`).
 2. `Store::connect` (migrates; an unknown newer migration stops the process, 014).
 3. Start `Lanes` and the purge task, then `serve` every subject above with the dbgate queue group,
    then start `Presence` (028). Serving before registering means nothing is routed here before it
@@ -851,8 +865,12 @@ Integration tests in `tests/ops.rs`, on an in-memory SQLite `Store`:
 - `find_by_nickname_never_returns_blobs`
 - `import_with_a_wrong_expected_version_writes_nothing`
 - `an_import_keeps_the_stored_finished_res_collections`
-- `a_refused_import_leaves_the_record_and_blocks_unchanged`
-- `an_import_replaces_the_record_and_every_block`
+- `a_refused_import_step_writes_nothing`
+- `an_import_begin_writes_nothing_and_lets_a_current_version_go_on`
+- `a_staged_import_writes_pages_one_version_up_then_drops_old_blocks_and_writes_the_row`
+- `a_rerun_after_a_partial_import_finishes_it`
+- `an_import_page_holds_its_blocks_to_the_save_rules_and_the_page_cap` and
+  `an_import_commit_keeps_more_blocks_than_one_save_may_carry` (`convert.rs`)
 - `a_corrupt_finished_res_collections_column_answers_none_and_still_imports` (SQLite on a
   temporary file)
 - `a_banned_uid_is_answered_black_uid`
@@ -883,10 +901,9 @@ Service tests in `tests/service.rs`, in-process broker, paused time:
 - `an_undecodable_request_is_answered_with_bad_request`
 - `two_dbgate_instances_split_requests_and_never_regress_a_save`
 - `shutdown_unsubscribes_before_draining`
-- `block_delete_for_an_online_uid_is_refused_with_another_login` (stub node)
-- `block_delete_takes_the_hold_before_deleting` (stub node)
-- `block_delete_without_a_node_is_unavailable_and_deletes_nothing`
-- `block_delete_gives_up_on_a_slow_node_before_the_caller_times_out` (stub node)
+- `an_import_page_writes_its_blocks_only_once_node_grants_the_hold` (stub node)
+- `an_import_commit_without_a_node_is_unavailable_and_deletes_nothing`
+- `an_import_step_gives_up_on_a_slow_node_before_the_caller_times_out` (stub node)
 - `dbgate_lists_itself_with_node_after_serving_and_leaves_on_shutdown` (stub node)
 - `a_superseded_dbgate_shuts_down` (stub node)
 - `a_trim_past_the_last_issued_seq_is_answered_fail`
@@ -1120,7 +1137,7 @@ each proves:
   an empty list with a warning instead of failing, and the import keeps the stored list. Tests:
   dbgate `an_import_keeps_the_stored_finished_res_collections` and
   `a_corrupt_finished_res_collections_column_answers_none_and_still_imports`.
-- [12-05-2026) (15:59:02) `fix/dbgate-player-import-blocks` (PLT-210, in-game fail D-33): `player.import` took only
+- [12-05-2026] (15:59:02) `fix/dbgate-player-import-blocks` (PLT-210, in-game fail D-33): `player.import` took only
   the row and the admin wrote blocks through `block.save`, which is game only, so a refused import
   left the export's row over the live blocks. `ImportPlayerReq` now carries every block (6); the
   import holds the uid offline in node, refuses a stale version or any bad blob before writing,
@@ -1130,3 +1147,23 @@ each proves:
   `an_import_replaces_the_record_and_every_block`,
   `an_admin_import_writes_the_blocks_once_node_grants_the_hold`,
   `an_import_holds_its_blocks_to_the_block_save_rules`.
+- [12-06-2026] (02:05:08) Review fixes on `fix/dbgate-player-import-blocks`: the import is staged
+  as `R.dbgate.player.import.begin`, `.blocks` (pages of at most 30) and `.commit`, since one
+  request with every block went over the broker cap and `max_blocks_per_save` refused a player
+  with more than 1000 blocks; the commit's `block_ids` has no cap. Each step holds the uid and
+  rechecks the version; no step keeps state, so any instance serves any step. `player.import` is
+  gone, so mixed old and new peers fail closed. A block refused as stale under a page is
+  `FailStatus::Internal` "block <id> moved during import, rerun", not `STALE`. The docs say "row
+  last, rerun to finish": there is no store transaction. The version map reads only
+  `(block_id, data_version)` through the new `Store::block_versions`. `block.delete`,
+  `DeleteBlocksReq/Rsp` and `[dbgate] max_blocks_per_delete` are removed, since the import was
+  their only caller. Tests: dbgate `a_refused_import_step_writes_nothing`,
+  `an_import_begin_writes_nothing_and_lets_a_current_version_go_on`,
+  `a_staged_import_writes_pages_one_version_up_then_drops_old_blocks_and_writes_the_row`,
+  `a_rerun_after_a_partial_import_finishes_it`,
+  `an_import_page_holds_its_blocks_to_the_save_rules_and_the_page_cap`,
+  `an_import_commit_keeps_more_blocks_than_one_save_may_carry`,
+  `an_import_page_writes_its_blocks_only_once_node_grants_the_hold`,
+  `an_import_commit_without_a_node_is_unavailable_and_deletes_nothing`,
+  `an_import_step_gives_up_on_a_slow_node_before_the_caller_times_out`; data
+  `block_versions_list_one_uids_ids_ascending_with_their_versions`.

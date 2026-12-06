@@ -235,12 +235,6 @@ message DealFriendReq
   field 3 accept bool implicit
 message DealFriendRsp
   field 1 retcode int32 implicit
-message DeleteBlocksReq
-  field 1 uid uint32 implicit
-  field 2 block_ids uint32 repeated
-message DeleteBlocksRsp
-  field 1 retcode int32 implicit
-  field 2 deleted uint32 implicit
 message DeleteBlueprintReq
   field 1 uid uint32 implicit
   field 2 share_code string implicit
@@ -555,13 +549,17 @@ message HomeOwnerFactsReq
   field 1 owner_uid uint32 implicit
 message HomeOwnerFactsRsp
   field 1 facts HomeOwnerFacts implicit
+message ImportBlocksReq
+  field 1 uid uint32 implicit
+  field 2 expected_data_version uint32 implicit
+  field 3 blocks BlockData repeated
 message ImportPlayerReq
   field 1 uid uint32 implicit
   field 2 expected_data_version uint32 implicit
   field 3 nickname string implicit
   field 4 level uint32 implicit
   field 5 blob bytes implicit
-  field 6 blocks BlockData repeated
+  field 6 block_ids uint32 repeated
 message ImportPlayerRsp
   field 1 retcode int32 implicit
   field 2 result SaveResult implicit

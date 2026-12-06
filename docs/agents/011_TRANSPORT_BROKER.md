@@ -814,14 +814,15 @@ R.dbgate.player.load           rpc    Q    game,admin -> dbgate   LoadPlayerReq 
 R.dbgate.player.save           rpc    Q    game -> dbgate         SavePlayerReq            029
 R.dbgate.player.find           rpc    Q    admin -> dbgate        FindPlayerReq            029
 R.dbgate.player.exists         rpc    Q    multi -> dbgate        UidReq                   029
-R.dbgate.player.import         rpc    Q    admin -> dbgate        ImportPlayerReq          029
+R.dbgate.player.import.begin   rpc    Q    admin -> dbgate        ImportPlayerReq          029
+R.dbgate.player.import.blocks  rpc    Q    admin -> dbgate        ImportBlocksReq          029
+R.dbgate.player.import.commit  rpc    Q    admin -> dbgate        ImportPlayerReq          029
 R.dbgate.player.ban            rpc    Q    admin -> dbgate        BanUidReq                029
 R.dbgate.player.unban          rpc    Q    admin -> dbgate        UidReq                   029
 R.dbgate.player.delete         rpc    Q    admin -> dbgate        UidReq                   029
 R.dbgate.player.reactivate     rpc    Q    admin -> dbgate        UidReq                   029
 R.dbgate.block.load            rpc    Q    game,admin -> dbgate   LoadBlocksReq            029
 R.dbgate.block.save            rpc    Q    game -> dbgate         SaveBlocksReq            029
-R.dbgate.block.delete          rpc    Q    admin -> dbgate        DeleteBlocksReq          029
 R.dbgate.home.load             rpc    Q    game -> dbgate         LoadHomeReq              029
 R.dbgate.home.save             rpc    Q    game -> dbgate         SaveHomeReq              029
 R.dbgate.offline_op.append     rpc    Q    multi,game -> dbgate   AppendOfflineOpReq       029
@@ -1248,3 +1249,6 @@ the `TRACE_ID` header flag on `SessionOpen`); a kick's leave keeps its per-playe
 - [11-23-2026] (16:12:55) on `fix/game-integration-r-review`: the region clock follower moves from the game into
   `region_clock.rs` (`ClockOffset`, `follow_clock`) so multi follows the same setting (036); the
   admin `Clock` op still sets or resets over a stored value that does not read (035).
+- [12-06-2026] (02:05:08) From 029's `fix/dbgate-player-import-blocks`: `R.dbgate.player.import`
+  becomes `R.dbgate.player.import.{begin,blocks,commit}` (`ImportBlocksReq` new) so no import
+  request nears the payload cap, and `R.dbgate.block.delete` with `DeleteBlocksReq/Rsp` is gone.

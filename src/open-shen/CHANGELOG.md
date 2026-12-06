@@ -53,7 +53,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `open_shen_game_offline_op_holds_total` (label `step`).
 - `R.game.{id}.push.offline_op` with `OfflineOpNotify`, which the game answers by applying the
   player's queue.
-- `[dbgate]` `max_blocks_per_save` and `max_blocks_per_delete` (1000 each) and
+- `[dbgate]` `max_blocks_per_save` (1000) and
   `max_node_hold_ms` (1000, capped at `[broker] request_timeout_ms`), each refused at 0.
 - Game commands for the builder: `CommandSpec` (`node` is `None` only for a builtin),
   `TargetRule`, `SpecKind` (`Op`, `Custom`, `Builtin`), `CustomExec`, `OpParser`, and

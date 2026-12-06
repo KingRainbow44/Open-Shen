@@ -101,9 +101,10 @@ all-in-one binary (`022_SERVER_FACADE`); Compose files (`038_COMPOSE_DEPLOY`).
   (`034_GAME_COMMANDS`), read through `R.node.command.servers`, `CommandServersReq { name }` to
   `CommandServersRsp { retcode, repeated uint32 server_ids }`, lowest id first.
 - `029_DBGATE`: `FindPlayerReq/Rsp`, `PlayerRowSummary`, `LoadPlayerReq/Rsp`,
-  `LoadBlocksReq/Rsp`, `ImportPlayerReq/Rsp` carrying every block, `SaveResult`; the import
-  replaces row and blocks as one unit, dbgate takes the node hold itself first and answers
-  `ANOTHER_LOGIN` when the uid cannot be held offline; the dead-letter subjects
+  `LoadBlocksReq/Rsp`, `ImportPlayerReq`, `ImportBlocksReq`, `ImportPlayerRsp`, `SaveResult`;
+  the staged import subjects `R.dbgate.player.import.{begin,blocks,commit}`, each of which takes
+  the node hold itself first and answers `ANOTHER_LOGIN` when the uid cannot be held offline;
+  the dead-letter subjects
   `R.dbgate.offline_op.dead.list` and `R.dbgate.offline_op.dead.delete` (015's messages);
   `BanUidReq { uid, until_ms, reason }` on `R.dbgate.player.ban`, `UidReq { uid }` on
   `R.dbgate.player.{unban,delete,reactivate}`, both answered with `UidStandingRsp`. dbgate purges
@@ -605,14 +606,23 @@ Import (`uid`, the `ExportedPlayer`, `expected_data_version`), in this order:
    is `Unavailable("node")`.
 3. `R.node.player.locate`; anything but absent or `PLAYER_PRESENCE_OFFLINE` is
    `BadArgument("player must be offline")` (a second guard, since a granted hold means offline).
-4. `R.dbgate.player.import { uid, expected_data_version, nickname, level, blob, blocks }` with
-   every exported block; dbgate writes the blocks, deletes the stored blocks the export lacks and
-   writes the row last, and refuses before writing anything (029), so a refused import changes
-   nothing. `STALE` is `BadArgument("save changed since export; pass the current version")`;
-   `REJECTED` is `BadArgument("blob failed verification")`; `ANOTHER_LOGIN` (dbgate's own hold)
-   is `BadArgument("player must be offline")`. The admin never calls `block.save`, which stays
-   game only.
-5. The hold expires by itself; the next login loads the imported save.
+4. `R.dbgate.player.import.begin { uid, expected_data_version, nickname, level, blob }`: dbgate
+   checks the version and the record blob and writes nothing.
+5. `R.dbgate.player.import.blocks { uid, expected_data_version, blocks }` for every 16 exported
+   blocks, in export order, so no request nears the broker cap however large the save.
+6. `R.dbgate.player.import.commit`, the begin's request with `block_ids` naming every exported
+   block: dbgate deletes the stored blocks it does not name and writes the row last.
+   Each step's answer maps the same way: `STALE` is
+   `BadArgument("save changed since export; pass the current version")`; `REJECTED` is
+   `BadArgument("blob failed verification")`; `ANOTHER_LOGIN` (dbgate's own hold) is
+   `BadArgument("player must be offline")`; `FailStatus::Unavailable` (node unreachable or a full
+   lane) is `Unavailable("node or dbgate")`; `FailStatus::Internal` is `Internal` with dbgate's
+   text, such as `block <id> moved during import, rerun`. Each step waits 30 s, past the 5 s
+   broker default. The first refusal stops the import. A refused begin writes nothing; a refusal
+   later leaves the row at `expected` over some imported blocks, since the row is written last and
+   the store has no transaction, so the operator reruns the same import to finish it. The admin
+   never calls `block.save`, which stays game only.
+7. The hold expires by itself; the next login loads the imported save.
 
 ### Permission nodes (`nodes.rs`)
 
@@ -1170,8 +1180,12 @@ Unit tests:
 - Import: `import_into_another_uid_is_refused`, `import_of_an_online_player_is_refused`,
   `a_player_located_online_despite_the_hold_is_refused`,
   `a_hold_refused_for_anything_but_another_login_is_node_unavailable`,
-  `import_after_the_save_changed_is_stale`, `an_import_sends_every_block_in_the_one_request`,
-  `an_import_dbgate_cannot_hold_is_refused_as_online`.
+  `import_after_the_save_changed_is_stale`,
+  `an_import_past_the_broker_cap_goes_in_pages_then_commits_every_id`,
+  `an_import_dbgate_cannot_hold_is_refused_as_online`,
+  `a_block_moved_mid_import_is_internal_and_never_commits`,
+  `an_import_step_dbgate_cannot_serve_is_unavailable`,
+  `an_import_step_may_run_past_the_default_request_timeout`.
 - `open-shen-admin/auth.rs`: `a_valid_bearer_token_is_accepted`,
   `a_wrong_token_and_a_missing_header_get_the_same_error`,
   `tokens_of_different_lengths_never_compare_equal`,
@@ -1490,9 +1504,19 @@ feature each proves:
   finish-parent`, official GM `QUEST FINISH FATHER`, on `fix/game-console-quest-finish-parent`):
   `QuestOp.quest_id` is a main id, as for `CLEAR`. The admin HTTP API and the CLI keep accept and
   finish only.
-- [12-05-2026) (15:59:02) `fix/dbgate-player-import-blocks` (PLT-210, in-game fail D-33): import step 4 sends
+- [12-05-2026] (15:59:02) `fix/dbgate-player-import-blocks` (PLT-210, in-game fail D-33): import step 4 sends
   every exported block in `ImportPlayerReq` and dbgate replaces row and blocks as one unit (029's
   entry of this date); the router no longer calls `block.save` or `block.delete`, and dbgate's
   `ANOTHER_LOGIN` is "player must be offline". Tests: transport
   `an_import_sends_every_block_in_the_one_request`,
   `an_import_dbgate_cannot_hold_is_refused_as_online`.
+- [12-06-2026] (02:05:08) Review fixes on `fix/dbgate-player-import-blocks`: one
+  `ImportPlayerReq` with every block failed `PayloadTooLarge` for a large save, so import steps 4
+  to 6 stage it through `R.dbgate.player.import.{begin,blocks,commit}` (029's entry of this date)
+  in pages of 16 blocks, each step with a 30 s timeout; `player.import` is gone, so an old admin
+  and a new dbgate (or the reverse) fail with no responder instead of half importing. dbgate's
+  `Unavailable` is `Unavailable("node or dbgate")` and its `Internal` text is passed through.
+  Tests: transport `an_import_past_the_broker_cap_goes_in_pages_then_commits_every_id`,
+  `a_block_moved_mid_import_is_internal_and_never_commits`,
+  `an_import_step_dbgate_cannot_serve_is_unavailable`,
+  `an_import_step_may_run_past_the_default_request_timeout`.

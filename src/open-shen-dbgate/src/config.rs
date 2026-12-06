@@ -21,8 +21,6 @@ pub struct DbgateConfig {
     pub drain_timeout_ms: u64,
     pub delete_grace_secs: u64,
     pub max_blocks_per_save: usize,
-    /// Ids in one `block.delete` request.
-    pub max_blocks_per_delete: usize,
     /// The hold waits on the player's lane, so a slow node must not stall its saves for long.
     pub max_node_hold_ms: u64,
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
@@ -44,7 +42,6 @@ impl Default for DbgateConfig {
             drain_timeout_ms: 10_000,
             delete_grace_secs: 7 * 24 * 60 * 60,
             max_blocks_per_save: 1000,
-            max_blocks_per_delete: 1000,
             max_node_hold_ms: DEFAULT_MAX_NODE_HOLD_MS,
             heartbeat_interval: Duration::from_secs(5),
             node_hold_timeout: Duration::from_millis(DEFAULT_MAX_NODE_HOLD_MS),
@@ -88,7 +85,6 @@ fn validate(config: &DbgateConfig) -> Result<(), (&'static str, String)> {
         ("first_uid", config.first_uid == 0),
         ("delete_grace_secs", config.delete_grace_secs == 0),
         ("max_blocks_per_save", config.max_blocks_per_save == 0),
-        ("max_blocks_per_delete", config.max_blocks_per_delete == 0),
         ("max_node_hold_ms", config.max_node_hold_ms == 0),
     ];
     if let Some((key, _)) = zero.into_iter().find(|&(_, is_zero)| is_zero) {
@@ -146,10 +142,7 @@ mod tests {
         assert_eq!(config.drain_timeout_ms, 10_000);
         assert_eq!(config.delete_grace_secs, 604_800);
         assert_eq!(config.heartbeat_interval, Duration::from_secs(5));
-        assert_eq!(
-            (config.max_blocks_per_save, config.max_blocks_per_delete),
-            (1000, 1000)
-        );
+        assert_eq!(config.max_blocks_per_save, 1000);
         assert_eq!(config.max_node_hold_ms, 1000);
     }
 
@@ -181,11 +174,7 @@ mod tests {
 
     #[test]
     fn zero_block_limits_or_node_hold_fail_to_load() {
-        for key in [
-            "max_blocks_per_save",
-            "max_blocks_per_delete",
-            "max_node_hold_ms",
-        ] {
+        for key in ["max_blocks_per_save", "max_node_hold_ms"] {
             assert_eq!(rejected_key(load(&format!("{key} = 0"))), key);
         }
     }
