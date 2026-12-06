@@ -335,8 +335,10 @@ overflow_expire_days = 30
   is saved (`BasicCompBin.birthday_benefit_year`), so one a year. When the day is not the
   birthday but the next local calendar day is, the same three points set a runtime wall timer for
   the next local midnight (official `birthday_timer_`, `isTimeBirthday(now + 1 day)`), replacing
-  any earlier one, whose firing runs the grant again (official `onBirthdayTimer`), so a player
-  online across midnight gets the mail at midnight. Not built: official's pre-release register
+  any earlier one. Its firing mails the birthday if the day is the birthday (official
+  `onBirthdayTimer`, `tryGrantBirthdayBenefit` alone), so a player online across midnight gets the
+  mail at midnight; `LoginOnBirthday` and the fetter refresh wait for the next login, reset or
+  birthday set, as official. Not built: official's pre-release register
   time branch, which no account here reaches.
 - The other official `addMailById` callers: the rename mails (056) and the overflow mails above
   are built; the Welkin reminder has no mail in official 3.4 data (its remind mail id and day are
@@ -738,3 +740,8 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   player-core `a_template_s_reward_past_its_counts_refuses_the_mail_and_counts_nothing`,
   `a_template_without_a_reward_passes_and_one_naming_no_reward_row_is_refused` (062 and 064 list
   the senders' own).
+- [12-06-2026] `feat/feature-activity-partials`, after review (FEA-77): the midnight timer now
+  mails only (official `onBirthdayTimer`), leaving `LoginOnBirthday` and the fetter refresh to the
+  next login or reset. Test seen failing first: player-core
+  `the_midnight_mail_leaves_the_birthday_login_mark_to_the_next_login`; also
+  `a_second_login_the_day_before_replaces_the_midnight_timer`, which pins behaviour already built.
