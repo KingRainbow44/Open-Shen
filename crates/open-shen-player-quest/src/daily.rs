@@ -401,7 +401,10 @@ fn satisfied_tasks(world: &World, player: Entity, pool: &Table<DailyTaskPoolRow>
     rows.map(|row| row.id).collect()
 }
 
-/// Official `isDailyTaskSatisfiedCondition`; the activity and achievement conds are not built.
+/// Wire `Achievement.Status`; the finished and reward-taken codes sit above it.
+const ACHIEVEMENT_UNFINISHED: u32 = 1;
+
+/// Official `isDailyTaskSatisfiedCondition`; the activity type cond is not built.
 fn cond_holds(world: &World, player: Entity, cond: &DailyTaskSatisfiedCond) -> bool {
     let (param1, param2, param3) = (cond.param1, cond.param2, cond.param3);
     // Official compares both vars unsigned, so a negative one reads huge.
@@ -424,9 +427,14 @@ fn cond_holds(world: &World, player: Entity, cond: &DailyTaskSatisfiedCond) -> b
         DailyTaskConditionType::QuestGlobalVarEqual => global() == param2,
         DailyTaskConditionType::QuestGlobalVarGreater => global() > param2,
         DailyTaskConditionType::QuestGlobalVarLess => global() < param2,
-        DailyTaskConditionType::SpecificActivityOpen
-        | DailyTaskConditionType::ActivityTypeOpen
-        | DailyTaskConditionType::FinishAchievement => false,
+        DailyTaskConditionType::SpecificActivityOpen => {
+            (WorldReads::of(world).activity_open)(world, player, param1)
+        }
+        DailyTaskConditionType::FinishAchievement => {
+            let status = (WorldReads::of(world).achievement_status)(world, player, param1);
+            status.is_some_and(|status| status > ACHIEVEMENT_UNFINISHED)
+        }
+        DailyTaskConditionType::ActivityTypeOpen => false,
     }
 }
 
@@ -1663,6 +1671,36 @@ mod tests {
             params: params.to_vec(),
             ..QuestCond::default()
         }
+    }
+
+    #[test]
+    fn the_activity_open_and_finished_achievement_conds_read_the_players_records() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(WorldReads {
+            activity_open: |_, _, activity| activity == 2001,
+            achievement_status: |_, _, id| match id {
+                84504 => Some(2),
+                84508 => Some(3),
+                84534 => Some(1),
+                _ => None,
+            },
+            ..WorldReads::default()
+        });
+        let holds = |cond_type, param1| {
+            let cond = DailyTaskSatisfiedCond {
+                cond_type,
+                param1,
+                ..DailyTaskSatisfiedCond::default()
+            };
+            cond_holds(&harness.world, harness.player, &cond)
+        };
+
+        assert!(holds(DailyTaskConditionType::SpecificActivityOpen, 2001));
+        assert!(!holds(DailyTaskConditionType::SpecificActivityOpen, 2002));
+        assert!(holds(DailyTaskConditionType::FinishAchievement, 84504));
+        assert!(holds(DailyTaskConditionType::FinishAchievement, 84508));
+        assert!(!holds(DailyTaskConditionType::FinishAchievement, 84534));
+        assert!(!holds(DailyTaskConditionType::FinishAchievement, 84533));
     }
 
     #[test]
