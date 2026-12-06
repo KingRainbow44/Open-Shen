@@ -1633,8 +1633,11 @@ mod tests {
         register(&game_server).await;
 
         tokio::time::advance(Duration::from_secs(21)).await;
+        let kept = listed(&gate).await;
+        tokio::time::sleep(Duration::from_secs(16)).await;
 
-        assert_eq!(listed(&gate).await, [(5, 1)]);
+        assert_eq!(kept, [(5, 1)]);
+        assert!(listed(&gate).await.is_empty());
         node.stop().await;
     }
 

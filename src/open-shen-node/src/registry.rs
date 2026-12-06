@@ -22,6 +22,8 @@ pub struct ServerRecord {
     pub optimistic: u32,
     pub state: ServerState,
     pub last_seen: Instant,
+    /// Node's own stalls since `last_seen`, left out of the silence.
+    pub forgiven: Duration,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,7 +95,10 @@ impl ServerRegistry {
         let mut silent: Vec<_> = self
             .records
             .iter()
-            .filter(|(_, record)| now.saturating_duration_since(record.last_seen) > ttl)
+            .filter(|(_, record)| {
+                let silence = now.saturating_duration_since(record.last_seen);
+                silence.saturating_sub(record.forgiven) > ttl
+            })
             .map(|(key, _)| *key)
             .collect();
         silent.sort_by_key(|(kind, id)| (*kind as u8, *id));
@@ -138,6 +143,7 @@ impl NodeStore {
                     record.endpoints = endpoints;
                     record.commands = commands;
                     record.last_seen = now;
+                    record.forgiven = Duration::ZERO;
                     return changes;
                 }
                 CmpOrdering::Greater => {}
@@ -159,6 +165,7 @@ impl NodeStore {
             optimistic: 0,
             state: ServerState::Live,
             last_seen: now,
+            forgiven: Duration::ZERO,
         };
         self.servers.records.insert(key, record);
         changes.push(StoreChange::ServerUp(identity));
@@ -185,6 +192,7 @@ impl NodeStore {
         record.state = state;
         record.optimistic = 0;
         record.last_seen = now;
+        record.forgiven = Duration::ZERO;
         HeartbeatOutcome::Known
     }
 
@@ -290,10 +298,12 @@ impl NodeStore {
         })
     }
 
-    /// Node's own stall moves every last heartbeat forward, so it takes no server down.
+    /// Node's own stall takes no server down; past twice the TTL forgiven, silence counts again.
     pub(crate) fn forgive_stall(&mut self, stall: Duration, now: Instant) {
+        let most = self.config.server_ttl.saturating_mul(2);
         for record in self.servers.records.values_mut() {
-            record.last_seen = (record.last_seen + stall).min(now);
+            let silence = now.saturating_duration_since(record.last_seen);
+            record.forgiven = (record.forgiven + stall).min(silence).min(most);
         }
     }
 
@@ -560,6 +570,25 @@ mod tests {
         };
         assert_eq!(gone, [down]);
         assert!(store.locate(Uid(7)).is_none());
+        assert!(store.list(None).is_empty());
+    }
+
+    #[test]
+    fn repeated_node_stalls_forgive_at_most_twice_the_ttl() {
+        let start = Instant::now();
+        let mut store = serving(start);
+        add_game(&mut store, 1, start);
+        let mut now = start;
+        for _ in 0..8 {
+            now += Duration::from_secs(5);
+            store.forgive_stall(Duration::from_secs(4), now);
+        }
+
+        let quiet = store.expire(now);
+        let gone = store.expire(start + SERVER_TTL * 3 + Duration::from_millis(1));
+
+        assert_eq!(quiet, []);
+        assert_eq!(gone.len(), 1);
         assert!(store.list(None).is_empty());
     }
 
