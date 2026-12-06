@@ -5,11 +5,11 @@ use open_shen_proto::game::{QueryRegionListHttpRsp, RegionSimpleInfo};
 use open_shen_types::Retcode;
 
 use crate::DispatchState;
-use crate::config::DispatchConfig;
+use crate::config::{DispatchConfig, RegionConfig};
 use crate::seal::xor_client_config;
 use crate::version::ClientVersion;
 
-/// Every region accepting the client's `major.minor`, in name order; no version is `FAIL` only.
+/// Regions taking the client's `major.minor`, else all for the force update; no version: `FAIL`.
 pub fn build_region_list(
     state: &DispatchState,
     version: Option<&str>,
@@ -21,12 +21,15 @@ pub fn build_region_list(
             ..QueryRegionListHttpRsp::default()
         };
     };
+
     let major_minor = version.major_minor();
-    let region_list = state
-        .config
-        .regions
+    let regions = &state.config.regions;
+    let accepts = |region: &RegionConfig| region.accept_versions.contains(&major_minor);
+    let any_accepts = regions.values().any(accepts);
+
+    let region_list = regions
         .iter()
-        .filter(|(_, region)| region.accept_versions.contains(&major_minor))
+        .filter(|(_, region)| !any_accepts || accepts(region))
         .map(|(name, region)| RegionSimpleInfo {
             name: name.clone(),
             title: region.title.clone(),
@@ -138,9 +141,17 @@ mod tests {
         );
         let old = build_region_list(&state, Some("OSRELWin7.1.5"), "http://x");
         assert_eq!(names(&old), ["eu", "old"]);
-        let none = build_region_list(&state, Some("OSRELWin6.0.0"), "http://x");
-        assert!(none.region_list.is_empty());
-        assert_eq!(none.retcode, Retcode::SUCC.0);
+    }
+
+    #[test]
+    fn a_version_no_region_accepts_is_offered_every_region_to_reach_the_force_update() {
+        let state = state("", &format!("{OLD}{EU}{DEV}"));
+
+        for version in ["OSRELWin6.0.0", "OSRELWin7.3.0"] {
+            let rsp = build_region_list(&state, Some(version), "http://x");
+            assert_eq!(names(&rsp), ["dev", "eu", "old"], "{version}");
+            assert_eq!(rsp.retcode, Retcode::SUCC.0, "{version}");
+        }
     }
 
     #[test]
