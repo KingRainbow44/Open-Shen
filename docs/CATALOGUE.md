@@ -12303,7 +12303,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
     - FAIL 2026-12-03 B-24: Cryo Regisvine's chest claimed; the Rsp sends `boss_chest_num` 1 of `max_boss_chest_num` 100, but the page shows only the resin cost, no claims-left line.
     - Fixed for rerun: no server change. Official 3.4 sends the chest's `take_num` and the week's
       takes the same way, and every open-world boss chest's `take_num` is 100 (no weekly limit)
-      but the two weekly bosses' (Andrius and Childe, 1); the check now claims Andrius's.
+      but Andrius's; weekly boss chests are 1. The check now claims Andrius's.
 - [x] **FEA-154** Tracking an enemy marks it on the map; `InvestigationMonsterUpdateNotify` moves the mark to the next live place when it dies or its group is replaced, and stops at none.
   - unit-tested: feature-exploration `retracking_follows_a_living_best_place_and_stops_at_a_dead_one`, `a_tracked_enemy_is_marked_whatever_its_create_type`
   - partial: `MarkTargetInvestigationMonsterNotify` is partly mapped on 7.2
@@ -15863,11 +15863,12 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [x] **In-game:** with a card game PvE activity open as above, start one of its levels, then give it up; screenshot the settle page, which must show its plain layout (no score group) and close without breaking, as a loss carries no `pve_activity_settle`.
   - [x] **In-game:** with a card game PvE activity open, start one of its levels with a skill affix chosen and win; the settle page shows a total of the level's `baseScore` plus the affix's score and the new record badge, and a second win of the same level and affix shows the same total without the badge. Both pages show the base row and the affix row under the challenge's subtitle, the first win's included, as the detail naming the new best reaches the client before the settle.
   - [x] **In-game:** with a card game PvE activity open, win one of its levels; back on the activity page, that challenge shows the win's total as its best score. Log out and back in; the page still shows it, and winning the same level again for a lower total leaves it unchanged.
-  - [ ] **In-game:** with Endless Swarm (activity 5148) open, play one of its stages, defeat two enemy characters and give up; the settle page shows the run's score with the new record badge, and the activity page shows that score as the stage's best, also after a relog. Play the stage again and defeat one; the settle shows the lower score without the badge and the page keeps the best.
+  - [ ] **In-game:** with Endless Swarm (activity 5148) open, play one of its stages, defeat two enemy characters and give up; the table's end banner and the settle page's header agree (no Victory beside a Defeat), the settle page shows the run's score with the new record badge, and the activity page shows that score as the stage's best, also after a relog. Play the stage again and defeat one; the settle shows the lower score without the badge and the page keeps the best.
     - FAIL 2026-12-05 C-35: give-up settles as a `SURRENDER` loss carrying score 600 and `is_new_record`; the 7.2 end page shows a plain Defeat with no score or badge. The page best (600) holds across a relog and a lower run.
     - Fixed for rerun: the 7.2 settle page opens its Endless Swarm score layout only when
       `win_controller_id` names the player's seat (it never reads `is_win`), so every Endless
-      Swarm settle now names the player there while `is_win` stays false (074).
+      Swarm settle now names the player there while `is_win` stays false (074). The duel's
+      game over message names the player as well, so the table's end agrees with the settle.
   - [ ] **In-game:** with the card game puzzle activity (5152) open, win one of its stages; the activity page shows the stage as cleared, also after a relog.
   - [ ] **In-game:** with Endless Swarm (5148) open, press start on one of its stages; the gate trace shows `GCGPVEInfiniteStartGameReq` on 23044 with the stage id, and the duel table opens. Do the same on a stage of the card game puzzle activity (5152); the trace shows `GCGPVEPuzzleStartGameReq` on 20762, and its duel opens.
     - waiting: client recovery (a runtime read of the 7.2 client: the 7.2 request that starts a stage; that the detail's list at 12 is the won stages)

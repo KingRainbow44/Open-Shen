@@ -1671,7 +1671,12 @@ scrambled key, each with a repeat count.
     7.2 settle page (0x14B5F0D80) opens its Endless Swarm layout, score and record badge only
     when `win_controller_id` is the player's (the notify handler 0x1510217B0 sets the page's win
     flag from it alone, never from `is_win`), so a give up or a round limit end showed a plain
-    Defeat (C-35). Agent pick: how official names the winner of a run end is not recovered.
+    Defeat (C-35). A settle for a room that cannot be replayed after a multi restart names the
+    player too. Agent pick: how official names the winner of a run end is not recovered.
+  - The duel's `GCGMsgGameOver` names the same seat in an Endless Swarm duel, live and in an
+    ask's history, so the table's end and the settle page agree. The 7.2 client reads its
+    `win_controller_id` (field 4) in two message readers of its own (0x14C855580, 0x1502A45C0)
+    besides the settle page's flag; which view draws from them is not recovered.
   - The `GCG_PVE_INFINITE` record's detail is `gcg_pve_infinite_info`: each kept best of a stage
     on the record's schedule (`level_best_score_map`, stage id to best), and the
     `GCG_PVE_PUZZLE` record's is `gcg_pve_puzzle_info`: each won stage on its schedule

@@ -232,7 +232,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Tests: GCG-80.
 - [ ] **C-35** (fixed for rerun) Endless Swarm's give up showed a plain Defeat with no score: the
   7.2 settle page opens its score layout only when `win_controller_id` is the player's seat, so
-  every Endless Swarm settle now names the player there, `is_win` unchanged (074). Tests: GCG-103.
+  every Endless Swarm settle and game over now names the player there, `is_win` unchanged (074).
+  Tests: GCG-103.
 - [ ] **B-24** (fixed for rerun, no server change) The Enemies tab drew no claims-left line for
   Cryo Regisvine, whose chest has no weekly limit (`take_num` 100, sent as official); the check
   now claims Andrius's chest (`take_num` 1). Tests: FEA-153.
