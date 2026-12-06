@@ -13630,7 +13630,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 0` and win the
     room; the gate trace shows `ActivityUpdateWatcherNotify` for that room's finish watcher (the 7.2
     5107 page never draws, R12-1).
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 2 3`; start the
     challenge at the worktop of group 240061001. The gate trace shows a
     `ServerGlobalValueChangeNotify` for `SGV_HypostasisChallenge_T_MaxTriggerCount` on the team
