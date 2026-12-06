@@ -105,8 +105,8 @@ the avatar save part and the avatar login notifies.
   `check_extra_level`, `extra_level` and the 7.2 `AvatarExtraLevelUpgradeReq` handler (levels 95
   to 100: the 7.2 client's check of the top promote row, its cap and an `extra_levels` step from
   the level; reason 1214; the level sent by `AvatarPropNotify` only), `set_level_by_gm` and
-  `GmLevelError` (official GM `BREAK` then `LEVEL`: the promote level raised to the row the level
-  needs, then the level, free), the `AvatarLevelUp` and
+  `GmLevelError` (official GM `BREAK` then `LEVEL`: the promote level raised a step at a time to
+  the row the level needs, then the level, free), the `AvatarLevelUp` and
   `AvatarPromoted` events, `ProudSkillChangeNotify` (entity id from `WorldAvatarView`) when a
   promotion opens an inherent proud skill.
 - `mirror.rs`: Mirror avatars (official `MirrorAvatar::initByAvatar`): `SnapshotKind` (official

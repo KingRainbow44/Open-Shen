@@ -529,7 +529,7 @@ fn set_level(
     }
 }
 
-/// Official GM `BREAK` then `LEVEL`: promote raised to the lowest row allowing `level`, never lowered.
+/// Official GM `BREAK` then `LEVEL`: promote raised a step at a time to the row `level` needs.
 pub fn set_level_by_gm(
     world: &mut World,
     avatar: Entity,
@@ -562,9 +562,9 @@ pub fn set_level_by_gm(
         return Err(GmLevelError::OutOfRange(top));
     };
 
-    if needed > core.promote_level {
-        set_promote_level(world, avatar, core, needed);
-        core.promote_level = needed;
+    for promote_level in core.promote_level + 1..=needed {
+        set_promote_level(world, avatar, core, promote_level);
+        core.promote_level = promote_level;
     }
     if level == core.level {
         return Ok(AvatarExpOutcome {
@@ -692,7 +692,7 @@ pub(crate) fn on_avatar_promote_get_reward(
 mod tests {
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::AvatarPropNotify;
-    use open_shen_resources::Table;
+    use open_shen_resources::{MultiTable, Table};
     use open_shen_types::{EntityId, FightProp, SkillDepotId};
 
     use super::*;
@@ -701,7 +701,7 @@ mod tests {
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
         AVATAR_EXP_7_2, GEM, HEROS_WIT, Harness, NOW, ORE, OTHER_AVATAR, PROMOTE_REWARD, STELLA,
-        WANDERERS_ADVICE,
+        WANDERERS_ADVICE, avatar_tables, test_pack,
     };
     use crate::item::{count, grant};
 
@@ -710,7 +710,10 @@ mod tests {
     }
 
     fn with_avatar() -> (Harness, Entity, Guid) {
-        let mut harness = Harness::spawned();
+        avatar_in(Harness::spawned())
+    }
+
+    fn avatar_in(mut harness: Harness) -> (Harness, Entity, Guid) {
         let player = harness.player;
         let reason = ActionReasonType::ADD_AVATAR;
         let outcome = obtain(
@@ -1315,6 +1318,41 @@ mod tests {
         };
         assert!(events.contains(&promoted));
         assert!(events.contains(&level_up));
+    }
+
+    #[test]
+    fn the_gm_level_emits_one_promoted_event_for_each_promote_step() {
+        let mut tables = avatar_tables();
+        let promote_id = tables.avatars.get(OTHER_AVATAR).unwrap().avatar_promote_id;
+        let row = |promote_level, unlock_max_level| AvatarPromoteRow {
+            avatar_promote_id: promote_id,
+            promote_level,
+            unlock_max_level,
+            ..Default::default()
+        };
+        tables.promotes =
+            MultiTable::from_rows("promotes", vec![row(0, 20), row(1, 40), row(2, 50)]);
+        let mut pack = test_pack();
+        pack.set_avatar(tables);
+        let harness = Harness::restored_on(pack, &SaveEnvelope::default(), NOW, true);
+        let (mut harness, avatar, guid) = avatar_in(harness);
+
+        set_level_by_gm(&mut harness.world, avatar, 45).unwrap();
+
+        assert_eq!(core(&harness, avatar), (45, 0, 2));
+        harness.settle();
+        let promoted: Vec<_> = harness
+            .events()
+            .into_iter()
+            .filter_map(|event| match event {
+                PlayerEventKind::AvatarPromoted {
+                    guid: promoted,
+                    promote_level,
+                } if promoted == guid => Some(promote_level),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(promoted, [1, 2]);
     }
 
     #[test]

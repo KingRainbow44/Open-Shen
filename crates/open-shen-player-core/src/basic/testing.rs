@@ -438,52 +438,9 @@ pub(crate) fn test_pack() -> ResourcePack {
     test_pack_with(const_values())
 }
 
-// Not needless: the hero row has one field today and gains more on other branches.
-#[allow(clippy::needless_update)]
 pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
-    let hero = |avatar_id: AvatarId| AvatarHeroEntityRow {
-        avatar_id,
-        ..Default::default()
-    };
     let mut pack = ResourcePack::for_tests("7.2.0");
-    pack.set_avatar(AvatarTables {
-        avatars: Table::from_rows("avatars", avatar_rows()).unwrap(),
-        skill_depots: Table::from_rows("depots", depot_rows()).unwrap(),
-        skills: Table::from_rows("skills", skill_rows()).unwrap(),
-        proud_skills: Table::from_rows("proud", proud_rows()).unwrap(),
-        hero_entities: Table::from_rows("heroes", vec![hero(AETHER), hero(LUMINE)]).unwrap(),
-        curves: Table::from_rows("curves", avatar_curve_rows()).unwrap(),
-        promotes: MultiTable::from_rows("promotes", promote_rows()),
-        levels: Table::from_rows("levels", avatar_level_rows()).unwrap(),
-        player_levels: Table::from_rows("levels", player_level_rows()).unwrap(),
-        level_locks: Table::from_rows("locks", level_lock_rows()).unwrap(),
-        open_states: Table::from_rows("open states", open_state_rows()).unwrap(),
-        overflow_transforms: Table::from_rows("overflow", vec![exp_overflow_row()]).unwrap(),
-        talents: Table::from_rows("talents", talent_rows()).unwrap(),
-        open_configs: open_configs(),
-        trace_effects: Table::from_rows("traces", trace_effect_rows()).unwrap(),
-        weapon_skins: Table::from_rows("weapon skins", weapon_skin_rows()).unwrap(),
-        extra_levels: Table::from_rows("extra levels", extra_level_rows()).unwrap(),
-        profile_pictures: Table::from_rows("pictures", profile_picture_rows()).unwrap(),
-        ability_groups: ability_groups(),
-        trials: Table::from_rows("trials", trial_rows()).unwrap(),
-        trial_templates: Table::from_rows("trial templates", trial_template_rows()).unwrap(),
-        trial_reliquaries: Table::from_rows("trial relics", trial_relic_rows()).unwrap(),
-        costumes: Table::from_rows("costumes", costume_rows()).unwrap(),
-        replace_costumes: Table::from_rows("replace costumes", vec![lumine_replace_costume()])
-            .unwrap(),
-        extra_props: Table::from_rows("extra props", vec![extra_prop_row()]).unwrap(),
-        flycloaks: Table::from_rows("flycloaks", flycloak_rows()).unwrap(),
-        fetter_levels: Table::from_rows("fetter levels", fetter_level_rows()).unwrap(),
-        fetter_cards: MultiTable::from_rows("fetter cards", fetter_card_rows()),
-        fetters: MultiTable::from_rows("fetters", fetter_rows()),
-        expeditions: Table::from_rows("expeditions", expedition_rows()).unwrap(),
-        renames: Table::from_rows("renames", rename_rows()).unwrap(),
-        inappropriate_names: Table::from_rows("names", inappropriate_name_rows()).unwrap(),
-        exclusive_rules: Table::from_rows("exclusive rules", psn_rules()).unwrap(),
-        recommendations: Table::from_rows("recommendations", vec![recommendation()]).unwrap(),
-        ..Default::default()
-    });
+    pack.set_avatar(avatar_tables());
     pack.set_weapon(weapon_tables());
     pack.set_scene(crate::scene_progress::tests::scene_tables());
     pack.set_gadget(crate::scene_progress::tests::gadget_tables());
@@ -571,6 +528,53 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         miracle_ring_drops: Table::default(),
     });
     pack
+}
+
+// Not needless: the hero row has one field today and gains more on other branches.
+#[allow(clippy::needless_update)]
+pub(crate) fn avatar_tables() -> AvatarTables {
+    let hero = |avatar_id: AvatarId| AvatarHeroEntityRow {
+        avatar_id,
+        ..Default::default()
+    };
+    AvatarTables {
+        avatars: Table::from_rows("avatars", avatar_rows()).unwrap(),
+        skill_depots: Table::from_rows("depots", depot_rows()).unwrap(),
+        skills: Table::from_rows("skills", skill_rows()).unwrap(),
+        proud_skills: Table::from_rows("proud", proud_rows()).unwrap(),
+        hero_entities: Table::from_rows("heroes", vec![hero(AETHER), hero(LUMINE)]).unwrap(),
+        curves: Table::from_rows("curves", avatar_curve_rows()).unwrap(),
+        promotes: MultiTable::from_rows("promotes", promote_rows()),
+        levels: Table::from_rows("levels", avatar_level_rows()).unwrap(),
+        player_levels: Table::from_rows("levels", player_level_rows()).unwrap(),
+        level_locks: Table::from_rows("locks", level_lock_rows()).unwrap(),
+        open_states: Table::from_rows("open states", open_state_rows()).unwrap(),
+        overflow_transforms: Table::from_rows("overflow", vec![exp_overflow_row()]).unwrap(),
+        talents: Table::from_rows("talents", talent_rows()).unwrap(),
+        open_configs: open_configs(),
+        trace_effects: Table::from_rows("traces", trace_effect_rows()).unwrap(),
+        weapon_skins: Table::from_rows("weapon skins", weapon_skin_rows()).unwrap(),
+        extra_levels: Table::from_rows("extra levels", extra_level_rows()).unwrap(),
+        profile_pictures: Table::from_rows("pictures", profile_picture_rows()).unwrap(),
+        ability_groups: ability_groups(),
+        trials: Table::from_rows("trials", trial_rows()).unwrap(),
+        trial_templates: Table::from_rows("trial templates", trial_template_rows()).unwrap(),
+        trial_reliquaries: Table::from_rows("trial relics", trial_relic_rows()).unwrap(),
+        costumes: Table::from_rows("costumes", costume_rows()).unwrap(),
+        replace_costumes: Table::from_rows("replace costumes", vec![lumine_replace_costume()])
+            .unwrap(),
+        extra_props: Table::from_rows("extra props", vec![extra_prop_row()]).unwrap(),
+        flycloaks: Table::from_rows("flycloaks", flycloak_rows()).unwrap(),
+        fetter_levels: Table::from_rows("fetter levels", fetter_level_rows()).unwrap(),
+        fetter_cards: MultiTable::from_rows("fetter cards", fetter_card_rows()),
+        fetters: MultiTable::from_rows("fetters", fetter_rows()),
+        expeditions: Table::from_rows("expeditions", expedition_rows()).unwrap(),
+        renames: Table::from_rows("renames", rename_rows()).unwrap(),
+        inappropriate_names: Table::from_rows("names", inappropriate_name_rows()).unwrap(),
+        exclusive_rules: Table::from_rows("exclusive rules", psn_rules()).unwrap(),
+        recommendations: Table::from_rows("recommendations", vec![recommendation()]).unwrap(),
+        ..Default::default()
+    }
 }
 
 fn counted_drop_rows() -> Vec<DropRow> {
