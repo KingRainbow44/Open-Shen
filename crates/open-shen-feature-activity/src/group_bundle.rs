@@ -82,6 +82,8 @@ pub struct GroupBundleReads {
     pub player_pos: fn(&World, Entity) -> Option<Vec3>,
     /// Hint group variable in the main scene, loaded as `Scene::findGroup` does; None if not found.
     pub hint_group_var: fn(&mut World, Entity, u32, &str) -> Option<i64>,
+    /// Official `unregisterGroupBundle(bundle, true)` run in place, unlike `UnregisterGroupBundle`.
+    pub unregister_now: fn(&mut World, Entity, u32) -> bool,
 }
 
 impl Default for GroupBundleReads {
@@ -93,6 +95,7 @@ impl Default for GroupBundleReads {
             hint_pos: |_, _| None,
             player_pos: |_, _| None,
             hint_group_var: |_, _, _, _| None,
+            unregister_now: |_, _, _| false,
         }
     }
 }
