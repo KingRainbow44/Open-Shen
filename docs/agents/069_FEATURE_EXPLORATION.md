@@ -1567,8 +1567,8 @@ pub struct DropBundleReward { pub uid: Uid, pub items: Vec<ItemCount>, pub hint_
   activity's finished set when its schedule matches. A schedule replacing a live one settles it
   after the new start has run, so the seam answers 062's `GroupBundleReads` with
   `is_registered_current` and `is_finished_current`, which skip what the replaced schedule
-  still holds, and the new start's registers land once that settle dropped it. `clear` is official `onGMClearAll`: every
-  bundle unregistered with force, the record emptied.
+  still holds, and the new start's registers land once that settle dropped it. `clear` is
+  official `onGMClearAll`: every bundle unregistered with force, the record emptied.
 - Login (official `initAllGroupBundle`, own world only, skipped on a relogin as official
   `onLogin` skips it when `isRelogin`: the seam's `is_relogin` reads 031's `LoginKind::Relogin`,
   a held player taken back whose bundles and group registrations still stand): a bundle

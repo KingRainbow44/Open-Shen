@@ -269,14 +269,13 @@ pub struct Refreshed { pub opened: Vec<ActivityId>, pub moved: Vec<ActivityId>,
    player's `CondCtx` with an empty record; an item the base cannot evaluate is false): no record,
    or a record with another schedule id, means `open_activity`: drop the old record (expiring its
    met conds when its schedule ended and calling its kind's `on_settle` when it is still open,
-   removing its watchers and releasing its lent avatars,
-   below, and, when it is still open, emitting its `ActivitySettled` after the removal, as
-   official `processIsOngoingActivity` settles the replaced schedule: 069 drops that schedule's
-   group link bundles and finished set, and until that queued settle runs, the seam's
-   `GroupBundleReads` treats them as gone, so the new start registers its own), create a record from the entry
-   with `phase = Open`, `open_anim = Pending`, `start_world_level` from the seam's `WorldLevel`,
-   add every watcher of the activity (below), evaluate every cond, call the kind's `on_start`,
-   emit `ActivityStarted`.
+   removing its watchers and releasing its lent avatars, below, and, when it is still open,
+   emitting its `ActivitySettled` after the removal, as official `processIsOngoingActivity` settles
+   the replaced schedule: 069 drops that schedule's group link bundles and finished set, and until
+   that queued settle runs, the seam's `GroupBundleReads` treats them as gone, so the new start
+   registers its own), create a record from the entry with `phase = Open`, `open_anim = Pending`,
+   `start_world_level` from the seam's `WorldLevel`, add every watcher of the activity (below),
+   evaluate every cond, call the kind's `on_start`, emit `ActivityStarted`.
 2. For each `Open` record whose activity has no open entry: `settle_activity`: expire every met
    cond (official `internalUpdateAllConds` with the activity finished, under "Cond expiry at
    settle"), call the kind's `on_settle`, remove its watchers, release its lent avatars, set
@@ -6676,9 +6675,9 @@ pub struct ShowGroupBundleMark { pub uid: Uid, pub bundle_id: u32, pub shown: bo
   scene, a dungeon), else from the origin. Nothing else moves a mark: official has no login
   refresh, and an edited window of the same schedule keeps the record and its saved marks; only
   a new schedule id starts afresh, its stage opening marking from where the player is (12-06).
-  The `CLOSE_LANTERN_RITE_CONTENT` exec closes the
-  content once (`LanternRiteDetailBin.is_content_closed`, shown in the detail): each held salvage
-  bundle is unregistered by force and the info resent. After it the reform answers
+  The `CLOSE_LANTERN_RITE_CONTENT` exec closes the content once
+  (`LanternRiteDetailBin.is_content_closed`, shown in the detail): each held salvage bundle is
+  unregistered by force and the info resent. After it the reform answers
   `LANTERN_RITE_FIREWORKS_CONTENT_CLOSED` (10101) with no echo, the mark request answers
   `ACTIVITY_CLOSE` with its echo and moves nothing, and a finished bundle is ignored. Official's
   vehicle recycle at the close is not built.
