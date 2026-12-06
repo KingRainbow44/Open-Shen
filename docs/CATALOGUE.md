@@ -497,14 +497,16 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
 - [x] **ACC-93** Currency caps: each currency past its cap answers its official retcode, resin is capped at its hard max, a merged count past u32 is lost by a plain grant and mailed whole by a grant that can mail.
   - unit-tested: player-core `each_currency_past_its_cap_answers_the_official_retcode`, `resin_is_capped_at_the_hard_max`, `a_currency_refuses_only_a_u32_overflow`, `a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail`
   - [x] **In-game:** with Mora raised to within 1000000 of 4294967295, send the server contact `give 202 1000000`; the reply refuses with the Mora cap retcode (627) and the Mora counter is unchanged.
-- [x] **ACC-337** Virtual items by storage: the music game book coin (207) is a currency on the 7.2 prop `PLAYER_MUSIC_GAME_BOOK_COIN` (10058), granted and spent like the card game coin with no debt; the pose shop coin (206) is a currency on `PLAYER_ROLE_COMBAT_COIN` (10053) the same way, the Theater's run coin kept off that prop; the Beyond exchange coins 232 and 234 are currencies on `PLAYER_BEYOND_COSTUME_GACHA_COIN` (10065) and `PLAYER_BEYOND_COSTUME_TRANS_COIN` (10061), owing on their wait-sub props; the treasure hunt coin (168) is kept with the activity coins, as 190 is; a tribe's exp item (319 to 324) is granted from any source and paid to its tribe; every other 7.2 virtual item no storage is known for stays refused, by a listed group.
-  - unit-tested: player-core `the_music_game_book_coin_is_granted_and_spent_as_its_prop`, `the_pose_shop_coin_is_granted_and_spent_as_the_role_combat_coin_prop`, `the_beyond_exchange_coins_are_granted_onto_their_7_2_props`, `the_treasure_hunt_coin_is_kept_on_the_activity_coins`, `currency_ids_and_props_map_both_ways`, `each_currency_past_its_cap_answers_the_official_retcode`, `resin_and_legendary_keys_carry_no_debt`, `prop_ids_match_the_client_prop_type_numbers`, `a_tribe_s_virtual_item_is_applied_as_that_tribe_s_exp`, `every_7_2_virtual_item_classifies_or_is_listed_as_unhandled`; feature-shop `music_game_book_goods_are_bought_with_its_coin`, `pose_shop_goods_are_bought_with_the_pose_shop_coin`; feature-role-combat `the_run_coin_never_moves_the_pose_shop_coin_on_its_prop`
+- [x] **ACC-337** Virtual items by storage: the music game book coin (207) is a currency on the 7.2 prop `PLAYER_MUSIC_GAME_BOOK_COIN` (10058), granted and spent like the card game coin with no debt; the pose shop coin (206) is a currency on `PLAYER_ROLE_COMBAT_COIN` (10053) the same way, the Theater's run coin kept off that prop; the Beyond exchange coins 232 and 234 are currencies on `PLAYER_BEYOND_COSTUME_GACHA_COIN` (10065) and `PLAYER_BEYOND_COSTUME_TRANS_COIN` (10061), owing on their wait-sub props; the treasure hunt coin (168) is kept with the activity coins, as 190 is, and so are the Lantern Rite coins 137 to 139 (official `LanternRiteActivity`'s A, B and C); a tribe's exp item (319 to 324) is granted from any source and paid to its tribe; every other 7.2 virtual item no storage is known for stays refused, by a listed group.
+  - unit-tested: player-core `the_music_game_book_coin_is_granted_and_spent_as_its_prop`, `the_pose_shop_coin_is_granted_and_spent_as_the_role_combat_coin_prop`, `the_beyond_exchange_coins_are_granted_onto_their_7_2_props`, `the_treasure_hunt_coin_is_kept_on_the_activity_coins`, `the_lantern_rite_coins_are_kept_on_the_activity_coins`, `currency_ids_and_props_map_both_ways`, `each_currency_past_its_cap_answers_the_official_retcode`, `resin_and_legendary_keys_carry_no_debt`, `prop_ids_match_the_client_prop_type_numbers`, `a_tribe_s_virtual_item_is_applied_as_that_tribe_s_exp`, `every_7_2_virtual_item_classifies_or_is_listed_as_unhandled`; feature-shop `music_game_book_goods_are_bought_with_its_coin`, `pose_shop_goods_are_bought_with_the_pose_shop_coin`; feature-role-combat `the_run_coin_never_moves_the_pose_shop_coin_on_its_prop`
   - plan: 055 ("Virtual items by storage")
   - [x] **In-game:** send the server contact `give 207 600`; the reply grants it and the music game book shop (shop type 2200) shows 600 of its coin.
   - [x] **In-game:** in Natlan with a tribe open, send `give 319 100`; the tribe's reputation page shows 100 more exp.
   - [x] **In-game:** with the gate trace on, send the server contact `give 206 3`; the reply grants it, `PlayerPropNotify` carries 10053 at 3 and the pose shop (shop type 2100) shows 3 of its coin.
   - [x] **In-game:** with the gate trace on, send `give 232 5`, then `give 234 7`; both are granted and `PlayerPropNotify` carries 10065 at 5, then 10061 at 7.
   - [x] **In-game:** with the treasure hunt activity (5174) open, send `give 168 10`; the reply grants it and the activity's shop (shop type 1041) shows 10 of its coin.
+  - [ ] **In-game:** with Lantern Rite (2010) open, send `give 138 5`; the reply grants it and the gate trace shows `ActivityCoinInfoNotify` for 2010 with 138 at 5. Then finish a salvage stage bundle whose roll holds 138 (20104102 rolled it on 12-06); the whole reward arrives.
+    - FAIL 2026-12-06 D19: bundle 20104102's roll held 138, which no storage took, so the bag refused the whole reward and nothing was paid. Fixed for rerun: 138 is kept with 137 and 139, as official grants it to the open Lantern Rite.
 - [x] **ACC-344** A `useOnGain` material whose op is a 7.2-only unlock no feature here runs (music game book themes 319001 to 319026, profile frames 216001 to 216011, alchemy simulation items 120815 to 120840 and 120875, ice creature gadgets 121713 and 223301 to 223307) is granted, used at once and never stored, with `ItemUsed` emitted (3.4 `autoUseItem`, whose `internalUseItem` default does nothing); its id is kept in the player's saved `UsedUnlocks` for the unlock to read later, and nothing is sent. Before, its grant refused with `FAIL`.
   - unit-tested: resources `the_7_2_only_unlock_ops_read_as_their_own_ops`; player-core `the_7_2_only_unlock_ops_are_used_on_gain`, `a_music_game_book_theme_is_granted_used_and_never_stored`, `a_7_2_only_unlock_used_on_gain_is_recorded`, `used_unlocks_survive_a_relog`, `a_save_from_before_used_unlocks_loads_with_none_and_records_the_next`, `every_7_2_item_of_a_7_2_only_unlock_op_is_used_on_gain`
   - plan: 055 ("Item classes")
@@ -5171,9 +5173,13 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     dialog shows only '40 Original Resin required' and Replenish.
 - [x] **WLD-242** General reward gadgets (a camp's reward, an event's reward point) show their
   qualified players, are taken once per player for their reward or drop with the resin cost, and in
-  co-op stay for their destroy cooldown (`GadgetGeneralRewardInfoNotify`).
+  co-op stay for their destroy cooldown (`GadgetGeneralRewardInfoNotify`); a persistent one left
+  untaken is saved with its group and comes back with its takers, reward and dead time at load.
   - unit-tested: world-gadget
     `a_general_reward_gadget_shows_its_uids_on_its_appear_without_a_notify`,
+    `a_general_reward_left_untaken_comes_back_with_its_takers_after_a_reload`,
+    `a_general_reward_drop_comes_back_as_each_takers_own_drop`,
+    `a_restored_general_reward_with_a_dead_time_goes_when_it_passes`,
     `a_take_checks_life_qualification_and_taken_in_official_order`,
     `resin_costs_original_resin_and_a_material_cost_type_is_refused`,
     `a_single_player_take_opens_reports_and_destroys_the_gadget`,
@@ -7024,8 +7030,19 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     `a_lua_success_settles_the_last_coins_time_and_a_time_up_the_whole_duration`,
     `a_gallery_no_level_names_settles_nothing`; script-world-play
     `get_coin_collect_gallery_player_skill_info_reads_the_choice_and_its_skill_row`
-  - [ ] **In-game:** with the coin collect activity open, start level 1 (gallery 33001, group
-    133004067) and pick coins; the HUD's coin count rises toward 40 with each pick.
+  - [ ] **In-game:** with the coin collect activity open, run `dynamicgroup reg 133004067 @<uid>`,
+    `tp 2258 232 -911 3`, then `gallery start 33001 @<uid>` and walk through the course's coins;
+    the HUD's coin count rises toward 40 with each pick (each pick logs
+    `SLC_Player_Approach_Coin`'s "a coin is picked up" line).
+    - FAIL 2026-12-06 D19: after a console start no coin counter showed and no coin was picked;
+      the group was loaded, the gallery started and `SceneGalleryInfoNotify` carried
+      `coin_collect_info`, but no `ServerLuaCall` reached the server.
+      Reworded for rerun: the console start skips official's only starter, `initCoinCollectPlay`
+      (it registers the level's group, runs the coin collect multistage play and its prepare stage,
+      then starts the gallery), which no 7.2 request can start (009 12-03); the check now registers
+      the group itself and walks through the coins. If the pick still sends nothing, what the 7.2
+      coin HUD and the `ActivityAbility_CoinCollect_CoinDetect` pick need from that play is client
+      recovery.
 - [x] **WLD-381** Coin collect skill choices and the kind's abilities: each gallery player with
   the activity open takes its level's chosen skill at the start or on its first entry, and the
   skill row's `abilityName` groups sit on its avatars until it leaves or the gallery stops; a
@@ -7050,8 +7067,14 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
   - [ ] **In-game:** start coin collect level 1 as above with its course group loaded (a console
     `gallery start 33001` loads none: run `dynamicgroup reg 133004067 @<uid>` first), then
     teleport to a waypoint over 100 m from the course (its region 67004 around 2249 216 -891); the
-    group's leave region trigger stops the gallery and the gate trace shows an
+    group's leave region trigger only resets the course, and the gallery runs on to its time up
+    120 s after the start, when the gate trace shows `GalleryStopNotify` (`TIMEUP`) and an
     `AbilityChangeNotify` taking both groups off the avatars.
+    - FAIL 2026-12-06 D19: the leave region trigger fired but the gallery stayed started (no
+      `GalleryStopNotify`) while the proof watched.
+      Reworded for rerun: no server change; `CoinCollect.lua`'s leave handler only calls
+      `LF_LevelStart(false)` and never `StopGallery`, and official's coin collect gallery and play
+      stop on no region, so the gallery ends at its time up (or a client interrupt).
 - [x] **WLD-340** Handball: a script places the ball of a running handball gallery
   (`SetHandballGalleryBallPosAndRot`), shown in its info.
   - unit-tested: world-play `a_ball_set_on_a_running_handball_gallery_fills_its_info`,
@@ -13896,6 +13919,12 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     reward gadget), log in, `tp 1145 212 849 3`, clear group 133104674's camp and take its reward
     gadget, walk away, then `tp 980 240 918 3`; group 133104668, the round's next camp, has loaded
     its monsters. After a relog it still loads and 133104674 does not.
+    - FAIL 2026-12-06 B-71: the reward gadget left untaken came back without `general_reward`
+      after its group reloaded (and after a relog), every take answered 829 and the next camp
+      never loaded.
+      Fixed for rerun: a persistent gadget's general reward (takers, reward, dead time, limit
+      type) is now saved with its group and restored at load, as official `GroupGadgetBin` field
+      104; rerun also leaving the camp before the take and coming back.
   - [x] **In-game:** with schedule 2004001 open, `tp 1145 212 849 3` to the slab camp of group
     133104674 (stage 1's first camp, the one feature-activity's kind loads) and defeat its treasure
     hoarders; the reward gadget (config 674007) appears with the owner as its qualified taker.

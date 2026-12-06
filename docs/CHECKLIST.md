@@ -350,6 +350,20 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the own world in scene 3. Fixed for rerun: the jump looked the stage's point 75028 up in scene
   3's point table; official reads it from the stage row's group script, and so do we now, and each
   refusal logs its reason at debug (062 12-06). Tests: FEA-340.
+- [ ] **B-71** (fixed for rerun) A slab camp's reward gadget left untaken came back without its
+  takers after its group reloaded or a relog, so every take answered 829 and the round's next camp
+  never loaded. Fixed for rerun: a persistent gadget's general reward is saved with its group and
+  restored at load, as official `GroupGadgetBin.general_reward`. Tests: FEA-256, WLD-242.
+- [ ] **D19 Lantern Rite coin** (fixed for rerun) Bundle 20104102 rolled item 138, which no
+  storage took, so the bag refused the whole reward and paid nothing. Fixed for rerun: 138 is
+  Lantern Rite coin B and is kept with coins A and C (137, 139), as official grants it to the
+  open Lantern Rite; official refuses a whole batch holding an item it cannot add, as ours does.
+  Tests: ACC-337.
+- [ ] **D19 coin collect** (reworded for rerun) Leaving the course left the gallery running, and
+  a console start showed no coin counter and picked no coin. No server change: the course's leave
+  handler only resets it, so the gallery ends at its time up; the console start skips official's
+  coin collect play, which no 7.2 request starts, so the pick check now registers the course group
+  first. Tests: WLD-381, WLD-339.
 
 ## 2. Unbuilt work
 
