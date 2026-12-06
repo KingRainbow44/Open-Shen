@@ -269,7 +269,7 @@ fn place(world: &World, in_scene: Entity, pos: Vec3, subject: Entity) -> Place {
     }
 }
 
-/// The 7.2 client's area level getter: the override, else the layout's, as official adjusts it.
+/// The override as the 7.2 client's getter, else 3.4's layout level (no 0.001 edge slack).
 fn area_level(
     data: &ResourcePack,
     world_level: u32,
