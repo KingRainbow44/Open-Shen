@@ -5,13 +5,12 @@ use open_shen_gcg_engine::{
     CardCatalog, CardId, Controller, DeckId, DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers,
     PlannedIntention, ReserveCard, RuleId, SeatKind, SeatSetup, SetupError, SkillId,
 };
-use open_shen_proto::game::GCGGameBusinessType;
 use open_shen_resources::{GcgFestivalMode, GcgGameRow, GcgInitHand, GcgTables};
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{CreateGcgDuelReq, GcgPlayerData};
 use open_shen_types::{Retcode, Uid};
 
-use super::room::{Link, RoomTimes, Seat};
+use super::room::{Link, RoomTimes, Seat, is_endless_swarm};
 use super::think::ThinkTimes;
 use super::wire::SeatShow;
 use crate::config::GcgConfig;
@@ -69,8 +68,7 @@ pub(crate) fn plan(
         return Err(Retcode::GCG_GAME_ID_INVALID);
     }
     let mode = duel_mode(game)?;
-    let endless_swarm = u32::try_from(GCGGameBusinessType::ACTIVITY_PVE_INFINITE.0).ok()
-        == Some(request.business_type);
+    let endless_swarm = is_endless_swarm(request.business_type);
     let mut last_round = None;
 
     let player_seat = |player: &GcgPlayerData| -> Result<(Seat, SeatShow, SeatSetup), Retcode> {
@@ -367,6 +365,7 @@ fn show(player: &GcgPlayerData) -> SeatShow {
 #[cfg(test)]
 mod tests {
     use open_shen_gcg_engine::TestCatalog;
+    use open_shen_proto::game::GCGGameBusinessType;
     use open_shen_resources::{
         GcgDeckReserveRow, GcgDeckRow, GcgMatchRow, GcgPickGroupRow, GcgPveIntentionRow,
         GcgPveStageRow, GcgRuleAiRow, Table,
