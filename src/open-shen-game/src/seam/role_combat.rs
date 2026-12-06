@@ -412,15 +412,16 @@ mod tests {
     use open_shen_ecs::signal;
     use open_shen_feature_role_combat::act_waves;
     use open_shen_player_core::basic::props::{PlayerProp, prop};
+    use open_shen_player_core::item;
     use open_shen_player_core::team::specified::is_specified;
     use open_shen_proto::Command;
     use open_shen_proto::game::role_combat_avatar_pick::Detail as PickDetail;
     use open_shen_proto::game::{
-        EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp,
-        PostEnterSceneReq, PostEnterSceneRsp, RoleCombatAvatarPick, RoleCombatDataNotify,
-        RoleCombatScheduleDetailNotify, RoleCombatSelectAvatarReq, RoleCombatSetFightTeamReq,
-        RoleCombatSetFightTeamRsp, RoleCombatState, RoleCombatSurrenderRsp, SceneInitFinishReq,
-        SceneInitFinishRsp, VisionType,
+        ActionReasonType, EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq,
+        EnterSceneReadyRsp, PostEnterSceneReq, PostEnterSceneRsp, RoleCombatAvatarPick,
+        RoleCombatDataNotify, RoleCombatScheduleDetailNotify, RoleCombatSelectAvatarReq,
+        RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp, RoleCombatState,
+        RoleCombatSurrenderRsp, SceneInitFinishReq, SceneInitFinishRsp, VisionType,
     };
     use open_shen_resources::{
         DungeonRow, DungeonTables, LocalTime, MultiTable, ResourcePack, RoleCombatActEntry,
@@ -429,8 +430,8 @@ mod tests {
         SceneRow, SceneTables, Table,
     };
     use open_shen_types::{
-        AvatarId, ClientSeq, ConfigId, DungeonId, EntityCategory, GroupId, MonsterId, SceneId,
-        SceneType, Uid, UnixMillis,
+        AvatarId, ClientSeq, ConfigId, DungeonId, EntityCategory, GroupId, ItemCount, ItemId,
+        MonsterId, SceneId, SceneType, Uid, UnixMillis,
     };
     use open_shen_world_dungeon::{FailReason, ReturnPoint, SettleResult};
     use open_shen_world_group::group::{FromGroup, MemberKind};
@@ -1218,6 +1219,7 @@ mod tests {
     fn a_restart_after_a_lost_act_keeps_its_mirrors_and_a_won_retry_pays_once() {
         let mut fixture = in_the_lounge();
         let player = fixture.player;
+        grant_pose_coins(&mut fixture);
         start_fight_in(&mut fixture);
         transfer(&mut fixture);
         let fielded = act_mirror_guids(&fixture);
@@ -1239,7 +1241,10 @@ mod tests {
         assert_eq!(rejoined, fielded);
         assert_eq!(won, Ok(ACT));
         assert_eq!(last_run_coin(&mut fixture), Some(ACT_COIN));
-        assert_eq!(prop(&fixture.world, player, PlayerProp::RoleCombatCoin), 0);
+        assert_eq!(
+            prop(&fixture.world, player, PlayerProp::RoleCombatCoin),
+            i64::from(POSE_COINS)
+        );
         assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
     }
 
@@ -1285,6 +1290,22 @@ mod tests {
 
         assert!(finished);
         assert!(!has_run(&fixture.world, player));
+    }
+
+    const POSE_COINS: u32 = 3;
+
+    /// Item 206 is prop 10053; the run's own coin must never move it.
+    fn grant_pose_coins(fixture: &mut Fixture) {
+        let poses = [ItemCount {
+            item: ItemId(206),
+            count: POSE_COINS,
+        }];
+        item::grant(
+            &mut fixture.world,
+            fixture.player,
+            &poses,
+            ActionReasonType::GM.into(),
+        );
     }
 
     fn last_run_coin(fixture: &mut Fixture) -> Option<i64> {
@@ -1434,6 +1455,7 @@ mod tests {
     fn the_console_win_pays_the_act_and_moves_the_run_on_once() {
         let mut fixture = in_the_lounge();
         let player = fixture.player;
+        grant_pose_coins(&mut fixture);
         let outside = win_act_by_gm(&mut fixture.world, player);
         start_fight_in(&mut fixture);
         transfer(&mut fixture);
@@ -1446,7 +1468,10 @@ mod tests {
         assert_eq!(won, Ok(ACT));
         assert!(again.is_err());
         assert_eq!(last_run_coin(&mut fixture), Some(ACT_COIN));
-        assert_eq!(prop(&fixture.world, player, PlayerProp::RoleCombatCoin), 0);
+        assert_eq!(
+            prop(&fixture.world, player, PlayerProp::RoleCombatCoin),
+            i64::from(POSE_COINS)
+        );
         assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
     }
 
