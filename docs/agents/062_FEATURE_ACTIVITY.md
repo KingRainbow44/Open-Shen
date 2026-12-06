@@ -10780,3 +10780,14 @@ most need an operator calendar entry, set through admin:
   `RoguelikeGadgetInfo` the base numbers. The gadget's create info copies 4, 2 and 3 into three
   members and leaves 1 out, as a client with no use for `cell_config_id` would; 2 and 3 are not
   told apart by a reader. The server's base numbers stand; no change.
+- [12-06-2026] On `fix/feature-vintage-hunt-scene-check`, D-36 (`vintage hunt 1` answered -1 with
+  stage 1 open): official `getVintageHuntingTransferPosAndRot` reads the row's `pointId` from the
+  script of its `groupId` (75028 of group 133002075 for stage 1), not from scene 3's point table,
+  which has no 75028, so our `TransferDest::Point` jump always failed. `HuntingStart` now carries
+  the row's `group_id`, and the start jumps within scene 3 to that group point through the Irodori
+  master's `group_point_dest`. The scene checks match official's order (own world, scene 3,
+  `checkCanStartGallery`: gallery row, not already in a gallery, owner alone, no quest trial, no
+  quest or team lock), still all `FAIL`, and each refusal and a failed jump now log their reason
+  at debug. Tests `start_hunting_names_the_gallery_and_group_point_of_an_open_stage` (renamed,
+  seen failing on a zero group first) and the real-pack row test with the three groups. FEA-340's
+  checks stay unticked.

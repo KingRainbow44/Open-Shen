@@ -301,6 +301,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   when it weighs at least the trial's combat force, and on world level 3 trial 1 is level 34 with
   template gear; the check now runs on world level 0, where the trial stays at level 5. Tests:
   ACC-169.
+- [ ] **D-36** (fixed for rerun) `vintage hunt 1` answered -1 with hunting stage 1 open, alone in
+  the own world in scene 3. Fixed for rerun: the jump looked the stage's point 75028 up in scene
+  3's point table; official reads it from the stage row's group script, and so do we now, and each
+  refusal logs its reason at debug (062 12-06). Tests: FEA-340.
 
 ## 2. Unbuilt work
 
@@ -361,7 +365,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.36** Map pins and map areas (3 tests): ACC-290, ACC-293
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (2 tests): ACC-205
 - [ ] **ACC 1.40** Item, prop and character commands (2 tests): ACC-326
-- [ ] **ACC 1.41** World and combat commands (8 tests): ACC-230, ACC-315, ACC-316, ACC-322, ACC-327, ACC-328, ACC-343
+- [ ] **ACC 1.41** World and combat commands (9 tests): ACC-230, ACC-315, ACC-316, ACC-322, ACC-327, ACC-328, ACC-343
 - [ ] **ACC 1.42** Quest commands (5 tests): ACC-234, ACC-274, ACC-329
 - [ ] **ACC 1.43** Session, server and clock commands (2 tests): ACC-239, ACC-325
 - [ ] **ACC 1.44** Feature commands (9 tests): ACC-244, ACC-276, ACC-312, ACC-313, ACC-319, ACC-323
