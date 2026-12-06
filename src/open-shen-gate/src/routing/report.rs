@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use metrics::counter;
-use open_shen_proto::Version;
+use open_shen_proto::{EncodeDrops, Version};
 use open_shen_transport::{Load, LoadReport, Presence, PresenceEvent, ServerState};
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -86,20 +86,22 @@ pub(crate) async fn report_encode_drops(stop: CancellationToken) {
     }
 }
 
-/// Sets the drop counters; `seen` keeps each version's entity id total for the rise warning.
 fn read_encode_drops(seen: &mut HashMap<Version, u64>) {
     for version in Version::ALL.iter().copied() {
-        let drops = version.encode_drops();
-        let name = version.name();
-        counter!(ENCODE_DROPS, "version" => name, "kind" => "raw_entry")
-            .absolute(drops.raw_entries);
-        counter!(ENCODE_DROPS, "version" => name, "kind" => "entity_id").absolute(drops.entity_ids);
-        let before = seen.insert(version, drops.entity_ids).unwrap_or(0);
-        if drops.entity_ids > before {
-            // Server ids fit `ENTITY_MAX_INDEX`: an allocation bug, or a forwarded client id.
-            let rise = drops.entity_ids - before;
-            warn!("{rise} entity ids too wide for {version:?} left out of its packets");
-        }
+        set_encode_drops(version, version.encode_drops(), seen);
+    }
+}
+
+/// Sets the drop counters; `seen` keeps each version's entity id total for the rise warning.
+fn set_encode_drops(version: Version, drops: EncodeDrops, seen: &mut HashMap<Version, u64>) {
+    let name = version.name();
+    counter!(ENCODE_DROPS, "version" => name, "kind" => "raw_entry").absolute(drops.raw_entries);
+    counter!(ENCODE_DROPS, "version" => name, "kind" => "entity_id").absolute(drops.entity_ids);
+    let before = seen.insert(version, drops.entity_ids).unwrap_or(0);
+    if drops.entity_ids > before {
+        // Server ids fit `ENTITY_MAX_INDEX`: an allocation bug, or a forwarded client id.
+        let rise = drops.entity_ids - before;
+        warn!("{rise} entity ids too wide for {version:?} left out of its packets");
     }
 }
 
@@ -267,8 +269,13 @@ mod tests {
     fn encode_drops_are_set_per_version_and_kind() {
         let counters = Counters::default();
         let mut seen = HashMap::new();
-        metrics::with_local_recorder(&counters, || read_encode_drops(&mut seen));
-        let drops = Version::V72.encode_drops();
+        let drops = EncodeDrops {
+            raw_entries: 3,
+            entity_ids: 5,
+        };
+        metrics::with_local_recorder(&counters, || {
+            set_encode_drops(Version::V72, drops, &mut seen);
+        });
         let count = |kind| {
             counters.get(
                 ENCODE_DROPS,
