@@ -388,6 +388,50 @@ mod tests {
     }
 
     #[test]
+    fn an_activity_coin_change_sends_no_bag_or_prop_notify_and_reports_the_coin() {
+        let coin = ItemId(190);
+        let bag_or_prop = [
+            MessageKind::PlayerPropNotify,
+            MessageKind::StoreItemChangeNotify,
+            MessageKind::StoreItemDelNotify,
+        ];
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        harness.sent();
+
+        let reason = ActionReasonType::GADGET_INTERACT;
+        grant(
+            &mut harness.world,
+            player,
+            &cost(&[(coin, 5)]).0,
+            reason.into(),
+        );
+        harness.settle();
+        let granted = harness.sent();
+        let paid = check(&harness, &[(coin, 2)]).unwrap();
+        pay(&mut harness.world, paid);
+        harness.settle();
+        let spent = harness.sent();
+
+        let events = harness.events();
+        let obtained = events.iter().any(|event| match event {
+            PlayerEventKind::ItemsObtained { items, .. } => items
+                .iter()
+                .any(|item| (item.item_id, item.count) == (coin, 5)),
+            _ => false,
+        });
+        let lost = PlayerEventKind::ItemsLost {
+            items: cost(&[(coin, 2)]).0,
+            reason: ActionReasonType::NONE,
+        };
+
+        let mut sent = granted.iter().chain(&spent);
+        assert!(sent.all(|packet| !bag_or_prop.contains(&packet.kind())));
+        assert!(obtained);
+        assert!(events.contains(&lost));
+    }
+
+    #[test]
     fn the_treasure_hunt_coin_is_kept_on_the_activity_coins() {
         let coin = ItemId(168);
         let mut harness = funded(&[(coin, 5)]);

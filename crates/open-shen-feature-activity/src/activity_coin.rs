@@ -87,7 +87,7 @@ fn opening_owners(world: &World, player: Entity, coins: &[ItemId]) -> Vec<Activi
 mod tests {
     use open_shen_player_core::item::{self, ActionReason, Cost};
     use open_shen_proto::game::{ActionReasonType, ActivityCoinInfoNotify};
-    use open_shen_resources::Table;
+    use open_shen_resources::{Area, ResourcePack, ResourcesConfig, Table};
     use open_shen_types::ItemCount;
 
     use super::*;
@@ -95,6 +95,9 @@ mod tests {
     use crate::testing::*;
 
     const LANTERN_TOKEN: ItemId = ItemId(190);
+    const LANTERN_RITE: u32 = 2045;
+    const TREASURE_HUNT_TOKEN: ItemId = ItemId(168);
+    const TREASURE_HUNT: u32 = 5174;
     const BLITZ_TOKEN: ItemId = ItemId(127);
 
     fn row(activity_type: NewActivityType, coins: Vec<ItemId>) -> NewActivityRow {
@@ -177,6 +180,28 @@ mod tests {
         assert_eq!(granted[0].activity_coin_map, BTreeMap::from([(190, 4)]));
         assert_eq!(paid.len(), 1);
         assert_eq!(paid[0].activity_coin_map, BTreeMap::from([(190, 1)]));
+    }
+
+    #[test]
+    fn every_activity_coin_has_a_7_2_owner_and_the_client_s_lookup_owners_hold_theirs() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return;
+        };
+        let config = ResourcesConfig { path: path.into() };
+        let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+        let rows = &pack.activity().activities;
+
+        let unowned: Vec<ItemId> = ActivityCoins::IDS
+            .into_iter()
+            .filter(|&coin| !rows.iter().any(|row| owns(row, coin)))
+            .collect();
+        let lantern_rite = rows.get(LANTERN_RITE).unwrap();
+        let treasure_hunt = rows.get(TREASURE_HUNT).unwrap();
+
+        assert!(unowned.is_empty(), "no 7.2 activity owns {unowned:?}");
+        assert!(owns(lantern_rite, LANTERN_TOKEN));
+        assert!(owns(treasure_hunt, TREASURE_HUNT_TOKEN));
     }
 
     #[test]

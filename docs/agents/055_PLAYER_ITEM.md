@@ -950,6 +950,15 @@ summed per item id as materials, last. The caller sends it after the flush.
 `CheckAddItemExceedLimitNotify` is not batched: a refused check sends it at once, and the refusal
 grants nothing, so no store notify of the same batch follows it.
 
+An `ActivityCoins` coin sends no prop or store notify when it is granted or paid. Official keeps
+it on its activity (`addActivityGeneralCoin`, `subActivityGeneralCoin`), whose
+`notifyActivityCoinInfo` is the only notify, and the 7.2 client's virtual item count lookup
+(0x148450A90) reads 190 and 168 from the coin map of the open activity of their type
+(`NEW_ACTIVITY_LANTERN_RITE_V6` 6303, `NEW_ACTIVITY_TREASURE_HUNT_V4` 4302). The grant's
+`ItemsObtained` and the payment's `ItemsLost` carry the coin to 062's `ActivityCoinInfoNotify`
+("Activity coin map"). The same lookup has no activity branch for 115, 127, 128, 151 and 152:
+it reads them through its general count, which no notify here fills (client recovery, not built).
+
 `AvatarAddNotify` from a use-on-gain avatar is sent by 056 immediately, so it precedes all of
 these. The order is the official one as far as the call sites show (store change inside
 `addItemBatch`, the hint from `notifyDropHint` afterwards), to verify in-game. A new avatar's
@@ -2778,3 +2787,9 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   currency golden lists, the classify test and the pack test pinning 206; feature-shop
   `pose_shop_goods_are_bought_with_the_pose_shop_coin`. In-game checks under ACC-337 and FEA-40,
   not run.
+- [12-05-2026] `fix/player-core-activity-coin-notify`: an `ActivityCoins` coin's grant or payment
+  sends no prop or store notify, as official, and the 7.2 client reads 190 and 168 from their
+  activity's coin map ("Store notifies and their order"). No code changed; player-core
+  `an_activity_coin_change_sends_no_bag_or_prop_notify_and_reports_the_coin` and feature-activity
+  `every_activity_coin_has_a_7_2_owner_and_the_client_s_lookup_owners_hold_theirs` pin it. In-game:
+  FEA-339, not run.
