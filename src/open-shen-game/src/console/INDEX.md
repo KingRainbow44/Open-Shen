@@ -66,6 +66,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `abysswar start <level|region> <id>` is custom, player-quest's `set_abyss_war_state` at state 3;
   `gcg week <guest_id...>` (with feature-gcg) is custom, 074's `week::pin_guests`, a test hook
   pinning this week's weekly guests;
+  `gcg level <invokation_level>` (with feature-gcg) is official GM `GCG_GROWTH LEVEL`, 074's
+  `progress::gm_set_level`;
   `gcg deck <char_id,char_id,char_id> [action_card_id...]` (with feature-gcg) is custom, 074's
   `gm_deck::set_deck`, a test hook writing and activating a filled deck;
   `gcg duel <level_type> <level_id> [config_id]` (with feature-gcg) is custom, 074's

@@ -327,6 +327,12 @@ pub struct ExpGain { pub levels: Vec<u32>, pub overflow: ExpOverflow }
 pub enum ExpOverflow { None, AtLevelLock }
 /// Official `GCGBasic::isExpOverflow`, the `QUEST_COND_GCG_EXP_OVERFLOW` read.
 pub fn is_exp_overflow(progress: &GcgProgress, levels: &Table<GcgLevelRow>, level: u32) -> bool;
+/// Official `GCGBasic::onGMSetLevel`: the level needs its row and the bar empties; the old level.
+pub fn set_level(progress: &mut GcgProgress, levels: &Table<GcgLevelRow>, level: u32)
+    -> Option<u32>;
+/// 034's `gcg level`: `set_level`, the level-up hooks only if it rose, then
+/// `GCGGrowthLevelNotify`; false without a row.
+pub fn gm_set_level(world: &mut World, player: Entity, uid: Uid, level: u32) -> bool;
 
 pub enum StartTarget { Level { level_type: LevelType, level_id: GameId, config_id: u32 },
                        TavernCharacter { character_id: u32, level_id: GameId } }
@@ -2368,6 +2374,8 @@ Unit tests:
 - `opening_the_deck_system_grants_the_initial_deck_once`
 - `gain_card_ops_add_counts_and_unlock_faces_backs_and_fields`
 - `add_exp_levels_through_the_level_table_and_reports_each_level`
+- `a_set_level_needs_its_row_and_empties_the_bar_either_way`
+- `the_gm_level_notifies_each_set_and_runs_the_level_up_only_when_it_rose`
 - `obtaining_item_146_adds_its_count_as_exp`
 - `a_duel_kind_without_a_recovered_dungeon_loads_2162`
 - `check_can_match_refuses_a_ban_a_punishment_and_an_unknown_match_id`
@@ -2717,6 +2725,8 @@ proves:
 - [x] Official `startMultiGame` on the invite path: both players' active duels given up before
   the invite duel's create (see "Give up"; GCG-44). `GCGTavernChallenge::onGiveUp` stays unbuilt
   by design: no 3.4 caller, and its body is the built tavern leave.
+- [x] Official GM `GCG_GROWTH LEVEL` (`GCGBasic::onGMSetLevel`) as `progress::set_level` and
+  `gm_set_level`, behind 034's `gcg level` (ACC-345, GCG-67's Marjorie setup).
 
 ## Open questions
 
@@ -3962,3 +3972,13 @@ proves:
   7.2 client ("Built" under Heated Battle Mode, 12-06-2026): only `is_mode_open` drives the
   page, and its start is the unmapped 7.2 cmd 7097. GCG-65 and PRO-319's waiting lines now name
   7097's reply; mapping 7097 is a build line in the checklist.
+- [12-06-2026] On `fix/feature-gcg-level-gm` (C21 GCG-67): a tester at Invokation level 5 or more
+  could not meet Marjorie's game 1021, as the week guest's level follows the player's level and
+  nothing lowered it. Official GM `GCG_GROWTH LEVEL` is now `progress::set_level` (a level with a
+  `GCGLevelExcelConfigData` row, exp 0, the old level) and `gm_set_level` (official `onLevelUp`'s
+  hooks only when the level rose, then `GCGGrowthLevelNotify` either way); a lower level reopens no
+  hook and closes nothing, as official. Tests
+  `a_set_level_needs_its_row_and_empties_the_bar_either_way` and
+  `the_gm_level_notifies_each_set_and_runs_the_level_up_only_when_it_rose`, seen failing on
+  `todo!()` first. GCG-67's two Marjorie checks now start with `gcg level 1` and `gcg week 102`;
+  not run.

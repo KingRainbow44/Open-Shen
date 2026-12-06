@@ -350,6 +350,16 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the own world in scene 3. Fixed for rerun: the jump looked the stage's point 75028 up in scene
   3's point table; official reads it from the stage row's group script, and so do we now, and each
   refusal logs its reason at debug (062 12-06). Tests: FEA-340.
+- [ ] **A-46** (reworded for rerun) After `expedition start 8 10000014 10000007` the 7.2
+  character list marked Barbara "/Exploring" and would not select her, so no
+  `AvatarExpeditionStartReq` was sent and its retcode could not be seen. No server change: official
+  3.4 answers -1 to that request too (unit-tested); the check now names the page's own refusal.
+  Tests: FEA-259.
+- [ ] **C21-GCG-67** (fixed for rerun) Marjorie's first duel (game 1021) could not be met at
+  Invokation level 5 or more, as her week level follows the player's level and no GM lowered it.
+  `gcg level <invokation_level>` (ACC-345) now sets it as official GM `GCG_GROWTH LEVEL`; the
+  checks run `gcg level 1` before `gcg week 102` and restore the noted level after, its exp at 0.
+  Tests: ACC-345, GCG-67.
 
 ## 2. Unbuilt work
 
@@ -413,7 +423,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.41** World and combat commands (9 tests): ACC-230, ACC-315, ACC-316, ACC-322, ACC-327, ACC-328, ACC-343
 - [ ] **ACC 1.42** Quest commands (5 tests): ACC-234, ACC-274, ACC-329
 - [ ] **ACC 1.43** Session, server and clock commands (2 tests): ACC-239, ACC-325
-- [ ] **ACC 1.44** Feature commands (11 tests): ACC-244, ACC-276, ACC-312, ACC-313, ACC-317, ACC-319, ACC-323
+- [ ] **ACC 1.44** Feature commands (12 tests): ACC-244, ACC-276, ACC-312, ACC-313, ACC-317, ACC-319, ACC-323, ACC-345
 - [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-21, WLD-432
 - [ ] **WLD 2.3** World and scene membership (3 tests): WLD-23, WLD-28, WLD-414
