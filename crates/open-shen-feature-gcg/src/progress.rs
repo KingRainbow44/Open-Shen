@@ -432,7 +432,6 @@ pub(crate) fn basic_notify(progress: &GcgProgress) -> GCGBasicDataNotify {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::GCGDSDataNotify;
     use open_shen_resources::{AcceptData, OverlaySource, SubQuestRow};
     use open_shen_types::QuestId;
 
@@ -666,11 +665,11 @@ mod tests {
         assert_eq!((progress.level, progress.exp), (1, 0));
     }
 
-    /// `gm_set_level`'s answer, its growth notifies and how many deck data notifies it sent.
+    /// `gm_set_level`'s answer, its growth notifies and the level-ups it ran.
     fn gm_level(
         harness: &mut crate::testing::Harness,
         level: u32,
-    ) -> (bool, Vec<(u32, u32)>, usize) {
+    ) -> (bool, Vec<(u32, u32)>, Vec<(u32, u32)>) {
         let set = gm_set_level(
             &mut harness.world,
             harness.player,
@@ -679,18 +678,17 @@ mod tests {
         );
         harness.settle();
 
-        let sent = harness.sent();
-        let growth = sent
-            .iter()
-            .filter_map(|packet| GCGGrowthLevelNotify::try_from(packet.clone()).ok())
+        let growth = harness
+            .sent_of::<GCGGrowthLevelNotify>()
+            .into_iter()
             .map(|notify| (notify.level, notify.exp))
             .collect();
-        let deck_data = sent
+        let level_ups = std::mem::take(&mut harness.captured().level_ups)
             .into_iter()
-            .filter_map(|packet| GCGDSDataNotify::try_from(packet).ok())
-            .count();
+            .map(|event| (event.before, event.after))
+            .collect();
 
-        (set, growth, deck_data)
+        (set, growth, level_ups)
     }
 
     #[test]
@@ -698,10 +696,15 @@ mod tests {
         let mut harness = crate::testing::Harness::new();
         harness.open(LEVEL_OPEN_STATE);
         harness.sent();
+        harness.captured().level_ups.clear();
 
-        assert_eq!(gm_level(&mut harness, 3), (true, vec![(3, 0)], 1));
-        assert_eq!(gm_level(&mut harness, 1), (true, vec![(1, 0)], 0));
-        assert_eq!(gm_level(&mut harness, 4), (false, vec![], 0));
+        assert_eq!(
+            gm_level(&mut harness, 3),
+            (true, vec![(3, 0)], vec![(1, 3)])
+        );
+        assert_eq!(gm_level(&mut harness, 1), (true, vec![(1, 0)], vec![]));
+        assert_eq!(gm_level(&mut harness, 1), (true, vec![(1, 0)], vec![]));
+        assert_eq!(gm_level(&mut harness, 4), (false, vec![], vec![]));
         assert_eq!(level_and_exp(&harness), (1, 0));
     }
 
