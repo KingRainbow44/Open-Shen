@@ -3982,3 +3982,22 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
   `MoleMole.Config.ConfigCurve` keeps its real field names (`_groupID`, `_points`, `_isLoop`,
   `_type`); a point's vectors are three-float structs, the first at +0x34 taken as `pos`.
   The dump at a Snezhnaya station is queued for an in-game lane.
+- [12-06-2026] (08:50:00) On `docs/client-recovery-12-06-4`, CMB-33, client recovery (static read
+  of the 7.2 client with a passive runtime naming of its methods; nothing for 079):
+  - The area level getter 0x14D625FF0 is a method of a client singleton that caches the level per
+    key. It takes the level of the override list's last entry (+0x34), else the scene's default,
+    and returns it through 0x14D6197F0 with the world module's world level (0x14AA57530: the last
+    adjust entry, else the module's own level): a world level with no row, or 0, keeps the level,
+    otherwise it scales it against the row's monster level and never goes below it. That is
+    official 3.4's `Scene::getAreaLevel` ending in `PlayerWorld::getAdjustedLevel(world level,
+    area level)`, so the client's overridden area level is world-level adjusted, which
+    `area_level_override` does not do yet.
+  - The refresh 0x14D625E90 recomputes the level and, when it changed, fires one client event
+    (class at 0x1459F1160, also built by 0x14D617BA0). It runs on `WorldDataNotify`,
+    `AdjustWorldLevelRsp` and a world level change (the world module), on
+    `PlayerEnterSceneNotify` (two handlers) and on an entity's destroy (0x151707D10, 0x151707DE0).
+    The event's listeners are still untraced.
+  - The reaction level coefficient's owner rule (0x14D646810): an attacker of client entity type
+    1 is its own owner; types 2, 9 and 11 have none; any other resolves through its owner getter,
+    then its second owner getter, to the first entity of type 1, so a gadget or bullet of an
+    avatar counts as that avatar and anything else takes the area level.
