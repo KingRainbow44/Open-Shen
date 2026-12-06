@@ -630,7 +630,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 cmd ids of the other UGC dungeon editor requests and replies, whose shapes a static read cannot tell apart, 009 12-03): FEA-222 (test)
 - [ ] client recovery (IDA: the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
 - [ ] client recovery (IDA: the listeners of the 7.2 client's area level change event; the getter, its refresh triggers and the reaction level owner rule are read, 045 12-06): CMB-33 (test)
-- [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, holy soil, events items, weapon modes): QST-77 (test), QST-102 (test)
+- [ ] client recovery (IDA: the post-3.4 exec states: the 7.2 scenery notify is cmd 7226 with the state at 12, but which of the entry's uint32s at 5 and 3 is the scenery is unread; the weapon mode is likely the 7.2-only bool of `Weapon` at 5 and `SceneWeaponInfo` at 10, unconfirmed; holy soil and events items have no matched message, 059 12-06): QST-77 (test), QST-102 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: what Frostbite's shown token `ABC_ATK_DOWN` should hold while its stacks sit in `LIFE`; the card info proxy reads only 1003, 076 12-03): GCG-65 (test)
 
 - [ ] client recovery (IDA: what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
