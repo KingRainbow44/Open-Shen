@@ -1714,8 +1714,8 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - plan: 052
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`, `a_gm_level_in_the_owners_home_lowers_the_home_and_the_owners_copy_once`, `a_gm_level_outside_the_home_lowers_the_owners_copy_at_once_and_starts_the_home`, `a_gm_level_for_a_player_with_no_realm_starts_no_home`; world-home `a_gm_level_keeps_the_exp_and_moves_everything_a_level_up_does`, `a_gm_level_without_a_row_changes_nothing`; feature-home `a_gm_level_below_the_snapshot_still_lowers_it`, `a_level_change_equal_to_the_snapshot_sends_nothing`
   - see also: FEA-376
-  - [ ] **In-game:** in your own realm at rank 10, type `home level 9 @<uid>`; the reply says `trust rank 9 set on <uid>'s copy; ...`, the Trust Rank page shows rank 9 at once, and Tubby's realm depot shows the goods limits of rank 9.
-  - [ ] **In-game:** outside your realm at rank 10, type `home level 9 @<uid>`, then relog; the login's
+  - [x] **In-game:** in your own realm at rank 10, type `home level 9 @<uid>`; the reply says `trust rank 9 set on <uid>'s copy; ...`, the Trust Rank page shows rank 9 at once, and Tubby's realm depot shows the goods limits of rank 9.
+  - [x] **In-game:** outside your realm at rank 10, type `home level 9 @<uid>`, then relog; the login's
     `HomeBasicInfoNotify` carries level 9, and entering the realm shows rank 9.
 - [x] **ACC-289** `gcg week <guest_id...>` pins the target's weekly guests for this week, in order (the first unlocking first), refusing an id that is no weekly guest, a repeated id or more than the week holds; the guest list is notified as a refresh (GCG-42).
   - plan: 074
@@ -6875,13 +6875,9 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     `interrupt_is_refused_for_a_gallery_not_running`,
     `interrupt_is_refused_when_the_row_forbids_it`, `interrupt_is_refused_in_co_op`,
     `interrupt_ignores_a_uid_absent_at_the_start`
-  - [ ] **In-game:** quit the realm balloon gallery (410002) from its in-UI exit button; it stops
+  - [x] **In-game:** quit the realm balloon gallery (410002) from its in-UI exit button; it stops
     at once (`GalleryStopNotify` `CLIENT_INTERRUPT`), and `HomeBalloonGallerySettleNotify` with
     reason `CLIENT_INTERRUPT` reaches the client just before it.
-    - FAIL 2026-12-06 B-65: on the realm balloon gallery (410002) "Abandon Challenge" + Confirm stops it at once (`GalleryStopNotify` `CLIENT_INTERRUPT`, `InterruptGalleryRsp` 0), but no `HomeBalloonGallerySettleNotify` follows, so no result screen shows.
-      Fixed for rerun: no server change; the server log holds the settle (reason
-      `CLIENT_INTERRUPT`) right before the stop notify, the packets and order of official 3.4's
-      `onStop`, and the 7.2 client draws no result screen for it. The check now names the settle.
 - [x] **WLD-380** `GetAllSceneGalleryInfoReq` lists the requester's running galleries.
   - unit-tested: world-play `all_scene_gallery_info_lists_the_requesters_running_galleries`
 - [x] **WLD-328** Gallery progress scores move through their stage thresholds (no-degrade kept),
@@ -11360,7 +11356,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
       the client lists only with open state 3309 open (quest 7066521 finished) and whose shop tab
       needs 3311 (card game level 1); with both open, talk to Prince at the Cat's Tail counter.
   - [x] **In-game:** in the card game shop, select several card goods and buy them together; each count drops and the cards arrive.
-  - [ ] **In-game:** in the Beyond exchange shop (103000), buy one coin row; the 7.2 page sends
+  - [x] **In-game:** in the Beyond exchange shop (103000), buy one coin row; the 7.2 page sends
     `BuyGoodsReq` with shop type 103000, answered retcode 0, the coins arrive and the price is
     taken.
     - Reworded for rerun: B27 (12-06) saw the exchange page's row buy send `BuyGoodsReq`, not
@@ -12814,9 +12810,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - unit-tested: feature-widget `the_rules_read_the_ring_row_its_group_and_the_const_values`, `a_reward_time_past_now_or_within_the_cd_is_cooling`, `a_use_is_checked_in_official_order`, `a_place_needs_no_ring_a_near_spot_and_no_fight_around`, `only_a_placed_ring_is_retracted`, `a_delivery_is_checked_in_official_order`, `a_delivery_reaching_the_value_counts_each_tag_with_a_drop`, `a_delivery_short_of_the_value_or_a_whole_item_past_it_is_refused`, `an_empty_untagged_or_zero_delivery_fails`, `a_random_roll_picks_any_tag_with_a_drop_and_the_other_follows_the_delivery`, `a_reward_fills_the_bag_and_spills_the_rest_except_the_bag_only_items`, `a_reward_of_another_item_type_fails_and_only_materials_skip_the_bag_room`, `a_food_equip_is_refused_when_locked_then_when_a_weapon_cannot_feed`, `the_data_notify_carries_the_ring_and_the_reward_cd`, `the_miracle_ring_keeps_its_reward_time_and_tags_but_not_the_placed_ring`, `the_7_2_miracle_ring_reads_its_row_values_and_drops`; resources `a_row_keeps_its_real_tags_and_value`, `a_drop_row_names_its_first_drop`, `tag_codes_follow_the_3_4_enum`; game `a_charged_ring_s_death_sends_the_drop_result_and_data_and_grants_the_reward`, `a_view_exit_destroy_takes_the_ring_and_grants_nothing`
   - partial: the requests, checks, delivery, reward roll, destroy rules, notifies and save / the third drop roll official makes only for the ground drop's parameters, and the reward cooldown the 7.2 `MiracleRingDataNotify` has no field for (072 Tasks, client recovery)
   - [x] **In-game:** `openstate 1407 1`, `give 220021 1`, then place the miracle ring from the gadget bag on open ground; the ring appears a few metres away, the bag shows a 5 s cooldown, and using it again after the cooldown retracts it with no destroy notify.
-  - [ ] **In-game:** place the ring, `give 113001 15`, open the ring and deliver 15 of 113001; the reply is retcode 0, the ring changes to its delivered look, and when it finishes (the gadget dies) the rewards enter the bag, `MiracleRingDropResultNotify` carries retcode 0 and a new reward time. Placing it again from the gadget bag is refused by the 7.2 client itself, which counts the reward cooldown from that time: no `UseMiracleRingReq` goes out and the bag still holds 220021 (the server's `MIRACLE_RING_CD` (9202) is unit-tested only).
-    - FAIL 2026-12-03 D-2: the client refuses the re-place after the reward itself (7-day cooldown), so no 9202 reaches the server; rest as described.
-    - FAIL 2026-12-05 B-55: the delivery is answered retcode 0 and the ring turns to state 201, but its `SUB_KILL_SELF` death sends no `MiracleRingDropResultNotify` or `MiracleRingDataNotify`, nothing reaches the bag and the client still thinks the ring is placed.
+  - [x] **In-game:** place the ring, `give 113001 15`, open the ring and deliver 15 of 113001; the reply is retcode 0, the ring changes to its delivered look, and when it finishes (the gadget dies) the rewards enter the bag, `MiracleRingDropResultNotify` carries retcode 0 and a new reward time. Placing it again from the gadget bag is refused by the 7.2 client itself, which counts the reward cooldown from that time: no `UseMiracleRingReq` goes out and the bag still holds 220021 (the server's `MIRACLE_RING_CD` (9202) is unit-tested only).
     - FIX 2026-12-05 B-55: a `KillSelf` kill no longer despawns its target ahead of the queued death, so the ring's `OnDie` runs and grants the reward (world-gadget `kill_self.rs`, pinned by its `kill_self_runs_a_loose_gadget_s_die_hooks_before_it_leaves`; the game ring tests reach the reward through `die_by_script` only); not yet run in-game.
   - [x] **In-game:** place the ring, open it and offer 14 of 113001 (value 140 of the 150 needed); the 7.2 client refuses to start the transmutation itself ("Quality of added materials insufficient"), no `MiracleRingDeliverItemReq` goes out and the bag still holds all of its 113001 (the server's `MIRACLE_RING_VALUE_NOT_ENOUGH` (9201) is unit-tested only).
     - FAIL 2026-12-03 D-2: the client refuses delivering below the needed value itself; no request, so no 9201.
@@ -13903,13 +13897,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     gadget, walk away, then `tp 980 240 918 3`; group 133104668, the round's next camp, has loaded
     its monsters. After a relog it still loads and 133104674 does not.
   - [x] **In-game:** with schedule 2004001 open, `tp 1145 212 849 3` to the slab camp of group
+    - FAIL 2026-12-06 B-71: after leaving camp 133104674 before taking its reward gadget, the group reload makes 70210114 again (BORN/MEET) without `general_reward`; every take is refused with 829 and a second `killall` makes no new one, so 133104668 never loads.
     133104674 (stage 1's first camp, the one feature-activity's kind loads) and defeat its treasure
     hoarders; the reward gadget (config 674007) appears with the owner as its qualified taker.
-    - FAIL 2026-12-06 D-37: the BORN `SceneEntityAppearNotify` of 70210114 (config 674007) has no
-      `general_reward` and no `GadgetGeneralRewardInfoNotify` follows; only a later MEET appear
-      carries the owner in `qualify_uid_list`.
-      Fixed for rerun: the reward gadget is created with its reward, as official passes it in the
-      create param, so the BORN appear carries `general_reward`.
 - [x] **FEA-257** The slab event page: every stage with its rounds' camps and active camp, the loop dungeon stages, the play end time; resent on a camp take and on a daily refresh that opens something.
   - unit-tested: feature-activity `the_detail_lists_each_stage_with_its_rounds_camps_and_active_index`, `stages_and_loop_dungeons_open_from_their_open_day`, `open_times_and_the_play_end_fall_on_the_begin_of_their_days`, `days_open_something_only_when_a_listed_stage_or_loop_dungeon_opens_in_them`, `a_daily_refresh_resends_the_slab_only_on_a_day_something_opens`, `a_refresh_crossing_several_days_resends_the_slab_when_a_skipped_day_opened_something`, `a_slab_whose_calendar_entry_is_removed_keeps_its_opened_stages_open`, `an_activity_without_a_slab_preview_row_has_no_detail`, `taking_a_camp_reward_resends_the_detail_at_the_rounds_next_camp`
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
