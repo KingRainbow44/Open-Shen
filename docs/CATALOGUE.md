@@ -7745,7 +7745,7 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     the world when the battle starts interrupts it within 5 s.
   - [x] **In-game:** `sceneplay close 2` during a battle; the battle is interrupted and the play's
     groups unload.
-  - [ ] **In-game:** as a guest in another player's world, `sceneplay open 2` and `sceneplay close
+  - [x] **In-game:** as a guest in another player's world, `sceneplay open 2` and `sceneplay close
     2` are refused for not being in the own world, and the host's play and battle are untouched.
   - [ ] **In-game:** on a client boxed by Aster's limit region 32001 with no battle running (red
     minimap, Paimon's reminder, pushed back after `tp 2264 216.5 -899 3`); within 15 s of its
@@ -9107,7 +9107,7 @@ Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 03
     `a_host_whose_only_guest_is_held_forms_no_gm_team`,
     `a_gm_team_leaves_out_a_guest_below_the_level_limit`
   - see also: WLD-302
-  - [ ] **In-game:** in co-op, both players at Adventure Rank 25 or above, the host runs
+  - [x] **In-game:** in co-op, both players at Adventure Rank 25 or above, the host runs
     `dungeonteam 5008 @<host uid>`, then `dungeon 5008 @<host uid>`; the console answers `formed a
     ready team of 2 for dungeon 5008`, both players load into Domain 5008 each fielding their
     current avatar first, then the rest of their team, and leaving gives each player their own
@@ -10480,9 +10480,9 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
 
 - [x] **QST-129** The co-op story page lists opening chapters by begin time with their 1-based lock reasons (`CoopDataNotify`, `MainCoopUpdateNotify` in the burst), resends a chapter whose reasons changed on level-up and quest finish, marks a chapter viewed once (`SetCoopChapterViewedReq`), and unlocking a chapter whose conds hold pays its cost and shows its points (`UnlockCoopChapterReq`).
   - unit-tested: player-quest `the_burst_lists_opening_chapters_with_1_based_lock_reasons`, `a_chapter_is_resent_when_its_reasons_change_and_meets_once_they_hold`, `an_unlock_refuses_in_official_order_then_pays_and_starts_the_chapter`, `a_chapter_is_viewed_once_and_only_when_open`, `the_burst_reports_progress_by_the_running_coop`, `coop_round_trips_with_its_points_and_running_coop`
-  - [ ] **In-game:** open the co-op story page; each opened chapter shows its unmet conditions, marking one viewed survives a relog, and unlocking a chapter whose conditions hold pays its cost and shows its points.
+  - [x] **In-game:** open the co-op story page; each opened chapter shows its unmet conditions, marking one viewed survives a relog, and unlocking a chapter whose conditions hold pays its cost and shows its points.
   - unit-tested: proto-v72 `v72_coop_chapter_carries_the_lock_reasons_at_11_the_finished_ends_at_15_and_the_total_at_8`
-  - [ ] **In-game:** open the co-op story page on a chapter whose unlock conditions do not all hold; it lists each unmet condition's tip, and each chapter row's ending count reads the endings reached over the chapter's total, never the total first.
+  - [x] **In-game:** open the co-op story page on a chapter whose unlock conditions do not all hold; it lists each unmet condition's tip, and each chapter row's ending count reads the endings reached over the chapter's total, never the total first.
 - [x] **QST-130** Starting a point (`StartCoopPointReq`): the start point runs its coop from the coop config (default confidence needed) and raises `MAIN_COOP_START`; another point accepts its quest past its conds; a locked chapter's point cannot start; login reloads the start coop.
   - unit-tested: player-quest `the_start_coop_takes_the_config_and_needs_a_default_confidence`, `a_point_start_refuses_in_official_order`, `a_point_of_a_locked_chapter_cannot_start`, `starting_the_start_point_runs_its_coop_and_raises_main_coop_start`, `starting_another_point_accepts_its_quest_past_its_conds`, `login_reloads_the_start_coop_from_the_config`
   - [x] **In-game:** start an unlocked hangout from the co-op story page; the hangout's first quest begins and its start point shows as current.
