@@ -228,8 +228,8 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "kill",
             aliases: &[],
-            usage: "kill self|<entity_id>|config <config_id>",
-            summary: "let the field team fall as if a monster killed it, or kill one monster or gadget",
+            usage: "kill self|<entity_id>|config <config_id>|gadget <gadget_id>",
+            summary: "let the field team fall as if a monster killed it, or kill a monster or gadgets",
             node: Some("command.kill"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(combat::kill_creature),

@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::{Entity, Has, ObjectGuid, Or, SignalQueue, With, World};
 use open_shen_player_core::intent::{AddServerBuff, DelServerBuff};
 use open_shen_proto::game::PropChangeReason;
-use open_shen_types::{ConfigId, EntityId, GroupId, LifeState, PlayerDieType};
+use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, LifeState, PlayerDieType};
 use open_shen_world_combat::{
     Blocked, EnergyGain, FightProps, HpChange, HpOutcome, HpReason, Life, add_energy,
     add_special_energy, all_avatars_dead, change_hp, kill, original_player, set_hp_ratio,
@@ -19,7 +19,7 @@ use open_shen_world_scene::team::{current_avatar, on_field};
 const KILL_ALL_USAGE: &str = "usage: killall [all|group_id] [force]";
 const SERVER_BUFF_USAGE: &str = "usage: serverbuff add|del <buff_id>";
 const HP_USAGE: &str = "usage: hp <percent from 1 to 100>";
-const KILL_USAGE: &str = "usage: kill self|<entity_id>|config <config_id>";
+const KILL_USAGE: &str = "usage: kill self|<entity_id>|config <config_id>|gadget <gadget_id>";
 
 /// Which monsters `killall` kills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -174,9 +174,10 @@ enum KillTarget {
     Team,
     Entity(EntityId),
     OfConfig(ConfigId),
+    OfGadget(GadgetId),
 }
 
-/// Official GM `KILL SELF` or `KILL ENTITY`; `config` kills the one killable member of a config.
+/// Official GM `KILL SELF`, `KILL ENTITY` or `KILL GADGET`; `config` kills one member of a config.
 pub(super) fn kill_creature(
     world: &mut World,
     player: Entity,
@@ -184,6 +185,7 @@ pub(super) fn kill_creature(
 ) -> Result<Vec<String>, String> {
     let (target, id) = match kill_target(args)? {
         KillTarget::Team => return kill_team(world, player),
+        KillTarget::OfGadget(gadget_id) => return kill_gadgets(world, player, gadget_id),
         KillTarget::Entity(id) => {
             let scene = world
                 .get::<ScenePresence>(player)
@@ -208,6 +210,9 @@ fn kill_target(args: &[String]) -> Result<KillTarget, String> {
             .map(|id| KillTarget::Entity(EntityId::from_raw(id))),
         [word, id] if word.eq_ignore_ascii_case("config") => {
             id.parse().ok().map(|id| KillTarget::OfConfig(ConfigId(id)))
+        }
+        [word, id] if word.eq_ignore_ascii_case("gadget") => {
+            id.parse().ok().map(|id| KillTarget::OfGadget(GadgetId(id)))
         }
         _ => None,
     };
@@ -296,6 +301,43 @@ fn kill_one(
     }
 
     Ok(vec![format!("killed entity {id}")])
+}
+
+/// Official GM `KILL GADGET`: each gadget of `gadget_id` in the scene to 0 HP, the HP-less spared.
+fn kill_gadgets(
+    world: &mut World,
+    player: Entity,
+    gadget_id: GadgetId,
+) -> Result<Vec<String>, String> {
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or("the player is in no scene")?
+        .scene;
+
+    let mut gadgets = world.query::<(Entity, &Gadget, &InScene)>();
+    let mut doomed: Vec<(u32, Entity)> = gadgets
+        .iter(world)
+        .filter(|(_, gadget, in_scene)| in_scene.scene == scene && gadget.gadget_id == gadget_id)
+        .map(|(entity, _, in_scene)| (in_scene.id.raw(), entity))
+        .collect();
+    doomed.sort_unstable();
+
+    let killer = current_avatar(world, player);
+    let mut killed = 0;
+    for (_, gadget) in doomed {
+        // An earlier death's group action may have removed it.
+        if world.get_entity(gadget).is_err() {
+            continue;
+        }
+        if let HpOutcome::Killed { .. } = kill(world, gadget, HpReason::SubGm, killer) {
+            killed += 1;
+        }
+    }
+
+    Ok(vec![format!(
+        "killed {killed} gadgets of gadget id {}",
+        gadget_id.0
+    )])
 }
 
 /// A real wipe at 0 HP; official GM `KILL SELF` keeps HP, so a dungeon team just slips back.
@@ -629,7 +671,7 @@ mod tests {
     }
 
     #[test]
-    fn kill_takes_self_an_entity_id_or_a_config_and_self_needs_a_current_avatar() {
+    fn kill_takes_self_an_entity_id_a_config_or_a_gadget_id_and_self_needs_a_current_avatar() {
         let (mut world, player, scene) = world();
         let usage = Err(KILL_USAGE.to_owned());
 
@@ -639,6 +681,8 @@ mod tests {
             &["self", "self"],
             &["config"],
             &["config", "mage"],
+            &["gadget"],
+            &["gadget", "core"],
             &["7", "8"],
             &["-7"],
         ] {
@@ -680,6 +724,44 @@ mod tests {
         };
         let id = EntityId::new(EntityCategory::Gadget, seq).unwrap();
         world.spawn((gadget, InScene { scene, id })).id()
+    }
+
+    #[test]
+    fn kill_gadget_takes_every_gadget_of_that_id_with_hp_in_the_scene_as_the_current_avatar() {
+        let (mut world, player, scene) = world();
+        present(&mut world, player, scene, SceneKind::BigWorld);
+        let core = GadgetId(70_290_204);
+        let of_core = |world: &mut World, scene: Entity, seq: u32| {
+            let entity = gadget(world, scene, seq);
+            world.get_mut::<Gadget>(entity).unwrap().gadget_id = core;
+            alive_with(world, entity, &[(FightProp::BaseHp, 999.0)]);
+            entity
+        };
+        let first = of_core(&mut world, scene, 11);
+        let second = of_core(&mut world, scene, 12);
+        let elsewhere = world.spawn_empty().id();
+        let far = of_core(&mut world, elsewhere, 13);
+        let other_kind = gadget(&mut world, scene, 14);
+        alive_with(&mut world, other_kind, &[(FightProp::BaseHp, 999.0)]);
+        let no_hp = gadget(&mut world, scene, 15);
+        world.get_mut::<Gadget>(no_hp).unwrap().gadget_id = core;
+
+        let killed = kill_creature(&mut world, player, &args(&["GADGET", "70290204"]));
+        let again = kill_creature(&mut world, player, &args(&["gadget", "70290204"]));
+
+        let reply = |count: usize| {
+            Ok(vec![format!(
+                "killed {count} gadgets of gadget id 70290204"
+            )])
+        };
+        assert_eq!((killed, again), (reply(2), reply(0)));
+        assert!(!alive(&world, first));
+        assert!(!alive(&world, second));
+        assert!(alive(&world, far));
+        assert!(alive(&world, other_kind));
+        let died = deaths(&mut world);
+        let killers: Vec<_> = died.iter().map(|died| (died.reason, died.killer)).collect();
+        assert_eq!(killers, [(HpReason::SubGm, Some(UID)); 2]);
     }
 
     #[test]
