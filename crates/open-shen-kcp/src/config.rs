@@ -6,7 +6,7 @@ pub struct KcpConfig {
     /// The default, 1200, is the 7.2 client's own MTU.
     pub mtu: usize,
     pub send_window: u16,
-    /// Also caps a message at `receive_window - 1` fragments.
+    /// Also caps a message we send at `receive_window - 1` fragments.
     pub receive_window: u16,
     pub idle_timeout: Duration,
     pub max_sessions: usize,

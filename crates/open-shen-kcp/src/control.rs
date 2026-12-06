@@ -48,6 +48,8 @@ pub struct Control {
     snd_queue: VecDeque<Segment>,
     snd_buf: VecDeque<Segment>,
     rcv_queue: VecDeque<Segment>,
+    /// Unlike `ikcp.c`, only `rcv_queue` up to its last `frg` 0 counts against the window.
+    rcv_whole: usize,
     rcv_buf: VecDeque<Segment>,
     /// (sn, ts) to acknowledge on the next flush.
     acks: Vec<(u32, u32)>,
@@ -105,6 +107,7 @@ impl Control {
             snd_queue: VecDeque::new(),
             snd_buf: VecDeque::new(),
             rcv_queue: VecDeque::new(),
+            rcv_whole: 0,
             rcv_buf: VecDeque::new(),
             acks: Vec::new(),
             out: Vec::new(),
@@ -141,9 +144,11 @@ impl Control {
         if self.rcv_queue.len() <= usize::from(first.frg) {
             return None;
         }
-        let recover = self.queued_whole() >= usize::from(self.rcv_wnd);
+        let recover = self.rcv_whole >= usize::from(self.rcv_wnd);
         let mut message = Vec::new();
+        let mut popped = 0;
         while let Some(segment) = self.rcv_queue.pop_front() {
+            popped += 1;
             if message.is_empty() {
                 message = segment.data;
             } else {
@@ -153,8 +158,9 @@ impl Control {
                 break;
             }
         }
+        self.rcv_whole = self.rcv_whole.saturating_sub(popped);
         self.move_buf();
-        if recover && self.queued_whole() < usize::from(self.rcv_wnd) {
+        if recover && self.rcv_whole < usize::from(self.rcv_wnd) {
             self.probe.ask_tell = true;
         }
         Some(message)
@@ -456,9 +462,10 @@ impl Control {
         self.move_buf();
     }
 
+    /// An honest message has at most `FRG_LIMIT` fragments, so a longer unfinished tail waits.
     fn move_buf(&mut self) {
-        let mut whole = self.queued_whole();
-        while whole < usize::from(self.rcv_wnd)
+        while self.rcv_whole < usize::from(self.rcv_wnd)
+            && self.rcv_queue.len() < self.rcv_whole + FRG_LIMIT
             && self
                 .rcv_buf
                 .front()
@@ -469,19 +476,13 @@ impl Control {
             self.rcv_queue.push_back(segment);
             self.rcv_nxt = self.rcv_nxt.wrapping_add(1);
             if last {
-                whole = self.rcv_queue.len();
+                self.rcv_whole = self.rcv_queue.len();
             }
         }
     }
 
-    /// Unlike `ikcp.c`, fragments of an unfinished message are free, so a big one can't wedge.
-    fn queued_whole(&self) -> usize {
-        let last = self.rcv_queue.iter().rposition(|segment| segment.frg == 0);
-        last.map_or(0, |index| index + 1)
-    }
-
     fn wnd_unused(&self) -> u16 {
-        let queued = u16::try_from(self.queued_whole()).unwrap_or(u16::MAX);
+        let queued = u16::try_from(self.rcv_whole).unwrap_or(u16::MAX);
         self.rcv_wnd.saturating_sub(queued)
     }
 
@@ -772,6 +773,30 @@ mod tests {
             .map(|header| header.wnd)
             .collect();
         assert_eq!(windows, [8; 8]);
+    }
+
+    #[test]
+    fn fragments_that_never_finish_a_message_stay_bounded() {
+        let config = KcpConfig {
+            receive_window: 8,
+            ..KcpConfig::default()
+        };
+        let mut server = Control::new(CONV, TOKEN, &config);
+        server.update(0, &mut |_| {});
+
+        let datagram: Vec<u8> = (0..2000u32)
+            .flat_map(|sn| fragment(sn, (sn % 5 + 1) as u8, b"x"))
+            .collect();
+        server.input(&datagram).unwrap();
+
+        assert!(
+            server.rcv_queue.len() <= FRG_LIMIT,
+            "{}",
+            server.rcv_queue.len()
+        );
+        assert!(server.rcv_buf.len() <= 8, "{}", server.rcv_buf.len());
+        let popped = server.recv().expect("a full tail is popped as one message");
+        assert_eq!(popped.len(), FRG_LIMIT);
     }
 
     #[test]

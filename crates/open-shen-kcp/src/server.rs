@@ -406,6 +406,7 @@ impl KcpServer {
             count_segments(&mut self.rejections, rejection, segments, from);
         }
 
+        // Drained before the flush so the acks advertise the freed window.
         while let Some(message) = session.control.recv() {
             if session.linger.is_none() {
                 self.events.push_back(KcpEvent::Message { conv, message });
