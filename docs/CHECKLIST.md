@@ -293,7 +293,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   on its own but has no text for it, so the check now expects the empty toast. Tests: FEA-322.
 - [ ] **D-37** (fixed for rerun) The slab camp's reward gadget (70210114) was born without its
   qualified takers; only a later MEET appear carried `general_reward`. The general reward
-  creators now spawn the gadget with its reward, so the BORN appear carries it. Tests: FEA-256.
+  creators now spawn the gadget with its reward, so the BORN appear carries it, and refuse a
+  gadget already standing, as official. Tests: FEA-256, WLD-242 (both camp take checks
+  unticked: the gadget's create path changed).
 - [ ] **D-38** (reworded for rerun) The balloon board hides its options while its game runs, so
   its start could not be pressed twice. No server change; the check now starts a second home
   device's board (376171) while the balloon game runs. Tests: WLD-174.

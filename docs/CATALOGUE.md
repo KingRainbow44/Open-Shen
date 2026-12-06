@@ -4229,9 +4229,9 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `a_server_message_by_lua_key_goes_to_the_listed_uids_in_the_scene`,
     `a_server_message_by_lua_key_is_minus_1_for_an_unknown_key_or_over_four_uids`
   - [ ] **In-game:** in the own realm with "Leisure Device: On the Pulse" (376151) and the
-    hide-and-seek board (376171, group 420010008; `give 376171` if not held) both placed, start the
-    balloon gallery from the On the Pulse board, then, while it runs, stand within 1 m of the
-    376171 board and choose its Start Game; `StartHomeGallery` answers -1 (a gallery runs) and the
+    "Leisure Device: Confused Confuzzlement" board (376171, group 420010008; `give 376171` if
+    not held) both placed, start the balloon gallery from the On the Pulse board, then, while it
+    runs, stand within 1 m of the 376171 board and choose its Start Game; `StartHomeGallery` answers -1 (a gallery runs) and the
     client shows "There is a furnishing-related game. You will be able to activate this once the
     game ends" (`ServerMessageNotify` index 9).
     - FAIL 2026-12-03 D-6: Start Game sends `GadgetInteractReq` with field 15 = 1 unmapped and gets 829 (`GADGET_INTERACT_COND_NOT_MEET`); no gallery starts. Fixed for rerun: the 7.2 protocol maps field 15 as `ui_interact_id` (PRO-99).
@@ -5178,7 +5178,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `a_general_reward_take_grants_its_reward_once_and_a_start_only_checks`,
     `a_general_reward_take_pays_its_resin_and_refuses_when_short`,
     `a_general_reward_drop_goes_to_the_bag_only_when_auto_picked`
-  - [x] **In-game:** run
+  - [ ] **In-game:** run
     `open-shen-cli activity calendar set activity 5053001 5053 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`,
     log in, `tp 1145 212 849 3` and defeat the treasure hoarders of group 133104674 until the camp's
     reward gadget (70210114) appears; interact with it. Reward 3031003's items arrive in the bag and
@@ -13870,7 +13870,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
 Crates: feature-activity (the `KINDS`), script-feature-activity, feature-exploration (group link bundles), game (`seam/fungus_fighter.rs`, `seam/luminance.rs`, `seam/hide_and_seek.rs`, `seam/exploration.rs`). Plans: 062, 069, 051, 053, 058. Milestone: M8 (last).
 
 - [x] **FEA-256** Channeller slab (Energy Amplifier Initiation, 2004 and 5053): each open stage's active camp of each round loads (registered dynamic groups), stages opening from their chapter's open day at login and each daily refresh; taking a camp's reward gadget unregisters it out of range, rechecks the activity's conds (official `updateAllConds`) and registers the round's next camp, kept across a relog; all unregistered at settle.
-  - unit-tested: feature-activity `active_camp_groups_take_each_open_rounds_active_camp`, `the_open_stages_register_their_first_camps_until_settle`, `taking_a_camp_reward_moves_the_round_to_its_next_camp`, `the_last_camp_of_a_round_registers_nothing_and_stays_done_after_a_relog`, `another_gadget_or_a_group_that_is_no_camp_moves_nothing`, `a_camp_take_rechecks_the_slab_conds_before_its_info`; script-feature-activity `create_channeller_slab_camp_reward_gadget_makes_the_camp_gadget_with_its_reward`, `create_channeller_slab_camp_reward_gadget_refuses_no_activity_and_a_loop_dungeon`; world-group `a_component_given_to_the_spawn_rides_in_the_members_first_appear`
+  - unit-tested: feature-activity `active_camp_groups_take_each_open_rounds_active_camp`, `the_open_stages_register_their_first_camps_until_settle`, `taking_a_camp_reward_moves_the_round_to_its_next_camp`, `the_last_camp_of_a_round_registers_nothing_and_stays_done_after_a_relog`, `another_gadget_or_a_group_that_is_no_camp_moves_nothing`, `a_camp_take_rechecks_the_slab_conds_before_its_info`; script-feature-activity `create_channeller_slab_camp_reward_gadget_makes_the_camp_gadget_with_its_reward`, `create_channeller_slab_camp_reward_gadget_refuses_no_activity_and_a_loop_dungeon`, `the_camp_reward_gadgets_born_appear_carries_the_owner_as_its_taker`, `create_channeller_slab_camp_reward_gadget_leaves_a_held_camp_gadget_alone`; world-group `a_component_given_to_the_spawn_rides_in_the_members_first_appear`, `a_held_member_refuses_a_spawn_with_a_component_and_keeps_its_own`
   - blocked: server data (079 "Activity group loading execs": a limited event that never reruns)
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, then `tp 1145 212 849 3`; group 133104674
@@ -13879,7 +13879,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     the same round; none of its monsters load.
   - [x] **In-game:** with the same entry, run `open-shen-cli activity calendar remove activity
     2004001` while standing at group 133104674; its monsters go at once.
-  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5053001 5053
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5053001 5053
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (only 5053's `levelRewardGadgetID` is the 7.2 camps'
     reward gadget), log in, `tp 1145 212 849 3`, clear group 133104674's camp and take its reward
     gadget, walk away, then `tp 980 240 918 3`; group 133104668, the round's next camp, has loaded
@@ -13887,7 +13887,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with schedule 2004001 open, `tp 1145 212 849 3` to the slab camp of group
     133104674 (stage 1's first camp, the one feature-activity's kind loads) and defeat its treasure
     hoarders; the reward gadget (config 674007) appears with the owner as its qualified taker.
-    Taking it is not built.
     - FAIL 2026-12-06 D-37: the BORN `SceneEntityAppearNotify` of 70210114 (config 674007) has no
       `general_reward` and no `GadgetGeneralRewardInfoNotify` follows; only a later MEET appear
       carries the owner in `qualify_uid_list`.
