@@ -15,7 +15,8 @@ unbound name.
   `OwnerFromGroup`, `SpecificGroup` and `AbilityGroupSourceGroup` (the call's `source_group`) calls
   on group functions, with the float params, the
   invoking uid and the source and target ids; `CurChallengeGroup`, `CurGalleryControlGroup` and
-  `CurScenePlay` on world-group's `cur_play_groups`; other call types run nothing.
+  `CurScenePlay` on world-group's `cur_play_groups`; only the types official reads it for need a
+  source; other call types run nothing.
 - `src/bind.rs`: `bind`, `Ret` (`()` for a `void` function), `OrZero`, `bind_function`
   (catalogue and double-binding checks), the call path through `host` and `current_frame`, the
   binding's failure value for a bad context or argument, and the process-wide per-name failure
