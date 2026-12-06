@@ -14061,9 +14061,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     - FAIL 2026-12-06 A-47: the jump and gallery now work, but no boar spawned: nothing set group
       133002075's `start`, and setting it by hand spawned boars with no `record_value` after.
       Fixed for rerun: no server change. Official sets `start` from control group 133002146's
-      `SLC_onStageReady`, which loads only through activity cond 2016011 (quest 7367701 finished);
-      the account had 7367701 running. Before the hunt, `quest finish 7367701 @<uid>` and log in;
-      the 2016 `ActivityInfoNotify` should list cond 2016011 met and group 133002146 loaded.
+      `SLC_onStageReady`, which loads only through activity cond 2016011 (quest 7367701
+      finished, within activity days 1 to 18); the account had 7367701 running. Before the hunt,
+      `quest finish 7367701 @<uid>` and log in; the 2016 `ActivityInfoNotify` should list cond
+      2016011 met and group 133002146 loaded.
   - [ ] **In-game:** with the same entry, run `vintage hunt 1`, then quit the game mid-hunt,
     wait out the reconnect grace and log in again (a quick reconnect is a relogin and keeps
     them); the login's group link notifies no longer list bundle 20160101, and group 133002075

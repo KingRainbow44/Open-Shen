@@ -10803,6 +10803,7 @@ most need an operator calendar entry, set through admin:
   - A-47 (no boar spawned, as nothing set group 133002075's `start`): no server change. Official
     sets it from control group 133002146's `SLC_onStageReady`, which the gallery's stage 1 avatar
     ability calls on scene load. That group is dynamic and loads only through activity cond
-    2016011, which needs quest 7367701 finished; the test account had it running, so the call
-    found no script, as it would on official. Boar kills then reach the gallery score through
-    133002146's `add_*_cnt` variables. FEA-340's stage 1 check now names the precondition.
+    2016011, which needs quest 7367701 finished within activity days 1 to 18; the test account
+    had it running, so the call found no script, as it would on official. Boar kills then reach
+    the gallery score through 133002146's `add_*_cnt` variables. FEA-340's stage 1 check now
+    names the precondition.
