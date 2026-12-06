@@ -1586,3 +1586,7 @@ recharge) under the feature each proves:
 - [12-06-2026] `docs/client-recovery-12-06-2`: the card shop's entry read from the 7.2 client's
   Prince talks ("Card shop entry" under As built); FEA-38, PRO-297 and PRO-140's waiting lines
   become runnable steps.
+- [12-06-2026] On `fix/world-home-gm-level` (B27): in the 7.2 client, the Beyond exchange shop
+  page (103000) buys a row with `BuyGoodsReq`, not `BatchBuyGoodsReq`. The batch for 103000 stays
+  the shop module's coin buy found statically; the page that sends it is not identified. FEA-38's
+  103000 check now buys a row through the page; no server change.

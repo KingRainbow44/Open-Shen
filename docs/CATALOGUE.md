@@ -11339,7 +11339,12 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
       the client lists only with open state 3309 open (quest 7066521 finished) and whose shop tab
       needs 3311 (card game level 1); with both open, talk to Prince at the Cat's Tail counter.
   - [x] **In-game:** in the card game shop, select several card goods and buy them together; each count drops and the cards arrive.
-  - [ ] **In-game:** in the Beyond exchange shop (103000), buy coins; `BatchBuyGoodsRsp` answers retcode 0 with shop type 103000, the coins arrive and the price is taken.
+  - [ ] **In-game:** in the Beyond exchange shop (103000), buy one coin row; the 7.2 page sends
+    `BuyGoodsReq` with shop type 103000, answered retcode 0, the coins arrive and the price is
+    taken.
+    - Reworded for rerun: B27 (12-06) saw the exchange page's row buy send `BuyGoodsReq`, not
+      `BatchBuyGoodsReq`. The 7.2 batch for 103000 is the shop module's coin buy, one entry per
+      coin kind; the page that sends it is not identified, so no check covers it yet.
 - [x] **FEA-39** A purchase moves the shop watchers (`TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID`, `_AND`), so buying achievements and handbook targets finish.
   - unit-tested: feature-shop `buy_shop_goods_counts_one_per_purchase_in_a_listed_shop_type`, `buy_shop_goods_count_adds_the_goods_bought`, `buy_shop_item_id_needs_the_shop_type_and_the_item`, `buy_shop_goods_and_adds_one_once_every_listed_goods_was_bought`, `a_buy_moves_the_shop_watchers`
   - [x] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
