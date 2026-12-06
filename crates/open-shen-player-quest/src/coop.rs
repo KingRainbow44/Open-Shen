@@ -860,7 +860,7 @@ pub(crate) fn can_accept_quest(world: &World, player: Entity, quest: QuestId) ->
     }
 }
 
-/// Official `onQuestStart`'s `processCoopQuestStart`, less its per-quest coop snapshots.
+/// Official `onQuestStart`'s `processCoopQuestStart`.
 pub(crate) fn on_quest_started(world: &mut World, player: Entity, quest: QuestId) {
     let data = tables(world);
     let coop = &data.quest().coop;
