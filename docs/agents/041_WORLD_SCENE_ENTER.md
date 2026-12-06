@@ -1543,3 +1543,12 @@ feature each proves:
   `npc_talk_during_an_unanswered_entry_is_answered_in_the_old_scene`,
   `a_giving_during_an_unanswered_entry_is_taken_in_the_old_scene`. In-game: one WLD-428 check,
   unticked.
+- [12-06-2026] (03:05:00) B-63 on `fix/world-coop-team-wipe-statue` (MP-24): a co-op guest whose
+  whole team died beside the host's statue was revived in place. The server matches official
+  3.4, so no code changed: `checkAvatarState` runs `reviveAllAvatarByFirstTransPoint` each second
+  while the current avatar is within 30 m of an unlocked statue, reviving every dead avatar but
+  the current one, so `procAfterAvatarDie` at the die animation's end finds one alive and calls
+  `replaceWithAliveAvatar`; the former current avatar is revived on the next tick. 3.4 has no
+  server-side co-op wait: `rebornTeam` runs from `WorldPlayerReviveReq`, and `MP_REVIVE_WAIT`
+  stays our stand-in for the 7.2 down screen's missing button. MP-24's feature and its statue
+  check are reworded to match.
