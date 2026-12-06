@@ -1,27 +1,17 @@
 //! 045's `AbilityLuaCall`, official `Scene::handleAbilityLuaCall` from `getLuaCallScriptAndCtxVec`.
 
-use std::collections::BTreeSet;
-
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{CallArg, ChunkKey};
 use open_shen_resources::LuaCallType;
 use open_shen_types::{GroupId, Uid};
 use open_shen_world_ability::exec::lua::AbilityLuaCall;
-use open_shen_world_group::challenge::groups_seen_by;
-use open_shen_world_group::{find_group, find_or_load_group};
+use open_shen_world_group::{cur_play_groups, find_group, find_or_load_group};
 use open_shen_world_scene::ids::entity_by_id;
 use tracing::debug;
 
 use crate::error::ScriptError;
 use crate::frame::{CallFrame, FrameSource};
 use crate::gadget::{CallIds, GadgetCall, gadget_frame, run_controller, with_frame};
-
-/// The current-play groups of state the core can't see; script-world-play installs both.
-#[derive(Resource, Clone, Copy, Debug, Default)]
-pub struct CurPlayGroups {
-    pub gallery_control: Option<fn(&World, Entity) -> BTreeSet<GroupId>>,
-    pub scene_play: Option<fn(&World, Entity) -> BTreeSet<GroupId>>,
-}
 
 /// One script `getLuaCallScriptAndCtxVec` hands back, with its `context.uid`.
 enum Script {
@@ -123,33 +113,12 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
             loaded_groups(world, call.scene, call.source_group, call.uid)
         }
         LuaCallType::CurGalleryControlGroup => {
-            let hook = world
-                .get_resource::<CurPlayGroups>()
-                .and_then(|hooks| hooks.gallery_control);
-            let ids = hook
-                .map(|groups| groups(world, call.scene))
-                .unwrap_or_default();
-            loaded_groups(world, call.scene, ids, src.owner_uid)
+            let groups = cur_play_groups(world, call.scene, call.call_type);
+            group_scripts(groups, src.owner_uid)
         }
-        LuaCallType::CurScenePlay => {
-            let hook = world
-                .get_resource::<CurPlayGroups>()
-                .and_then(|hooks| hooks.scene_play);
-            let ids = hook
-                .map(|groups| groups(world, call.scene))
-                .unwrap_or_default();
-            loaded_groups(world, call.scene, ids, call.uid)
-        }
-        LuaCallType::CurChallengeGroup => {
-            let owner = world.resource::<WorldOwner>().uid;
-            groups_seen_by(world, call.scene, owner)
-                .into_iter()
-                .map(|(group_id, group)| Script::Group {
-                    group,
-                    group_id,
-                    uid: call.uid,
-                })
-                .collect()
+        LuaCallType::CurScenePlay | LuaCallType::CurChallengeGroup => {
+            let groups = cur_play_groups(world, call.scene, call.call_type);
+            group_scripts(groups, call.uid)
         }
         LuaCallType::CurRogueBossGroup | LuaCallType::Other => Vec::new(),
     }
@@ -170,6 +139,17 @@ fn loaded_groups(
                 group_id,
                 uid,
             })
+        })
+        .collect()
+}
+
+fn group_scripts(groups: Vec<(GroupId, Entity)>, uid: Option<Uid>) -> Vec<Script> {
+    groups
+        .into_iter()
+        .map(|(group_id, group)| Script::Group {
+            group,
+            group_id,
+            uid,
         })
         .collect()
 }
@@ -216,6 +196,7 @@ mod tests {
     use open_shen_resources::{GadgetControllerRow, GadgetTables, Table};
     use open_shen_types::{ConfigId, EntityId, GadgetId, Vec3};
     use open_shen_world_ability::exec::lua::LuaCallSrc;
+    use open_shen_world_group::CurPlayGroups;
     use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex, begin};
     use open_shen_world_scene::aoi::activate_view;
     use open_shen_world_scene::entity::{ConfigRef, despawn_entities};

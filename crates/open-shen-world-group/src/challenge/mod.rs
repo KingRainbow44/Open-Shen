@@ -402,17 +402,13 @@ pub fn is_running_in_scene(world: &World, scene: Entity, id: ChallengeId) -> boo
 }
 
 /// Official `PlayerSceneComp::foreachChallenge`: the scene's groups with a challenge `uid` views.
-pub fn groups_seen_by(world: &World, scene: Entity, uid: Uid) -> Vec<(GroupId, Entity)> {
-    let groups = world.resource::<GroupIndex>().of_scene(scene);
+pub fn groups_seen_by(world: &mut World, scene: Entity, uid: Uid) -> Vec<(GroupId, Entity)> {
+    let groups = groups_watching(world, uid);
     groups
         .into_iter()
-        .filter(|(_, group)| {
-            slots(world, *group).is_some_and(|slots| {
-                slots
-                    .challenges
-                    .values()
-                    .any(|challenge| challenge.viewers.contains(&uid))
-            })
+        .filter_map(|group| {
+            let key = world.get::<Group>(group)?.key;
+            (key.scene == scene).then_some((key.group, group))
         })
         .collect()
 }
@@ -1906,13 +1902,13 @@ function action_tagged(context, evt) return 0 end
     #[test]
     fn the_groups_seen_by_a_player_are_those_of_challenges_it_views() {
         let mut world = world();
-        assert!(groups_seen_by(&world.harness.world, world.scene, OWNER).is_empty());
+        assert!(groups_seen_by(&mut world.harness.world, world.scene, OWNER).is_empty());
 
         world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
 
-        let seen = groups_seen_by(&world.harness.world, world.scene, OWNER);
+        let seen = groups_seen_by(&mut world.harness.world, world.scene, OWNER);
         assert_eq!(seen, [(GroupId(7), world.group)]);
-        assert!(groups_seen_by(&world.harness.world, world.scene, GUEST).is_empty());
+        assert!(groups_seen_by(&mut world.harness.world, world.scene, GUEST).is_empty());
     }
 
     /// Fills the guest's copy alone, as a dungeon whose activity only the guest has open.

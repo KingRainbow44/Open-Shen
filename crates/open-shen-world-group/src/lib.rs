@@ -39,6 +39,7 @@ use open_shen_world_scene::weather::WeatherCells;
 use open_shen_world_scene::world::WorldState;
 use tracing::warn;
 
+pub use ability::{CurPlayGroups, cur_play_groups};
 pub use api::{
     find_active_group, find_group, find_or_load_group, is_group_dead, is_group_registered, member,
     notify_lua, recover_dead_group, remove_by_config, set_group_dead, spawn_by_config,

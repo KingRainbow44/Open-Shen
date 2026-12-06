@@ -1,5 +1,7 @@
 //! 045's `ServerLuaTriggerEvent` executor, official `Scene::handleAbilityLuaTriggerEvent`.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_resources::{ActionKind, ActionParams, ConfigAction, LuaCallParams, LuaCallType};
@@ -12,9 +14,43 @@ use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
 
 use crate::api::find_or_load_group;
+use crate::challenge::groups_seen_by;
 use crate::consts::EventType;
 use crate::event::{GroupEvent, GroupTarget, raise_now};
 use crate::group::{FromGroup, Group};
+
+/// The current-play group sets world-play holds; script-world-play installs both.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct CurPlayGroups {
+    pub gallery_control: Option<fn(&World, Entity) -> BTreeSet<GroupId>>,
+    pub scene_play: Option<fn(&World, Entity) -> BTreeSet<GroupId>>,
+}
+
+/// Official `getLuaCallScriptAndCtxVec`'s groups for the three current-play types, none otherwise.
+pub fn cur_play_groups(
+    world: &mut World,
+    scene: Entity,
+    call_type: LuaCallType,
+) -> Vec<(GroupId, Entity)> {
+    let hooks = world
+        .get_resource::<CurPlayGroups>()
+        .copied()
+        .unwrap_or_default();
+    let hook = match call_type {
+        LuaCallType::CurChallengeGroup => {
+            let owner = world.resource::<WorldOwner>().uid;
+            return groups_seen_by(world, scene, owner);
+        }
+        LuaCallType::CurGalleryControlGroup => hooks.gallery_control,
+        LuaCallType::CurScenePlay => hooks.scene_play,
+        _ => None,
+    };
+    let ids = hook.map(|groups| groups(world, scene)).unwrap_or_default();
+
+    ids.into_iter()
+        .filter_map(|group_id| Some((group_id, find_or_load_group(world, scene, group_id)?)))
+        .collect()
+}
 
 /// Needs world-ability's `Executors`, which this crate's build adds the plugin for first.
 pub(crate) fn install(world: &mut World) {
@@ -66,7 +102,7 @@ fn server_lua_trigger_event(
     Ok(())
 }
 
-/// Official `getLuaCallScriptAndCtxVec`'s groups; types whose features are not built name none.
+/// Official `getLuaCallScriptAndCtxVec`'s groups; `CurRogueBossGroup` and 7.2's newer types none.
 fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Vec<Entity> {
     let src = if config.is_target {
         ctx.target
@@ -103,6 +139,18 @@ fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Ve
                 .and_then(|(src, ability)| ability_source_group(world, src, ability))
                 .map(|group| group.0);
             specific_groups(world, ctx.entity, source.as_slice())
+        }
+        LuaCallType::CurGalleryControlGroup
+        | LuaCallType::CurChallengeGroup
+        | LuaCallType::CurScenePlay => {
+            let Some(scene) = world
+                .get::<InScene>(ctx.entity)
+                .map(|in_scene| in_scene.scene)
+            else {
+                return Vec::new();
+            };
+            let groups = cur_play_groups(world, scene, config.lua_call_type);
+            groups.into_iter().map(|(_, group)| group).collect()
         }
         _ => Vec::new(),
     }
@@ -155,6 +203,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::challenge::{ChallengeId, ChallengeIndex, begin};
     use crate::group::MemberKind;
     use crate::testing::{Harness, OWNER, SOURCE_GROUP, SOURCE_GROUP_ABILITY, Setup};
 
@@ -367,10 +416,59 @@ end
             &mut harness,
             one,
             two,
-            params(LuaCallType::CurGalleryControlGroup, 0),
+            params(LuaCallType::CurRogueBossGroup, 0),
         );
 
         assert!(harness.log().is_empty());
+    }
+
+    #[test]
+    fn the_gallery_and_scene_play_trigger_events_notify_the_installed_groups() {
+        let (mut harness, one, two) = stage();
+        harness.world.insert_resource(CurPlayGroups {
+            gallery_control: Some(|_, _| [GroupId(8)].into()),
+            scene_play: Some(|_, _| [GroupId(7), GroupId(99)].into()),
+        });
+
+        run(
+            &mut harness,
+            one,
+            two,
+            params(LuaCallType::CurGalleryControlGroup, 1),
+        );
+        assert_eq!(harness.log(), ["8 other 4"]);
+
+        run(&mut harness, one, two, params(LuaCallType::CurScenePlay, 1));
+        let (one, two) = (id(&harness, one), id(&harness, two));
+        assert_eq!(harness.log(), [format!("7 boom 4 -2 1 {one} {two} 1")]);
+    }
+
+    #[test]
+    fn a_cur_challenge_group_trigger_event_notifies_the_groups_the_owner_watches() {
+        let (mut harness, one, two) = stage();
+        let scene = harness.world.get::<InScene>(one).unwrap().scene;
+        harness.avatar(OWNER, scene, NEAR);
+        harness.tick();
+        let challenge = params(LuaCallType::CurChallengeGroup, 0);
+        run(&mut harness, one, two, challenge.clone());
+        assert!(harness.log().is_empty());
+
+        let group = harness.world.get::<FromGroup>(one).unwrap().group;
+        let challenge_params = vec![7, 2, 0, 0];
+        begin(
+            &mut harness.world,
+            group,
+            ChallengeIndex(1),
+            ChallengeId(2),
+            challenge_params,
+        )
+        .unwrap();
+        harness.settle();
+        harness.log();
+        run(&mut harness, one, two, challenge);
+
+        let (one, two) = (id(&harness, one), id(&harness, two));
+        assert_eq!(harness.log(), [format!("7 boom 0 0 0 {one} {two} 1")]);
     }
 
     #[test]

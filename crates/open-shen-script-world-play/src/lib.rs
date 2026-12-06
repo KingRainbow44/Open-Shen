@@ -14,8 +14,7 @@ mod tower_defense;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{LuaError, Vm};
-use open_shen_script::CurPlayGroups;
-use open_shen_world_group::VmInstallers;
+use open_shen_world_group::{CurPlayGroups, VmInstallers};
 
 pub const PLUGIN: Plugin = Plugin {
     name: "script-world-play",

@@ -18,7 +18,6 @@ use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_lua::{LuaError, Vm};
 use open_shen_world_group::VmInstallers;
 
-pub use ability_lua::CurPlayGroups;
 pub use bind::{OrZero, Ret, bind, bind_function};
 pub use cx::ScriptCx;
 pub use error::ScriptError;
