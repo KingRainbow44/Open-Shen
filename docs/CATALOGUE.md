@@ -14105,15 +14105,11 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
       finished, within activity days 1 to 18); the account had 7367701 running. Before the hunt,
       `quest finish 7367701 @<uid>` and log in; the 2016 `ActivityInfoNotify` should list cond
       2016011 met and group 133002146 loaded.
-  - [ ] **In-game:** with the same entry, run `vintage hunt 1`, then quit the game mid-hunt,
+    - FAIL 2026-12-06 A-50: with 7367701 and 4007813 finished, `start` is set by 133002146 and boars spawn and die (18 of them 28020311/28020312), the gallery times up and stage 1 shows `is_finish`, but 133002146's variable change never runs, so no score and no `record_value`.
+  - [x] **In-game:** with the same entry, run `vintage hunt 1`, then quit the game mid-hunt,
     wait out the reconnect grace and log in again (a quick reconnect is a relogin and keeps
     them); the login's group link notifies no longer list bundle 20160101, and group 133002075
     is gone from scene 3 with groups 133002084 and 133002085 back in its place.
-    - FAIL 2026-12-06 A-48: after a kick mid-hunt and 150 s offline, the login's first `GroupLinkAllNotify` still lists 20160101 and a `GroupLinkDeleteNotify` follows 2 ms later; the second `GroupLinkAllNotify` omits it, and 133002084/133002085 are back with no 133002075 entity.
-    - FAIL 2026-12-06 A-48: after a kick mid-hunt and 150 s offline, the login's first
-      `GroupLinkAllNotify` still listed bundle 20160101, and its `GroupLinkDeleteNotify` came 2 ms
-      later. Fixed for rerun: the login now drops each held hunting bundle in place before the
-      group link list is built, as official `tryUnregisterHuntingGroupBundle` does.
   - [ ] **In-game:** with the same entry and battle pass schedule 3100 open, run `vintage hunt 3`
     and beat the boss until the stage settles as a success; the gate trace shows battle pass
     mission 76706 (`VINTAGE_HUNTING_FINISH_BOSS`) finished.
