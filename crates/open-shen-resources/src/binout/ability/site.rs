@@ -448,6 +448,7 @@ const RECOVERED_NESTING: &[(&str, &[Member])] = &[
             List("CHEPIOLJPMD"),
         ],
     ),
+    ("BlockVehicleSwimMixin", &[List("FIMBIHBOGKC")]),
     ("CalamityCrystalHitMixin", &[List("onBeingHit")]),
     ("CarVelocityDirectionChangeMixin", &[List("EMJPLBAKKOO")]),
     ("CarpJumpSecondMoveMixin", &[List("KLJAPKGLLNK")]),
@@ -498,6 +499,16 @@ const RECOVERED_NESTING: &[(&str, &[Member])] = &[
         "DamageStatisticsWithPredicatesMixin",
         &[List("onExitActions")],
     ),
+    // Only the obfuscated lists are placed; the plain keys keep their free 3.4 slots, a guess.
+    (
+        "DoActionByEnergyChangeMixin",
+        &[
+            List("onGainEnergyByBall"),
+            List("onGainEnergyByOther"),
+            List("FAFLEGNHBPD"),
+            List("onGainEnergyMax"),
+        ],
+    ),
     (
         "DoActionByGlobalValue",
         &[Lists("FEHIJIOIEFC"), List("MMBGJEJPFHK")],
@@ -522,6 +533,18 @@ const RECOVERED_NESTING: &[(&str, &[Member])] = &[
         ],
     ),
     (
+        "DoActionBySelectTargetsInShape",
+        &[List("NKNBACPDMCN"), List("KHNBKLMBLPM")],
+    ),
+    (
+        "DoActionBySelectTargetsInShapeV2",
+        &[List("NKNBACPDMCN"), List("KHNBKLMBLPM")],
+    ),
+    (
+        "DoActionByTargetElementType",
+        &[Lists("FEHIJIOIEFC"), List("MMBGJEJPFHK")],
+    ),
+    (
         "DoActionByTargetsCountMixin",
         &[List("actionQueues"), List("FELBPOPGHEJ")],
     ),
@@ -544,7 +567,17 @@ const RECOVERED_NESTING: &[(&str, &[Member])] = &[
         &[List("actions"), List("successActions")],
     ),
     ("DrawPlayBoardUpdateMixin", &[List("actions")]),
+    // Only the obfuscated lists are placed; the plain keys keep their free 3.4 slots, a guess.
+    (
+        "ElectricCoreMoveMixin",
+        &[
+            List("FJOBAHLOFGI"),
+            List("KLJAPKGLLNK"),
+            List("onStartSuccess"),
+        ],
+    ),
     ("ElementCubeEmitterMixin", &[List("actions")]),
+    ("EntityAreaMixin", &[List("onEnter")]),
     (
         "EntityInCombatMixin",
         &[List("EJJBKLOFNMG"), List("DFDKOCMCNCI")],
@@ -610,6 +643,10 @@ const RECOVERED_NESTING: &[(&str, &[Member])] = &[
             List("JIJNCMIHHEB"),
         ],
     ),
+    (
+        "KHDEMEKNJOE",
+        &[List("successActions"), List("failActions")],
+    ),
     ("LevelCurveMixin", &[Lists("DJBCIKCEECN")]),
     ("LevelCurveMoveGVMixin", &[List("AIHJOLLFECF")]),
     (
@@ -652,19 +689,55 @@ const RECOVERED_NESTING: &[(&str, &[Member])] = &[
         ],
     ),
     (
+        "ModifyNewElementReactionDamageCountMixin",
+        &[
+            List("successActions"),
+            List("KFNJNNEOFCB"),
+            List("NEHFOLEBPGM"),
+        ],
+    ),
+    (
+        "MoleMole.Config.Predicated",
+        &[List("successActions"), List("failActions")],
+    ),
+    (
         "MonitorAITargetMixin",
         &[List("KGKKKNFHFCF"), List("PMKHJPCKDNN")],
     ),
     ("MonopoleTrackObjectMixin", &[List("OFKBOPILIBA")]),
     (
+        "MoonCrystallizeWaterResonanceBulletMixin",
+        &[List("NADAMNDAAHB")],
+    ),
+    (
         "MoonCrystallizeWaterResonanceMixin",
-        &[List("NKNBACPDMCN"), List("FLIMEOAOGPF")],
+        &[
+            List("NKNBACPDMCN"),
+            List("FLIMEOAOGPF"),
+            List("KMFNOPFEKEE"),
+            List("FMFEJAJPIEJ"),
+        ],
     ),
     ("MoonOvergrowMonitorMixin", &[List("actions")]),
     ("MultiBadmintonShootMixinV2", &[List("DABOIIDFJNL")]),
     (
         "NyxStateMonitorMixin",
         &[List("onEnter"), List("PMHPLICFPFE")],
+    ),
+    (
+        "OIDAEPDOMEP",
+        &[List("successActions"), List("failActions")],
+    ),
+    // Only the obfuscated lists are placed; the plain keys keep their free 3.4 slots, a guess.
+    (
+        "OnAvatarUseSkillMixin",
+        &[
+            List("onTriggerNormalAttack"),
+            List("onTriggerSkill"),
+            List("onTriggerUltimateSkill"),
+            List("KCJFDINOJLA"),
+            List("DKCLDLLGDMK"),
+        ],
     ),
     ("OnToggleElementViewMixin", &[List("DDCCLLKGAFP")]),
     (
@@ -737,6 +810,7 @@ const RECOVERED_NESTING: &[(&str, &[Member])] = &[
         "SpecialChangeAvatar",
         &[List("successActions"), List("failActions")],
     ),
+    ("SpecialEnergyMonitorMixin", &[List("MAHJHKEILNG")]),
     ("SprayGunDriveMoverMixin", &[List("GHMEDFPMDGD")]),
     (
         "SprayGunDriveWheelMixin",
@@ -752,8 +826,18 @@ const RECOVERED_NESTING: &[(&str, &[Member])] = &[
     ("TPSTriggerSelectCoverPointAction", &[List("FKPDBILPMBB")]),
     ("TalkStartMixin", &[List("actionList")]),
     ("TeamAvatarEatMixin", &[List("JNPBJINDLEJ")]),
+    ("TimeTrackEventReceiverMixin", &[List("actionQueue")]),
     ("TpsMonsterSniperAimMixin", &[List("FMCCHFBOKLN")]),
     ("TryEnterVehicleMixin", &[List("AKJKOOIAGNP")]),
+    // Only the obfuscated lists are placed; the plain keys keep their free 3.4 slots, a guess.
+    (
+        "TumbleweedMoveMixin",
+        &[
+            List("onDirectionChanged"),
+            List("OLGLINPGCAD"),
+            List("onStartMove"),
+        ],
+    ),
     (
         "VelocityDetectMixin",
         &[List("CFFBCBJINHF"), List("onNegedge")],
@@ -1451,6 +1535,91 @@ mod tests {
         assert_eq!(type_at(&sites, mixin(0, 1)), "A");
         assert_eq!(type_at(&sites, mixin(1, 2)), "B");
         assert_eq!(sites.len(), 3);
+    }
+
+    #[test]
+    fn a_new_element_reaction_damage_count_numbers_success_actions_first() {
+        let sites = sites(
+            r#"{ "abilityMixins": [{ "$type": "ModifyNewElementReactionDamageCountMixin",
+                    "NEHFOLEBPGM": [{ "$type": "N" }], "successActions": [{ "$type": "S" }] }] }"#,
+        );
+
+        assert_eq!(type_at(&sites, mixin(0, 1)), "S");
+        assert_eq!(type_at(&sites, mixin(2, 2)), "N");
+    }
+
+    #[test]
+    fn a_shape_select_action_numbers_its_target_list_before_the_other() {
+        for shape in [
+            "DoActionBySelectTargetsInShape",
+            "DoActionBySelectTargetsInShapeV2",
+        ] {
+            let sites = sites(&format!(
+                r#"{{ "onAdded": [{{ "$type": "{shape}",
+                    "KHNBKLMBLPM": [{{ "$type": "K" }}], "NKNBACPDMCN": [{{ "$type": "N" }}] }}] }}"#
+            ));
+
+            let names: Vec<&str> = (2..=3).map(|id| type_at(&sites, action(0, id))).collect();
+            assert_eq!(names, ["N", "K"], "{shape}");
+        }
+    }
+
+    #[test]
+    fn a_7_2_predicated_action_numbers_success_before_fail() {
+        for predicated in ["KHDEMEKNJOE", "MoleMole.Config.Predicated", "OIDAEPDOMEP"] {
+            let sites = sites(&format!(
+                r#"{{ "onAdded": [{{ "$type": "{predicated}",
+                    "failActions": [{{ "$type": "F" }}], "successActions": [{{ "$type": "S" }}] }}] }}"#
+            ));
+
+            let names: Vec<&str> = (2..=3).map(|id| type_at(&sites, action(0, id))).collect();
+            assert_eq!(names, ["S", "F"], "{predicated}");
+        }
+    }
+
+    #[test]
+    fn a_list_typed_as_one_action_class_counts_its_untyped_actions() {
+        let sites = sites(
+            r#"{ "abilityMixins": [{ "$type": "MoonCrystallizeWaterResonanceMixin",
+                    "NKNBACPDMCN": [{ "$type": "A" }], "FLIMEOAOGPF": [{ "$type": "B" }],
+                    "FMFEJAJPIEJ": [{ "bulletID": 1 }, { "bulletID": 2 }] }] }"#,
+        );
+
+        assert_eq!(type_at(&sites, mixin(1, 2)), "B");
+        assert_eq!(type_at(&sites, mixin(3, 3)), "");
+        assert_eq!(type_at(&sites, mixin(3, 4)), "");
+        assert_eq!(sites.len(), 5);
+    }
+
+    #[test]
+    fn a_reworked_3_4_mixin_puts_its_obfuscated_lists_at_the_visitor_positions() {
+        let skill = sites(
+            r#"{ "abilityMixins": [{ "$type": "OnAvatarUseSkillMixin",
+                    "DKCLDLLGDMK": [{ "$type": "D" }], "KCJFDINOJLA": [{ "$type": "K" }] }] }"#,
+        );
+        let core = sites(
+            r#"{ "abilityMixins": [{ "$type": "ElectricCoreMoveMixin",
+                    "FJOBAHLOFGI": [{ "$type": "F" }], "KLJAPKGLLNK": [{ "$type": "K" }],
+                    "onStartSuccess": [{ "$type": "S" }] }] }"#,
+        );
+        let tumbleweed = sites(
+            r#"{ "abilityMixins": [{ "$type": "TumbleweedMoveMixin",
+                    "OLGLINPGCAD": [{ "$type": "O" }], "onStartMove": [{ "$type": "S" }] }] }"#,
+        );
+        let energy = sites(
+            r#"{ "abilityMixins": [{ "$type": "DoActionByEnergyChangeMixin",
+                    "FAFLEGNHBPD": [{ "$type": "F" }], "onGainEnergyMax": [{ "$type": "M" }] }] }"#,
+        );
+
+        assert_eq!(type_at(&skill, mixin(3, 1)), "K");
+        assert_eq!(type_at(&skill, mixin(4, 2)), "D");
+        assert_eq!(type_at(&core, mixin(0, 1)), "F");
+        assert_eq!(type_at(&core, mixin(1, 2)), "K");
+        assert_eq!(type_at(&core, mixin(2, 3)), "S");
+        assert_eq!(type_at(&tumbleweed, mixin(1, 1)), "O");
+        assert_eq!(type_at(&tumbleweed, mixin(2, 2)), "S");
+        assert_eq!(type_at(&energy, mixin(2, 1)), "F");
+        assert_eq!(type_at(&energy, mixin(3, 2)), "M");
     }
 
     #[test]

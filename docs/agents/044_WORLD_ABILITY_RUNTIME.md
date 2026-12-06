@@ -1119,7 +1119,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `crates/open-shen-resources/src/binout/ability/site.rs`.
 - [x] Resources: recover the field order of the 7.2 types the table lacks from the 7.2 client's
   config classes and mark each as recovered; list the types that cannot be recovered. Built:
-  `RECOVERED_NESTING` in `binout/ability/site.rs`, 100 types (Progress 12-06). The 35 types listed
+  `RECOVERED_NESTING` in `binout/ability/site.rs`, 116 types (Progress 12-06). The 22 types listed
   there as unrecovered still number in key order, every key the type holds anywhere in the pack
   taking its config id (11-28-2026 19:40 entry), and a mixin holding only one 3.4 class's keys
   takes that class's order (11-28-2026 19:12 entry).
@@ -2231,27 +2231,48 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
     config holds). Unchanged by the read: `AttachModifierToGlobalValueMixin`,
     `GrapplingHookMoveMixin`, `InputActionHoldChargeMixin` and `ModifyDamageCountMixin` already
     number their extra keys after their 3.4 members.
-  - Not recovered, still in key order: 27 mixins and 8 actions with no unique class (every pack key
-    plain, or the obfuscated keys shared by several classes): `AttachToWeaponOverrideMixin`,
-    `AvatarFollowRouteStateChangeMixin`, `AvatarStruggleInteractionMixin`,
-    `BlockVehicleSwimMixin`, `CheckVehicleVelocityChangeMixin`, `DHFEOAKMPOO`,
+  - Not recovered, still in key order: 20 mixins and 2 actions with no unique class (every pack key
+    plain, or the obfuscated keys shared by classes that visit them in different orders):
+    `AttachToWeaponOverrideMixin`, `AvatarFollowRouteStateChangeMixin`,
+    `AvatarStruggleInteractionMixin`, `CheckVehicleVelocityChangeMixin`, `DHFEOAKMPOO`,
     `DoActionByCreateShieldMixin`, `DoActionByNyxInstantMixin`,
     `DoActionBySelfArkheReactionMixin`, `DoActionByShieldChangeMixin`,
     `DoActionBySkillEventMixin`, `DoActionOnEquipOwnerAndEquipsReadyMixin`,
-    `DoActionOnVehicleInteractPostMixin`, `EnergyCrystalTargetMixin`, `EntityAreaMixin`,
-    `GHFKNABJGLL`, `KIJJBJEKELN`, `LIFBJIECEDK`, `ModifyBeHitNewElementReactionDamageCountMixin`,
-    `ModifyNewElementReactionDamageCountMixin`, `MoonCrystallizeWaterResonanceBulletMixin`,
-    `MoonShockDamageDelayMixin`, `OnAttackReceivedMixin`, `SkillDepotIdChangedMixin`,
-    `SpecialEnergyMonitorMixin`, `TimeTrackEventReceiverMixin`, `TpsAimButtonTriggerMixin`;
-    `DoActionBySelectTargetsInShape`, `DoActionBySelectTargetsInShapeV2`,
-    `DoActionByTargetElementType`, `DoActionsByAbilityStartTriggerEvent`, `KHDEMEKNJOE`,
-    `MoleMole.Config.Predicated`, `MultiTargetGlobalValueCount`, `OIDAEPDOMEP`. Four reworked
-    3.4 classes keep their 3.4 members because their plain keys cannot be placed among the 7.2
-    lists: `DoActionByEnergyChangeMixin` (four lists, `FAFLEGNHBPD` third),
-    `ElectricCoreMoveMixin` (four lists, `FJOBAHLOFGI` and `KLJAPKGLLNK` first),
-    `OnAvatarUseSkillMixin` (six lists, `KCJFDINOJLA` and `DKCLDLLGDMK` fourth and fifth, where
-    key order puts `DKCLDLLGDMK` first) and `TumbleweedMoveMixin` (three lists, `OLGLINPGCAD`
-    second). A gate trace of any of these settles it.
+    `DoActionOnVehicleInteractPostMixin`, `EnergyCrystalTargetMixin`, `GHFKNABJGLL`,
+    `KIJJBJEKELN`, `LIFBJIECEDK`, `MoonShockDamageDelayMixin`, `OnAttackReceivedMixin`,
+    `SkillDepotIdChangedMixin`, `TpsAimButtonTriggerMixin`; `DoActionsByAbilityStartTriggerEvent`,
+    `MultiTargetGlobalValueCount`. `ModifyBeHitNewElementReactionDamageCountMixin` (only plain
+    keys) keeps `ModifyDamageCountMixin`'s order through `MIXIN_SIBLINGS`. `AvatarStrafeMixin`, a
+    reworked 3.4 class whose new key is plain, visits two lists (`JMBDDIGGKAJ`, `DECGKJJDPOF`)
+    and nothing ties either to `onEnterStrafeStates` or `onExitStrafeStates`: `onExitStrafeStates`
+    keeps its 3.4 config 0 and `onEnterStrafeStates` takes 1, an even-odds guess.
+  - Review fixes, same day: 16 more types in `RECOVERED_NESTING`, 116 in all.
+    - `ModifyNewElementReactionDamageCountMixin`: all three candidate classes visit
+      `successActions`, `KFNJNNEOFCB`, then `NEHFOLEBPGM` (config 2, where key order gave it 0).
+    - `DoActionBySelectTargetsInShape` and its `V2`: their other obfuscated keys narrow them to two
+      classes, both visiting `NKNBACPDMCN` before `KHNBKLMBLPM`.
+    - `KHDEMEKNJOE`, `MoleMole.Config.Predicated` and `OIDAEPDOMEP` hold `targetPredicates`; every
+      action class with that field and both lists visits `successActions` first (only
+      `TryTriggerTrampolineJump`'s class, which lacks it, visits `failActions` first).
+    - `MoonCrystallizeWaterResonanceMixin` gains `KMFNOPFEKEE` and `FMFEJAJPIEJ`, typed as one
+      action class (`DKLODEPOLDC[]`), so their actions carry no `$type`; config 3's three bullets
+      now take ids (the real-pack site count goes from 383 715 to 383 718).
+    - Six types whose key order already matched the visitor are now listed, so they number final:
+      `BlockVehicleSwimMixin`, `EntityAreaMixin` (`onEnter`), `SpecialEnergyMonitorMixin`,
+      `MoonCrystallizeWaterResonanceBulletMixin`, `TimeTrackEventReceiverMixin` (`actionQueue`,
+      the only candidate with a list) and `DoActionByTargetElementType`.
+    - The four reworked 3.4 classes pin their obfuscated lists at the visitor positions. Their
+      plain keys keep their 3.4 config ids where that slot is free, a guess a gate trace settles:
+      `OnAvatarUseSkillMixin` (`KCJFDINOJLA` 3, `DKCLDLLGDMK` 4), `ElectricCoreMoveMixin`
+      (`FJOBAHLOFGI` 0, `KLJAPKGLLNK` 1, `onStartSuccess` 2), `DoActionByEnergyChangeMixin`
+      (`FAFLEGNHBPD` 2, `onGainEnergyByBall` 0, `onGainEnergyMax` 3) and `TumbleweedMoveMixin`
+      (`OLGLINPGCAD` 1; `onStartMove`'s 3.4 slot is taken, so it goes to 2, after
+      `onDirectionChanged`).
+    - Tests seen failing first: `a_new_element_reaction_damage_count_numbers_success_actions_first`,
+      `a_shape_select_action_numbers_its_target_list_before_the_other`,
+      `a_7_2_predicated_action_numbers_success_before_fail`,
+      `a_list_typed_as_one_action_class_counts_its_untyped_actions`,
+      `a_reworked_3_4_mixin_puts_its_obfuscated_lists_at_the_visitor_positions`.
   - Tests seen failing on the key order first:
     `a_recovered_7_2_mixin_counts_the_members_no_config_holds`,
     `a_recovered_7_2_action_numbers_its_lists_in_the_client_order`,
