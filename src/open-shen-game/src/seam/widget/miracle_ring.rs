@@ -577,3 +577,217 @@ fn send_to_player<M: open_shen_proto::Command>(world: &mut World, player: Entity
     };
     send(world, Recipient::Player(uid), message);
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use open_shen_proto::Packet;
+    use open_shen_resources::{
+        ConstValueRow, ConstValues, CountRange, DropEntry, DropRow, DropTables, GadgetRow,
+        GadgetTables, ItemTables, MaterialRow, MiracleRingDropRow, MiracleTag, Table, WidgetRow,
+        WidgetTables,
+    };
+    use open_shen_types::{DropId, GadgetId};
+    use open_shen_world_combat::HpReason;
+    use open_shen_world_gadget::die_by_script;
+
+    use super::*;
+    use crate::coop::testing::{self, HOST, NOW};
+    use crate::runtime::testing::{fixture_pack, scene_three_preset};
+
+    const RING: ItemId = ItemId(220021);
+    const RING_GADGET: GadgetId = GadgetId(70500020);
+    const MORA_DROP: DropId = DropId(21200100);
+    const ORE: ItemId = ItemId(104011);
+
+    fn const_row(name: &str, value: &str) -> ConstValueRow {
+        ConstValueRow {
+            name: name.to_owned(),
+            value: vec![value.to_owned()],
+        }
+    }
+
+    /// One roll of the delivered scoin tag's drop, always 3 ore.
+    fn ring_pack() -> ResourcePack {
+        let consts = vec![
+            const_row("CONST_VALUE_MIRACLE_RING_CD", "597600"),
+            const_row("CONST_VALUE_MIRACLE_RING_DELIVER_VALUE", "150"),
+            const_row("CONST_VALUE_MIRACLE_RING_DROP_COUNT", "1"),
+            const_row("CONST_VALUE_MIRACLE_RING_RANDOM_DROP_PROB", "0"),
+        ];
+        let drops = vec![MiracleRingDropRow {
+            tag: MiracleTag::Scoin,
+            drop_ids: vec![MORA_DROP],
+        }];
+        let ore = MaterialRow {
+            id: ORE,
+            item_type: ItemType::Material,
+            stack_limit: 9999,
+            ..MaterialRow::default()
+        };
+        let ring = WidgetRow {
+            material: RING,
+            type_name: "ConfigWidgetToyMiracleRing".to_owned(),
+            cd_group: 13,
+            combat_destroy_distance: 40.0,
+            create_gadget_id: RING_GADGET,
+            ..WidgetRow::default()
+        };
+        let gadget = GadgetRow {
+            id: RING_GADGET,
+            ..GadgetRow::default()
+        };
+        let roll = DropRow {
+            id: MORA_DROP,
+            random_type: 1,
+            entries: vec![DropEntry {
+                id: ORE.0,
+                count: CountRange::Fixed(3),
+                weight: 10_000,
+            }],
+            ..DropRow::default()
+        };
+
+        let mut pack = fixture_pack();
+        pack.set_item(ItemTables {
+            const_values: ConstValues::from_rows("consts", consts).unwrap(),
+            miracle_ring_drops: Table::from_rows("drops", drops).unwrap(),
+            materials: Table::from_rows("materials", vec![ore]).unwrap(),
+            ..ItemTables::default()
+        });
+        pack.set_widget([ring].into_iter().collect::<WidgetTables>());
+        pack.set_gadget(GadgetTables {
+            gadgets: Table::from_rows("gadgets", vec![gadget]).unwrap(),
+            ..GadgetTables::default()
+        });
+        pack.set_drops(DropTables {
+            drops: Table::from_rows("drops", vec![roll]).unwrap(),
+            ..DropTables::default()
+        });
+        pack
+    }
+
+    /// `HOST` in scene 3 with a placed ring the scoin tag was delivered to.
+    fn charged() -> (World, Arc<Registry>, Entity, Entity) {
+        let builder = crate::GameBuilder::new()
+            .add(open_shen_world_gadget::PLUGIN)
+            .add(open_shen_feature_widget::PLUGIN);
+        let registry = Arc::new(builder.assemble().unwrap().registry);
+        let init = WorldInit {
+            owner: HOST,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(ring_pack()),
+            now: NOW,
+        };
+        let preset = scene_three_preset("");
+        let mut world = registry
+            .new_world(&init, &|world| preset.insert(world))
+            .world;
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let scene = world.get::<ScenePresence>(player).unwrap().scene;
+
+        let spawn = GadgetSpawn {
+            entity: None,
+            scene,
+            gadget_id: RING_GADGET,
+            pos: Vec3::default(),
+            rot: Vec3::default(),
+            born: GadgetBornType::NONE,
+            state: DELIVERED_STATE,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: None,
+            level: 1,
+        };
+        let gadget = spawn_gadget(&mut world, spawn).unwrap();
+        world.entity_mut(gadget).insert(RingGadget { owner: HOST });
+        let entity_id = world.get::<InScene>(gadget).unwrap().id;
+        let ring = MiracleRing {
+            delivered: BTreeMap::from([(MiracleTag::Scoin, 15)]),
+            placed: Some(PlacedRing {
+                entity_id,
+                pos: Vec3::default(),
+            }),
+            ..MiracleRing::default()
+        };
+        world.entity_mut(player).insert(ring);
+        testing::sent(&mut world);
+
+        (world, registry, player, gadget)
+    }
+
+    fn settle_world(world: &mut World, registry: &Registry) {
+        let mut react = registry.build_react();
+        settle(
+            world,
+            registry.routes(),
+            &mut react,
+            SettleLimits::default(),
+        );
+    }
+
+    fn drop_results(sent: &[(Recipient, Packet)]) -> Vec<MiracleRingDropResultNotify> {
+        let notifies = sent.iter().filter_map(|(_, packet)| match packet {
+            Packet::MiracleRingDropResultNotify(notify) => Some(*notify.clone()),
+            _ => None,
+        });
+        notifies.collect()
+    }
+
+    fn data_notifies(
+        sent: &[(Recipient, Packet)],
+    ) -> Vec<open_shen_proto::game::MiracleRingDataNotify> {
+        let notifies = sent.iter().filter_map(|(_, packet)| match packet {
+            Packet::MiracleRingDataNotify(notify) => Some(*notify.clone()),
+            _ => None,
+        });
+        notifies.collect()
+    }
+
+    #[test]
+    fn a_charged_ring_s_death_sends_the_drop_result_and_data_and_grants_the_reward() {
+        let (mut world, registry, player, gadget) = charged();
+
+        die_by_script(&mut world, gadget, HpReason::SubKillSelf, 1.0);
+        settle_world(&mut world, &registry);
+
+        let sent = testing::sent(&mut world);
+        let now = now_s(&world);
+        let results = drop_results(&sent);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].drop_result, 0);
+        assert_eq!(results[0].last_take_reward_time, now);
+        let data = data_notifies(&sent);
+        assert_eq!(data.len(), 1);
+        assert!(!data[0].is_gadget_created);
+        assert_eq!(data[0].last_take_reward_time, now);
+        assert_eq!(item::count(&world, player, ORE), 3);
+        let ring = state(&world, player);
+        assert_eq!(ring.placed, None);
+        assert!(ring.delivered.is_empty());
+    }
+
+    #[test]
+    fn a_view_exit_destroy_takes_the_ring_and_grants_nothing() {
+        let (mut world, registry, player, gadget) = charged();
+        let entity_id = world.get::<InScene>(gadget).unwrap().id;
+
+        left_view(&mut world, HOST, &[gadget]);
+        settle_world(&mut world, &registry);
+
+        let sent = testing::sent(&mut world);
+        let destroyed = sent.iter().filter_map(|(_, packet)| match packet {
+            Packet::MiracleRingDestroyNotify(notify) => Some(notify.entity_id),
+            _ => None,
+        });
+        assert_eq!(destroyed.collect::<Vec<_>>(), [entity_id.raw()]);
+        assert!(drop_results(&sent).is_empty());
+        assert_eq!(item::count(&world, player, ORE), 0);
+        let ring = state(&world, player);
+        assert_eq!(ring.placed, None);
+        assert_eq!(ring.delivered, BTreeMap::from([(MiracleTag::Scoin, 15)]));
+    }
+}

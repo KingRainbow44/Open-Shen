@@ -1832,7 +1832,8 @@ pub fn post_enter_scene(world: &mut World, player: Entity, scene: SceneId);
   flips outside (`updatePlayStatusSgv`); no 3.4 or 7.2 play names one.
 - The 1 s timer, official `startTimer` and `onTimer`: the seam's polygon check timer (1 s, skipped
   while the player is entering a scene, as official skips a transfer) calls `on_timer` after the
-  death zone play's own step. Each held play but the death zone's runs its `update` and sends its
+  death zone play's own step. It runs on the player's game clock, so it waits while the client is
+  paused, as official's `PlayerTimer` does. Each held play but the death zone's runs its `update` and sends its
   notify; only Michiae Matsuri's `update` does anything.
 - Michiae Matsuri (`michiae_play.rs`, official `MichiaeMatsuriRegionalPlay`). Its rows are the
   `MichiaeErosionAreaExcelConfigData` area at the play's dark pressure level (`a1` to `a3`) and
@@ -1853,6 +1854,12 @@ pub fn post_enter_scene(world: &mut World, player: Entity, scene: SceneId);
   the crystal level SGV, then refills the crystal to its new maximum. `post_enter_scene`, which
   the seam calls on `TransferFinished`, sets all three when the destination is the play's bound
   scene and the play is held.
+- What the 7.2 client draws from Michiae Matsuri's play: the HUD's dark pressure button shows var
+  2500's `min(value + base, maximum)`. The crystal (var 2501) has no HUD meter of its own: it is
+  the meter of gadget 220049 (`ConfigWidgetToyCrystal`, `meterType`
+  `MichiaeMatsuriCrystalEnergy` in the 7.2 pack), drawn only while that gadget is slotted. The dark
+  pressure tip's text is the client's own: official 3.4 sends it no text or tip id, and the 7.2
+  client has no `MichiaeMatsuriDarkPressureLevelUpdateNotify`.
 - The light stone (official `LightStoneRegionalPlay::checkUpdateRelatedTeamEntitySgv`): while the
   play is held and the stone is on the action panel, its `energySGV` is the energy var and its
   `levelSGV` the stone's level, read through the seam's `LightStoneLevel` resource (072's
@@ -3813,3 +3820,10 @@ None.
   `a_tribe_city_answers_its_info_with_every_page_closed`,
   `a_closed_tribe_keeps_its_exp_but_sends_no_exp_notify`. In-game checks under FEA-169, FEA-315
   and PRO-97, not run.
+- [12-05-2026] (10:09:50) On `fix/world-scene7-pressure-hud` (FEA-176, lane B21's first scene 7
+  entry), no code change. The notify at the second waypoint is official: its group's
+  `SetDarkPressureLevel` sends one (base 15 at level 1), and the 1 s timer sends one each second.
+  The 10 s without one were the client's pause (`PlayerSetPauseReq` with `is_paused` right after
+  the entry, cleared on leaving), which stops the game clock timer as official's `PlayerTimer`.
+  The missing crystal meter is gadget 220049's, not the HUD's (design above), and the tip's empty
+  text is client-side. FEA-176's first and third checks reworded; not run.

@@ -108,7 +108,8 @@ them while each is built.
 | `GadgetCreator` (official `WidgetTeapotCreator`) | none | `CreateGadget` or `RetractGadget` | 1 |
 | `GadgetBuilder` | none | `SpawnGadget` with a lifetime | 1 |
 | `OpenPage` | none | none, the client opens a page | 1 |
-| `ToyInstrument`, `ToyCrystal`, `QuickHitTree`, `AddBuffToy` | cooldown only | `AddAvatarBuff` or `AddTeamBuff` for the buff toy, by the buff's type, else none | 1 |
+| `ToyInstrument`, `QuickHitTree`, `AddBuffToy` | cooldown only | `AddAvatarBuff` or `AddTeamBuff` for the buff toy, by the buff's type, else none | 1 |
+| `ToyCrystal` | cooldown only (the meter is 069's regional play var) | none in the world: its ability group rides the quick-use slot, and a quick use spends `energyCost` from its `meterType` regional play var before its group starts, `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH` when short (The crystal toy) | 2 |
 | `ClientDetector` (treasure seeking seelie, compasses) | cooldown result | `DetectNearby`: none in the world, the client detects and the script's `SetClientDetectorCoolDownResult` starts the group | 2 |
 | `OneoffGatherPointDetector` | per material: hint valid, centre, group, config | `FindGatherPoint { material }`, searched by the seam within the quick use and settled by `detect::apply_gather_search` | 2 |
 | `TreasureMapDetector` | region detected | `DetectTreasureSpots`: `ACTIVITY_CLOSE` while no treasure map activity is open, which is always until one is built | 2 |
@@ -664,6 +665,36 @@ pub fn settle_search(world: &mut World, player: Entity, found: SkyCrystalFound)
   `below_the_search_level_a_quick_use_only_spends_and_starts_its_group`,
   `a_search_that_finds_nothing_still_answers_the_quick_use`.
   The quick use in the client is an in-game check (FEA-204).
+
+### The crystal toy (`toy_crystal.rs`, `src/open-shen-game/src/seam/widget/toy_crystal.rs`)
+
+Official `WidgetToyCrystal` (FEA-322), the Michiae Matsuri crystal 220049. 017's `WidgetRow`
+reads `energyCost` (6 in 7.2) and `meterType` (`MichiaeMatsuriCrystalEnergy`, var 2501), the
+config keeps them as `energy_cost` and `meter` (`None` for a name with no var).
+
+```rust
+pub fn check_energy(cost: f32, energy: f32) -> Result<f32, Retcode>; // the energy left
+```
+
+- Slot: official `WidgetToyCrystal` extends the attach ability trigger and overrides only `init`
+  and `onQuickUse`, so its ability group (`DynamicAbility_MichiaeMatsuri_Crystal`, `isTeam`)
+  rides the quick-use slot in any scene, as the trigger's does (`slot::ability_effect`).
+
+- Quick use (the seam, behind `feature-exploration`), official `quickUseWidgetNew` then
+  `onQuickUse`: the slot, the active check and the group cooldown come first (`check_quick_use`);
+  then official `strictSubVarValue`: no meter, a cost not above 0 or a meter below the cost answers
+  `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH` (1598 in 7.2, which has its own toast) and starts no
+  group; else 069's `set_var` writes what is left, which sends `RegionalPlayInfoNotify` and the
+  play's crystal energy SGV, and the group starts as success. A `set_var` refusal (no held play
+  owns the meter) is 1598 too, as official's `setVarValue` failure is.
+- Without `feature-exploration` the crystal keeps the plain use, its group only.
+- Tests: feature-widget `a_crystal_toy_spends_its_cost_from_the_meter`,
+  `a_crystal_toy_short_of_energy_or_free_is_refused`,
+  `a_crystal_toy_carries_its_ability_group_in_quick_use`; resources
+  `a_widget_row_reads_its_crystal_toy_fields`; game
+  `a_crystal_quick_use_spends_its_energy_and_starts_its_group`,
+  `a_crystal_quick_use_short_of_energy_is_refused_before_its_group_starts`. The quick use in the
+  client is an in-game check (FEA-322).
 
 ### Quick hit tree (`hit_tree.rs`, `src/open-shen-game/src/seam/widget/hit_tree.rs`)
 
@@ -1267,6 +1298,9 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   - [x] The team entity's energy SGV and the ability group refresh on a slot change (official
     `checkUpdateRelatedTeamEntitySgv`, `checkAndRefreshLightStoneAbilityGroup`), as designed under
     "The light stone" (Progress 12-03-2026).
+- [x] The crystal toy's energy (official `WidgetToyCrystal::onQuickUse`): its `energyCost` spent
+  from its `meterType` meter before its group starts, as designed under "The crystal toy".
+  FEA-322.
 - [x] The treasure map detector's detection (`detectTreasureSpot`): 062's `treasure_map::detect`,
   asked by the seam's `widget/detect.rs` (FEA-205).
   - [x] Its play team entity and timer (official `WidgetTreasureMapDetector::onQuickUse`,
@@ -1952,3 +1986,19 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
     needs the vehicle to come from that request are not readable statically. The server keeps
     answering `INVALID_WIDGET_MATERIAL_ID` (220076 has no kind). QST-171's Sorush check names the
     runtime read that settles it.
+- [12-05-2026] (09:03:30) On `fix/game-miracle-ring-reward` (B-55): the charged ring dies through
+  its `KillSelf` ability, whose queued leave despawned it ahead of the death pipeline's `OnDie`, so
+  `ring_died` never ran (no reward, no drop result, the ring left placed). Fixed in world-gadget's
+  `kill_self.rs` (045 Progress 12-05); the view-exit and scene teardown destroys are unchanged.
+  The regression is pinned by world-gadget's `kill_self` tests: the game crate cannot run the
+  `KillSelf` action, so its ring tests reach the reward through `die_by_script` (which passed
+  before the fix too) and check a view-exit destroy grants nothing. The FEA-372 finish check
+  keeps its FAIL line until it is run in-game.
+- [12-05-2026] On `fix/feature-widget-toy-crystal-energy` (FEA-322): the crystal toy's quick use
+  spends its `energyCost` from its `meterType` meter as official `WidgetToyCrystal::onQuickUse`
+  does, after the slot, active and cooldown checks and before its group starts; a short meter
+  answers `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH` (1598, added to 003's list) and starts no group.
+  017's `WidgetRow` reads `energyCost` and `meterType`. A `set_var` refusal (no held play owns
+  the meter) answers 1598 too, as official's `strictSubVarValue` returns `setVarValue`'s failure.
+  The crystal's ability group rides the quick-use slot as the attach ability trigger it extends
+  in official 3.4.

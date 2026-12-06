@@ -541,8 +541,9 @@ mod tests {
             "7 before 2 1 0",
             "7 died 2 0 1 0",
             "SubfieldDropped",
+            "GroupMonstersCleared",
         ];
-        assert_eq!(seen, [hit_death, script_death].concat());
+        assert_eq!(seen, [&hit_death[..], &script_death].concat());
     }
 
     fn config_die_hook(world: &mut World, monster: Entity, _: Option<ElementType>) {

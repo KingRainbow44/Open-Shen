@@ -1,11 +1,12 @@
 use std::collections::BTreeSet;
 
 use open_shen_feature_gcg::deck::try_unlock_slots;
-use open_shen_feature_gcg::duel::DUEL_DUNGEON;
+use open_shen_feature_gcg::duel::{DUEL_DUNGEON, StartError, quest_level};
 use open_shen_feature_gcg::items::face_type;
-use open_shen_feature_gcg::model::{GcgDeckSystem, GcgTavern};
+use open_shen_feature_gcg::model::{GameId, GcgDeckSystem, GcgTavern};
 use open_shen_feature_gcg::tavern::{sit_point, stand_point};
-use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
+use open_shen_resources::{Area, GcgTables, ResourcePack, ResourcesConfig};
+use open_shen_types::{QuestId, Retcode};
 
 fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -185,4 +186,42 @@ fn every_7_2_pve_affix_is_a_skill_or_names_a_challenge_row() {
             other => panic!("affix {} has type {other}", row.id),
         }
     }
+}
+
+#[test]
+fn every_7_2_quest_level_row_is_its_quest_s_win_step_and_only_7052604_s_level_is_added() {
+    let Some(data) = real_pack(&[Area::Gcg, Area::Quest]) else {
+        return;
+    };
+    let (tables, subs) = (data.gcg(), &data.quest().subs);
+    let quest = |id: u32| subs.get(QuestId(id));
+    let no_rows = GcgTables::default();
+    let start = |id| {
+        let level = quest_level(tables, id, quest(id));
+        level
+            .ok_or(StartError::UnknownQuest(id))
+            .map_err(|error| error.retcode())
+    };
+
+    let rows: BTreeSet<_> = tables
+        .quest_levels
+        .iter()
+        .map(|row| (row.quest_id, row.level_id))
+        .collect();
+    let known = [
+        (7066507, 30111),
+        (7066516, 30112),
+        (7066602, 20001),
+        (7066702, 20002),
+        (7066803, 20003),
+        (7066903, 20004),
+    ];
+    assert!(rows.is_superset(&BTreeSet::from(known)), "{rows:?}");
+    for (quest_id, level_id) in rows {
+        let fallback = quest_level(&no_rows, quest_id, quest(quest_id));
+        assert_eq!(fallback, Some(GameId(level_id)), "{quest_id}");
+    }
+    assert_eq!(start(7052604), Ok(GameId(30111)));
+    assert_eq!(start(7066511), Err(Retcode::GCG_QUEST_ID_ERROR));
+    assert_eq!(start(7066519), Err(Retcode::GCG_QUEST_ID_ERROR));
 }

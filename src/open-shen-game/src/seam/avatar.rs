@@ -16,8 +16,8 @@ use open_shen_proto::game::{
 use open_shen_types::{EntityId, LifeState, SceneId};
 use open_shen_world_ability::{equip_affix_list, notify_affix_cooldowns};
 use open_shen_world_combat::{
-    DamageHooks, FightProps, InCombat, Life, Satiation, fill_info_props, saved_view, set_hp_ratio,
-    zero_energy,
+    DamageHooks, FightProps, InCombat, Life, Satiation, avatar_satiation_data, fill_info_props,
+    saved_view, set_hp_ratio, zero_energy,
 };
 use open_shen_world_scene::enter::{Entering, SameScene};
 use open_shen_world_scene::events::EnteredScene;
@@ -42,6 +42,7 @@ pub(super) fn register(r: &mut Registrar) {
             fill_info: Some(world_avatar_fields),
             scene: Some(avatar_scene),
             life_state: Some(avatar_life_state),
+            satiation_data: Some(avatar_satiation_data),
             in_combat: Some(avatar_in_combat),
         });
         world.get_resource_or_init::<DamageHooks>().avatar_level = Some(avatar_level);

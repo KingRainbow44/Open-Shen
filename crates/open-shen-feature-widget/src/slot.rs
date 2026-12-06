@@ -229,13 +229,14 @@ fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffec
             config.kind,
             Some(WidgetKind::AbilityGroupGenerator | WidgetKind::WeatherWizard)
         ),
-        // Official's quick hit tree extends the attach ability trigger.
+        // Official's quick hit tree and crystal toy extend the attach ability trigger.
         SlotTag::QuickUse => matches!(
             config.kind,
             Some(
                 WidgetKind::ThunderBirdFeather
                     | WidgetKind::UseAttachAbilityTrigger
                     | WidgetKind::QuickHitTree
+                    | WidgetKind::ToyCrystal
             )
         ),
     };
@@ -639,6 +640,34 @@ mod tests {
             scope: AbilityScope::NoneFilter,
         };
         assert_eq!(harness.effects(), [attach]);
+    }
+
+    #[test]
+    fn a_crystal_toy_carries_its_ability_group_in_quick_use() {
+        let mut harness = Harness::new();
+        harness.give(CRYSTAL, 1);
+
+        set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(CRYSTAL, WidgetSlotOp::ATTACH),
+        );
+        set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(CRYSTAL, WidgetSlotOp::DETACH),
+        );
+
+        let group = CRYSTAL_ABILITY.to_owned();
+        let scope = AbilityScope::Team;
+        let attach = WidgetEffect::AttachAbility {
+            group: group.clone(),
+            scope,
+        };
+        assert_eq!(
+            harness.effects(),
+            [attach, WidgetEffect::DetachAbility { group, scope }]
+        );
     }
 
     #[test]

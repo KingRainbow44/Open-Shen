@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use open_shen_resources::{ResourcePack, WidgetOccupyTag, WidgetRow};
+use open_shen_resources::{RegionalPlayVarType, ResourcePack, WidgetOccupyTag, WidgetRow};
 use open_shen_types::{GadgetId, ItemId, SceneId};
 
 use crate::kind::{WidgetKind, kind_of};
@@ -79,6 +79,10 @@ pub struct WidgetConfig {
     pub quick_use_open_level: u32,
     pub detector_open_level: u32,
     pub quick_use_cost: u32,
+    /// What the crystal toy's quick use spends from `meter`.
+    pub energy_cost: f32,
+    /// Official `meterType`; `None` for a name this build has no var for.
+    pub meter: Option<RegionalPlayVarType>,
     /// Official `isEnterCodex`: a capture widget's catch unlocks its Archive entry.
     pub enters_codex: bool,
 }
@@ -144,6 +148,8 @@ impl WidgetConfig {
             quick_use_open_level: row.quick_use_open_level,
             detector_open_level: row.sky_crystal_detector_open_level,
             quick_use_cost: row.quick_use_cost_energy.unwrap_or(1),
+            energy_cost: row.energy_cost,
+            meter: RegionalPlayVarType::from_name(&row.meter_type),
             enters_codex: row.is_enter_codex,
         }
     }

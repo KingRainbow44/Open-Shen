@@ -120,6 +120,9 @@ and fireworks.
   `DetectorHint`.
 - `src/testing.rs`: Test-only widget rows, two capture rows and `Harness` over a hand-built pack,
   with spawn hooks, a clock that fires timers, and the recorded effects and expired anchors.
+- `src/toy_crystal.rs`: The crystal toy (official `WidgetToyCrystal`): `check_energy`, its
+  quick use's `strictSubVarValue` check (no meter, a cost not above 0 or a short meter is
+  `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH`), giving the meter's energy left.
 - `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (anchor point, bonfire, buff toy and
   gadget creator only), `effect_of`, `apply_use` (toggles an attach group; a feather or trigger
   only starts its group, a quick hit tree also arms its tree request), `on_detect_failed`, `WidgetUsePlan`, `WidgetEffect`, `Retract`, `CreatorOp`, `UseParam`, `UseContext` (scene, current avatar position
