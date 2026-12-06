@@ -650,7 +650,7 @@ mod tests {
                 .into_iter()
                 .find(|controller| duel.awaiting().waits_for(*controller))
                 .expect("the duel waits for someone");
-            let op = ai::decide(&duel, catalog, AiTree::reconstructed(), who);
+            let op = ai::decide(&duel, catalog, AiTree::built_in(), who);
             let applied = apply(&mut duel, who, op);
             record(&mut log, applied);
         }

@@ -18,7 +18,7 @@ pub(super) const MAX_NODE_LEVEL: usize = 99;
 /// Far past any real tree; a diamond of includes would otherwise inline exponentially.
 const MAX_INLINED_NODES: usize = 65_536;
 const DEFAULT_TREE: &str = "default";
-const RECONSTRUCTED: &str = include_str!("default.json");
+const BUILT_IN: &str = include_str!("default.json");
 
 /// A behaviour tree node in the `Server/Gcg/Ai/` schema, named after the official node classes.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -91,13 +91,12 @@ pub struct AiTree {
 }
 
 impl AiTree {
-    /// The built-in `ai/default.json`, reconstructed from the official node set.
-    pub fn reconstructed() -> &'static AiTree {
+    /// The built-in `ai/default.json`, authored over the official node set.
+    pub fn built_in() -> &'static AiTree {
         static TREE: OnceLock<AiTree> = OnceLock::new();
 
         TREE.get_or_init(|| {
-            let files =
-                BTreeMap::from([(DEFAULT_TREE.to_owned(), RECONSTRUCTED.as_bytes().into())]);
+            let files = BTreeMap::from([(DEFAULT_TREE.to_owned(), BUILT_IN.as_bytes().into())]);
             Self::load(DEFAULT_TREE, &files).expect("the built-in default tree loads")
         })
     }
@@ -124,7 +123,7 @@ impl Default for AiTrees {
     fn default() -> Self {
         Self {
             decks: BTreeMap::new(),
-            default: AiTree::reconstructed().clone(),
+            default: AiTree::built_in().clone(),
         }
     }
 }
@@ -434,7 +433,7 @@ mod tests {
         assert!(errors.is_empty(), "{errors:?}");
         let sort = AiNode::Action(AiAction::SortAndExecPlan);
         assert_eq!(trees.for_deck(DeckId(7)).root, AiNode::Selector(vec![sort]));
-        assert_eq!(trees.for_deck(DeckId(8)), AiTree::reconstructed());
+        assert_eq!(trees.for_deck(DeckId(8)), AiTree::built_in());
     }
 
     #[test]
@@ -472,8 +471,8 @@ mod tests {
             matches!(errors.as_slice(), [AiError::MissingTree(tree)] if tree == "ai_missing"),
             "{errors:?}"
         );
-        assert_eq!(trees.for_deck(DeckId(7)), AiTree::reconstructed());
-        assert_ne!(trees.for_deck(DeckId(8)), AiTree::reconstructed());
+        assert_eq!(trees.for_deck(DeckId(7)), AiTree::built_in());
+        assert_ne!(trees.for_deck(DeckId(8)), AiTree::built_in());
     }
 
     #[test]
@@ -491,8 +490,8 @@ mod tests {
             matches!(errors.as_slice(), [AiError::BadXml { tree, .. }] if tree == "ai_odd"),
             "{errors:?}"
         );
-        assert_eq!(trees.for_deck(DeckId(7)), AiTree::reconstructed());
-        assert_eq!(trees.for_deck(DeckId(9)), AiTree::reconstructed());
-        assert_ne!(trees.for_deck(DeckId(8)), AiTree::reconstructed());
+        assert_eq!(trees.for_deck(DeckId(7)), AiTree::built_in());
+        assert_eq!(trees.for_deck(DeckId(9)), AiTree::built_in());
+        assert_ne!(trees.for_deck(DeckId(8)), AiTree::built_in());
     }
 }

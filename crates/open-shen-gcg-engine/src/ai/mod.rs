@@ -161,7 +161,7 @@ mod tests {
                 .find(|controller| duel.awaiting().waits_for(*controller))
                 .expect("an unfinished duel waits for someone");
 
-            let chosen = tree_choice(&duel, catalog, AiTree::reconstructed(), who);
+            let chosen = tree_choice(&duel, catalog, AiTree::built_in(), who);
             if let Some(op) = chosen {
                 let tried = duel.clone().apply(catalog, who, op.clone(), T0);
                 assert!(
@@ -169,7 +169,7 @@ mod tests {
                     "seed {seed}: tree chose {op:?}, refused: {tried:?}"
                 );
             }
-            let op = decide(&duel, catalog, AiTree::reconstructed(), who);
+            let op = decide(&duel, catalog, AiTree::built_in(), who);
             let applied = duel.apply(catalog, who, op.clone(), T0);
 
             assert!(applied.is_ok(), "seed {seed}: {op:?} refused: {applied:?}");
