@@ -358,12 +358,16 @@ pub fn promote(world: &mut World, plan: PromotePlan) {
     let Some(before) = world.get::<AvatarCore>(avatar).copied() else {
         return;
     };
+    pay(world, cost);
+    set_promote_level(world, avatar, before, before.promote_level + 1);
+}
+
+fn set_promote_level(world: &mut World, avatar: Entity, before: AvatarCore, promote_level: u32) {
     let proud_before = inherent_proud(world, avatar);
     let extra_before = skill::extra_index_of(world, avatar);
-    pay(world, cost);
 
     let after = AvatarCore {
-        promote_level: before.promote_level + 1,
+        promote_level,
         ..before
     };
     world.entity_mut(avatar).insert(after);
@@ -378,7 +382,7 @@ pub fn promote(world: &mut World, plan: PromotePlan) {
         send_proud_skill_change(world, avatar);
     }
     skill::notify_extra_levels(world, avatar, &extra_before);
-    emit_promoted(world, avatar, after.promote_level);
+    emit_promoted(world, avatar, promote_level);
 }
 
 pub(crate) fn inherent_proud(world: &World, avatar: Entity) -> Vec<u32> {
@@ -491,9 +495,17 @@ pub fn extra_level(world: &mut World, plan: ExtraLevelPlan) -> AvatarExpOutcome 
         };
     };
     pay(world, cost);
+    set_level(world, avatar, before, to_level)
+}
 
+fn set_level(
+    world: &mut World,
+    avatar: Entity,
+    before: AvatarCore,
+    level: u32,
+) -> AvatarExpOutcome {
     let after = AvatarCore {
-        level: to_level,
+        level,
         exp: 0,
         ..before
     };
@@ -501,11 +513,11 @@ pub fn extra_level(world: &mut World, plan: ExtraLevelPlan) -> AvatarExpOutcome 
     props::rebuild_base(world, avatar);
     info::write_scene_info(world, avatar);
     info::send_changed_props(world, avatar, &before);
-    emit_level_up(world, avatar, before.level, to_level);
+    emit_level_up(world, avatar, before.level, level);
 
     AvatarExpOutcome {
         old_level: before.level,
-        new_level: to_level,
+        new_level: level,
     }
 }
 
