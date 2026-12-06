@@ -109,7 +109,7 @@ them while each is built.
 | `GadgetBuilder` | none | `SpawnGadget` with a lifetime | 1 |
 | `OpenPage` | none | none, the client opens a page | 1 |
 | `ToyInstrument`, `QuickHitTree`, `AddBuffToy` | cooldown only | `AddAvatarBuff` or `AddTeamBuff` for the buff toy, by the buff's type, else none | 1 |
-| `ToyCrystal` | none | none in the world: a quick use spends `energyCost` from its `meterType` regional play var before its group starts, `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH` when short (The crystal toy) | 2 |
+| `ToyCrystal` | cooldown only (the meter is 069's regional play var) | none in the world: its ability group rides the quick-use slot, and a quick use spends `energyCost` from its `meterType` regional play var before its group starts, `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH` when short (The crystal toy) | 2 |
 | `ClientDetector` (treasure seeking seelie, compasses) | cooldown result | `DetectNearby`: none in the world, the client detects and the script's `SetClientDetectorCoolDownResult` starts the group | 2 |
 | `OneoffGatherPointDetector` | per material: hint valid, centre, group, config | `FindGatherPoint { material }`, searched by the seam within the quick use and settled by `detect::apply_gather_search` | 2 |
 | `TreasureMapDetector` | region detected | `DetectTreasureSpots`: `ACTIVITY_CLOSE` while no treasure map activity is open, which is always until one is built | 2 |
@@ -673,8 +673,12 @@ reads `energyCost` (6 in 7.2) and `meterType` (`MichiaeMatsuriCrystalEnergy`, va
 config keeps them as `energy_cost` and `meter` (`None` for a name with no var).
 
 ```rust
-pub fn check_energy(config: &WidgetConfig, energy: f32) -> Result<f32, Retcode>; // the energy left
+pub fn check_energy(cost: f32, energy: f32) -> Result<f32, Retcode>; // the energy left
 ```
+
+- Slot: official `WidgetToyCrystal` extends the attach ability trigger and overrides only `init`
+  and `onQuickUse`, so its ability group (`DynamicAbility_MichiaeMatsuri_Crystal`, `isTeam`)
+  rides the quick-use slot in any scene, as the trigger's does (`slot::ability_effect`).
 
 - Quick use (the seam, behind `feature-exploration`), official `quickUseWidgetNew` then
   `onQuickUse`: the slot, the active check and the group cooldown come first (`check_quick_use`);
@@ -685,7 +689,8 @@ pub fn check_energy(config: &WidgetConfig, energy: f32) -> Result<f32, Retcode>;
   owns the meter) is 1598 too, as official's `setVarValue` failure is.
 - Without `feature-exploration` the crystal keeps the plain use, its group only.
 - Tests: feature-widget `a_crystal_toy_spends_its_cost_from_the_meter`,
-  `a_crystal_toy_short_of_energy_or_without_a_meter_is_refused`; resources
+  `a_crystal_toy_short_of_energy_or_free_is_refused`,
+  `a_crystal_toy_carries_its_ability_group_in_quick_use`; resources
   `a_widget_row_reads_its_crystal_toy_fields`; game
   `a_crystal_quick_use_spends_its_energy_and_starts_its_group`,
   `a_crystal_quick_use_short_of_energy_is_refused_before_its_group_starts`. The quick use in the
@@ -1985,7 +1990,7 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   spends its `energyCost` from its `meterType` meter as official `WidgetToyCrystal::onQuickUse`
   does, after the slot, active and cooldown checks and before its group starts; a short meter
   answers `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH` (1598, added to 003's list) and starts no group.
-  017's `WidgetRow` reads `energyCost` and `meterType`. Agent pick: a `set_var` refusal (no held
-  play owns the meter) answers 1598 too, as official's `strictSubVarValue` returns
-  `setVarValue`'s failure. Not built: the crystal's ability group riding the quick-use slot as the
-  attach ability trigger it extends in official 3.4 (reported, outside this task).
+  017's `WidgetRow` reads `energyCost` and `meterType`. A `set_var` refusal (no held play owns
+  the meter) answers 1598 too, as official's `strictSubVarValue` returns `setVarValue`'s failure.
+  The crystal's ability group rides the quick-use slot as the attach ability trigger it extends
+  in official 3.4.
