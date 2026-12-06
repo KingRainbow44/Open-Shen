@@ -4,7 +4,7 @@ use std::hash::Hash;
 use std::ops::Bound;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{DropCountLimits, NewActivityType, ResourcePack, TypeName};
+use open_shen_resources::{DropCountLimits, NewActivityType, ResourcePack, TypeName, reward};
 use open_shen_types::{DropId, ItemLimitType, RewardId, UnixMillis};
 use tracing::debug;
 
@@ -107,6 +107,23 @@ pub fn check_and_record_reward(
     };
 
     check_and_record_output(world, player, reward, 1, limit, control)
+}
+
+/// Official `addExcelMailAndTryAttachRewardWhenAvailable`'s check of a template's row reward.
+pub fn check_and_record_mail_reward(
+    world: &mut World,
+    player: Entity,
+    config_id: u32,
+    limit: ItemLimitType,
+) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.drops().mails.get(config_id);
+    let reward = row.map_or(RewardId(0), |row| row.reward_id);
+    if reward == RewardId(0) {
+        return true;
+    }
+
+    check_and_record_reward(world, player, reward, limit) && reward::items(&data, reward).is_ok()
 }
 
 /// A drop or reward row's source type and count caps.
@@ -354,9 +371,10 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{
-        ACTIVITY_DROP, EVERYDAY_DROP, HISTORY_DROP, Harness, LEVEL_2_REWARD, LOOT_CHEST_DROP, NOW,
-        ONCE_REWARD, OUTPUT_COUNTED_LIMIT, SOURCED_DROP, SOURCED_DROP_LIMIT, SOURCED_REWARD,
-        const_values_without, test_pack, test_pack_with,
+        ACTIVITY_DROP, EVERYDAY_DROP, HISTORY_DROP, Harness, LEVEL_2_REWARD, LOOT_CHEST_DROP,
+        MISSING_REWARD_MAIL, NOW, ONCE_REWARD, ONCE_REWARD_MAIL, OUTPUT_COUNTED_LIMIT,
+        SOURCED_DROP, SOURCED_DROP_LIMIT, SOURCED_REWARD, const_values_without, test_pack,
+        test_pack_with,
     };
     use crate::item::{RollError, roll_drop};
 
@@ -642,6 +660,32 @@ mod tests {
         assert!(reward(&mut harness, RewardId(1), none));
         let counts = harness.world.get::<RewardCounts>(harness.player).unwrap();
         assert_eq!(counts.history, [(ONCE_REWARD, 2)].into());
+    }
+
+    fn mail_reward(harness: &mut Harness, config_id: u32) -> bool {
+        let player = harness.player;
+        let limit = ItemLimitType::ACTIVITY_CONDITION_MAIL_REWARD;
+        check_and_record_mail_reward(&mut harness.world, player, config_id, limit)
+    }
+
+    #[test]
+    fn a_template_s_reward_past_its_counts_refuses_the_mail_and_counts_nothing() {
+        let mut harness = harness();
+
+        assert!(mail_reward(&mut harness, ONCE_REWARD_MAIL));
+        assert!(!mail_reward(&mut harness, ONCE_REWARD_MAIL));
+
+        let counts = harness.world.get::<RewardCounts>(harness.player).unwrap();
+        assert_eq!(counts.history, [(ONCE_REWARD, 1)].into());
+    }
+
+    #[test]
+    fn a_template_without_a_reward_passes_and_one_naming_no_reward_row_is_refused() {
+        let mut harness = switched_off();
+        let unknown_template = 1;
+
+        assert!(mail_reward(&mut harness, unknown_template));
+        assert!(!mail_reward(&mut harness, MISSING_REWARD_MAIL));
     }
 
     #[test]

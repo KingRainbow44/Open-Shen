@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::intent::{MailContent, MailImportance, OutgoingMail, SendMail};
+use open_shen_player_core::item;
 use open_shen_player_core::scene_progress::{
     PointVisibility, lock_point, lock_scene, set_points_hidden, unlock_point, unlock_scene,
 };
@@ -1029,7 +1030,7 @@ fn set_point(world: &mut World, player: Entity, scene: SceneId, point: PointId, 
     }
 }
 
-/// Official `SEND_MAIL`: once per record, the schedule's end as `getStrByTime` writes it.
+/// Official `SEND_MAIL`: once per record unless its reward is refused; the end per `getStrByTime`.
 fn send_notify_mail(
     world: &mut World,
     uid: Uid,
@@ -1038,19 +1039,27 @@ fn send_notify_mail(
     config_id: u32,
 ) {
     let timezone = world.resource::<DailyRules>().timezone;
-    let Some(mut activities) = world.get_mut::<Activities>(player) else {
-        return;
-    };
-    let Some(record) = activities.records.get_mut(&activity) else {
+    let activities = world.get::<Activities>(player);
+    let Some(record) = activities.and_then(|activities| activities.records.get(&activity)) else {
         return;
     };
     if record.notify_mail_sent {
         debug!("activity {activity:?}: notify mail {config_id} already sent this schedule");
         return;
     }
-
-    record.notify_mail_sent = true;
     let end = timezone.wall_clock_text(record.end);
+
+    let limit = ItemLimitType::ACTIVITY_CONDITION_MAIL_REWARD;
+    if !item::check_and_record_mail_reward(world, player, config_id, limit) {
+        debug!("activity {activity:?}: notify mail {config_id} refused by its reward");
+        return;
+    }
+
+    if let Some(mut activities) = world.get_mut::<Activities>(player)
+        && let Some(record) = activities.records.get_mut(&activity)
+    {
+        record.notify_mail_sent = true;
+    }
 
     let content = MailContent::Template {
         config_id,
@@ -1062,7 +1071,7 @@ fn send_notify_mail(
         expire_days: None,
         importance: MailImportance::Normal,
         reason: ActionReasonType::ACTIVITY_COND,
-        item_limit: ItemLimitType::ACTIVITY_CONDITION_MAIL_REWARD,
+        item_limit: limit,
     };
     request(world, SendMail { to: uid, mail });
 }
@@ -1086,9 +1095,10 @@ mod tests {
     use open_shen_player_quest::vars::set_global_var;
     use open_shen_proto::game::{ActivityCondStateChangeNotify, ActivityInfoNotify};
     use open_shen_resources::{
-        NewActivityActionType as Action, NewActivityCondType, ResourcePack, TypeName,
+        DropTables, MailRow, NewActivityActionType as Action, NewActivityCondType, ResourcePack,
+        Table, TypeName,
     };
-    use open_shen_types::UnixMillis;
+    use open_shen_types::{RewardId, UnixMillis};
 
     use super::*;
     use crate::mp_play::ToggleScenePlay;
@@ -1721,7 +1731,11 @@ mod tests {
     }
 
     fn met_var_cond() -> Harness {
-        let mut harness = Harness::open(OTHER);
+        met_var_cond_in(test_pack())
+    }
+
+    fn met_var_cond_in(pack: ResourcePack) -> Harness {
+        let mut harness = Harness::open_in(OTHER, pack);
         let player = harness.player;
         harness
             .world
@@ -1855,6 +1869,26 @@ mod tests {
         );
         assert_eq!(reason, official);
         assert!(harness.record(OTHER).notify_mail_sent);
+    }
+
+    #[test]
+    fn a_notify_mail_whose_reward_is_refused_is_not_marked_sent() {
+        let reward_without_a_row = RewardId(240_003);
+        let mail = MailRow {
+            id: VAR_MAIL,
+            reward_id: reward_without_a_row,
+            ..MailRow::default()
+        };
+        let mut pack = test_pack();
+        pack.set_drops(DropTables {
+            mails: Table::from_rows("mails", vec![mail]).unwrap(),
+            ..DropTables::default()
+        });
+
+        let harness = met_var_cond_in(pack);
+
+        assert!(harness.caught().mails.is_empty());
+        assert!(!harness.record(OTHER).notify_mail_sent);
     }
 
     #[test]

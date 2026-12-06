@@ -31,7 +31,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `check_and_record_output_count` (official `checkAndRecordItemLimitOutputCount`), the outputs
   under a limit type against its `OutputControlLimit` row's counts; `RewardCounts` and
   `check_and_record_reward` (official `checkAndRecordBeforeReward`), the same checks for a
-  reward against its `RewardControlRow`.
+  reward against its `RewardControlRow`; `check_and_record_mail_reward`, that check on an
+  item-less template's row reward, false too for a reward with no row.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook

@@ -16,7 +16,7 @@ use open_shen_resources::{
     ExpeditionTimeReward, ExpireRule, ExtraProp, FetterCardRow, FetterCond, FetterCondType,
     FetterLevelRow, FetterRow, ForgeRow, FurnitureRow, FurnitureSuiteRow,
     GameplayRecommendationRow, HomeTables, InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh,
-    ItemLimits, ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime,
+    ItemLimits, ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MailRow,
     MainPropShare, MaterialDeleteRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable,
     OpenStateCond, OpenStateCondType, OpenStateRow, OutputLimit, OverflowTransformRow,
     PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow,
@@ -133,6 +133,9 @@ pub(crate) const SOURCED_DROP_LIMIT: ItemLimitType = ItemLimitType::RANDOM_CHEST
 /// Made-up rewards of one `ORE`: granted once ever, and only under `SOURCED_DROP_LIMIT`.
 pub(crate) const ONCE_REWARD: RewardId = RewardId(9_200_001);
 pub(crate) const SOURCED_REWARD: RewardId = RewardId(9_200_002);
+/// Made-up mail templates carrying `ONCE_REWARD` and `MISSING_REWARD`.
+pub(crate) const ONCE_REWARD_MAIL: u32 = 9_300_001;
+pub(crate) const MISSING_REWARD_MAIL: u32 = 9_300_002;
 /// Strongbox recipe 1 as official 3.4's, three rank 5 artifacts for one of `STRONGBOX_DROP`.
 pub(crate) const STRONGBOX_RECIPE: u32 = 1;
 /// Official 3.4's drop of recipe 1, here always one `RELIC_NECKLACE`.
@@ -538,6 +541,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         drops: Table::from_rows("drops", drops).unwrap(),
         rewards: Table::from_rows("rewards", reward_rows()).unwrap(),
         reward_controls: Table::from_rows("reward controls", reward_control_rows()).unwrap(),
+        mails: Table::from_rows("mails", mail_rows()).unwrap(),
         birthday_mails: Table::from_rows("birthday mails", birthday_mail_rows()).unwrap(),
         ..DropTables::default()
     });
@@ -2056,6 +2060,18 @@ fn reward_control_rows() -> Vec<RewardControlRow> {
             source_type: SOURCED_DROP_LIMIT,
             ..RewardControlRow::default()
         },
+    ]
+}
+
+fn mail_rows() -> Vec<MailRow> {
+    let row = |id, reward_id| MailRow {
+        id,
+        reward_id,
+        ..MailRow::default()
+    };
+    vec![
+        row(ONCE_REWARD_MAIL, ONCE_REWARD),
+        row(MISSING_REWARD_MAIL, MISSING_REWARD),
     ]
 }
 

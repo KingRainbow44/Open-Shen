@@ -502,13 +502,15 @@ pub(crate) enum CondAction {
   switch `isActivitySaleClosed` is not built (no switch closes a sale).
 - **Notify mail.** `ActivityRecord::notify_mail_sent: bool` (official `is_notify_mail_sent_`),
   saved as field 19, false on a fresh record. `SEND_MAIL` with the flag set logs at `debug!` and
-  does nothing; otherwise it pushes player-core's `SendMail` intent with
-  `MailContent::Template { config_id, arguments: [end] }`, `end` being the record's end as
-  official `getStrByTime` writes it (`YYYY-MM-DD HH:MM:SS` on the region's zone, types'
+  does nothing. Otherwise it runs 055's `check_and_record_mail_reward` on the template's
+  `rewardId` under `ACTIVITY_CONDITION_MAIL_REWARD` (official
+  `addExcelMailAndTryAttachRewardWhenAvailable`'s `checkAndRecordBeforeReward`); a refused or
+  unknown reward sends nothing and leaves the flag unset, so the exec's next run tries again, as
+  official sets `is_notify_mail_sent_` only on success. A kept one pushes player-core's `SendMail`
+  intent with `MailContent::Template { config_id, arguments: [end] }`, `end` being the record's
+  end as official `getStrByTime` writes it (`YYYY-MM-DD HH:MM:SS` on the region's zone, types'
   `TimeZone::wall_clock_text`), the template's expiry and normal importance, then sets the flag.
-  The game's mail executor attaches the template's `rewardId` items, checked against their
-  output limits under `ACTIVITY_CONDITION_MAIL_REWARD`, as official
-  `addExcelMailAndTryAttachRewardWhenAvailable` (065).
+  The game's mail executor attaches the template's `rewardId` items (065).
 
 #### Conds at login and every refresh
 
@@ -10817,3 +10819,8 @@ most need an operator calendar entry, set through admin:
     had it running, so the call found no script, as it would on official. Boar kills then reach
     the gallery score through 133002146's `add_*_cnt` variables. FEA-340's stage 1 check now
     names the precondition.
+- [12-06-2026] `feat/feature-activity-partials` (FEA-349): the notify mail's template reward is
+  checked (`check_and_record_mail_reward`) before the flag is set, so a refused reward leaves the
+  mail unsent for the exec's next run, as official; the game's mail executor no longer checks it.
+  Test seen failing first: `a_notify_mail_whose_reward_is_refused_is_not_marked_sent`. FEA-349's
+  checks are unticked for a rerun, not run.

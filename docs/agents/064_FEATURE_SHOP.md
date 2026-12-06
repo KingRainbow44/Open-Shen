@@ -746,7 +746,10 @@ Official 3.4 over the text above, where they differ:
 - The pass waits for the first calendar: world start fetches it off-task, and a refresh against
   the empty copy would have ended every running season.
 - The season mail is official `internalCheckSendNotifyMail`: once, `mailDayCount` days after the
-  season begin, open state 1301, the season end as its argument; no end-of-season mail.
+  season begin, open state 1301, the season end as its argument; no end-of-season mail. Its
+  template's reward first passes 055's `check_and_record_mail_reward` under
+  `BATTLE_PASS_NOTIFY_MAIL_REWARD`; a refused or unknown one sends nothing and leaves `mail_sent`
+  unset, so a later refresh tries again, as official.
 - `GetBattlePassProductReq` answers with official 3.4's play type codes (1 to 3), not recovered
   from the 7.2 client; a 7.2 discount type's code is refused with `FAIL`. `BuyBattlePassLevelReq` is base command 1782 (7.2 4815); `on_buy_level` answers
   it through `buy_levels` with official's retcode-only reply.
@@ -1590,3 +1593,8 @@ recharge) under the feature each proves:
   page (103000) buys a row with `BuyGoodsReq`, not `BatchBuyGoodsReq`. The batch for 103000 stays
   the shop module's coin buy found statically; the page that sends it is not identified. FEA-38's
   103000 check now buys a row through the page; no server change.
+- [12-06-2026] `feat/feature-activity-partials` (FEA-57): the reminder mail's template reward is
+  checked before `mail_sent` is set, so a refused reward is retried at a later refresh, as
+  official. Test seen failing first:
+  `a_reminder_mail_whose_reward_is_refused_goes_out_at_a_later_refresh`. FEA-57's check is
+  unticked for a rerun, not run.

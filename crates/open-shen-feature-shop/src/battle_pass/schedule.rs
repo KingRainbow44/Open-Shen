@@ -11,6 +11,7 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::intent::{
     MailContent, MailImportance, OutgoingMail, RequestSave, SendMail,
 };
+use open_shen_player_core::item;
 use open_shen_player_watcher::{
     self as watcher, WatcherConfig, WatcherId, WatcherKind, WatcherProgressed, WatcherStatus,
 };
@@ -530,9 +531,9 @@ fn cycle_missions(data: &ResourcePack, schedule_id: u32) -> (Vec<u32>, Vec<u32>)
     (pool, picked.collect())
 }
 
-/// Official `internalCheckSendNotifyMail`: once, `mailDayCount` days into the season.
+/// Official `internalCheckSendNotifyMail`: once, `mailDayCount` days in, its reward not refused.
 fn reminder_mail(
-    world: &World,
+    world: &mut World,
     player: Entity,
     data: &ResourcePack,
     pass: &mut BattlePass,
@@ -553,6 +554,16 @@ fn reminder_mail(
         return None;
     }
 
+    let uid = world.get::<PlayerUid>(player)?.0;
+    let limit = ItemLimitType::BATTLE_PASS_NOTIFY_MAIL_REWARD;
+    if !item::check_and_record_mail_reward(world, player, row.mail_config_id, limit) {
+        debug!(
+            "battle pass mail {} refused by its reward",
+            row.mail_config_id
+        );
+        return None;
+    }
+
     pass.mail_sent = true;
     let content = MailContent::Template {
         config_id: row.mail_config_id,
@@ -564,9 +575,9 @@ fn reminder_mail(
         expire_days: None,
         importance: MailImportance::Normal,
         reason: ActionReasonType::BATTLE_PASS_NOTIFY,
-        item_limit: ItemLimitType::BATTLE_PASS_NOTIFY_MAIL_REWARD,
+        item_limit: limit,
     };
-    let uid = world.get::<PlayerUid>(player)?.0;
+
     Some(SendMail { to: uid, mail })
 }
 
@@ -587,10 +598,14 @@ fn save(world: &mut World, player: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_player_core::basic::open_state;
     use open_shen_player_core::event::emit_player;
     use open_shen_player_core::intent::MailContent;
     use open_shen_proto::game::{BattlePassAllDataNotify, BattlePassCurScheduleUpdateNotify};
+    use open_shen_resources::{DropTables, MailRow, Table};
+    use open_shen_types::RewardId;
 
     use super::*;
     use crate::battle_pass::Track;
@@ -1156,6 +1171,35 @@ mod tests {
             ItemLimitType::BATTLE_PASS_NOTIFY_MAIL_REWARD,
         );
         assert_eq!(reason, official);
+    }
+
+    #[test]
+    fn a_reminder_mail_whose_reward_is_refused_goes_out_at_a_later_refresh() {
+        let mut harness = Harness::new();
+        let reward_without_a_row = RewardId(240_004);
+        let mail = MailRow {
+            id: MAIL_CONFIG,
+            reward_id: reward_without_a_row,
+            ..MailRow::default()
+        };
+        let mut pack = test_pack(&[]);
+        pack.set_drops(DropTables {
+            mails: Table::from_rows("mails", vec![mail]).unwrap(),
+            ..DropTables::default()
+        });
+        harness.world.resource_mut::<GameData>().0 = Arc::new(pack);
+        harness.open_season(SEASON, SCHEDULE);
+
+        harness.set_now(at("2026-11-20 04:00:00"));
+        daily_refresh(&mut harness);
+        assert!(harness.mails().is_empty());
+        assert!(!harness.pass().mail_sent);
+        harness.world.resource_mut::<GameData>().0 = Arc::new(test_pack(&[]));
+        harness.set_now(at("2026-11-21 04:00:00"));
+        daily_refresh(&mut harness);
+
+        assert_eq!(harness.mails().len(), 1);
+        assert!(harness.pass().mail_sent);
     }
 
     #[test]
