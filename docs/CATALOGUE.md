@@ -553,7 +553,7 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
   - [x] **In-game:** break a wooden crate or another breakable open world gadget that drops items; its drops land and pick up as before (type 22 or its drop tag's, which no 3.4 row forbids).
   - [x] **In-game:** win a card game duel finishing one of its challenges; the challenge reward arrives (type 3303, which no 3.4 row forbids).
   - [x] **In-game:** catch a crab or a bird with a capture net (a capture whose monster row names a trifle item); the trifle lands at the monster and picks up into the bag (it counts under its tag row's 2300 or 2303, which no 3.4 row forbids).
-  - [ ] **In-game:** open Lantern Rite activity 2010 with an activity calendar entry and finish one of its salvage stages' group link bundles (rewards 2010401 and 2010402 roll drops); the reward arrives with `ItemAddHintNotify.reason` 1131 (`LANTERN_RITE_GROUP_REWARD`), where a bundle of any other activity hints 1107.
+  - [x] **In-game:** open Lantern Rite activity 2010 with an activity calendar entry and finish one of its salvage stages' group link bundles (rewards 2010401 and 2010402 roll drops); the reward arrives with `ItemAddHintNotify.reason` 1131 (`LANTERN_RITE_GROUP_REWARD`), where a bundle of any other activity hints 1107.
   - [x] **In-game:** pack edit: add `{"itemLimitType": 32, "itemType": "ITEM_VIRTUAL", "indexValue": 202, "outputLimit": 1, "isForbidOutput": true}` to `Server/ItemLimit.json`, restart, then kill the hilichurls of an open world camp whose group entries name only a `drop_tag` (no `drop_id`, which would roll under the scene's type 22); their Mora never drops (no Mora on the ground or in the add hint) while their other drops land as before, and with the row removed the Mora drops again.
   - [x] **In-game:** pack edit: set `"everydayLimit": 1` on `Server/DropTable.json` row 23010101, restart, then `give 115020 3` and use the Adventurer's Ore Bundles one at a time; the first two each add 25 Mystic Enhancement Ore and 30000 Mora, the third is used up and adds nothing (official refuses only past twice the cap), and after the next daily reset one more bundle adds them again.
   - [x] **In-game:** send the server contact `mail Keepsake Keepsake 101501:8`, claim it, then `mail Keepsake Keepsake 101501:5` and claim that; the bag holds 10 Torn Page: Toki Alley Tales (Prologue), its `globalItemLimit`, and a third such mail claims without adding any.
@@ -13896,7 +13896,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     reward gadget), log in, `tp 1145 212 849 3`, clear group 133104674's camp and take its reward
     gadget, walk away, then `tp 980 240 918 3`; group 133104668, the round's next camp, has loaded
     its monsters. After a relog it still loads and 133104674 does not.
-  - [ ] **In-game:** with schedule 2004001 open, `tp 1145 212 849 3` to the slab camp of group
+  - [x] **In-game:** with schedule 2004001 open, `tp 1145 212 849 3` to the slab camp of group
     133104674 (stage 1's first camp, the one feature-activity's kind loads) and defeat its treasure
     hoarders; the reward gadget (config 674007) appears with the owner as its qualified taker.
     - FAIL 2026-12-06 D-37: the BORN `SceneEntityAppearNotify` of 70210114 (config 674007) has no
@@ -14094,24 +14094,24 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - unit-tested: feature-activity `the_lua_use_value_reads_zero_until_set_and_is_never_saved`, `a_new_schedule_starts_the_lua_use_value_at_zero`, `a_salvage_stage_opens_once_its_unlock_cond_holds_with_its_bundles_registered`, `finishing_a_stages_land_and_sea_bundles_registers_its_challenges_and_opens_the_next`, `a_bundle_of_a_closed_stage_or_finished_twice_is_ignored`, `the_detail_lists_every_salvage_stage_with_its_challenges`; script-feature-activity `lantern_rite_value_is_0_until_set_and_needs_the_activity`, `set_lantern_rite_value_is_minus_one_without_the_activity`, `luna_rite_sacrifice_num_is_0`
   - partial: the salvage tracking marks (`UpdateSalvageBundleMarkReq` on the base schema) / the challenge galleries
   - unit-tested: feature-activity `an_opened_stage_marks_its_nearest_land_and_sea_bundles_by_plane_distance`, `a_finished_marked_bundle_moves_its_mark_and_a_finished_stage_clears_them`, `a_mark_request_moves_a_land_or_sea_mark_and_refuses_another_type`, `a_mark_request_without_a_lantern_rite_answers_activity_close`, `the_close_exec_unregisters_the_held_salvage_bundles_once_and_resends_the_info`, `a_closed_content_ignores_a_finished_bundle_and_a_mark_request_moves_nothing`, `a_reform_with_the_content_closed_answers_content_closed_with_no_echo`; resources `the_cond_exec_names_read_as_their_actions`; game `a_bundle_mark_measures_from_the_big_world_scene_else_the_owners_main_world_place`, `a_schedule_replacing_a_live_one_registers_its_bundles_afresh`; feature-activity `a_new_schedule_replacing_a_live_record_settles_the_old_schedule_once`; feature-exploration `a_replaced_schedules_bundles_read_as_neither_current_nor_finished`
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin> <end>`,
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin> <end>`,
     with `<begin>` a time earlier today and `<end>` a month later (both like
     `2026-11-22T05:00:00Z`), log in, then `quest accept 4003912 --force` and `quest finish 4003912`;
     the gate trace shows `GroupLinkChangeNotify` for bundles 20104101 to 20104103 and 20104201 to
     20104205, and none for 20104301.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin> <end>`
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin> <end>`
     (`SEA_LAMP_2_4`), with `<begin>` before now and `<end>` a month later (both like
     `2026-11-22T05:00:00Z`), log in, run `grouplink register 20104401 2010` in the console, then `tp
     167 201 -900 3`. Entering region 201075 of group 133108201 (scene 3) pops the Lantern Rite
     challenge tutorial and the gate trace shows `WorktopOptionNotify` with `option_list` `[175]` for
     worktop 201001. The worktop stands in open water at y 200, so summon a Waverider and sail up to
     it: it offers "Start Challenge" (option 175).
-  - [ ] **In-game:** with the first check's entry, finish quest 4003912 as there; the gate trace
+  - [x] **In-game:** with the first check's entry, finish quest 4003912 as there; the gate trace
     shows `GroupLinkMarkUpdateNotify` showing the land bundle of 20104101 to 20104103 and the sea
     bundle of 20104201 to 20104205 nearest the avatar, and the map marks them. Finish the marked
     land bundle; the mark moves to the nearest unfinished land bundle.
     - FAIL 2026-12-06 D-34: after the new begin the login sends no `GroupLinkMarkUpdateNotify`; `GroupLinkAllNotify` keeps the marks on 20104103 and 20104203, nearest the spot where 4003912 was finished, not where the avatar stood.
-  - [ ] **In-game:** finish quest 4003912 as the first check does, `tp -341 215 -780 3` (8 m from
+  - [x] **In-game:** finish quest 4003912 as the first check does, `tp -341 215 -780 3` (8 m from
     land bundle 20104101) and log out; run `open-shen-cli activity calendar remove activity
     2010001`, then the first check's `activity calendar set` with schedule `2010002` in place of
     `2010001` and `<begin>` earlier today, and log in. The login's group link data
@@ -14123,7 +14123,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
       keeps the marks too; the check now starts schedule 2010002. A schedule replacing a live one
       left the old schedule's bundles and marks in place; it now settles the old one first, as
       official, so the new start registers its bundles afresh and marks from the player.
-  - [ ] **In-game:** run the first check's `activity calendar set` with `<begin>` 19 days before
+  - [x] **In-game:** run the first check's `activity calendar set` with `<begin>` 19 days before
     now, so the entry's `CLOSE_LANTERN_RITE_CONTENT` exec has run, and log in; the gate trace
     shows `GroupLinkDeleteNotify` for every salvage bundle the stages held, and the login's
     `GetActivityInfoRsp` for 2010 carries `lantern_rite_info.is_content_closed` true (the close
@@ -14134,7 +14134,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5079001 5079 <begin> <end>`
     with `<begin>` before today's 04:00 reset and `<end>` a month later, and log in; the map marks
     stage 1's bundle 50790101 (group 166001606, scene 6).
-  - [ ] **In-game:** run `open-shen-cli activity calendar set
+  - [x] **In-game:** run `open-shen-cli activity calendar set
     activity 5079001 5079 <begin> <end>` (`LUMINANCE_STONE_CHALLENGE`), with `<begin>` before now,
     log in, run `grouplink register 50790104 5079`, then `tp 934 726 335 6`, pick option 7 on
     worktop 582002 of group 166001582 and win the challenge, clearing each stop's monsters with
