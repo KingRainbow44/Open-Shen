@@ -897,12 +897,15 @@ fn first_action_of_round(last: &mut Option<u32>, round: u32, phase: Option<Phase
 
 /// The 7.2 settle page draws an Endless Swarm score only for its winner, and every run end scores.
 fn shown_winner(business: u32, winner: Option<Controller>, seat: Controller) -> u32 {
-    let endless_swarm = u32::try_from(GCGGameBusinessType::ACTIVITY_PVE_INFINITE.0).ok();
-    if endless_swarm == Some(business) {
+    if is_endless_swarm(business) {
         return seat.wire();
     }
 
     winner.map_or(0, Controller::wire)
+}
+
+pub(super) fn is_endless_swarm(business: u32) -> bool {
+    u32::try_from(GCGGameBusinessType::ACTIVITY_PVE_INFINITE.0).ok() == Some(business)
 }
 
 #[cfg(test)]
