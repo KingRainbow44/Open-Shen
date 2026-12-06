@@ -4113,3 +4113,12 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
     `the_last_world_level_flagged_override_wins`, `the_two_flags_feed_their_own_lists`;
     world-gadget `a_held_world_level_stands_in_for_the_owner_s`,
     `a_sent_system_value_reads_the_layout_area_its_sender_s_avatar_stands_in`.
+- [12-06-2026] (17:50:44) CMB-169's client half on `feat/game-account-world-partials`. Official
+  `ActorAbility::init` runs `refreshServerTalentOverrideMap` on every ability it builds, the
+  client's `ABILITY_META_ADD_NEW_ABILITY` ones included, so the talent change and the
+  `AbilityOverrideExcelConfigData` value reach them too. Design: `add_new_ability` (a new client
+  instance, not the echo of an embryo) and `add_ability` (a server add past the embryos) run
+  `seed_talent_specials` on the new id, as `reconcile` already does. Tests first, each seen
+  failing: `a_client_added_ability_gets_the_override_rows_values`,
+  `an_ability_added_past_the_embryos_gets_the_override_rows_values`. Still read only under
+  `[game.ability] use_server_override_map`.
