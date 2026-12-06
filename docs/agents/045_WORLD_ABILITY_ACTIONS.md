@@ -4117,8 +4117,13 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
   `ActorAbility::init` runs `refreshServerTalentOverrideMap` on every ability it builds, the
   client's `ABILITY_META_ADD_NEW_ABILITY` ones included, so the talent change and the
   `AbilityOverrideExcelConfigData` value reach them too. Design: `add_new_ability` (a new client
-  instance, not the echo of an embryo) and `add_ability` (a server add past the embryos) run
-  `seed_talent_specials` on the new id, as `reconcile` already does. Tests first, each seen
-  failing: `a_client_added_ability_gets_the_override_rows_values`,
-  `an_ability_added_past_the_embryos_gets_the_override_rows_values`. Still read only under
+  instance, not the echo of an embryo) and `add_ability` (no caller outside tests yet, kept
+  official for the next) run `seed_talent_specials` on the new id, as `reconcile` already does,
+  and all three seed before `attach_ability`: official refreshes inside `init`, before
+  `AbilityComp` runs the mixins' added callbacks. The talents are those of the holder's top owner
+  or the holder itself (official `findTopOwnerOrSelf`), so a gadget an avatar owns takes that
+  avatar's `ModifyAbility` changes. Tests first, each seen failing:
+  `a_client_added_ability_gets_the_override_rows_values_before_its_added_hooks`,
+  `the_added_hooks_see_the_seeded_server_overrides`,
+  `an_ability_on_an_owned_gadget_takes_its_top_owners_talent_change`. Still read only under
   `[game.ability] use_server_override_map`.
