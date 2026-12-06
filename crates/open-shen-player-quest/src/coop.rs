@@ -14,7 +14,7 @@ use open_shen_resources::{
     CoopCgRow, CoopCgType, CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType,
     CoopRewardRow, CoopTables, MainCoopConfig, QuestCond, QuestCondType, QuestContent, QuestExec,
 };
-use open_shen_types::{ItemCount, ItemLimitType, QuestId, Retcode};
+use open_shen_types::{ItemCount, ItemLimitType, MainQuestId, QuestId, Retcode};
 use tracing::{debug, warn};
 
 use crate::api::{is_quest_finished, parent_state};
@@ -38,6 +38,8 @@ pub struct CoopBook {
     pub(crate) point: u32,
     /// Official `main_coop_map_[0]`, the running coop.
     pub(crate) main: Option<MainCoop>,
+    /// Official `main_coop_map`'s quest keys: the running coop as each point quest started.
+    pub(crate) snapshots: BTreeMap<QuestId, MainCoop>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -631,6 +633,7 @@ pub fn start_point(
     if let Some(mut book) = world.get_mut::<CoopBook>(player) {
         book.point = point;
         book.main = Some(main.clone());
+        book.snapshots.clear();
     }
     notify_main(world, player);
     if is_start {
@@ -857,7 +860,7 @@ pub(crate) fn can_accept_quest(world: &World, player: Entity, quest: QuestId) ->
     }
 }
 
-/// Official `onQuestStart`'s `processCoopQuestStart`, less its per-quest coop snapshots.
+/// Official `onQuestStart`'s `processCoopQuestStart`.
 pub(crate) fn on_quest_started(world: &mut World, player: Entity, quest: QuestId) {
     let data = tables(world);
     let coop = &data.quest().coop;
@@ -878,12 +881,15 @@ pub(crate) fn on_quest_started(world: &mut World, player: Entity, quest: QuestId
     };
 
     let Some(point) = coop.point_of_accept_quest(quest) else {
-        if !points.contains(&current) {
+        if points.contains(&current) {
+            restore_or_snapshot(world, player, quest);
+        } else {
             warn!("quest {quest} belongs to coop points {points:?}, not to the current {current}");
         }
         return;
     };
     if point == current {
+        restore_or_snapshot(world, player, quest);
         return;
     }
     if !coop.is_edge(current, point) || find_point(world, player, point).is_none() {
@@ -892,7 +898,77 @@ pub(crate) fn on_quest_started(world: &mut World, player: Entity, quest: QuestId
     }
 
     enter_point(world, player, point);
+    if let Some(mut book) = world.get_mut::<CoopBook>(player) {
+        let running = book.main.clone().unwrap_or_default();
+        book.snapshots = BTreeMap::from([(quest, running)]);
+    }
     remove_point_quests(world, player, &coop.quests_of_point(current));
+}
+
+/// Official `processCoopQuestStart`'s own-point arm: a held snapshot comes back, else one is taken.
+fn restore_or_snapshot(world: &mut World, player: Entity, quest: QuestId) {
+    let data = tables(world);
+    let Some(mut book) = world.get_mut::<CoopBook>(player) else {
+        return;
+    };
+    let Some(running) = book.main.clone() else {
+        return;
+    };
+    let Some(snapshot) = book.snapshots.get(&quest).cloned() else {
+        book.snapshots.insert(quest, running);
+        return;
+    };
+
+    let config = data.quest().coop.configs.get(&snapshot.id);
+    let is_coop_var = |var| {
+        config
+            .and_then(|config| config.temp_vars.get(&var))
+            .is_some_and(|var| var.is_coop_var)
+    };
+    book.main = Some(restored(&running, &snapshot, is_coop_var));
+
+    notify_main(world, player);
+}
+
+/// Official `updateCurMainCoop`: the snapshot over the running coop, its coop vars kept.
+fn restored(
+    running: &MainCoop,
+    snapshot: &MainCoop,
+    is_coop_var: impl Fn(u32) -> bool,
+) -> MainCoop {
+    let mut temp_vars: BTreeMap<u32, i32> = running
+        .temp_vars
+        .iter()
+        .filter(|(var, _)| is_coop_var(**var))
+        .map(|(&var, &value)| (var, value))
+        .collect();
+    for (&var, &value) in &snapshot.temp_vars {
+        if !is_coop_var(var) {
+            temp_vars.insert(var, value);
+        }
+    }
+
+    MainCoop {
+        temp_vars,
+        ..snapshot.clone()
+    }
+}
+
+/// Official `onRollbackRemoveQuest`: the steps after the target lose their snapshots.
+pub(crate) fn on_rollback(world: &mut World, player: Entity, main: MainQuestId, to: QuestId) {
+    let data = tables(world);
+    let Some(mut book) = world.get_mut::<CoopBook>(player) else {
+        return;
+    };
+    let holds = book.point != 0 && book.main.is_some() && book.snapshots.contains_key(&to);
+    if !holds {
+        return;
+    }
+
+    let later = data.quest().subs_of(main).iter().rev();
+    for quest in later.take_while(|&&quest| quest != to) {
+        book.snapshots.remove(quest);
+    }
 }
 
 /// Moves a save's current point along the edges whose start quests already ran.
@@ -934,6 +1010,7 @@ pub(crate) fn repair_point(world: &mut World, player: Entity) {
         }
     }
     book.point = point;
+    book.snapshots.clear();
 
     warn!("coop point {saved} was saved behind its quests, moved to {point}");
 }
@@ -1086,6 +1163,7 @@ fn clear_progress(world: &mut World, player: Entity) {
     };
     let point = std::mem::take(&mut book.point);
     let main = book.main.take();
+    book.snapshots.clear();
     let data = tables(world);
     let point_chapter = point_chapter(&data.quest().coop, point);
     let main_id = main.as_ref().map_or(0, |main| main.id);
@@ -2017,6 +2095,98 @@ mod tests {
         assert_eq!(deleted[0].quest_id, COOP_OPENING.0);
     }
 
+    fn coop_with(temp_vars: &[(u32, i32)], self_confidence: u32) -> MainCoop {
+        MainCoop {
+            id: COOP_CHAPTER,
+            status: MainCoopStatus::Running,
+            save_points: vec![self_confidence],
+            self_confidence,
+            normal_vars: BTreeMap::from([(1, -1)]),
+            temp_vars: temp_vars.iter().copied().collect(),
+        }
+    }
+
+    #[test]
+    fn a_restored_coop_takes_the_snapshot_but_keeps_the_running_coop_vars() {
+        let running = coop_with(&[(1, 10), (2, 20), (3, 30)], 4);
+        let mut snapshot = coop_with(&[(1, 11), (2, 21), (4, 41)], 2);
+        snapshot.normal_vars.clear();
+
+        let restored = restored(&running, &snapshot, |var| var == 2);
+
+        let expected = MainCoop {
+            temp_vars: BTreeMap::from([(1, 11), (2, 20), (4, 41)]),
+            ..snapshot
+        };
+        assert_eq!(restored, expected);
+    }
+
+    #[test]
+    fn a_point_move_snapshots_its_start_quest_and_drops_the_older_snapshots() {
+        let mut harness = started();
+        let running = coop_book(&harness).main.clone().unwrap();
+        let stale = coop_with(&[], 1);
+        coop_book_mut(&mut harness)
+            .snapshots
+            .insert(COOP_QUEST, stale);
+        let accept = QuestOp::Accept {
+            quest: COOP_MIDDLE_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        };
+
+        harness.push(accept);
+
+        let snapshots = &coop_book(&harness).snapshots;
+        assert_eq!(snapshots.get(&COOP_QUEST), None);
+        assert_eq!(snapshots.get(&COOP_MIDDLE_QUEST), Some(&running));
+        assert_eq!(snapshots.get(&COOP_FOLLOW), Some(&running));
+    }
+
+    #[test]
+    fn a_quest_of_the_current_point_starting_again_restores_its_snapshot() {
+        let mut harness = started();
+        let player = harness.player;
+        harness.push(QuestOp::Accept {
+            quest: COOP_MIDDLE_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        });
+        let snapshot = coop_book(&harness).snapshots[&COOP_FOLLOW].clone();
+        coop_book_mut(&mut harness).main = Some(coop_with(&[(1, 9)], 5));
+        harness.sent();
+
+        on_quest_started(&mut harness.world, player, COOP_FOLLOW);
+
+        assert_eq!(coop_book(&harness).main.as_ref(), Some(&snapshot));
+        let update = harness.only_sent::<wire::MainCoopUpdateNotify>();
+        assert_eq!(
+            update.main_coop_list[0].self_confidence,
+            snapshot.self_confidence
+        );
+    }
+
+    #[test]
+    fn a_rollback_drops_the_snapshots_of_the_steps_after_its_target_only_when_it_holds_one() {
+        let mut harness = started();
+        let player = harness.player;
+        let held = coop_with(&[], 1);
+        let snapshots = BTreeMap::from([
+            (COOP_QUEST, held.clone()),
+            (COOP_MIDDLE_QUEST, held.clone()),
+            (COOP_FOLLOW, held.clone()),
+        ]);
+        coop_book_mut(&mut harness).snapshots = snapshots.clone();
+
+        on_rollback(&mut harness.world, player, COOP_MAIN, COOP_OPENING);
+        let without_own = coop_book(&harness).snapshots.clone();
+        on_rollback(&mut harness.world, player, COOP_MAIN, COOP_MIDDLE_QUEST);
+
+        assert_eq!(without_own, snapshots);
+        let kept: Vec<QuestId> = coop_book(&harness).snapshots.keys().copied().collect();
+        assert_eq!(kept, [COOP_QUEST, COOP_MIDDLE_QUEST]);
+    }
+
     #[test]
     fn a_start_quest_off_the_current_point_s_edges_moves_nothing() {
         let mut harness = started();
@@ -2105,6 +2275,27 @@ mod tests {
         assert_eq!(book.point, COOP_MIDDLE);
         let middle = &book.chapters[&COOP_CHAPTER].points[&COOP_MIDDLE];
         assert_eq!(middle.state, PointState::Started);
+    }
+
+    #[test]
+    fn login_repairing_a_saved_point_drops_the_old_point_s_snapshots() {
+        let mut harness = started();
+        harness.push(QuestOp::Accept {
+            quest: COOP_MIDDLE_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        });
+        let stale = coop_with(&[], 1);
+        let mut book = coop_book_mut(&mut harness);
+        book.point = COOP_POINT;
+        book.snapshots = BTreeMap::from([(COOP_QUEST, stale.clone())]);
+        set_point(&mut harness, COOP_MIDDLE, PointState::Unstarted);
+
+        harness.login();
+
+        let book = coop_book(&harness);
+        assert_eq!(book.point, COOP_MIDDLE);
+        assert_eq!(book.snapshots.get(&COOP_QUEST), None);
     }
 
     #[test]

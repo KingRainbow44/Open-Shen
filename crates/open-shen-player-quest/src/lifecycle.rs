@@ -759,6 +759,7 @@ fn rollback_parent(
     if target.is_none_or(|state| state == QuestState::Unstarted) {
         return Ok(());
     }
+    coop::on_rollback(world, player, main, to);
     // Official resets a target with no begin exec in place; we take its begin exec branch for all.
     let again = [
         QuestOp::Remove {

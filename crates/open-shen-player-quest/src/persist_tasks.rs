@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::{DailyTaskTables, GivingTables};
-use open_shen_types::{DropId, ItemId, RewardId, TalkId, UnixMillis};
+use open_shen_types::{DropId, ItemId, QuestId, RewardId, TalkId, UnixMillis};
 use tracing::warn;
 
 use crate::bargain::Bargains;
@@ -317,6 +317,11 @@ pub(crate) fn coop_to_bin(book: &CoopBook) -> CoopCompBin {
         viewed: book.viewed.iter().copied().collect(),
         point: book.point,
         main: book.main.as_ref().map(main_coop_to_bin),
+        snapshots: book
+            .snapshots
+            .iter()
+            .map(|(quest, main)| (quest.0, main_coop_to_bin(main)))
+            .collect(),
         ..Default::default()
     }
 }
@@ -364,6 +369,11 @@ pub(crate) fn coop_from_bin(bin: CoopCompBin) -> CoopBook {
         viewed: bin.viewed.into_iter().collect(),
         point: bin.point,
         main: bin.main.map(main_coop_from_bin),
+        snapshots: bin
+            .snapshots
+            .into_iter()
+            .map(|(quest, main)| (QuestId(quest), main_coop_from_bin(main)))
+            .collect(),
     }
 }
 
@@ -620,6 +630,7 @@ mod tests {
             chapters: BTreeMap::from([(103201, chapter)]),
             viewed: BTreeSet::from([103201, 103202]),
             point: 1032010,
+            snapshots: BTreeMap::from([(QuestId(103201004), running.clone())]),
             main: Some(running),
         };
         let mut bytes = Vec::new();

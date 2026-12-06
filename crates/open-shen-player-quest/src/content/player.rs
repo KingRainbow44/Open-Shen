@@ -11,7 +11,7 @@ use open_shen_types::{PointId, SceneId};
 use tracing::warn;
 
 use super::{ContentCx, ContentEvent, MAIN_WORLD_SCENE, Step, city_of_area, first_is};
-use crate::reads::WorldReads;
+use crate::reads::{ACHIEVEMENT_FINISHED, ACHIEVEMENT_REWARD_TAKEN, WorldReads};
 use crate::tables;
 use crate::trigger::QuestTrigger;
 
@@ -77,7 +77,7 @@ pub(super) fn achievement_isachieved(
     event: &ContentEvent,
 ) -> Option<Step> {
     let (id, want, status) = achievement_moved(content, event)?;
-    let achieved = matches!(status, FINISHED | REWARD_TAKEN);
+    let achieved = matches!(status, ACHIEVEMENT_FINISHED | ACHIEVEMENT_REWARD_TAKEN);
     (id && achieved == (want == 1)).then_some(Step::Set(1))
 }
 
@@ -102,7 +102,7 @@ pub(super) fn shop_sell_out_now(cx: &ContentCx, content: &QuestContent) -> Optio
 
 pub(super) fn achievement_isachieved_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let (want, status) = achievement_now(cx, content)?;
-    let achieved = matches!(status, FINISHED | REWARD_TAKEN);
+    let achieved = matches!(status, ACHIEVEMENT_FINISHED | ACHIEVEMENT_REWARD_TAKEN);
     Some(u32::from(achieved == (want == 1)))
 }
 
@@ -120,10 +120,6 @@ fn achievement_now(cx: &ContentCx, content: &QuestContent) -> Option<(i64, u32)>
     let status = (WorldReads::of(cx.world).achievement_status)(cx.world, cx.player, id)?;
     Some((want, status))
 }
-
-/// Wire `Achievement.Status` codes.
-const FINISHED: u32 = 2;
-const REWARD_TAKEN: u32 = 3;
 
 /// Whether the moved achievement is `params[0]`, then `params[1]` and the status it moved to.
 fn achievement_moved(content: &QuestContent, event: &ContentEvent) -> Option<(bool, i64, u32)> {
