@@ -2158,3 +2158,16 @@ None.
   on a `todo!()` first; world-combat `a_hit_a_second_after_the_modifier_owner_died_has_no_applier`;
   the world-gadget chain test now checks each hit's applier, both targets and the reaction.
   In-game checks under CMB-74 and QST-178, not run.
+- [12-06-2026] (02:55:00) Client recovery, static read of the 7.2 client. No server change.
+  - `EvtBeingHealedNotify` (CMB-174, class `KAGHFCGJBBN`): the entity handler (0xBDB9240) passes
+    it to `HKFDCJJNHAH.NBDKHEOCMCC` (0x1086E8E0). Unless the bool at 13 (+0x28) is set, that raises
+    the healed entity's event `HHAGCFNPPIG` (type 21) with the float at 9 (+0x24) at +0x38 and the
+    float at 12 (+0x30) at +0x3C, the caster and the heal tag; it always raises the caster's event
+    `GGNBCMGLDHM` (type 67) with 9 at +0x3C and 12 at +0x44. Both classes name the getters alike:
+    `PGHDBOIKNPI` returns the float at 9, `KBPNAMAHHDA` the float at 12. Neither getter has a
+    direct caller, so the heal number reads one of them through its event base; which one is
+    still a runtime read: heal a full HP teammate (ours sends 0 at 9 and the amount at 12) and see
+    whether a number shows.
+  - CMB-31: the golden hits need, beside each hit's client number, both creatures' fight props,
+    levels and the attack site, which only the server holds. That is a server debug log to build
+    (Waiting "build:" line), not a client read.

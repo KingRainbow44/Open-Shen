@@ -2845,3 +2845,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   leaves with `VISION_REFRESH` (`RemoveMode::Refresh`), as official `cleanSuite`, where it used
   `MISS`; a gadget whose gather row is found only by its id still reverts in place, to the
   script's interact flag.
+- [12-06-2026] (02:55:00) WLD-182's map question is answered by the human's 12-05 run (A18): the
+  7.2 map draws the Enkanomiya point icons, 34 and 36 included, only once their map area is lit
+  with the Inscribed Map; unlit, it shows none. The server owes nothing more; the client recovery
+  line is closed.
