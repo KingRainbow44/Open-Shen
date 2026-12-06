@@ -750,6 +750,21 @@ mod tests {
     }
 
     #[test]
+    fn an_expired_mail_a_refetch_drops_leaves_as_a_delete_with_no_badge() {
+        let mut harness = Harness::new();
+        harness.ready(vec![expired(mail(2))]);
+        harness.run(|world, _| reply::on_global_mail(world));
+        harness.pushed();
+
+        let generation = harness.generation();
+        let sent = harness.run(|world, player| {
+            reply::on_mailbox_fetched(world, player, generation, Ok(Vec::new()));
+        });
+
+        assert_eq!(kinds(&sent), [MailChangeNotify::KIND]);
+    }
+
+    #[test]
     fn a_pushed_drop_leaves_an_open_mailbox_as_a_delete_then_the_badge() {
         let mut harness = Harness::new();
         harness.ready(vec![mail(1), unread_with_items(2)]);

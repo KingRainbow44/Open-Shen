@@ -41,6 +41,7 @@ pub fn on_mailbox_fetched(
     generation: u32,
     result: Result<Vec<CachedMail>, Retcode>,
 ) {
+    let before = counts(world, player);
     let mut cache = cache_mut(world, player);
     if generation != cache.fetch_gen {
         return debug!(
@@ -63,8 +64,7 @@ pub fn on_mailbox_fetched(
     };
 
     // The 7.2 client lists a mail only once a `MailChangeNotify` or a full list carries it.
-    let cleared = !dropped.is_empty();
-    if !added.is_empty() || cleared {
+    if !added.is_empty() || !dropped.is_empty() {
         let change = MailChangeNotify {
             mail_list: client_mails(added),
             del_mail_id_list: dropped,
@@ -76,9 +76,10 @@ pub fn on_mailbox_fetched(
     for request in waiting {
         answer(world, player, request, ready);
     }
-    // Official `sendClientNewMailNotify` stays silent at zero; a drop may have to clear the dot.
+    // Official sends none at zero or on a revoke; the 7.2 red dot clears only on a zero badge.
     let badge = badge(world, player);
-    if ready && ((badge.not_got_attachment_num, badge.not_read_num) != (0, 0) || cleared) {
+    let counts = (badge.not_got_attachment_num, badge.not_read_num);
+    if ready && (counts != (0, 0) || counts != before) {
         send_to(world, player, badge);
     }
 }
