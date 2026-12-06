@@ -13954,6 +13954,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with a path started through `expedition start <path_id> <avatar_id>
     <avatar_id>`, open the avatar expedition page and send one of those avatars on an
     expedition; `AvatarExpeditionStartRsp` lists retcode -1 for it and the avatar stays home.
+    - FAIL 2026-12-06 A-46: after `expedition start 8 10000014 10000007` the 7.2 character list marks Barbara "/Exploring" and will not select her, so no `AvatarExpeditionStartReq` is sent and no retcode can be seen.
   - [ ] **In-game:** with that entry on two friend accounts, the second showing a level 90
     character, send `ExpeditionStartReq` from the first for a difficulty 2 path with two own
     characters and that friend's character as the assist; it answers 0 and the path info lists
