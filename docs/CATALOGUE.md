@@ -11369,7 +11369,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - plan: 064, 062 (calendar)
   - see also: FEA-41
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog, then open the activity's shop (1037); the first sheet's goods are listed and one can be bought, and the second sheet's goods (an ahead preview sheet opening on day 8) show but buying one answers `BuyGoodsRsp` retcode -1 and takes nothing.
-  - [ ] **In-game:** remove the entry and relog; opening shop 1037 (or sending `GetShopReq` for it) answers `GetShopRsp` retcode 706 with no goods.
+  - [x] **In-game:** remove the entry and relog; opening shop 1037 (or sending `GetShopReq` for it) answers `GetShopRsp` retcode 706 with no goods.
 - [x] **FEA-42** Shop records (bought counts and their cycles) are saved in the `feature-shop/shop` save part (relog check: FEA-36's limited item).
   - unit-tested: feature-shop `each_part_round_trips`, `each_part_matches_its_golden_bytes`, `an_empty_part_loads_empty_states`, `schema_matches_the_lock_file`
 - [x] **FEA-355** The shop types newer than the shop type table (NPC shops such as Macuahuitl's, Kofitse's and Kuzmich's, and the toy battle, film festival, alchemy sim, great festival and Lantern Rite activity shops) read with the 7.2 client's codes, so their shops load instead of being dropped.
