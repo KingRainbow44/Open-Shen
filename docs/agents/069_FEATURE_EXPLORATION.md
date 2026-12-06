@@ -3809,6 +3809,17 @@ None.
   no Reveal threshold of its own. It hides its enlighten button once `OfferingPariDetailData` 13
   reaches offering 8's level cap times the next level's cost (50 in the 7.2.0 pack), above the
   pari row's 40, so the kept count the server sends never hides it. No change.
+- [12-05-2026] (B-60, `fix/player-core-virtual-shop-currencies`): `GetCityReputationInfoReq` for
+  city 6 answered -1, as official 3.4's handler does for a city with no record; Natlan has tribes
+  and no `ReputationCity` row. The 7.2 client sends it for the player's current city when the
+  reputation page opens (`DNLMFKCMIND`, 0x14EBA0170), shows the retcode on a refusal, and on
+  success reads the info and its page infos. A city with tribe rows and no city row now answers
+  retcode 0 with every page info present and closed (agent pick; what official fills for city 6 is
+  not recovered, `079#tribal-reputation-refusals-and-info-extras`). A closed tribe now stores its
+  exp without `TribalReputationExpNotify`, as a closed city holds its level-up notify. Tests
+  `a_tribe_city_answers_its_info_with_every_page_closed`,
+  `a_closed_tribe_keeps_its_exp_but_sends_no_exp_notify`. In-game checks under FEA-169, FEA-315
+  and PRO-97, not run.
 - [12-05-2026] (10:09:50) On `fix/world-scene7-pressure-hud` (FEA-176, lane B21's first scene 7
   entry), no code change. The notify at the second waypoint is official: its group's
   `SetDarkPressureLevel` sends one (base 15 at level 1), and the 1 s timer sends one each second.

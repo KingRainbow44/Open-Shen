@@ -431,6 +431,18 @@ mod tests {
         assert!(events.contains(&lost));
     }
 
+    #[test]
+    fn the_treasure_hunt_coin_is_kept_on_the_activity_coins() {
+        let coin = ItemId(168);
+        let mut harness = funded(&[(coin, 5)]);
+
+        let paid = check(&harness, &[(coin, 2)]).unwrap();
+        pay(&mut harness.world, paid);
+
+        let coins = harness.world.get::<ActivityCoins>(harness.player);
+        assert_eq!(coins.map(|coins| coins.get(coin)), Some(3));
+    }
+
     /// Coins A, B and C in that order.
     #[derive(Resource)]
     struct HeldCoins([u32; 3]);

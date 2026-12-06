@@ -800,7 +800,8 @@ fn apply(
         | AppliedVirtual::VintageCoinC
         | AppliedVirtual::AsterCredit
         | AppliedVirtual::AsterToken
-        | AppliedVirtual::CityReputationExp(_) => {
+        | AppliedVirtual::CityReputationExp(_)
+        | AppliedVirtual::TribeExp(_) => {
             report.obtained.push(ObtainedItem {
                 item_id: item,
                 count,

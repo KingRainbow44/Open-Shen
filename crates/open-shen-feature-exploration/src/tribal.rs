@@ -90,7 +90,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `CityReputation::addExp` and `tryLevelup`: the last level keeps no exp past its row.
+/// Official `CityReputation::addExp` and `tryLevelup`; a closed tribe stores the exp silently.
 pub fn add_exp(world: &mut World, player: Entity, tribe: TribeId, exp: u32) {
     let Some(mut record) = record(world, player, tribe) else {
         return;
@@ -114,9 +114,10 @@ pub fn add_exp(world: &mut World, player: Entity, tribe: TribeId, exp: u32) {
         ..TribalReputationExpNotify::default()
     };
     let changed = (record.level, record.exp) != before;
+    let open = check_open(world, player, tribe).is_ok();
     store(world, player, tribe, record);
 
-    if changed {
+    if changed && open {
         send_to(world, player, notify);
     }
     if is_last && !was_last {
@@ -1013,6 +1014,18 @@ mod tests {
             notifies,
             [(TRIBE, 0, 1, 50), (TRIBE, 1, 1, 70), (TRIBE, 1, 2, 0)]
         );
+    }
+
+    #[test]
+    fn a_closed_tribe_keeps_its_exp_but_sends_no_exp_notify() {
+        let mut harness = Harness::new();
+        let closed = TribeId(TRIBE_CLOSED);
+
+        add_exp(&mut harness.world, harness.player, closed, 30);
+
+        let tribes = harness.world.get::<Tribes>(harness.player).unwrap();
+        assert_eq!(tribes.0[&closed].exp, 30);
+        assert!(harness.sent_of::<TribalReputationExpNotify>().is_empty());
     }
 
     #[test]

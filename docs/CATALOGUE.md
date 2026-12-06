@@ -497,6 +497,13 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
 - [x] **ACC-93** Currency caps: each currency past its cap answers its official retcode, resin is capped at its hard max, a merged count past u32 is lost by a plain grant and mailed whole by a grant that can mail.
   - unit-tested: player-core `each_currency_past_its_cap_answers_the_official_retcode`, `resin_is_capped_at_the_hard_max`, `a_currency_refuses_only_a_u32_overflow`, `a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail`
   - [x] **In-game:** with Mora raised to within 1000000 of 4294967295, send the server contact `give 202 1000000`; the reply refuses with the Mora cap retcode (627) and the Mora counter is unchanged.
+- [x] **ACC-337** Virtual items by storage: the music game book coin (207) is a currency on the 7.2 prop `PLAYER_MUSIC_GAME_BOOK_COIN` (10058), granted and spent like the card game coin with no debt; the Beyond exchange coins 232 and 234 are currencies on `PLAYER_BEYOND_COSTUME_GACHA_COIN` (10065) and `PLAYER_BEYOND_COSTUME_TRANS_COIN` (10061), owing on their wait-sub props; the treasure hunt coin (168) is kept with the activity coins, as 190 is; a tribe's exp item (319 to 324) is granted from any source and paid to its tribe; every other 7.2 virtual item no storage is known for stays refused, by a listed group.
+  - unit-tested: player-core `the_music_game_book_coin_is_granted_and_spent_as_its_prop`, `the_beyond_exchange_coins_are_granted_onto_their_7_2_props`, `the_treasure_hunt_coin_is_kept_on_the_activity_coins`, `currency_ids_and_props_map_both_ways`, `each_currency_past_its_cap_answers_the_official_retcode`, `resin_and_legendary_keys_carry_no_debt`, `prop_ids_match_the_client_prop_type_numbers`, `a_tribe_s_virtual_item_is_applied_as_that_tribe_s_exp`, `every_7_2_virtual_item_classifies_or_is_listed_as_unhandled`; feature-shop `music_game_book_goods_are_bought_with_its_coin`
+  - plan: 055 ("Virtual items by storage")
+  - [ ] **In-game:** send the server contact `give 207 600`; the reply grants it and the music game book shop (shop type 2200) shows 600 of its coin.
+  - [ ] **In-game:** in Natlan with a tribe open, send `give 319 100`; the tribe's reputation page shows 100 more exp.
+  - [ ] **In-game:** with the gate trace on, send `give 232 5`, then `give 234 7`; both are granted and `PlayerPropNotify` carries 10065 at 5, then 10061 at 7.
+  - [ ] **In-game:** with the treasure hunt activity (5174) open, send `give 168 10`; the reply grants it and the activity's shop (shop type 1041) shows 10 of its coin.
 
 ### 1.13 Bag limits and overflow
 Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game (`preset.rs`). Plans: 055, 065. Milestones: M2, M6.
@@ -3593,7 +3600,7 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
     z -1764) so it starts moving, then stand some 30 m from its script spot, well outside region
     118007, so `AVATAR_NEAR_PLATFORM` cannot start it again, and run `group suite 133001118 1`;
     the Seelie disappears and reappears stopped at its script spot under a new entity id.
-  - [ ] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
+  - [x] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
     133001249, scene 3, near x 1212, z -1696), walk away until group 133001249 unloads and return;
     the opened quest chest 2883 is gone and the world chest 2884 stands alone at the spot.
 - [x] **WLD-126** Extra suites add and remove members (members another suite holds stay), kill extra
@@ -5627,9 +5634,10 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     Cryo Cicin Mage until hers do; each summon's `SceneEntityAppearNotify` carries `is_elite`
     false, and no summon drops anything as its HP falls or when it dies.
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
-  removes it; HP-less gadgets leave before the next action. Without a `killSelfType` it is
-  `Normal` (official data default), so `ANY_MONSTER_DIE` gets `param2` 1. A client gadget is left
-  to its creator's `EvtDestroyGadgetNotify`, as official.
+  removes it, a killed one after its `OnDie` as official; HP-less gadgets leave before the next
+  action. Without a `killSelfType` it is `Normal` (official data default), so `ANY_MONSTER_DIE`
+  gets `param2` 1. A group monster it kills is recorded as killed, so the last one clears its
+  group. A client gadget is left to its creator's `EvtDestroyGadgetNotify`, as official.
   - unit-tested: world-gadget `kill_self_kills_a_monster_through_its_hp`,
     `kill_self_with_duration_waits_for_the_timer`,
     `kill_self_removes_a_gadget_killed_through_its_hp`,
@@ -5637,7 +5645,11 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `kill_self_removes_a_monster_whose_hp_change_is_refused`, `kill_self_removes_an_hp_less_gadget`,
     `kill_self_removes_an_hp_less_gadget_before_the_next_action`,
     `kill_self_leaves_a_client_gadget_in_the_scene_for_its_creator`,
-    `a_kill_self_without_a_type_raises_any_monster_die_as_normal`; resources
+    `a_kill_self_without_a_type_raises_any_monster_die_as_normal`,
+    `kill_self_runs_a_loose_gadget_s_die_hooks_before_it_leaves`,
+    `kill_self_runs_a_monster_s_die_hooks_before_it_leaves`,
+    `a_second_kill_self_in_one_chain_leaves_the_target_to_its_death`,
+    `the_last_group_monster_s_kill_self_clears_the_group_once`; resources
     `a_kill_self_without_a_type_is_normal_and_an_explicit_none_stays_none`
   - [x] **In-game:** in co-op, Bloom a Hydro-affected hilichurl with Dendro and let a core burst
     (either player may create it); the core vanishes on the creator's client when it bursts, while
@@ -9645,7 +9657,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** with feature-craft loaded, with recipe 2603 learned, run main 76033 to 7603303 (no `--force`: the gate opens it) and cook an ordinary or delicious Nod-Krai Hot Dog at the pot by the lighthouse (a suspicious one leaves 7603303 open by design); the step (`FINISH_ANY_FOOD_COOK` 133601030 30001, 108880 or 108881) finishes. Cooking it at another pot leaves the step open.
   - [x] **In-game:** `quest accept 7500007 --force @<uid>` and name the little one; the client sends `QuestRenameMiscReq` (9338), the step (`MISC_RENAME_COMPLETE` 2) finishes and the little one shows the new name.
   - [ ] **In-game:** after naming the little one, relog; the login's `MiscRenameDataNotify` (24709) carries the name and the little one still shows it. Naming it again is refused.
-  - [ ] **In-game:** with feature-widget loaded and Linnea (10000130, `avatar add 10000130` if missing) the current avatar, `quest accept 7618903 --force @<uid>`, go to the Chic Badger (28021403, group 133606259 at Thunderclap Reef) and `widget catch 28021403 @<uid>`; the badger vanishes and the step (`AVATAR_CAPTURE_ANIMAL` `10000130;28021403`) finishes. The same with another avatar current leaves the step open.
+  - [x] **In-game:** with feature-widget loaded and Linnea (10000130, `avatar add 10000130` if missing) the current avatar, `quest accept 7618903 --force @<uid>`, go to the Chic Badger (28021403, group 133606259 at Thunderclap Reef) and `widget catch 28021403 @<uid>`; the badger vanishes and the step (`AVATAR_CAPTURE_ANIMAL` `10000130;28021403`) finishes. The same with another avatar current leaves the step open.
   - [ ] **In-game:** `quest accept 7411101 --force @<uid>` and buy every goods of shop 1103 to its limit (603001, 603002 and 603007 show once 7415801 and 7406901 are finished); the step (`SHOP_SELL_OUT` 1103 1) finishes on the last buy, and main 74111 with it.
   - [ ] **In-game:** run main 74193 to 7419304 and buy every goods of shop 1108 to its limit; 7419304 (`SHOP_SELL_OUT` 1108 1) finishes on the last buy.
   - [ ] **In-game:** run main 76145: buy out shop 1143 at 7614502, shop 1144 at 7614504 and shop 1145 at 7614507; each step finishes on its shop's last buy. Then on a second account buy out shop 1143 before `quest accept 7614502 --force @<uid>`; it finishes at its start (the login and accept refresh).
@@ -11292,16 +11304,18 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [x] **In-game:** with Adventurer Handbook target 60050 listed and quest 35901 finished, buy any goods from Marjorie's souvenir shop (shop 201, the one `SHOP_TYPE_CITY` shop); the target finishes.
   - [x] **In-game:** in single player, with hidden quest 35901 finished (`quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the souvenir shop opens (`GetShopReq` shop type 1002). Before 35901 finishes she answers that the shop is under renovation (talk 6143501) and no `GetShopReq` is sent.
 - [x] **FEA-40** Shop watcher rows naming material types count purchases of those types, by the 3.4 codes and the 7.2 client's codes for the later types (53 photograph poses, 57 music game book themes).
-  - unit-tested: feature-shop `a_row_naming_material_types_counts_only_a_material_of_a_listed_type`, `a_row_naming_post_3_4_material_types_counts_them_by_their_7_2_codes`; resources `a_material_type_carries_its_3_4_code_and_an_unknown_name_none`, `a_post_3_4_material_type_carries_the_7_2_client_s_code`
+  - unit-tested: feature-shop `a_row_naming_material_types_counts_only_a_material_of_a_listed_type`, `a_row_naming_post_3_4_material_types_counts_them_by_their_7_2_codes`, `music_game_book_goods_are_bought_with_its_coin`; resources `a_material_type_carries_its_3_4_code_and_an_unknown_name_none`, `a_post_3_4_material_type_carries_the_7_2_client_s_code`
   - [x] **In-game:** with achievement 81138 open, buy a fishing rod (item 200901, goods 215004)
     from a fishing association shop (shop type 1064); the achievement finishes. Buying the
     shop's other goods first leaves it open.
   - [ ] **In-game:** with achievement 80373 open, buy one music game book theme (goods 1055001,
     item 319001) from the music game book shop (shop type 2200); the achievement finishes.
     - FAIL 2026-12-05 B-57: `give 207` is refused (retcode -1, the server knows no item 207), so goods 1055001 (600 of 207) cannot be paid for; the client refuses the buy and 80373 stays open.
+    - Fixed for rerun: 207 is a currency on the 7.2 prop `PLAYER_MUSIC_GAME_BOOK_COIN` (10058), so the give, rewards 4120001 on and the shop's cost take it (ACC-337).
   - [ ] **In-game:** with achievement 82209 open, buy three photograph poses (goods 1054001 to
     1054003) from the pose shop (shop type 2100); the achievement finishes on the third.
     - FAIL 2026-12-05 B-57: `give 206` is refused (retcode -1, the server knows no item 206), so no pose can be paid for; the client refuses the buy and 82209 stays open.
+    - waiting: build (who holds 206: the 7.2 client reads its count from `PLAYER_ROLE_COMBAT_COIN` (10053), the prop the Theater's run coin writes here; 055 open question 1)
 - [x] **FEA-41** Activity shop sheets (`GetActivityShopSheetInfoReq`) list each activity shop's sheets.
   - unit-tested: feature-shop `an_opening_activity_shop_lists_its_sheets_from_their_open_day_to_the_schedule_end`, `an_activity_shop_with_no_opening_schedule_is_not_open`, `a_shop_that_sells_for_no_activity_schedule_has_no_sheets`; resources `an_activity_shop_row_reads_its_shop_type_as_a_code`, `a_sheet_opens_on_its_last_time_cond_s_day_and_on_day_one_without_one`, `the_real_pack_activity_shop_sheets_match_the_7_2_data`
   - plan: 064, 062 (calendar)
@@ -11586,7 +11600,7 @@ Crates: feature-mail, game (`multi/mailbox.rs` glue), multi (mailbox, see MP 13.
   - [x] **In-game:** star a mail, relog, open the mailbox; the star is still there.
 - [x] **FEA-71** Deleting mails (`DelMailReq`, batch delete included) answers only the ids multi deleted. As official, any mail asked goes but one whose claim is in flight; `[multi.mail] strict_delete` (off, stricter than official) also keeps starred mails and mails with unclaimed items.
   - unit-tested: feature-mail `a_delete_answers_only_the_ids_multi_deleted`; multi `delete_removes_any_mail_but_one_being_claimed`, `the_strict_delete_keeps_unclaimed_and_starred_mails`, `the_mail_section_defaults_and_refuses_zero`
-  - [ ] **In-game:** delete all read mails with the batch delete button; every mail the gate trace
+  - [x] **In-game:** delete all read mails with the batch delete button; every mail the gate trace
     shows `DelMailReq` naming leaves the list, and no other.
 - [x] **FEA-72** Claiming attachments (`GetMailItemReq`): an expired mail answers `MAIL_EXPIRED`, a mail already in flight is refused, a claim that does not fit the bag claims nothing (`CheckAddItemExceedLimitNotify`, then `ITEM_EXCEED_LIMIT`), an empty claim answers `MAIL_ITEM_NOT_GET`; a claim sends the mail change, the badge, then the response. As official `takeMailAttachment`, the claim's items are summed by item id per item limit type and grant reason (the mail's `reason_type`, an overflow mail its grant's, `MAIL_ATTACHMENT` when none or past `i32`) and checked under each type (ACC-101); the check runs under `MAIL_ATTACHMENT` whatever the mail's reason, as official's `checkAddItemBatch` calls do, and only the grant takes the mail's reason, then the whole claim under `UNLIMITED`, and the first refusal's retcode passes through as official's (`ITEM_EXCEED_OUTPUT_LIMIT` past a cap, a currency's own exceed code, `FAIL` for an unknown item; the claim used to answer `ITEM_EXCEED_LIMIT` for every refusal). Not official, since the grant lands after multi answers: a claim still in flight counts as granted in the next claim's check, and each limit type's `GrantItems` op counts under its type and arrives whole, never cut; a claim multi settles only in part answers `SVR_ERROR`, its confirmed part still granted.
   - unit-tested: feature-mail `claiming_an_expired_mail_fails_with_mail_expired`, `claiming_a_mail_already_in_flight_is_refused`, `a_claim_that_does_not_fit_the_bag_claims_nothing`, `a_claim_checks_each_limit_type_then_the_whole_claim_unlimited`, `the_first_refused_check_answers_its_retcode`, `an_attachment_past_its_output_cap_is_refused_and_an_uncapped_one_claimed`, `two_capped_mails_claimed_together_are_checked_as_their_sum`, `a_claim_counts_the_items_of_a_claim_still_in_flight`, `a_claim_reply_sends_change_then_badge_then_response`, `an_empty_claim_reply_answers_mail_item_not_get_and_frees_the_mail`; multi `a_claim_takes_one_request_per_item_limit_type`, `a_claim_grants_under_the_item_limit_type_the_mail_was_sent_with`, `a_claim_grants_under_the_reason_the_mail_was_sent_with`, `a_body_s_reason_grants_its_claim_and_none_or_one_past_i32_grants_as_an_attachment`, `a_stored_mail_with_no_reason_or_one_past_i32_reads_as_a_mail_attachment`, `mail_attachment_is_the_client_s_mail_attachment_reason`, `a_claim_over_two_item_limit_types_appends_one_grant_per_type`, `a_claim_that_settles_part_of_its_mails_answers_the_failure`, `a_mailbox_round_trips_through_its_bin`; game `an_overflow_mail_keeps_the_item_limit_type_and_reason_of_its_grant`, `a_cached_mail_keeps_the_item_limit_type_multi_stored`, `a_claim_over_two_limit_types_applies_both_grants_before_the_reply`, `a_grant_applied_after_its_cap_filled_arrives_whole_and_is_counted`; player-core `count_output_counts_a_line_past_twice_its_cap_and_adds_nothing`, `grant_or_mail_mails_a_line_past_its_cap_whole_with_the_limit_type_for_the_claim`
@@ -12364,8 +12378,8 @@ Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Mileston
 - [x] **FEA-168** Tribe records: every tribe starts at level 0, tribe exp items add exp, levels follow `nextLevelExp` and clamp at the last; level, explore (the tribe areas' percent) and parent quest rewards pay once; a closed tribe is refused, and an open state name with no known id counts as open (the 7.2 client gates the page); `TribalReputationFinishNum` counts tribes at their last level.
   - unit-tested: feature-exploration `login_gives_every_tribe_a_level_0_record`, `a_tribe_exp_item_adds_exp_to_its_tribe`, `exp_levels_up_through_next_level_exp`, `exp_past_the_last_level_is_clamped_and_the_level_stays`, `a_level_reward_needs_the_level_and_pays_once`, `an_explore_reward_needs_the_percent_of_the_tribe_areas`, `a_parent_quest_reward_needs_its_quest_finished`, `a_closed_tribe_is_refused_as_not_open`, `the_finish_num_cond_counts_tribes_at_their_last_level`, `tribal_reputation_names_resolve_to_their_7_2_ids`
   - partial: records, rules and all twelve open state ids resolved / the finish-num params' meaning, which the 7.2 client never evaluates (069, 12-03)
-- [x] **FEA-169** Tribal reputation reaches the client: info (`GetTribalReputationInfoReq`), the login data notify (`TribalReputationDataNotify`), `TribalReputationExpNotify` on each exp change, and the level, explore and parent quest claims, with the 7210 and 7203 refusals.
-  - unit-tested: feature-exploration `the_info_shows_level_exp_claims_and_the_open_pages`, `a_tribe_below_its_hunter_level_shows_the_hunter_page_closed`, `a_closed_tribe_or_another_world_refuses_the_info`, `the_login_notify_lists_every_tribe_with_its_cap_and_open_flag`, `every_exp_change_notifies_the_level_exp_and_the_level_before`, `the_level_claim_echoes_its_tribe_and_level`, `the_explore_and_parent_quest_claims_answer_the_ids_paid_and_their_items`, `a_closed_entrance_refuses_the_explore_and_parent_quest_claims`; proto-v72 `v72_tribal_reputation_maps_its_info_brief_exp_and_claims`
+- [x] **FEA-169** Tribal reputation reaches the client: info (`GetTribalReputationInfoReq`), the login data notify (`TribalReputationDataNotify`), `TribalReputationExpNotify` on each exp change of an open tribe (a closed one keeps its exp unannounced, as a closed city holds its level-up notify), and the level, explore and parent quest claims, with the 7210 and 7203 refusals.
+  - unit-tested: feature-exploration `the_info_shows_level_exp_claims_and_the_open_pages`, `a_tribe_below_its_hunter_level_shows_the_hunter_page_closed`, `a_closed_tribe_or_another_world_refuses_the_info`, `the_login_notify_lists_every_tribe_with_its_cap_and_open_flag`, `every_exp_change_notifies_the_level_exp_and_the_level_before`, `a_closed_tribe_keeps_its_exp_but_sends_no_exp_notify`, `the_level_claim_echoes_its_tribe_and_level`, `the_explore_and_parent_quest_claims_answer_the_ids_paid_and_their_items`, `a_closed_entrance_refuses_the_explore_and_parent_quest_claims`; proto-v72 `v72_tribal_reputation_maps_its_info_brief_exp_and_claims`
   - partial: info, notifies and claims / the 7210 and 7203 refusals and three unread info fields
   - waiting: server data (079 "Tribal reputation refusals and info extras")
   - [ ] **In-game:** in Natlan, open an unlocked tribe's reputation page; its level and exp show.
@@ -12376,13 +12390,19 @@ Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Mileston
   - [ ] **In-game:** with a tribe page open, run `give 319 150`; the tribe's level-up popup shows
     and the page shows level 1 with the rest of the exp. Relog; the tribe page still shows that
     level.
+  - [ ] **In-game:** before Hookwalker (tribe 1) opens, run `give 319 50` with the gate trace on;
+    no `TribalReputationExpNotify` goes out. Open the tribe, open its reputation page; it shows 50
+    exp.
   - [ ] **In-game:** with a tribe at level 1 or more, open its reputation page; its hunter entrance
     shows as open and leads to the Natlan bounty board.
-- [x] **FEA-315** The Natlan city total reward: the `ReputationCityTotalReward` rows' claim, with the unused `TribalReputation` fields.
+- [x] **FEA-315** The Natlan city total reward: the `ReputationCityTotalReward` rows' claim, with the unused `TribalReputation` fields; city 6, which has tribes and no city row, answers `GetCityReputationInfoReq` with every page closed.
   - plan: 069 (task "Recovery: the unused `TribalReputation` fields")
-  - unit-tested: proto-v72 `v72_city_tribal_info_and_total_reward_claim_take_5191_28423_26462_and_4144`; feature-exploration `a_total_reward_needs_its_count_of_tribes_at_max_level_and_pays_once`, `an_unknown_total_reward_or_one_of_another_city_is_refused`, `the_city_info_lists_its_tribes_and_only_its_taken_total_rewards`, `the_total_reward_claim_echoes_its_city_and_id_and_needs_the_own_world`, `tribes_round_trip`; resources `city_total_reward_rows_read_their_obfuscated_7_2_key`
+  - unit-tested: proto-v72 `v72_city_tribal_info_and_total_reward_claim_take_5191_28423_26462_and_4144`; feature-exploration `a_total_reward_needs_its_count_of_tribes_at_max_level_and_pays_once`, `an_unknown_total_reward_or_one_of_another_city_is_refused`, `the_city_info_lists_its_tribes_and_only_its_taken_total_rewards`, `a_tribe_city_answers_its_info_with_every_page_closed`, `the_total_reward_claim_echoes_its_city_and_id_and_needs_the_own_world`, `tribes_round_trip`; resources `city_total_reward_rows_read_their_obfuscated_7_2_key`
   - partial: the city info (`GetCityTribalReputationInfoReq` 5191, answered on 28423) and the claim (`TakeCityReputationTotalRewardReq` 26462, answered on 4144) are answered by the recovered rule (a row needs `LLJPGFLHBBJ` of the city's tribes at their max level), the reward paid once and the taken id saved; the refusal retcodes 7207 and 7208 are agent picks (069) ; of the unused `TribalReputation` fields, `CADGKKNAGKF` and `OAOIJDKDCHM` are the bounty and donation rewards (FEA-352, FEA-353) and `LMDHIMJPCMJ`, `LBDENHFGIFO` and `HLJNNCJBMMA` are the client's own keys (069, 12-03) / `AAJDGNCEFMG` has no 7.2 client reader
   - partial: `TribalReputationInfo`'s uint32 at 15 is `total_accept_request_num` (the 7.2 name of `CityReputationInfo`'s), mapped (009, 11-30) / the info's member at 213 and `TribalReputationHuntInfo`'s 4 carry names nothing else in the 7.2 dump names, so they stay unmapped
+  - [ ] **In-game:** in Natlan with the gate trace on, open the reputation page from the menu;
+    `GetCityReputationInfoReq` for city 6 is answered with retcode 0, no error text shows and the
+    Natlan page opens.
   - [ ] **In-game:** with the gate trace on and exactly one Natlan tribe at its max level, open a
     tribe's reputation page; 5191 for city 6 is answered by 28423. Claim the row needing two tribes
     first; 4144 answers 7208, a refusal text shows and the row stays unclaimed. Claim the row
@@ -12718,12 +12738,13 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [ ] **In-game:** with the Graven scan camera 220063 (row: city 4, guests too) in the quick-use slot, quick-use it in Mondstadt, then in Sumeru City; the gate trace shows `QuickUseWidgetRsp` retcode 1587 (`WIDGET_NOT_ACTIVE`) in Mondstadt, and past it in Sumeru the scan camera's own answer.
   - [ ] **In-game:** slot the Graven scan camera 220063 in quick use in Mondstadt, then teleport into Sumeru City and back out; the gate trace shows `WidgetSlotChangeNotify` with `is_active` false at the slotting, one `WidgetActiveChangeNotify` for 220063 with `is_active` true within a second of arriving in the city, none while staying, and one with false after leaving; the quick-use button greys out outside the city.
 - [x] **FEA-372** The miracle ring (220021, official `PlayerMiracleRingComp`): `UseMiracleRingReq` op 1 places its gadget (70500020) after official's checks (open state 1407, no dungeon, the ring's own use cooldown from its group 13, the reward cooldown `CONST_VALUE_MIRACLE_RING_CD`, no placed ring, the spot within 20 m of the avatar, no fighting avatar within its `combatDestroyDistance`), op 2 retracts it silently, and each use sends the material's `WidgetCoolDownNotify`; `MiracleRingDeliverItemReq` takes items whose `miracleValue` total reaches `CONST_VALUE_MIRACLE_RING_DELIVER_VALUE` and stays under it plus the largest item's value, counts their tags that have a drop and sets the ring to state 201; the ring's death rolls `CONST_VALUE_MIRACLE_RING_DROP_COUNT` drops, each a random tag's drop at `CONST_VALUE_MIRACLE_RING_RANDOM_DROP_PROB` and else one weighted by the delivered tags, puts what the bag takes in it (the `CONST_VALUE_MIRACLE_RING_ITEM_ADD_PACK` materials always) and drops the rest at the ring, a reward item other than a weapon, reliquary, virtual item or material failing the whole reward, then starts the reward cooldown and sends `MiracleRingDropResultNotify`; the ring goes with `MiracleRingDestroyNotify` when its owner's avatar starts a fight, the owner loses sight of it or leaves its scene (also when the scene despawned it first), or the avatar stands over 100 m away at the 60 s check; `MiracleRingTakeRewardReq` answers success as official does; `MiracleRingDataNotify` goes out at login once 1407 is open, on each change of 1407 and of the ring; the reward time and delivered tags are saved, the placed ring is not.
-  - unit-tested: feature-widget `the_rules_read_the_ring_row_its_group_and_the_const_values`, `a_reward_time_past_now_or_within_the_cd_is_cooling`, `a_use_is_checked_in_official_order`, `a_place_needs_no_ring_a_near_spot_and_no_fight_around`, `only_a_placed_ring_is_retracted`, `a_delivery_is_checked_in_official_order`, `a_delivery_reaching_the_value_counts_each_tag_with_a_drop`, `a_delivery_short_of_the_value_or_a_whole_item_past_it_is_refused`, `an_empty_untagged_or_zero_delivery_fails`, `a_random_roll_picks_any_tag_with_a_drop_and_the_other_follows_the_delivery`, `a_reward_fills_the_bag_and_spills_the_rest_except_the_bag_only_items`, `a_reward_of_another_item_type_fails_and_only_materials_skip_the_bag_room`, `a_food_equip_is_refused_when_locked_then_when_a_weapon_cannot_feed`, `the_data_notify_carries_the_ring_and_the_reward_cd`, `the_miracle_ring_keeps_its_reward_time_and_tags_but_not_the_placed_ring`, `the_7_2_miracle_ring_reads_its_row_values_and_drops`; resources `a_row_keeps_its_real_tags_and_value`, `a_drop_row_names_its_first_drop`, `tag_codes_follow_the_3_4_enum`
+  - unit-tested: feature-widget `the_rules_read_the_ring_row_its_group_and_the_const_values`, `a_reward_time_past_now_or_within_the_cd_is_cooling`, `a_use_is_checked_in_official_order`, `a_place_needs_no_ring_a_near_spot_and_no_fight_around`, `only_a_placed_ring_is_retracted`, `a_delivery_is_checked_in_official_order`, `a_delivery_reaching_the_value_counts_each_tag_with_a_drop`, `a_delivery_short_of_the_value_or_a_whole_item_past_it_is_refused`, `an_empty_untagged_or_zero_delivery_fails`, `a_random_roll_picks_any_tag_with_a_drop_and_the_other_follows_the_delivery`, `a_reward_fills_the_bag_and_spills_the_rest_except_the_bag_only_items`, `a_reward_of_another_item_type_fails_and_only_materials_skip_the_bag_room`, `a_food_equip_is_refused_when_locked_then_when_a_weapon_cannot_feed`, `the_data_notify_carries_the_ring_and_the_reward_cd`, `the_miracle_ring_keeps_its_reward_time_and_tags_but_not_the_placed_ring`, `the_7_2_miracle_ring_reads_its_row_values_and_drops`; resources `a_row_keeps_its_real_tags_and_value`, `a_drop_row_names_its_first_drop`, `tag_codes_follow_the_3_4_enum`; game `a_charged_ring_s_death_sends_the_drop_result_and_data_and_grants_the_reward`, `a_view_exit_destroy_takes_the_ring_and_grants_nothing`
   - partial: the requests, checks, delivery, reward roll, destroy rules, notifies and save / the third drop roll official makes only for the ground drop's parameters, and the reward cooldown the 7.2 `MiracleRingDataNotify` has no field for (072 Tasks, client recovery)
   - [x] **In-game:** `openstate 1407 1`, `give 220021 1`, then place the miracle ring from the gadget bag on open ground; the ring appears a few metres away, the bag shows a 5 s cooldown, and using it again after the cooldown retracts it with no destroy notify.
   - [ ] **In-game:** place the ring, `give 113001 15`, open the ring and deliver 15 of 113001; the reply is retcode 0, the ring changes to its delivered look, and when it finishes (the gadget dies) the rewards enter the bag, `MiracleRingDropResultNotify` carries retcode 0 and a new reward time. Placing it again from the gadget bag is refused by the 7.2 client itself, which counts the reward cooldown from that time: no `UseMiracleRingReq` goes out and the bag still holds 220021 (the server's `MIRACLE_RING_CD` (9202) is unit-tested only).
     - FAIL 2026-12-03 D-2: the client refuses the re-place after the reward itself (7-day cooldown), so no 9202 reaches the server; rest as described.
-    - FAIL 2026-12-05 B-55: the delivered ring dies by `SUB_KILL_SELF` once charged, but no `MiracleRingDropResultNotify` or `MiracleRingDataNotify` follows and nothing reaches the bag.
+    - FAIL 2026-12-05 B-55: the delivery is answered retcode 0 and the ring turns to state 201, but its `SUB_KILL_SELF` death sends no `MiracleRingDropResultNotify` or `MiracleRingDataNotify`, nothing reaches the bag and the client still thinks the ring is placed.
+    - FIX 2026-12-05 B-55: a `KillSelf` kill no longer despawns its target ahead of the queued death, so the ring's `OnDie` runs and grants the reward (world-gadget `kill_self.rs`, pinned by its `kill_self_runs_a_loose_gadget_s_die_hooks_before_it_leaves`; the game ring tests reach the reward through `die_by_script` only); not yet run in-game.
   - [x] **In-game:** place the ring, open it and offer 14 of 113001 (value 140 of the 150 needed); the 7.2 client refuses to start the transmutation itself ("Quality of added materials insufficient"), no `MiracleRingDeliverItemReq` goes out and the bag still holds all of its 113001 (the server's `MIRACLE_RING_VALUE_NOT_ENOUGH` (9201) is unit-tested only).
     - FAIL 2026-12-03 D-2: the client refuses delivering below the needed value itself; no request, so no 9201.
   - [x] **In-game:** place the ring, then attack a monster nearby; the ring disappears and `MiracleRingDestroyNotify` names its entity.
@@ -15996,7 +16017,7 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - [ ] **In-game:** in a duel against Noelle with Full Plate out, hit her active character for Physical damage; the Full Plate shield count drops first and the HP shown drops by the rest, with no relog and back to duel.
 - [x] **GCG-101** A hit's `GCGMsgSkillResult.detail_list` names the skills that changed it in official `doDamage` order (element change, flat revisions, the reaction skill on no card, multiplies, halvings, the shields that took some of it), each on the card holding it.
   - unit-tested: gcg-engine `a_hits_result_lists_the_skills_that_changed_it_in_official_order`; multi `a_skill_result_lists_the_skills_that_changed_the_hit_with_a_reaction_on_no_card`
-  - [ ] **In-game:** in a duel, equip a weapon that adds 1 to the holder's hits and use a Normal Attack; the damage shows with the weapon's bonus, and the duel goes on with no relog and back to duel.
+  - [x] **In-game:** in a duel, equip a weapon that adds 1 to the holder's hits and use a Normal Attack; the damage shows with the weapon's bonus, and the duel goes on with no relog and back to duel.
 - [x] **GCG-49** Dice and costs: element, matching and unaligned costs paid by exact selection (Omni wild), energy for bursts, tuning a card into the active element.
   - unit-tested: gcg-engine `an_element_cost_takes_its_own_face_or_omni`, `matching_cost_accepts_one_face_with_omni_wild_and_rejects_mixed`, `pay_rejects_a_selection_with_an_extra_die`, `removing_dice_keeps_the_others_in_order`, `energy_cost_requires_full_energy_and_empties_it`, `tuning_turns_a_die_into_the_active_element_and_discards_the_card`, `a_reroll_after_a_cost_keeps_each_dies_slot`; multi `a_snapshot_after_a_cost_lists_each_die_at_the_index_the_client_pays_with`
   - [x] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the selected dice disappear and the rest keep their order.
@@ -16166,7 +16187,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [x] **In-game:** use Chiori's Fluttering Hasode again until its offer holds the Tamoto already out, and pick it (unit-tested: gcg-engine `a_pick_whose_summon_is_already_out_burns_the_picked_card`, `a_pick_into_a_full_hand_burns_the_picked_card`); the picked card burns off the middle of the table, the Tamoto out keeps its place with its usages refreshed and the turn goes on.
   - [ ] **In-game:** play Bona and Cocouik with no adventure spot; the Select offer shows adventure spots, the picked one appears in your support zone at 1 Adventure Experience, and a Technique used later that round raises it to 2.
   - [x] **In-game:** play Topyas's Support; you draw 2 cards, both combat status zones show Topyas's Goodwill, and each side's next card played draws or discards one card.
-  - [ ] **In-game:** play Where Is the Unseen Razor? on an equipped weapon; the weapon card is back in your hand and the next weapon you play costs 2 dice less.
+  - [x] **In-game:** play Where Is the Unseen Razor? on an equipped weapon; the weapon card is back in your hand and the next weapon you play costs 2 dice less.
   - [ ] **In-game:** play Kid Kujirai; at the next round's start you gain an Omni die and the card moves to the opponent's support zone on both clients.
 - [x] **GCG-72** Card effects on HP: maximum HP raises, heals, revives with Satiated, and random buffs.
   - unit-tested: gcg-engine `heal_restores_hp_up_to_the_maximum_and_counts_the_healing`, `revive_brings_back_only_defeated_characters_with_its_hp`
@@ -16180,8 +16201,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** type `gcg week 231 @<uid>` (alone, it unlocks at once), challenge weekly guest Tartaglia (231, game 2311) and defeat the active character he put Riptide on; once you pick your next character, Riptide shows on it.
   - [x] **In-game:** with Keqing, use Stellar Restoration with no Lightning Stiletto in hand; the card appears in your hand, and playing it switches to Keqing and she uses the skill.
   - [x] **In-game:** type `gcg week 266 @<uid>` (alone, it unlocks at once), challenge weekly guest Sigewinne (266, game 2661) until she uses Rebound Hydrotherapy and you draw the Medium Bolstering Bubblebalm; it deals 2 Hydro to your active character and leaves your hand at once, and her side's next draw of the Small one heals.
-  - [ ] **In-game:** play Lithic Spear on a Polearm character with two Liyue party members; the weapon shows 2 Shield points and absorbs the next hit without leaving.
-    - FAIL 2026-12-05 C-38: the weapon showed 0 Shield, no Shield status appeared and two 2-damage hits went through.
+  - [x] **In-game:** play Lithic Spear on a Polearm character with two Liyue party members; the weapon shows 2 Shield points and absorbs the next hit without leaving.
 - [x] **GCG-74** Modifiers: Bond of Life against healing, cost revisions (Klee's Explosive Spark, Wagner, Albedo's field), a summon's Zeal, element shells and damage revisions.
   - unit-tested: gcg-engine `skill_use_cost_revise_makes_its_characters_skill_cheaper_and_is_used_up`, `play_card_cost_revise_applies_to_cards_with_the_tag`, `damage_revise_adds_to_its_characters_damage_while_the_condition_holds`, `an_element_shell_keeps_its_element_applied_and_takes_no_damage_of_it`, `cost_deltas_take_element_then_matching_then_unaligned_and_add_unaligned`
   - [x] **In-game:** type `gcg week 270 @<uid>` (alone, it unlocks at once), challenge weekly guest Arlecchino (270, game 2701) and let All Is Ash hit you; your hit character and Arlecchino both show Bond of Life, and a heal on yours restores 1 HP less per stack while the stacks shown drop by as much.
@@ -16190,7 +16210,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** summon Eula's Lightfall Sword, then use her Normal Attack and Elemental Skill; her energy stays put, the sword's Zeal rises by 2 each time, and at the End phase it deals 4 plus its Zeal and leaves.
   - [ ] **In-game:** with Wagner holding a material, equip a weapon; it costs no dice and Wagner shows one material less.
     - FAIL 2026-12-05 C-37: supports played from the hand (Collective of Plenty, Wagner, Parametric Transformer) never showed in the player's support zone: the server sent `card_update` then `move_card` `HAND` to `ASSIST`, and each card's proxy stayed inactive while the supports the opponent got through `add_cards` showed. Fixed for rerun: a played support now leaves the hand with `remove_cards` and joins the zone with `add_cards` (`ASSIST`, `pos` its slot), as official `GCGActionPlayCard` does.
-  - [ ] **In-game:** with Albedo's Descent of Divinity and Solar Isotoma out, switch characters and use a Normal Attack; it costs one unaligned die less and deals 1 more.
+  - [x] **In-game:** with Albedo's Descent of Divinity and Solar Isotoma out, switch characters and use a Normal Attack; it costs one unaligned die less and deals 1 more.
 - [x] **GCG-75** Cards that change what can be played: Tideseal Stone's taxed untunable card, Nasha Town's empowered cards, Nightsoul's Blessing greying out a skill.
   - unit-tested: gcg-engine `an_untunable_card_is_refused_and_an_empowered_one_tunes_to_omni`, `cost_marks_change_the_play_cost_and_empowerment_unaligns_it`, `a_not_active_skill_is_refused_as_an_attack`
   - [ ] **In-game:** with Tideseal Stone on the opponent's side, start an Action Phase; one of your hand cards costs one die more when played and the client cannot tune it.
@@ -16232,7 +16252,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** with Faruzan, use her Elemental Skill, then a Charged Attack; it costs one die less, deals Anemo, and the target shows Pressurized Collapse, which switches it back to active at the End Phase.
   - [ ] **In-game:** play Taroumaru; four Taroumaru's Savings go into your deck, and after you play two of them Taroumaru leaves and Taroumaru Enraged appears as your summon.
   - [ ] **In-game:** with Xinyan, use Sweeping Fervor; the highest cost card in your hand is discarded and Shield of Passion appears; with Central Laboratory Ruins in play its progress counts each discard and tune.
-  - [ ] **In-game:** with Yun Jin, use Opening Flourish; she gains Shield of Swirling Clouds, uses Spear Flourish on her next turn by herself, and the shield leaves with it.
+  - [x] **In-game:** with Yun Jin, use Opening Flourish; she gains Shield of Swirling Clouds, uses Spear Flourish on her next turn by herself, and the shield leaves with it.
   - [ ] **In-game:** with Kaveh and a Dendro Core on your side, use Artistic Ingenuity; before the next action Burst Scan discards your deck's top card and deals Dendro equal to its cost.
   - [ ] **In-game:** with Kazuha, use Chihayaburu on a Cryo-affected character; the team switches to the next character, Kazuha shows Midare Ranzan: Cryo, switching back to him is a fast action, and he then uses a Cryo Normal Attack by himself.
   - [ ] **In-game:** with Nilou's party of Hydro and Dendro characters, use her Elemental Skill, then trigger Bloom on the opponent; Bountiful Core appears as your summon instead of Dendro Core.
@@ -16677,7 +16697,7 @@ Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `so
 - [x] **MP-45** Mail sent through admin reaches an online player at once (`NewMailNotify`, the mail badge), and claiming adds its items to the bag.
   - unit-tested: game `a_new_mail_push_reaches_the_mailbox_and_the_badge_of_a_player_here`, `a_claim_applies_its_grant_and_then_marks_the_mail_claimed`
   - see also: FEA-67, FEA-68, FEA-74, PLT-208
-  - [ ] **In-game:** send a mail with two items to an online player through admin; the mail icon badge appears without relogging, and claiming adds both items to the bag.
+  - [x] **In-game:** send a mail with two items to an online player through admin; the mail icon badge appears without relogging, and claiming adds both items to the bag.
   - [x] **In-game:** with the mailbox closed, send a mail to the online player; a `MailChangeNotify`
     carrying it arrives before the refetch's `GetAllMailRsp`, the badge shows without a relog and
     the mailbox lists it.
@@ -16688,19 +16708,19 @@ Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `so
 - [x] **MP-47** Global mail reaches online players at once and every existing account at its next login, inside its window, and not accounts created after it.
   - unit-tested: game `a_global_mail_push_refetches_the_mailbox_of_every_player_here`; multi `global_mail_skips_players_created_after_its_filter`, `global_mail_is_delivered_once_and_only_inside_its_window`
   - see also: FEA-67, FEA-68, FEA-74, PLT-208
-  - [ ] **In-game:** send a global mail through admin; an existing account receives it at next login, and an account created afterwards does not.
+  - [x] **In-game:** send a global mail through admin; an existing account receives it at next login, and an account created afterwards does not.
   - [ ] **In-game:** with two players online, on two game servers if the region has them, send a global mail through admin; both mailboxes list it without a relog.
 - [x] **MP-48** A mail to an account not yet saved is accepted (dbgate's `player.exists`), not refused as a missing player.
   - [ ] **In-game:** create an account and log in, then before its first save send it a text mail through admin; the send succeeds and the mailbox lists it.
 - [x] **MP-49** An admin or global mail carries at most 20 items, as official muip; a game mail 50.
-  - [ ] **In-game:** send a mail with 21 items through admin; it is refused with `MAIL_ITEM_NUM_EXCEED`. With 20 items it arrives and claiming adds all twenty.
+  - [x] **In-game:** send a mail with 21 items through admin; it is refused with `MAIL_ITEM_NUM_EXCEED`. With 20 items it arrives and claiming adds all twenty.
 - [x] **MP-50** A claim stuck mid-grant is resent under its stored request id by the retry task, so the items arrive once.
   - unit-tested: game `a_claim_whose_reply_is_lost_refetches_and_lists_the_offline_ops`; multi `the_retry_task_settles_a_stuck_claim_without_a_player_request`
   - [ ] **In-game:** claim a mail's items, kill the game server before the next save, log in again; the items are in the bag once and the mail shows as claimed.
 - [x] **MP-51** Offline grants (`offline_op.add`) queue in dbgate and apply at the next login exactly once; an online player gets them at once through `OfflineOpNotify`; a replayed add with the same request id appends once.
   - unit-tested: multi `an_offline_add_replayed_with_the_same_request_id_appends_once`
-  - [ ] **In-game:** with the player logged out, grant items through admin; at the next login they are in the bag exactly one time.
-  - [ ] **In-game:** with content audit on and the player online, change the signature, then send a passing `AuditResult` for that text through admin; the new signature shows without relogging.
+  - [x] **In-game:** with the player logged out, grant items through admin; at the next login they are in the bag exactly one time.
+  - [x] **In-game:** with content audit on and the player online, change the signature, then send a passing `AuditResult` for that text through admin; the new signature shows without relogging.
 - [x] **MP-52** Friend requests across game servers: the request shows at once (`SocialPushNotify`), accepting lists both online, and a repeat ask is refused as already sent.
   - unit-tested: game `a_pair_call_goes_to_the_lower_uids_partition`, `a_social_push_reaches_the_social_cache_of_a_player_here`; multi `asking_twice_is_refused_after_the_ask_cap`
   - see also: FEA-80
@@ -16722,7 +16742,7 @@ Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `so
   - [ ] **In-game:** with `partitions = 2` and two multi processes, A and B in different partitions become friends and chat; both lists and both histories match, and after restarting one multi both still do.
 - [x] **MP-57** The friend, ask and blacklist caps come from the 7.2 pack (`CONST_VALUE_SOCIAL_CONFIG`), unless `[multi.social]` sets them.
   - unit-tested: multi `the_pack_rows_give_the_mail_and_social_caps`, `config_caps_replace_the_pack_and_unlimited_lifts_the_blacklist`, `the_7_2_pack_gives_the_official_caps_and_chat_length`
-  - [ ] **In-game:** open the friend list of an account with a few friends; the 7.2 client shows 200 as its cap next to the count.
+  - [x] **In-game:** open the friend list of an account with a few friends; the 7.2 client shows 200 as its cap next to the count.
 - [x] **MP-68** A mailbox at its cap: a new mail is refused as full while every mail holds unclaimed items, otherwise room is made by removing the soonest-expiring mail without unclaimed items; a global mail that finds the mailbox full waits for room.
   - unit-tested: multi `a_mailbox_of_unclaimed_items_at_the_cap_refuses_a_new_mail_with_full`, `making_room_removes_the_soonest_expiring_mail_without_unclaimed_items`, `a_global_mail_that_finds_the_mailbox_full_waits_for_room`
   - [ ] **In-game:** fill an account's mailbox to its cap with mails holding unclaimed items and send one more through admin; it is refused as full. Claim one mail and send again; the new mail arrives and the claimed mail closest to expiry is gone.
@@ -16848,18 +16868,18 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
   - unit-tested: sdk `shield_login_sends_both_id_and_uid`, `shield_login_without_a_device_header_answers_network_at_risk`
 - [x] **PLT-26** Failed logins are throttled per account (five in 15 minutes) and per address (IPv6 per /64), checked before the password; a throttled login answers the retry message with the minutes left; a success clears the account's failures.
   - unit-tested: sdk `an_account_is_refused_after_five_failures_in_fifteen_minutes`, `an_address_is_refused_after_its_failure_limit_until_the_window_passes`, `ipv6_addresses_in_one_slash_64_share_a_counter`, `a_successful_login_clears_the_account_failures`, `repeated_wrong_passwords_throttle_the_account_before_the_password_is_checked`, `parallel_wrong_passwords_cannot_outrun_the_account_limit`, `a_throttled_login_answers_with_the_retry_message`, `a_throttled_answer_names_the_minutes_left`
-  - [ ] **In-game:** enter a wrong password six times in a row on the client's login screen; the sixth attempt shows the too-many-attempts message, and the right password is refused until 15 minutes have passed.
+  - [x] **In-game:** enter a wrong password six times in a row on the client's login screen; the sixth attempt shows the too-many-attempts message, and the right password is refused until 15 minutes have passed.
 - [x] **PLT-27** The registration page (`/account/register`, `sdk.registration = "open"`) creates an account with the default permissions once Cloudflare Turnstile passes, fails closed when siteverify is unreachable, and allows 5 attempts per address per hour; closed registration answers 404.
   - unit-tested: sdk `registration_creates_an_account_with_the_default_permissions`, `registration_with_a_rejected_captcha_answers_400_and_creates_nothing`, `registration_fails_closed_when_siteverify_is_unreachable`, `mismatched_passwords_answer_400_and_echo_nothing`, `a_taken_username_answers_400`, `the_sixth_attempt_from_one_address_in_an_hour_answers_429`, `registration_while_closed_answers_404`, `open_registration_without_turnstile_fails_to_load`, `the_turnstile_secret_is_read_from_secret_file_without_its_newline`
   - [ ] **In-game:** with `sdk.registration = "open"` and real Turnstile keys, create an account on `/account/register` in a browser after the Turnstile widget passes, then log in with it from the client; the avatar spawns.
 - [x] **PLT-28** A ban is enforced at the gate, not at the account login: a banned account still logs in by password, session or combo, and its session and combo tokens survive the ban.
   - unit-tested: sdk `a_banned_account_logs_in_with_a_password_a_session_and_a_combo_login`, `banning_keeps_the_session_and_combo_tokens`, `password_logins_for_a_banned_account_succeed`, `granter_login_for_a_banned_account_returns_a_combo_token`
   - see also: ACC-7, ACC-8
-  - [ ] **In-game:** log in with a banned account; the login passes with no ban dialog and the client reaches the door screen.
+  - [x] **In-game:** log in with a banned account; the login passes with no ban dialog and the client reaches the door screen.
 - [x] **PLT-241** A banned account's combo token carries the ban's end and reason to the gate (a guessed token learns nothing), so entering from the door screen gets `BLACK_UID` with both (gate side: PLT-255).
   - unit-tested: sdk `a_banned_accounts_combo_learns_the_ban_end_and_reason_and_a_guess_does_not`; gate `banned_account_is_refused_with_black_uid_its_end_time_and_reason`
   - see also: PLT-211
-  - [ ] **In-game:** ban an account through the admin CLI while its client waits on the door screen with a combo token, then enter; the gate answers `BLACK_UID` and the client shows its black-uid prompt with the ban's end date and reason.
+  - [x] **In-game:** ban an account through the admin CLI while its client waits on the door screen with a combo token, then enter; the gate answers `BLACK_UID` and the client shows its black-uid prompt with the ban's end date and reason.
 - [x] **PLT-242** Setting a ban whose end is already past is refused and leaves any standing ban unchanged.
   - unit-tested: sdk `a_ban_whose_end_has_passed_is_refused_and_leaves_the_standing_ban`
 - [x] **PLT-29** Banning an online account publishes `AccountChangedNotify`, and every session of that account is closed within a second; the next connection stops at the black-uid prompt.
@@ -16869,20 +16889,20 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
 - [x] **PLT-30** Deleting an account refuses its logins and starts a grace period; reactivating inside the grace restores it with its save.
   - unit-tested: sdk `a_deleted_account_is_refused_and_reactivation_restores_it`, `deleting_a_deleted_account_keeps_its_purge_time_and_sends_nothing`, `a_login_racing_a_delete_leaves_no_token_behind`
   - see also: PLT-303
-  - [ ] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate it and log in; the avatar spawns where it stood.
+  - [x] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate it and log in; the avatar spawns where it stood.
 - [x] **PLT-243** After the grace the hourly sweep purges a deleted account, and a reactivate answers an unknown account.
   - unit-tested: sdk `reactivating_after_the_grace_is_unknown_account`, `reactivating_a_purged_account_is_unknown_account`, `the_purge_removes_accounts_past_the_grace_period`
 - [x] **PLT-31** Account permissions (`command.*` nodes) are stored per account and a change is published to every online session of the account, taking effect without a relog.
   - unit-tested: sdk `setting_permissions_sends_account_changed`, `setting_permissions_publishes_account_changed`, `replace_permissions_changes_only_accounts_holding_the_old_set`, `a_bulk_replace_over_1024_accounts_publishes_every_change`; gate `a_permissions_change_closes_nothing`
   - see also: PLT-203
-  - [ ] **In-game:** grant an account `command.*` through the admin CLI while it is in the world, then send a permission-gated chat command; it runs without a relog.
+  - [x] **In-game:** grant an account `command.*` through the admin CLI while it is in the world, then send a permission-gated chat command; it runs without a relog.
 - [x] **PLT-32** Authkeys (`<region>.<uid>.<32 alphanumerics>`) for the web pages verify to their account, uid and region; a ban or delete revokes them and a banned account is refused one.
   - unit-tested: sdk `an_authkey_carries_its_region_and_uid`, `an_issued_authkey_verifies_to_its_account_uid_and_region`, `an_expired_authkey_answers_token_error`, `banning_and_deleting_revoke_authkeys`, `a_banned_account_is_refused_an_authkey`, `an_authkey_racing_a_ban_leaves_the_session_and_combo_but_no_authkey`
 - [x] **PLT-33** Tokens are 32 alphanumerics from the OS RNG, stored only as SHA-256; the hourly sweep deletes expired tokens and prunes the login limiter.
   - unit-tested: sdk `generated_tokens_are_32_alphanumerics`, `the_stored_hash_is_the_lowercase_hex_sha256_of_the_secret`, `the_sweep_deletes_only_expired_tokens`, `the_sweep_prunes_the_login_limiter`
 - [x] **PLT-34** Every `G.sdk.*` rpc (token verify, account lookup, create, permissions, bans, delete, reactivate, authkeys, settings, audit) checks the caller's server kind and refuses other kinds with `BAD_REQUEST`.
   - unit-tested: sdk `verify_token_over_the_broker_returns_the_account_with_its_permissions`, `an_rpc_from_a_kind_outside_its_caller_column_is_refused_with_bad_request`, `a_store_failure_answers_internal_without_the_store_error`, `serving_ends_cleanly_once_shutdown_is_cancelled`
-  - [ ] **In-game:** log in on an existing account with every server up; the avatar reaches the world, so gate's token verify and game's account lookup pass the caller check.
+  - [x] **In-game:** log in on an existing account with every server up; the avatar reaches the world, so gate's token verify and game's account lookup pass the caller check.
 - [x] **PLT-244** sdk answers at most `[sdk] max_requests_in_flight` (32 by default, 0 refused) `G.sdk.*` rpcs at once per class.
   - unit-tested: sdk `max_requests_in_flight_defaults_to_32_and_refuses_0`
 - [x] **PLT-245** A game may write only its own region's `clock/<region>` setting, which multi lists.
@@ -16906,7 +16926,7 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
 - [x] **PLT-40** Every client route answers under `/hk4e_global` and bare; an unknown path or an unregistered method answers 404 with an empty body and logs one `unhandled` info line; bodies over 1 MiB are refused before the handler.
   - unit-tested: sdk `prefixed_yields_the_global_and_bare_forms`, `an_unknown_path_answers_404_with_an_empty_body`, `a_known_path_with_an_unregistered_method_answers_404`, `a_login_body_over_1_mib_is_rejected_before_the_handler`, `a_body_that_is_not_json_answers_the_groups_parameter_error`
   - [ ] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, start the 7.2 client, log in, play for 5 minutes and log out; collect every `unhandled` line and every logged path, and turn each path the client retries or blocks on into a stub.
-  - [ ] **In-game:** point the patched client at `http://` (no TLS); login still works.
+  - [x] **In-game:** point the patched client at `http://` (no TLS); login still works.
 - [x] **PLT-41** The canned SDK answers the 7.2 client needs to pass the title screen (combo config, shield config, guard ping, mi18n versions, server time, device fingerprint, `getProtocol`/`compareProtocolVersion`, `beforeVerify`, `getSwitchStatus`) are served as JSON, each overridable by `<static_dir>/<name>.json`.
   - unit-tested: sdk `every_stub_body_is_valid_json_after_placeholder_replacement`, `no_two_stubs_share_a_name`, `an_override_file_replaces_its_stub`, `an_override_that_is_not_json_fails_to_load`, `an_override_missing_a_placeholder_fails_to_load`, `every_stub_answers_json_under_each_prefix`, `granter_get_config_answers_booleans_where_the_client_parses_them`, `get_config_fills_the_country_code_per_request`, `server_time_and_mi18n_versions_answer`, `get_fp_echoes_a_sent_fingerprint`, `get_fp_makes_13_hex_when_none_is_sent`
   - [x] **In-game:** stay in the world for 10 minutes; no SDK dialog appears (the 7.2 client never requests the guard ping, so the debug log has none to answer).
@@ -16917,9 +16937,9 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
 - [x] **PLT-247** The risk check (`POST /account/risky/api/check`) answers no risk, so the login shows no captcha.
   - [ ] **In-game:** with sdk debug logging, log in by password; no captcha appears and the log shows `/account/risky/api/check` answered, with no `unhandled` line for it.
 - [x] **PLT-248** The login alert announcement and picture (`getAlertAnn`, `getAlertPic`) answer empty, so no alert pops up.
-  - [ ] **In-game:** with sdk debug logging, reach the door screen; no alert popup shows and the log has no `unhandled` line for `getAlertAnn` or `getAlertPic`.
+  - [x] **In-game:** with sdk debug logging, reach the door screen; no alert popup shows and the log has no `unhandled` line for `getAlertAnn` or `getAlertPic`.
 - [x] **PLT-249** The client's telemetry sinks (`/sdk/dataUpload`, `/crash/dataUpload`, `/apm/dataUpload`, `/common/h5log/log/batch`, `/log`, `/log/sdk/upload`, `/h5/upload`) are accepted and dropped.
-  - [ ] **In-game:** with sdk debug logging, play for five minutes; the telemetry paths are answered and none shows as `unhandled`.
+  - [x] **In-game:** with sdk debug logging, play for five minutes; the telemetry paths are answered and none shows as `unhandled`.
 - [x] **PLT-42** `GET /starlight/patchConfig` answers the server's public keys (`sdkKey`, `checkSignKey`, `useSdkRsa`) for the patch's key fetch; with no server key loaded it answers 404.
   - unit-tested: sdk `rsa_key_xml_matches_the_golden_string`, `patch_config_carries_both_keys_and_use_sdk_rsa`, `check_sign_key_is_the_spki_pem_of_the_server_key`, `check_sign_key_matches_the_committed_server_key`, `patch_config_omits_the_password_key_when_none_is_loaded`, `the_patch_config_route_answers_404_without_a_server_key`
   - see also: PLT-5
@@ -16994,10 +17014,10 @@ Crates: dispatch, transport (`ticket.rs`, `hotfix.rs`, `settings.rs`), crypto. P
   - [ ] **In-game:** run two gates, log in twice from two clients; each lands on a different gate (gate logs). Stop one gate and wait 20 s; a new login lands on the remaining one.
 - [x] **PLT-60** `/query_cur_region` is limited per client address (`cur_region_limit_per_minute`, 30 by default, 429 past it) and its sealing is capped across clients (`cur_region_max_in_flight`, 503 past it).
   - unit-tested: dispatch `query_cur_region_is_limited_per_client_address`, `query_cur_region_answers_503_while_sealing_is_at_its_cap`, `a_zero_cap_leaves_sealing_unbounded`
-  - [ ] **In-game:** with the default limit, log out and back in five times in a row; every login reaches the door screen.
+  - [x] **In-game:** with the default limit, log out and back in five times in a row; every login reaches the door screen.
 - [x] **PLT-61** dispatch registers with each configured region's node and stops when superseded; it serves `/query_security_file` and `/healthz`.
   - unit-tested: dispatch `dispatch_registers_and_heartbeats_with_the_node_of_each_configured_region`, `a_superseded_heartbeat_unregisters_every_region_then_ends_dispatch`
-  - [ ] **In-game:** with dispatch running, `curl -i http://127.0.0.1:8080/query_security_file` answers 200.
+  - [x] **In-game:** with dispatch running, `curl -i http://127.0.0.1:8080/query_security_file` answers 200.
 
 ### 14.6 KCP
 Crates: kcp. Plans: 005, 026. Milestone: M1.
@@ -17051,14 +17071,15 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
 - [x] **PLT-73** Inbound client packets are decoded per version and forwarded to the game with their head's sequence and `sent_ms`; `UnionCmdNotify` is split in order (nested unions and pings inside a union dropped); unknown cmd ids, undecodable bodies and bad entity ids are dropped and counted.
   - unit-tested: gate `the_token_request_sets_the_version_and_is_forwarded_with_its_seq`, `union_is_split_in_list_order`, `forwarded_packets_carry_the_head_sent_ms_and_union_entries_share_it`, `nested_union_entry_is_dropped`, `a_ping_inside_a_union_is_dropped`, `union_over_the_entry_limit_is_dropped`, `unknown_cmd_id_is_dropped`, `invalid_entity_id_is_dropped_as_decode`, `a_body_that_does_not_decode_is_dropped_as_decode`
   - [ ] **In-game:** open the character, inventory and map screens repeatedly for a minute; no frame is dropped as undecodable and no rate-limit close happens.
+    - FAIL 2026-12-05 D-31: each bag or map open sends 14 frames of cmd_id 27372 (field 13 packed varints), and the gate drops every one as an undecodable client packet; no rate-limit close.
 - [x] **PLT-74** Every `PingReq` after the login is forwarded to the game, which answers `PingRsp`; the gate never answers pings itself.
   - unit-tested: gate `every_ping_is_forwarded`
   - [x] **In-game:** log in and stay idle for two minutes with `log_packets` on; every `PingReq` after the login is forwarded, each `PingRsp` comes from the game, none from the gate, and the session stays up.
 - [x] **PLT-75** With `log_packets` on, every decoded message is logged both ways with its direction (union entries marked), a fan-out body is decoded back for its log line with its kind and body, and every undecodable frame or entry is logged as hex with its cmd id.
   - unit-tested: gate `log_packets_is_off_by_default`
   - see also: MP-22
-  - [ ] **In-game:** with `log_packets = true` and the gate at `debug`, log in; every decoded message appears both ways with its direction, union entries marked, in the order the client saw them.
-  - [ ] **In-game:** with `log_packets = true`, teleport to another waypoint; the client's still-unmapped 7.2 commands sent on scene load (cmd_id 9469, 1419, 7253 and 5863 together) each log one `undecodable client packet` line per send with their `cmd_id`, and the session keeps running.
+  - [x] **In-game:** with `log_packets = true` and the gate at `debug`, log in; every decoded message appears both ways with its direction, union entries marked, in the order the client saw them.
+  - [x] **In-game:** with `log_packets = true`, teleport to another waypoint; the client's still-unmapped 7.2 commands sent on scene load (cmd_id 9469, 1419, 7253 and 5863 together) each log one `undecodable client packet` line per send with their `cmd_id`, and the session keeps running.
   - [ ] **In-game:** with `RUST_LOG` at `trace` for the gate, log in; the unknown-field trace lines appear for the M1 commands the v72 schema leaves out, and the largest-body log for the login burst is under half of the KCP limit.
   - [x] **In-game:** with `log_packets = true` and the gate at `debug`, have a guest join a co-op world; the guest's `SceneTeamUpdateNotify` lines show `kind=` and a `body=`, and no `encoded elsewhere` line appears.
 - [x] **PLT-76** Per-session receive rate: official's 500 frames per 5000 ms window, judged by the first frame past the window and pro-rated; a flood is logged (`over the rate limit, kept`), told to the client in a `ServerLogNotify` and kept by default, closed with `PacketFreqTooHigh` only with `close_on_packet_flood`.
@@ -17088,7 +17109,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - unit-tested: gate `an_empty_gate_section_loads_the_defaults`, `an_unknown_gate_key_is_rejected`, `kcp_defaults_are_the_official_values`, `kcp_section_maps_every_key_onto_kcp_config`, `advertise_port_zero_is_refused_at_load`, `kcp_endpoint_follows_the_bound_port_unless_advertised`, `a_wildcard_advertise_host_or_bad_domain_is_refused`, `a_missing_key_directory_fails_at_load`
 - [x] **PLT-83** The gate exports `open_shen_gate_*` metrics: drops by reason, peaks per window, the largest body per message kind, rejections and encode drops per version and kind; hot-path warnings are throttled to powers of two.
   - unit-tested: gate `a_throttle_logs_on_powers_of_two`, `encode_drops_are_set_per_version_and_kind`, `close_labels_are_snake_case_and_bounded`, `retcodes_are_labelled_by_name`
-  - [ ] **In-game:** log in, then fetch the gate's `/metrics`; the `open_shen_gate_*` drop and peak series are present.
+  - [x] **In-game:** log in, then fetch the gate's `/metrics`; the `open_shen_gate_*` drop and peak series are present.
 - [x] **PLT-84** Live protocol fixes without a rebuild: `proto remap` moves one field of one version to another number, `proto clear` restores the compiled numbers, from stdin or `R.gate.{id}.proto.*`; with the `runtime-schema` feature `proto load` loads a `.proto` directory and reports its warnings.
   - unit-tested: gate `remap_moves_a_field_for_the_named_version`, `clear_remaps_restores_the_compiled_numbers`, `a_remap_of_an_unknown_field_is_refused`, `a_remap_to_a_number_protobuf_cannot_carry_is_refused`, `load_schema_without_the_runtime_schema_feature_is_refused`, `load_schema_returns_the_report_warnings`, `stdin_line_parses_into_a_remap_command`, `broker_requests_for_an_unknown_version_are_answered_fail`
   - [ ] **In-game:** while logged in, remap one field of a message the client sends often to a wrong number through stdin, then clear the remaps; the gate logs both commands, the message decodes wrongly while the remap is in place and correctly again after the clear, and the session stays up.
@@ -17110,17 +17131,17 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
 - [x] **PLT-255** An account ban is refused with `BLACK_UID`, its end and its reason.
   - unit-tested: gate `banned_account_is_refused_with_black_uid_its_end_time_and_reason`
   - see also: PLT-241
-  - [ ] **In-game:** ban the account through the admin CLI with a reason and an end, and log in; the account login passes, the gate answers `BLACK_UID` and the client shows the black-uid prompt with the ban's end date and reason, then stays on the title screen.
+  - [x] **In-game:** ban the account through the admin CLI with a reason and an end, and log in; the account login passes, the gate answers `BLACK_UID` and the client shows the black-uid prompt with the ban's end date and reason, then stays on the title screen.
 - [x] **PLT-256** A permanent ban's `BLACK_UID` end is 50 years out, in whole seconds.
   - unit-tested: gate `a_ban_end_time_is_whole_seconds_and_a_permanent_ban_ends_50_years_out`
-  - [ ] **In-game:** ban the account permanently through the admin CLI and log in; the gate's `BLACK_UID` carries an end 50 years out, past 2038. Record the date the client's prompt shows.
+  - [x] **In-game:** ban the account permanently through the admin CLI and log in; the gate's `BLACK_UID` carries an end 50 years out, past 2038. Record the date the client's prompt shows.
 - [x] **PLT-257** A deleted account or player is refused with `ACCOUNT_VEIRFY_ERROR`.
   - unit-tested: gate `deleted_account_is_refused_with_account_verify_error`, `deleted_player_is_refused_with_account_verify_error`
-  - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it (record which) and stays on the title screen.
+  - [x] **In-game:** delete the player through the admin CLI and log in with a still-valid combo token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it (record which) and stays on the title screen.
 - [x] **PLT-258** A region uid ban is refused with `BLACK_UID`, the banned uid, its end and its reason.
   - unit-tested: gate `banned_uid_is_refused_with_black_uid_its_uid_end_time_and_reason`, `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does`
   - see also: PLT-117
-  - [ ] **In-game:** region-ban the uid through the admin CLI with a reason and log in; the client shows the black-uid prompt with the banned uid on its UID line, the ban's end date and reason. Ban it permanently and record the date the prompt shows for the end 50 years out.
+  - [x] **In-game:** region-ban the uid through the admin CLI with a reason and log in; the client shows the black-uid prompt with the banned uid on its UID line, the ban's end date and reason. Ban it permanently and record the date the prompt shows for the end 50 years out.
 - [x] **PLT-88** An unreachable sdk is asked again every second until a retry window ends before KCP's idle close, then answered `FAIL`; an unreachable dbgate answers `FAIL`.
   - unit-tested: gate `an_sdk_reached_before_the_deadline_is_asked_again_and_verifies`, `unreachable_sdk_is_refused_with_fail_when_the_retry_window_ends`, `the_sdk_retry_window_ends_a_retry_before_the_kcp_idle_close`, `unreachable_dbgate_is_refused_with_fail`, `only_an_unreached_sdk_is_asked_again`
   - [ ] **In-game:** stop sdk, then log in with a still-valid combo token; the client waits on the title screen, the gate log shows the sdk request failing about once a second, and after about 29 s the client shows its prompt for `FAIL` (record which) instead of a timeout; with sdk started again within that time, the login goes through.
@@ -17619,10 +17640,10 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-203** `account create` (password from stdin), `account get`, and `account permissions` / `permissions-replace`, guarded so a caller can only grant (or create an account with) what it covers.
   - unit-tested: transport `create_account_passes_the_request_to_sdk`, `create_account_is_refused_when_the_caller_does_not_cover_the_permissions`, `set_permissions_is_refused_when_the_caller_does_not_cover_the_new_set`, `the_guard_refuses_replacing_a_set_the_caller_does_not_cover`, `the_guard_lets_any_caller_add_denials`; admin `a_bulk_replace_keeps_both_sets`
   - see also: PLT-31
-  - [ ] **In-game:** `printf '%s\n' "$PW" | open-shen-cli account create tester`; log in with tester and that password from the 7.2 client; the account reaches the world.
-  - [ ] **In-game:** `open-shen-cli account permissions <id> command.*` while the player is online; a chat command to the Server contact now runs.
+  - [x] **In-game:** `printf '%s\n' "$PW" | open-shen-cli account create tester`; log in with tester and that password from the 7.2 client; the account reaches the world.
+  - [x] **In-game:** `open-shen-cli account permissions <id> command.*` while the player is online; a chat command to the Server contact now runs.
   - [ ] **In-game:** with a token that holds only `admin.account.permissions` and `command.give`, `account permissions <id> command.*` answers permission denied naming `command.*`, and a chat command other than give still does not run.
-  - [ ] **In-game:** `open-shen-cli account permissions-replace command.give command.*` while an account holding exactly `command.give` is online; a chat command other than give now runs.
+  - [x] **In-game:** `open-shen-cli account permissions-replace command.give command.*` while an account holding exactly `command.give` is online; a chat command other than give now runs.
 - [x] **PLT-204** `player give` reaches the game holding an online player (the CLI prints the game's line) and queues an offline grant through multi for a logged-out one ("queued for next login").
   - unit-tested: transport `an_online_grant_goes_to_the_game_holding_the_player`, `an_offline_grant_is_queued_through_multi`, `an_unsettled_offline_add_is_resent_once_under_the_same_request_id`, `not_here_locates_again_once`, `a_grant_after_a_second_not_here_is_queued_through_multi`; cli `give_parses_uid_item_and_default_count`
   - [x] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`; the CLI prints the game's line and Mora rises by 1000 in the open bag.
@@ -17666,23 +17687,25 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** `open-shen-cli player kick <uid>` while the player is in the world; the client shows the disconnect prompt.
 - [x] **PLT-298** `server announce <seconds> <text>` shows a banner on every client of the region.
   - unit-tested: transport `announce_publishes_one_topic_with_a_nonzero_config_id`
-  - [ ] **In-game:** `open-shen-cli server announce 60 "Maintenance soon"`; every logged-in client shows the banner.
+  - [x] **In-game:** `open-shen-cli server announce 60 "Maintenance soon"`; every logged-in client shows the banner.
 - [x] **PLT-299** `server list [--kind]` lists the region's servers by kind and state, and `server count` prints the online total then each game's count.
   - unit-tested: transport `online_count_prints_the_total_then_each_game`, `list_servers_passes_the_kind`; admin `a_server_shows_its_kind_label_and_state`
-  - [ ] **In-game:** with one client logged in, `open-shen-cli server count` prints 1 online for the game holding it, and `server list --kind game` lists that game as live.
+  - [x] **In-game:** with one client logged in, `open-shen-cli server count` prints 1 online for the game holding it, and `server list --kind game` lists that game as live.
 - [x] **PLT-300** `server quest-report [--json] [--main <id>]` prints the lowest live game's quest report.
   - [x] **In-game:** `open-shen-cli server quest-report` prints the live report of the lowest game, and `--json --main 353` prints only main quest 353 as JSON.
 - [x] **PLT-208** `player mail` sends a mail with items to the uid's multi partition, its claim counted under `--item-limit-type` (none when left out; FEA-72); `mail global send|revoke` sends a region-wide mail with a window that accounts created later never get.
   - unit-tested: transport `mail_goes_to_the_partition_owning_the_uid`, `mail_to_an_unknown_player_is_not_found`, `a_text_mail_keeps_the_ops_item_limit_type`; cli `mail_items_parse_as_id_and_count`, `a_global_mail_needs_an_end`, `a_mail_takes_an_item_limit_type_and_none_when_left_out`; admin `a_global_mail_carries_its_window_and_text_body`, `every_run_op_variant_converts_to_the_internal_op`
   - see also: MP-45, MP-47
-  - [ ] **In-game:** `open-shen-cli player mail <uid> Hi Welcome --item 202:1000`; the mail shows in the in-game mailbox and claiming it adds 1000 Mora.
+  - [x] **In-game:** `open-shen-cli player mail <uid> Hi Welcome --item 202:1000`; the mail shows in the in-game mailbox and claiming it adds 1000 Mora.
   - [ ] **In-game:** `open-shen-cli mail global send Patch Sorry --item 201:300 --end <in a week>` while a player is in the world; the mail shows in the mailbox; an account created after the send never gets it; `mail global revoke <id>` removes it from mailboxes that had not read it.
+    - FAIL 2026-12-05 D-32: `mail global revoke` answers ok, yet an account that received both mails at login and never opened them still lists them, live and after a relog.
 - [x] **PLT-209** `player find` and `player status` look players up by nickname or account and report where each is (online, save-wait, offline).
   - unit-tested: transport `find_players_asks_the_named_regions_dbgate`, `player_status_returns_each_location`, `player_status_without_uids_is_a_bad_argument`, `player_status_reports_a_stored_uid_node_lacks_as_offline`; admin `presence_maps_each_state`, `find_players_keeps_its_key_and_limit`; cli `find_takes_exactly_one_key_and_a_limit_beside_it`; game `every_player_save_carries_the_nickname_and_level_for_the_row`
   - [x] **In-game:** with uid U online and V logged out, `open-shen-cli player find --nickname <U's name>` prints U's uid, and `player status U V` prints U online on its game and V offline.
 - [x] **PLT-210** `player export` writes a logged-out player's last save to a file and `player import --expected-version` replaces the stored player with it, including deleting blocks the export lacks.
   - unit-tested: admin `an_exported_player_round_trips_through_the_api_export`, `an_export_of_another_format_is_a_bad_argument`; cli `import_needs_the_expected_version`, `an_export_prints_without_its_blobs`
   - [ ] **In-game:** export a logged-out player with `open-shen-cli player export <uid> save.bin`, log in and walk far away, log out, `player import <uid> save.bin --expected-version <v>` with the current version; log in; the avatar stands where it stood at export.
+    - FAIL 2026-12-05 D-33: the import answers `admin may not call block.save`, yet the player record is already replaced (the next login stands on the export spot) while the blocks stay.
   - [ ] **In-game:** export a logged-out player, log in and play until the region database holds more `block` rows for the uid than the export has blocks, log out, import the export; the row count matches the export again, and the next login reaches the world in the exported state.
 - [x] **PLT-211** `account ban <id> [--until] [--reason]` (permanent without `--until`) kicks the account's online player and stops the next login at the black-uid prompt; `account unban` lifts it.
   - unit-tested: cli `a_ban_without_until_is_permanent`; admin `bans_carry_their_end_and_reason`, `an_account_keeps_its_standing`
@@ -17702,7 +17725,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-212** `maintenance set|clear <region>` writes or clears the region's runtime maintenance window.
   - unit-tested: cli `maintenance_times_parse_as_rfc3339`; admin `a_maintenance_window_parses_its_allowed_ips`
   - see also: PLT-250
-  - [ ] **In-game:** `open-shen-cli maintenance set <region> --begin <now> --end <in an hour> --message test`; a new login shows the maintenance dialog with the message; `maintenance clear <region>`; login works again; `audit list` shows both operations with the token's name.
+  - [x] **In-game:** `open-shen-cli maintenance set <region> --begin <now> --end <in an hour> --message test`; a new login shows the maintenance dialog with the message; `maintenance clear <region>`; login works again; `audit list` shows both operations with the token's name.
 - [x] **PLT-304** `audit list` shows every admin operation with its token's name (run by PLT-212's check).
   - unit-tested: cli `audit_rows_print_one_line_each`; admin `audit_reads_keep_their_filter_and_rows`
 - [x] **PLT-213** `activity calendar set activity` (with `--cond` conditions) and `activity calendar remove` open and close an event without a restart.
@@ -18416,7 +18439,9 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - partial: the reward entries' city lists are filled per type from official `hasReward`, the tribe lists by the same rule over the tribe tables (beyond 3.4, assumption q257; no tribe hunting reward) / the bools 2, 3 and 10 (3.4's new request and bounty flags in some order) have no located reader
   - [x] **In-game:** `openstate 800 1`, `give 315 400` so Mondstadt reaches level 2 with its level rewards unclaimed, then open the map; Mondstadt's reputation entry shows its reward mark. Claim both level rewards on the reputation page and reopen the map; the mark is gone.
   - [ ] **In-game:** in Natlan, `openstate 5006 1`, `give 319 500` so the Hookwalker tribe (1) reaches level 1 with its level reward unclaimed, then open the map; the Natlan reputation entry shows its reward mark. Claim the level reward on the tribe page and reopen the map; the mark is gone.
+    - FAIL 2026-12-05 B-60: `give 319 500` answers `refused with retcode -1`, so the tribe does not level up and the map shows no reward mark; the three `GetCityReputationInfoReq` for city 6 on the map open answer retcode -1.
     - FAIL 2026-12-05 PRO-97: `give 319 500` is refused with retcode -1 (no tribe reputation exp item is grantable), so no tribe level reward waits.
+    - Fixed for rerun: 319 to 324 are tribe exp items (ACC-337), and city 6 answers its info with every page closed (FEA-315).
   - [ ] **In-game:** `openstate 800 1`, take and finish one Mondstadt bounty so a reputation level reward is ready, then open the map; the reputation entry shows the new request and bounty marks and the reward dot.
     - waiting: client recovery (a runtime read of the 7.2 client: only the client's scripts reach the getters of `GetCityReputationMapInfoRsp` bools 2, 3 and 10, 009 12-04; live trace 11-28: opening the map calls none of them)
 - [x] **PRO-167** `GetCityReputationInfoRsp` (21262) carries `CityReputationInfo`'s taken and finished parent quest lists.

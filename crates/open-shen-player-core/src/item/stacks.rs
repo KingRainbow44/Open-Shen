@@ -73,8 +73,8 @@ pub fn count(world: &World, player: Entity, item: ItemId) -> u32 {
 pub struct ActivityCoins(pub(crate) BTreeMap<ItemId, u32>);
 
 impl ActivityCoins {
-    /// Activity coins 7.2 avatar picks are priced in and no kind keeps; official has more.
-    pub const IDS: [ItemId; 8] = [
+    /// Coins no kind keeps: 7.2 avatar picks' prices and 168 (shop 1041's); official has more.
+    pub const IDS: [ItemId; 9] = [
         ItemId(115),
         ItemId(127),
         ItemId(128),
@@ -82,6 +82,7 @@ impl ActivityCoins {
         ItemId(139),
         ItemId(151),
         ItemId(152),
+        ItemId(168),
         ItemId(190),
     ];
 
@@ -104,7 +105,7 @@ impl CurrencyDebt {
     }
 }
 
-/// Writes what is owed of `currency`; Resin and Legendary Key carry no debt and are left alone.
+/// Writes what is owed of `currency`; a currency with no debt prop is left alone.
 pub fn set_debt(world: &mut World, player: Entity, currency: Currency, owed: u32) {
     let Some(debt_prop) = currency.debt_prop() else {
         warn!("{currency:?} carries no debt; {owed} not set");
@@ -189,6 +190,12 @@ impl ItemHistory {
     }
 }
 
+// The 7.2 client's Beyond coin codes, which base `retcode.proto` lacks.
+const BEYOND_COSTUME_GACHA_COIN_EXCEED_LIMIT: Retcode = Retcode(16013);
+const BEYOND_COSTUME_GACHA_COIN_NOT_ENOUGH: Retcode = Retcode(16014);
+const BEYOND_COSTUME_TRANS_COIN_EXCEED_LIMIT: Retcode = Retcode(16019);
+const BEYOND_COSTUME_TRANS_COIN_NOT_ENOUGH: Retcode = Retcode(16020);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Currency {
     Primogem,
@@ -198,10 +205,13 @@ pub enum Currency {
     Resin,
     LegendaryKey,
     GcgCoin,
+    MusicGameBookCoin,
+    BeyondCostumeGachaCoin,
+    BeyondCostumeTransCoin,
 }
 
 impl Currency {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 10] = [
         Self::Primogem,
         Self::Mora,
         Self::Genesis,
@@ -209,9 +219,12 @@ impl Currency {
         Self::Resin,
         Self::LegendaryKey,
         Self::GcgCoin,
+        Self::MusicGameBookCoin,
+        Self::BeyondCostumeGachaCoin,
+        Self::BeyondCostumeTransCoin,
     ];
 
-    /// 205 is the 7.2 card game coin (`UI_GcgIcon_CardCurrency`); 3.4 has no such item.
+    /// Past 3.4: 205 card game, 207 music game book, 232 and 234 the Beyond exchange coins.
     pub const fn item_id(self) -> ItemId {
         ItemId(match self {
             Self::Primogem => 201,
@@ -221,6 +234,9 @@ impl Currency {
             Self::Resin => 106,
             Self::LegendaryKey => 107,
             Self::GcgCoin => 205,
+            Self::MusicGameBookCoin => 207,
+            Self::BeyondCostumeGachaCoin => 232,
+            Self::BeyondCostumeTransCoin => 234,
         })
     }
 
@@ -233,10 +249,13 @@ impl Currency {
             Self::Resin => PlayerProp::Resin,
             Self::LegendaryKey => PlayerProp::LegendaryKey,
             Self::GcgCoin => PlayerProp::GcgCoin,
+            Self::MusicGameBookCoin => PlayerProp::MusicGameBookCoin,
+            Self::BeyondCostumeGachaCoin => PlayerProp::BeyondCostumeGachaCoin,
+            Self::BeyondCostumeTransCoin => PlayerProp::BeyondCostumeTransCoin,
         }
     }
 
-    /// Resin and Legendary Key never carry debt.
+    /// Resin, Legendary Key and the music game book coin (no 7.2 wait-sub prop) never carry debt.
     pub const fn debt_prop(self) -> Option<PlayerProp> {
         match self {
             Self::Primogem => Some(PlayerProp::WaitSubHcoin),
@@ -244,7 +263,9 @@ impl Currency {
             Self::Genesis => Some(PlayerProp::WaitSubMcoin),
             Self::RealmCurrency => Some(PlayerProp::WaitSubHomeCoin),
             Self::GcgCoin => Some(PlayerProp::WaitSubGcgCoin),
-            Self::Resin | Self::LegendaryKey => None,
+            Self::BeyondCostumeGachaCoin => Some(PlayerProp::WaitSubBeyondCostumeGachaCoin),
+            Self::BeyondCostumeTransCoin => Some(PlayerProp::WaitSubBeyondCostumeTransCoin),
+            Self::Resin | Self::LegendaryKey | Self::MusicGameBookCoin => None,
         }
     }
 
@@ -263,6 +284,9 @@ impl Currency {
             Self::Resin => Retcode::RESIN_NOT_ENOUGH,
             Self::LegendaryKey => Retcode::LEGENDARY_KEY_NOT_ENOUGH,
             Self::GcgCoin => Retcode::GCG_COIN_NOT_ENOUGH,
+            Self::MusicGameBookCoin => Retcode::MUSIC_GAME_BOOK_COIN_NOT_ENOUGH,
+            Self::BeyondCostumeGachaCoin => BEYOND_COSTUME_GACHA_COIN_NOT_ENOUGH,
+            Self::BeyondCostumeTransCoin => BEYOND_COSTUME_TRANS_COIN_NOT_ENOUGH,
         }
     }
 
@@ -276,6 +300,9 @@ impl Currency {
             Self::Resin => Retcode::RESIN_EXCEED_LIMIT,
             Self::LegendaryKey => Retcode::LEGENDARY_KEY_EXCEED_LIMIT,
             Self::GcgCoin => Retcode::GCG_COIN_EXCEED_LIMIT,
+            Self::MusicGameBookCoin => Retcode::MUSIC_GAME_BOOK_COIN_EXCEED_LIMIT,
+            Self::BeyondCostumeGachaCoin => BEYOND_COSTUME_GACHA_COIN_EXCEED_LIMIT,
+            Self::BeyondCostumeTransCoin => BEYOND_COSTUME_TRANS_COIN_EXCEED_LIMIT,
         }
     }
 
@@ -300,7 +327,7 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::Harness;
-    use crate::item::{Cost, GrantReport, add_mcoin, check_cost, grant};
+    use crate::item::{Cost, GrantReport, add_mcoin, check_cost, check_grant, grant, pay};
 
     const UID: Uid = Uid(10001);
 
@@ -359,6 +386,9 @@ mod tests {
             (Currency::Resin, 661),
             (Currency::LegendaryKey, 8002),
             (Currency::GcgCoin, 12101),
+            (Currency::MusicGameBookCoin, 1651),
+            (Currency::BeyondCostumeGachaCoin, 16013),
+            (Currency::BeyondCostumeTransCoin, 16019),
         ];
         assert_eq!(codes, golden);
     }
@@ -408,6 +438,24 @@ mod tests {
                 PlayerProp::GcgCoin,
                 Retcode::GCG_COIN_NOT_ENOUGH,
             ),
+            (
+                Currency::MusicGameBookCoin,
+                207,
+                PlayerProp::MusicGameBookCoin,
+                Retcode::MUSIC_GAME_BOOK_COIN_NOT_ENOUGH,
+            ),
+            (
+                Currency::BeyondCostumeGachaCoin,
+                232,
+                PlayerProp::BeyondCostumeGachaCoin,
+                Retcode(16014),
+            ),
+            (
+                Currency::BeyondCostumeTransCoin,
+                234,
+                PlayerProp::BeyondCostumeTransCoin,
+                Retcode(16020),
+            ),
         ];
         let ours: Vec<_> = Currency::ALL
             .into_iter()
@@ -443,6 +491,15 @@ mod tests {
             (Currency::Resin, None),
             (Currency::LegendaryKey, None),
             (Currency::GcgCoin, Some(PlayerProp::WaitSubGcgCoin)),
+            (Currency::MusicGameBookCoin, None),
+            (
+                Currency::BeyondCostumeGachaCoin,
+                Some(PlayerProp::WaitSubBeyondCostumeGachaCoin),
+            ),
+            (
+                Currency::BeyondCostumeTransCoin,
+                Some(PlayerProp::WaitSubBeyondCostumeTransCoin),
+            ),
         ];
         assert_eq!(debt_props, golden);
         for (currency, prop) in golden {
@@ -598,6 +655,71 @@ mod tests {
             assert_eq!(refused, Err(ChargeBackError::NoDebt(currency)));
         }
         assert_eq!(count(&harness.world, player, ItemId(107)), 1);
+    }
+
+    #[test]
+    fn the_music_game_book_coin_is_granted_and_spent_as_its_prop() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let coins = |count| {
+            Cost(vec![ItemCount {
+                item: ItemId(207),
+                count,
+            }])
+        };
+        let one_book = [ItemCount {
+            item: ItemId(207),
+            count: 600,
+        }];
+        let reason = ActionReasonType::GM;
+
+        let checked = check_grant(&mut harness.world, player, &one_book, reason.into());
+        let report = grant(&mut harness.world, player, &one_book, reason.into());
+        let granted = props_sent(&mut harness);
+
+        assert_eq!(checked, Ok(()));
+        assert_eq!(report.obtained[0].count, 600);
+        assert_eq!(count(&harness.world, player, ItemId(207)), 600);
+        assert_eq!(granted[&PlayerProp::MusicGameBookCoin.id()], 600);
+
+        let short = check_cost(&harness.world, player, &coins(601), reason);
+        let token = check_cost(&harness.world, player, &coins(600), reason).unwrap();
+        pay(&mut harness.world, token);
+        let paid = props_sent(&mut harness);
+
+        assert_eq!(short.unwrap_err(), Retcode::MUSIC_GAME_BOOK_COIN_NOT_ENOUGH);
+        assert_eq!(count(&harness.world, player, ItemId(207)), 0);
+        assert_eq!(paid[&PlayerProp::MusicGameBookCoin.id()], 0);
+    }
+
+    #[test]
+    fn the_beyond_exchange_coins_are_granted_onto_their_7_2_props() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let coins = [
+            ItemCount {
+                item: ItemId(232),
+                count: 5,
+            },
+            ItemCount {
+                item: ItemId(234),
+                count: 7,
+            },
+        ];
+
+        let report = grant(
+            &mut harness.world,
+            player,
+            &coins,
+            ActionReasonType::GM.into(),
+        );
+        let granted = props_sent(&mut harness);
+
+        assert_eq!(report.obtained.len(), 2);
+        assert_eq!(count(&harness.world, player, ItemId(232)), 5);
+        assert_eq!(count(&harness.world, player, ItemId(234)), 7);
+        assert_eq!(granted[&10065], 5);
+        assert_eq!(granted[&10061], 7);
     }
 
     #[test]
