@@ -11535,6 +11535,10 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - crates: player-watcher (`table/item.rs`)
   - see also: FUT-13
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, clear a domain for 20 Original Resin; mission 72004 shows 20/150 and cross mission 73006 20/1200. Claim a normal boss's reward for 40 more; they show 60/150 and 60/1200, and a relog keeps both.
+  - [ ] **In-game:** with mission 72004 finished at 150/150, pay 40 more Original Resin and relog; it
+    still reads 150/150.
+    - FAIL 2026-12-06 B-72: 72004 went 140 to 160 on a 20 resin claim and was sent `FINISHED` at 160;
+      after a further 40 resin claim and a relog it read 200/150.
 - [x] **FEA-47** Monster-death and weekly boss missions count for every player who fought the monster, host and guest alike in co-op (`MpMonsterKilled`, `BossKilledByHate`).
   - crates: player-watcher, game (`seam/watcher.rs`)
   - [ ] **In-game:** in co-op, defeat the open-world weekly boss of scene 3 group 133002259 (config
@@ -16141,10 +16145,6 @@ Crates: feature-gcg (`scene.rs`, `tavern.rs`, `week.rs`), game seam `tavern.rs`,
   - see also: PRO-294
   - [ ] **In-game:** at Invokation level 2 or 3, in a week whose guests were rolled and unlocked without a clock shift, relog and open the weekly guest list; it lists four guests, one unlocking per day from Monday (from level 4 all four on Monday, as official), those of later days with their unlock day (7.2: `unlock_time` at 1 of each locked guest in `GCGWeekChallengeInfoNotify`).
   - [x] **In-game:** open the card game handbook's weekly guest page after beating one guest; that guest's row reads Challenge Complete and the unbeaten unlocked guests still offer Navigate. The 7.2 page shows no guest count: the `0/0` under the guests is the weekly reward bar, the blocked check below.
-    - FAIL 2026-12-05 C-40: after Marjorie (uid 50) and Xilonen (uid 59) were beaten the page's count
-      still reads 0/0, also after a relog. Reworded for rerun: the `0/0` is the Sennight Gauntlet
-      reward bar (open question 2), not a guest count; an earlier run saw a beaten guest's row read
-      Challenge Complete, also after a relog, while that bar read 0/0.
   - [ ] **In-game:** open the card game handbook's weekly guest page after a card game reward of Lucky Coins this week; the progress bar shows this week's Lucky Coins out of the level's weekly cap (2400 at level 1).
     - blocked: human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap, which 3.4 lacks)
     - partial: the bar reads the `GCGWeekRewardExcelConfigData` row at or below the notify's `uint32` at 15 and the count of that row's first item in the `ItemParam` list at 4, against the item's `EIJJFPIGGEL` (074 "Weekly guests") / nothing is sent at 4 or 15
@@ -16420,7 +16420,6 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** summon Eula's Lightfall Sword, then use her Normal Attack and Elemental Skill; her energy stays put, the sword's Zeal rises by 2 each time, and at the End phase it deals 4 plus its Zeal and leaves.
     - FAIL 2026-12-06 C-47: Eula gains no Energy from Icetide Vortex or her Normal Attack with no Lightfall Sword out (no energy `token_change` for her in the packs, pips stay empty), so the Burst never unlocks and the sword can't be summoned.
   - [x] **In-game:** with Wagner holding at least as many Forging Billets as a weapon's dice cost, equip that weapon; it costs no dice and Wagner shows that many billets less (a 2-cost weapon takes his 2 starting billets).
-    - FAIL 2026-12-05 C-37: supports played from the hand (Collective of Plenty, Wagner, Parametric Transformer) never showed in the player's support zone: the server sent `card_update` then `move_card` `HAND` to `ASSIST`, and each card's proxy stayed inactive while the supports the opponent got through `add_cards` showed. Fixed for rerun: a played support now leaves the hand with `remove_cards` and joins the zone with `add_cards` (`ASSIST`, `pos` its slot), as official `GCGActionPlayCard` does.
   - [x] **In-game:** with Albedo's Descent of Divinity and Solar Isotoma out, switch characters and use a Normal Attack; it costs one unaligned die less and deals 1 more.
 - [x] **GCG-75** Cards that change what can be played: Tideseal Stone's taxed untunable card, Nasha Town's empowered cards, Nightsoul's Blessing greying out a skill.
   - unit-tested: gcg-engine `an_untunable_card_is_refused_and_an_empowered_one_tunes_to_omni`, `cost_marks_change_the_play_cost_and_empowerment_unaligns_it`, `a_not_active_skill_is_refused_as_an_attack`
@@ -17554,8 +17553,6 @@ Crates: transport (`tunnel/`), gate, game. Plans: 013, 027, 030. Milestones: M1,
   - see also: PLT-100
   - [x] **In-game:** log in two clients on two accounts through the same gate to the same game; both avatars spawn and the gate log still shows one tunnel.
   - [x] **In-game:** on the all-in-one with two clients logged in, freeze the server process for 21 s (`kill -STOP <pid>`, wait, `kill -CONT <pid>`); both clients keep playing, and the log shows no `tunnel to game 1 lost: PingTimeout` and no node `game 1 down (heartbeat_missed)`.
-    - FAIL 2026-12-05 CAT-4: under a load average of about 45 the all-in-one logged nothing for 21 s, then both tunnel ends lost on `PingTimeout` at the same instant and node took every server down on `heartbeat_missed`, closing all sessions.
-    - Fixed for rerun: the whole process had stalled, and with it the in-process peer's pings and every heartbeat, so the first liveness checks after it counted the stall as silence. The tunnel and node now leave a check over 3 s after the previous one out of the silence. Only heartbeats are forgiven: node's pending logins, holds and recovery window still count the stall.
 - [x] **PLT-141** Tunnel endpoints: `mem:` in the all-in-one, `unix:`, and `tcp:` over TLS 1.3 pinned to the game's per-process self-signed certificate; a host name endpoint is resolved at each dial and never bound.
   - unit-tested: transport `endpoints_parse_and_print_back`, `a_host_name_endpoint_is_never_bound`, `a_host_name_endpoint_resolves_when_dialed`, `pinned_verifier_accepts_the_pinned_certificate`, `pinned_verifier_refuses_any_other_certificate`, `pinned_verifier_refuses_tls12_signatures`, `session_messages_flow_both_ways_over_a_memory_endpoint`, `session_messages_flow_both_ways_over_a_tcp_endpoint_advertised_by_host_name`, `session_messages_flow_both_ways_over_a_unix_socket_endpoint`, `a_gate_pinned_to_another_certificate_never_sends_its_token`
   - [ ] **In-game:** with gate and game as separate processes (`listen = "tcp:..."`), log in fresh and walk for a minute; the avatar spawns and moves, and the gate log shows one TLS tunnel to the game.
@@ -18592,8 +18589,8 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - unblocked: `need_begin_time` is 8 (`is_limit` 14, `config_need_begin_time` 12) and `need_player_level` 11 (`config_need_player_level` 7, `is_limit` 11), from the unable-to-begin notice dialog (009 11-28-2026 15:50:44)
   - unit-tested: proto-v72 `v72_chapter_state_notify_carries_the_begin_time_at_8`, `v72_chapter_state_notify_carries_the_player_level_at_11`; player-quest `an_under_level_chapter_names_the_level_it_needs`, `an_unable_to_begin_chapter_whose_level_is_met_names_no_level_lock`, `a_begun_chapter_names_no_requirement`
   - partial: the level lock is sent on `UnableToBegin`, the in-activity level while the chapter is pre-open (QST-296) / the begin time lock never is (every 7.2 `needBeginTimeStr` is in the past, the latest 2024-07-01) (058 11-28-2026)
-  - [ ] **In-game:** at Adventure Rank below 28, run `quest accept 102001 --force` (chapter 1103's begin quest); the gate trace shows `ChapterStateNotify` (21105) with state 1 and field 11 holding 28 at 7 and the bool at 11 set, and after the chapter notice dialog a second window opens, which the 7.2 client opens only for that bool (0x150A942C0); write down what the window is. The notice dialog's Adventure Rank 28 line proves nothing about field 11: the 7.2 client works it out from the chapter row.
-    - FAIL 2026-12-06 C-45: `quest accept 102001 --force` at Adventure Rank 2 sent `ChapterStateNotify` for 1103 with state BEGIN and no `need_player_level`, and the client showed the chapter's Started dialog with no second window; the forced accept skips the level gate.
+  - [ ] **In-game:** at Adventure Rank below 28, run `quest accept 102001` without `--force` (chapter 1103's begin quest; a forced accept skips the chapter's level gate); the gate trace shows `ChapterStateNotify` (21105) with state 1 and field 11 holding 28 at 7 and the bool at 11 set, and after the chapter notice dialog a second window opens, which the 7.2 client opens only for that bool (0x150A942C0); write down what the window is. The notice dialog's Adventure Rank 28 line proves nothing about field 11: the 7.2 client works it out from the chapter row.
+    - FAIL 2026-12-06 C-45: `quest accept 102001 --force` at Adventure Rank 2 sent `ChapterStateNotify` for 1103 with state BEGIN and no `need_player_level`, and the client showed the chapter's Started dialog with no second window. Reworded for rerun: `--force` is the GM forced accept, which skips the chapter's level gate by design; the check now accepts without it.
   - [ ] **In-game:** open a story chapter whose Adventure Rank requirement is not met; the quest page shows the rank it needs.
 - [x] **PRO-165** A quest time var change reaches the 7.2 client, which lacks `QuestUpdateQuestTimeVarNotify`: the change also sends the parent's `FinishedParentQuestUpdateNotify` (26691), whose `time_var_map` carries the whole map. The official notify still goes out for clients that have it.
   - unit-tested: player-quest `a_time_var_change_also_sends_its_parent_carrying_the_map`
