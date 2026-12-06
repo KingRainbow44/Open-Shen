@@ -4499,7 +4499,7 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     through `SetGadgetStateByConfigId`, so it shows open with option 171 again. Waits on the ability
     invoke path and `Server/GadgetController.json` in the pack, which let the hole's controller
     drive it to `GearAction1`.
-  - [ ] **In-game:** solve an elemental torch puzzle in the open world; each lit torch stays lit and
+  - [x] **In-game:** solve an elemental torch puzzle in the open world; each lit torch stays lit and
     the chest appears when all are lit.
 - [x] **WLD-191** Gadget create calls (`CreateGadget`, `CreateGadgetByConfigIdByPos`,
   `CreateGadgetWithGlobalValue`, `CreateGadgetByParamTable`, `CreateGadgetWave`, `CreateGather`)
