@@ -56,7 +56,7 @@ fn process(
 ) -> Result<(), CloseReason> {
     static TOO_LARGE: Throttle = Throttle::new();
     static COMPRESSED: Throttle = Throttle::new();
-    if message.len() > core.shared.max_message_bytes {
+    if message.len() > core.shared.max_inbound_bytes {
         if let Some(count) = TOO_LARGE.hit() {
             let len = message.len();
             warn!("packet is too large: {len} bytes, dropped ({count} so far)");
@@ -534,7 +534,7 @@ mod tests {
     #[test]
     fn oversized_message_is_dropped_and_the_session_stays() {
         let mut core = detected(LimitsConfig::default());
-        let actions = run(&mut core, vec![0; 297_841]);
+        let actions = run(&mut core, vec![0; 300_033]);
         assert!(matches!(
             actions[..],
             [InboundAction::Drop(DropReason::TooLarge)]

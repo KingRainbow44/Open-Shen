@@ -317,16 +317,23 @@ mod tests {
 
     use kcp::Kcp;
     use open_shen_kcp::{CONNECT_DATA, HANDSHAKE_LEN, Handshake, KcpConfig};
+    use open_shen_proto::game::ability_invoke_entry::AbilityData;
+    use open_shen_proto::game::{
+        AbilityInvokeArgument, AbilityInvokeEntry, ClientAbilityChangeNotify, PacketHead,
+    };
+    use open_shen_proto::{Message, Packet, Version};
     use rand::SeedableRng;
     use rand::rngs::StdRng;
     use tokio::task::JoinHandle;
     use tokio::time::timeout;
 
     use super::*;
-    use crate::config::LimitsConfig;
+    use crate::config::{KcpSection, LimitsConfig, max_inbound_bytes, max_message_bytes};
     use crate::routing::testing::idle_routing;
-    use crate::session::testing::shared;
-    use crate::session::{SessionCore, SessionTask};
+    use crate::session::frame::write_frame;
+    use crate::session::inbound::{InboundAction, process_inbound};
+    use crate::session::testing::{core, region_pad, shared};
+    use crate::session::{GateShared, SessionCore, SessionTask};
 
     const WAIT: Duration = Duration::from_secs(5);
 
@@ -342,13 +349,13 @@ mod tests {
 
     impl Gate {
         async fn start() -> Self {
+            Self::start_with(KcpConfig::default()).await
+        }
+
+        async fn start_with(config: KcpConfig) -> Self {
             let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
             let address = socket.local_addr().unwrap();
-            let kcp = KcpServer::new(
-                KcpConfig::default(),
-                Instant::now(),
-                StdRng::seed_from_u64(1),
-            );
+            let kcp = KcpServer::new(config, Instant::now(), StdRng::seed_from_u64(1));
             let (commands, receiver) = mpsc::channel(64);
             let (sender, accepted) = mpsc::unbounded_channel();
             let table = Arc::new(SessionTable::default());
@@ -506,6 +513,89 @@ mod tests {
 
     fn message(index: u32) -> Vec<u8> {
         format!("message {index}").into_bytes()
+    }
+
+    fn client_frame(packet: &Packet, seq: u32) -> Vec<u8> {
+        let mut body = Vec::new();
+        let cmd_id = Version::V72.encode(packet, &mut body).unwrap();
+        let head = PacketHead {
+            client_sequence_id: seq,
+            ..Default::default()
+        };
+        let mut frame = Vec::new();
+        write_frame(cmd_id, &head.encode_to_vec(), &body, &mut frame);
+        region_pad().apply(&mut frame);
+        frame
+    }
+
+    fn ability_change(padding: usize) -> Packet {
+        let entry = AbilityInvokeEntry {
+            ability_data: AbilityData::Raw {
+                argument: AbilityInvokeArgument(9999),
+                origin: 72,
+                bytes: vec![0; padding],
+            },
+            ..Default::default()
+        };
+        Packet::ClientAbilityChangeNotify(Box::new(ClientAbilityChangeNotify {
+            invokes: vec![entry],
+            ..Default::default()
+        }))
+    }
+
+    #[tokio::test]
+    async fn the_clients_nine_segment_ability_change_passes_a_receive_window_of_8() {
+        let kcp = KcpSection {
+            receive_window: 8,
+            ..KcpSection::default()
+        };
+        let mut gate = Gate::start_with(kcp.to_kcp_config(16)).await;
+        let mut client = Client::connect(gate.address).await;
+        let mut session = gate.next_session().await;
+
+        // The 7.2 client's notify right after login: 9355 bytes, 9 segments of its 1168-byte mss.
+        let short = client_frame(&ability_change(9000), 2).len();
+        let notify = client_frame(&ability_change(9000 + 9355 - short), 2);
+        assert_eq!(notify.len(), 9355);
+        client
+            .send(&client_frame(&Packet::GetPlayerTokenReq(Box::default()), 1))
+            .await;
+        client.send(&notify).await;
+
+        let mut messages = Vec::new();
+        for _ in 0..100 {
+            if messages.len() == 2 {
+                break;
+            }
+            client.pump().await;
+            while let Ok(SessionInput::Client(message)) = session.inbox.try_recv() {
+                messages.push(message);
+            }
+        }
+
+        let (shared, _commands) = shared(LimitsConfig::default());
+        let shared = Arc::new(GateShared {
+            max_inbound_bytes: max_inbound_bytes(&kcp),
+            max_message_bytes: max_message_bytes(&kcp),
+            ..Arc::into_inner(shared).unwrap()
+        });
+        let mut core = core(&shared);
+        let actions: Vec<_> = messages
+            .into_iter()
+            .flat_map(|message| process_inbound(&mut core, message, Instant::now()))
+            .collect();
+        assert!(
+            matches!(
+                actions[..],
+                [
+                    InboundAction::Forward(Packet::GetPlayerTokenReq(_), _),
+                    InboundAction::Forward(Packet::ClientAbilityChangeNotify(_), _),
+                ]
+            ),
+            "{actions:?}"
+        );
+        gate.stop.cancel();
+        gate.task.await.unwrap();
     }
 
     #[tokio::test]
