@@ -171,6 +171,8 @@ the player-facing entry above for the ones players will meet, and deletes the se
 `blocked:` line under a check usually blocks only that check's setup, not the feature. A MAJOR
 feature not built, or failing its smoke step, gets an entry too.
 
+### World: groups and scripts
+
 - WLD-160, blocked: human decision (053 open question: bind with nothing sent;
   `StopReminderNotify` maps to 4838, unconfirmed as the 7.2 client's 4838 handler shows a reminder
   rather than stopping one, PRO-45, 009 11-29) Check: in scene 9, interact with conch gadget 81001
@@ -179,18 +181,16 @@ feature not built, or failing its smoke step, gets an entry too.
   no `SetLimitOptimizationNotify`, and `StopReminderNotify`'s 4838 is unconfirmed, PRO-45, 009
   11-29) Check: `tp 1882 196 -1551 3` and start arena level 1, difficulty 2 at the selector of
   control group 133001101, which loads group 133001111 ...
+
+### World: gadgets, monsters and NPCs
+
 - WLD-422, waiting: server data (079 "Kill-self creature flag": whether a creature that ends itself
   drops; the client never reads the flag, 12-04) Check: with `open_shen_world_gadget=debug`, make a
-### Domains, ley lines and bosses
+  Magbeast gecko (ability `ConfigAbility_Monster_Magbeast_Gecko`) end itself, as when it flees ...
 
-### Spiral Abyss
-
-### Card game (TCG)
-
-### Shop, battle pass and mail
+### Co-op
 
 - MP-7, blocked: prerequisite (no 7.2 client starts a coin collect play, the guard's only starter:
   its requests have no command id, 009 12-03; the guard itself is built, WLD-426, 12-04) Check: B
   and a guest start a coin collect draft and agree; while the transfer guard runs, A refreshes the
   co-op list and B is not listed; once the ...
-### Resin, cooking, forging and crafting
