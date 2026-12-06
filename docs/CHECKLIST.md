@@ -594,7 +594,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 - [ ] build (a server debug log of each hit's client number beside both creatures' fight props, levels and attack site, which only the server holds; then record a 7.2 session of hits for the golden test, 043 12-06): CMB-31
 - [ ] build (map 7.2 cmd 7097 in the protocol repository, the `ABC` page's start: packed repeated uint32 at 1, bool at 5, 074 12-06): GCG-65 (test)
-- [ ] build (a pack `ConfigWidgetNew` row for widget 220133 as the 7.2 client holds it, `tags` `[ActionPanel]` and `cdGroup` 19, then lifting `UNBUILT_WIDGET_ATTACH`, 059 12-06): QST-59 (test)
 - [ ] build (the area level override adjusted by the world level, official `PlayerWorld::getAdjustedLevel`, as the 7.2 client's area level getter does, 045 12-06): CMB-33 (test)
 - [ ] build (the pack's `BinOutput/Scene/LevelLayout` from the 7.2 client data, block `min` and `max` renamed from `cityDeltaOffset` and `cityDeltaRotation`, and official `Scene::getAreaLevel` reading it, 045 12-06): CMB-109 (test)
 
