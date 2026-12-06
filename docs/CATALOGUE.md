@@ -16205,7 +16205,7 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
 - [x] **GCG-56** A prepared skill spends its side's next turn by itself; a reroll granted in Main opens the reroll screen for the same side and returns to Main.
   - unit-tested: gcg-engine `a_prepared_skill_spends_its_sides_next_turn_and_its_card_leaves`, `a_character_that_cannot_attack_loses_its_preparation_and_acts`, `reroll_opens_a_reroll_phase_once_the_operation_resolves_then_main_resumes`
   - [x] **In-game:** with Candace, use Sacred Rite: Heron's Sanctum; Heron Shield shows 2 Shield, and on your next turn she uses Heron Strike by herself.
-  - [ ] **In-game:** with Beidou, use Tidecaller; she shows Surf Embrace with 2 Shield, and on your next turn she uses Wavestrider by herself and the turn passes to the opponent.
+  - [x] **In-game:** with Beidou, use Tidecaller; she shows Surf Embrace with 2 Shield, and on your next turn she uses Wavestrider by herself and the turn passes to the opponent.
   - [x] **In-game:** play a card that grants a reroll in the Main phase; the reroll screen opens for the same side, and the duel returns to Main with that side still to act.
 - [x] **GCG-57** Each viewer sees a redacted board: the opponent's hand as card backs, dice as a count, no tuned faces or rerolled indices.
   - unit-tested: gcg-engine `opponent_hand_cards_render_with_id_zero`, `a_henshin_in_the_opponents_hand_renders_as_a_card_back`, `opponent_dice_render_as_a_count`, `the_opponent_sees_neither_tuned_faces_nor_rerolled_indices`, `the_opponent_sees_how_many_dice_came_but_not_their_slots_or_faces`, `the_view_places_every_visible_card_and_no_deck_card`, `a_discover_offer_and_its_pick_show_only_to_the_picker`, `a_pending_discover_offer_is_in_the_view_and_hidden_from_the_opponent`; multi `a_picker_back_mid_discover_is_shown_the_offer_and_can_finish_the_pick`, `the_opponents_copy_of_a_dice_gain_reaches_the_7_2_client_as_its_count_alone`
@@ -16245,10 +16245,10 @@ Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plan
   - [ ] **In-game:** trigger Bloom, Quicken and Burning; Dendro Core and Catalyzing Field appear as your combat statuses and Burning Flame as your summon, each with the usage count the client expects, and the next matching hit or the End phase uses them up.
 - [x] **GCG-63** Overloaded switches the target's side to its next character; Crystallize shields the attacker's side up to 2.
   - unit-tested: gcg-engine `overloaded_adds_two_and_switches_the_targets_side_to_its_next_character`, `crystallize_adds_one_and_shields_the_attackers_side_up_to_two_points`
-  - [ ] **In-game:** trigger Overloaded on the opposing active character; their next character is switched in. Trigger Crystallize twice; your shield shows 1, then 2.
+  - [x] **In-game:** trigger Overloaded on the opposing active character; their next character is switched in. Trigger Crystallize twice; your shield shows 1, then 2.
 - [x] **GCG-87** Superconduct and Electro-Charged add 1 to the hit and deal 1 Piercing to the rest of the target's side.
   - unit-tested: gcg-engine `superconduct_and_electro_charged_add_one_and_pierce_the_targets_side_for_one`
-  - [ ] **In-game:** trigger Superconduct on the opposing active character; it takes 1 more and each benched opposing character takes 1 Piercing.
+  - [x] **In-game:** trigger Superconduct on the opposing active character; it takes 1 more and each benched opposing character takes 1 Piercing.
 - [x] **GCG-88** Swirl spreads 1 of the swirled element to the rest of the target's side.
   - unit-tested: gcg-engine `swirl_spreads_one_of_the_swirled_element_to_the_rest_of_the_targets_side`
   - [x] **In-game:** with a Pyro-affected opposing active character, hit it with Anemo; Swirl shows and each benched opposing character takes 1 Pyro.
