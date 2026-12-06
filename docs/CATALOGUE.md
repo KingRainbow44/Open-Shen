@@ -741,9 +741,8 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     `value`, each from an `ONLY_SERVER` ability invoke with no argument.
   - [ ] **In-game:** stand in a Natlan phlogiston wind (gadget ability
     `PhlogistonwindChangePhlogiston_Team`); the bar fills by 9 per tick up to 100.
-    - waiting: client recovery (a runtime read of the 7.2 client: whether the server adds `Add`
-      mode's `interval * speed` per tick; the client applies none of it, so it is built on that
-      guess)
+    - waiting: server data (079 "Phlogiston wind refill": the 7.2 client applies none of an
+      `Add` tick, so what official adds is the server's; built on `interval * speed` per tick)
   - [ ] **In-game:** with prop 10054 at 100, operate a Natlan collaboration drillhead saurian
     (gadget 45003012, `Natsaurus_Drillhead_Vehicle_HumanDragonCollaboration_01`) and hold its
     elemental art to climb and drill until it ends; prop 10054 and the team bar stay at 100, a

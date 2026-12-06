@@ -7135,3 +7135,24 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   is its `offering_config.offering_id`. One appear per group.
 - **Recoverable:** full, one appear per group.
 - **Recorded:** `[12-05-2026]` plans 048 and 069, `fix/client-recovery-offering-bounty` (FEA-140).
+
+### Phlogiston wind refill
+
+- **Plans:** `055_PLAYER_ITEM.md` (world-ability `ChangePhlogistonMixin` executor, the game seam's
+  `phlogiston.rs`), ACC-305.
+- **Missing:** what official adds to `CurPhlogiston` (prop 10054) for a `ChangePhlogistonMixin`
+  tick in `Add` mode, and what it sets in `Set` mode. Today an `Add` tick adds `interval * speed`
+  (9 per 0.3 s tick for `PhlogistonwindChangePhlogiston_Team`) and a `Set` tick sets `speed`.
+- **Why server-side:** the 7.2 client sends the tick (ability invoke argument 135, no payload)
+  and pre-spends only under `Cost`; under `Add` and `Set` it applies nothing and shows what the
+  server sends (055 12-02 static read), so the amount is the server's rule.
+- **Packets:** standing in a Natlan phlogiston wind (gadget ability
+  `PhlogistonwindChangePhlogiston_Team`) with the bar below 100:
+  - `AbilityInvocationsNotify` (up) entries with argument 135 on the team entity, one per tick.
+  - `PlayerPropNotify` (down) for prop 10054 and `ServerGlobalValueChangeNotify` (down) for
+    `SGV_PlayerTeam_Phlogiston` on the team entity, after each tick.
+- **Derivation:** the change in `SGV_PlayerTeam_Phlogiston` between two consecutive ticks, against
+  the site's `interval` and `speed` (pack ability config), gives the `Add` rule; whether it is per
+  tick or per second shows from two sites with different intervals. A `Set` site needs one tick.
+- **Recoverable:** full, one session in a phlogiston wind.
+- **Recorded:** `[12-06-2026]` plan 055, `docs/client-recovery-12-06-4` (ACC-305).

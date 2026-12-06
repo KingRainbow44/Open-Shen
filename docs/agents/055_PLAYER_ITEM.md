@@ -2766,3 +2766,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `the_treasure_hunt_coin_is_kept_on_the_activity_coins`, the currency golden lists, and the pack
   test pinning 232, 234, 168 and the `TribeExp` class of 319 to 324. In-game checks under ACC-337,
   not run.
+- [12-06-2026] (08:20:00) On `docs/client-recovery-12-06-4`, ACC-305: the `Add` tick's amount
+  is server data, not client recovery. The 12-02 static read already shows the 7.2 client
+  applies nothing under `Add` or `Set`, so no runtime read of it can tell what official adds;
+  the guess stays and the packets that settle it are in 079 "Phlogiston wind refill"
+  (`079#phlogiston-wind-refill`).
