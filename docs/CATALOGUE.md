@@ -7894,7 +7894,7 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     1`; the world turns to co-op and the player lands on the born point 413073. Mid-battle walk
     out of the area; within 5 s the player is back on the born point, as when the client reports
     leaving the region.
-  - [ ] **In-game:** `sceneplay close 2` during an Aster battle, then log out without moving
+  - [x] **In-game:** `sceneplay close 2` during an Aster battle, then log out without moving
     (a move after the close overwrites the spot, as official) and log in; the owner stands at
     the safe point 413074.
   - [ ] **In-game:** during an Aster battle with a buff picked, the guest enters a domain; every
