@@ -506,9 +506,9 @@ pub(crate) enum CondAction {
   `MailContent::Template { config_id, arguments: [end] }`, `end` being the record's end as
   official `getStrByTime` writes it (`YYYY-MM-DD HH:MM:SS` on the region's zone, types'
   `TimeZone::wall_clock_text`), the template's expiry and normal importance, then sets the flag.
-  Official also attaches the template's `rewardId` items (`addExcelMailAndTryAttachRewardWhenAvailable`);
-  the mail path here (065, 036) sends template mails without them, so these mails arrive without
-  their reward until it does.
+  The game's mail executor attaches the template's `rewardId` items, checked against their
+  output limits under `ACTIVITY_CONDITION_MAIL_REWARD`, as official
+  `addExcelMailAndTryAttachRewardWhenAvailable` (065).
 
 #### Conds at login and every refresh
 

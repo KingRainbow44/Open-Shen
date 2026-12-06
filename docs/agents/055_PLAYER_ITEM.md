@@ -785,9 +785,7 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   kill drop roll per drop owner, one roll per HP threshold crossed (049, audited 12-01-2026).
 - Not built: official `ItemLimitWhiteListData` (it only mutes alerts and lowers log levels; the
   pack lacks it); the mail claim's count, which official `takeMailAttachment` runs only for a
-  rebate mail (limit type 41), as no rebate mail exists here; the reward check of a template
-  mail's attached reward (official `addExcelMailAndTryAttachRewardWhenAvailable`), as game's
-  mail sender builds the mail without the receiver's counts at hand. The pack's
+  rebate mail (limit type 41), as no rebate mail exists here. The pack's
   `OutputControlLimit` rows carry the count columns of the official 3.4 rows that set them (079
   "Item output limits" lists them), and no official 3.4 `ItemLimit` row sets `isForbidAlert`.
 - Source type match (official `internalCheckOutputControl`, from `checkAndRecordBeforeDrop`):
@@ -819,7 +817,9 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   echo shell, fleur fair, expedition, slab loop, trial avatar and vintage rewards, card game level
   and challenge rewards, trust rank and companion events, reunion, battle pass level and paid
   rewards, tower floor star chests and first pass rewards (whose settle notify still lists the
-  reward). A multi-reward grant checks each reward in turn and grants the items of those kept. Not
+  reward), and the template reward a mail takes (official
+  `addExcelMailAndTryAttachRewardWhenAvailable`, game's mail executor, for a receiver in its
+  world; 065). A multi-reward grant checks each reward in turn and grants the items of those kept. Not
   called where official grants a reward's items without it: fishing (`tryGrantFishReward`) and the
   birthday mail.
 - Sources carrying their official type: gathering (`ITEM_LIMIT_GATHER`), both env animal comps

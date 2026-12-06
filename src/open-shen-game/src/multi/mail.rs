@@ -14,6 +14,7 @@ use open_shen_player_core::intent::{
     MailAttachment, MailContent, MailImportance, OutgoingMail, SendKeyedMail, SendMail,
     SendOverflowMail,
 };
+use open_shen_player_core::item;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_resources::ResourcePack;
@@ -63,7 +64,7 @@ struct UnsavedMails(u64);
 fn send_mail(world: &mut World, mut intent: SendMail) {
     let data = world.resource::<GameData>().0.clone();
     template_expiry_and_star(&data, &mut intent.mail);
-    if let Err(error) = attach_template_reward(&data, &mut intent.mail) {
+    if let Err(error) = attach_checked_reward(world, &data, intent.to, &mut intent.mail) {
         return warn!("template mail to {} dropped: {error}", intent.to);
     }
 
@@ -85,7 +86,7 @@ fn send_mail(world: &mut World, mut intent: SendMail) {
 fn send_keyed_mail(world: &mut World, mut intent: SendKeyedMail) {
     let data = world.resource::<GameData>().0.clone();
     template_expiry_and_star(&data, &mut intent.mail);
-    if let Err(error) = attach_template_reward(&data, &mut intent.mail) {
+    if let Err(error) = attach_checked_reward(world, &data, intent.to, &mut intent.mail) {
         return warn!("keyed mail to {} dropped: {error}", intent.to);
     }
 
@@ -175,15 +176,45 @@ fn template_expiry_and_star(data: &ResourcePack, mail: &mut OutgoingMail) {
     }
 }
 
-/// Official `addExcelMailAndTryAttachRewardWhenAvailable`; a missing reward row refuses the mail.
-fn attach_template_reward(data: &ResourcePack, mail: &mut OutgoingMail) -> Result<(), RewardError> {
-    let MailContent::Template { config_id, .. } = mail.content else {
+/// Official `addExcelMailAndTryAttachRewardWhenAvailable`: an unknown or refused reward drops it.
+fn attach_checked_reward(
+    world: &mut World,
+    data: &ResourcePack,
+    to: Uid,
+    mail: &mut OutgoingMail,
+) -> Result<(), String> {
+    let attached = attach_template_reward(data, mail).map_err(|error| error.to_string())?;
+    let Some(reward) = attached else {
         return Ok(());
+    };
+    if !reward_admitted(world, to, reward, mail.item_limit) {
+        return Err(format!("reward {reward} refused by its output limits"));
+    }
+
+    Ok(())
+}
+
+/// Official `checkAndRecordBeforeReward`; a receiver in another world has no counts here.
+fn reward_admitted(world: &mut World, to: Uid, reward: RewardId, limit: ItemLimitType) -> bool {
+    let Some(player) = world.resource::<PlayerIndex>().get(to) else {
+        return true;
+    };
+
+    item::check_and_record_reward(world, player, reward, limit)
+}
+
+/// The reward the template's row attaches; a missing reward row refuses the mail.
+fn attach_template_reward(
+    data: &ResourcePack,
+    mail: &mut OutgoingMail,
+) -> Result<Option<RewardId>, RewardError> {
+    let MailContent::Template { config_id, .. } = mail.content else {
+        return Ok(None);
     };
     let row = data.drops().mails.get(config_id);
     let reward = row.map_or(RewardId(0), |row| row.reward_id);
     if !mail.items.is_empty() || reward == RewardId(0) {
-        return Ok(());
+        return Ok(None);
     }
 
     let items = reward::items(data, reward)?;
@@ -197,7 +228,7 @@ fn attach_template_reward(data: &ResourcePack, mail: &mut OutgoingMail) -> Resul
         })
         .collect();
 
-    Ok(())
+    Ok(Some(reward))
 }
 
 fn send_mail_op(mail: MailBody) -> OfflineOp {
@@ -482,10 +513,16 @@ fn retcode_name(retcode: Retcode) -> String {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::{Plugin, Registry, request};
-    use open_shen_resources::{DropTables, MailRow, RewardRow, Table};
+    use std::sync::Arc;
+
+    use open_shen_ecs::prelude::{Plugin, Registry, WallClock, request, spawn_player};
+    use open_shen_player_core::basic::daily::DailyRules;
+    use open_shen_resources::{
+        ConstValueRow, ConstValues, DropCountLimits, DropTables, ItemTables, MailRow,
+        RewardControlRow, RewardRow, Table,
+    };
     use open_shen_transport::proto::{AppendOfflineOpRsp, SendMailRsp};
-    use open_shen_types::ItemLimitType;
+    use open_shen_types::{ItemLimitType, UnixMillis};
 
     use super::*;
     use crate::config::LoginSaveConfig;
@@ -978,6 +1015,12 @@ mod tests {
     const STARRED_TEMPLATE: u32 = 9;
 
     fn reward_pack(mails: &[(u32, u32)], rewards: &[(u32, &[(u32, u32)])]) -> ResourcePack {
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_drops(reward_tables(mails, rewards));
+        pack
+    }
+
+    fn reward_tables(mails: &[(u32, u32)], rewards: &[(u32, &[(u32, u32)])]) -> DropTables {
         let mails = mails.iter().map(|&(id, reward)| MailRow {
             id,
             reward_id: RewardId(reward),
@@ -995,13 +1038,11 @@ mod tests {
                 .collect(),
         });
 
-        let mut pack = ResourcePack::for_tests("7.2.0");
-        pack.set_drops(DropTables {
+        DropTables {
             mails: Table::from_rows("mails", mails.collect()).unwrap(),
             rewards: Table::from_rows("rewards", rewards.collect()).unwrap(),
             ..DropTables::default()
-        });
-        pack
+        }
     }
 
     fn templated(config_id: u32, items: &[(u32, u32)]) -> OutgoingMail {
@@ -1059,6 +1100,73 @@ mod tests {
         let refused = attach_template_reward(&pack, &mut mail);
 
         assert_eq!(refused, Err(RewardError::Unknown(RewardId(240_003))));
+    }
+
+    /// One mail a lifetime of reward 240003, with the output control switch on.
+    fn counted_world() -> World {
+        let control = RewardControlRow {
+            reward_id: RewardId(240_003),
+            count_limits: DropCountLimits {
+                history: Some(1),
+                ..DropCountLimits::default()
+            },
+            ..RewardControlRow::default()
+        };
+        let drops = DropTables {
+            reward_controls: Table::from_rows("reward_controls", vec![control]).unwrap(),
+            ..reward_tables(&[(84, 240_003)], &[(240_003, &[(202, 1000)])])
+        };
+        let switch = ConstValueRow {
+            name: "CONST_VALUE_OUTPUT_CONTROL_SWITCH".to_owned(),
+            value: vec!["1".to_owned()],
+        };
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_drops(drops);
+        pack.set_item(ItemTables {
+            const_values: ConstValues::from_rows("consts", vec![switch]).unwrap(),
+            ..ItemTables::default()
+        });
+
+        let mut world = World::new();
+        world.init_resource::<PlayerIndex>();
+        world.insert_resource(GameData(Arc::new(pack)));
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        world.insert_resource(DailyRules::default());
+        spawn_player(&mut world, Uid(UID)).unwrap();
+
+        world
+    }
+
+    #[test]
+    fn a_template_reward_past_its_output_limit_drops_the_mail() {
+        let mut world = counted_world();
+        let data = world.resource::<GameData>().0.clone();
+        let limit = ItemLimitType::ACTIVITY_CONDITION_MAIL_REWARD;
+        let mut first = OutgoingMail {
+            item_limit: limit,
+            ..templated(84, &[])
+        };
+        let mut second = first.clone();
+
+        let kept = attach_checked_reward(&mut world, &data, Uid(UID), &mut first);
+        let refused = attach_checked_reward(&mut world, &data, Uid(UID), &mut second);
+
+        assert_eq!(kept, Ok(()));
+        assert_eq!(counted(&first), [(202, 1000)]);
+        assert!(refused.is_err());
+    }
+
+    #[test]
+    fn a_template_reward_for_a_receiver_in_another_world_is_not_counted_here() {
+        let mut world = counted_world();
+        let data = world.resource::<GameData>().0.clone();
+        let elsewhere = Uid(UID + 1);
+
+        for _ in 0..2 {
+            let mut mail = templated(84, &[]);
+            let attached = attach_checked_reward(&mut world, &data, elsewhere, &mut mail);
+            assert_eq!(attached, Ok(()));
+        }
     }
 
     #[test]

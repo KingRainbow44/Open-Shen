@@ -387,7 +387,12 @@ None read here. `ConstValueExcelConfigData` mail caps are read by multi (036). T
 carry their config id, and the client renders the text. The game's `SendMail` executor reads the
 template's `MailExcelConfigData` row (official `addExcelMail`): a mail sent without
 `expire_days` takes the row's `expireDays`, a row with `isStar` (7.2 `OAOJAGPMNPM`, the same
-seven ids) stars the mail, and one sent without items takes the row's `rewardId` items.
+seven ids) stars the mail, and one sent without items takes the row's `rewardId` items. That
+reward first passes 055's `check_and_record_reward` under the mail's `item_limit` (official
+`checkAndRecordBeforeReward`) when the receiver is in the sender's world; a refused one drops the
+mail with a warning and counts nothing, as official returns -1. A receiver in another world has
+no counts there, so its reward goes unchecked (agent: every caller official routes here mails its
+own player).
 
 ## Tests
 
@@ -708,3 +713,10 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   check is unticked for a rerun with PLT-208's. Tests seen failing first:
   `an_expired_mail_a_refetch_drops_leaves_as_a_delete_with_no_badge`,
   `a_pushed_drop_leaves_an_open_mailbox_as_a_delete_then_the_badge`.
+- [12-06-2026] `feat/feature-activity-partials` (FEA-350): the template reward a mail takes now
+  passes official `checkAndRecordBeforeReward` first (`attach_checked_reward`), for a receiver in
+  the sender's world, under the mail's item limit type; a refused reward drops the mail. Tests
+  seen failing on a `todo!()` stub first: game
+  `a_template_reward_past_its_output_limit_drops_the_mail`,
+  `a_template_reward_for_a_receiver_in_another_world_is_not_counted_here`. In-game checks under
+  FEA-350 (and FEA-349's notify mail, unticked), not run.
