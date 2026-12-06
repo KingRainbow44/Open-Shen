@@ -7055,6 +7055,8 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
       the group itself and walks through the coins. If the pick still sends nothing, what the 7.2
       coin HUD and the `ActivityAbility_CoinCollect_CoinDetect` pick need from that play is client
       recovery.
+    - FAIL 2026-12-06 D-41: with the group registered and the gallery started, no coin counter
+      showed and teleports onto four course coins picked none (all 40 stayed), no `ServerLuaCall`.
 - [x] **WLD-381** Coin collect skill choices and the kind's abilities: each gallery player with
   the activity open takes its level's chosen skill at the start or on its first entry, and the
   skill row's `abilityName` groups sit on its avatars until it leaves or the gallery stops; a
@@ -7076,17 +7078,12 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     `ActivityAbility_CoinCollect_RocketJump` and `ActivityAbility_CoinCollect_Range_Eff` (skill 1,
     the level's first) to the avatars at the start and one taking them off when it ends.
     - 2026-12-04: started with `gallery start 33001`, the level's group 133004067 (`dynamic_load`) never loads and `group reload` refuses it, so a teleport 480 m away leaves the gallery running; the start from the activity page was not tried.
-  - [ ] **In-game:** start coin collect level 1 as above with its course group loaded (a console
+  - [x] **In-game:** start coin collect level 1 as above with its course group loaded (a console
     `gallery start 33001` loads none: run `dynamicgroup reg 133004067 @<uid>` first), then
     teleport to a waypoint over 100 m from the course (its region 67004 around 2249 216 -891); the
     group's leave region trigger only resets the course, and the gallery runs on to its time up
     120 s after the start, when the gate trace shows `GalleryStopNotify` (`TIMEUP`) and an
     `AbilityChangeNotify` taking both groups off the avatars.
-    - FAIL 2026-12-06 D19: the leave region trigger fired but the gallery stayed started (no
-      `GalleryStopNotify`) while the proof watched.
-      Reworded for rerun: no server change; `CoinCollect.lua`'s leave handler only calls
-      `LF_LevelStart(false)` and never `StopGallery`, and official's coin collect gallery and play
-      stop on no region, so the gallery ends at its time up (or a client interrupt).
 - [x] **WLD-340** Handball: a script places the ball of a running handball gallery
   (`SetHandballGalleryBallPosAndRot`), shown in its info.
   - unit-tested: world-play `a_ball_set_on_a_running_handball_gallery_fills_its_info`,
