@@ -504,7 +504,7 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - [x] **In-game:** in Natlan with a tribe open, send `give 319 100`; the tribe's reputation page shows 100 more exp.
   - [x] **In-game:** with the gate trace on, send the server contact `give 206 3`; the reply grants it, `PlayerPropNotify` carries 10053 at 3 and the pose shop (shop type 2100) shows 3 of its coin.
   - [x] **In-game:** with the gate trace on, send `give 232 5`, then `give 234 7`; both are granted and `PlayerPropNotify` carries 10065 at 5, then 10061 at 7.
-  - [ ] **In-game:** with the treasure hunt activity (5174) open, send `give 168 10`; the reply grants it and the activity's shop (shop type 1041) shows 10 of its coin.
+  - [x] **In-game:** with the treasure hunt activity (5174) open, send `give 168 10`; the reply grants it and the activity's shop (shop type 1041) shows 10 of its coin.
 - [x] **ACC-344** A `useOnGain` material whose op is a 7.2-only unlock no feature here runs (music game book themes 319001 to 319026, profile frames 216001 to 216011, alchemy simulation items 120815 to 120840 and 120875, ice creature gadgets 121713 and 223301 to 223307) is granted, used at once and never stored, with `ItemUsed` emitted (3.4 `autoUseItem`, whose `internalUseItem` default does nothing); its id is kept in the player's saved `UsedUnlocks` for the unlock to read later, and nothing is sent. Before, its grant refused with `FAIL`.
   - unit-tested: resources `the_7_2_only_unlock_ops_read_as_their_own_ops`; player-core `the_7_2_only_unlock_ops_are_used_on_gain`, `a_music_game_book_theme_is_granted_used_and_never_stored`, `a_7_2_only_unlock_used_on_gain_is_recorded`, `used_unlocks_survive_a_relog`, `a_save_from_before_used_unlocks_loads_with_none_and_records_the_next`, `every_7_2_item_of_a_7_2_only_unlock_op_is_used_on_gain`
   - plan: 055 ("Item classes")
@@ -14205,7 +14205,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     fungus lost; the settle's score is above 500, the next `ActivityInfoNotify` for 2017 lists it
     as 8101's `best_score`, and `ActivityUpdateWatcherNotify` shows watcher 1201731 finished.
     - blocked: prerequisite (the 7.2 client lacks the fungus training runtime's three requests: no 7.2 code drives a training page, 009 12-04)
-  - [ ] **In-game:** with the same entry, `fungus capture 1`, `fungus capture 2` and
+  - [x] **In-game:** with the same entry, `fungus capture 1`, `fungus capture 2` and
     `fungus capture 5`, then `fungus cultivate 1 1`, `fungus cultivate 5 1` and
     `fungus cultivate 4 1` (a fungus must be cultivated to fight), enter training dungeon 8102
     with `actdungeon fungus 8102` and run `fungustrain select 1,2 5`; fungus 1 and 2 appear on
@@ -14225,7 +14225,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
       - FIX 2026-12-05: v72 left both lists unmapped; the 7.2 parser reads them at 4 and 5
         (the uint32 lists at 0x28 and 0x20), now sent as chosen at 4 and backup at 5. No 7.2
         code reads either list, so which one means chosen is unconfirmed.
-  - [ ] **In-game:** with the same run, let fungus 1 fall, then run `fungustrain backup 5`;
+  - [x] **In-game:** with the same run, let fungus 1 fall, then run `fungustrain backup 5`;
     fungus 5 appears on the first point. A second `fungustrain backup 5` and a second
     `fungustrain select 1,2 5` do nothing: the console still prints its line, but no fungus
     spawns.
@@ -18225,7 +18225,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - unit-tested: proto-v72 `v72_modifier_durability_change_reads_the_reduce_ratio_at_5_and_the_remainder_at_9`
   - partial: the 7.2 bool at 4 has no base field and stays unmapped
   - see also: CMB-150
-  - [ ] **In-game:** with Barbara, hit a hilichurl with a few Hydro normal attacks, then wait 20 s while the aura fades; the gate trace decodes each hit's argument 16 invoke (`ABILITY_META_MODIFIER_DURABILITY_CHANGE`) with `remain_durability` and a `reduce_durability` fixed per modifier instance and no unknown field, and no argument 16 invoke arrives during the fade (the 7.2 client reports a durability change on hits only).
+  - [x] **In-game:** with Barbara, hit a hilichurl with a few Hydro normal attacks, then wait 20 s while the aura fades; the gate trace decodes each hit's argument 16 invoke (`ABILITY_META_MODIFIER_DURABILITY_CHANGE`) with `remain_durability` and a `reduce_durability` fixed per modifier instance and no unknown field, and no argument 16 invoke arrives during the fade (the 7.2 client reports a durability change on hits only).
     - FAIL 2026-12-06 A-43: every durability invoke decodes with no unknown field, but they come only on hits; while the aura fades the 7.2 client sends none, so `remain_durability` never falls tick by tick. Reworded for rerun: no server change; official 3.4 stores the reported `reduce_durability` and `remain_durability` and models no decay, and the 7.2 client reports on hits, so the check now expects invokes on hits only.
 - [x] **PRO-48** `EvtBeingHitNotify`'s `AttackResult` carries the amplify and add-hurt reactions (1612, 592), the hit collision's entity and force angles (14, 7), `resolved_dir` at 8, `bullet_fly_time_ms` at 1496 and the other recovered hit fields.
   - unit-tested: proto-v72 `v72_attack_result_reads_the_amplify_and_addhurt_reactions_at_1612_and_592`, `v72_hit_collision_reads_the_entity_and_force_angles_at_14_and_7`, `v72_attack_result_reads_each_recovered_hit_field_at_its_7_2_number`
@@ -18681,7 +18681,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
 - [x] **PRO-326** The 7.2 multi-area exploration percent request decodes on its id and is answered: `GetMultiAreaExplorePercentReq` (27372, the area ids packed at 13), sent on each bag or map open, gets `GetMultiAreaExplorePercentRsp` (7858: the areas at 5, `area_explore_percent` at 8, the retcode at 10) with the world owner's pooled percent of the asked areas, the `MULTI_AREA_EXPLORE_PERCENT` watcher's formula. Official 3.4 has no such request; official 7.2 answers it.
   - unit-tested: proto-v72 `v72_get_multi_area_explore_percent_req_is_27372_with_the_areas_packed_at_13`, `v72_get_multi_area_explore_percent_rsp_is_7858_with_the_areas_at_5_percent_8_retcode_10`; feature-exploration `the_multi_area_percent_request_answers_each_asked_list_pooled`
   - see also: PLT-73, FEA-148
-  - [ ] **In-game:** with `log_packets = true`, open the bag and the map; each `GetMultiAreaExplorePercentReq` (27372) in the gate trace is answered by `GetMultiAreaExplorePercentRsp` (7858) with the same areas, and a scripted read of the exploration percent the bag or map page shows for those areas (such as 76 and 900) equals the reply's `area_explore_percent`, the pooled percent of the world owner's points.
+  - [x] **In-game:** with `log_packets = true`, open the bag and the map; each `GetMultiAreaExplorePercentReq` (27372) in the gate trace is answered by `GetMultiAreaExplorePercentRsp` (7858) with the same areas, and a scripted read of the exploration percent the bag or map page shows for those areas (such as 76 and 900) equals the reply's `area_explore_percent`, the pooled percent of the world owner's points.
 
 ### 15.14 Gadget wheel and portable waypoints
 Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M8.
