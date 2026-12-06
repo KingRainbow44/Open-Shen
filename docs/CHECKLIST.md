@@ -589,8 +589,7 @@ queued: builds, client recovery by method, then server data.
 ### Waiting
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 - [ ] build (a pack `ConfigWidgetNew` row for widget 220133 as the 7.2 client holds it, `tags` `[ActionPanel]` and `cdGroup` 19, then lifting `UNBUILT_WIDGET_ATTACH`, 059 12-06): QST-59 (test)
-- [ ] build (the area level override adjusted by the world level, official `PlayerWorld::getAdjustedLevel`, as the 7.2 client's area level getter does, 045 12-06): CMB-33 (test)
-- [ ] build (the pack's `BinOutput/Scene/LevelLayout` from the 7.2 client data, block `min` and `max` renamed from `cityDeltaOffset` and `cityDeltaRotation`, and official `Scene::getAreaLevel` reading it, 045 12-06): CMB-109 (test)
+- [ ] build (the pack's `BinOutput/Scene/LevelLayout` from the 7.2 client data, block `min` and `max` renamed from `cityDeltaOffset` and `cityDeltaRotation`; the server's `Scene::getAreaLevel` reads it, 045 12-06): CMB-109 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
 - [ ] client recovery (the 7.2 schema does not list `RoguelikeGadgetInfo`'s fields, so the operators' room info goes out at the base numbers): FEA-283 (test)

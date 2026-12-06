@@ -4001,3 +4001,37 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
     1 is its own owner; types 2, 9 and 11 have none; any other resolves through its owner getter,
     then its second owner getter, to the first entity of type 1, so a gadget or bullet of an
     avatar counts as that avatar and anything else takes the area level.
+- [12-06-2026] (10:30:00) CMB-33 and CMB-109 on `feat/world-ability-area-level`: the area level as
+  official 3.4's `Scene::getAreaLevel` and `PlayerWorld::getAdjustedLevel` give it.
+  - Design. Resources `binout/level_layout.rs`: `LevelLayout`, official `ConfigLevelLayout` read
+    from `BinOutput/Scene/LevelLayout/scene<N>_levelLayout.json` with 3.4's keys (`blocks`, a
+    block's `min`, `max` and `levelAreas`, an area's `level`, `priority` and `polygonData` with
+    `minArea`, `maxArea` and `roadPoints`; an absent key reads 0, `polygonAreaType` is not read,
+    as `findLevelAreaConfig` never looks at it), in `SceneTables::level_layouts` by scene, empty
+    when the pack has no such folder. `LevelLayout::area_level(pos)` is `findLevelAreaConfig`:
+    the blocks whose `min`/`max` hold `pos` on x and z, their areas whose `minArea`/`maxArea` box
+    and road point polygon hold it, the highest priority winning and a tie going to the higher
+    level. Official keys its polygons by area id, the first kept; the 7.2 client data repeats an
+    id only with the same polygon, so each area keeps its own.
+  - Design. World-gadget `system_value.rs`: `area_level(data, world_level, overridden, laid_out)`
+    is the 7.2 client's getter: the last `AreaLevelOverrideMixin` level, else the layout's, then
+    `adjust_monster_level` (official `getAdjustedLevel`) at the world owner's level, the one
+    group monsters spawn at; none when neither has a level, as official's 0 has no coefficient
+    row. `place` answers `Area` with it outside a dungeon. Without any layout in the pack, an
+    open-world monster's own level still stands in; with layouts, a position outside every area
+    writes nothing, as official. Official `getElementLevel` reads the overgrow core's scene and
+    the sending player's current avatar's position, so a non-avatar overgrow caster now does too.
+  - Tests first: resources `a_level_layout_reads_3_4_keys_and_defaults_absent_ones_to_0`,
+    `the_area_level_is_the_top_priority_area_holding_the_position`,
+    `a_priority_tie_goes_to_the_higher_level`,
+    `a_position_outside_the_block_or_the_area_box_has_no_area_level`; world-gadget
+    `the_area_level_is_the_override_else_the_layout_s`,
+    `the_area_level_is_adjusted_by_the_owner_s_world_level`,
+    `an_open_world_target_reads_its_layout_area_at_the_world_level`,
+    `with_layouts_a_monster_outside_every_area_gets_no_level`,
+    `without_layouts_a_monster_still_stands_in_with_its_own_level`. Which level the 7.2 client
+    then shows is an in-game check (CMB-33, CMB-109).
+  - Not built: official `getElementLevel`'s branch for a caster of entity type 11 (the MP level),
+    which clamps the world level by `ConfigGlobalCombat`'s `bigWorldEnvironmentDamageClamp`; the
+    7.2 file holds that block only under unnamed keys, so its values are client recovery. Nothing
+    for 079: the layout is client data.
