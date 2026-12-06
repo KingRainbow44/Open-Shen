@@ -1222,6 +1222,7 @@ Crates: player-core (`avatar/trial.rs`, `avatar/mirror.rs`), player-quest. Plans
   - unit-tested: player-core `a_snapshot_keeps_the_source_stats_after_the_source_levels`, `a_snapshot_keeps_only_the_current_depot`, `a_snapshot_carries_the_source_s_extra_props`, `snapshot_gear_is_outside_the_bag`, `a_mirror_refuses_upgrades`, `a_second_snapshot_of_a_source_and_kind_replaces_the_first`, `remove_kind_despawns_mirrors_and_their_gear`, `a_mirror_round_trips_with_its_kind_and_gear`
   - partial: built and saved / the quest lender waits on the unrecovered `LOCK_MIRROR_AVATAR_TEAM` exec
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5022001 5022 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, relog and enter mist trial level 7100 (scene 43001) from the event page, picking one of your own characters (`MistTrialSelectAvatarAndEnterDungeonReq`); the pick lends a `MIST_TRIAL_ACTIVITY` mirror of it. The console `dungeon 7100` enters without a pick and lends nothing. Field the mirror: it shows its source's level, talents and gear, levelling the source leaves it unchanged, and it is gone from the character list once the activity ends.
+    - FAIL 2026-12-06 D-40: the Misty Dungeon page's Party Setup shows four empty slots and no character list, and Start sends nothing, so no pick can be made.
 
 ### 1.30 Renames and recommendations
 Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Milestone: M8.
