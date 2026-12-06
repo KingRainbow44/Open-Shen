@@ -12094,14 +12094,9 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
     Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward can
     be claimed from the offering menu, one time only.
-  - [ ] **In-game:** with the offering panel of the Frostbearing Tree (offering 1) open, offer
+  - [x] **In-game:** with the offering panel of the Frostbearing Tree (offering 1) open, offer
     twice; after each offer the panel closes, the level's cutscene plays on the tree and the panel
     comes back showing the new level and the item count still needed.
-    - FAIL 2026-12-03 B-8: the panel stayed at level 2 and "60 / 10" after replies with levels 3
-      and 4 (the Fountain of Lucine likewise until reopened). Fixed for rerun: a successful offer
-      now resends `PlayerOfferingDataNotify`, which the 7.2 client's panel redraws from.
-    - FAIL 2026-12-03 B-31: rerun on e7b5597f7: two offers (Notify then Rsp, levels 9 and 10) leave the panel at 8 and "370 / 10" until reopened. Fixed for rerun: the notify now follows the reply, since the 7.2 reply handler raises its level change event (986) and runs the offering's handler only for a level above the one it holds, which the earlier notify had already set. If the panel still stays, read which of events 984 to 987 the open panel listens to and whether the reply handler runs patched.
-    - FAIL 2026-12-04 B-39: rerun on cdd6ee806 (notify after the reply): replies with levels 11 and 12, the open panel stays at 10 and "380 / 10"; reopening shows 12. Fixed for rerun: the 7.2 panel never redraws itself; the tree's level change handler plays the level row's `cutSceneId` on the offering gadget and reopens the panel, and finds that gadget only through its appear's `offering_info`, which the server never sent. Offering gadgets now carry their script's `offering_config.offering_id` there.
   - [ ] **In-game:** run `openstate all`, `openstate 4004 1`, `give 302 30` and
     `tp 3465.2 460 3666.8 3`, open the Fountain of Lucine (offering 7) and offer; cutscene 126
     plays and the panel comes back at level 1 with 0 / 30 Hydro Sigils.
