@@ -90,11 +90,13 @@ pub struct Arrival {
     pub from: ArrivalFrom,
 }
 
-/// What an arrival leaves; only an arrival in the player's own big world reads it.
+/// Where an arrival comes from; `enter_type` reads it in the own big world and on a home relogin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArrivalFrom {
     OwnHome,
     Elsewhere,
+    /// A guest's relogin into this world, mid-entry or not.
+    Relogin,
 }
 
 /// In a scene and no transfer running: `CUR_SCENE_IS_NULL` or `IN_TRANSFER` otherwise.

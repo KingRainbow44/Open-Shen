@@ -371,7 +371,7 @@ pub(crate) fn rejoin(world: &mut World, player: Entity) -> Option<Arrival> {
         return Some(Arrival {
             dest: dest_of(entering.dest),
             reason: entering.reason,
-            from: ArrivalFrom::Elsewhere,
+            from: ArrivalFrom::Relogin,
         });
     }
     if let Some(presence) = world.get::<ScenePresence>(player).copied() {
@@ -385,7 +385,7 @@ pub(crate) fn rejoin(world: &mut World, player: Entity) -> Option<Arrival> {
         return Some(Arrival {
             dest,
             reason: TransferReason::Login,
-            from: ArrivalFrom::Elsewhere,
+            from: ArrivalFrom::Relogin,
         });
     }
 
@@ -399,7 +399,7 @@ pub(crate) fn rejoin(world: &mut World, player: Entity) -> Option<Arrival> {
     Some(Arrival {
         dest,
         reason: coop_reason(CoopReason::Apply, None),
-        from: ArrivalFrom::Elsewhere,
+        from: ArrivalFrom::Relogin,
     })
 }
 
@@ -638,7 +638,7 @@ mod tests {
     use open_shen_resources::{SceneMpType, SceneRow, SceneTables, Table};
     use open_shen_transport::tunnel::TunnelEvent;
     use open_shen_types::{SceneId, SceneType, Vec3};
-    use open_shen_world_scene::enter::{LeavingWorld, set_return_location};
+    use open_shen_world_scene::enter::{LeavingWorld, begin_arrival, set_return_location};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::team::field_players;
 
@@ -679,6 +679,69 @@ mod tests {
         assert_eq!(coop_reason(CrossWorld, started), TransferReason::Lua);
         assert_eq!(coop_reason(CrossWorld, None), TransferReason::TransPoint);
         assert_eq!(coop_reason(EnterHome, None), TransferReason::EnterHome);
+    }
+
+    #[test]
+    fn a_guests_relogin_where_it_stands_arrives_as_a_relogin() {
+        let (registry, mut world, _) = host_world();
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        let mut location = world.get_mut::<PlayerLocation>(guest).unwrap();
+        location.last_valid_pos = Vec3::new(4.0, 5.0, 6.0);
+
+        let arrival = rejoin(&mut world, guest).unwrap();
+
+        assert_eq!(arrival.from, ArrivalFrom::Relogin);
+        assert_eq!(arrival.reason, TransferReason::Login);
+        let TransferDest::Pos { pos, .. } = arrival.dest else {
+            panic!("a relogin arrives at a spot, got {:?}", arrival.dest);
+        };
+        assert_eq!(pos, Vec3::new(4.0, 5.0, 6.0));
+    }
+
+    #[test]
+    fn a_guests_relogin_mid_entry_arrives_as_a_relogin_with_the_entrys_reason() {
+        let (registry, mut world, _) = host_world();
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        let portal = Arrival {
+            dest: TransferDest::Pos {
+                scene_id: SceneId(3),
+                pos: Vec3::new(1.0, 2.0, 3.0),
+                rot: None,
+            },
+            reason: TransferReason::TransPoint,
+            from: ArrivalFrom::Elsewhere,
+        };
+        begin_arrival(&mut world, guest, portal).unwrap();
+
+        let arrival = rejoin(&mut world, guest).unwrap();
+
+        assert_eq!(arrival.from, ArrivalFrom::Relogin);
+        assert_eq!(arrival.reason, TransferReason::TransPoint);
+    }
+
+    #[test]
+    fn a_guests_second_relogin_before_the_first_loads_still_arrives_as_a_relogin() {
+        let (registry, mut world, _) = host_world();
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        let first = rejoin(&mut world, guest).unwrap();
+        begin_arrival(&mut world, guest, first).unwrap();
+
+        let second = rejoin(&mut world, guest).unwrap();
+
+        assert_eq!(second.from, ArrivalFrom::Relogin);
+        assert_eq!(second.reason, TransferReason::Login);
+    }
+
+    #[test]
+    fn a_guests_relogin_before_its_first_entry_arrives_at_the_host_as_a_relogin() {
+        let (registry, mut world, _) = host_world();
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        world.entity_mut(guest).remove::<ScenePresence>();
+
+        let arrival = rejoin(&mut world, guest).unwrap();
+
+        assert_eq!(arrival.from, ArrivalFrom::Relogin);
+        assert_eq!(arrival.reason, TransferReason::TeamJoin);
     }
 
     #[test]
