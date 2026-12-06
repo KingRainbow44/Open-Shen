@@ -134,6 +134,7 @@ fn build(r: &mut Registrar) {
                 .in_set(Phase::World)
                 .before(CombatSet::Recalc),
         );
+        schedule.add_systems(death::finish_stranded.in_set(Phase::World));
     });
     r.on_request(projector::on_projector_option);
     r.on_request(worktop::select_option);

@@ -40,6 +40,7 @@ use open_shen_world_scene::ids::{InScene, sort_by_entity_id};
 use tracing::warn;
 
 use crate::client::sight_visibility;
+use crate::death::Dying;
 use crate::error::SpawnError;
 use crate::gadget::{
     BORN, MISS, REFRESH, insert_authority_prefs, insert_config_tags, vision_level,
@@ -507,7 +508,9 @@ pub fn force_alert(world: &mut World, monster: Entity) {
 pub(crate) fn leaving_with(world: &World, monster: Entity) -> Vec<Entity> {
     let mut entities = vec![monster];
     if let Some(state) = world.get::<Monster>(monster) {
-        entities.extend(&state.weapons);
+        // A dying weapon leaves through its own death, as official runs it first.
+        let alive = |weapon: &&Entity| world.get::<Dying>(**weapon).is_none();
+        entities.extend(state.weapons.iter().filter(alive));
     }
     for summon in summons_alive_by(world, monster) {
         entities.extend(leaving_with(world, summon));
