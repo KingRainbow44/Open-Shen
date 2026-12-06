@@ -568,6 +568,9 @@ pub(crate) fn build_member(
         if let Some(tree) = part.custom_tree {
             world.entity_mut(spec.entity).insert(CustomGadgetTree(tree));
         }
+        if let Some(reward) = part.general_reward {
+            world.entity_mut(spec.entity).insert(reward);
+        }
     }
     let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
     let chest = take_pending(world, spec.group, spec.config_id).or(saved_chest);
@@ -599,6 +602,7 @@ pub(crate) fn build_member(
     let gadget = spawn_gadget(world, spawn)?;
     start_blossom_chest(world, gadget);
     boss_chest::start(world, gadget);
+    crate::reward::start(world, gadget);
     let evt = ScriptEvent {
         param1: spec.config_id.0.into(),
         source_eid: world.get::<InScene>(gadget).map(|in_scene| in_scene.id),
