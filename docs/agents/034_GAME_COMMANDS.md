@@ -552,11 +552,14 @@ an area's exploration percent.
 (`HomeBasicComp::setLevelByGm`): a rank with a `HomeworldLevelExcelConfigData` row becomes the trust
 rank of the target's own home, its exp kept, through the seam's `home::set_level_by_gm` and 052's
 `root::set_level_by_gm` in the home world, which the seam starts here first when it is not loaded
-(ours: official answers `home_ptr is null` then; testers need it outside the realm). The seam then
-sets 075's copy with `snapshot::on_level_by_gm`, which takes a lower rank too. A rank with no row
-answers `no trust rank <n>`, a target with no realm `trust rank <n> refused:
-HOME_TARGE_PLAYER_HAS_NO_HOME`, else `setting trust rank <n> in <uid>'s home`. Testers use it for
-a realm depot or reward gated on the rank.
+(ours: official answers `home_ptr is null` then; testers need it outside the realm). The seam sets
+075's copy at once with `snapshot::on_level_by_gm`, which takes a lower rank too. A rank with no row
+answers `no trust rank <n>`, a target with no realm `trust rank <n> refused: Retcode(9703)`
+(`HOME_TARGE_PLAYER_HAS_NO_HOME`), else `trust rank <n> set on <uid>'s copy; an unloaded home is
+started first, a failure there is only logged`. That start runs after the reply: when it fails
+(the home hosted on another game, a dbgate or node error) only the copy holds the rank and the
+server logs `home level <n> for <uid> copy only: <error>`, and two quick calls may reach an
+unloaded home in either order. Testers use it for a realm depot or reward gated on the rank.
 
 `gcg duel const|week|world|boss|character|quest|guide <level_id> [config_id]` (with `feature-gcg`) has
 no official GM twin: 074's `duel::start_by_console` hands the target's handler the

@@ -1711,10 +1711,10 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - [x] **In-game:** on an account with no realm, type `openstate 1500 @<uid>`, `openstate 1502 @<uid>` and `home unlock_module 1 @<uid>` on stdin; the reply says `unlocked home module 1`, and using the Serenitea Pot gadget enters the home instead of showing the realm locked.
 - [x] **ACC-317** `home level <trust_rank>` sets the trust rank of the target's own home, its exp kept (official GM `HOME LEVEL`), and the owner's copy of it, lower ranks included; an unloaded home is started first (ours: official needs it loaded). A rank with no row, or a target with no realm, is refused.
   - plan: 052
-  - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`, `a_gm_level_in_the_owners_home_lowers_the_home_and_the_owners_copy`, `a_gm_level_outside_the_home_starts_it_and_lowers_the_owners_copy`, `a_gm_level_for_a_player_with_no_realm_starts_no_home`; world-home `a_gm_level_keeps_the_exp_and_moves_everything_a_level_up_does`, `a_gm_level_without_a_row_changes_nothing`; feature-home `a_gm_level_below_the_snapshot_still_lowers_it`
+  - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`, `a_gm_level_in_the_owners_home_lowers_the_home_and_the_owners_copy_once`, `a_gm_level_outside_the_home_lowers_the_owners_copy_at_once_and_starts_the_home`, `a_gm_level_for_a_player_with_no_realm_starts_no_home`; world-home `a_gm_level_keeps_the_exp_and_moves_everything_a_level_up_does`, `a_gm_level_without_a_row_changes_nothing`; feature-home `a_gm_level_below_the_snapshot_still_lowers_it`, `a_level_change_equal_to_the_snapshot_sends_nothing`
   - see also: FEA-376
-  - [ ] **In-game:** in your own realm at rank 10, type `home level 9 @<uid>`; the reply says `setting trust rank 9 in <uid>'s home`, the Trust Rank page shows rank 9 at once, and Tubby's realm depot shows the goods limits of rank 9.
-  - [ ] **In-game:** outside your realm, type `home level 9 @<uid>`, then relog; the login's
+  - [ ] **In-game:** in your own realm at rank 10, type `home level 9 @<uid>`; the reply says `trust rank 9 set on <uid>'s copy; ...`, the Trust Rank page shows rank 9 at once, and Tubby's realm depot shows the goods limits of rank 9.
+  - [ ] **In-game:** outside your realm at rank 10, type `home level 9 @<uid>`, then relog; the login's
     `HomeBasicInfoNotify` carries level 9, and entering the realm shows rank 9.
 - [x] **ACC-289** `gcg week <guest_id...>` pins the target's weekly guests for this week, in order (the first unlocking first), refusing an id that is no weekly guest, a repeated id or more than the week holds; the guest list is notified as a refresh (GCG-42).
   - plan: 074
