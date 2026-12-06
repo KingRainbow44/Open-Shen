@@ -4876,15 +4876,10 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   `EVENT_SELECT_UIINTERACT` on its group with the option as `param1`, answered
   `INTERACT_TYPE_UI_INTERACT` (official `UIInteractComp`); a gadget off a group is refused.
   - unit-tested: world-gadget `a_selected_option_raises_its_id_on_the_boards_group`
-  - [ ] **In-game:** in the own realm with "Leisure Device: On the Pulse" (376151) placed, stand
+  - [x] **In-game:** in the own realm with "Leisure Device: On the Pulse" (376151) placed, stand
     within 1 m of its record board's position and choose "Start Game"; the gate trace shows
     `GadgetInteractReq` with `ui_interact_id` 1 answered with `retcode` 0 and the balloon gallery
     starts.
-    - FAIL 2026-12-03 D-6: the board answered 829 to "Start Game"; field 15 was not decoded. Fixed for rerun: the 7.2 protocol maps field 15 as `ui_interact_id` (PRO-99).
-    - FAIL 2026-12-06 B-64: no prompt on the placed board (77307012, config 6001) from 1.1 to
-      2.4 m away, so no `GadgetInteractReq`. Fixed for rerun: no server change. Its appear
-      carries the same fields as D-6's, where the prompt showed at 0.8 m, and official 3.4 sends
-      nothing more; the board's 7.2 config reaches only 1 m (`intee.triggerRadius` 1.0).
 
 ### 4.2 Chests and search points
 Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans: 048, 055. Milestones: M2, M3.
@@ -11017,11 +11012,11 @@ Crates: feature-achievement (`codex/`), game (seam `achievement.rs`). Plans: 067
 - [x] **QST-191** A new animal entry reports `UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type, so fish and animal achievements count.
   - unit-tested: feature-achievement `a_new_animal_entry_moves_only_its_count_type_watcher`, `the_animal_watcher_matches_the_count_type_code`
   - see also: QST-244
-  - [ ] **In-game:** catch a fish kind the Archive lacks; achievement 81140 (20 fish kinds) counts one more.
+  - [x] **In-game:** catch a fish kind the Archive lacks; achievement 81140 (20 fish kinds) counts one more.
 - [x] **QST-244** A caught fish unlocks its Living Beings entry through the fish row's `monsterId` (official `onFishingSucc`), and a capture widget catch unlocks the captured animal's when the widget's `isEnterCodex` is set (official `onCaptureSuccEvent`); a new entry notifies and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX` as a kill's does. The fish and capture counts are QST-241.
   - unit-tested: resources `a_capture_widget_reads_its_capture_tags`
   - see also: QST-191, QST-241, FEA-194, FEA-320
-  - [ ] **In-game:** at fish pool 1002 (`tp 1850 196 -1271 3`), catch a fish whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the fish.
+  - [x] **In-game:** at fish pool 1002 (`tp 1850 196 -1271 3`), catch a fish whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the fish.
   - [x] **In-game:** `give 220043 1` (its row has `isEnterCodex`), slot it and catch a crab whose Living Beings entry is still missing; `CodexDataUpdateNotify` arrives with type 3 and the Archive shows the crab.
 - [x] **QST-268** Catching a monster env animal by hand (a lizard, a crab) unlocks its Living Beings entry (official `PlayerCodexComp::onCatchEnvAnimal`); a new entry notifies and moves `UNLOCK_SPECIFIC_ANIMAL_CODEX` as a kill's does. A gadget env animal (a butterfly) names no monster and unlocks nothing, as official.
   - see also: WLD-285, QST-235, QST-244
