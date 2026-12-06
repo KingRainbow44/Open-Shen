@@ -2190,12 +2190,13 @@ Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
   - [ ] **In-game:** with four in the party, start Chasing Shadows (main 20101) and enter the Fatui
     hideout (dungeon 1009, scene 20023); Diluc joins as a fifth, trial slot and no one leaves.
 - [x] **WLD-33** In co-op the field is cut to each player's share (two avatars each with two
-  players), grows back once the guest leaves, and a guest on its way in cuts nothing until its scene
-  join succeeds.
+  players), grows back to at most four from the selected team once the guest leaves, and a guest on
+  its way in cuts nothing until its scene join succeeds.
   - unit-tested: world-scene `a_guest_joining_shrinks_the_host_team_to_two`,
     `a_cut_field_grows_back_from_the_team_once_the_others_have_left`,
     `a_cut_field_grows_from_the_team_it_is_given_not_the_active_one`,
     `a_field_cut_in_a_dungeon_stays_cut`,
+    `a_field_grown_back_solo_stops_at_four`,
     `a_field_stays_cut_mid_entry_or_outside_multiplayer_mode`,
     `a_guest_on_its_way_in_cuts_no_field_until_its_scene_join`,
     `a_guest_on_its_way_in_counts_itself_for_its_own_share`,
@@ -16762,9 +16763,9 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - [x] **In-game:** in co-op with a guest, as the host with four avatars in the team, press the number key of an avatar outside your two on the field; nothing switches.
   - [x] **In-game:** in co-op, change the co-op team from the party screen; your share of the field shows the picked avatars led by the picked lead, and leaving co-op brings back team one.
   - [x] **In-game:** in co-op, pick a new lead for your co-op team on the party screen, close it and at once press the number key of your other avatar on the field; nothing switches for about 3 s and the gate trace shows no `ChangeAvatarReq` (the 7.2 client holds that cooldown itself; the server's refusal is unit-tested), then the same key switches with `retcode` 0.
-  - [ ] **In-game:** as host, set a two-avatar co-op team, then let the last guest leave; you keep that co-op team and party edits still send `ChangeMpTeamAvatarReq` (official: the world stays co-op), and "Return to Single-Player" reconnects you into your selected team.
+  - [ ] **In-game:** as host, set a two-avatar co-op team, then let the last guest leave; your co-op team grows back to four, the co-op pair first and then your selected team's next avatars (official: the world stays co-op), and a party edit still sends `ChangeMpTeamAvatarReq` and answers retcode 0, and "Return to Single-Player" reconnects you into your selected team.
     - FAIL 2026-12-06 B-68: the guest's search for host 100000063 answered `PLAYER_NOT_ONLINE` (140) and its online list came back empty. Fixed for rerun: no server change; 63 runs started quest 4006810, an `isMpBlock` step, so its `IS_MP_MODE_AVAILABLE` is 0 and official `updateMpPlayerInfo` unlists it (MP-4, MP-5). Rerun with a host whose Co-Op Mode shows no quest badge, or after `questblock unlock @<host uid>` (ACC-319).
-    - FAIL 2026-12-06 D-43: after the guest left, the host got a second `SceneTeamUpdateNotify` with five avatars (the two co-op ones plus team one's other three); the HUD lists five and the next party edit (`ChangeMpTeamAvatarReq`, five guids) answers retcode -1. Return to Single-Player brings back team one.
+    - FAIL 2026-12-06 D-43: after the guest left, the host got a second `SceneTeamUpdateNotify` with five avatars (the two co-op ones plus team one's other three); the HUD lists five and the next party edit (`ChangeMpTeamAvatarReq`, five guids) answers retcode -1. Return to Single-Player brings back team one. Fixed for rerun: official `onWorldPlayerChangeEvent` tops the field up to at most four, the server grew it to the solo allowance of ten, so the share held five and every edit past four was refused; it now stops at four (WLD-33). Expect four on the HUD, not two.
   - [x] **In-game:** in co-op, open Party Setup from the Paimon menu; it opens the co-op team page and offers no edit of the current team, so no `SetUpAvatarTeamReq` reaches the server in co-op (that request leaving the field alone is unit-tested).
 - [x] **MP-23** A multiplayer world's facts drive the client: the in-world clock keeps running while the Paimon menu is open, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-85
