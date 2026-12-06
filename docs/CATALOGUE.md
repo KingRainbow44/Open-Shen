@@ -505,8 +505,7 @@ Crates: player-core (`item/grant.rs`, `item/mod.rs`, `item/stacks.rs`, `item/equ
   - [x] **In-game:** with the gate trace on, send the server contact `give 206 3`; the reply grants it, `PlayerPropNotify` carries 10053 at 3 and the pose shop (shop type 2100) shows 3 of its coin.
   - [x] **In-game:** with the gate trace on, send `give 232 5`, then `give 234 7`; both are granted and `PlayerPropNotify` carries 10065 at 5, then 10061 at 7.
   - [x] **In-game:** with the treasure hunt activity (5174) open, send `give 168 10`; the reply grants it and the activity's shop (shop type 1041) shows 10 of its coin.
-  - [ ] **In-game:** with Lantern Rite (2010) open, send `give 138 5`; the reply grants it and the gate trace shows `ActivityCoinInfoNotify` for 2010 with 138 at 5. Then finish a salvage stage bundle whose roll holds 138 (20104102 rolled it on 12-06); the whole reward arrives.
-    - FAIL 2026-12-06 D19: bundle 20104102's roll held 138, which no storage took, so the bag refused the whole reward and nothing was paid. Fixed for rerun: 138 is kept with 137 and 139, as official grants it to the open Lantern Rite.
+  - [x] **In-game:** with Lantern Rite (2010) open, send `give 138 5`; the reply grants it and the gate trace shows `ActivityCoinInfoNotify` for 2010 with 138 at 5. Then finish a salvage stage bundle whose roll holds 138 (20104102 rolled it on 12-06); the whole reward arrives.
 - [x] **ACC-344** A `useOnGain` material whose op is a 7.2-only unlock no feature here runs (music game book themes 319001 to 319026, profile frames 216001 to 216011, alchemy simulation items 120815 to 120840 and 120875, ice creature gadgets 121713 and 223301 to 223307) is granted, used at once and never stored, with `ItemUsed` emitted (3.4 `autoUseItem`, whose `internalUseItem` default does nothing); its id is kept in the player's saved `UsedUnlocks` for the unlock to read later, and nothing is sent. Before, its grant refused with `FAIL`.
   - unit-tested: resources `the_7_2_only_unlock_ops_read_as_their_own_ops`; player-core `the_7_2_only_unlock_ops_are_used_on_gain`, `a_music_game_book_theme_is_granted_used_and_never_stored`, `a_7_2_only_unlock_used_on_gain_is_recorded`, `used_unlocks_survive_a_relog`, `a_save_from_before_used_unlocks_loads_with_none_and_records_the_next`, `every_7_2_item_of_a_7_2_only_unlock_op_is_used_on_gain`
   - plan: 055 ("Item classes")
@@ -550,7 +549,7 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
   - [x] **In-game:** open a common Mondstadt chest (a `drop_tag` chest, type 19 or 24); its items arrive and its drops land as before (no 3.4 row of either type forbids, so they only count).
   - [x] **In-game:** kill hilichurls and a slime in the open world; their drops land and pick up as before (script drops count under 32, kill drops under 37; no 3.4 row of either forbids).
   - [x] **In-game:** claim a world boss chest with 40 Original Resin (type 34 or 35); the rewards arrive and the resin is paid (no 3.4 row of either forbids).
-  - [ ] **In-game:** claim a domain's reward statue, an achievement reward and a Statue of The Seven level reward; each arrives as before (types 27, 68 and 4, which only count).
+  - [x] **In-game:** claim a domain's reward statue, an achievement reward and a Statue of The Seven level reward; each arrives as before (types 27, 68 and 4, which only count).
   - [ ] **In-game:** use a chest material from the bag, chop a tree and catch a fish; each gives its items as before (types 53, 1501 and 2102, which only count).
   - [x] **In-game:** break a wooden crate or another breakable open world gadget that drops items; its drops land and pick up as before (type 22 or its drop tag's, which no 3.4 row forbids).
   - [x] **In-game:** win a card game duel finishing one of its challenges; the challenge reward arrives (type 3303, which no 3.4 row forbids).
@@ -1226,6 +1225,8 @@ Crates: player-core (`avatar/trial.rs`, `avatar/mirror.rs`), player-quest. Plans
   - [ ] **In-game:** own Xingqiu (`avatar add 10000025` if not), run `open-shen-cli activity calendar set activity 5114001 5114 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, relog and enter the Howling Trial (level 14, dungeon 8301, scene 47201) from the event page, picking your own Xingqiu in Party Setup (`MistTrialSelectAvatarAndEnterDungeonReq` with his guid); the pick lends a `MIST_TRIAL_ACTIVITY` mirror of him. The console `dungeon 8301` enters without a pick and lends nothing. Field the mirror: it shows its source's level, talents and gear, levelling the source leaves it unchanged, and it is gone from the character list once the activity ends.
     - FAIL 2026-12-06 D-40: the Misty Dungeon page's Party Setup shows four empty slots and no character list, and Start sends nothing, so no pick can be made.
     - Fixed for rerun: no server change; the official detail carries no lineup, and schedule 5022001's six levels have no `trialAvatarIdList` in the 7.2 client's data or official 3.4's, so its Party Setup has nobody to offer and official would refuse any pick. The check now runs on 5114001, whose level 14 lists Xingqiu (a formal pick must be one of the level's trial avatars, as official).
+    - FAIL 2026-12-06 D-42: on 5114001 level 14 (card "Plunging Trial") Party Setup's Trial Character tab is
+      empty and My Characters reads "No selectable characters", so own Xingqiu cannot be picked.
 
 ### 1.30 Renames and recommendations
 Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Milestone: M8.
@@ -4438,7 +4439,7 @@ Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047
     `the_team_entity_getters_need_the_player_in_the_frames_scene`,
     `check_is_in_mp_mode_follows_the_world_mode`,
     `get_surround_uid_list_lists_the_players_whose_avatar_is_within_the_radius`
-  - [ ] **In-game:** in co-op, at worktop 183001 of group 133212183 (scene 3, Inazuma, near x -3183,
+  - [x] **In-game:** in co-op, at worktop 183001 of group 133212183 (scene 3, Inazuma, near x -3183,
     z -3266), choose the electro core trial option; `CheckIsInMpMode` answers true, reminder 400053
     shows and the trial does not start. Alone, the same option starts it.
   - [x] **In-game:** with quest 101610 finished and group 133107087 on suite 2 (scene 3, near x
@@ -7056,6 +7057,8 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
       the group itself and walks through the coins. If the pick still sends nothing, what the 7.2
       coin HUD and the `ActivityAbility_CoinCollect_CoinDetect` pick need from that play is client
       recovery.
+    - FAIL 2026-12-06 D-41: with the group registered and the gallery started, no coin counter
+      showed and teleports onto four course coins picked none (all 40 stayed), no `ServerLuaCall`.
 - [x] **WLD-381** Coin collect skill choices and the kind's abilities: each gallery player with
   the activity open takes its level's chosen skill at the start or on its first entry, and the
   skill row's `abilityName` groups sit on its avatars until it leaves or the gallery stops; a
@@ -7077,17 +7080,12 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
     `ActivityAbility_CoinCollect_RocketJump` and `ActivityAbility_CoinCollect_Range_Eff` (skill 1,
     the level's first) to the avatars at the start and one taking them off when it ends.
     - 2026-12-04: started with `gallery start 33001`, the level's group 133004067 (`dynamic_load`) never loads and `group reload` refuses it, so a teleport 480 m away leaves the gallery running; the start from the activity page was not tried.
-  - [ ] **In-game:** start coin collect level 1 as above with its course group loaded (a console
+  - [x] **In-game:** start coin collect level 1 as above with its course group loaded (a console
     `gallery start 33001` loads none: run `dynamicgroup reg 133004067 @<uid>` first), then
     teleport to a waypoint over 100 m from the course (its region 67004 around 2249 216 -891); the
     group's leave region trigger only resets the course, and the gallery runs on to its time up
     120 s after the start, when the gate trace shows `GalleryStopNotify` (`TIMEUP`) and an
     `AbilityChangeNotify` taking both groups off the avatars.
-    - FAIL 2026-12-06 D19: the leave region trigger fired but the gallery stayed started (no
-      `GalleryStopNotify`) while the proof watched.
-      Reworded for rerun: no server change; `CoinCollect.lua`'s leave handler only calls
-      `LF_LevelStart(false)` and never `StopGallery`, and official's coin collect gallery and play
-      stop on no region, so the gallery ends at its time up (or a client interrupt).
 - [x] **WLD-340** Handball: a script places the ball of a running handball gallery
   (`SetHandballGalleryBallPosAndRot`), shown in its info.
   - unit-tested: world-play `a_ball_set_on_a_running_handball_gallery_fills_its_info`,
@@ -10702,8 +10700,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
 - [x] **QST-235** The 3.4 world and map kinds that had no entry on main move their watchers as official (1 row each): `TELEPORT_WITH_CERTAIN_PORTAL` (QST-252), `SIT_DOWN_IN_POINT` (a sit-down in scene p0 within 10 of its dummy point p1, official `onEvtAvatarSitDownNotify`) and `CAPTURE_ENV_ANIMAL_REACH_NUM` (a finished catch of a gadget or monster env animal p0 lists, official `EnvAnimalEvent`).
   - unit-tested: world-combat `a_sit_down_tells_who_sat_where_in_which_scene`; world-gadget `a_caught_butterfly_tells_its_catcher_its_gadget_id_on_finish_only`, `a_caught_env_animal_tells_its_catcher_its_monster_id`; player-watcher `capture_env_animal_reach_num_counts_a_listed_animal`, `sit_down_in_point_is_a_leaf_the_seam_reports`; game `a_sit_down_counts_within_ten_of_the_named_dummy_point_of_its_scene`
   - plan: 061 (task "032 routes into `feed`")
-  - [ ] **In-game:** with hidden achievement 81005 (`SIT_DOWN_IN_POINT` scene 3, `SitPointOnStatue_ForAchievement`) open, sit on the seat in the hands of Mondstadt's Statue of the Anemo Archon (scene 3, near 2318, 270, -755); 81005 completes. Sitting on any other bench leaves it open.
-    - FAIL 2026-12-03 B-14: SLOW, the seat marker shows on the palm but no Sit prompt appears.
+  - [x] **In-game:** with hidden achievement 81005 (`SIT_DOWN_IN_POINT` scene 3, `SitPointOnStatue_ForAchievement`) open, sit on the seat in the hands of Mondstadt's Statue of the Anemo Archon (scene 3, near 2318, 270, -755); 81005 completes. Sitting on any other bench leaves it open.
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2011001 2011 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (activity 2011 lists watcher 12011305, `CAPTURE_ENV_ANIMAL_REACH_NUM` 28050105, 8), relog, `spawn monster 28050105 1` and catch the wisp by hand (its interact prompt; `widget catch` is Linnea's net and refuses any other avatar); the watcher moves by one, and catching a lizard leaves it.
 - [x] **QST-252** `TELEPORT_WITH_CERTAIN_PORTAL` moves its watcher as official `jumpToScene`: a transfer to scene point p0 of the main world scene (3) adds one when it starts.
   - unit-tested: world-scene `a_transfer_to_a_point_tells_who_jumped_where`; player-watcher `teleport_with_certain_portal_counts_its_point_in_the_main_scene_only`
@@ -16735,8 +16732,9 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - [x] **In-game:** in co-op, change the co-op team from the party screen; your share of the field shows the picked avatars led by the picked lead, and leaving co-op brings back team one.
     - FAIL 2026-12-06 B-68: the guest's search for host 100000063 answered `PLAYER_NOT_ONLINE` (140) and its online list came back empty. Fixed for rerun: no server change; 63 runs started quest 4006810, an `isMpBlock` step, so its `IS_MP_MODE_AVAILABLE` is 0 and official `updateMpPlayerInfo` unlists it (MP-4, MP-5). Rerun with a host whose Co-Op Mode shows no quest badge, or after `questblock unlock @<host uid>` (ACC-319).
   - [x] **In-game:** in co-op, pick a new lead for your co-op team on the party screen, close it and at once press the number key of your other avatar on the field; nothing switches for about 3 s and the gate trace shows no `ChangeAvatarReq` (the 7.2 client holds that cooldown itself; the server's refusal is unit-tested), then the same key switches with `retcode` 0.
-  - [x] **In-game:** as host, set a two-avatar co-op team, then let the last guest leave; you keep that co-op team and party edits still send `ChangeMpTeamAvatarReq` (official: the world stays co-op), and "Return to Single-Player" reconnects you into your selected team.
+  - [ ] **In-game:** as host, set a two-avatar co-op team, then let the last guest leave; you keep that co-op team and party edits still send `ChangeMpTeamAvatarReq` (official: the world stays co-op), and "Return to Single-Player" reconnects you into your selected team.
     - FAIL 2026-12-06 B-68: the guest's search for host 100000063 answered `PLAYER_NOT_ONLINE` (140) and its online list came back empty. Fixed for rerun: no server change; 63 runs started quest 4006810, an `isMpBlock` step, so its `IS_MP_MODE_AVAILABLE` is 0 and official `updateMpPlayerInfo` unlists it (MP-4, MP-5). Rerun with a host whose Co-Op Mode shows no quest badge, or after `questblock unlock @<host uid>` (ACC-319).
+    - FAIL 2026-12-06 D-43: after the guest left, the host got a second `SceneTeamUpdateNotify` with five avatars (the two co-op ones plus team one's other three); the HUD lists five and the next party edit (`ChangeMpTeamAvatarReq`, five guids) answers retcode -1. Return to Single-Player brings back team one.
   - [x] **In-game:** in co-op, open Party Setup from the Paimon menu; it opens the co-op team page and offers no edit of the current team, so no `SetUpAvatarTeamReq` reaches the server in co-op (that request leaving the field alone is unit-tested).
 - [x] **MP-23** A multiplayer world's facts drive the client: the in-world clock keeps running while the Paimon menu is open, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-85
@@ -16746,8 +16744,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - [x] **In-game:** alone in your world, open the Paimon menu and watch the clock in the time menu stand still; once a guest has joined, open it again and the clock keeps running; after the guest leaves and you pick Return to Single-Player, it stands still again.
   - see also: WLD-20, WLD-303, CMB-6
   - [x] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
-  - [ ] **In-game:** as host, let every guest leave without picking Return to Single-Player, then let your whole team die to monsters away from a statue; the "Down" screen shows with a Revive button and about 5 s later you load at the nearest waypoint. Die again and press Revive at once; you load at the nearest waypoint straight away. Pick Return to Single-Player, let the team die again; the down screen offers Revive and nothing loads until you press it.
-    - FAIL 2026-12-06 B-69: with every guest gone and no Return to Single-Player, the Down screen (`InLevelReviveMPDialog`) offered an active Revive button; the load 5 s later came, and the single-player half passed.
+  - [x] **In-game:** as host, let every guest leave without picking Return to Single-Player, then let your whole team die to monsters away from a statue; the "Down" screen shows with a Revive button and about 5 s later you load at the nearest waypoint. Die again and press Revive at once; you load at the nearest waypoint straight away. Pick Return to Single-Player, let the team die again; the down screen offers Revive and nothing loads until you press it.
     - Fixed for rerun: no server change; the button is the 7.2 client's and official `onWorldPlayerReviveReq` answers it in any mode, as ours does (pressing it loaded at once). The check and MP-24's text now expect the button; rerun the reworded check.
   - [x] **In-game:** in co-op, let the guest's whole team die next to the host's unlocked Statue of The Seven; within about a second another avatar of the guest's share stands, the die animation ends on it at the spot where the team fell, the fallen avatar stands a second later, and no "Down" screen or waypoint load comes.
   - [ ] **In-game:** in co-op, the guest fields two avatars of a three-avatar party, enters a co-op domain on its own field team (no lobby picks), switches inside to the avatar outside that pair, then leaves; back in the host's world the guest fields the same pair, led by the first of the two, and switching between them works.
@@ -16798,8 +16795,7 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - unit-tested: game `a_lone_host_going_single_is_told_then_sent_to_reconnect`, `a_lone_host_quits_now_unless_a_guest_is_on_the_way`, `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world`
   - [x] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's client reconnects and loads into single-player with its full team, and B's co-op screen shows the search page.
   - [x] **In-game:** after A has left B's world, B logs out and straight back in; B's co-op screen shows the search page, not the co-op player list.
-  - [ ] **In-game:** with B alone in its co-op world after its team died there and was revived at a waypoint, B presses "Return to Single-Player"; B's client reconnects, the "Team disbanded. Restoring your world." screen clears and B plays on in single-player. B loads where it stood, or at the open main quest's rewind point when that quest has one (official `tryRollbackAllParentQuest` on every login).
-    - FAIL 2026-12-06 B-70: the client reconnected and sent `EnterSceneDone` but no `PostEnterSceneReq`, staying on "Team disbanded. Restoring your world." until a relog; it loaded at 2739.7 194.6 -1711.1, about 90 m from where it stood.
+  - [x] **In-game:** with B alone in its co-op world after its team died there and was revived at a waypoint, B presses "Return to Single-Player"; B's client reconnects, the "Team disbanded. Restoring your world." screen clears and B plays on in single-player. B loads where it stood, or at the open main quest's rewind point when that quest has one (official `tryRollbackAllParentQuest` on every login).
     - Fixed for rerun: no server change found. The spot is quest 351's rewind point, applied by the login rollback as official does on any login. The server's replies up to `EnterSceneDone` match the Return to Single-Player reconnects that posted, so the stall is on the client side; rerun and, if it hangs again, read the client's loading state.
 - [x] **MP-30** "Return to Single-Player" with guests kicks every guest first (host-left message) and ends the quit with the last one out.
   - unit-tested: game `a_host_with_guests_kicks_them_and_goes_single_once_the_last_has_left`, `the_hosts_back_my_world_kicks_the_guest_then_turns_the_world_single`, `a_guest_that_cannot_be_kicked_keeps_the_world_multi`, `the_hosts_single_mode_request_kicks_the_guest_then_turns_the_world_single`
