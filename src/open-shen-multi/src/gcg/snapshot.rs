@@ -11,7 +11,9 @@ use open_shen_transport::proto::{GcgDuelChallenge, GcgDuelStats, GcgSettle};
 use open_shen_types::Uid;
 use tracing::error;
 
-use super::room::{DuelId, Link, NewRoom, ReplayError, Room, RoomTimes, Seat, Settle, VerifyCode};
+use super::room::{
+    DuelId, Link, NewRoom, ReplayError, Room, RoomTimes, Seat, Settle, VerifyCode, shown_winner,
+};
 use super::wire::{RoomMeta, SeatShow};
 use crate::proto::{OpBin, RoomBin, SeatBin, SettleBin};
 
@@ -176,8 +178,9 @@ pub(crate) fn restore(
 pub(crate) fn failed_settles(bin: &RoomBin) -> Vec<Settle> {
     bin.seats
         .iter()
-        .filter(|seat| seat.uid != 0)
-        .map(|seat| Settle {
+        .zip(Controller::ALL)
+        .filter(|(seat, _)| seat.uid != 0)
+        .map(|(seat, controller)| Settle {
             uid: Uid(seat.uid),
             settle: GcgSettle {
                 duel_id: bin.duel_id,
@@ -187,6 +190,8 @@ pub(crate) fn failed_settles(bin: &RoomBin) -> Vec<Settle> {
                 end_reason: EndReason::Disconnected.wire(),
                 custom_params: bin.custom_params.clone(),
                 stats: Some(GcgDuelStats::default()),
+                winner_controller: shown_winner(bin.business_type, None, controller)
+                    .map_or(0, Controller::wire),
                 forbid_finish_challenges: seat.forbid_finish_challenges.clone(),
                 ..GcgSettle::default()
             },
@@ -254,6 +259,7 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_gcg_engine::{CardCatalog, TestCatalog};
+    use open_shen_proto::game::GCGGameBusinessType;
 
     use super::*;
     use crate::gcg::room::tests::{gm_hp, pvp, redraw, round_challenge, times};
@@ -437,6 +443,35 @@ mod tests {
         assert_eq!(uids, [Uid(1), Uid(2)]);
         assert!(settles.iter().all(|settle| !settle.settle.is_win
             && settle.settle.end_reason == EndReason::Disconnected.wire()));
+        assert!(
+            settles
+                .iter()
+                .all(|settle| settle.settle.winner_controller == 0)
+        );
+    }
+
+    #[test]
+    fn an_endless_swarm_room_that_cannot_replay_names_its_player_the_winner() {
+        let endless_swarm = GCGGameBusinessType::ACTIVITY_PVE_INFINITE.0;
+        let bin = RoomBin {
+            business_type: u32::try_from(endless_swarm).unwrap(),
+            seats: vec![
+                SeatBin {
+                    uid: 1,
+                    ..SeatBin::default()
+                },
+                SeatBin::default(),
+            ],
+            ..RoomBin::default()
+        };
+
+        let settles = failed_settles(&bin);
+
+        let shown: Vec<(bool, u32)> = settles
+            .iter()
+            .map(|settle| (settle.settle.is_win, settle.settle.winner_controller))
+            .collect();
+        assert_eq!(shown, [(false, 1)]);
     }
 
     #[test]
