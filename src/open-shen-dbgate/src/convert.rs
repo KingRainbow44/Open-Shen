@@ -7,15 +7,17 @@ use open_shen_data::{
     OfflineOpSeq, PlayerSummary, PlayerWrite, SealedBlob, UidRow,
 };
 use open_shen_transport::proto::{
-    self, AppendGachaRecordsReq, AppendOfflineOpReq, BlockData, DeadOfflineOp, DeleteBlocksReq,
-    FindPlayerReq, GachaRecordData, GetPlayerUidRsp, ImportPlayerReq, LoadPlayerRsp, MultiBlob,
+    self, AppendGachaRecordsReq, AppendOfflineOpReq, BlockData, DeadOfflineOp, FindPlayerReq,
+    GachaRecordData, GetPlayerUidRsp, ImportBlocksReq, ImportPlayerReq, LoadPlayerRsp, MultiBlob,
     OfflineOpData, ParkOfflineOpReq, PlayerRowSummary, SaveBlocksReq, SaveHomeReq,
     SaveMultiBlobReq, SavePlayerReq, TrimOfflineOpsReq, UidStandingRsp, find_player_req,
 };
 use open_shen_types::{AccountId, BlockId, ItemId, Retcode, Uid, UnixMillis};
 
+use crate::config::MAX_BLOCK_PAGE;
 use crate::ops::{
-    FindBy, FoundPlayer, ImportRequest, LoadedPlayer, NewOfflineOp, SaveResult, Trim, UidOutcome,
+    FindBy, FoundPlayer, ImportBlocks, ImportRequest, LoadedPlayer, NewOfflineOp, SaveResult, Trim,
+    UidOutcome,
 };
 
 /// 015's offline op limit, checked by the senders too.
@@ -45,8 +47,6 @@ pub(crate) enum InvalidRequest {
     ZeroBlock,
     #[error("nickname of {0} bytes is over 64")]
     NicknameTooLong(usize),
-    #[error("{count} block ids in one delete, over {max}")]
-    TooManyDeletes { count: usize, max: usize },
     #[error("dead seq {seq} is above upto_seq {upto}")]
     DeadAboveUpto { seq: u64, upto: u64 },
     #[error("park reason of {0} bytes is over 1024")]
@@ -119,15 +119,9 @@ pub(crate) fn block_writes(
         let count = req.blocks.len();
         return Err(InvalidRequest::TooManyBlocks { count, max });
     }
-    let mut seen = HashSet::with_capacity(req.blocks.len());
+    unique_block_ids(req.blocks.iter().map(|block| block.block_id))?;
     let mut writes = Vec::with_capacity(req.blocks.len());
     for block in req.blocks {
-        if block.block_id == 0 {
-            return Err(InvalidRequest::ZeroBlock);
-        }
-        if !seen.insert(block.block_id) {
-            return Err(InvalidRequest::DuplicateBlock(block.block_id));
-        }
         writes.push(BlockWrite {
             block_id: BlockId(block.block_id),
             data_version: version(block.data_version)?,
@@ -137,16 +131,17 @@ pub(crate) fn block_writes(
     Ok((owner, writes))
 }
 
-pub(crate) fn block_deletes(
-    req: DeleteBlocksReq,
-    max: usize,
-) -> Result<(Uid, Vec<BlockId>), InvalidRequest> {
-    if req.block_ids.len() > max {
-        let count = req.block_ids.len();
-        return Err(InvalidRequest::TooManyDeletes { count, max });
+fn unique_block_ids(ids: impl Iterator<Item = u32>) -> Result<(), InvalidRequest> {
+    let mut seen = HashSet::new();
+    for id in ids {
+        if id == 0 {
+            return Err(InvalidRequest::ZeroBlock);
+        }
+        if !seen.insert(id) {
+            return Err(InvalidRequest::DuplicateBlock(id));
+        }
     }
-    let ids = req.block_ids.into_iter().map(BlockId).collect();
-    Ok((uid(req.uid)?, ids))
+    Ok(())
 }
 
 pub(crate) fn home_write(req: SaveHomeReq) -> Result<HomeWrite, InvalidRequest> {
@@ -223,15 +218,41 @@ pub(crate) fn find_by(req: FindPlayerReq) -> Result<(FindBy, u32), InvalidReques
     Ok((by, limit))
 }
 
+/// Begin and commit; `block_ids` has no cap, a player may hold more blocks than one save carries.
 pub(crate) fn import(req: ImportPlayerReq) -> Result<ImportRequest, InvalidRequest> {
     if req.expected_data_version == u32::MAX {
         return Err(InvalidRequest::VersionExhausted);
     }
+    unique_block_ids(req.block_ids.iter().copied())?;
     Ok(ImportRequest {
         uid: uid(req.uid)?,
         expected: DataVersion(req.expected_data_version),
         summary: summary(req.nickname, req.level)?,
         blob: SealedBlob::from_stored(req.blob),
+        block_ids: req.block_ids.into_iter().map(BlockId).collect(),
+    })
+}
+
+/// At most `MAX_BLOCK_PAGE` blocks, so the page fits under the broker cap; versions are ignored.
+pub(crate) fn import_blocks(req: ImportBlocksReq) -> Result<ImportBlocks, InvalidRequest> {
+    if req.expected_data_version == u32::MAX {
+        return Err(InvalidRequest::VersionExhausted);
+    }
+    if req.blocks.len() > MAX_BLOCK_PAGE as usize {
+        let count = req.blocks.len();
+        let max = MAX_BLOCK_PAGE as usize;
+        return Err(InvalidRequest::TooManyBlocks { count, max });
+    }
+    unique_block_ids(req.blocks.iter().map(|block| block.block_id))?;
+    let blocks = req.blocks.into_iter().map(|block| {
+        let blob = SealedBlob::from_stored(block.blob);
+        (BlockId(block.block_id), blob)
+    });
+    Ok(ImportBlocks {
+        uid: uid(req.uid)?,
+        expected: DataVersion(req.expected_data_version),
+        blocks: blocks.collect(),
+        check_only: req.check_only,
     })
 }
 
@@ -639,35 +660,6 @@ mod tests {
     }
 
     #[test]
-    fn a_delete_over_the_id_limit_is_invalid() {
-        let delete = |count: usize| DeleteBlocksReq {
-            uid: 7,
-            block_ids: (1..).take(count).collect(),
-            ..DeleteBlocksReq::default()
-        };
-        let max = DbgateConfig::default().max_blocks_per_delete;
-
-        let over = InvalidRequest::TooManyDeletes {
-            count: max + 1,
-            max,
-        };
-        assert_eq!(block_deletes(delete(max + 1), max), Err(over));
-        let (uid, ids) = block_deletes(delete(max), max).unwrap();
-        assert_eq!((uid, ids.len()), (Uid(7), max));
-
-        let lowered = InvalidRequest::TooManyDeletes { count: 3, max: 2 };
-        assert_eq!(block_deletes(delete(3), 2), Err(lowered));
-        let (_, ids) = block_deletes(delete(2), 2).unwrap();
-        assert_eq!(ids, [BlockId(1), BlockId(2)]);
-
-        let unowned = DeleteBlocksReq {
-            uid: 0,
-            ..delete(1)
-        };
-        assert_eq!(block_deletes(unowned, max), Err(InvalidRequest::ZeroUid));
-    }
-
-    #[test]
     fn a_block_id_of_zero_is_invalid_since_no_page_can_return_it() {
         let req = SaveBlocksReq {
             uid: 7,
@@ -688,12 +680,73 @@ mod tests {
             expected_data_version,
             ..ImportPlayerReq::default()
         };
-        assert_eq!(
-            import(import_at(u32::MAX)).unwrap_err(),
-            InvalidRequest::VersionExhausted
-        );
+        let page_at = |expected_data_version| ImportBlocksReq {
+            uid: 7,
+            expected_data_version,
+            ..ImportBlocksReq::default()
+        };
+
+        let exhausted = InvalidRequest::VersionExhausted;
+        assert_eq!(import(import_at(u32::MAX)).unwrap_err(), exhausted);
+        assert_eq!(import_blocks(page_at(u32::MAX)).unwrap_err(), exhausted);
         let below = import(import_at(u32::MAX - 1)).unwrap();
         assert_eq!(below.expected, DataVersion(u32::MAX - 1));
+        let below = import_blocks(page_at(u32::MAX - 1)).unwrap();
+        assert_eq!(below.expected, DataVersion(u32::MAX - 1));
+    }
+
+    #[test]
+    fn an_import_page_holds_its_blocks_to_the_save_rules_and_the_page_cap() {
+        let page_of = |block_ids: &[u32]| ImportBlocksReq {
+            uid: 7,
+            blocks: block_ids
+                .iter()
+                .map(|&block_id| BlockData {
+                    block_id,
+                    blob: vec![1],
+                    ..BlockData::default()
+                })
+                .collect(),
+            ..ImportBlocksReq::default()
+        };
+        let full: Vec<u32> = (1..=MAX_BLOCK_PAGE).collect();
+        let over: Vec<u32> = (1..=MAX_BLOCK_PAGE + 1).collect();
+
+        let duplicate = import_blocks(page_of(&[3, 4, 3])).unwrap_err();
+        let zero = import_blocks(page_of(&[0])).unwrap_err();
+        let too_many = import_blocks(page_of(&over)).unwrap_err();
+        let good = import_blocks(page_of(&full)).unwrap();
+
+        assert_eq!(duplicate, InvalidRequest::DuplicateBlock(3));
+        assert_eq!(zero, InvalidRequest::ZeroBlock);
+        let max = MAX_BLOCK_PAGE as usize;
+        assert_eq!(
+            too_many,
+            InvalidRequest::TooManyBlocks {
+                count: max + 1,
+                max
+            }
+        );
+        assert_eq!(good.blocks.len(), max);
+    }
+
+    #[test]
+    fn an_import_commit_keeps_more_blocks_than_one_save_may_carry() {
+        let commit_of = |block_ids: Vec<u32>| ImportPlayerReq {
+            uid: 7,
+            block_ids,
+            ..ImportPlayerReq::default()
+        };
+        let many = DbgateConfig::default().max_blocks_per_save + 500;
+        let ids: Vec<u32> = (1..).take(many).collect();
+
+        let kept = import(commit_of(ids)).unwrap();
+        let duplicate = import(commit_of(vec![3, 4, 3])).unwrap_err();
+        let zero = import(commit_of(vec![0])).unwrap_err();
+
+        assert_eq!(kept.block_ids.len(), many);
+        assert_eq!(duplicate, InvalidRequest::DuplicateBlock(3));
+        assert_eq!(zero, InvalidRequest::ZeroBlock);
     }
 
     #[test]

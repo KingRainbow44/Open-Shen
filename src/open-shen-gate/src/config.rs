@@ -164,14 +164,21 @@ impl GateConfig {
     }
 }
 
-/// KCP's ceiling for one message: `(receive_window - 1) * (mtu - 32)`, 297 840 by default.
+/// KCP's ceiling for one message we send: `(receive_window - 1) * (mtu - 32)`, 297 840 by default.
 pub fn max_message_bytes(kcp: &KcpSection) -> usize {
     let fragments = usize::from(kcp.receive_window.saturating_sub(1)).min(MAX_FRAGMENTS);
     fragments * kcp.mtu.saturating_sub(MAX_KCP_HEADER).max(1)
 }
 
+/// The largest client message, 256 full `Plain` fragments at any window: 300 032 by default.
+pub fn max_inbound_bytes(kcp: &KcpSection) -> usize {
+    MAX_FRAGMENTS * kcp.mtu.saturating_sub(MIN_KCP_HEADER).max(1)
+}
+
 /// The `Checked` header; KCP sizes its mss by it whichever form the client picks.
 const MAX_KCP_HEADER: usize = 32;
+/// The `Plain` header, whose fragments are the largest a client sends.
+const MIN_KCP_HEADER: usize = 28;
 /// KCP's `frg` is one byte.
 const MAX_FRAGMENTS: usize = 256;
 
@@ -332,6 +339,17 @@ mod tests {
             ..KcpSection::default()
         };
         assert_eq!(max_message_bytes(&small), 10 * 500);
+    }
+
+    #[test]
+    fn the_inbound_ceiling_is_256_plain_fragments_whatever_the_window() {
+        assert_eq!(max_inbound_bytes(&KcpSection::default()), 300_032);
+        let small = KcpSection {
+            mtu: 532,
+            receive_window: 8,
+            ..KcpSection::default()
+        };
+        assert_eq!(max_inbound_bytes(&small), 256 * 504);
     }
 
     #[test]

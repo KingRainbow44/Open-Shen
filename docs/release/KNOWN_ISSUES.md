@@ -112,6 +112,8 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
 - **The Battle Pass stays closed unless the server operator has started a season.** Ask the server
   operator.
 - **Pick-one shop goods that need the treasure hunt regions finished can't be bought.** None yet.
+- **A mail the server operator withdraws while you are entering or leaving someone's world in
+  co-op can stay in your mailbox.** Log in again and it is gone.
 
 ### Exploration, achievements and the Archive
 
@@ -153,6 +155,8 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   server has swapped its memory out.** Give the game server enough memory that it does not swap.
 - **Setting `[game.segment_crc] dir` makes every 7.2 client crash a few seconds after login.**
   Leave it unset, the default.
+- **Two `player import` runs for the same player at the same time can leave that player with a mix
+  of both saves.** Run one import per player at a time.
 
 ---
 

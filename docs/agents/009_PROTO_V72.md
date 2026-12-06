@@ -8272,3 +8272,33 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - So alone the 7.2 client never sends the action, whatever the modifier change's
     `is_mute_remote`; with a co-op partner in the scene every run its authority passes
     (0x1534CA820) goes out. The 12-04 note above that each run goes out is corrected.
+- [12-06-2026] (02:55:00) `docs/client-recovery-12-06-3`, static read of the 7.2 client and a
+  passive runtime read of a client a tester was driving (no input, no writes). No protocol change.
+  - Airflow enter step (QST-151, B-11), 0x149D49670 (`this`, bool `in`): when `in` equals the
+    stored state (+0x1EC) it returns unless 2 s passed since its last pass (+0x1F4), so a field the
+    avatar stands in re-runs the step every 2 s, which is why the 12-04 read saw it called every
+    frame. Past that gate, `in` needs persistent plus temporary stamina (props 10011 and 10012,
+    0x14E9B9B40) above 0, raises client event 477, then sends `WatcherEventTypeNotify` type 5
+    param 1 (0x14E92DEC0) only if the watcher manager's trigger type table (+0x38 of the global at
+    +0xA9C0) holds type 5. The 12-04 read had full stamina and about ten passes in 20 s without a
+    send, so the client's table most likely held no type 5 then; the runtime read left is that
+    table's keys while 1026 is listed.
+  - `AvatarChangeAnimHashReq` builder (ACC-297), 0xBDB6C30 (`this`, avatar, guid, hash), has three
+    callers: the animator event `KKECNLPPEJG` (0xA9B2FA0, an `AnimatorEvent` subclass on a
+    character's animator state; sends that state's hash when its bool +0x20 is set, else 0, for
+    the local avatar only), and two in component `PGLKCOGNGID`: its move step `HJMOJDINIDM`
+    (0x10FF4490) sends when the layer 0 state hash of its animator (+0x138) differs from the one
+    sent last (+0x234), and its event handler `KPOAPIKKNAD` (0x10FF9630) sends 0 and clears +0x234
+    unless +0x22E is set. `PGLKCOGNGID.Tick` runs the move step only while its +0x224 is set
+    (written in `INFJELBPOKH` and `DEJMMFEDFDP`) and the entity is local. A passive trace of
+    about 15 minutes on a tester's client (walking, a party swap, a co-op domain round and its
+    exit) saw no builder call and no move step, and the event handler run 18 times without
+    sending. So ordinary walking, sprinting and swapping send nothing; the request belongs to the
+    mode that sets +0x224 or to animator states carrying the event. Runtime read left: trace the
+    builder during an avatar route (`MoveAvatarByPointArray`, WLD-183's region).
+  - Leave Domain (DUN-85): in co-op domain 5008 the pause menu's Leave Domain ran
+    `GDIIHPBMPGN.IDFPECNLPCL` (0x12BF8040), which invokes its delegate (+0x230) with true, reaching
+    `IAAIJCMLCGO.DEDKPIHDONO(bool)` (0x13A39630, called once per press, caller 0x12BF8073). That
+    quit's first test is `GIMMAGGAOMN.ICMALJCLHID` (0x8287380), a generic check called thousands of
+    times a second, so its return must be read inside the quit, not by a trace on it alone.
+    Runtime read left: the same two traces while pressing Leave Domain in dungeon 10001.

@@ -94,6 +94,7 @@ pub(crate) enum SessionError {
 /// What every session of one gate reads.
 pub(crate) struct GateShared {
     pub limits: LimitsConfig,
+    pub max_inbound_bytes: usize,
     pub max_message_bytes: usize,
     pub log_packets: bool,
     pub region: Region,
@@ -544,6 +545,7 @@ pub(crate) mod testing {
         let (driver, commands) = mpsc::channel(64);
         let shared = GateShared {
             limits,
+            max_inbound_bytes: 300_032,
             max_message_bytes: 297_840,
             log_packets: true,
             region: Region::new(REGION).unwrap(),

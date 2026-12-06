@@ -305,6 +305,11 @@ impl Store {
         forward!(self.load_blocks(uid))
     }
 
+    /// Every block's id and version without its blob, ascending.
+    pub async fn block_versions(&self, uid: Uid) -> Result<Vec<(BlockId, DataVersion)>, DataError> {
+        forward!(self.block_versions(uid))
+    }
+
     /// At most `limit` blocks with an id above `after`, ascending.
     pub async fn load_blocks_after(
         &self,
@@ -328,7 +333,7 @@ impl Store {
         Ok(outcomes)
     }
 
-    /// Ids the uid does not hold count 0, so a retry is harmless; only the admin import calls it.
+    /// Ids the uid does not hold count 0, so a retry is harmless; dbgate's import commit calls it.
     pub async fn delete_blocks(&self, uid: Uid, ids: &[BlockId]) -> Result<u64, DataError> {
         forward!(self.delete_blocks(uid, ids))
     }

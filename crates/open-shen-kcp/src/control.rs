@@ -48,6 +48,8 @@ pub struct Control {
     snd_queue: VecDeque<Segment>,
     snd_buf: VecDeque<Segment>,
     rcv_queue: VecDeque<Segment>,
+    /// Unlike `ikcp.c`, only `rcv_queue` up to its last `frg` 0 counts against the window.
+    rcv_whole: usize,
     rcv_buf: VecDeque<Segment>,
     /// (sn, ts) to acknowledge on the next flush.
     acks: Vec<(u32, u32)>,
@@ -105,6 +107,7 @@ impl Control {
             snd_queue: VecDeque::new(),
             snd_buf: VecDeque::new(),
             rcv_queue: VecDeque::new(),
+            rcv_whole: 0,
             rcv_buf: VecDeque::new(),
             acks: Vec::new(),
             out: Vec::new(),
@@ -141,9 +144,11 @@ impl Control {
         if self.rcv_queue.len() <= usize::from(first.frg) {
             return None;
         }
-        let recover = self.rcv_queue.len() >= usize::from(self.rcv_wnd);
+        let recover = self.rcv_whole >= usize::from(self.rcv_wnd);
         let mut message = Vec::new();
+        let mut popped = 0;
         while let Some(segment) = self.rcv_queue.pop_front() {
+            popped += 1;
             if message.is_empty() {
                 message = segment.data;
             } else {
@@ -153,8 +158,9 @@ impl Control {
                 break;
             }
         }
+        self.rcv_whole = self.rcv_whole.saturating_sub(popped);
         self.move_buf();
-        if recover && self.rcv_queue.len() < usize::from(self.rcv_wnd) {
+        if recover && self.rcv_whole < usize::from(self.rcv_wnd) {
             self.probe.ask_tell = true;
         }
         Some(message)
@@ -456,21 +462,27 @@ impl Control {
         self.move_buf();
     }
 
+    /// An honest message has at most `FRG_LIMIT` fragments, so a longer unfinished tail waits.
     fn move_buf(&mut self) {
-        while self.rcv_queue.len() < usize::from(self.rcv_wnd)
+        while self.rcv_whole < usize::from(self.rcv_wnd)
+            && self.rcv_queue.len() < self.rcv_whole + FRG_LIMIT
             && self
                 .rcv_buf
                 .front()
                 .is_some_and(|segment| segment.sn == self.rcv_nxt)
         {
             let segment = self.rcv_buf.pop_front().expect("front checked above");
+            let last = segment.frg == 0;
             self.rcv_queue.push_back(segment);
             self.rcv_nxt = self.rcv_nxt.wrapping_add(1);
+            if last {
+                self.rcv_whole = self.rcv_queue.len();
+            }
         }
     }
 
     fn wnd_unused(&self) -> u16 {
-        let queued = u16::try_from(self.rcv_queue.len()).unwrap_or(u16::MAX);
+        let queued = u16::try_from(self.rcv_whole).unwrap_or(u16::MAX);
         self.rcv_wnd.saturating_sub(queued)
     }
 
@@ -708,6 +720,86 @@ mod tests {
     }
 
     #[test]
+    fn message_with_more_fragments_than_the_receive_window_is_still_delivered() {
+        let config = KcpConfig {
+            receive_window: 8,
+            ..KcpConfig::default()
+        };
+        let mut server = Control::new(CONV, TOKEN, &config);
+        let mut client = Control::new(CONV, TOKEN, &KcpConfig::default());
+        server.update(0, &mut |_| {});
+        client.update(0, &mut |_| {});
+
+        // The 7.2 client's sends right after login: the third is 9 segments.
+        let mss = KcpConfig::default().mtu - 32;
+        let messages = [
+            vec![1; 5170],
+            vec![2; 19],
+            vec![3; 8 * mss + 11],
+            vec![4; 19],
+        ];
+        for message in &messages {
+            client.send(message).unwrap();
+        }
+
+        let mut delivered = Vec::new();
+        for now_ms in (10..5000).step_by(10) {
+            deliver(&mut server, &updated(&mut client, now_ms));
+            delivered.extend(received(&mut server));
+            deliver(&mut client, &updated(&mut server, now_ms));
+        }
+
+        assert_eq!(delivered, messages);
+        assert_eq!(client.wait_snd(), 0);
+    }
+
+    #[test]
+    fn ack_of_an_unfinished_message_keeps_the_window_open() {
+        let config = KcpConfig {
+            receive_window: 8,
+            ..KcpConfig::default()
+        };
+        let mut server = Control::new(CONV, TOKEN, &config);
+        server.update(0, &mut |_| {});
+
+        let datagram: Vec<u8> = (0..8u8)
+            .flat_map(|sn| fragment(u32::from(sn), 8 - sn, b"part"))
+            .collect();
+        server.input(&datagram).unwrap();
+
+        assert_eq!(server.recv(), None);
+        let windows: Vec<u16> = headers(&flushed(&mut server))
+            .iter()
+            .map(|header| header.wnd)
+            .collect();
+        assert_eq!(windows, [8; 8]);
+    }
+
+    #[test]
+    fn fragments_that_never_finish_a_message_stay_bounded() {
+        let config = KcpConfig {
+            receive_window: 8,
+            ..KcpConfig::default()
+        };
+        let mut server = Control::new(CONV, TOKEN, &config);
+        server.update(0, &mut |_| {});
+
+        let datagram: Vec<u8> = (0..2000u32)
+            .flat_map(|sn| fragment(sn, (sn % 5 + 1) as u8, b"x"))
+            .collect();
+        server.input(&datagram).unwrap();
+
+        assert!(
+            server.rcv_queue.len() <= FRG_LIMIT,
+            "{}",
+            server.rcv_queue.len()
+        );
+        assert!(server.rcv_buf.len() <= 8, "{}", server.rcv_buf.len());
+        let popped = server.recv().expect("a full tail is popped as one message");
+        assert_eq!(popped.len(), FRG_LIMIT);
+    }
+
+    #[test]
     fn zero_remote_window_starts_probing_after_seven_seconds() {
         let (mut client, _) = pair();
         client.rmt_wnd = 0;
@@ -794,6 +886,22 @@ mod tests {
         };
         let mut datagram = Vec::new();
         header.encode(form, data, &mut datagram);
+        datagram
+    }
+
+    fn fragment(sn: u32, frg: u8, data: &[u8]) -> Vec<u8> {
+        let header = SegmentHeader {
+            conv: CONV,
+            token: TOKEN,
+            cmd: Command::Push,
+            frg,
+            wnd: 256,
+            ts: 0,
+            sn,
+            una: 0,
+        };
+        let mut datagram = Vec::new();
+        header.encode(HeaderForm::Checked, data, &mut datagram);
         datagram
     }
 

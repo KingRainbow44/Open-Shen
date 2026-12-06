@@ -46,7 +46,7 @@ async fn settle(service: &MailService, uid: Uid) -> Result<(), Fail> {
     changed.extend(settled.unclaimed);
     let mails = bins(loaded(&guard), &changed);
     drop(guard);
-    service.push(uid, mails).await;
+    service.push(uid, mails, &[]).await;
     if let Some((seq, _)) = settled.newest {
         service.push_offline_op(uid, seq).await;
     }
@@ -59,44 +59,12 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_common::proto::MailAttachmentState;
-    use open_shen_transport::catalogue::{game, node};
-    use open_shen_transport::proto::{
-        ClaimMailsReq, LocatePlayersRsp, PlayerLocation, PlayerPresence, SendMailReq,
-    };
-    use open_shen_transport::{Delivery, QueueGroup, ServerId, ServiceKind};
+    use open_shen_transport::catalogue::game;
+    use open_shen_transport::proto::{ClaimMailsReq, SendMailReq};
+    use open_shen_transport::{Delivery, ServerId, ServiceKind};
 
     use super::*;
-    use crate::mail::fake::{Fixture, broker, item_body};
-
-    /// Node reports every uid online on game 4.
-    async fn online_on_game_four(fixture: &Fixture) {
-        let node = broker(&fixture.bus, ServiceKind::Node, 1);
-        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
-        let mut locate = node
-            .serve(&node.route(&node::PLAYER_LOCATE), group)
-            .await
-            .unwrap();
-        tokio::spawn(async move {
-            while let Some(request) = locate.next().await {
-                let players = request
-                    .message
-                    .uids
-                    .iter()
-                    .map(|&uid| PlayerLocation {
-                        uid,
-                        presence: PlayerPresence::ONLINE,
-                        game_id: 4,
-                        ..PlayerLocation::default()
-                    })
-                    .collect();
-                let reply = LocatePlayersRsp {
-                    players,
-                    ..LocatePlayersRsp::default()
-                };
-                request.reply(&reply).await.unwrap();
-            }
-        });
-    }
+    use crate::mail::fake::{Fixture, broker, item_body, online_on_game_four};
 
     async fn stuck_claim(fixture: &Fixture) {
         let send = SendMailReq {

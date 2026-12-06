@@ -1543,3 +1543,19 @@ feature each proves:
   `npc_talk_during_an_unanswered_entry_is_answered_in_the_old_scene`,
   `a_giving_during_an_unanswered_entry_is_taken_in_the_old_scene`. In-game: one WLD-428 check,
   unticked.
+- [12-06-2026] (03:05:00) B-63 on `fix/world-coop-team-wipe-statue` (MP-24): a co-op guest whose
+  whole team died beside the host's statue was revived in place. The server matches official
+  3.4, so no code changed: `checkAvatarState` runs `reviveAllAvatarByFirstTransPoint` each second
+  while the current avatar is within 30 m of an unlocked statue, reviving every dead avatar but
+  the current one, so `procAfterAvatarDie` at the die animation's end finds one alive and calls
+  `replaceWithAliveAvatar`; the former current avatar is revived on the next tick. 3.4 has no
+  server-side co-op wait: `rebornTeam` runs from `WorldPlayerReviveReq`, and `MP_REVIVE_WAIT`
+  stays our stand-in for the 7.2 down screen's missing button. MP-24's feature and its statue
+  check are reworded to match.
+- [12-06-2026] (10:50:00) MP-24 on `fix/world-solo-revive-after-coop`: a host whose guests had all
+  left saw no Revive button when its team died and was revived 5 s later. That is official 3.4,
+  so no code changed: `onWorldPlayerChangeEvent` leaves the world multiplayer when the last guest
+  goes unless the host already asked for single mode, so the world keeps prop 2 at 1 and the
+  7.2 client keeps its co-op down screen; `WorldMode` stays `Multi` until Return to Single-Player
+  or the host's relog, and `MP_REVIVE_WAIT` is what revives it. MP-24 now says so and carries one
+  unticked check for the lone host.

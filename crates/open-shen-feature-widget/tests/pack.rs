@@ -24,7 +24,7 @@ fn the_7_2_widgets_load_with_every_cooldown_group() {
     };
     let tables = data.widget();
 
-    assert_eq!((tables.widgets.len(), tables.cd_groups.len()), (104, 44));
+    assert_eq!((tables.widgets.len(), tables.cd_groups.len()), (105, 44));
     for row in tables.widgets.values() {
         assert!(
             tables.cd_group(row.cd_group).is_some(),
@@ -45,7 +45,7 @@ fn the_recovered_and_legacy_names_resolve_89_of_the_7_2_widgets() {
 
     let unresolved = kind::unresolved(tables);
 
-    assert_eq!(unresolved.len(), 104 - 89);
+    assert_eq!(unresolved.len(), 105 - 89);
     assert!(
         unresolved.contains(&ItemId(220019)),
         "the blessing camera has no kind"
@@ -60,6 +60,20 @@ fn the_recovered_and_legacy_names_resolve_89_of_the_7_2_widgets() {
     assert_eq!(kind_of(220043), Some(WidgetKind::CaptureAnimal));
     assert_eq!(kind_of(220035), Some(WidgetKind::UseAttachAbilityTrigger));
     assert_eq!(kind_of(220065), Some(WidgetKind::Background));
+}
+
+#[test]
+fn the_7_2_glasses_220133_sit_in_quick_use_with_no_kind() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let glasses = WidgetConfig::find(&data, ItemId(220133)).unwrap();
+
+    assert_eq!(glasses.kind, None);
+    assert_eq!(glasses.slots, [SlotTag::QuickUse]);
+    assert_eq!(glasses.group, CdGroupId(19));
+    assert_eq!(glasses.consume, ConsumeMode::Keep);
 }
 
 #[test]

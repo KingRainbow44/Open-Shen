@@ -189,6 +189,8 @@ const FIND_BY_NICKNAME: &str =
 
 const LOAD_BLOCKS: &str =
     "SELECT block_id, data_version, blob FROM block WHERE uid = $1 ORDER BY block_id";
+const BLOCK_VERSIONS: &str =
+    "SELECT block_id, data_version FROM block WHERE uid = $1 ORDER BY block_id";
 const LOAD_BLOCKS_AFTER: &str = "SELECT block_id, data_version, blob FROM block \
     WHERE uid = $1 AND block_id > $2 ORDER BY block_id LIMIT $3";
 const SAVE_BLOCK: &str = "INSERT INTO block (uid, block_id, data_version, blob, updated_at) \
@@ -883,6 +885,14 @@ where
         rows.iter().map(|row| block_record(row, uid)).collect()
     }
 
+    pub async fn block_versions(&self, uid: Uid) -> Result<Vec<(BlockId, DataVersion)>, DataError> {
+        let rows = sqlx::query(BLOCK_VERSIONS)
+            .bind(i64::from(uid.0))
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(|row| block_version(row, uid)).collect()
+    }
+
     pub async fn load_blocks_after(
         &self,
         uid: Uid,
@@ -1545,6 +1555,19 @@ where
         deleted_at: columns.opt_millis("deleted_at")?,
         purge_after: columns.opt_millis("purge_after")?,
     })
+}
+
+pub(crate) fn block_version<R>(row: &R, uid: Uid) -> Result<(BlockId, DataVersion), DataError>
+where
+    R: Row,
+    for<'a> &'a str: ColumnIndex<R>,
+    for<'a> i64: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> String: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> Vec<u8>: Decode<'a, R::Database> + Type<R::Database>,
+{
+    let columns = Columns::new(row, "block", uid);
+    let block_id = BlockId(columns.u32("block_id")?);
+    Ok((block_id, DataVersion(columns.u32("data_version")?)))
 }
 
 pub(crate) fn block_record<R>(row: &R, uid: Uid) -> Result<BlockRecord, DataError>

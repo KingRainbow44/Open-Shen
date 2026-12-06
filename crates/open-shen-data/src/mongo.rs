@@ -916,6 +916,22 @@ impl MongoStore {
             .collect()
     }
 
+    pub async fn block_versions(&self, uid: Uid) -> Result<Vec<(BlockId, DataVersion)>, DataError> {
+        let cursor = self
+            .table(BLOCK)
+            .find(doc! { "uid": i64::from(uid.0) })
+            .projection(doc! { "block_id": 1, "data_version": 1 })
+            .sort(doc! { "block_id": 1 })
+            .await?;
+        let mut versions = Vec::new();
+        for found in collect(cursor).await? {
+            let fields = Fields::new(&found, BLOCK, uid);
+            let block_id = BlockId(fields.u32("block_id")?);
+            versions.push((block_id, DataVersion(fields.u32("data_version")?)));
+        }
+        Ok(versions)
+    }
+
     pub async fn load_blocks_after(
         &self,
         uid: Uid,

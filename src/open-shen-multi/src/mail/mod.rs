@@ -55,8 +55,8 @@ pub(crate) async fn start(
     let mut changed = broker.subscribe(&route, Delivery::Fanout).await?;
     let follower = Arc::clone(&service);
     tasks.spawn(async move {
-        while changed.next().await.is_some() {
-            follower.forget_globals().await;
+        while let Some(change) = changed.next().await {
+            follower.on_global_changed(change).await;
         }
         (MultiService::Mail, first)
     });

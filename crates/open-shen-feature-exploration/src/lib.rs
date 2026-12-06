@@ -135,6 +135,7 @@ fn build(r: &mut Registrar) {
     r.on_request(offering::on_take_level_reward);
     r.on_request(offering::on_interact);
     r.on_request(explore::on_get_area_explore_point);
+    r.on_request(explore::on_get_multi_area_explore_percent);
     r.on_request(reputation::on_get_info);
     r.on_request(reputation::on_get_map_info);
     r.on_request(reputation::on_take_level_reward);

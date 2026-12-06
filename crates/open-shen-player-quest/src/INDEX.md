@@ -133,8 +133,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or `<` `params[1]`,
   rewritten on every change of the item), and the assumed `AVATAR_CAPTURE_ANIMAL` (the
   `"avatar;monster"` pair of a catch, feature-widget's settle of Linnea's own net) and
-  `SPECIFIC_WIDGET_ATTACHED` (the widget material sits in a widget slot; no widget config holds
-  220133, so its main stays refused).
+  `SPECIFIC_WIDGET_ATTACHED` (the widget material sits in a widget slot, feature-widget's slot
+  change).
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, `CITY_LEVEL_UP` (feature-exploration's city level
   through `WorldReads`; 1 once the level is reached, or on the step that crosses it), and

@@ -10758,3 +10758,9 @@ most need an operator calendar entry, set through admin:
   `switch_avatar` no longer reads a request naming neither dungeon nor room as the player's room;
   it compares both as official does. Test `a_switch_must_name_the_running_dungeon` replaces the
   fallback's and failed first. `RogueSwitchAvatarReq` has no 7.2 command id.
+- [12-06-2026] `docs/client-recovery-12-06-2`, R12-1: a 7.2 events page with a claim button is
+  seen. Activity 5177 (`NEW_ACTIVITY_FURNITURE_BROADCAST`, one watcher, 1517701) draws one: FEA-337's
+  ticked 5177 check claims 1517701 with `ActivityTakeWatcherRewardReq`, which the client sends
+  only from a claim button, so the single claim check runs there. No
+  page with a claim-all is located yet: the 7.2 batch claim's sender (009) has no page found, so
+  FEA-338 stays waiting on client recovery.

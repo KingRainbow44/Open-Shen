@@ -1365,3 +1365,18 @@ each proves:
   `a_challenge_restarted_by_its_finish_trigger_misses_the_old_run_s_kill`). The rest of
   `finishChallenge`'s order (marked event, `onChildSettle`, the father's children) and `clear`
   were read from official 3.4 and already match.
+- [12-06-2026] (02:55:00) Client recovery, DUN-14's side panel (A-38's live read showed the child
+  text resolving, the side module holding root 666, and nothing built), static read and a
+  passive runtime read of the 7.2 client. No server change.
+  - The challenge row (`CIKKHCBLBDC`) keeps its text hashes at 0x24 `subTargetTextTemplate`, 0x2C
+    `targetTextTemplate`, 0x34 `subProgressTextTemplate` and 0x40 `progressTextTemplate`, read
+    from the live rows of 2012002 to 2012004 against the pack's values. The child slot's text
+    (row 0x40, else 0x34) is the progress template, then the sub progress one: 2012003's is
+    "Time Remaining: #1#s".
+  - The child build (event 150) loads through `DBNPCIDONFA`+0x298, and only
+    `DBNPCIDONFA.SetupView` (0x1365EA00) writes it: the `MonoPrefabPlugin` component of the
+    context's view (+0x10), with another component at +0x290. A null +0x298 means `SetupView`
+    never ran for that context, or its view lacks the component. On a client in the world and in
+    a domain the HUD page `BFIFKIIDFKN` held no context at all (+0x378 null), so the context is
+    made on demand. Runtime read left: during a sandworm run, trace `SetupView` and read the
+    context's +0x10, +0x290 and +0x298.
