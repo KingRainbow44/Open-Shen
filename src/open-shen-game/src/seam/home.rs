@@ -931,11 +931,12 @@ mod tests {
 
         let level = within(async {
             loop {
-                if let Some(home) = env.directory.get(HOME) {
-                    let level = home.run(|cx| home_level(cx.world)).await.unwrap();
-                    if let Some(level @ HomeLevel { level: 9, .. }) = level {
-                        return level;
-                    }
+                let level = match env.directory.get(HOME) {
+                    Some(home) => home.run(|cx| home_level(cx.world)).await.unwrap(),
+                    None => None,
+                };
+                if let Some(level @ HomeLevel { level: 9, .. }) = level {
+                    return level;
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(1)).await;
             }
