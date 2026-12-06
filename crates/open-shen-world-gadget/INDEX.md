@@ -442,9 +442,10 @@ monster weapons and the monster death pipeline.
 - `src/system_value.rs`: The `SetSystemValueToOverrideMap` and `SetCrystalShieldHpToOverrideMap`
   ability actions registered in `lib.rs`: a level's `ElementCoeffExcelConfigData` value into the
   running ability's server override map. The level is 7.2's configured one (none while its key
-  is unset), the dungeon revise level, the scene's `AreaLevelOverrideMixin` level, or an
-  open-world monster's own level (standing in for the area level the pack lacks; other
-  open-world targets get none). `SetOvergrowDamgeToGlobalValue`
+  is unset), the dungeon revise level, the area level as the 7.2 client's getter gives it (the
+  held `AreaLevelOverrideMixin` level, else the level layout's area at the sending player's
+  avatar, adjusted by the held world level, else the owner's), or, in a pack without layouts, an
+  open-world monster's own level (other open-world targets get none). `SetOvergrowDamgeToGlobalValue`
   writes a Bloom family core's reaction damage into its server dynamic values.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack (or any pack through
   `Harness::with_data`), Lua probes.

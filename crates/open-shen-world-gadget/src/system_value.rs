@@ -7,7 +7,7 @@ use open_shen_resources::{
     ActionParams, ConfigAction, ElementCoeffRow, OvergrowTrigger, REACTION_DAMAGE_SUFFIX,
     ResourcePack, SystemValueType,
 };
-use open_shen_types::Vec3;
+use open_shen_types::{Uid, Vec3};
 use open_shen_world_ability::exec::try_eval;
 use open_shen_world_ability::{
     ExecCtx, ExecError, HeldAreaLevel, held_area_level, key_hash, modifier_applier,
@@ -66,7 +66,8 @@ pub(crate) fn set_system_value_to_override_map(
     };
     let configured = try_eval(world, ctx, &action.type_name, &params.level);
     let own = creature_level(world, ctx.target);
-    let place = place(world, ctx.target, position(world, ctx.target), ctx.target);
+    let at = layout_position(world, ctx.sender, ctx.target);
+    let place = place(world, ctx.target, at, ctx.target);
     let Some(level) = system_value_level(params.value_type, configured, place, own) else {
         debug!("{}: no level for {}", ctx.target, params.key);
         return Ok(());
@@ -118,11 +119,7 @@ pub(crate) fn set_overgrow_damage_to_global_value(
     let ActionParams::OvergrowDamage(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
-    let sender_avatar = ctx
-        .sender
-        .and_then(|uid| world.resource::<PlayerIndex>().get(uid))
-        .and_then(|player| current_avatar(world, player));
-    let Some(sender_avatar) = sender_avatar else {
+    let Some(sender_avatar) = sender_avatar(world, ctx.sender) else {
         return Ok(());
     };
     if world.get::<Gadget>(ctx.entity).is_none() {
@@ -260,6 +257,19 @@ fn position(world: &World, entity: Entity) -> Option<Vec3> {
     world
         .get::<Transform>(entity)
         .map(|transform| transform.pos)
+}
+
+fn sender_avatar(world: &World, sender: Option<Uid>) -> Option<Entity> {
+    let player = world.resource::<PlayerIndex>().get(sender?)?;
+    current_avatar(world, player)
+}
+
+/// The 7.2 client reads the layout area its own avatar stands in; unsent, official's target's.
+fn layout_position(world: &World, sender: Option<Uid>, target: Entity) -> Option<Vec3> {
+    match sender {
+        Some(_) => sender_avatar(world, sender).and_then(|avatar| position(world, avatar)),
+        None => position(world, target),
+    }
 }
 
 /// Official reads the scene of `in_scene`'s entity at `pos`; `subject` is whose level stands in.
@@ -616,6 +626,21 @@ mod tests {
         harness.world.entity_mut(slime).remove::<Transform>();
 
         assert_eq!(place_of(&harness, slime), Place::OpenWorld);
+    }
+
+    #[test]
+    fn a_sent_system_value_reads_the_layout_area_its_sender_s_avatar_stands_in() {
+        let (mut harness, slime) = slime_in(laid_out_pack(), 8);
+        let outside = Vec3::new(1500.0, 0.0, 1500.0);
+        harness.world.get_mut::<Transform>(slime).unwrap().pos = outside;
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::new(150.0, 0.0, 150.0));
+
+        let world = &harness.world;
+        let sent = layout_position(world, Some(OWNER), slime);
+        assert_eq!(place(world, slime, sent, slime), Place::Area { level: 90 });
+        let unsent = layout_position(world, None, slime);
+        assert_eq!(place(world, slime, unsent, slime), Place::OpenWorld);
     }
 
     #[test]
