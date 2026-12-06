@@ -168,7 +168,7 @@ impl Intent for AddHomeExp {}
   only exp source: the official reasons are that one and GM, and 3.4 adds no exp on a first
   placement (`HomeBasicComp::addExp` has no other caller, and the furniture rows carry no exp).
 - Level: 052's `HomeLevelChanged { owner, level, exp }` reaches `snapshot::on_level`, which drops
-  an event whose `(level, exp)` is below the snapshot's (the seam's deferred runs have no order;
+  an event whose `(level, exp)` is not above the snapshot's (the seam's deferred runs have no order;
   034's `home level` lowers a rank through `on_level_by_gm`, which skips that check)
   and stores the level in `HomeSnapshot.trust_level` (the official `HomeBasicCompSnapshotBin`, kept in the
   player bin for the same reason), accrues at the old caps first, sends `HomeResourceNotify` (store
@@ -481,7 +481,7 @@ pub struct ArrangementFacts {
 pub fn on_arrangement(world: &mut World, owner: Entity, facts: ArrangementFacts);
 /// Every module of 052's `HomeComfortChanged`.
 pub fn on_comfort(world: &mut World, owner: Entity, modules: Vec<(HomeModuleId, u32)>);
-/// The level and exp of 052's `HomeLevelChanged`; an older one delivered late is dropped.
+/// The level and exp of 052's `HomeLevelChanged`; an older or repeated one is dropped.
 pub fn on_level(world: &mut World, owner: Entity, level: u32, exp: u64);
 /// Official `setLevelByGm` lowers a rank, which `on_level` would take for a late event.
 pub fn on_level_by_gm(world: &mut World, owner: Entity, level: u32, exp: u64);
