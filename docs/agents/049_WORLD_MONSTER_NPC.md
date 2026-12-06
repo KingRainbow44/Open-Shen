@@ -1948,3 +1948,10 @@ feature each proves:
   and the command registry's id table; no generic method is instantiated over it. A monster's
   alert reaches the server only through the AI sync list, which WLD-307 already reads, so the
   notify handler stays for older clients and nothing changes.
+- [12-06-2026] (10:50:00) WLD-285 on `fix/world-solo-revive-after-coop`: a caught Tokoyo wisp
+  (monster 28050105) put Crystal Core 100085 in the bag where its gather row lists 101689. That
+  is official 3.4, so no code changed: `MonsterEnvAnimalComp::interact` grants the
+  `EnvAnimalGather` row's items (the 3.4 row also lists 101689), and 101689 is a `useOnGain` chest
+  whose drop 212000002 gives one 100085 at weight 10000 (ACC-303); the capture row's drop is for
+  net and ability captures, not a hand catch. The drop hint names 101689, as official. In-game:
+  one WLD-285 check, unticked.

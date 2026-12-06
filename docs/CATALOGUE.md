@@ -5991,6 +5991,9 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     is still gone.
   - [ ] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
     the second player too and leaves nothing standing where it was.
+  - [ ] **In-game:** catch a Tokoyo wisp (monster 28050105); the `DropHintNotify` lists 101689,
+    its gather row's item, and one Crystal Core 100085 lands in the bag: 101689 is a `useOnGain`
+    chest whose drop 212000002 gives the core (ACC-303), as the 3.4 rows have it.
 - [x] **WLD-286** The scene env animal spawner places weighted animals (butterflies, crabs) 5 to 40
   m from avatar groups inside the zones of their level-1 area, by the owner's hour and climate, up
   to each zone's cap; spawned monsters die once every avatar was far too long.
