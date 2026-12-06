@@ -14506,8 +14506,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     finished its doors and its neighbours' doors toward it open.
     - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
       no code builds 9347, and its one handler takes it from the server, 009 12-01)
-    - waiting: client recovery (the 7.2 schema does not list `RoguelikeGadgetInfo`'s fields, so
-      the operators' room info goes out at the base numbers)
   - [ ] **In-game:** in a level, catch the spring ban curse (curse 1); the spring's reveal gadget
     takes state 202 unless the spring was used, and moving to the next level, which clears the
     curse, builds the spring unbanned.

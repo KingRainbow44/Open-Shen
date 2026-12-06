@@ -6316,7 +6316,7 @@ pub fn room_gadgets(world: &World, player: Entity) -> Vec<RoomGadget>;
   row, a spring's reveal `OPERATOR_FORBID` while springs are banned and it is not used.
   Operators carry the room (official `RoguelikeOperatorComp`), which world-gadget's
   `RoguelikeOperator` sends as `roguelike_gadget_info` (61 in both schemas; the 7.2 schema does
-  not list its inner fields, so they go out at the base numbers).
+  not list its inner fields, but the 7.2 client keeps the base numbers, Progress 12-06).
 - Game seam: each arrival in a level spawns the level's gadgets once (level: the scene's revise
   level plus one, as official), tagged with their room and side. A room's state change (any
   `change_cell_state`) and every card pick or curse (`send_applied`, where the ban can start or
@@ -10753,3 +10753,11 @@ most need an operator calendar entry, set through admin:
   `switch_avatar` no longer reads a request naming neither dungeon nor room as the player's room;
   it compares both as official does. Test `a_switch_must_name_the_running_dungeon` replaces the
   fallback's and failed first. `RogueSwitchAvatarReq` has no 7.2 command id.
+- [12-06-2026] On `docs/client-recovery-12-06-1`, FEA-283's `RoguelikeGadgetInfo` numbers, client
+  recovery by static read of the 7.2 client (nothing for 079): the 7.2 class holds four uint32s
+  parsed at fields 1 to 4, as base. Field 4 is `cell_id`: its 7.2 member name is the one
+  `BeyondRoleStatusConfigTemplate`'s list entries (field 15) hold at 1, and the 7.0 dump gives
+  that entry's field and `RogueCellInfo`'s `cell_id` (13) one name, as it gives 7.0
+  `RoguelikeGadgetInfo` the base numbers. The gadget's create info copies 4, 2 and 3 into three
+  members and leaves 1 out, as a client with no use for `cell_config_id` would; 2 and 3 are not
+  told apart by a reader. The server's base numbers stand; no change.
