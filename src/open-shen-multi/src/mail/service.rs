@@ -13,7 +13,9 @@ use open_shen_transport::proto::{
     RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp, SendMailReq,
     SendMailRsp, UidReq, UpdateMailsReq, UpdateMailsRsp, offline_op,
 };
-use open_shen_transport::{Broker, ClockOffset, Context, FailStatus, Sender, ServiceKind};
+use open_shen_transport::{
+    Broker, ClockOffset, Context, FailStatus, Incoming, Sender, ServiceKind,
+};
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tokio::sync::{Mutex as AsyncMutex, MutexGuard as AsyncMutexGuard};
 use tracing::{debug, error, warn};
@@ -364,8 +366,12 @@ impl MailService {
         Ok(RevokeGlobalMailRsp::default())
     }
 
-    pub(crate) async fn forget_globals(&self) {
+    /// A peer told the games before this cache forgot, so a refetch may have read it stale.
+    pub(crate) async fn on_global_changed(&self, changed: Incoming<GlobalMailChangedNotify>) {
         *self.globals.lock().await = None;
+        if changed.sender.id != self.broker.identity().id {
+            self.tell_games(changed.message.id).await;
+        }
     }
 
     /// Every mail partition reloads the list, then every game refetches its mailboxes.
@@ -380,11 +386,16 @@ impl MailService {
             warn!("global mail {id} changed but the other partitions were not told: {error}");
         }
 
+        self.tell_games(id).await;
+    }
+
+    async fn tell_games(&self, id: u32) {
         let notify = GlobalMailNotify {
             id,
             ..GlobalMailNotify::default()
         };
         let route = self.broker.topic(&game::MAIL_GLOBAL);
+        let context = Context::default();
         if let Err(error) = self.broker.publish(&route, &notify, &context).await {
             warn!("global mail {id} stored but the games were not told: {error}");
         }
@@ -1224,6 +1235,60 @@ mod tests {
         let pushed = pushed.await.expect("pushed").unwrap().message;
         assert!(pushed.mails.is_empty());
         assert_eq!(pushed.dropped_ids, [copy]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_peers_global_change_is_told_to_the_games_once_this_cache_forgets() {
+        let fixture = Fixture::new().await;
+        let ours = fixture.service.broker();
+        let route = ours.topic(&multi::MAIL_GLOBAL_CHANGED);
+        let mut changed = ours.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let route = ours.topic(&game::MAIL_GLOBAL);
+        let mut refetch = ours.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let peer = MailService::new(
+            broker(&fixture.bus, ServiceKind::Multi, 2),
+            &MultiConfig::default(),
+            MailCaps::OFFICIAL,
+            ClockOffset::default(),
+        );
+        let now = UnixMillis::now();
+        let veteran = GetMailsReq {
+            uid: 7,
+            created_ms: now.0 - 5000,
+            ..GetMailsReq::default()
+        };
+        let before = fixture.service.list(veteran.clone()).await.unwrap();
+        assert!(before.mails.is_empty());
+
+        peer.send_global(open_window(now)).await.unwrap();
+        assert!(refetch.next().await.is_some());
+        let stale = fixture.service.list(veteran.clone()).await.unwrap();
+        assert!(stale.mails.is_empty());
+        let change = changed.next().await.unwrap();
+        fixture.service.on_global_changed(change).await;
+
+        let told = tokio::time::timeout(Duration::from_secs(5), refetch.next());
+        assert!(told.await.expect("told").is_some());
+        assert_eq!(fixture.service.list(veteran).await.unwrap().mails.len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn its_own_global_change_is_not_told_to_the_games_twice() {
+        let fixture = Fixture::new().await;
+        let ours = fixture.service.broker();
+        let route = ours.topic(&multi::MAIL_GLOBAL_CHANGED);
+        let mut changed = ours.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let route = ours.topic(&game::MAIL_GLOBAL);
+        let mut refetch = ours.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let now = UnixMillis::now();
+        fixture.service.send_global(open_window(now)).await.unwrap();
+        assert!(refetch.next().await.is_some());
+
+        let change = changed.next().await.unwrap();
+        fixture.service.on_global_changed(change).await;
+
+        let again = tokio::time::timeout(Duration::from_secs(5), refetch.next());
+        assert!(again.await.is_err());
     }
 
     #[tokio::test(start_paused = true)]
