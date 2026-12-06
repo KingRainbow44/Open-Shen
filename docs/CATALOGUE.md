@@ -12783,14 +12783,19 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     it near a few trees; the gate trace shows `QuickUseWidgetReq` answered by `QuickUseWidgetRsp`
     for 220059 with retcode 0 and `WidgetCoolDownNotify` for group 30, and the cooldown ring counts
     down 5 s.
-  - [ ] **In-game:** `give 220049 1`, slot the crystal in quick use, then go to the Michiae
-    Matsuri scene (scene 7, `MichiaeMatsuri_LevelStreaming`) and quick-use it; the gate trace
-    shows `QuickUseWidgetRsp` for 220049 with retcode 0, a `RegionalPlayInfoNotify` whose var
-    2501 is at least 6 lower than in the one before (exactly 6 in a warded spot with no erosion,
-    as the play drains it each second without a notify), and `WidgetCoolDownNotify` for group 24.
-  - [ ] **In-game:** `give 220049 1` and slot the crystal in quick use, in any scene; the gate
-    trace shows an `AbilityChangeNotify` adding `SceneObj_Toys_MichiaeMatsuri_Crystal` to the team
-    entity, and clearing the slot removes it.
+  - [ ] **In-game:** type `time set 2022-03-01T00:00:00+08:00` (220049's material delete row
+    expires it on 2022-03-30, so a grant after that date is deleted at once), then
+    `give 220049 1`, slot the crystal in quick use, then go to the Michiae Matsuri scene (scene 7,
+    `MichiaeMatsuri_LevelStreaming`) and quick-use it; the gate trace shows `QuickUseWidgetRsp`
+    for 220049 with retcode 0, a `RegionalPlayInfoNotify` whose var 2501 is at least 6 lower than
+    in the one before (exactly 6 in a warded spot with no erosion, as the play drains it each
+    second without a notify), and `WidgetCoolDownNotify` for group 24. Type `time reset` once the
+    check is done.
+  - [ ] **In-game:** type `time set 2022-03-01T00:00:00+08:00` (220049's material delete row
+    expires it on 2022-03-30, so a grant after that date is deleted at once), then
+    `give 220049 1` and slot the crystal in quick use, in any scene; the gate trace shows an
+    `AbilityChangeNotify` adding `SceneObj_Toys_MichiaeMatsuri_Crystal` to the team entity, and
+    clearing the slot removes it. Type `time reset` once the check is done.
   - [ ] **In-game:** in scene 7, keep quick-using the crystal 5 s apart until var 2501 is below 6;
     the next use answers `QuickUseWidgetRsp` retcode 1598 with the client's own toast and sends no
     `WidgetCoolDownNotify`, var 2501 never drops by 6 at once (the per-second
