@@ -304,7 +304,7 @@ pub(crate) fn settle_activity(
     }
 }
 
-/// An earlier schedule's record makes way for a new one; an open one ends as official `settle`.
+/// Drops an earlier schedule's record; an open one settles as official `settle` does.
 fn drop_record(
     world: &mut World,
     player: Entity,
