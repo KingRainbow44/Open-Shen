@@ -81,7 +81,7 @@ pub struct MpPlayGroupRow {
     pub reward_vec: Vec<MpPlayReward>,
     /// `MpPlayAbilityGroupExcelConfigData` indices the play's joiners take.
     pub ability_group_list: Vec<u32>,
-    /// The groups a running battle's `CurScenePlay` ability calls run.
+    /// The groups a battle not cleared runs its `CurScenePlay` ability calls in.
     pub server_lua_call_group_list: Vec<GroupId>,
 }
 
