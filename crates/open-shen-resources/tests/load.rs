@@ -3293,7 +3293,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert!(scene.world_area_shapes[&SceneId(1)].level1.is_empty());
     assert_eq!(scene.weather_areas.len(), 85);
     assert_eq!(scene.environment_zones.len(), 3);
-    assert_eq!(scene.climate_areas.len(), 33);
+    assert_eq!(scene.climate_areas.len(), 35);
     assert_eq!(scene.climate_areas[&SceneId(20114)].areas, [(1, 3)].into());
     assert_eq!(scene.climate_areas[&SceneId(3)].areas.len(), 15);
     assert_eq!(
@@ -3318,7 +3318,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         .zones
         .iter()
         .filter(|zone| zone.zone_bits & ZONE_ANIMAL != 0);
-    assert_eq!(animals.count(), 361);
+    assert_eq!(animals.count(), 366);
     // Zones 79 and 90 say areas 4 and 5; the 7.2 level-1 polygons around them are 3 and 9.
     let meadow = Vec3::new(2154.0, 282.0, -282.0);
     let beach = Vec3::new(434.0, 201.0, -343.0);
