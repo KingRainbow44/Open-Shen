@@ -4001,3 +4001,21 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
     1 is its own owner; types 2, 9 and 11 have none; any other resolves through its owner getter,
     then its second owner getter, to the first entity of type 1, so a gadget or bullet of an
     avatar counts as that avatar and anything else takes the area level.
+- [12-06-2026] (11:05:00) On `docs/client-recovery-12-06-5`, CMB-33, client recovery (static read
+  of the 7.2 client; nothing for 079):
+  - The world level adjust list (the world module's +0x88, read by 0x14AA57530) holds
+    `AreaLevelOverrideMixin` configs. Its writer is the mixin itself: 0x151707D10 and 0x151707DE0,
+    read as an entity's destroy on 12-06, are the mixin's add and remove. On add, a config with
+    `JJGNJAJMCOL` set goes on the world module's list and one with `IAMCMEKCMII` set on the area
+    manager's override list, then the area level refreshes; on remove it leaves both.
+  - The config's uint at +0x30 (`KKFOFBIAFKN`) is the world level the module reports while that
+    entry is last, so a held override with `JJGNJAJMCOL` makes the client adjust by its own world
+    level, not the player's. The only 7.x config (`ConfigAbility_Scene_V7_0_ShadowArea`, level
+    20) sets both flags and no world level, so the client adjusts 20 by world level 0 and keeps
+    20, which `area_level_override` already returns. The world level adjustment listed for
+    CMB-33 is therefore not owed for the 7.2 data.
+  - The getter's fallback (area manager +0x1B8) is the `levelAreas` entry of the scene's
+    `LevelLayout` the local avatar stands in, looked up by position (0x14D617BA0); its +0x18 is
+    that area's base level, also the key of the getter's adjusted level cache (+0xC8). A change of
+    it against the cached level (+0x224) fires the same area level change event. That is
+    official 3.4's `Scene::getAreaLevel`, which CMB-109 already names.
