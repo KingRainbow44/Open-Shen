@@ -14,6 +14,7 @@ use tracing::debug;
 use crate::blossom_chest::BlossomChest;
 use crate::boss_chest::{BossChest, BossDeath, BossDeaths};
 use crate::chest::Chest;
+use crate::consts::GadgetType;
 use crate::custom_gadget::CustomGadgetTree;
 use crate::custom_tree::TreeNode;
 use crate::fish_pool::{FishPoolSave, FishStock};
@@ -113,7 +114,9 @@ pub(crate) fn spawn_saved_outside_suites(world: &mut World, group: Entity) {
         .map(|saved| saved.0.keys().copied().collect())
         .unwrap_or_default();
     for config in configs {
-        if !outside_suites(world, group, config) {
+        if !outside_suites(world, group, config)
+            || reward_point_without_reward(world, group, config)
+        {
             continue;
         }
         match spawn_by_config(world, group, MemberKind::Gadget, config) {
@@ -140,6 +143,29 @@ fn outside_suites(world: &World, group: Entity, config: ConfigId) -> bool {
         && !suite_script(&held.script, state.main)
             .is_some_and(|main| main.gadgets.contains(&config))
         && !records.oneoff_dead.contains_key(&key)
+}
+
+/// Not official: a save from before field 104 lost the reward; the group's trigger remakes it.
+fn reward_point_without_reward(world: &World, group: Entity, config: ConfigId) -> bool {
+    let unrewarded = world
+        .get::<SavedGadgets>(group)
+        .and_then(|saved| saved.0.get(&config))
+        .is_some_and(|part| part.general_reward.is_none());
+    let Some(script) = world.get::<Group>(group).and_then(|held| {
+        held.script
+            .gadgets
+            .iter()
+            .find(|entry| entry.config_id == config)
+    }) else {
+        return false;
+    };
+    let data = &world.resource::<GameData>().0;
+    let row = data.gadget().gadgets.get(script.gadget_id);
+
+    unrewarded
+        && row.is_some_and(|row| {
+            GadgetType::from_name(&row.gadget_type) == GadgetType::GeneralRewardPoint
+        })
 }
 
 /// Official `cleanBin` for the parts; also `GroupLoadHooks::cleaned`, a load onto another suite.
@@ -557,7 +583,7 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use open_shen_types::{GroupId, Vec3};
+    use open_shen_types::{GadgetId, GroupId, Vec3};
     use open_shen_world_group::api::spawn_by_config_with;
     use open_shen_world_group::load::{GroupLoadHooks, UnloadReason, unload_group};
     use open_shen_world_group::spawn::RemoveMode;
@@ -575,8 +601,8 @@ mod tests {
     use crate::interact::{InteractOp, apply, plan};
     use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
-        CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, ROUND_ROUTE,
-        SEARCH_POINT, SEELIE_ROUTE, SLIME, WORKTOP,
+        CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, REWARD_POINT,
+        ROUND_ROUTE, SEARCH_POINT, SEELIE_ROUTE, SLIME, WORKTOP,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -908,9 +934,9 @@ mod tests {
         );
     }
 
-    fn outside_suites(oneoff: bool) -> String {
+    fn outside_suites(gadget: GadgetId, oneoff: bool) -> String {
         format!(
-            "gadgets = {{ {{ config_id = 1, gadget_id = {GEAR}, \
+            "gadgets = {{ {{ config_id = 1, gadget_id = {gadget}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1, persistent = true, \
                isOneoff = {oneoff} }} }}\n\
              init_config = {{ suite = 1 }}\n\
@@ -919,7 +945,7 @@ mod tests {
     }
 
     fn spawned_outside_suites(oneoff: bool) -> (Harness, Entity, Entity) {
-        let source = outside_suites(oneoff);
+        let source = outside_suites(GEAR, oneoff);
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -959,7 +985,7 @@ mod tests {
 
     /// Group 7's gadget 1, outside every suite, made with `reward` as a script creator does.
     fn rewarded_outside_suites(reward: GeneralReward) -> (Harness, Entity, Entity) {
-        let source = outside_suites(false);
+        let source = outside_suites(REWARD_POINT, false);
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -1016,6 +1042,20 @@ mod tests {
         assert!(harness.gadget(group, 1).is_some());
         harness.advance(Duration::from_secs(3));
         assert!(harness.gadget(group, 1).is_none());
+    }
+
+    #[test]
+    fn a_general_reward_point_saved_without_its_reward_is_left_for_its_creator_at_load() {
+        let source = outside_suites(REWARD_POINT, true);
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        spawn_by_config(&mut harness.world, group, MemberKind::Gadget, ConfigId(1)).unwrap();
+        harness.settle();
+
+        let group = reload(&mut harness, scene, group);
+        assert!(harness.gadget(group, 1).is_none());
+        assert_eq!(saved_left(&harness, group), 0);
     }
 
     /// Saved in suite 2 with the gear started, then unloaded.
