@@ -1,32 +1,34 @@
 use std::net::IpAddr;
 
 use axum::http::HeaderMap;
+use open_shen_proto::Version;
 use open_shen_proto::game::{QueryRegionListHttpRsp, RegionSimpleInfo};
 use open_shen_types::Retcode;
 
 use crate::DispatchState;
-use crate::config::DispatchConfig;
+use crate::config::{DispatchConfig, RegionConfig};
 use crate::seal::xor_client_config;
 use crate::version::ClientVersion;
 
-/// Every region accepting the client's `major.minor`, in name order; no version is `FAIL` only.
+/// Regions taking the client's `major.minor`, else all if its codec is built; none: `FAIL`.
 pub fn build_region_list(
     state: &DispatchState,
     version: Option<&str>,
     base: &str,
 ) -> QueryRegionListHttpRsp {
     let Some(version) = version.and_then(ClientVersion::parse) else {
-        return QueryRegionListHttpRsp {
-            retcode: Retcode::FAIL.0,
-            ..QueryRegionListHttpRsp::default()
-        };
+        return failure();
     };
+
     let major_minor = version.major_minor();
-    let region_list = state
-        .config
-        .regions
+    let regions = &state.config.regions;
+    let accepts = |region: &RegionConfig| region.accept_versions.contains(&major_minor);
+    let offer_all =
+        !regions.values().any(accepts) && Version::from_client_version(&version.text).is_some();
+
+    let region_list: Vec<_> = regions
         .iter()
-        .filter(|(_, region)| region.accept_versions.contains(&major_minor))
+        .filter(|(_, region)| offer_all || accepts(region))
         .map(|(name, region)| RegionSimpleInfo {
             name: name.clone(),
             title: region.title.clone(),
@@ -38,6 +40,10 @@ pub fn build_region_list(
             ..RegionSimpleInfo::default()
         })
         .collect();
+    if region_list.is_empty() {
+        return failure();
+    }
+
     QueryRegionListHttpRsp {
         retcode: Retcode::SUCC.0,
         region_list,
@@ -47,6 +53,13 @@ pub fn build_region_list(
             &state.ec2b,
         ),
         enable_login_pc: true,
+        ..QueryRegionListHttpRsp::default()
+    }
+}
+
+fn failure() -> QueryRegionListHttpRsp {
+    QueryRegionListHttpRsp {
+        retcode: Retcode::FAIL.0,
         ..QueryRegionListHttpRsp::default()
     }
 }
@@ -138,9 +151,31 @@ mod tests {
         );
         let old = build_region_list(&state, Some("OSRELWin7.1.5"), "http://x");
         assert_eq!(names(&old), ["eu", "old"]);
-        let none = build_region_list(&state, Some("OSRELWin6.0.0"), "http://x");
-        assert!(none.region_list.is_empty());
-        assert_eq!(none.retcode, Retcode::SUCC.0);
+    }
+
+    #[test]
+    fn a_built_version_no_region_accepts_is_offered_every_region() {
+        let only_old = build_region_list(&state("", OLD), Some("OSRELWin7.2.0"), "http://x");
+        assert_eq!(names(&only_old), ["old"]);
+        assert_eq!(only_old.retcode, Retcode::SUCC.0);
+
+        let older = "[dispatch.regions.older]\ntitle = \"Older\"\naccept_versions = [\"6.6\"]\n";
+        let both = state("", &format!("{OLD}{older}"));
+        let rsp = build_region_list(&both, Some("OSRELWin7.2.0"), "http://x");
+        assert_eq!(names(&rsp), ["old", "older"]);
+    }
+
+    #[test]
+    fn a_version_without_a_built_codec_no_region_accepts_is_retcode_fail_only() {
+        let state = state("", &format!("{OLD}{EU}{DEV}"));
+        for version in ["OSRELWin6.0.0", "OSRELWin7.3.0"] {
+            let rsp = build_region_list(&state, Some(version), "http://x");
+            let fail = QueryRegionListHttpRsp {
+                retcode: Retcode::FAIL.0,
+                ..QueryRegionListHttpRsp::default()
+            };
+            assert_eq!(rsp, fail, "{version}");
+        }
     }
 
     #[test]

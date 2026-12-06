@@ -257,6 +257,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   was revived in place, with no "Down" screen and no waypoint load. That is official 3.4: the
   statue revives all but the current avatar each second, so the die animation's end fields a
   living one; MP-24's feature and check now say so. Tests: MP-24.
+- [ ] **A-40** (fixed for rerun) With `accept_versions = ["7.1"]` the 7.2 client stopped on 4205
+  instead of the update dialog: the region list left the region out, so query_cur_region was
+  never asked. A version with a built codec that no region accepts is now offered every region,
+  which answers `CLIENT_FORCE_UPDATE` with the url, as official 3.4. Tests: PLT-57.
 
 ## 2. Unbuilt work
 

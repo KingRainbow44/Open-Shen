@@ -85,7 +85,10 @@ async fn harness_with(
     region: &str,
     settings: Option<Vec<Setting>>,
 ) -> Harness {
-    let config = config(dispatch, http, region);
+    harness_from(config(dispatch, http, region), settings).await
+}
+
+async fn harness_from(config: DispatchConfig, settings: Option<Vec<Setting>>) -> Harness {
     let bus = InProcessBus::new();
     let dispatch = broker(&bus, Scope::Global, ServiceKind::Dispatch);
     let node = broker(&bus, region_scope("dev"), ServiceKind::Node);
@@ -304,6 +307,34 @@ async fn the_region_list_names_the_region_on_the_request_host() {
     assert_eq!(status, StatusCode::OK);
     let (status, _) = get(&harness.router, "/query_gateway").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_7_2_client_where_only_7_1_is_accepted_reaches_the_force_update() {
+    let mut config = config("", "", "force_update_url = \"https://example.org/update\"");
+    config.regions.get_mut("dev").unwrap().accept_versions = vec!["7.1".into()];
+    let harness = harness_from(config, Some(Vec::new())).await;
+
+    let (status, body) = get(&harness.router, "/query_region_list?version=OSRELWin7.2.0").await;
+    assert_eq!(status, StatusCode::OK);
+    let list = QueryRegionListHttpRsp::decode(&STANDARD.decode(body).unwrap()).unwrap();
+    assert_eq!(list.retcode, Retcode::SUCC.0);
+    let url = &list.region_list[0].dispatch_url;
+    let path = url.strip_prefix("http://127.0.0.1:8081").unwrap();
+
+    let uri = format!("{path}?version=OSRELWin7.2.0&key_id=99");
+    let (status, body) = get(&harness.router, &uri).await;
+    assert_eq!(status, StatusCode::OK);
+    let sealed: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let content = STANDARD
+        .decode(sealed["content"].as_str().unwrap())
+        .unwrap();
+    let rsp = QueryCurrRegionHttpRsp::decode(&content).unwrap();
+    assert_eq!(rsp.retcode, Retcode::CLIENT_FORCE_UPDATE.0);
+    let Some(Detail::ForceUpdate(info)) = rsp.detail else {
+        panic!("expected a force update, got {:?}", rsp.detail);
+    };
+    assert_eq!(info.force_update_url, "https://example.org/update");
 }
 
 #[tokio::test(start_paused = true)]

@@ -12579,8 +12579,10 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     timer runs on game time as official's does. Teleport back to Teyvat
     (scene 3): a notify without `is_enabled` comes and the group is taken off the team. The crystal
     (var 2501) has no HUD meter of its own: it is the meter of gadget 220049 (`meterType`
-    `MichiaeMatsuriCrystalEnergy`), drawn only with that gadget in the quick-use slot
-    (`give 220049 1`). The dark pressure tip's text is the client's own; no message carries it.
+    `MichiaeMatsuriCrystalEnergy`), drawn only with that gadget in the quick-use slot: type
+    `time set 2022-03-01T00:00:00+08:00` (220049's material delete row expires it on 2022-03-30,
+    so a grant after that date is deleted at once), then `give 220049 1`, and `time reset` once
+    the check is done. The dark pressure tip's text is the client's own; no message carries it.
     - FAIL 2026-12-03 V-1: every packet as expected, but no dark pressure or crystal meter drew at the waypoint, only a purple screen-edge tint. Fixed for rerun once the mapping in the waiting line lands: the notify now carries each var's base and maximum (official `fillVarList`), and the 7.2 mapping dropped `is_enabled`, so the client discarded the play.
   - [x] **In-game:** teleport to a waypoint of the event scene 7; after `PostEnterSceneRsp` the
     gate trace shows `ServerGlobalValueChangeNotify` on the team entity for
@@ -12591,8 +12593,10 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     `SetDarkPressureLevel`, level 1 or more); each second's `RegionalPlayInfoNotify` shows var
     2500 rising and var 2501 falling, `SGV_MichiaeMatsuri_DarkPressure` steps up with each started
     10 of the total, and the HUD's dark pressure number (`value + base_value`, rounded) moves with
-    var 2500. With gadget 220049 in the quick-use slot (`give 220049 1`), its meter falls with var
-    2501; without it no crystal meter draws. Keep the client unpaused, or the notifies wait. Note
+    var 2500. With gadget 220049 in the quick-use slot (`time set 2022-03-01T00:00:00+08:00`
+    first, as its material delete row expires it on 2022-03-30, then `give 220049 1`), its meter
+    falls with var 2501; without it no crystal meter draws. Type `time reset` after. Keep the
+    client unpaused, or the notifies wait. Note
     whether the rates look right: the split of the six
     `CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_REGIONAL_PLAY_PARAMS` slots into the two timers is
     built on an assumed order (client recovery).
@@ -12782,14 +12786,19 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     it near a few trees; the gate trace shows `QuickUseWidgetReq` answered by `QuickUseWidgetRsp`
     for 220059 with retcode 0 and `WidgetCoolDownNotify` for group 30, and the cooldown ring counts
     down 5 s.
-  - [ ] **In-game:** `give 220049 1`, slot the crystal in quick use, then go to the Michiae
-    Matsuri scene (scene 7, `MichiaeMatsuri_LevelStreaming`) and quick-use it; the gate trace
-    shows `QuickUseWidgetRsp` for 220049 with retcode 0, a `RegionalPlayInfoNotify` whose var
-    2501 is at least 6 lower than in the one before (exactly 6 in a warded spot with no erosion,
-    as the play drains it each second without a notify), and `WidgetCoolDownNotify` for group 24.
-  - [ ] **In-game:** `give 220049 1` and slot the crystal in quick use, in any scene; the gate
-    trace shows an `AbilityChangeNotify` adding `SceneObj_Toys_MichiaeMatsuri_Crystal` to the team
-    entity, and clearing the slot removes it.
+  - [ ] **In-game:** type `time set 2022-03-01T00:00:00+08:00` (220049's material delete row
+    expires it on 2022-03-30, so a grant after that date is deleted at once), then
+    `give 220049 1`, slot the crystal in quick use, then go to the Michiae Matsuri scene (scene 7,
+    `MichiaeMatsuri_LevelStreaming`) and quick-use it; the gate trace shows `QuickUseWidgetRsp`
+    for 220049 with retcode 0, a `RegionalPlayInfoNotify` whose var 2501 is at least 6 lower than
+    in the one before (exactly 6 in a warded spot with no erosion, as the play drains it each
+    second without a notify), and `WidgetCoolDownNotify` for group 24. Type `time reset` once the
+    check is done.
+  - [ ] **In-game:** type `time set 2022-03-01T00:00:00+08:00` (220049's material delete row
+    expires it on 2022-03-30, so a grant after that date is deleted at once), then
+    `give 220049 1` and slot the crystal in quick use, in any scene; the gate trace shows an
+    `AbilityChangeNotify` adding `SceneObj_Toys_MichiaeMatsuri_Crystal` to the team entity, and
+    clearing the slot removes it. Type `time reset` once the check is done.
   - [ ] **In-game:** in scene 7, keep quick-using the crystal 5 s apart until var 2501 is below 6;
     the next use answers `QuickUseWidgetRsp` retcode 1598 with the client's own toast and sends no
     `WidgetCoolDownNotify`, var 2501 never drops by 6 at once (the per-second
@@ -17047,10 +17056,11 @@ Crates: dispatch, transport (`ticket.rs`, `hotfix.rs`, `settings.rs`), crypto. P
 - [x] **PLT-56** Resource hotfix fields come only from a `[[dispatch.hotfix]]` entry for the client's exact version; with none every hotfix field is empty (no built-in revisions).
   - unit-tested: dispatch `a_matching_hotfix_entry_fills_the_resource_fields`, `without_a_hotfix_entry_every_resource_field_is_empty`, `a_hotfix_entry_leaves_the_fields_it_omits_empty`, `load_config_rejects_an_inverted_stop_window_and_bad_hotfix_versions`; transport `a_version_without_an_entry_has_no_hotfix`, `a_config_entry_is_taken_whole_for_its_exact_version`
   - [x] **In-game:** with no `[[dispatch.hotfix]]` entry (every hotfix field empty), log in; the client starts no resource download and enters the world. If it downloads, record which fields it asked for. Run 2026-11-18, with the since removed built-in 7.2 revisions: it downloaded. It fetched `/output_49291486/client_silence/General/AssetBundles/data_versions` with no base URL and stopped on `-9000`; an all-zero entry entered the world.
-- [x] **PLT-57** A client version outside `accept_versions` gets the update-required answer with the configured url; a version without a built codec answers not found.
-  - unit-tested: dispatch `an_unaccepted_version_answers_force_update_with_the_configured_url`, `a_client_version_without_a_built_codec_answers_not_found_version_config`, `client_version_parses_prefix_and_three_numbers`, `accept_versions_are_two_numbers`, `load_config_rejects_an_accept_version_without_minor`
+- [x] **PLT-57** A client version outside `accept_versions` gets the update-required answer with the configured url; a version without a built codec answers not found. A version no region accepts is offered every region when it has a built codec, so it reaches that answer; without one the region list answers `FAIL`.
+  - unit-tested: dispatch `an_unaccepted_version_answers_force_update_with_the_configured_url`, `a_built_version_no_region_accepts_is_offered_every_region`, `a_version_without_a_built_codec_no_region_accepts_is_retcode_fail_only`, `a_client_version_without_a_built_codec_answers_not_found_version_config`, `client_version_parses_prefix_and_three_numbers`, `accept_versions_are_two_numbers`, `load_config_rejects_an_accept_version_without_minor`, `a_7_2_client_where_only_7_1_is_accepted_reaches_the_force_update`
   - [ ] **In-game:** set `accept_versions = ["7.1"]`; the 7.2 client shows the update required dialog.
     - FAIL 2026-12-06 A-40: the 7.2 client stops on 'Failed to connect to the server' (4205): the region list comes back without the region, so query_cur_region is never asked and no update dialog shows.
+      - Fixed for rerun: a version no region accepts is now offered every region (official 3.4 keeps an outdated version bound to its regions), so the client asks query_cur_region and gets `CLIENT_FORCE_UPDATE` with the url.
 - [x] **PLT-58** Maintenance from config: a `stop_server` window answers the maintenance dialog with its message and times, except to addresses in `allow_ips` (behind a trusted proxy, the address it forwards).
   - unit-tested: dispatch `decide_checks_region_then_version_then_stop_window_then_gate`, `inside_the_stop_window_a_listed_ip_is_still_served`, `the_stop_window_admits_the_client_a_trusted_proxy_names`, `the_stop_reply_carries_the_hotfix_region_info_and_nothing_to_connect_with`, `every_failure_reply_carries_a_region_info`
   - [x] **In-game:** set a `stop_server` window covering now without your IP in `allow_ips`, then log in; the client shows the maintenance dialog with the configured message and times. Add your IP; login works again. Behind a proxy listed in `dispatch.http.trusted_proxies`, the address matched is the one the proxy forwards, not the proxy's.
@@ -17164,7 +17174,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - [x] **In-game:** log in, then fetch the gate's `/metrics`; the `open_shen_gate_*` drop and peak series are present.
 - [x] **PLT-84** Live protocol fixes without a rebuild: `proto remap` moves one field of one version to another number, `proto clear` restores the compiled numbers, from stdin or `R.gate.{id}.proto.*`; with the `runtime-schema` feature `proto load` loads a `.proto` directory and reports its warnings.
   - unit-tested: gate `remap_moves_a_field_for_the_named_version`, `clear_remaps_restores_the_compiled_numbers`, `a_remap_of_an_unknown_field_is_refused`, `a_remap_to_a_number_protobuf_cannot_carry_is_refused`, `load_schema_without_the_runtime_schema_feature_is_refused`, `load_schema_returns_the_report_warnings`, `stdin_line_parses_into_a_remap_command`, `broker_requests_for_an_unknown_version_are_answered_fail`
-  - [ ] **In-game:** while logged in, remap one field of a message the client sends often to a wrong number through stdin, then clear the remaps; the gate logs both commands, the message decodes wrongly while the remap is in place and correctly again after the clear, and the session stays up.
+  - [ ] **In-game:** while logged in, remap one field of a message the client sends often to a wrong number with `open-shen-cli proto remap v72 <Message>.<field>=<number>` (on the all-in-one server the game console reads stdin too, so a line may never reach the gate), for example `PingReq.client_time` to a number it does not use, then clear the remaps with `open-shen-cli proto clear v72`; the gate logs both commands, the message decodes wrongly while the remap is in place and correctly again after the clear, and the session stays up.
   - [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.remap` moving a field the client sends at login to its own v72 number; the reply is `SUCC` and the client still logs in.
   - [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.load_schema` with the protocol's `v72/proto` directory; the reply is `SUCC` with the build's warnings, and a fresh login still spawns the avatar.
 
