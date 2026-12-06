@@ -1205,8 +1205,8 @@ Crates: player-core (`avatar/trial.rs`, `avatar/mirror.rs`), player-quest. Plans
   - see also: QST-68, WLD-32, QST-69
   - [x] **In-game:** on a fresh account, reach the domain of main quest 306; the granted trial character (Amber) is in the party and leads it, and is gone from the party once the quest removes it.
   - [x] **In-game:** same for main quest 307 (Kaeya) and 308 (Lisa).
-  - [ ] **In-game:** own Amber, level her well past 20 and put her in the party, then reach 306's domain; your own Amber stays in the party and no trial Amber is added.
-    - FAIL 2026-12-06 B-67: with own Amber at level 36 in the party, entering dungeon 1001 still sends `AvatarAddNotify` for a trial 10000021 and the team swaps the own Amber's guid for the trial's.
+  - [ ] **In-game:** on world level 0, where trial 1 stays at level 5, own Amber, level her well past 20 and put her in the party, then reach 306's domain; your own Amber stays in the party (her guid in `SceneTeamUpdateNotify`), no trial Amber is added and the server logs `trial avatar 1 not granted: the fielded formal one weighs as much`.
+    - FAIL 2026-12-06 B-67: with own Amber at level 36 in the party, entering dungeon 1001 still sends `AvatarAddNotify` for a trial 10000021 and the team swaps the own Amber's guid for the trial's. Fixed for rerun: no server change, as official 3.4 `setUpTrialAvatarInTeam` keeps a fielded formal avatar only when its combat force times its comparison factor is at least the trial's. On world level 3 trial 1 is dynamic at level 34 with the template's gear, and outweighs a bare level 36 Amber, so official swaps her too; the check now runs on world level 0.
 - [x] **ACC-170** The player can switch between a trial character and the team; trial gear stays out of the bag and off other avatars.
   - unit-tested: player-core `the_player_can_switch_between_the_trial_avatar_and_the_team`, `trial_gear_stays_out_of_the_bag_and_off_other_avatars`
   - see also: WLD-32, QST-69
@@ -4420,9 +4420,12 @@ Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047
     z -3266), choose the electro core trial option; `CheckIsInMpMode` answers true, reminder 400053
     shows and the trial does not start. Alone, the same option starts it.
   - [x] **In-game:** with quest 101610 finished and group 133107087 on suite 2 (scene 3, near x
-    -654, z 244), leave and come back so the group reloads; its load trigger reads the first scene
-    player's avatar through `GetAvatarEntityIdByUid` into `GetQuestState`, refreshes to the empty
-    suite 1 and the gadgets are gone.
+    -654, z 244), leave and come back twice so the group reloads twice; each load trigger reads
+    the first scene player's avatar through `GetAvatarEntityIdByUid` into `GetQuestState` and asks
+    `RefreshGroup` for the empty suite 1. The first ask leaves the `ban_refresh` suite 2 in place
+    and keeps suite 1 as its target (`to suite 2, target 1`); the second reload applies it (`to
+    suite 1, target 0`, or the group loads straight on suite 1 when its refresh period has run
+    out) and the gadgets are gone.
     - 2026-12-04: the server half holds (suite 2 added, the group unloads out of range and its reload trigger calls `RefreshGroup` to suite 1), but the 7.2 client never creates suite 2's gadgets, so their going away cannot be seen.
 - [x] **WLD-188** Gadget chain levels (`GetChainLevel`, `SetChainLevel`) read and raise a player's
   chain (`GadgetChainLevelChangeNotify`), raising `EVENT_GADGET_CHAIN_LEVEL_CHANGE` on the groups
@@ -8094,7 +8097,7 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - [ ] **In-game:** with `[game.ability] use_server_override_map = true` and `open_shen_world_gadget=debug`, stand in scene 3 and type `gallery start 89305 @<uid>` on stdin to start The Grey's level 3 gallery, whose team ability group `AbilityGroup_TheGrey_AreaLevelOverride_Team` holds `AreaLevelOverrideMixin` at level 20, then get hit by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; the avatar's HP bar moves by the client's numbers and the log has no "no element coeff row" line. `gallery stop 89305 @<uid>` ends it.
     - waiting: client recovery (IDA: the listeners of the 7.2 client's area level change event;
       the getter, its refresh triggers and the owner rule are read, 045 12-06)
-  - [ ] **In-game:** at world level 8, with `[game.ability] use_server_override_map = true` and `open_shen_world_gadget=debug`, start The Grey's level 3 gallery as in the first check (`AreaLevelOverrideMixin` at level 20 with its world level flag and no world level) and get hit by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; a scripted read of the 7.2 client's area level getter (address 0x14D625FF0, not an RVA) inside the gallery returns 20, not 85, and the server's debug line for that hit reads `<key> at level 20`.
+  - [x] **In-game:** at world level 8, with `[game.ability] use_server_override_map = true` and `open_shen_world_gadget=debug`, start The Grey's level 3 gallery as in the first check (`AreaLevelOverrideMixin` at level 20 with its world level flag and no world level) and get hit by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; a scripted read of the 7.2 client's area level getter (address 0x14D625FF0, not an RVA) inside the gallery returns 20, not 85, and the server's debug line for that hit reads `<key> at level 20`.
 
 ### 7.5 Kills, deaths and life state
 Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestones: M3.
@@ -14053,8 +14056,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-264** Lantern Rite (2010): the runtime Lua-use value (`GetLanternRiteValue`, `SetLanternRiteValue`); salvage stages open once their unlock cond holds with their land and sea bundles registered, then their carriage and escort.
   - unit-tested: feature-activity `the_lua_use_value_reads_zero_until_set_and_is_never_saved`, `a_new_schedule_starts_the_lua_use_value_at_zero`, `a_salvage_stage_opens_once_its_unlock_cond_holds_with_its_bundles_registered`, `finishing_a_stages_land_and_sea_bundles_registers_its_challenges_and_opens_the_next`, `a_bundle_of_a_closed_stage_or_finished_twice_is_ignored`, `the_detail_lists_every_salvage_stage_with_its_challenges`; script-feature-activity `lantern_rite_value_is_0_until_set_and_needs_the_activity`, `set_lantern_rite_value_is_minus_one_without_the_activity`, `luna_rite_sacrifice_num_is_0`
   - partial: the salvage tracking marks (`UpdateSalvageBundleMarkReq` on the base schema) / the challenge galleries
-  - unit-tested: feature-activity `an_opened_stage_marks_its_nearest_land_and_sea_bundles_by_plane_distance`, `a_finished_marked_bundle_moves_its_mark_and_a_finished_stage_clears_them`, `a_mark_request_moves_a_land_or_sea_mark_and_refuses_another_type`, `a_mark_request_without_a_lantern_rite_answers_activity_close`, `the_close_exec_unregisters_the_held_salvage_bundles_once_and_resends_the_info`, `a_closed_content_ignores_a_finished_bundle_and_a_mark_request_moves_nothing`, `a_reform_with_the_content_closed_answers_content_closed_with_no_echo`; resources `the_cond_exec_names_read_as_their_actions`; game `a_bundle_mark_measures_from_the_big_world_scene_else_the_owners_main_world_place`
-  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin> <end>`,
+  - unit-tested: feature-activity `an_opened_stage_marks_its_nearest_land_and_sea_bundles_by_plane_distance`, `a_finished_marked_bundle_moves_its_mark_and_a_finished_stage_clears_them`, `a_mark_request_moves_a_land_or_sea_mark_and_refuses_another_type`, `a_mark_request_without_a_lantern_rite_answers_activity_close`, `the_close_exec_unregisters_the_held_salvage_bundles_once_and_resends_the_info`, `a_closed_content_ignores_a_finished_bundle_and_a_mark_request_moves_nothing`, `a_reform_with_the_content_closed_answers_content_closed_with_no_echo`; resources `the_cond_exec_names_read_as_their_actions`; game `a_bundle_mark_measures_from_the_big_world_scene_else_the_owners_main_world_place`, `a_schedule_replacing_a_live_one_registers_its_bundles_afresh`; feature-activity `a_new_schedule_replacing_a_live_record_settles_the_old_schedule_once`; feature-exploration `a_replaced_schedules_bundles_read_as_neither_current_nor_finished`
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2010001 2010 <begin> <end>`,
     with `<begin>` a time earlier today and `<end>` a month later (both like
     `2026-11-22T05:00:00Z`), log in, then `quest accept 4003912 --force` and `quest finish 4003912`;
     the gate trace shows `GroupLinkChangeNotify` for bundles 20104101 to 20104103 and 20104201 to
@@ -14070,15 +14073,24 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     shows `GroupLinkMarkUpdateNotify` showing the land bundle of 20104101 to 20104103 and the sea
     bundle of 20104201 to 20104205 nearest the avatar, and the map marks them. Finish the marked
     land bundle; the mark moves to the nearest unfinished land bundle.
-  - [ ] **In-game:** finish quest 4003912 as the first check does, log out, then run the first
-    check's `activity calendar set` with a new `<begin>` earlier today and log in; the gate trace
-    shows `GroupLinkMarkUpdateNotify` showing the land and sea bundles nearest where the avatar
-    last stood in scene 3, sent before the scene loads.
     - FAIL 2026-12-06 D-34: after the new begin the login sends no `GroupLinkMarkUpdateNotify`; `GroupLinkAllNotify` keeps the marks on 20104103 and 20104203, nearest the spot where 4003912 was finished, not where the avatar stood.
+  - [ ] **In-game:** finish quest 4003912 as the first check does, `tp -341 215 -780 3` (8 m from
+    land bundle 20104101) and log out; run `open-shen-cli activity calendar remove activity
+    2010001`, then the first check's `activity calendar set` with schedule `2010002` in place of
+    `2010001` and `<begin>` earlier today, and log in. The login's group link data
+    (`GroupLinkAllNotify`, or a `GroupLinkMarkUpdateNotify` after it) marks land bundle 20104101
+    and the sea bundle nearest that spot, and 20104103 and 20104203 carry no mark. Official
+    re-marks only when a stage opens, a marked bundle finishes or the client asks: moving the
+    `<begin>` of the same schedule 2010001 keeps the record and its saved marks.
+      Fixed for rerun: a new `<begin>` of the same schedule 2010001 is no new start, so official
+      keeps the marks too; the check now starts schedule 2010002. A schedule replacing a live one
+      left the old schedule's bundles and marks in place; it now settles the old one first, as
+      official, so the new start registers its bundles afresh and marks from the player.
   - [ ] **In-game:** run the first check's `activity calendar set` with `<begin>` 19 days before
     now, so the entry's `CLOSE_LANTERN_RITE_CONTENT` exec has run, and log in; the gate trace
-    shows `GroupLinkDeleteNotify` for every salvage bundle the stages held and the 2010
-    `ActivityInfoNotify` carries `lantern_rite_info.is_content_closed` true.
+    shows `GroupLinkDeleteNotify` for every salvage bundle the stages held, and the login's
+    `GetActivityInfoRsp` for 2010 carries `lantern_rite_info.is_content_closed` true (the close
+    runs inside the login, so the reply carries it).
 - [x] **FEA-265** Luminance stone challenge (5079): the lowest stage on start, its bundle registered from its day; finishing the stage's bundle (`TryFinishLuminanceStoneChallengeStage`) moves to the next, and at the highest the final gallery; the final gallery keeps the best score and moves `LUMINANCE_STONE_CHALLENGE_SCORE_REACH`.
   - unit-tested: feature-activity `a_started_record_is_at_the_lowest_stage`, `finishing_the_current_stages_bundle_moves_to_the_next_stage`, `a_bundle_of_another_stage_or_no_stage_is_refused`, `the_final_stage_completes_the_final_gallery_once`, `a_settled_record_refuses_the_finish`, `a_record_without_a_stage_gets_the_lowest_at_login`, `a_record_without_a_stage_gets_the_lowest_at_the_daily_refresh`, `the_current_stage_registers_its_bundle_from_its_day`, `the_stage_conds_read_the_current_stage`, `the_final_gallery_keeps_the_best_score_and_resends_the_record`, `a_score_counts_only_from_the_final_gallery_of_the_final_stage_at_home`, `a_quit_counts_once_the_final_gallery_is_complete`, `the_score_watcher_counts_a_best_at_or_over_its_target`; script-feature-activity `try_finish_luminance_stage_takes_an_unloaded_group_of_the_stage_by_id`, `try_finish_luminance_stage_is_minus_one_without_the_frames_group`, `try_finish_luminance_stage_moves_the_stage_for_the_frames_group`, `try_finish_luminance_stage_is_minus_one_for_another_stage_or_no_bundle`
   - see also: WLD-341
@@ -14095,7 +14107,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     your own world with 2000 points or more; the event page shows the best score and the 2000 point
     watcher (1507905) completes, and a lower score later keeps the best.
 - [x] **FEA-266** Fungus fighter (2017) camps: each open camp's bundle groups register from its unlock day (also at login and each daily refresh) and spawn their fungus; capturing (the capture gallery, or the GM `fungus capture`) holds a fungus once, which no longer spawns there, and moves `FUNGUS_FIGHTER_CAPTURE_FUNGUS`; the GM `fungus cultivate <cultivate_id> <step>` cultivates the row's held fungus and counts its cultivate task; each login counts every finished camp's task once.
-  - unit-tested: feature-activity `capture_holds_a_fungus_of_an_open_camp_once`, `a_new_capture_moves_its_fungus_watcher_once`, `capture_refuses_a_closed_camp_an_unknown_monster_or_no_activity`, `is_captured_reads_the_record_by_capture_monster`, `gm_capture_skips_the_camp_and_cultivate_needs_a_held_fungus`, `gm_cultivation_counts_the_cultivate_task_once`, `gm_cultivation_refuses_an_unknown_row_or_a_step_under_its_min`, `the_detail_lists_held_fungus_and_stages`, `the_open_camps_register_their_bundle_groups_until_settle`, `a_login_before_the_first_calendar_registers_the_camps_once_it_lands`, `the_daily_refresh_sends_the_newly_open_stages`, `a_login_counts_each_finished_camp_s_task_once`; script-feature-activity `is_fungus_captured_reads_the_owners_record_and_is_minus_one_for_an_unknown_monster`
+  - unit-tested: feature-activity `capture_holds_a_fungus_of_an_open_camp_once`, `a_new_capture_moves_its_fungus_watcher_once`, `capture_refuses_a_closed_camp_an_unknown_monster_or_no_activity`, `is_captured_reads_the_record_by_capture_monster`, `gm_capture_skips_the_camp_and_cultivate_needs_a_held_fungus`, `gm_cultivation_counts_the_cultivate_task_once`, `gm_cultivation_refuses_an_unknown_row_or_a_step_under_its_min`, `the_detail_lists_held_fungus_and_stages`, `the_open_camps_register_their_bundle_groups_until_settle`, `a_login_before_the_first_calendar_registers_the_camps_once_it_lands`, `the_daily_refresh_sends_the_newly_open_stages`, `a_login_counts_each_finished_camp_s_task_once`; script-feature-activity `is_fungus_captured_reads_the_owners_record_and_is_minus_one_for_an_unknown_monster`; game `the_gm_cultivation_finishes_the_step_waiting_on_its_task`
   - blocked: server data (079 "Fungus fighter opening execs": a limited event that never reruns)
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279, QST-273
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`
@@ -14110,10 +14122,17 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     in; in chat `fungus capture 1` and `fungus cultivate 1 1`; the gate trace shows
     `ActivityInfoNotify` for 2017 listing fungus 1 with `is_cultivate`, and the `GetActivityInfoRsp`
     after a relog still does.
-  - [ ] **In-game:** with the same calendar entry and sub quest 4008116 (waiting on
+  - [ ] **In-game:** with the same calendar entry, on a uid that has never cultivated fungus 1
+    and a world in single-player mode (the login's `WorldDataNotify` reads world prop 2 as 0; a
+    world that hosted co-op may still read 1), and sub quest 4008116 (waiting on
     `ACTIVITY_TRIGGER_UPDATE [2017, 4008120]`) in progress, in chat `fungus capture 1` and `fungus
     cultivate 1 1`; the step finishes.
     - FAIL 2026-12-06 D-35: after `fungus capture 1` and `fungus cultivate 1 1` (cultivate run twice) 4008116 stays in progress; nothing moves the `[2017, 4008120]` trigger.
+      Fixed for rerun: no server change. The cultivation counted 4008120 as official
+      `cultivateByGm` does, but the world still had its multiplayer flag from hosting co-op
+      (`WorldDataNotify` prop 2 = 1 at 11:24:40), and main 40081 is `PLAY_MODE_SINGLE`, whose
+      contents official `internalUpdateQuestContentProgress` skips in multiplayer. The check now
+      names both preconditions.
   - [x] **In-game:** with the same calendar entry, in chat `fungus capture 1`; the gate trace shows
     `ActivityUpdateWatcherNotify` with watcher 1201701 at 1 of 1 without a relog, and a second
     `fungus capture 1` sends no watcher update.
@@ -14157,8 +14176,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `training_dungeon_progress_detail_list` lists 8102 at round 1 with fungus 1 and 2 chosen and 5
     as backup; a client read of that list during the run shows the same entry, with 1 and 2 in
     the uint32 list at 0x28 and 5 in the one at 0x20.
-    `FungusFighterRuntimeDataNotify` and `FungusFighterTrainingInfoNotify` have no 7.2 command id,
-    so the server logs each as absent from v72.
+    `FungusFighterRuntimeDataNotify` and `FungusFighterTrainingInfoNotify` have no 7.2 command id
+    and never reach the client; the gate's drop warning is throttled across every session, so the
+    check does not look for it.
     - FAIL 2026-12-03 D-12: the two notifies the check named are not 7.2 packets; the training
       info reached the client only in `SceneGalleryInfoNotify`. Reworded.
     - FAIL 2026-12-05 A-37: the packets pass, but the client's 8102 entry keeps both its chosen
@@ -17008,10 +17028,12 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
   - [x] **In-game:** stay in the world for 10 minutes; no SDK dialog appears (the 7.2 client never requests the guard ping, so the debug log has none to answer).
   - [x] **In-game:** start the 7.2 client against the all-in-one; it passes the title screen with no `FormatException` from `ConfigManager.OnGetComboConfig` in the client log and no HoYoPass `NetworkError`.
   - [ ] **In-game:** put an override `shield_load_config.json` with another `name` in `sdk.static_dir`, restart sdk; the client's login screen shows the new name.
+    - FAIL 2026-12-06 A-45: the client fetches the overridden `shield/api/loadConfig`, but its login screen and password form show no text with the shield `name` (only the HoYoverse logo), so the new name never shows.
 - [x] **PLT-246** The user agreement dialog passes: `getAgreementInfos` and `operateAgreement` answer canned JSON.
   - [x] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, log in on a fresh client install; no agreement dialog blocks the login and the log has no `unhandled` line for `/mdk/agreement/api/`.
 - [x] **PLT-247** The risk check (`POST /account/risky/api/check`) answers no risk, so the login shows no captcha.
   - [ ] **In-game:** with sdk debug logging, log in by password; no captcha appears and the log shows `/account/risky/api/check` answered, with no `unhandled` line for it.
+    - FAIL 2026-12-06 A-44: no captcha, but the 7.2 password login (`ma-passport/api/appLoginByPassword`) never requests `/account/risky/api/check`, so the log has no answer for it; its Other Account logout `ma-passport/api/logout` is unhandled (404).
 - [x] **PLT-248** The login alert announcement and picture (`getAlertAnn`, `getAlertPic`) answer empty, so no alert pops up.
   - [x] **In-game:** with sdk debug logging, reach the door screen; no alert popup shows and the log has no `unhandled` line for `getAlertAnn` or `getAlertPic`.
 - [x] **PLT-249** The client's telemetry sinks (`/sdk/dataUpload`, `/crash/dataUpload`, `/apm/dataUpload`, `/common/h5log/log/batch`, `/log`, `/log/sdk/upload`, `/h5/upload`) are accepted and dropped.
@@ -17045,7 +17067,7 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
 - [x] **PLT-48** The wish history and details pages can be replaced by a page file in `sdk.static_dir`.
   - unit-tested: sdk `a_page_in_static_dir_replaces_the_compiled_in_one`, `the_compiled_in_page_has_every_placeholder`
   - see also: FEA-27, FEA-28
-  - [ ] **In-game:** put a `gacha_record.html` with a visible marker in `sdk.static_dir`, restart sdk and open wish History; the custom page shows.
+  - [x] **In-game:** put a `gacha_record.html` with a visible marker in `sdk.static_dir`, restart sdk and open wish History; the custom page shows.
 - [x] **PLT-49** `GET /dispatch/dispatch/getGateAddress` answers the configured `[sdk] gate_address` as the client's one `address_list` entry (an IP, a bracketed v6 or a host name with its port); 404 while unset.
   - unit-tested: sdk `a_gate_endpoint_reads_an_ip_a_bracketed_v6_or_a_name_with_its_port`, `a_gate_endpoint_without_a_host_or_a_usable_port_is_refused`
   - [x] **In-game:** with `sdk.gate_address` set to the gate's advertised address and port, start the 7.2 client and log in; the sdk debug log shows `GET /dispatch/dispatch/getGateAddress -> 200 OK` and no `unhandled` line for it, and login reaches the world as before.
@@ -17075,7 +17097,7 @@ Crates: dispatch, transport (`ticket.rs`, `hotfix.rs`, `settings.rs`), crypto. P
   - [x] **In-game:** with no `[[dispatch.hotfix]]` entry (every hotfix field empty), log in; the client starts no resource download and enters the world. If it downloads, record which fields it asked for. Run 2026-11-18, with the since removed built-in 7.2 revisions: it downloaded. It fetched `/output_49291486/client_silence/General/AssetBundles/data_versions` with no base URL and stopped on `-9000`; an all-zero entry entered the world.
 - [x] **PLT-57** A client version outside `accept_versions` gets the update-required answer with the configured url; a version without a built codec answers not found. A version no region accepts is offered every region when it has a built codec, so it reaches that answer; without one the region list answers `FAIL`.
   - unit-tested: dispatch `an_unaccepted_version_answers_force_update_with_the_configured_url`, `a_built_version_no_region_accepts_is_offered_every_region`, `a_version_without_a_built_codec_no_region_accepts_is_retcode_fail_only`, `a_client_version_without_a_built_codec_answers_not_found_version_config`, `client_version_parses_prefix_and_three_numbers`, `accept_versions_are_two_numbers`, `load_config_rejects_an_accept_version_without_minor`, `a_7_2_client_where_only_7_1_is_accepted_reaches_the_force_update`
-  - [ ] **In-game:** set `accept_versions = ["7.1"]`; the 7.2 client shows the update required dialog.
+  - [x] **In-game:** set `accept_versions = ["7.1"]`; the 7.2 client shows the update required dialog.
     - FAIL 2026-12-06 A-40: the 7.2 client stops on 'Failed to connect to the server' (4205): the region list comes back without the region, so query_cur_region is never asked and no update dialog shows.
       - Fixed for rerun: a version no region accepts is now offered every region (official 3.4 keeps an outdated version bound to its regions), so the client asks query_cur_region and gets `CLIENT_FORCE_UPDATE` with the url.
 - [x] **PLT-58** Maintenance from config: a `stop_server` window answers the maintenance dialog with its message and times, except to addresses in `allow_ips` (behind a trusted proxy, the address it forwards).
@@ -17148,7 +17170,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - unit-tested: gate `a_session_without_a_token_request_closes_at_the_deadline`, `a_detected_session_outlives_the_token_deadline`, `first_frame_that_is_not_a_token_request_closes_with_login_unfinished`
 - [x] **PLT-73** Inbound client packets are decoded per version and forwarded to the game with their head's sequence and `sent_ms`; `UnionCmdNotify` is split in order (nested unions and pings inside a union dropped); unknown cmd ids, undecodable bodies and bad entity ids are dropped and counted.
   - unit-tested: gate `the_token_request_sets_the_version_and_is_forwarded_with_its_seq`, `union_is_split_in_list_order`, `forwarded_packets_carry_the_head_sent_ms_and_union_entries_share_it`, `nested_union_entry_is_dropped`, `a_ping_inside_a_union_is_dropped`, `union_over_the_entry_limit_is_dropped`, `unknown_cmd_id_is_dropped`, `invalid_entity_id_is_dropped_as_decode`, `a_body_that_does_not_decode_is_dropped_as_decode`
-  - [ ] **In-game:** open the character, inventory and map screens repeatedly for a minute; no frame is dropped as undecodable and no rate-limit close happens.
+  - [x] **In-game:** open the character, inventory and map screens repeatedly for a minute; no frame is dropped as undecodable and no rate-limit close happens.
     - FAIL 2026-12-05 D-31: each bag or map open sends 14 frames of cmd_id 27372 (field 13 packed varints), and the gate drops every one as an undecodable client packet; no rate-limit close. Fixed for rerun: the 7.2 protocol maps 27372 as `GetMultiAreaExplorePercentReq` (PRO-326), which the game answers with `GetMultiAreaExplorePercentRsp` (7858).
 - [x] **PLT-74** Every `PingReq` after the login is forwarded to the game, which answers `PingRsp`; the gate never answers pings itself.
   - unit-tested: gate `every_ping_is_forwarded`
@@ -18158,6 +18180,7 @@ Crates: proto, world-combat, world-ability. Plans: 009, 042, 043, 044, 045. Mile
   - partial: the 7.2 bool at 4 has no base field and stays unmapped
   - see also: CMB-150
   - [ ] **In-game:** apply Hydro to a hilichurl and wait for the aura to fade; the gate trace decodes each argument 16 invoke with `remain_durability` falling tick by tick beside a fixed `reduce_durability` and no unknown field.
+    - FAIL 2026-12-06 A-43: every durability invoke decodes with no unknown field, but they come only on hits; while the aura fades the 7.2 client sends none, so `remain_durability` never falls tick by tick.
 - [x] **PRO-48** `EvtBeingHitNotify`'s `AttackResult` carries the amplify and add-hurt reactions (1612, 592), the hit collision's entity and force angles (14, 7), `resolved_dir` at 8, `bullet_fly_time_ms` at 1496 and the other recovered hit fields.
   - unit-tested: proto-v72 `v72_attack_result_reads_the_amplify_and_addhurt_reactions_at_1612_and_592`, `v72_hit_collision_reads_the_entity_and_force_angles_at_14_and_7`, `v72_attack_result_reads_each_recovered_hit_field_at_its_7_2_number`
   - partial: 778, 897, 547, 550, 636 and other 7.2-only `AttackResult` numbers stay unmapped
