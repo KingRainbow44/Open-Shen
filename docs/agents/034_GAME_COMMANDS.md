@@ -276,6 +276,7 @@ pub enum CommandError {
 | `train` | | `train call` | `command.train` | Online | custom | 045, 059 |
 | `abysswar` | | `abysswar start <level\|region> <id>` | `command.abysswar` | Online | custom | 059 |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
+| `gcg` | | `gcg level <invokation_level>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gcg` | | `gcg deck <char_id,char_id,char_id> [action_card_id...]` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gcg` | | `gcg duel const\|week\|world\|boss\|character\|quest\|guide <level_id> [config_id]` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gcg` | | `gcg hp <char_id\|card_guid> <hp>` | `command.gcg` | Online | custom | 076, 037 (with `feature-gcg`) |
@@ -532,6 +533,13 @@ target's weekly guests for this week, refused with 074's `PinError` while 3308 i
 an id that is no weekly guest, a repeated id or more ids than the week holds, and answers `pinned
 <n> weekly guests, unlocked now: <ids>`. Testers use it to meet a given guest without waiting on
 the roll or moving the clock; listed first, a guest unlocks at once.
+
+`gcg level <invokation_level>` (with `feature-gcg`) is official GM `GCG_GROWTH LEVEL`
+(`GCGBasic::onGMSetLevel`) through 074's `progress::gm_set_level`: a level with a
+`GCGLevelExcelConfigData` row becomes the target's Invokation level with its exp at 0, a raise
+running official `onLevelUp`'s hooks, and `GCGGrowthLevelNotify` is sent either way; it answers
+`Invokation level set to <n>`, or `no Invokation level <n>` without a row. Testers lower the level
+with it before `gcg week`, as a weekly guest's duel follows the level the week is pinned at.
 
 `gcg deck <char_id,char_id,char_id> [action_card_id...]` (with `feature-gcg`) has no 3.4 console
 twin (official `onGMSetDeck` takes a whole deck and deletes an invalid one): 074's
@@ -1352,6 +1360,8 @@ feature each proves:
   `cooldown::clear`.
 - [x] `commands.rs`: the argument test, then the stock `gcg week` custom command over 074's
   `week::pin_guests`.
+- [x] `commands.rs`: the argument test, then the stock `gcg level` custom command over 074's
+  `progress::gm_set_level`.
 - [x] `exec.rs`: `unlockmap` emits each point and area event from its own deferred call (the
   full map tripped the settle guard and left achievement 80031 at 0/23); compile and gate.
 - [x] `commands.rs`: the argument test, then the stock `daily refresh` custom command over 054's
@@ -2163,3 +2173,7 @@ None.
   `a_gm_level_for_a_player_with_no_realm_starts_no_home` and feature-home
   `a_gm_level_below_the_snapshot_still_lowers_it`, seen failing on `todo!()` first. ACC-317's
   check unticked and a second added for the unloaded home; not run.
+- [12-06-2026] On `fix/feature-gcg-level-gm` (C21 GCG-67): `gcg level <invokation_level>` sets
+  the target's Invokation level as official GM `GCG_GROWTH LEVEL` (074's `progress::gm_set_level`),
+  so a weekly guest can be pinned on a lower level's duel. Test `gcg_level_takes_one_level`, seen
+  failing on `todo!()` first. ACC-345 added with an unticked check; not run.
