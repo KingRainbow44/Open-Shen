@@ -21,7 +21,7 @@ pub(super) fn use_toy_crystal(
         .ok_or(Retcode::WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH)?;
 
     let energy = var_value(world, player, meter);
-    let left = check_energy(&config, energy)?;
+    let left = check_energy(config.energy_cost, energy)?;
     set_var(world, player, meter, left).map_err(|refused| {
         debug!("crystal toy energy not spent: {refused:?}");
         Retcode::WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH

@@ -2,12 +2,9 @@
 
 use open_shen_types::Retcode;
 
-use crate::config::WidgetConfig;
-
 /// Official `onQuickUse` through `strictSubVarValue`: the meter's energy left after the cost.
-pub fn check_energy(config: &WidgetConfig, energy: f32) -> Result<f32, Retcode> {
-    let cost = config.energy_cost;
-    let enough = config.meter.is_some() && cost > 0.0 && cost <= energy;
+pub fn check_energy(cost: f32, energy: f32) -> Result<f32, Retcode> {
+    let enough = cost > 0.0 && cost <= energy;
     if !enough {
         return Err(Retcode::WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH);
     }
@@ -21,6 +18,7 @@ mod tests {
     use open_shen_resources::RegionalPlayVarType;
 
     use super::*;
+    use crate::config::WidgetConfig;
     use crate::testing::{CRYSTAL, Harness};
 
     fn crystal() -> WidgetConfig {
@@ -37,25 +35,15 @@ mod tests {
             config.meter,
             Some(RegionalPlayVarType::MichiaeMatsuriCrystalEnergy)
         );
-        assert_eq!(check_energy(&config, 300.0), Ok(294.0));
-        assert_eq!(check_energy(&config, 6.0), Ok(0.0));
+        assert_eq!(check_energy(config.energy_cost, 300.0), Ok(294.0));
+        assert_eq!(check_energy(config.energy_cost, 6.0), Ok(0.0));
     }
 
     #[test]
-    fn a_crystal_toy_short_of_energy_or_without_a_meter_is_refused() {
-        let config = crystal();
-        let no_meter = WidgetConfig {
-            meter: None,
-            ..config.clone()
-        };
-        let free = WidgetConfig {
-            energy_cost: 0.0,
-            ..config.clone()
-        };
+    fn a_crystal_toy_short_of_energy_or_free_is_refused() {
         let short = Err(Retcode::WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH);
 
-        assert_eq!(check_energy(&config, 5.9), short);
-        assert_eq!(check_energy(&no_meter, 300.0), short);
-        assert_eq!(check_energy(&free, 300.0), short);
+        assert_eq!(check_energy(6.0, 5.9), short);
+        assert_eq!(check_energy(0.0, 300.0), short);
     }
 }
