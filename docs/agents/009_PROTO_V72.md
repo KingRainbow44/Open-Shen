@@ -8302,3 +8302,16 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     quit's first test is `GIMMAGGAOMN.ICMALJCLHID` (0x8287380), a generic check called thousands of
     times a second, so its return must be read inside the quit, not by a trace on it alone.
     Runtime read left: the same two traces while pressing Leave Domain in dungeon 10001.
+- [12-06-2026] (17:34:48) `feat/proto-partials`, the section 15 partials sweep:
+  - Mapped, golden tests seen failing first: `DraftInviteResultNotify.is_all_agree` 9 and
+    `DraftTwiceConfirmResultNotify.is_all_agree` 3 (PRO-111). Each class holds one bool; the
+    parsers (0x15437B460, 0x147BEE840) read tags 72 and 24 into it, and the 20843 and 9206
+    handlers (0x148DE0A90, 0x148DC3220) take the accepted path only while it is set. Older dumps
+    spell the field `is_all_argee`, which is why the generator never paired it.
+  - Stale partials dropped, their fields already mapped and pinned: PRO-109 (DUN-50's deadline at
+    14), PRO-112 (DUN-55's five combat pairs), PRO-130 (WLD-379's stop reason at 14), and
+    PRO-127's `cur_challenge_id` clause (PRO-182 maps it at 6).
+  - Left: `ShopGoods.secondary_sheet_id` and `discount_id` (PRO-120): the class has no getters,
+    and the goods model copy (0x14B6810C0) reads only the prices and 1473, so their readers need
+    the shop page's own code; `GetCityReputationMapInfoRsp`'s three bools (PRO-97) stay a runtime
+    read.
