@@ -723,9 +723,38 @@ Built for the first three as official `getLuaCallScriptAndCtxVec`: `src`'s loade
 `LuaCallSrc::config`), or each `call_param_list` group through `find_or_load_group`, each run as
 `funcName(context, p1..p_param_num)` with a fresh context (scene, owner, group, the invoking
 uid, the source and target ids) and its int return read; a group without the function logs and
-is skipped. `CurScenePlay`, `CurChallengeGroup`, `CurGalleryControlGroup`, `CurRogueBossGroup`,
-`AbilityGroupSourceGroup` and 7.2's other types name the groups of features this executor does
-not reach yet, so it logs and runs nothing for them.
+is skipped. `AbilityGroupSourceGroup` runs the call's `source_group` the same way.
+
+The three current-play types run each group of their set, in group id order, through
+`find_or_load_group` (official `Scene::findGroup`), as official `getLuaCallScriptAndCtxVec`:
+
+- `CurGalleryControlGroup`: the control group of each of the scene's galleries at `Init` or
+  running (official `SceneGalleryComp::fillControlGroupSet`: `INIT` or `isStart`), with
+  `context.uid` the source's `owner_uid` (`getAncestryOwnerPlayer`) instead of the sender.
+- `CurChallengeGroup`: the group of each challenge of the scene whose `viewers` hold the world
+  owner (official `Scene::getOwnPlayer`, then `PlayerSceneComp::foreachChallenge` over its
+  `challenge_wtr_set_`); world-group's `challenge::groups_seen_by`.
+- `CurScenePlay`: the `serverLuaCallGroupList` of the entry row of each of the scene's battles
+  whose state is not `None` (official `PlayerScenePlayComp::fillServerLuaCallGroupSet` over the
+  open plays, then `BaseScenePlayBattle::fillServerLuaCallGroupSet` on a non-zero `state_`).
+  `MpPlayGroupRow::server_lua_call_group_list` reads the column (every 7.2 row carries it).
+
+Galleries and battles live in world-play, which the core cannot see: the core's `CurPlayGroups`
+resource holds `gallery_control` and `scene_play`, each `fn(&World, scene) -> BTreeSet<GroupId>`,
+which `open-shen-script-world-play` installs from world-play's `gallery::control_groups` and
+`scene_play::server_lua_call_groups`; without them those types run nothing.
+`CurRogueBossGroup` (the rogue event dungeons) and 7.2's `CurSceneMainControlGroup` and
+`LevelBankZoneContainsGroup` (no official 3.4 rule) still log and run nothing.
+
+Tests, each seen failing on a `todo!()` stub first: resources
+`an_mp_play_group_row_reads_its_scrambled_groups_and_points_in_the_3_4_order` (the column);
+world-group `the_groups_seen_by_a_player_are_those_of_challenges_it_views`; world-play
+`the_control_groups_are_those_of_galleries_at_init_or_running`,
+`the_server_lua_call_groups_are_those_of_battles_not_cleared`; script
+`a_cur_gallery_control_group_call_runs_each_control_group_as_the_source_owner`,
+`a_cur_scene_play_call_runs_each_battle_group`,
+`a_cur_play_call_without_its_hook_runs_nothing`,
+`a_cur_challenge_group_call_runs_the_group_of_each_challenge_the_owner_views`. In-game: CMB-112.
 
 The frame is popped on every return path. A panic inside `resource_scope` leaves `ScriptVm` out
 of the world; 046 rebuilds it on the next call and reruns `VmInstallers`, which reinstalls
