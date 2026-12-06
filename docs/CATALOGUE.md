@@ -17012,9 +17012,14 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
     - FAIL 2026-12-06 A-45: the client fetches the overridden `shield/api/loadConfig`, but its login screen and password form show no text with the shield `name` (only the HoYoverse logo), so the new name never shows.
 - [x] **PLT-246** The user agreement dialog passes: `getAgreementInfos` and `operateAgreement` answer canned JSON.
   - [x] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, log in on a fresh client install; no agreement dialog blocks the login and the log has no `unhandled` line for `/mdk/agreement/api/`.
-- [x] **PLT-247** The risk check (`POST /account/risky/api/check`) answers no risk, so the login shows no captcha.
-  - [ ] **In-game:** with sdk debug logging, log in by password; no captcha appears and the log shows `/account/risky/api/check` answered, with no `unhandled` line for it.
-    - FAIL 2026-12-06 A-44: no captcha, but the 7.2 password login (`ma-passport/api/appLoginByPassword`) never requests `/account/risky/api/check`, so the log has no answer for it; its Other Account logout `ma-passport/api/logout` is unhandled (404).
+- [x] **PLT-247** The risk check (`POST /account/risky/api/check`) answers no risk, so an older client's login shows no captcha. The 7.2 client never asks it: its sdk has no such path and raises a captcha only on an `x-rpc-aigis` header in a passport reply, which the server never sends.
+  - [ ] **In-game:** with sdk debug logging, log in by password; no captcha appears and the log has no `unhandled` line from the password form to the world (the 7.2 password login sends `appLoginByPassword`, `verifySToken` and the granter login, never `/account/risky/api/check`).
+    - FAIL 2026-12-06 A-44: no captcha, but the 7.2 password login (`ma-passport/api/appLoginByPassword`) never requests `/account/risky/api/check`, so the log has no answer for it; its Other Account logout `ma-passport/api/logout` is unhandled (404). Fixed for rerun: the logout answers as hk4e-api does (PLT-316), and the check is reworded to the requests the 7.2 login makes.
+- [x] **PLT-316** The passport logout (`POST /account/ma-passport/api/logout`, sent by the 7.2 client's Other Account button) answers `retcode` 0, `OK` and empty `data`, as hk4e-api does; the body is overridable as `passport_logout.json`.
+  - unit-tested: sdk `passport_logout_answers_ok_with_empty_data`, `every_stub_body_is_valid_json_after_placeholder_replacement`
+  - partial: the session token stays valid until it expires / revoking it at logout needs the fields the 7.2 client sends, not yet recorded
+  - see also: PLT-23, PLT-247
+  - [ ] **In-game:** with sdk debug logging, press Other Account at the title; the log shows `POST /hk4e_global/account/ma-passport/api/logout` answered 200 with no `unhandled` line for it, and the password form opens.
 - [x] **PLT-248** The login alert announcement and picture (`getAlertAnn`, `getAlertPic`) answer empty, so no alert pops up.
   - [x] **In-game:** with sdk debug logging, reach the door screen; no alert popup shows and the log has no `unhandled` line for `getAlertAnn` or `getAlertPic`.
 - [x] **PLT-249** The client's telemetry sinks (`/sdk/dataUpload`, `/crash/dataUpload`, `/apm/dataUpload`, `/common/h5log/log/batch`, `/log`, `/log/sdk/upload`, `/h5/upload`) are accepted and dropped.
