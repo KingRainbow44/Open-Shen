@@ -4364,16 +4364,14 @@ proves; 037 (duel play) and 074 (player side) have their own:
   plan check are unticked for a rerun. The Lithic Spear pack test stays without `#[ignore]`: the
   fixed pack script lands as wave108 in the same gate as this branch.
 - [12-05-2026] (15:42:00) Hand and deck `pos` (`fix/gcg-engine-add-cards-pos`). Official 3.4 has
-  no hand or deck override of `GCGCardZone::addCard`, so their `AddCards` carry the same index as
-  every other zone: the zone's size before the push, the deck counted from its bottom with the top
-  last. A card created in the hand, returned to it or added by the GM `HAND` command now sends the
-  hand's size before it joins; a card created in the deck sends the slot it went into (the deck's
-  size for `Top`, the drawn slot for the random and spread spots). Draws and hand-to-deck moves
-  are `MoveCard`, which has no `pos`. Agent pick: a random deck slot is sent as is, as official
-  sends the index of any add; official 3.4 only ever adds at the top. Seen failing first:
-  `a_card_created_in_hand_is_added_after_the_cards_held`,
-  `a_card_created_in_a_deck_is_added_at_the_slot_it_went_into`,
+  no hand override of `GCGCardZone::addCard`, so a hand `AddCards` carries the same index as every
+  other zone: the hand's size before the push. A card created in the hand, returned to it or added
+  by the GM `HAND` command now sends that. A card created in the deck keeps `pos` 0: official 3.4
+  adds deck cards with no notify at all, so no deck `AddCards` exists to copy, and the slot of a
+  randomly inserted card must not reach either seat. Draws and hand-to-deck moves are `MoveCard`,
+  which has no `pos`. Seen failing first: `a_card_created_in_hand_is_added_after_the_cards_held`,
   `a_card_returned_to_hand_is_added_after_the_cards_held` and the GM hand test. The ticked checks
-  that create or add a hand or deck card (ACC-313's `gcg hand`, GCG-57's Chasca shells, GCG-71's
-  Lepine-Pauline pick, GCG-73's Lightning Stiletto and Bubblebalm, GCG-77's Freminet, GCG-80's
-  Furina, Clorinde invitation and Mavuika talent) are unticked for a rerun.
+  that create or add a hand card (ACC-313's `gcg hand`, GCG-71's Lepine-Pauline pick, GCG-73's
+  Lightning Stiletto, GCG-80's Furina, Clorinde invitation and Mavuika talent) are unticked for a
+  rerun; the deck-only ones (GCG-57's Chasca shells, GCG-73's Bubblebalm, GCG-77's Freminet) keep
+  their ticks.
