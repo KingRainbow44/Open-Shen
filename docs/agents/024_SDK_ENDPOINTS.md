@@ -308,7 +308,8 @@ in):
 - (19) `POST {P}/mdk/agreement/api/operateAgreement` (A).
 - (20) `POST /data_abtest_api/config/experiment/list` (L): no experiments.
 - (21) `GET /device-fp/api/getExtList` (L): empty lists.
-- (23) `POST /account/risky/api/check` (A): `ACTION_NONE`.
+- (23) `POST /account/risky/api/check` (A): `ACTION_NONE`, for older clients; the 7.2 sdk has no
+  such path and raises a captcha only from an `x-rpc-aigis` header on a passport reply.
 - (24) `GET /common/hk4e_global/announcement/api/{getAlertPic,getAlertAnn}` and the same under
   `/common/hk4e_cn/` (P): no alert; `getAlertAnn` also under `/common/hk4eugc_global/`, which the
   7.2 client asks after a top-up.
@@ -318,6 +319,9 @@ in):
 - (27) `POST /log/sdk/upload`, `/sdk/dataUpload`, `/crash/dataUpload`, `/apm/dataUpload`,
   `/h5/upload`, `/common/h5log/log/batch`, `/log` (L, P): body discarded, `{"code":0}`.
 - (28) `GET /perf/config/verify` (P): `{"code":0}`.
+- (40) `POST {P}/account/ma-passport/api/logout` (A): empty `data`, as hk4e-api answers; the
+  7.2 client sends it from Other Account at the title. The session token is not revoked: what
+  the client sends with it is not recorded yet.
 
 Omitted (404 through the fallback):
 
@@ -1224,3 +1228,6 @@ proves:
   that passes the header, the shipped `open-shen.compose.toml` split stack and the all-in-one
   example config both log a fresh account in through sdk, dispatch and gate. Added the
   absent-header warning and `gate_address` in every compose file (it was in the example only).
+- [12-06-2026] (13:10:00) A-44: `ma-passport/api/logout` (40) answers as hk4e-api does instead
+  of 404 (PLT-316); the 7.2 password login never asks the risk check (23), so PLT-247's check is
+  reworded.

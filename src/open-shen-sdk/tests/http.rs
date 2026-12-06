@@ -315,6 +315,15 @@ async fn granter_get_config_answers_booleans_where_the_client_parses_them() {
 }
 
 #[tokio::test]
+async fn passport_logout_answers_ok_with_empty_data() {
+    let harness = harness("").await;
+    let answer = harness
+        .post("/hk4e_global/account/ma-passport/api/logout", json!({}))
+        .await;
+    assert_eq!(answer, json!({ "retcode": 0, "message": "OK", "data": {} }));
+}
+
+#[tokio::test]
 async fn get_config_fills_the_country_code_per_request() {
     let harness = harness(r#"country = "DE""#).await;
     let answer = harness

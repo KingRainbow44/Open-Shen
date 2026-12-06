@@ -307,6 +307,22 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   official `updateMpPlayerInfo` unlists it, and no other online player was listable either. Rerun
   with a host whose Co-Op Mode shows no quest badge, or after `questblock unlock @<uid>` on the
   host (ACC-319). Tests: MP-22.
+- [ ] **A-43** (reworded for rerun) No durability invoke arrived while a Hydro aura faded. No
+  server change: official 3.4 stores the reported durability and models no decay, and the 7.2
+  client reports it on hits only, so the check now expects invokes on hits. Tests: PRO-314.
+- [ ] **A-44** (fixed for rerun) The 7.2 password login never asks `/account/risky/api/check`,
+  and the Other Account logout `ma-passport/api/logout` got 404. Fixed for rerun: the logout
+  answers as hk4e-api does (PLT-316); the risk check line is reworded to the requests the 7.2 login
+  makes, since its sdk raises a captcha only from a passport reply header. Tests: PLT-247,
+  PLT-316.
+- [ ] **A-45** (reworded for rerun) The overridden shield config `name` showed on no 7.2 login
+  screen. No server change: the 7.2 sdk showed the name on no screen, so the check now confirms the
+  override is served and the login still passes. Tests: PLT-41.
+- [ ] **C-27** (reworded for rerun) The sandworm worktop 102001 (gadget 70350082) shows no
+  prompt even within 1 m. No server change: the 7.2 client builds no interaction component for
+  that gadget from its own data (not the appear, not the 0x68 row flag), so the checks start the
+  challenge with `worktop 102001 177 @<uid>` (ACC-328); the client read stays in section 4 and a
+  known issue covers players. Tests: DUN-14, DUN-15.
 
 ## 2. Unbuilt work
 
@@ -503,7 +519,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.1** The client patch (13 tests): PLT-1, PLT-238, PLT-3, PLT-4, PLT-5, PLT-6, PLT-8, PLT-9, PLT-10, PLT-11
 - [ ] **PLT 14.2** Keys and crypto (2 tests): PLT-14, PLT-18
 - [ ] **PLT 14.3** Accounts and the account login (12 tests): PLT-239, PLT-240, PLT-22, PLT-24, PLT-26, PLT-27, PLT-28, PLT-241, PLT-30, PLT-31, PLT-34, PLT-38
-- [ ] **PLT 14.4** SDK web endpoints (10 tests): PLT-40, PLT-247, PLT-248, PLT-249, PLT-45, PLT-46, PLT-47
+- [ ] **PLT 14.4** SDK web endpoints (11 tests): PLT-40, PLT-247, PLT-248, PLT-249, PLT-45, PLT-46, PLT-47, PLT-316
 - [ ] **PLT 14.5** Region list and dispatch (4 tests): PLT-56, PLT-57, PLT-60, PLT-61
 - [ ] **PLT 14.6** KCP (6 tests): PLT-62, PLT-64, PLT-65, PLT-66, PLT-251, PLT-254
 - [ ] **PLT 14.7** Gate sessions: frames, keys, version and limits (9 tests): PLT-73, PLT-75, PLT-83, PLT-84, PLT-313
@@ -667,7 +683,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: the arguments and result of the override row lookup 0x1476FD920 at the Eye of the Storm of 133002114, which gets the named bar, and of 133001112, which does not; the boss flag has no other writer, 049 Progress 12-06, noted for lane C 12-06): WLD-300
 - [ ] client recovery (IDA: the Wonderland play messages main lacks, with those plays): QST-145 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: walking, sprinting, a party swap and a co-op domain send no `AvatarChangeAnimHashReq` (12-06 trace); its move step sender runs only while its component's mode flag +0x224 is set, so trace the builder, RVA 0xBDB6C30, during an avatar route (`MoveAvatarByPointArray`, WLD-183's region), 009 12-06; request noted for lane B 12-06): ACC-297 (test)
-- [ ] client recovery (a runtime read of the 7.2 client at worktop 102001 of group 133314102, gadget 70350082, which appears with `is_enable_interact` and option 177 but shows no prompt while worktops of 70360001 do: read its gadget row's flag at offset 0x68 (`AEJOIFBFFLF`, a column 3.4 lacks, set on 160 gadgets among them the other sandworm starters 70350083 and 70350084; the interaction component's own interact check reads no gadget row), whether its interaction component lists option 177, and whether its field (`CircleR1.5`, `AllAvatars`) reports the avatar inside, C-27; request noted for lane A 12-06; every C-27 spot stood 1.56 m or more from the worktop at x -1286.99, z 5241.31, outside that 1.5 m field, and 70360001's config has no intee section either, so first retry from within 1 m, as B-64): DUN-14 (test), DUN-15 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: which of its own gadget data leaves gadget 70350082 without an interaction component; lane A24's read found none on any 70350082 gadget, while chests carrying the same 0x68 row flag build one; read which components the client builds for 70350092 (same gadget config, other prefab hash) and for an operator sharing 70350082's prefab hash, such as flight gear operator 70291141, C-27, 047 12-06; the checks run meanwhile through `worktop 102001 177 @<uid>`): DUN-14 (test), DUN-15 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the challenge side panel (`MonoLevelChallengeSide`) is built through the HUD context's prefab plugin (`DBNPCIDONFA`+0x298), null in A-38's run though the child text resolves and the side module holds root 666; only the context's `SetupView` (RVA 0x1365EA00) sets it, from its view (+0x10), so during a sandworm run trace `SetupView` and read the context's +0x10, +0x290 and +0x298, 047 12-06; request noted for lane A 12-06): DUN-14 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: trace RVAs 0x12BF8040 (the Leave Domain handler) and 0x13A39630 (the dungeon quit; in domain 5008 one call per press, 009 12-06) while picking Leave Domain in dungeon 10001, and read the quit's first test (0x8287380, hot, so from inside the quit); a char master row sends `PlayerQuitDungeonReq` once the quit runs, so no call means the pause menu never reaches it; request noted for lane C 12-06): DUN-85 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: how the duel page shows a side's reserve from `GCGPlayerField.waiting_list`, an entry, a defeated character leaving the zone and a side with no character on stage until its pick; the duel's PVE info panel carries a reinforcement tip, `MonoGcgUIActiveProxyPveInfo.PveTipsReinforce`, the read noted for lane C 12-06): GCG-16 (test), GCG-103 (test)

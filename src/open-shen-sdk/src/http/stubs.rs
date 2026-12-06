@@ -49,6 +49,12 @@ pub(crate) const STUBS: &[Stub] = &[
         ["/account/ma-passport/api/getConfig"]
     ),
     stub!(
+        "passport_logout",
+        POST,
+        true,
+        ["/account/ma-passport/api/logout"]
+    ),
+    stub!(
         "passport_switch_status",
         GET,
         true,
