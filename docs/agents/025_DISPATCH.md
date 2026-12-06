@@ -408,9 +408,12 @@ sub_channel_id=`), body `text/plain`, standard base64 of `QueryRegionListHttpRsp
 
 1. `version` absent or not a `ClientVersion`: `retcode = FAIL` only.
 2. Otherwise `region_list` holds every region whose `accept_versions` contains
-   `major_minor()`, in name order: `name`, `title`, `type = kind`, `dispatch_url` (config, else
-   `{base}/query_cur_region/{name}`); `client_secret_key`, `client_custom_config_encrypted`,
-   `enable_login_pc = true`, `retcode = SUCC`. An empty list is still `SUCC` (agent).
+   `major_minor()`, or every region when none does, in name order: `name`, `title`,
+   `type = kind`, `dispatch_url` (config, else `{base}/query_cur_region/{name}`);
+   `client_secret_key`, `client_custom_config_encrypted`, `enable_login_pc = true`,
+   `retcode = SUCC`. Official 3.4 keeps an outdated version bound to its regions and refuses it
+   in `getCurrRegionInfo` (retcode 20 with `force_udpate`); a list the 7.2 client gets empty
+   stops it on 4205 before it asks query_cur_region, so no update dialog shows.
 3. `{base}` is `public_url`; else `X-Forwarded-Proto` (`http` or `https`) and
    `X-Forwarded-Host` when the peer is in `http.trusted_proxies` (`HttpConfig::trusts`), each
    the last value across lines and commas, the one the proxy appended; else `http://` plus
@@ -736,6 +739,7 @@ Unit tests:
   `a_hotfix_entry_leaves_the_fields_it_omits_empty`,
   `the_response_ticket_names_the_request_version_and_region`.
 - `region_list.rs`: `the_region_list_offers_only_regions_accepting_the_client_version`,
+  `a_version_no_region_accepts_is_offered_every_region_to_reach_the_force_update`,
   `the_dispatch_url_uses_public_url_then_forwarded_headers_then_host`,
   `the_value_a_trusted_proxy_appends_wins_over_the_client_value`,
   `host_values_that_would_bend_the_url_are_refused`,
@@ -1041,3 +1045,6 @@ proves:
   - STALE, the 12 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
     holds under PLT-52 to PLT-250 (14.5), where their state lives (all open there; none was run in
     this task). The list now names the catalogue features.
+- [12-06-2026] (07:22:24) In-game FAIL A-40 (PLT-57): with `accept_versions = ["7.1"]` the 7.2
+  client got an empty region list and stopped on 4205. A version no region accepts is now offered
+  every region, so query_cur_region answers the force update (Responses, region list rule 2).
