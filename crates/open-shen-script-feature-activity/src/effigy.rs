@@ -338,7 +338,10 @@ fn refused(message: &str) -> ScriptError {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::GadgetGeneralRewardInfoNotify;
+    use open_shen_proto::game::{
+        GadgetGeneralRewardInfoNotify, SceneEntityAppearNotify, VisionType, scene_entity_info,
+        scene_gadget_info,
+    };
     use open_shen_types::{MonsterId, RewardId, Uid, Vec3};
     use open_shen_world_gadget::GeneralReward;
 
@@ -559,6 +562,50 @@ mod tests {
                 .sent_of::<GadgetGeneralRewardInfoNotify>()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn the_camp_reward_gadgets_born_appear_carries_the_owner_as_its_taker() {
+        let mut harness = Harness::new(&format!(
+            "Record(context,
+                ScriptLib.CreateChannellerSlabCampRewardGadget(context, {CAMP_GADGET}))"
+        ));
+        harness.open(SLAB);
+        harness.stand_avatar(Vec3::new(150.0, 0.0, 150.0));
+        harness.sent_of::<SceneEntityAppearNotify>();
+
+        assert_eq!(harness.call(), ["0"]);
+
+        let appears = harness.sent_of::<SceneEntityAppearNotify>();
+        let born = appears
+            .iter()
+            .find(|appear| appear.appear_type == VisionType::BORN)
+            .expect("a BORN appear");
+        let Some(scene_entity_info::Entity::Gadget(gadget)) = &born.entity_list[0].entity else {
+            panic!("no gadget in {born:?}");
+        };
+        let Some(scene_gadget_info::Content::GeneralReward(reward)) = &gadget.content else {
+            panic!("no general reward in {gadget:?}");
+        };
+        assert_eq!(reward.qualify_uid_list, [OWNER.0]);
+    }
+
+    #[test]
+    fn create_channeller_slab_camp_reward_gadget_leaves_a_held_camp_gadget_alone() {
+        let mut harness = Harness::new(&format!(
+            "Record(context,
+                ScriptLib.CreateChannellerSlabCampRewardGadget(context, {CAMP_GADGET}))"
+        ));
+        harness.open(SLAB);
+        assert_eq!(harness.call(), ["0"]);
+        let gadget = harness.member_gadget(CAMP_GADGET).unwrap();
+        let mut reward = harness.world.get_mut::<GeneralReward>(gadget).unwrap();
+        reward.remaining.clear();
+
+        assert_eq!(harness.call(), ["-1"]);
+
+        let reward = harness.world.get::<GeneralReward>(gadget).unwrap();
+        assert!(reward.remaining.is_empty());
     }
 
     #[test]
