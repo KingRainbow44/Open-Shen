@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use open_shen_gcg_engine::ai::{AiTrees, PhaseKind, decide};
 use open_shen_gcg_engine::{
     ActionKind, CardCatalog, CardId, CardSnapshot, Controller, DeckId, DieFace, Duel, DuelSetup,
-    DuelTime, EndReason, GmChange, OpError, Operation, Outcome, Pack, SetupError,
+    DuelTime, EndReason, GmChange, Msg, OpError, Operation, Outcome, Pack, SetupError,
 };
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
@@ -416,7 +416,7 @@ impl Room {
             .history
             .iter()
             .map(|pack| {
-                let rendered = self.duel.render(pack, viewer);
+                let rendered = self.render(pack, viewer);
                 wire::message_pack(&rendered, catalog, self.meta.epoch_ms)
             })
             .collect();
@@ -574,7 +574,8 @@ impl Room {
                     custom_params: self.custom_params.clone(),
                     stats: Some(stats_bin(&outcome, controller)),
                     character_cards: deck.characters.iter().map(|card| card.0).collect(),
-                    winner_controller: shown_winner(self.meta.business, outcome.winner, controller),
+                    winner_controller: shown_winner(self.meta.business, outcome.winner, controller)
+                        .map_or(0, Controller::wire),
                     forbid_finish_challenges: self.meta.seats[controller.index()]
                         .forbid_finish_challenges
                         .clone(),
@@ -692,6 +693,18 @@ impl Room {
         }
     }
 
+    /// `pack` as `viewer` sees it, its game over naming the winner the settle names.
+    fn render(&self, pack: &Pack, viewer: Controller) -> Pack {
+        let mut rendered = self.duel.render(pack, viewer);
+        for msg in &mut rendered.msgs {
+            if let Msg::GameOver { winner, .. } = msg {
+                *winner = shown_winner(self.meta.business, *winner, viewer);
+            }
+        }
+
+        rendered
+    }
+
     /// One notify per player seat; the sequence advances for a seat that is away too.
     fn broadcast(&mut self, packs: &[Pack], catalog: &CardCatalog) -> Vec<Delivery> {
         if packs.is_empty() {
@@ -716,10 +729,7 @@ impl Room {
             if link != Link::Ready {
                 continue;
             }
-            let rendered: Vec<Pack> = packs
-                .iter()
-                .map(|pack| self.duel.render(pack, viewer))
-                .collect();
+            let rendered: Vec<Pack> = packs.iter().map(|pack| self.render(pack, viewer)).collect();
             let notify = wire::pack_notify(&rendered, catalog, self.meta.epoch_ms, pack_seq);
             let mut packets = vec![Packet::from(notify)];
             packets.extend(self.skill_preview(packs, viewer, catalog));
@@ -896,12 +906,16 @@ fn first_action_of_round(last: &mut Option<u32>, round: u32, phase: Option<Phase
 }
 
 /// The 7.2 settle page draws an Endless Swarm score only for its winner, and every run end scores.
-fn shown_winner(business: u32, winner: Option<Controller>, seat: Controller) -> u32 {
+pub(super) fn shown_winner(
+    business: u32,
+    winner: Option<Controller>,
+    seat: Controller,
+) -> Option<Controller> {
     if is_endless_swarm(business) {
-        return seat.wire();
+        return Some(seat);
     }
 
-    winner.map_or(0, Controller::wire)
+    winner
 }
 
 pub(super) fn is_endless_swarm(business: u32) -> bool {
@@ -2194,6 +2208,48 @@ pub(crate) mod tests {
 
         let settle = &room.take_settles()[0].settle;
         assert_eq!((settle.is_win, settle.winner_controller), (false, 2));
+    }
+
+    fn game_over_winners(packs: &[GCGMessagePack]) -> Vec<u32> {
+        packs
+            .iter()
+            .flat_map(|pack| &pack.msg_list)
+            .filter_map(|msg| match &msg.message {
+                Some(gcg_message::Message::GameOver(over)) => Some(over.win_controller_id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_endless_swarm_give_up_names_its_player_the_winner_of_the_game_over() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut new = new_room([player(1), Seat::Ai { deck: DeckId(7) }]);
+        new.meta.business = u32::try_from(GCGGameBusinessType::ACTIVITY_PVE_INFINITE.0).unwrap();
+        let mut room = Room::create(new, &catalog, now).unwrap();
+        room.init_finished(Uid(1), &catalog, now);
+
+        let pushed = room.give_up(Uid(1), &catalog, now);
+
+        assert_eq!(game_over_winners(&pushed_packs(&pushed, 1)), [1]);
+        let asked = room.ask(Uid(1), &catalog).unwrap().duel.unwrap();
+        assert_eq!(game_over_winners(&asked.history_msg_pack_list), [1]);
+    }
+
+    #[test]
+    fn a_give_up_outside_endless_swarm_names_the_other_side_the_winner_of_the_game_over() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let new = new_room([player(1), Seat::Ai { deck: DeckId(7) }]);
+        let mut room = Room::create(new, &catalog, now).unwrap();
+        room.init_finished(Uid(1), &catalog, now);
+
+        let pushed = room.give_up(Uid(1), &catalog, now);
+
+        assert_eq!(game_over_winners(&pushed_packs(&pushed, 1)), [2]);
+        let asked = room.ask(Uid(1), &catalog).unwrap().duel.unwrap();
+        assert_eq!(game_over_winners(&asked.history_msg_pack_list), [2]);
     }
 
     #[test]
