@@ -47,9 +47,9 @@ pub use info::{
 pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
 pub(crate) use level::inherent_proud;
 pub use level::{
-    AvatarExpOutcome, ExtraLevelPlan, PromotePlan, TakenPromoteRewards, UpgradePlan, add_exp,
-    check_extra_level, check_promote, check_upgrade, extra_level, max_level, promote,
-    take_promote_reward, upgrade, upgrade_in_order,
+    AvatarExpOutcome, ExtraLevelPlan, GmLevelError, PromotePlan, TakenPromoteRewards, UpgradePlan,
+    add_exp, check_extra_level, check_promote, check_upgrade, extra_level, max_level, promote,
+    set_level_by_gm, take_promote_reward, upgrade, upgrade_in_order,
 };
 pub(crate) use obtain::gain_from_card;
 pub use obtain::{
