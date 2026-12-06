@@ -51,40 +51,54 @@ feature.
 
 ## Snapshot counts
 
-What the auditors start from, counted over the catalogue at `e3a4bfd41`. Not built: features still
-`[ ]`. The tag columns count the lines with that tag under the component's features and their
-checks.
+What the auditors start from, counted by script over the catalogue at main `f0ad29a8d` with this
+change's catalogue upkeep. Not built: features still `[ ]`. The tag columns count the lines with
+that tag under the component's features and their checks.
 
 | Component | Features | Not built | Checks ticked | Checks unticked | FAIL | blocked | waiting: build | waiting: server data | waiting: client recovery |
 |---|---|---|---|---|---|---|---|---|---|
 | Account, login and onboarding | 102 | 1 | 93 | 21 | 0 | 1 | 0 | 0 | 0 |
-| Server platform | 292 | 8 | 109 | 111 | 13 | 9 | 0 | 13 | 2 |
-| World: scenes, movement, teleports and map | 195 | 1 | 175 | 99 | 2 | 5 | 0 | 12 | 0 |
-| World: groups and scripts | 112 | 0 | 73 | 80 | 6 | 2 | 0 | 10 | 1 |
-| World: gadgets, monsters and NPCs | 124 | 1 | 102 | 108 | 6 | 1 | 0 | 14 | 3 |
+| Server platform | 292 | 8 | 110 | 111 | 8 | 9 | 0 | 13 | 2 |
+| World: scenes, movement, teleports and map | 195 | 1 | 176 | 98 | 1 | 5 | 0 | 12 | 0 |
+| World: groups and scripts | 112 | 0 | 75 | 78 | 5 | 2 | 0 | 10 | 1 |
+| World: gadgets, monsters and NPCs | 124 | 1 | 105 | 105 | 7 | 1 | 0 | 14 | 3 |
 | World play: galleries and seal battles | 23 | 0 | 9 | 18 | 3 | 2 | 0 | 1 | 0 |
-| Avatars and team | 69 | 0 | 82 | 40 | 1 | 2 | 1 | 6 | 3 |
-| Combat, reactions, death and revive | 192 | 2 | 180 | 84 | 13 | 4 | 2 | 16 | 5 |
-| Inventory and character upgrades | 79 | 0 | 114 | 33 | 2 | 0 | 0 | 9 | 3 |
-| Quests | 206 | 0 | 240 | 285 | 8 | 12 | 0 | 92 | 5 |
+| Avatars and team | 69 | 0 | 83 | 39 | 2 | 2 | 1 | 6 | 3 |
+| Combat, reactions, death and revive | 192 | 2 | 179 | 88 | 10 | 4 | 2 | 16 | 5 |
+| Inventory and character upgrades | 79 | 0 | 117 | 30 | 1 | 0 | 0 | 9 | 3 |
+| Quests | 206 | 0 | 240 | 287 | 6 | 12 | 0 | 92 | 5 |
 | Daily commissions | 21 | 0 | 23 | 11 | 0 | 0 | 0 | 2 | 0 |
-| Domains, ley lines and bosses | 131 | 0 | 157 | 53 | 13 | 5 | 0 | 7 | 5 |
+| Domains, ley lines and bosses | 131 | 0 | 158 | 52 | 11 | 5 | 0 | 7 | 5 |
 | Spiral Abyss | 35 | 0 | 39 | 26 | 0 | 1 | 0 | 0 | 0 |
-| Card game (TCG) | 131 | 1 | 265 | 213 | 11 | 8 | 0 | 20 | 15 |
-| Wishes | 37 | 1 | 46 | 14 | 0 | 0 | 0 | 5 | 1 |
-| Shop, battle pass and mail | 65 | 0 | 90 | 21 | 2 | 0 | 0 | 5 | 0 |
-| Exploration | 79 | 0 | 75 | 61 | 9 | 0 | 0 | 15 | 1 |
-| Achievements, watchers and the Archive | 101 | 1 | 104 | 78 | 13 | 7 | 2 | 9 | 8 |
-| Co-op | 79 | 1 | 92 | 44 | 4 | 3 | 0 | 1 | 0 |
-| Friends and chat | 39 | 1 | 46 | 13 | 0 | 1 | 0 | 0 | 0 |
+| Card game (TCG) | 131 | 1 | 279 | 202 | 10 | 8 | 0 | 21 | 15 |
+| Wishes | 37 | 1 | 46 | 14 | 1 | 0 | 0 | 5 | 1 |
+| Shop, battle pass and mail | 65 | 0 | 91 | 22 | 3 | 0 | 0 | 5 | 0 |
+| Exploration | 79 | 0 | 75 | 61 | 6 | 0 | 0 | 15 | 1 |
+| Achievements, watchers and the Archive | 101 | 1 | 107 | 75 | 12 | 7 | 2 | 9 | 8 |
+| Co-op | 79 | 1 | 96 | 40 | 0 | 3 | 0 | 1 | 0 |
+| Friends and chat | 39 | 1 | 47 | 12 | 0 | 1 | 0 | 0 | 0 |
 | Resin, cooking, forging and crafting | 45 | 1 | 45 | 10 | 0 | 2 | 0 | 2 | 0 |
+
+Over every feature of catalogue sections 1 to 15 (pointer bullets left out): 2677 of 2702
+built (99.1%), 1522 fully done (56.3%: built, no `partial:` tag, every check ticked and no
+`FAIL`, `blocked:` or `waiting:` line), 2816 of 4725 checks ticked (59.6%), 105 `FAIL` lines
+on 70 features.
 
 ## Release candidate builds
 
-The smoke and the blocker reruns ran on these main builds of 2026-12-04, each on the live pack
-`7.2.0-gacha-next` with the release configuration: MAIN246 `cdd6ee806`, MAIN247 `7c73740f6`,
-MAIN248 `f10559134`, MAIN249 `76cf02506`, MAIN250 `fdd872067`, MAIN251 `8266b66b0`, MAIN252
-`2cc5d2c9a`, MAIN253 `f49736494`, MAIN254 `5839afa9f`, MAIN255 `da18b4580`.
+Every RC runs the release configuration on the live pack `7.2.0-gacha-next` (wave112); the pack
+has not changed since RC1. The Smoke column counts these builds only.
+
+| RC | Build | Commit | Up on 2026-12-06 |
+|---|---|---|---|
+| RC1 | MAIN285 | `ff1c63cc7` | 19:10Z |
+| RC2 | MAIN286 | `f4349fe35` | 21:15Z |
+| RC3 | MAIN287 | `e3f3ddb08` | 23:33Z |
+
+The smoke before them and the `R-<n>` reruns below ran on the main builds of 2026-12-04, on the
+live pack `7.2.0-gacha-next` and the release configuration: MAIN246 `cdd6ee806`, MAIN247
+`7c73740f6`, MAIN248 `f10559134`, MAIN249 `76cf02506`, MAIN250 `fdd872067`, MAIN251
+`8266b66b0`, MAIN252 `2cc5d2c9a`, MAIN253 `f49736494`, MAIN254 `5839afa9f`, MAIN255 `da18b4580`.
 
 Artifacts, RC2 `62a6bf9cb` on the private remote, 2026-12-06: CI run 47702361758, release run
 47705035451 and image run 47705035484 all passed. The Linux and Windows server archives, the
@@ -94,7 +108,8 @@ across `docker rm` on its volume. PLT-237's two client logins are not run.
 
 ## Release blockers
 
-The `R-<n>` failures the smoke raised, and where each stands.
+The `R-<n>` failures the smoke raised, and where each stands. The smoke on RC1 to RC3 failed no
+step; the steps it could not run are in the Smoke column.
 
 | ID | Smoke path | What failed | State |
 |---|---|---|---|
@@ -110,30 +125,30 @@ The `R-<n>` failures the smoke raised, and where each stands.
 
 ## Results
 
-The ready, with issues and not ready counts in the Static column are recounted at `e3a4bfd41`: a
-feature is with issues when it is built and a `FAIL`, `blocked:` or `waiting:` line sits on it or
-one of its checks.
+The ready, with issues and not ready counts in the Static column are recounted at main
+`f0ad29a8d` with this change's catalogue upkeep: a feature is with issues when it is built and a
+`FAIL`, `blocked:` or `waiting:` line sits on it or one of its checks.
 
 | Component | Features | Static | Smoke | Known issues |
 |---|---|---|---|---|
-| 1. Account, login and onboarding | 102 | pass, known issues: 100 ready, 0 with issues, 1 not ready (ACC-17), 1 pointer | pass on MAIN246, except two halves not judged mid-prologue: no rank 2 reward entry on the adventure rank page (ACC-77), and a relog lands on the prologue's rewind point (ACC-1) | ACC-17 |
-| 2. Server platform | 292 | fail: PLT-178, PLT-180, PLT-281, PLT-287, PRO-13 and PRO-15 not built (pack release and CI, map data, name sources and protocol bookkeeping, none seen by players); 261 ready, 23 with issues, 8 not ready | pass: steps 1, 2 and 4 on MAIN246, step 3 on MAIN249 and its relogin from the title on MAIN252 after the A-22 fix (ACC-11), step 5 on MAIN250 after R-4; a login during a restart waits for the game on MAIN253 (PLT-90) | ACC-42, PLT-95, PLT-238, PLT-312 |
-| 3. World: scenes, movement, teleports and map | 195 | fail: PRO-45 not built (a notify the 7.2 client lacks, not seen by players); 183 ready, 11 with issues, 1 not ready; WLD-13's failure predates its pass in smoke step 3 on MAIN246, and FEA-176 fails only in scene 7, the Three Realms Gateway Offering event's | pass on MAIN246 and MAIN247, step 2 on MAIN248 on a played-through prologue | none |
-| 4. World: groups and scripts | 112 | fail: WLD-178 and WLD-182 open on command setups, neither a server fault (WLD-178's check waited on an end suite's load trigger at a first load, which official never runs, and now sets the suite before a reload; two Enkanomiya points draw no map icon though the server sends official's unhide, queued as client recovery); 98 ready, 14 with issues, 0 not ready; WLD-118, WLD-174 and WLD-179 fail only on test setups, an event scene or the Serenitea Pot | pass on MAIN246, step 1 under path 10 | none |
-| 5. World: gadgets, monsters and NPCs | 124 | pass, known issues: 108 ready, 15 with issues, 1 not ready (WLD-300); WLD-291, WLD-314, WLD-410 and WLD-427 fail only on test setups or the Serenitea Pot | pass on MAIN246; step 4's archer HP loss not judged (god mode on) | WLD-300 |
-| 6. World play: galleries and seal battles | 23 | pass, known issues: 18 ready, 5 with issues, 0 not ready; WLD-325, WLD-326 and WLD-329 fail only on an event's board (activity 2003), WLD-333 in the Serenitea Pot | pass on MAIN246; step 3's countdown not seen (the `tp` spot is 1 m from the target) | none (events and the Serenitea Pot are outside the playtest) |
-| 7. Avatars and team | 69 | pass, known issues: 59 READY, 9 with issues, 0 not ready, 1 pointer | pass on MAIN247 | ACC-129, PRO-60, ACC-150, ACC-177 |
-| 8. Combat, reactions, death and revive | 192 | fail: CMB-31 and CMB-54 not built (a golden test and a payload the 7.2 client never sends, neither seen by players); 168 READY, 22 with issues | pass on MAIN247 and MAIN248 | CMB-74, CMB-99, CMB-116, CMB-164, CMB-170, CMB-171, CMB-172, CMB-173 |
-| 9. Inventory and character upgrades | 79 | pass, known issues: 68 ready, 11 with issues, 0 not ready; ACC-308's failure is fixed for rerun (the pick is read from `option_idx_list`) | pass on MAIN246 | ACC-101, ACC-121, ACC-264 |
-| 10. Quests | 206 | pass, known issues: 152 READY, 53 with issues, 0 not ready, 1 pointer | pass on MAIN246, step 3 on MAIN248 | QST-25, QST-26, QST-87, QST-91 to QST-96, QST-102, QST-134, QST-137, QST-232, QST-276 to QST-285, QST-297, QST-299, QST-301 |
-| 11. Daily commissions | 21 | pass, known issues: 19 READY, 2 with issues, 0 not ready | pass: steps 1 to 3 and 5 on MAIN246 and MAIN247, step 4 on MAIN249 after R-5 and R-6 | QST-114 |
-| 12. Domains, ley lines and bosses | 131 | pass, known issues: 110 ready, 20 with issues, 0 not ready; DUN-89, DUN-91, DUN-94, DUN-119 and PRO-98 fail only on command or test setups | pass on MAIN248; step 3's revisit half not runnable (the reward screen holds the player at the tree) | DUN-14, DUN-44, DUN-85, FEA-132, WLD-233, WLD-239 |
-| 13. Spiral Abyss | 35 | pass, known issues: 34 ready, 1 with issues, 0 not ready; floors 9 to 12 chamber scripts new in pack wave99, cleared in-game on MAIN251 (DUN-117) | pass on MAIN248 on floor 1; floors 9 to 12 on MAIN251 after R-2 | none |
-| 14. Card game (TCG) | 131 | pass, known issues: 108 ready, 22 with issues, 1 not ready (GCG-103) | pass: steps 2 to 5 on MAIN246, step 1 on MAIN251 after R-3 | GCG-42, GCG-45, GCG-57, GCG-65, GCG-71, GCG-80, GCG-81, GCG-102, GCG-103, GCG-104 |
-| 15. Wishes | 37 | pass, known issues: 31 ready, 5 with issues, 1 not ready (FEA-7) | pass on MAIN246; the wish menu on MAIN253 after R-9 (FEA-15) | FEA-2, FEA-7, FEA-31 |
-| 16. Shop, battle pass and mail | 65 | pass, known issues: 59 ready, 6 with issues, 0 not ready | pass on MAIN248 | FEA-43, FEA-74, FEA-377 |
-| 17. Exploration | 79 | pass, known issues: 60 ready, 19 with issues, 0 not ready; FEA-124, FEA-143, FEA-148 and FEA-152 fail only on test setups | pass on MAIN246 and MAIN247 with R-7 at step 5; step 4's server half passed, its map percentage not seen (the Fontaine map stayed fogged) | FEA-140, FEA-153 |
-| 18. Achievements, watchers and the Archive | 101 | pass, known issues: 86 ready, 14 with issues, 1 not ready (QST-181); QST-147, QST-168, QST-171, QST-175 and QST-179 fail only on command or test setups | pass on MAIN246 | QST-145, QST-148, QST-151, QST-178, QST-181, QST-235 |
-| 19. Co-op | 79 | fail: MP-7 not built (co-op list conditions whose only sources are event plays, not seen by players); 71 ready, 5 with issues, 1 not ready, 2 pointers | pass: two players on MAIN246 and MAIN247 (R-1 known); four players on MAIN249, every step including the join request popup and a co-op domain; step 4's reward claim not run, and a leaving guest can land at its spot in the host's world (domain case: fix merged, in-game check pending) | MP-10 |
-| 20. Friends and chat | 39 | fail: FEA-92 not built (a request the 7.2 client never sends, retired on an assumed answer the human has not confirmed); 37 ready, 0 with issues, 1 not ready, 1 pointer | pass on MAIN247 and MAIN248; step 4's unread badge not seen | MP-53, MP-56 |
-| 21. Resin, cooking, forging and crafting | 45 | pass, known issues: 44 ready, 0 with issues, 1 not ready (FEA-106) | pass on MAIN248 | FEA-106 |
+| 1. Account, login and onboarding | 102 | pass, known issues: 100 ready, 0 with issues, 1 not ready (ACC-17), 1 pointer | pass on RC1: steps 1 to 4 on a fresh account; step 7's spot once the prologue's quest 35100 was finished (a login while it runs lands on its rewind point). Not runnable on a prologue account: step 5 (the co-op screen does not open yet), step 6's banner and claim and step 7's check of the claim (the rank rose without a relog, but the banner was not caught and the adventure rank page does not open yet) | ACC-17 |
+| 2. Server platform | 292 | fail: PLT-178, PLT-180, PLT-281, PLT-287, PRO-13 and PRO-15 not built (pack release and CI, map data, name sources and protocol bookkeeping, none seen by players); 266 ready, 18 with issues, 8 not ready | pass: step 1 across the restart into RC2, steps 2, 4 and 5 on RC1. Step 3 not run: it needs a second client on account A, and none was free | ACC-42, PLT-95, PLT-238, PLT-312 |
+| 3. World: scenes, movement, teleports and map | 195 | fail: PRO-45 not built (a notify the 7.2 client lacks, not seen by players); 183 ready, 11 with issues, 1 not ready; WLD-13's failure predates its pass in smoke step 3, and FEA-176 fails only in scene 7, the Three Realms Gateway Offering event's | pass on RC1; step 2's entities loading ahead of a glide not judged, and step 4's traveler has no element on a prologue account | none |
+| 4. World: groups and scripts | 112 | pass, known issues: 99 ready, 13 with issues, 0 not ready; WLD-174 and WLD-179 fail only on an event scene or the Serenitea Pot | pass on RC1: steps 2 to 5, step 1 under path 10 | none |
+| 5. World: gadgets, monsters and NPCs | 124 | pass, known issues: 107 ready, 16 with issues, 1 not ready (WLD-300); WLD-314 and WLD-410 fail only on test setups or the Serenitea Pot | pass: steps 1, 2, 4 and 6 on RC1, step 4's archer on RC2, step 5's particles under path 8 step 3. Not run: step 1's berry half, step 2's relog and step 3 (tree wood) | WLD-300, WLD-430 |
+| 6. World play: galleries and seal battles | 23 | pass, known issues: 18 ready, 5 with issues, 0 not ready; WLD-325, WLD-326 and WLD-329 fail only on an event's board (activity 2003) | pass on RC1; step 3's distance tracked live walking away, its countdown on an approach not judged (an RC2 try ended the gallery on a `tp` hop) | none (events and the Serenitea Pot are outside the playtest) |
+| 7. Avatars and team | 69 | pass, known issues: 59 ready, 9 with issues, 0 not ready, 1 pointer | pass on RC1 | ACC-129, ACC-150, ACC-173, ACC-177, PRO-60 |
+| 8. Combat, reactions, death and revive | 192 | fail: CMB-31 and CMB-54 not built (a golden test and a payload the 7.2 client never sends, neither seen by players); 170 ready, 20 with issues | pass on RC1 | CMB-74, CMB-99, CMB-116, CMB-164, CMB-170, CMB-171, CMB-172, CMB-173 |
+| 9. Inventory and character upgrades | 79 | pass, known issues: 69 ready, 10 with issues, 0 not ready | pass on RC2 | ACC-101, ACC-121, ACC-264 |
+| 10. Quests | 206 | pass, known issues: 151 ready, 54 with issues, 0 not ready, 1 pointer; PRO-164's failure is its check's forced accept, reworded for rerun | pass on RC1 | QST-25, QST-26, QST-87, QST-91 to QST-96, QST-102, QST-134, QST-137, QST-232, QST-276 to QST-285, QST-297, QST-299, QST-301 |
+| 11. Daily commissions | 21 | pass, known issues: 19 ready, 2 with issues, 0 not ready | pass on RC1 | QST-114 |
+| 12. Domains, ley lines and bosses | 131 | pass, known issues: 112 ready, 18 with issues, 0 not ready; DUN-89, DUN-94 and PRO-98 fail only on command or test setups | pass on RC1 on a post-prologue account (a fresh one is held back from the domain by the prologue's area lock); step 3's revisit on RC2 | DUN-14, DUN-44, DUN-85, FEA-132, WLD-233, WLD-239 |
+| 13. Spiral Abyss | 35 | pass, known issues: 34 ready, 1 with issues, 0 not ready | pass on RC1 on a post-prologue account | none |
+| 14. Card game (TCG) | 131 | pass, known issues: 108 ready, 22 with issues, 1 not ready (GCG-103) | pass on RC1, step 3 on the guide chain's next duel rather than a tavern one. Not run again on RC2 or RC3 after their card game changes; GCG-81's duel passed on RC3 | GCG-42, GCG-45, GCG-57, GCG-65, GCG-71, GCG-74, GCG-78, GCG-80, GCG-102, GCG-103, GCG-104 |
+| 15. Wishes | 37 | pass, known issues: 30 ready, 6 with issues, 1 not ready (FEA-7) | pass on RC1 | FEA-2, FEA-7, FEA-13, FEA-31 |
+| 16. Shop, battle pass and mail | 65 | pass, known issues: 58 ready, 7 with issues, 0 not ready | pass on RC1 | FEA-43, FEA-74, FEA-377, FEA-399 |
+| 17. Exploration | 79 | pass, known issues: 60 ready, 19 with issues, 0 not ready; FEA-124, FEA-143 and FEA-152 fail only on test setups | pass on RC1: steps 2, 3 and 5. Not runnable: step 1 (no statue prompt while the prologue's quests run) and step 4 (the test accounts past the prologue had every waypoint unlocked by command, and a fresh account is held back from Sumeru by the prologue's area lock) | FEA-140, FEA-153 |
+| 18. Achievements, watchers and the Archive | 101 | pass, known issues: 87 ready, 13 with issues, 1 not ready (QST-181); QST-147, QST-168, QST-171, QST-175 and QST-179 fail only on command or test setups | pass on RC1 | QST-145, QST-148, QST-151, QST-178, QST-181, QST-235 |
+| 19. Co-op | 79 | fail: MP-7 not built (co-op list conditions whose only sources are event plays, not seen by players); 74 ready, 2 with issues, 1 not ready, 2 pointers | pass on RC2, step 4's claims by both players, and step 5 also after a co-op domain, by Leave Team and by a kick | MP-10 |
+| 20. Friends and chat | 39 | fail: FEA-92 not built (a request the 7.2 client never sends, retired on an assumed answer the human has not confirmed); 37 ready, 0 with issues, 1 not ready, 1 pointer | pass on RC2; step 1's Server contact is drawn below a friend once one is added (the client's own sort), and step 4's line showed unread in the recent chat list | MP-53, MP-56 |
+| 21. Resin, cooking, forging and crafting | 45 | pass, known issues: 44 ready, 0 with issues, 1 not ready (FEA-106) | pass on RC1 | FEA-106 |

@@ -185,10 +185,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   server-side (official GM `FISHING CAST`), so the catch checks can run. The 7.2 client bites only
   with a bobber out (A-33), so it now also chooses at once while the rod is cast. Tests: ACC-323,
   then FEA-177, WLD-290.
-- [ ] **CAT-4** (fixed for rerun) Under a load average of about 45 the all-in-one stalled for 21 s;
-  both ends of the in-process tunnel then lost on `PingTimeout` and node took every server down on
-  `heartbeat_missed`, closing every session. The tunnel and node no longer count their own stall
-  as the peer's silence (013, 028). Tests: PLT-140.
 - [ ] **A-17** (fixed for rerun) The final `FungusFighterTrainingGallerySettleNotify` went out
   before `DungeonSettleNotify`; official settles the dungeon first, and now so do we. Tests: FEA-267.
 - [ ] **D-21** (built) `dailytask claim` takes the day's commission score reward as Katheryne's
@@ -224,10 +220,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   every dish for them answered 672: the login burst sent no `AvatarSatiationDataNotify`. It now
   follows the expeditions with an entry for every avatar, as official `notifyAllData`, and a
   loaded satiation decays from the load, as official `Avatar::init`. Tests: CMB-143, then QST-253.
-- [ ] **C-37** (fixed for rerun) A support played from the hand never showed in the player's own
-  support zone: the 7.2 client leaves its proxy inactive after a `move_card` from `HAND` to
-  `ASSIST`; a played support now goes out as `remove_cards` and `add_cards`, as official. Tests:
-  GCG-74 (Wagner), GCG-76 (Parametric Transformer).
 - [ ] **C-38** (waiting: pack script) Lithic Spear's Shield absorbed nothing and showed 0: the
   pack's `Card_Weapon_3114021` puts Shield points on the weapon, where official creates status
   301101 on the holder. Tests: GCG-73 (Lithic Spear).
@@ -235,6 +227,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   the hand raised: the play never reached the server. Two plays had filled the support zone, so
   the 7.2 client waited on its own pick of a support to replace. The check now starts with fewer
   than 4 supports out. Tests: GCG-71 (Lepine-Pauline).
+- [ ] **C-45** (reworded for rerun) `quest accept 102001 --force` below Adventure Rank 28 began
+  chapter 1103 instead of naming its level lock: the forced accept skips the chapter's level gate.
+  The check now accepts without `--force`. Tests: PRO-164.
+- [ ] **C-46** Group 133004163 (`dynamic_load` in block 3004) never loaded on a walk or a teleport
+  onto it, so its `mark_flag` monster never appeared. Tests: WLD-430.
+- [ ] **C-47** Eula gained no Energy from Icetide Vortex or her Normal Attack with no Lightfall
+  Sword out, so her Burst never unlocked. Tests: GCG-74 (Eula).
+- [ ] **C-48** Against Maruf the Abyss Lector healed to 4 but no Aegis of Abyssal Flame was added.
+  Tests: GCG-78 (Maruf).
 - [ ] **B-57** (fixed for rerun) The music game book coin (207) and the pose shop coin (206)
   could not be held, so their shops were unbuyable. Both are now currencies on their 7.2 props
   (ACC-337), 206 on 10053, which the Theater's run coin no longer writes. Tests: ACC-337, FEA-40,
@@ -295,6 +296,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   and Start sent nothing. No server change: 5022001's levels list no trial lineup in the 7.2
   client's data or official 3.4's, and the detail carries none; the check now picks the player's
   own Xingqiu in 5114001's Howling Trial. Tests: ACC-173.
+- [ ] **D-42** (rerun of D-40 failed) On 5114001 level 14 Party Setup's Trial Character tab was
+  empty and My Characters read "No selectable characters", so own Xingqiu could not be picked.
+  Tests: ACC-173.
 - [ ] **B-65** (reworded for rerun) No result screen after "Abandon Challenge" on the balloon
   gallery. No server change: `HomeBalloonGallerySettleNotify` (`CLIENT_INTERRUPT`) is sent before
   the stop notify, as official 3.4; the check now names that settle. Tests: WLD-327.
@@ -339,6 +343,14 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   handler only resets it, so the gallery ends at its time up; the console start skips official's
   coin collect play, which no 7.2 request starts, so the pick check now registers the course group
   first. Tests: WLD-381, WLD-339.
+- [ ] **D-41** (rerun of D19 failed, waiting: client recovery) With the course group registered
+  and the gallery started by console, no coin counter showed and no coin was picked. Tests:
+  WLD-339.
+- [ ] **A-49** (reworded for rerun) A banner title changed by `gacha reload` never showed: the 7.2
+  wish panel's title is the client's own text for the wish type. The check now changes the prefab
+  paths. Tests: FEA-13.
+- [ ] **B-72** A finished battle pass mission kept counting past its total: 72004 read 200/150
+  after a relog. Tests: FEA-399.
 - [ ] **A-50** (rerun of A-47 failed) With 7367701 and 4007813 finished, 133002146 sets `start`,
   boars spawn and die and the gallery times up with stage 1 `is_finish`, but 133002146's variable
   change never runs after 18 brutal or elite boar deaths, so no score reaches the gallery and no
@@ -537,7 +549,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.9** Node: the region registry and login arbitration (5 tests): PLT-100, PLT-102, PLT-107, PLT-109
 - [ ] **PLT 14.10** Dbgate: the region's database door (5 tests): PLT-111, PLT-116, PLT-117, PLT-118, PLT-119
 - [ ] **PLT 14.11** Storage backends and the save blob (3 tests): PLT-125
-- [ ] **PLT 14.13** The gate to game tunnel (3 tests): PLT-140, PLT-143
+- [ ] **PLT 14.13** The gate to game tunnel (2 tests): PLT-143
 - [ ] **PLT 14.14** Game engine core: ECS, signals, timers and persistence (2 tests): PLT-151, PLT-263
 - [ ] **PLT 14.15** The Lua VM (4 tests): PLT-157, PLT-161, PLT-160, PLT-164
 - [ ] **PLT 14.16** The resource pack (4 tests): PLT-165, PLT-167, PLT-176
