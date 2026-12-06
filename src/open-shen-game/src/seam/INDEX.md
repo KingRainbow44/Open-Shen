@@ -168,7 +168,9 @@ and info hooks, and the moderation callout.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
   `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
   `entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
-  quests, its roster leg from player-core's `dungeon_records::roster_dungeons`), `enter_by_gm`
+  quests, its roster leg from player-core's `dungeon_records::roster_dungeons`, then a named
+  quest's share config enter-dungeon point as the arrival, official
+  `getEnterPosFromQuestConfig`), `enter_by_gm`
   (the console's `dungeon`: the same entry without that check, point 0) and the `EnterDungeon`
   intent executor (into the dungeon the player is already in, world-dungeon's `restart` with
   `Reenter`, as a card game restart enters a fresh duel table; otherwise player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`

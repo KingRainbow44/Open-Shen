@@ -368,6 +368,7 @@ pub struct QuestScript {
     pub gadgets: Vec<GadgetScript>,
     pub quest_var: Vec<i32>,
     pub transmit_points: Vec<TransmitPointScript>,
+    pub enter_dungeon_points: Vec<EnterDungeonPointScript>, // transmit_points_enter_dungeon
 }
 
 pub struct ScriptPoint { pub scene_id: SceneId, pub name: Arc<str>, pub placed: Option<Placement> }
@@ -376,6 +377,7 @@ pub struct AvatarScript { pub point: ScriptPoint, pub offline_dungeon_id: Dungeo
 pub struct NpcScript { pub id: NpcId, pub room_id: u32, pub point: ScriptPoint }
 pub struct GadgetScript { pub id: GadgetId, pub chest_drop_id: u32 }
 pub struct TransmitPointScript { pub point_id: PointId, pub point: ScriptPoint }
+pub struct EnterDungeonPointScript { pub point_id: PointId, pub dungeon_id: DungeonId, pub pos: Arc<str> }
 
 impl QuestScripts {
     /// Official `rewriteQuestScript`: each point placed from its scene's dummy points.
@@ -383,6 +385,7 @@ impl QuestScripts {
     pub fn rewind_vars(&self, main, quest) -> &[i32];               // findQuestVar
     pub fn rewind_avatar(&self, main, quest) -> Option<&AvatarScript>; // findAvatarConfig
     pub fn end_execs(&self, main, end: ParentQuestState) -> &[QuestExec]; // <end>_action_vec
+    pub fn enter_dungeon_point(&self, main, quest, point_id) -> Option<&EnterDungeonPointScript>;
 }
 ```
 
@@ -406,8 +409,12 @@ impl QuestScripts {
   `fillParentScriptAction`: each key an exec type name, its value a list of param lists, so the
   execs run by type name (official's `std::map` order), then as listed. An unknown type name
   stays in the list unrun (official refuses the start). `CLIENT` is not read.
-- Not read: `transmit_points_enter_dungeon` (official `getEnterPosFromQuestConfig`, no consumer
-  here yet) and random parents' own script data (`random.rs` is built but reads no template
+- `transmit_points_enter_dungeon` (`point_id`, `dungeon_id`, `pos`) is read into each quest's
+  `enter_dungeon_points`, the first of a point id kept (official `emplace`). Its `pos` is placed at
+  the entry, not at startup, since the loader has no dungeon rows: a placed name takes its own
+  pose, a bare name the dummy point of the dungeon's scene. Every 7.2 pack entry (55 files) uses
+  the placed form.
+- Not read: random parents' own script data (`random.rs` is built but reads no template
   script).
 
 Consumers, each official 3.4:
@@ -448,6 +455,18 @@ Consumers, each official 3.4:
   `findTransmitPointConfig`), both in `QuestScripts`, never through a world VM. The teleport
   still goes to the point's dummy point by name (`TransferDest::DummyPoint`); no pack transmit
   point uses the placed form.
+- Enter-dungeon points (game seam, official `onPlayerEnterDungeonReq` and
+  `getEnterPosFromQuestConfig`): a `PlayerEnterDungeonReq` whose `enter_pos_info.quest_id` is set
+  enters at that quest's point, after the existence check. The quest row's main must have a share
+  config and a live parent (`ParentQuestState::None`), the quest's `quest_data` must hold
+  `enter_pos_info.point_id`, its dungeon must be the requested one and its pose must place; any
+  miss refuses the entry with `FAIL` (official's -1). The pose is `EnterPlan.arrival`, so the
+  player lands there instead of the scene's born point; the entrance (`point_id`) stays the return.
+  Tests: `scripts.rs` `an_enter_dungeon_point_is_found_in_quest_data_only`; game
+  `a_share_config_reads_every_list_under_its_quest`; seam
+  `a_quest_entry_lands_at_the_quest_point_of_its_live_parent`,
+  `a_quest_entry_is_refused_unless_the_live_parent_names_the_point_for_that_dungeon`. In-game:
+  QST-18.
 
 Tests: `scripts.rs` `a_point_resolves_by_name_in_its_scene_or_from_its_placed_form`,
 `an_unresolved_point_stays_unplaced`, `rewind_lookups_read_rewind_data_only`; `lifecycle.rs`
@@ -2204,3 +2223,11 @@ its permission node).
   of the 7.2 client, byte for byte as animegamedata2 holds them, so the "live pack carries no
   `SceneNpcBorn`" line above is stale. A daily NPC no share config places now reads its born
   positions; QST-297's daily NPC check no longer waits.
+- [12-06-2026] (17:45:00) QST-18 enter-dungeon points on `feat/quest-partials`, test-first, as
+  official 3.4 (Design, "Quest scripts"): `transmit_points_enter_dungeon` is read into each
+  quest's `enter_dungeon_points`, `QuestScripts::enter_dungeon_point` finds one in `quest_data`,
+  and the seam's `PlayerEnterDungeonReq` enters at the point `enter_pos_info` names while the
+  quest's parent runs (`getEnterPosFromQuestConfig`), refusing any miss with `FAIL`. The parent
+  finish, fail and cancel actions QST-18 listed as missing were already built under QST-9, so
+  QST-18 is complete. The pose is placed at the entry (placed form, else the dungeon scene's
+  dummy point); every 7.2 pack point uses the placed form. Each new test was seen failing first.

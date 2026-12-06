@@ -1709,3 +1709,18 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   `NpcTalkReq` refused (-1) while a same-scene `ENTER_GOTO` the client never answered left the
   player entering, so the daily talks never showed. No code changed; QST-118's check now clears
   any quest talk holding Katheryne first.
+- [12-06-2026] (17:50:00) On `feat/quest-partials`, test-first, each official 3.4:
+  - QST-114: `CONDITION_SPECIFIC_ACTIVITY_OPEN` reads `WorldReads::activity_open` (official
+    `isActivityOpen`) and `CONDITION_FINISH_ACHIEVEMENT` reads `WorldReads::achievement_status`
+    above `UNFINISHED` (finished or reward taken), so the pool's two activity tasks and five
+    achievement tasks can be drawn. `CONDITION_ACTIVITY_TYPE_OPEN` (official `isActivityTypeOpen`)
+    still reads false: no pack row names it and no read answers it.
+  - QST-134 per-quest coop snapshots: `CoopBook::snapshots` holds official `main_coop_map`'s
+    non-zero keys (saved as `CoopCompBin.snapshots`). In `processCoopQuestStart`, a rewind quest
+    of the current point (its start quest, or a quest whose coop points hold the current one)
+    restores its snapshot into the running coop (`updateCurMainCoop`: everything from the
+    snapshot but the running coop's `isCoopVar` temp vars, then `MainCoopUpdateNotify`) or, with
+    none, takes one; a move along an edge drops every snapshot and takes the start quest's. A
+    point start and `clearCoopProgress` drop them all. A rollback whose target holds a snapshot
+    drops the snapshots of the main's steps after it (`onRollbackRemoveQuest`), so the target's
+    restart restores its own.

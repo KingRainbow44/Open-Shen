@@ -182,6 +182,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `MainCoopSaved` raised, the save point contents and conds checked), finish (an end save point
   reached from the current point finishes its end point), the point finish by `endQuestList`,
   the point move on a start quest's start (`on_quest_started`, from `lifecycle::start`), the
+  per-quest coop snapshots a quest of the current point restores on its next start
+  (`snapshots`; `on_rollback` drops those after a rollback's target), the
   coop point accept rule (`can_accept_quest`), the login repair of a save's current point
   (`repair_point`), the chapters' pictures (listed, unlocked silently or by
   `CoopCgUpdateNotify`, shown on a point finish) and `check_picture` (052's picture frames),
@@ -193,8 +195,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `daily.rs`: Daily commissions after official `PlayerDailyTaskComp`: `DailyTasks`, `try_refresh`
   (same-day check, at `DailyRefresh`, `Login`, a city's open quest, the score talk and before
   each progress event), the clear, generation (the common pool over `DailyTaskTables::pool`,
-  its conds read as official `isDailyTaskSatisfiedCondition`, activity and achievement conds
-  false) and start (scene groups as
+  its conds read as official `isDailyTaskSatisfiedCondition`, the activity type cond false)
+  and start (scene groups as
   `RegisterDailyTaskGroups` with the level's group revise level, quest tasks through the
   `DAILY_TASK_START` accepts), `on_event` with `DailyEvent` (owner's own world, the task's
   groups, the finish type's match), progress, the host and guest reward with the daily cap, the
@@ -462,8 +464,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `rollbackQuestVar`), `move_player` (official `movePosAfterRollbackQuest`, at once or kept as
   `PendingRewindMove`) and `take_rewind_move`, which the seam's login entry calls.
 - `scripts.rs`: `QuestScripts` (official `ParentQuestScriptConfig` per main: `rewind_data` and
-  `quest_data` with avatar, NPC and transmit points, monsters, items, gadgets and quest vars),
-  `resolve` (official `rewriteQuestScript`), `rewind_vars`, `rewind_avatar`.
+  `quest_data` with avatar, NPC, transmit and enter-dungeon points, monsters, items, gadgets and
+  quest vars), `resolve` (official `rewriteQuestScript`), `rewind_vars`, `rewind_avatar`,
+  `end_execs`, `enter_dungeon_point` and `EnterDungeonPointScript::place`.
 - `shape.rs`: 080's accept shape check over `QuestTables`: `finished_before` (followed within a
   main), `shape` with `ShapeFinding`, `ShapeKind` and its `Strength`, `render_text` and
   `render_json` for `quest-report --shape`.
