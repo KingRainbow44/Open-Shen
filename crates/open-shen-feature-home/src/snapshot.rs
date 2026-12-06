@@ -158,13 +158,22 @@ pub fn on_comfort(world: &mut World, owner: Entity, modules: Vec<(HomeModuleId, 
     resource::notify(world, owner);
 }
 
-/// Official `HomeResource::onHomeLevelChange`; an older event delivered late is dropped.
+/// Official `HomeResource::onHomeLevelChange`; an older or repeated event is dropped.
 pub fn on_level(world: &mut World, owner: Entity, level: u32, exp: u64) {
     let held = world.get::<HomeSnapshot>(owner);
-    if held.is_some_and(|held| (level, exp) < (held.trust_level, held.exp)) {
+    if held.is_some_and(|held| (level, exp) <= (held.trust_level, held.exp)) {
         return;
     }
 
+    set_level(world, owner, level, exp);
+}
+
+/// Official `setLevelByGm` lowers a rank, which `on_level` would take for a late event.
+pub fn on_level_by_gm(world: &mut World, owner: Entity, level: u32, exp: u64) {
+    set_level(world, owner, level, exp);
+}
+
+fn set_level(world: &mut World, owner: Entity, level: u32, exp: u64) {
     resource::refresh(world, owner);
     let mut snapshot = snapshot_mut(world, owner);
     snapshot.exp = exp;
@@ -310,6 +319,30 @@ mod tests {
 
         let snapshot = HomeSnapshot::of(&harness.world, harness.player);
         assert_eq!((snapshot.trust_level, snapshot.exp), (2, 50));
+    }
+
+    #[test]
+    fn a_level_change_equal_to_the_snapshot_sends_nothing() {
+        let mut harness = Harness::new();
+        on_level(&mut harness.world, harness.player, 2, 50);
+        harness.sent();
+
+        on_level(&mut harness.world, harness.player, 2, 50);
+
+        assert!(harness.sent_of::<HomeResourceNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_gm_level_below_the_snapshot_still_lowers_it() {
+        let mut harness = Harness::new();
+        on_level(&mut harness.world, harness.player, 2, 50);
+        harness.sent();
+
+        on_level_by_gm(&mut harness.world, harness.player, 1, 50);
+
+        let snapshot = HomeSnapshot::of(&harness.world, harness.player);
+        assert_eq!((snapshot.trust_level, snapshot.exp), (1, 50));
+        assert_eq!(harness.sent_of::<HomeResourceNotify>().len(), 1);
     }
 
     fn marks(scene_id: u32) -> HomeMarkPointNotify {

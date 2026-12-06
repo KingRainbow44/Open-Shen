@@ -1664,9 +1664,11 @@ fn home(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String
                 return Err(format!("no trust rank {level}"));
             }
             let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-            crate::seam::home::set_level_by_gm(world, uid, level);
+            crate::seam::home::set_level_by_gm(world, player, level)
+                .map_err(|retcode| format!("trust rank {level} refused: {retcode:?}"))?;
             Ok(vec![format!(
-                "setting trust rank {level} in {uid}'s home, if it is loaded"
+                "trust rank {level} set on {uid}'s copy; an unloaded home is started first, \
+                 a failure there is only logged"
             )])
         }
     }

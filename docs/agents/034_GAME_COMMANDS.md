@@ -551,9 +551,15 @@ an area's exploration percent.
 `home level <trust_rank>` (with `feature-home`) is official GM `HOME LEVEL`
 (`HomeBasicComp::setLevelByGm`): a rank with a `HomeworldLevelExcelConfigData` row becomes the trust
 rank of the target's own home, its exp kept, through the seam's `home::set_level_by_gm` and 052's
-`root::set_level_by_gm` in the loaded home world (dropped with a warning when none is loaded, as
-the exp executor). A rank with no row answers `no trust rank <n>`, else `setting trust rank <n> in
-<uid>'s home, if it is loaded`. Testers use it for a realm depot or reward gated on the rank.
+`root::set_level_by_gm` in the home world, which the seam starts here first when it is not loaded
+(ours: official answers `home_ptr is null` then; testers need it outside the realm). The seam sets
+075's copy at once with `snapshot::on_level_by_gm`, which takes a lower rank too. A rank with no row
+answers `no trust rank <n>`, a target with no realm `trust rank <n> refused: Retcode(9703)`
+(`HOME_TARGE_PLAYER_HAS_NO_HOME`), else `trust rank <n> set on <uid>'s copy; an unloaded home is
+started first, a failure there is only logged`. That start runs after the reply: when it fails
+(the home hosted on another game, a dbgate or node error) only the copy holds the rank and the
+server logs `home level <n> for <uid> copy only: <error>`, and two quick calls may reach an
+unloaded home in either order. Testers use it for a realm depot or reward gated on the rank.
 
 `gcg duel const|week|world|boss|character|quest|guide <level_id> [config_id]` (with `feature-gcg`) has
 no official GM twin: 074's `duel::start_by_console` hands the target's handler the
@@ -2148,3 +2154,12 @@ None.
   `kill_gadget_takes_the_lowest_entity_id_of_that_gadget_id_in_the_scene_and_stops` and
   `kill_takes_self_an_entity_id_a_config_or_a_gadget_id_and_self_needs_a_current_avatar`
   (renamed, widened), seen failing first. In-game check under ACC-343, not run.
+- [12-06-2026] On `fix/world-home-gm-level` (B27, FEA-376): `home level` lowered the realm's rank
+  but not 075's copy the realm depot reads (`on_level` took the lower rank for a late event), and
+  did nothing with the home unloaded. The seam now starts an unloaded home (`start_home`), sets the
+  rank there and the owner's copy through `snapshot::on_level_by_gm`; a target with no realm is
+  refused. Tests `a_gm_level_in_the_owners_home_lowers_the_home_and_the_owners_copy`,
+  `a_gm_level_outside_the_home_starts_it_and_lowers_the_owners_copy`,
+  `a_gm_level_for_a_player_with_no_realm_starts_no_home` and feature-home
+  `a_gm_level_below_the_snapshot_still_lowers_it`, seen failing on `todo!()` first. ACC-317's
+  check unticked and a second added for the unloaded home; not run.

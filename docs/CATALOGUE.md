@@ -1709,11 +1709,13 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1
   - [x] **In-game:** on an account with no realm, type `openstate 1500 @<uid>`, `openstate 1502 @<uid>` and `home unlock_module 1 @<uid>` on stdin; the reply says `unlocked home module 1`, and using the Serenitea Pot gadget enters the home instead of showing the realm locked.
-- [x] **ACC-317** `home level <trust_rank>` sets the trust rank of the target's own home, its exp kept (official GM `HOME LEVEL`), when the home world is loaded; a rank with no row is refused.
+- [x] **ACC-317** `home level <trust_rank>` sets the trust rank of the target's own home, its exp kept (official GM `HOME LEVEL`), and the owner's copy of it, lower ranks included; an unloaded home is started first (ours: official needs it loaded). A rank with no row, or a target with no realm, is refused.
   - plan: 052
-  - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`; world-home `a_gm_level_keeps_the_exp_and_moves_everything_a_level_up_does`, `a_gm_level_without_a_row_changes_nothing`
+  - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`, `a_gm_level_in_the_owners_home_lowers_the_home_and_the_owners_copy_once`, `a_gm_level_outside_the_home_lowers_the_owners_copy_at_once_and_starts_the_home`, `a_gm_level_for_a_player_with_no_realm_starts_no_home`; world-home `a_gm_level_keeps_the_exp_and_moves_everything_a_level_up_does`, `a_gm_level_without_a_row_changes_nothing`; feature-home `a_gm_level_below_the_snapshot_still_lowers_it`, `a_level_change_equal_to_the_snapshot_sends_nothing`
   - see also: FEA-376
-  - [x] **In-game:** in your own realm, type `home level 9 @<uid>`; the reply says `setting trust rank 9 in <uid>'s home, if it is loaded`, the Trust Rank page shows rank 9 at once, and Tubby's realm depot shows the goods limits of rank 9.
+  - [ ] **In-game:** in your own realm at rank 10, type `home level 9 @<uid>`; the reply says `trust rank 9 set on <uid>'s copy; ...`, the Trust Rank page shows rank 9 at once, and Tubby's realm depot shows the goods limits of rank 9.
+  - [ ] **In-game:** outside your realm at rank 10, type `home level 9 @<uid>`, then relog; the login's
+    `HomeBasicInfoNotify` carries level 9, and entering the realm shows rank 9.
 - [x] **ACC-289** `gcg week <guest_id...>` pins the target's weekly guests for this week, in order (the first unlocking first), refusing an id that is no weekly guest, a repeated id or more than the week holds; the guest list is notified as a refresh (GCG-42).
   - plan: 074
   - unit-tested: game `gcg_takes_week_and_one_or_more_guest_ids`; feature-gcg `a_pin_refuses_an_unknown_repeated_or_extra_guest_and_keeps_the_week`, `a_pin_refreshes_to_the_given_guests_in_order_and_unlocks_the_due_ones`
@@ -11352,7 +11354,12 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
       the client lists only with open state 3309 open (quest 7066521 finished) and whose shop tab
       needs 3311 (card game level 1); with both open, talk to Prince at the Cat's Tail counter.
   - [x] **In-game:** in the card game shop, select several card goods and buy them together; each count drops and the cards arrive.
-  - [ ] **In-game:** in the Beyond exchange shop (103000), buy coins; `BatchBuyGoodsRsp` answers retcode 0 with shop type 103000, the coins arrive and the price is taken.
+  - [ ] **In-game:** in the Beyond exchange shop (103000), buy one coin row; the 7.2 page sends
+    `BuyGoodsReq` with shop type 103000, answered retcode 0, the coins arrive and the price is
+    taken.
+    - Reworded for rerun: B27 (12-06) saw the exchange page's row buy send `BuyGoodsReq`, not
+      `BatchBuyGoodsReq`. The 7.2 batch for 103000 is the shop module's coin buy, one entry per
+      coin kind; the page that sends it is not identified, so no check covers it yet.
 - [x] **FEA-39** A purchase moves the shop watchers (`TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID`, `_AND`), so buying achievements and handbook targets finish.
   - unit-tested: feature-shop `buy_shop_goods_counts_one_per_purchase_in_a_listed_shop_type`, `buy_shop_goods_count_adds_the_goods_bought`, `buy_shop_item_id_needs_the_shop_type_and_the_item`, `buy_shop_goods_and_adds_one_once_every_listed_goods_was_bought`, `a_buy_moves_the_shop_watchers`
   - [x] **In-game:** buy each of the five goods of Aravinay's shop (shop 516, goods 516001 to
@@ -11396,12 +11403,16 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
 - [x] **FEA-376** A realm depot goods' buy limit rises to its limit strategy's `limitNum` once the trust rank reaches the strategy's `limitCondParam` (official `changeBuyLimitByLimitCondition`, the realm depot only); `GetShopReq` shows the raised limit and `BuyGoodsReq` allows it.
   - unit-tested: feature-shop `a_realm_depot_limit_is_raised_once_the_trust_rank_reaches_its_strategy`, `a_limit_strategy_outside_the_realm_depot_is_not_applied`, `a_strategy_with_no_trust_rank_cond_always_holds_and_a_lower_one_keeps_the_limit`, `a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one`, `the_realm_depot_may_batch_buy_within_its_trust_rank_limit`; resources `a_7_2_realm_depot_row_reads_its_home_level_gates_and_scrambled_limit_num`
   - crates: feature-shop, game (`seam/shop.rs`, the trust rank read)
-  - [ ] **In-game:** at trust rank 9, open the Realm Depot; goods 213202 shows a daily limit of 3.
-    Reach trust rank 10 and reopen it; the limit shows 20,
-    and buying 4 in one day succeeds.
+  - [ ] **In-game:** on an account with a realm that bought no 213202 today, type `home level 9
+    @<uid>` (in or out of the realm) and open the Realm Depot; goods 213202 shows a daily limit
+    of 3. Type `home level 10 @<uid>` and reopen it; the limit shows 20, and buying 4 in one day
+    succeeds.
     - FAIL 2026-12-05 B-58: the limit shows 3 at trust rank 9 and 20 at rank 10, but the 7.2 Realm Depot buys through `BatchBuyGoodsReq` (shop type 1048) and the server answers retcode 708 (`SHOP_BATCH_BUY_SHOP_LIMIT`); nothing is bought.
     - FAIL 2026-12-05 B-58: the limits show 3 and 20 as expected, but the 7.2 depot page buys through `BatchBuyGoodsReq` (shop type 1048, goods 213202, 4), answered `SHOP_BATCH_BUY_SHOP_LIMIT` (708) each time; nothing is bought and realm currency stays 1000.
     - FIX 2026-12-05 B-58: `BatchBuyGoodsReq` now lets shop 1048 through (FEA-38); rerun the buy.
+    - Fixed for rerun: `home level` lowered the realm's rank but not the owner's copy the depot
+      reads (a lower rank passed for a late event), and did nothing with the realm unloaded; it
+      now sets both, starting the realm first when needed (ACC-317). The setup uses it.
 - [x] **FEA-379** Goods with a `ShopSpecialKeysDataExcelConfigData` row carry its `singleLimit`, capped by what a limited goods has left, as `ShopGoods.single_limit` (official `fillShopGoodsData`); the client stops its count picker there. Official checks no buy against it.
   - unit-tested: feature-shop `a_single_limit_is_capped_by_what_a_limited_goods_has_left`, `a_single_limit_past_an_overbought_limit_is_the_rows`, `get_shop_sends_a_special_keys_goods_single_limit_capped_by_what_is_left`; resources `a_7_2_special_keys_row_reads_its_scrambled_single_limit`
   - see also: PRO-120 (`single_limit` at 1983)
