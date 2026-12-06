@@ -185,7 +185,7 @@ pub(super) fn kill_creature(
 ) -> Result<Vec<String>, String> {
     let (target, id) = match kill_target(args)? {
         KillTarget::Team => return kill_team(world, player),
-        KillTarget::OfGadget(gadget_id) => return kill_gadgets(world, player, gadget_id),
+        KillTarget::OfGadget(gadget_id) => return kill_first_gadget(world, player, gadget_id),
         KillTarget::Entity(id) => {
             let scene = world
                 .get::<ScenePresence>(player)
@@ -303,8 +303,8 @@ fn kill_one(
     Ok(vec![format!("killed entity {id}")])
 }
 
-/// Official GM `KILL GADGET`: each gadget of `gadget_id` in the scene to 0 HP, the HP-less spared.
-fn kill_gadgets(
+/// Official GM `KILL GADGET`: only the first living gadget of `gadget_id`, by entity id.
+fn kill_first_gadget(
     world: &mut World,
     player: Entity,
     gadget_id: GadgetId,
@@ -314,30 +314,24 @@ fn kill_gadgets(
         .ok_or("the player is in no scene")?
         .scene;
 
-    let mut gadgets = world.query::<(Entity, &Gadget, &InScene)>();
-    let mut doomed: Vec<(u32, Entity)> = gadgets
+    // Official walks an unordered map and stops at its first match; ours is the lowest id.
+    let mut gadgets = world.query::<(Entity, &Gadget, &InScene, Option<&Life>)>();
+    let first = gadgets
         .iter(world)
-        .filter(|(_, gadget, in_scene)| in_scene.scene == scene && gadget.gadget_id == gadget_id)
-        .map(|(entity, _, in_scene)| (in_scene.id.raw(), entity))
-        .collect();
-    doomed.sort_unstable();
+        .filter(|(_, gadget, in_scene, life)| {
+            let living = life.is_none_or(|life| life.state != LifeState::Dead);
+            in_scene.scene == scene && gadget.gadget_id == gadget_id && living
+        })
+        .map(|(entity, _, in_scene, _)| (in_scene.id, entity))
+        .min_by_key(|(id, _)| *id);
+    let Some((id, target)) = first else {
+        return Err(format!(
+            "no living gadget of gadget id {} in the player's scene",
+            gadget_id.0
+        ));
+    };
 
-    let killer = current_avatar(world, player);
-    let mut killed = 0;
-    for (_, gadget) in doomed {
-        // An earlier death's group action may have removed it.
-        if world.get_entity(gadget).is_err() {
-            continue;
-        }
-        if let HpOutcome::Killed { .. } = kill(world, gadget, HpReason::SubGm, killer) {
-            killed += 1;
-        }
-    }
-
-    Ok(vec![format!(
-        "killed {killed} gadgets of gadget id {}",
-        gadget_id.0
-    )])
+    kill_one(world, player, target, id)
 }
 
 /// A real wipe at 0 HP; official GM `KILL SELF` keeps HP, so a dungeon team just slips back.
@@ -727,7 +721,7 @@ mod tests {
     }
 
     #[test]
-    fn kill_gadget_takes_every_gadget_of_that_id_with_hp_in_the_scene_as_the_current_avatar() {
+    fn kill_gadget_takes_the_lowest_entity_id_of_that_gadget_id_in_the_scene_and_stops() {
         let (mut world, player, scene) = world();
         present(&mut world, player, scene, SceneKind::BigWorld);
         let core = GadgetId(70_290_204);
@@ -737,24 +731,30 @@ mod tests {
             alive_with(world, entity, &[(FightProp::BaseHp, 999.0)]);
             entity
         };
-        let first = of_core(&mut world, scene, 11);
         let second = of_core(&mut world, scene, 12);
+        let first = of_core(&mut world, scene, 11);
         let elsewhere = world.spawn_empty().id();
-        let far = of_core(&mut world, elsewhere, 13);
-        let other_kind = gadget(&mut world, scene, 14);
+        let far = of_core(&mut world, elsewhere, 10);
+        let other_kind = gadget(&mut world, scene, 9);
         alive_with(&mut world, other_kind, &[(FightProp::BaseHp, 999.0)]);
         let no_hp = gadget(&mut world, scene, 15);
         world.get_mut::<Gadget>(no_hp).unwrap().gadget_id = core;
 
         let killed = kill_creature(&mut world, player, &args(&["GADGET", "70290204"]));
+        let spared = alive(&world, second);
         let again = kill_creature(&mut world, player, &args(&["gadget", "70290204"]));
+        let stuck = kill_creature(&mut world, player, &args(&["gadget", "70290204"]));
+        let none = kill_creature(&mut world, player, &args(&["gadget", "70210102"]));
 
-        let reply = |count: usize| {
-            Ok(vec![format!(
-                "killed {count} gadgets of gadget id 70290204"
-            )])
-        };
-        assert_eq!((killed, again), (reply(2), reply(0)));
+        let killed_id = |entity| Ok(vec![format!("killed entity {}", entity_id(&world, entity))]);
+        assert_eq!((killed, again), (killed_id(first), killed_id(second)));
+        assert!(spared);
+        let no_hp_id = entity_id(&world, no_hp);
+        assert_eq!(stuck, Err(format!("gadget {no_hp_id} has no HP to take")));
+        assert_eq!(
+            none,
+            Err("no living gadget of gadget id 70210102 in the player's scene".to_owned())
+        );
         assert!(!alive(&world, first));
         assert!(!alive(&world, second));
         assert!(alive(&world, far));

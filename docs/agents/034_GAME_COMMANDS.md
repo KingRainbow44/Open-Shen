@@ -2138,11 +2138,13 @@ None.
   `kill_refuses_the_scene_a_gadget_with_no_hp_and_a_monster_at_its_limbo_floor` and
   `kill_an_hp_less_monster_runs_the_script_kill_pipeline`, seen failing on the old code first.
 - [12-06-2026] On `fix/feature-vintage-hunt-scene-check` (D-18's FEA-265 run): `kill gadget
-  <gadget_id>` is official GM `KILL GADGET`: every gadget of that gadget id in the player's scene
-  goes to 0 HP through world-combat's `kill` (`SUB_GM`, the current avatar the killer), so group
-  `ANY_GADGET_DIE` triggers run as for a real kill; a gadget with no HP is left as official's
-  `subCurHpToZero` leaves it, and the reply counts the deaths. Escort stops that wait on abyss
-  cores (5079's challenge 2009006) can now be cleared from the console. Tests
-  `kill_gadget_takes_every_gadget_of_that_id_with_hp_in_the_scene_as_the_current_avatar` and
+  <gadget_id>` is official GM `KILL GADGET`, whose `foreachEntity` stops at its first match: one
+  gadget a call, the living one of that gadget id with the lowest entity id in the player's scene
+  (official's map is unordered, so the lowest id stands in for its first; another loaded group's
+  gadget may come first). It dies through `kill`'s path (`SUB_GM`, the current avatar the killer),
+  so group `ANY_GADGET_DIE` triggers run as for a real kill; when that first match has no HP, the
+  command is refused and nothing dies, as official's `subCurHpToZero` leaves it. Escort stops that
+  wait on abyss cores (5079's challenge 2009006) are cleared with one call per core. Tests
+  `kill_gadget_takes_the_lowest_entity_id_of_that_gadget_id_in_the_scene_and_stops` and
   `kill_takes_self_an_entity_id_a_config_or_a_gadget_id_and_self_needs_a_current_avatar`
-  (renamed, widened), seen failing on `todo!()` first. In-game check under ACC-343, not run.
+  (renamed, widened), seen failing first. In-game check under ACC-343, not run.
