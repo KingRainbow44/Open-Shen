@@ -23,7 +23,7 @@ and the save parts.
   `getActiveGroup`), `find_or_load_group` (overlay groups too, nothing in a home scene; `GROUP_LOAD` runs before it returns
   outside a Lua call; a copy still unloading is finished, its pending will-unload first, and
   loaded afresh unless its own Lua runs), `member`, `spawn_by_config`, `spawn_by_config_with` (a
-  component in the member's first appear, official's create param), `refresh_all_monsters`
+  component in the member's first appear, official's create param; refuses a held member), `refresh_all_monsters`
   (official `refreshAllMonsterInGroup`: full HP, the first dead suite monster back, the monsters
   outside the suite spawned), `remove_by_config`, `notify_lua`, the dead group calls,
   `is_group_registered`, `can_register_groups` (official `canRegisterGroups` over the registered

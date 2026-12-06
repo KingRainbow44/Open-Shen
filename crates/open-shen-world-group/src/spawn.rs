@@ -599,6 +599,30 @@ suites = { { rand_weight = 100 } }
         assert_eq!(appear.entity_list[0].life_state, MARKED_LIFE_STATE);
     }
 
+    #[derive(Component)]
+    struct Remarked;
+
+    #[test]
+    fn a_held_member_refuses_a_spawn_with_a_component_and_keeps_its_own() {
+        let (mut harness, group) = created();
+        let kind = MemberKind::Monster;
+        let monster = spawn_by_config_with(&mut harness.world, group, kind, ConfigId(4), Marked);
+        let monster = monster.unwrap();
+
+        let again = spawn_by_config_with(&mut harness.world, group, kind, ConfigId(4), Remarked);
+
+        assert!(matches!(
+            again,
+            Err(GroupError::MemberExists {
+                config: ConfigId(4),
+                ..
+            })
+        ));
+        assert!(harness.world.get::<Remarked>(monster).is_none());
+        let plain = spawn_by_config(&mut harness.world, group, kind, ConfigId(4));
+        assert_eq!(plain.unwrap(), monster);
+    }
+
     #[test]
     fn a_failed_build_despawns_the_seeded_placeholder() {
         let (mut harness, group) = created();

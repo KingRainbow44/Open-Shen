@@ -58,10 +58,13 @@ pub fn spawn_by_config(
     kind: MemberKind,
     config: ConfigId,
 ) -> Result<Entity, GroupError> {
+    if let Some(existing) = member(world, group, kind, config) {
+        return Ok(existing);
+    }
     spawn_by_config_with(world, group, kind, config, ())
 }
 
-/// `spawn_by_config`, `extra` in its first appear (official create param); a held member takes it.
+/// `spawn_by_config` with `extra` in the first appear; a held member refuses, as official.
 pub fn spawn_by_config_with(
     world: &mut World,
     group: Entity,
@@ -69,15 +72,17 @@ pub fn spawn_by_config_with(
     config: ConfigId,
     extra: impl Bundle,
 ) -> Result<Entity, GroupError> {
-    if let Some(existing) = member(world, group, kind, config) {
-        world.entity_mut(existing).insert(extra);
-        return Ok(existing);
-    }
     let held = world
         .get::<Group>(group)
         .ok_or(GroupError::NotAGroup(group))?;
     let script = held.script.clone();
     let group_id = held.key.group;
+    if member(world, group, kind, config).is_some() {
+        return Err(GroupError::MemberExists {
+            group: group_id,
+            config,
+        });
+    }
     // Official `createMonster` and `createGadget` refuse a dead one-off.
     let oneoff_dead = world
         .get::<GroupRecords>(group)
