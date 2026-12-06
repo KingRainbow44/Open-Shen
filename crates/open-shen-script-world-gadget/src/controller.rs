@@ -12,7 +12,7 @@ use open_shen_script::{
 use open_shen_types::{ElementType, EntityId};
 use open_shen_world_ability::{ExecCtx, ExecError};
 use open_shen_world_combat::CreatureHurt;
-use open_shen_world_gadget::{Gadget, GearTicked, Monster};
+use open_shen_world_gadget::{Gadget, GearTicked, Monster, MonsterWeapon};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::{InScene, entity_by_id};
@@ -29,7 +29,10 @@ const NO_HURT_STRIKE_TYPE: i64 = 5;
 
 /// The call from 017's `GadgetController` row; `None` is official's "getScript failed".
 pub(crate) fn gadget_call(world: &World, gadget: Entity) -> Option<GadgetCall> {
-    let gadget_id = world.get::<Gadget>(gadget)?.gadget_id;
+    let gadget_id = match world.get::<Gadget>(gadget) {
+        Some(gadget) => gadget.gadget_id,
+        None => world.get::<MonsterWeapon>(gadget)?.gadget_id,
+    };
     let scene = world.get::<InScene>(gadget)?.scene;
     let data = &world.resource::<GameData>().0;
     let controller = data.gadget().controllers.get(gadget_id)?.controller()?;
@@ -276,7 +279,7 @@ mod tests {
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
-    use crate::testing::{HILI, Harness, MOLE, OWNER, PLAIN, controller_harness};
+    use crate::testing::{ARMED, HILI, Harness, MOLE, OWNER, PLAIN, PROBE, controller_harness};
 
     /// Group 7: `MOLE` 1 and 2, `HILI` 3, and a `MONSTER_DIE_BEFORE_LEAVE_SCENE` probe.
     fn mole_camp() -> (Harness, Entity) {
@@ -461,6 +464,39 @@ mod tests {
 
         assert_eq!(harness.log(), ["die 0 0 1 0"]);
         assert_eq!(harness.gadget(group, 1), None);
+    }
+
+    #[test]
+    fn a_dead_monster_weapon_runs_its_gadget_controllers_on_die() {
+        let group = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {ARMED}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let controllers = [(PLAIN, "probe", PROBE)];
+        let mut harness = Harness::with_controllers(&[(7, group.as_str())], &controllers);
+        let loaded = harness.load(7);
+        let monster = harness.monster(loaded, 1).unwrap();
+        let weapon = harness.world.get::<Monster>(monster).unwrap().weapons[0];
+        let died = CreatureDied {
+            entity: weapon,
+            scene: harness.scene(),
+            killer: Some(OWNER),
+            killer_entity: None,
+            reason: HpReason::SubAvatar,
+            attack_tag: None,
+            kill_self_type: KillSelfType::None,
+            ban_drop: false,
+            hit_element: None,
+            ability: None,
+        };
+
+        emit(&mut harness.world, died);
+        harness.settle();
+
+        assert_eq!(harness.log(), ["die 0 0 0 0"]);
+        assert!(harness.world.get_entity(weapon).is_err());
     }
 
     #[test]

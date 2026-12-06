@@ -164,6 +164,15 @@ pub(crate) fn on_monster_dying(world: &mut World, dying: &MonsterDying) {
     leave(world, dying.monster, from);
 }
 
+/// A death whose queued `MonsterDying` a signal queue clear dropped; the hit element is lost.
+pub(crate) fn finish_dying(world: &mut World, monster: Entity) {
+    let dying = MonsterDying {
+        monster,
+        hit_element: None,
+    };
+    on_monster_dying(world, &dying);
+}
+
 fn run_die_hooks(world: &mut World, monster: Entity, hit_element: Option<ElementType>) {
     let hooks = world.resource::<MonsterDieHooks>().0.clone();
     for hook in hooks {
@@ -257,7 +266,8 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
     match when {
         Leave::Now => run_die_hooks(world, monster, hit_element),
         Leave::Queued => {
-            world.entity_mut(monster).insert(Dying);
+            let dying = Dying::now(world);
+            world.entity_mut(monster).insert(dying);
             emit(
                 world,
                 MonsterDying {
@@ -398,7 +408,7 @@ mod tests {
     use open_shen_resources::{
         DropSubfieldRow, DropTables, EntitySubfieldRow, ResourcePack, SubfieldDrops,
     };
-    use open_shen_world_combat::{FightProps, Life};
+    use open_shen_world_combat::{FightProps, Life, kill};
     use open_shen_world_group::api::spawn_by_config;
     use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex, begin};
     use open_shen_world_group::group::MemberKind;
@@ -408,11 +418,12 @@ mod tests {
     use open_shen_world_scene::team::current_avatar;
 
     use super::*;
+    use crate::death::{GadgetDieHooks, GadgetDied};
     use crate::monster::Summoned;
     use crate::monster::alert::MonsterAlert;
     use crate::subfield::drop_subfield;
     use crate::testing::{
-        GUEST, HILI, HILI_KILL_DROP, Harness, OWNER, Sequence, WEAPON_HILI, pack,
+        GUEST, HILI, HILI_KILL_DROP, Harness, MONSTER_WEAPON, OWNER, Sequence, WEAPON_HILI, pack,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -641,6 +652,108 @@ mod tests {
         assert_eq!(gone.len(), 1);
         assert_eq!(gone[0].entity_list, [id]);
         assert_eq!(gone[0].disappear_type, VisionType::DIE);
+    }
+
+    fn weapon_die_hook(world: &mut World, weapon: Entity) {
+        let there = world.get::<InScene>(weapon).is_some();
+        world
+            .resource_mut::<Sequence>()
+            .0
+            .push(format!("weapon hook {there}"));
+    }
+
+    #[test]
+    fn a_monster_weapon_killed_through_its_hp_dies_as_a_gadget_and_leaves_its_monster() {
+        let (mut harness, _, monster) = loaded(WEAPON_HILI);
+        let weapon = harness.world.get::<Monster>(monster).unwrap().weapons[0];
+        let id = harness.entity_id(weapon);
+        let avatar = current_avatar(&harness.world, harness.player(OWNER)).unwrap();
+
+        kill(
+            &mut harness.world,
+            weapon,
+            HpReason::SubAvatar,
+            Some(avatar),
+        );
+        harness.settle();
+
+        assert!(harness.world.get_entity(weapon).is_err());
+        let held = &harness.world.get::<Monster>(monster).unwrap().weapons;
+        assert!(held.is_empty());
+        assert!(harness.world.get::<InScene>(monster).is_some());
+        let died = harness.events::<GadgetDied>();
+        assert_eq!(died.len(), 1);
+        assert_eq!(
+            (died[0].entity_id, died[0].gadget_id, died[0].killer),
+            (id, MONSTER_WEAPON, Some(OWNER))
+        );
+        assert_eq!(
+            (died[0].group_id, died[0].config_id, died[0].drop),
+            (GroupId(0), ConfigId(0), None)
+        );
+    }
+
+    #[test]
+    fn a_dying_weapon_keeps_its_own_leave_when_its_monster_leaves_first() {
+        let (mut harness, _, monster) = loaded(WEAPON_HILI);
+        let weapon = harness.world.get::<Monster>(monster).unwrap().weapons[0];
+        harness
+            .world
+            .resource_mut::<GadgetDieHooks>()
+            .0
+            .push(weapon_die_hook);
+
+        kill(&mut harness.world, weapon, HpReason::SubAvatar, None);
+        kill_monster(&mut harness.world, monster, None);
+        harness.settle();
+
+        assert!(harness.world.get_entity(monster).is_err());
+        assert!(harness.world.get_entity(weapon).is_err());
+        assert_eq!(harness.events::<GadgetDied>().len(), 1);
+        let hooked: Vec<String> = harness
+            .sequence()
+            .into_iter()
+            .filter(|line| line.starts_with("weapon hook"))
+            .collect();
+        assert_eq!(hooked, ["weapon hook true"]);
+    }
+
+    #[test]
+    fn a_dead_weapon_whose_death_is_still_queued_outlives_its_monsters_leave() {
+        let (mut harness, _, monster) = loaded(WEAPON_HILI);
+        let weapon = harness.world.get::<Monster>(monster).unwrap().weapons[0];
+        let id = harness.entity_id(weapon);
+
+        kill(&mut harness.world, weapon, HpReason::SubAvatar, None);
+        let death = Death::by_script(None, HpReason::SubScript);
+        die(&mut harness.world, monster, death, Leave::Now);
+        harness.settle();
+
+        assert!(harness.world.get_entity(monster).is_err());
+        assert!(harness.world.get_entity(weapon).is_err());
+        let died = harness.events::<GadgetDied>();
+        assert_eq!(died.len(), 1);
+        assert_eq!(died[0].entity_id, id);
+    }
+
+    #[test]
+    fn a_monster_death_whose_leave_a_queue_clear_dropped_still_leaves() {
+        let (mut harness, group, monster) = loaded(HILI);
+        harness
+            .world
+            .resource_mut::<MonsterDieHooks>()
+            .0
+            .push(config_die_hook);
+
+        kill_monster(&mut harness.world, monster, None);
+        harness.world.resource_mut::<SignalQueue>().clear();
+        harness.settle();
+
+        assert!(harness.world.get_entity(monster).is_err());
+        assert_eq!(harness.monster(group, 1), None);
+        assert!(harness.sequence().contains(&"die hook 1".to_owned()));
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
     }
 
     #[test]

@@ -5295,7 +5295,9 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_create_after_a_script_kill_in_one_action_is_not_recorded_dead`,
     `a_one_off_killed_then_created_in_one_action_stays_dead`,
     `a_gadget_killed_through_its_hp_runs_the_die_effects_then_on_die_then_raises_its_death`,
-    `a_hit_killing_two_one_offs_whose_first_trigger_refreshes_runs_both_deaths_once`
+    `a_hit_killing_two_one_offs_whose_first_trigger_refreshes_runs_both_deaths_once`,
+    `a_gadget_death_whose_leave_a_queue_clear_dropped_still_leaves`,
+    `a_stranded_death_whose_retry_fails_too_is_not_retried_again`
   - [x] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
   - [x] **In-game:** break a destructible gadget whose group has an `ANY_GADGET_DIE` trigger by
@@ -5701,7 +5703,7 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     `a_created_equip_weapon_starts_on_the_monsters_holder_and_outlives_its_leaving`,
     `create_gadget_to_equip_part_adds_a_weapon_and_tells_the_viewers`,
     `create_gadget_to_equip_part_on_a_held_part_adds_nothing`
-  - [x] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest join
+  - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest join
     and walk up at once; the guest sees the Mitachurl without its shield until the Mitachurl grows
     a new one (its own skill, `TriggerCreateGadgetToEquipPartNotify` with gadget 50004012), which
     both players then see.
@@ -6450,7 +6452,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
 - [x] **WLD-306** Monster and equip part weapons get their props and HP at spawn (avatar weapons:
   WLD-269).
   - unit-tested: world-gadget `monster_weapons_spawn_with_their_config_props_at_full_hp`
-  - [x] **In-game:** in co-op, fight a shield Mitachurl and hit its wooden shield until it breaks;
+  - [ ] **In-game:** in co-op, fight a shield Mitachurl and hit its wooden shield until it breaks;
     the shield breaks off on both screens and the server log shows no refused hit on its weapon.
 - [x] **WLD-396** Monster and equip part weapons hold their gadget config's abilities from spawn
   (official `WeaponGadget::init`, as field weapons: WLD-395), and a monster's appear carries each
@@ -6524,6 +6526,17 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     server log shows the trigger).
   - [x] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
     the whole animation plays from the `Die` disappear, with nothing cut short.
+- [x] **WLD-433** A monster weapon killed through its HP (a broken wooden shield) dies as a
+  gadget, as official `Gadget::onDie`: its death reaches quests and watchers by its gadget id, then
+  it leaves the scene and its monster's weapons, so the monster's next appear no longer carries it.
+  A weapon dying as its monster dies still runs its own leave.
+  - unit-tested: world-gadget
+    `a_monster_weapon_killed_through_its_hp_dies_as_a_gadget_and_leaves_its_monster`,
+    `a_dying_weapon_keeps_its_own_leave_when_its_monster_leaves_first`,
+    `a_dead_weapon_whose_death_is_still_queued_outlives_its_monsters_leave`; script-world-gadget
+    `a_dead_monster_weapon_runs_its_gadget_controllers_on_die`
+  - [ ] **In-game:** break a shield hilichurl's wooden shield, then walk out of sight and back; the
+    hilichurl's `SceneEntityAppearNotify` has no shield in `weapon_list` and it shows no shield.
 - [x] **WLD-312** A script or command kill takes a monster with HP to zero through the death
   pipeline.
   - unit-tested: world-gadget `kill_if_alive_kills_a_group_monster_through_the_pipeline`,
@@ -6619,7 +6632,8 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   after its death drops, still in the scene (the killing hit's element and strike 0, else 0 and
   5), and `ScriptLib.DropSubfield` drops from the context monster.
   - unit-tested: world-gadget `die_hooks_run_after_the_kill_event_while_the_monster_is_in_the_scene`,
-    `a_hit_killing_two_monsters_whose_first_trigger_refreshes_runs_both_deaths_once`;
+    `a_hit_killing_two_monsters_whose_first_trigger_refreshes_runs_both_deaths_once`,
+    `a_monster_death_whose_leave_a_queue_clear_dropped_still_leaves`;
     script-world-gadget
     `a_monster_controllers_on_die_runs_in_the_scene_and_one_without_runs_nothing`,
     `on_die_takes_the_killing_hits_element_or_the_no_hurt_defaults`; world-combat
@@ -9664,11 +9678,11 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [x] **In-game:** with levels 6 and 7 never started on the account, `tp -1791.5 172 8663.4 20238 @<uid>` (scene 20238: 501105's `LEAVE_SCENE` 20238 fail cond holds at accept anywhere else, as official), `quest accept 501105 --force @<uid>`, then `abysswar start level 6 @<uid>` and `abysswar start level 7 @<uid>`; the step stays open after the first and finishes on the second (both levels at state 3, running).
   - [ ] **In-game:** with feature-craft loaded, with recipe 2603 learned, run main 76033 to 7603303 (no `--force`: the gate opens it) and cook an ordinary or delicious Nod-Krai Hot Dog at the pot by the lighthouse (a suspicious one leaves 7603303 open by design); the step (`FINISH_ANY_FOOD_COOK` 133601030 30001, 108880 or 108881) finishes. Cooking it at another pot leaves the step open.
   - [x] **In-game:** `quest accept 7500007 --force @<uid>` and name the little one; the client sends `QuestRenameMiscReq` (9338), the step (`MISC_RENAME_COMPLETE` 2) finishes and the little one shows the new name.
-  - [ ] **In-game:** after naming the little one, relog; the login's `MiscRenameDataNotify` (24709) carries the name and the little one still shows it. Naming it again is refused.
+  - [x] **In-game:** after naming the little one, relog; the login's `MiscRenameDataNotify` (24709) carries the name and the little one still shows it. Naming it again is refused.
   - [x] **In-game:** with feature-widget loaded and Linnea (10000130, `avatar add 10000130` if missing) the current avatar, `quest accept 7618903 --force @<uid>`, go to the Chic Badger (28021403, group 133606259 at Thunderclap Reef) and `widget catch 28021403 @<uid>`; the badger vanishes and the step (`AVATAR_CAPTURE_ANIMAL` `10000130;28021403`) finishes. The same with another avatar current leaves the step open.
-  - [ ] **In-game:** `quest accept 7411101 --force @<uid>` and buy every goods of shop 1103 to its limit (603001, 603002 and 603007 show once 7415801 and 7406901 are finished); the step (`SHOP_SELL_OUT` 1103 1) finishes on the last buy, and main 74111 with it.
-  - [ ] **In-game:** run main 74193 to 7419304 and buy every goods of shop 1108 to its limit; 7419304 (`SHOP_SELL_OUT` 1108 1) finishes on the last buy.
-  - [ ] **In-game:** run main 76145: buy out shop 1143 at 7614502, shop 1144 at 7614504 and shop 1145 at 7614507; each step finishes on its shop's last buy. Then on a second account buy out shop 1143 before `quest accept 7614502 --force @<uid>`; it finishes at its start (the login and accept refresh).
+  - [x] **In-game:** `quest accept 7411101 --force @<uid>` and buy every goods of shop 1103 to its limit (603001, 603002 and 603007 show once 7415801 and 7406901 are finished); the step (`SHOP_SELL_OUT` 1103 1) finishes on the last buy, and main 74111 with it.
+  - [x] **In-game:** run main 74193 to 7419304 and buy every goods of shop 1108 to its limit; 7419304 (`SHOP_SELL_OUT` 1108 1) finishes on the last buy.
+  - [x] **In-game:** run main 76145: buy out shop 1143 at 7614502, shop 1144 at 7614504 and shop 1145 at 7614507; each step finishes on its shop's last buy. Then on a second account buy out shop 1143 before `quest accept 7614502 --force @<uid>`; it finishes at its start (the login and accept refresh).
   - [x] **In-game:** on a fresh account, `quest accept 7618903 @<uid>`, `quest accept 701326 @<uid>` and `quest accept 701129 @<uid>` (no `--force`): the gate refuses 7618903 for missing accept data (`NoAcceptData` 7618901; its widget catch producer is built) and the other two for their unbuilt producers (`unbuilt-train-call-gadget`, `unbuilt-widget-attach`); the same with `--force` starts each.
   - [x] **In-game:** on an account where achievement 81230 is not achieved, `quest accept 80402 --force @<uid>`; 80402 (`ACHIEVEMENT_STATE_EQUAL` 81233 1, the wire `UNFINISHED` under the assumed reading) finishes at its start, and main 804 goes on to 80403.
   - [x] **In-game:** `quest accept 701608 --force @<uid>`, then `train call @<uid>` standing farther than 35 m from (8731.4, 292.8, 6488.9) in scene 3, then again within 35 m of it; the step (`CALL_PLAYER_TRAIN_IN_RANGE` 3 35) stays open after the first call and finishes on the second.
@@ -10044,7 +10058,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_CONTENT_SCENERY_STATE_EQUAL`: `quest accept 4024402 --force @<uid>` then `quest finish 4024402 @<uid>` (main 40244, Should We Meet Again; its finish exec runs scenery 101002), then in scene 20358 `quest accept 4024405 --force @<uid>`; 4024405 finishes at its start.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": the scenery states)
   - [x] **In-game:** `QUEST_CONTENT_SCENE_LEVEL_TAG_EQ`: `quest accept 7301715 --force @<uid>` (main 73017, Slumbering Roots) and play to the step that switches level tag 55; 7301715 finishes as the tag turns on.
-  - [ ] **In-game:** `QUEST_CONTENT_SHOP_SELL_OUT`: `quest accept 7411101 --force @<uid>` (main 74111) and buy shop 1103 out; 7411101 finishes.
+  - [x] **In-game:** `QUEST_CONTENT_SHOP_SELL_OUT`: `quest accept 7411101 --force @<uid>` (main 74111) and buy shop 1103 out; 7411101 finishes.
   - [x] **In-game:** `QUEST_CONTENT_SKILL`: `quest accept 35302 --force @<uid>` (main 353, Unexpected Power) and cast skill 10067; the client sends `EvtDoSkillSuccNotify` and 35302 finishes, a normal attack never.
   - [x] **In-game:** `QUEST_CONTENT_TEAM_DEAD`: `quest accept 400809 --force @<uid>` (main 4008, The Truth Shrouded in Shadow) and let the whole team fall; the client sends `AvatarDieAnimationEndReq` and 400809's progress becomes [0,1,1] (the second counter is the team wipe). 400809 stays open and only plot 400809 finishes it, as its three contents are ANDed: the list has no `finishCondComb`, which reads AND as official 3.4 (079 "Quest accept data").
   - [ ] **In-game:** `QUEST_CONTENT_TIME_VAR_PASS_REFRESH_POLICY`: `quest accept 7604603 --force @<uid>` (main 76046) and wait out refresh policy 990210; 7604603 finishes.
@@ -11442,7 +11456,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     the level page opens without the season cutscene, which plays while that flag is false.
 - [x] **FEA-50** `TakeBattlePassRewardReq` claims a reached level's free reward, and its paid reward once the paid track is unlocked; a reward above the level or off its row is refused, a bad option does not stop the good ones, and a claimed reward shows claimed after a relog. A selector chest claimed with a pick (`option_idx`) is opened at once with it and the reply shows what the pick granted (official `takeBattlePassReward`), or the chest when its use is refused; without a pick it arrives whole. Before anything is taken, the bag must hold each chest's pick (official `checkCanTakeBattlePassReward`: reward picks under `ITEM_LIMIT_USE_ITEM_REWARD`, item picks under `ITEM_LIMIT_USE_ITEM`, then the reward and picks together unlimited); a pick that does not fit, or an item chest's pick past its list, refuses the option with its retcode and leaves the reward claimable.
   - unit-tested: feature-shop `a_free_reward_is_taken_once`, `a_paid_reward_needs_the_paid_track`, `a_reward_above_the_current_level_or_off_its_row_is_refused`, `a_bad_option_does_not_stop_the_good_ones`, `a_claimed_levels_other_plans_stay_taken_after_a_relog`, `a_picked_selector_chest_is_used_at_once_and_its_pick_shown`, `a_selector_chest_taken_without_a_pick_arrives_whole`, `a_pick_the_bag_cannot_hold_refuses_the_whole_claim`, `a_pick_past_an_item_chests_list_refuses_the_claim`, `a_reward_chest_its_pick_cannot_open_stays_whole_and_shown`; player-core `a_used_selector_reports_the_pick_it_granted`, `a_selectors_pick_lines_carry_their_ops_limit_and_a_missing_single_pick_fails`
-  - [ ] **In-game:** with a season set, the Gnostic Hymn unlocked (admin battle pass grant) and level 10 reached, claim level 10's paid reward and pick a talent book in the chooser; the picked books arrive, no selector chest (item 116016) is left in the bag, and the reward popup shows the books.
+  - [x] **In-game:** with a season set, the Gnostic Hymn unlocked (admin battle pass grant) and level 10 reached, claim level 10's paid reward and pick a talent book in the chooser; the picked books arrive, no selector chest (item 116016) is left in the bag, and the reward popup shows the books.
   - [ ] **In-game:** with a season set and level 1 reached, claim level 1's free reward; the items arrive, and the reward shows claimed after a relog.
 - [x] **FEA-51** Reward plans (7.2): every tier offers a plan (the schedule row's `levelRewardIndexId`, or a `Server/BattlePassRewardPlan.json` row's options and plan); `BattlePassSetRewardPlanReq` saves a plan per tier by its option position and the reply, then the schedule notify, redraws the track.
   - unit-tested: feature-shop `the_schedule_offers_plan_one_on_every_tier`, `a_plan_row_sends_its_options_and_its_plan`, `a_chosen_plan_lands_on_each_option_of_the_plan_row_by_position`, `a_choice_saved_on_tiers_one_to_five_draws_on_every_option_of_a_plan_row`, `a_reward_follows_the_plan_rows_plan_until_one_is_chosen`, `choosing_a_plan_answers_then_redraws_the_schedule_on_every_tier`, `a_plan_the_pack_lacks_or_a_choice_without_a_season_is_refused`, `a_reward_follows_the_chosen_plan`, `a_schedule_on_another_reward_index_offers_and_pays_that_plan`
@@ -16745,7 +16759,7 @@ Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `so
   - [x] **In-game:** send a mail with 21 items through admin; it is refused with `MAIL_ITEM_NUM_EXCEED`. With 20 items it arrives and claiming adds all twenty.
 - [x] **MP-50** A claim stuck mid-grant is resent under its stored request id by the retry task, so the items arrive once.
   - unit-tested: game `a_claim_whose_reply_is_lost_refetches_and_lists_the_offline_ops`; multi `the_retry_task_settles_a_stuck_claim_without_a_player_request`
-  - [ ] **In-game:** claim a mail's items, kill the game server before the next save, log in again; the items are in the bag once and the mail shows as claimed.
+  - [x] **In-game:** claim a mail's items, kill the game server before the next save, log in again; the items are in the bag once and the mail shows as claimed.
 - [x] **MP-51** Offline grants (`offline_op.add`) queue in dbgate and apply at the next login exactly once; an online player gets them at once through `OfflineOpNotify`; a replayed add with the same request id appends once.
   - unit-tested: multi `an_offline_add_replayed_with_the_same_request_id_appends_once`
   - [x] **In-game:** with the player logged out, grant items through admin; at the next login they are in the bag exactly one time.
@@ -16878,14 +16892,14 @@ Crates: sdk (`accounts/`, `http/passport.rs`, `http/shield.rs`, `http/granter.rs
   - unit-tested: sdk `a_plain_password_is_refused_under_the_rsa_transport`, `a_plain_password_is_accepted_under_rsa_or_plain`
 - [x] **PLT-239** The password policy takes 8 to 128 characters.
   - unit-tested: sdk `the_policy_rejects_passwords_shorter_than_8_or_longer_than_128_characters`
-  - [ ] **In-game:** with registration open on Cloudflare's always-pass Turnstile test keys, try `/account/register` with a 7-character and then a 129-character password; both are refused and no account is created.
+  - [x] **In-game:** with registration open on Cloudflare's always-pass Turnstile test keys, try `/account/register` with a 7-character and then a 129-character password; both are refused and no account is created.
 - [x] **PLT-240** Usernames are lowercased and unique; an email address is a valid username and cannot name two accounts.
   - unit-tested: sdk `usernames_are_lowercased_and_limited_to_the_allowed_characters`, `an_email_address_is_a_valid_username`, `an_email_shaped_name_cannot_name_two_accounts`
-  - [ ] **In-game:** with registration open on the always-pass test keys, register `Foo@Example.com`, then log in from the client as `foo@example.com`; the login passes, and registering `foo@example.com` again is refused as taken.
+  - [x] **In-game:** with registration open on the always-pass test keys, register `Foo@Example.com`, then log in from the client as `foo@example.com`; the login passes, and registering `foo@example.com` again is refused as taken.
 - [x] **PLT-22** With `sdk.auto_create = true` a login with an unknown name creates the account once (policy applied, races yield one account); with it off the login is refused with the wrong account or password message.
   - unit-tested: sdk `password_login_with_auto_create_on_creates_the_account_once`, `auto_create_applies_the_password_policy`, `two_concurrent_auto_creates_of_one_name_yield_one_account`, `password_login_with_auto_create_off_rejects_an_unknown_account`
   - [x] **In-game:** with `sdk.auto_create = true`, log in from the 7.2 client with a new name and password; the client passes the login screen, and the sdk log shows `auto-created account`.
-  - [ ] **In-game:** with `sdk.auto_create = false`, log in with a name that does not exist; the client shows a wrong account or password message and stays on the login screen.
+  - [x] **In-game:** with `sdk.auto_create = false`, log in with a name that does not exist; the client shows a wrong account or password message and stays on the login screen.
 - [x] **PLT-23** A restarted client logs in with its cached session token (`verifySToken` answers both `token` and `tokens`, resolving by the token when `mid` is not an account id) without asking for the password; an unknown or expired token asks for a new login.
   - unit-tested: sdk `a_session_token_logs_in_until_it_expires`, `verify_stoken_answers_both_token_and_tokens`, `verify_stoken_with_an_unknown_token_answers_relogin_required`, `verify_stoken_with_an_expired_token_answers_relogin_required`, `verify_stoken_with_a_mid_that_is_not_an_account_id_resolves_by_the_token`, `shield_verify_accepts_a_live_session_token`
   - [x] **In-game:** log in once, quit, start the client again; it logs in without asking for the password (cached session token accepted).
@@ -17025,10 +17039,11 @@ Crates: dispatch, transport (`ticket.rs`, `hotfix.rs`, `settings.rs`), crypto. P
   - [ ] **In-game:** log in with the signed ticket; the gate log shows the ticket verified and the version taken from it (v72 maps `ticket` as field 965); with a ticket altered in flight, the gate logs the signature failure and falls back to the cmd id.
 - [x] **PLT-56** Resource hotfix fields come only from a `[[dispatch.hotfix]]` entry for the client's exact version; with none every hotfix field is empty (no built-in revisions).
   - unit-tested: dispatch `a_matching_hotfix_entry_fills_the_resource_fields`, `without_a_hotfix_entry_every_resource_field_is_empty`, `a_hotfix_entry_leaves_the_fields_it_omits_empty`, `load_config_rejects_an_inverted_stop_window_and_bad_hotfix_versions`; transport `a_version_without_an_entry_has_no_hotfix`, `a_config_entry_is_taken_whole_for_its_exact_version`
-  - [ ] **In-game:** with no `[[dispatch.hotfix]]` entry (every hotfix field empty), log in; the client starts no resource download and enters the world. If it downloads, record which fields it asked for. Run 2026-11-18, with the since removed built-in 7.2 revisions: it downloaded. It fetched `/output_49291486/client_silence/General/AssetBundles/data_versions` with no base URL and stopped on `-9000`; an all-zero entry entered the world.
+  - [x] **In-game:** with no `[[dispatch.hotfix]]` entry (every hotfix field empty), log in; the client starts no resource download and enters the world. If it downloads, record which fields it asked for. Run 2026-11-18, with the since removed built-in 7.2 revisions: it downloaded. It fetched `/output_49291486/client_silence/General/AssetBundles/data_versions` with no base URL and stopped on `-9000`; an all-zero entry entered the world.
 - [x] **PLT-57** A client version outside `accept_versions` gets the update-required answer with the configured url; a version without a built codec answers not found.
   - unit-tested: dispatch `an_unaccepted_version_answers_force_update_with_the_configured_url`, `a_client_version_without_a_built_codec_answers_not_found_version_config`, `client_version_parses_prefix_and_three_numbers`, `accept_versions_are_two_numbers`, `load_config_rejects_an_accept_version_without_minor`
   - [ ] **In-game:** set `accept_versions = ["7.1"]`; the 7.2 client shows the update required dialog.
+    - FAIL 2026-12-06 A-40: the 7.2 client stops on 'Failed to connect to the server' (4205): the region list comes back without the region, so query_cur_region is never asked and no update dialog shows.
 - [x] **PLT-58** Maintenance from config: a `stop_server` window answers the maintenance dialog with its message and times, except to addresses in `allow_ips` (behind a trusted proxy, the address it forwards).
   - unit-tested: dispatch `decide_checks_region_then_version_then_stop_window_then_gate`, `inside_the_stop_window_a_listed_ip_is_still_served`, `the_stop_window_admits_the_client_a_trusted_proxy_names`, `the_stop_reply_carries_the_hotfix_region_info_and_nothing_to_connect_with`, `every_failure_reply_carries_a_region_info`
   - [x] **In-game:** set a `stop_server` window covering now without your IP in `allow_ips`, then log in; the client shows the maintenance dialog with the configured message and times. Add your IP; login works again. Behind a proxy listed in `dispatch.http.trusted_proxies`, the address matched is the one the proxy forwards, not the proxy's.
@@ -17131,8 +17146,8 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - unit-tested: gate `a_frame_that_fits_goes_out_whole_and_unchanged`, `a_frame_past_the_limit_splits_into_two_or_more_chunk_frames_within_it`, `one_byte_past_the_limit_still_gives_two_parts`, `chunk_ids_run_from_zero_and_every_part_carries_the_count_and_cmd_id`, `the_parts_rejoin_into_the_plain_inner_frame`, `a_small_split_matches_its_golden_bytes`, `a_message_past_the_kcp_limit_is_queued_as_sealed_chunk_frames`
   - see also: PLT-78, PLT-80
   - [ ] **In-game:** with `[gate.kcp] receive_window = 8` (a message limit of 8176 bytes) and the gate at `debug`, log in fresh with an account holding many items; the gate logs `sent in N chunks` lines for the login burst's large notifies, the client loads into the world without a client error 4010, and the bag and character list are complete.
-    - FAIL 2026-12-06 A-39: the login burst went out chunked and the client loaded into the world with a complete bag, but every session stopped delivering client packets 2 to 3 s after login and closed about 2 minutes later on `closed by KCP: Local(PingTimeout)`.
-      Fixed for rerun: the client's `ClientAbilityChangeNotify` of about 9.3 KB right after login is 9 segments; a receive window of 8 filled with its first 8 fragments, advertised 0 and never delivered it. An unfinished message's fragments no longer count against the window (PLT-63). Rerun as written and also keep the session up for 3 minutes after login.
+    - FAIL 2026-12-06 A-39: the login burst is chunked and the bag arrives whole, but every session stops receiving client packets 2-3 s after login and ends in a ping timeout about 2 minutes later.
+    - Fixed for rerun: the client's `ClientAbilityChangeNotify` of about 9.3 KB right after login is 9 segments; a receive window of 8 filled with its first 8 fragments, advertised 0 and never delivered it. An unfinished message's fragments no longer count against the window (PLT-63). Rerun as written and also keep the session up for 3 minutes after login.
 - [x] **PLT-81** Many sessions on one gate run as one task each, in order, with ids from 1 skipping live ids; each sees the others' movement.
   - unit-tested: gate `messages_of_one_session_reach_the_session_task_in_order`, `session_ids_start_at_one_and_skip_ids_in_use_on_wrap`, `a_lease_dropped_by_a_panic_removes_its_session`, `the_load_watch_follows_inserts_and_lease_drops`
   - [x] **In-game:** with two clients logged in on the same gate, walk both at once for a minute; each sees the other move and neither disconnects.
@@ -17216,7 +17231,7 @@ Crates: gate (`routing/`), transport (tunnel, presence), node, sdk, dbgate. Plan
   - [ ] **In-game:** stop node and log in; within the 30 s login deadline of the client's login `FAIL` prompt, ban the account through the admin CLI. The gate log shows the session closing with `ServerKick`, not `LoginUnfinished`, and the client shows a disconnect; if the client drops the connection at its `FAIL` prompt, record that instead.
 - [x] **PLT-97** Gate shutdown (Ctrl-C or `SIGTERM`) closes every session with `ServerShutdown` at once, then the UDP task stops after a 5 s drain.
   - unit-tested: gate `shutdown_closes_each_session_before_the_udp_task_stops`, `the_drain_hook_runs_after_the_sessions_and_before_the_udp_stop`, `stopping_closes_every_session_with_server_shutdown`, `a_dying_udp_task_ends_run_with_an_error`
-  - [ ] **In-game:** log in, then stop the gate with Ctrl+C; the client shows its server shutdown disconnect at once, not a timeout after the idle limit.
+  - [x] **In-game:** log in, then stop the gate with Ctrl+C; the client shows its server shutdown disconnect at once, not a timeout after the idle limit.
 - [x] **PLT-262** A draining gate reports `Draining` so dispatch stops handing it out, sends `GoAway` on every tunnel and refuses new connects.
   - unit-tested: gate `drain_marks_draining_and_closes_every_session_with_server_shutdown`, `drain_sends_go_away_on_every_tunnel`, `draining_refuses_connects_and_keeps_sessions_open`
   - [ ] **In-game:** restart the gate with `SIGTERM` while a client is logged in; the client shows the server shutdown prompt, dispatch stops handing out that gate, and logging in again works after it is back.
@@ -17665,7 +17680,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - [x] **In-game:** start a region with `[admin] listen = "0.0.0.0:22400"` and `[admin.tls] dir` empty; the log shows the generated certificate's fingerprint, and `open-shen-cli --endpoint https://localhost:22400 --ca <dir>/cert.pem server list` lists the region's servers with admin among them.
 - [x] **PLT-201** Every admin call checks the token's permission node (`admin.*` nodes, `command.<op>` with `.others` for another player, `command.quest.force` for a forced quest) and writes one audit row with its outcome, refusals included.
   - unit-tested: transport `each_op_needs_its_command_node`, `targeting_another_player_also_needs_the_others_node`, `a_forced_quest_accept_also_needs_the_force_node`, `a_star_minus_admin_set_refuses_every_admin_op`, `every_op_appends_one_audit_row_with_its_outcome`, `an_account_call_is_audited_with_its_account_and_never_the_password`; admin `a_token_without_the_node_is_denied_and_a_wrong_one_unauthenticated`, `a_request_refused_after_the_node_check_is_audited`
-  - [ ] **In-game:** pick a quest whose main quest 058's startability gate blocks. With a token holding `command.quest` and `command.quest.others` but not `command.quest.force`, `open-shen-cli player quest <uid> accept <id> --force` answers permission denied naming `command.quest.force`; with `command.quest.force` added it prints `accepted quest <id>` and the quest shows in the log.
+  - [x] **In-game:** pick a quest whose main quest 058's startability gate blocks. With a token holding `command.quest` and `command.quest.others` but not `command.quest.force`, `open-shen-cli player quest <uid> accept <id> --force` answers permission denied naming `command.quest.force`; with `command.quest.force` added it prints `accepted quest <id>` and the quest shows in the log.
 - [x] **PLT-202** The CLI talks to one region's admin over TLS (system roots plus `--ca`; plain `http://` only to loopback), one call per run, token and endpoint from `OPEN_SHEN_ADMIN_*`, printing text lines or `--json`, with an exit code per gRPC status.
   - unit-tested: cli `the_cli_definition_is_consistent`, `the_token_falls_back_to_the_environment`, `a_plain_http_endpoint_to_a_remote_host_is_a_usage_error`, `json_output_is_the_reply_message`, `text_output_is_one_line_per_result`, `exit_codes_follow_the_status_table`
 - [x] **PLT-203** `account create` (password from stdin), `account get`, and `account permissions` / `permissions-replace`, guarded so a caller can only grant (or create an account with) what it covers.
@@ -17673,7 +17688,7 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
   - see also: PLT-31
   - [x] **In-game:** `printf '%s\n' "$PW" | open-shen-cli account create tester`; log in with tester and that password from the 7.2 client; the account reaches the world.
   - [x] **In-game:** `open-shen-cli account permissions <id> command.*` while the player is online; a chat command to the Server contact now runs.
-  - [ ] **In-game:** with a token that holds only `admin.account.permissions` and `command.give`, `account permissions <id> command.*` answers permission denied naming `command.*`, and a chat command other than give still does not run.
+  - [x] **In-game:** with a token that holds only `admin.account.permissions` and `command.give`, `account permissions <id> command.*` answers permission denied naming `command.*`, and a chat command other than give still does not run.
   - [x] **In-game:** `open-shen-cli account permissions-replace command.give command.*` while an account holding exactly `command.give` is online; a chat command other than give now runs.
 - [x] **PLT-204** `player give` reaches the game holding an online player (the CLI prints the game's line) and queues an offline grant through multi for a logged-out one ("queued for next login").
   - unit-tested: transport `an_online_grant_goes_to_the_game_holding_the_player`, `an_offline_grant_is_queued_through_multi`, `an_unsettled_offline_add_is_resent_once_under_the_same_request_id`, `not_here_locates_again_once`, `a_grant_after_a_second_not_here_is_queued_through_multi`; cli `give_parses_uid_item_and_default_count`

@@ -1,5 +1,6 @@
 //! The gadget death pipeline in official `Gadget::onDie` order; the seam rolls the drop it names.
 
+use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ConfigId, DropId, EntityId, GadgetId, GroupId, ItemLimitType, Uid, Vec3};
 use open_shen_world_combat::{CreatureDied, HpReason};
@@ -7,13 +8,14 @@ use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::records::{GroupRecords, record_oneoff_death};
 use open_shen_world_scene::aoi::room_of;
 use open_shen_world_scene::entity::{Transform, despawn_entities};
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{InScene, sort_by_entity_id};
+use tracing::warn;
 
 use crate::gadget::{DIE, Gadget, raise_death, record_death};
 use crate::gather::Gather;
 use crate::guest_ban::{GuestBanDrop, drop_players};
-use crate::monster::Monster;
 use crate::monster::death::Death as MonsterDeath;
+use crate::monster::{Monster, MonsterWeapon};
 
 /// A gadget killed through its HP; ids are 0 outside any group.
 #[derive(Clone, Debug, PartialEq)]
@@ -57,7 +59,22 @@ pub(crate) struct ScriptDeath;
 
 /// On a dead gadget or monster until its queued leave runs; a group removal leaves it to that.
 #[derive(Component)]
-pub(crate) struct Dying;
+pub(crate) struct Dying {
+    /// The signal queue's `clears` at the death; a later clear dropped the queued leave.
+    clears: u64,
+    /// Set once `finish_stranded` reran the leave, so a leave that panics runs at most twice.
+    retried: bool,
+}
+
+impl Dying {
+    pub(crate) fn now(world: &World) -> Self {
+        let clears = world.resource::<SignalQueue>().clears();
+        Self {
+            clears,
+            retried: false,
+        }
+    }
+}
 
 /// Queued behind a death's `GadgetDied`: the steps that need the gadget there.
 #[derive(Debug)]
@@ -109,7 +126,8 @@ fn die(world: &mut World, gadget: Entity, event: GadgetDied) {
     let (source_eid, killer) = (event.entity_id, event.killer);
     let from = world.get::<FromGroup>(gadget).copied();
 
-    world.entity_mut(gadget).insert(Dying);
+    let dying = Dying::now(world);
+    world.entity_mut(gadget).insert(dying);
     emit(world, event);
     emit(world, GadgetDying(gadget));
     if let Some(from) = from {
@@ -121,6 +139,38 @@ pub(crate) fn on_gadget_dying(world: &mut World, dying: &GadgetDying) {
     leave(world, dying.0);
 }
 
+/// React: reruns, once, the leave of each death whose queued one a signal queue clear dropped.
+pub(crate) fn finish_stranded(world: &mut World, dying: &mut QueryState<(Entity, &Dying)>) {
+    let clears = world.resource::<SignalQueue>().clears();
+    let mut stranded: Vec<Entity> = dying
+        .iter(world)
+        .filter(|(_, dying)| dying.clears != clears)
+        .map(|(entity, _)| entity)
+        .collect();
+    sort_by_entity_id(world, &mut stranded);
+
+    for entity in stranded {
+        let Some(mut dying) = world.get_mut::<Dying>(entity) else {
+            continue;
+        };
+        if dying.retried {
+            warn!("the leave of dead {entity} failed twice; left in place");
+            world.entity_mut(entity).remove::<Dying>();
+            continue;
+        }
+        *dying = Dying {
+            clears,
+            retried: true,
+        };
+
+        if world.get::<Monster>(entity).is_some() {
+            crate::monster::death::finish_dying(world, entity);
+        } else {
+            leave(world, entity);
+        }
+    }
+}
+
 fn gadget_died(
     world: &World,
     gadget: Entity,
@@ -128,7 +178,10 @@ fn gadget_died(
     ban_drop: bool,
     ability: Option<String>,
 ) -> Option<GadgetDied> {
-    let gadget_id = world.get::<Gadget>(gadget)?.gadget_id;
+    let gadget_id = match world.get::<Gadget>(gadget) {
+        Some(gadget) => gadget.gadget_id,
+        None => world.get::<MonsterWeapon>(gadget)?.gadget_id,
+    };
     let in_scene = world.get::<InScene>(gadget).copied()?;
     let at = world.get::<Transform>(gadget).copied().unwrap_or_default();
     let from = world.get::<FromGroup>(gadget).copied();
@@ -167,6 +220,12 @@ fn leave(world: &mut World, gadget: Entity) {
             records.gather_refresh.insert(from.config_id, now);
         }
     }
+    // Official `MonsterWeaponGadget::leaveScene`: `delWeaponGadget` with `is_by_die`.
+    if let Some(weapon) = world.get::<MonsterWeapon>(gadget).copied()
+        && let Some(mut owner) = world.get_mut::<Monster>(weapon.monster)
+    {
+        owner.weapons.retain(|held| *held != gadget);
+    }
     despawn_entities(world, &[gadget], DIE);
     if let Some(from) = from {
         record_death(world, gadget, from);
@@ -176,6 +235,7 @@ fn leave(world: &mut World, gadget: Entity) {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::Arc;
 
     use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
@@ -422,6 +482,64 @@ mod tests {
         assert_ne!(rebuilt, gadget);
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.dead.is_empty());
+    }
+
+    #[test]
+    fn a_gadget_death_whose_leave_a_queue_clear_dropped_still_leaves() {
+        let (mut harness, group, gadget) = loaded(&crate_with_drop());
+        harness
+            .world
+            .resource_mut::<GadgetDieHooks>()
+            .0
+            .push(probe_die_hook);
+
+        let HpOutcome::Killed { real_delta } =
+            kill(&mut harness.world, gadget, HpReason::ByLua, None)
+        else {
+            panic!("a crate with HP dies to a kill");
+        };
+        die_by_script(&mut harness.world, gadget, HpReason::ByLua, -real_delta);
+        harness.world.resource_mut::<SignalQueue>().clear();
+        harness.settle();
+
+        assert!(harness.world.get_entity(gadget).is_err());
+        assert_eq!(harness.log(), ["die hook true"]);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
+    }
+
+    fn failing_die_hook(world: &mut World, _: Entity) {
+        world.resource_mut::<Log>().0.push("die hook".to_owned());
+        panic!("die hook failed");
+    }
+
+    #[test]
+    fn a_stranded_death_whose_retry_fails_too_is_not_retried_again() {
+        let (mut harness, _, gadget) = loaded(&crate_with_drop());
+        harness
+            .world
+            .resource_mut::<GadgetDieHooks>()
+            .0
+            .push(failing_die_hook);
+        let HpOutcome::Killed { real_delta } =
+            kill(&mut harness.world, gadget, HpReason::ByLua, None)
+        else {
+            panic!("a crate with HP dies to a kill");
+        };
+        die_by_script(&mut harness.world, gadget, HpReason::ByLua, -real_delta);
+        harness.world.resource_mut::<SignalQueue>().clear();
+
+        let mut dying = harness.world.query::<(Entity, &Dying)>();
+        for _ in 0..3 {
+            let world = &mut harness.world;
+            let retry = catch_unwind(AssertUnwindSafe(|| finish_stranded(world, &mut dying)));
+            if retry.is_err() {
+                harness.world.resource_mut::<SignalQueue>().clear();
+            }
+        }
+
+        assert_eq!(harness.log(), ["die hook"]);
+        assert!(harness.world.get::<Dying>(gadget).is_none());
     }
 
     fn sequence_die_hook(world: &mut World, _: Entity) {
