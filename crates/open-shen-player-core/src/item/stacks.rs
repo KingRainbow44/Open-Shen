@@ -73,7 +73,7 @@ pub fn count(world: &World, player: Entity, item: ItemId) -> u32 {
 pub struct ActivityCoins(pub(crate) BTreeMap<ItemId, u32>);
 
 impl ActivityCoins {
-    /// Coins no kind keeps: 7.2 avatar picks' prices, 138 and 168 (shop 1041's); official has more.
+    /// Some coins no kind keeps: 7.2 avatar picks' prices, Lantern Rite's, 168 (shop 1041's).
     pub const IDS: [ItemId; 10] = [
         ItemId(115),
         ItemId(127),
