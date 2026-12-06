@@ -48,9 +48,16 @@ The 7.2 client ships two table sets:
   `ReunionV2Video` and `ReunionV2VideoReward`.
 
 The wiki's 7.2 page matches the V2 set (21 double drops at 3 a day, the gifts' 250/500/750/1000
-EXP, locales, the Homeward Path quests, the video). Which set the 7.2 page reads, and how the V2
-schedule's obfuscated columns map, is client recovery: without the client's table readers the
-V2 set cannot be wired. This round builds on the 3.4 set (open question 1).
+EXP, locales, the Homeward Path quests, the video). The 7.2 client keeps a page for each set
+(client recovery, 12-06-2026, static). The main page's reunion button opens the V2 page
+(context `DCJLPHAEGGM`, view `MonoReunionV2Page`: Region, Quest, Avatar and Beyond tabs, a
+privilege page and the hot spots; its sign-in rows are `MonoReunionV2SignInRewardItem`) as soon
+as the main page's generic open check passes (0x14D5C9590, scene and dungeon state, nothing
+reunion specific). The 3.4 page (context `INNIBKEKCBI`, view `MonoReunionPage`: sign-in, task,
+privilege and guide tabs) opens only from the events overview's reunion entry
+(`MonoActivityReunion`, 0x15127B2B0), on its guide tab. So the icon's page reads the V2 set;
+which brief fields it needs and how the V2 schedule's obfuscated columns map are still client
+recovery, and the V2 set is not wired. This round builds on the 3.4 set (open question 1).
 
 `CONST_VALUE_REUNION_PARAM` is `45, 14, 14`: official `getReunionCDTime` (45 days since the last
 activation), `getReunionPlayerLostTime` and `getReunionLastTime` (14 days away, 14 days long).
@@ -316,7 +323,10 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
 ## Open questions
 
 1. Which table set the 7.2 Reunion page reads (3.4 or V2), and the V2 schedule's columns.
-   Assumed: the 3.4 set, the one official 3.4's server reads. Needs the client's table readers.
+   Partly answered (12-06-2026, "Tables"): the icon opens the V2 page, the 3.4 page opens
+   only from the events overview's reunion entry. Still open: the brief fields the V2 page
+   reads, the V2 schedule's columns, and whether the events entry shows for our activation.
+   Assumed until then: the 3.4 set, the one official 3.4's server reads.
 2. The 7.2 request ids of `TakeReunionFirstGiftRewardReq`, `GetReunionPrivilegeInfoReq`, the
    video claim and the 29902 request; the 7.2 field numbers of `ReunionPrivilegeInfo` and the brief's new fields
    other than the gifts info. The gifts claims, reply, notify and info are recovered ("Reunion Gifts", 12-02-2026).
@@ -396,3 +406,7 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
   they stay unmapped. Tests seen failing first on `todo!()` stubs (`gift_completions`,
   `GiftsHeard::advance`) and on the stepless task row. New in-game check under FUT-13 for a
   partial task claim, not run.
+- [12-06-2026] `docs/client-recovery-12-06-2`: open question 1 narrowed from the 7.2 client
+  ("Tables"): the reunion icon opens the V2 page, the 3.4 page only the events overview's
+  reunion entry. FUT-13, DUN-96 and WLD-397's waiting lines name what is still open. Nothing
+  built.
