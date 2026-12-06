@@ -247,6 +247,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **B-60** (fixed for rerun) The tribe exp item 319 could not be given, so no tribe level
   reward could wait for the map's mark, and city 6's reputation info answered -1. 319 to 324 are
   now tribe exp items (ACC-337) and city 6 answers its info (FEA-315). Tests: PRO-97, FEA-315.
+- [ ] **B-63** (reworded for rerun) A co-op guest whose whole team died beside the host's statue
+  was revived in place, with no "Down" screen and no waypoint load. That is official 3.4: the
+  statue revives all but the current avatar each second, so the die animation's end fields a
+  living one; MP-24's feature and check now say so. Tests: MP-24.
 
 ## 2. Unbuilt work
 
