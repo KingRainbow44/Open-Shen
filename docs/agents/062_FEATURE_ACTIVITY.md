@@ -10802,3 +10802,18 @@ most need an operator calendar entry, set through admin:
   rounds with their NPC events, help dividends and any grant of item 148; only the bargains
   (16000 in all) are reachable from the 7.2 client, so FEA-356's and FEA-336's checks add the rest
   with `give 148`, which lands on the open vintage (`vintage_market::on_player_event`).
+- [12-06-2026] On `fix/feature-vintage-hunt-start`:
+  - A-48 (after a kick mid-hunt and 150 s offline the login still listed bundle 20160101, with a
+    delete 2 ms later): official `tryUnregisterHuntingGroupBundle` unregisters in place before
+    `notifyAllData`, while ours raised `UnregisterGroupBundle`, which settled after the login burst.
+    The login now drops each held hunting bundle in place through the new
+    `GroupBundleReads::unregister_now`, so the burst's `GroupLinkAllNotify` no longer lists it.
+    Test `a_login_forces_out_every_held_hunting_bundle_in_place_and_a_relogin_keeps_them` (renamed,
+    seen failing first).
+  - A-47 (no boar spawned, as nothing set group 133002075's `start`): no server change. Official
+    sets it from control group 133002146's `SLC_onStageReady`, which the gallery's stage 1 avatar
+    ability calls on scene load. That group is dynamic and loads only through activity cond
+    2016011, which needs quest 7367701 finished within activity days 1 to 18; the test account
+    had it running, so the call found no script, as it would on official. Boar kills then reach
+    the gallery score through 133002146's `add_*_cnt` variables. FEA-340's stage 1 check now
+    names the precondition.

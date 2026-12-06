@@ -2675,6 +2675,11 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   the `GCG_TAG_ABC` characters' Bursts and passives, the mode's `_Global_ABC_*` skills and its
   event, equipment and support cards name no script in the pack; only `Effect_ABC_Damage*` runs
   (the user's ATK, built in). The packets above apply, from Automatic Artistry duels.
+- `[12-06-2026]` 076, `fix/feature-vintage-hunt-start` (GCG-81): after Reptilian Rage with two
+  Energy Blocks the 7.2 client shows the Horned Crocodile 1 HP under the server's 13/13. Each
+  block's Max HP raise goes out as the MAX_HP token change, then the HP one; no source holds
+  official's order or message split for it. One `GCGMessagePackNotify` of Reptilian Rage
+  (`Char_Skill_22073`) played with two blocks and a hurt character would settle it.
 
 ### GCG AI trees and timing
 

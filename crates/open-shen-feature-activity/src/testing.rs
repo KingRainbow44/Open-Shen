@@ -4062,6 +4062,8 @@ pub(crate) struct Caught {
     pub rogue_diary_buffs: Vec<ChangeRogueDiaryBuffs>,
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
+    /// Each bundle `GroupBundleReads::unregister_now` dropped, in order.
+    pub unregistered_now: Vec<u32>,
     pub finished: BTreeSet<(u32, u32)>,
     pub relogin: bool,
     pub hint_places: BTreeMap<u32, Vec3>,
@@ -4091,6 +4093,11 @@ fn group_bundle_reads() -> GroupBundleReads {
         hint_group_var: |world, _, bundle_id, _| {
             let vars = &world.resource::<Caught>().hint_vars;
             vars.get(&bundle_id).copied()
+        },
+        unregister_now: |world, _, bundle_id| {
+            let mut caught = world.resource_mut::<Caught>();
+            caught.unregistered_now.push(bundle_id);
+            caught.held.remove(&bundle_id);
         },
     }
 }
