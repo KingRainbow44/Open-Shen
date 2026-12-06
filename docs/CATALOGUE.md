@@ -524,7 +524,7 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
   - unit-tested: player-core `check_grant_refuses_the_whole_batch_when_one_item_passes_a_soft_limit`, `check_grant_answers_the_currency_s_own_code_past_its_cap`, `the_bag_checks_refuse_an_id_the_pack_does_not_classify`, `check_loose_passes_a_batch_that_goes_past_the_soft_limit`
   - see also: PRO-66
   - [x] **In-game:** with 2700 artifacts in the bag (the 7.2 soft limit, or a lower `[game.player.bag] relics` soft limit), open a chest that can drop an artifact; the full-bag notice shows and nothing is picked up.
-  - [ ] **In-game:** with the weapon bag at its soft limit, open a chest whose drop is only Mora and a weapon; nothing from the chest is picked up. With weapon room, the same chest's Mora and weapon reach the bag.
+  - [x] **In-game:** with the weapon bag at its soft limit, open a chest whose drop is only Mora and a weapon; nothing from the chest is picked up. With weapon room, the same chest's Mora and weapon reach the bag.
   - [x] **In-game:** set `[game.player.bag] weapons = { soft = 1, hard = 2000 }` (any held weapon fills it), restart, `tp 1927 219 -1130 3` and open exquisite chest 370001 of group 133001370 (drop tag `解谜中级蒙德`, a weapon in 9 of 10 rolls); a roll holding a weapon shows the client's full bag notice, nothing from the chest is picked up and the chest stays closed. Reset the limit, restart, and the chest opens.
 - [x] **ACC-96** The bag-full notice names the items that did not fit.
   - unblocked: both item lists recovered (`CheckAddItemExceedLimitNotify` 9 and 5), nothing left to build
@@ -1733,7 +1733,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - plan: 074
   - unit-tested: game `gcg_level_takes_one_level`; feature-gcg `a_set_level_needs_its_row_and_empties_the_bar_either_way`, `the_gm_level_notifies_each_set_and_runs_the_level_up_only_when_it_rose`
   - see also: GCG-67
-  - [ ] **In-game:** at Invokation level 5 or more, note the level, then type `gcg level 1 @<uid>`; the reply says `Invokation level set to 1` and the Invokation level page shows level 1 with an empty bar without a relog. `gcg level 11 @<uid>` answers `no Invokation level 11` and the page stays. Finish with `gcg level <the noted level> @<uid>` so later checks keep their level; its exp stays at 0.
+  - [x] **In-game:** at Invokation level 5 or more, note the level, then type `gcg level 1 @<uid>`; the reply says `Invokation level set to 1` and the Invokation level page shows level 1 with an empty bar without a relog. `gcg level 11 @<uid>` answers `no Invokation level 11` and the page stays. Finish with `gcg level <the noted level> @<uid>` so later checks keep their level; its exp stays at 0.
 - [x] **ACC-311** `gcg deck <char_id,char_id,char_id> [action_card_id...]` writes a test deck on the target's highest unlocked deck slot and makes it current: the named cards first, then legal fillers (equipment and supports, owned ones first) up to the deck size, every copy it uses given; refuses a wrong character count, a repeated or unknown id, a copy past the limit and a talent without its character.
   - plan: 074
   - unit-tested: game `gcg_deck_takes_comma_separated_characters_then_action_cards`; feature-gcg `the_named_cards_come_first_then_owned_fillers_then_the_lowest_ids`, `fillers_skip_events_talents_and_cards_without_a_deck_card_row`, `a_named_talent_with_its_character_is_kept_and_without_it_refused`, `a_deck_with_the_wrong_characters_or_too_many_cards_is_refused`, `too_few_legal_fillers_refuse_the_deck`, `writing_makes_the_deck_current_and_gives_only_the_missing_copies`
@@ -4508,7 +4508,7 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     through `SetGadgetStateByConfigId`, so it shows open with option 171 again. Waits on the ability
     invoke path and `Server/GadgetController.json` in the pack, which let the hole's controller
     drive it to `GearAction1`.
-  - [ ] **In-game:** solve an elemental torch puzzle in the open world; each lit torch stays lit and
+  - [x] **In-game:** solve an elemental torch puzzle in the open world; each lit torch stays lit and
     the chest appears when all are lit.
 - [x] **WLD-191** Gadget create calls (`CreateGadget`, `CreateGadgetByConfigIdByPos`,
   `CreateGadgetWithGlobalValue`, `CreateGadgetByParamTable`, `CreateGadgetWave`, `CreateGather`)
@@ -10852,7 +10852,7 @@ Crates: player-watcher (`table/avatar.rs`, `table/equip.rs`, `counters.rs`). Pla
   - see also: QST-145 (the post-3.4 `ANY_WEAPON_UPGRADE_LEVEL` counts the levels each upgrade gains instead)
   - [ ] **In-game:** on an account in a reunion, feed one Enhancement Ore to any weapon without levelling it; reunion mission 52017 (`ANY_WEAPON_UPGRADE_NUM`) completes.
   - [ ] **In-game:** on an account in a reunion, feed one artifact to another without levelling it; reunion mission 52018 (`ANY_RELIQUARY_UPGRADE_NUM`) completes.
-  - [ ] **In-game:** add a `Server/H5ActivitySchedule.json` row `{"scheduleId": 1002001, "activityId": 1002, "beginTime": <a day ago>, "endTime": <a week ahead>}` (times like `2026-12-01T04:00:00Z`) to the pack, restart the game server and log in at adventure rank 10 or above, so web event 1002 adds watcher 5002005 (`ANY_RELIQUARY_UPGRADE`, FEA-381); enhance any artifact once without levelling it; the server log shows `web event 1002 schedule 1002001 finished watcher 5002005`.
+  - [x] **In-game:** add a `Server/H5ActivitySchedule.json` row `{"scheduleId": 1002001, "activityId": 1002, "beginTime": <a day ago>, "endTime": <a week ahead>}` (times like `2026-12-01T04:00:00Z`) to the pack, restart the game server and log in at adventure rank 10 or above, so web event 1002 adds watcher 5002005 (`ANY_RELIQUARY_UPGRADE`, FEA-381); enhance any artifact once without levelling it; the server log shows `web event 1002 schedule 1002001 finished watcher 5002005`.
 - [x] **QST-256** `FETTER_LEVEL_AVATAR_NUM` counts the formal characters at friendship p0 or above, on add and after each exp add that raised a friendship level (player-core's `FetterLevelUp`, official `FetterLevelUpdateEvent`).
   - unit-tested: player-core `an_exp_add_that_moves_the_level_tells_the_watchers_once`; player-watcher `fetter_level_avatar_num_counts_avatars_at_its_level_on_add_and_on_a_level_up`
   - [ ] **In-game:** on an account with three characters at friendship 10, raise a fourth to 10 (party exp from commissions, or `avatar fetter` if the command exists); achievement 80020 (`FETTER_LEVEL_AVATAR_NUM` 10, 4) completes, and on a relog the count stays at 4.
@@ -12138,7 +12138,7 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
 - **FEA-133** Blossom chest double claim: see WLD-235.
 - [x] **FEA-134** A claimed camp moves once its claims reach the count, otherwise it starts its next round (`RefreshBlossomGroup`, `RefreshBlossomDropRewardByGroupId`); a replaced camp group moves its camp.
   - unit-tested: feature-exploration `a_camp_moves_once_its_claims_reach_the_count`, `a_camp_not_due_to_move_starts_its_next_round`, `a_replaced_camp_group_moves_its_camp_to_the_next_camp`, `a_replaced_group_of_no_camp_moves_nothing`; script-feature-exploration `refresh_blossom_group_refreshes_the_group_and_starts_the_next_round`, `refresh_blossom_drop_reward_and_refresh_group_are_minus_one_without_a_camp`
-  - [ ] **In-game:** claim today's Mondstadt blossom chest the camp's claim count of times (across resets if needed); the blossom moves to another camp on the map.
+  - [x] **In-game:** claim today's Mondstadt blossom chest the camp's claim count of times (across resets if needed); the blossom moves to another camp on the map.
 - [x] **FEA-135** Island blossoms finish into the bag (`TO_BAG`): one roll to each player whose avatar stands within `CONST_VALUE_BLOSSOM_BAG_REWARD_RADIUS` of the group, at the camp's world level.
   - unit-tested: feature-exploration `only_an_island_to_bag_blossom_pays_into_the_bag_at_the_camp_world_level`
   - [ ] **In-game:** with activity 2005 open and its cond 2005041 met, finish island blossom 17
@@ -12941,7 +12941,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     the teleport lands there.
   - [x] **In-game:** `give 220005 1` (the portable waypoint, `$type` `MJDPJJBINAD`), place one and
     stay online past its lasting time; the waypoint leaves the map and its gadget vanishes.
-  - [ ] **In-game:** place a portable waypoint, then once its use cooldown ends place a second one
+  - [x] **In-game:** place a portable waypoint, then once its use cooldown ends place a second one
     with the first still standing, accepting a replace prompt if the client shows one (official 3.4
     refuses a second past `maxCountInScene` 1, so a replacing client removes the first itself);
     read the scene's waypoint gadgets (70500004); the first gadget is gone and only the second
@@ -18744,7 +18744,7 @@ Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M
   - see also: FEA-191
   - [x] **In-game:** use a portable waypoint from the bag; the gate trace shows `AnchorPointDataNotify` on 29928 with the anchor at 2 (not empty), and the big map shows the portable waypoint icon where the character stood.
   - [x] **In-game:** place a portable waypoint, walk away and teleport to it from the map; the gate trace shows `AnchorPointOpReq` on 27029 with op 1 at 2 and the anchor id at 15, and the avatar lands at the waypoint.
-  - [ ] **In-game:** place a portable waypoint, then once its use cooldown ends place a second one with the first still standing, accepting a replace prompt if the client shows one; the gate trace shows `AnchorPointOpReq` on 27029 with op 2 and the first anchor's id, answered by `AnchorPointOpRsp` on 3964 with op 2 at 12 and the id at 9, then `AnchorPointDataNotify` without that anchor. Packet-only, so a replay of that session keeps the tick.
+  - [x] **In-game:** place a portable waypoint, then once its use cooldown ends place a second one with the first still standing, accepting a replace prompt if the client shows one; the gate trace shows `AnchorPointOpReq` on 27029 with op 2 and the first anchor's id, answered by `AnchorPointOpRsp` on 3964 with op 2 at 12 and the id at 9, then `AnchorPointDataNotify` without that anchor. Packet-only, so a replay of that session keeps the tick.
   - [ ] **In-game:** place a portable waypoint and relog at once; the gate trace shows `AllWidgetDataNotify` with the list at 696 holding the material's pair and the anchor's, and the gadget bag's waypoint shows its cooldown ring with the time left. Then find the key the client reads: with only the material pair in `anchor::usable_time_list`, place and relog again; a ring means the material key, none means the anchor id. Drop the other key.
 - [x] **PRO-105** The widget requests carry every flag the server reads.
   - unit-tested: proto-v72 `v72_widget_report_req_carries_the_collect_at_2_and_the_hint_clears_at_8_and_11`, `v72_quick_use_widget_req_carries_the_force_ignore_cd_flag_at_758`
