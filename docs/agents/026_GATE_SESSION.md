@@ -299,8 +299,11 @@ impl GateConfig {
     pub fn kcp_endpoint(&self, bound: SocketAddr) -> String;
 }
 
-/// 005's ceiling for one KCP message: `(receive_window - 1) * (mtu - 32)`, 297 840 by default.
+/// 005's ceiling for one KCP message we send: `(receive_window - 1) * (mtu - 32)`, 297 840 by default.
 pub fn max_message_bytes(kcp: &KcpSection) -> usize;
+
+/// The largest client message, 256 full `Plain` fragments at any window: 300 032 by default.
+pub fn max_inbound_bytes(kcp: &KcpSection) -> usize;
 ```
 
 `load_config` also refuses `receive_window` under 2 (no room for a message), a `send_window` of
@@ -451,8 +454,12 @@ pub(crate) fn process_inbound(core: &mut SessionCore, message: Vec<u8>, now: Ins
 
 For each `SessionInput::Client(message)`, in order:
 
-1. `message.len() > max_message_bytes(&kcp)`: drop, throttled `warn!` (the official gate logs
-   "Packet is too large" and keeps the session).
+1. `message.len() > max_inbound_bytes(&kcp)`: drop, throttled `warn!` (the official gate logs
+   "Packet is too large" and keeps the session). The cap is `256 * (mtu - 28)`, the most an
+   honest client's 256 `Plain` fragments carry, whatever `receive_window` is (agent): 005 hands on
+   a client message of more fragments than the window (A-39), and the 7.2 client sends a 9355-byte
+   `ClientAbilityChangeNotify` right after login. The official gate's own `packet_recv_max_size`
+   is 0 by default, no cap past KCP's.
 2. `cipher.open`. A `FrameError` drops the frame with throttled `debug!`;
    `bad_frames_before_close` in a row closes with `CloseReason::ServerKick` (agent).
 3. `PacketHead::decode(head)`; failure drops the frame like step 2.
@@ -784,7 +791,7 @@ belongs in the protocol repository (009's overrides).
 | Boundary | Rule | On violation |
 |---|---|---|
 | Datagram | 005: handshake, conv, token, peer, connect budget, table size | dropped in KCP |
-| KCP message in | `max_message_bytes(&kcp)` | frame dropped |
+| KCP message in | `max_inbound_bytes(&kcp)` | frame dropped |
 | KCP message out | `max_message_bytes(&kcp)` | close `ServerKick`, `error!` |
 | Rate | `packets_per_window` per `window_ms` window, judged at its end, unions counted once | `warn!`; with `close_on_packet_flood`, close `PacketFreqTooHigh` |
 | Frame | magics, lengths, `max_head_bytes` | dropped; repeated: close `ServerKick` |
@@ -950,6 +957,7 @@ Unit tests:
   `ticket_for_another_region_falls_back_to_the_cmd_id`,
   `ambiguous_candidates_without_a_ticket_close`.
 - `config.rs`: `the_message_ceiling_is_computed_from_the_kcp_window_and_mtu`,
+  `the_inbound_ceiling_is_256_plain_fragments_whatever_the_window`,
   `an_empty_gate_section_loads_the_defaults`, `an_unknown_gate_key_is_rejected`,
   `log_packets_is_off_by_default`, `an_ec2b_seed_key_is_rejected_as_unknown`,
   `kcp_defaults_are_the_official_values`, `pin_peer_address_is_off_by_default`,
@@ -1018,6 +1026,7 @@ Unit tests:
 - `table.rs`: `session_ids_start_at_one_and_skip_ids_in_use_on_wrap`.
 - `udp.rs` (loopback socket, real KCP from 005, scripted client):
   `messages_of_one_session_reach_the_session_task_in_order`,
+  `the_clients_nine_segment_ability_change_passes_a_receive_window_of_8`,
   `a_full_session_inbox_closes_that_session_only`, `client_disconnect_ends_the_session_task`,
   `an_outbound_message_over_the_kcp_ceiling_closes_the_session_with_server_kick`,
   `close_after_flush_reaches_the_kcp_server_with_its_deadline`,
@@ -1278,3 +1287,9 @@ under the feature each proves:
   the outer heads keep the inner head's seq and `sent_ms`. Tests seen failing on `todo!()` first:
   the six in `chunk.rs` and `outbound.rs`'s
   `a_message_past_the_kcp_limit_is_queued_as_sealed_chunk_frames`.
+- [12-06-2026] (08:05:27) A-39 follow-up: the inbound size check reads `max_inbound_bytes`
+  (`256 * (mtu - 28)`, 300 032 at MTU 1200) instead of `max_message_bytes`, which stays the
+  outbound limit. At `receive_window = 8` the old check dropped the 7.2 client's 9355-byte
+  `ClientAbilityChangeNotify` as too large once KCP delivered it. Tests seen failing first:
+  `the_inbound_ceiling_is_256_plain_fragments_whatever_the_window` and
+  `the_clients_nine_segment_ability_change_passes_a_receive_window_of_8`.

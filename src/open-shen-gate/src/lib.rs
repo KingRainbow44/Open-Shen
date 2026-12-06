@@ -29,7 +29,9 @@ use tokio::time::{self, timeout_at};
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
-pub use config::{GateConfig, KcpSection, LimitsConfig, load_config, max_message_bytes};
+pub use config::{
+    GateConfig, KcpSection, LimitsConfig, load_config, max_inbound_bytes, max_message_bytes,
+};
 pub use table::{SessionHandle, SessionTable};
 
 use crate::metrics::Peaks;
@@ -110,6 +112,7 @@ async fn listen_and_serve(
     let stop_udp = CancellationToken::new();
     let udp = tokio::spawn(udp.run(shutdown.clone(), stop_udp.clone()));
     let shared = Arc::new(GateShared {
+        max_inbound_bytes: max_inbound_bytes(&config.kcp),
         max_message_bytes: max_message_bytes(&config.kcp),
         limits: config.limits.clone(),
         log_packets: config.log_packets,

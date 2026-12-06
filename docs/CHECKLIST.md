@@ -201,6 +201,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   server-side (official GM `FISHING CAST`), so the catch checks can run. The 7.2 client bites only
   with a bobber out (A-33), so it now also chooses at once while the rod is cast. Tests: ACC-323,
   then FEA-177, WLD-290.
+- [ ] **A-39** (fixed for rerun) With `[gate.kcp] receive_window = 8` every session stopped
+  delivering client packets 2 to 3 s after login and closed on `PingTimeout`: the client's 9-segment
+  `ClientAbilityChangeNotify` could never pass a window of 8. An unfinished message's fragments no
+  longer count against the window (005), and the gate's inbound cap no longer follows it (026).
+  Rerun with no `packet is too large` warning in the gate log. Tests: PLT-313.
 - [ ] **A-17** (fixed for rerun) The final `FungusFighterTrainingGallerySettleNotify` went out
   before `DungeonSettleNotify`; official settles the dungeon first, and now so do we. Tests: FEA-267.
 - [ ] **D-21** (built) `dailytask claim` takes the day's commission score reward as Katheryne's
