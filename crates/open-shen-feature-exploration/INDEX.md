@@ -56,8 +56,9 @@ list).
   `TransPointRewardConfigData` row, else its domain entrance's `rewardDataId`; the row also
   tells its groups and unlocks its areas),
   `add_item_points`, `city_explore_percent` (sectional or pooled by the first area's ratio),
-  `pooled_areas_percent` and `GetAreaExplorePointReq`; every points add re-reads the explore
-  percent watchers. `set_points_by_gm` is official GM `AREA_EXPLORE` (a level 1 area of the
+  `pooled_areas_percent`, `GetAreaExplorePointReq` and 7.2's `GetMultiAreaExplorePercentReq`
+  (the asked areas pooled); every points add re-reads the explore percent watchers.
+  `set_points_by_gm` is official GM `AREA_EXPLORE` (a level 1 area of the
   current scene; a percent of its total), with no watcher.
 - `src/fishing.rs`: `FishingRecord` (official `PlayerFishingComp`): `set_last_rod`,
   `PlayerFishingDataNotify` (rank 5900) and the catch talent bonus `modify_reward_by_talent`;
