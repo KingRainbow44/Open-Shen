@@ -16730,7 +16730,7 @@ Crates: multi (`lib.rs`, `service.rs`, `partition.rs`, `activity/`, `mail/`, `so
   - unit-tested: game `a_pair_call_goes_to_the_lower_uids_partition`, `a_social_push_reaches_the_social_cache_of_a_player_here`; multi `asking_twice_is_refused_after_the_ask_cap`
   - see also: FEA-80
   - [x] **In-game:** with two clients on two game servers, A asks B to be friends; B sees the request at once, accepts, and both friend lists show each other online.
-  - [ ] **In-game:** A asks B twice; the second ask shows the client's already-sent message and B sees one request.
+  - [x] **In-game:** A asks B twice; the second ask shows the client's already-sent message and B sees one request.
 - [x] **MP-53** Private chat between friends on different game servers, with history and unread counts kept for an offline friend.
   - unit-tested: multi `unread_count_drops_to_zero_after_mark_read`
   - see also: FEA-93, FEA-94
