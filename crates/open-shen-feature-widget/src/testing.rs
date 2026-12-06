@@ -74,6 +74,7 @@ pub(crate) const RING: ItemId = ItemId(220021);
 /// An activity widget, active only in its own scene `CRYSTAL_SCENE`.
 pub(crate) const CRYSTAL: ItemId = ItemId(220049);
 pub(crate) const CRYSTAL_SCENE: SceneId = SceneId(7);
+pub(crate) const CRYSTAL_ABILITY: &str = "DynamicAbility_MichiaeMatsuri_Crystal";
 /// `CRYSTAL` again, taking both slots.
 pub(crate) const BOTH_SLOTS_CRYSTAL: ItemId = ItemId(220076);
 pub(crate) const SCAN_CAMERA: ItemId = ItemId(220062);
@@ -252,6 +253,8 @@ fn widget_tables() -> WidgetTables {
         business_type: WidgetBusinessType::Activity,
         energy_cost: 6.0,
         meter_type: "MichiaeMatsuriCrystalEnergy".to_owned(),
+        ability_group_name: CRYSTAL_ABILITY.to_owned(),
+        is_team: true,
         ..row(CRYSTAL, "ConfigWidgetToyCrystal", 24, &[ActionPanel])
     };
     let both_slots_crystal = WidgetRow {
