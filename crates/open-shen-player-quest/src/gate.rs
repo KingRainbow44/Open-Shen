@@ -483,11 +483,12 @@ mod tests {
             Startability::Startable
         );
         assert_eq!(
+            startability_with(&widget, None, MAIN, &[], &handlers),
+            needs(QuestContentType::SpecificWidgetAttached, "feature-widget")
+        );
+        assert_eq!(
             startability_with(&widget, None, MAIN, &loaded, &handlers),
-            needs(
-                QuestContentType::SpecificWidgetAttached,
-                "unbuilt-widget-attach"
-            )
+            Startability::Startable
         );
         assert_eq!(
             startability_with(&level, None, MAIN, &[], &handlers),

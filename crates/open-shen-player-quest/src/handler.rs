@@ -33,8 +33,6 @@ pub(crate) const WIDGET: &str = "feature-widget";
 pub(crate) const UNBUILT_SCENERY_END: &str = "unbuilt-scenery-end";
 /// Train call trigger gadget 73154028 has no known source, so no player can press it.
 pub(crate) const UNBUILT_TRAIN_CALL_GADGET: &str = "unbuilt-train-call-gadget";
-/// No widget config holds 220133, so feature-widget never slots it.
-pub(crate) const UNBUILT_WIDGET_ATTACH: &str = "unbuilt-widget-attach";
 
 /// What a handler needs beyond this crate; the gate blocks the quest when it is missing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
