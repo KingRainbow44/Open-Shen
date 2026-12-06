@@ -508,8 +508,13 @@ pub fn force_alert(world: &mut World, monster: Entity) {
 pub(crate) fn leaving_with(world: &World, monster: Entity) -> Vec<Entity> {
     let mut entities = vec![monster];
     if let Some(state) = world.get::<Monster>(monster) {
-        // A dying weapon leaves through its own death, as official runs it first.
-        let alive = |weapon: &&Entity| world.get::<Dying>(**weapon).is_none();
+        // A dead weapon leaves through its own death, as official runs it first.
+        let alive = |weapon: &&Entity| {
+            world.get::<Dying>(**weapon).is_none()
+                && world
+                    .get::<Life>(**weapon)
+                    .is_none_or(|life| life.state == LifeState::Alive)
+        };
         entities.extend(state.weapons.iter().filter(alive));
     }
     for summon in summons_alive_by(world, monster) {

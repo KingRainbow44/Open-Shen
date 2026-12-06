@@ -718,6 +718,24 @@ mod tests {
     }
 
     #[test]
+    fn a_dead_weapon_whose_death_is_still_queued_outlives_its_monsters_leave() {
+        let (mut harness, _, monster) = loaded(WEAPON_HILI);
+        let weapon = harness.world.get::<Monster>(monster).unwrap().weapons[0];
+        let id = harness.entity_id(weapon);
+
+        kill(&mut harness.world, weapon, HpReason::SubAvatar, None);
+        let death = Death::by_script(None, HpReason::SubScript);
+        die(&mut harness.world, monster, death, Leave::Now);
+        harness.settle();
+
+        assert!(harness.world.get_entity(monster).is_err());
+        assert!(harness.world.get_entity(weapon).is_err());
+        let died = harness.events::<GadgetDied>();
+        assert_eq!(died.len(), 1);
+        assert_eq!(died[0].entity_id, id);
+    }
+
+    #[test]
     fn a_monster_death_whose_leave_a_queue_clear_dropped_still_leaves() {
         let (mut harness, group, monster) = loaded(HILI);
         harness
