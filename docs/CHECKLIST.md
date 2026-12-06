@@ -307,6 +307,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   official `updateMpPlayerInfo` unlists it, and no other online player was listable either. Rerun
   with a host whose Co-Op Mode shows no quest badge, or after `questblock unlock @<uid>` on the
   host (ACC-319). Tests: MP-22.
+- [ ] **B-69** (reworded for rerun) A host whose guests all left, still in its co-op world, saw a
+  working Revive button on its Down screen. Fixed for rerun: no server change; the 7.2
+  `InLevelReviveMPDialog` offers it and official `onWorldPlayerReviveReq` revives in any world
+  mode, as ours does; MP-24's feature and check now expect the button. Tests: MP-24.
+- [ ] **B-70** (rerun) After co-op deaths, Return to Single-Player reconnected but never sent
+  `PostEnterSceneReq`, hanging on "Team disbanded. Restoring your world.", and loaded about 90 m
+  away. Fixed for rerun: no server change found; the spot is quest 351's rewind point, which
+  official's login rollback applies too, and the server's replies match the reconnects that
+  posted. Rerun, and on a hang read the client's loading state. Tests: MP-29.
 - [ ] **A-43** (reworded for rerun) No durability invoke arrived while a Hydro aura faded. No
   server change: official 3.4 stores the reported durability and models no decay, and the 7.2
   client reports it on hits only, so the check now expects invokes on hits. Tests: PRO-314.

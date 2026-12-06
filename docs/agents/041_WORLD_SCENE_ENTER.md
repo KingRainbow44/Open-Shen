@@ -1559,3 +1559,13 @@ feature each proves:
   7.2 client keeps its co-op down screen; `WorldMode` stays `Multi` until Return to Single-Player
   or the host's relog, and `MP_REVIVE_WAIT` is what revives it. MP-24 now says so and carries one
   unticked check for the lone host.
+- [12-06-2026] (16:30:00) B-69 and B-70 on `fix/world-coop-return-single-player` (MP-24, MP-29).
+  The 10:50 note is wrong about the button: the lone host's 7.2 down screen
+  (`InLevelReviveMPDialog`) offers Revive, and official `onWorldPlayerReviveReq` runs `rebornTeam`
+  in any world mode, as ours does; MP-24 now expects the button, and `MP_REVIVE_WAIT` still
+  revives a host that leaves it alone. B-70's reconnect after co-op deaths loaded at quest 351's
+  rewind point because the login rollback (official `tryRollbackAllParentQuest` with the deferred
+  move, applied on every login) moved it there; the server's replies up to `EnterSceneDone` match
+  the Return to Single-Player reconnects that posted, so no server change was made and MP-29
+  carries an unticked check to rerun. D19's `JoinPlayerSceneRsp` 509 is official
+  `onJoinPlayerSceneReq`'s other-thread answer (`JOIN_OTHER_WAIT`), which every join here takes.
