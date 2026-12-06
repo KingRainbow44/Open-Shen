@@ -353,7 +353,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **B-71** (fixed for rerun) A slab camp's reward gadget left untaken came back without its
   takers after its group reloaded or a relog, so every take answered 829 and the round's next camp
   never loaded. Fixed for rerun: a persistent gadget's general reward is saved with its group and
-  restored at load, as official `GroupGadgetBin.general_reward`. Tests: FEA-256, WLD-242.
+  restored at load, as official `GroupGadgetBin.general_reward`; a camp saved before the fix heals
+  at its next load, its reward-less reward point left for the group's load trigger to make again.
+  Tests: FEA-256, WLD-242.
 - [ ] **D19 Lantern Rite coin** (fixed for rerun) Bundle 20104102 rolled item 138, which no
   storage took, so the bag refused the whole reward and paid nothing. Fixed for rerun: 138 is
   Lantern Rite coin B and is kept with coins A and C (137, 139), as official grants it to the

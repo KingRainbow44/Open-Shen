@@ -5175,11 +5175,14 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
   qualified players, are taken once per player for their reward or drop with the resin cost, and in
   co-op stay for their destroy cooldown (`GadgetGeneralRewardInfoNotify`); a persistent one left
   untaken is saved with its group and comes back with its takers, reward and dead time at load.
+  Not official: a reward point saved with no reward (saves from before the fix) is not restored, so
+  its group's own load trigger can make it again.
   - unit-tested: world-gadget
     `a_general_reward_gadget_shows_its_uids_on_its_appear_without_a_notify`,
     `a_general_reward_left_untaken_comes_back_with_its_takers_after_a_reload`,
     `a_general_reward_drop_comes_back_as_each_takers_own_drop`,
     `a_restored_general_reward_with_a_dead_time_goes_when_it_passes`,
+    `a_general_reward_point_saved_without_its_reward_is_left_for_its_creator_at_load`,
     `a_take_checks_life_qualification_and_taken_in_official_order`,
     `resin_costs_original_resin_and_a_material_cost_type_is_refused`,
     `a_single_player_take_opens_reports_and_destroys_the_gadget`,
@@ -13924,7 +13927,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
       never loaded.
       Fixed for rerun: a persistent gadget's general reward (takers, reward, dead time, limit
       type) is now saved with its group and restored at load, as official `GroupGadgetBin` field
-      104; rerun also leaving the camp before the take and coming back.
+      104; rerun also leaving the camp before the take and coming back. A camp saved before the
+      fix heals at its next load: its reward point, saved with no reward, is not restored, and the
+      group's `GROUP_LOAD` trigger (`CHEST_CREATED` is 1) makes it again with the owner as taker.
   - [x] **In-game:** with schedule 2004001 open, `tp 1145 212 849 3` to the slab camp of group
     133104674 (stage 1's first camp, the one feature-activity's kind loads) and defeat its treasure
     hoarders; the reward gadget (config 674007) appears with the owner as its qualified taker.
