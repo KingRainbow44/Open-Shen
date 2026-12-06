@@ -82,7 +82,7 @@ fn prestart(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
-/// Official `createGeneralRewardGadget`: the entry's own reward config only, at its reward group.
+/// Official `createGeneralRewardGadget`, entry's config only; no item limit or reward point.
 fn create_reward(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let found = find(cx, params.get("group_id").unwrap_or_default())?;
     let config_id: u32 = params.get("config_id").unwrap_or_default();
