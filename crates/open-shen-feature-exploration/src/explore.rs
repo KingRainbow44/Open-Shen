@@ -7,7 +7,10 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::ActionReason;
 use open_shen_player_core::scene_progress;
 use open_shen_player_core::team::facts::WorldFacts;
-use open_shen_proto::game::{ActionReasonType, GetAreaExplorePointReq, GetAreaExplorePointRsp};
+use open_shen_proto::game::{
+    ActionReasonType, GetAreaExplorePointReq, GetAreaExplorePointRsp,
+    GetMultiAreaExplorePercentReq, GetMultiAreaExplorePercentRsp,
+};
 use open_shen_resources::{
     ExplorationTables, ResourcePack, ScenePoint, ScenePointKind, TransPointType,
 };
@@ -285,6 +288,23 @@ pub(crate) fn on_get_area_explore_point(
     }
 
     rsp
+}
+
+/// 7.2's bag and map ask: the world owner's pooled percent of the asked areas, as the watcher's.
+pub(crate) fn on_get_multi_area_explore_percent(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GetMultiAreaExplorePercentReq,
+) -> GetMultiAreaExplorePercentRsp {
+    let percent = records_owner(world, ctx.player).map_or(0, |owner| {
+        pooled_areas_percent(world, owner, &req.area_id_list)
+    });
+
+    GetMultiAreaExplorePercentRsp {
+        area_id_list: req.area_id_list,
+        area_explore_percent: percent,
+        ..GetMultiAreaExplorePercentRsp::default()
+    }
 }
 
 /// What the console's `areaexplore` sets an area to.
@@ -609,6 +629,29 @@ mod tests {
         assert_eq!(rsp.area_id_list, [2]);
         assert_eq!(rsp.explore_point_list, [12]);
         assert_eq!(rsp.retcode, 0);
+    }
+
+    #[test]
+    fn the_multi_area_percent_request_answers_each_asked_list_pooled() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        add_points(&mut harness.world, player, AREA_1, 30);
+        add_points(&mut harness.world, player, AREA_2, 20);
+        let mut ask = |areas: &[u32]| {
+            let req = GetMultiAreaExplorePercentReq {
+                area_id_list: areas.to_vec(),
+                ..GetMultiAreaExplorePercentReq::default()
+            };
+            let rsp = harness.call(on_get_multi_area_explore_percent, req);
+            assert_eq!((rsp.area_id_list.as_slice(), rsp.retcode), (areas, 0));
+            rsp.area_explore_percent
+        };
+
+        // 30 of 100, then 50 of 125 together; an area with no total pools nothing.
+        assert_eq!(ask(&[AREA_1]), 30);
+        assert_eq!(ask(&[AREA_2]), 80);
+        assert_eq!(ask(&[AREA_1, AREA_2]), 40);
+        assert_eq!(ask(&[7]), 0);
     }
 
     #[test]

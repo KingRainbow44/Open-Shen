@@ -17133,7 +17133,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
 - [x] **PLT-73** Inbound client packets are decoded per version and forwarded to the game with their head's sequence and `sent_ms`; `UnionCmdNotify` is split in order (nested unions and pings inside a union dropped); unknown cmd ids, undecodable bodies and bad entity ids are dropped and counted.
   - unit-tested: gate `the_token_request_sets_the_version_and_is_forwarded_with_its_seq`, `union_is_split_in_list_order`, `forwarded_packets_carry_the_head_sent_ms_and_union_entries_share_it`, `nested_union_entry_is_dropped`, `a_ping_inside_a_union_is_dropped`, `union_over_the_entry_limit_is_dropped`, `unknown_cmd_id_is_dropped`, `invalid_entity_id_is_dropped_as_decode`, `a_body_that_does_not_decode_is_dropped_as_decode`
   - [ ] **In-game:** open the character, inventory and map screens repeatedly for a minute; no frame is dropped as undecodable and no rate-limit close happens.
-    - FAIL 2026-12-05 D-31: each bag or map open sends 14 frames of cmd_id 27372 (field 13 packed varints), and the gate drops every one as an undecodable client packet; no rate-limit close.
+    - FAIL 2026-12-05 D-31: each bag or map open sends 14 frames of cmd_id 27372 (field 13 packed varints), and the gate drops every one as an undecodable client packet; no rate-limit close. Fixed for rerun: the 7.2 protocol maps 27372 as `GetMultiAreaExplorePercentReq` (PRO-326), which the game answers with `GetMultiAreaExplorePercentRsp` (7858).
 - [x] **PLT-74** Every `PingReq` after the login is forwarded to the game, which answers `PingRsp`; the gate never answers pings itself.
   - unit-tested: gate `every_ping_is_forwarded`
   - [x] **In-game:** log in and stay idle for two minutes with `log_packets` on; every `PingReq` after the login is forwarded, each `PingRsp` comes from the game, none from the gate, and the session stays up.
@@ -18593,6 +18593,10 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - [x] **In-game:** walk from one map layer to another (The Chasm's underground, scene 3); the gate trace shows `EnterMapLayerReq` (7526) with the layer answered by `EnterMapLayerRsp` (8723), and the debug log has no "no handler for EnterMapLayerReq" line.
 - [x] **PRO-318** `MapMarkPoint` carries the 7.2 client's `map_layer_id` at 8 (uint32, the instance's 0x28), in `MarkMapReq`, `MarkMapRsp` and `AllMarkPointNotify`; base adds it to the shared `define.proto`, as the 6.6 and 7.0 schemas number it. Official 3.4 stops at 7. Behaviour: ACC-197.
   - unit-tested: proto-v72 `v72_map_mark_point_carries_the_map_layer_at_8`
+- [x] **PRO-326** The 7.2 multi-area exploration percent request decodes on its id and is answered: `GetMultiAreaExplorePercentReq` (27372, the area ids packed at 13), sent on each bag or map open, gets `GetMultiAreaExplorePercentRsp` (7858: the areas at 5, `area_explore_percent` at 8, the retcode at 10) with the world owner's pooled percent of the asked areas, the `MULTI_AREA_EXPLORE_PERCENT` watcher's formula. Official 3.4 has no such request; official 7.2 answers it.
+  - unit-tested: proto-v72 `v72_get_multi_area_explore_percent_req_is_27372_with_the_areas_packed_at_13`, `v72_get_multi_area_explore_percent_rsp_is_7858_with_the_areas_at_5_percent_8_retcode_10`; feature-exploration `the_multi_area_percent_request_answers_each_asked_list_pooled`
+  - see also: PLT-73, FEA-148
+  - [ ] **In-game:** with `log_packets = true`, open the bag and the map; each `GetMultiAreaExplorePercentReq` (27372) in the gate trace is answered by `GetMultiAreaExplorePercentRsp` (7858) with the same areas, and a scripted read of the exploration percent the bag or map page shows for those areas (such as 76 and 900) equals the reply's `area_explore_percent`, the pooled percent of the world owner's points.
 
 ### 15.14 Gadget wheel and portable waypoints
 Crates: proto, feature-widget, game (widget seam). Plans: 009, 072. Milestone: M8.
