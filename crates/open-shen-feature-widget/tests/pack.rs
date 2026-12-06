@@ -63,6 +63,20 @@ fn the_recovered_and_legacy_names_resolve_89_of_the_7_2_widgets() {
 }
 
 #[test]
+fn the_7_2_glasses_220133_sit_in_quick_use_with_no_kind() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let glasses = WidgetConfig::find(&data, ItemId(220133)).unwrap();
+
+    assert_eq!(glasses.kind, None);
+    assert_eq!(glasses.slots, [SlotTag::QuickUse]);
+    assert_eq!(glasses.group, CdGroupId(19));
+    assert_eq!(glasses.consume, ConsumeMode::Keep);
+}
+
+#[test]
 fn the_7_2_fireworks_tables_hold_18_fireworks_and_every_launch_param() {
     let Some(data) = real_pack() else {
         return;

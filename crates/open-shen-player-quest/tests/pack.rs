@@ -18,14 +18,14 @@ use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::vars::{VarOp, VarWrite, write_quest_vars};
 use open_shen_player_quest::{
-    BlockReason, Gate, PLUGIN, QUEST_BOOK, QuestTrigger, Startability, WorldReads, force_accept,
-    force_finish, set_global_var, startability, state, trigger,
+    BlockReason, Gate, HandlerKind, PLUGIN, QUEST_BOOK, QuestTrigger, Startability, WorldReads,
+    force_accept, force_finish, set_global_var, startability, state, trigger,
 };
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_resources::{
-    Area, LogicType, OverlaySource, QuestCond, QuestCondType, ResourcePack, ResourcesConfig,
-    TypeName,
+    Area, LogicType, OverlaySource, QuestCond, QuestCondType, QuestContentType, ResourcePack,
+    ResourcesConfig, TypeName,
 };
 use open_shen_types::{
     AvatarId, EntityId, GadgetId, ItemCount, ItemId, MainQuestId, QuestId, TalkId, Uid, UnixMillis,
@@ -470,8 +470,7 @@ fn the_bargain_main_is_startable() {
 }
 
 /// Mains whose step waits on a producer no plugin builds yet, by the name that refuses them.
-const UNBUILT_PRODUCER_MAINS: [(u32, &str); 4] = [
-    (7011, "unbuilt-widget-attach"),
+const UNBUILT_PRODUCER_MAINS: [(u32, &str); 3] = [
     (7013, "unbuilt-train-call-gadget"),
     (7016, "unbuilt-train-call-gadget"),
     (71139, "unbuilt-scenery-end"),
@@ -597,6 +596,32 @@ fn the_avatar_catch_mains_need_feature_widget_and_no_other_plugin() {
         if let Startability::Blocked(reasons) = with_widget {
             assert!(!reasons.iter().any(needs_any), "{main:?}: {reasons:?}");
         }
+    }
+}
+
+/// Waits at 701129 on widget 220133 sitting in a widget slot.
+const WIDGET_ATTACH_MAIN: MainQuestId = MainQuestId(7011);
+
+#[test]
+fn main_7011_needs_feature_widget_and_no_other_plugin() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let needs_any = |reason: &BlockReason| matches!(reason, BlockReason::NeedsPlugin { .. });
+    let widget_need = BlockReason::NeedsPlugin {
+        kind: HandlerKind::Content(QuestContentType::SpecificWidgetAttached),
+        plugin: "feature-widget",
+    };
+
+    let bare = startability(&data, WIDGET_ATTACH_MAIN, &[]);
+    let with_widget = startability(&data, WIDGET_ATTACH_MAIN, &["feature-widget"]);
+
+    let Startability::Blocked(reasons) = bare else {
+        panic!("7011 opens with no slot producer");
+    };
+    assert!(reasons.contains(&widget_need), "{reasons:?}");
+    if let Startability::Blocked(reasons) = with_widget {
+        assert!(!reasons.iter().any(needs_any), "{reasons:?}");
     }
 }
 

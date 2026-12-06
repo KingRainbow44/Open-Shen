@@ -426,6 +426,22 @@ mod tests {
     }
 
     #[test]
+    fn a_widget_with_no_known_kind_still_takes_its_slot() {
+        let mut harness = Harness::new();
+        harness.give(UNRESOLVED, 1);
+
+        let set = set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(UNRESOLVED, WidgetSlotOp::ATTACH),
+        );
+
+        assert_eq!(set, Retcode::SUCC);
+        assert_eq!(harness.slots().quick_use, Some(UNRESOLVED));
+        assert!(harness.effects().is_empty());
+    }
+
+    #[test]
     fn a_second_attach_avatar_widget_replaces_the_first_and_its_other_slot() {
         let mut harness = Harness::new();
         harness.give(BOTH_SLOTS, 1);

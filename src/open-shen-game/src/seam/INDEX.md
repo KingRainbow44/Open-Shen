@@ -1005,7 +1005,7 @@ and info hooks, and the moderation callout.
   `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
   `AllWidgetDataNotify`. With player-quest, `WidgetSlotsChanged` as the `SPECIFIC_WIDGET_ATTACHED`
   trigger and the `widget_attached` and `quick_use_widget` `WorldReads` over the player's slots, installed only with
-  world-gadget as well; the gate keeps that content's main refused (`unbuilt-widget-attach`).
+  world-gadget as well.
   The world gets feature-widget's `WidgetPlaceRead` over `widget/place.rs`.
 - `widget/avatar_capture.rs`: Linnea's own net, world-ability's `AvatarCaptureRequested` settled
   as a capture over its tags (`settle`, also the GM `widget catch`'s): `AvatarNets::check` (a

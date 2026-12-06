@@ -3934,3 +3934,13 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   twin) saw no load across a scene change, so the client either caches its scripts or loads a
   quest's share config only with the quest. Whether it loads `Q75145ShareConfig` at all is queued
   for an in-game lane with 7514502 accepted; no load would make 7514502's point 1 server data.
+- [12-06-2026] (09:08:42) On `fix/player-quest-widget-attach-220133`, QST-59: the pack now
+  holds the `ConfigWidgetNew` row of 220133 the 7.2 client keeps (`tags` `[ActionPanel]`,
+  `cdGroup` 19, its `$type` unresolved), so `SPECIFIC_WIDGET_ATTACHED` needs feature-widget again
+  and `UNBUILT_WIDGET_ATTACH` is gone. 7011 accepts with feature-widget loaded; 7016 stays
+  refused for the train call gadget. Feature-widget slots a widget of no known kind like any
+  other; only its quick use refuses it (`INVALID_WIDGET_MATERIAL_ID`). Tests
+  `a_widget_with_no_known_kind_still_takes_its_slot`,
+  `main_7011_needs_feature_widget_and_no_other_plugin` and
+  `the_7_2_glasses_220133_sit_in_quick_use_with_no_kind` (pack). In-game check under QST-59,
+  not run.
