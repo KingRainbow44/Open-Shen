@@ -4888,7 +4888,7 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   - unit-tested: resources `a_gadget_config_reads_its_initial_entity_tags_in_file_order`;
     world-gadget `a_group_gadget_appears_with_its_config_initial_tags_and_no_tag_notify`,
     `a_player_vehicle_spawns_with_its_config_initial_tags`
-  - [ ] **In-game:** on a pack edit adding `entityTags.initTags` to a gadget config of a group (no
+  - [x] **In-game:** on a pack edit adding `entityTags.initTags` to a gadget config of a group (no
     7.2 gadget config lists them), restart and load that group; the gadget's appear carries the
     tags in `tag_list` and no `EntityTagChangeNotify` follows.
 - [x] **WLD-410** Projector gadgets (`ProjectorOptionReq` 1140, answered on 6901 with the op and entity echoed): op 1 raises the screen (state 201), op 2 lowers it (state 0), each only from the other state; a home world, an unknown op, another gadget type or one outside a group (or whose group is gone) is `FAIL`, a missing entity or one that is not a gadget `ENTITY_NOT_EXIST`. A guest may operate it, as official; `[game.world] strict_projector_owner` (off by default) refuses a guest with `MP_NOT_IN_MY_WORLD`. Op 1 first stores the projector's entity id on its group, kept until the group unloads; a `Screen` gadget (type 59) appears with `ScreenInfo`: its script's first argument as `live_id` and its group's projector at its creation, never updated after, as official.
@@ -6471,7 +6471,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
     until it unloads; the cicins leave with the mage.
 - [x] **WLD-305** Monster spawns carry their config's initial entity tags.
   - unit-tested: world-gadget `a_group_monster_appears_with_its_config_initial_tags_and_no_tag_notify`
-  - [ ] **In-game:** on a pack edit adding `entityTags.initTags` to a monster config (no 7.2 one lists them), restart and `spawn` that monster or load its group; its appear carries the tags in `tag_list` and no `EntityTagChangeNotify` follows.
+  - [x] **In-game:** on a pack edit adding `entityTags.initTags` to a monster config (no 7.2 one lists them), restart and `spawn` that monster or load its group; its appear carries the tags in `tag_list` and no `EntityTagChangeNotify` follows.
 - [x] **WLD-429** A group monster whose script sets `isLightConfig` appears with `is_light` (official
   `Monster::toClient`); every other monster appears without it.
   - unit-tested: world-gadget `only_a_light_config_monster_appears_light`
@@ -7998,7 +7998,7 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
 - [x] **CMB-5** Monsters get curve-scaled base props at their level, the config's `isInvincible` and `isLockHP` in the base guard slots, and the level shows as `PROP_LEVEL` in their appear info.
   - unit-tested: world-combat `a_monster_at_level_90_gets_curve_scaled_base_props`, `a_monster_config_lock_and_invincible_set_the_base_slots`, `an_unknown_monster_fails_init`, `a_monster_first_recalc_sends_nothing`, `an_entity_with_a_creature_level_shows_it_as_prop_level`
   - [x] **In-game:** walk to a hilichurl camp of the world level's monster level; the name plate above a hilichurl shows that level.
-  - [ ] **In-game:** hit a monster whose config sets `isLockHP` (the Abyss Ice slime ball, `ConfigMonster_Abyss_Ice_01_SlimeBallV2`) until its bar should empty, walk out of view and back; the HP bar shows the same value as before the hits.
+  - [x] **In-game:** hit a monster whose config sets `isLockHP` (the Abyss Ice slime ball, `ConfigMonster_Abyss_Ice_01_SlimeBallV2`) until its bar should empty, walk out of view and back; the HP bar shows the same value as before the hits.
 - [x] **CMB-6** Monsters rescale for co-op: the `EntityMultiPlayerExcelConfigData` percent column (every `mpPropID`, 101-109 included) for the player count, rescaled with the HP ratio kept when players join or leave, and the official adjusted monster level formula.
   - unit-tested: world-combat `a_two_player_monster_gets_the_first_mp_percent_column`, `a_monster_naming_a_10x_mp_row_scales_by_the_player_count`, `refresh_mp_props_rescales_and_keeps_the_hp_ratio`, `refresh_mp_props_ignores_a_monster_without_an_mp_row`, `adjusted_level_follows_the_official_formula`, `a_non_positive_adjusted_level_falls_back_to_the_base_level`; resources `the_real_pack_finds_every_monsters_mp_prop_among_the_entity_multi_player_rows`
   - see also: MP-24, MP-26
