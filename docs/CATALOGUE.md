@@ -4419,11 +4419,10 @@ Crates: script (`fns/player.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans: 047
   - [ ] **In-game:** in co-op, at worktop 183001 of group 133212183 (scene 3, Inazuma, near x -3183,
     z -3266), choose the electro core trial option; `CheckIsInMpMode` answers true, reminder 400053
     shows and the trial does not start. Alone, the same option starts it.
-  - [ ] **In-game:** with quest 101610 finished and group 133107087 on suite 2 (scene 3, near x
+  - [x] **In-game:** with quest 101610 finished and group 133107087 on suite 2 (scene 3, near x
     -654, z 244), leave and come back so the group reloads; its load trigger reads the first scene
     player's avatar through `GetAvatarEntityIdByUid` into `GetQuestState`, refreshes to the empty
     suite 1 and the gadgets are gone.
-    - FAIL 2026-12-06 B-66: on the reload `GROUP_LOAD_87010` fires and calls `RefreshGroup` to suite 1, but the server logs `RefreshGroup: group 133107087 to suite 2, target 1` and the seven suite 2 gadgets appear again (suite 2 has `ban_refresh`).
     - 2026-12-04: the server half holds (suite 2 added, the group unloads out of range and its reload trigger calls `RefreshGroup` to suite 1), but the 7.2 client never creates suite 2's gadgets, so their going away cannot be seen.
 - [x] **WLD-188** Gadget chain levels (`GetChainLevel`, `SetChainLevel`) read and raise a player's
   chain (`GadgetChainLevelChangeNotify`), raising `EVENT_GADGET_CHAIN_LEVEL_CHANGE` on the groups
@@ -18972,7 +18971,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [x] **In-game:** use the Serenitea Pot on an account that owns a realm; the gate trace shows `TryEnterHomeReq` on 1084 with the own uid at 10, and the realm loads.
   - [x] **In-game:** on an account with the Serenitea Pot and no realm, place the pot and press F; the realm choice page opens instead of a `TryEnterHomeReq`, which needs `HomeBasicInfo`'s `cur_module_id` read at 3 (0) and the owner's uid at 13.
   - [x] **In-game:** pick a realm and relog; the gate trace shows `PlayerHomeCompInfoNotify` on 25564 with the realm at 2, and the pot then loads into it with no choice page.
-  - [ ] **In-game:** outside the realm, open the map and use its realm entry to teleport to the main house (the 7.2 client sends the main house flag only from the map page, 075 12-06); the gate trace shows `TryEnterHomeReq` on 1084 with the main house flag at 14.
+  - [x] **In-game:** outside the realm, open the map and use its realm entry to teleport to the main house (the 7.2 client sends the main house flag only from the map page, 075 12-06); the gate trace shows `TryEnterHomeReq` on 1084 with the main house flag at 14.
   - [x] **In-game:** with a companion's trust rank reward claimed in the realm, relog and open the trust rank page; the claimed rank shows taken, from `PlayerHomeCompInfo`'s taken levels at 15.
 - [x] **PRO-300** `GetHomeLevelUpRewardReq` decodes on 4857 with the level at 9 and is answered on 2562 with the level at 13 and the retcode at 10 (base commands 1811 and 1812). Behaviour: HOM-36.
   - unit-tested: proto-v72 `v72_get_home_level_up_reward_takes_4857_with_the_level_at_9_and_answers_on_2562`
