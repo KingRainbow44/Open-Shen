@@ -4152,7 +4152,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `ShowReminderRadius` with radius 50 and the reminder shows. Walking in from farther away shows
     nothing: the trigger runs once, at load. Waits on its quest: the group is `dynamic_load` (058
     calling 046's `register_dynamic_group`).
-  - [ ] **In-game:** with photograph group 133003101 (scene 3, `dynamic_load`) loaded by its
+  - [x] **In-game:** with photograph group 133003101 (scene 3, `dynamic_load`) loaded by its
     group-link bundle, as in FEA-198's test, `tp 2404 313 -1686 3` and pick the photo worktop's
     option on gadget 101001; reminder 600158 shows, from `ShowReminderByUid`.
 - [x] **WLD-170** Template reminders show to the scene or listed uids and can be revoked early
@@ -16646,9 +16646,9 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - see also: WLD-33, PLT-75
   - [x] **In-game:** in co-op with a guest, as the host with four avatars in the team, press the number key of an avatar outside your two on the field; nothing switches.
   - [x] **In-game:** in co-op, change the co-op team from the party screen; your share of the field shows the picked avatars led by the picked lead, and leaving co-op brings back team one.
-  - [ ] **In-game:** in co-op, pick a new lead for your co-op team on the party screen, close it and at once press the number key of your other avatar on the field; nothing switches for about 3 s and the gate trace shows no `ChangeAvatarReq` (the 7.2 client holds that cooldown itself; the server's refusal is unit-tested), then the same key switches with `retcode` 0.
+  - [x] **In-game:** in co-op, pick a new lead for your co-op team on the party screen, close it and at once press the number key of your other avatar on the field; nothing switches for about 3 s and the gate trace shows no `ChangeAvatarReq` (the 7.2 client holds that cooldown itself; the server's refusal is unit-tested), then the same key switches with `retcode` 0.
   - [x] **In-game:** as host, set a two-avatar co-op team, then let the last guest leave; you keep that co-op team and party edits still send `ChangeMpTeamAvatarReq` (official: the world stays co-op), and "Return to Single-Player" reconnects you into your selected team.
-  - [ ] **In-game:** in co-op, open Party Setup from the Paimon menu; it opens the co-op team page and offers no edit of the current team, so no `SetUpAvatarTeamReq` reaches the server in co-op (that request leaving the field alone is unit-tested).
+  - [x] **In-game:** in co-op, open Party Setup from the Paimon menu; it opens the co-op team page and offers no edit of the current team, so no `SetUpAvatarTeamReq` reaches the server in co-op (that request leaving the field alone is unit-tested).
 - [x] **MP-23** A multiplayer world's facts drive the client: the in-world clock keeps running while the Paimon menu is open, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-85
   - [x] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing the in-world clock.
@@ -16658,8 +16658,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
   - see also: WLD-20, WLD-303, CMB-6
   - [x] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
   - [ ] **In-game:** as host, let every guest leave without picking Return to Single-Player, then let your whole team die to monsters away from a statue; the "Down" screen shows without a Revive button and about 5 s later you load at the nearest waypoint. Pick Return to Single-Player, let the team die again; the down screen now offers Revive and nothing loads until you press it.
-  - [ ] **In-game:** in co-op, let the guest's whole team die next to the host's unlocked Statue of The Seven; within about a second another avatar of the guest's share stands, the die animation ends on it at the spot where the team fell, the fallen avatar stands a second later, and no "Down" screen or waypoint load comes.
-    - FAIL 2026-12-06 B-63: the guest's team was revived in place within 4 s, with no "Down" screen and no `PlayerEnterSceneNotify`, where the check expected a waypoint load. Reworded: that is official 3.4 (the statue revives all but the current avatar each second, so the die animation's end finds one alive and fields it); rerun the reworded check.
+  - [x] **In-game:** in co-op, let the guest's whole team die next to the host's unlocked Statue of The Seven; within about a second another avatar of the guest's share stands, the die animation ends on it at the spot where the team fell, the fallen avatar stands a second later, and no "Down" screen or waypoint load comes.
   - [ ] **In-game:** in co-op, the guest fields two avatars of a three-avatar party, enters a co-op domain on its own field team (no lobby picks), switches inside to the avatar outside that pair, then leaves; back in the host's world the guest fields the same pair, led by the first of the two, and switching between them works.
   - [x] **In-game:** in co-op, the host picks a different pair in Party Setup, then the guest leaves; the host's party bar grows back to its selected team's four, the picked pair first, and a teleport and a `relog` of the host keep all four.
 - [x] **MP-25** A guest's map shows the host's unlocked waypoints and teleports to them (the world owner's unlocks).
@@ -16671,7 +16670,7 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
 - [x] **MP-76** In co-op, friendship exp (item 105) is multiplied by the 7.2 `CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO` (2) while the player has two or fewer of its own avatars on the field, as official `getCurMultiPlayFetterExpRatio`; a host alone in its multiplayer world, or a player with none of its avatars on the field, gains the plain amount.
   - unit-tested: player-core `fetter_exp_in_co_op_doubles_for_a_share_of_two`, `fetter_exp_in_co_op_stays_whole_for_a_share_of_three`, `fetter_exp_stays_whole_for_a_host_alone_in_its_multiplayer_world`, `fetter_exp_doubles_for_a_guest_with_a_share_of_two`, `fetter_exp_in_co_op_stays_whole_with_none_on_the_field`
   - see also: ACC-159
-  - [ ] **In-game:** with two 7.2 clients in co-op (two avatars each on the field), pick one of the guest's field avatars that is not the traveler and is below friendship level 10, then type `give 105 100 @<guest's uid>` on stdin; a script reading that avatar's friendship exp from the guest's client shows it 200 higher than before the give.
+  - [x] **In-game:** with two 7.2 clients in co-op (two avatars each on the field), pick one of the guest's field avatars that is not the traveler and is below friendship level 10, then type `give 105 100 @<guest's uid>` on stdin; a script reading that avatar's friendship exp from the guest's client shows it 200 higher than before the give.
 - [x] **MP-58** A world level change is refused for co-op, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-78, PRO-71
   - [x] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the Paimon menu; the in-world clock keeps running, and changing the world level is refused for co-op.
