@@ -379,7 +379,7 @@ and info hooks, and the moderation callout.
   unlocks and friend option (`set_enter_option`) into the loaded home world or
   `RuntimeEnv::home_pending` (the latest per `HomeFact`) for `apply_pending` after a restore,
   the `AddHomeExp` executor (dropped with no home loaded), the console's `set_level_by_gm` (an unloaded
-  home started first, the owner's copy set too), the `FurnitureMakeHelp` offline op
+  home started first, the owner's copy set at once), the `FurnitureMakeHelp` offline op
   handler (the help's own time) and 075's `SendFurnitureHelp` sent as that op through multi as
   the visitor, multi's answer handed to 075's `make::help_sent`, and
   world-scene's `WorldSceneListSent` to every player in the owner's loaded home (skipped with none,

@@ -23,8 +23,8 @@ use open_shen_types::Uid;
 use open_shen_world_home::root::{HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{DjinnSpot as HomeDjinnSpot, OwnerShopCopy, owner_shop_info};
 use open_shen_world_home::{
-    HomeArrangementChanged, HomeComfortChanged, HomeLevel, HomeLevelChanged, HomeShopRefreshed,
-    add_home_exp, comfort, home_root, notify_basic_info,
+    HomeArrangementChanged, HomeComfortChanged, HomeLevelChanged, HomeShopRefreshed, add_home_exp,
+    comfort, home_root, notify_basic_info,
 };
 use open_shen_world_scene::events::WorldSceneListSent;
 use tracing::{debug, warn};
@@ -415,7 +415,7 @@ fn add_exp(world: &mut World, intent: AddHomeExp) {
     );
 }
 
-/// The console's `home level` on the player's own home, which is started here when not loaded.
+/// The console's `home level`: the owner's copy is set now, an unloaded home once started here.
 pub(crate) fn set_level_by_gm(
     world: &mut World,
     player: Entity,
@@ -425,40 +425,40 @@ pub(crate) fn set_level_by_gm(
         return Err(Retcode::FAIL);
     };
     if is_home_of(world, owner) {
-        set_home_level(world, owner, level);
-        return Ok(());
+        set_root_level(world, owner, level);
+    } else {
+        let facts = owner_facts(world, player);
+        if facts.module.is_none() {
+            return Err(Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME);
+        }
+        defer(world, move |cx| {
+            let env = cx.env().clone();
+            cx.env().login.spawn(async move {
+                let home = match start_home(&env, owner, Some(facts)).await {
+                    Ok(home) => home,
+                    Err(error) => {
+                        return warn!("home level {level} for {owner} copy only: {error}");
+                    }
+                };
+                let set = home.run(move |cx| set_root_level(cx.world, owner, level));
+                if let Err(error) = set.await {
+                    warn!("home level {level} for {owner} copy only: {error}");
+                }
+            });
+        });
     }
 
-    let facts = owner_facts(world, player);
-    if facts.module.is_none() {
-        return Err(Retcode::HOME_TARGE_PLAYER_HAS_NO_HOME);
-    }
-    defer(world, move |cx| {
-        let env = cx.env().clone();
-        cx.env().login.spawn(async move {
-            let home = match start_home(&env, owner, Some(facts)).await {
-                Ok(home) => home,
-                Err(error) => return warn!("home level {level} for {owner} dropped: {error}"),
-            };
-            let set = home.run(move |cx| set_home_level(cx.world, owner, level));
-            if let Err(error) = set.await {
-                warn!("home level {level} for {owner} not delivered: {error}");
-            }
-        });
-    });
+    // Set apart from `HomeLevelChanged`, whose route drops a lower rank and this repeat.
+    let exp = HomeSnapshot::of(world, player).exp;
+    snapshot::on_level_by_gm(world, player, level, exp);
 
     Ok(())
 }
 
-/// The owner's copy is set apart from `HomeLevelChanged`, whose route drops a lower rank.
-fn set_home_level(world: &mut World, owner: Uid, level: u32) {
-    let Some(change) = open_shen_world_home::set_level_by_gm(world, level) else {
-        return warn!("home level {level} for {owner} refused: no such level");
-    };
-    let HomeLevel { level, exp } = change.after;
-    on_owner(world, owner, move |world, player| {
-        snapshot::on_level_by_gm(world, player, level, exp);
-    });
+fn set_root_level(world: &mut World, owner: Uid, level: u32) {
+    if open_shen_world_home::set_level_by_gm(world, level).is_none() {
+        warn!("home level {level} for {owner} refused: no such level");
+    }
 }
 
 /// Official `onHelpPlayer`: queued for the owner, whose game applies it now if the owner is online.
@@ -559,11 +559,11 @@ mod tests {
     use open_shen_ecs::world::WorldInit;
     use open_shen_proto::game::{
         FriendEnterHomeOption, FurnitureCurModuleArrangeCountNotify, HomeComfortInfoNotify,
-        HomeMarkPointNotify, PlayerHomeCompInfoNotify,
+        HomeMarkPointNotify, HomeResourceNotify, PlayerHomeCompInfoNotify,
     };
     use open_shen_resources::{HomeLevelRow, HomeTables, ResourcePack, Table};
     use open_shen_types::SceneId;
-    use open_shen_world_home::HomeWeekClock;
+    use open_shen_world_home::{HomeLevel, HomeWeekClock};
 
     use super::*;
     use crate::config::LoginSaveConfig;
@@ -876,17 +876,27 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_gm_level_in_the_owners_home_lowers_the_home_and_the_owners_copy() {
+    async fn a_gm_level_in_the_owners_home_lowers_the_home_and_the_owners_copy_once() {
         let mut env = env();
         env.data = Arc::new(ranks_pack());
         let home = env.directory.get_or_start(HOME, &env);
 
-        let (set, copy, level) = home
+        let (set, copy, level, notifies) = home
             .run(|cx| {
                 let player = spawn_player(cx.world, OWNER).unwrap();
                 snapshot::on_level(cx.world, player, 10, 0);
+                let root = home_root(cx.world).unwrap();
+                cx.world
+                    .entity_mut(root)
+                    .insert(HomeLevel { level: 10, exp: 0 });
+                cx.world.resource_mut::<Outbox>().take();
+
                 let set = set_level_by_gm(cx.world, player, 9);
-                (set, trust_level(cx.world), home_level(cx.world))
+                cx.settle();
+
+                let sent = cx.world.resource_mut::<Outbox>().take();
+                let notifies = of::<HomeResourceNotify>(&sent).len();
+                (set, trust_level(cx.world), home_level(cx.world), notifies)
             })
             .await
             .unwrap();
@@ -894,14 +904,15 @@ mod tests {
         assert_eq!(set, Ok(()));
         assert_eq!(copy, 9);
         assert_eq!(level.map(|level| level.level), Some(9));
+        assert_eq!(notifies, 1);
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_gm_level_outside_the_home_starts_it_and_lowers_the_owners_copy() {
+    async fn a_gm_level_outside_the_home_lowers_the_owners_copy_at_once_and_starts_the_home() {
         let (env, _homes) = hosting().await;
         let big = owner_online(&env).await;
 
-        let set = big
+        let (set, copy) = big
             .run(|cx| {
                 let player = cx.world.resource::<PlayerIndex>().get(OWNER).unwrap();
                 let realm = ArrangementFacts {
@@ -910,28 +921,28 @@ mod tests {
                 };
                 snapshot::on_arrangement(cx.world, player, realm);
                 snapshot::on_level(cx.world, player, 10, 0);
-                set_level_by_gm(cx.world, player, 9)
+                let set = set_level_by_gm(cx.world, player, 9);
+                (set, trust_level(cx.world))
             })
             .await
             .unwrap();
         assert_eq!(set, Ok(()));
+        assert_eq!(copy, 9);
 
-        let (copy, level) = within(async {
+        let level = within(async {
             loop {
-                let copy = big.run(|cx| trust_level(cx.world)).await.unwrap();
-                let level = match env.directory.get(HOME) {
-                    Some(home) => home.run(|cx| home_level(cx.world)).await.unwrap(),
-                    None => None,
-                };
-                if copy == 9 && level.is_some_and(|level| level.level == 9) {
-                    return (copy, level);
+                if let Some(home) = env.directory.get(HOME) {
+                    let level = home.run(|cx| home_level(cx.world)).await.unwrap();
+                    if let Some(level @ HomeLevel { level: 9, .. }) = level {
+                        return level;
+                    }
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(1)).await;
             }
         })
         .await;
-        assert_eq!(copy, 9);
-        assert_eq!(level.map(|level| level.level), Some(9));
+        let copy = big.run(|cx| trust_level(cx.world)).await.unwrap();
+        assert_eq!((level.level, copy), (9, 9));
     }
 
     #[tokio::test(start_paused = true)]
