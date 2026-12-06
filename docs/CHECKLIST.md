@@ -588,6 +588,7 @@ queued: builds, client recovery by method, then server data.
 ### Waiting
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 - [ ] build (a pack `ConfigWidgetNew` row for widget 220133 as the 7.2 client holds it, `tags` `[ActionPanel]` and `cdGroup` 19, then lifting `UNBUILT_WIDGET_ATTACH`, 059 12-06): QST-59 (test)
+- [ ] build (the pack's `BinOutput/Scene/LevelLayout` from the 7.2 client data, block `min` and `max` renamed from `cityDeltaOffset` and `cityDeltaRotation`, and official `Scene::getAreaLevel` reading it, 045 12-06): CMB-109 (test)
 - [ ] build (who holds item 206, the pose shop coin: the 7.2 client reads it from `PLAYER_ROLE_COMBAT_COIN` (10053), the prop the Theater's run coin writes here; 055 open question 1): FEA-40 (test)
 
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
@@ -626,7 +627,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its capacity is the wiki's three, `Fishtank.json` unreadable in the dump): HOM-56 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its born map, water height, fish scale and pose, `Fishtank.json` unreadable in the dump): HOM-56 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether it boards a saurian through the vehicle interact world-gadget hears): QST-59 (test), QST-286 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; a monster's own level stands in, other targets get none, 045): CMB-109 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which of `EvtBeingHealedNotify`'s floats at 9 and 12 the heal number shows; its heal tag and its bool at 13 are read, 043 12-03): CMB-174 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether a vehicle landing's x and z are 0; 20 and 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` 84 both keep them, 048 12-03): WLD-400 (test)

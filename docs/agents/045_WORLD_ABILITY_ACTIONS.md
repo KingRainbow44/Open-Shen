@@ -3961,3 +3961,16 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
   `kill_self_runs_a_monster_s_die_hooks_before_it_leaves` and
   `a_second_kill_self_in_one_chain_leaves_the_target_to_its_death`, seen failing first;
   `the_last_group_monster_s_kill_self_clears_the_group_once` pins the group clear.
+- [12-06-2026] (08:10:00) On `docs/client-recovery-12-06-4`, CMB-109, client recovery (the 7.2
+  client's data, nothing for 079): the scene level layout official `Scene::getAreaLevel` reads is
+  client data the pack's source holds and the pack drops. animegamedata2 carries
+  `BinOutput/Scene/LevelLayout/scene<N>_levelLayout.json` for scenes 1, 3, 4, 5, 6, 7, 9, 10, 11
+  and 100 (174 blocks, 343 level areas), official 3.4's `ConfigLevelLayout` shape with two keys
+  misnamed by the dump's name map: a block's `min` and `max` read as `cityDeltaOffset` and
+  `cityDeltaRotation` (scene 3's first block is official 3.4's, x 1024 to 2048, z -2048 to -1024).
+  `levelAreas` keep `id`, `level`, `priority` (63 areas; absent reads 0) and `polygonData`
+  (`minArea`, `maxArea`, `roadPoints`); `polygonAreaType` is absent, so every area reads as
+  official's `POLYGON_AREA_TYPE_INSIDE`. Built next: the pack takes the folder with the two keys
+  renamed, and resources and world-ability answer `Scene::getAreaLevel` (the blocks holding the
+  position, then the highest-priority area whose polygon holds it, a tie to the higher level)
+  for the override map's -1.
