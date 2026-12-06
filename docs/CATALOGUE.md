@@ -11519,8 +11519,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - unit-tested: player-watcher `consume_resin_counts_only_original_resin_paid`, `the_reunion_gift_kinds_are_recovered_a_leaf_and_a_resin_spend`
   - crates: player-watcher (`table/item.rs`)
   - see also: FUT-13
-  - [ ] **In-game:** with a `battle-pass` calendar entry set through admin, clear a domain for 20 Original Resin; mission 72004 shows 20/150 and cross mission 73006 20/1200. Claim a normal boss's reward for 40 more; they show 60/150 and 60/1200, and a relog keeps both.
-    - FAIL 2026-12-06 B-72: the domain (+20) and boss (+40) claims count on 72004 and 73006, but 72004 kept counting once `FINISHED`: 160 of 150, then 200 of 150 after a relog.
+  - [x] **In-game:** with a `battle-pass` calendar entry set through admin, clear a domain for 20 Original Resin; mission 72004 shows 20/150 and cross mission 73006 20/1200. Claim a normal boss's reward for 40 more; they show 60/150 and 60/1200, and a relog keeps both.
 - [x] **FEA-47** Monster-death and weekly boss missions count for every player who fought the monster, host and guest alike in co-op (`MpMonsterKilled`, `BossKilledByHate`).
   - crates: player-watcher, game (`seam/watcher.rs`)
   - [ ] **In-game:** in co-op, defeat the open-world weekly boss of scene 3 group 133002259 (config
