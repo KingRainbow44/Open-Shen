@@ -12576,8 +12576,10 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     timer runs on game time as official's does. Teleport back to Teyvat
     (scene 3): a notify without `is_enabled` comes and the group is taken off the team. The crystal
     (var 2501) has no HUD meter of its own: it is the meter of gadget 220049 (`meterType`
-    `MichiaeMatsuriCrystalEnergy`), drawn only with that gadget in the quick-use slot
-    (`give 220049 1`). The dark pressure tip's text is the client's own; no message carries it.
+    `MichiaeMatsuriCrystalEnergy`), drawn only with that gadget in the quick-use slot: type
+    `time set 2022-03-01T00:00:00+08:00` (220049's material delete row expires it on 2022-03-30,
+    so a grant after that date is deleted at once), then `give 220049 1`, and `time reset` once
+    the check is done. The dark pressure tip's text is the client's own; no message carries it.
     - FAIL 2026-12-03 V-1: every packet as expected, but no dark pressure or crystal meter drew at the waypoint, only a purple screen-edge tint. Fixed for rerun once the mapping in the waiting line lands: the notify now carries each var's base and maximum (official `fillVarList`), and the 7.2 mapping dropped `is_enabled`, so the client discarded the play.
   - [x] **In-game:** teleport to a waypoint of the event scene 7; after `PostEnterSceneRsp` the
     gate trace shows `ServerGlobalValueChangeNotify` on the team entity for
@@ -12588,8 +12590,10 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     `SetDarkPressureLevel`, level 1 or more); each second's `RegionalPlayInfoNotify` shows var
     2500 rising and var 2501 falling, `SGV_MichiaeMatsuri_DarkPressure` steps up with each started
     10 of the total, and the HUD's dark pressure number (`value + base_value`, rounded) moves with
-    var 2500. With gadget 220049 in the quick-use slot (`give 220049 1`), its meter falls with var
-    2501; without it no crystal meter draws. Keep the client unpaused, or the notifies wait. Note
+    var 2500. With gadget 220049 in the quick-use slot (`time set 2022-03-01T00:00:00+08:00`
+    first, as its material delete row expires it on 2022-03-30, then `give 220049 1`), its meter
+    falls with var 2501; without it no crystal meter draws. Type `time reset` after. Keep the
+    client unpaused, or the notifies wait. Note
     whether the rates look right: the split of the six
     `CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_REGIONAL_PLAY_PARAMS` slots into the two timers is
     built on an assumed order (client recovery).
@@ -17158,7 +17162,7 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - [x] **In-game:** log in, then fetch the gate's `/metrics`; the `open_shen_gate_*` drop and peak series are present.
 - [x] **PLT-84** Live protocol fixes without a rebuild: `proto remap` moves one field of one version to another number, `proto clear` restores the compiled numbers, from stdin or `R.gate.{id}.proto.*`; with the `runtime-schema` feature `proto load` loads a `.proto` directory and reports its warnings.
   - unit-tested: gate `remap_moves_a_field_for_the_named_version`, `clear_remaps_restores_the_compiled_numbers`, `a_remap_of_an_unknown_field_is_refused`, `a_remap_to_a_number_protobuf_cannot_carry_is_refused`, `load_schema_without_the_runtime_schema_feature_is_refused`, `load_schema_returns_the_report_warnings`, `stdin_line_parses_into_a_remap_command`, `broker_requests_for_an_unknown_version_are_answered_fail`
-  - [ ] **In-game:** while logged in, remap one field of a message the client sends often to a wrong number through stdin, then clear the remaps; the gate logs both commands, the message decodes wrongly while the remap is in place and correctly again after the clear, and the session stays up.
+  - [ ] **In-game:** while logged in, remap one field of a message the client sends often to a wrong number with `open-shen-cli proto remap v72 <Message>.<field>=<number>` (on the all-in-one server stdin reaches only the game console), for example `PingReq.client_time` to a number it does not use, then clear the remaps with `open-shen-cli proto clear v72`; the gate logs both commands, the message decodes wrongly while the remap is in place and correctly again after the clear, and the session stays up.
   - [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.remap` moving a field the client sends at login to its own v72 number; the reply is `SUCC` and the client still logs in.
   - [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.load_schema` with the protocol's `v72/proto` directory; the reply is `SUCC` with the build's warnings, and a fresh login still spawns the avatar.
 
