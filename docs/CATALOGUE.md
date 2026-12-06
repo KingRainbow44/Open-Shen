@@ -7889,7 +7889,7 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     1`; the world turns to co-op and the player lands on the born point 413073. Mid-battle walk
     out of the area; within 5 s the player is back on the born point, as when the client reports
     leaving the region.
-  - [ ] **In-game:** `sceneplay close 2` during an Aster battle, then log out without moving
+  - [x] **In-game:** `sceneplay close 2` during an Aster battle, then log out without moving
     (a move after the close overwrites the spot, as official) and log in; the owner stands at
     the safe point 413074.
   - [ ] **In-game:** during an Aster battle with a buff picked, the guest enters a domain; every
@@ -7897,7 +7897,7 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     included (official), so within 5 s the guest lands on the born point and its buff still
     applies. The guest then leaves the world; the host gets one `DelScenePlayTeamEntityNotify`
     with the guest's play team entity.
-  - [ ] **In-game:** during a started Aster battle, let the whole team die to monsters; the
+  - [x] **In-game:** during a started Aster battle, let the whole team die to monsters; the
     revive lands the player on the play's reborn point 413074, not the nearest waypoint. After
     the battle ends, a team death revives at the nearest waypoint again.
 
@@ -9385,8 +9385,8 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
     - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** with a step holding an exclusive NPC running, relog; a step of another main listing that NPC still waits until the first ends.
     - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
-  - [ ] **In-game:** with a step holding a daily NPC (`isDaily`) its share config does not place running, take a step of another main listing that NPC; it waits until the first ends.
     - unblocked 12-06: the live pack carries `BinOutput/Scene/SceneNpcBorn` (the 7.2 client's 41 scene files), and the step lists are in its `Server/QuestAccept.json` (12-04)
+  - [x] **In-game:** with a step holding a daily NPC (`isDaily`) its share config does not place running, take a step of another main listing that NPC; it waits until the first ends.
   - [ ] **In-game:** with a step holding an exclusive NPC running, open in the quest log a fixed quest of another main, not yet accepted, whose step lists that NPC; the client sends `GetQuestLackingResourceReq` for it, the reply lists the NPC with the holding step in `lacked_npc_map`, and the tracker shows the lacking hint.
     - unblocked 12-04: the live pack's `Server/QuestAccept.json` carries the lists (9,736 steps with exclusive NPCs, 1,155 with exclusive places, 147 with shared NPCs)
   - [ ] **In-game:** with a step holding an exclusive NPC running, accept a fixed quest of another main whose step lists that NPC; its `QuestListUpdateNotify` quest carries the NPC with the holding step in `lacking_resource_info`, the quest log shows the lacking hint without sending `GetQuestLackingResourceReq`, and once the holder ends the step starts and is sent without the lists.
@@ -10623,7 +10623,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - plan: 061 (task "032 routes into `feed`")
   - [ ] **In-game:** with hidden achievement 81005 (`SIT_DOWN_IN_POINT` scene 3, `SitPointOnStatue_ForAchievement`) open, sit on the seat in the hands of Mondstadt's Statue of the Anemo Archon (scene 3, near 2318, 270, -755); 81005 completes. Sitting on any other bench leaves it open.
     - FAIL 2026-12-03 B-14: SLOW, the seat marker shows on the palm but no Sit prompt appears.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2011001 2011 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (activity 2011 lists watcher 12011305, `CAPTURE_ENV_ANIMAL_REACH_NUM` 28050105, 8), relog, `spawn monster 28050105 1` and catch the wisp by hand (its interact prompt; `widget catch` is Linnea's net and refuses any other avatar); the watcher moves by one, and catching a lizard leaves it.
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2011001 2011 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (activity 2011 lists watcher 12011305, `CAPTURE_ENV_ANIMAL_REACH_NUM` 28050105, 8), relog, `spawn monster 28050105 1` and catch the wisp by hand (its interact prompt; `widget catch` is Linnea's net and refuses any other avatar); the watcher moves by one, and catching a lizard leaves it.
 - [x] **QST-252** `TELEPORT_WITH_CERTAIN_PORTAL` moves its watcher as official `jumpToScene`: a transfer to scene point p0 of the main world scene (3) adds one when it starts.
   - unit-tested: world-scene `a_transfer_to_a_point_tells_who_jumped_where`; player-watcher `teleport_with_certain_portal_counts_its_point_in_the_main_scene_only`
   - [x] **In-game:** with hidden achievement 81004 (`TELEPORT_WITH_CERTAIN_PORTAL` 25) open, walk into the portal of scene 3 point 25 (gadget 70110003, area 1); 81004 completes.
@@ -13402,7 +13402,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5177001 5177 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog; the gate trace shows one `ActivityUpdateWatcherNotify` for watcher 1517701 at 0 of 0, `GetActivityInfoRsp` lists it at 0 of 0 and not taken, and claiming it (`ActivityTakeWatcherRewardReq`) pays reward 3089001 once.
   - [x] **In-game:** schedule an activity with watchers, complete one watcher's goal and claim it in
     the events menu; the reward items appear in the bag and the claim button turns to claimed.
-  - [ ] **In-game:** finish one watcher of a scheduled activity and claim it alone (7.2
+  - [x] **In-game:** finish one watcher of a scheduled activity and claim it alone (7.2
     `ActivityTakeWatcherRewardReq`, 1504); its reward arrives and only it turns claimed.
     - Fixed for rerun: the 7.2 events page of activity 5177 (`NEW_ACTIVITY_FURNITURE_BROADCAST`)
       draws a claim button for its one watcher (1517701, player level 5); run
@@ -18766,11 +18766,11 @@ Crates: proto, feature-gacha, feature-shop. Plans: 009, 063, 064. Milestone: M8.
   - [x] **In-game:** on an account with hidden quest 35901 finished (the prologue finishes it at sub quest 30904; otherwise `quest accept 35901 --force`, then `quest finish 35901`), talk to Marjorie in Mondstadt and pick "Browse items."; the gate trace shows `NpcTalkReq` 40192 then 41707, and the souvenir shop opens (`GetShopReq` with shop type 1002).
 - [x] **PRO-297** `BatchBuyGoodsReq` decodes on 1447 with the goods list at 11 and the shop type at 13, as the 7.2 shop module's batch buy and the Beyond exchange shop's coin buy send it; the uint32 at 9 neither sender sets stays unmapped. Behaviour: FEA-38.
   - unit-tested: proto-v72 `v72_batch_buy_goods_req_is_1447_with_the_list_at_11_and_the_shop_type_at_13`
-  - [ ] **In-game:** in the card game shop, select several card goods and buy them together; the gate trace shows `BatchBuyGoodsReq` on 1447 with the shop type at 13 and one entry per goods at 11, never undecodable, answered by `BatchBuyGoodsRsp` on 1773.
     - Fixed for rerun: the card shop opens from Prince's (NPC 1713) talk option "View the Card
       Shop's Commodities." (7.2 talks 6171304 and 6171308, both under his free talk 6171301), which
       the client lists only with open state 3309 open (quest 7066521 finished) and whose shop tab
       needs 3311 (card game level 1); with both open, talk to Prince at the Cat's Tail counter.
+  - [x] **In-game:** in the card game shop, select several card goods and buy them together; the gate trace shows `BatchBuyGoodsReq` on 1447 with the shop type at 13 and one entry per goods at 11, never undecodable, answered by `BatchBuyGoodsRsp` on 1773.
 - [x] **PRO-302** `GetActivityShopSheetInfoReq` decodes on 26076 with the shop type at 1, as the 7.2 activity shop page sends it on opening, and is answered on 29854. Behaviour: FEA-41.
   - unit-tested: proto-v72 `v72_get_activity_shop_sheet_info_req_is_26076_with_the_shop_type_at_1`
   - [ ] **In-game:** with an activity shop's schedule open (FEA-41's calendar entry), open that shop from its event page; the gate trace shows `GetActivityShopSheetInfoReq` on 26076 with the shop type at 1, never undecodable, answered by `GetActivityShopSheetInfoRsp` on 29854.
