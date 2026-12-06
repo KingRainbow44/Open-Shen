@@ -6468,6 +6468,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
     `monster_extraction_reads_mark_flag_and_zero_without_one`
   - [ ] **In-game:** walk to group 133004163 (scene 3) until config 163001 (monster 28023001)
     appears; its `SceneEntityAppearNotify` carries `mark_flag` 1.
+    - FAIL 2026-12-06 C-46: on a walk (and a teleport) onto group 133004163 nothing loaded it (`dynamic_load = true` in block 3004): no log line names the group, no appear carries config 163001 and no 28023001 shows on the client.
 - [x] **WLD-431** A monster appears with the attack target its authority client last set (official
   `SceneMonsterInfo.attack_target_id`), 0 before any.
   - unit-tested: world-gadget `a_monster_appears_with_the_attack_target_its_client_last_set`
@@ -6642,7 +6643,7 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_policy_kill_keeps_a_suite_gadget_leaving_without_a_death_dead`; resources
     `a_7_2_summon_reads_its_alive_by_owner_key`,
     `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`
-  - [ ] **In-game:** `spawn monster 23040101 1 1 --ahead 5 @<uid>` (the Cryo Cicin Mage), let her
+  - [x] **In-game:** `spawn monster 23040101 1 1 --ahead 5 @<uid>` (the Cryo Cicin Mage), let her
     summon her cicins (26060301), then `kill <her entity id> @<uid>` (ACC-343) so only she is
     killed; the cicins die with her.
   - [x] **In-game:** trigger a group whose script removes one of its starting gadgets by config
