@@ -4878,7 +4878,7 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
   - unit-tested: resources `a_gadget_config_reads_its_initial_entity_tags_in_file_order`;
     world-gadget `a_group_gadget_appears_with_its_config_initial_tags_and_no_tag_notify`,
     `a_player_vehicle_spawns_with_its_config_initial_tags`
-  - [ ] **In-game:** on a pack edit adding `entityTags.initTags` to a gadget config of a group (no
+  - [x] **In-game:** on a pack edit adding `entityTags.initTags` to a gadget config of a group (no
     7.2 gadget config lists them), restart and load that group; the gadget's appear carries the
     tags in `tag_list` and no `EntityTagChangeNotify` follows.
 - [x] **WLD-410** Projector gadgets (`ProjectorOptionReq` 1140, answered on 6901 with the op and entity echoed): op 1 raises the screen (state 201), op 2 lowers it (state 0), each only from the other state; a home world, an unknown op, another gadget type or one outside a group (or whose group is gone) is `FAIL`, a missing entity or one that is not a gadget `ENTITY_NOT_EXIST`. A guest may operate it, as official; `[game.world] strict_projector_owner` (off by default) refuses a guest with `MP_NOT_IN_MY_WORLD`. Op 1 first stores the projector's entity id on its group, kept until the group unloads; a `Screen` gadget (type 59) appears with `ScreenInfo`: its script's first argument as `live_id` and its group's projector at its creation, never updated after, as official.
@@ -6454,7 +6454,7 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
     until it unloads; the cicins leave with the mage.
 - [x] **WLD-305** Monster spawns carry their config's initial entity tags.
   - unit-tested: world-gadget `a_group_monster_appears_with_its_config_initial_tags_and_no_tag_notify`
-  - [ ] **In-game:** on a pack edit adding `entityTags.initTags` to a monster config (no 7.2 one lists them), restart and `spawn` that monster or load its group; its appear carries the tags in `tag_list` and no `EntityTagChangeNotify` follows.
+  - [x] **In-game:** on a pack edit adding `entityTags.initTags` to a monster config (no 7.2 one lists them), restart and `spawn` that monster or load its group; its appear carries the tags in `tag_list` and no `EntityTagChangeNotify` follows.
 - [x] **WLD-429** A group monster whose script sets `isLightConfig` appears with `is_light` (official
   `Monster::toClient`); every other monster appears without it.
   - unit-tested: world-gadget `only_a_light_config_monster_appears_light`
