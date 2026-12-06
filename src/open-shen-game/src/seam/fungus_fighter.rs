@@ -62,13 +62,16 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    use open_shen_feature_activity::fungus_fighter::is_captured;
+    use open_shen_feature_activity::fungus_fighter::{capture_by_gm, cultivate_by_gm, is_captured};
     use open_shen_feature_activity::{ActivityId, RawActivityEntry, apply_calendar};
+    use open_shen_player_quest::state::QuestState;
+    use open_shen_player_quest::{Gate, force_accept, state};
     use open_shen_resources::{
-        ActivityTables, FungusCampRow, FungusRow, FungusTables, NewActivityRow, NewActivityType,
-        ResourcePack, Table, TypeName,
+        ActivityTables, FungusCampRow, FungusCultivateRow, FungusRow, FungusTables, MainQuestRow,
+        NewActivityRow, NewActivityType, QuestContent, QuestContentType, QuestTables, ResourcePack,
+        SubQuestRow, Table, TypeName,
     };
-    use open_shen_types::UnixMillis;
+    use open_shen_types::{MainQuestId, QuestId, UnixMillis};
 
     use super::*;
     use crate::runtime::testing::{LEVEL, fixture_pack};
@@ -99,11 +102,18 @@ mod tests {
             unlock_day: 1,
             ..FungusCampRow::default()
         };
+        let cultivate = FungusCultivateRow {
+            cultivate_id: 1,
+            fungus_id: 4,
+            min_step: 1,
+            task_id: CULTIVATE_TASK,
+        };
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![activity]).unwrap(),
             fungus: FungusTables {
                 fungus: Table::from_rows("fungus", vec![fungus]).unwrap(),
                 camps: Table::from_rows("camps", vec![camp]).unwrap(),
+                cultivates: Table::from_rows("cultivates", vec![cultivate]).unwrap(),
                 ..FungusTables::default()
             },
             ..ActivityTables::default()
@@ -164,6 +174,84 @@ mod tests {
 
         let activity = ActivityId(FUNGUS);
         assert_eq!(is_captured(&world, player, activity, MONSTER), Some(true));
+    }
+
+    /// The 7.2 step waiting on fungus 1's first cultivation, `[2017, 4008120]`.
+    const CULTIVATE_STEP: QuestId = QuestId(4_008_116);
+    const CULTIVATE_TASK: u32 = 4_008_120;
+
+    fn cultivate_pack() -> ResourcePack {
+        let mut pack = pack();
+        let content = QuestContent {
+            kind: TypeName::Known(QuestContentType::ActivityTriggerUpdate),
+            params: vec![i64::from(FUNGUS), i64::from(CULTIVATE_TASK)],
+            count: 1,
+            ..QuestContent::default()
+        };
+        let step = SubQuestRow {
+            id: CULTIVATE_STEP,
+            main: MainQuestId(40_081),
+            order: 16,
+            finish_cond: vec![content],
+            ..SubQuestRow::default()
+        };
+        let main = MainQuestRow {
+            id: MainQuestId(40_081),
+            ..MainQuestRow::default()
+        };
+        pack.set_quest(QuestTables::new(
+            Table::from_rows("mains", vec![main]).unwrap(),
+            Table::from_rows("subs", vec![step]).unwrap(),
+            Table::default(),
+            Table::default(),
+        ));
+        pack
+    }
+
+    #[test]
+    fn the_gm_cultivation_finishes_the_step_waiting_on_its_task() {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(open_shen_world_play::PLUGIN);
+        registrar.add(open_shen_player_quest::PLUGIN);
+        registrar.add(open_shen_feature_activity::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: OWNER,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(cultivate_pack()),
+            now: NOW,
+        };
+        let parts = registry.new_world(&init, &|_| {});
+        let (mut world, mut react) = (parts.world, parts.react);
+        let player = registry
+            .restore_player(
+                &mut world,
+                OWNER,
+                &SaveEnvelope::default(),
+                WorldRole::Owner,
+            )
+            .unwrap();
+        let mut settled = |world: &mut World| {
+            settle(
+                world,
+                registry.routes(),
+                &mut react,
+                SettleLimits::default(),
+            );
+        };
+
+        open(&mut world);
+        force_accept(&mut world, player, CULTIVATE_STEP, Gate::Skip).unwrap();
+        settled(&mut world);
+        capture_by_gm(&mut world, player, 4).unwrap();
+        cultivate_by_gm(&mut world, player, 1, 1).unwrap();
+        settled(&mut world);
+
+        assert_eq!(state(&world, player, CULTIVATE_STEP), QuestState::Finished);
     }
 
     #[test]
