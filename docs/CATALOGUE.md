@@ -17018,6 +17018,7 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
   - [x] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, log in on a fresh client install; no agreement dialog blocks the login and the log has no `unhandled` line for `/mdk/agreement/api/`.
 - [x] **PLT-247** The risk check (`POST /account/risky/api/check`) answers no risk, so the login shows no captcha.
   - [ ] **In-game:** with sdk debug logging, log in by password; no captcha appears and the log shows `/account/risky/api/check` answered, with no `unhandled` line for it.
+    - FAIL 2026-12-06 A-44: no captcha, but the 7.2 password login (`ma-passport/api/appLoginByPassword`) never requests `/account/risky/api/check`, so the log has no answer for it; its Other Account logout `ma-passport/api/logout` is unhandled (404).
 - [x] **PLT-248** The login alert announcement and picture (`getAlertAnn`, `getAlertPic`) answer empty, so no alert pops up.
   - [x] **In-game:** with sdk debug logging, reach the door screen; no alert popup shows and the log has no `unhandled` line for `getAlertAnn` or `getAlertPic`.
 - [x] **PLT-249** The client's telemetry sinks (`/sdk/dataUpload`, `/crash/dataUpload`, `/apm/dataUpload`, `/common/h5log/log/batch`, `/log`, `/log/sdk/upload`, `/h5/upload`) are accepted and dropped.
