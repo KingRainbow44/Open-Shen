@@ -195,9 +195,11 @@ the refused ones to the lists below, so a new row or a new class shows.
   for its feature.
 - An activity's own counter (official `addActivityCoin`, `addActivityGeneralCoin` and each
   activity's `add*`): the ones a kind keeps (114, 119, 122, 129, 130, 132 to 134, 147 to 150,
-  109, 110) and the `ActivityCoins` ones (062), 168 among them (assumption, below). The rest
+  109, 110) and the `ActivityCoins` ones (062), 168 among them (assumption, below), and the
+  Lantern Rite coins A to C (137 to 139, official `LanternRiteActivity`'s, owned by the 2402
+  kind; 138 was refused until a bundle roll held it, 12-06). The rest
   stay refused: official refuses each while its activity is absent, and no kind on main keeps
-  them: 111 to 113, 116, 118, 120, 124 to 126, 131, 135, 136, 138, 140, 141, 143 to 145, 153,
+  them: 111 to 113, 116, 118, 120, 124 to 126, 131, 135, 136, 140, 141, 143 to 145, 153,
   and 117 (the mechanicus comp's coin).
 - Refused by official 3.4 itself, so refused here: 108 (aster progress), 123, 142, 155 and 156
   (no `addVirtualItem` case).

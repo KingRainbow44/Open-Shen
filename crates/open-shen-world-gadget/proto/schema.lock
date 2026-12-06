@@ -42,9 +42,17 @@ message GadgetPartBin
   field 101 worktop WorktopPartBin implicit
   field 102 platform PlatformPartBin implicit
   field 103 blossom_chest BlossomChestPartBin implicit
+  field 104 general_reward GeneralRewardPartBin implicit
   field 105 fish_pool FishPoolPartBin implicit
   field 108 boss_chest BossChestPartBin implicit
   field 109 custom_tree CustomTreePartBin implicit
+message GeneralRewardPartBin
+  field 2 resin uint32 implicit
+  field 3 dead_time uint32 implicit
+  field 5 remain_uid_list uint32 repeated
+  field 7 qualify_info_map map<uint32,RewardPartBin> repeated
+  field 8 destroy_cd uint32 implicit
+  field 9 item_limit_type uint32 implicit
 message GroupGadgetsCompBin
   field 1 gadgets map<uint32,GadgetPartBin> repeated
   field 2 boss_deaths map<uint32,BossDeathPartBin> repeated
@@ -59,6 +67,11 @@ message PlatformPartBin
   field 2 point_index int32 implicit
   field 3 running bool implicit
   field 4 point_id uint32 implicit
+message RewardPartBin
+  field 1 drop_id uint32 implicit
+  field 2 reward_id uint32 implicit
+  field 3 drop_num uint32 implicit
+  field 4 drop_map map<uint32,uint32> repeated
 message SceneEnvAnimalPartBin
   field 1 zone_info_map map<uint32,EnvZonePartBin> repeated
 message SceneVehiclePartBin

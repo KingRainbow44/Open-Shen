@@ -13,11 +13,12 @@ use crate::info::send_coin_info;
 use crate::record::Activities;
 
 /// Official `addVirtualItem`'s coins routed to an activity class; the rest go by the row's list.
-const TYPED_OWNERS: [(ItemId, NewActivityType); 5] = [
+const TYPED_OWNERS: [(ItemId, NewActivityType); 6] = [
     (ItemId(115), NewActivityType::SeaLampNew),
     (ItemId(127), NewActivityType::BlitzRush),
     (ItemId(128), NewActivityType::BlitzRush),
     (ItemId(137), NewActivityType::SeaLamp24),
+    (ItemId(138), NewActivityType::SeaLamp24),
     (ItemId(139), NewActivityType::SeaLamp24),
 ];
 
@@ -139,7 +140,7 @@ mod tests {
 
         assert_eq!(
             owned_coins(&lantern_rite, held),
-            BTreeMap::from([(137, 5), (139, 0)])
+            BTreeMap::from([(137, 5), (138, 0), (139, 0)])
         );
         assert_eq!(owned_coins(&listed, held), BTreeMap::from([(190, 9)]));
         assert_eq!(owned_coins(&listed, |_| 0), BTreeMap::from([(190, 0)]));

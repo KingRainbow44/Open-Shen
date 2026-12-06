@@ -29,10 +29,31 @@ message GadgetPartBin {
   // Not official 101, which `worktop` took first.
   PlatformPartBin platform = 102;
   BlossomChestPartBin blossom_chest = 103;
+  GeneralRewardPartBin general_reward = 104;
   FishPoolPartBin fish_pool = 105;
   // Not official 102, which `platform` took first, nor 106 and 107, taken there.
   BossChestPartBin boss_chest = 108;
   CustomTreePartBin custom_tree = 109;
+}
+
+// Official `GadgetGeneralRewardBin`; `item_param` and `open_state_list` are not kept.
+message GeneralRewardPartBin {
+  uint32 resin = 2;
+  // Unix seconds, 0 until a co-op take.
+  uint32 dead_time = 3;
+  repeated uint32 remain_uid_list = 5;
+  // Each qualified player's reward, by uid.
+  map<uint32, RewardPartBin> qualify_info_map = 7;
+  uint32 destroy_cd = 8;
+  uint32 item_limit_type = 9;
+}
+
+// Official `GeneralRewardBin`.
+message RewardPartBin {
+  uint32 drop_id = 1;
+  uint32 reward_id = 2;
+  uint32 drop_num = 3;
+  map<uint32, uint32> drop_map = 4;
 }
 
 // Official `CustomGadgetTreeInfoBin`.

@@ -77,6 +77,7 @@ pub(crate) const CHEST: GadgetId = GadgetId(70210101);
 pub(crate) const BLOSSOM_CHEST_GADGET: GadgetId = GadgetId(70210109);
 /// Typed `Chest` in the excel, yet named by a gather row, like 7.2's search points.
 pub(crate) const SEARCH_POINT: GadgetId = GadgetId(70210102);
+pub(crate) const REWARD_POINT: GadgetId = GadgetId(70210114);
 pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
 /// Typed `GatherPoint`, the model-less id 7.2 scripts give every gather point.
 pub(crate) const GATHER_POINT: GadgetId = GadgetId(70500000);
@@ -458,6 +459,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(CHEST, "Chest", "VISION_LEVEL_LITTLE_REMOTE"),
         gadget_row(BLOSSOM_CHEST_GADGET, "Chest", ""),
         gadget_row(SEARCH_POINT, "Chest", ""),
+        gadget_row(REWARD_POINT, "GeneralRewardPoint", ""),
         gadget_row(FLOWER, "GatherObject", ""),
         gadget_row(GATHER_POINT, "GatherPoint", ""),
         gadget_row(NEARBY_PLANT, "GatherObject", "VISION_LEVEL_NEARBY"),

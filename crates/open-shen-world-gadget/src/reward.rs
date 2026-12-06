@@ -341,6 +341,16 @@ fn report_taken(world: &mut World, plan: &GeneralRewardPlan) {
     );
 }
 
+/// Official `start`: a dead time already set, as a restored one is, starts its life timer.
+pub(crate) fn start(world: &mut World, gadget: Entity) {
+    let dead_time = world
+        .get::<GeneralReward>(gadget)
+        .map_or(0, |reward| reward.dead_time_s);
+    if dead_time != 0 {
+        start_life_timer(world, gadget, dead_time);
+    }
+}
+
 /// Official `startLifeTimer`; a timer of an older `dead_time` finds another and does nothing.
 fn start_life_timer(world: &mut World, gadget: Entity, dead_time: u32) {
     let life = dead_time.saturating_sub(now_s(world)).max(1);

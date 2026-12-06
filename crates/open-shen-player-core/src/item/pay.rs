@@ -443,6 +443,15 @@ mod tests {
         assert_eq!(coins.map(|coins| coins.get(coin)), Some(3));
     }
 
+    #[test]
+    fn the_lantern_rite_coins_are_kept_on_the_activity_coins() {
+        let coins = [ItemId(137), ItemId(138), ItemId(139)];
+        let harness = funded(&coins.map(|coin| (coin, 4)));
+
+        let held = harness.world.get::<ActivityCoins>(harness.player).unwrap();
+        assert_eq!(coins.map(|coin| held.get(coin)), [4, 4, 4]);
+    }
+
     /// Coins A, B and C in that order.
     #[derive(Resource)]
     struct HeldCoins([u32; 3]);

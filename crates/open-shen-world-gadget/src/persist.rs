@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::FishStockType;
-use open_shen_types::{ConfigId, DropId, Uid};
+use open_shen_types::{ConfigId, DropId, ItemLimitType, RewardId, Uid};
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
 use open_shen_world_group::pool_tide::FromMonsterPool;
 use open_shen_world_group::records::GroupRecords;
@@ -14,6 +14,7 @@ use tracing::debug;
 use crate::blossom_chest::BlossomChest;
 use crate::boss_chest::{BossChest, BossDeath, BossDeaths};
 use crate::chest::Chest;
+use crate::consts::GadgetType;
 use crate::custom_gadget::CustomGadgetTree;
 use crate::custom_tree::TreeNode;
 use crate::fish_pool::{FishPoolSave, FishStock};
@@ -22,9 +23,11 @@ use crate::monster::hp_drop::DroppedHpPercent;
 use crate::platform::{Platform, PlatformKind, PlatformPart, PlatformRun};
 use crate::proto::{
     BlossomChestPartBin, BossChestPartBin, BossDeathPartBin, CustomTreeNodePartBin,
-    CustomTreePartBin, FishPoolPartBin, FishStockPartBin, GadgetPartBin, GroupGadgetsCompBin,
-    GroupMonstersCompBin, MonsterPartBin, PlatformPartBin, WorktopPartBin,
+    CustomTreePartBin, FishPoolPartBin, FishStockPartBin, GadgetPartBin, GeneralRewardPartBin,
+    GroupGadgetsCompBin, GroupMonstersCompBin, MonsterPartBin, PlatformPartBin, RewardPartBin,
+    WorktopPartBin,
 };
+use crate::reward::{GeneralReward, RewardDrop};
 use crate::worktop::Worktop;
 
 pub const GADGET_PARTS: PersistEntry = PersistEntry {
@@ -65,6 +68,7 @@ pub struct GadgetPart {
     pub boss_chest: Option<BossChest>,
     pub fish_pool: Option<FishPoolSave>,
     pub custom_tree: Option<Vec<TreeNode>>,
+    pub general_reward: Option<GeneralReward>,
 }
 
 /// On the group root: each saved monster's `DroppedHpPercent`, taken like `SavedGadgets`.
@@ -98,6 +102,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
         custom_tree: world
             .get::<CustomGadgetTree>(gadget)
             .map(|tree| tree.0.clone()),
+        general_reward: world.get::<GeneralReward>(gadget).cloned(),
     };
     Some((from.config_id, part))
 }
@@ -109,7 +114,9 @@ pub(crate) fn spawn_saved_outside_suites(world: &mut World, group: Entity) {
         .map(|saved| saved.0.keys().copied().collect())
         .unwrap_or_default();
     for config in configs {
-        if !outside_suites(world, group, config) {
+        if !outside_suites(world, group, config)
+            || reward_point_without_reward(world, group, config)
+        {
             continue;
         }
         match spawn_by_config(world, group, MemberKind::Gadget, config) {
@@ -136,6 +143,29 @@ fn outside_suites(world: &World, group: Entity, config: ConfigId) -> bool {
         && !suite_script(&held.script, state.main)
             .is_some_and(|main| main.gadgets.contains(&config))
         && !records.oneoff_dead.contains_key(&key)
+}
+
+/// Not official: a save from before field 104 lost the reward; the group's trigger remakes it.
+fn reward_point_without_reward(world: &World, group: Entity, config: ConfigId) -> bool {
+    let unrewarded = world
+        .get::<SavedGadgets>(group)
+        .and_then(|saved| saved.0.get(&config))
+        .is_some_and(|part| part.general_reward.is_none());
+    let Some(script) = world.get::<Group>(group).and_then(|held| {
+        held.script
+            .gadgets
+            .iter()
+            .find(|entry| entry.config_id == config)
+    }) else {
+        return false;
+    };
+    let data = &world.resource::<GameData>().0;
+    let row = data.gadget().gadgets.get(script.gadget_id);
+
+    unrewarded
+        && row.is_some_and(|row| {
+            GadgetType::from_name(&row.gadget_type) == GadgetType::GeneralRewardPoint
+        })
 }
 
 /// Official `cleanBin` for the parts; also `GroupLoadHooks::cleaned`, a load onto another suite.
@@ -175,6 +205,7 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let boss_chest = changed_on_entities::<BossChest>(cx, &members);
     let fish_pool = changed_on_entities::<FishPoolSave>(cx, &members);
     let custom_tree = changed_on_entities::<CustomGadgetTree>(cx, &members);
+    let general_reward = changed_on_entities::<GeneralReward>(cx, &members);
     let boss_deaths = changed_on_root::<BossDeaths>(cx);
     let moving = members
         .iter()
@@ -188,6 +219,7 @@ fn parts_changed(cx: &DirtyCx) -> bool {
         | boss_chest
         | fish_pool
         | custom_tree
+        | general_reward
         | boss_deaths
         | moving
 }
@@ -321,7 +353,73 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
         boss_chest: part.boss_chest.map(boss_chest_bin),
         fish_pool: part.fish_pool.map(fish_pool_bin),
         custom_tree: part.custom_tree.map(custom_tree_bin),
+        general_reward: part.general_reward.map(general_reward_bin),
         ..GadgetPartBin::default()
+    }
+}
+
+/// Official's form: each qualified player's reward and drop, `drop` already folded in.
+fn general_reward_bin(reward: GeneralReward) -> GeneralRewardPartBin {
+    let reward_bin = |uid: &Uid| {
+        let drop = reward.player_drops.get(uid).or(reward.drop.as_ref());
+        let drop = drop.cloned().unwrap_or_default();
+        RewardPartBin {
+            drop_id: drop.drop_id,
+            reward_id: reward.reward_id.0,
+            drop_num: drop.drop_num,
+            drop_map: drop.drop_map.into_iter().collect(),
+            ..RewardPartBin::default()
+        }
+    };
+
+    GeneralRewardPartBin {
+        resin: reward.resin,
+        dead_time: reward.dead_time_s,
+        remain_uid_list: reward.remaining.iter().map(|uid| uid.0).collect(),
+        qualify_info_map: reward
+            .qualified
+            .iter()
+            .map(|uid| (uid.0, reward_bin(uid)))
+            .collect(),
+        destroy_cd: reward.destroy_cd_s,
+        item_limit_type: reward.item_limit.0,
+        ..GeneralRewardPartBin::default()
+    }
+}
+
+/// Every drop comes back as its taker's own, which a take reads the same as a shared one.
+fn general_reward_from_bin(bin: GeneralRewardPartBin) -> GeneralReward {
+    let reward_id = bin
+        .qualify_info_map
+        .values()
+        .next()
+        .map_or(0, |reward| reward.reward_id);
+    let mut player_drops = BTreeMap::new();
+    for (uid, reward) in &bin.qualify_info_map {
+        let drop = RewardDrop {
+            drop_id: reward.drop_id,
+            drop_num: reward.drop_num,
+            drop_map: reward
+                .drop_map
+                .iter()
+                .map(|(id, num)| (*id, *num))
+                .collect(),
+        };
+        if drop != RewardDrop::default() {
+            player_drops.insert(Uid(*uid), drop);
+        }
+    }
+
+    GeneralReward {
+        reward_id: RewardId(reward_id),
+        drop: None,
+        player_drops,
+        qualified: bin.qualify_info_map.keys().copied().map(Uid).collect(),
+        remaining: bin.remain_uid_list.into_iter().map(Uid).collect(),
+        resin: bin.resin,
+        dead_time_s: bin.dead_time,
+        destroy_cd_s: bin.destroy_cd,
+        item_limit: ItemLimitType(bin.item_limit_type),
     }
 }
 
@@ -476,6 +574,7 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
         boss_chest: bin.boss_chest.map(boss_chest_from_bin),
         fish_pool: bin.fish_pool.map(fish_pool_from_bin),
         custom_tree: bin.custom_tree.map(custom_tree_from_bin),
+        general_reward: bin.general_reward.map(general_reward_from_bin),
     }
 }
 
@@ -484,7 +583,8 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use open_shen_types::{GroupId, Vec3};
+    use open_shen_types::{GadgetId, GroupId, Vec3};
+    use open_shen_world_group::api::spawn_by_config_with;
     use open_shen_world_group::load::{GroupLoadHooks, UnloadReason, unload_group};
     use open_shen_world_group::spawn::RemoveMode;
     use open_shen_world_group::suite::{
@@ -501,8 +601,8 @@ mod tests {
     use crate::interact::{InteractOp, apply, plan};
     use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
-        CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, ROUND_ROUTE,
-        SEARCH_POINT, SEELIE_ROUTE, SLIME, WORKTOP,
+        CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, REWARD_POINT,
+        ROUND_ROUTE, SEARCH_POINT, SEELIE_ROUTE, SLIME, WORKTOP,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -834,9 +934,9 @@ mod tests {
         );
     }
 
-    fn outside_suites(oneoff: bool) -> String {
+    fn outside_suites(gadget: GadgetId, oneoff: bool) -> String {
         format!(
-            "gadgets = {{ {{ config_id = 1, gadget_id = {GEAR}, \
+            "gadgets = {{ {{ config_id = 1, gadget_id = {gadget}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1, persistent = true, \
                isOneoff = {oneoff} }} }}\n\
              init_config = {{ suite = 1 }}\n\
@@ -845,7 +945,7 @@ mod tests {
     }
 
     fn spawned_outside_suites(oneoff: bool) -> (Harness, Entity, Entity) {
-        let source = outside_suites(oneoff);
+        let source = outside_suites(GEAR, oneoff);
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -878,6 +978,81 @@ mod tests {
         records
             .oneoff_dead
             .insert((MemberKind::Gadget, ConfigId(1)), 0);
+        let group = reload(&mut harness, scene, group);
+        assert!(harness.gadget(group, 1).is_none());
+        assert_eq!(saved_left(&harness, group), 0);
+    }
+
+    /// Group 7's gadget 1, outside every suite, made with `reward` as a script creator does.
+    fn rewarded_outside_suites(reward: GeneralReward) -> (Harness, Entity, Entity) {
+        let source = outside_suites(REWARD_POINT, false);
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let (kind, config) = (MemberKind::Gadget, ConfigId(1));
+        spawn_by_config_with(&mut harness.world, group, kind, config, reward).unwrap();
+        harness.settle();
+        (harness, scene, group)
+    }
+
+    fn reward_after_reload(reward: GeneralReward) -> Option<GeneralReward> {
+        let (mut harness, scene, group) = rewarded_outside_suites(reward);
+        let group = reload(&mut harness, scene, group);
+        let gadget = harness.gadget(group, 1)?;
+        harness.world.get::<GeneralReward>(gadget).cloned()
+    }
+
+    #[test]
+    fn a_general_reward_left_untaken_comes_back_with_its_takers_after_a_reload() {
+        let reward = GeneralReward {
+            item_limit: ItemLimitType::ACTIVITY_CHANNELLER_SLAB,
+            ..GeneralReward::for_players(RewardId(3_031_008), BTreeSet::from([OWNER]))
+        };
+
+        assert_eq!(reward_after_reload(reward.clone()), Some(reward));
+    }
+
+    #[test]
+    fn a_general_reward_drop_comes_back_as_each_takers_own_drop() {
+        let drop = RewardDrop {
+            drop_id: 7,
+            drop_num: 2,
+            drop_map: BTreeMap::from([(8, 3)]),
+        };
+        let reward = GeneralReward::for_drop(drop.clone(), BTreeSet::from([OWNER]));
+
+        let restored = reward_after_reload(reward).unwrap();
+        assert_eq!(restored.drop, None);
+        assert_eq!(restored.player_drops, BTreeMap::from([(OWNER, drop)]));
+    }
+
+    #[test]
+    fn a_restored_general_reward_with_a_dead_time_goes_when_it_passes() {
+        let (mut harness, scene, group) = rewarded_outside_suites(GeneralReward::for_players(
+            RewardId(1),
+            BTreeSet::from([OWNER]),
+        ));
+        let gadget = harness.gadget(group, 1).unwrap();
+        let dead_time_s = crate::gadget::now_s(&harness.world) + 5;
+        let mut reward = harness.world.get_mut::<GeneralReward>(gadget).unwrap();
+        reward.dead_time_s = dead_time_s;
+
+        let group = reload(&mut harness, scene, group);
+        harness.advance(Duration::from_secs(3));
+        assert!(harness.gadget(group, 1).is_some());
+        harness.advance(Duration::from_secs(3));
+        assert!(harness.gadget(group, 1).is_none());
+    }
+
+    #[test]
+    fn a_general_reward_point_saved_without_its_reward_is_left_for_its_creator_at_load() {
+        let source = outside_suites(REWARD_POINT, true);
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        spawn_by_config(&mut harness.world, group, MemberKind::Gadget, ConfigId(1)).unwrap();
+        harness.settle();
+
         let group = reload(&mut harness, scene, group);
         assert!(harness.gadget(group, 1).is_none());
         assert_eq!(saved_left(&harness, group), 0);
@@ -1117,6 +1292,7 @@ mod tests {
             boss_chest: None,
             fish_pool: None,
             custom_tree: None,
+            general_reward: None,
         };
         let saved = SavedGadgets(BTreeMap::from([(ConfigId(1), part)]));
         harness.world.entity_mut(group).insert(saved);
