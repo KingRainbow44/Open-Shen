@@ -600,29 +600,41 @@ last saved state, so an online player's unsaved minute is not in it (`was_online
 Import (`uid`, the `ExportedPlayer`, `expected_data_version`), in this order:
 
 1. `export.uid != uid` is `BadArgument`: a sealed blob is opened against its own uid (015), and
-   re-sealing for another uid is not offered.
+   re-sealing for another uid is not offered. A block id 0 or one listed twice in the export is
+   `BadArgument("the export holds block id 0")` or `("the export holds block <id> twice")`.
 2. `R.node.player.hold { uid, hold_ms: 30000 }`; node refuses an online, pending or save-wait
    uid with `ANOTHER_LOGIN`, which is `BadArgument("player must be offline")`; any other refusal
    is `Unavailable("node")`.
 3. `R.node.player.locate`; anything but absent or `PLAYER_PRESENCE_OFFLINE` is
    `BadArgument("player must be offline")` (a second guard, since a granted hold means offline).
-4. `R.dbgate.player.import.begin { uid, expected_data_version, nickname, level, blob }`: dbgate
-   checks the version and the record blob and writes nothing.
-5. `R.dbgate.player.import.blocks { uid, expected_data_version, blocks }` for every 16 exported
-   blocks, in export order, so no request nears the broker cap however large the save.
-6. `R.dbgate.player.import.commit`, the begin's request with `block_ids` naming every exported
-   block: dbgate deletes the stored blocks it does not name and writes the row last.
+4. `R.dbgate.player.import.blocks { uid, expected_data_version, blocks, check_only: true }` for
+   every 16 exported blocks, in export order: dbgate verifies every blob and writes nothing, so a
+   bad blob anywhere in the export is refused before any block is written.
+5. `R.dbgate.player.import.begin { uid, expected_data_version, nickname, level, blob, block_ids }`
+   with every exported id: dbgate checks the version, the ids and the record blob and writes
+   nothing.
+6. The same pages again without `check_only`, so no request nears the broker cap however large
+   the save.
+7. `R.dbgate.player.import.commit`, the begin's request: dbgate deletes the stored blocks
+   `block_ids` does not name and writes the row last. Its `stored_data_version`,
+   `expected_data_version + 1`, is what the import returns.
    Each step's answer maps the same way: `STALE` is
    `BadArgument("save changed since export; pass the current version")`; `REJECTED` is
    `BadArgument("blob failed verification")`; `ANOTHER_LOGIN` (dbgate's own hold) is
    `BadArgument("player must be offline")`; `FailStatus::Unavailable` (node unreachable or a full
    lane) is `Unavailable("node or dbgate")`; `FailStatus::Internal` is `Internal` with dbgate's
    text, such as `block <id> moved during import, rerun`. Each step waits 30 s, past the 5 s
-   broker default. The first refusal stops the import. A refused begin writes nothing; a refusal
-   later leaves the row at `expected` over some imported blocks, since the row is written last and
+   broker default. The first refusal stops the import. Every check that depends on the export alone
+   runs before the first write; a failure after it (a timeout, a moved block, dbgate or node going
+   away) leaves the row at `expected` over some imported blocks, since the row is written last and
    the store has no transaction, so the operator reruns the same import to finish it. The admin
    never calls `block.save`, which stays game only.
-7. The hold expires by itself; the next login loads the imported save.
+8. The hold expires by itself; the next login loads the imported save.
+
+Two imports of one uid at the same time are not supported and not guarded: the steps carry no
+import identity, so their pages can interleave and the first commit wins over a mix of both
+exports. Import is operator-only; run one import per player at a time
+(`docs/release/KNOWN_ISSUES.md`).
 
 ### Permission nodes (`nodes.rs`)
 
@@ -1182,6 +1194,8 @@ Unit tests:
   `a_hold_refused_for_anything_but_another_login_is_node_unavailable`,
   `import_after_the_save_changed_is_stale`,
   `an_import_past_the_broker_cap_goes_in_pages_then_commits_every_id`,
+  `an_export_with_a_zero_or_repeated_block_id_is_refused_before_any_step`,
+  `a_bad_blob_in_the_last_page_is_refused_before_any_block_is_written`,
   `an_import_dbgate_cannot_hold_is_refused_as_online`,
   `a_block_moved_mid_import_is_internal_and_never_commits`,
   `an_import_step_dbgate_cannot_serve_is_unavailable`,
@@ -1520,3 +1534,11 @@ feature each proves:
   `a_block_moved_mid_import_is_internal_and_never_commits`,
   `an_import_step_dbgate_cannot_serve_is_unavailable`,
   `an_import_step_may_run_past_the_default_request_timeout`.
+- [12-06-2026] (02:39:44) Second review fixes on `fix/dbgate-player-import-blocks`: the import
+  checks every block id and sends every page check-only before the begin, and the begin carries
+  every id, so a bad blob or id anywhere in the export writes nothing (steps 1, 4 and 5). The
+  import returns the commit's `expected + 1`, no longer 0. Concurrent imports of one uid are
+  documented as unsupported, not locked. Tests: transport
+  `an_export_with_a_zero_or_repeated_block_id_is_refused_before_any_step`,
+  `a_bad_blob_in_the_last_page_is_refused_before_any_block_is_written`,
+  `an_import_past_the_broker_cap_goes_in_pages_then_commits_every_id`.

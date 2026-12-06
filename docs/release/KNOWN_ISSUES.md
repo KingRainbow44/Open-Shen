@@ -153,6 +153,8 @@ minigames, fishing, gadgets, expeditions, top-up and user-generated content.
   server has swapped its memory out.** Give the game server enough memory that it does not swap.
 - **Setting `[game.segment_crc] dir` makes every 7.2 client crash a few seconds after login.**
   Leave it unset, the default.
+- **Two `player import` runs for the same player at the same time can leave that player with a mix
+  of both saves.** Run one import per player at a time.
 
 ---
 

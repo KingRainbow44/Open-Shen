@@ -279,16 +279,17 @@ message PlayerExistsRsp { int32 retcode = 1; bool exists = 2; }
 message ImportPlayerReq {
   uint32 uid = 1; uint32 expected_data_version = 2; string nickname = 3; uint32 level = 4;
   bytes blob = 5;
-  repeated uint32 block_ids = 6;   // commit: every imported block; stored blocks not named go
+  repeated uint32 block_ids = 6;   // every block kept; the commit deletes stored blocks not named
 }
 message ImportBlocksReq {
   uint32 uid = 1; uint32 expected_data_version = 2;
   repeated BlockData blocks = 3;   // at most 30; data_version unused, dbgate writes stored + 1
+  bool check_only = 4;             // verify every blob and write nothing
 }
 message ImportPlayerRsp {
   int32 retcode = 1;               // SUCC, or ANOTHER_LOGIN when the uid is not held offline
   SaveResult result = 2;           // WRITTEN once the step went through
-  uint32 stored_data_version = 3;
+  uint32 stored_data_version = 3;  // the row's version once WRITTEN: expected, + 1 after the commit
 }
 
 message BanUidReq {
@@ -378,7 +379,8 @@ The block limit is `[dbgate] max_blocks_per_save`, 1000 (human: kept, but in the
 easy to change if problems arise); `Shared` passes it in. An import page holds at most
 `MAX_BLOCK_PAGE` (30) blocks, the most that fit under the broker cap; the commit's `block_ids` has
 no cap, since a player may hold more blocks than one save carries. `max_blocks_per_delete` is
-gone with `block.delete`, whose only caller was the import.
+gone with `block.delete`, whose only caller was the import; a config that still sets it loads,
+with a warning that the key is ignored.
 
 Validation errors are answered with `BadRequest` and logged at `warn!`; they mean a caller bug,
 since only trusted servers reach the broker (028 trust note).
@@ -411,7 +413,6 @@ pub(crate) enum Job {
     SavePlayer(Request<SavePlayerReq, SavePlayerRsp>),
     LoadBlocks(Request<LoadBlocksReq, LoadBlocksRsp>),
     SaveBlocks(Request<SaveBlocksReq, SaveBlocksRsp>),
-    DeleteBlocks(Request<DeleteBlocksReq, DeleteBlocksRsp>),
     LoadHome(Request<LoadHomeReq, LoadHomeRsp>),
     SaveHome(Request<SaveHomeReq, SaveHomeRsp>),
     Append(Request<AppendOfflineOpReq, AppendOfflineOpRsp>),
@@ -421,7 +422,9 @@ pub(crate) enum Job {
     DeadList(Request<ListDeadOfflineOpsReq, ListDeadOfflineOpsRsp>),
     DeadDelete(Request<DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp>),
     Find(Request<FindPlayerReq, FindPlayerRsp>),
-    Import(Request<ImportPlayerReq, ImportPlayerRsp>),
+    ImportBegin(Request<ImportPlayerReq, ImportPlayerRsp>),
+    ImportBlocks(Request<ImportBlocksReq, ImportPlayerRsp>),
+    ImportCommit(Request<ImportPlayerReq, ImportPlayerRsp>),
     MultiLoad(Request<LoadMultiBlobsReq, LoadMultiBlobsRsp>),
     MultiSave(Request<SaveMultiBlobReq, SaveMultiBlobRsp>),
     MultiDelete(Request<DeleteMultiBlobReq, DeleteMultiBlobRsp>),
@@ -604,7 +607,11 @@ pub(crate) async fn commit_import(store: &Store, req: ImportRequest, now: UnixMi
   `stored data_version != expected_data_version` is `STALE` and the step writes nothing. No step
   keeps state in dbgate, so any instance serves any step; the uid and expected version tie them
   together.
-  - `player.import.begin` verifies the record blob (`REJECTED` on failure) and writes nothing.
+  - `player.import.blocks` with `check_only` verifies every blob of the page (one failing is
+    `REJECTED`) and writes nothing. The admin sends every page this way before the begin, so a
+    bad blob anywhere in the export is refused before any block is written.
+  - `player.import.begin` carries every exported id in `block_ids` (no id 0, no id twice, else
+    `BadRequest`), verifies the record blob (`REJECTED` on failure) and writes nothing.
   - `player.import.blocks` verifies every blob of the page first (one failing is `REJECTED` and
     none of the page is written), reads the stored `(block_id, data_version)` pairs without blobs
     and writes each block at its stored version + 1 (1 when new). A block the store then refuses
@@ -613,10 +620,16 @@ pub(crate) async fn commit_import(store: &Store, req: ImportRequest, now: UnixMi
     row version still matches.
   - `player.import.commit` verifies the record blob, deletes the stored blocks `block_ids` does not
     name, and writes the row last at `expected + 1`, keeping the row's `finished_res_collections`
-    (a corrupt one is dropped, as at the uid lookup).
+    (a corrupt one is dropped, as at the uid lookup). Its `WRITTEN` reply carries
+    `stored_data_version = expected + 1`; a written begin or page carries `expected`.
   There is no store transaction (the MongoDB backend runs standalone): the row is written last, so
-  a run cut short leaves the row at `expected` over some imported blocks, and rerunning the same
-  import finishes it. Page ids follow `block.save`'s rules (no id 0, no id twice).
+  a run cut short after the first written page (a timeout, a moved block, dbgate or node going
+  away) leaves the row at `expected` over some imported blocks, and rerunning the same import
+  finishes it, since every check that depends on the export alone ran before the first write.
+  Page ids follow `block.save`'s rules (no id 0, no id twice).
+  Two imports of one uid at the same time are not supported: the steps carry no import identity,
+  so their pages can interleave and the first commit wins over a mix of both exports. The import
+  is operator-only; run one import per player at a time (`docs/release/KNOWN_ISSUES.md`).
 
 ```rust
 pub(crate) struct LoadedPlayer {
@@ -703,6 +716,7 @@ id store 0 and are never deduplicated.
 | trim | removes and parks 0 the second time | delete by range; dead rows guarded by `(uid, seq)` |
 | reactivate | `SUCC` with the standing again | a player no longer deleted is not refused |
 | import begin, block page | `WRITTEN` again, each page block one version higher | version map read per page; the hold is only extended |
+| import check-only page | `WRITTEN` again, nothing written | verification only |
 | park | `SUCC` again, nothing changes | insert guarded by `(uid, seq)` |
 | multi save | `WRITTEN` again | equal `data_version` overwrites (036, the `save_player` rule) |
 | multi delete | `SUCC` again, nothing deleted | delete by key |
@@ -868,6 +882,7 @@ Integration tests in `tests/ops.rs`, on an in-memory SQLite `Store`:
 - `a_refused_import_step_writes_nothing`
 - `an_import_begin_writes_nothing_and_lets_a_current_version_go_on`
 - `a_staged_import_writes_pages_one_version_up_then_drops_old_blocks_and_writes_the_row`
+- `a_check_only_page_verifies_every_blob_and_writes_nothing`
 - `a_rerun_after_a_partial_import_finishes_it`
 - `an_import_page_holds_its_blocks_to_the_save_rules_and_the_page_cap` and
   `an_import_commit_keeps_more_blocks_than_one_save_may_carry` (`convert.rs`)
@@ -902,6 +917,7 @@ Service tests in `tests/service.rs`, in-process broker, paused time:
 - `two_dbgate_instances_split_requests_and_never_regress_a_save`
 - `shutdown_unsubscribes_before_draining`
 - `an_import_page_writes_its_blocks_only_once_node_grants_the_hold` (stub node)
+- `a_written_import_commit_reports_the_new_data_version` (stub node)
 - `an_import_commit_without_a_node_is_unavailable_and_deletes_nothing`
 - `an_import_step_gives_up_on_a_slow_node_before_the_caller_times_out` (stub node)
 - `dbgate_lists_itself_with_node_after_serving_and_leaves_on_shutdown` (stub node)
@@ -1167,3 +1183,15 @@ each proves:
   `an_import_commit_without_a_node_is_unavailable_and_deletes_nothing`,
   `an_import_step_gives_up_on_a_slow_node_before_the_caller_times_out`; data
   `block_versions_list_one_uids_ids_ascending_with_their_versions`.
+- [12-06-2026] (02:39:44) Second review fixes on `fix/dbgate-player-import-blocks`: the commit's
+  `WRITTEN` reply carried `stored_data_version` 0, so the admin reported version 0 after every
+  import; it now carries `expected + 1`. Checks ran one page at a time, so a bad blob or a
+  repeated id in a later page left a mixed save that a rerun could not finish:
+  `ImportBlocksReq.check_only` (4) verifies a page without writing, the admin checks every id and
+  sends every page check-only before the begin, and the begin carries every id. A config that
+  still sets `[dbgate] max_blocks_per_delete` loads again, with a warning. Two imports of one uid
+  at once stay unsupported (known issue). Tests: dbgate
+  `a_check_only_page_verifies_every_blob_and_writes_nothing`,
+  `a_rerun_after_a_partial_import_finishes_it`,
+  `a_written_import_commit_reports_the_new_data_version`,
+  `a_removed_max_blocks_per_delete_still_loads`.
