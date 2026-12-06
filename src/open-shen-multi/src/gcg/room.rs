@@ -35,7 +35,7 @@ pub(crate) enum Seat {
         game: ServerId,
         link: Link,
     },
-    /// 076's NPC deck, played by its `DeckAi` tree, else the reconstructed `default`.
+    /// 076's NPC deck, played by its `DeckAi` tree, else the built-in `default`.
     Ai { deck: DeckId },
 }
 
@@ -1867,7 +1867,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Redraws the whole hand, where the reconstructed default keeps it.
+    /// Redraws the whole hand, where the built-in default keeps it.
     const REDRAW_ALL: &str = r#"<root entry_id="main"><BehaviorTree ID="main"><Selector>
         <Sequence><Condition name="ConditionCheckIsDrawPhase"/><Action name="ActionRedraw"/>
         </Sequence></Selector></BehaviorTree></root>"#;

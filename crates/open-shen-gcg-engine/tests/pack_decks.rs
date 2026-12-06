@@ -371,7 +371,7 @@ fn starter_deck_duels_against_each_scripted_deck_run_a_few_rounds() {
     for game in scripted_games() {
         for seed in SEEDS {
             let setup = against(&catalog, &tables, game);
-            let duel = play_out(&catalog, setup, seed, AiTree::reconstructed());
+            let duel = play_out(&catalog, setup, seed, AiTree::built_in());
             assert!(
                 duel.outcome().is_some() || duel.round() > ROUNDS,
                 "game {game} seed {seed}"
@@ -399,7 +399,7 @@ fn the_starter_deck_mirror_runs_a_few_rounds() {
     };
 
     for seed in SEEDS {
-        play_out(&catalog, setup.clone(), seed, AiTree::reconstructed());
+        play_out(&catalog, setup.clone(), seed, AiTree::built_in());
     }
 }
 
@@ -453,7 +453,7 @@ fn player_op(duel: &Duel, catalog: &CardCatalog, who: Controller) -> Operation {
     acting
         .then(|| play_any(duel, catalog, who))
         .flatten()
-        .unwrap_or_else(|| ai::decide(duel, catalog, AiTree::reconstructed(), who))
+        .unwrap_or_else(|| ai::decide(duel, catalog, AiTree::built_in(), who))
 }
 
 fn is_equipment(duel: &Duel, catalog: &CardCatalog, op: &Operation) -> bool {

@@ -21,7 +21,7 @@
 Builds `crates/open-shen-feature-gacha` (plugin `feature-gacha`): banner definitions read from the
 server overlay, each run by operator entries in multi's calendar (window, per-player conditions,
 overrides, set at runtime), pools and probability rules, per-player pity, guarantee and wish state,
-the 7.2 Capturing Radiance rule reconstructed from the client's published rates, the roll as a pure
+the 7.2 Capturing Radiance rule derived from the client's published rates, the roll as a pure
 function over a random source with golden tests, the wish request as one transaction (check, pay,
 roll, grant), duplicate conversion through player-core, and the wish history: records appended to a
 dbgate table through an intent, kept for ever and read back by the history page over this plan's
@@ -434,7 +434,7 @@ turn into a win, shown by `DoGachaRsp.make_win_50_50`) and its outcome come from
 7.2 wish details text states the consolidated probability of the promotional five-star character,
 guarantees and Capturing Radiance included, as 1.103% (the same texts give 1.600% for the
 standard wish, 1.480% for the promotional weapon, 1.067% for the chronicled wish). The streak rule
-above and the `chance_by_streak` table are the reconstruction, marked `Recovered` in the overlay;
+above and the `chance_by_streak` table are the derived rule, marked `Recovered` in the overlay;
 `[1000]` stays the seeded table. Two simulation tests pin the published consolidated rates under
 the official rules with the published base rates, and the promotional share of five-stars
 (`1 / 1.45` with `[1000]`).

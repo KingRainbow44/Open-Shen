@@ -12,7 +12,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.gcg_engine`.
 - `proto/store.proto`: Room snapshot messages `DuelSetupBin`, `SeatSetupBin`, `PhaseTimersBin`,
   `OperationBin` and one message per operation; pinned by `proto/schema.lock`.
-- `src/ai/default.json`: The reconstructed `default` AI tree: redraw, reroll and onstage choice
+- `src/ai/default.json`: The built-in `default` AI tree: redraw, reroll and onstage choice
   outside Main; attack, card, switch-to-attack and tune plans in Main; else pass.
 - `src/ai/mod.rs`: `decide`, the NPC's operation for a duel wait (a PvE monster's from its
   intentions, else the tree's), with the default operation whenever the choice would be refused

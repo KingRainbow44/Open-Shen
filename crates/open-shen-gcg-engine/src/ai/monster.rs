@@ -110,7 +110,7 @@ mod tests {
     }
 
     fn monster_decides(duel: &Duel, catalog: &CardCatalog) -> Operation {
-        decide(duel, catalog, AiTree::reconstructed(), Controller::B)
+        decide(duel, catalog, AiTree::built_in(), Controller::B)
     }
 
     #[test]

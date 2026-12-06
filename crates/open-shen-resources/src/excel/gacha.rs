@@ -337,7 +337,7 @@ pub struct GachaProbRow {
     pub inc: u32,
 }
 
-/// Capturing Radiance, reconstructed: the chance a lost 50/50 turns, by lost 50/50s in a row.
+/// Capturing Radiance: the chance a lost 50/50 turns, by lost 50/50s in a row.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaRadianceRow {
