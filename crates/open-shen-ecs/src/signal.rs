@@ -62,7 +62,7 @@ impl SignalQueue {
         self.pending.is_empty()
     }
 
-    /// Counts `clear` calls: a signal pushed before the latest one was never delivered.
+    /// Counts `clear` calls; a signal pending at a clear was never delivered.
     pub fn clears(&self) -> u64 {
         self.clears
     }
