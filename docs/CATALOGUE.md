@@ -17014,6 +17014,7 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
   - [x] **In-game:** stay in the world for 10 minutes; no SDK dialog appears (the 7.2 client never requests the guard ping, so the debug log has none to answer).
   - [x] **In-game:** start the 7.2 client against the all-in-one; it passes the title screen with no `FormatException` from `ConfigManager.OnGetComboConfig` in the client log and no HoYoPass `NetworkError`.
   - [ ] **In-game:** put an override `shield_load_config.json` with another `name` in `sdk.static_dir`, restart sdk; the client's login screen shows the new name.
+    - FAIL 2026-12-06 A-45: the client fetches the overridden `shield/api/loadConfig`, but its login screen and password form show no text with the shield `name` (only the HoYoverse logo), so the new name never shows.
 - [x] **PLT-246** The user agreement dialog passes: `getAgreementInfos` and `operateAgreement` answer canned JSON.
   - [x] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, log in on a fresh client install; no agreement dialog blocks the login and the log has no `unhandled` line for `/mdk/agreement/api/`.
 - [x] **PLT-247** The risk check (`POST /account/risky/api/check`) answers no risk, so the login shows no captcha.
@@ -17052,7 +17053,7 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
 - [x] **PLT-48** The wish history and details pages can be replaced by a page file in `sdk.static_dir`.
   - unit-tested: sdk `a_page_in_static_dir_replaces_the_compiled_in_one`, `the_compiled_in_page_has_every_placeholder`
   - see also: FEA-27, FEA-28
-  - [ ] **In-game:** put a `gacha_record.html` with a visible marker in `sdk.static_dir`, restart sdk and open wish History; the custom page shows.
+  - [x] **In-game:** put a `gacha_record.html` with a visible marker in `sdk.static_dir`, restart sdk and open wish History; the custom page shows.
 - [x] **PLT-49** `GET /dispatch/dispatch/getGateAddress` answers the configured `[sdk] gate_address` as the client's one `address_list` entry (an IP, a bracketed v6 or a host name with its port); 404 while unset.
   - unit-tested: sdk `a_gate_endpoint_reads_an_ip_a_bracketed_v6_or_a_name_with_its_port`, `a_gate_endpoint_without_a_host_or_a_usable_port_is_refused`
   - [x] **In-game:** with `sdk.gate_address` set to the gate's advertised address and port, start the 7.2 client and log in; the sdk debug log shows `GET /dispatch/dispatch/getGateAddress -> 200 OK` and no `unhandled` line for it, and login reaches the world as before.
