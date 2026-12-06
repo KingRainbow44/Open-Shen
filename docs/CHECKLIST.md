@@ -346,9 +346,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **A-48** (fixed for rerun) After a kick mid-hunt and 150 s offline, the login's first
   `GroupLinkAllNotify` still listed bundle 20160101. Fixed for rerun: the login drops held hunting
   bundles in place before the group link list, as official (062 12-06). Tests: FEA-340.
-- [ ] **C-44** (waiting: server data) After Reptilian Rage with two Energy Blocks the 7.2 client
-  showed the Crocodile 1 HP under the server's 13/13. Not changed: official's Max HP and HP order
-  is unknown (076 12-06, 079 "GCG skill configs"). Tests: GCG-81.
 
 ## 2. Unbuilt work
 
