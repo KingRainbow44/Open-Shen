@@ -2136,6 +2136,7 @@ Missing or partial messages across every component, the ones a player hits in no
 27. Trial avatar and bartender (feature-activity): `BartenderCompleteOrderRsp` is mapped while its request is not, and `BartenderGetFormulaRsp` has no 7.2 type; `SalesmanTakeRewardReq` is mapped but stubbed to `ACTIVITY_CLOSE`.
 28. `ExpeditionChallengeEnterRegionNotify`, `MistTrialFloorLevelNotify` (feature-activity, script-feature-activity, script-world-play): no 7.2 type: the expedition region cue and the mist trial floor level never show. `MistTrialSelectAvatarAndEnterDungeonReq` is mapped (9887); the mist trial gallery check waits on its handler.
 29. Stubbed activity pairs (feature-activity): Sea Lamp, Vintage Market, Fungus cultivate and rename, Lantern Rite fireworks, loop dungeons, rogue diary, Irodori chess, Fleur Fair and the rest have no 7.2 id (062 records the checked ones); `DigActivityMarkPointChangeNotify` is not sent and has no type.
+30. 7.2 cmd 4804 (feature-activity): the event page sends it on opening the banner tabs of 5353, 5354, 5356 and 5099 (a schedule id at 4, a `uint32` at 10 and a `uint64` at 15, both 1 when seen); the maintainer-supplied 7.2 version dump gives it no base name, so the gate drops it as undecodable. Its name and reply need a read of the 7.2 client's sender.
 
 ### Card game
 

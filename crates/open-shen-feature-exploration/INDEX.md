@@ -68,7 +68,8 @@ list).
   world owner: `register`, `unregister`, `activate`, `deactivate`, `finish` (its `FINISH` drop
   under its activity's bundle reason, a Lantern Rite's `LANTERN_RITE_GROUP_REWARD`, else
   `GROUP_LINK_BUNDLE_FINISH`, a refused one as `DropBundleReward`, then
-  `GroupBundleFinished`), `is_finished`, `set_mark_shown`, `unregister_by_activity`,
+  `GroupBundleFinished`), `is_finished`, `is_registered_current` and `is_finished_current` (a
+  replaced schedule's bundles read as gone), `set_mark_shown`, `unregister_by_activity`,
   `on_activity_settled`, `clear`,
   `bundle_of_group`, the login drop of closed activities' bundles (skipped on a relogin, as
   official), `GroupLinkReads` and

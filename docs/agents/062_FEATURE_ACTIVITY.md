@@ -269,11 +269,13 @@ pub struct Refreshed { pub opened: Vec<ActivityId>, pub moved: Vec<ActivityId>,
    player's `CondCtx` with an empty record; an item the base cannot evaluate is false): no record,
    or a record with another schedule id, means `open_activity`: drop the old record (expiring its
    met conds when its schedule ended and calling its kind's `on_settle` when it is still open,
-   removing its watchers and releasing its lent avatars,
-   below, with no `ActivitySettled`), create a record from the entry
-   with `phase = Open`, `open_anim = Pending`, `start_world_level` from the seam's `WorldLevel`,
-   add every watcher of the activity (below), evaluate every cond, call the kind's `on_start`,
-   emit `ActivityStarted`.
+   removing its watchers and releasing its lent avatars, below, and, when it is still open,
+   emitting its `ActivitySettled` after the removal, as official `processIsOngoingActivity` settles
+   the replaced schedule: 069 drops that schedule's group link bundles and finished set, and until
+   that queued settle runs, the seam's `GroupBundleReads` treats them as gone, so the new start
+   registers its own), create a record from the entry with `phase = Open`, `open_anim = Pending`,
+   `start_world_level` from the seam's `WorldLevel`, add every watcher of the activity (below),
+   evaluate every cond, call the kind's `on_start`, emit `ActivityStarted`.
 2. For each `Open` record whose activity has no open entry: `settle_activity`: expire every met
    cond (official `internalUpdateAllConds` with the activity finished, under "Cond expiry at
    settle"), call the kind's `on_settle`, remove its watchers, release its lent avatars, set
@@ -3828,7 +3830,10 @@ message FungusBin { uint32 id = 1; bool is_cultivate = 2; uint32 capture_order =
   step: no such row, a step under the row's `minStep` or the row's fungus not held is `FAIL`.
   Else the fungus is `is_cultivate`, and the first cultivation counts the row's `taskId` with
   `update_quest_content` and sends the record's `ActivityInfoNotify` (7.2: rows 1 to 4,
-  `4008120`, `4008121`, `4008102`, `4008104`; a row without one counts nothing). Every call,
+  `4008120`, `4008121`, `4008102`, `4008104`; a row without one counts nothing). The count
+  reaches a waiting step as the real cultivation's does, but 058 moves no content of a
+  `PLAY_MODE_SINGLE` main (40081 is one) while the world is multiplayer, as official
+  `updateQuestContentProgress`, and the count is kept either way (12-06). Every call,
   cultivated before or not, then reports 061's `TRIGGER_FUNGUS_FIGHTER_CULTIVATE_FUNGUS` leaf
   with (row, step), as official raises `FungusFighterCultivateFungusEvent`: official
   `FungusFighterCultivateFungusWatcher` adds 1 when `param[0]` is the row and `param[1]` is 0
@@ -6667,9 +6672,12 @@ pub struct ShowGroupBundleMark { pub uid: Uid, pub bundle_id: u32, pub shown: bo
   `LanternRiteDetailBin.tracking_bundles`; 069's `set_mark_shown` shows them through the seam.
   As official `getMainWorldScene` and `getPlayerLocation`, they measure from the player in a big
   world scene, else from the owner's saved place in the main world scene (a login before any
-  scene, a dungeon), else from the origin. The `CLOSE_LANTERN_RITE_CONTENT` exec closes the
-  content once (`LanternRiteDetailBin.is_content_closed`, shown in the detail): each held salvage
-  bundle is unregistered by force and the info resent. After it the reform answers
+  scene, a dungeon), else from the origin. Nothing else moves a mark: official has no login
+  refresh, and an edited window of the same schedule keeps the record and its saved marks; only
+  a new schedule id starts afresh, its stage opening marking from where the player is (12-06).
+  The `CLOSE_LANTERN_RITE_CONTENT` exec closes the content once
+  (`LanternRiteDetailBin.is_content_closed`, shown in the detail): each held salvage bundle is
+  unregistered by force and the info resent. After it the reform answers
   `LANTERN_RITE_FIREWORKS_CONTENT_CLOSED` (10101) with no echo, the mark request answers
   `ACTIVITY_CLOSE` with its echo and moves nothing, and a finished bundle is ignored. Official's
   vehicle recycle at the close is not built.

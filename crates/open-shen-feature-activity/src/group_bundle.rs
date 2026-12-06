@@ -70,8 +70,9 @@ impl Intent for ActivateGroupBundle {}
 /// 069's answers; until the seam installs them no bundle is held or finished.
 #[derive(Resource, Clone, Copy)]
 pub struct GroupBundleReads {
+    /// A replaced schedule's bundle reads unheld until its queued settle drops it.
     pub is_registered: fn(&World, Entity, u32) -> bool,
-    /// Official `isGroupBundleFinish`: the activity id, then the bundle id.
+    /// Official `isGroupBundleFinish(activity, bundle)`, false for a replaced schedule.
     pub is_finished: fn(&World, Entity, u32, u32) -> bool,
     /// Official `Player::isRelogin`: a held player taken back, its bundles still current.
     pub is_relogin: fn(&World, Entity) -> bool,

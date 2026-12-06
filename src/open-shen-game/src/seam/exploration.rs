@@ -882,8 +882,8 @@ fn activity_settled(world: &mut World, event: &open_shen_feature_activity::Activ
 #[cfg(feature = "feature-activity")]
 fn group_bundle_reads() -> open_shen_feature_activity::group_bundle::GroupBundleReads {
     open_shen_feature_activity::group_bundle::GroupBundleReads {
-        is_registered: group_link::is_registered,
-        is_finished: group_link::is_finished,
+        is_registered: group_link::is_registered_current,
+        is_finished: group_link::is_finished_current,
         is_relogin,
         hint_pos: bundle_hint_pos,
         player_pos: |world, player| Some(bundle_measure_pos(world, player)),
@@ -3175,5 +3175,103 @@ suites = {
         assert_eq!(inside, [DEATH_ZONE]);
         assert!(again.is_empty());
         assert_eq!(outside, [0]);
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn a_schedule_replacing_a_live_one_registers_its_bundles_afresh() {
+        use open_shen_feature_activity::{RawActivityEntry, apply_calendar};
+        use open_shen_resources::{
+            ActivityCondRow, ActivityTables, NewActivityRow, NewActivityType, SalvageStageRow,
+            SalvageTables, TypeName,
+        };
+
+        const LANTERN_RITE: u32 = 2010;
+        const SALVAGE_BUNDLE: u32 = 20_104_101;
+        const UNLOCK_COND: u32 = 2_010_201;
+        let begin = UnixMillis(1_700_000_000_000);
+        let mut pack = crate::runtime::testing::fixture_pack();
+        let activity = NewActivityRow {
+            activity_id: LANTERN_RITE,
+            activity_type: TypeName::Known(NewActivityType::SeaLamp24),
+            ..NewActivityRow::default()
+        };
+        let unlock = ActivityCondRow {
+            cond_id: UNLOCK_COND,
+            ..ActivityCondRow::default()
+        };
+        let stage = SalvageStageRow {
+            stage_id: 1,
+            unlock_cond_id: UNLOCK_COND,
+            land_group_link_list: vec![SALVAGE_BUNDLE],
+            ..SalvageStageRow::default()
+        };
+        pack.set_activity(ActivityTables {
+            activities: Table::from_rows("activities", vec![activity]).unwrap(),
+            conds: Table::from_rows("conds", vec![unlock]).unwrap(),
+            salvage: SalvageTables {
+                stages: Table::from_rows("stages", vec![stage]).unwrap(),
+                ..SalvageTables::default()
+            },
+            ..ActivityTables::default()
+        });
+        let bundle = GroupLinksBundleRow {
+            id: SALVAGE_BUNDLE,
+            ..GroupLinksBundleRow::default()
+        };
+        pack.set_exploration(ExplorationTables {
+            group_link_bundles: Table::from_rows("bundles", vec![bundle]).unwrap(),
+            ..ExplorationTables::default()
+        });
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(open_shen_script_world_gadget::PLUGIN);
+        registrar.add(open_shen_feature_exploration::PLUGIN);
+        registrar.add(open_shen_feature_activity::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: OWNER,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(pack),
+            now: begin,
+        };
+        let parts = registry.new_world(&init, &|_| {});
+        let (mut world, mut react) = (parts.world, parts.react);
+        let envelope = SaveEnvelope::default();
+        let player = registry
+            .restore_player(&mut world, OWNER, &envelope, WorldRole::Owner)
+            .unwrap();
+        let mut schedule = |world: &mut World, revision, schedule_id| {
+            let entry = RawActivityEntry {
+                id: schedule_id,
+                ref_id: LANTERN_RITE,
+                begin,
+                end: UnixMillis(begin.0 + 86_400_000),
+                conditions: Vec::new(),
+                payload: Vec::new(),
+            };
+            apply_calendar(world, revision, [entry]);
+            settle(
+                world,
+                registry.routes(),
+                &mut react,
+                SettleLimits::default(),
+            );
+        };
+
+        let held_under = |world: &World| {
+            let links = world.get::<GroupLinks>(player);
+            let bundle = links.and_then(|links| links.bundles.get(&SALVAGE_BUNDLE).copied());
+            bundle.map(|bundle| bundle.schedule_id)
+        };
+
+        schedule(&mut world, 1, 2_010_001);
+        let first = held_under(&world);
+        schedule(&mut world, 2, 2_010_002);
+
+        assert_eq!(first, Some(2_010_001));
+        assert_eq!(held_under(&world), Some(2_010_002));
     }
 }
