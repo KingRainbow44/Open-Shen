@@ -1,10 +1,13 @@
 //! 045's `AbilityLuaCall`, official `Scene::handleAbilityLuaCall` from `getLuaCallScriptAndCtxVec`.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{CallArg, ChunkKey};
 use open_shen_resources::LuaCallType;
-use open_shen_types::GroupId;
+use open_shen_types::{GroupId, Uid};
 use open_shen_world_ability::exec::lua::AbilityLuaCall;
+use open_shen_world_group::challenge::groups_seen_by;
 use open_shen_world_group::{find_group, find_or_load_group};
 use open_shen_world_scene::ids::entity_by_id;
 use tracing::debug;
@@ -13,10 +16,21 @@ use crate::error::ScriptError;
 use crate::frame::{CallFrame, FrameSource};
 use crate::gadget::{CallIds, GadgetCall, gadget_frame, run_controller, with_frame};
 
-/// One script `getLuaCallScriptAndCtxVec` hands back.
+/// The current-play groups of state the core can't see; script-world-play installs both.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct CurPlayGroups {
+    pub gallery_control: Option<fn(&World, Entity) -> BTreeSet<GroupId>>,
+    pub scene_play: Option<fn(&World, Entity) -> BTreeSet<GroupId>>,
+}
+
+/// One script `getLuaCallScriptAndCtxVec` hands back, with its `context.uid`.
 enum Script {
     Gadget(GadgetCall),
-    Group { group: Entity, group_id: GroupId },
+    Group {
+        group: Entity,
+        group_id: GroupId,
+        uid: Option<Uid>,
+    },
 }
 
 /// Runs `function(context, params...)` on every script the call type names; misses only log.
@@ -44,7 +58,11 @@ pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
                 let frame = gadget_frame(world, &gadget, &call.function, ids);
                 run_controller(world, &gadget, frame, &args)
             }
-            Script::Group { group, group_id } => run_group(world, &call, group, group_id, &args),
+            Script::Group {
+                group,
+                group_id,
+                uid,
+            } => run_group(world, &call, group, group_id, uid, &args),
         };
         match ran {
             Ok(Some(0)) => {}
@@ -90,32 +108,70 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
             vec![Script::Gadget(gadget)]
         }
         LuaCallType::FromGroup | LuaCallType::OwnerFromGroup => source_group()
-            .map(|(group, group_id)| Script::Group { group, group_id })
-            .into_iter()
-            .collect(),
-        LuaCallType::SpecificGroup => call
-            .call_param_list
-            .iter()
-            .filter_map(|&id| {
-                let group_id = GroupId(id);
-                let group = find_or_load_group(world, call.scene, group_id)?;
-                Some(Script::Group { group, group_id })
-            })
-            .collect(),
-        LuaCallType::AbilityGroupSourceGroup => call
-            .source_group
-            .and_then(|group_id| {
-                let group = find_or_load_group(world, call.scene, group_id)?;
-                Some(Script::Group { group, group_id })
+            .map(|(group, group_id)| Script::Group {
+                group,
+                group_id,
+                uid: call.uid,
             })
             .into_iter()
             .collect(),
-        LuaCallType::CurScenePlay
-        | LuaCallType::CurChallengeGroup
-        | LuaCallType::CurGalleryControlGroup
-        | LuaCallType::CurRogueBossGroup
-        | LuaCallType::Other => Vec::new(),
+        LuaCallType::SpecificGroup => {
+            let ids = call.call_param_list.iter().map(|&id| GroupId(id));
+            loaded_groups(world, call.scene, ids, call.uid)
+        }
+        LuaCallType::AbilityGroupSourceGroup => {
+            loaded_groups(world, call.scene, call.source_group, call.uid)
+        }
+        LuaCallType::CurGalleryControlGroup => {
+            let hook = world
+                .get_resource::<CurPlayGroups>()
+                .and_then(|hooks| hooks.gallery_control);
+            let ids = hook
+                .map(|groups| groups(world, call.scene))
+                .unwrap_or_default();
+            loaded_groups(world, call.scene, ids, src.owner_uid)
+        }
+        LuaCallType::CurScenePlay => {
+            let hook = world
+                .get_resource::<CurPlayGroups>()
+                .and_then(|hooks| hooks.scene_play);
+            let ids = hook
+                .map(|groups| groups(world, call.scene))
+                .unwrap_or_default();
+            loaded_groups(world, call.scene, ids, call.uid)
+        }
+        LuaCallType::CurChallengeGroup => {
+            let owner = world.resource::<WorldOwner>().uid;
+            groups_seen_by(world, call.scene, owner)
+                .into_iter()
+                .map(|(group_id, group)| Script::Group {
+                    group,
+                    group_id,
+                    uid: call.uid,
+                })
+                .collect()
+        }
+        LuaCallType::CurRogueBossGroup | LuaCallType::Other => Vec::new(),
     }
+}
+
+/// Official `Scene::findGroup` on each id, loading a registered group not yet loaded.
+fn loaded_groups(
+    world: &mut World,
+    scene: Entity,
+    ids: impl IntoIterator<Item = GroupId>,
+    uid: Option<Uid>,
+) -> Vec<Script> {
+    ids.into_iter()
+        .filter_map(|group_id| {
+            let group = find_or_load_group(world, scene, group_id)?;
+            Some(Script::Group {
+                group,
+                group_id,
+                uid,
+            })
+        })
+        .collect()
 }
 
 /// Official `executeFuncWithErrorNotify` on a group's script; `None` without the function.
@@ -124,6 +180,7 @@ fn run_group(
     call: &AbilityLuaCall,
     group: Entity,
     group_id: GroupId,
+    uid: Option<Uid>,
     args: &[CallArg],
 ) -> Result<Option<i64>, ScriptError> {
     let frame = CallFrame {
@@ -131,7 +188,7 @@ fn run_group(
         group_id,
         group: Some(group),
         source: FrameSource::Trigger,
-        uid: call.uid,
+        uid,
         owner_uid: world.resource::<WorldOwner>().uid,
         source_entity: Some(call.source_id),
         target_entity: call.target_id,
@@ -157,8 +214,10 @@ fn run_group(
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{GadgetControllerRow, GadgetTables, Table};
-    use open_shen_types::{ConfigId, EntityId, GadgetId, Uid};
+    use open_shen_types::{ConfigId, EntityId, GadgetId, Vec3};
     use open_shen_world_ability::exec::lua::LuaCallSrc;
+    use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex, begin};
+    use open_shen_world_scene::aoi::activate_view;
     use open_shen_world_scene::entity::{ConfigRef, despawn_entities};
     use open_shen_world_scene::ids::InScene;
 
@@ -320,10 +379,106 @@ end
     #[test]
     fn a_call_type_whose_feature_is_not_built_runs_nothing() {
         let (mut harness, gadget) = harness();
-        let call = call(&harness, gadget, LuaCallType::CurGalleryControlGroup);
+        let call = call(&harness, gadget, LuaCallType::CurRogueBossGroup);
 
         execute(&mut harness.world, call);
 
         assert!(harness.log().is_empty());
+    }
+
+    #[test]
+    fn a_cur_gallery_control_group_call_runs_each_control_group_as_the_source_owner() {
+        let (mut harness, gadget) = harness();
+        harness.world.insert_resource(CurPlayGroups {
+            gallery_control: Some(|_, _| [GroupId(8), GroupId(7)].into()),
+            scene_play: None,
+        });
+        let mut call = call(&harness, gadget, LuaCallType::CurGalleryControlGroup);
+        call.src = call.src.map(|src| LuaCallSrc {
+            owner_uid: Some(Uid(42)),
+            ..src
+        });
+
+        execute(&mut harness.world, call);
+
+        assert_eq!(harness.log(), ["7 group 2.5 42", "8 eight 2.5"]);
+    }
+
+    #[test]
+    fn a_cur_scene_play_call_runs_each_battle_group() {
+        let (mut harness, gadget) = harness();
+        harness.world.insert_resource(CurPlayGroups {
+            gallery_control: None,
+            scene_play: Some(|_, _| [GroupId(8)].into()),
+        });
+        let call = call(&harness, gadget, LuaCallType::CurScenePlay);
+
+        execute(&mut harness.world, call);
+
+        assert_eq!(harness.log(), ["8 eight 2.5"]);
+    }
+
+    #[test]
+    fn a_cur_play_call_without_its_hook_runs_nothing() {
+        let (mut harness, gadget) = harness();
+        let gallery = call(&harness, gadget, LuaCallType::CurGalleryControlGroup);
+        let scene_play = call(&harness, gadget, LuaCallType::CurScenePlay);
+
+        execute(&mut harness.world, gallery);
+        execute(&mut harness.world, scene_play);
+
+        assert!(harness.log().is_empty());
+    }
+
+    #[test]
+    fn a_cur_challenge_group_call_runs_the_group_of_each_challenge_the_owner_views() {
+        let script = r#"
+monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, rand_weight = 100 } }
+function OnAbility(context, a) Record(context, "challenge " .. a .. " " .. context.uid) end
+"#;
+        let mut harness = Harness::new(&[(7, script)]);
+        let group = harness.load(7);
+        harness.enter_owner();
+        let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        activate_view(&mut harness.world, owner, None);
+        harness.avatar(Vec3::new(150.0, 0.0, 150.0));
+        harness.tick();
+        let call = AbilityLuaCall {
+            call_type: LuaCallType::CurChallengeGroup,
+            scene: harness.scene,
+            src: Some(LuaCallSrc {
+                entity_id: EntityId::from_raw(11),
+                config: None,
+                gadget_id: None,
+                owner_uid: None,
+            }),
+            source_id: EntityId::from_raw(11),
+            target_id: None,
+            ability: None,
+            source_group: None,
+            function: "OnAbility".to_owned(),
+            params: [2.5, 0.0, 0.0],
+            param_num: 1,
+            call_param_list: Vec::new(),
+            uid: Some(OWNER),
+        };
+        execute(&mut harness.world, call.clone());
+        assert!(harness.log().is_empty());
+
+        let params = vec![7, 2, 0, 0];
+        begin(
+            &mut harness.world,
+            group,
+            ChallengeIndex(1),
+            ChallengeId(2),
+            params,
+        )
+        .unwrap();
+        harness.settle();
+        execute(&mut harness.world, call);
+
+        assert_eq!(harness.log(), [format!("7 challenge 2.5 {}", OWNER.0)]);
     }
 }

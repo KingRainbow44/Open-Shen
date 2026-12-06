@@ -14,7 +14,9 @@ unbound name.
   `Gadget` and `OwnerGadget` calls on the captured gadget's controller, `FromGroup`,
   `OwnerFromGroup`, `SpecificGroup` and `AbilityGroupSourceGroup` (the call's `source_group`) calls
   on group functions, with the float params, the
-  invoking uid and the source and target ids; other call types run nothing.
+  invoking uid and the source and target ids; `CurChallengeGroup` (the groups of challenges the
+  world owner views), and `CurGalleryControlGroup` and `CurScenePlay` through `CurPlayGroups`,
+  the hooks script-world-play installs; other call types run nothing.
 - `src/bind.rs`: `bind`, `Ret` (`()` for a `void` function), `OrZero`, `bind_function`
   (catalogue and double-binding checks), the call path through `host` and `current_frame`, the
   binding's failure value for a bad context or argument, and the process-wide per-name failure
