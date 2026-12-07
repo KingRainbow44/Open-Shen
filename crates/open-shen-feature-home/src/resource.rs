@@ -279,10 +279,12 @@ pub fn take_coin(world: &mut World, player: Entity) -> Result<HomeResource, Retc
         ItemLimitType::HOME_RESOURCE,
     );
     item::check_grant(world, player, &coin, reason)?;
+
     let (terms, _) = terms(world, player);
     take_all(&mut res.coin, terms.cap, now_secs(world));
     world.entity_mut(player).insert(res);
     item::grant(world, player, &coin, reason);
+
     refresh(world, player);
     // The 7.2 Trust Rank page reads only the last notify, never the reply.
     notify(world, player);
@@ -312,6 +314,7 @@ pub fn take_fetter(world: &mut World, player: Entity) -> Result<HomeResource, Re
     world.entity_mut(player).insert(res);
     fetter::add_exp_for(world, player, &deployed, exp);
     watchers::fetter_taken(world, player);
+
     refresh(world, player);
     // The 7.2 Trust Rank page reads only the last notify, never the reply.
     notify(world, player);

@@ -121,7 +121,7 @@ pub enum LayoutChange {
     ModuleChanged,
 }
 
-/// Runs behind the change's facts: the suites, the companions shown, then the layout watchers.
+/// Follows a layout change once its facts are in.
 pub fn on_layout(world: &mut World, owner: Entity, change: LayoutChange) {
     let LayoutChange::Arranged { suites } = change else {
         return watchers::companions_shown(world, owner);
@@ -147,9 +147,7 @@ pub(crate) fn notify_arrange_counts(world: &mut World, owner: Entity) {
     crate::send_to(world, owner, notify);
 }
 
-/// No response type exists.
-///
-/// The notify alone answers.
+/// No response type exists, so the notify alone answers.
 pub(crate) fn on_get_arrange_count(
     world: &mut World,
     ctx: &HandlerCtx,

@@ -74,9 +74,7 @@ fn can_reward(companions: &Companions, snapshot: &HomeSnapshot, row: &HomeEventR
         && snapshot.shows_suite(row.suite_id)
 }
 
-/// Rebuilds the reward map after a layout change.
-///
-/// Stale entries drop.
+/// Rebuilds the reward map after a layout change, dropping stale entries.
 pub(crate) fn refresh_rewards(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let events = &data.home().events;

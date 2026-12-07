@@ -47,9 +47,7 @@ pub struct HomeMakeCopy {
     pub slots: Vec<MakeSlot>,
 }
 
-/// The owner's slots changed in its own home.
-///
-/// The seam copies them.
+/// The owner's slots changed in its own home, which the seam copies.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MakeSlotsChanged {
     pub owner: Uid,
@@ -325,7 +323,7 @@ fn check_fast_finish_cost(
     item::check_cost(world, player, &Cost(vec![line]), reason)
 }
 
-/// Checks the output, rolls the returned materials and checks them alone and together.
+/// Checks the output and the returned materials, alone and together.
 fn check_take_grants(
     world: &mut World,
     player: Entity,
@@ -386,9 +384,7 @@ fn record_made(world: &mut World, player: Entity, row: &FurnitureMakeRow) {
     announce_slots(world, player);
 }
 
-/// 7.2's batch take, highest index first so no take shifts a later slot.
-///
-/// A refusal stops it.
+/// 7.2's batch take, highest index first so no take shifts a later slot, stopping at a refusal.
 pub fn take_all(
     world: &mut World,
     player: Entity,
@@ -446,9 +442,7 @@ pub fn cancel_make(
     Ok(())
 }
 
-/// A running slot below its cap.
-///
-/// Unknown rows are skipped.
+/// A running slot below its cap, skipping unknown rows.
 fn check_can_accelerate(
     slots: &[MakeSlot],
     now: u32,

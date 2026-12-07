@@ -364,9 +364,7 @@ fn all_unlocked_bgms(world: &World, player: Entity) -> Vec<u32> {
     rows.map(|row| row.bgm_id).collect()
 }
 
-/// No response type exists.
-///
-/// The notify alone answers.
+/// No response type exists, so the notify alone answers.
 pub(crate) fn on_get_comp_info(world: &mut World, ctx: &HandlerCtx, _: GetPlayerHomeCompInfoReq) {
     notify_comp_info(world, ctx.player);
 }

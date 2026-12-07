@@ -108,13 +108,16 @@ pub fn exchange(
         .checked_add(gained)
         .filter(|&exchanged| exchanged <= row.exchange_limit)
         .ok_or(Retcode::HOME_WORLD_WOOD_EXCHANGE_EXCEED_LIMIT)?;
+
     let reason = ActionReasonType::WOOD_EXCHANGE;
     let paid = item::check_cost(world, player, &Cost(cost), reason)?;
     let woods = [ItemCount { item: wood, count: gained }];
     let limited = ActionReason::limited(reason, ItemLimitType::WOOD_EXCHANGE);
     item::check_grant(world, player, &woods, limited)?;
+
     item::pay(world, paid);
     item::grant(world, player, &woods, limited);
+
     let kept = WoodRecord { exchanged, ..record };
     part_mut::<WoodExchanges>(world, player)
         .0
@@ -123,9 +126,7 @@ pub fn exchange(
     Ok(Exchanged { gained, exchanged })
 }
 
-/// The wood's record refreshed to now.
-///
-/// One never exchanged starts now at 0.
+/// The wood's record refreshed to now, and one never exchanged starts now at 0.
 fn week_record(world: &World, player: Entity, wood: ItemId) -> WoodRecord {
     let now = now_secs(world);
     let rules = *world.resource::<DailyRules>();

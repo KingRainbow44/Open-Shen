@@ -488,9 +488,7 @@ fn create_approval(world: &World, ctx: &HandlerCtx) -> Result<Approval, Retcode>
     }
 }
 
-/// The part of the arrangement check this side can read.
-///
-/// True for an exterior.
+/// The part of the arrangement check this side can read, true for an exterior.
 fn check_layout(
     world: &World,
     module: HomeModuleId,
@@ -680,9 +678,7 @@ pub(crate) fn on_save(world: &mut World, ctx: &HandlerCtx, req: HomeSaveBlueprin
     }
 }
 
-/// A search's refusals, then the 7.2 client's own slot full check.
-///
-/// The slot to hold.
+/// A search's refusals, then the 7.2 client's own check that the slot to hold is not full.
 fn check_save(
     world: &World,
     ctx: &HandlerCtx,
