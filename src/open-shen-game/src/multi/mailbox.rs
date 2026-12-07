@@ -36,6 +36,7 @@ fn fetch_mailbox(world: &mut World, intent: FetchMailbox) {
     let Some((player, created_ms)) = caller(world, uid) else {
         return;
     };
+
     let request = GetMailsReq { uid: uid.0, created_ms, ..GetMailsReq::default() };
 
     calls(world).call(&multi::MAIL_LIST, uid, request, move |cx, listed| {
@@ -58,6 +59,7 @@ fn update_mails(world: &mut World, intent: UpdateMails) {
     let Some((player, created_ms)) = caller(world, uid) else {
         return;
     };
+
     let request = UpdateMailsReq {
         uid: uid.0,
         created_ms,
@@ -94,6 +96,7 @@ fn claim_mails(world: &mut World, intent: ClaimMails) {
     let Some((player, created_ms)) = caller(world, uid) else {
         return;
     };
+
     let request = ClaimMailsReq {
         uid: uid.0,
         created_ms,
@@ -153,6 +156,7 @@ impl ClaimAnswer {
                 .map(|bin| cached_mail(&data, bin))
                 .collect(),
         });
+
         reply::on_mails_claimed(cx.world, self.player, &self.ids, self.ctx, claimed);
         // Multi may have claimed anyway, so its mailbox and grant are fetched again.
         if self.lost {
@@ -169,6 +173,7 @@ fn caller(world: &World, uid: Uid) -> Option<(Entity, u64)> {
         warn!("mailbox call for {uid} dropped, the player has no creation time here");
         return None;
     };
+
     Some((player, created.0.0))
 }
 
@@ -178,6 +183,7 @@ fn still_here(cx: &WorldCx<'_>, uid: Uid, player: Entity) -> bool {
     if !here {
         debug!("mailbox reply for {uid}, who left, dropped");
     }
+
     here
 }
 
@@ -234,6 +240,7 @@ pub(crate) fn mail_data(pack: &ResourcePack, bin: MailBin) -> MailData {
         mail_text_content: Some(MailTextContent::default()),
         ..MailData::default()
     };
+
     match body.content {
         Some(mail_body::Content::Text(text)) => {
             data.mail_text_content = Some(MailTextContent {
@@ -316,6 +323,7 @@ mod tests {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
         registrar.add(MAILBOX_GLUE);
+
         registrar.finish().unwrap()
     }
 
@@ -326,6 +334,7 @@ mod tests {
         let multi = harness.multi().await;
         harness.log_in_new(7, UID).await;
         until(|| harness.dbgate.lists() == 2).await;
+
         (harness, multi)
     }
 
@@ -380,6 +389,7 @@ mod tests {
             sender: "Paimon".to_owned(),
             ..MailText::default()
         };
+
         let item = CountBin { item: 104_001, count: 3, ..CountBin::default() };
         let attachment_bin = AttachmentBin {
             item: Some(item),
@@ -387,12 +397,14 @@ mod tests {
             promote_level: 1,
             ..AttachmentBin::default()
         };
+
         let body = MailBody {
             content: Some(mail_body::Content::Text(text)),
             items: vec![attachment_bin],
             importance: ImportanceBin::STARRED,
             ..MailBody::default()
         };
+
         MailBin {
             id,
             body: Some(body),
@@ -442,6 +454,7 @@ mod tests {
             arguments: vec!["7".to_owned()],
             ..MailTemplate::default()
         };
+
         let mut templated = bin(6, MailAttachmentState::NONE);
         let body = templated.body.as_mut().unwrap();
         body.content = Some(mail_body::Content::Template(template));
@@ -474,6 +487,7 @@ mod tests {
         attachment.item.as_mut().unwrap().item = item;
         attachment.level = 0;
         attachment.promote_level = 0;
+
         mail
     }
 
@@ -490,8 +504,10 @@ mod tests {
                 (param.item_level, param.promote_level),
                 (claimed.level, claimed.promote_level)
             );
+
             (param.item_level, param.promote_level)
         };
+
         assert_eq!(shown(&weapon), (1, 0));
         assert_eq!(shown(&bin(6, MailAttachmentState::UNCLAIMED)), (2, 1));
     }
@@ -509,6 +525,7 @@ mod tests {
             mails: vec![bin(4, MailAttachmentState::UNCLAIMED)],
             ..GetMailsRsp::default()
         };
+
         list.reply(&listed).await.unwrap();
         settles(&harness, 4, (Some(CacheState::Ready), Some(false))).await;
         harness.shutdown().await;
@@ -552,6 +569,7 @@ mod tests {
             op: Some(grant_op(3, 0)),
             ..ClaimMailsRsp::default()
         };
+
         asked.reply(&claimed).await.unwrap();
         settles(&harness, 4, (Some(CacheState::Empty), Some(true))).await;
         assert_eq!(state(&harness).await, (3, OfflineOpSeq(1)));
@@ -583,6 +601,7 @@ mod tests {
             op: Some(grant),
             ..ClaimMailsRsp::default()
         };
+
         multi.next_claim().await.reply(&claimed).await.unwrap();
         until(|| harness.dbgate.lists() == 3).await;
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -601,6 +620,7 @@ mod tests {
         if let Some(offline_op::Op::GrantItems(grant)) = &mut capped.op {
             grant.item_limit_type = ItemLimitType::BLOSSOM_CHEST_DROP.0;
         }
+
         let rows = [row(1, &grant_op(3, 0)), row(2, &capped)];
         harness.dbgate.queue_offline_ops(&rows);
         let claim = ClaimMails {
@@ -619,6 +639,7 @@ mod tests {
             op: Some(capped),
             ..ClaimMailsRsp::default()
         };
+
         multi.next_claim().await.reply(&claimed).await.unwrap();
         settles(&harness, 5, (Some(CacheState::Empty), Some(true))).await;
         assert_eq!(cached(&harness, 4).await.1, Some(true));

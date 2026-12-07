@@ -35,6 +35,7 @@ async fn flush_until(env: &RuntimeEnv, deadline: Instant) -> Result<(), Vec<Aggr
     if pending > 0 {
         info!("waiting for {pending} saves before shutting down");
     }
+
     let drained = loop {
         env.saves.retry_now();
         let next = deadline.min(Instant::now() + DRAIN_RETRY_EVERY);
@@ -43,11 +44,13 @@ async fn flush_until(env: &RuntimeEnv, deadline: Instant) -> Result<(), Vec<Aggr
             break drained;
         }
     };
+
     if let Err(left) = &drained {
         for key in left {
             error!("save of {key:?} still unacknowledged at shutdown, its progress is lost");
         }
     }
+
     drained
 }
 
@@ -68,9 +71,11 @@ mod tests {
             save_drain_timeout_ms,
             ..LoginSaveConfig::default()
         };
+
         let mut harness = Harness::new(login_registry(), config).await;
         harness.log_in_new(7, 10001).await;
         harness.log_in_new(8, 10002).await;
+
         harness
     }
 
@@ -91,8 +96,10 @@ mod tests {
                 stored_data_version: request.message.data_version,
                 ..SavePlayerRsp::default()
             };
+
             request.reply(&reply).await.unwrap();
         }
+
         within(flush(&harness.env)).await.unwrap();
     }
 
@@ -103,6 +110,7 @@ mod tests {
             retry_cap_ms: 120_000,
             ..LoginSaveConfig::default()
         };
+
         let mut harness = Harness::new(login_registry(), config).await;
         harness.log_in_new(7, 10001).await;
         harness.env.shutdown.cancel();
@@ -113,6 +121,7 @@ mod tests {
             .await
             .unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
+
         harness
     }
 
@@ -145,6 +154,7 @@ mod tests {
                 .unwrap();
             write(harness.dbgate.next_save().await).await;
         };
+
         let (flushed, ()) = tokio::join!(flush(&harness.env), answer);
         flushed.unwrap();
     }

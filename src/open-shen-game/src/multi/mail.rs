@@ -72,6 +72,7 @@ fn send_mail(world: &mut World, mut intent: SendMail) {
     if let Some(request_id) = unsaved_request(world, intent.to, &op) {
         return queue(world, intent.to, op, Some(request_id));
     }
+
     if !intent.mail.items.is_empty() {
         return queue(world, intent.to, op, None);
     }
@@ -110,6 +111,7 @@ fn unsaved_request(world: &mut World, uid: Uid, op: &OfflineOp) -> Option<u64> {
     let mut entity = world.entity_mut(player);
     let ordinal = entity.get::<UnsavedMails>().map_or(0, |sent| sent.0);
     entity.insert(UnsavedMails(ordinal + 1));
+
     Some(unsaved_request_id(ordinal, &op.encode_to_vec()))
 }
 
@@ -125,7 +127,7 @@ fn send_overflow_mail(world: &mut World, intent: SendOverflowMail) {
     }
 }
 
-/// Official `grantRewardsOrSendMail` mails by `addExcelMail`, so a named row sets expiry and star.
+/// Mails by excel row, so a named row sets expiry and star.
 fn overflow_outgoing(
     data: &ResourcePack,
     settings: &MailSettings,
@@ -146,6 +148,7 @@ async fn send_now(env: RuntimeEnv, calls: ServerCalls, to: Uid, mail: MailBody) 
         mail: Some(mail),
         ..SendMailReq::default()
     };
+
     match send(&calls, to, &request).await {
         Ok(retcode) if retcode == Retcode::SUCC => {}
         Ok(retcode) => return warn!("mail {title:?} to {to} refused: {}", retcode_name(retcode)),
@@ -160,11 +163,12 @@ async fn send_now(env: RuntimeEnv, calls: ServerCalls, to: Uid, mail: MailBody) 
     }
 }
 
-/// Official `addExcelMail`: the row's `expireDays` unless the sender named one, starred by `isStar`.
+/// The row's `expireDays` unless the sender named one, starred by `isStar`.
 fn template_expiry_and_star(data: &ResourcePack, mail: &mut OutgoingMail) {
     let MailContent::Template { config_id, .. } = mail.content else {
         return;
     };
+
     let Some(row) = data.drops().mails.get(config_id) else {
         return;
     };
@@ -180,6 +184,7 @@ fn attach_template_reward(data: &ResourcePack, mail: &mut OutgoingMail) -> Resul
     let MailContent::Template { config_id, .. } = mail.content else {
         return Ok(());
     };
+
     let row = data.drops().mails.get(config_id);
     let reward = row.map_or(RewardId(0), |row| row.reward_id);
     if !mail.items.is_empty() || reward == RewardId(0) {
@@ -226,6 +231,7 @@ async fn append(env: RuntimeEnv, to: Uid, op: OfflineOp, request_id: u64) {
         request_id,
         ..AppendOfflineOpReq::default()
     };
+
     let route = env.broker.route(&dbgate::OFFLINE_OP_APPEND);
     let context = Context::for_player(to);
     let mut tries = 1;
@@ -246,6 +252,7 @@ async fn append(env: RuntimeEnv, to: Uid, op: OfflineOp, request_id: u64) {
                 if stopping.is_cancelled() {
                     tries = APPEND_TRIES;
                 }
+
                 pause = (pause * 2).min(APPEND_PAUSE_CAP);
             }
             Err(error) => break error.to_string(),
@@ -263,6 +270,7 @@ async fn append(env: RuntimeEnv, to: Uid, op: OfflineOp, request_id: u64) {
         Some(offline_op::Op::SendMail(send)) => send.mail.as_ref(),
         _ => None,
     };
+
     let items = mail.map(|mail| mail.items.as_slice()).unwrap_or_default();
     let title = mail.map(title).unwrap_or_default();
     error!("mail {title:?} to {to} lost with its items {items:?}: {failure}");
@@ -286,6 +294,7 @@ pub(crate) async fn relay(calls: &ServerCalls, uid: Uid, row: &OfflineOpRow) -> 
         Ok(op) => return Relayed::Refused(format!("kind 4 carries {:?}", op.op)),
         Err(error) => return Relayed::Refused(format!("payload does not decode: {error}")),
     };
+
     let request = SendMailReq {
         to_uid: uid.0,
         mail,
@@ -347,6 +356,7 @@ fn first_login_mail(mail: &FirstLoginMail) -> OutgoingMail {
         Some(section) => text(section),
         None => template(mail.template.unwrap_or_default()),
     };
+
     let items = mail
         .items
         .iter()
@@ -397,6 +407,7 @@ fn mail_body(mail: &OutgoingMail) -> MailBody {
             ..MailText::default()
         }),
     };
+
     let importance = match mail.importance {
         MailImportance::Normal => ImportanceBin::NORMAL,
         MailImportance::Starred => ImportanceBin::STARRED,
@@ -440,10 +451,11 @@ fn unsaved_request_id(ordinal: u64, payload: &[u8]) -> u64 {
     let hash = bytes.fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     });
+
     hash.max(1)
 }
 
-/// 036's retcodes no resend can fix; not `PLAYER_NOT_EXIST`, the owner here is just unsaved yet.
+/// Retcodes no resend can fix; not `PLAYER_NOT_EXIST`, the owner here is just unsaved yet.
 fn refuses(retcode: Retcode) -> bool {
     [
         Retcode::MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH,
@@ -482,6 +494,7 @@ mod tests {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
         registrar.add(MAIL_GLUE);
+
         registrar.finish().unwrap()
     }
 
@@ -542,6 +555,7 @@ mod tests {
         let mut harness = harness().await;
         let multi = harness.multi().await;
         log_in(&mut harness, ops).await;
+
         (harness, multi)
     }
 
@@ -580,6 +594,7 @@ mod tests {
         let Some(offline_op::Op::SendMail(send)) = op.op else {
             panic!("a SendMail op expected, got {op:?}");
         };
+
         let body = send.mail.unwrap();
         assert_eq!((body.items.len(), body.expire_days), (2, 7));
         assert_eq!(title(&body), "Welcome");
@@ -675,8 +690,10 @@ mod tests {
             let Some(offline_op::Op::SendMail(send)) = op.op else {
                 panic!("a SendMail op expected, got {op:?}");
             };
+
             sizes.push(send.mail.unwrap().items.len());
         }
+
         sizes.sort_unstable();
         assert_eq!(sizes, [10, 50]);
         harness.shutdown().await;
@@ -700,6 +717,7 @@ mod tests {
         let Some(offline_op::Op::SendMail(send)) = op.op else {
             panic!("a SendMail op expected, got {op:?}");
         };
+
         let mail = send.mail.unwrap();
         assert_eq!(mail.item_limit_type, 56);
         assert_eq!(mail.reason_type, ActionReasonType::GM.0 as u32);
@@ -724,6 +742,7 @@ mod tests {
             result: AppendResult::APPENDED,
             ..AppendOfflineOpRsp::default()
         };
+
         append.reply(&appended).await.unwrap();
 
         let send = multi.next_send().await;
@@ -914,6 +933,7 @@ mod tests {
             expire_days: 3,
             is_star: id == STARRED_TEMPLATE,
         });
+
         let rewards = rewards.iter().map(|&(id, lines)| RewardRow {
             reward_id: RewardId(id),
             reward_item_list: lines
@@ -928,6 +948,7 @@ mod tests {
             rewards: Table::from_rows("rewards", rewards.collect()).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 

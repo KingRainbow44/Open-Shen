@@ -59,6 +59,7 @@ pub(crate) fn register(r: &mut Registrar) {
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         r.on_intent(fetch_friend_briefs);
     }
+
     r.on_event::<ShowcaseChanged>(on_showcase_changed);
     r.on_event::<PlayerEvent>(on_player_event);
     #[cfg(feature = "feature-home")]
@@ -90,7 +91,7 @@ fn social_call(world: &mut World, call: SocialCall) {
     );
 }
 
-/// An activity assist's briefs; anyone not a friend is left out, as official reads friends only.
+/// An activity assist's briefs; anyone not a friend is left out.
 #[cfg(feature = "feature-activity")]
 fn fetch_friend_briefs(world: &mut World, fetch: FetchFriendBriefs) {
     let (uid, player) = (fetch.ctx.uid, fetch.ctx.player);
@@ -125,6 +126,7 @@ fn friend_brief(entry: BriefEntry) -> Option<FriendBrief> {
         level: avatar.level,
         costume_id: avatar.costume_id,
     });
+
     Some(FriendBrief {
         uid: Uid(entry.brief.uid),
         nickname: entry.brief.nickname,
@@ -238,6 +240,7 @@ async fn send(
                 body: Some(chat_body(body)),
                 ..SendPrivateChatReq::default()
             };
+
             let sent = calls
                 .request_as(uid, at, &multi::SOCIAL_CHAT_SEND, &request)
                 .await;
@@ -252,6 +255,7 @@ async fn send(
                 count: *count,
                 ..PullPrivateChatReq::default()
             };
+
             let pulled = calls
                 .request_as(uid, at, &multi::SOCIAL_CHAT_PULL, &request)
                 .await;
@@ -272,6 +276,7 @@ async fn send(
                 peer: peer.0,
                 ..ReadPrivateChatNotify::default()
             };
+
             let read = calls
                 .publish(uid, at, &multi::SOCIAL_CHAT_READ, &notify)
                 .await;
@@ -314,6 +319,7 @@ async fn briefs(calls: &ServerCalls, viewer: Uid, uids: &[Uid]) -> Result<Social
             uids: chunk.iter().map(|uid| uid.0).collect(),
             ..GetPlayerBriefsReq::default()
         };
+
         let found = calls
             .request(viewer, &multi::SOCIAL_BRIEF_GET, &request)
             .await;
@@ -360,6 +366,7 @@ impl FailureLog {
         }
 
         self.warned_at = Some(now);
+
         Some(std::mem::take(&mut self.held))
     }
 }
@@ -428,6 +435,7 @@ pub(crate) fn social_push(push: social_push_notify::Push) -> Option<SocialPush> 
         social_push_notify::Push::Removed(removed) => SocialPush::Removed { uid: Uid(removed.uid) },
         social_push_notify::Push::Chat(chat) => SocialPush::Chat(chat.message?),
     };
+
     Some(push)
 }
 
@@ -453,7 +461,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `onSetFriendEnterHomeOptionReq` republishes the brief that offline visits read.
+/// Republishes the brief that offline visits read.
 #[cfg(feature = "feature-home")]
 fn on_friend_option_changed(world: &mut World, changed: &FriendEnterHomeOptionChanged) {
     if let Some(player) = world.resource::<PlayerIndex>().get(changed.owner) {
@@ -480,6 +488,7 @@ fn publish_brief(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     world.entity_mut(player).remove::<BriefChanged>();
     let Some(calls) = world.get_resource::<ServerCalls>().cloned() else {
         return;
@@ -495,6 +504,7 @@ fn publish_brief(world: &mut World, player: Entity) {
             .collect(),
         ..ShowAvatarBlobs::default()
     };
+
     let notify = UpdatePlayerBriefNotify {
         uid: uid.0,
         brief: Some(brief),
@@ -507,13 +517,14 @@ fn publish_brief(world: &mut World, player: Entity) {
         let topic = &multi::SOCIAL_BRIEF_UPDATE;
         sender.publish(uid, uid, topic, &notify).await
     };
+
     calls.spawn_then(publish, move |_, sent| {
         let sent = sent.map_err(|error| format!("brief of {uid} not published: {error}"));
         let _ = reached(sent);
     });
 }
 
-/// Official `fillMpBriefData`, reading `checkMpModeAvailability` at publish time.
+/// Fills the mp brief, reading the mode availability at publish time.
 fn brief_of(world: &World, player: Entity) -> PlayerBrief {
     let mut brief = PlayerBrief {
         mp_available: mp_mode_available(world, player).is_ok(),
@@ -521,6 +532,7 @@ fn brief_of(world: &World, player: Entity) -> PlayerBrief {
         ..profile::brief(world, player)
     };
     add_ley_line_stats(world, player, &mut brief);
+
     brief
 }
 
@@ -541,13 +553,14 @@ fn add_ley_line_stats(world: &World, player: Entity, brief: &mut PlayerBrief) {
 #[cfg(not(feature = "feature-activity"))]
 fn add_ley_line_stats(_: &World, _: Entity, _: &mut PlayerBrief) {}
 
-/// Official `fillHomeBriefData`, as far as an offline owner's visit reads it.
+/// Fills the home brief, as far as an offline owner's visit reads it.
 #[cfg(feature = "feature-home")]
 fn home_brief(world: &World, player: Entity) -> Option<PlayerHomeBrief> {
     let unlock = world.get::<HomeUnlock>(player);
     let option = unlock
         .map(|unlock| unlock.friend_option)
         .unwrap_or_default();
+
     Some(PlayerHomeBrief {
         enter_option: option.0 as u32,
         ..PlayerHomeBrief::default()
@@ -689,6 +702,7 @@ mod tests {
             assert_eq!(owner(HIGH, request), LOW, "{request:?}");
             assert_eq!(owner(LOW, request), LOW, "{request:?}");
         }
+
         for request in &own {
             assert_eq!(owner(HIGH, request), HIGH, "{request:?}");
         }
@@ -721,6 +735,7 @@ mod tests {
             costume_id: 7,
             ..open_shen_common::proto::ShowAvatar::default()
         };
+
         let entry = |friend| BriefEntry {
             brief: PlayerBrief {
                 uid: HIGH.0,
@@ -749,6 +764,7 @@ mod tests {
             nickname: "Aether".to_owned(),
             ..PlayerBrief::default()
         };
+
         let found = PlayerBriefEntry {
             brief: Some(brief.clone()),
             online: true,
@@ -756,6 +772,7 @@ mod tests {
             remark: "bro".to_owned(),
             ..PlayerBriefEntry::default()
         };
+
         let line = ChatMessageBin { seq: 3, from: HIGH.0, ..ChatMessageBin::default() };
         let chats = vec![
             RecentChatBin {
@@ -783,6 +800,7 @@ mod tests {
             brief: Some(brief.clone()),
             ..FriendAdded::default()
         });
+
         let pushed = SocialPush::Added { uid: HIGH, brief: Some(brief) };
         assert_eq!(social_push(added), Some(pushed));
         let empty_chat = social_push_notify::Push::Chat(ChatReceived::default());
