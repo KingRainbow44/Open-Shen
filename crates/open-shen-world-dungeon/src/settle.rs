@@ -57,9 +57,7 @@ pub struct PlayerStats {
     pub revives_used: u32,
 }
 
-/// The seam grants rewards and sends `DungeonSettleNotify` from it.
-///
-/// This crate never does.
+/// The seam grants rewards and sends `DungeonSettleNotify` from it, never this crate.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DungeonSettled {
     pub scene: Entity,

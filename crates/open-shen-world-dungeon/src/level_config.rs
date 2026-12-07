@@ -81,9 +81,7 @@ pub(crate) fn add_level_config_set(
     }
 }
 
-/// Adds every config the id names.
-///
-/// False without rows.
+/// Adds every config the id names, `false` without rows.
 pub fn add_level_configs(world: &mut World, scene: Entity, id: u32) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let rows = data.dungeon().level_entities.get(id);

@@ -849,9 +849,7 @@ impl Harness {
         self.enter_together(&[uid], dungeon)
     }
 
-    /// One plan takes `uids` in, the first the creator, as a candidate team would.
-    ///
-    /// All arrive.
+    /// One plan takes `uids` in, the first the creator, as a candidate team would, and all arrive.
     pub fn enter_together(&mut self, uids: &[Uid], dungeon: DungeonId) -> Entity {
         let team = uids.len() > 1;
         if team {

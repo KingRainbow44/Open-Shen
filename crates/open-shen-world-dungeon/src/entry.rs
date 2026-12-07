@@ -153,9 +153,7 @@ pub fn dungeon_exists(
             .is_some_and(|dungeons| dungeons.contains(&dungeon_id))
 }
 
-/// `dungeonIds`, the daily domains of `week_day`, then `roster`'s open pools.
-///
-/// None off an entrance.
+/// `dungeonIds`, the daily domains of `week_day`, then `roster`'s open pools, none off an entrance.
 pub fn dungeons_at(
     data: &ResourcePack,
     scene_id: SceneId,
@@ -525,9 +523,7 @@ mod tests {
         pack(&levels, &[5008, 5009, 5010, 5011, 5012])
     }
 
-    /// The daily domain lists 1, 2 and 3 on Monday, unlocking at 1, 30 and 40.
-    ///
-    /// The entrance none.
+    /// Daily domain lists 1, 2 and 3 on Monday, unlocking at 1, 30 and 40, none on the entrance.
     fn handbook(entries: Vec<DungeonEntryRow>) -> ResourcePack {
         let levels = [(1, 1), (2, 30), (3, 40)];
         daily_pack(&levels, &[], &[17], vec![monday(17, &[3, 1, 2])], entries)
@@ -543,9 +539,7 @@ mod tests {
         }
     }
 
-    /// Valley rows 5008 and 5009, quest dungeons 1001 and 1002.
-    ///
-    /// 1003 has no row.
+    /// Valley rows 5008 and 5009, quest dungeons 1001 and 1002, and 1003 has no row.
     fn quest_pack(listed: &[u32], subs: Vec<SubQuestRow>) -> ResourcePack {
         let data = pack(&[(5008, 25), (5009, 30), (1001, 1), (1002, 1)], listed);
         with_quests(data, subs)

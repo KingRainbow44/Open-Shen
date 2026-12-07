@@ -34,7 +34,7 @@ pub fn is_statue(world: &World, gadget: Entity) -> bool {
         .is_some_and(|held| held.kind == GadgetType::RewardStatue)
 }
 
-/// Checks up to the bag check; read-only.
+/// Checks a claim up to the bag check, changing nothing.
 pub fn plan(
     world: &World,
     player: Entity,
@@ -98,7 +98,7 @@ pub fn plan(
     })
 }
 
-/// Applies after the items: the claim, `EVENT_DUNGEON_REWARD_GET`, the claim event.
+/// Records the claim and fires its events, after the items.
 pub fn apply(world: &mut World, plan: &StatuePlan) {
     let mut gadget = world.entity_mut(plan.gadget);
     let mut claims = gadget.entry::<StatueClaims>().or_default().into_mut();

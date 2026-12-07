@@ -210,9 +210,7 @@ mod tests {
         WayPoints,
     }
 
-    /// The dungeon packets of `uid`'s scene init, in send order.
-    ///
-    /// Earlier packets are dropped.
+    /// The dungeon packets of `uid`'s scene init in send order, dropping earlier ones.
     fn init_packets(harness: &mut Harness, uid: Uid) -> Vec<Init> {
         harness.world.resource_mut::<Outbox>().take();
         harness.init_scene(uid);

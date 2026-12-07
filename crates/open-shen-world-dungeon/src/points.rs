@@ -35,9 +35,7 @@ impl PointList {
 
 const RESET_BANNED: &str = "way points wait for an arrival after a reset";
 
-/// Appends the point once.
-///
-/// True when it is new.
+/// Appends the point once, true when it is new.
 fn activate(
     world: &mut World,
     player: Entity,

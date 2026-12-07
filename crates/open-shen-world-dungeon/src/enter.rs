@@ -173,7 +173,7 @@ fn check_forbid_mp(world: &World, def: &DungeonDef) -> Result<(), Retcode> {
     let retcode = match def.forbid_mp {
         ForbidMp::None => return Ok(()),
         ForbidMp::Plot => Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP,
-        // The 7.2 retcode for it is not recovered.
+        // Stand-in retcode, the 7.2 one is unknown.
         ForbidMp::Activity => Retcode::MP_IN_MP_MODE,
     };
     if world.resource::<DungeonConfig>().single_only_in_co_op {

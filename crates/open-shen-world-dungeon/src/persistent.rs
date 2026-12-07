@@ -103,9 +103,7 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     store(world, scene, owner);
 }
 
-/// Saves the live scene before a save of the world owner.
-///
-/// A guest's changes nothing.
+/// Saves the live scene before a save of the world owner, where a guest's save changes nothing.
 pub fn snapshot_live(world: &mut World, player: Entity) {
     let mut instances = world.query::<(Entity, &DungeonScene)>();
     let scenes: Vec<Entity> = instances

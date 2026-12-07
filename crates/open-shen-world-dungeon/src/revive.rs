@@ -190,7 +190,6 @@ pub fn revive_by_slip(
         .ok_or(DungeonError::NotInDungeon)?;
     let (id, scene_id) = (instance.def.id, instance.def.scene_id);
     let point = slip_revive_point(instance);
-    // The player's index in the scene team, 0 when absent.
     let peer = instance
         .players
         .iter()

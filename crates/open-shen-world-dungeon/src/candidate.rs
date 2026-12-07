@@ -88,9 +88,7 @@ pub enum InviteState {
 /// The activity dungeon entry check for a player.
 pub type ActivityCheck = fn(&World, Entity, DungeonId) -> Result<(), Retcode>;
 
-/// Crates above this one register in their `init_world`.
-///
-/// With none, nothing refuses.
+/// Crates above this one register in their `init_world`, and with none nothing refuses.
 #[derive(Resource, Default)]
 pub struct CandidateChecks {
     /// Asked of the creator's scene.
@@ -272,7 +270,7 @@ fn is_full(team: &CandidateTeam) -> bool {
     team.members.len() >= team.player_limit as usize
 }
 
-/// Alive; its formal (not a trial avatar) check is not built.
+/// Whether the avatar is alive, the trial avatar check not being built.
 fn can_join(world: &World, avatar: Entity) -> bool {
     world
         .get::<Life>(avatar)
@@ -426,9 +424,7 @@ fn create(
     Ok(())
 }
 
-/// GM stand-in for a lobby the 7.2 client cannot open.
-///
-/// Gives the member count.
+/// GM stand-in for a lobby the 7.2 client cannot open, giving the member count.
 pub fn form_by_gm(
     world: &mut World,
     host: Entity,
@@ -991,9 +987,7 @@ pub(crate) fn on_change_avatar(
     }
 }
 
-/// One guid per slot, 0 an empty one.
-///
-/// Repeats wait for entry.
+/// One guid per slot, 0 an empty one, and repeats wait for entry.
 fn change_avatars(world: &mut World, ctx: &HandlerCtx, guids: &[Guid]) -> Result<(), Retcode> {
     let team = world.resource::<CandidateTeam>();
     let member = team

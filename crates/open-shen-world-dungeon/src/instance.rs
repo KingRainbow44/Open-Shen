@@ -27,9 +27,7 @@ use crate::persistent;
 use crate::revive::{ReviveState, revive_dead_avatars};
 use crate::settle::{DungeonOutcome, settle, settle_with};
 
-/// On the dungeon's scene entity.
-///
-/// One per dungeon scene per world.
+/// On the dungeon's scene entity, one per dungeon scene per world.
 #[derive(Component, Clone, Debug)]
 pub struct DungeonScene {
     pub def: DungeonDef,
@@ -238,9 +236,7 @@ pub(crate) fn reset(world: &mut World, scene: Entity) {
     start(world, scene);
 }
 
-/// Every arrival lifts the reset ban and gets the revise level.
-///
-/// A closing one leaves.
+/// Every arrival lifts the reset ban and gets the revise level, and a closing one leaves.
 pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinished) {
     let Some(scene) = scene_entity(world, finished.scene_id) else {
         return;
@@ -283,9 +279,7 @@ fn keep_return_location(world: &mut World, uid: Uid) {
     }
 }
 
-/// Starts the clock at the instance's creation and on a reset.
-///
-/// It notifies nothing.
+/// Starts the clock at the instance's creation and on a reset, notifying nothing.
 pub(crate) fn start(world: &mut World, scene: Entity) {
     let now = scene_ms(world, scene);
     let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
