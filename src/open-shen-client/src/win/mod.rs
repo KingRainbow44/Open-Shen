@@ -71,7 +71,6 @@ pub unsafe extern "system" fn DllMain(_module: HINSTANCE, reason: u32, _: *mut c
     if reason != DLL_PROCESS_ATTACH {
         return TRUE;
     }
-
     // FALSE fails the game's `Astrolabe.dll` load; without the thread it runs unpatched.
     let _ = thread::Builder::new()
         .name("open-shen-patch".into())
@@ -83,7 +82,6 @@ pub unsafe extern "system" fn DllMain(_module: HINSTANCE, reason: u32, _: *mut c
 /// A panic in `init` would end only this thread and leave the game running unpatched.
 fn run() {
     panic::set_hook(Box::new(|info| error!("{info}")));
-
     let game_dir = env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
@@ -214,7 +212,6 @@ fn start_watchdog() -> Option<u32> {
         .name("open-shen-patch-watchdog".into())
         .spawn(watchdog)
         .ok()?;
-
     for _ in 0..WATCHDOG_START.as_millis() / POLL.as_millis() {
         match WATCHDOG.load(Ordering::Acquire) {
             0 => thread::sleep(POLL),

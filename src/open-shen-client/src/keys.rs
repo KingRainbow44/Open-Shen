@@ -122,7 +122,6 @@ pub fn check_sdk_key_xml(xml: &str) -> Result<(), KeyError> {
         .strip_prefix("<RSAKeyValue>")
         .and_then(|rest| rest.strip_suffix("</RSAKeyValue>"))
         .ok_or(KeyError::MissingPart("RSAKeyValue"))?;
-
     check_base64_element(body, "Modulus")?;
     check_base64_element(body, "Exponent")
 }
