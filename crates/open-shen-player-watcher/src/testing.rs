@@ -211,6 +211,7 @@ fn watcher_tables() -> WatcherTables {
         reward_id,
         ..PushTipsRow::default()
     };
+
     let tips = vec![
         tip(TIP, LOOSE_GLOBAL, 0),
         tip(REWARD_TIP, 0, REWARD.0),
@@ -284,6 +285,7 @@ fn scene_tables() -> SceneTables {
         trans_type,
         ..ScenePoint::default()
     };
+
     let waypoint = |area_id| {
         point(
             ScenePointKind::SceneTransPoint,
@@ -291,6 +293,7 @@ fn scene_tables() -> SceneTables {
             TransPointType::Normal,
         )
     };
+
     let points = vec![
         (WAYPOINT, waypoint(AREA)),
         (OTHER_WAYPOINT, waypoint(AREA)),
@@ -315,6 +318,7 @@ fn scene_tables() -> SceneTables {
         area_id2: 0,
         ..Default::default()
     };
+
     let areas = vec![
         area(AREA, TEYVAT),
         area(FAR_AREA, TEYVAT),
@@ -346,16 +350,19 @@ fn avatar_tables() -> AvatarTables {
         skill_depot_id: FIRE_DEPOT,
         ..AvatarRow::default()
     };
+
     let depot = AvatarSkillDepotRow {
         id: FIRE_DEPOT,
         energy_skill: FIRE_BURST,
         ..AvatarSkillDepotRow::default()
     };
+
     let burst = AvatarSkillRow {
         id: FIRE_BURST,
         cost_elem_type: ElementType::Fire,
         ..AvatarSkillRow::default()
     };
+
     let group = |ability: &str| AbilityGroup {
         target_type: "ABILITY_GROUP_TARGET_AVATAR".to_owned(),
         target_abilities: vec![EntityAbility {
@@ -364,6 +371,7 @@ fn avatar_tables() -> AvatarTables {
             light_weight_remove: false,
         }],
     };
+
     let groups = BTreeMap::from([
         (ABILITY_GROUP.to_owned(), group(LISTENER)),
         (BOW_ABILITY_GROUP.to_owned(), group(BOW_LISTENER)),
@@ -457,6 +465,7 @@ fn exploration_tables() -> ExplorationTables {
         monster_category: category,
         ..InvestigationMonsterRow::default()
     };
+
     let enemies = vec![
         enemy(1, ELITE_MONSTER, MonsterCategory::Elite),
         enemy(6, BOSS_MONSTER, MonsterCategory::Boss),
@@ -729,6 +738,7 @@ impl Harness {
             refinement: 0,
             affixes: Vec::new(),
         };
+
         self.world.entity_mut(entity).insert(summary);
 
         guid

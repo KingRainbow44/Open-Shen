@@ -1020,6 +1020,7 @@ mod tests {
             pos: Vec3::new(0.0, 300.0, 0.0),
             ..step(MotionState::FLY, MotionState::DROP, MotionState::FLY, 1_000)
         };
+
         let land = MotionStep {
             pos: Vec3::new(30.0, 300.0, 40.0),
             ..step(
@@ -1049,6 +1050,7 @@ mod tests {
                 1_000,
             )
         };
+
         let speed_up = step(
             MotionState::FLY_FAST,
             MotionState::FLY_SLOW,
