@@ -283,12 +283,22 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
     }
 
     let base = pose_of(world, old_current);
-    if let Err(error) = field_joiners(world, presence.scene, uid, &joiners(&held, &desired), base) {
+    let joining: Vec<Entity> = desired
+        .iter()
+        .copied()
+        .filter(|avatar| !held.contains(avatar))
+        .collect();
+
+    if let Err(error) = field_joiners(world, presence.scene, uid, &joining, base) {
         debug!("{uid}'s team change could not place its avatars: {error}");
         return;
     }
 
-    number_slots(world, &desired);
+    for (slot, avatar) in desired.iter().enumerate() {
+        if let Some(mut field) = world.get_mut::<OnField>(*avatar) {
+            field.slot = u8::try_from(slot).expect("a field holds at most ten avatars");
+        }
+    }
 
     // Team changes swap silently; the client takes the lead from the scene team update.
     if old_current != Some(team.current) {
@@ -313,6 +323,8 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
 }
 
 /// The team with `current` reset to its first avatar when it is not a member.
+///
+/// `None` for a team with no avatars.
 fn with_valid_current(mut team: ActiveTeam) -> Option<ActiveTeam> {
     let &first = team.avatars.first()?;
     if !team.avatars.contains(&team.current) {
@@ -349,24 +361,6 @@ fn pose_of(world: &World, avatar: Option<Entity>) -> (Transform, Motion) {
             ))
         })
         .unwrap_or_default()
-}
-
-/// The avatars of `desired` that `held` lacks.
-fn joiners(held: &[Entity], desired: &[Entity]) -> Vec<Entity> {
-    desired
-        .iter()
-        .copied()
-        .filter(|avatar| !held.contains(avatar))
-        .collect()
-}
-
-/// Numbers the field slots in the order of `desired`.
-fn number_slots(world: &mut World, desired: &[Entity]) {
-    for (slot, avatar) in desired.iter().enumerate() {
-        if let Some(mut field) = world.get_mut::<OnField>(*avatar) {
-            field.slot = u8::try_from(slot).expect("a field holds at most ten avatars");
-        }
-    }
 }
 
 /// Takes the leaving avatars off the field and tells the team.
