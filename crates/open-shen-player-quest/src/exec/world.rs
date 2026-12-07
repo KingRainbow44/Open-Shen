@@ -453,7 +453,7 @@ pub(crate) fn request_game_time(
     uid: Uid,
     params: ExecParams,
 ) -> Result<(), ExecError> {
-    // The client may keep a prefix like "7.5x"; this reads it as 0.
+    // "7.5x" is a bad number here, not 7.5.
     let hour = match params.f32(0) {
         Err(ExecError::BadParam { .. }) => 0.0,
         hour => hour?,

@@ -162,6 +162,7 @@ pub enum QuestLuaEvent {
     Failed,
 }
 
+/// Adds or removes a scene tag, per `op`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetSceneTag {
     pub uid: Uid,
@@ -269,6 +270,7 @@ pub struct RegisterDailyTaskGroups {
 
 impl Intent for RegisterDailyTaskGroups {}
 
+/// Unregisters a daily task's groups from a scene.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnregisterDailyTaskGroups {
     pub uid: Uid,

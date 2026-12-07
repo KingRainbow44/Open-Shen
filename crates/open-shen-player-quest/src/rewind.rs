@@ -58,6 +58,7 @@ fn kept_or(world: &World, player: Entity, main: MainQuestId, index: usize, value
     quest_var(world, player, main, index).unwrap_or(value)
 }
 
+/// Moves the player to the rewind point's scene and position, now or deferred.
 pub(crate) fn move_player(
     world: &mut World,
     player: Entity,

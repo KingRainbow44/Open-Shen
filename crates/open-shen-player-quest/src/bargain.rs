@@ -157,6 +157,7 @@ pub(crate) fn offer(row: &BargainRow, bargain: &Bargain, price: u32) -> Result<O
     Ok(Offer { result, param: Some(param), bargain })
 }
 
+/// Answers `BargainOfferPriceReq` with the haggle's outcome and the seller's mood.
 pub(crate) fn on_offer_price(
     world: &mut World,
     ctx: &HandlerCtx,

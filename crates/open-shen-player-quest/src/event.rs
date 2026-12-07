@@ -76,6 +76,7 @@ pub struct DailyTaskFinished {
     pub rewarded: bool,
 }
 
+/// A daily task's variable changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DailyTaskVarChanged {
     pub uid: Uid,
@@ -84,6 +85,7 @@ pub struct DailyTaskVarChanged {
     pub value: i32,
 }
 
+/// A personal line was unlocked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PersonalLineUnlocked {
     pub uid: Uid,

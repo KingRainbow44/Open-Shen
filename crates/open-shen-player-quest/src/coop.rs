@@ -57,6 +57,7 @@ pub(crate) struct CoopPoint {
     pub start: MainCoop,
 }
 
+/// A coop point's progress, as the client numbers it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum PointState {
     #[default]
@@ -76,6 +77,7 @@ pub(crate) struct MainCoop {
     pub temp_vars: BTreeMap<u32, i32>,
 }
 
+/// A main coop's status, as the client numbers it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum MainCoopStatus {
     #[default]
@@ -555,6 +557,7 @@ fn new_chapter(coop: &CoopTables, chapter: u32) -> Option<CoopChapter> {
     Some(CoopChapter { points, ..CoopChapter::default() })
 }
 
+/// Unlocks a coop chapter and pays its open material.
 pub fn unlock_chapter(world: &mut World, player: Entity, chapter: u32) -> Result<(), Retcode> {
     if !opening(world, chapter) {
         return Err(Retcode::COOP_CHAPTER_NOT_OPEN);
@@ -756,6 +759,7 @@ fn can_finish(world: &World, player: Entity, coop: &CoopTables, id: u32, ending:
     find_point(world, player, end).is_some() && coop.is_edge(current, end)
 }
 
+/// Finishes the running main coop at `ending`, when its point and chapter allow.
 pub fn finish_main_coop(
     world: &mut World,
     player: Entity,
@@ -1330,6 +1334,7 @@ pub fn take_reward(world: &mut World, player: Entity, reward: u32) -> Result<(),
     Ok(())
 }
 
+/// Marks a coop chapter as viewed, once.
 pub fn set_viewed(world: &mut World, player: Entity, chapter: u32) -> Result<(), Retcode> {
     if !opening(world, chapter) {
         return Err(Retcode::COOP_CHAPTER_NOT_OPEN);

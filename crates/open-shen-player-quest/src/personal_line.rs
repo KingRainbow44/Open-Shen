@@ -65,6 +65,7 @@ fn key_price(data: &ResourcePack) -> u32 {
     data.item().const_values.u32_at(CONFIG, 1).unwrap_or(0)
 }
 
+/// Whether the player may unlock a personal line, or why not.
 pub fn check_unlockable(world: &World, player: Entity, line: u32) -> Result<(), Refusal> {
     let data = tables(world);
     let missing = Refusal::Code(Retcode::FAIL);

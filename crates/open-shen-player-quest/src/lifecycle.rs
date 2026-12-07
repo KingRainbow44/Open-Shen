@@ -1,4 +1,4 @@
-//! Accept, start, finish, fail, remove, parent ends and rollback, in the client's order.
+//! Accept, start, finish, fail, remove, parent ends and rollback.
 
 use std::collections::BTreeSet;
 
@@ -753,7 +753,7 @@ fn rollback_parent(
     }
 
     coop::on_rollback(world, player, main, to);
-    // A target with no begin exec resets in place in the base game; we take the begin exec branch.
+    // Always remove and re-accept, even a target with no begin exec.
     let again = [
         QuestOp::Remove {
             quest: to,

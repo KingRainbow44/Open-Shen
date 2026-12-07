@@ -310,6 +310,7 @@ pub fn sub_row<'a>(
     row.cloned().map(Cow::Owned)
 }
 
+/// The parent's row: from the tables, or the rolled copy for a random parent.
 pub(crate) fn main_row<'a>(
     world: &World,
     player: Entity,
@@ -433,7 +434,7 @@ fn factor_valid(filter: &RandomQuestFilter, row: &RandomElemRow, facts: &FilterF
 fn value_valid(filter: &RandomQuestFilter, value: &str, facts: &FilterFacts) -> bool {
     match filter.filter_type {
         RandomQuestFilterType::PlayerPosRing => in_ring(&filter.filter_param_list, value, facts),
-        // An NPC another quest holds is also refused in the base game; no quest here records one.
+        // An NPC another quest holds is not refused; no quest here records one.
         RandomQuestFilterType::Npc => value.parse::<u32>().is_ok(),
         RandomQuestFilterType::PlayerLevel => level_in(value, facts.level),
         RandomQuestFilterType::None => true,

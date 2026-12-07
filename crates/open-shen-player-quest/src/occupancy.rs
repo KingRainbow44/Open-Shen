@@ -381,6 +381,7 @@ fn lacking_in(
     })
 }
 
+/// The NPCs and places an unstarted quest lacks, as the client lists them.
 pub(crate) fn sent_lacking(
     world: &World,
     player: Entity,
@@ -440,6 +441,7 @@ fn with_facts<R>(
     check(&facts)
 }
 
+/// Holds a started quest's exclusive NPCs and places.
 pub(crate) fn hold(world: &mut World, player: Entity, quest: QuestId, main: MainQuestId) {
     let Some(npcs) = quest_npcs(world, player, quest) else {
         return;

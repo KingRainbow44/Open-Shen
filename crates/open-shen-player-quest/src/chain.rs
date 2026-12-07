@@ -1040,7 +1040,7 @@ impl<'a> Walk<'a> {
 
         if row.cond_comb.eval(&holds) {
             self.spent.insert(Spent::Accept(step));
-            // The server's own handler never sees a held client cond, so that accept is a GM one.
+            // A held client cond is only assumed, so that accept is a GM one.
             if leans_on_held {
                 return force_accept(&mut self.world, self.player, step, Gate::Skip).is_ok();
             }

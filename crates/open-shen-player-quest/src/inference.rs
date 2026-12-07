@@ -25,6 +25,7 @@ pub(crate) fn init(inference: &InferenceTables, parent: &mut ParentQuest) {
     }
 }
 
+/// Drops the parent's words and conclusions when it finishes.
 pub(crate) fn clear(parent: &mut ParentQuest) {
     parent.inference_words.clear();
     parent.inference_conclusions.clear();
@@ -56,6 +57,7 @@ pub(crate) fn pages_proto(
     inference.pages_of(parent.id).iter().map(page).collect()
 }
 
+/// Interprets a word once and runs its interpret actions.
 pub fn interpret(world: &mut World, player: Entity, word: u32) -> Result<(), Retcode> {
     let data = tables(world);
     let inference = &data.quest().inference;

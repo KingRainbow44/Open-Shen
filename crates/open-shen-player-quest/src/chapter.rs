@@ -63,6 +63,7 @@ pub(crate) fn chapter_of(quests: &QuestTables, main: MainQuestId) -> Option<&Cha
     quests.chapters.get(chapter)
 }
 
+/// The chapter that `main` begins, if any.
 pub(crate) fn begun_by_main(quests: &QuestTables, main: MainQuestId) -> Option<ChapterId> {
     let chapter = chapter_of(quests, main)?;
     let begin = quests.subs.get(chapter.begin_quest_id)?;
@@ -70,6 +71,7 @@ pub(crate) fn begun_by_main(quests: &QuestTables, main: MainQuestId) -> Option<C
     (begin.main == main).then_some(chapter.id)
 }
 
+/// The chapter that `quest` begins, if any.
 pub(crate) fn begun_by_quest(
     quests: &QuestTables,
     main: MainQuestId,

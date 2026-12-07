@@ -8,9 +8,7 @@ use tracing::{error, warn};
 use crate::content::ContentEvent;
 use crate::gate::Gate;
 
-/// The base game asserts past this many.
-///
-/// We clear the queue and log instead.
+/// The drain limit: past it the queue is cleared and logged.
 pub(crate) const DRAIN_CAP: usize = 1_000_000;
 
 /// Well past the largest real burst (2143 accepts), so a runaway shows long before the cap.

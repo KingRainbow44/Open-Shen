@@ -169,6 +169,7 @@ pub(crate) fn send_parent_update(world: &mut World, player: Entity, main: MainQu
     send(world, Recipient::Player(uid), notify);
 }
 
+/// Tells the client a finished parent quest was cancelled.
 pub(crate) fn send_cancel_finished(world: &mut World, player: Entity, main: MainQuestId) {
     let Some(uid) = audience(world, player) else {
         return;
@@ -178,6 +179,7 @@ pub(crate) fn send_cancel_finished(world: &mut World, player: Entity, main: Main
     send(world, Recipient::Player(uid), notify);
 }
 
+/// Sends the player's whole quest state: parents, quests, conds, vars and chapters.
 pub fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = uid(world, player) else {
         return;

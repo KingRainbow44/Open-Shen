@@ -14,6 +14,7 @@ use super::{ExecCx, ExecError, ExecParams};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use crate::{api, tables};
 
+/// Grants a trial avatar to the quest's player.
 pub(super) fn grant_trial_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let trial_id = TrialId(ExecParams::of(exec).u32(0)?);
     let mode = grant_mode(exec, 1)?;

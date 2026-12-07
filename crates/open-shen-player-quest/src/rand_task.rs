@@ -53,6 +53,7 @@ pub fn reward_num(world: &World, player: Entity) -> u32 {
     }
 }
 
+/// Counts one more reward taken and stamps the day.
 pub fn record_reward(world: &mut World, player: Entity) {
     let num = reward_num(world, player);
     let now = world.resource::<WallClock>().now();

@@ -118,6 +118,7 @@ pub fn gadget_items(world: &World, player: Entity, giving: u32) -> Option<Vec<It
     Some(gadget.materials.keys().copied().collect())
 }
 
+/// Removes a giving and tells the client it is no longer active.
 pub fn deactivate(world: &mut World, player: Entity, giving: u32) {
     let mut givings = world.get_mut::<Givings>(player);
     let Some(record) = givings
@@ -471,6 +472,7 @@ pub(crate) fn deactive_item_giving(cx: &mut ExecCx, exec: &QuestExec) -> Result<
     Ok(())
 }
 
+/// Sends every giving record.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = uid(world, player) else {
         return;
