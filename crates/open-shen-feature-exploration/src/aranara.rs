@@ -169,6 +169,7 @@ mod tests {
         let player = harness.player;
         let done = set_state(&mut harness.world, player, CATALOG, id, state);
         harness.settle();
+
         done
     }
 

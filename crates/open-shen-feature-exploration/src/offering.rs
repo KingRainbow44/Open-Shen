@@ -528,6 +528,7 @@ fn set_open_state(world: &mut World, player: Entity, param: &str) -> bool {
         return false;
     };
     open_state::set(world, player, OpenStateId(id), value);
+
     true
 }
 
@@ -538,6 +539,7 @@ fn set_scene_tag(world: &mut World, uid: Uid, param: &str, op: TagOp) -> bool {
     };
     let intent = SetSceneTag { uid, scene_id: SceneId(scene), tag, op };
     request(world, intent);
+
     true
 }
 
@@ -559,6 +561,7 @@ fn refresh_group(world: &mut World, uid: Uid, param: &str) -> bool {
     };
     let refresh = GroupRequest::Refresh { uid, group: GroupId(group), suite };
     request(world, refresh);
+
     true
 }
 
@@ -569,6 +572,7 @@ fn play_cutscene(world: &mut World, player: Entity, param: &str) -> bool {
     };
     let notify = CutSceneBeginNotify { cutscene_id, ..CutSceneBeginNotify::default() };
     send_to(world, player, notify);
+
     true
 }
 
@@ -735,7 +739,6 @@ fn notify_after_reply(world: &mut World, player: Entity) {
         callback: |world, fired| notify_all(world, fired.owner),
         payload: 0,
     };
-
     if let Err(error) = schedule(world, resend) {
         warn!("offering data resend not scheduled: {error:?}");
     }

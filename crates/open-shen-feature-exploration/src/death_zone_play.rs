@@ -98,6 +98,7 @@ pub fn erosion_level(in_region: bool, base: f32, extra: f32, per_level: f32) -> 
         true => base + extra,
         false => extra,
     };
+
     Some((total / per_level).floor())
 }
 
@@ -214,6 +215,7 @@ pub fn resume(
     notify(world, player, play, state.in_region);
 
     let (base, extra) = erosion_vars(world, player);
+
     erosion_level(state.in_region, base, extra, erosion_const(&data, 1))
 }
 
@@ -312,6 +314,7 @@ fn end(
 fn erosion_vars(world: &World, player: Entity) -> (f32, f32) {
     let base = regional_play::var_value(world, player, BASE);
     let extra = regional_play::var_value(world, player, EXTRA);
+
     (base, extra)
 }
 
@@ -398,6 +401,7 @@ mod tests {
             |_, _| attached = true,
             |_, _| detached = true,
         );
+
         (level, groups(attached, detached))
     }
 
@@ -410,6 +414,7 @@ mod tests {
             |_, _| attached = true,
             |_, _| detached = true,
         );
+
         (level, groups(attached, detached))
     }
 
@@ -418,12 +423,14 @@ mod tests {
         let level = resume(&mut harness.world, harness.player, zone, |_, _| {
             attached = true;
         });
+
         (level, groups(attached, false))
     }
 
     fn reborn(harness: &mut Harness) -> (Option<f32>, Vec<bool>) {
         let mut detached = false;
         let level = on_reborn_team(&mut harness.world, harness.player, |_, _| detached = true);
+
         (level, groups(false, detached))
     }
 
@@ -431,6 +438,7 @@ mod tests {
     fn groups(attached: bool, detached: bool) -> Vec<bool> {
         let groups = [(attached, true), (detached, false)];
         let groups = groups.iter().filter(|(called, _)| *called);
+
         groups.map(|&(_, on)| on).collect()
     }
 
@@ -451,6 +459,7 @@ mod tests {
     fn enabled_in_region(harness: &mut Harness) -> Vec<(bool, bool)> {
         let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
         let flags = notifies.iter();
+
         flags
             .map(|notify| (notify.is_enabled, notify.is_in_region))
             .collect()

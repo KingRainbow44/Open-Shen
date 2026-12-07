@@ -495,6 +495,7 @@ pub fn add_var(
     }
 
     let value = var_value(world, player, var) + amount;
+
     set_var(world, player, var, value)
 }
 
@@ -666,6 +667,7 @@ fn play_groups(play: &RegionalPlayConfig) -> Option<PlayGroups> {
         true => GroupHolder::Team,
         false => GroupHolder::Avatars,
     };
+
     Some(PlayGroups {
         holder,
         names: play.ability_group_name_list.clone(),
@@ -750,6 +752,7 @@ mod tests {
     fn enter_as(world: &mut World, player: Entity, scene: SceneId) -> Option<PlayGroups> {
         let mut attached = None;
         enter_scene(world, player, scene, |_, groups| attached = Some(groups));
+
         attached
     }
 
@@ -760,6 +763,7 @@ mod tests {
     fn leave(world: &mut World, player: Entity) -> Vec<PlayGroups> {
         let mut detached = Vec::new();
         leave_scene(world, player, |_, groups| detached.push(groups));
+
         detached
     }
 

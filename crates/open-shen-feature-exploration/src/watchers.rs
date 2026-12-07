@@ -320,6 +320,7 @@ mod tests {
         let player = harness.player;
         open_shen_player_watcher::add(&mut harness.world, player, id, config);
         harness.settle();
+
         cur(harness, id)
     }
 

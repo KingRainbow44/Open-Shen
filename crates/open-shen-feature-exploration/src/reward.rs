@@ -76,7 +76,6 @@ pub(crate) fn grant(
     let Ok(plan) = split(world, reward_id, reason.into()) else {
         return Vec::new();
     };
-
     pay(world, player, &plan);
 
     plan.shown

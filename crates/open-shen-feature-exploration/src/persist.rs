@@ -1157,6 +1157,7 @@ mod tests {
     fn decode<M: Message + Default>(bin: impl Message) -> M {
         let mut bytes = Vec::new();
         bin.encode(&mut bytes);
+
         M::decode(&bytes[..]).unwrap()
     }
 

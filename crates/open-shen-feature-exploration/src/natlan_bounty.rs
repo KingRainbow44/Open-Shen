@@ -93,6 +93,7 @@ fn weekly_cap(consts: &ConstValues) -> u32 {
 
     let cap = consts.u32_at(REPUTATION_PARAM, 1);
     warn!("{REPUTATION_PARAM_V2} has no slot 1, bounty cap {cap:?} from {REPUTATION_PARAM}");
+
     cap.unwrap_or(u32::MAX)
 }
 
@@ -110,6 +111,7 @@ fn now_secs(world: &World) -> u32 {
 fn city_regions(world: &World, city: CityId) -> Vec<NatlanBountyRegionRow> {
     let data = world.resource::<GameData>().0.clone();
     let regions = data.exploration().natlan_bounty_regions.iter();
+
     regions
         .filter(|row| row.city_id == city.0)
         .cloned()
@@ -394,7 +396,6 @@ pub(crate) fn on_select_difficulty(
         GroupId(req.group_id),
         req.difficulty_level,
     );
-
     HuntingV2SelectDifficultyRsp {
         group_id: req.group_id,
         difficulty_level: req.difficulty_level,

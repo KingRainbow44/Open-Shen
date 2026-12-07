@@ -396,6 +396,7 @@ fn requests() -> Vec<ReputationRequestRow> {
         .collect();
     rows.push(request(REQUEST_NO_QUEST, 1, 3));
     rows.push(request(GROUP_2_REQUEST, 2, 4));
+
     rows
 }
 
@@ -407,6 +408,7 @@ fn quest_tables() -> QuestTables {
     };
     let ids = NPC_1_REQUESTS.into_iter().chain(NPC_2_REQUESTS);
     let subs = ids.chain([GROUP_2_REQUEST]).map(sub).collect();
+
     QuestTables::new(
         Table::default(),
         Table::from_rows("subs", subs).unwrap(),
@@ -496,6 +498,7 @@ fn city_levels() -> Vec<CityLevelupRow> {
         param2_vec: vec![70220011],
         ..city_action(WorldAreaAction::ActivateItem, STATUE_GADGET)
     };
+
     vec![
         city_level(1, 0, Vec::new()),
         city_level(2, 1, vec![stamina.clone(), force, statue]),
@@ -554,6 +557,7 @@ fn offering_levels() -> Vec<OfferingLevelRow> {
         ..offering_level(OFFERING_CONTINUOUS, 3, 1)
     });
     rows.extend(shrine_levels());
+
     rows
 }
 
@@ -568,6 +572,7 @@ fn shrine_levels() -> [OfferingLevelRow; 3] {
         format!("{SHRINE_VAR},1"),
     );
     let tps = offering_action(OfferingActionType::ImproveTpsStamina, "40".into());
+
     [
         offering_level(OFFERING_SHRINE, 0, 0),
         OfferingLevelRow {
@@ -610,6 +615,7 @@ fn shrine_open() -> OfferingOpenStateRow {
             format!("{ROOM_POINT},{ROOM_SCENE}"),
         ),
     ];
+
     OfferingOpenStateRow {
         scene_id: SceneId(CITY_SCENE),
         action_vec: actions,
@@ -636,6 +642,7 @@ fn offering_tables() -> (Vec<OfferingOpenStateRow>, Vec<OfferingVersionRow>) {
     ];
     let version =
         |id, level_limit| OfferingVersionRow { id, offering_id: OFFERING_STEP, level_limit };
+
     (open_states, vec![version(1, 2), version(2, 3)])
 }
 
@@ -654,6 +661,7 @@ fn pari_rows() -> Vec<OfferingPariRow> {
         finish_reward: RewardId(0),
         ..step.clone()
     };
+
     vec![step, auto]
 }
 
@@ -696,6 +704,7 @@ fn scene_tables() -> SceneTables {
         group_id_vec: vec![WAYPOINT_GROUP],
         unlock_area_id_vec: vec![AREA_2],
     };
+
     SceneTables {
         cities: Table::from_rows("cities", vec![city]).unwrap(),
         trans_point_rewards: Table::from_rows("waypoint rewards", vec![waypoint_reward]).unwrap(),
@@ -1063,6 +1072,7 @@ fn group_link_activities() -> ActivityTables {
         ..NewActivityRow::default()
     };
     let activities = vec![activity, lantern_rite];
+
     ActivityTables {
         activities: Table::from_rows("activities", activities).unwrap(),
         item_limits: ActivityItemLimits {
@@ -1533,6 +1543,7 @@ fn fishing_talents() -> Vec<ProudSkillRow> {
         ..ProudSkillRow::default()
     };
     let city = CITY.to_string();
+
     vec![
         talent(FISH_TALENT, [&city, "10000", "1"]),
         talent(FISH_TALENT_TWO, [&format!("{city},3"), "10000", "2"]),
@@ -1683,6 +1694,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     death_zone_tables(&mut tables);
     regional_play_tables(&mut tables);
     region_search_tables(&mut tables);
+
     tables
 }
 
@@ -1873,7 +1885,6 @@ fn gadget_tables() -> GadgetTables {
         max_level: 5,
         ..GadgetChainRow::default()
     };
-
     GadgetTables {
         chains: Table::from_rows("chains", vec![chain]).unwrap(),
         ..GadgetTables::default()
@@ -2099,7 +2110,6 @@ impl Harness {
             item_num,
             ..LevelupCityReq::default()
         };
-
         let rsp = self.call(city::on_levelup, req);
         self.settle();
 
@@ -2182,7 +2192,6 @@ impl Harness {
             level,
             ..TakeOfferingLevelRewardReq::default()
         };
-
         let rsp = self.call(offering::on_take_level_reward, req);
         self.settle();
 
@@ -2247,7 +2256,6 @@ impl Harness {
             level,
             ..TakeCityReputationLevelRewardReq::default()
         };
-
         let rsp = self.call(reputation::on_take_level_reward, req);
         self.settle();
 
@@ -2260,7 +2268,6 @@ impl Harness {
             explore_id_list: ids.to_vec(),
             ..TakeCityReputationExploreRewardReq::default()
         };
-
         let rsp = self.call(reputation::on_take_explore_reward, req);
         self.settle();
 
@@ -2273,7 +2280,6 @@ impl Harness {
             parent_quest_list: ids.to_vec(),
             ..TakeCityReputationParentQuestReq::default()
         };
-
         let rsp = self.call(reputation::on_take_parent_quest_reward, req);
         self.settle();
 
@@ -2291,7 +2297,6 @@ impl Harness {
             quest_id: target,
             ..TakeInvestigationTargetRewardReq::default()
         };
-
         let rsp = self.call(investigation::on_take_target_reward, req);
         self.settle();
 

@@ -189,6 +189,7 @@ mod tests {
         }
         harness.sent();
         harness.take_team_values();
+
         harness
     }
 

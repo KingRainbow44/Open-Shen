@@ -154,6 +154,7 @@ pub(crate) fn on_levelup(
     }
 
     let record = record(world, ctx.player, city).unwrap_or_default();
+
     LevelupCityRsp {
         scene_id: req.scene_id,
         area_id: req.area_id,

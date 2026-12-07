@@ -429,7 +429,6 @@ pub(crate) fn waiting_by_tribe(
     let Some(tribes) = world.get::<Tribes>(player) else {
         return BTreeMap::new();
     };
-
     tribes
         .0
         .iter()

@@ -214,6 +214,7 @@ fn in_use(blossoms: &Blossoms, camp_id: u32) -> bool {
 fn camp_by_group(world: &World, owner: Entity, group: GroupId) -> Option<(u32, Camp)> {
     let camp_id = camp_of_group(data(world).exploration(), group)?;
     let camp = find_camp(world.get::<Blossoms>(owner)?, camp_id)?.clone();
+
     Some((camp_id, camp))
 }
 
@@ -279,6 +280,7 @@ fn is_refresh_activity_cond(tables: &ExplorationTables, cond_id: u32) -> bool {
         .flat_map(|row| &row.refresh_cond_vec)
         .filter(|cond| cond.kind == BlossomRefreshCondType::ActivityCond);
     let mut named = conds.flat_map(|cond| cond.param.as_chunks::<2>().0.iter().map(|pair| pair[1]));
+
     named.any(|id| id == cond_id)
 }
 
@@ -598,6 +600,7 @@ fn pick_camps(
     }
 
     debug!("city {city}: not every blossom refresh found all its camps");
+
     Some(picked)
 }
 
@@ -680,6 +683,7 @@ fn city_sections(tables: &ExplorationTables, city: u32) -> Vec<u32> {
 
     let mut sections: Vec<u32> = sections.into_iter().collect();
     sections.sort_by_key(order);
+
     sections
 }
 
@@ -804,6 +808,7 @@ fn brief_info(world: &World, camp_id: u32, camp: &Camp) -> Option<BlossomBriefIn
 fn brief_list(world: &World, player: Entity) -> Vec<BlossomBriefInfo> {
     let held = records(world, player);
     let camps = held.refreshes.values().flat_map(|refresh| &refresh.camps);
+
     camps
         .filter_map(|(&camp_id, camp)| brief_info(world, camp_id, camp))
         .collect()
@@ -815,7 +820,6 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         brief_info_list: brief_list(world, player),
         ..BlossomBriefInfoNotify::default()
     };
-
     send_to(world, player, notify);
 }
 
@@ -994,6 +998,7 @@ fn next_camp(world: &mut World, owner: Entity, old: u32, camp: &Camp) -> Option<
         .blossom_camps
         .iter()
         .filter(|row| row.section_id == section && row.is_safe);
+
     safe.find(|row| camp_fits(world, owner, row.id, refresh))
         .map(|row| row.id)
         .filter(|id| *id != old)
@@ -1273,6 +1278,7 @@ pub fn on_chest_opened(world: &mut World, player: Entity, refresh_type: u32) {
 pub fn refresh_type(world: &World, owner: Entity, group: GroupId) -> Option<u32> {
     let (_, camp) = camp_by_group(world, owner, group)?;
     let data = data(world);
+
     data.exploration()
         .blossom_refreshes
         .get(camp.refresh_id)?

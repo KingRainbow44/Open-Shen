@@ -89,6 +89,7 @@ pub fn is_registered(world: &World, owner: Entity, bundle_id: u32) -> bool {
 pub fn is_finished(world: &World, owner: Entity, activity_id: u32, bundle_id: u32) -> bool {
     let links = world.get::<GroupLinks>(owner);
     let finished = links.and_then(|links| links.finished.get(&activity_id));
+
     finished.is_some_and(|finished| finished.bundles.contains(&bundle_id))
 }
 
@@ -102,6 +103,7 @@ pub fn is_registered_current(world: &World, owner: Entity, bundle_id: u32) -> bo
 pub fn is_finished_current(world: &World, owner: Entity, activity_id: u32, bundle_id: u32) -> bool {
     let links = world.get::<GroupLinks>(owner);
     let finished = links.and_then(|links| links.finished.get(&activity_id));
+
     finished.is_some_and(|finished| {
         finished.bundles.contains(&bundle_id)
             && !replaced(world, owner, activity_id, finished.schedule_id)
@@ -334,6 +336,7 @@ fn bundle_reason(
 fn drop_item_limit(data: &ResourcePack, activity_id: u32) -> ItemLimitType {
     let tables = data.activity();
     let row = tables.activities.get(activity_id);
+
     row.map_or(ItemLimitType::NONE, |row| {
         tables.item_limits.drop_limit(&row.activity_type)
     })
@@ -573,6 +576,7 @@ mod tests {
         let player = harness.player;
         let registered = register(&mut harness.world, player, bundle_id, GROUP_LINK_ACTIVITY);
         harness.settle();
+
         registered
     }
 

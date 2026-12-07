@@ -113,7 +113,6 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if !matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         return;
     }
-
     for routine_type in open_types(world, event.player) {
         try_refresh(world, event.player, routine_type, true);
     }
@@ -618,6 +617,7 @@ mod tests {
         let player = harness.player;
         assert!(open(&mut harness.world, player, ROUTINE_SNOW_MOUNTAIN));
         harness.settle();
+
         harness
     }
 
@@ -646,6 +646,7 @@ mod tests {
             GroupRequest::Register { groups, .. } => Some(groups),
             _ => None,
         });
+
         groups
             .flatten()
             .filter(|group| group.0 / 1000 == 133_008)
@@ -658,6 +659,7 @@ mod tests {
             GroupRequest::Unregister { groups, force: true, .. } => Some(groups),
             _ => None,
         });
+
         groups
             .flatten()
             .filter(|group| group.0 / 1000 == 133_008)

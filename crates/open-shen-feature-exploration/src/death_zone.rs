@@ -188,7 +188,6 @@ pub fn base_erosion_update(
     if (config_base - base).abs() <= f32::EPSILON {
         return None;
     }
-
     let extra = if config_base + extra > limit {
         limit - config_base
     } else {
@@ -381,6 +380,7 @@ mod tests {
             erosion_rate,
         };
         let rows = vec![row(0, 0.0, -30.0), row(1, 20.0, 0.0), row(3, 40.0, 1.0)];
+
         Table::from_rows("levels", rows).unwrap()
     }
 

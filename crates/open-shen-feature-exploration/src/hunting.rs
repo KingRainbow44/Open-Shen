@@ -842,6 +842,7 @@ fn clues_ahead(
     let target = hunt
         .destination
         .and_then(|group| (reads.group_pos)(world, group));
+
     unchosen
         .iter()
         .copied()
@@ -924,6 +925,7 @@ pub fn on_group_monsters_cleared(world: &mut World, owner: Entity, group: GroupI
 fn finish_type(world: &World, hunt: &OngoingHunt) -> HuntingFinishType {
     let data = &world.resource::<GameData>().0;
     let row = data.exploration().hunting_monsters.get(hunt.pair.monster);
+
     row.map_or(HuntingFinishType::None, |row| row.hunting_finish_type)
 }
 
@@ -1143,6 +1145,7 @@ fn clue_gathers(
         config_id: ConfigId(rows[at].config_id),
         kind: ClueSpawnKind::Gather { gather_id: rows[at].gather_id },
     });
+
     Ok(spawns.collect())
 }
 
@@ -1278,6 +1281,7 @@ pub fn extra_suites(world: &World, owner: Entity, group: GroupId) -> Vec<u32> {
     }
 
     let bounty = tables.hunting_monsters.get(hunt.pair.monster);
+
     bounty.map_or_else(Vec::new, |row| row.suite_id.clone())
 }
 
@@ -1535,7 +1539,6 @@ fn claim_plan(
     if reward_id.0 == 0 {
         return Ok(None);
     }
-
     let reason = ActionReason::limited(
         ActionReasonType::HUNTING_OFFER_REWARD,
         ItemLimitType::HUNTING_REWARD,
@@ -1799,6 +1802,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.open_city();
         reputation::add_exp(&mut harness.world, harness.player, CityId(CITY), 100);
+
         harness
     }
 
@@ -1810,6 +1814,7 @@ mod tests {
         };
         let retcode = harness.call(on_take_offer, req).retcode;
         harness.settle();
+
         retcode
     }
 
@@ -1821,6 +1826,7 @@ mod tests {
         };
         let retcode = harness.call(on_get_reward, req).retcode;
         harness.settle();
+
         retcode
     }
 
@@ -1835,6 +1841,7 @@ mod tests {
         harness.move_avatar(Some(HUNT_CENTER));
         let now = harness.world.resource::<WallClock>().now();
         harness.advance_to(now.0 + 1000);
+
         pair
     }
 
@@ -1844,6 +1851,7 @@ mod tests {
         let clue = ongoing(harness).unwrap().loaded_group.unwrap();
         on_clue_finished(&mut harness.world, harness.player, clue);
         harness.settle();
+
         pair
     }
 
@@ -1863,6 +1871,7 @@ mod tests {
                 groups.extend(ours);
             }
         }
+
         groups
     }
 

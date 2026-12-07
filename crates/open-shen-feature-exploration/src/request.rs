@@ -489,6 +489,7 @@ mod tests {
         harness.open_city();
         reputation::add_exp(&mut harness.world, harness.player, city(), 100);
         try_refresh(&mut harness.world, harness.player, city());
+
         harness
     }
 

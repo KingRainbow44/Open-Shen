@@ -155,6 +155,7 @@ fn unlock_reward(
 
     let entry = data.try_dungeon()?.entry_at(scene, point)?;
     let reward = (entry.reward_data_id, ItemLimitType::UNLOCK_DUNGEON);
+
     (entry.reward_data_id != RewardId(0)).then_some(reward)
 }
 

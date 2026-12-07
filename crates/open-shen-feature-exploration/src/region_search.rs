@@ -123,6 +123,7 @@ pub fn plays_of_region(tables: &ExplorationTables, region_id: u32) -> BTreeSet<u
         .map(|search| search.group_id)
         .collect();
     let plays = tables.region_searches.iter();
+
     plays
         .filter(|play| groups.contains(&play.search_group_id))
         .map(|play| play.id)
@@ -504,6 +505,7 @@ fn take_reward(
 fn reward_limit(data: &ResourcePack, activity_id: u32) -> ItemLimitType {
     let tables = data.activity();
     let row = tables.activities.get(activity_id);
+
     row.map_or(ItemLimitType::NONE, |row| {
         tables.item_limits.reward(&row.activity_type)
     })
@@ -1017,6 +1019,7 @@ fn close_search(search: &mut Search) -> Vec<GroupId> {
 fn search_groups(search: &Search) -> Vec<GroupId> {
     let regions = search.regions.values();
     let groups = regions.flat_map(|region| region.oneoff.iter().chain(&region.recycle));
+
     groups.copied().collect()
 }
 
@@ -1031,7 +1034,6 @@ fn play_revise_level(
         .region_searches
         .get(play_id)
         .map_or(0, |row| row.revise_level);
-
     revise_level(tables, revise_id, world_level(world, owner))
 }
 
@@ -1166,6 +1168,7 @@ mod tests {
         harness.settle();
         harness.sent();
         harness.world.remove_resource::<Recorded<GroupRequest>>();
+
         harness
     }
 
@@ -1180,6 +1183,7 @@ mod tests {
                 groups.extend(list);
             }
         }
+
         groups
     }
 
@@ -1193,6 +1197,7 @@ mod tests {
                 sets.push(groups.into_iter().collect());
             }
         }
+
         sets
     }
 
@@ -1201,6 +1206,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.meet_activity_cond(RS_ACTIVITY, RS_COND);
         harness.world.remove_resource::<Recorded<GroupRequest>>();
+
         harness
     }
 
@@ -1208,6 +1214,7 @@ mod tests {
         let player = harness.player;
         let code = add_search_progress(&mut harness.world, player, region, add);
         harness.settle();
+
         code
     }
 
@@ -1219,6 +1226,7 @@ mod tests {
         };
         let rsp = harness.call(on_take_reward, req);
         harness.settle();
+
         rsp
     }
 
@@ -1573,6 +1581,7 @@ mod tests {
             play.searches.get_mut(&search_id).unwrap().state = RegionSearchState::WAIT_REWARD;
         });
         harness.sent();
+
         take(harness, search_id)
     }
 
@@ -1729,6 +1738,7 @@ mod tests {
             .remove_resource::<Recorded<RegionSearchAbilityGroup>>();
 
         asked.sort_by_key(|(uid, _)| uid.0);
+
         asked
     }
 

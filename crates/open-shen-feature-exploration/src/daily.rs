@@ -7,6 +7,7 @@ use open_shen_types::UnixMillis;
 pub(crate) fn next_week_start(now: UnixMillis, rules: DailyRules) -> UnixMillis {
     let reset = i64::from(rules.reset_hour) * 3_600_000;
     let monday = rules.timezone.monday(now, reset);
+
     rules.timezone.day_start(monday + 7, reset)
 }
 

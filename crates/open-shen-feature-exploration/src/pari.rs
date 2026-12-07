@@ -95,6 +95,7 @@ fn held_live_hint(
     let still_live = live
         .iter()
         .any(|point| (point.group, point.config) == (hint.group, hint.config));
+
     still_live.then_some(hint)
 }
 
@@ -116,6 +117,7 @@ fn nearest<'a>(from: Vec3, live: &[&'a PariPoint]) -> &'a PariPoint {
 fn new_hint(world: &mut World, point: &PariPoint, reach: f32) -> PariHint {
     let mut rng = world.resource_mut::<WorldRng>();
     let (turn, share) = (unit(&mut rng), unit(&mut rng));
+
     PariHint {
         group: point.group,
         config: point.config,
