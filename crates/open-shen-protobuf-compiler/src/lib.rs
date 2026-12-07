@@ -130,11 +130,13 @@ impl ProtocolBuild {
             Part::Version(name) => Scope::Version(name.clone()),
             Part::Base | Part::Facade => Scope::Base,
         };
+
         let mut diags = Diagnostics::new(scope);
         let mut report = Report {
             inputs: vec![self.manifest_path.clone()],
             ..Report::default()
         };
+
         manifest::validate(&manifest, &mut diags);
         manifest::check_dirs(&manifest, root, &mut diags);
         if let Part::Version(name) = &self.part
@@ -146,10 +148,12 @@ impl ProtocolBuild {
             let text = format!("{name} is not a manifest version");
             diags.error(DiagnosticKind::Manifest, "protocol.toml", text);
         }
+
         if diags.has_errors() {
             report.diagnostics = diags.list;
             return Ok(report);
         }
+
         if let Part::Facade = self.part {
             let enabled: Vec<_> = manifest
                 .versions
@@ -162,6 +166,7 @@ impl ProtocolBuild {
             );
             write(self.out_dir.join("facade.rs"), &text)?;
             report.diagnostics = diags.list;
+
             return Ok(report);
         }
 
@@ -175,10 +180,12 @@ impl ProtocolBuild {
                 diags.error(DiagnosticKind::Manifest, "protocol.toml", text);
             }
         }
+
         let schema = load_base(&base_files, &manifest.base.shared, &mut diags);
         if let Some(schema) = &schema {
             check_first_packets(&manifest, schema, &mut diags);
         }
+
         let Some(schema) = schema.filter(|_| !diags.has_errors()) else {
             report.diagnostics = diags.list;
             return Ok(report);
@@ -198,7 +205,9 @@ impl ProtocolBuild {
                         report.inputs.push(path);
                     }
                 }
+
                 report.diagnostics = diags.list;
+
                 if !report.has_errors() {
                     let lock = lock::render(&schema);
                     let shared: Vec<&SourceFile> = base_files
@@ -230,7 +239,9 @@ impl ProtocolBuild {
                 if let Some(numbering) = &numbering {
                     check_version_first_packets(&schema, numbering, version, &mut diags);
                 }
+
                 report.diagnostics = diags.list;
+
                 if let Some(numbering) = numbering.filter(|_| !report.has_errors()) {
                     let base_crate = format!("{}_base", manifest.crate_prefix);
                     let code =
@@ -253,6 +264,7 @@ impl ProtocolBuild {
             }
             Part::Facade => unreachable!("written above"),
         }
+
         Ok(report)
     }
 }
@@ -265,6 +277,7 @@ fn check_first_packets(manifest: &Manifest, schema: &Schema, diags: &mut Diagnos
                 .by_name
                 .get(&full)
                 .is_some_and(|id| schema.message(*id).command_id.is_some());
+
             if !is_command {
                 let text = format!(
                     "{}: first packet {name} is not a base command",
@@ -307,6 +320,7 @@ fn emit_base(
         base_codec: "crate::__codec".to_owned(),
         descriptors: "crate::DESCRIPTORS".to_owned(),
     };
+
     let mut w = Writer::default();
     w.line(HEADER);
     w.line("// Proto spellings are kept, so Rust and proto grep the same.");
@@ -333,6 +347,7 @@ fn emit_base(
             found.map(|(_, codes)| codes.clone()).unwrap_or_default(),
         ));
     }
+
     emit::packet::emit_base_extras(
         &mut w,
         &emit::packet::BaseExtras {
@@ -353,11 +368,13 @@ fn emit_base(
             )
         })
         .collect();
+
     w.line("/// The shared base files by import name, for a version's files loaded at runtime.");
     w.line(format!(
         "pub const SHARED_FILES: &[(&str, &str)] = &[{}];",
         files.join(", ")
     ));
+
     w.finish()
 }
 
@@ -373,6 +390,7 @@ fn emit_codec_module(w: &mut Writer, schema: &Schema, paths: &emit::Paths) {
         shift: None,
         version: false,
     };
+
     codec.emit_all(w);
     w.close("}");
 }
@@ -395,6 +413,7 @@ impl InternalBuild {
             inputs: vec![self.proto_dir.clone()],
             ..Report::default()
         };
+
         report.inputs.extend(paths);
         let mut common = Vec::new();
         if let Some(dir) = &self.common_dir {
@@ -405,12 +424,14 @@ impl InternalBuild {
             });
             report.inputs.push(path);
         }
+
         let mut diags = Diagnostics::new(Scope::Internal);
         let output = compile_internal(&files, &common, &mut diags);
         report.diagnostics = diags.list;
         if let Some((package, text)) = output.filter(|_| !report.has_errors()) {
             write(self.out_dir.join(format!("{package}.rs")), &text)?;
         }
+
         Ok(report)
     }
 }
@@ -424,6 +445,7 @@ fn compile_internal(
     if !load::check_internal_imports(files, !common.is_empty(), diags) {
         return None;
     }
+
     let pool = load::compile(files, common, diags)?;
     let mut packages: Vec<String> = pool
         .files()
@@ -435,14 +457,18 @@ fn compile_internal(
     let [package] = &packages[..] else {
         let text = format!("an internal build needs exactly one package, found {packages:?}");
         diags.error(DiagnosticKind::Parse, "proto", text);
+
         return None;
     };
+
     let crate_name = package.strip_prefix("open_shen.").unwrap_or_default();
     if crate_name.is_empty() || crate_name.contains('.') {
         let text = format!("internal package `{package}` is not `open_shen.<crate>`");
         diags.error(DiagnosticKind::Parse, "proto", text);
+
         return None;
     }
+
     let roles: HashMap<String, Role> = files
         .iter()
         .map(|file| (file.name.clone(), Role::Internal))
@@ -453,11 +479,13 @@ fn compile_internal(
     if diags.has_errors() {
         return None;
     }
+
     let paths = emit::Paths {
         types: "crate::proto".to_owned(),
         base_codec: "crate::proto::__codec".to_owned(),
         descriptors: "crate::proto::DESCRIPTORS".to_owned(),
     };
+
     let mut w = Writer::default();
     w.line(HEADER);
     emit::types::emit_types(&mut w, &schema, &paths);
@@ -468,6 +496,7 @@ fn compile_internal(
         "pub const SCHEMA_LOCK: &str = {};",
         emit::literal(&lock::render(&schema))
     ));
+
     Some((package.clone(), w.finish()))
 }
 
@@ -480,15 +509,19 @@ pub fn emit_cargo(result: &Result<Report, CompileError>) {
             return;
         }
     };
+
     for input in &report.inputs {
         println!("cargo::rerun-if-changed={}", input.display());
     }
+
     for diagnostic in &report.diagnostics {
         if diagnostic.severity == Severity::Error {
             println!("cargo::error={diagnostic}");
         }
     }
+
     let dir = std::env::var("OUT_DIR").unwrap_or_default();
+
     if let Some(line) = warning_summary(report, Path::new(&dir)) {
         println!("cargo::warning={line}");
     }
@@ -504,6 +537,7 @@ fn warning_summary(report: &Report, out_dir: &Path) -> Option<String> {
     if warnings.is_empty() {
         return None;
     }
+
     let count = |kind| warnings.iter().filter(|d| d.kind == kind).count();
     let fields = count(DiagnosticKind::FieldMissing);
     let commands = count(DiagnosticKind::CommandMissing);
@@ -513,13 +547,16 @@ fn warning_summary(report: &Report, out_dir: &Path) -> Option<String> {
         Scope::Base => ("base".to_owned(), String::new()),
         Scope::Internal => ("internal".to_owned(), String::new()),
     };
+
     let mut line = format!("{scope}: {fields} base fields, {commands} commands missing");
     if other > 0 {
         line.push_str(&format!(", {other} other warnings"));
     }
+
     if !file.is_empty() && !report.has_errors() {
         line.push_str(&format!("; see {}", out_dir.join(file).display()));
     }
+
     Some(line)
 }
 
@@ -537,9 +574,11 @@ fn load_base(files: &[SourceFile], shared: &[String], diags: &mut Diagnostics) -
             (file.name.clone(), role)
         })
         .collect();
+
     let mut schema = ir::build_schema(&pool, &roles, None, diags);
     payload::resolve_payloads(&mut schema, diags);
     boxing::mark_boxed(&mut schema);
+
     (!diags.has_errors()).then_some(schema)
 }
 
@@ -554,6 +593,7 @@ fn load_version(
     if !load::check_version_imports(version_files, base_files, shared, diags) {
         return None;
     }
+
     let shared_files: Vec<SourceFile> = base_files
         .iter()
         .filter(|file| shared.contains(&file.name))
@@ -563,6 +603,7 @@ fn load_version(
     let names: HashSet<String> = version_files.iter().map(|file| file.name.clone()).collect();
     let base = correlate::BaseView::of_schema(schema);
     let numbering = correlate::correlate(&base, &pool, &names, diags).numbering;
+
     (!diags.has_errors()).then_some(numbering)
 }
 
@@ -591,6 +632,7 @@ pub(crate) mod test_support {
             &[],
             &mut diags,
         );
+
         (schema, kinds(&diags))
     }
 
@@ -629,6 +671,7 @@ pub(crate) mod test_support {
         let mut diags = Diagnostics::new(Scope::Version("v99".to_owned()));
         let numbering = load_version(&schema, &base_files, &shared, &version_files, &mut diags);
         let messages = diags.list.iter().map(|d| d.message.clone()).collect();
+
         (numbering.map(|n| (schema, n)), kinds(&diags), messages)
     }
 }
@@ -649,6 +692,7 @@ mod tests {
             ));
             let _ = fs::remove_dir_all(&path);
             fs::create_dir_all(&path).expect("temp dir is writable");
+
             Self(path)
         }
 
@@ -793,6 +837,7 @@ mod tests {
             location: "A.b".to_owned(),
             message: String::new(),
         };
+
         let mut report = Report { diagnostics: vec![warning.clone()], inputs: vec![] };
         assert_eq!(
             warning_summary(&report, Path::new("out")).as_deref(),

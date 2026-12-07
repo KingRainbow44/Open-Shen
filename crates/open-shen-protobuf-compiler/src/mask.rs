@@ -8,6 +8,7 @@ pub(crate) fn parse_mask(text: &str) -> Result<Vec<MaskStep>, String> {
     if let Some(token) = parser.peek() {
         return Err(format!("unexpected {token:?} after the expression"));
     }
+
     Ok(parser.steps)
 }
 
@@ -40,14 +41,17 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
                 let value = digits
                     .parse()
                     .map_err(|_| format!("`{digits}` is not a decimal 64-bit integer"))?;
+
                 (Token::Integer(value), len)
             }
             _ if rest.starts_with("value") => (Token::Value, "value".len()),
             _ => return Err(format!("unexpected `{first}`")),
         };
+
         tokens.push(token);
         rest = rest[len..].trim_start();
     }
+
     Ok(tokens)
 }
 
@@ -65,6 +69,7 @@ impl Parser<'_> {
     fn next(&mut self) -> Option<Token> {
         let token = self.peek();
         self.position += 1;
+
         token
     }
 
@@ -79,6 +84,7 @@ impl Parser<'_> {
             }
             other => return Err(format!("expected `value` or `(`, found {other:?}")),
         }
+
         while let Some(token @ (Token::Plus | Token::Minus | Token::Caret)) = self.peek() {
             self.position += 1;
             let operand = self.operand()?;
@@ -88,6 +94,7 @@ impl Parser<'_> {
                 _ => MaskStep::Xor(operand),
             });
         }
+
         Ok(())
     }
 
@@ -97,6 +104,7 @@ impl Parser<'_> {
         if negative {
             self.position += 1;
         }
+
         match self.next() {
             Some(Token::Integer(value)) if negative => Ok(value.wrapping_neg()),
             Some(Token::Integer(value)) => Ok(value),

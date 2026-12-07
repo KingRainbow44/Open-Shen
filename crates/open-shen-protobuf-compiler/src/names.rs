@@ -45,6 +45,7 @@ pub(crate) fn enum_constant(enum_name: &str, value_name: &str) -> String {
         Some(rest) if rest.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') => rest,
         _ => value_name,
     };
+
     identifier(stripped.to_owned())
 }
 

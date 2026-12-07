@@ -28,6 +28,7 @@ impl Writer {
             }
             self.out.push_str(text);
         }
+
         self.out.push('\n');
     }
 
@@ -70,6 +71,7 @@ impl Paths {
         } else {
             &self.types
         };
+
         format!("{root}::{}", message.rust_path.join("::"))
     }
 
@@ -80,6 +82,7 @@ impl Paths {
         } else {
             &self.types
         };
+
         format!("{root}::{}", enumeration.rust_path.join("::"))
     }
 
@@ -89,6 +92,7 @@ impl Paths {
         let mut path = message.rust_path.clone();
         path.pop();
         path.push(crate::names::snake_ident(&message.proto_name));
+
         format!("{}::{}", self.types, path.join("::"))
     }
 }

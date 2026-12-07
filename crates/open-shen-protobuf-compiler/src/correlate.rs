@@ -126,10 +126,12 @@ pub(crate) fn correlate(
     for message in &version_messages {
         check_version_options(message, &options, diags);
     }
+
     for enumeration in pool.all_enums() {
         if !version_files.contains(enumeration.parent_file().name()) {
             continue;
         }
+
         for value in enumeration.values() {
             if value.options().has_extension(&options.payload) {
                 let text = "`payload` belongs on base enum values".to_owned();
@@ -164,6 +166,7 @@ pub(crate) fn correlate(
         cmd_ids: BTreeMap::new(),
         unpaired_fields: 0,
     };
+
     for index in 0..base.messages.len() {
         let id = MessageId(index);
         if let Some(version) = paired.get(&id) {
@@ -179,6 +182,7 @@ pub(crate) fn correlate(
             numbering.messages.insert(id, MessageNumbers { fields });
         }
     }
+
     check_payloads(base, &numbering, diags);
     let version_only_commands = assign_cmd_ids(
         base,
@@ -188,6 +192,7 @@ pub(crate) fn correlate(
         &mut numbering,
         diags,
     );
+
     Pairing { numbering, paired, version_only_commands }
 }
 
@@ -202,6 +207,7 @@ fn check_version_options(message: &MessageDescriptor, options: &Options, diags: 
             diags.error(DiagnosticKind::OptionOutsideRole, message.full_name(), text);
         }
     }
+
     for field in message.fields() {
         let field_options = field.options();
         let banned = [
@@ -209,6 +215,7 @@ fn check_version_options(message: &MessageDescriptor, options: &Options, diags: 
             (&options.payload_by, "payload_by"),
             (&options.entity_id, "entity_id"),
         ];
+
         for (ext, name) in banned {
             if field_options.has_extension(ext) {
                 let text = format!("`{name}` belongs on base fields");
@@ -235,6 +242,7 @@ fn index_by_stripped_name(
             diags.error(DiagnosticKind::NameCollision, message.full_name(), text);
         }
     }
+
     index
 }
 
@@ -250,23 +258,28 @@ fn pair_messages(
         if message.shared {
             continue;
         }
+
         let found = match message.parent {
             None => top_level.get(&message.name).cloned(),
             Some(parent) => {
                 let Some(version_parent) = paired.get(&MessageId(parent)) else {
                     continue;
                 };
+
                 let scope = children.entry(parent).or_insert_with(|| {
                     let scope = version_parent.full_name().to_owned();
                     index_by_stripped_name(version_parent.child_messages(), &scope, diags)
                 });
+
                 scope.get(&message.name).cloned()
             }
         };
+
         if let Some(version) = found {
             paired.insert(MessageId(index), version);
         }
     }
+
     paired
 }
 
@@ -324,6 +337,7 @@ fn version_shape(field: &FieldDescriptor) -> Shape {
             value: version_leaf(&entry.map_entry_value_field().kind()),
         };
     }
+
     Shape {
         repeated: field.is_list(),
         map_key: None,
@@ -357,6 +371,7 @@ fn pair_fields(
             diags.error(DiagnosticKind::NameCollision, field.full_name(), text);
         }
     }
+
     let mut used: HashSet<u32> = HashSet::new();
     let mut numbers: HashMap<u32, &str> = HashMap::new();
     let mut wires = Vec::with_capacity(message.fields.len());
@@ -369,6 +384,7 @@ fn pair_fields(
             wires.push(None);
             continue;
         };
+
         used.insert(version_field.number());
         let expected = &field.shape;
         let found = version_shape(version_field);
@@ -381,6 +397,7 @@ fn pair_fields(
             wires.push(None);
             continue;
         }
+
         if let Some(target) = field.referent
             && !base.messages[target].shared
             && !paired.contains_key(&MessageId(target))
@@ -388,6 +405,7 @@ fn pair_fields(
             let text = format!("{} has no counterpart here", base.messages[target].dotted);
             diags.error(DiagnosticKind::ReferencedMessageMissing, &location, text);
         }
+
         let mask = option_str(&version_field.options(), &options.mask).and_then(|text| {
             let singular_integer = !found.repeated
                 && found.map_key.is_none()
@@ -395,8 +413,10 @@ fn pair_fields(
             if !singular_integer {
                 let text = "masks need a singular integer field".to_owned();
                 diags.error(DiagnosticKind::MaskOnUnsupported, &location, text);
+
                 return None;
             }
+
             match parse_mask(&text) {
                 Ok(steps) => Some(steps),
                 Err(reason) => {
@@ -409,13 +429,16 @@ fn pair_fields(
                 }
             }
         });
+
         let number = version_field.number();
         if let Some(first) = numbers.insert(number, &field.name) {
             let text = format!("{first} and {} both land on number {number}", field.name);
             diags.error(DiagnosticKind::DuplicateWireNumber, &location, text);
         }
+
         wires.push(Some(WireField { number, mask }));
     }
+
     for field in version
         .fields()
         .filter(|field| !used.contains(&field.number()))
@@ -426,6 +449,7 @@ fn pair_fields(
             diags.error(DiagnosticKind::MaskOnUnsupported, field.full_name(), text);
         }
     }
+
     wires
 }
 
@@ -437,9 +461,11 @@ fn check_payloads(base: &BaseView, numbering: &Numbering, diags: &mut Diagnostic
             let Some(payload) = &field.payload else {
                 continue;
             };
+
             if numbering.wire(id, index).is_none() {
                 continue;
             }
+
             let location = format!("{}.{}", message.dotted, field.name);
             if numbering.wire(id, payload.selector).is_none() {
                 let text = format!(
@@ -448,6 +474,7 @@ fn check_payloads(base: &BaseView, numbering: &Numbering, diags: &mut Diagnostic
                 );
                 diags.error(DiagnosticKind::PayloadInvalid, &location, text);
             }
+
             for &target in &payload.messages {
                 let absent = !base.messages[target].shared
                     && !numbering.messages.contains_key(&MessageId(target));
@@ -482,38 +509,46 @@ fn assign_cmd_ids(
         let Some(cmd_id) = option_u32(&version.options(), &options.cmd_id) else {
             continue;
         };
+
         let location = version.full_name();
         if let Some(first) = seen.insert(cmd_id, location.to_owned()) {
             let text = format!("cmd id {cmd_id} is also given to {first}");
             diags.error(DiagnosticKind::DuplicateCmdId, location, text);
             continue;
         }
+
         let Some(&id) = base_of.get(location) else {
             let text = format!("{location} has cmd id {cmd_id} but no base counterpart");
             diags.warn(DiagnosticKind::VersionOnlyCommand, location, text);
             if let Ok(cmd_id) = u16::try_from(cmd_id) {
                 version_only.push((location.to_owned(), cmd_id));
             }
+
             continue;
         };
+
         if !base.messages[id.0].command {
             let text = format!("{} is not a base command", base.messages[id.0].dotted);
             diags.error(DiagnosticKind::CmdIdOnNonCommand, location, text);
             continue;
         }
+
         let Ok(cmd_id) = u16::try_from(cmd_id) else {
             let text = format!("cmd id {cmd_id} is above 65535");
             diags.error(DiagnosticKind::CommandIdRange, location, text);
             continue;
         };
+
         numbering.cmd_ids.insert(id, cmd_id);
     }
+
     for (index, message) in base.messages.iter().enumerate() {
         if message.command && !numbering.cmd_ids.contains_key(&MessageId(index)) {
             let text = format!("command {} has no cmd id in this version", message.dotted);
             diags.warn(DiagnosticKind::CommandMissing, &message.dotted, text);
         }
     }
+
     version_only
 }
 

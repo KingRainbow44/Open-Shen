@@ -37,6 +37,7 @@ pub(crate) fn read_proto_dir(dir: &Path) -> Result<(Vec<SourceFile>, Vec<PathBuf
             paths.push(path);
         }
     }
+
     paths.sort();
     let mut files = Vec::with_capacity(paths.len());
     for path in &paths {
@@ -49,6 +50,7 @@ pub(crate) fn read_proto_dir(dir: &Path) -> Result<(Vec<SourceFile>, Vec<PathBuf
             .into_owned();
         files.push(SourceFile { name, text });
     }
+
     Ok((files, paths))
 }
 
@@ -77,19 +79,23 @@ pub(crate) fn compile(
     for file in available.iter().chain(open) {
         files.insert(file.name.clone(), file.text.clone());
     }
+
     let mut compiler =
         Compiler::with_file_resolver(MemoryResolver { files, google: GoogleFileResolver::new() });
     for file in open {
         if let Err(error) = compiler.open_file(&file.name) {
             let location = error.file().unwrap_or(&file.name).to_owned();
             diags.error(DiagnosticKind::Parse, &location, error.to_string());
+
             return None;
         }
     }
+
     if let Err(error) = compiler.open_file(OPTIONS_IMPORT) {
         diags.error(DiagnosticKind::Parse, OPTIONS_IMPORT, error.to_string());
         return None;
     }
+
     Some(compiler.descriptor_pool())
 }
 
@@ -122,6 +128,7 @@ pub(crate) fn check_version_imports(
             ok = false;
             continue;
         };
+
         for import in imports {
             let allowed = import == OPTIONS_IMPORT
                 || own.contains(&import.as_str())
@@ -133,6 +140,7 @@ pub(crate) fn check_version_imports(
             }
         }
     }
+
     ok
 }
 
@@ -149,6 +157,7 @@ pub(crate) fn check_internal_imports(
             ok = false;
             continue;
         };
+
         for import in imports {
             let allowed = import == OPTIONS_IMPORT
                 || own.contains(&import.as_str())
@@ -161,6 +170,7 @@ pub(crate) fn check_internal_imports(
             }
         }
     }
+
     ok
 }
 
