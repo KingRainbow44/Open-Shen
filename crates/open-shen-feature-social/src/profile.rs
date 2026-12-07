@@ -113,7 +113,7 @@ pub(crate) fn friend_brief(
     }
 }
 
-/// Offline, the days since the last publish, as official `getPlayerOnlineStatus` sets `param`.
+/// Offline, the days since the last publish go in `param`.
 fn param(world: &World, brief: &PlayerBrief, online: bool) -> u32 {
     if online {
         return 0;
@@ -125,7 +125,7 @@ fn param(world: &World, brief: &PlayerBrief, online: bool) -> u32 {
     days_offline(last_active, now, rules.unwrap_or_default())
 }
 
-/// Local midnights since `last_active`, capped, as official `getPlayerOnlineStatus` counts them.
+/// Local midnights since `last_active`, capped.
 pub(crate) fn days_offline(last_active: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32 {
     let midnight = DailyRules { reset_hour: 0, ..rules };
     boundaries_crossed(last_active, now, midnight).min(MAX_DAYS_OFFLINE)

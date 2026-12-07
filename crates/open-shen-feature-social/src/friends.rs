@@ -112,7 +112,7 @@ fn respond_friend_list(world: &mut World, ctx: &HandlerCtx, entries: Vec<BriefEn
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-/// The cached askers' briefs, as official 3.4; `SVR_ERROR` until the cache is `Ready`.
+/// The cached askers' briefs; `SVR_ERROR` until the cache is `Ready`.
 pub(crate) fn on_get_ask_friend_list(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -131,7 +131,7 @@ pub(crate) fn on_get_ask_friend_list(
     call::call(world, ctx, request);
 }
 
-/// Multi's retcode is forwarded, as official `onServerGetAskFriendBrief` does.
+/// Multi's retcode is forwarded.
 pub(crate) fn on_ask_briefs(
     world: &mut World,
     player: Entity,
@@ -222,7 +222,7 @@ pub(crate) fn on_deal_add_friend(world: &mut World, ctx: &HandlerCtx, req: DealA
     call::call(world, ctx, SocialRequest::Deal { from, deal });
 }
 
-/// Official 3.4 answers the accepter with `DealAddFriendRsp` alone; the asker gets the notify.
+/// The accepter gets `DealAddFriendRsp` alone; the asker gets the notify.
 pub(crate) fn on_dealt(
     world: &mut World,
     player: Entity,
@@ -440,7 +440,7 @@ pub(crate) fn on_set_remark(world: &mut World, ctx: &HandlerCtx, req: SetFriendR
     call::call(world, ctx, SocialRequest::Remark { other, remark });
 }
 
-/// In official `onSetFriendRemarkNameReq`'s order: self, then `checkStrUtf8Len`, then friendship.
+/// Checks run in this order: self, then the remark's UTF-8 length, then friendship.
 fn check_remark(world: &World, ctx: &HandlerCtx, other: Uid, remark: &str) -> Result<(), Retcode> {
     if other == ctx.uid {
         return Err(Retcode::FAIL);
@@ -459,7 +459,7 @@ fn check_remark(world: &World, ctx: &HandlerCtx, other: Uid, remark: &str) -> Re
     Ok(())
 }
 
-/// `is_clear_remark` marks an emptied remark, as official `setFriendRemarkName` sets it.
+/// `is_clear_remark` marks an emptied remark.
 pub(crate) fn on_remarked(
     world: &mut World,
     ctx: Option<HandlerCtx>,
@@ -614,7 +614,7 @@ pub(crate) fn on_player_report(
     }
 }
 
-/// The fields the official brief fill sets that the contact has.
+/// The brief fields the contact has.
 fn contact_brief(profile: &ContactProfile) -> FriendBrief {
     let picture = ProfilePicture {
         avatar_id: profile.head_avatar_id.0,

@@ -18,12 +18,12 @@ use crate::cache;
 use crate::call::{self, ChatBody, RecentChat, SocialCall, SocialReply, SocialRequest};
 use crate::contact::{self, ContactChat, ContactMessage, SERVER_CONTACT_UID};
 
-/// The official multi caps `pull_num` at 100.
+/// Multi caps `pull_num` at 100.
 const MAX_PULL: u32 = 100;
 
 const EMOJI_COLLECT_NUM_LIMIT: &str = "CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT";
 
-/// Official `SocialHandler`'s own flood check, apart from the world channel's; runtime only.
+/// The social flood check, apart from the world channel's; runtime only.
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct PrivateChatPace(ChatPace);
 
@@ -80,7 +80,7 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
     call::call(world, ctx, SocialRequest::SendChat { to, body });
 }
 
-/// Official counts a line before multi answers it, so a refused friendship still counts.
+/// A line counts before multi answers it, so a refused friendship still counts.
 fn count_line(world: &mut World, ctx: &HandlerCtx, mut pace: ChatPace, now: u32) {
     let cooldown_end = pace.record(now);
     world.entity_mut(ctx.player).insert(PrivateChatPace(pace));
@@ -118,14 +118,14 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Trimmed as official 3.4's `onPrivateChatReq` does before its checks, which multi repeats.
+/// Trimmed before the checks, which multi repeats.
 fn trimmed(text: &str) -> Result<&str, Retcode> {
     let text = text.trim_ascii();
     open_shen_common::check_chat_text(text)?;
     Ok(text)
 }
 
-/// The stored line reaches the sender before the response, as official `internalSendPrivateChat`.
+/// The stored line reaches the sender before the response.
 pub(crate) fn on_sent(
     world: &mut World,
     player: Entity,
@@ -182,7 +182,7 @@ fn respond(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-/// The last `pull_num` lines, oldest first; the official multi ignores `from_sequence`.
+/// The last `pull_num` lines, oldest first; `from_sequence` is ignored.
 pub(crate) fn on_pull_private_chat(world: &mut World, ctx: &HandlerCtx, req: PullPrivateChatReq) {
     let count = req.pull_num.min(MAX_PULL);
     let peer = Uid(req.target_uid);
@@ -318,7 +318,7 @@ pub(crate) fn on_get_emoji_collection(
     }
 }
 
-/// Official `onSetChatEmojiCollectionReq` checks only the count; ids and repeats stay as sent.
+/// Only the count is checked; ids and repeats stay as sent.
 pub(crate) fn on_set_emoji_collection(
     world: &mut World,
     ctx: &HandlerCtx,
