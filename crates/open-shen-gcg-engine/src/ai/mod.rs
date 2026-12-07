@@ -101,9 +101,7 @@ impl<'a> Tick<'a> {
         &self.duel.fields[self.who.index()]
     }
 
-    /// The first operation a node picks is the decision.
-    ///
-    /// Nodes process at once.
+    /// The first operation a node picks is the decision, and nodes process at once.
     fn choose(&mut self, op: Operation) {
         self.board.chosen.get_or_insert(op);
     }

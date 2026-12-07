@@ -1798,9 +1798,7 @@ impl Duel {
         }
     }
 
-    /// One point from the first giver that has some to the first taker with room.
-    ///
-    /// Returns the giver.
+    /// Moves one point from the first giver that has some to the first taker with room.
     fn transfer_energy(&mut self, from: &[CardGuid], to: &[CardGuid]) -> Option<CardGuid> {
         let giver = from
             .iter()
@@ -2277,7 +2275,7 @@ impl Duel {
             .flatten()
             .collect();
 
-        // Step 2: Find where the card goes, or hand off the places that differ.
+        // Step 2: Find where the card goes.
         let owner = self.owner(ctx.this);
         let side = |side: Side| match side {
             Side::Own => owner,
@@ -2475,8 +2473,9 @@ impl Duel {
 
     /// Takes an attached card out of play and back into its owner's hand, unless that is full.
     ///
-    /// `target` itself if attached; a chosen character gives what the played card's choice
-    /// asks it to hold (`HAS_MODIFY_STATE_WITH_TAG`), as the 7.2 client picks the holder.
+    /// `target` itself if attached.
+    /// A chosen character gives what the played card's choice asks it to hold
+    /// (`HAS_MODIFY_STATE_WITH_TAG`), as the 7.2 client picks the holder.
     fn returned_cards(
         &self,
         catalog: &CardCatalog,
@@ -2874,7 +2873,6 @@ enum Hop {
     To(usize),
 }
 
-/// The dice indices an absorb of up to `room` takes from the end; `distinct` keeps one per element.
 /// The other half of the pair holding `id`.
 fn henshin_to(pairs: &[[CardId; 2]], id: CardId) -> Option<CardId> {
     pairs.iter().find_map(|&[first, second]| {

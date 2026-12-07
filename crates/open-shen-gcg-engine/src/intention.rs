@@ -197,9 +197,7 @@ mod tests {
         setup
     }
 
-    /// Keeps both hands and puts slot 0 on stage.
-    ///
-    /// Returns the packs that open the dice.
+    /// Keeps both hands, puts slot 0 on stage and returns the packs that open the dice.
     fn to_dice(catalog: &CardCatalog, duel: &mut Duel) -> Vec<Pack> {
         for controller in Controller::ALL {
             let op = Operation::Redraw { cards: Vec::new() };

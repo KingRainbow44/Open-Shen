@@ -305,7 +305,7 @@ pub enum Msg {
         damage: u32,
         hp_before: u32,
         hp_after: u32,
-        /// The skills that changed the hit, in damage order.
+        /// The skills that changed the hit, in the order they applied.
         details: Vec<DamageDetail>,
     },
     /// An attach that reacted; reaction skills sit on no card, so none is named.

@@ -399,9 +399,7 @@ impl Duel {
         self.wait(Awaiting::Reroll { who: both(), left });
     }
 
-    /// Round-start triggers, first side then the other.
-    ///
-    /// Then `current` acts.
+    /// Round-start triggers, first side then the other, then `current` acts.
     pub(crate) fn enter_main(&mut self, catalog: &CardCatalog) {
         self.open_pack(ActionKind::NextPhase, None);
         self.change_phase_in_pack(Phase::PreMain, Vec::new());
@@ -431,12 +429,10 @@ impl Duel {
 
     /// Brings in reserves held for the picks, then waits for `current` or forced choices first.
     pub(crate) fn hand_turn(&mut self, catalog: &CardCatalog) {
-        // Step 1: Settle what interrupts the turn: reserves, fallen characters, discovers, grants.
         if self.settle_interrupts(catalog) {
             return;
         }
 
-        // Step 2: Open Main, or the auto battle, once the interrupts are done.
         if matches!(
             self.phase,
             Phase::Die | Phase::Reroll | Phase::Discover | Phase::Redraw
@@ -927,9 +923,7 @@ mod tests {
             .collect()
     }
 
-    /// Keeps both hands and puts both first characters on stage.
-    ///
-    /// Returns the last choice's packs.
+    /// Keeps both hands, puts both first characters on stage and returns the last packs.
     fn to_dice(catalog: &CardCatalog, duel: &mut Duel) -> Vec<Pack> {
         for controller in Controller::ALL {
             let op = Operation::Redraw { cards: Vec::new() };

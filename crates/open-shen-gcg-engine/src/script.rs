@@ -594,9 +594,7 @@ pub enum Effect {
     },
 }
 
-/// Which hand cards a `HandToDeckBottom` takes.
-///
-/// Ties at random.
+/// Which hand cards a `HandToDeckBottom` takes, ties at random.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub enum HandPick {
     Highest,

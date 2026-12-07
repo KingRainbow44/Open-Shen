@@ -415,7 +415,7 @@ mod tests {
     }
 
     #[test]
-    fn the_tree_file_shape_reads_into_one_branch_per_phase() {
+    fn the_hard_tree_file_reads_into_one_branch_per_phase() {
         use PlanRevise::{CostVoid, Recharge, Same, Specify};
 
         let root = parse("ai_hard", HARD.as_bytes()).unwrap();

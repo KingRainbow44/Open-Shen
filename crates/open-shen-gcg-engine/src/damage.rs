@@ -908,7 +908,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hits_result_lists_the_skills_that_changed_it_in_damage_order() {
+    fn a_hits_result_lists_the_skills_that_changed_it_in_the_order_they_applied() {
         let catalog = modifiers(reaction_bonus(CardCatalog::for_tests()));
         let mut duel = in_main(&catalog, [0, 0]);
         let target = duel.active(Controller::B).unwrap();

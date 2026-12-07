@@ -21,9 +21,7 @@ impl Aura {
         self.0.clear();
     }
 
-    /// Takes `element` off, as no reaction.
-    ///
-    /// Returns whether it was applied.
+    /// Takes `element` off, as no reaction, and says if it was there.
     pub(crate) fn remove(&mut self, element: Element) -> bool {
         let before = self.0.len();
         self.0.retain(|present| *present != element);
@@ -38,9 +36,7 @@ impl Aura {
         }
     }
 
-    /// Lets the aura react with `incoming`, or applies it.
-    ///
-    /// Returns the reaction found, if any.
+    /// Lets the aura react with `incoming`, or applies it, giving the reaction found.
     pub(crate) fn apply(
         &mut self,
         incoming: Element,

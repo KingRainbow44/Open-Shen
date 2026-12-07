@@ -15,7 +15,7 @@ use crate::ids::{CardId, DeckId, RuleId, SkillId, TokenKey};
 use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::{DeckList, PhaseTimers};
 
-/// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
+/// Bump when an engine change alters the outcome of some operation list, so 037 settles rooms.
 pub const RULES_REVISION: u32 = 29;
 
 /// The `chooseTargetList` entry for one of the owner's defeated characters (Teyvat Fried Egg).
@@ -274,7 +274,7 @@ impl CardCatalog {
             .map(|row| (SkillId(row.id), skill_def(row, &scripts)))
             .collect();
 
-        // Step 2: Check that every character and card lists skills that exist.
+        // Step 2: Check the listed skills exist.
         let mut check = |owner: CardId, list: &[u32]| {
             let missing = list
                 .iter()

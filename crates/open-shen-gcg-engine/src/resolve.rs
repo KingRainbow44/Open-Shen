@@ -223,7 +223,7 @@ impl Duel {
             self.skill_reactions.clear();
         }
 
-        // Step 2: Queue the effects of the skill, behind its before-skill triggers.
+        // Step 2: Queue the effects.
         let owner = self.owner(source);
         let created_before = self.next_guid;
         let skill_event = |point| Event {

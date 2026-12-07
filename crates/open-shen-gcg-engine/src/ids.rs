@@ -118,9 +118,7 @@ impl TokenKey {
     pub const ABC_ATK_ADD: Self = Self(1005);
     pub const ABC_ATK_DOWN: Self = Self(1006);
 
-    /// The Automatic Artistry token a row's `GCG_TOKEN_*` name stands for.
-    ///
-    /// `None` for the rest.
+    /// The Automatic Artistry token a row's `GCG_TOKEN_*` name stands for, if any.
     pub fn abc_named(name: &str) -> Option<Self> {
         let key = match name.strip_prefix("GCG_TOKEN_ABC_")? {
             "ELEMENT_MASTERY_ADD" => Self::ABC_ELEMENT_MASTERY_ADD,
@@ -148,9 +146,7 @@ impl TokenKey {
         Some(key)
     }
 
-    /// The token a summon row's `tokenToShow` names.
-    ///
-    /// `None` for the rest.
+    /// The token a summon row's `tokenToShow` names, if any.
     pub fn shown_named(name: &str) -> Option<Self> {
         let key = match name {
             "GCG_TOKEN_SHIELD" => Self::SHIELD,

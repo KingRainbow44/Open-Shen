@@ -859,8 +859,9 @@ fn flame_forged_insight_adds_two_to_a_burst() {
     assert_eq!(duel.character(foe).unwrap().hp, FOE_HP - 10);
 }
 
-/// A hit on the holder discards the costliest hand card for one less, once a round; the holder's
-/// next hit spends the points for one more and draws as many.
+/// A hit on the holder discards the costliest hand card for one less, once a round.
+///
+/// The holder's next hit spends the points for one more and draws as many.
 fn check_a_stoic_weapon(holder: u32, weapon: u32) {
     let catalog = pack!();
     let mut duel = table(catalog, [holder, 1201, 1301], FOES);
@@ -2199,9 +2200,7 @@ fn charge_full(duel: &mut Duel, who: Controller, slot: usize) {
     state.energy = state.max_energy;
 }
 
-/// `json`, one `Effect`, run by A's character in `slot`.
-///
-/// Returns the HP B's active one loses to it.
+/// `json`, one `Effect`, run by A's character in `slot`, giving the HP B's active one loses.
 fn loss_by(duel: &mut Duel, catalog: &CardCatalog, slot: usize, json: &str) -> u32 {
     let target = duel.active(B).unwrap();
     let before = duel.character(target).unwrap().hp;
@@ -3289,9 +3288,7 @@ fn offered(duel: &Duel) -> Vec<u32> {
     ids
 }
 
-/// Mavuika's Elemental Skill, its Discover picked.
-///
-/// B then passes.
+/// Mavuika's Elemental Skill, its Discover picked, then B passes.
 fn named_moment(duel: &mut Duel, catalog: &CardCatalog) {
     attack(duel, catalog, A, SkillTag::Elemental);
     pick(duel, catalog, A);
