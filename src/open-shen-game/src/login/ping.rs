@@ -262,6 +262,7 @@ mod tests {
             unix_secs: NOW_SECS - TICK_MAX_DELAY_SECS,
             total_tick_secs: 100.0,
         };
+
         assert_eq!(pivot, expected);
     }
 
@@ -316,6 +317,7 @@ mod tests {
             unix_secs: NOW_SECS + 86_400.0,
             total_tick_secs: 3_600.0,
         };
+
         assert!(tick_time_ok(&mut pivot, 3_610.0, NOW));
         assert_eq!(pivot.unix_secs, NOW_SECS - TICK_MAX_DELAY_SECS);
         assert_eq!(pivot.client_secs, 3_610.0);

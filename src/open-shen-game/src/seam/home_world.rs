@@ -880,18 +880,21 @@ mod tests {
             stack_limit: 9999,
             ..MaterialRow::default()
         };
+
         let djinn = ConstValueRow {
             name: "CONST_VALUE_HOME_WEEKEND_DJINN_PARAM".to_owned(),
             value: ["77015005", "360000", "14400", "446400"]
                 .map(str::to_owned)
                 .into(),
         };
+
         pack.set_item(ItemTables {
             const_values: ConstValues::from_rows("constants", vec![djinn]).unwrap(),
             materials: Table::from_rows("materials", vec![material(COST), material(WARES)])
                 .unwrap(),
             ..ItemTables::default()
         });
+
         let goods = HomeLimitShopRow {
             goods_id: GOODS,
             item_id: WARES,
@@ -901,6 +904,7 @@ mod tests {
             cost_items: vec![ItemCount { item: COST, count: PRICE }],
             cond: Vec::new(),
         };
+
         pack.set_home(HomeTables {
             limit_shop: Table::from_rows("limit shop", vec![goods]).unwrap(),
             ..HomeTables::default()
@@ -919,6 +923,7 @@ mod tests {
             data: Arc::new(pack),
             now,
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let restored = players.iter().map(|&uid| {
             let role = if uid == OWNER {
@@ -931,6 +936,7 @@ mod tests {
                 .restore_player(&mut world, uid, &envelope, role)
                 .unwrap()
         });
+
         let players = restored.collect();
 
         (world, players)
@@ -980,6 +986,7 @@ mod tests {
             bgms: BTreeSet::from([101, 102]),
             ..HomeUnlock::default()
         };
+
         world.entity_mut(players[0]).insert(unlock);
 
         let facts = layout_facts(&world, players[0], &SceneArrangement::default());
@@ -1011,6 +1018,7 @@ mod tests {
             nickname: "Traveler".to_owned(),
             ..Profile::default()
         };
+
         world.entity_mut(players[0]).insert(profile);
 
         entered_home_scene(&mut world, &entered(OWNER));
@@ -1037,11 +1045,13 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
+
         let (mut world, players) = home(pack, MONDAY, &[OWNER]);
         let first = HomeUnlock {
             first_module: Some(HomeModuleId(1)),
             ..HomeUnlock::default()
         };
+
         world.entity_mut(players[0]).insert(first);
 
         entered_home_scene(&mut world, &entered(OWNER));
@@ -1057,12 +1067,14 @@ mod tests {
             first_module: Some(HomeModuleId(1)),
             ..HomeUnlock::default()
         };
+
         let snapshot = HomeSnapshot {
             cur_module: Some(HomeModuleId(3)),
             trust_level: 4,
             exp: 120,
             ..HomeSnapshot::default()
         };
+
         world.entity_mut(players[0]).insert((first, snapshot));
 
         let facts = owner_facts(&world, players[0]);
@@ -1076,6 +1088,7 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
+
         let (mut world, _) = home(pack, MONDAY, &[]);
         let facts = OwnerFacts {
             module: Some(2),
@@ -1104,6 +1117,7 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
+
         let (mut world, _) = home(pack, MONDAY, &[]);
         choose_first_module(&mut world, 1).unwrap();
         let facts = OwnerFacts {
@@ -1145,6 +1159,7 @@ mod tests {
             params: ["", "", "", "", ""].map(Box::from),
             progress: 10,
         };
+
         let id = WatcherId::new(WatcherKind::Achievement, 1);
         add(&mut world, guest, id, &config);
         add(&mut world, players[0], id, &config);
@@ -1163,6 +1178,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return None;
         };
+
         let dir = PackDir::open(&ResourcesConfig { path: path.into() }).unwrap();
 
         Some(ResourcePack::load_from(&dir, &Area::ALL).unwrap())
@@ -1196,6 +1212,7 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
+
         let (mut world, owner) = editing_home(pack);
         let house = exterior(&world).main_house.unwrap().furniture_id;
 
@@ -1210,6 +1227,7 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
+
         let (mut world, owner) = editing_home(pack);
         owner_entered_scene(&mut world, &entered(OWNER));
         let mut proposed = exterior(&world);
@@ -1238,8 +1256,10 @@ mod tests {
             let marked = sent.iter().filter(|out| out.to == Recipient::Player(OWNER));
             let marked =
                 marked.filter(|out| HomeMarkPointNotify::try_from(out.packet.clone()).is_ok());
+
             marked.count()
         };
+
         assert_eq!((marks(&refused_sent), marks(&applied_sent)), (0, 1));
     }
 
@@ -1250,6 +1270,7 @@ mod tests {
             mark_point_data_list: vec![HomeMarkPointSceneData::default()],
             ..HomeMarkPointNotify::default()
         };
+
         snapshot::on_owner_left(&mut world, players[0], stale.clone());
         world.resource_mut::<Outbox>().take();
 
@@ -1263,8 +1284,10 @@ mod tests {
             let sent = sent.iter().filter(|out| out.to == Recipient::Player(OWNER));
             let sent =
                 sent.filter_map(|out| HomeMarkPointNotify::try_from(out.packet.clone()).ok());
+
             sent.collect::<Vec<_>>()
         };
+
         assert!(guest_left.is_empty());
         assert_eq!(kept_after_guest, stale);
         assert_eq!(marks(&owner_left), [HomeMarkPointNotify::default()]);
@@ -1288,6 +1311,7 @@ mod tests {
             costume: Some(CostumeId(HERO_COSTUME)),
             ..AvatarFashion::default()
         };
+
         world.entity_mut(hero).insert(fashion);
         let deployed = if placed { vec![AvatarId(HERO)] } else { vec![] };
         world
@@ -1309,10 +1333,12 @@ mod tests {
             costume_id,
             ..HomeMarkPointNPCData::default()
         };
+
         let mark = HomeMarkPointFurnitureData {
             extra: Some(Extra::NpcData(npc)),
             ..HomeMarkPointFurnitureData::default()
         };
+
         let scene = HomeMarkPointSceneData {
             furniture_list: vec![mark],
             ..HomeMarkPointSceneData::default()

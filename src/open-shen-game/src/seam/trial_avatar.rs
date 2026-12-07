@@ -252,17 +252,20 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::TrialAvatar),
             ..NewActivityRow::default()
         };
+
         let schedule = TrialAvatarActivityRow {
             schedule_id: SCHEDULE,
             avatar_index_id_list: vec![INDEX],
             reward_id_list: vec![RewardId(0)],
         };
+
         let trial = TrialAvatarActivityDataRow {
             trial_avatar_index_id: INDEX,
             dungeon_id: DUNGEON,
             trial_avatar_id: TRIAL.0,
             battle_avatars_list: TRIAL.0.to_string(),
         };
+
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![activity]).unwrap(),
             trial_avatar: TrialAvatarActivityTables {
@@ -271,12 +274,14 @@ mod tests {
             },
             ..ActivityTables::default()
         });
+
         let dungeon = DungeonRow {
             id: DUNGEON,
             dungeon_type: "DUNGEON_ACTIVITY".to_owned(),
             play_type: "DUNGEON_PLAY_TYPE_TRIAL_AVATAR".to_owned(),
             ..DungeonRow::default()
         };
+
         let other = DungeonRow { id: OTHER_DUNGEON, ..DungeonRow::default() };
         pack.set_dungeon(DungeonTables {
             dungeons: Table::from_rows("dungeons", vec![dungeon, other]).unwrap(),
@@ -302,6 +307,7 @@ mod tests {
             data: Arc::new(pack()),
             now: NOW,
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let envelope = SaveEnvelope::default();
         let player = registry
@@ -317,6 +323,7 @@ mod tests {
             conditions: Vec::new(),
             payload: Vec::new(),
         };
+
         apply_calendar(&mut world, 1, [entry]);
 
         let scene = trial_scene(&mut world, DUNGEON);
@@ -406,6 +413,7 @@ mod tests {
             trial_avatar_index_id: INDEX,
             ..TrialAvatarFirstPassDungeonNotify::default()
         };
+
         assert_eq!(lost, None);
         assert_eq!(won, Some(Detail::TrialAvatarFirstPassDungeonNotify(notify)));
     }
@@ -470,6 +478,7 @@ mod tests {
             trial_avatar_index_id: INDEX,
             ..TrialAvatarInDungeonIndexNotify::default()
         };
+
         assert_eq!(in_trial, Some(notify));
     }
 

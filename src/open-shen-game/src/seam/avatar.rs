@@ -297,12 +297,14 @@ mod tests {
             root,
             owner_pause: ClockState::Running,
         });
+
         let core = AvatarCore {
             level: 1,
             exp: 0,
             promote_level: 0,
             born: UnixMillis(0),
         };
+
         let avatar = Avatar { avatar_id: AvatarId(10000007) };
         let entity = world.spawn((avatar, core, ObjectGuid(Guid(7)))).id();
 
@@ -326,6 +328,7 @@ mod tests {
             start_ms: now,
             full_cd_ms: [6_000].into_iter().collect(),
         };
+
         let cooldowns = SkillCooldowns([(skill, cooling)].into());
         world.entity_mut(avatar).insert(cooldowns);
 
@@ -433,23 +436,28 @@ mod tests {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         let init = SceneInitFinishReq {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         };
+
         let done = EnterSceneDoneReq {
             enter_scene_token: token,
             ..EnterSceneDoneReq::default()
         };
+
         let post = PostEnterSceneReq {
             enter_scene_token: token,
             ..PostEnterSceneReq::default()
         };
+
         let gate = coop.gate(SESSION);
         let steps: [Packet; 4] = [ready.into(), init.into(), done.into(), post.into()];
         for (seq, step) in (20..).zip(steps) {
             gate.send_packet(SESSION, step, seq);
         }
+
         let packets = gate
             .packets_until(SESSION, MessageKind::PostEnterSceneRsp)
             .await;
@@ -497,23 +505,28 @@ mod tests {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         let init = SceneInitFinishReq {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         };
+
         let done = EnterSceneDoneReq {
             enter_scene_token: token,
             ..EnterSceneDoneReq::default()
         };
+
         let post = PostEnterSceneReq {
             enter_scene_token: token,
             ..PostEnterSceneReq::default()
         };
+
         let gate = coop.gate(SESSION);
         let steps: [Packet; 4] = [ready.into(), init.into(), done.into(), post.into()];
         for (seq, step) in (20..).zip(steps) {
             gate.send_packet(SESSION, step, seq);
         }
+
         let packets = gate
             .packets_until(SESSION, MessageKind::PostEnterSceneRsp)
             .await;
@@ -534,8 +547,10 @@ mod tests {
                 Packet::PostEnterSceneRsp(_) => {}
                 _ => continue,
             }
+
             order.push(packet.kind());
         }
+
         let expected = [
             MessageKind::SceneEntityAppearNotify,
             MessageKind::AvatarEquipAffixStartNotify,
@@ -567,6 +582,7 @@ mod tests {
             costume_id: HERO_SECOND_COSTUME,
             ..AvatarChangeCostumeReq::default()
         };
+
         coop.gate(SESSION).send_packet(SESSION, req.into(), 10);
 
         let watched = [
@@ -584,6 +600,7 @@ mod tests {
                 }
             }
         };
+
         let finished = tokio::time::timeout(Duration::from_secs(5), collect).await;
         assert!(finished.is_ok(), "only {seen:?} arrived");
         assert_eq!(seen, watched);
@@ -606,11 +623,13 @@ mod tests {
             value: Some(prop_value::Value::Ival(1)),
             ..PropValue::default()
         };
+
         let level = PropPair {
             r#type: 4001,
             prop_value: Some(level),
             ..PropPair::default()
         };
+
         assert_eq!(info.prop_list, [level]);
         assert!(info.fight_prop_list.is_empty());
     }
@@ -664,6 +683,7 @@ mod tests {
             state: LifeState::Dead,
             die_type: PlayerDieType::Fall,
         };
+
         world.entity_mut(avatar).insert((props, dead));
         let mut info = snapshot();
 

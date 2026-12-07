@@ -205,6 +205,7 @@ mod tests {
             content: Some(content),
             ..ChatInfo::default()
         };
+
         let notify = PlayerChatNotify {
             chat_info: Some(chat_info),
             channel_id: WORLD_CHANNEL,

@@ -813,12 +813,14 @@ mod tests {
             first_pass_reward_preview_id: FIRST_PASS,
             ..DungeonRow::default()
         };
+
         let plot = DungeonRow {
             id: PLOT,
             scene_id: DUNGEON_SCENE,
             dungeon_type: "DUNGEON_PLOT".to_owned(),
             ..DungeonRow::default()
         };
+
         let base = StrengthenBasePointRow {
             dungeon_id: DUNGEON,
             base_scores: vec![StrengthenBaseScore {
@@ -826,41 +828,49 @@ mod tests {
                 base_score: 6000,
             }],
         };
+
         let talent = StrengthenPointRow {
             strengthen_point_type: StrengthenPointType::Talent,
             rank_level: 0,
             level: 6,
             point: 700,
         };
+
         pack.set_dungeon(DungeonTables {
             dungeons: Table::from_rows("dungeons", vec![row, plot]).unwrap(),
             strengthen_bases: Table::from_rows("bases", vec![base]).unwrap(),
             strengthen_points: Table::from_rows("points", vec![talent]).unwrap(),
             ..DungeonTables::default()
         });
+
         let scene = SceneRow {
             id: DUNGEON_SCENE,
             scene_type: SceneType::Dungeon,
             ..SceneRow::default()
         };
+
         pack.set_scene(SceneTables {
             scenes: Table::from_rows("scenes", vec![scene]).unwrap(),
             ..SceneTables::default()
         });
+
         let ore = MaterialRow {
             id: ORE,
             item_type: ItemType::Material,
             stack_limit: 9999,
             ..MaterialRow::default()
         };
+
         pack.set_item(ItemTables {
             materials: Table::from_rows("materials", vec![ore]).unwrap(),
             ..ItemTables::default()
         });
+
         let reward = RewardRow {
             reward_id: FIRST_PASS,
             reward_item_list: vec![ItemCount { item: ORE, count: 3 }],
         };
+
         pack.set_weapon(WeaponTables::default());
         pack.set_drops(DropTables {
             rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
@@ -1145,11 +1155,13 @@ mod tests {
             avatars: Vec::new(),
             state: MemberState::Ready,
         };
+
         let team = CandidateTeam {
             dungeon_id: Some(DUNGEON),
             members: vec![leader],
             ..CandidateTeam::default()
         };
+
         world.insert_resource(team);
         let guest = player(&world, GUEST);
 
@@ -1203,6 +1215,7 @@ mod tests {
             scene_id: SceneId(3),
             kind: SceneKind::BigWorld,
         };
+
         world.entity_mut(owner).insert(presence);
 
         let refused = check_exists(&world, owner, DungeonId(9999), PointId(1));
@@ -1220,6 +1233,7 @@ mod tests {
             main: ENTRY_MAIN,
             ..SubQuestRow::default()
         };
+
         let main = MainQuestRow { id: ENTRY_MAIN, ..MainQuestRow::default() };
         pack.set_quest(QuestTables::new(
             Table::from_rows("mains", vec![main]).unwrap(),
@@ -1234,6 +1248,7 @@ mod tests {
             dungeon_id,
             pos: pos.into(),
         };
+
         let script = QuestScript {
             enter_dungeon_points: vec![
                 point(1, DUNGEON, "[20007_6:-6.4,-2.9,51.2,0.0,178.0,0.0]"),
@@ -1242,16 +1257,19 @@ mod tests {
             ],
             ..QuestScript::default()
         };
+
         let share = ParentQuestScript {
             quest: [(ENTRY_QUEST, script)].into(),
             ..ParentQuestScript::default()
         };
+
         let (scripts, _) = QuestScripts::resolve([(ENTRY_MAIN, share)].into(), |_, _| None);
         world.insert_resource(scripts);
         let gate = DummyPoint {
             pos: Vec3::new(7.0, 8.0, 9.0),
             rot: Vec3::new(0.0, 45.0, 0.0),
         };
+
         let points = HashMap::from([(
             DUNGEON_SCENE,
             HashMap::from([(Arc::from("Q14014Gate"), gate)]),
@@ -1369,6 +1387,7 @@ mod tests {
                 logic: PassLogic::And,
                 conds: vec![PassCond::FinishQuest { quest: PASS_QUEST }],
             };
+
             let mut instance = world.get_mut::<DungeonScene>(scene).unwrap();
             instance.pass = PassTracker::new(rule);
             instance.phase = DungeonPhase::Running;
@@ -1453,6 +1472,7 @@ mod tests {
             difficulty: 3,
             conditions: vec![22, 66],
         };
+
         let start = DungeonStart {
             dungeon_id: DungeonId(1),
             context: context.clone(),

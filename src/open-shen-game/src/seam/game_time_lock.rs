@@ -77,6 +77,7 @@ mod tests {
                 data: Arc::new(fixture_pack()),
                 now: UnixMillis(1_000_000),
             };
+
             let parts = registry.new_world(&init, &|_| {});
             let mut world = parts.world;
             let player = registry
@@ -140,6 +141,7 @@ mod tests {
             game_lock: TimeLock::Locked,
             ..OwnedWorld::default()
         };
+
         owner.world.entity_mut(owner.player).insert(stale);
 
         let registry = owner.registry.clone();
@@ -156,6 +158,7 @@ mod tests {
             player: owner.player,
             kind: PlayerEventKind::ClientTimeLockChanged { lock: GameTimeLock::Locked },
         };
+
         emit(&mut owner.world, locked);
         owner.settle();
 

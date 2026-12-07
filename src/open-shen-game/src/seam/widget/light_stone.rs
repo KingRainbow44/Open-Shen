@@ -212,12 +212,14 @@ mod tests {
             sky_crystal_detector_open_level: 2,
             ..WidgetRow::default()
         };
+
         let mut widgets: WidgetTables = [row].into_iter().collect();
         let group = CdGroupRow {
             success_s: 10.0,
             fail_s: 0.0,
             is_under_time_scale: false,
         };
+
         widgets.cd_groups.extend([(25, group), (27, group)]);
         let material = MaterialRow {
             id: LIGHT_STONE,
@@ -225,6 +227,7 @@ mod tests {
             stack_limit: 1,
             ..MaterialRow::default()
         };
+
         let play = RegionalPlayConfig {
             name: "LightStone".to_owned(),
             play_type: RegionalPlayType::LightStone,
@@ -239,6 +242,7 @@ mod tests {
             offering_id: 0,
             sgvs: Default::default(),
         };
+
         let plays = BTreeMap::from([("LightStone".to_owned(), play)]);
         let exploration = ExplorationTables {
             regional_plays: RegionalPlayConfigs::new("plays", plays).unwrap(),
@@ -252,6 +256,7 @@ mod tests {
             materials: Table::from_rows("materials", vec![material]).unwrap(),
             ..ItemTables::default()
         });
+
         pack.set_widget(widgets);
         pack.set_exploration(exploration);
 
@@ -270,6 +275,7 @@ mod tests {
             data: Arc::new(light_stone_pack()),
             now: UnixMillis(1_795_003_200_000),
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         world.insert_resource(LightStoneLimit(slotted_energy_limit));
         let save = SaveEnvelope::default();
@@ -283,6 +289,7 @@ mod tests {
             quick_use: Some(LIGHT_STONE),
             ..WidgetSlots::default()
         };
+
         let chains = GadgetChains(BTreeMap::from([(CHAIN, level)]));
         world.entity_mut(player).insert((slots, chains));
         enter_scene(&mut world, player, SCENE, |_, _| {});
@@ -303,6 +310,7 @@ mod tests {
             in_own_world: true,
             permissions: &permissions,
         };
+
         let req = QuickUseWidgetReq::default();
         let plan = check_quick_use(world, player, &req, &cx)?;
 

@@ -256,6 +256,7 @@ mod tests {
                 { "name": "lang", "value": "en" }
             ]
         });
+
         assert_eq!(json, expected);
     }
 
@@ -318,11 +319,13 @@ mod tests {
             rename_item_id: ItemId(1301),
             ..AvatarRenameRow::default()
         };
+
         let mut pack = test_pack();
         pack.set_avatar(AvatarTables {
             renames: Table::from_rows("renames", vec![row]).unwrap(),
             ..AvatarTables::default()
         });
+
         let mut world = World::new();
         world.init_resource::<PlayerIndex>();
         world.init_resource::<Outbox>();
@@ -353,6 +356,7 @@ mod tests {
                 ..ResetAvatarRename::default()
             }))
         };
+
         rename_by_quest(&mut world, player, AvatarId(10_000_075), "Kuni");
 
         let verdict = on_rename_audit_result(&mut world, player, &unknown_row);

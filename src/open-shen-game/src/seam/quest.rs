@@ -675,14 +675,17 @@ mod tests {
             energy_skill: SkillId(10068),
             ..AvatarSkillDepotRow::default()
         };
+
         let empty = AvatarSkillDepotRow {
             id: SkillDepotId(501),
             ..AvatarSkillDepotRow::default()
         };
+
         let tables = AvatarTables {
             skill_depots: Table::from_rows("depots", vec![empty, wind]).unwrap(),
             ..AvatarTables::default()
         };
+
         let on = |depot| AvatarDepots {
             current: SkillDepotId(depot),
             depots: BTreeMap::new(),
@@ -738,6 +741,7 @@ mod tests {
             pos: Vec3::new(1.0, 2.0, 3.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
         };
+
         world.entity_mut(host).insert(rewind);
 
         resume_at_rewind_move(&mut world, host);
@@ -774,6 +778,7 @@ mod tests {
             scenes: Table::from_rows("scenes", rows).unwrap(),
             ..SceneTables::default()
         };
+
         let mut pack = fixture_pack();
         pack.set_scene(scenes);
         world.resource_mut::<GameData>().0 = Arc::new(pack);
@@ -785,11 +790,13 @@ mod tests {
             prev_rot: Vec3::ZERO,
             resume_at_prev: true,
         };
+
         let rewind = PendingRewindMove {
             scene_id: SceneId(1005),
             pos: Vec3::new(1.0, 2.0, 3.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
         };
+
         world.entity_mut(host).insert((left_at, rewind));
 
         resume_at_rewind_move(&mut world, host);
@@ -803,6 +810,7 @@ mod tests {
         let Ok(Resolved::Here(dest)) = resolve(&world, host, &TransferDest::Resume) else {
             panic!("the login entry did not resolve in this world");
         };
+
         assert_eq!(
             (dest.scene_id, dest.pos, dest.rot),
             (SceneId(1005), rewind.pos, rewind.rot)
@@ -834,6 +842,7 @@ mod tests {
         use open_shen_player_quest::scripts::{
             AvatarScript, ParentQuestScript, Placement, QuestScript, ScriptPoint,
         };
+
         use open_shen_player_quest::{Gate, QuestScripts, force_accept};
         use open_shen_resources::{MainQuestRow, QuestTables, SceneRow, SubQuestRow};
         use open_shen_world_scene::enter::{
@@ -861,6 +870,7 @@ mod tests {
             is_rewind: true,
             ..SubQuestRow::default()
         });
+
         let mains = rewinds
             .iter()
             .map(|rewind| MainQuestRow { id: rewind.main, ..MainQuestRow::default() });
@@ -869,6 +879,7 @@ mod tests {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
             ..SceneTables::default()
         });
+
         pack.set_quest(QuestTables::new(
             Table::from_rows("mains", mains.collect()).unwrap(),
             Table::from_rows("subs", subs.collect()).unwrap(),
@@ -890,6 +901,7 @@ mod tests {
             };
             (rewind.main, parent)
         });
+
         let (scripts, _) = QuestScripts::resolve(parents.collect(), |scene_id, name| {
             let rewind = rewinds
                 .iter()
@@ -913,6 +925,7 @@ mod tests {
             cur_scene: Some(SceneId(3)),
             ..SavedPresence::default()
         };
+
         world.entity_mut(host).insert(logged_out);
         let location = SceneLocation {
             pos: mondstadt,
@@ -920,6 +933,7 @@ mod tests {
             last_valid_pos: mondstadt,
             last_valid_rot: Vec3::ZERO,
         };
+
         let mut owned = owned_world_mut(&mut world).unwrap();
         owned.scenes.entry(SceneId(3)).or_default().owner_location = Some(location);
 
@@ -962,6 +976,7 @@ mod tests {
             pos: Vec3::new(1.0, 2.0, 3.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
         };
+
         let points = [(Arc::from("Q10101BookRoute2"), point)].into();
         world.insert_resource(SceneDummyPoints(Arc::new([(SceneId(3), points)].into())));
         let read = world_reads().dummy_point;
@@ -981,10 +996,12 @@ mod tests {
             group_id: GroupId(133003901),
             trigger_name: "ENTER_REGION_546".to_owned(),
         };
+
         let scene = SceneTables {
             triggers: Table::from_rows("TriggerExcelConfigData.json", vec![row]).unwrap(),
             ..SceneTables::default()
         };
+
         let fired = |name: &str| GroupTriggerFired {
             owner: Uid(10001),
             uid: Some(Uid(10001)),

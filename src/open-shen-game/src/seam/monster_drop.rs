@@ -207,6 +207,7 @@ mod tests {
             drop_count,
             ..ChestDropRow::default()
         };
+
         let rows = vec![row(1, 304000000, 1), row(5, 304000100, 3)];
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_drops(DropTables {
@@ -255,6 +256,7 @@ mod tests {
             auto_enter_bag: Some(true),
             ..MaterialRow::default()
         };
+
         let row = |id, item: ItemId| DropRow {
             id,
             entries: vec![DropEntry {
@@ -264,6 +266,7 @@ mod tests {
             }],
             ..DropRow::default()
         };
+
         let materials = vec![material(SCRIPT_ITEM), material(KILL_ITEM)];
         let drops = vec![row(SCRIPT_DROP, SCRIPT_ITEM), row(KILL_DROP, KILL_ITEM)];
         let mut pack = ResourcePack::for_tests("7.2.0");
@@ -275,6 +278,7 @@ mod tests {
             ])),
             ..ItemTables::default()
         });
+
         pack.set_weapon(WeaponTables::default());
         pack.set_drops(DropTables {
             drops: Table::from_rows("drops", drops).unwrap(),
@@ -349,6 +353,7 @@ mod tests {
                 count(&world, player, KILL_ITEM),
             )
         };
+
         assert_eq!((held(owner), held(guest)), ((1, 1), (1, 0)));
     }
 
@@ -389,6 +394,7 @@ mod tests {
             config_id: ConfigId(545_009),
             ..died.clone()
         };
+
         let other = MonsterDied { config_id: ConfigId(545_002), ..banned.clone() };
 
         on_monster_died(&mut world, &banned);

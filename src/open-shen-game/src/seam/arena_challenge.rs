@@ -373,6 +373,7 @@ mod tests {
             schedule_id,
             center_pos_list,
         };
+
         let previews = vec![
             preview(1, vec![-2188.0, 200.4, -3479.0]),
             preview(2, Vec::new()),
@@ -382,6 +383,7 @@ mod tests {
             arena_challenge_previews: Table::from_rows("previews", previews).unwrap(),
             ..ActivityTables::default()
         });
+
         let center_of = |schedule| preview_center(&data, ActivityScheduleId(schedule));
 
         assert_eq!(center_of(1), Ok(Vec3::new(-2188.0, 200.4, -3479.0)));

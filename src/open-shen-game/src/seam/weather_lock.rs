@@ -67,6 +67,7 @@ mod tests {
                 data: Arc::new(fixture_pack()),
                 now: UnixMillis(1_000_000),
             };
+
             let parts = registry.new_world(&init, &|_| {});
             let mut world = parts.world;
             let player = registry
@@ -123,6 +124,7 @@ mod tests {
             weather_lock: WeatherLock::Locked,
             ..OwnedWorld::default()
         };
+
         owner.world.entity_mut(owner.player).insert(stale);
 
         let registry = owner.registry.clone();

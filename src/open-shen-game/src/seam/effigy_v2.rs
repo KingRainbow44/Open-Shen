@@ -431,11 +431,13 @@ mod tests {
             normal_skill_id_list: vec![11, NORMAL_SKILL],
             ..EffigyV2LevelRow::default()
         };
+
         let difficulty = |id, skill_use_time_limit| EffigyV2DifficultyRow {
             id,
             skill_use_time_limit,
             ..EffigyV2DifficultyRow::default()
         };
+
         let difficulties = vec![difficulty(0, 2), difficulty(2, 3), difficulty(4, 5)];
 
         EffigyTables {
@@ -473,6 +475,7 @@ mod tests {
             t_remain_use_time: 3,
             ..EffigyV2Gallery::default()
         };
+
         assert_eq!(state, expected);
         let normal = start(NORMAL_DUNGEON, &context(0, 0)).unwrap();
         assert_eq!((normal.t_use_time_limit, normal.t_remain_use_time), (2, 2));
@@ -541,6 +544,7 @@ mod tests {
             total_target_kill_cnt: 12,
             ..EffigyV2Gallery::default()
         };
+
         assert_eq!(state, expected);
     }
 

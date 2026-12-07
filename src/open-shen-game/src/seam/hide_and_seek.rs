@@ -605,12 +605,14 @@ mod tests {
                 Some(LeaveWorldReason::BackMyWorld)
             );
         }
+
         for logout in logouts {
             assert_eq!(
                 leave_world_reason(GUEST, logout, None),
                 Some(LeaveWorldReason::Logout)
             );
         }
+
         for forgiven in [LeaveReason::Shutdown, LeaveReason::ForeignWrite] {
             assert_eq!(leave_world_reason(GUEST, forgiven, None), None);
         }
@@ -627,6 +629,7 @@ mod tests {
             reason: TransferReason::TransPoint,
             from: ArrivalFrom::Elsewhere,
         };
+
         let away = [
             LeaveReason::Transfer(Target::Home(OWNER)),
             LeaveReason::Transfer(Target::Player(GUEST)),
@@ -649,6 +652,7 @@ mod tests {
                 Some(LeaveWorldReason::Logout)
             );
         }
+
         for host in [LeaveReason::Shutdown, LeaveReason::ForeignWrite] {
             assert_eq!(leave_world_reason(GUEST, home, Some(host)), None);
         }
@@ -661,27 +665,32 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::Hideandseek),
             ..NewActivityRow::default()
         };
+
         let map = HideAndSeekMapRow {
             id: MAP,
             scene_id: SceneId(3),
             duration_list: vec![10, 70, 40, 240, 20],
             ..HideAndSeekMapRow::default()
         };
+
         let quest = MatchCond {
             limit: MatchLimit::QuestFinish,
             param: UNFINISHED_QUEST,
         };
+
         let limited = HideAndSeekMapRow {
             id: LIMITED_MAP,
             cond: vec![quest, MatchCond::default()],
             ..map.clone()
         };
+
         let unknown = MatchCond { limit: MatchLimit::Unknown, param: 1 };
         let unknown = HideAndSeekMapRow {
             id: UNKNOWN_COND_MAP,
             cond: vec![unknown],
             ..map.clone()
         };
+
         let area = MatchCond { limit: MatchLimit::MapUnlock, param: AREA };
         let away = HideAndSeekMapRow {
             id: AWAY_MAP,
@@ -689,12 +698,14 @@ mod tests {
             cond: vec![area],
             ..map.clone()
         };
+
         let basic = HideAndSeekBasicRow {
             id: 2,
             activity_id: ACTIVITY,
             map_list: vec![LIMITED_MAP, MAP, UNKNOWN_COND_MAP, AWAY_MAP],
             ..HideAndSeekBasicRow::default()
         };
+
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![activity]).unwrap(),
             hide_and_seek: HideAndSeekTables {
@@ -724,12 +735,14 @@ mod tests {
             data: Arc::new(pack()),
             now: NOW,
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let mut restore = |uid, role| {
             registry
                 .restore_player(&mut world, uid, &SaveEnvelope::default(), role)
                 .unwrap()
         };
+
         let owner = restore(OWNER, WorldRole::Owner);
         let guest = guest.map(|uid| restore(uid, WorldRole::Guest));
         let scene = world.spawn_empty().id();
@@ -785,6 +798,7 @@ mod tests {
                 .and_then(|held| held.entries.get(&MATCH))
                 .map(|entry| entry.times)
         };
+
         assert_eq!((times(owner), times(guest)), (Some(1), Some(2)));
     }
 
@@ -804,6 +818,7 @@ mod tests {
             players: BTreeSet::from([OWNER, GUEST]),
             match_id: 0,
         };
+
         assert_eq!(start, expected);
     }
 
@@ -937,6 +952,7 @@ mod tests {
             players: BTreeSet::from([OWNER, GUEST, THIRD]),
             match_id: MATCH,
         };
+
         assert_eq!(start, expected);
     }
 
@@ -972,6 +988,7 @@ mod tests {
         let check = |world: &World, sub_type, params: &[u32]| {
             super::super::matched_play::check_general_match(world, owner, sub_type, params)
         };
+
         let hide = HIDE_MATCH_SUB_TYPE;
         assert_eq!(check(&world, hide, &[]), Err(Retcode::ACTIVITY_CLOSE));
 

@@ -502,6 +502,7 @@ mod tests {
                 pos: Vec3::ZERO,
                 rot: Vec3::ZERO,
             };
+
             world.entity_mut(host).insert(entrance);
 
             Self { world, host, scene }
@@ -667,6 +668,7 @@ mod tests {
             outbound.to == Recipient::Player(HOST)
                 && outbound.packet.kind() == MessageKind::AllMarkPointNotify
         });
+
         assert_eq!(marks.count(), 1);
     }
 }

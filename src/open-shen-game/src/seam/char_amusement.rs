@@ -327,6 +327,7 @@ mod tests {
             trial_avatar_list: vec![TRIAL],
             ..CharAmusementLevelRow::default()
         };
+
         let stage = CharAmusementStageRow {
             stage_id: 1,
             level_list: vec![9, 11],
@@ -347,6 +348,7 @@ mod tests {
             char_amusement: tables(),
             ..ActivityTables::default()
         });
+
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
         registrar.add(open_shen_world_play::PLUGIN);
@@ -361,6 +363,7 @@ mod tests {
             data: Arc::new(pack),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let (mut world, react) = (parts.world, parts.react);
         registry
@@ -382,6 +385,7 @@ mod tests {
             scene_id: SCENE_ID,
             kind: SceneKind::Dungeon,
         };
+
         world.entity_mut(player).insert(presence);
 
         Fixture { world, registry, react, player, scene }

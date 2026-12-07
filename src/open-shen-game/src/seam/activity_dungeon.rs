@@ -371,6 +371,7 @@ mod tests {
             dungeon_ids: listed.iter().copied().map(DungeonId).collect(),
             ..ScenePoint::default()
         };
+
         let dungeon = DungeonId(7223);
 
         let listing = entry(ScenePointKind::DungeonEntry, &[7204, 7223]);

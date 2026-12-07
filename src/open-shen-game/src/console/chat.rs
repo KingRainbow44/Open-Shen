@@ -365,6 +365,7 @@ mod tests {
             head_avatar_id: AvatarId(10_000_007),
             name_card_id: 210_001,
         };
+
         assert_eq!(profile, expected);
     }
 

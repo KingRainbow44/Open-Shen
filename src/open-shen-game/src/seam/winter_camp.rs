@@ -142,11 +142,13 @@ mod tests {
             config_id: 1,
             slot: "Head".to_owned(),
         };
+
         let hat = TreeNode {
             parent_index: 0,
             config_id: 2,
             slot: "Hat".to_owned(),
         };
+
         assert_eq!(nodes, [head, hat]);
         assert!(line(&["snowman"]).is_err());
         assert!(line(&["booth", "1"]).is_err());

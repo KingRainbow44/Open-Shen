@@ -269,6 +269,7 @@ mod tests {
             signature: "hi".to_owned(),
             ..Profile::default()
         };
+
         let audits = ContentAudits {
             signature: ContentAudit {
                 content: "hello".to_owned(),
@@ -277,6 +278,7 @@ mod tests {
             },
             ..ContentAudits::default()
         };
+
         world.entity_mut(player).insert((profile, audits));
 
         world
@@ -316,6 +318,7 @@ mod tests {
             signature: "hi".to_owned(),
             other_pending: "hello".to_owned(),
         };
+
         assert_eq!(request, expected);
     }
 
@@ -375,11 +378,13 @@ mod tests {
         fn second<I: Intent>(r: &mut Registrar) {
             r.on_intent::<I>(|_, _| {});
         }
+
         let probe = Plugin {
             name: "second-executor",
             api: PLUGIN_API,
             build: second::<I>,
         };
+
         let name = type_name::<I>();
         let built = crate::GameBuilder::stock().add(probe).assemble();
         match built {
@@ -499,11 +504,13 @@ mod tests {
             stack_limit: 9999,
             ..MaterialRow::default()
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_item(ItemTables {
             materials: Table::from_rows("materials", vec![berry]).unwrap(),
             ..ItemTables::default()
         });
+
         pack.set_weapon(WeaponTables::default());
         let mut world = world_with_player(AuditState::Waiting);
         world.insert_resource(GameData(Arc::new(pack)));
