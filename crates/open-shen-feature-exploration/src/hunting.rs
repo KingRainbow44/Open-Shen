@@ -474,12 +474,14 @@ fn enter_area(world: &mut World, player: Entity, tables: &ExplorationTables) {
         return;
     }
 
+    let wanted = monster.create_pos_type;
+    let pool = destination_pool(tables, &region.destination_group, wanted);
+
     if let Some(check) = hunt.area_check.take() {
         cancel(world, check);
     }
 
-    let wanted = monster.create_pos_type;
-    hunt.destination = pick_destination(world, tables, &region.destination_group, wanted);
+    hunt.destination = pick(world, &pool).copied();
     hunt.started = true;
     hunt.clues_done = 0;
     hunt.fail_at = now_secs(world).saturating_add(monster.limit_time);
@@ -489,13 +491,12 @@ fn enter_area(world: &mut World, player: Entity, tables: &ExplorationTables) {
     advance(world, player, true);
 }
 
-/// A destination group of the wanted position type, else any of the region's.
-fn pick_destination(
-    world: &mut World,
+/// The destination groups of the wanted position type, else all of the region's.
+fn destination_pool(
     tables: &ExplorationTables,
     destinations: &[GroupId],
     wanted: HuntingPosType,
-) -> Option<GroupId> {
+) -> Vec<GroupId> {
     let placed: Vec<GroupId> = destinations
         .iter()
         .copied()
@@ -504,13 +505,11 @@ fn pick_destination(
             wanted != HuntingPosType::None && row.is_some_and(|row| row.pos_type == wanted)
         })
         .collect();
-    let pool = if placed.is_empty() {
+    if placed.is_empty() {
         destinations.to_vec()
     } else {
         placed
-    };
-
-    pick(world, &pool).copied()
+    }
 }
 
 fn arm_fail_timer(world: &mut World, player: Entity, fail_at: u32) {
