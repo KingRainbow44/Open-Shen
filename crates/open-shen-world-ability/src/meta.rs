@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
@@ -7,7 +8,7 @@ use open_shen_proto::game::{
     AbilityMetaSpecialFloatArgument, AbilityMetaTriggerElementReaction, AbilityScalarValueEntry,
     ModifierAction, PropChangeReason, ability_invoke_entry::AbilityData,
 };
-use open_shen_resources::DynamicFloat;
+use open_shen_resources::{AbilityKey, ConfigAbility, DynamicFloat};
 use open_shen_types::{AbilityHash, EntityId};
 use open_shen_world_combat::{
     ReactionReport, ReactionType, ServerBuffUid, add_special_energy, record_modifier_added,
@@ -371,39 +372,15 @@ fn modifier_change(
         };
     }
 
-    // An unresolved `target_id` has no parent instance; only the name is left.
     let parent_ability = InstancedAbilityId(head.instanced_ability_id);
-    let held = parent
-        .and_then(|parent| world.get::<Abilities>(parent))
-        .and_then(|abilities| abilities.get(parent_ability))
-        .map(|instance| (instance.config.clone(), instance.override_name));
-    let (config, parent_override) = match held {
-        Some(held) => held,
-        None => {
-            let name = match key_of(change.parent_ability_name.as_ref()) {
-                Ok((key, _)) => key.0,
-                Err(_) => AbilityHash(0),
-            };
-
-            let data = world.resource::<GameData>().0.clone();
-            let Some(config) = data.ability().configs.by_hash(name).cloned() else {
-                if let Some(parent) = parent.filter(|&parent| has_unseen_adds(world, parent)) {
-                    return Err(AbilityError::Unseen(parent, parent_ability));
-                }
-                return Err(AbilityError::UnknownAbility(name));
-            };
-
-            let parent_override = key_of(change.parent_ability_override.as_ref())
-                .map_or(DEFAULT_OVERRIDE, |(key, _)| key);
-            (config, parent_override)
-        }
-    };
+    let (config, parent_override) = parent_config(world, change, parent, parent_ability)?;
     let local_id = change.modifier_local_id;
     let modifier_config = u32::try_from(local_id)
         .ok()
         .and_then(|index| config.modifier(index))
         .ok_or(AbilityError::NoModifierConfig(config.hash, local_id))?;
 
+    // Step 1: Evaluate the modifier's config against the parent ability.
     let caster = parent.unwrap_or(entity);
     let instance = parent
         .and_then(|parent| world.get::<Abilities>(parent))
@@ -446,6 +423,7 @@ fn modifier_change(
             eval_from(holder, "elementDurability", &element.durability),
         )
     });
+
     let properties = change
         .properties
         .iter()
@@ -454,6 +432,8 @@ fn modifier_change(
             property.value.is_finite().then_some((key, property.value))
         })
         .collect();
+
+    // Step 2: Apply the modifier.
     let modifier = AppliedModifier {
         id: key.1,
         scope: key.0,
@@ -479,6 +459,8 @@ fn modifier_change(
         added_by: Some(sender.uid),
     };
     apply_modifier(world, entity, modifier)?;
+
+    // Step 3: Record the reaction source and the server buff.
     let name = &modifier_config.name;
     reaction_source::record(
         world,
@@ -493,6 +475,41 @@ fn modifier_change(
     }
 
     Ok(())
+}
+
+/// The held parent's config and override name, else the config named in the change.
+fn parent_config(
+    world: &World,
+    change: &AbilityMetaModifierChange,
+    parent: Option<Entity>,
+    parent_ability: InstancedAbilityId,
+) -> Result<(Arc<ConfigAbility>, AbilityKey), AbilityError> {
+    // An unresolved `target_id` has no parent instance; only the name is left.
+    let held = parent
+        .and_then(|parent| world.get::<Abilities>(parent))
+        .and_then(|abilities| abilities.get(parent_ability))
+        .map(|instance| (instance.config.clone(), instance.override_name));
+    if let Some(held) = held {
+        return Ok(held);
+    }
+
+    let name = match key_of(change.parent_ability_name.as_ref()) {
+        Ok((key, _)) => key.0,
+        Err(_) => AbilityHash(0),
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let Some(config) = data.ability().configs.by_hash(name).cloned() else {
+        if let Some(parent) = parent.filter(|&parent| has_unseen_adds(world, parent)) {
+            return Err(AbilityError::Unseen(parent, parent_ability));
+        }
+        return Err(AbilityError::UnknownAbility(name));
+    };
+
+    let parent_override =
+        key_of(change.parent_ability_override.as_ref()).map_or(DEFAULT_OVERRIDE, |(key, _)| key);
+
+    Ok((config, parent_override))
 }
 
 /// The client's id, or the next free one for 0.

@@ -393,11 +393,13 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
     if !recompute_on(world) {
         return;
     }
+
     let sided = matches!(hook, MixinHook::HittingOther | MixinHook::BeingHit);
     if sided && team_overrides_area_level(world, actor) {
         calc.unresolved = Some("the team's area level override is not modelled");
         return;
     }
+
     let ori_damage = calc.damage;
     let mut pending = Vec::new();
     for slot in mixin_slots(world, actor) {
@@ -418,20 +420,12 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
                 MixinKind::ModifyDamage,
                 MixinHook::HittingOther,
                 MixinParams::ModifyDamage(params),
-            ) => match check(world, &ctx, mixin, params, calc, calc.defender) {
-                Check::Apply => modify(world, &ctx, mixin, params, &mut calc.attack, hook),
-                Check::Unread => calc.unresolved = Some("a damage mixin hides a field"),
-                Check::Skip => {}
-            },
+            ) => modify_checked(world, &ctx, mixin, params, calc, hook, calc.defender),
             (
                 MixinKind::ModifyBeHitDamage,
                 MixinHook::BeHittingOther,
                 MixinParams::ModifyDamage(params),
-            ) => match check(world, &ctx, mixin, params, calc, calc.attacker) {
-                Check::Apply => modify(world, &ctx, mixin, params, &mut calc.attack, hook),
-                Check::Unread => calc.unresolved = Some("a damage mixin hides a field"),
-                Check::Skip => {}
-            },
+            ) => modify_checked(world, &ctx, mixin, params, calc, hook, calc.attacker),
             (MixinKind::ModifyDamageCount, MixinHook::HittingOther, _) => {
                 calc.unresolved = Some("ModifyDamageCountMixin is not modelled");
             }
@@ -485,10 +479,28 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
             _ => {}
         }
     }
+
     if calc.unresolved.is_none() {
         for absorb in pending {
             land(world, absorb);
         }
+    }
+}
+
+/// Applies the mixin when its condition and predicates hold on `target`.
+fn modify_checked(
+    world: &World,
+    ctx: &ExecCtx,
+    mixin: &ConfigMixin,
+    params: &ModifyDamageParams,
+    calc: &mut HitCalc,
+    hook: MixinHook,
+    target: Entity,
+) {
+    match check(world, ctx, mixin, params, calc, target) {
+        Check::Apply => modify(world, ctx, mixin, params, &mut calc.attack, hook),
+        Check::Unread => calc.unresolved = Some("a damage mixin hides a field"),
+        Check::Skip => {}
     }
 }
 
