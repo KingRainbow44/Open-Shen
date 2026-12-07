@@ -453,6 +453,7 @@ fn tokens(source: &str) -> Vec<&str> {
             while at < bytes.len() && bytes[at] != byte && bytes[at] != b'\n' {
                 at += if bytes[at] == b'\\' { 2 } else { 1 };
             }
+
             at += 1;
         } else if byte.is_ascii_alphabetic() || byte == b'_' {
             let start = at;

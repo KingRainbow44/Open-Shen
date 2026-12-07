@@ -356,6 +356,7 @@ impl LoginService {
                     leave_world(cx, uid, LeaveReason::GraceExpired);
                 }
             };
+
             if let Err(error) = world.run(leave).await {
                 debug!("logging out held player {} failed: {error}", uid.0);
             }

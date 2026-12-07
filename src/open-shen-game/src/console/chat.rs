@@ -193,6 +193,7 @@ fn start_worker(world: &mut World, player: Entity, uid: Uid, first: ChatLine) {
         let Some(online) = env.login.locator.get(uid) else {
             return;
         };
+
         let serve = serve_lines(env.clone(), uid, online.epoch, queued);
         env.audits.spawn(serve);
     });

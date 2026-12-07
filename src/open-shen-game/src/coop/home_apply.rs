@@ -245,6 +245,7 @@ pub(super) async fn ask_owner(
     expect.await.map_err(|_| Retcode::FAIL)?;
 
     let rsp = request_owner(env, uid, owner, notify).await;
+
     match rsp.map(|rsp| (rsp.outcome, rsp.reason)) {
         Ok((ApplyOutcome::QUEUED, _)) => Ok(Entry::Asked),
         Ok((ApplyOutcome::ACCEPTED, _)) => {

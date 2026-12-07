@@ -372,6 +372,7 @@ pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
             let kind = kind_label(row.kind);
             counter!("open_shen_game_offline_ops_applied_total", "kind" => kind).increment(1);
         }
+
         outcome
     });
 
@@ -397,6 +398,7 @@ pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
         let Some(world) = here.filter(|world| world.id() == cx.id()) else {
             return debug!("offline op stop of {uid} dropped, its world is stopping");
         };
+
         let env = cx.env().clone();
         let calls = crate::multi::calls(cx.world);
         let task = async move {
@@ -405,6 +407,7 @@ pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
                 Stop::Relay => relay(env, calls, world, player, uid, stopped).await,
             }
         };
+
         cx.env().login.spawn(task);
     });
 }

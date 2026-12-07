@@ -463,10 +463,12 @@ impl WorldTask {
             if later.is_some() {
                 return false;
             }
+
             queued = self.rx.try_recv().ok();
             if queued.is_none() {
                 self.rx.close();
             }
+
             queued.is_none()
         });
 
@@ -501,6 +503,7 @@ impl WorldTask {
                 task.settle();
             });
         }
+
         #[cfg(all(feature = "world-home", feature = "feature-home"))]
         if self.key.kind == WorldKind::Home {
             self.guarded("stop", |task| {
@@ -628,6 +631,7 @@ mod tests {
         registrar.init_world(|world, _| {
             world.init_resource::<Fires>();
         });
+
         registrar.on_event(pong);
 
         registrar.finish().unwrap()

@@ -231,6 +231,7 @@ pub(crate) fn host_judges(
 
     let full = players(world) + reserved(world, now) >= MAX_WORLD_PLAYERS;
     let setting = prop(world, player, PlayerProp::MpSettingType);
+
     match MpSettingType(i32::try_from(setting).unwrap_or_default()) {
         MpSettingType::ENTER_FREELY if full => Judgement::Refuse(Reason::ALLOW_ENTER_PLAYER_FULL),
         MpSettingType::ENTER_FREELY => Judgement::Accept,

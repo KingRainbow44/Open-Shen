@@ -389,6 +389,7 @@ fn refused_card_game(world: &World, uid: Uid, event: &MatchEvent) -> Option<u32>
     }
 
     let player = world.resource::<PlayerIndex>().get(uid)?;
+
     match world.get::<MatchState>(player)?.target()? {
         MatchTarget::Gcg { match_id } => Some(match_id),
         _ => None,

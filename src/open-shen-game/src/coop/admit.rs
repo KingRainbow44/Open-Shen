@@ -1336,9 +1336,11 @@ mod tests {
                 ),
                 _ => continue,
             };
+
             let Ok(Packet::PlayerChatNotify(line)) = Packet::decode_base(kind, &body) else {
                 continue;
             };
+
             if let Some(Content::SystemHint(hint)) = line.chat_info.and_then(|info| info.content) {
                 hints.extend(sessions.into_iter().map(|session| (session, hint.r#type)));
             }

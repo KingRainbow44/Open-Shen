@@ -106,6 +106,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         }
         _ => {}
     }
+
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     crate::seam::hide_and_seek::punish_leaver(cx.world, uid, reason);
 

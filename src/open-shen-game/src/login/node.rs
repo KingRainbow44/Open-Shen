@@ -399,6 +399,7 @@ async fn reannounce(env: &RuntimeEnv) {
     );
 
     let route = env.broker.route(&node::PLAYER_REANNOUNCE);
+
     match env
         .broker
         .request(&route, &request, &Context::new_trace())

@@ -107,6 +107,7 @@ fn enter_home(world: &mut World, intent: EnterHome) {
             let Some(world) = env.login.locator.world_of(uid) else {
                 return debug!("home verdict for {uid}, who is gone, dropped");
             };
+
             if let Err(error) = world.run(move |cx| conclude(cx, uid, owner, verdict)).await {
                 debug!("home verdict for {uid} not delivered: {error}");
             }

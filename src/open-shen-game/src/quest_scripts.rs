@@ -406,6 +406,7 @@ mod tests {
                 let pose = DummyPoint { pos: point.pos, rot: point.rot };
                 (Arc::from(point.name.as_str()), pose)
             });
+
             points.insert(scene, named.collect());
         }
 

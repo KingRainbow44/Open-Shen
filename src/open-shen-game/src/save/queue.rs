@@ -350,12 +350,15 @@ impl Saver {
                 }
                 Settled::Retry { .. } => {}
             }
+
             if state.is_idle() {
                 states.remove(&key);
             }
+
             if states.is_empty() {
                 self.shared.drained.notify_waiters();
             }
+
             settled
         };
 

@@ -1253,6 +1253,7 @@ fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     };
 
     let bundle = &rest[0];
+
     if ok {
         Ok(vec![format!("{done} bundle {bundle}")])
     } else {
@@ -1775,6 +1776,7 @@ fn home_arg(args: &[String]) -> Result<HomeOp, String> {
     };
 
     let id = id.parse().map_err(|_| usage())?;
+
     if action.eq_ignore_ascii_case("unlock_module") {
         Ok(HomeOp::UnlockModule(HomeModuleId(id)))
     } else if action.eq_ignore_ascii_case("level") {
@@ -1833,6 +1835,7 @@ fn weather_args(args: &[String]) -> Result<(Option<ClimateType>, usize), String>
 
     let bare = strip_prefix_ignoring_case(word, "CLIMATE_");
     let name = format!("CLIMATE_{}", bare.to_ascii_uppercase());
+
     match ClimateType::from_name(&name) {
         Some(ClimateType::NONE) | None => Err(usage()),
         climate => Ok((climate, count)),
@@ -2413,6 +2416,7 @@ fn mp_play_arg(args: &[String]) -> Result<MpPlayAction, String> {
     let play_id = ArgReader::new(std::slice::from_ref(play_id))
         .u32("play_id")
         .map_err(|error| error.to_string())?;
+
     match action.as_str() {
         "open" => Ok(MpPlayAction::Open(play_id)),
         "close" => Ok(MpPlayAction::Close(play_id)),

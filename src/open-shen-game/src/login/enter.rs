@@ -325,6 +325,7 @@ fn enter_or_await_born(
     }
 
     let join_fail = input.transfer.as_ref().and_then(join_fail);
+
     match burst_and_enter(cx.world, cx.registry, player, join_fail, call) {
         Ok(()) => {
             segment_crc::start(cx.world, player, uid);
@@ -405,6 +406,7 @@ fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, mut online: OnlineEntry) -> 
         if let Some(granted) = &*granted {
             online.permissions = granted.clone();
         }
+
         cx.env().login.locator.insert(input.uid, online);
         *kick
     };

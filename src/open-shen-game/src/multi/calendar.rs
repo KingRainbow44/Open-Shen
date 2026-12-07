@@ -247,6 +247,7 @@ pub(crate) fn refresh(world: &mut World) {
                     () = superseded.cancelled() => {}
                 }
             };
+
             fetch_retrying(&broker, &context, stop).await
         };
 

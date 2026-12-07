@@ -434,6 +434,7 @@ mod tests {
             world.init_resource::<SeenSentMs>();
             world.init_resource::<SeenRtt>();
         });
+
         registrar.on_notify(record);
 
         registrar.finish().unwrap()

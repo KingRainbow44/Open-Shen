@@ -353,6 +353,7 @@ impl WorldPreset {
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.chat);
+
         #[cfg(feature = "feature-exploration")]
         if let Some(death_zones) = &self.death_zones {
             world.insert_resource(death_zones.clone());

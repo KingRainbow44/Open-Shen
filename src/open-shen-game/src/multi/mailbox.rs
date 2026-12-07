@@ -43,6 +43,7 @@ fn fetch_mailbox(world: &mut World, intent: FetchMailbox) {
         if !still_here(cx, uid, player) {
             return;
         }
+
         let data = cx.world.resource::<GameData>().0.clone();
         let mails = answered(uid, "list", listed, |rsp| rsp.retcode).map(|rsp| {
             rsp.mails
@@ -50,6 +51,7 @@ fn fetch_mailbox(world: &mut World, intent: FetchMailbox) {
                 .map(|bin| cached_mail(&data, bin))
                 .collect()
         });
+
         reply::on_mailbox_fetched(cx.world, player, generation, mails);
     });
 }
@@ -72,6 +74,7 @@ fn update_mails(world: &mut World, intent: UpdateMails) {
         if !still_here(cx, uid, player) {
             return;
         }
+
         let lost = changed.is_err();
         let data = cx.world.resource::<GameData>().0.clone();
         let updated = answered(uid, "update", changed, |rsp| rsp.retcode).map(|rsp| Updated {
@@ -108,17 +111,20 @@ fn claim_mails(world: &mut World, intent: ClaimMails) {
         if !still_here(cx, uid, player) {
             return;
         }
+
         let lost = claimed.is_err();
         let claimed = answered(uid, "claim", claimed, |rsp| rsp.retcode);
         let grant = match &claimed {
             Ok(rsp) if rsp.seq != 0 => rsp.op.clone().map(|op| (OfflineOpSeq(rsp.seq), op)),
             _ => None,
         };
+
         let claim = ClaimAnswer { uid, player, ids, ctx, lost, claimed };
 
         let Some((seq, op)) = grant else {
             return claim.finish(cx);
         };
+
         if let Err(OfflineApplyError::Gap { .. }) = apply_through(cx, uid, seq, Some((seq, op))) {
             let delivery = deliver_offline_ops(cx.env().clone(), uid, seq);
             return calls(cx.world).spawn_then(delivery, move |cx, ()| {
@@ -127,6 +133,7 @@ fn claim_mails(world: &mut World, intent: ClaimMails) {
                 }
             });
         }
+
         claim.finish(cx);
     });
 }
