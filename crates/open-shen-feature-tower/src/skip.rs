@@ -92,6 +92,7 @@ pub(crate) fn try_skip_floor_and_grant_reward(
     world: &mut World,
     player: Entity,
 ) -> Result<FirstVisit, Retcode> {
+    // Step 1: Find the last period's summary, once per summary.
     let data = world.resource::<GameData>().0.clone();
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -130,38 +131,75 @@ pub(crate) fn try_skip_floor_and_grant_reward(
         return Err(Retcode::FAIL);
     };
 
+    // Step 2: Skip the floors the full star floor earns.
     let mut visit = FirstVisit::default();
-    let mut filled = Vec::new();
-    if sched.row.floor_skip != 0 {
-        let skip_index = skip_floor_index(tables, full_star_floor_index);
-        let lineup = schedule::lineup(&entrance, Some(&sched));
-        let skipped = skipped_floors(&lineup, &entrance, skip_index);
-        if !skipped.is_empty() {
-            visit.skip_to_floor_index = skip_index;
-            filled = fill_stars(tables, &mut records, &skipped);
-            count_skipped(&mut records, sched.id(), &lineup, &entrance, &skipped);
+    let filled = skip_floors(
+        tables,
+        &mut records,
+        &sched,
+        &entrance,
+        full_star_floor_index,
+        &mut visit,
+    );
 
-            let running = records.summaries.entry(sched.id()).or_default();
-            running.skip_to_floor_index = skip_index;
-        }
-    }
-
+    // Step 3: Grant the skipped levels' rewards, then the commemorative one.
     world.entity_mut(player).insert(records);
     visit.skip_rewards = grant_skipped(world, player, tables, sched.row, &filled);
-
-    let commemorative = last_row.commemorative_reward;
-    if commemorative.0 != 0 {
-        let reason = ActionReason::limited(
-            ActionReasonType::TOWER_COMMEMORATIVE_REWARD,
-            ItemLimitType::TOWER_MONTHLY,
-        );
-        if let Err(error) = reward::grant_or_mail(world, player, commemorative, reason) {
-            warn!("tower schedule {} commemorative reward: {error}", last_id.0);
-        }
-        visit.commemorative_reward = Some(commemorative);
-    }
+    visit.commemorative_reward =
+        grant_commemorative(world, player, last_id, last_row.commemorative_reward);
 
     Ok(visit)
+}
+
+/// Fills the skipped levels with full stars; returns the levels it filled.
+fn skip_floors(
+    tables: &TowerTables,
+    records: &mut TowerRecords,
+    sched: &schedule::CurrentSchedule<'_>,
+    entrance: &[TowerFloorId],
+    full_star_floor_index: u32,
+    visit: &mut FirstVisit,
+) -> Vec<(TowerFloorId, u32)> {
+    if sched.row.floor_skip == 0 {
+        return Vec::new();
+    }
+
+    let skip_index = skip_floor_index(tables, full_star_floor_index);
+    let lineup = schedule::lineup(entrance, Some(sched));
+    let skipped = skipped_floors(&lineup, entrance, skip_index);
+    if skipped.is_empty() {
+        return Vec::new();
+    }
+
+    visit.skip_to_floor_index = skip_index;
+    let filled = fill_stars(tables, records, &skipped);
+    count_skipped(records, sched.id(), &lineup, entrance, &skipped);
+
+    let running = records.summaries.entry(sched.id()).or_default();
+    running.skip_to_floor_index = skip_index;
+
+    filled
+}
+
+fn grant_commemorative(
+    world: &mut World,
+    player: Entity,
+    last_id: TowerScheduleId,
+    commemorative: RewardId,
+) -> Option<RewardId> {
+    if commemorative.0 == 0 {
+        return None;
+    }
+
+    let reason = ActionReason::limited(
+        ActionReasonType::TOWER_COMMEMORATIVE_REWARD,
+        ItemLimitType::TOWER_MONTHLY,
+    );
+    if let Err(error) = reward::grant_or_mail(world, player, commemorative, reason) {
+        warn!("tower schedule {} commemorative reward: {error}", last_id.0);
+    }
+
+    Some(commemorative)
 }
 
 /// The skipped levels the records lack, at three stars.

@@ -19,13 +19,17 @@ use crate::record::{self, FightPair, FloorRecord, MonthlySummary, TowerRecords};
 use crate::skip::{self, FirstVisit};
 use crate::{OPEN_STATE, TowerFloorId, TowerScheduleId, schedule};
 
-/// Refresh, the first interact, the next floor's record, then the rest.
+/// Answers every tower record.
+///
+/// Refreshes the schedule and runs the first interact before it reads them.
 pub(crate) fn on_all_data(
     world: &mut World,
     ctx: &HandlerCtx,
     req: TowerAllDataReq,
 ) -> TowerAllDataRsp {
     let player = ctx.player;
+
+    // Step 1: Refresh the schedule and run the first interact.
     record::check_and_refresh(world, player);
 
     let is_first_interact = req.is_interact && !first_interact_done(world, player);
@@ -46,6 +50,7 @@ pub(crate) fn on_all_data(
 
     open_next_floor(world, player);
 
+    // Step 2: Read the schedule and the floor open times.
     let view = View::of(world, player);
     let tables = view.data.tower();
     let sched = schedule::current(tables, view.rules, view.now);
@@ -57,6 +62,7 @@ pub(crate) fn on_all_data(
         .flat_map(|sched| sched.floors.iter())
         .map(|(floor, open)| (floor.0, secs(*open)))
         .collect();
+    // Step 3: Read the finished months.
     let corridor = schedule::entrance(tables).len() as u32;
     let finished: Vec<_> = finished_summaries(&view.records, corridor).collect();
     let latest_brief = finished

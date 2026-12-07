@@ -108,6 +108,7 @@ pub fn claim_star_rewards(
     player: Entity,
     floor_id: TowerFloorId,
 ) -> Result<(), Retcode> {
+    // Step 1: Find the floor record and its schedule.
     let Some(records) = world.get::<TowerRecords>(player).cloned() else {
         return Err(Retcode::TOWER_NOT_OPEN);
     };
@@ -131,6 +132,7 @@ pub fn claim_star_rewards(
         .get(schedule_id.0)
         .ok_or(Retcode::NOT_FOUND_CONFIG)?;
 
+    // Step 2: Collect the chests the stars reach.
     let stars = record.stars();
     let reached = STAR_TIERS
         .into_iter()
@@ -147,6 +149,7 @@ pub fn claim_star_rewards(
         return Err(Retcode::TOWER_NO_FLOOR_STAR_RECORD);
     }
 
+    // Step 3: Check the grant, then record the progress and grant.
     let items = merged_items(&data, &rewards).map_err(|error| {
         warn!("tower floor {} star chest: {error}", floor_id.0);
         Retcode::NOT_FOUND_CONFIG

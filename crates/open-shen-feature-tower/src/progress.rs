@@ -33,7 +33,7 @@ pub struct TowerProgress {
     pub mirror: BTreeMap<Guid, AvatarState>,
     /// Runtime only: the last accepted `TowerTeamSelectReq`.
     pub last_team_select: UnixMillis,
-    /// Runtime only: the entry 050 runs, 0 for none; a settle of another one is stale.
+    /// Runtime only: the entry the dungeon runs, 0 for none; a settle of another one is stale.
     pub attempt: u32,
     /// Runtime only: cleared on every entry, a retry included.
     pub level_buff: Option<TowerBuffId>,
@@ -62,7 +62,7 @@ pub enum RunState {
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct Attempts(u32);
 
-/// 032 builds 050's `TowerLevelPlan` from it and calls `enter_level` before it answers.
+/// The game's seam builds the dungeon's `TowerLevelPlan` from it and calls `enter_level` before it answers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnterTowerLevel {
     pub uid: Uid,
@@ -76,7 +76,7 @@ pub struct EnterTowerLevel {
     /// Carried floor buffs plus this level's pick.
     pub buffs: Vec<TowerBuffId>,
     pub monster_level: u32,
-    /// Each team avatar's values at the level start, for 032 to put on the real avatars.
+    /// Each team avatar's values at the level start, for the seam to put on the real avatars.
     pub avatars: Vec<(Guid, AvatarState)>,
 }
 
@@ -177,7 +177,7 @@ fn is_offered(
     offers.is_some_and(|offers| offers.contains(&buff))
 }
 
-/// 032 answers the request and runs 050's entry.
+/// Answers the request and runs the dungeon's entry.
 pub fn enter_level(
     world: &mut World,
     player: Entity,
@@ -308,7 +308,7 @@ pub fn set_up_team(world: &mut World, player: Entity, attempt: u32, tower_team: 
     }
 }
 
-/// 050 could not run the attempt.
+/// The dungeon could not run the attempt.
 ///
 /// It goes back to the `live` level, else to the chosen teams.
 pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32, live: Option<u32>) {
@@ -678,7 +678,7 @@ mod tests {
         assert_eq!(run(&harness).level_index, 2);
     }
 
-    /// The seam's entry once 050 accepted it.
+    /// The seam's entry once the dungeon accepted it.
     fn enter_accepted(harness: &mut Harness) -> EnterTowerLevel {
         let (_, entered) = enter_level(&mut harness.world, harness.player, 0).unwrap();
         set_up_team(&mut harness.world, harness.player, entered.attempt, 1);

@@ -107,7 +107,7 @@ pub struct FightPair {
     pub value: u32,
 }
 
-/// A level's own, from 050 through the seam, has no reveals.
+/// A level's own, from the dungeon through the seam, has no reveals.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FightStatistic {
     /// Levels passed past the entrance, per avatar.
