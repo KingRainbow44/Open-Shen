@@ -9,7 +9,7 @@ use crate::unknown::{UnknownFields, UnknownValue};
 const BASE64_ALPHABET: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-pub fn write_json(set: &DescriptorSet, message: u32, m: &DynamicMessage, out: &mut String) {
+pub fn write_json(set: &DescriptorSet, message: u32, dynamic: &DynamicMessage, out: &mut String) {
     let fields = set
         .messages
         .get(message as usize)
@@ -17,7 +17,7 @@ pub fn write_json(set: &DescriptorSet, message: u32, m: &DynamicMessage, out: &m
     out.push('{');
     let mut first = true;
     for (index, field) in fields.iter().enumerate() {
-        let Some(value) = m.fields.get(index).and_then(Option::as_ref) else {
+        let Some(value) = dynamic.fields.get(index).and_then(Option::as_ref) else {
             continue;
         };
 
@@ -32,9 +32,9 @@ pub fn write_json(set: &DescriptorSet, message: u32, m: &DynamicMessage, out: &m
         write_value(set, fields, field, field.kind, value, out);
     }
 
-    if !m.unknown_fields.is_empty() {
+    if !dynamic.unknown_fields.is_empty() {
         separate(&mut first, out);
-        write_unknown(&m.unknown_fields, out);
+        write_unknown(&dynamic.unknown_fields, out);
     }
 
     out.push('}');

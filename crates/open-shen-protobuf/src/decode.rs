@@ -21,7 +21,9 @@ impl<'a> Reader<'a> {
         self.pos
     }
 
-    /// The unread rest of the buffer; a payload decodes from it at its nested reader's depth.
+    /// The unread rest of the buffer.
+    ///
+    /// A payload decodes from it at its nested reader's depth.
     pub fn remaining(&self) -> &'a [u8] {
         &self.buf[self.pos.min(self.buf.len())..]
     }
@@ -97,7 +99,9 @@ impl<'a> Reader<'a> {
         std::str::from_utf8(bytes).map_err(|_| DecodeError::InvalidUtf8 { field })
     }
 
-    /// Length-delimited sub-reader one level deeper; fails past RECURSION_LIMIT.
+    /// Length-delimited sub-reader one level deeper.
+    ///
+    /// Fails past RECURSION_LIMIT.
     pub fn nested(&mut self) -> Result<Reader<'a>, DecodeError> {
         if self.depth >= RECURSION_LIMIT {
             return Err(DecodeError::RecursionLimit { limit: RECURSION_LIMIT });

@@ -11,7 +11,9 @@ pub trait Message: Default {
     /// The canonical numbering's descriptor set and this message's index in it.
     fn descriptor() -> (&'static DescriptorSet, u32);
     fn to_dynamic(&self) -> DynamicMessage;
-    /// Values of the wrong kind for a field are skipped; generated decoders never produce them.
+    /// Values of the wrong kind for a field are skipped.
+    ///
+    /// Generated decoders never produce them.
     fn from_dynamic(dynamic: DynamicMessage) -> Self;
 
     fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {

@@ -6,7 +6,9 @@ pub const NEUTRAL_SHIFT: u32 = 27;
 const NEUTRAL_INDEX_MASK: u32 = index_mask(NEUTRAL_SHIFT);
 const MAX_CATEGORY: u32 = u32::MAX >> NEUTRAL_SHIFT;
 
-/// Neutral id to a version's layout; None when its index or category does not fit there.
+/// Neutral id to a version's layout.
+///
+/// None when its index or category does not fit there.
 pub const fn to_wire(neutral: u32, shift: u32) -> Option<u32> {
     let category = neutral >> NEUTRAL_SHIFT;
     let index = neutral & NEUTRAL_INDEX_MASK;
@@ -22,7 +24,9 @@ pub const fn to_wire(neutral: u32, shift: u32) -> Option<u32> {
     Some(wire_category | index)
 }
 
-/// A version's layout to the neutral id; None when the category exceeds 31 or the index 27 bits.
+/// A version's layout to the neutral id.
+///
+/// None when the category exceeds 31 or the index 27 bits.
 pub const fn from_wire(wire: u32, shift: u32) -> Option<u32> {
     if shift >= u32::BITS {
         return None;
