@@ -60,8 +60,10 @@ async fn harness(registration: &str, siteverify_url: Option<String>, seen: Seen)
          [broker]\nkind = \"in_process\"\n"
     );
     let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
+
     let store = Arc::new(Store::connect(&config.database).await.unwrap());
     let accounts = Accounts::new(store.clone(), &config, None);
+
     let turnstile = siteverify_url.map(|url| {
         let site_key = &config.turnstile.as_ref().unwrap().site_key;
         Turnstile::new(
@@ -71,8 +73,10 @@ async fn harness(registration: &str, siteverify_url: Option<String>, seen: Seen)
             config.turnstile.as_ref().unwrap().secret().unwrap(),
         )
     });
+
     let register = Register::new(accounts, turnstile, config.http.clone());
     let address = serve(register.router()).await;
+
     Harness {
         base: format!("http://{address}/account/register"),
         store,

@@ -49,9 +49,11 @@ async fn harness(sdk: &str) -> Harness {
         keys_dir().display().to_string()
     );
     let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
+
     let store = Arc::new(Store::connect(&config.database).await.unwrap());
     let key = Arc::new(load_password_key(&keys_dir()).unwrap());
     let accounts = Accounts::new(store.clone(), &config, Some(key.clone()));
+
     let client = reqwest::Client::new();
     let no_tiers = serde_json::Value::Array(Vec::new());
     let state = SdkState::load(
@@ -63,6 +65,7 @@ async fn harness(sdk: &str) -> Harness {
     )
     .unwrap();
     let peer: SocketAddr = "127.0.0.1:40000".parse().unwrap();
+
     Harness {
         router: router(state).layer(MockConnectInfo(peer)),
         accounts,
@@ -241,6 +244,7 @@ async fn every_stub_answers_json_under_each_prefix() {
         let body: Value = serde_json::from_slice(&body).unwrap();
         assert!(body.is_object(), "{path}");
     }
+
     let compare =
         json!({ "app_id": 4, "channel_id": 1, "language": "en", "major": 7, "minimum": 0 });
     let answer = harness
@@ -253,6 +257,7 @@ async fn every_stub_answers_json_under_each_prefix() {
         answer["data"],
         json!({ "modified": false, "protocol": null })
     );
+
     let (status, body) = harness
         .post_raw("/sdk/dataUpload", b"[1,2,3]".to_vec(), false)
         .await;

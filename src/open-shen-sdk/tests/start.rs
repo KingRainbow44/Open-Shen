@@ -158,6 +158,7 @@ async fn a_superseded_sdk_ends_once_its_listeners_have_stopped_and_leaves_shutdo
     let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
     let route = dev.broker.route(&node::SERVER_HEARTBEAT);
     let mut heartbeat = dev.broker.serve(&route, group).await.unwrap();
+
     let shutdown = CancellationToken::new();
     let address = free_address().await;
     let config = config_with_broker(
@@ -167,22 +168,27 @@ async fn a_superseded_sdk_ends_once_its_listeners_have_stopped_and_leaves_shutdo
     );
     let sdk = broker(&bus, Scope::Global, ServiceKind::Sdk);
     let mut service = start(config, sdk, shutdown.clone()).await.unwrap();
+
     dev.accept_register().await;
     let request = timeout(WAIT, heartbeat.next()).await.unwrap().unwrap();
+
     let superseded = ServerHeartbeatRsp {
         retcode: Retcode::SUCC.0,
         result: HeartbeatResult::SUPERSEDED,
         ..ServerHeartbeatRsp::default()
     };
     request.reply(&superseded).await.unwrap();
+
     let first = timeout(WAIT, service.background.join_next()).await.unwrap();
     let first = first.unwrap().unwrap();
     assert!(matches!(first, Err(SdkError::Superseded(region)) if region == "dev"));
     assert!(!shutdown.is_cancelled());
+
     let region = Scope::Region(Region::new("dev").unwrap());
     let gate = broker(&bus, region, ServiceKind::Gate);
     let route = gate.route(&sdk::TOKEN_VERIFY);
     let verify = VerifyTokenReq::default();
+
     let asked = timeout(WAIT, gate.request(&route, &verify, &Context::default())).await;
     assert!(asked.unwrap().is_err(), "a listener still answered");
 }

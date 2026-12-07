@@ -255,6 +255,7 @@ mod tests {
                 -3004,
             ),
         ];
+
         for (error, api, passport) in cases {
             assert_eq!(ApiRetcode::from_error(&error) as i32, api, "{error}");
             assert_eq!(
