@@ -257,17 +257,7 @@ impl Control {
 
         self.probe = Probe::default();
 
-        let window = u32::from(self.snd_wnd.min(self.rmt_wnd));
-        while diff(self.snd_nxt, self.snd_una.wrapping_add(window)) < 0 {
-            let Some(mut segment) = self.snd_queue.pop_front() else {
-                break;
-            };
-
-            segment.sn = self.snd_nxt;
-            segment.rto = self.rx_rto;
-            self.snd_nxt = self.snd_nxt.wrapping_add(1);
-            self.snd_buf.push_back(segment);
-        }
+        self.fill_window();
 
         header.cmd = Command::Push;
         for segment in &mut self.snd_buf {
@@ -294,6 +284,21 @@ impl Control {
         if !self.out.is_empty() {
             out(&self.out);
             self.out.clear();
+        }
+    }
+
+    /// Moves queued segments into the send buffer while the window has room.
+    fn fill_window(&mut self) {
+        let window = u32::from(self.snd_wnd.min(self.rmt_wnd));
+        while diff(self.snd_nxt, self.snd_una.wrapping_add(window)) < 0 {
+            let Some(mut segment) = self.snd_queue.pop_front() else {
+                break;
+            };
+
+            segment.sn = self.snd_nxt;
+            segment.rto = self.rx_rto;
+            self.snd_nxt = self.snd_nxt.wrapping_add(1);
+            self.snd_buf.push_back(segment);
         }
     }
 
