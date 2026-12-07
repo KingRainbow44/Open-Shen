@@ -27,6 +27,7 @@ pub fn accept(
         player,
         QuestOp::Accept { quest, source, gate: Gate::Honour },
     );
+
     Ok(())
 }
 
@@ -43,16 +44,20 @@ pub fn force_accept(
     {
         warn!("quest {quest} accepted past its gate: {reasons:?}");
     }
+
     check_accept(world, player, quest, AcceptSource::Gm, gate)?;
     push(
         world,
         player,
         QuestOp::Accept { quest, source: AcceptSource::Gm, gate },
     );
+
     Ok(())
 }
 
-/// The GM finish; one that ends its main also sets the glider flag of the steps it skipped.
+/// The GM finish.
+///
+/// One that ends its main also sets the glider flag of the steps it skipped.
 pub fn force_finish(world: &mut World, player: Entity, quest: QuestId) -> Result<(), Retcode> {
     live(world, player, quest)?;
     push(world, player, QuestOp::Finish { quest });
@@ -67,14 +72,16 @@ pub fn force_finish(world: &mut World, player: Entity, quest: QuestId) -> Result
     Ok(())
 }
 
-/// Official 3.4 sets `PROP_IS_FLYABLE` only in 35604's finish, which a GM jump to 35606 skips.
+/// 3.4 sets `PROP_IS_FLYABLE` only in 35604's finish, which a GM jump to 35606 skips.
 fn set_skipped_flyable(world: &mut World, player: Entity, main: MainQuestId) {
     let data = tables(world);
     let quests = data.quest();
+
     for &step in quests.subs_of(main) {
         let Some(row) = quests.subs.get(step) else {
             continue;
         };
+
         if state(world, player, step) == QuestState::Finished {
             continue;
         }
@@ -89,7 +96,9 @@ fn set_skipped_flyable(world: &mut World, player: Entity, main: MainQuestId) {
     }
 }
 
-/// Official GM `QUEST FINISH FATHER`; `Ok(true)` once a step's finish ended the main again.
+/// GM `QUEST FINISH FATHER`.
+///
+/// `Ok(true)` once a step's finish ended the main again.
 pub fn force_finish_parent(
     world: &mut World,
     player: Entity,
@@ -99,6 +108,7 @@ pub fn force_finish_parent(
     if random::main_row(world, player, data.quest(), main).is_none() {
         return Err(QuestError::UnknownMain(main));
     }
+
     let before = finish_count(world, player, main).ok_or(QuestError::ParentNotLive(main))?;
     let steps = parent_steps(world, player, main)?;
 
@@ -109,10 +119,12 @@ pub fn force_finish_parent(
                 step.quest
             );
         }
-        // Official skips the finish on `ROLLBACK_QUEST` only, not on `ROLLBACK_PARENT_QUEST`.
+
+        // The finish is skipped on `ROLLBACK_QUEST` only, not on `ROLLBACK_PARENT_QUEST`.
         if step.rolls_back {
             continue;
         }
+
         if force_finish(world, player, step.quest).is_err() {
             debug!("GM finish of parent {main}: {} is not live", step.quest);
             continue;
@@ -137,7 +149,9 @@ struct ParentStep {
     rolls_back: bool,
 }
 
-/// By order, a random parent's rolled steps if it has them; refused if a step has no row.
+/// By order, a random parent's rolled steps if it has them.
+///
+/// Refused if a step has no row.
 fn parent_steps(
     world: &World,
     player: Entity,
@@ -158,6 +172,7 @@ fn parent_steps(
             .any(|exec| exec.kind.known() == Some(QuestExecType::RollbackQuest));
         steps.push(ParentStep { order: row.order, quest, rolls_back });
     }
+
     steps.sort_by_key(|step| step.order);
 
     Ok(steps)
@@ -166,26 +181,30 @@ fn parent_steps(
 pub fn force_fail(world: &mut World, player: Entity, quest: QuestId) -> Result<(), Retcode> {
     live(world, player, quest)?;
     push(world, player, QuestOp::Fail { quest });
+
     Ok(())
 }
 
-/// Official `cancelParentQuest`; a finished parent is cancelled too, and its record dropped.
+/// A finished parent is cancelled too, and its record dropped.
 pub fn cancel_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result<(), Retcode> {
     if parent_state(world, player, main).is_none() {
         return Err(Retcode::QUEST_NOT_EXIST);
     }
     push(world, player, QuestOp::CancelParent { main });
+
     Ok(())
 }
 
-/// Official GM `QUEST CLEAR FATHER`: steps and parent dropped, accepts rerun; never mid-drain.
+/// GM `QUEST CLEAR FATHER`: steps and parent dropped, accepts rerun, never mid-drain.
 pub fn clear_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result<(), Retcode> {
     if tables(world).quest().mains.get(main).is_none() {
         return Err(Retcode::QUEST_NOT_EXIST);
     }
+
     let Some(book) = world.get::<QuestBook>(player) else {
         return Err(Retcode::QUEST_NOT_EXIST);
     };
+
     let removes: Vec<QuestOp> = children_of(book, main)
         .into_iter()
         .map(|(quest, _)| QuestOp::Remove {
@@ -196,21 +215,25 @@ pub fn clear_parent(world: &mut World, player: Entity, main: MainQuestId) -> Res
         .collect();
     push_all(world, player, removes);
 
-    // Official `clearChildQuestState`: a finished parent tells the client its children are gone.
+    // A finished parent tells the client its children are gone.
     let told = world.get_mut::<QuestBook>(player).and_then(|mut book| {
         let parent = book.parents.get_mut(&main)?;
         let told = !parent.children.is_empty();
         parent.children.clear();
+
         Some(told)
     });
+
     if told == Some(true) {
         notify::send_parent_update(world, player, main);
     }
+
     if told.is_some() {
         push(world, player, QuestOp::RemoveParent { main });
     }
 
     accept_by_cond(world, player);
+
     Ok(())
 }
 
@@ -219,7 +242,7 @@ pub fn check_state(world: &mut World, player: Entity, quest: QuestId) {
     crate::lifecycle::check_state(world, player, quest);
 }
 
-/// Official `rollbackParentQuest`: later steps removed, a rewind `to` accepted again.
+/// Later steps removed, a rewind `to` accepted again.
 pub fn rollback_parent(
     world: &mut World,
     player: Entity,
@@ -229,8 +252,10 @@ pub fn rollback_parent(
     if parent_state(world, player, main) != Some(ParentQuestState::None) {
         return Err(Retcode::QUEST_NOT_EXIST);
     }
+
     let mode = RewindMove::Instant;
     push(world, player, QuestOp::RollbackParent { main, to, mode });
+
     Ok(())
 }
 
@@ -241,6 +266,7 @@ pub fn state(world: &World, player: Entity, quest: QuestId) -> QuestState {
     else {
         return QuestState::None;
     };
+
     world
         .get::<QuestBook>(player)
         .map_or(QuestState::None, |book| book.state(quest, main))
@@ -259,15 +285,19 @@ pub fn rollback_removes(world: &World, quest: QuestId) -> bool {
         .is_some_and(|row| row.is_rewind && row.accept.is_none())
 }
 
-/// A rewind step whose accept conds fail now; a rollback's unforced re-accept drops it.
+/// A rewind step whose accept conds fail now.
+///
+/// A rollback's unforced re-accept drops it.
 pub fn rollback_refuses(world: &World, player: Entity, quest: QuestId) -> bool {
     let data = tables(world);
     let Some(row) = data.quest().subs.get(quest).filter(|row| row.is_rewind) else {
         return false;
     };
+
     let Some(accept) = &row.accept else {
         return false;
     };
+
     let cx = CondCx { world, player, quest, main: row.main };
 
     !eval_conds(&cx, accept.cond_comb, &accept.conds)
@@ -289,11 +319,12 @@ fn live(world: &World, player: Entity, quest: QuestId) -> Result<(), Retcode> {
     }
 }
 
-/// Official `getAllFinishQuestResCollection`: collections whose mains each finished once.
+/// Collections whose mains each finished once.
 pub fn finished_res_collections(world: &World, player: Entity) -> Vec<u32> {
     let Some(book) = world.get::<QuestBook>(player) else {
         return Vec::new();
     };
+
     let data = tables(world);
     let quests = data.quest();
 
@@ -355,6 +386,7 @@ mod tests {
             execs: Handlers::BUILT.execs,
             ..Handlers::of(&harness.world)
         };
+
         harness.world.insert_resource(handlers);
         let player = harness.player;
 
@@ -373,6 +405,7 @@ mod tests {
     fn finished_steps(harness: &Harness) -> Vec<QuestId> {
         let states = harness.quest_states().into_iter();
         let finished = states.filter(|&(_, state)| state == QuestState::Finished);
+
         finished.map(|(quest, _)| quest).collect()
     }
 

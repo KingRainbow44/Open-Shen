@@ -1,4 +1,4 @@
-//! A dungeon's level entity configs: official `tryAddLevelConfigBeforeNotify` and its callers.
+//! A dungeon's level entity configs.
 
 use std::collections::BTreeMap;
 
@@ -26,11 +26,12 @@ pub(crate) fn keep_dropped_level_configs(world: &mut World, scene: Entity) {
         dungeon: instance.def.id,
         ids: instance.level_config_ids.clone(),
     };
-
     world.entity_mut(scene).insert(dropped);
 }
 
-/// At creation; the same dungeon on its dropped scene keeps the configs, so ability ids hold.
+/// Runs at creation.
+///
+/// The same dungeon on its dropped scene keeps the configs, so ability ids hold.
 pub(crate) fn init_level_configs(
     world: &mut World,
     scene: Entity,
@@ -50,7 +51,7 @@ pub(crate) fn init_level_configs(
     add_rolled_level_config(world, scene, weights);
 }
 
-/// Official `randDungeonLevelConfigId` at creation, kept as `DUNGEON_DATA_LEVEL_CONFIG_ID`.
+/// Rolled at creation, kept as `DUNGEON_DATA_LEVEL_CONFIG_ID`.
 fn add_rolled_level_config(world: &mut World, scene: Entity, weights: &[(u32, u32)]) {
     let id = world
         .resource_mut::<WorldRng>()
@@ -65,7 +66,7 @@ fn add_rolled_level_config(world: &mut World, scene: Entity, weights: &[(u32, u3
     );
 }
 
-/// Official `tryAddLevelConfigBeforeNotify`: an id of 0 or without rows adds and keeps nothing.
+/// An id of 0 or without rows adds and keeps nothing.
 pub(crate) fn add_level_config_set(
     world: &mut World,
     scene: Entity,
@@ -80,7 +81,7 @@ pub(crate) fn add_level_config_set(
     }
 }
 
-/// Official `findDungeonLevelConfigVec`, then `addInitLevelConfig` on each; false without rows.
+/// Adds every config the id names, `false` without rows.
 pub fn add_level_configs(world: &mut World, scene: Entity, id: u32) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let rows = data.dungeon().level_entities.get(id);
@@ -92,6 +93,7 @@ pub fn add_level_configs(world: &mut World, scene: Entity, id: u32) -> bool {
     for row in rows {
         add_level_config(world, scene, &row.level_config_name);
     }
+
     true
 }
 

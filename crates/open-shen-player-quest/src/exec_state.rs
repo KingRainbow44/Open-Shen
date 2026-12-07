@@ -35,7 +35,7 @@ pub struct ExecState {
     /// Weapon id to its mode; mode 0 is the default and not kept.
     pub weapon_modes: BTreeMap<u32, u32>,
     pub finished_anecdotes: BTreeSet<u32>,
-    /// Official `PlayerBoredComp::is_open_`, the switch of the bored play.
+    /// The switch of the bored play.
     pub bored_open: bool,
     /// In hold order; each runs once its dungeon is entered.
     pub held: Vec<HeldExec>,
@@ -95,7 +95,7 @@ pub enum AbyssWarMap {
 /// The 7.2 client's `QuestAbyssWarLevelStatusRunning` and `QuestAbyssWarLimitRegionStatusStart`.
 pub const ABYSS_WAR_STARTED: u32 = 3;
 
-/// Writes `state` to each id of `map`, tells the client, then moves the steps reading it.
+/// Sets `state` on each id of `map` and re-checks the steps that read it.
 pub fn set_abyss_war_state(
     world: &mut World,
     player: Entity,
@@ -108,6 +108,7 @@ pub fn set_abyss_war_state(
         AbyssWarMap::Level => &mut held.abyss_war.levels,
         AbyssWarMap::LimitRegion => &mut held.abyss_war.regions,
     };
+
     for &id in ids {
         states.insert(id, state);
     }
@@ -123,7 +124,9 @@ pub struct HolySoil {
     pub regions: BTreeMap<u32, bool>,
 }
 
-/// A dungeon exec waiting for its dungeon; `params` are the exec's own, dungeon first.
+/// A dungeon exec waiting for its dungeon.
+///
+/// `params` are the exec's own, dungeon first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeldExec {
     pub dungeon_id: DungeonId,
@@ -146,6 +149,7 @@ pub(crate) fn exec_state(world: &mut World, player: Entity) -> Mut<'_, ExecState
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let state = cx.root().get::<ExecState>().cloned().unwrap_or_default();
     to_bin(&state).encode(out);
+
     Ok(())
 }
 
@@ -153,6 +157,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let state = from_bin(ExecStateBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(state);
+
     Ok(())
 }
 
@@ -218,39 +223,8 @@ pub(crate) fn to_bin(state: &ExecState) -> ExecStateBin {
 
 /// A scenery state, or a held exec kind or quest state, this build does not know is dropped.
 pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
-    let mut sceneries = BTreeMap::new();
-    for (primary, scenery) in bin.sceneries {
-        let Some(state) = SceneryState::from_code(scenery.state) else {
-            warn!(
-                "scenery {primary} has unknown state {}, dropped",
-                scenery.state
-            );
-            continue;
-        };
-        let scenery = Scenery { sub_scenery: scenery.sub_scenery, state };
-        sceneries.insert(primary, scenery);
-    }
-
-    let mut held = Vec::new();
-    for exec in bin.held {
-        let kind = QuestExecType::from_code(exec.kind);
-        let quest_state = QuestState::from_code(exec.quest_state);
-        let (Some(kind), Some(quest_state)) = (kind, quest_state) else {
-            warn!(
-                "held exec of kind {} and quest state {} for quest {}, unknown, dropped",
-                exec.kind, exec.quest_state, exec.quest_id
-            );
-            continue;
-        };
-        held.push(HeldExec {
-            dungeon_id: DungeonId(exec.dungeon_id),
-            kind,
-            quest: QuestId(exec.quest_id),
-            main: MainQuestId(exec.main_id),
-            quest_state,
-            params: exec.params.into_iter().map(Into::into).collect(),
-        });
-    }
+    let sceneries = sceneries_from_bin(bin.sceneries);
+    let held = held_from_bin(bin.held);
 
     let scene_vars = bin
         .scene_vars
@@ -284,6 +258,50 @@ pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
     }
 }
 
+fn sceneries_from_bin(bins: impl IntoIterator<Item = (u32, SceneryBin)>) -> BTreeMap<u32, Scenery> {
+    let mut sceneries = BTreeMap::new();
+    for (primary, scenery) in bins {
+        let Some(state) = SceneryState::from_code(scenery.state) else {
+            warn!(
+                "scenery {primary} has unknown state {}, dropped",
+                scenery.state
+            );
+            continue;
+        };
+
+        let scenery = Scenery { sub_scenery: scenery.sub_scenery, state };
+        sceneries.insert(primary, scenery);
+    }
+
+    sceneries
+}
+
+fn held_from_bin(bins: Vec<HeldExecBin>) -> Vec<HeldExec> {
+    let mut held = Vec::new();
+    for exec in bins {
+        let kind = QuestExecType::from_code(exec.kind);
+        let quest_state = QuestState::from_code(exec.quest_state);
+        let (Some(kind), Some(quest_state)) = (kind, quest_state) else {
+            warn!(
+                "held exec of kind {} and quest state {} for quest {}, unknown, dropped",
+                exec.kind, exec.quest_state, exec.quest_id
+            );
+            continue;
+        };
+
+        held.push(HeldExec {
+            dungeon_id: DungeonId(exec.dungeon_id),
+            kind,
+            quest: QuestId(exec.quest_id),
+            main: MainQuestId(exec.main_id),
+            quest_state,
+            params: exec.params.into_iter().map(Into::into).collect(),
+        });
+    }
+
+    held
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -294,6 +312,7 @@ mod tests {
             sub_scenery: 10100102,
             state: SceneryState::Running,
         };
+
         let held = HeldExec {
             dungeon_id: DungeonId(1345),
             kind: QuestExecType::DeferredDungeonRefreshGroupSuite,
@@ -302,6 +321,7 @@ mod tests {
             quest_state: QuestState::Finished,
             params: vec!["1345".into(), "20374".into(), "220374009,1".into()],
         };
+
         let state = ExecState {
             sceneries: BTreeMap::from([(101001, running)]),
             abyss_war: AbyssWar {
@@ -321,6 +341,7 @@ mod tests {
             held: vec![held],
             misc_names: BTreeMap::from([(2, "Pebble".to_owned())]),
         };
+
         let mut bytes = Vec::new();
         to_bin(&state).encode(&mut bytes);
 

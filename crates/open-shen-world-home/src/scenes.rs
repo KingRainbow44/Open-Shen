@@ -17,7 +17,7 @@ use crate::marks::TELEPORT_POINT;
 use crate::module::{ModuleState, current_module};
 use crate::root::home_root;
 
-/// Official `HomeTransferData`: a teleport point piece and where it sends a player.
+/// A teleport point piece and where it sends a player.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TransferPoint {
     pub furniture_id: ItemId,
@@ -27,7 +27,7 @@ pub(crate) struct TransferPoint {
 /// `[game.home]`'s scene switches, inserted by the game.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeSceneConfig {
-    /// Beyond official, which lands at the exterior's born point; on by default (human).
+    /// Lands at the main house instead of the exterior's born point; on by default.
     pub leave_room_at_main_house: bool,
 }
 
@@ -44,20 +44,21 @@ pub struct LiveScenes {
     pub room: Entity,
 }
 
-/// Spawns the current module's two scenes and their implied entities; groups start fresh.
+/// Spawns the current module's two scenes and their implied entities, with groups fresh.
 pub fn spawn_live(world: &mut World) -> Result<(), SceneError> {
     let Some(root) = home_root(world) else {
         return Ok(());
     };
+
     world.entity_mut(root).remove::<LiveScenes>();
 
-    // Official `HomeLimitedShopComp::start`: the refresh and the merchant spot.
     let now = world.resource::<WallClock>().now();
     crate::shop::check_refresh(world, now);
 
     let Some(module) = current_module(world) else {
         return Ok(());
     };
+
     let [exterior_id, room_id] = module.live_scenes();
 
     let exterior = get_or_spawn_scene(world, exterior_id)?;
@@ -66,6 +67,7 @@ pub fn spawn_live(world: &mut World) -> Result<(), SceneError> {
 
     crate::spawn::respawn(world, exterior_id);
     crate::spawn::respawn(world, room_id);
+
     Ok(())
 }
 
@@ -81,6 +83,7 @@ pub(crate) fn respawn_live(world: &mut World) {
 pub fn live_scene(world: &World, scene_id: SceneId) -> Option<Entity> {
     let live = world.get::<LiveScenes>(home_root(world)?)?;
     let module = current_module(world)?;
+
     if scene_id == module.exterior {
         Some(live.exterior)
     } else if scene_id == module.room_scene {
@@ -90,7 +93,7 @@ pub fn live_scene(world: &World, scene_id: SceneId) -> Option<Entity> {
     }
 }
 
-/// Official `HomeWorldScene::getBornPoint`: the arrangement's born pose, else the script's.
+/// The arrangement's born pose, else the script's.
 pub fn born_dest(arrangement: &SceneArrangement) -> TransferDest {
     match arrangement.born {
         Some(born) => TransferDest::Pos {
@@ -102,7 +105,7 @@ pub fn born_dest(arrangement: &SceneArrangement) -> TransferDest {
     }
 }
 
-/// Official `Scene::getBornPoint`: a room ignores its arrangement's born pose for the script's.
+/// A room ignores its arrangement's born pose for the script's.
 pub fn born_point(module: &ModuleState, scene_id: SceneId) -> TransferDest {
     match module.scenes.get(&scene_id) {
         Some(exterior) if scene_id == module.exterior => born_dest(exterior),
@@ -110,7 +113,7 @@ pub fn born_point(module: &ModuleState, scene_id: SceneId) -> TransferDest {
     }
 }
 
-/// Official `onHomeSceneJumpReq`: to the room's or the exterior's born position.
+/// To the room's or the exterior's born position.
 pub fn jump(world: &mut World, player: Entity, enter_room: bool) -> Result<(), Retcode> {
     let presence = *world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
     let already_there = match presence.kind {
@@ -118,6 +121,7 @@ pub fn jump(world: &mut World, player: Entity, enter_room: bool) -> Result<(), R
         SceneKind::HomeWorld => !enter_room,
         _ => return Err(Retcode::FAIL),
     };
+
     if already_there {
         return Err(Retcode::HOME_ALREADY_IN_TARGET_SCENE);
     }
@@ -132,6 +136,7 @@ pub fn jump(world: &mut World, player: Entity, enter_room: bool) -> Result<(), R
     } else {
         room_exit(module, config.leave_room_at_main_house)
     };
+
     begin_transfer(world, player, dest, TransferReason::HomeSceneJump).map(|_| ())
 }
 
@@ -161,24 +166,27 @@ pub fn transfer(
         let exterior = module.scenes.get(&module.exterior);
         let house = exterior.and_then(|exterior| exterior.main_house);
         let house = house.ok_or(Retcode::HOME_CLIENT_PARAM_INVALID)?;
+
         (module.exterior, house.pose)
     } else {
-        // Official `getTransferScenePoint` answers -1 for a guid outside the transfer map.
+        // A guid outside the transfer map is refused.
         find_transfer_point(data.home(), module, guid).ok_or(Retcode::FAIL)?
     };
 
     let dest = TransferDest::Pos { scene_id, pos: pose.pos, rot: Some(pose.rot) };
+
     begin_transfer(world, player, dest, TransferReason::HomeSceneJump).map(|_| ())
 }
 
-/// Official safe point: the exterior's scene script born pose, from either live scene.
+/// The safe point: the exterior's scene script born pose, from either live scene.
 pub fn transfer_to_safe_point(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let module = current_module(world).ok_or(Retcode::FAIL)?;
     let dest = TransferDest::Born { scene_id: module.exterior };
+
     begin_transfer(world, player, dest, TransferReason::HomeSceneJump).map(|_| ())
 }
 
-/// Official `getTransferScenePoint`: the point may stand in the scene the player is not in.
+/// The point may stand in the scene the player is not in.
 fn find_transfer_point(
     tables: &HomeTables,
     module: &ModuleState,
@@ -187,11 +195,12 @@ fn find_transfer_point(
     module.live_scenes().into_iter().find_map(|scene_id| {
         let scene = module.scenes.get(&scene_id)?;
         let point = transfer_points(tables, scene).remove(&guid)?;
+
         Some((scene_id, point.pose))
     })
 }
 
-/// Official `fillTransferPoint`: the open blocks' teleport points by guid, block centre applied.
+/// The open blocks' teleport points by guid, block centre applied.
 pub(crate) fn transfer_points(
     tables: &HomeTables,
     scene: &SceneArrangement,
@@ -209,11 +218,13 @@ pub(crate) fn transfer_points(
             if !is_teleport(piece.furniture_id) {
                 continue;
             }
+
             let offset = tables.transfer_offsets.get(&piece.furniture_id);
             let point = TransferPoint {
                 furniture_id: piece.furniture_id,
                 pose: landing(absolute(center, piece.pose), offset),
             };
+
             points.insert(piece.guid, point);
         }
     }
@@ -221,24 +232,28 @@ pub(crate) fn transfer_points(
     points
 }
 
-/// Official `getFurnitureTransferPoint`; a piece without an offset row sends to its own pose.
+/// A piece without an offset row sends to its own pose.
 fn landing(pose: Pose, offset: Option<&TransferOffset>) -> Pose {
     let Some(offset) = offset else {
         return pose;
     };
+
     let yaw = Vec3::new(0.0, offset.yaw, 0.0);
     let (pos, rot) = child_pose(pose.pos, pose.rot, offset.pos, yaw);
+
     Pose { pos, rot }
 }
 
-/// Moves `uid` to the current exterior's born point, as official after a module change.
+/// Moves `uid` to the current exterior's born point after a module change.
 pub(crate) fn send_to_exterior(world: &mut World, uid: Uid, reason: TransferReason) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     let Some(dest) = current_module(world).map(|module| born_point(module, module.exterior)) else {
         return;
     };
+
     if let Err(code) = begin_transfer(world, player, dest, reason) {
         tracing::debug!("home transfer of {uid} to the exterior refused: {code:?}");
     }
@@ -273,6 +288,7 @@ mod tests {
             born_rot: Vec3::ZERO,
             die_y: -1000.0,
         };
+
         world.insert_resource(SceneLayouts(Arc::new(
             [(EXTERIOR, layout), (ROOM, layout)].into(),
         )));
@@ -284,6 +300,7 @@ mod tests {
             scene_id: EXTERIOR,
             kind: SceneKind::HomeWorld,
         };
+
         world.entity_mut(player).insert(presence);
 
         step(&mut world, player).unwrap();
@@ -340,6 +357,7 @@ mod tests {
             pos: house.pos,
             rot: Some(house.rot),
         };
+
         assert_eq!(at_house, expected);
         assert_eq!(official, born_point(&module, EXTERIOR));
     }
@@ -365,9 +383,11 @@ mod tests {
             special_furniture_type: TELEPORT_POINT.to_owned(),
             ..HomeFurnitureRow::default()
         });
+
         tables.furniture = Table::from_rows("furniture", rows).unwrap();
         let offset = TransferOffset { pos: Vec3::new(0.0, 0.0, 2.0), yaw: 45.0 };
         tables.transfer_offsets = HashMap::from([(TELEPORT, offset)]);
+
         tables
     }
 

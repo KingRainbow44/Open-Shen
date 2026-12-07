@@ -1,4 +1,4 @@
-//! The weekend merchant, official `HomeLimitedShopComp`: window, goods roll, buys and spot.
+//! The weekend merchant: window, goods roll, buys and spot.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -43,13 +43,15 @@ pub struct DjinnSpot {
     pub index: u32,
 }
 
-/// 030's preset copies `[game.daily] timezone` here; the week starts with 054's.
+/// The game's preset copies `[game.daily] timezone` here.
+///
+/// The week starts with the daily reset's.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct HomeWeekClock {
     pub timezone: TimeZone,
 }
 
-/// 030's preset builds this from `[game.home] limited_shop_pools`, for packs without the table.
+/// The game's preset builds this from `[game.home] limited_shop_pools` for packs without the table.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct HomeShopPools {
     pub rows: Vec<HomeLeastShopRow>,
@@ -82,6 +84,7 @@ pub fn pool_rows(
     if !tables.least_shop.is_empty() {
         return rows.to_vec();
     }
+
     fallback
         .rows
         .iter()
@@ -90,12 +93,12 @@ pub fn pool_rows(
         .collect()
 }
 
-/// Official `getWeekTime(now, 0)`: Monday 00:00 in the region's time zone.
+/// Monday 00:00 in the region's time zone.
 pub fn week_start(now: UnixMillis, zone: TimeZone) -> UnixMillis {
     zone.day_start(zone.monday(now, 0), 0)
 }
 
-/// Official `getShopTime` after `rewriteHomeLimitedShopTime`; `params` is the const's slots.
+/// `params` is the const's slots.
 pub fn shop_time(now: UnixMillis, zone: TimeZone, params: &[u32]) -> ShopTime {
     let week = zone.monday(now, 0) * DAY_MS as i64;
     let now = zone.to_local(now);
@@ -105,9 +108,11 @@ pub fn shop_time(now: UnixMillis, zone: TimeZone, params: &[u32]) -> ShopTime {
     if close < open {
         close += week_ms;
     }
+
     if guest_open < open {
         guest_open += week_ms;
     }
+
     let shift = |at: i64| {
         let at = if now >= close {
             at + week_ms
@@ -116,8 +121,10 @@ pub fn shop_time(now: UnixMillis, zone: TimeZone, params: &[u32]) -> ShopTime {
         } else {
             at
         };
+
         zone.from_local(at)
     };
+
     ShopTime {
         open: shift(open),
         close: shift(close),
@@ -125,7 +132,7 @@ pub fn shop_time(now: UnixMillis, zone: TimeZone, params: &[u32]) -> ShopTime {
     }
 }
 
-/// Official `isOpen`: the owner from the open time, a visitor from the guest open time.
+/// The owner from the open time, a visitor from the guest open time.
 pub fn check_open(world: &World, uid: Uid, now: UnixMillis) -> Result<ShopTime, Retcode> {
     let zone = world.resource::<HomeWeekClock>().timezone;
     let time = shop_time(now, zone, &params(world));
@@ -133,6 +140,7 @@ pub fn check_open(world: &World, uid: Uid, now: UnixMillis) -> Result<ShopTime, 
         HomeRole::Owner => time.open,
         HomeRole::Visitor => time.guest_open,
     };
+
     if now >= from && now < time.close {
         Ok(time)
     } else {
@@ -149,7 +157,7 @@ pub fn goods_list(world: &World) -> Vec<(u32, u32)> {
     })
 }
 
-/// Official `fillShopInfo`: this week's times and the realm's merchant spot, open or not.
+/// This week's times and the realm's merchant spot, open or not.
 pub fn shop_info(world: &World) -> HomeLimitedShopInfo {
     let owner = world.resource::<WorldOwner>().uid;
     let data = world.resource::<GameData>().0.clone();
@@ -159,7 +167,7 @@ pub fn shop_info(world: &World) -> HomeLimitedShopInfo {
     fill_info(owner, shop_time_now(world), pose)
 }
 
-/// 075's copy of the merchant for the owner's current realm, read outside the home.
+/// Feature-home's copy of the merchant for the owner's current realm, read outside the home.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OwnerShopCopy {
     pub last_refresh: UnixMillis,
@@ -169,7 +177,7 @@ pub struct OwnerShopCopy {
     pub spot: Option<DjinnSpot>,
 }
 
-/// A spot rolled outside the home, for 075 to keep with the copy's new `last_refresh`.
+/// A spot rolled outside the home, for feature-home to keep with the copy's new `last_refresh`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OwnerSpotRoll {
     pub last_refresh: UnixMillis,
@@ -177,7 +185,7 @@ pub struct OwnerSpotRoll {
     pub spot: DjinnSpot,
 }
 
-/// Official `LimitedShop::fillShopInfo` outside the home: a missing or stale spot is rolled.
+/// The shop info outside the home: a missing or stale spot is rolled.
 pub fn owner_shop_info(
     world: &mut World,
     uid: Uid,
@@ -187,7 +195,7 @@ pub fn owner_shop_info(
     let now = world.resource::<WallClock>().now();
     let zone = world.resource::<HomeWeekClock>().timezone;
     let period = week_start(time.open, zone);
-    // Official `checkRefreshTime` drops the copied spots once a newer week has opened.
+    // The copied spots drop once a newer week has opened.
     let stale = refresh_due(copy.last_refresh, period) && now >= time.open;
     let last_refresh = if stale { period } else { copy.last_refresh };
 
@@ -200,6 +208,7 @@ pub fn owner_shop_info(
         }
         _ => None,
     };
+
     let spot = kept.or(rolled.map(|roll| roll.spot));
     let data = world.resource::<GameData>().0.clone();
     let pose = spot.and_then(|spot| spot_pose(data.home(), spot));
@@ -207,7 +216,7 @@ pub fn owner_shop_info(
     (fill_info(uid, time, pose), rolled)
 }
 
-/// Official `randomDjinnPos` over the realm's unlocked blocks at `home_level`, as in the home.
+/// Rolls the spot over the realm's unlocked blocks at `home_level`, as in the home.
 pub(crate) fn roll_outside_spot(
     tables: &HomeTables,
     module_id: u32,
@@ -219,13 +228,13 @@ pub(crate) fn roll_outside_spot(
     check_spot(tables, &module, None, owner, week)
 }
 
-/// Official `randomModuleIndex`'s seed, so the home and the menu outside it pick the same spot.
+/// The seed that makes the home and the menu outside it pick the same spot.
 fn spot_seed(owner: Uid, module_id: u32, week: UnixMillis) -> u64 {
     let week_secs = (week.0 / 1000) as u32;
     u64::from(owner.0.wrapping_add(module_id).wrapping_add(week_secs))
 }
 
-/// Official `findWeekendDjinnPosConfig`: the spot in the scene's default save.
+/// The spot in the scene's default save.
 fn spot_pose(tables: &HomeTables, spot: DjinnSpot) -> Option<Pose> {
     let save = tables.default_saves.get(&spot.scene_id)?;
     let blocks = &save.block_arrangement_info_list;
@@ -238,6 +247,7 @@ fn spot_pose(tables: &HomeTables, spot: DjinnSpot) -> Option<Pose> {
 fn shop_time_now(world: &World) -> ShopTime {
     let now = world.resource::<WallClock>().now();
     let zone = world.resource::<HomeWeekClock>().timezone;
+
     shop_time(now, zone, &params(world))
 }
 
@@ -263,10 +273,13 @@ pub fn goods_infos(world: &World) -> Vec<HomeLimitedShopGoods> {
         let row = data.home().limit_shop.get(goods)?;
         Some(goods_info(row, bought))
     });
+
     rows.collect()
 }
 
-/// Official `buyGoods`' checks; the seam answers the goods' quest conds from the buyer's side.
+/// The buy checks.
+///
+/// The seam answers the goods' quest conds from the buyer's side.
 pub fn check_buy(
     world: &World,
     uid: Uid,
@@ -279,6 +292,7 @@ pub fn check_buy(
     if count == 0 {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .home()
@@ -294,6 +308,7 @@ pub fn check_buy(
     {
         return Err(Retcode::FAIL);
     }
+
     let conds_met = row.cond.iter().all(|cond| {
         cond.condition == QUEST_FINISH
             && cond
@@ -301,9 +316,11 @@ pub fn check_buy(
                 .first()
                 .is_some_and(|quest| quest_finished(*quest))
     });
+
     if !conds_met {
         return Err(Retcode::FAIL);
     }
+
     let cost = row
         .cost_items
         .iter()
@@ -319,14 +336,16 @@ pub fn check_buy(
     })
 }
 
-/// Official `buyGoods` tail: the bought count for every buyer, then the goods to everyone else.
+/// Applies the buy: the bought count for every buyer, then the goods to everyone else.
 pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan) {
     let Some(root) = home_root(world) else {
         return;
     };
+
     let Some(mut shop) = world.get_mut::<HomeLimitedShop>(root) else {
         return;
     };
+
     let bought = shop.goods.entry(plan.goods).or_default();
     *bought = bought.saturating_add(plan.count);
     let bought = *bought;
@@ -335,14 +354,16 @@ pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan) {
     let Some(row) = data.home().limit_shop.get(plan.goods) else {
         return;
     };
+
     let notify = HomeLimitedShopInfoChangeNotify {
         goods_list: vec![goods_info(row, bought)],
         ..HomeLimitedShopInfoChangeNotify::default()
     };
+
     send(world, Recipient::World { except: Some(uid) }, notify);
 }
 
-/// Official `fillGoodsInfo`; `disable_type` is the buyer's shop state, not the home's.
+/// `disable_type` is the buyer's shop state, not the home's.
 fn goods_info(row: &HomeLimitShopRow, bought: u32) -> HomeLimitedShopGoods {
     let item = |item: ItemId, count| ItemParam { item_id: item.0, count, ..ItemParam::default() };
     HomeLimitedShopGoods {
@@ -359,18 +380,21 @@ fn goods_info(row: &HomeLimitShopRow, bought: u32) -> HomeLimitedShopGoods {
     }
 }
 
-/// Official `checkRefreshTime` then `checkDjinnInfo`; run on the home's timer and before requests.
+/// Run on the home's timer and before requests.
 pub fn check_refresh(world: &mut World, now: UnixMillis) {
     let Some(root) = home_root(world) else {
         return;
     };
+
     let zone = world.resource::<HomeWeekClock>().timezone;
     let time = shop_time(now, zone, &params(world));
     let period = week_start(time.open, zone);
+
     let data = world.resource::<GameData>().0.clone();
     let level = world.get::<HomeLevel>(root).map_or(1, |level| level.level);
     let pools = pool_rows(data.home(), world.resource::<HomeShopPools>(), level);
     let modules = world.get::<HomeModules>(root).cloned().unwrap_or_default();
+
     let mut shop = world
         .get::<HomeLimitedShop>(root)
         .cloned()
@@ -384,6 +408,7 @@ pub fn check_refresh(world: &mut World, now: UnixMillis) {
         shop.djinn.clear();
         shop.last_refresh = period;
     }
+
     let owner = world.resource::<WorldOwner>().uid;
     for module in modules.modules.values() {
         let spot = shop.djinn.get(&module.module_id).copied();
@@ -392,6 +417,7 @@ pub fn check_refresh(world: &mut World, now: UnixMillis) {
             None => shop.djinn.remove(&module.module_id),
         };
     }
+
     if shop == before {
         return;
     }
@@ -405,6 +431,7 @@ pub fn check_refresh(world: &mut World, now: UnixMillis) {
             .map(|(module, spot)| (*module, *spot))
             .collect(),
     };
+
     world.entity_mut(root).insert(shop);
     emit(world, event);
 }
@@ -414,6 +441,7 @@ pub(crate) fn start_timer(world: &mut World) {
     let Some(root) = home_root(world) else {
         return;
     };
+
     let now = world.resource::<WallClock>().now();
     let zone = world.resource::<HomeWeekClock>().timezone;
     let time = shop_time(now, zone, &params(world));
@@ -431,6 +459,7 @@ pub(crate) fn start_timer(world: &mut World) {
         callback: on_timer,
         payload: 0,
     };
+
     if let Err(error) = schedule(world, spec) {
         warn!("home shop timer not scheduled: {error}");
     }
@@ -442,7 +471,7 @@ fn on_timer(world: &mut World, _: Fired) {
     start_timer(world);
 }
 
-/// Official `refreshShopGoods`: per pool, distinct goods by weight, repeating only after a cycle.
+/// Per pool, distinct goods by weight, repeating only after a cycle.
 pub(crate) fn roll(
     rows: &[&HomeLimitShopRow],
     pools: &[HomeLeastShopRow],
@@ -473,6 +502,7 @@ pub(crate) fn roll(
                 .filter(|row| !picked.iter().any(|done| done.goods_id == row.goods_id))
                 .collect();
         }
+
         while (picked.len() as u32) < pool.count && !fresh.is_empty() {
             let weights: Vec<(usize, u32)> = fresh
                 .iter()
@@ -484,15 +514,17 @@ pub(crate) fn roll(
             };
             picked.push(fresh.remove(index));
         }
+
         for row in picked {
             record.insert(row.goods_id);
             goods.insert(row.goods_id, 0);
         }
     }
+
     goods
 }
 
-/// Official `checkDjinnInfo` and `randomDjinnPos`: the scene config's spots, not the save's.
+/// The scene config's spots, not the save's.
 pub(crate) fn check_spot(
     tables: &HomeTables,
     module: &ModuleState,
@@ -509,6 +541,7 @@ pub(crate) fn check_spot(
                 let stored = scene.blocks.get(&block.block_id);
                 stored.is_some_and(|stored| stored.unlocked)
             });
+
             unlocked.flat_map(move |block| {
                 (0..block.weekend_djinn_info_list.len()).map(move |index| DjinnSpot {
                     scene_id: scene.scene_id,
@@ -521,14 +554,19 @@ pub(crate) fn check_spot(
     if let Some(spot) = spot.filter(|spot| spots.contains(spot)) {
         return Some(spot);
     }
+
     if spots.is_empty() {
         return None;
     }
+
     let mut rng = WorldRng::from_seed(spot_seed(owner, module.module_id, week));
+
     Some(spots[rng.below(spots.len() as u32) as usize])
 }
 
-/// A newer period opened; a `last` in a later period (a rewound clock) holds through it.
+/// A newer period opened.
+///
+/// A `last` in a later period (a rewound clock) holds through it.
 fn refresh_due(last: UnixMillis, period: UnixMillis) -> bool {
     period > last
 }
@@ -561,6 +599,7 @@ mod tests {
     fn shop_world() -> World {
         let mut world = world();
         choose_first_module(&mut world, 1).unwrap();
+
         world
     }
 
@@ -965,6 +1004,7 @@ mod tests {
         let merchant = |world: &World, module: u32| {
             let spot = shop(world).and_then(|shop| shop.djinn.get(&module).copied());
             let pose = shop_info(world).djinn_pos;
+
             spot.zip(pose).map(|(spot, _)| spot.scene_id)
         };
 

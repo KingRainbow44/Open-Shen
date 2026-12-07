@@ -34,21 +34,25 @@ pub(crate) const UNBUILT_SCENERY_END: &str = "unbuilt-scenery-end";
 /// Train call trigger gadget 73154028 has no known source, so no player can press it.
 pub(crate) const UNBUILT_TRAIN_CALL_GADGET: &str = "unbuilt-train-call-gadget";
 
-/// What a handler needs beyond this crate; the gate blocks the quest when it is missing.
+/// What a handler needs beyond this crate.
+///
+/// The gate blocks the quest when it is missing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Needs {
     Core,
     Plugin(&'static str),
 }
 
-/// Official: transcribed from the 3.4 code. Recovered: a post-3.4 type, read off the 7.2 client.
+/// Transcribed from the 3.4 data. Recovered: a post-3.4 type, read off the 7.2 client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Provenance {
     Official,
     Recovered,
 }
 
-/// The tables the world reads; tests insert their own, the game never does.
+/// The tables the world reads.
+///
+/// Tests insert their own, the game never does.
 #[derive(Resource, Clone, Copy)]
 pub(crate) struct Handlers {
     pub conds: &'static [CondHandler],
@@ -104,7 +108,9 @@ impl Handlers {
     }
 }
 
-/// Binary search; each table keeps a test that it is sorted with no repeated kind.
+/// Binary search, so each table must stay sorted with no repeated kind.
+///
+/// A test per table checks that.
 fn find<H, K: Ord>(table: &'static [H], kind: K, key: fn(&H) -> K) -> Option<&'static H> {
     let index = table.binary_search_by(|entry| key(entry).cmp(&kind)).ok()?;
     Some(&table[index])

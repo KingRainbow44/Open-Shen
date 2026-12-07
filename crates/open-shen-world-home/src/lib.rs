@@ -54,6 +54,7 @@ fn build(r: &mut Registrar) {
     for entry in persist::ENTRIES {
         r.persist(entry);
     }
+
     r.on_request(handlers::on_change_bgm);
     r.on_request(handlers::on_change_edit_mode);
     r.on_request(handlers::on_clear_group_record);
@@ -81,6 +82,7 @@ fn init(world: &mut World, init: &WorldInit) {
     if init.kind != WorldKind::Home {
         return;
     }
+
     init_resources(world);
     root::spawn_root(world, init.owner);
     galleries::register(world);
@@ -90,7 +92,9 @@ fn init(world: &mut World, init: &WorldInit) {
     info_hooks.entity.push(fish::tank_fish_info);
 }
 
-/// The game preset may insert these first; a world without them gets the defaults.
+/// The game preset may insert these first.
+///
+/// A world without them gets the defaults.
 pub(crate) fn init_resources(world: &mut World) {
     world.init_resource::<HomeWeekClock>();
     world.init_resource::<HomeShopPools>();

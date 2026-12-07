@@ -7,12 +7,13 @@ use open_shen_types::ItemId;
 use crate::cond::CondCx;
 use crate::reads::WorldReads;
 
-/// Official `getPackMaterialCount` against `params[1]`.
+/// The pack count of the item against `params[1]`.
 fn held(cx: &CondCx, cond: &QuestCond) -> Option<(i64, i64)> {
     let [item, count, ..] = cond.params[..] else {
         return None;
     };
     let have = u32::try_from(item).map_or(0, |item| item::count(cx.world, cx.player, ItemId(item)));
+
     Some((i64::from(have), count))
 }
 
@@ -132,6 +133,7 @@ mod tests {
             quest: QUEST,
             main: MAIN,
         };
+
         let item = i64::from(MATERIAL.0);
 
         assert!(!pack_have_any_item(
@@ -156,6 +158,7 @@ mod tests {
             };
             pack_have_item_with_id(&cx, &cond(QuestCondType::PackHaveItemWithId, params))
         };
+
         assert!(!holds(&harness, &[220122, 1]));
         assert!(holds(&harness, &[220122, 0]));
 
@@ -163,6 +166,7 @@ mod tests {
             quick_use_widget: |_, _| Some(ItemId(220122)),
             ..WorldReads::default()
         });
+
         assert!(holds(&harness, &[220122, 1]));
         assert!(!holds(&harness, &[220122, 0]));
         assert!(!holds(&harness, &[220114, 1]));
@@ -193,6 +197,7 @@ mod tests {
         assert!(less(3) && !less(2));
         let unheld = cond(QuestCondType::ItemNumEqual, &[220026, 0]);
         assert!(item_num_equal(&cx, &unheld));
+
         for short in [
             item_num_equal(&cx, &cond(QuestCondType::ItemNumEqual, &[item])),
             item_num_greater(&cx, &cond(QuestCondType::ItemNumGreater, &[item])),

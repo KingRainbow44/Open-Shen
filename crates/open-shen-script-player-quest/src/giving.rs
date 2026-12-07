@@ -24,7 +24,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetGivingItemList", get_giving_item_list)
 }
 
-/// Official: the scene owner's giving, for a gadget some block group script lists.
+/// The scene owner's giving, for a gadget some block group script lists.
 fn active_gadget_item_giving(
     cx: &mut ScriptCx,
     (giving_id, group_id, config_id): (u32, u32, u32),
@@ -37,6 +37,7 @@ fn active_gadget_item_giving(
             .iter()
             .any(|gadget| gadget.config_id == config)
     });
+
     if !scripted {
         return Err(ScriptError::NoEntity {
             group_id: GroupId(group_id),
@@ -45,10 +46,11 @@ fn active_gadget_item_giving(
     }
 
     let active = activate_gadget(cx.world, owner, giving_id, group_id, config_id);
+
     Ok(if active.is_ok() { 0 } else { -1 })
 }
 
-/// Official `{}` without the owner, the row, a gadget row or a record.
+/// An empty list without the owner, the row, a gadget row or a record.
 fn get_giving_item_list(cx: &mut ScriptCx, giving_id: u32) -> Result<Vec<u32>, ScriptError> {
     let owner = scene_owner(cx)?;
     let items = gadget_items(cx.world, owner, giving_id).ok_or(ScriptError::BadArgument {
@@ -59,13 +61,14 @@ fn get_giving_item_list(cx: &mut ScriptCx, giving_id: u32) -> Result<Vec<u32>, S
     Ok(items.into_iter().map(|item| item.0).collect())
 }
 
-/// Official `Group::handleEvent` on the group of that id in the player's current scene.
+/// Raises the event on the group of that id in the player's current scene.
 pub(crate) fn on_gadget_giving_changed(world: &mut World, change: &GadgetGivingChanged) {
     let player = world.resource::<PlayerIndex>().get(change.uid);
     let presence = player.and_then(|player| world.get::<ScenePresence>(player));
     let Some(scene) = presence.map(|presence| presence.scene) else {
         return;
     };
+
     let Some(group) = find_group(world, scene, GroupId(change.group_id)) else {
         warn!(
             "gadget giving {} changed, but group {} is not in the scene",
@@ -78,12 +81,14 @@ pub(crate) fn on_gadget_giving_changed(world: &mut World, change: &GadgetGivingC
         GadgetGivingChange::Finished => (EventType::GadgetGivingFinished, Some(change.uid)),
         GadgetGivingChange::TakenBack => (EventType::GadgetGivingTakeback, None),
     };
+
     let evt = ScriptEvent {
         param1: change.config_id.into(),
         param2: change.giving_id.into(),
         uid,
         ..ScriptEvent::default()
     };
+
     raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
 
@@ -119,7 +124,7 @@ Record(context, #ScriptLib.GetGivingItemList(context, 4242))";
     }
 
     #[test]
-    fn active_gadget_item_giving_needs_the_groups_gadget_and_answers_official_codes() {
+    fn active_gadget_item_giving_answers_0_for_a_listed_gadget_and_minus_one_otherwise() {
         let mut harness = Harness::new(ACTIVATE);
 
         assert_eq!(harness.call(), ["0", "-1", "-1", "-1"]);
@@ -151,6 +156,7 @@ Record(context, #ScriptLib.GetGivingItemList(context, 4242))";
         let [notify] = &sent[..] else {
             panic!("one giving notify, got {sent:?}");
         };
+
         let record = notify.giving_record.clone().unwrap();
         let told = (record.giving_id, record.group_id, record.config_id);
         assert_eq!(told, (GIVING, 7, 5));

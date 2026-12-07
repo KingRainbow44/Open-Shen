@@ -16,14 +16,14 @@ use crate::{now_secs, part_mut};
 const DAYS_PER_WEEK: i64 = 7;
 const HOUR_MS: i64 = 3_600_000;
 
-/// One wood's count this week, after official `HomeWorldWoodExchangeData`.
+/// One wood's count this week.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WoodRecord {
     pub exchanged: u32,
     pub last_refresh_secs: u32,
 }
 
-/// Official `wood_exchange_data_map_`: a wood has a record once it was first exchanged.
+/// A wood has a record once it was first exchanged.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct WoodExchanges(pub BTreeMap<ItemId, WoodRecord>);
 
@@ -34,7 +34,7 @@ pub struct Exchanged {
     pub exchanged: u32,
 }
 
-/// Official `refreshWoodExchangeData`: an earlier week's record restarts at 0, a later one holds.
+/// An earlier week's record restarts at 0, a later one holds.
 pub fn refreshed(record: WoodRecord, now_secs: u32, rules: DailyRules) -> WoodRecord {
     if monday(record.last_refresh_secs, rules) >= monday(now_secs, rules) {
         return record;
@@ -42,7 +42,7 @@ pub fn refreshed(record: WoodRecord, now_secs: u32, rules: DailyRules) -> WoodRe
     WoodRecord { exchanged: 0, last_refresh_secs: now_secs }
 }
 
-/// Official `getWeekTime(now + 604800)`: next Monday's daily reset, in unix seconds.
+/// Next Monday's daily reset, in unix seconds.
 pub fn next_refresh_secs(now_secs: u32, rules: DailyRules) -> u32 {
     let next_monday = monday(now_secs, rules) + DAYS_PER_WEEK;
     crate::secs(rules.timezone.day_start(next_monday, reset_ms(rules)))
@@ -58,7 +58,7 @@ fn reset_ms(rules: DailyRules) -> i64 {
     i64::from(rules.reset_hour) * HOUR_MS
 }
 
-/// Official `onHomeExchangeWoodReq`: each material line buys `count` lots, capped by the week.
+/// Each material line buys `count` lots, capped by the week.
 pub fn exchange(
     world: &mut World,
     player: Entity,
@@ -68,16 +68,19 @@ pub fn exchange(
     if materials.is_empty() {
         return Err(Retcode::HOME_WORLD_WOOD_MATERIAL_EMPTY);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.home().woods.get(wood) else {
         return Err(Retcode::NOT_FOUND_CONFIG);
     };
+
     let mut cost = Vec::new();
     let mut gained: u32 = 0;
     for &(material, lots) in materials {
         if material == wood {
             return Err(Retcode::FAIL);
         }
+
         let Some(terms) = row
             .material_list
             .iter()
@@ -85,51 +88,61 @@ pub fn exchange(
         else {
             return Err(Retcode::HOME_WORLD_WOOD_MATERIAL_NOT_FOUND);
         };
+
         let paid = terms.cost.checked_mul(lots);
         let gain = terms.gain.checked_mul(lots);
         let lots_allowed = (1..=row.exchange_limit).contains(&lots);
         let (Some(paid), Some(gain), true) = (paid, gain, lots_allowed) else {
             return Err(Retcode::HOME_WORLD_WOOD_MATERIAL_COUNT_INVALID);
         };
+
         cost.push(ItemCount { item: material, count: paid });
         gained = gained
             .checked_add(gain)
             .ok_or(Retcode::HOME_WORLD_WOOD_MATERIAL_COUNT_INVALID)?;
     }
+
     let record = week_record(world, player, wood);
     let exchanged = record
         .exchanged
         .checked_add(gained)
         .filter(|&exchanged| exchanged <= row.exchange_limit)
         .ok_or(Retcode::HOME_WORLD_WOOD_EXCHANGE_EXCEED_LIMIT)?;
+
     let reason = ActionReasonType::WOOD_EXCHANGE;
     let paid = item::check_cost(world, player, &Cost(cost), reason)?;
     let woods = [ItemCount { item: wood, count: gained }];
     let limited = ActionReason::limited(reason, ItemLimitType::WOOD_EXCHANGE);
     item::check_grant(world, player, &woods, limited)?;
+
     item::pay(world, paid);
     item::grant(world, player, &woods, limited);
+
     let kept = WoodRecord { exchanged, ..record };
     part_mut::<WoodExchanges>(world, player)
         .0
         .insert(wood, kept);
+
     Ok(Exchanged { gained, exchanged })
 }
 
-/// The wood's record refreshed to now; one never exchanged starts now at 0, as official.
+/// The wood's record refreshed to now, and one never exchanged starts now at 0.
 fn week_record(world: &World, player: Entity, wood: ItemId) -> WoodRecord {
     let now = now_secs(world);
     let rules = *world.resource::<DailyRules>();
     let saved = world
         .get::<WoodExchanges>(player)
         .and_then(|records| records.0.get(&wood));
+
     match saved {
         Some(&record) => refreshed(record, now, rules),
         None => WoodRecord { exchanged: 0, last_refresh_secs: now },
     }
 }
 
-/// Every wood row; official lists only woods once obtained, which nothing here records (agent).
+/// Every wood row.
+///
+/// Nothing here records which woods were obtained.
 pub(crate) fn on_info(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -144,6 +157,7 @@ pub(crate) fn on_info(
         next_refresh_time,
         ..HomeExchangeWoodInfo::default()
     });
+
     GetHomeExchangeWoodInfoRsp {
         wood_info_list: woods.collect(),
         ..GetHomeExchangeWoodInfoRsp::default()
@@ -164,6 +178,7 @@ pub(crate) fn on_exchange(
         wood_id: req.wood_id,
         ..HomeExchangeWoodRsp::default()
     };
+
     match exchange(world, ctx.player, ItemId(req.wood_id), &materials) {
         Ok(done) => {
             rsp.wood_count = done.gained;
@@ -171,6 +186,7 @@ pub(crate) fn on_exchange(
         }
         Err(retcode) => rsp.retcode = retcode.0,
     }
+
     rsp
 }
 
@@ -201,6 +217,7 @@ mod tests {
             &ctx,
             GetHomeExchangeWoodInfoReq::default(),
         );
+
         rsp.wood_info_list
             .into_iter()
             .next()
@@ -214,6 +231,7 @@ mod tests {
             exchanged: 30,
             last_refresh_secs: MONDAY_RESET_SECS - 1,
         };
+
         let same_week = WoodRecord { last_refresh_secs: MONDAY_RESET_SECS, ..record };
 
         let restarted = refreshed(record, MONDAY_RESET_SECS, rules);
@@ -271,7 +289,7 @@ mod tests {
     }
 
     #[test]
-    fn exchange_refusals_follow_the_official_order() {
+    fn exchange_refusals_follow_a_fixed_order() {
         let mut harness = Harness::new();
         harness.give(PINE, 10);
         let mut run = |materials: &[(ItemId, u32)]| {

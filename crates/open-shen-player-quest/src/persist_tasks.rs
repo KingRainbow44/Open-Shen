@@ -86,6 +86,7 @@ pub const COOP: PersistEntry = PersistEntry {
 fn save_talks(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let book = cx.root().get::<TalkBook>().cloned().unwrap_or_default();
     talks_to_bin(&book).encode(out);
+
     Ok(())
 }
 
@@ -94,12 +95,14 @@ fn load_talks(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let book = talks_from_bin(TalkCompBin::decode(bytes)?);
     let parts = (book, CondMeet::default(), Bargains::default());
     cx.world().entity_mut(root).insert(parts);
+
     Ok(())
 }
 
 fn save_givings(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let givings = cx.root().get::<Givings>().cloned().unwrap_or_default();
     givings_to_bin(&givings).encode(out);
+
     Ok(())
 }
 
@@ -109,12 +112,14 @@ fn load_givings(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let data = tables(world);
     let givings = givings_from_bin(GivingCompBin::decode(bytes)?, &data.quest().giving);
     world.entity_mut(root).insert(givings);
+
     Ok(())
 }
 
 fn save_daily(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let tasks = cx.root().get::<DailyTasks>().cloned().unwrap_or_default();
     daily_to_bin(&tasks).encode(out);
+
     Ok(())
 }
 
@@ -124,6 +129,7 @@ fn load_daily(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let data = tables(world);
     let tasks = daily_from_bin(DailyTaskCompBin::decode(bytes)?, &data.quest().daily);
     world.entity_mut(root).insert(tasks);
+
     Ok(())
 }
 
@@ -145,6 +151,7 @@ pub(crate) fn daily_to_bin(daily: &DailyTasks) -> DailyTaskCompBin {
         task_ids: pool.iter().copied().collect(),
         ..Default::default()
     });
+
     DailyTaskCompBin {
         tasks: tasks.collect(),
         vars: vars.collect(),
@@ -168,7 +175,9 @@ pub(crate) fn daily_to_bin(daily: &DailyTasks) -> DailyTaskCompBin {
     }
 }
 
-/// A task the pack no longer has is dropped; its vars stay, as official keys them by id only.
+/// A task the pack no longer has is dropped.
+///
+/// Its vars stay, as they are keyed by id only.
 pub(crate) fn daily_from_bin(bin: DailyTaskCompBin, tables: &DailyTaskTables) -> DailyTasks {
     let mut daily = DailyTasks {
         last_refresh: UnixMillis(bin.last_refresh_ms),
@@ -195,6 +204,7 @@ pub(crate) fn daily_from_bin(bin: DailyTaskCompBin, tables: &DailyTaskTables) ->
         cycle_counts: bin.cycle_counts.into_iter().collect(),
         ..DailyTasks::default()
     };
+
     for saved in bin.tasks {
         if !tables.tasks.contains(saved.task_id) {
             warn!(
@@ -203,17 +213,21 @@ pub(crate) fn daily_from_bin(bin: DailyTaskCompBin, tables: &DailyTaskTables) ->
             );
             continue;
         }
+
         let task = DailyTask {
             progress: saved.progress,
             finished: saved.finished,
             drop_id: DropId(saved.drop_id),
             preview_reward_id: RewardId(saved.preview_reward_id),
         };
+
         daily.tasks.insert(saved.task_id, task);
     }
+
     for saved in bin.vars {
         daily.vars.insert(saved.task_id, saved.values);
     }
+
     daily
 }
 
@@ -224,6 +238,7 @@ fn save_personal_lines(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> 
         .cloned()
         .unwrap_or_default();
     personal_lines_to_bin(&lines).encode(out);
+
     Ok(())
 }
 
@@ -233,6 +248,7 @@ fn load_personal_lines(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     cx.world()
         .entity_mut(root)
         .insert((lines, Locked::default()));
+
     Ok(())
 }
 
@@ -254,6 +270,7 @@ pub(crate) fn personal_lines_from_bin(bin: PersonalLineCompBin) -> PersonalLines
 fn save_rand_tasks(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let tasks = cx.root().get::<RandTasks>().copied().unwrap_or_default();
     rand_tasks_to_bin(tasks).encode(out);
+
     Ok(())
 }
 
@@ -261,6 +278,7 @@ fn load_rand_tasks(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let tasks = rand_tasks_from_bin(RandTaskCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(tasks);
+
     Ok(())
 }
 
@@ -282,6 +300,7 @@ pub(crate) fn rand_tasks_from_bin(bin: RandTaskCompBin) -> RandTasks {
 fn save_coop(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let book = cx.root().get::<CoopBook>().cloned().unwrap_or_default();
     coop_to_bin(&book).encode(out);
+
     Ok(())
 }
 
@@ -289,10 +308,11 @@ fn load_coop(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let book = coop_from_bin(CoopCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(book);
+
     Ok(())
 }
 
-/// Official `CoopChapter::State::STATE_ACCEPT`, the only state a saved chapter has.
+/// The only state a saved chapter has.
 const CHAPTER_ACCEPT: u32 = 3;
 
 pub(crate) fn coop_to_bin(book: &CoopBook) -> CoopCompBin {
@@ -355,12 +375,14 @@ pub(crate) fn coop_from_bin(bin: CoopCompBin) -> CoopBook {
             };
             (id, state)
         });
+
         let state = CoopChapter {
             points: points.collect(),
             seen_endings: chapter.seen_endings.into_iter().collect(),
             taken_rewards: chapter.taken_rewards.into_iter().collect(),
             cgs: chapter.cgs.into_iter().collect(),
         };
+
         (chapter.chapter_id, state)
     });
 
@@ -435,6 +457,7 @@ pub(crate) fn givings_from_bin(bin: GivingCompBin, tables: &GivingTables) -> Giv
             );
             continue;
         }
+
         let record = GivingRecord {
             finished: saved.finished,
             last_group: saved.last_group,
@@ -448,8 +471,10 @@ pub(crate) fn givings_from_bin(bin: GivingCompBin, tables: &GivingTables) -> Giv
                     .collect(),
             }),
         };
+
         givings.0.insert(saved.giving_id, record);
     }
+
     givings
 }
 
@@ -470,6 +495,7 @@ mod tests {
             met_npcs: BTreeSet::from([2, 3]),
             current: Some(TALK_SAVE),
         };
+
         let mut bytes = Vec::new();
         talks_to_bin(&book).encode(&mut bytes);
 
@@ -489,6 +515,7 @@ mod tests {
             }),
             ..record(true, 0)
         };
+
         let active = GivingRecord {
             gadget: Some(GadgetGiving {
                 group_id: 133,
@@ -497,6 +524,7 @@ mod tests {
             }),
             ..record(false, 3)
         };
+
         let givings = Givings(BTreeMap::from([
             (GIVE_EXACT, record(true, 12)),
             (GIVE_RESET, record(false, 0)),
@@ -527,6 +555,7 @@ mod tests {
             drop_id: DropId(30),
             preview_reward_id: RewardId(31),
         };
+
         let daily = DailyTasks {
             tasks: BTreeMap::from([(DAILY_SCENE, task), (4242, task)]),
             vars: BTreeMap::from([(4242, vec![0, -3])]),
@@ -549,6 +578,7 @@ mod tests {
             possible_pools: VecDeque::from([BTreeSet::new(), BTreeSet::from([DAILY_SCENE])]),
             cycle_counts: BTreeMap::from([(DAILY_QUEST, 2)]),
         };
+
         let mut bytes = Vec::new();
         daily_to_bin(&daily).encode(&mut bytes);
 
@@ -565,6 +595,7 @@ mod tests {
             unlocked: BTreeSet::from([1, 50]),
             finished_daily_tasks: 7,
         };
+
         let mut bytes = Vec::new();
         personal_lines_to_bin(&lines).encode(&mut bytes);
 
@@ -579,6 +610,7 @@ mod tests {
             reward_num: 4,
             last_reward: UnixMillis(1_795_003_200_000),
         };
+
         let mut bytes = Vec::new();
         rand_tasks_to_bin(tasks).encode(&mut bytes);
 
@@ -597,16 +629,19 @@ mod tests {
             normal_vars: BTreeMap::from([(1, -3)]),
             temp_vars: BTreeMap::from([(3, 7)]),
         };
+
         let point = CoopPoint {
             state: PointState::Finished,
             start: running.clone(),
         };
+
         let chapter = CoopChapter {
             points: BTreeMap::from([(10320101, point)]),
             seen_endings: BTreeMap::from([(101, 2)]),
             taken_rewards: BTreeSet::from([7, 8]),
             cgs: BTreeSet::from([10320101]),
         };
+
         let book = CoopBook {
             chapters: BTreeMap::from([(103201, chapter)]),
             viewed: BTreeSet::from([103201, 103202]),
@@ -614,6 +649,7 @@ mod tests {
             snapshots: BTreeMap::from([(QuestId(103201004), running.clone())]),
             main: Some(running),
         };
+
         let mut bytes = Vec::new();
         coop_to_bin(&book).encode(&mut bytes);
 

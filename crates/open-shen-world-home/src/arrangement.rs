@@ -9,19 +9,24 @@ use open_shen_proto::game::{
     HomeFurnitureGroupData, HomeFurnitureSuiteData, HomeNpcData, HomeSceneArrangementInfo, Vector,
 };
 use open_shen_resources::{DefaultArrangement, DefaultFurniture, HomeTables};
-use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, Uid, Vec3};
+use open_shen_types::{AvatarId, GroupId, ItemId, Retcode, SceneId, Uid, UnixMillis, Vec3};
 
-use crate::comfort::{ModuleComfortInfo, SceneComfort, module_comfort};
-use crate::edit::EditState;
-use crate::error::HomeError;
-use crate::events::{HomeArrangementChanged, HomeComfortChanged, ModuleComfort};
-use crate::frames::{
-    CustomChange, HomeCustomFurniture, HomePictureFrames, notify_custom_change, sync_custom,
-    sync_frames,
+use crate::{
+    comfort::{ModuleComfortInfo, SceneComfort, module_comfort},
+    edit::EditState,
+    error::HomeError,
+    events::{HomeArrangementChanged, HomeComfortChanged, ModuleComfort},
+    frames::{
+        CustomChange, HomeCustomFurniture, HomePictureFrames, notify_custom_change, sync_custom,
+        sync_frames,
+    },
+    module::HomeModules,
+    module::ModuleState,
+    plant::{HomeFields, sync_fields},
+    records::HomeGroupRecords,
+    root::HomeLevel,
+    scenes::LiveScenes,
 };
-use crate::module::ModuleState;
-use crate::plant::{HomeFields, sync_fields};
-use crate::scenes::LiveScenes;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pose {
@@ -66,7 +71,7 @@ pub struct BlockArrangement {
 pub struct Furniture {
     pub furniture_id: ItemId,
     pub pose: Pose,
-    /// The client's `parent_furniture_index`, kept as sent; official never checks it.
+    /// The client's `parent_furniture_index`, kept as sent and never checked.
     pub parent: i32,
     pub guid: u32,
     pub version: u32,
@@ -125,7 +130,7 @@ pub struct DotPattern {
 }
 
 impl SceneArrangement {
-    /// The client's `comfort_value` fields are dropped; comfort is always recomputed.
+    /// The client's `comfort_value` fields are dropped, as comfort is always recomputed.
     pub fn from_client(info: &HomeSceneArrangementInfo) -> Self {
         let blocks = info
             .block_arrangement_info_list
@@ -199,7 +204,7 @@ impl SceneArrangement {
         }
     }
 
-    /// Official `toDefaultsSettings`: an exterior block unlocks up to the level's outdoor count.
+    /// An exterior block unlocks up to the level's outdoor count.
     pub fn from_default(
         scene_id: SceneId,
         save: &DefaultArrangement,
@@ -252,36 +257,45 @@ impl SceneArrangement {
             tmp_version: save.tmp_version,
             block_places: Vec::new(),
         };
+
         arrangement.assign_guids(first_guid);
+
         arrangement
     }
 
-    /// The 7.2 client saves only the blocks it sends; the rest keep `current`'s arrangement.
+    /// The 7.2 client saves only the blocks it sends.
+    ///
+    /// The rest keep `current`'s arrangement.
     pub fn keep_unsent_blocks(&mut self, current: &SceneArrangement) {
         for (id, block) in &current.blocks {
             self.blocks.entry(*id).or_insert_with(|| block.clone());
         }
     }
 
-    /// Default saves carry no guids; every piece gets the next one from `first`.
+    /// Default saves carry no guids.
+    ///
+    /// Every piece gets the next one from `first`.
     fn assign_guids(&mut self, first: u32) {
         let mut next = first;
         let mut take = |furniture: &mut Furniture| {
             furniture.guid = next;
             next += 1;
         };
+
         for block in self.blocks.values_mut() {
             block.persistent.iter_mut().for_each(&mut take);
             block.deployed.iter_mut().for_each(&mut take);
         }
+
         if let Some(house) = &mut self.main_house {
             take(house);
         }
+
         self.doors.iter_mut().for_each(&mut take);
         self.stairs.iter_mut().for_each(&mut take);
     }
 
-    /// Official `furniture_arrange_count_map`: doors and stairs once per id, then every piece.
+    /// Doors and stairs once per id, then every piece.
     pub fn arrange_counts(&self) -> BTreeMap<ItemId, u32> {
         let mut counts: BTreeMap<ItemId, u32> = self
             .doors
@@ -294,6 +308,7 @@ impl SceneArrangement {
                 *counts.entry(piece.furniture_id).or_default() += 1;
             }
         }
+
         counts
     }
 
@@ -353,132 +368,48 @@ impl BlockArrangement {
             suites: block
                 .furniture_suite_list
                 .iter()
-                .map(|suite| FurnitureSuite {
-                    suite_id: suite.suite_id,
-                    guid: suite.guid,
-                    pos: vector(suite.spawn_pos.as_ref()),
-                    included: suite.included_furniture_index_list.clone(),
-                    allow_summon: suite.is_allow_summon,
-                })
+                .map(suite_from_client)
                 .collect(),
             custom_suites: block
                 .furniture_custom_suite_list
                 .iter()
-                .map(|suite| CustomSuite {
-                    guid: suite.guid,
-                    pos: vector(suite.spawn_pos.as_ref()),
-                    included: suite.included_furniture_index_list.clone(),
-                })
+                .map(custom_suite_from_client)
                 .collect(),
             groups: block
                 .furniture_group_list
                 .iter()
-                .map(|group| FurnitureGroup {
-                    group_furniture_index: group.group_furniture_index,
-                    virtual_furniture: furniture_list(&group.virtual_furniture_list),
-                })
+                .map(group_from_client)
                 .collect(),
-            npcs: block
-                .deploy_npc_list
-                .iter()
-                .map(|npc| PlacedNpc {
-                    avatar_id: AvatarId(npc.avatar_id),
-                    pose: pose(npc.spawn_pos.as_ref(), npc.spawn_rot.as_ref()),
-                    costume_id: npc.costume_id,
-                })
-                .collect(),
+            npcs: block.deploy_npc_list.iter().map(npc_from_client).collect(),
             animals: block
                 .deploy_animal_list
                 .iter()
-                .map(|animal| PlacedAnimal {
-                    furniture_id: ItemId(animal.furniture_id),
-                    pose: pose(animal.spawn_pos.as_ref(), animal.spawn_rot.as_ref()),
-                })
+                .map(animal_from_client)
                 .collect(),
             fields: block.field_list.iter().map(field_from_client).collect(),
             weekend_djinn: Vec::new(),
             dot_patterns: block
                 .dot_pattern_list
                 .iter()
-                .map(|pattern| DotPattern {
-                    data: pattern.data.to_vec(),
-                    width: pattern.width,
-                    height: pattern.height,
-                })
+                .map(pattern_from_client)
                 .collect(),
         }
     }
 
     fn to_client(&self, comfort: u32) -> HomeBlockArrangementInfo {
         HomeBlockArrangementInfo {
-            furniture_group_list: self
-                .groups
-                .iter()
-                .map(|group| HomeFurnitureGroupData {
-                    virtual_furniture_list: group
-                        .virtual_furniture
-                        .iter()
-                        .map(Furniture::client_data)
-                        .collect(),
-                    group_furniture_index: group.group_furniture_index,
-                    ..HomeFurnitureGroupData::default()
-                })
-                .collect(),
+            furniture_group_list: self.groups.iter().map(group_to_client).collect(),
             persistent_furniture_list: self.persistent.iter().map(Furniture::client_data).collect(),
-            furniture_suite_list: self
-                .suites
-                .iter()
-                .map(|suite| HomeFurnitureSuiteData {
-                    included_furniture_index_list: suite.included.clone(),
-                    spawn_pos: Some(to_vector(suite.pos)),
-                    guid: suite.guid,
-                    is_allow_summon: suite.allow_summon,
-                    suite_id: suite.suite_id,
-                    ..HomeFurnitureSuiteData::default()
-                })
-                .collect(),
-            deploy_npc_list: self
-                .npcs
-                .iter()
-                .map(|npc| HomeNpcData {
-                    spawn_rot: Some(to_vector(npc.pose.rot)),
-                    spawn_pos: Some(to_vector(npc.pose.pos)),
-                    avatar_id: npc.avatar_id.0,
-                    costume_id: npc.costume_id,
-                    ..HomeNpcData::default()
-                })
-                .collect(),
-            dot_pattern_list: self
-                .dot_patterns
-                .iter()
-                .map(|pattern| HomeBlockDotPattern {
-                    data: pattern.data.clone(),
-                    width: pattern.width,
-                    height: pattern.height,
-                    ..HomeBlockDotPattern::default()
-                })
-                .collect(),
+            furniture_suite_list: self.suites.iter().map(suite_to_client).collect(),
+            deploy_npc_list: self.npcs.iter().map(npc_to_client).collect(),
+            dot_pattern_list: self.dot_patterns.iter().map(pattern_to_client).collect(),
             furniture_custom_suite_list: self
                 .custom_suites
                 .iter()
-                .map(|suite| HomeFurnitureCustomSuiteData {
-                    spawn_pos: Some(to_vector(suite.pos)),
-                    included_furniture_index_list: suite.included.clone(),
-                    guid: suite.guid,
-                    ..HomeFurnitureCustomSuiteData::default()
-                })
+                .map(custom_suite_to_client)
                 .collect(),
             deploy_furniture_list: self.deployed.iter().map(Furniture::client_data).collect(),
-            deploy_animal_list: self
-                .animals
-                .iter()
-                .map(|animal| HomeAnimalData {
-                    spawn_pos: Some(to_vector(animal.pose.pos)),
-                    spawn_rot: Some(to_vector(animal.pose.rot)),
-                    furniture_id: animal.furniture_id.0,
-                    ..HomeAnimalData::default()
-                })
-                .collect(),
+            deploy_animal_list: self.animals.iter().map(animal_to_client).collect(),
             field_list: self.fields.iter().map(field_to_client).collect(),
             comfort_value: comfort,
             block_id: self.block_id,
@@ -513,7 +444,9 @@ impl BlockArrangement {
             .is_some_and(|config| group.virtual_furniture.len() != config.units.len())
     }
 
-    /// Removes `deployed[index]` and renumbers the indexes into `deployed`; `parent` stays as sent.
+    /// Removes `deployed[index]` and renumbers the indexes into `deployed`.
+    ///
+    /// `parent` stays as sent.
     pub(crate) fn remove_deployed(&mut self, index: u32) {
         self.deployed.remove(index as usize);
 
@@ -530,6 +463,7 @@ impl BlockArrangement {
             .custom_suites
             .iter_mut()
             .map(|suite| &mut suite.included);
+
         for included in suites.chain(custom) {
             renumber(included, index);
         }
@@ -571,19 +505,65 @@ impl Furniture {
 }
 
 /// Stores a validated arrangement in the current module and respawns it if live.
-pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), HomeError> {
+pub fn apply(world: &mut World, proposed: SceneArrangement) -> Result<(), HomeError> {
     let root = crate::root::home_root(world).ok_or(HomeError::NotHome)?;
-    let data = world.resource::<GameData>().0.clone();
-    let tables = data.home();
     let now = world.resource::<WallClock>().now();
     let owner = world.resource::<WorldOwner>().uid;
-    let level = world
-        .get::<crate::root::HomeLevel>(root)
-        .map_or(1, |level| level.level);
+    let scene_id = proposed.scene_id;
+
+    let stored = store_arrangement(world, root, owner, proposed)?;
+    sync_root_state(world, root, now, &stored);
+
+    crate::plant::on_arranged(world);
+    crate::fish::on_arranged(world);
+
+    if stored.new_house {
+        respawn_new_room(world, root);
+    } else {
+        crate::shop::check_refresh(world, now);
+        crate::spawn::respawn(world, scene_id);
+    }
+
+    for event in stored.changed {
+        emit(world, event);
+    }
+
+    if stored.comfort_after != stored.comfort_before {
+        let modules = vec![ModuleComfort {
+            module_id: stored.module_id,
+            comfort: stored.comfort_after,
+        }];
+        emit(world, HomeComfortChanged { owner, modules });
+    }
+
+    Ok(())
+}
+
+/// What `store_arrangement` leaves for the steps after it.
+struct Stored {
+    module_id: u32,
+    moved: Vec<GroupId>,
+    new_house: bool,
+    synced: Vec<SceneArrangement>,
+    changed: Vec<HomeArrangementChanged>,
+    comfort_before: u32,
+    comfort_after: u32,
+}
+
+/// Swaps the proposed scene into the current module, changing the room for a new house.
+fn store_arrangement(
+    world: &mut World,
+    root: Entity,
+    owner: Uid,
+    mut proposed: SceneArrangement,
+) -> Result<Stored, HomeError> {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.home();
+    let level = world.get::<HomeLevel>(root).map_or(1, |level| level.level);
     let scene_id = proposed.scene_id;
 
     let mut modules = world
-        .get_mut::<crate::module::HomeModules>(root)
+        .get_mut::<HomeModules>(root)
         .ok_or(HomeError::NotHome)?;
     let module_id = modules.current.ok_or(HomeError::Refused(Retcode::FAIL))?;
     let module = modules
@@ -595,21 +575,56 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
         .scenes
         .get(&scene_id)
         .ok_or(HomeError::Refused(Retcode::HOME_CLIENT_PARAM_INVALID))?;
-    for (id, block) in &mut proposed.blocks {
-        let before = current.blocks.get(id);
-        block.unlocked = before.is_some_and(|before| before.unlocked);
-        block.weekend_djinn = before.map_or_else(Vec::new, |before| before.weekend_djinn.clone());
-    }
+    keep_server_block_state(&mut proposed, current);
+
     let moved = crate::groups::moved_groups(&tables.furniture_groups, current, &proposed);
     let new_house = proposed
         .main_house
         .map(|house| house.furniture_id)
         .filter(|house| current.main_house.map(|old| old.furniture_id) != Some(*house));
 
+    let (next, synced) = swap_in(tables, module, level, proposed, new_house)?;
+    *module = next;
+
+    let comfort_after = module_comfort(tables, module, level);
+    // A new house empties the old room and fills the new one, so feature-home drops stale suites.
+    let changed: Vec<_> = synced
+        .iter()
+        .map(|scene| arrangement_changed(owner, module, scene, &comfort_after))
+        .collect();
+
+    Ok(Stored {
+        module_id,
+        moved,
+        new_house: new_house.is_some(),
+        synced,
+        changed,
+        comfort_before,
+        comfort_after: comfort_after.total,
+    })
+}
+
+/// The server owns a block's unlock flag and weekend djinn, so the client's copy is dropped.
+fn keep_server_block_state(proposed: &mut SceneArrangement, current: &SceneArrangement) {
+    for (id, block) in &mut proposed.blocks {
+        let before = current.blocks.get(id);
+        block.unlocked = before.is_some_and(|before| before.unlocked);
+        block.weekend_djinn = before.map_or_else(Vec::new, |before| before.weekend_djinn.clone());
+    }
+}
+
+/// The module with the proposed scene in, and the scenes the client must be sent again.
+fn swap_in(
+    tables: &HomeTables,
+    module: &ModuleState,
+    level: u32,
+    proposed: SceneArrangement,
+    new_house: Option<ItemId>,
+) -> Result<(ModuleState, Vec<SceneArrangement>), HomeError> {
     let mut next = module.clone();
-    next.scenes.insert(scene_id, proposed.clone());
+    next.scenes.insert(proposed.scene_id, proposed.clone());
     let old_room = next.room_scene;
-    let mut synced = vec![proposed.clone()];
+    let mut synced = vec![proposed];
     if let Some(house) = new_house {
         let room = tables
             .furniture
@@ -623,58 +638,50 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
         synced.push(SceneArrangement { scene_id: old_room, ..SceneArrangement::default() });
         synced.push(next.scenes[&room].clone());
     }
-    *module = next;
 
-    let comfort_after = module_comfort(tables, module, level);
-    // A new house also empties the old room and fills the new one, so 075 drops stale suites.
-    let changed: Vec<_> = synced
-        .iter()
-        .map(|scene| arrangement_changed(owner, module, scene, &comfort_after))
-        .collect();
+    Ok((next, synced))
+}
+
+/// Stamps the edit time, drops the moved groups' records and syncs the root's furniture state.
+fn sync_root_state(world: &mut World, root: Entity, now: UnixMillis, stored: &Stored) {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.home();
 
     let mut entity = world.entity_mut(root);
     if let Some(mut state) = entity.get_mut::<EditState>() {
         state.last_update = Some(now);
     }
-    if let Some(mut records) = entity.get_mut::<crate::records::HomeGroupRecords>() {
-        records.0.retain(|group, _| !moved.contains(group));
+
+    if let Some(mut records) = entity.get_mut::<HomeGroupRecords>() {
+        records.0.retain(|group, _| !stored.moved.contains(group));
     }
+
     let mut custom_change = CustomChange::default();
-    for arrangement in &synced {
+    for arrangement in &stored.synced {
         if let Some(mut fields) = entity.get_mut::<HomeFields>() {
-            sync_fields(&mut fields, tables, module_id, arrangement);
+            sync_fields(&mut fields, tables, stored.module_id, arrangement);
         }
+
         if let Some(mut frames) = entity.get_mut::<HomePictureFrames>() {
-            sync_frames(&mut frames, tables, module_id, arrangement);
+            sync_frames(&mut frames, tables, stored.module_id, arrangement);
         }
+
         if let Some(mut custom) = entity.get_mut::<HomeCustomFurniture>() {
-            custom_change.merge(sync_custom(&mut custom, tables, module_id, arrangement));
+            custom_change.merge(sync_custom(
+                &mut custom,
+                tables,
+                stored.module_id,
+                arrangement,
+            ));
         }
     }
+
     if !custom_change.is_empty() {
         notify_custom_change(world, &custom_change);
     }
-    crate::plant::on_arranged(world);
-    crate::fish::on_arranged(world);
-
-    if new_house.is_some() {
-        respawn_new_room(world, root);
-    } else {
-        crate::shop::check_refresh(world, now);
-        crate::spawn::respawn(world, scene_id);
-    }
-
-    for event in changed {
-        emit(world, event);
-    }
-    if comfort_after.total != comfort_before {
-        let modules = vec![ModuleComfort { module_id, comfort: comfort_after.total }];
-        emit(world, HomeComfortChanged { owner, modules });
-    }
-    Ok(())
 }
 
-/// What 075 copies after `scene` of `module` changed or became current.
+/// What feature-home copies after `scene` of `module` changed or became current.
 pub(crate) fn arrangement_changed(
     owner: Uid,
     module: &ModuleState,
@@ -701,12 +708,13 @@ pub(crate) fn arrangement_changed(
     }
 }
 
-/// Official `HomeWorld::changeRoomScene`: the new room spawns and the old one goes.
+/// The new room spawns and the old one goes.
 fn respawn_new_room(world: &mut World, root: Entity) {
     let old = world.get::<LiveScenes>(root).copied();
     if let Err(error) = crate::scenes::spawn_live(world) {
         tracing::debug!("home room changed without live scenes: {error}");
     }
+
     if let Some(old) = old {
         crate::module::drop_if_unused(world, old.room);
     }
@@ -714,6 +722,114 @@ fn respawn_new_room(world: &mut World, root: Entity) {
 
 fn furniture_list(list: &[HomeFurnitureData]) -> Vec<Furniture> {
     list.iter().map(Furniture::from_client).collect()
+}
+
+fn suite_from_client(suite: &HomeFurnitureSuiteData) -> FurnitureSuite {
+    FurnitureSuite {
+        suite_id: suite.suite_id,
+        guid: suite.guid,
+        pos: vector(suite.spawn_pos.as_ref()),
+        included: suite.included_furniture_index_list.clone(),
+        allow_summon: suite.is_allow_summon,
+    }
+}
+
+fn suite_to_client(suite: &FurnitureSuite) -> HomeFurnitureSuiteData {
+    HomeFurnitureSuiteData {
+        included_furniture_index_list: suite.included.clone(),
+        spawn_pos: Some(to_vector(suite.pos)),
+        guid: suite.guid,
+        is_allow_summon: suite.allow_summon,
+        suite_id: suite.suite_id,
+        ..HomeFurnitureSuiteData::default()
+    }
+}
+
+fn custom_suite_from_client(suite: &HomeFurnitureCustomSuiteData) -> CustomSuite {
+    CustomSuite {
+        guid: suite.guid,
+        pos: vector(suite.spawn_pos.as_ref()),
+        included: suite.included_furniture_index_list.clone(),
+    }
+}
+
+fn custom_suite_to_client(suite: &CustomSuite) -> HomeFurnitureCustomSuiteData {
+    HomeFurnitureCustomSuiteData {
+        spawn_pos: Some(to_vector(suite.pos)),
+        included_furniture_index_list: suite.included.clone(),
+        guid: suite.guid,
+        ..HomeFurnitureCustomSuiteData::default()
+    }
+}
+
+fn group_from_client(group: &HomeFurnitureGroupData) -> FurnitureGroup {
+    FurnitureGroup {
+        group_furniture_index: group.group_furniture_index,
+        virtual_furniture: furniture_list(&group.virtual_furniture_list),
+    }
+}
+
+fn group_to_client(group: &FurnitureGroup) -> HomeFurnitureGroupData {
+    HomeFurnitureGroupData {
+        virtual_furniture_list: group
+            .virtual_furniture
+            .iter()
+            .map(Furniture::client_data)
+            .collect(),
+        group_furniture_index: group.group_furniture_index,
+        ..HomeFurnitureGroupData::default()
+    }
+}
+
+fn npc_from_client(npc: &HomeNpcData) -> PlacedNpc {
+    PlacedNpc {
+        avatar_id: AvatarId(npc.avatar_id),
+        pose: pose(npc.spawn_pos.as_ref(), npc.spawn_rot.as_ref()),
+        costume_id: npc.costume_id,
+    }
+}
+
+fn npc_to_client(npc: &PlacedNpc) -> HomeNpcData {
+    HomeNpcData {
+        spawn_rot: Some(to_vector(npc.pose.rot)),
+        spawn_pos: Some(to_vector(npc.pose.pos)),
+        avatar_id: npc.avatar_id.0,
+        costume_id: npc.costume_id,
+        ..HomeNpcData::default()
+    }
+}
+
+fn animal_from_client(animal: &HomeAnimalData) -> PlacedAnimal {
+    PlacedAnimal {
+        furniture_id: ItemId(animal.furniture_id),
+        pose: pose(animal.spawn_pos.as_ref(), animal.spawn_rot.as_ref()),
+    }
+}
+
+fn animal_to_client(animal: &PlacedAnimal) -> HomeAnimalData {
+    HomeAnimalData {
+        spawn_pos: Some(to_vector(animal.pose.pos)),
+        spawn_rot: Some(to_vector(animal.pose.rot)),
+        furniture_id: animal.furniture_id.0,
+        ..HomeAnimalData::default()
+    }
+}
+
+fn pattern_from_client(pattern: &HomeBlockDotPattern) -> DotPattern {
+    DotPattern {
+        data: pattern.data.to_vec(),
+        width: pattern.width,
+        height: pattern.height,
+    }
+}
+
+fn pattern_to_client(pattern: &DotPattern) -> HomeBlockDotPattern {
+    HomeBlockDotPattern {
+        data: pattern.data.clone(),
+        width: pattern.width,
+        height: pattern.height,
+        ..HomeBlockDotPattern::default()
+    }
 }
 
 fn field_from_client(field: &HomeBlockFieldData) -> PlacedField {
@@ -756,6 +872,7 @@ fn vector(vector: Option<&Vector>) -> Vec3 {
 fn renumber(included: &mut Vec<i32>, removed: u32) {
     let removed = i64::from(removed);
     included.retain(|index| i64::from(*index) != removed);
+
     for index in included.iter_mut() {
         if i64::from(*index) > removed {
             *index -= 1;
@@ -777,7 +894,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        CAT, CHAIR, DOOR, FIELD, GROUP_PIECE, MAIN_HOUSE, STAIR, TABLE, UNIT, sample,
+        CAT, CHAIR, DOOR, EXTERIOR, FIELD, GROUP_PIECE, MAIN_HOUSE, STAIR, TABLE, UNIT, sample,
     };
 
     #[test]
@@ -820,8 +937,10 @@ mod tests {
             let ids = [
                 0x38, guid, 0x9E, 0xB5, 0x5F, 0x50, id, 0xFA, 0x16, 0x58, 0x02,
             ];
+
             [&[0x5A, 0x1E, 0x12, 0x00, 0x1A, 0x0F][..], &pos, &ids].concat()
         };
+
         let body = [
             &[0x52, 0x68, 0x7A, 0x66, 0x1A, 0x62, 0x20, 0x19][..],
             &unit(0x9F, 0x18, 0x8A, 0xD8),
@@ -851,6 +970,7 @@ mod tests {
             scene_arrangement_info_list: vec![arrangement.to_client(&SceneComfort::default())],
             ..HomeGetArrangementInfoRsp::default()
         };
+
         let mut out = Vec::new();
         let rsp_id = Version::V72.encode(&rsp.into(), &mut out).unwrap();
         let sent = HomeGetArrangementInfoRsp::try_from(Version::V72.decode(rsp_id, &out).unwrap())
@@ -889,6 +1009,7 @@ mod tests {
             weekend_djinn_info_list: vec![DefaultDjinn::default()],
             ..DefaultBlock::default()
         };
+
         let save = DefaultArrangement {
             block_arrangement_info_list: vec![block(1), block(2)],
             is_set_born_pos: true,
@@ -912,9 +1033,7 @@ mod tests {
     fn applying_keeps_block_unlocks_and_the_clients_version() {
         let mut world = crate::testing::world();
         crate::module::choose_first_module(&mut world, 1).unwrap();
-        let current = crate::module::current_module(&world).unwrap().scenes
-            [&crate::testing::EXTERIOR]
-            .clone();
+        let current = crate::module::current_module(&world).unwrap().scenes[&EXTERIOR].clone();
         let mut proposed = current.clone();
         proposed
             .blocks
@@ -924,8 +1043,7 @@ mod tests {
 
         apply(&mut world, proposed).unwrap();
 
-        let stored =
-            &crate::module::current_module(&world).unwrap().scenes[&crate::testing::EXTERIOR];
+        let stored = &crate::module::current_module(&world).unwrap().scenes[&EXTERIOR];
         assert_eq!(stored.unlocked_blocks(), current.unlocked_blocks());
         assert_eq!(stored.tmp_version, 9);
         assert!(!world.resource::<SignalQueue>().is_empty());
@@ -945,6 +1063,7 @@ mod tests {
             group_furniture_index: (block.deployed.len() - 1) as u32,
             virtual_furniture: Vec::new(),
         }];
+
         apply(&mut world, placed.clone()).unwrap();
         let root = crate::root::home_root(&world).unwrap();
         let kept = [
@@ -969,9 +1088,7 @@ mod tests {
     fn applying_a_client_arrangement_keeps_the_configs_weekend_djinn_spots() {
         let mut world = crate::testing::world();
         crate::module::choose_first_module(&mut world, 1).unwrap();
-        let current = crate::module::current_module(&world).unwrap().scenes
-            [&crate::testing::EXTERIOR]
-            .clone();
+        let current = crate::module::current_module(&world).unwrap().scenes[&EXTERIOR].clone();
         let mut proposed = current.clone();
         proposed
             .blocks
@@ -980,8 +1097,7 @@ mod tests {
 
         apply(&mut world, proposed).unwrap();
 
-        let stored =
-            &crate::module::current_module(&world).unwrap().scenes[&crate::testing::EXTERIOR];
+        let stored = &crate::module::current_module(&world).unwrap().scenes[&EXTERIOR];
         let spots = |scene: &SceneArrangement| -> Vec<Pose> {
             let blocks = scene.blocks.values();
             blocks
@@ -989,6 +1105,7 @@ mod tests {
                 .copied()
                 .collect()
         };
+
         assert!(!spots(&current).is_empty());
         assert_eq!(spots(stored), spots(&current));
     }
@@ -1010,6 +1127,7 @@ mod tests {
             pose: Pose::default(),
             sub_fields: vec![Pose::default(); 4],
         };
+
         proposed.blocks.get_mut(&1).unwrap().fields = vec![field];
 
         apply(&mut world, proposed).unwrap();
@@ -1072,6 +1190,7 @@ mod tests {
         let changed = drain_events::<HomeArrangementChanged>(&mut world);
         assert!(comfort.exterior_blocks.iter().any(|&block| block > 0));
         assert_eq!(changed.len(), 3);
+
         for event in &changed {
             assert_eq!(event.room_scene, OTHER_ROOM);
             assert_eq!(event.block_comfort, comfort.exterior_blocks);

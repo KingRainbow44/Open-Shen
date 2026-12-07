@@ -10,7 +10,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "UpdateStakeHomePlayRecord", update_stake_record)
 }
 
-/// Official `StartHomeGallery`: every player of the frame's scene joins, `owner_uid` owns it.
+/// Every player of the frame's scene joins, `owner_uid` owns it.
 fn start_home_gallery(
     cx: &mut ScriptCx,
     (gallery_id, owner_uid): (u32, u32),
@@ -25,7 +25,7 @@ fn start_home_gallery(
     Ok(0)
 }
 
-/// Official `UpdateStakeHomePlayRecord`: a stake play on the frame's group, -1 when refused.
+/// A stake play on the frame's group, -1 when refused.
 fn update_stake_record(cx: &mut ScriptCx, uid_list: Vec<u32>) -> Result<i64, ScriptError> {
     let uids: Vec<Uid> = uid_list.into_iter().map(Uid).collect();
     let (scene, group) = (cx.frame.scene, cx.frame.group_id);

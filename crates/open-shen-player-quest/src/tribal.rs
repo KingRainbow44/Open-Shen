@@ -1,4 +1,4 @@
-//! Tribal Chronicles chapter states, post-3.4: the rule is assumed (058).
+//! Tribal Chronicles chapter states, post-3.4: the rule is assumed.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
@@ -9,7 +9,9 @@ use crate::notify::{audience, uid};
 use crate::state::{ChapterState, QuestBook};
 use crate::tables;
 
-/// An ended chapter is finished, a begun one unlocked; no `NOT_OPEN` or `LOCK` rule is known.
+/// An ended chapter is finished, a begun one unlocked.
+///
+/// No `NOT_OPEN` or `LOCK` rule is known.
 fn tribal_state(state: ChapterState) -> Option<wire::TribalChapterState> {
     match state {
         ChapterState::Begin => Some(wire::TribalChapterState::TRIBAL_CHAPTER_UNLOCK),
@@ -43,13 +45,16 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = uid(world, player) else {
         return;
     };
+
     let Some(book) = world.get::<QuestBook>(player) else {
         return;
     };
+
     let notify = wire::TribalChapterDataNotify {
         chapter_list: infos(tables(world).quest(), book),
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -63,11 +68,14 @@ pub(crate) fn chapter_changed(
     let Some(uid) = audience(world, player) else {
         return;
     };
+
     let Some(state) = tribal_state(state) else {
         return;
     };
+
     let data = tables(world);
     let rows = data.quest().tribal_chapters.iter();
+
     for row in rows.filter(|row| row.chapter_id == chapter) {
         let notify = wire::TribalChapterUpdateNotify {
             chapter: Some(info(row.id, state)),

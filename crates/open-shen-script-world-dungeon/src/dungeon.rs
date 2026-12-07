@@ -43,25 +43,27 @@ fn cause_dungeon_fail(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     cause(cx, DungeonOutcome::Fail(FailReason::Script))
 }
 
-/// 0 even when `settle` ignores the call on a settled instance, as official.
+/// 0 even when `settle` ignores the call on a settled instance.
 fn cause(cx: &mut ScriptCx, outcome: DungeonOutcome) -> Result<i64, ScriptError> {
     instance(cx)?;
     settle(cx.world, cx.frame.scene, outcome);
+
     Ok(0)
 }
 
-/// AstaPS only; its 0 outside a dungeon.
+/// The dungeon's id for 7.2 scripts, 0 outside a dungeon.
 fn get_dungeon_id(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     let id = instance(cx)?.def.id;
     Ok(OrZero(id.0.into()))
 }
 
-/// Official answers 0 off a dungeon scene, -1 for a point it cannot activate.
+/// Answers 0 off a dungeon scene, -1 for a point it cannot activate.
 fn activate_dungeon_check_point(cx: &mut ScriptCx, point_id: u32) -> Result<i64, ScriptError> {
     if instance(cx).is_err() {
         return Ok(0);
     }
     activate_check_point(cx.world, cx.frame.scene, PointId(point_id)).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -69,12 +71,14 @@ fn get_dungeon_transaction(cx: &mut ScriptCx, (): ()) -> Result<String, ScriptEr
     Ok(instance(cx)?.transaction.clone())
 }
 
-/// Official `team_uid_set_`: the entry team, a player who left included.
+/// The entry team, a player who left included.
 fn get_dungeon_team_player_num(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     Ok(OrZero(instance(cx)?.team.len() as i64))
 }
 
-/// -1 before official's `enterDungeon`, then its retcode; the 7.2 caller passes dungeon 0.
+/// -1 before the enter, then its retcode.
+///
+/// The 7.2 caller passes dungeon 0.
 fn enter_persistent_dungeon(
     cx: &mut ScriptCx,
     (uid, dungeon_id, params): (u32, u32, Table),
@@ -92,6 +96,7 @@ fn enter_persistent_dungeon(
     if is_entering(cx.world, player) {
         return Err(bad("uid", "in a transfer"));
     }
+
     let dungeon_id = DungeonId(dungeon_id);
     let scene_id = cx
         .world
@@ -105,25 +110,28 @@ fn enter_persistent_dungeon(
     if !is_persistent(cx.world, scene_id) {
         return Err(bad("dungeon_id", "not a persistent dungeon"));
     }
+
     let pos = vector(&params, "pos").ok_or_else(|| bad("pos", "missing"))?;
     let rot = vector(&params, "rot").unwrap_or_default();
 
     if let Err(code) = dungeon_records::check_enter(cx.world, player, dungeon_id) {
         return Ok(code.0.into());
     }
+
     let plan = EnterPlan {
         dungeon_id,
         entry_point: None,
         arrival: Some((pos, rot)),
         players: vec![player],
     };
+
     match enter(cx.world, plan) {
         Ok(_) => Ok(0),
         Err(error) => Ok(error.retcode().0.into()),
     }
 }
 
-/// The world owner's roster read, official `getDungeonSetByRosterID`.
+/// The world owner's roster read.
 fn get_opening_dungeon_list_by_roster_id(
     cx: &mut ScriptCx,
     roster_id: u32,
@@ -141,15 +149,17 @@ fn get_opening_dungeon_list_by_roster_id(
         .unwrap_or_default();
     let data = &cx.world.resource::<GameData>().0;
     let open = roster_dungeons(data, roster_id, now, rules);
+
     Ok(open.into_iter().map(|dungeon| dungeon.0).collect())
 }
 
-/// Official answers 0 off a dungeon scene.
+/// Answers 0 off a dungeon scene.
 fn tower_count_time_status(cx: &mut ScriptCx, is_stop: u32) -> Result<i64, ScriptError> {
     if instance(cx).is_err() {
         return Ok(0);
     }
     count_time(cx.world, cx.frame.scene, is_stop != 0).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -161,6 +171,7 @@ fn tower_mirror_team_set_up(cx: &mut ScriptCx, tower_team_id: u32) -> Result<i64
 fn vector(params: &Table, key: &str) -> Option<Vec3> {
     let xyz: Table = params.get::<Option<Table>>(key).ok().flatten()?;
     let axis = |name: &str| xyz.get::<Option<f32>>(name).ok().flatten();
+
     Some(Vec3::new(axis("x")?, axis("y")?, axis("z")?))
 }
 
@@ -172,7 +183,7 @@ fn refused(error: DungeonError) -> ScriptError {
     bad("context", &error.to_string())
 }
 
-/// Official `dynamic_pointer_cast<DungeonScene>` on the context's scene.
+/// The dungeon scene the context's scene is, else an error.
 fn instance<'a>(cx: &'a ScriptCx) -> Result<&'a DungeonScene, ScriptError> {
     cx.world
         .get::<DungeonScene>(cx.frame.scene)
@@ -340,7 +351,7 @@ Record(context, ScriptLib.TowerCountTimeStatus(context, 1))
 Record(context, ScriptLib.TowerCountTimeStatus(context, 1))";
 
     #[test]
-    fn tower_count_time_status_answers_official_codes() {
+    fn tower_count_time_status_answers_0_off_a_dungeon_and_minus_1_when_refused() {
         let mut harness = Harness::new(COUNT);
         assert_eq!(harness.call(), ["0", "0", "0", "0"]);
 

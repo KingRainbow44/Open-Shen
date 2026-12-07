@@ -31,7 +31,9 @@ pub(super) fn disable_holy_soil_map_region(
     set_map_region(cx, exec, false)
 }
 
-/// A region's row says whether it starts enabled; only a state differing from that is kept.
+/// A region's row says whether it starts enabled.
+///
+/// Only a state differing from that is kept.
 fn set_map_region(cx: &mut ExecCx, exec: &QuestExec, enabled: bool) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let region = params.u32(0)?;

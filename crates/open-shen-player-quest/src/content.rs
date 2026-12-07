@@ -42,7 +42,9 @@ pub struct ContentCx<'w> {
     pub start_game_minutes: u32,
 }
 
-/// Official update modes; nothing caps the counter at the content's `count`.
+/// Update modes.
+///
+/// Nothing caps the counter at the content's `count`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Add(u32),
@@ -65,13 +67,13 @@ pub struct ContentHandler {
     pub kind: QuestContentType,
     pub needs: Needs,
     pub provenance: Provenance,
-    /// Official `isParamMatch` and the mode its caller passes; `None` leaves the counter alone.
+    /// The param rule and the mode the caller passes; `None` leaves the counter alone.
     pub update: fn(&ContentCx, &QuestContent, &ContentEvent) -> Option<Step>,
-    /// Official `refreshProgress`, run on start and at login; `None` writes nothing.
+    /// Run on start and at login; `None` writes nothing.
     pub refresh: Option<fn(&ContentCx, &QuestContent) -> Option<u32>>,
 }
 
-/// One official `updateQuestContentProgress` input, queued as `QuestOp::Update`.
+/// One content progress input, queued as `QuestOp::Update`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ContentEvent {
     World(QuestTrigger),
@@ -135,9 +137,9 @@ pub enum ContentEvent {
     LuaNotify {
         key: Arc<str>,
     },
-    /// Official `updateTimeVarQuest`, on the time var check timer.
+    /// On the time var check timer.
     TimeVarCheck,
-    /// Official `QuestAvatarRenameEvent`, a `QuestRenameAvatarReq` that renamed.
+    /// A `QuestRenameAvatarReq` that renamed.
     AvatarRenamed {
         rename_id: u32,
     },
@@ -145,7 +147,7 @@ pub enum ContentEvent {
     MiscRenamed {
         rename_id: u32,
     },
-    /// Official `MainCoopSavePointEvent`: a save or a finish reached `point` of main coop `coop`.
+    /// A save or a finish reached `point` of main coop `coop`.
     CoopSavePoint {
         coop: u32,
         point: u32,
@@ -159,7 +161,9 @@ pub enum ContentEvent {
 }
 
 impl ContentEvent {
-    /// Official `updateQuestContentProgress` names these kinds; `None` tries every content.
+    /// The kinds an update names.
+    ///
+    /// `None` tries every content.
     pub(crate) fn content_kinds(&self) -> Option<&'static [QuestContentType]> {
         const STATE: &[QuestContentType] = &[
             QuestContentType::QuestStateEqual,
@@ -172,6 +176,7 @@ impl ContentEvent {
             QuestContentType::QuestVarNotEqual,
         ];
         const PARENT: &[QuestContentType] = &[QuestContentType::ParentQuestStateEqual];
+
         match self {
             Self::QuestState { .. } => Some(STATE),
             Self::QuestVar { .. } => Some(VAR),
@@ -201,7 +206,9 @@ const fn recovered(
     }
 }
 
-/// A recovered content needing `plugin`; an `UNBUILT_*` name keeps its mains refused.
+/// A recovered content needing `plugin`.
+///
+/// An `UNBUILT_*` name keeps its mains refused.
 const fn recovered_on(
     plugin: &'static str,
     kind: QuestContentType,
@@ -231,7 +238,7 @@ const fn official(
     }
 }
 
-/// Sorted by kind, the enum's declaration order; a test keeps it so.
+/// Sorted by kind, the enum's declaration order, which a test keeps.
 pub(crate) static CONTENTS: &[ContentHandler] = &[
     official(QuestContentType::KillMonster, group::kill_monster, None),
     official(QuestContentType::CompleteTalk, talk::complete_talk, None),
@@ -730,22 +737,22 @@ pub fn content_handler(kind: QuestContentType) -> Option<&'static ContentHandler
     Handlers::BUILT.content(kind)
 }
 
-/// Official `getDefaultWorldMainSceneId`; the chest and typed point contents count only here.
+/// The chest and typed point contents count only here.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
-/// Official `findAreaCityId`.
 fn city_of_area(data: &ResourcePack, area: u32) -> Option<u32> {
     let mut cities = data.scene().cities.iter();
     let city = cities.find(|city| city.area_id_vec.contains(&area))?;
+
     Some(city.city_id)
 }
 
-/// Official default `isParamMatch`: `params[0]` names the event's first param.
+/// The default param rule: `params[0]` names the event's first param.
 pub(crate) fn first_is(content: &QuestContent, value: u32) -> bool {
     content.params.first() == Some(&i64::from(value))
 }
 
-/// Official `internalUpdateQuestContentProgress` over every live `Unfinished` quest.
+/// Applies the event over every live `Unfinished` quest.
 pub(crate) fn apply_update(world: &mut World, player: Entity, event: &ContentEvent) {
     let facts = WorldFacts::of(world, player);
     let data = tables(world);
@@ -754,10 +761,12 @@ pub(crate) fn apply_update(world: &mut World, player: Entity, event: &ContentEve
         Some(readers) => unfinished_of(world, player, &readers),
         None => unfinished(world, player),
     };
+
     for (quest, main, start_game_minutes) in live {
         let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
             continue;
         };
+
         if facts.in_mp()
             && (!facts.in_own_world || is_single(world, player, data.quest(), row.main))
         {
@@ -771,21 +780,25 @@ pub(crate) fn apply_update(world: &mut World, player: Entity, event: &ContentEve
             main,
             start_game_minutes,
         };
+
         let Some(progress) = stepped(&cx, &handlers, &row, event) else {
             continue;
         };
+
         write_progress(world, player, quest, progress);
         send_progress(world, player, quest);
         check_state(world, player, quest);
     }
 }
 
-/// The fixed steps whose contents can read `event`, by id; `None` when any step may.
+/// The fixed steps whose contents can read `event`, by id.
+///
+/// `None` when any step may.
 fn readers(quests: &QuestTables, event: &ContentEvent) -> Option<Vec<QuestId>> {
     let mut readers = match *event {
         ContentEvent::QuestState { quest, .. } => naming(quests, event, quest.0)?,
         ContentEvent::ParentQuestState { main, .. } => naming(quests, event, main.0)?,
-        // Official `onQuestVarUpdate` moves only its own parent's contents.
+        // Moves only its own parent's contents.
         ContentEvent::QuestVar { main } => quests.subs_of(main).to_vec(),
         _ => return None,
     };
@@ -804,16 +817,18 @@ fn naming(quests: &QuestTables, event: &ContentEvent, id: u32) -> Option<Vec<Que
     Some(listed.copied().collect())
 }
 
-/// Official `Quest::refreshProgress`; the progress notify goes out even when nothing moved.
+/// The progress notify goes out even when nothing moved.
 pub(crate) fn refresh_quest(world: &mut World, player: Entity, quest: QuestId) {
     let data = tables(world);
     let handlers = Handlers::of(world);
     let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
         return;
     };
+
     let Some(cx) = content_cx(world, player, quest) else {
         return;
     };
+
     let Some(live) = world
         .get::<QuestBook>(player)
         .and_then(|book| book.quest(quest))
@@ -841,11 +856,13 @@ fn unfinished_of(
     let Some(book) = world.get::<QuestBook>(player) else {
         return Vec::new();
     };
+
     let listed = readers.iter().filter_map(|&quest| book.quest(quest));
     let rolled = book
         .quests
         .range(random::FIRST_RANDOM_QUEST..)
         .map(|(_, quest)| quest);
+
     listed
         .chain(rolled)
         .filter(|quest| quest.state == QuestState::Unfinished)
@@ -901,7 +918,7 @@ fn content_cx(world: &World, player: Entity, quest: QuestId) -> Option<ContentCx
     })
 }
 
-/// A matched content counts as moved even when its counter keeps its value, as official.
+/// A matched content counts as moved even when its counter keeps its value.
 fn matched(
     cx: &ContentCx,
     handlers: &Handlers,
@@ -971,9 +988,11 @@ pub(crate) fn reach(world: &mut World, player: Entity, quest: QuestId, index: us
     let Some(row) = data.quest().subs.get(quest) else {
         return;
     };
+
     let Some(content) = row.finish_cond.get(index) else {
         return;
     };
+
     let Some(live) = world
         .get::<QuestBook>(player)
         .and_then(|book| book.quest(quest))
@@ -991,23 +1010,28 @@ pub(crate) fn reach(world: &mut World, player: Entity, quest: QuestId, index: us
     check_state(world, player, quest);
 }
 
-/// Official `notifyQuestProgress`: both lists whole; the 7.2 wire drops the fail list.
+/// Both lists whole.
+///
+/// The 7.2 wire drops the fail list.
 fn send_progress(world: &mut World, player: Entity, quest: QuestId) {
     let Some(uid) = audience(world, player) else {
         return;
     };
+
     let Some(live) = world
         .get::<QuestBook>(player)
         .and_then(|book| book.quest(quest))
     else {
         return;
     };
+
     let notify = wire::QuestProgressUpdateNotify {
         quest_id: quest.0,
         finish_progress_list: live.finish_progress.clone(),
         fail_progress_list: live.fail_progress.clone(),
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -1015,7 +1039,7 @@ fn send_progress(world: &mut World, player: Entity, quest: QuestId) {
 mod tests {
     use open_shen_player_core::team::facts::WorldFacts;
     use open_shen_proto::MessageKind;
-    use open_shen_resources::TypeName;
+    use open_shen_resources::{Table, TypeName};
 
     use super::*;
     use crate::api::state;
@@ -1064,6 +1088,7 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
+
         let events = [
             ContentEvent::QuestState { quest: QUEST, state: QuestState::Finished },
             ContentEvent::QuestVar { main: MAIN },
@@ -1082,6 +1107,7 @@ mod tests {
             let others = CONTENTS
                 .iter()
                 .filter(|handler| !kinds.contains(&handler.kind));
+
             for handler in others {
                 for params in &params {
                     let content = QuestContent {
@@ -1105,11 +1131,13 @@ mod tests {
             finish_cond,
             ..SubQuestRow::default()
         };
+
         let named = |kind: QuestContentType| QuestContent {
             kind: TypeName::Known(kind),
             params: vec![i64::from(QUEST.0), 3],
             ..QuestContent::default()
         };
+
         let subs = vec![
             step(70001, 2, vec![named(QuestContentType::QuestStateNotEqual)]),
             step(70002, 1, vec![named(QuestContentType::QuestStateEqual)]),
@@ -1117,7 +1145,7 @@ mod tests {
         ];
         let quests = QuestTables::new(
             Default::default(),
-            open_shen_resources::Table::from_rows("subs", subs).unwrap(),
+            Table::from_rows("subs", subs).unwrap(),
             Default::default(),
             Default::default(),
         );
@@ -1234,6 +1262,7 @@ mod tests {
             in_dungeon: false,
             world_mp: true,
         };
+
         harness
             .world
             .entity_mut(harness.player)

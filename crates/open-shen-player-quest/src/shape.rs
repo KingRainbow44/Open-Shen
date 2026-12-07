@@ -1,4 +1,4 @@
-//! The accept rows' shape: where they contradict the client data official reads.
+//! The accept rows' shape: where they contradict the client data.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -37,7 +37,7 @@ pub enum ShapeKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Strength {
-    /// Client data official reads settles it offline.
+    /// Client data settles it offline.
     Derived,
     /// Picks a server-only data target or backs a rule; never settles a row alone.
     Hint,
@@ -86,7 +86,9 @@ impl ShapeKind {
     }
 }
 
-/// Steps finished before `quest` is accepted, followed within its main; `None` without a row.
+/// Steps finished before `quest` is accepted, followed within its main.
+///
+/// `None` without a row.
 pub fn finished_before(tables: &QuestTables, quest: QuestId) -> Option<BTreeSet<QuestId>> {
     let main = tables.subs.get(quest)?.main;
     Before::new(tables, main).of(quest)
@@ -101,6 +103,7 @@ pub fn shape(tables: &QuestTables) -> Vec<ShapeFinding> {
 
     found.sort();
     found.dedup();
+
     found
 }
 
@@ -130,6 +133,7 @@ pub fn render_text(findings: &[ShapeFinding], out: &mut String) {
         if let Some(anchor) = finding.anchor {
             let _ = write!(out, ", anchor {anchor}");
         }
+
         out.push('\n');
     }
 }
@@ -153,7 +157,9 @@ pub fn render_json(findings: &[ShapeFinding]) -> String {
     serde_json::Value::from(rows).to_string()
 }
 
-/// `finished_before` memoized over one main; a cycle stops where it closes.
+/// `finished_before` memoized over one main.
+///
+/// A cycle stops where it closes.
 struct Before<'a> {
     tables: &'a QuestTables,
     main: MainQuestId,
@@ -176,6 +182,7 @@ impl<'a> Before<'a> {
         if let Some(done) = self.done.get(&quest) {
             return Some(done.clone());
         }
+
         if !self.visiting.insert(quest) {
             return Some(BTreeSet::new());
         }
@@ -192,6 +199,7 @@ impl<'a> Before<'a> {
         let Some(step) = finished_step(cond) else {
             return BTreeSet::new();
         };
+
         let mut set = BTreeSet::from([step]);
         let in_main = self
             .tables
@@ -211,6 +219,7 @@ fn finished_step(cond: &QuestCond) -> Option<QuestId> {
     let [quest, state, ..] = cond.params[..] else {
         return None;
     };
+
     let finished = i64::from(QuestState::Finished.code());
     if cond.kind.known() != Some(QuestCondType::StateEqual) || state != finished {
         return None;
@@ -242,6 +251,7 @@ fn common(sets: &[BTreeSet<QuestId>]) -> BTreeSet<QuestId> {
     let Some((first, rest)) = sets.split_first() else {
         return BTreeSet::new();
     };
+
     let mut common = first.clone();
     for set in rest {
         common.retain(|quest| set.contains(quest));
@@ -250,7 +260,9 @@ fn common(sets: &[BTreeSet<QuestId>]) -> BTreeSet<QuestId> {
     common
 }
 
-/// Which contents of a step's list are met; the rest are taken as met.
+/// Which contents of a step's list are met.
+///
+/// The rest are taken as met.
 enum Met {
     AllBut(usize),
     Only(usize),
@@ -342,19 +354,21 @@ impl<'a> MainShape<'a> {
         }
     }
 
-    /// D1: a counter accepted only after a producer of its progress has finished.
+    /// A counter accepted only after a producer of its progress has finished.
     fn late_counters(&self) -> Vec<ShapeFinding> {
         let mut found = Vec::new();
         for &consumer in self.steps {
             let Some(row) = self.row(consumer) else {
                 continue;
             };
+
             for (index, content) in row.finish_cond.iter().enumerate() {
                 if let Some(late) = self.late_counter(row, content) {
                     let blocking = late.blocking && self.blocked_by(row, index);
                     found.push(ShapeFinding { blocking, ..late });
                 }
             }
+
             for content in &row.fail_cond {
                 found.extend(self.late_counter(row, content));
             }
@@ -368,6 +382,7 @@ impl<'a> MainShape<'a> {
         if content.kind.known() != Some(QuestContentType::AddQuestProgress) {
             return None;
         }
+
         let progress = *content.params.first()?;
         let producers = self.producers(progress, row.id);
         if !producers
@@ -399,11 +414,14 @@ impl<'a> MainShape<'a> {
             let Some(row) = self.row(step) else {
                 continue;
             };
+
             let begin = row.accept.iter().flat_map(|accept| &accept.begin_exec);
             let execs = begin.chain(&row.finish_exec).chain(&row.fail_exec);
+
             for exec in execs {
                 let adds = exec.kind.known() == Some(QuestExecType::AddQuestProgress);
                 let param = |index: usize| exec.params.get(index)?.parse::<i64>().ok();
+
                 if adds && param(0) == Some(progress) {
                     let amount = param(1).unwrap_or(1);
                     producers.push(Producer { step, amount });
@@ -414,14 +432,16 @@ impl<'a> MainShape<'a> {
         producers
     }
 
-    /// D2: a step finished by a talk the client offers only while a step the rows finished first
-    /// runs, or once a step the rows accept after it has finished.
+    /// A step finished by a talk the client offers only at certain points in the chain.
+    ///
+    /// While a step the rows finish first runs, or once one they accept after it has finished.
     fn talk_gates(&self) -> Vec<ShapeFinding> {
         let mut found = Vec::new();
         for &step in self.steps {
             let Some(row) = self.row(step) else {
                 continue;
             };
+
             for (index, content) in row.finish_cond.iter().enumerate() {
                 for anchor in self.talk_gate(step, content) {
                     let mut gate = self.finding(step, ShapeKind::TalkGate, anchor);
@@ -439,6 +459,7 @@ impl<'a> MainShape<'a> {
         let Some(talk) = self.talk_of(content) else {
             return Vec::new();
         };
+
         if talk.begin_cond_comb == LogicType::Or {
             return Vec::new();
         }
@@ -450,12 +471,15 @@ impl<'a> MainShape<'a> {
             else {
                 continue;
             };
+
             if needed == step {
                 continue;
             }
+
             if state == QuestState::Unfinished && self.ordered(needed, step) {
                 gates.push(Some(needed));
             }
+
             if state == QuestState::Finished && self.ordered(step, needed) {
                 gates.push(None);
             }
@@ -469,6 +493,7 @@ impl<'a> MainShape<'a> {
             return None;
         }
         let talk = u32::try_from(*content.params.first()?).ok()?;
+
         self.tables.talk.talks.get(TalkId(talk))
     }
 
@@ -479,9 +504,11 @@ impl<'a> MainShape<'a> {
             let Some(row) = self.tables.talk.talks.get(talk) else {
                 continue;
             };
+
             if row.begin_cond_comb != LogicType::Or {
                 continue;
             }
+
             let live: BTreeSet<QuestId> = row
                 .begin_cond
                 .iter()
@@ -514,14 +541,14 @@ impl<'a> MainShape<'a> {
             .collect()
     }
 
-    /// D3: `QUEST_CONTENT_QUEST_STATE_EQUAL` on a step of this main the rows make impossible or
-    /// immediate.
+    /// `QUEST_CONTENT_QUEST_STATE_EQUAL` that the rows make impossible or immediate.
     fn state_contents(&self) -> Vec<ShapeFinding> {
         let mut found = Vec::new();
         for &step in self.steps {
             let Some(row) = self.row(step) else {
                 continue;
             };
+
             for (index, content) in row.finish_cond.iter().enumerate() {
                 if let Some(finding) = self.state_finish(row, content) {
                     let blocking =
@@ -529,6 +556,7 @@ impl<'a> MainShape<'a> {
                     found.push(ShapeFinding { blocking, ..finding });
                 }
             }
+
             for (index, content) in row.fail_cond.iter().enumerate() {
                 if let Some(finding) = self.state_fail(row, content) {
                     let blocking =
@@ -586,22 +614,25 @@ impl<'a> MainShape<'a> {
         in_main.then_some((watched, state))
     }
 
-    /// D4: a step failed by the talk that finishes a sibling the rows order it against.
+    /// A step failed by the talk that finishes a sibling the rows order it against.
     fn branch_talks(&self) -> Vec<ShapeFinding> {
         let mut found = Vec::new();
         for &step in self.steps {
             let Some(row) = self.row(step) else {
                 continue;
             };
+
             for content in &row.fail_cond {
                 if content.kind.known() != Some(QuestContentType::CompleteTalk) {
                     continue;
                 }
+
                 for &sibling in self.steps.iter().filter(|&&sibling| sibling != step) {
                     let finishes = self
                         .row(sibling)
                         .is_some_and(|sibling| sibling.finish_cond.contains(content));
                     let ordered = self.ordered(step, sibling) || self.ordered(sibling, step);
+
                     if finishes && ordered {
                         found.push(self.finding(step, ShapeKind::BranchTalk, Some(sibling)));
                     }
@@ -612,7 +643,7 @@ impl<'a> MainShape<'a> {
         found
     }
 
-    /// D5: `finishParent` steps the rows chain, so only the first can ever end the main.
+    /// `finishParent` steps the rows chain, so only the first can ever end the main.
     fn unreachable_finish_parents(&self) -> Vec<ShapeFinding> {
         let ends: BTreeSet<QuestId> = self
             .steps
@@ -624,7 +655,7 @@ impl<'a> MainShape<'a> {
         self.serialized(&ends, ShapeKind::UnreachableFinishParent)
     }
 
-    /// D7: steps sharing a `subIdSet` that the rows serialize.
+    /// Steps sharing a `subIdSet` that the rows serialize.
     fn serialized_sub_id_sets(&self) -> Vec<ShapeFinding> {
         let mut sets: BTreeMap<u32, BTreeSet<QuestId>> = BTreeMap::new();
         for &step in self.steps {
@@ -634,21 +665,24 @@ impl<'a> MainShape<'a> {
         }
 
         let groups = sets.values();
+
         groups
             .flat_map(|group| self.serialized(group, ShapeKind::SerializedSubIdSet))
             .collect()
     }
 
-    /// D8: a hidden step finished by a world event, on a chain-shaped seed row.
+    /// A hidden step finished by a world event, on a chain-shaped seed row.
     fn hidden_world_steps(&self) -> Vec<ShapeFinding> {
         let mut found = Vec::new();
         for (index, &step) in self.steps.iter().enumerate() {
             let Some(row) = self.row(step) else {
                 continue;
             };
+
             let previous = index.checked_sub(1).map(|index| self.steps[index]);
             let hidden = row.show_type == QuestShowType::Hidden;
             let by_world = row.finish_cond.iter().any(is_world_event);
+
             if hidden && by_world && is_chain_shaped(row, previous) {
                 found.push(self.finding(step, ShapeKind::HiddenWorldStep, None));
             }
@@ -657,23 +691,27 @@ impl<'a> MainShape<'a> {
         found
     }
 
-    /// D9: a fail on the entrance finished, which a chain through a rowless step cannot order.
+    /// A fail on the entrance finished, which a chain through a rowless step cannot order.
     fn fails_past_rowless(&self) -> Vec<ShapeFinding> {
         let Some((&entrance, rest)) = self.steps.split_first() else {
             return Vec::new();
         };
+
         let mut found = Vec::new();
         for &step in rest {
             let Some(row) = self.row(step) else {
                 continue;
             };
+
             let Some(before) = self.before.get(&step) else {
                 continue;
             };
+
             let passes_rowless = before.iter().any(|&quest| self.is_rowless(quest));
             if before.contains(&entrance) || !passes_rowless {
                 continue;
             }
+
             for (index, content) in row.fail_cond.iter().enumerate() {
                 if self.watched(content) == Some((entrance, QuestState::Finished)) {
                     let mut fails = self.finding(step, ShapeKind::FailPastRowless, Some(entrance));
@@ -699,10 +737,12 @@ impl<'a> MainShape<'a> {
             let Some(row) = self.row(step) else {
                 continue;
             };
+
             for (index, content) in row.fail_cond.iter().enumerate() {
                 let Some((watched, QuestState::Unfinished)) = self.watched(content) else {
                     continue;
                 };
+
                 if watched != step && self.co_accepted(step, watched, found) {
                     let mut fail = self.finding(step, ShapeKind::FailOnCoAccepted, Some(watched));
                     fail.blocking = self.failed_by(row, index);
@@ -720,10 +760,12 @@ impl<'a> MainShape<'a> {
             let accept = self.row(quest)?.accept.as_ref()?;
             Some((accept.cond_comb, &accept.conds))
         };
+
         let same_rows = accept(step).is_some() && accept(step) == accept(other);
         let by_rule = found.iter().any(|finding| {
             let derived = finding.kind.strength() == Strength::Derived;
             let anchors = |quest, anchor| finding.quest == quest && finding.anchor == Some(anchor);
+
             derived && (anchors(step, other) || anchors(other, step))
         });
 
@@ -737,11 +779,13 @@ impl<'a> MainShape<'a> {
             let Some(row) = self.row(step).filter(|row| row.accept.is_some()) else {
                 continue;
             };
+
             if self.is_dialog_branch_list(row.finish_cond_comb, &row.finish_cond) {
                 let mut branches = self.finding(step, ShapeKind::DialogBranchAnd, None);
                 branches.blocking = self.on_finish_path(step);
                 found.push(branches);
             }
+
             if self.is_dialog_branch_list(row.fail_cond_comb, &row.fail_cond) {
                 found.push(self.finding(step, ShapeKind::DialogBranchAnd, None));
             }
@@ -755,6 +799,7 @@ impl<'a> MainShape<'a> {
         if comb != LogicType::None || contents.len() < 2 {
             return false;
         }
+
         let talks: Option<Vec<TalkId>> = contents
             .iter()
             .map(|content| self.talk_of(content).map(|talk| talk.id))
@@ -780,6 +825,7 @@ impl<'a> MainShape<'a> {
             let Some(row) = self.tables.talk.talks.get(current) else {
                 continue;
             };
+
             for &next in &row.next_talks {
                 if next != talk && talks.contains(&next) {
                     return true;
@@ -800,11 +846,13 @@ impl<'a> MainShape<'a> {
             let Some(row) = self.row(step).filter(|row| row.accept.is_some()) else {
                 continue;
             };
+
             if self.is_var_branch_list(row.finish_cond_comb, &row.finish_cond) {
                 let mut branches = self.finding(step, ShapeKind::VarBranchAnd, None);
                 branches.blocking = self.on_finish_path(step);
                 found.push(branches);
             }
+
             if self.is_var_branch_list(row.fail_cond_comb, &row.fail_cond) {
                 found.push(self.finding(step, ShapeKind::VarBranchAnd, None));
             }
@@ -818,6 +866,7 @@ impl<'a> MainShape<'a> {
         if comb != LogicType::None || contents.len() < 2 {
             return false;
         }
+
         let talks: Option<Vec<&TalkRow>> = contents
             .iter()
             .map(|content| self.talk_of(content))
@@ -866,6 +915,7 @@ fn state_cond(
     if kind != Some(QuestCondType::StateEqual) {
         return None;
     }
+
     let quest = QuestId(u32::try_from(quest?).ok()?);
     let state = QuestState::from_code(u32::try_from(state?).ok()?)?;
 
@@ -894,6 +944,7 @@ fn is_chain_shaped(row: &SubQuestRow, previous: Option<QuestId>) -> bool {
     let Some(accept) = &row.accept else {
         return false;
     };
+
     let [cond] = &accept.conds[..] else {
         return false;
     };
@@ -920,7 +971,9 @@ mod tests {
         CoAccepted,
     }
 
-    /// A seeded step of main 901 waiting on each of `after` finished; `order` is its last digits.
+    /// A seeded step of main 901 waiting on each of `after` finished.
+    ///
+    /// `order` is its last digits.
     fn step(id: u32, after: &[u32]) -> SubQuestRow {
         let conds = after.iter().map(|&quest| finished(quest)).collect();
         SubQuestRow {
@@ -937,6 +990,7 @@ mod tests {
         let conds = after.iter().map(|&quest| finished(quest)).collect();
         let mut accept = accept(LogicType::None, conds);
         accept.source = OverlaySource::Inferred;
+
         SubQuestRow { accept: Some(accept), ..row }
     }
 
@@ -1022,10 +1076,13 @@ mod tests {
     fn of_kind(tables: &QuestTables, kind: ShapeKind) -> Vec<ShapeFinding> {
         let mut found = shape(tables);
         found.retain(|finding| finding.kind == kind);
+
         found
     }
 
-    /// 90102 adds 1 to 90103's progress as it finishes; 90103 needs 1 and ends the main.
+    /// 90102 adds 1 to 90103's progress as it finishes.
+    ///
+    /// 90103 needs 1 and ends the main.
     fn counter_main(rows: Rows) -> QuestTables {
         let producer = SubQuestRow {
             finish_exec: vec![QuestExec {
@@ -1053,15 +1110,18 @@ mod tests {
             finish_cond: vec![content(QuestContentType::FinishPlot, &[90102, 0])],
             ..step(90102, &[ENTRANCE])
         };
+
         let hidden = SubQuestRow {
             finish_cond: vec![talk_content(90102)],
             finish_parent: true,
             ..step(90103, &[90102])
         };
+
         let hidden = match rows {
             Rows::Chain => hidden,
             Rows::CoAccepted => reshaped(hidden, &[ENTRANCE]),
         };
+
         let talks = vec![talk(90102, LogicType::None, &[90102])];
 
         tables(vec![step(ENTRANCE, &[]), visible, hidden], talks)
@@ -1079,7 +1139,9 @@ mod tests {
         tables(subs, talks)
     }
 
-    /// Hidden 90102 finishes once 90103 has; the chain makes 90103 wait on 90102.
+    /// Hidden 90102 finishes once 90103 has.
+    ///
+    /// The chain makes 90103 wait on 90102.
     fn watcher_main(rows: Rows) -> QuestTables {
         let watcher = SubQuestRow {
             finish_cond: vec![state_content(90103, QuestState::Finished)],
@@ -1102,10 +1164,12 @@ mod tests {
         } else {
             watcher.finish_cond = vec![content];
         }
+
         let watcher = match rows {
             Rows::Chain => watcher,
             Rows::CoAccepted => reshaped(watcher, &[]),
         };
+
         let end = SubQuestRow { finish_parent: true, ..step(90103, &[90102]) };
 
         tables(vec![step(ENTRANCE, &[]), watcher, end], Vec::new())
@@ -1141,7 +1205,9 @@ mod tests {
         tables(vec![step(ENTRANCE, &[]), first, second], Vec::new())
     }
 
-    /// 90102 fails once 90103 has finished; the chain accepts 90103 after 90102.
+    /// 90102 fails once 90103 has finished.
+    ///
+    /// The chain accepts 90103 after 90102.
     fn lost_fail_main(rows: Rows) -> QuestTables {
         let failing = SubQuestRow {
             fail_cond: vec![state_content(90103, QuestState::Finished)],
@@ -1182,17 +1248,21 @@ mod tests {
         tables(vec![step(ENTRANCE, &[]), hidden], Vec::new())
     }
 
-    /// 90103 fails once the rowless entrance has finished; its chain stops at the rowless 90102.
+    /// 90103 fails once the rowless entrance has finished.
+    ///
+    /// Its chain stops at the rowless 90102.
     fn rowless_entrance_main(rows: Rows) -> QuestTables {
         let rowless = |id| SubQuestRow { accept: None, ..step(id, &[]) };
         let failing = SubQuestRow {
             fail_cond: vec![state_content(ENTRANCE, QuestState::Finished)],
             ..step(90103, &[90102])
         };
+
         let failing = match rows {
             Rows::Chain => failing,
             Rows::CoAccepted => reshaped(failing, &[]),
         };
+
         let end = SubQuestRow { finish_parent: true, ..step(90104, &[90103]) };
 
         tables(
@@ -1211,7 +1281,9 @@ mod tests {
         }
     }
 
-    /// Talk 90110's dialog branches into 90111 or 90112; 90111 runs on into `after_first`.
+    /// Talk 90110's dialog branches into 90111 or 90112.
+    ///
+    /// 90111 runs on into `after_first`.
     fn dialog_branch_main(branching: SubQuestRow, after_first: &[u32]) -> QuestTables {
         let leading = |id, next_talks: &[u32]| TalkRow {
             next_talks: next_talks.iter().copied().map(TalkId).collect(),
@@ -1233,10 +1305,12 @@ mod tests {
             kind: TypeName::Known(QuestCondType::QuestGlobalVarEqual),
             params: vec!["1".into(), value.into()],
         });
+
         let set = |value: &str| TalkExec {
             kind: TypeName::Known(TalkExecType::SetQuestGlobalVar),
             params: vec!["1".into(), value.into()],
         };
+
         row.finish_exec = sets.map(set).into_iter().collect();
 
         row
@@ -1251,7 +1325,9 @@ mod tests {
         tables(vec![step(ENTRANCE, &[]), branching], talks)
     }
 
-    /// 90102 fails while 90103 runs; both end the main, so the rules co-accept the two.
+    /// 90102 fails while 90103 runs.
+    ///
+    /// Both end the main, so the rules co-accept the two.
     fn live_fail_main(rows: Rows) -> QuestTables {
         let failing = SubQuestRow {
             finish_parent: true,
@@ -1276,6 +1352,7 @@ mod tests {
             )),
             ..step(90103, &[])
         };
+
         let subs = vec![step(ENTRANCE, &[]), step(90102, &[ENTRANCE]), and_row];
         let tables = tables(
             vec![step(90104, &[])].into_iter().chain(subs).collect(),
@@ -1363,10 +1440,12 @@ mod tests {
             finish_cond: vec![content(QuestContentType::FinishPlot, &[90102, 0])],
             ..step(90102, &[ENTRANCE])
         };
+
         let side = SubQuestRow {
             finish_cond: vec![talk_content(90102)],
             ..step(90103, &[90102])
         };
+
         let end = SubQuestRow { finish_parent: true, ..step(90104, &[90102]) };
         let talks = vec![talk(90102, LogicType::None, &[90102])];
         let tables = tables(vec![step(ENTRANCE, &[]), visible, side, end], talks);
@@ -1537,6 +1616,7 @@ mod tests {
             finish_parent: true,
             ..step(90102, &[ENTRANCE])
         };
+
         let tables = dialog_branch_main(failing, &[]);
 
         let found = of_kind(&tables, ShapeKind::DialogBranchAnd);
@@ -1582,6 +1662,7 @@ mod tests {
             finish_parent: true,
             ..step(90102, &[ENTRANCE])
         };
+
         let tables = var_branch_main(failing);
 
         let found = of_kind(&tables, ShapeKind::VarBranchAnd);

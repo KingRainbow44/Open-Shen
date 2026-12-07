@@ -21,8 +21,8 @@ use open_shen_resources::{
     SceneRow, SceneTables, ServerBuffType, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, DropId, DungeonId, ElementType, FightProp, GadgetId, GroupId, Guid, ItemId,
-    LifeState, MonsterId, PointId, QuestId, SceneId, SceneType, SkillDepotId, SkillId, Uid,
+    AvatarId, ClientSeq, DropId, DungeonId, ElementType, FightProp, GadgetId, GroupId, Guid,
+    ItemId, LifeState, MonsterId, PointId, QuestId, SceneId, SceneType, SkillDepotId, SkillId, Uid,
     UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{
@@ -39,7 +39,12 @@ use open_shen_world_scene::enter::{
 };
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, scene_entity};
 
-use crate::candidate::{CandidateMember, CandidateTeam, MemberState};
+use crate::{
+    CandidateTeamChanged, DungeonLeft, DungeonScene, DungeonSettled, DungeonStarted,
+    DungeonStatueClaimed, EnterPlan, TowerEnterFailed, TowerTeamSetUp,
+    candidate::CandidateTeamStarted,
+    candidate::{CandidateMember, CandidateTeam, MemberState},
+};
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
@@ -73,7 +78,7 @@ pub(crate) const TEAM_JUMP: DungeonId = DungeonId(16);
 pub(crate) const FOGGY: DungeonId = DungeonId(17);
 /// As `FIGHT`, with `isBanDieOptionReviveAfterSettle`.
 pub(crate) const BANNED: DungeonId = DungeonId(18);
-/// Co-op; official lists an invitee its activity check refuses as invalid.
+/// Co-op: an invitee its activity check refuses is listed as invalid.
 pub(crate) const HACHI_DUNGEON: DungeonId = DungeonId(19);
 /// As `FIGHT`, an Imaginarium Theater act with `DUNGEON_FORBID_MP_ACTIVITY`.
 pub(crate) const THEATER: DungeonId = DungeonId(20);
@@ -178,6 +183,7 @@ fn record<E: Event + Clone>(world: &mut World, event: &E) {
     if !world.contains_resource::<Recorded<E>>() {
         world.insert_resource(Recorded::<E>(Vec::new()));
     }
+
     world.resource_mut::<Recorded<E>>().0.push(event.clone());
 
     let name = std::any::type_name::<E>()
@@ -192,20 +198,20 @@ const TEST_PLUGIN: Plugin = Plugin {
     api: 1,
     build: |r| {
         r.add(crate::PLUGIN);
-        r.on_event(record::<crate::DungeonSettled>);
-        r.on_event(record::<crate::DungeonStarted>);
-        r.on_event(record::<crate::DungeonLeft>);
-        r.on_event(record::<crate::DungeonStatueClaimed>);
-        r.on_event(record::<crate::candidate::CandidateTeamStarted>);
-        r.on_event(record::<crate::TowerEnterFailed>);
-        r.on_event(record::<crate::TowerTeamSetUp>);
+        r.on_event(record::<DungeonSettled>);
+        r.on_event(record::<DungeonStarted>);
+        r.on_event(record::<DungeonLeft>);
+        r.on_event(record::<DungeonStatueClaimed>);
+        r.on_event(record::<CandidateTeamStarted>);
+        r.on_event(record::<TowerEnterFailed>);
+        r.on_event(record::<TowerTeamSetUp>);
         r.on_event(team_info);
         r.on_event(field_tower_team);
     },
 };
 
 /// The seam's quest team lock, so a tower team change reaches the field.
-fn field_tower_team(world: &mut World, set_up: &crate::TowerTeamSetUp) {
+fn field_tower_team(world: &mut World, set_up: &TowerTeamSetUp) {
     let index = world.resource::<GuidIndex>();
     let avatars: Vec<Entity> = set_up
         .guids
@@ -213,6 +219,7 @@ fn field_tower_team(world: &mut World, set_up: &crate::TowerTeamSetUp) {
         .filter_map(|guid| index.get(*guid))
         .collect();
     let player = world.resource::<PlayerIndex>().get(set_up.uid);
+
     if let (Some(player), Some(&current)) = (player, avatars.first()) {
         crate::tower::field_team(world, player).unwrap();
         world
@@ -222,7 +229,7 @@ fn field_tower_team(world: &mut World, set_up: &crate::TowerTeamSetUp) {
 }
 
 /// The seam's info notify, so tests can see where it lands among the team's packets.
-fn team_info(world: &mut World, _: &crate::CandidateTeamChanged) {
+fn team_info(world: &mut World, _: &CandidateTeamChanged) {
     let notify = DungeonCandidateTeamInfoNotify::default();
     send(world, Recipient::Players(Vec::new()), notify);
 }
@@ -290,6 +297,7 @@ fn scene_tables(dungeon_subtype: &str) -> SceneTables {
         group_ids: vec![REFRESH_GROUP_ID],
         ..point(kind, tran_pos)
     };
+
     let dungeon_points = ScenePoints {
         points: [
             (
@@ -307,6 +315,7 @@ fn scene_tables(dungeon_subtype: &str) -> SceneTables {
         ]
         .into(),
     };
+
     SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         points: [(BIG_WORLD, world_points), (DUNGEON_SCENE, dungeon_points)].into(),
@@ -334,6 +343,7 @@ fn dungeon_tables() -> DungeonTables {
         cond_type: cond_type.to_owned(),
         param: vec![param, 0, 0],
     };
+
     let quest = || cond("DUNGEON_COND_FINISH_QUEST", QUEST.0);
     let passes = vec![
         DungeonPassRow {
@@ -443,6 +453,7 @@ fn dungeon_tables() -> DungeonTables {
         challenge_type: "CHALLENGE_KILL_COUNT_IN_TIME".to_owned(),
         ..DungeonChallengeRow::default()
     };
+
     DungeonTables {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),
         passes: ResourceTable::from_rows("DungeonPassExcelConfigData.json", passes).unwrap(),
@@ -471,6 +482,7 @@ fn const_values() -> ConstValues {
             &["2000", "200", "8", "60", "50,100,100,150,200,200"],
         ),
     ];
+
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
 }
 
@@ -480,6 +492,7 @@ fn avatar_tables() -> AvatarTables {
         energy_skill,
         ..AvatarSkillDepotRow::default()
     };
+
     let skill =
         |id, cost_elem_type| AvatarSkillRow { id, cost_elem_type, ..AvatarSkillRow::default() };
     let depots = vec![
@@ -490,6 +503,7 @@ fn avatar_tables() -> AvatarTables {
         skill(SkillId(10301), ElementType::Fire),
         skill(SkillId(10302), ElementType::Ice),
     ];
+
     AvatarTables {
         skill_depots: ResourceTable::from_rows("AvatarSkillDepotExcelConfigData.json", depots)
             .unwrap(),
@@ -505,6 +519,7 @@ fn pack(dungeon_subtype: &str) -> ResourcePack {
         level_entities: [level(FIRE_LEVEL), level(WATER_LEVEL), level(MONTHLY_LEVEL)].into(),
         ..AbilityTables::default()
     });
+
     pack.set_avatar(avatar_tables());
     pack.set_weapon(WeaponTables::default());
     let team_buff = |id: BuffId| BuffRow {
@@ -513,12 +528,14 @@ fn pack(dungeon_subtype: &str) -> ResourcePack {
         time_s: -1.0,
         ..BuffRow::default()
     };
+
     let buffs = vec![team_buff(BLESSING), team_buff(FEAST)];
     pack.set_item(ItemTables {
         const_values: const_values(),
         buffs: ResourceTable::from_rows("ServerBuffExcelConfigData.json", buffs).unwrap(),
         ..ItemTables::default()
     });
+
     pack.set_scene(scene_tables(dungeon_subtype));
     pack.set_gadget(GadgetTables::default());
     let slime = MonsterRow {
@@ -527,13 +544,16 @@ fn pack(dungeon_subtype: &str) -> ResourcePack {
         equips: vec![GadgetId(0), GadgetId(0)],
         ..MonsterRow::default()
     };
+
     pack.set_monster(MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", vec![slime]).unwrap(),
         ..MonsterTables::default()
     });
+
     pack.set_npc(NpcTables::default());
     pack.set_drops(DropTables::default());
     pack.set_dungeon(dungeon_tables());
+
     pack
 }
 
@@ -574,6 +594,7 @@ fn sources() -> Vec<(String, Vec<u8>)> {
             "replacements = {}".to_owned(),
         ),
     ];
+
     files
         .into_iter()
         .map(|(path, source)| (path, source.into_bytes()))
@@ -617,6 +638,7 @@ impl Harness {
             ]
             .concat(),
         };
+
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(
@@ -637,6 +659,7 @@ impl Harness {
             data: Arc::new(pack(dungeon_subtype)),
             now: START,
         };
+
         let layouts = [
             (BIG_WORLD, layout(2000.0)),
             (DUNGEON_SCENE, layout(1000.0)),
@@ -651,18 +674,21 @@ impl Harness {
             world.insert_resource(Sequence::default());
             world.insert_resource(SceneLayouts(Arc::new(layouts.into())));
         });
+
         let mut harness = Self {
             world: parts.world,
             registry,
             react: parts.react,
             unread: Vec::new(),
         };
+
         harness.restore(OWNER, WorldRole::Owner);
         harness.give_team(OWNER);
         let player = harness.player(OWNER);
         let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut harness.world, player, login).unwrap();
         harness.arrive(OWNER);
+
         harness
     }
 
@@ -679,6 +705,7 @@ impl Harness {
     pub fn snapshot(&mut self, uid: Uid) -> SaveEnvelope {
         let player = self.player(uid);
         let registry = self.registry.clone();
+
         snapshot(&mut self.world, registry.persist(), player)
             .unwrap()
             .envelope
@@ -702,8 +729,10 @@ impl Harness {
             reason: TransferReason::TeamJoin,
             from: ArrivalFrom::Elsewhere,
         };
+
         begin_arrival(&mut self.world, player, arrival).unwrap();
         self.arrive(uid);
+
         player
     }
 
@@ -730,6 +759,7 @@ impl Harness {
             skill_depot_id: depot.0,
             ..SceneAvatarInfo::default()
         };
+
         let mut entry = self.world.entity_mut(avatar);
         let mut props = FightProps::default();
         {
@@ -738,6 +768,7 @@ impl Harness {
             PropSources::set(&mut sources, PropSource::Base, base);
             refresh(&mut props, &sources);
         }
+
         entry.insert((
             Avatar { avatar_id: AvatarId(10000000 + n) },
             AvatarSceneInfo(info),
@@ -745,6 +776,7 @@ impl Harness {
             Life::ALIVE,
             HpGuards::default(),
         ));
+
         avatar
     }
 
@@ -756,9 +788,9 @@ impl Harness {
         scene_entity(&self.world, DUNGEON_SCENE)
     }
 
-    pub fn instance(&self) -> &crate::DungeonScene {
+    pub fn instance(&self) -> &DungeonScene {
         let scene = self.dungeon_scene().unwrap();
-        self.world.get::<crate::DungeonScene>(scene).unwrap()
+        self.world.get::<DungeonScene>(scene).unwrap()
     }
 
     pub fn entering(&self, uid: Uid) -> Option<Entering> {
@@ -771,19 +803,23 @@ impl Harness {
         self.finish_scene(uid, token);
     }
 
-    /// The first two handshake requests; the player joined the scene, `EnterSceneDoneReq` unsent.
+    /// The first two handshake requests.
+    ///
+    /// The player joined the scene, `EnterSceneDoneReq` unsent.
     pub fn init_scene(&mut self, uid: Uid) -> u32 {
         let token = self.entering(uid).expect("a transfer in progress").token.0;
         let ready = EnterSceneReadyReq {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         let ready: EnterSceneReadyRsp = self.request(uid, ready);
         assert_eq!(ready.retcode, 0);
         let init = SceneInitFinishReq {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         };
+
         let init: SceneInitFinishRsp = self.request(uid, init);
         assert_eq!(init.retcode, 0);
 
@@ -796,12 +832,14 @@ impl Harness {
             enter_scene_token: token,
             ..EnterSceneDoneReq::default()
         };
+
         let done: EnterSceneDoneRsp = self.request(uid, done);
         assert_eq!(done.retcode, 0);
         let post = PostEnterSceneReq {
             enter_scene_token: token,
             ..PostEnterSceneReq::default()
         };
+
         let post: PostEnterSceneRsp = self.request(uid, post);
         assert_eq!(post.retcode, 0);
     }
@@ -811,13 +849,14 @@ impl Harness {
         self.enter_together(&[uid], dungeon)
     }
 
-    /// One plan takes `uids` in, the first the creator, as a candidate team would; all arrive.
+    /// One plan takes `uids` in, the first the creator, as a candidate team would, and all arrive.
     pub fn enter_together(&mut self, uids: &[Uid], dungeon: DungeonId) -> Entity {
         let team = uids.len() > 1;
         if team {
             self.form_team(uids, dungeon);
         }
-        let plan = crate::EnterPlan {
+
+        let plan = EnterPlan {
             dungeon_id: dungeon,
             entry_point: Some((BIG_WORLD, ENTRANCE)),
             arrival: None,
@@ -828,10 +867,12 @@ impl Harness {
         if team {
             *self.world.resource_mut::<CandidateTeam>() = CandidateTeam::default();
         }
+
         self.settle();
         for uid in uids {
             self.arrive(*uid);
         }
+
         scene
     }
 
@@ -857,15 +898,18 @@ impl Harness {
         let ctx = HandlerCtx {
             uid,
             player: self.player(uid),
-            client_seq: open_shen_types::ClientSeq(1),
+            client_seq: ClientSeq(1),
             sent_ms: None,
         };
+
         let registry = self.registry.clone();
         let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
             panic!("no request handler for {:?}", Q::KIND);
         };
+
         let packet = handler(&mut self.world, &ctx, req.into());
         self.settle();
+
         P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
     }
 
@@ -874,8 +918,10 @@ impl Harness {
         if let Some(loaded) = open_shen_world_group::find_group(&self.world, scene, group) {
             return loaded;
         }
+
         let loaded = load_group(&mut self.world, scene, group, GroupOrigin::Block).unwrap();
         self.settle();
+
         loaded
     }
 
@@ -884,8 +930,10 @@ impl Harness {
         if let Some(group) = open_shen_world_group::find_group(&self.world, scene, GroupId(7)) {
             return group;
         }
+
         let group = load_group(&mut self.world, scene, GroupId(7), GroupOrigin::Block).unwrap();
         self.settle();
+
         group
     }
 
@@ -915,6 +963,7 @@ impl Harness {
     pub fn advance(&mut self, by: Duration) {
         let step = Duration::from_secs(1);
         let mut left = by;
+
         while !left.is_zero() {
             let now = self
                 .world
@@ -950,6 +999,7 @@ impl Harness {
             .into_iter()
             .partition(|entry| entry.packet.kind() == M::KIND);
         self.unread = rest;
+
         wanted
             .into_iter()
             .map(|entry: Outbound| {

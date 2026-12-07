@@ -21,6 +21,12 @@ use open_shen_resources::{
 };
 use open_shen_types::{AvatarId, ItemCount, ItemId, ItemType, RewardId, SceneId, Uid, UnixMillis};
 
+use crate::{
+    AddHomeExp, EnterHome, FriendEnterHomeOptionChanged, HomeCreated, HomeUnlocksChanged,
+    OPEN_STATE, OPEN_STATE_AVATAR, OPEN_STATE_ENTER, blueprint::AwayOwnerCall,
+    blueprint::BlueprintCall, make::MakeSlotsChanged, make::SendFurnitureHelp,
+};
+
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
@@ -115,6 +121,7 @@ fn item_tables() -> ItemTables {
         name: name.to_owned(),
         value: values.iter().map(u32::to_string).collect(),
     };
+
     let constants = vec![
         constant("CONST_VALUE_HOME_RESOURCE_PRODUCE_INTERVAL", &[3600, 3600]),
         constant("CONST_VALUE_HOME_RESOURCE_BASE_VALUE", &[COIN_BASE]),
@@ -139,6 +146,7 @@ fn item_tables() -> ItemTables {
     ]);
     let furniture =
         [CHAIR, TABLE].map(|id| FurnitureRow { id, stack_limit: 9999, ..FurnitureRow::default() });
+
     ItemTables {
         const_values: ConstValues::from_rows("constants", constants).unwrap(),
         materials: Table::from_rows("materials", materials).unwrap(),
@@ -155,15 +163,12 @@ fn avatar_tables() -> AvatarTables {
         life_effect_params: ["10000", "1,4,9", "0.5", "", ""].map(str::to_owned).into(),
         ..ProudSkillRow::default()
     };
+
     let closed = |id: OpenStateId| OpenStateRow { id: id.0, ..OpenStateRow::default() };
-    let open_states = [
-        crate::OPEN_STATE,
-        crate::OPEN_STATE_ENTER,
-        crate::OPEN_STATE_AVATAR,
-    ]
-    .map(closed);
+    let open_states = [OPEN_STATE, OPEN_STATE_ENTER, OPEN_STATE_AVATAR].map(closed);
     let fetter_levels =
         (1..=10).map(|fetter_level| FetterLevelRow { fetter_level, need_exp: 1000 });
+
     AvatarTables {
         avatars: Table::from_rows("avatars", vec![avatar(COMPANION), avatar(RETURNER)]).unwrap(),
         proud_skills: Table::from_rows("proud skills", vec![returner]).unwrap(),
@@ -180,6 +185,7 @@ fn home_tables() -> HomeTables {
         world_scene_id: SceneId(2000 + id),
         ..HomeModuleRow::default()
     };
+
     let level = |level, coin_cap, slots, reward_id| HomeLevelRow {
         level,
         exp: 300,
@@ -190,12 +196,14 @@ fn home_tables() -> HomeTables {
         reward_id,
         ..HomeLevelRow::default()
     };
+
     let comfort = |level_id, comfort, home_coin_produce_rate| HomeComfortLevelRow {
         level_id,
         comfort,
         home_coin_produce_rate,
         companionship_exp_produce_rate: FETTER_RATE,
     };
+
     let make = |config_id, furniture_item_id, exp| FurnitureMakeRow {
         config_id,
         furniture_item_id,
@@ -206,6 +214,7 @@ fn home_tables() -> HomeTables {
         max_accelerate_secs: MAX_ACCELERATE_SECS,
         quick_fetch_material_num: 1,
     };
+
     let event = |event_id, order| HomeEventRow {
         event_id,
         event_type: HomeEventType::Reward,
@@ -215,21 +224,25 @@ fn home_tables() -> HomeTables {
         reward_id: EVENT_REWARD,
         ..HomeEventRow::default()
     };
+
     let npc = HomeNpcRow {
         avatar_id: COMPANION,
         talk_ids: vec![6900301, 6900302],
         ..HomeNpcRow::default()
     };
+
     let furniture = HomeFurnitureRow {
         id: TABLE,
         furn_types: vec![9002],
         ..HomeFurnitureRow::default()
     };
+
     let special = |id, kind: &str| HomeFurnitureRow {
         id,
         special_furniture_type: kind.to_owned(),
         ..HomeFurnitureRow::default()
     };
+
     let animal = HomeAnimalRow { furniture_id: ANIMAL, ..HomeAnimalRow::default() };
     let blueprint_slots = (1..=3).map(|slot_id| HomeBlueprintSlotRow { slot_id });
     let furniture_type = HomeFurnitureTypeRow { type_id: 9002, type_category_id: 1 };
@@ -238,6 +251,7 @@ fn home_tables() -> HomeTables {
         material_list: vec![WoodMaterial { item: PINE, cost: 3, gain: 1 }],
         exchange_limit: WOOD_LIMIT,
     };
+
     HomeTables {
         suites: Table::from_rows("suites", vec![FurnitureSuiteRow { suite_id: SUITE }]).unwrap(),
         modules: Table::from_rows(
@@ -331,9 +345,11 @@ fn test_pack() -> ResourcePack {
         weapons: Table::from_rows("weapons", vec![blade]).unwrap(),
         ..WeaponTables::default()
     });
+
     pack.set_item(item_tables());
     pack.set_home(home_tables());
     pack.set_drops(drop_tables());
+
     pack
 }
 
@@ -356,15 +372,15 @@ const TEST_PLUGIN: Plugin = Plugin {
     api: 1,
     build: |registrar| {
         registrar.add(crate::PLUGIN);
-        registrar.on_intent(record::<crate::AddHomeExp>);
-        registrar.on_intent(record::<crate::make::SendFurnitureHelp>);
-        registrar.on_event(record_event::<crate::make::MakeSlotsChanged>);
-        registrar.on_intent(record::<crate::EnterHome>);
-        registrar.on_intent(record::<crate::blueprint::BlueprintCall>);
-        registrar.on_intent(record::<crate::blueprint::AwayOwnerCall>);
-        registrar.on_event(record_event::<crate::HomeCreated>);
-        registrar.on_event(record_event::<crate::HomeUnlocksChanged>);
-        registrar.on_event(record_event::<crate::FriendEnterHomeOptionChanged>);
+        registrar.on_intent(record::<AddHomeExp>);
+        registrar.on_intent(record::<SendFurnitureHelp>);
+        registrar.on_event(record_event::<MakeSlotsChanged>);
+        registrar.on_intent(record::<EnterHome>);
+        registrar.on_intent(record::<BlueprintCall>);
+        registrar.on_intent(record::<AwayOwnerCall>);
+        registrar.on_event(record_event::<HomeCreated>);
+        registrar.on_event(record_event::<HomeUnlocksChanged>);
+        registrar.on_event(record_event::<FriendEnterHomeOptionChanged>);
     },
 };
 
@@ -402,6 +418,7 @@ impl Harness {
             data: Arc::new(test_pack()),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -409,6 +426,7 @@ impl Harness {
             react: parts.react,
             player: Entity::PLACEHOLDER,
         };
+
         harness.player = harness
             .registry
             .restore_player(
@@ -433,6 +451,7 @@ impl Harness {
                 AddNotify::Skip,
             );
         }
+
         let returner = avatar::by_id(&harness.world, harness.player, RETURNER).unwrap();
         let mut depots = harness.world.get_mut::<AvatarDepots>(returner).unwrap();
         let current = depots.current;
@@ -440,6 +459,7 @@ impl Harness {
         state.inherent_proud.insert(ProudSkillId(RETURN_SKILL));
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -524,6 +544,7 @@ impl Harness {
             .unwrap();
         self.settle();
         self.sent();
+
         player
     }
 

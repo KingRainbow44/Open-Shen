@@ -35,7 +35,7 @@ impl PointList {
 
 const RESET_BANNED: &str = "way points wait for an arrival after a reset";
 
-/// Appends the point once; true when it is new.
+/// Appends the point once, true when it is new.
 fn activate(
     world: &mut World,
     player: Entity,
@@ -57,15 +57,18 @@ fn activate(
     if list == PointList::Way && instance.reset_ban {
         return Err(DungeonError::Rejected(RESET_BANNED));
     }
+
     let points = match list {
         PointList::Way => &mut instance.way_points,
         PointList::SlipRevive => &mut instance.slip_points,
     };
+
     let added = !points.contains(&point_id);
     if added {
         points.push(point_id);
         list.stamp(&mut instance, now_s);
     }
+
     Ok((scene, added))
 }
 
@@ -85,6 +88,7 @@ pub(crate) fn on_way_point_activate(
         }
         Err(error) => error.retcode(),
     };
+
     DungeonWayPointActivateRsp {
         retcode: retcode.0,
         way_point_id: req.way_point_id,
@@ -102,6 +106,7 @@ pub(crate) fn on_slip_revive_point_activate(
         Ok(_) => Retcode::SUCC,
         Err(error) => error.retcode(),
     };
+
     DungeonSlipRevivePointActivateRsp {
         retcode: retcode.0,
         slip_revive_point_id: req.slip_revive_point_id,
@@ -109,7 +114,7 @@ pub(crate) fn on_slip_revive_point_activate(
     }
 }
 
-/// Lua `ActivateDungeonCheckPoint`: official activations with repeats allowed, keyed by scene.
+/// Lua `ActivateDungeonCheckPoint`: activations with repeats allowed, keyed by scene.
 pub fn activate_check_point(
     world: &mut World,
     scene: Entity,
@@ -124,6 +129,7 @@ pub fn activate_check_point(
         Some(ScenePointKind::DungeonSlipRevivePoint) => PointList::SlipRevive,
         _ => return Err(DungeonError::BadPoint(point_id, scene_id)),
     };
+
     if list == PointList::Way && banned {
         return Err(DungeonError::Rejected(RESET_BANNED));
     }
@@ -136,14 +142,16 @@ pub fn activate_check_point(
         PointList::Way => &mut instance.way_points,
         PointList::SlipRevive => &mut instance.slip_points,
     };
+
     let known = points.contains(&point_id);
-    // Official stamps a known point again, which makes it the newest.
+    // A known point is stamped again, which makes it the newest.
     points.retain(|point| *point != point_id);
     points.push(point_id);
     list.stamp(&mut instance, now_s);
     if list == PointList::Way && !known {
         broadcast_new_point(world, scene, point_id);
     }
+
     Ok(())
 }
 
@@ -162,16 +170,18 @@ fn broadcast_new_point(world: &mut World, scene: Entity, point_id: PointId) {
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
+
     let notify = DungeonWayPointNotify {
         active_way_point_list: vec![point_id.0],
         is_add: true,
         ..DungeonWayPointNotify::default()
     };
+
     let players = instance.players.clone();
     send(world, Recipient::Players(players), notify);
 }
 
-/// Official `notifyActivatedWayPoints` at the scene init: the whole list, not an add.
+/// Sends the whole list at the scene init, not an add.
 pub(crate) fn notify_way_points(world: &mut World, scene: Entity, uid: Uid) {
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
@@ -245,6 +255,7 @@ mod tests {
         let scene = harness.dungeon_scene().unwrap();
         let activated = activate_check_point(&mut harness.world, scene, point);
         harness.settle();
+
         activated
     }
 
@@ -354,6 +365,7 @@ mod tests {
             slip_revive_point_id: SLIP_POINT.0,
             ..DungeonSlipRevivePointActivateReq::default()
         };
+
         let rsp: DungeonSlipRevivePointActivateRsp = harness.request(OWNER, req);
 
         assert_eq!(rsp.retcode, 0);

@@ -7,13 +7,14 @@ use crate::api::state;
 use crate::cond::CondCx;
 use crate::state::QuestState;
 
-/// Official `getQuestState`: a quest never accepted, or with no row, reads as `None` (0).
+/// A quest never accepted, or with no row, reads as `None` (0).
 fn named_state(cx: &CondCx, cond: &QuestCond) -> Option<(i64, i64)> {
     let [quest, want, ..] = cond.params[..] else {
         return None;
     };
     let have =
         u32::try_from(quest).map_or(0, |quest| state(cx.world, cx.player, QuestId(quest)).code());
+
     Some((i64::from(have), want))
 }
 
@@ -25,7 +26,7 @@ pub(super) fn state_not_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     named_state(cx, cond).is_some_and(|(have, want)| have != want)
 }
 
-/// 7.2 client's check: `params[0]` started or finished, `params[1]` not ended; missing is quest 0.
+/// 7.2 client's check: `params[0]` started or finished, `params[1]` not ended, missing is quest 0.
 pub(super) fn state_interval(cx: &CondCx, cond: &QuestCond) -> bool {
     let state_of = |index: usize| {
         let quest = cond.params.get(index).copied().unwrap_or(0);
@@ -88,6 +89,7 @@ mod tests {
             params: vec![i64::from(QUEST.0)],
             ..on(QUEST.0, QuestState::None)
         };
+
         assert!(!state_equal(&cx, &short));
         assert!(!state_not_equal(&cx, &short));
     }
@@ -100,6 +102,7 @@ mod tests {
             params: vec![i64::from(QUEST.0), i64::from(NEXT.0)],
             ..QuestCond::default()
         };
+
         let holds = |harness: &Harness| state_interval(&cx(harness), &interval);
         assert!(!holds(&harness));
 
@@ -121,6 +124,7 @@ mod tests {
             params: vec![i64::from(QUEST.0)],
             ..interval.clone()
         };
+
         let empty = QuestCond { params: vec![], ..interval.clone() };
         set_state(&mut harness, QUEST, QuestState::Unfinished);
         assert!(state_interval(&cx(&harness), &short));

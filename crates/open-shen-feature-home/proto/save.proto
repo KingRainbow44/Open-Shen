@@ -1,12 +1,12 @@
 syntax = "proto3";
 package open_shen.feature_home;
 
-// The `feature-home/home` part, after official `PlayerHomeCompBin`.
+// The `feature-home/home` part.
 message HomeCompBin {
   uint32 first_module = 1;
   repeated uint32 modules = 2;
   repeated uint32 seen_modules = 3;
-  // Furniture item ids, as official `unlocked_furniture_id_set`.
+  // Furniture item ids.
   repeated uint32 formulas = 4;
   repeated uint32 suites = 5;
   repeated uint32 bgms = 6;
@@ -29,23 +29,23 @@ message HomeCompBin {
   uint32 unlocked_make_slots = 21;
   bool allow_friend_copy = 22;
   bool need_owner_confirm = 23;
-  // Owner uid to helps this player gave that owner today, official `player_help_map_`.
+  // Owner uid to helps this player gave that owner today.
   map<uint32, uint32> helps_given = 24;
 }
 
-// The `feature-home/make-copy` part on the home root, after official `HomeFurnitureMakeComp`.
+// The `feature-home/make-copy` part on the home root.
 message HomeMakeCopyBin {
   repeated MakeSlotBin slots = 1;
 }
 
-// One wood's count this week, after official `HomeWorldWoodExchangeDataBin`.
+// One wood's count this week.
 message WoodExchangeBin {
   uint32 wood_id = 1;
   uint32 exchanged = 2;
   fixed32 last_refresh_secs = 3;
 }
 
-// A filled blueprint slot with its brief, which officially multiserver holds.
+// A filled blueprint slot with its brief.
 message BlueprintSlotBin {
   uint32 slot_id = 1;
   string share_code = 2;
@@ -53,13 +53,13 @@ message BlueprintSlotBin {
   uint32 scene = 4;
   uint32 block = 5;
   fixed32 created_secs = 6;
-  // Absent is official's default, copies allowed.
+  // Absent means copies are allowed.
   bool deny_copy = 7;
   // The author's code saved from a search; 3.4 has no such slot.
   bool saved_from_other = 8;
 }
 
-// A scene of the owner's home entered, after official `PlayerHomeSceneBin`.
+// A scene of the owner's home entered.
 message PlayerHomeSceneBin {
   uint32 module = 1;
   uint32 scene = 2;
@@ -70,7 +70,7 @@ message PlayerHomeSceneBin {
 message AccrualBin {
   uint32 stored = 1;
   fixed32 last_secs = 2;
-  // False until the open state starts it, as official `last_refresh_time` 0.
+  // False until the open state starts it.
   bool started = 3;
 }
 
@@ -115,14 +115,14 @@ message RewardEventBin {
   uint32 guid = 4;
 }
 
-// The cached home facts, after official `HomeSnapshotBin`.
+// The cached home facts.
 message HomeSnapshotBin {
   uint32 cur_module = 1;
   reserved 2;
   uint32 trust_level = 3;
   repeated uint32 deployed = 4;
   repeated SceneSuitesBin suites = 5;
-  // Module id to comfort, every module 052 reported.
+  // Module id to comfort, every module world-home reported.
   map<uint32, uint32> module_comfort = 6;
   // Furniture item id to its placed count in the current module.
   map<uint32, uint32> furniture_counts = 7;
@@ -131,7 +131,7 @@ message HomeSnapshotBin {
   uint32 room_scene = 9;
   repeated uint32 block_comfort = 10;
   uint32 room_comfort = 11;
-  // Suite ids every arrangement save held, as official `arrangement_furniture_suite_id_list`.
+  // Suite ids every arrangement save held.
   repeated uint32 arranged_suites = 12;
   // The encoded `HomeMarkPointNotify` the owner last left the home with.
   bytes mark_points = 13;

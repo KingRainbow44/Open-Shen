@@ -23,14 +23,17 @@ fn state_changed(content: &QuestContent, event: &ContentEvent, equal: bool) -> O
     let ContentEvent::QuestState { quest, state } = *event else {
         return None;
     };
+
     let (named, want) = named(content)?;
     let is = i64::from(state.code()) == want;
+
     (named == quest && is == equal).then_some(Step::Set(1))
 }
 
 fn state_holds(cx: &ContentCx, content: &QuestContent, equal: bool) -> Option<u32> {
     let (quest, want) = named(content)?;
     let is = i64::from(state(cx.world, cx.player, quest).code()) == want;
+
     (is == equal).then_some(1)
 }
 
@@ -76,13 +79,15 @@ pub(super) fn parent_quest_state_equal(
         return None;
     };
     let (named, want) = named_main(content)?;
+
     (named == main && i64::from(state.code()) == want).then_some(Step::Set(1))
 }
 
-/// A main with no record reads `None`, as official `getQuestState` reads a quest without one.
+/// A main with no record reads `None`, as a quest without one.
 pub(super) fn parent_quest_state_equal_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let (main, want) = named_main(content)?;
     let state = parent_state(cx.world, cx.player, main).unwrap_or(ParentQuestState::None);
+
     (i64::from(state.code()) == want).then_some(1)
 }
 
@@ -114,6 +119,7 @@ fn occupied(cx: &ContentCx, content: &QuestContent) -> Option<bool> {
     let row = data.quest().places.get(place)?;
 
     let running = |&quest: &QuestId| state(cx.world, cx.player, quest) == QuestState::Unfinished;
+
     Some(row.quests.iter().any(running))
 }
 
@@ -128,7 +134,7 @@ pub(super) fn add_quest_progress(
     first_is(content, id).then_some(Step::Add(count))
 }
 
-/// Official `onQuestVarUpdate` moves only its own parent's contents, and only to 1.
+/// Moves only its own parent's contents, and only to 1.
 fn quest_var(
     cx: &ContentCx,
     content: &QuestContent,
@@ -138,10 +144,13 @@ fn quest_var(
     let ContentEvent::QuestVar { main } = *event else {
         return None;
     };
+
     let [index, value, ..] = content.params[..] else {
         return None;
     };
+
     let have = parent_var(cx.world, cx.player, main, index)?;
+
     (main == cx.main && i64::from(have).cmp(&value) == want).then_some(Step::Set(1))
 }
 
@@ -178,19 +187,23 @@ pub(super) fn quest_var_not_equal(
     let ContentEvent::QuestVar { main } = *event else {
         return None;
     };
+
     let [index, value, ..] = content.params[..] else {
         return None;
     };
+
     let have = parent_var(cx.world, cx.player, main, index)?;
+
     (main == cx.main && i64::from(have) != value).then_some(Step::Set(1))
 }
 
-/// Official `isQuestGlobalVarParamMatch`; the event's own params are ignored.
+/// The event's own params are ignored.
 fn global_holds(cx: &ContentCx, content: &QuestContent, want: Ordering) -> Option<bool> {
     let [key, value, ..] = content.params[..] else {
         return None;
     };
     let have = u32::try_from(key).map_or(0, |key| quest_global_var(cx.world, cx.player, key));
+
     Some(i64::from(have).cmp(&value) == want)
 }
 
@@ -297,6 +310,7 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
+
         let progress = content(QuestContentType::AddQuestProgress, &[100005, 0]);
         let added = |id, count| ContentEvent::AddProgress { id, count };
 
@@ -314,6 +328,7 @@ mod tests {
             param_str: place.to_string().into(),
             ..content(kind, &[0, 0])
         };
+
         let taken = at(QuestContentType::PlaceOccupied, QUEST_PLACE);
         let free = at(QuestContentType::PlaceNotOccupied, QUEST_PLACE);
         let empty = at(QuestContentType::PlaceNotOccupied, EMPTY_PLACE);
@@ -411,6 +426,7 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
+
         let done = content(QuestContentType::QuestStateEqual, &[i64::from(QUEST.0), 3]);
         let not_done = content(
             QuestContentType::QuestStateNotEqual,

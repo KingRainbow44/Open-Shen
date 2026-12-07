@@ -5,18 +5,18 @@ import "open_shen/common.proto";
 
 // Save parts of this crate, all scope Home on the home root; field numbers never change.
 
-// Tag `world-home/basic`, official `HomeBasicCompBin`.
+// Tag `world-home/basic`: level, home time and the owner's name.
 message HomeBasicCompBin {
   uint32 level = 1;
   uint64 exp = 2;
   uint64 home_time_ms = 3;
   uint32 total_home_time = 4;
   string owner_nickname = 5;
-  // The owner's `FriendEnterHomeOption`, copied from 075.
+  // The owner's `FriendEnterHomeOption`, as feature-home holds it.
   uint32 enter_option = 6;
 }
 
-// Tag `world-home/scene`, official `HomeSceneCompBin` without group state.
+// Tag `world-home/scene`: the home scenes, without group state.
 message HomeSceneCompBin {
   // 0 until the owner chooses a module.
   uint32 cur_module_id = 1;
@@ -125,7 +125,7 @@ message HomeDotPatternBin {
   uint32 height = 3;
 }
 
-// Tag `world-home/plant`, official `HomePlantCompBin`.
+// Tag `world-home/plant`: the planted fields.
 message HomePlantCompBin {
   // Ascending by module, scene and guid.
   repeated HomePlantFieldBin fields = 1;
@@ -145,11 +145,11 @@ message HomePlantSubFieldBin {
   uint32 seed_id = 1;
   uint64 planted_at_ms = 2;
   uint32 home_gather_id = 3;
-  // Official `gather_index_list`: the crop's points not yet harvested, ascending.
+  // The crop's points not yet harvested, ascending.
   repeated uint32 gathers_left = 4;
 }
 
-// Tag `world-home/limited-shop`, official `HomeLimitedShopCompBin`.
+// Tag `world-home/limited-shop`: the limited shop's goods and djinn spots.
 message HomeLimitedShopCompBin {
   uint64 last_refresh_ms = 1;
   // This period's goods id and bought count, ascending goods id.
@@ -173,7 +173,7 @@ message HomeDjinnSpotBin {
   uint32 index = 4;
 }
 
-// Tag `world-home/fish`, official `HomeFishFarmingCompBin`.
+// Tag `world-home/fish`: the fish farming ponds and scene points.
 message HomeFishCompBin {
   // Ascending by module and guid.
   repeated HomePondBin ponds = 1;
@@ -196,7 +196,7 @@ message HomeScenePointFishBin {
   repeated uint32 fish_ids = 4;
 }
 
-// Tag `world-home/picture-frame`, official `HomePictureFrameCompBin`.
+// Tag `world-home/picture-frame`: the picture frames.
 message HomePictureFrameCompBin {
   // Ascending by module, scene and guid.
   repeated HomePictureFrameBin frames = 1;
@@ -209,7 +209,7 @@ message HomePictureFrameBin {
   uint32 picture_id = 4;
 }
 
-// Tag `world-home/custom-furniture`, official `HomeCustomFurnitureCompBin`.
+// Tag `world-home/custom-furniture`: the custom furniture.
 message HomeCustomFurnitureCompBin {
   // Ascending by module and guid.
   repeated HomeCustomFurnitureBin pieces = 1;
@@ -223,14 +223,14 @@ message HomeCustomFurnitureBin {
   repeated HomeCustomNodeBin nodes = 5;
 }
 
-// Official `HomeCustomFurnitureNodeInfoBin`; a `parent_index` of -1 is the piece itself.
+// A `parent_index` of -1 is the piece itself.
 message HomeCustomNodeBin {
   int32 parent_index = 1;
   uint32 config_id = 2;
   string slot_identifier = 3;
 }
 
-// Tag `world-home/group-record`, official `HomeGroupRecordCompBin`.
+// Tag `world-home/group-record`: the stake record of a home group.
 message HomeGroupRecordCompBin {
   // Ascending `group_id`.
   repeated HomeGroupRecordBin records = 1;
@@ -294,7 +294,7 @@ message HomeStakePlayBin {
   repeated HomeGroupPlayerBin players = 2;
 }
 
-// Official `HomeGroupPlayerInfoBin`, as the player's card read when the entry was written.
+// The player's card as it read when the entry was written.
 message HomeGroupPlayerBin {
   uint32 uid = 1;
   string nickname = 2;

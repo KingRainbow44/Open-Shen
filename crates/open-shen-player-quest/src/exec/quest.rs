@@ -22,10 +22,11 @@ pub(super) fn add_quest_progress(cx: &mut ExecCx, exec: &QuestExec) -> Result<()
     let count = params.u32(1)?;
 
     update(cx.world, cx.player, ContentEvent::AddProgress { id, count });
+
     Ok(())
 }
 
-/// Official defers the rewind move while the current avatar is dead.
+/// The rewind move is deferred while the current avatar is dead.
 pub(super) fn rollback_quest(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let to = QuestId(ExecParams::of(exec).u32(0)?);
     let dead = (WorldReads::of(cx.world).cur_avatar_dead)(cx.world, cx.player);
@@ -41,10 +42,11 @@ pub(super) fn rollback_quest(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Ex
         cx.player,
         QuestOp::RollbackParent { main, to, mode },
     );
+
     Ok(())
 }
 
-/// Official `tryResetParentQuest`: children removed, the parent dropped, each child offered again.
+/// Children removed, the parent dropped, each child offered again.
 pub(super) fn rollback_parent_quest(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
     let data = tables(cx.world);
     let children = data.quest().subs_of(cx.main);
@@ -54,14 +56,17 @@ pub(super) fn rollback_parent_quest(cx: &mut ExecCx, _: &QuestExec) -> Result<()
         tell: Tell::Client,
         kind: RemoveKind::ParentEnded,
     });
+
     let accepts = children.iter().map(|&quest| QuestOp::Accept {
         quest,
         source: AcceptSource::Exec,
         gate: Gate::Honour,
     });
+
     let drop = QuestOp::RemoveParent { main: cx.main };
 
     push_all(cx.world, cx.player, removes.chain([drop]).chain(accepts));
+
     Ok(())
 }
 
@@ -86,6 +91,7 @@ pub(super) fn update_parent_quest_reward_index(
         .and_then(|book| book.parents.get_mut(&cx.main));
     let parent = parent.ok_or(ExecError::Refused(Retcode::FAIL))?;
     parent.reward_index = index;
+
     Ok(())
 }
 
@@ -129,29 +135,29 @@ pub(super) fn dec_quest_global_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<
     change_global_var(cx.world, cx.player, ExecParams::of(exec), i32::wrapping_sub)
 }
 
-/// Official `rand(min, max - 1)`: the max is never drawn.
+/// The max is never drawn.
 pub(super) fn random_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let (index, min, max) = (params.u32(0)?, params.u32(1)?, params.u32(2)?);
-
     let value = random_between(&mut cx.world.resource_mut(), min, max.saturating_sub(1));
+
     set_var(cx, index, value as i32)
 }
 
 pub(super) fn random_closed_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let (index, min, max) = (params.u32(0)?, params.u32(1)?, params.u32(2)?);
-
     let value = random_between(&mut cx.world.resource_mut(), min, max);
+
     set_var(cx, index, value as i32)
 }
 
-/// Official `RandomUtils::rand`: both ends included, reversed ends swapped.
+/// Both ends included, reversed ends swapped.
 fn random_between(rng: &mut WorldRng, first: u32, second: u32) -> u32 {
     rng.range(first.min(second)..=first.max(second))
 }
 
-/// Official reads the current value, computes, then writes through `updateQuestVarByServer`.
+/// Writes what `compute` makes of the var's value and the param, as a server update.
 fn write_var(
     cx: &mut ExecCx,
     exec: &QuestExec,
@@ -159,8 +165,8 @@ fn write_var(
 ) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let (index, value) = (params.u32(0)?, params.i32(1)?);
-
     let current = parent_var(cx.world, cx.player, cx.main, i64::from(index)).unwrap_or(0);
+
     set_var(cx, index, compute(current, value))
 }
 
@@ -169,7 +175,7 @@ fn set_var(cx: &mut ExecCx, index: u32, value: i32) -> Result<(), ExecError> {
     write_quest_vars(cx.world, cx.player, cx.main, &[write]).map_err(ExecError::Refused)
 }
 
-/// Key, then value; the quest and talk execs alike.
+/// Key, then value, for the quest and talk execs alike.
 pub(crate) fn change_global_var(
     world: &mut World,
     player: Entity,
@@ -177,9 +183,9 @@ pub(crate) fn change_global_var(
     compute: fn(i32, i32) -> i32,
 ) -> Result<(), ExecError> {
     let (key, value) = (params.u32(0)?, params.i32(1)?);
-
     let current = quest_global_var(world, player, key);
     set_global_var(world, player, key, compute(current, value));
+
     Ok(())
 }
 
@@ -190,21 +196,25 @@ mod tests {
     use open_shen_proto::game as wire;
 
     use super::*;
-    use crate::api::state;
-    use crate::gate::Gate;
-    use crate::handler::Handlers;
-    use crate::ops::{AcceptSource, QuestOp};
-    use crate::rewind::PendingRewindMove;
-    use crate::scripts::{AvatarScript, QuestScript, ScriptPoint};
-    use crate::state::{QUEST_VAR_COUNT, QuestBook, QuestState};
-    use crate::testing::{
-        COUNTER, COUNTER_GATE, COUNTER_LATE, COUNTER_NEXT, COUNTER_PRODUCERS, Harness, MAIN, NEXT,
-        PROGRESS_MAIN, PROGRESS_QUEST, QUEST, REWIND, REWIND_MAIN, REWIND_NEXT, of, run_exec,
+    use crate::{
+        api::state,
+        exec::EXECS,
+        gate::Gate,
+        handler::Handlers,
+        ops::{AcceptSource, QuestOp},
+        rewind::PendingRewindMove,
+        scripts::{AvatarScript, QuestScript, ScriptPoint},
+        state::{QUEST_VAR_COUNT, QuestBook, QuestState},
+        testing::{
+            COUNTER, COUNTER_GATE, COUNTER_LATE, COUNTER_NEXT, COUNTER_PRODUCERS, Harness, MAIN,
+            NEXT, PROGRESS_MAIN, PROGRESS_QUEST, QUEST, REWIND, REWIND_MAIN, REWIND_NEXT, of,
+            run_exec,
+        },
+        vars::{quest_global_var, quest_var},
     };
-    use crate::vars::{quest_global_var, quest_var};
-    use open_shen_types::{DungeonId, MainQuestId, SceneId};
+    use open_shen_types::{DungeonId, MainQuestId, QuestId, SceneId};
 
-    fn accept(harness: &mut Harness, quest: open_shen_types::QuestId) {
+    fn accept(harness: &mut Harness, quest: QuestId) {
         harness.push(QuestOp::Accept {
             quest,
             source: AcceptSource::Cond,
@@ -226,6 +236,7 @@ mod tests {
                 &[id, "1"],
             )
         };
+
         add(&mut harness, "100005").unwrap();
         add(&mut harness, "100006").unwrap();
         let live = harness.book().quest(PROGRESS_QUEST).unwrap();
@@ -241,7 +252,7 @@ mod tests {
     fn finish_every_counter_producer() -> Harness {
         let mut harness = Harness::new();
         let test = *harness.world.resource::<Handlers>();
-        let execs = crate::exec::EXECS;
+        let execs = EXECS;
         harness.world.insert_resource(Handlers { execs, ..test });
 
         harness.push(QuestOp::Accept {
@@ -249,6 +260,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Skip,
         });
+
         harness.push(QuestOp::Finish { quest: COUNTER_GATE });
         for quest in COUNTER_PRODUCERS {
             harness.push(QuestOp::Finish { quest });
@@ -266,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn an_increment_made_before_its_counter_is_accepted_is_lost_as_in_official() {
+    fn an_increment_made_before_its_counter_is_accepted_is_lost() {
         let harness = finish_every_counter_producer();
         let late = harness.book().quest(COUNTER_LATE).unwrap();
         assert_eq!(late.state, QuestState::Unfinished);
@@ -444,6 +456,7 @@ mod tests {
             name: "Q905Player".into(),
             placed: None,
         };
+
         let avatar = AvatarScript { point, offline_dungeon_id: DungeonId(0) };
         let script = QuestScript { avatar: Some(avatar), ..QuestScript::default() };
         harness.rewind_script(REWIND_MAIN, REWIND, script);
@@ -451,6 +464,7 @@ mod tests {
             cur_avatar_dead: |_, _| true,
             ..WorldReads::default()
         });
+
         accept(&mut harness, REWIND);
         harness.push(QuestOp::Finish { quest: REWIND });
         harness.clear_events();

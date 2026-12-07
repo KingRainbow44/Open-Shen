@@ -15,7 +15,7 @@ use tracing::warn;
 use crate::snapshot::HomeSnapshot;
 use crate::{OPEN_STATE, unlock};
 
-/// The levels whose reward was taken, as official `levelup_reward_got_level_list`.
+/// The levels whose reward was taken.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TrustRewards {
     pub taken: BTreeSet<u32>,
@@ -26,7 +26,9 @@ pub enum HomeExpReason {
     FurnitureMake,
 }
 
-/// Run by the game in the owner's home world; dropped with a warning when none is loaded.
+/// Run by the game in the owner's home world.
+///
+/// Dropped with a warning when none is loaded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AddHomeExp {
     pub owner: Uid,
@@ -36,7 +38,7 @@ pub struct AddHomeExp {
 
 impl Intent for AddHomeExp {}
 
-/// Official `onGetHomeLevelUpRewardReq` and `getHomeLevelUpReward`.
+/// Grants the reward of a reached home level.
 pub fn take_level_reward(
     world: &mut World,
     player: Entity,
@@ -45,21 +47,26 @@ pub fn take_level_reward(
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::HOME_STATE_NOT_OPEN);
     }
+
     if level > HomeSnapshot::of(world, player).level() {
         return Err(Retcode::FAIL);
     }
+
     let rewards = world.get::<TrustRewards>(player);
     if rewards.is_some_and(|rewards| rewards.taken.contains(&level)) {
         return Err(Retcode::REWARD_HAS_TAKEN);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.home().levels.get(level) else {
         return Err(Retcode::FAIL);
     };
+
     let items = reward::items(&data, row.reward_id).map_err(|error| {
         warn!("trust rank {level} reward: {error}");
         Retcode::FAIL
     })?;
+
     let reason = ActionReason::limited(
         ActionReasonType::GET_HOME_LEVELUP_REWARD,
         ItemLimitType::HOME_LEVELUP_REWARD,
@@ -71,11 +78,13 @@ pub fn take_level_reward(
     if item::check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
         item::grant(world, player, &items, reason);
     }
+
     unlock::notify_comp_info(world, player);
+
     Ok(items)
 }
 
-/// Official echoes the asked level whatever the outcome.
+/// The asked level is echoed whatever the outcome.
 pub(crate) fn on_level_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -95,12 +104,12 @@ pub(crate) fn on_level_reward(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::*;
+    use crate::{OPEN_STATE, testing::*};
 
     #[test]
     fn a_level_reward_is_taken_once() {
         let mut harness = Harness::new();
-        harness.open(crate::OPEN_STATE);
+        harness.open(OPEN_STATE);
         crate::snapshot::on_level(&mut harness.world, harness.player, 2, 0);
 
         let first = take_level_reward(&mut harness.world, harness.player, 2);
@@ -114,7 +123,7 @@ mod tests {
     #[test]
     fn an_unreached_level_reward_is_refused() {
         let mut harness = Harness::new();
-        harness.open(crate::OPEN_STATE);
+        harness.open(OPEN_STATE);
 
         let result = take_level_reward(&mut harness.world, harness.player, 2);
 

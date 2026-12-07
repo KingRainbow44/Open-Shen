@@ -111,6 +111,7 @@ fn home_tables() -> HomeTables {
         scene_groups: [(SCENE, GroupId(GROUP))].into(),
         ..HomeGroupConfig::default()
     };
+
     HomeTables {
         furniture: ResourceTable::from_rows("furniture", vec![stake]).unwrap(),
         furniture_groups: [(STAKE_PIECE, config)].into(),
@@ -160,10 +161,12 @@ fn pack() -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
     });
+
     pack
 }
 
@@ -192,7 +195,9 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// The owner restored, scene 3 spawned as `kind`; group 7's `action_call` runs `call`.
+    /// The owner restored, scene 3 spawned as `kind`.
+    ///
+    /// Group 7's `action_call` runs `call`.
     pub fn new(kind: SceneKind, call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
         let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
@@ -212,6 +217,7 @@ impl Harness {
             data: Arc::new(pack()),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -219,6 +225,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -272,7 +279,9 @@ impl Harness {
         let Some(GroupRecord::Stake(plays)) = records.0.get(&GroupId(GROUP)) else {
             return Vec::new();
         };
+
         let uids = |play: &StakePlay| play.players.iter().map(|player| player.uid).collect();
+
         plays.iter().map(uids).collect()
     }
 

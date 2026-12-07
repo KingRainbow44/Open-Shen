@@ -1,4 +1,4 @@
-//! Accept rows for rowless steps from what quest text says, trusted only where official agrees.
+//! Accept rows for rowless steps from what quest text says, trusted only where the 3.4 rows agree.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use crate::state::QuestState;
 
-/// Share of official 3.4's rows, in percent, a rule must match for a main kind to write rows.
+/// Share of the 3.4 rows, in percent, a rule must match for a main kind to write rows.
 pub const TRUSTED_PERCENT: u32 = 85;
 /// Fewer calibration cases than this settle nothing.
 pub const MIN_CALIBRATION_CASES: u32 = 20;
@@ -19,7 +19,7 @@ pub const MIN_CALIBRATION_CASES: u32 = 20;
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TextFacts {
-    /// Mains official 3.4 holds with their 7.2 step set, so their rows are official's.
+    /// Mains the 3.4 data holds with their 7.2 step set, so their rows are known.
     pub calibration_mains: Vec<MainQuestId>,
     pub mains: Vec<MainFacts>,
 }
@@ -165,6 +165,7 @@ pub fn main_kind(tables: &QuestTables, main: MainQuestId) -> MainKind {
     let Some(row) = tables.mains.get(main) else {
         return MainKind::Other;
     };
+
     let hangout = |series| {
         tables
             .coop
@@ -218,9 +219,11 @@ fn requirement_conds(
     for &main in &requirement.after {
         conds.push(finished(single_ending(tables, own, main)?));
     }
+
     for &named in &requirement.after_steps {
         conds.push(finished(nth_shown_step(tables, named)?));
     }
+
     if let Some(level) = requirement.adventure_rank {
         conds.push(Cond {
             kind: QuestCondType::PlayerLevelEqualGreater,
@@ -243,10 +246,10 @@ fn single_ending(
     if main == own || tables.mains.get(main).is_none() {
         return Err(Skip::UnknownMain(main));
     }
-
     let mut endings = steps_in_order(tables, main)
         .into_iter()
         .filter(|sub| sub.finish_parent);
+
     match (endings.next(), endings.next()) {
         (Some(ending), None) => Ok(ending.id),
         _ => Err(Skip::NoSingleEnding(main)),
@@ -272,10 +275,12 @@ pub fn next_shown_step_conds(tables: &QuestTables, quest: QuestId) -> Result<Vec
     let Some(sub) = tables.subs.get(quest) else {
         return Err(Skip::NotAfterShownStep);
     };
+
     let steps = steps_in_order(tables, sub.main);
     let at = steps.iter().position(|step| step.id == quest);
 
     let previous = at.and_then(|at| at.checked_sub(1)).map(|at| steps[at]);
+
     match previous {
         Some(previous)
             if sub.show_type == QuestShowType::Show
@@ -354,6 +359,7 @@ fn row_conds(accept: &AcceptData) -> Option<BTreeSet<Cond>> {
             while params.last() == Some(&0) {
                 params.pop();
             }
+
             cond.kind.known().map(|kind| Cond { kind, params })
         })
         .collect()
@@ -372,6 +378,7 @@ pub fn infer(
     for main in tables.mains.iter() {
         let kind = main_kind(tables, main.id);
         let steps = steps_in_order(tables, main.id);
+
         for (at, step) in steps.iter().enumerate() {
             if step.accept.is_some() {
                 continue;
@@ -386,9 +393,11 @@ pub fn infer(
                     .ok()
                     .map(|conds| (Rule::NextShownStep, FactSource::Order, conds))
             };
+
             let Some((rule, source, conds)) = row else {
                 continue;
             };
+
             if calibration.trusted(rule, kind, source) {
                 rows.push(InferredRow { quest: step.id, main: main.id, rule, source, conds });
             }
@@ -419,6 +428,7 @@ fn entrance_row(
         if wiki.incomplete {
             return None;
         }
+
         if trusted(FactSource::Wiki) {
             let conds = requirement_conds(tables, facts.main, wiki).ok()?;
             return Some((Rule::Entrance, FactSource::Wiki, conds));
@@ -558,7 +568,9 @@ mod tests {
         MainFacts { main: MainQuestId(main), client, wiki }
     }
 
-    /// Archon 101 ends on 10102, 102 on 10202 or 10203; 103 has no rows yet.
+    /// Archon 101 ends on 10102, 102 on 10202 or 10203.
+    ///
+    /// 103 has no rows yet.
     fn chain() -> QuestTables {
         let mains = [101, 102, 103]
             .map(|id| main_row(id, MainQuestType::Archon))
@@ -574,6 +586,7 @@ mod tests {
             hidden(step(10303, None)),
             step(10304, None),
         ];
+
         tables(mains, subs)
     }
 
@@ -664,6 +677,7 @@ mod tests {
             after_steps: vec![StepRequirement { main: MainQuestId(103), step }],
             ..Requirement::default()
         };
+
         let tables = chain();
 
         let third = entrance_conds(
@@ -724,7 +738,7 @@ mod tests {
     }
 
     #[test]
-    fn calibration_counts_each_source_apart_and_a_match_only_on_the_official_conds() {
+    fn calibration_counts_each_source_apart_and_a_match_only_on_the_stated_conds() {
         let mains = (301..=304)
             .map(|id| main_row(id, MainQuestType::Archon))
             .collect();
@@ -771,10 +785,12 @@ mod tests {
             calibration_mains: Vec::new(),
             mains: vec![facts(103, Some(after(&[101])), None)],
         };
+
         let trusted = Tally { exact: 20, wrong: 0, skipped: 0 };
         let calibration = |cells: &[(Rule, MainKind, FactSource)]| Calibration {
             cells: cells.iter().map(|&cell| (cell, trusted)).collect(),
         };
+
         let client = (Rule::Entrance, MainKind::Archon, FactSource::Client);
         let wiki = (Rule::Entrance, MainKind::Archon, FactSource::Wiki);
         let next = (Rule::NextShownStep, MainKind::Archon, FactSource::Order);
@@ -796,6 +812,7 @@ mod tests {
             source: FactSource::Client,
             conds: vec![finished(10102)],
         };
+
         let next = InferredRow {
             quest: QuestId(10302),
             main: MainQuestId(103),
@@ -803,6 +820,7 @@ mod tests {
             source: FactSource::Order,
             conds: vec![finished(10301)],
         };
+
         assert!(wiki_only.is_empty());
         assert_eq!(first, vec![entrance.clone()]);
         assert_eq!(all, vec![entrance, next]);
@@ -816,6 +834,7 @@ mod tests {
             calibration_mains: Vec::new(),
             mains: vec![facts(103, Some(after(&[101])), Some(wiki))],
         };
+
         let trusted = Tally { exact: 20, wrong: 0, skipped: 0 };
         let client_only = Calibration {
             cells: BTreeMap::from([(
@@ -823,6 +842,7 @@ mod tests {
                 trusted,
             )]),
         };
+
         let quests = |rows: Vec<InferredRow>| {
             rows.iter()
                 .map(|row| (row.quest, row.source))

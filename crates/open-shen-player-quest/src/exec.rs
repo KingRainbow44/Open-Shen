@@ -56,7 +56,7 @@ pub enum ExecError {
     Refused(Retcode),
 }
 
-/// A quest exec's params, read as official `strVecToNum` and `splitToList`.
+/// A quest exec's params, read.
 #[derive(Clone, Copy, Debug)]
 pub struct ExecParams<'a>(&'a [Box<str>]);
 
@@ -83,10 +83,11 @@ impl<'a> ExecParams<'a> {
         if raw.trim().is_empty() {
             return Ok(0.0);
         }
+
         raw.parse().map_err(|_| self.bad(index, "a decimal number"))
     }
 
-    /// Official `strToNum<bool>`: 0 or 1, nothing else.
+    /// 0 or 1, nothing else.
     pub fn flag(&self, index: usize) -> Result<bool, ExecError> {
         match self.integer::<u8>(index, "0 or 1")? {
             0 => Ok(false),
@@ -95,7 +96,7 @@ impl<'a> ExecParams<'a> {
         }
     }
 
-    /// Official `splitToList` without `auto_trim`: a blank piece reads 0, a padded one is refused.
+    /// A blank piece reads 0, a padded one is refused.
     pub fn list(&self, index: usize, separators: &[char]) -> Result<Vec<u32>, ExecError> {
         self.split(index, separators, false)
     }
@@ -105,7 +106,7 @@ impl<'a> ExecParams<'a> {
         self.split(index, separators, false)
     }
 
-    /// Official `splitToList` with `auto_trim`, which only the group execs pass.
+    /// Which only the group execs pass.
     pub fn trimmed_list(&self, index: usize, separators: &[char]) -> Result<Vec<u32>, ExecError> {
         self.split(index, separators, true)
     }
@@ -155,6 +156,7 @@ pub(crate) fn scene_point(
             }
             let (pos, rot) =
                 placed_point(placed).ok_or_else(|| params.bad(point, "a placed point"))?;
+
             ScenePoint::Placed { pos, rot }
         }
         None => {
@@ -164,10 +166,11 @@ pub(crate) fn scene_point(
             ScenePoint::Named(Arc::from(name))
         }
     };
+
     Ok((scene_id, point))
 }
 
-/// Official `strToNum`: blank is 0, padding or a value that does not fit is refused.
+/// Blank is 0, padding or a value that does not fit is refused.
 fn number<T: TryFrom<i64>>(raw: &str) -> Option<T> {
     let wide = if raw.trim().is_empty() {
         0
@@ -196,7 +199,9 @@ const fn official(
     }
 }
 
-/// An official exec onto feature-activity's records; without that plugin its quests are blocked.
+/// An exec onto feature-activity's records.
+///
+/// Without that plugin its quests are blocked.
 const fn activity(
     kind: QuestExecType,
     run: fn(&mut ExecCx, &QuestExec) -> Result<(), ExecError>,
@@ -221,7 +226,7 @@ const fn recovered(
     }
 }
 
-/// Sorted by kind, the enum's declaration order; a test keeps it so.
+/// Sorted by kind, the enum's declaration order, which a test keeps.
 pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::DelPackItem, items::del_pack_item),
     official(QuestExecType::UnlockPoint, player::unlock_point),
@@ -561,6 +566,7 @@ pub(crate) fn run_execs(
     };
 
     let handlers = Handlers::of(world);
+
     for (index, exec) in execs.iter().enumerate() {
         let Some(handler) = exec.kind.known().and_then(|kind| handlers.exec(kind)) else {
             debug!(
@@ -571,6 +577,7 @@ pub(crate) fn run_execs(
         };
 
         let mut cx = ExecCx { world, player, uid, quest, main };
+
         if let Err(error) = (handler.run)(&mut cx, exec) {
             warn!(
                 "quest {quest}: exec {index} {:?} failed: {error}",
@@ -604,7 +611,9 @@ mod tests {
         if &*param == "bad" {
             return Err(ExecError::BadParam { index: 0, raw: param, want: "a number" });
         }
+
         cx.world.resource_mut::<Ran>().0.push(param);
+
         Ok(())
     }
 

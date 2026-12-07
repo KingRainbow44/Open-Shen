@@ -1,4 +1,4 @@
-//! Entering, quitting and restarting a dungeon, the world half of official `PlayerDungeonComp`.
+//! Entering, quitting and restarting a dungeon, the world half.
 
 use std::sync::Arc;
 
@@ -37,13 +37,13 @@ pub struct EnterPlan {
     pub dungeon_id: DungeonId,
     /// The entrance's scene and point; its `tranPos` is where quit and a logout return to.
     pub entry_point: Option<(SceneId, PointId)>,
-    /// Official `EnterDungeonOption`'s pos and rot; else the scene's born point.
+    /// Position and rotation to arrive at; else the scene's born point.
     pub arrival: Option<(Vec3, Vec3)>,
     /// The first is the creator.
     pub players: Vec<Entity>,
 }
 
-/// Runtime only: where `quit` sends the player. The saved return is 041's `SavedPresence.prev_*`.
+/// Runtime only: where `quit` sends the player. The saved return is `SavedPresence.prev_*`.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct ReturnPoint {
     pub scene_id: SceneId,
@@ -57,11 +57,11 @@ pub enum QuitReason {
     /// The all-dead prompt's give up.
     DieOption,
     CountdownElapsed,
-    /// Official `DUNGEON_QUIT_REASON_MUIP`: the persistent scene was reset under the player.
+    /// The persistent scene was reset under the player.
     Reset,
-    /// Official `DUNGEON_QUIT_REASON_ALL_DIED`: the whole team fell after the settle.
+    /// The whole team fell after the settle.
     AllDied,
-    /// Official `DUNGEON_QUIT_REASON_TRANSFER`: a teleport out to a scene point.
+    /// A teleport out to a scene point.
     Transfer,
 }
 
@@ -88,20 +88,24 @@ impl Departure {
 pub enum RestartReason {
     DieRetry,
     DailyRestart,
-    /// Not a base reason: official `createAndEnterGCGDungeon` run from inside the duel dungeon.
+    /// Not a base reason: a card game dungeon entered again from inside the duel dungeon.
     Reenter,
 }
 
-/// Who may head a plan; only a card game seat skips the own-world check.
+/// Who may head a plan.
+///
+/// Only a card game seat skips the own-world check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EntryLead {
-    /// Official `enterDungeon`'s `isInMyPlayerWorld`, else `MP_IN_MP_MODE`.
+    /// Must be in their own world, else `MP_IN_MP_MODE`.
     Owner,
-    /// Official `createAndEnterGCGDungeon`: any player here, a co-op guest's seat too.
+    /// Any player here, a co-op guest's seat too.
     AnyPlayer,
 }
 
-/// Official `enterDungeon`'s world checks; the first player must be in their own world.
+/// The world checks for an entry.
+///
+/// The first player must be in their own world.
 pub fn check_enter(world: &World, plan: &EnterPlan) -> Result<(), DungeonError> {
     check_enter_led(world, plan, EntryLead::Owner)
 }
@@ -117,29 +121,36 @@ pub fn check_enter_led(
     let Some(creator) = plan.players.first() else {
         return refuse(Retcode::DUNGEON_ENTER_FAIL);
     };
+
     if !is_dungeon_scene(world, def.scene_id) {
         return refuse(Retcode::DUNGEON_ENTER_FAIL);
     }
+
     let co_op = world.resource::<PlayerIndex>().len() > 1;
     if co_op && matches!(def.kind, DungeonKind::Plot | DungeonKind::Dreamland) {
         return refuse(Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP);
     }
+
     if co_op && let Err(retcode) = check_forbid_mp(world, &def) {
         return refuse(retcode);
     }
+
     let owner = world.resource::<WorldOwner>().uid;
     let own_world = world.get::<PlayerUid>(*creator).map(|uid| uid.0) == Some(owner);
     if lead == EntryLead::Owner && !own_world {
         return refuse(Retcode::MP_IN_MP_MODE);
     }
+
     if let Err(retcode) = check_involve(world, &def, plan.players.len(), co_op) {
         return refuse(retcode);
     }
+
     for player in &plan.players {
         if let Err(code) = check_activity(world, *player, id, &def.kind) {
             return refuse(Retcode(code.0));
         }
     }
+
     if !may_join(world, &def) {
         return refuse(Retcode::DUNGEON_ENTER_FAIL);
     }
@@ -148,29 +159,33 @@ pub fn check_enter_led(
         if in_instance(world, *player) {
             return refuse(Retcode::DUNGEON_ENTER_FAIL);
         }
-        // Official `enterDungeon` skips `isInTransfer`; a 7.2 panel can hold a jump unanswered.
+        // Replacing: a 7.2 panel can hold a jump unanswered, so in-transfer is no refusal.
         if let Err(retcode) = can_transfer_replacing(world, *player) {
             return refuse(retcode);
         }
     }
+
     Ok(())
 }
 
-/// 3.4 had no `forbidMpType`, so it is stricter than official and waits on the co-op switch.
+/// 3.4 had no `forbidMpType`, so this is stricter and waits on the co-op switch.
 fn check_forbid_mp(world: &World, def: &DungeonDef) -> Result<(), Retcode> {
     let retcode = match def.forbid_mp {
         ForbidMp::None => return Ok(()),
         ForbidMp::Plot => Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP,
-        // The 7.2 retcode for it is not recovered.
+        // Stand-in retcode, the 7.2 one is unknown.
         ForbidMp::Activity => Retcode::MP_IN_MP_MODE,
     };
     if world.resource::<DungeonConfig>().single_only_in_co_op {
         return Err(retcode);
     }
+
     Ok(())
 }
 
-/// Official `isCanMulEnter` for a team; one player may enter any type unless the switch is on.
+/// The involve check for a team.
+///
+/// One player may enter any type unless the switch is on.
 fn check_involve(
     world: &World,
     def: &DungeonDef,
@@ -180,12 +195,15 @@ fn check_involve(
     if def.involve != Involve::OnlySingle {
         return Ok(());
     }
+
     if players > 1 {
         return Err(Retcode::FAIL);
     }
+
     if co_op && world.resource::<DungeonConfig>().single_only_in_co_op {
         return Err(Retcode::DUNGEON_ENTER_FAIL);
     }
+
     Ok(())
 }
 
@@ -203,7 +221,9 @@ fn may_join(world: &World, def: &DungeonDef) -> bool {
         )
 }
 
-/// On an instance's player list; a pass jump takes the player off it before its entry.
+/// Whether the player is on an instance's player list.
+///
+/// A pass jump takes the player off it before its entry.
 fn in_instance(world: &World, player: Entity) -> bool {
     let Some(uid) = world.get::<PlayerUid>(player) else {
         return false;
@@ -221,7 +241,9 @@ fn is_dungeon_scene(world: &World, scene_id: SceneId) -> bool {
         .is_some_and(|row| row.scene_type == SceneType::Dungeon)
 }
 
-/// An instance already running joins the players; returns the dungeon's scene entity.
+/// An instance already running joins the players.
+///
+/// Returns the dungeon's scene entity.
 pub fn enter(world: &mut World, plan: EnterPlan) -> Result<Entity, DungeonError> {
     enter_led(world, plan, EntryLead::Owner)
 }
@@ -252,16 +274,18 @@ pub fn enter_led(
         if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
             instance.team = team;
         }
+
         put_dungeon_type(world, scene, id);
     }
 
-    // Official enters the requester alone first; only its refusal fails the request.
+    // The requester enters alone first; only its refusal fails the request.
     let Some((&requester, rest)) = plan.players.split_first() else {
         if created {
             drop_unused(world, scene);
         }
         return Err(DungeonError::Refused(id, Retcode::DUNGEON_ENTER_FAIL));
     };
+
     if let Err(retcode) = enter_one(world, requester, scene, &plan) {
         if created {
             drop_unused(world, scene);
@@ -274,6 +298,7 @@ pub fn enter_led(
             debug!("{player} cannot enter dungeon {id}: {retcode:?}");
         }
     }
+
     if created {
         let multi_player = allowed_players(world, id) > 1;
         if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
@@ -281,10 +306,11 @@ pub fn enter_led(
         }
         start(world, scene);
     }
+
     Ok(scene)
 }
 
-/// Official `getAllowEnterPlayerCount`: the candidate team's chosen-avatar map, else 1.
+/// The candidate team's chosen-avatar map, else 1.
 fn allowed_players(world: &World, id: DungeonId) -> usize {
     let team = world.get_resource::<CandidateTeam>();
     if team.and_then(|team| team.dungeon_id) != Some(id) {
@@ -311,6 +337,7 @@ fn enter_one(
         dungeon_id: plan.dungeon_id,
         at: plan.arrival,
     };
+
     begin_transfer_replacing(world, player, dest, TransferReason::DungeonEnter)?;
 
     world.entity_mut(player).insert(back);
@@ -323,10 +350,13 @@ fn enter_one(
             state.dead_since = None;
         }
     }
+
     Ok(())
 }
 
-/// For world-group's challenge rules; the row's name as is, unknown types included.
+/// For world-group's challenge rules.
+///
+/// The row's name as is, unknown types included.
 fn put_dungeon_type(world: &mut World, scene: Entity, id: DungeonId) {
     let data = world.resource::<GameData>().0.clone();
     if let Some(row) = data.dungeon().dungeons.get(id) {
@@ -357,13 +387,12 @@ pub fn set_exit_point(
     Ok(())
 }
 
-/// Official `recordMySceneInfo` skips a guest: its saved spot stays the one in its own world.
+/// A guest keeps the saved spot it had in its own world.
 pub(crate) fn save_return_point(world: &mut World, player: Entity, back: ReturnPoint) {
     let owner = world.resource::<WorldOwner>().uid;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
         return;
     }
-
     set_return_location(world, player, back.scene_id, back.pos, back.rot);
 }
 
@@ -386,8 +415,10 @@ fn return_point(
         } else {
             (point.tran_pos, point.tran_rot)
         };
+
         return Ok(ReturnPoint { scene_id, pos, rot });
     }
+
     let scene_id = world
         .get::<ScenePresence>(player)
         .ok_or(Retcode::CUR_SCENE_IS_NULL)?
@@ -396,6 +427,7 @@ fn return_point(
         .get::<PlayerLocation>(player)
         .copied()
         .unwrap_or_default();
+
     Ok(ReturnPoint {
         scene_id,
         pos: location.last_valid_pos,
@@ -403,7 +435,7 @@ fn return_point(
     })
 }
 
-/// A scene this call spawned for nobody goes again, as 039 drops an unused one.
+/// A scene this call spawned for nobody goes again, like any unused scene.
 fn drop_unused(world: &mut World, scene: Entity) {
     let Some(scene_id) = world
         .get::<DungeonScene>(scene)
@@ -411,6 +443,7 @@ fn drop_unused(world: &mut World, scene: Entity) {
     else {
         return;
     };
+
     let mut entering = world.query::<&Entering>();
     let heading = entering
         .iter(world)
@@ -422,10 +455,11 @@ fn drop_unused(world: &mut World, scene: Entity) {
             .remove::<(DungeonScene, SceneDungeonType)>();
         return;
     }
+
     despawn_scene(world, scene);
 }
 
-/// Official `handlePlayerQuitDungeon`: a lone run only settles unless immediate or a tower exit.
+/// A lone run only settles unless immediate or a tower exit.
 pub(crate) fn quit_request(
     world: &mut World,
     player: Entity,
@@ -435,7 +469,8 @@ pub(crate) fn quit_request(
     let Some(scene) = dungeon_of(world, player) else {
         return leave_bare_dungeon_scene(world, player);
     };
-    // Official `is_temp_leave_tower` is read only for a player's own exit, not a give up.
+
+    // `is_temp_leave_tower` is read only for a player's own exit, not a give up.
     let leaves_tower = reason == QuitReason::Client && world.get::<TowerRun>(scene).is_some();
     if departure == Departure::AfterSettle
         && !leaves_tower
@@ -443,6 +478,7 @@ pub(crate) fn quit_request(
     {
         return Ok(());
     }
+
     quit(world, player, reason)
 }
 
@@ -459,6 +495,7 @@ fn leave_bare_dungeon_scene(world: &mut World, player: Entity) -> Result<(), Dun
     begin_transfer(world, player, way_out(back), TransferReason::DungeonQuit)
         .map_err(|retcode| DungeonError::Refused(DungeonId(0), retcode))?;
     world.entity_mut(player).remove::<ReturnPoint>();
+
     Ok(())
 }
 
@@ -493,6 +530,7 @@ pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(),
     if back.is_none() {
         warn!("{uid} quits dungeon {id} without a return point, sent to the born point");
     }
+
     begin_transfer(world, player, way_out(back), TransferReason::DungeonQuit)
         .map_err(|retcode| DungeonError::Refused(id, retcode))?;
     depart(world, player, scene, left);
@@ -521,7 +559,9 @@ fn leaving(
     Ok((scene, left))
 }
 
-/// Off the run once the transfer started; `DungeonLeft` runs the game's leave flows.
+/// Off the run once the transfer started.
+///
+/// `DungeonLeft` runs the game's leave flows.
 fn depart(world: &mut World, player: Entity, scene: Entity, left: DungeonLeft) {
     world.entity_mut(player).remove::<ReturnPoint>();
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
@@ -530,7 +570,7 @@ fn depart(world: &mut World, player: Entity, scene: Entity, left: DungeonLeft) {
     emit(world, left);
 }
 
-/// Official `trySettleCurDungeonBeforeTransfer`: alone in a run with no result yet.
+/// Alone in a run with no result yet.
 pub fn in_lone_run(world: &World, player: Entity) -> bool {
     dungeon_of(world, player).is_some_and(|scene| lone_run(world, player, scene))
 }
@@ -566,6 +606,7 @@ fn settle_lone_run(world: &mut World, player: Entity, scene: Entity, reason: Qui
     if !lone_run(world, player, scene) {
         return false;
     }
+
     let (outcome, by_quit) = match reason {
         QuitReason::DieOption => (DungeonOutcome::Fail(FailReason::Quit), false),
         QuitReason::Client
@@ -574,11 +615,13 @@ fn settle_lone_run(world: &mut World, player: Entity, scene: Entity, reason: Qui
         | QuitReason::AllDied
         | QuitReason::Transfer => (DungeonOutcome::Cancel, true),
     };
+
     settle_with(world, scene, outcome, by_quit, raise);
+
     true
 }
 
-/// Official `quitToOtherScene`: a won single-player run moves on to the row's `passJumpDungeon`.
+/// A won single-player run moves on to the row's `passJumpDungeon`.
 fn pass_jump(instance: &DungeonScene) -> Option<DungeonId> {
     let won = matches!(
         instance.phase,
@@ -586,6 +629,7 @@ fn pass_jump(instance: &DungeonScene) -> Option<DungeonId> {
             | DungeonPhase::Closing(DungeonOutcome::Success)
     );
     let single = instance.def.involve == Involve::OnlySingle;
+
     instance.def.pass_jump.filter(|_| won && single)
 }
 
@@ -610,10 +654,13 @@ pub fn enter_from(
     if let Some(mut instance) = world.get_mut::<DungeonScene>(entered) {
         instance.quit_to = Some(left);
     }
+
     Ok(entered)
 }
 
-/// Off the old instance first; a refused entry puts them back so the countdown still moves them.
+/// Off the old instance first.
+///
+/// A refused entry puts them back so the countdown still moves them.
 fn jump_on(
     world: &mut World,
     player: Entity,
@@ -636,6 +683,7 @@ fn jump_on(
         arrival: None,
         players: vec![player],
     };
+
     let entered = match enter(world, plan) {
         Ok(entered) => entered,
         Err(error) => {
@@ -656,7 +704,7 @@ fn jump_on(
     Ok(entered)
 }
 
-/// Official `checkRestartDungeon`'s world checks, then the instance resets in place.
+/// The restart's world checks, then the instance resets in place.
 pub fn restart(
     world: &mut World,
     player: Entity,
@@ -674,15 +722,20 @@ pub fn restart(
         let Some(member) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
         };
+
         let dest = TransferDest::Dungeon { scene_id, dungeon_id: id, at: None };
+
         if let Err(retcode) = begin_transfer(world, member, dest, TransferReason::DungeonEnter) {
             warn!("{uid} is not moved by the restart of dungeon {id}: {retcode:?}");
         }
     }
+
     Ok(scene)
 }
 
-/// Official `checkRestartDungeon`'s world checks alone; the dungeon scene on success.
+/// The restart's world checks alone.
+///
+/// The dungeon scene on success.
 pub(crate) fn check_restart(
     world: &World,
     player: Entity,
@@ -707,10 +760,12 @@ fn may_restart(
     if matches!(instance.phase, DungeonPhase::Closing(_)) {
         return Err(Retcode::DUNGEON_IN_FORCE_QUIT);
     }
+
     let owner = world.resource::<WorldOwner>().uid;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
         return Err(Retcode::FAIL);
     }
+
     match reason {
         RestartReason::DailyRestart => {
             let daily = matches!(
@@ -724,12 +779,13 @@ fn may_restart(
             let succeeded = instance.phase == DungeonPhase::Settled(DungeonOutcome::Success);
             let forbidden =
                 instance.def.forbid_restart && world.resource::<DungeonConfig>().forbid_restart;
+
             if !daily || !succeeded || forbidden {
                 return Err(Retcode::FAIL);
             }
         }
         RestartReason::DieRetry => may_replay(world, instance)?,
-        // Official restarts these through their activity, which a reset in place would skip.
+        // These restart through their activity, which a reset in place would skip.
         RestartReason::Reenter if instance.def.kind.is_special_replay() => {
             return Err(Retcode::FAIL);
         }
@@ -741,26 +797,31 @@ fn may_restart(
     for member in instance.players.iter().filter_map(|uid| index.get(*uid)) {
         can_transfer(world, member)?;
     }
+
     Ok(())
 }
 
-/// Official `handlePlayerReplayDungeon`'s checks after the leader's.
+/// The replay checks after the leader's.
 fn may_replay(world: &World, instance: &DungeonScene) -> Result<(), Retcode> {
     if instance.def.kind.is_special_replay() {
         return Err(Retcode::FAIL);
     }
+
     if instance.multi_player && revives_left(instance) > 0 {
         return Err(Retcode::DUNGEON_REPLAY_HAS_REVIVE_COUNT);
     }
+
     let all_dead = instance.players.iter().all(|uid| {
         world
             .resource::<PlayerIndex>()
             .get(*uid)
             .is_some_and(|member| all_avatars_dead(world, member))
     });
+
     if !all_dead {
         return Err(Retcode::DUNGEON_REPLAY_NEED_ALL_PLAYER_DIE);
     }
+
     Ok(())
 }
 
@@ -1152,6 +1213,7 @@ mod tests {
             pos: Vec3::new(30.0, 1.0, 30.0),
             rot: None,
         };
+
         begin_transfer(&mut harness.world, player, teleport, TransferReason::Gm).unwrap();
         harness.world.get_mut::<Entering>(player).unwrap().state = EnterState::Ready;
 
@@ -1312,6 +1374,7 @@ mod tests {
             single_only_in_co_op: true,
             ..DungeonConfig::default()
         };
+
         harness.world.insert_resource(config);
 
         let fight = check_enter(&harness.world, &plan(&harness, FIGHT));
@@ -1491,6 +1554,7 @@ mod tests {
             .push(|world, player, _| {
                 world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(OWNER)
             });
+
         let plan = EnterPlan {
             players: vec![harness.player(OWNER), guest],
             ..plan(&harness, COOP)
@@ -1529,6 +1593,7 @@ mod tests {
             pos: Vec3::ZERO,
             rot: None,
         };
+
         begin_transfer(&mut harness.world, player, gm, TransferReason::Gm).unwrap();
         harness.settle();
         harness.arrive(OWNER);
@@ -1617,6 +1682,7 @@ mod tests {
             point_id: ENTRANCE.0,
             ..PlayerQuitDungeonReq::default()
         };
+
         let rsp: PlayerQuitDungeonRsp = harness.request(OWNER, req);
 
         assert_eq!((rsp.retcode, rsp.point_id), (0, ENTRANCE.0));

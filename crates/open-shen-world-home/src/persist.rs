@@ -144,6 +144,7 @@ fn save_basic(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..HomeBasicCompBin::default()
     }
     .encode(out);
+
     Ok(())
 }
 
@@ -156,17 +157,20 @@ fn load_basic(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         nickname: bin.owner_nickname,
         enter_option: bin.enter_option,
     };
+
     let clock = HomeClock { total_home_time_s: bin.total_home_time };
     let game = PausableClock::new(bin.home_time_ms, now);
     cx.world()
         .entity_mut(root)
         .insert((level, card, clock, game));
+
     Ok(())
 }
 
 fn save_scene(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let modules = cx.root().get::<HomeModules>().cloned().unwrap_or_default();
     modules_to_bin(&modules).encode(out);
+
     Ok(())
 }
 
@@ -178,6 +182,7 @@ fn load_scene(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     drop_unmatched_groups(data.home(), &mut modules);
 
     cx.world().entity_mut(root).insert(modules);
+
     Ok(())
 }
 
@@ -217,6 +222,7 @@ fn save_plant(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         })
         .collect();
     HomePlantCompBin { fields, ..HomePlantCompBin::default() }.encode(out);
+
     Ok(())
 }
 
@@ -241,21 +247,27 @@ fn load_plant(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 .collect();
             let key = (field.module_id, SceneId(field.scene_id), field.guid);
             let value = Field { furniture_id: ItemId(field.furniture_id), subs };
+
             (key, value)
         })
         .collect();
     cx.world().entity_mut(root).insert(HomeFields(fields));
+
     Ok(())
 }
 
-/// A save from before `gathers_left` lists none; the crop starts whole again.
+/// A save from before `gathers_left` lists none.
+///
+/// The crop starts whole again.
 fn refill(data: &ResourcePack, mut sub: SubField) -> SubField {
     let Some(seed) = sub.seed.filter(|_| sub.gathers_left.is_empty()) else {
         return sub;
     };
+
     if let Some(row) = data.home().plants.get(seed) {
         sub.gathers_left = sown_gathers(data, row, sub.home_gather_id);
     }
+
     sub
 }
 
@@ -295,6 +307,7 @@ fn save_shop(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..HomeLimitedShopCompBin::default()
     }
     .encode(out);
+
     Ok(())
 }
 
@@ -326,7 +339,9 @@ fn load_shop(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             })
             .collect(),
     };
+
     cx.world().entity_mut(root).insert(shop);
+
     Ok(())
 }
 
@@ -350,6 +365,7 @@ fn save_frames(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         )
         .collect();
     HomePictureFrameCompBin { frames, ..HomePictureFrameCompBin::default() }.encode(out);
+
     Ok(())
 }
 
@@ -367,6 +383,7 @@ fn load_frames(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     cx.world()
         .entity_mut(root)
         .insert(HomePictureFrames(frames));
+
     Ok(())
 }
 
@@ -417,6 +434,7 @@ fn load_fish(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let module = fish.ponds.entry(pond.module_id).or_default();
         module.insert(pond.guid, loaded);
     }
+
     for point in bin.points {
         let key = (SceneId(point.scene_id), point.local_entity_id);
         let module = fish.points.entry(point.module_id).or_default();
@@ -447,10 +465,13 @@ fn save_custom(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         })
         .collect();
     HomeCustomFurnitureCompBin { pieces, ..HomeCustomFurnitureCompBin::default() }.encode(out);
+
     Ok(())
 }
 
-/// Parts stay empty here; `restore_home` rechecks each tree against the pack.
+/// Parts stay empty here.
+///
+/// `restore_home` rechecks each tree against the pack.
 fn load_custom(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let bin = HomeCustomFurnitureCompBin::decode(bytes)?;
@@ -515,6 +536,7 @@ fn modules_from_bin(bin: HomeSceneCompBin) -> HomeModules {
         current: (bin.cur_module_id != 0).then_some(bin.cur_module_id),
         ..HomeModules::default()
     };
+
     for module in bin.modules {
         let scenes = module
             .scenes
@@ -530,6 +552,7 @@ fn modules_from_bin(bin: HomeSceneCompBin) -> HomeModules {
         };
         modules.modules.insert(module.module_id, state);
     }
+
     modules
 }
 
@@ -581,86 +604,90 @@ fn block_to_bin(block: &BlockArrangement) -> HomeBlockBin {
         is_unlocked: block.unlocked,
         persistent: block.persistent.iter().map(furniture_to_bin).collect(),
         deployed: block.deployed.iter().map(furniture_to_bin).collect(),
-        suites: block
-            .suites
-            .iter()
-            .map(|suite| HomeSuiteBin {
-                suite_id: suite.suite_id,
-                guid: suite.guid,
-                pos: Some(suite.pos.into()),
-                included_furniture_index: suite.included.clone(),
-                is_allow_summon: suite.allow_summon,
-                ..HomeSuiteBin::default()
-            })
-            .collect(),
+        suites: block.suites.iter().map(suite_to_bin).collect(),
         custom_suites: block
             .custom_suites
             .iter()
-            .map(|suite| HomeCustomSuiteBin {
-                guid: suite.guid,
-                pos: Some(suite.pos.into()),
-                included_furniture_index: suite.included.clone(),
-                ..HomeCustomSuiteBin::default()
-            })
+            .map(custom_suite_to_bin)
             .collect(),
-        groups: block
-            .groups
-            .iter()
-            .map(|group| HomeFurnitureGroupBin {
-                group_furniture_index: group.group_furniture_index,
-                virtual_furniture: group
-                    .virtual_furniture
-                    .iter()
-                    .map(furniture_to_bin)
-                    .collect(),
-                ..HomeFurnitureGroupBin::default()
-            })
-            .collect(),
-        npcs: block
-            .npcs
-            .iter()
-            .map(|npc| HomeNpcBin {
-                avatar_id: npc.avatar_id.0,
-                pos: Some(npc.pose.pos.into()),
-                rot: Some(npc.pose.rot.into()),
-                costume_id: npc.costume_id,
-                ..HomeNpcBin::default()
-            })
-            .collect(),
-        animals: block
-            .animals
-            .iter()
-            .map(|animal| HomeAnimalBin {
-                furniture_id: animal.furniture_id.0,
-                pos: Some(animal.pose.pos.into()),
-                rot: Some(animal.pose.rot.into()),
-                ..HomeAnimalBin::default()
-            })
-            .collect(),
-        fields: block
-            .fields
-            .iter()
-            .map(|field| HomeFieldBin {
-                guid: field.guid,
-                furniture_id: field.furniture_id.0,
-                pos: Some(field.pose.pos.into()),
-                rot: Some(field.pose.rot.into()),
-                sub_fields: field.sub_fields.iter().map(pose_to_bin).collect(),
-                ..HomeFieldBin::default()
-            })
-            .collect(),
+        groups: block.groups.iter().map(group_to_bin).collect(),
+        npcs: block.npcs.iter().map(npc_to_bin).collect(),
+        animals: block.animals.iter().map(animal_to_bin).collect(),
+        fields: block.fields.iter().map(field_to_bin).collect(),
         weekend_djinn: block.weekend_djinn.iter().map(pose_to_bin).collect(),
-        dot_patterns: block
-            .dot_patterns
-            .iter()
-            .map(|pattern| HomeDotPatternBin {
-                data: pattern.data.clone(),
-                width: pattern.width,
-                height: pattern.height,
-                ..HomeDotPatternBin::default()
-            })
-            .collect(),
+        dot_patterns: block.dot_patterns.iter().map(pattern_to_bin).collect(),
         ..HomeBlockBin::default()
+    }
+}
+
+fn suite_to_bin(suite: &FurnitureSuite) -> HomeSuiteBin {
+    HomeSuiteBin {
+        suite_id: suite.suite_id,
+        guid: suite.guid,
+        pos: Some(suite.pos.into()),
+        included_furniture_index: suite.included.clone(),
+        is_allow_summon: suite.allow_summon,
+        ..HomeSuiteBin::default()
+    }
+}
+
+fn custom_suite_to_bin(suite: &CustomSuite) -> HomeCustomSuiteBin {
+    HomeCustomSuiteBin {
+        guid: suite.guid,
+        pos: Some(suite.pos.into()),
+        included_furniture_index: suite.included.clone(),
+        ..HomeCustomSuiteBin::default()
+    }
+}
+
+fn group_to_bin(group: &FurnitureGroup) -> HomeFurnitureGroupBin {
+    HomeFurnitureGroupBin {
+        group_furniture_index: group.group_furniture_index,
+        virtual_furniture: group
+            .virtual_furniture
+            .iter()
+            .map(furniture_to_bin)
+            .collect(),
+        ..HomeFurnitureGroupBin::default()
+    }
+}
+
+fn npc_to_bin(npc: &PlacedNpc) -> HomeNpcBin {
+    HomeNpcBin {
+        avatar_id: npc.avatar_id.0,
+        pos: Some(npc.pose.pos.into()),
+        rot: Some(npc.pose.rot.into()),
+        costume_id: npc.costume_id,
+        ..HomeNpcBin::default()
+    }
+}
+
+fn animal_to_bin(animal: &PlacedAnimal) -> HomeAnimalBin {
+    HomeAnimalBin {
+        furniture_id: animal.furniture_id.0,
+        pos: Some(animal.pose.pos.into()),
+        rot: Some(animal.pose.rot.into()),
+        ..HomeAnimalBin::default()
+    }
+}
+
+fn field_to_bin(field: &PlacedField) -> HomeFieldBin {
+    HomeFieldBin {
+        guid: field.guid,
+        furniture_id: field.furniture_id.0,
+        pos: Some(field.pose.pos.into()),
+        rot: Some(field.pose.rot.into()),
+        sub_fields: field.sub_fields.iter().map(pose_to_bin).collect(),
+        ..HomeFieldBin::default()
+    }
+}
+
+fn pattern_to_bin(pattern: &DotPattern) -> HomeDotPatternBin {
+    HomeDotPatternBin {
+        data: pattern.data.clone(),
+        width: pattern.width,
+        height: pattern.height,
+        ..HomeDotPatternBin::default()
     }
 }
 
@@ -670,75 +697,79 @@ fn block_from_bin(bin: HomeBlockBin) -> BlockArrangement {
         unlocked: bin.is_unlocked,
         persistent: bin.persistent.into_iter().map(furniture_from_bin).collect(),
         deployed: bin.deployed.into_iter().map(furniture_from_bin).collect(),
-        suites: bin
-            .suites
-            .into_iter()
-            .map(|suite| FurnitureSuite {
-                suite_id: suite.suite_id,
-                guid: suite.guid,
-                pos: vec3(suite.pos),
-                included: suite.included_furniture_index,
-                allow_summon: suite.is_allow_summon,
-            })
-            .collect(),
+        suites: bin.suites.into_iter().map(suite_from_bin).collect(),
         custom_suites: bin
             .custom_suites
             .into_iter()
-            .map(|suite| CustomSuite {
-                guid: suite.guid,
-                pos: vec3(suite.pos),
-                included: suite.included_furniture_index,
-            })
+            .map(custom_suite_from_bin)
             .collect(),
-        groups: bin
-            .groups
-            .into_iter()
-            .map(|group| FurnitureGroup {
-                group_furniture_index: group.group_furniture_index,
-                virtual_furniture: group
-                    .virtual_furniture
-                    .into_iter()
-                    .map(furniture_from_bin)
-                    .collect(),
-            })
-            .collect(),
-        npcs: bin
-            .npcs
-            .into_iter()
-            .map(|npc| PlacedNpc {
-                avatar_id: AvatarId(npc.avatar_id),
-                pose: pose(npc.pos, npc.rot),
-                costume_id: npc.costume_id,
-            })
-            .collect(),
-        animals: bin
-            .animals
-            .into_iter()
-            .map(|animal| PlacedAnimal {
-                furniture_id: ItemId(animal.furniture_id),
-                pose: pose(animal.pos, animal.rot),
-            })
-            .collect(),
-        fields: bin
-            .fields
-            .into_iter()
-            .map(|field| PlacedField {
-                guid: field.guid,
-                furniture_id: ItemId(field.furniture_id),
-                pose: pose(field.pos, field.rot),
-                sub_fields: field.sub_fields.into_iter().map(pose_from_bin).collect(),
-            })
-            .collect(),
+        groups: bin.groups.into_iter().map(group_from_bin).collect(),
+        npcs: bin.npcs.into_iter().map(npc_from_bin).collect(),
+        animals: bin.animals.into_iter().map(animal_from_bin).collect(),
+        fields: bin.fields.into_iter().map(field_from_bin).collect(),
         weekend_djinn: bin.weekend_djinn.into_iter().map(pose_from_bin).collect(),
-        dot_patterns: bin
-            .dot_patterns
+        dot_patterns: bin.dot_patterns.into_iter().map(pattern_from_bin).collect(),
+    }
+}
+
+fn suite_from_bin(suite: HomeSuiteBin) -> FurnitureSuite {
+    FurnitureSuite {
+        suite_id: suite.suite_id,
+        guid: suite.guid,
+        pos: vec3(suite.pos),
+        included: suite.included_furniture_index,
+        allow_summon: suite.is_allow_summon,
+    }
+}
+
+fn custom_suite_from_bin(suite: HomeCustomSuiteBin) -> CustomSuite {
+    CustomSuite {
+        guid: suite.guid,
+        pos: vec3(suite.pos),
+        included: suite.included_furniture_index,
+    }
+}
+
+fn group_from_bin(group: HomeFurnitureGroupBin) -> FurnitureGroup {
+    FurnitureGroup {
+        group_furniture_index: group.group_furniture_index,
+        virtual_furniture: group
+            .virtual_furniture
             .into_iter()
-            .map(|pattern| DotPattern {
-                data: pattern.data,
-                width: pattern.width,
-                height: pattern.height,
-            })
+            .map(furniture_from_bin)
             .collect(),
+    }
+}
+
+fn npc_from_bin(npc: HomeNpcBin) -> PlacedNpc {
+    PlacedNpc {
+        avatar_id: AvatarId(npc.avatar_id),
+        pose: pose(npc.pos, npc.rot),
+        costume_id: npc.costume_id,
+    }
+}
+
+fn animal_from_bin(animal: HomeAnimalBin) -> PlacedAnimal {
+    PlacedAnimal {
+        furniture_id: ItemId(animal.furniture_id),
+        pose: pose(animal.pos, animal.rot),
+    }
+}
+
+fn field_from_bin(field: HomeFieldBin) -> PlacedField {
+    PlacedField {
+        guid: field.guid,
+        furniture_id: ItemId(field.furniture_id),
+        pose: pose(field.pos, field.rot),
+        sub_fields: field.sub_fields.into_iter().map(pose_from_bin).collect(),
+    }
+}
+
+fn pattern_from_bin(pattern: HomeDotPatternBin) -> DotPattern {
+    DotPattern {
+        data: pattern.data,
+        width: pattern.width,
+        height: pattern.height,
     }
 }
 
@@ -800,6 +831,7 @@ fn save_records(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         })
         .collect();
     HomeGroupRecordCompBin { records, ..HomeGroupRecordCompBin::default() }.encode(out);
+
     Ok(())
 }
 
@@ -815,6 +847,7 @@ fn load_records(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     cx.world()
         .entity_mut(root)
         .insert(HomeGroupRecords(records));
+
     Ok(())
 }
 
@@ -985,6 +1018,7 @@ mod tests {
             api: 1,
             build: |r| ENTRIES.into_iter().for_each(|entry| r.persist(entry)),
         });
+
         registrar.finish().unwrap()
     }
 
@@ -1027,6 +1061,7 @@ mod tests {
             home_gather_id: TREE_GATHER,
             ..HomePlantSubFieldBin::default()
         };
+
         let field = HomePlantFieldBin {
             module_id: 1,
             scene_id: EXTERIOR.0,
@@ -1035,12 +1070,14 @@ mod tests {
             subs: vec![sown, HomePlantSubFieldBin::default()],
             ..HomePlantFieldBin::default()
         };
+
         let mut data = Vec::new();
         HomePlantCompBin { fields: vec![field], ..HomePlantCompBin::default() }.encode(&mut data);
         let blob = StoredBlob { schema: PLANT.schema, data: data.into() };
         let envelope = SaveEnvelope {
             components: BTreeMap::from([(PLANT.tag.to_owned(), blob)]),
         };
+
         let mut world = world();
         let mut pack = crate::testing::pack();
         pack.set_gadget(crate::testing::crop_gadgets());
@@ -1074,27 +1111,32 @@ mod tests {
             }],
             ..BlockArrangement::default()
         };
+
         let scene = SceneArrangement {
             scene_id: EXTERIOR,
             blocks: BTreeMap::from([(1, block)]),
             ..SceneArrangement::default()
         };
+
         let module = ModuleState {
             module_id: 1,
             exterior: EXTERIOR,
             room_scene: ROOM,
             scenes: BTreeMap::from([(EXTERIOR, scene)]),
         };
+
         let stored = HomeModules {
             current: Some(1),
             modules: BTreeMap::from([(1, module)]),
         };
+
         let mut data = Vec::new();
         modules_to_bin(&stored).encode(&mut data);
         let blob = StoredBlob { schema: SCENE.schema, data: data.into() };
         let envelope = SaveEnvelope {
             components: BTreeMap::from([(SCENE.tag.to_owned(), blob)]),
         };
+
         let mut world = world();
         let root = home_root(&world).unwrap();
 
@@ -1149,10 +1191,12 @@ mod tests {
             home_gather_id: 7001,
             gathers_left: BTreeSet::from([2]),
         };
+
         let field = Field {
             furniture_id: ItemId(372501),
             subs: vec![sub, SubField::default()],
         };
+
         entity.insert(HomeFields(BTreeMap::from([((1, EXTERIOR, 7), field)])));
         let shop = HomeLimitedShop {
             last_refresh: UnixMillis(9_000),
@@ -1160,6 +1204,7 @@ mod tests {
             pool_record: BTreeMap::from([(1, BTreeSet::from([101, 102]))]),
             djinn: BTreeMap::from([(1, DjinnSpot { scene_id: EXTERIOR, block: 2, index: 0 })]),
         };
+
         entity.insert(shop);
         entity.insert(HomePictureFrames(BTreeMap::from([((1, EXTERIOR, 10), 3)])));
         let pot = CustomFurniture {
@@ -1172,12 +1217,14 @@ mod tests {
             }],
             ..CustomFurniture::default()
         };
+
         entity.insert(HomeCustomFurniture(BTreeMap::from([((1, 20), pot)])));
         let pond = Pond {
             scene_id: EXTERIOR,
             furniture_id: ItemId(373601),
             fish: vec![ItemId(379001), ItemId(379001)],
         };
+
         let player = HomeGroupPlayerInfo {
             uid: 2,
             nickname: "Guest".to_owned(),
@@ -1193,22 +1240,26 @@ mod tests {
             psn_id: "psn".to_owned(),
             ..HomeGroupPlayerInfo::default()
         };
+
         let play = StakePlay { timestamp_s: 1_700_000_000, players: vec![player] };
         let racing = RacingRecord {
             player: play.players[0].clone(),
             timestamp_s: 1_700_000_001,
             use_time_s: 40,
         };
+
         let balloon = BalloonRecord {
             player: play.players[0].clone(),
             score: 80,
             timestamp_s: 1_700_000_002,
             hit_count: 2,
         };
+
         let seek = SeekRound {
             timestamp_s: 1_700_000_003,
             scores: vec![SeekScore { player: play.players[0].clone(), score: 3 }],
         };
+
         entity.insert(HomeGroupRecords(BTreeMap::from([
             (GroupId(420010001), GroupRecord::Racing(vec![racing])),
             (GroupId(420020001), GroupRecord::Balloon(vec![balloon])),
@@ -1222,6 +1273,7 @@ mod tests {
                 BTreeMap::from([((SceneId(2005), 2), vec![ItemId(379001)])]),
             )]),
         });
+
         mark_dirty(&mut world, root);
         let saved = snapshot(&mut world, registry.persist(), root)
             .unwrap()

@@ -13,7 +13,7 @@ use crate::tables;
 use crate::trigger::quest_var_changed;
 use crate::vars::{VarOp, VarWrite, quest_var, write_quest_vars};
 
-/// Official `is_move_pos_on_login_` with its scene and pose; runtime only, as official.
+/// The scene and pose a login moves the player to, runtime only.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct PendingRewindMove {
     pub scene_id: SceneId,
@@ -21,7 +21,7 @@ pub struct PendingRewindMove {
     pub rot: Vec3,
 }
 
-/// Official `rollbackQuestVar`: an empty list writes nothing but still reruns the var refresh.
+/// An empty list writes nothing but still reruns the var refresh.
 pub(crate) fn restore_vars(world: &mut World, player: Entity, main: MainQuestId, to: QuestId) {
     let scripts = world
         .get_resource::<QuestScripts>()
@@ -42,6 +42,7 @@ pub(crate) fn restore_vars(world: &mut World, player: Entity, main: MainQuestId,
             op: VarOp::Set,
         })
         .collect();
+
     if let Err(retcode) = write_quest_vars(world, player, main, &writes) {
         debug!("quest {to}: rewind vars {rewind:?} not written: {retcode:?}");
     }
@@ -55,7 +56,7 @@ fn kept_or(world: &World, player: Entity, main: MainQuestId, index: usize, value
     quest_var(world, player, main, index).unwrap_or(value)
 }
 
-/// Official `movePosAfterRollbackQuest`.
+/// Moves the player to the rewind point's scene and position, now or deferred.
 pub(crate) fn move_player(
     world: &mut World,
     player: Entity,
@@ -66,12 +67,15 @@ pub(crate) fn move_player(
     let Some(scripts) = world.get_resource::<QuestScripts>().cloned() else {
         return;
     };
+
     let Some(avatar) = scripts.rewind_avatar(main, to) else {
         return;
     };
+
     let Some(placed) = avatar.point.placed else {
         return;
     };
+
     let Some(scene_id) = destination(world, player, avatar) else {
         let (scene, dungeon) = (avatar.point.scene_id, avatar.offline_dungeon_id);
         debug!("quest {to}: rewind point in scene {scene} unsupported, offline dungeon {dungeon}");
@@ -83,6 +87,7 @@ pub(crate) fn move_player(
             let Some(uid) = uid(world, player) else {
                 return;
             };
+
             let dest = TransferDest::Position { scene_id, pos: placed.pos, rot: placed.rot };
             let reason = TransferReason::Quest;
             request(world, TransferPlayer { uid, dest, reason });
@@ -92,13 +97,14 @@ pub(crate) fn move_player(
                 debug!("quest {to}: a rewind move is already pending, kept");
                 return;
             }
+
             let pending = PendingRewindMove { scene_id, pos: placed.pos, rot: placed.rot };
             world.entity_mut(player).insert(pending);
         }
     }
 }
 
-/// Official `isPlayerScene`'s scene, else the current one inside the point's offline dungeon.
+/// The player's scene, else the current one inside the point's offline dungeon.
 fn destination(world: &World, player: Entity, avatar: &AvatarScript) -> Option<SceneId> {
     let scene_id = avatar.point.scene_id;
     let scene_type = tables(world)
@@ -115,10 +121,11 @@ fn destination(world: &World, player: Entity, avatar: &AvatarScript) -> Option<S
     if dungeon.0 == 0 || (reads.cur_dungeon)(world, player) != Some(dungeon) {
         return None;
     }
+
     (reads.location)(world, player).map(|(current, _)| current)
 }
 
-/// The seam's login entry takes the move once; official clears the flag as it reads it.
+/// The seam's login entry takes the move once, so reading clears the flag.
 pub fn take_rewind_move(world: &mut World, player: Entity) -> Option<PendingRewindMove> {
     world.entity_mut(player).take::<PendingRewindMove>()
 }

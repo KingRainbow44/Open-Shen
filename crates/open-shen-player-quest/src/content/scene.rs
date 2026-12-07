@@ -10,7 +10,7 @@ use crate::reads::WorldReads;
 use crate::tables;
 use crate::trigger::{Entered, QuestTrigger};
 
-/// Official `GameDaySeconds` and `GameHourSeconds`: a game minute passes each real second.
+/// A game minute passes each real second.
 const MINUTES_PER_DAY: u64 = 1440;
 const MINUTES_PER_HOUR: u64 = 60;
 
@@ -21,7 +21,9 @@ fn entered(event: &ContentEvent) -> Option<(SceneId, Entered)> {
     Some((scene_id, kind))
 }
 
-/// Any scene but `params[0]`; an empty param list never matches.
+/// Any scene but `params[0]`.
+///
+/// An empty param list never matches.
 pub(super) fn leave_scene(
     _: &ContentCx,
     content: &QuestContent,
@@ -29,6 +31,7 @@ pub(super) fn leave_scene(
 ) -> Option<Step> {
     let (scene_id, _) = entered(event)?;
     let left = *content.params.first()? != i64::from(scene_id.0);
+
     left.then_some(Step::Set(1))
 }
 
@@ -52,7 +55,7 @@ pub(super) fn present_at_specific_scene_now(cx: &ContentCx, content: &QuestConte
     first_is(content, scene_id.0).then_some(1)
 }
 
-/// Official `onEnterVehicleEvent`: `params[0]` the vehicle's gadget id, 0 for any.
+/// `params[0]` the vehicle's gadget id, 0 for any.
 pub(super) fn enter_vehicle(
     _: &ContentCx,
     content: &QuestContent,
@@ -64,13 +67,17 @@ pub(super) fn enter_vehicle(
     is_vehicle(content, gadget_id).then_some(Step::Add(1))
 }
 
-/// Official `refreshProgress`: riding a matching vehicle sets 1; getting off never resets it.
+/// Riding a matching vehicle sets 1.
+///
+/// Getting off never resets it.
 pub(super) fn enter_vehicle_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let gadget_id = (WorldReads::of(cx.world).cur_vehicle)(cx.world, cx.player)?;
     is_vehicle(content, gadget_id).then_some(1)
 }
 
-/// Recovered: `ENTER_VEHICLE`'s params on getting off; no refresh, a step starts on foot.
+/// Recovered: `ENTER_VEHICLE`'s params on getting off.
+///
+/// No refresh, a step starts on foot.
 pub(super) fn leave_vehicle(
     _: &ContentCx,
     content: &QuestContent,
@@ -100,7 +107,7 @@ pub(super) fn enter_feature_tag_vehicle_now(cx: &ContentCx, content: &QuestConte
     holds_feature_tag(cx.world, content, gadget_id).then_some(1)
 }
 
-/// Recovered: `ENTER_FEATURE_TAG_VEHICLE`'s tag on getting off; no refresh, as `LEAVE_VEHICLE`.
+/// Recovered: `ENTER_FEATURE_TAG_VEHICLE`'s tag on getting off, with no refresh as `LEAVE_VEHICLE`.
 pub(super) fn leave_feature_tag_vehicle(
     cx: &ContentCx,
     content: &QuestContent,
@@ -119,15 +126,19 @@ fn holds_feature_tag(world: &World, content: &QuestContent, gadget_id: GadgetId)
         .is_some_and(|&tag| vehicle_has_tag(world, gadget_id, tag))
 }
 
-/// Through the gadget's `VehicleExcelConfigData` tag group; a tag of 0 or no row never holds.
+/// Through the gadget's `VehicleExcelConfigData` tag group.
+///
+/// A tag of 0 or no row never holds.
 pub(crate) fn vehicle_has_tag(world: &World, gadget_id: GadgetId, tag: i64) -> bool {
     let data = tables(world);
     let (Some(gadget), Some(ability)) = (data.try_gadget(), data.try_ability()) else {
         return false;
     };
+
     let Some(vehicle) = gadget.vehicles.get(gadget_id) else {
         return false;
     };
+
     let tags = ability.feature_tags.tags(vehicle.feature_tag_group_id);
 
     tag != 0 && tags.iter().any(|&held| i64::from(held) == tag)
@@ -149,8 +160,10 @@ pub(super) fn call_player_train_in_range(
     if *event != ContentEvent::World(QuestTrigger::PlayerTrainCalled) {
         return None;
     }
+
     let range = scene_range(cx.world, content)?;
     let (scene_id, pos) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
+
     (!range.excludes(scene_id, pos)).then_some(Step::Add(1))
 }
 
@@ -181,7 +194,7 @@ pub(super) fn enter_room(
     (kind == Entered::MyRoom && first_is(content, scene_id.0)).then_some(Step::Add(1))
 }
 
-/// Official `rewriteQuestContent` swaps `param` for the `param_str` scene list: `"2001,2002"`.
+/// `param` is swapped for the `param_str` scene list: `"2001,2002"`.
 pub(super) fn enter_my_home_world(
     _: &ContentCx,
     content: &QuestContent,
@@ -192,6 +205,7 @@ pub(super) fn enter_my_home_world(
         .param_str
         .split(',')
         .any(|piece| piece.trim().parse() == Ok(scene_id.0));
+
     (kind == Entered::MyHomeWorld && listed).then_some(Step::Add(1))
 }
 
@@ -212,7 +226,7 @@ pub struct SceneRange {
 }
 
 impl SceneRange {
-    /// Official `isNotInSceneRange` for a placed player: another scene is outside.
+    /// For a placed player, another scene is outside.
     fn excludes(&self, scene_id: SceneId, pos: Vec3) -> bool {
         scene_id != self.scene_id || pos.distance(self.center) > self.radius
     }
@@ -227,6 +241,7 @@ fn range_at(world: &World, params: &[i64], point: &str) -> Option<SceneRange> {
     let [scene, radius] = params[..] else {
         return None;
     };
+
     let scene_id = SceneId(u32::try_from(scene).ok()?);
     let center = match point.trim().strip_prefix('[') {
         Some(placed) => placed_point(placed)?.0,
@@ -236,7 +251,7 @@ fn range_at(world: &World, params: &[i64], point: &str) -> Option<SceneRange> {
     Some(SceneRange { scene_id, center, radius: radius as f32 })
 }
 
-/// Official `rewriteQuestContent`: `"Q3007CityCenterPos;1072,1073"`, the range's point, then rooms.
+/// `"Q3007CityCenterPos;1072,1073"`, the range's point, then rooms.
 pub fn room_range(world: &World, content: &QuestContent) -> Option<(SceneRange, Vec<SceneId>)> {
     let (point, rooms) = content.param_str.split_once(';')?;
     let rooms = rooms
@@ -244,6 +259,7 @@ pub fn room_range(world: &World, content: &QuestContent) -> Option<(SceneRange, 
         .map(|room| room.trim().parse().ok().map(SceneId))
         .collect::<Option<Vec<_>>>()?;
     let range = range_at(world, &content.params, point)?;
+
     Some((range, rooms))
 }
 
@@ -274,10 +290,11 @@ pub(super) fn leave_scene_range(
         return None;
     };
     scene_range(cx.world, content)?;
+
     (quest == cx.quest).then_some(Step::Set(1))
 }
 
-/// Official `isNotInSceneRange`: another scene is outside, no scene or a transfer is neither.
+/// Another scene is outside, no scene or a transfer is neither.
 pub(super) fn leave_scene_range_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let Some(range) = scene_range(cx.world, content) else {
         warn!(
@@ -286,11 +303,13 @@ pub(super) fn leave_scene_range_now(cx: &ContentCx, content: &QuestContent) -> O
         );
         return None;
     };
+
     let (scene_id, pos) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
+
     range.excludes(scene_id, pos).then_some(1)
 }
 
-/// Official `isParamMatch`: left its range, or entered a scene outside it, never in a listed room.
+/// Left its range, or entered a scene outside it, never in a listed room.
 pub(super) fn leave_scene_range_and_room(
     cx: &ContentCx,
     content: &QuestContent,
@@ -300,6 +319,7 @@ pub(super) fn leave_scene_range_and_room(
         ContentEvent::World(QuestTrigger::LeaveQuestSceneRange { quest }) if quest == cx.quest => {
             let (_, rooms) = room_range(cx.world, content)?;
             let (scene_id, _) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
+
             (!rooms.contains(&scene_id)).then_some(Step::Set(1))
         }
         ContentEvent::World(QuestTrigger::EnterScene { .. }) => {
@@ -309,7 +329,7 @@ pub(super) fn leave_scene_range_and_room(
     }
 }
 
-/// Official `refreshProgress`: outside the range and in none of the rooms.
+/// Outside the range and in none of the rooms.
 pub(super) fn leave_scene_range_and_room_now(
     cx: &ContentCx,
     content: &QuestContent,
@@ -317,6 +337,7 @@ pub(super) fn leave_scene_range_and_room_now(
     let (range, rooms) = room_range(cx.world, content)?;
     let (scene_id, pos) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
     let outside = !rooms.contains(&scene_id) && range.excludes(scene_id, pos);
+
     outside.then_some(1)
 }
 
@@ -334,10 +355,11 @@ pub(super) fn scene_level_tag_eq(
 pub(super) fn scene_level_tag_eq_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let tag = u32::try_from(*content.params.first()?).ok()?;
     let tags = (WorldReads::of(cx.world).level_tags)(cx.world, cx.player);
+
     tags.contains(&tag).then_some(1)
 }
 
-/// Official `isGameTimeTickParamMatch`: `params[0]` days after the start, in the `param_str` hours.
+/// `params[0]` days after the start, in the `param_str` hours.
 fn tick_matches(content: &QuestContent, start_minutes: u32, now_minutes: u64) -> bool {
     let Some(days) = content
         .params
@@ -346,6 +368,7 @@ fn tick_matches(content: &QuestContent, start_minutes: u32, now_minutes: u64) ->
     else {
         return false;
     };
+
     let hours: Vec<Option<u64>> = content
         .param_str
         .split(',')
@@ -354,6 +377,7 @@ fn tick_matches(content: &QuestContent, start_minutes: u32, now_minutes: u64) ->
     let [Some(begin), Some(end)] = hours[..] else {
         return false;
     };
+
     let first_day = days + u64::from(start_minutes) / MINUTES_PER_DAY;
     let (day, hour) = (
         now_minutes / MINUTES_PER_DAY,
@@ -470,10 +494,12 @@ mod tests {
             param_str: "[3_13678:2384.473,204.613,-1142.478,0.000,106.232,0.000]".into(),
             ..content.clone()
         };
+
         assert_eq!(
             scene_range(&world, &rotated).map(|range| range.center),
             Some(Vec3 { x: 2384.473, y: 204.613, z: -1142.478 })
         );
+
         for refused in [
             "Q3007CityCenterPos",
             "[3_1:1,2,3,4]",
@@ -495,6 +521,7 @@ mod tests {
             },
             ..WorldReads::default()
         });
+
         let named = |scene, name: &str| QuestContent {
             kind: TypeName::Known(QuestContentType::LeaveSceneRange),
             params: vec![scene, 15],
@@ -509,7 +536,9 @@ mod tests {
             center: Vec3::new(2375.924, 261.85, -1464.116),
             radius: 15.0,
         };
+
         assert_eq!(range, Some(expected));
+
         for (scene, name) in [(3, "Q10101BookRoute9"), (5, "Q10101BookRoute2")] {
             assert_eq!(scene_range(&harness.world, &named(scene, name)), None);
         }
@@ -548,7 +577,9 @@ mod tests {
             center: Vec3::new(100.0, 0.0, 100.0),
             radius: 230.0,
         };
+
         assert_eq!(read, Some((range, vec![SceneId(1072), SceneId(1073)])));
+
         for refused in [
             "Q3007CityCenterPos",
             "Q3007CityCenterPos;",
@@ -576,6 +607,7 @@ mod tests {
         harness.world.insert_resource(city_reads(|_, _| {
             Some((SceneId(3), Vec3::new(400.0, 0.0, 100.0)))
         }));
+
         assert_eq!(got(&harness, left(QUEST)), Some(Step::Set(1)));
         assert_eq!(got(&harness, left(QuestId(QUEST.0 + 1))), None);
         assert_eq!(
@@ -587,6 +619,7 @@ mod tests {
         harness.world.insert_resource(city_reads(|_, _| {
             Some((SceneId(3), Vec3::new(120.0, 0.0, 100.0)))
         }));
+
         assert_eq!(got(&harness, enter(3, Entered::MyWorld)), None);
         assert_eq!(now(&harness), None);
 
@@ -706,6 +739,7 @@ mod tests {
         let boarded = |gadget| {
             ContentEvent::World(QuestTrigger::EnterVehicle { gadget_id: GadgetId(gadget) })
         };
+
         let got = |content, gadget| enter_vehicle(&cx(&harness), content, &boarded(gadget));
         assert_eq!(got(&skiff, 45001001), Some(Step::Add(1)));
         assert_eq!(got(&skiff, 45002001), None);
@@ -736,6 +770,7 @@ mod tests {
         let left = |gadget| {
             ContentEvent::World(QuestTrigger::LeaveVehicle { gadget_id: GadgetId(gadget) })
         };
+
         let boarded =
             ContentEvent::World(QuestTrigger::EnterVehicle { gadget_id: GadgetId(45003011) });
         harness
@@ -761,6 +796,7 @@ mod tests {
         let boarded = |gadget| {
             ContentEvent::World(QuestTrigger::EnterVehicle { gadget_id: GadgetId(gadget) })
         };
+
         let left = |gadget| {
             ContentEvent::World(QuestTrigger::LeaveVehicle { gadget_id: GadgetId(gadget) })
         };
@@ -768,6 +804,7 @@ mod tests {
         let enter = |content, event: &ContentEvent| {
             enter_feature_tag_vehicle(&cx(&harness), content, event)
         };
+
         assert_eq!(
             enter(&enter_drillhead, &boarded(45003011)),
             Some(Step::Add(1))
@@ -780,6 +817,7 @@ mod tests {
         let leave = |content, event: &ContentEvent| {
             leave_feature_tag_vehicle(&cx(&harness), content, event)
         };
+
         assert_eq!(leave(&leave_drillhead, &left(45003011)), Some(Step::Add(1)));
         assert_eq!(leave(&leave_drillhead, &left(45003021)), None);
         assert_eq!(leave(&leave_drillhead, &boarded(45003011)), None);
@@ -841,11 +879,13 @@ mod tests {
             param_str: "[3_16407:8545.332,211.571,7803.098,0.000,83.334,0.000]".into(),
             ..QuestContent::default()
         };
+
         let called = ContentEvent::World(QuestTrigger::PlayerTrainCalled);
         harness.world.insert_resource(WorldReads {
             location: |_, _| Some((SceneId(3), train_stop(8550.0))),
             ..WorldReads::default()
         });
+
         let inside = call_player_train_in_range(&cx(&harness), &near, &called);
         let transport = ContentEvent::World(QuestTrigger::ManualTransport);
         let other_event = call_player_train_in_range(&cx(&harness), &near, &transport);
@@ -853,6 +893,7 @@ mod tests {
             location: |_, _| Some((SceneId(3), train_stop(8560.0))),
             ..WorldReads::default()
         });
+
         let outside = call_player_train_in_range(&cx(&harness), &near, &called);
 
         assert_eq!(inside, Some(Step::Add(1)));

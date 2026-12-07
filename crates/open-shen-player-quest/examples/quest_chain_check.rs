@@ -53,6 +53,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         reports.push(check.walk(main));
         execs.extend(broken_execs(quests, main, &groups));
     }
+
     eprintln!("{} mains walked", reports.len());
 
     let out = Path::new(&out);
@@ -74,6 +75,7 @@ fn scene_groups(scenes: &Path) -> Result<BTreeSet<u32>, Box<dyn Error>> {
         if !scene.is_dir() {
             continue;
         }
+
         for script in fs::read_dir(scene)? {
             let name = script?.file_name();
             let group: Option<u32> = name
@@ -147,6 +149,7 @@ fn stall_reasons(text: &mut String, reports: &[ChainReport]) {
     }
 
     text.push_str("\n## Stalls by reason\n\n| Reason | 3.4 | Later |\n|--------|-----|-------|\n");
+
     for (reason, [official, later]) in counts {
         let _ = writeln!(text, "| {reason} | {official} | {later} |");
     }
@@ -165,6 +168,7 @@ fn touchpoints(text: &mut String, reports: &[ChainReport]) {
          mapping of each kind are in plan 080's Progress, the client touchpoint pass (11-28).\n\n\
          | Kind | 3.4 | Later |\n|------|-----|-------|\n",
     );
+
     for (kind, [official, later]) in counts {
         let _ = writeln!(text, "| {kind} | {official} | {later} |");
     }
@@ -198,6 +202,7 @@ fn official_stalls(text: &mut String, data: &ResourcePack, reports: &[ChainRepor
         let Outcome::Stalls { step, stall } = &report.outcome else {
             continue;
         };
+
         let main = report.main.0;
         let title = data
             .names()
@@ -229,6 +234,7 @@ fn exec_findings(text: &mut String, reports: &[ChainReport], execs: &[ExecFindin
          do not change the outcome above.\n\n| Exec | Missing | 3.4 | Later |\n\
          |------|---------|-----|-------|\n",
     );
+
     for ((exec, missing), [official, later]) in counts {
         let _ = writeln!(text, "| `{exec}` | {missing} | {official} | {later} |");
     }

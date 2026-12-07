@@ -1,4 +1,4 @@
-//! Calibrates the text rules on official 3.4's mains, then writes rows for rowless steps.
+//! Calibrates the text rules on the 3.4 mains, then writes rows for rowless steps.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -22,6 +22,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (Some(pack), Some(facts)) = (args.next(), args.next()) else {
         return Err(USAGE.into());
     };
+
     let out = args.next();
 
     let pack = PackDir::open(&ResourcesConfig { path: pack.into() })?;

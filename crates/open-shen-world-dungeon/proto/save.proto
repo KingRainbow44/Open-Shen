@@ -3,7 +3,7 @@ package open_shen.world_dungeon;
 
 // Save parts of this crate; field numbers are the save format and never change.
 
-// Tag `world-dungeon/persistent`, scope WorldOwner: official `persistent_dungeon_scene_bin`.
+// Tag `world-dungeon/persistent`, scope WorldOwner: the persistent dungeons.
 message PersistentDungeonsCompBin {
   repeated PersistentDungeonBin dungeons = 1;
 }
@@ -13,7 +13,7 @@ message PersistentDungeonBin {
   map<uint32, GroupSeedBin> groups = 2;
   repeated uint32 way_points = 3;
   repeated uint32 slip_points = 4;
-  // The owner's dead groups of the scene, official `SceneBlockGroupComp`'s `dead_group_list`.
+  // The owner's dead groups of the scene.
   repeated uint32 dead_groups = 5;
 }
 

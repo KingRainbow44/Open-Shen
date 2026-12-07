@@ -11,7 +11,7 @@ use crate::state::{ParentQuestState, QuestBook};
 use crate::tables;
 use crate::trigger::update;
 
-/// Official `onAddQuestContentProgressReq`: plot types only (`isQuestContentProcessedByClient`).
+/// Plot types only, the rest the client does not process.
 pub(crate) fn on_add_content_progress(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -23,6 +23,7 @@ pub(crate) fn on_add_content_progress(
             QuestContentType::FinishPlot | QuestContentType::NotFinishPlot
         )
     });
+
     let Some(kind) = kind else {
         return wire::AddQuestContentProgressRsp { retcode: Retcode::FAIL.0, ..Default::default() };
     };
@@ -37,7 +38,7 @@ pub(crate) fn on_add_content_progress(
     }
 }
 
-/// Official `getVideoKeyByParentQuestId`: a running parent's keys, 0 and empty when it has none.
+/// A running parent's keys, 0 and empty when it has none.
 fn parent_video_keys(
     world: &World,
     player: Entity,
@@ -67,6 +68,7 @@ pub(crate) fn on_get_video_key(
         Ok(keys) => (Retcode::SUCC, keys),
         Err(retcode) => (retcode, (0, String::new())),
     };
+
     wire::GetParentQuestVideoKeyRsp {
         retcode: retcode.0,
         parent_quest_id: req.parent_quest_id,
@@ -77,7 +79,9 @@ pub(crate) fn on_get_video_key(
     }
 }
 
-/// The 7.2 Paimon menu clock opens only on an empty list; no exec keeps a per-main lock yet.
+/// The 7.2 Paimon menu clock opens only on an empty list.
+///
+/// No exec keeps a per-main lock yet.
 pub(crate) fn on_get_game_time_locked_quest_list(
     _: &mut World,
     _: &HandlerCtx,
@@ -142,6 +146,7 @@ mod tests {
     fn ask(harness: &mut Harness, main: MainQuestId) -> wire::GetParentQuestVideoKeyRsp {
         let ctx = harness.ctx();
         let req = wire::GetParentQuestVideoKeyReq { parent_quest_id: main.0, ..Default::default() };
+
         on_get_video_key(&mut harness.world, &ctx, req)
     }
 
@@ -156,13 +161,14 @@ mod tests {
     }
 
     #[test]
-    fn a_running_parent_without_a_key_gets_zero_as_official() {
+    fn a_running_parent_without_a_key_gets_zero() {
         let mut harness = Harness::new();
         harness.push(QuestOp::Accept {
             quest: TIME_QUEST,
             source: AcceptSource::Gm,
             gate: Gate::Honour,
         });
+
         let rsp = ask(&mut harness, TIME_MAIN);
         assert_eq!((rsp.retcode, rsp.video_key), (Retcode::SUCC.0, 0));
         assert_eq!(rsp.video_key_text, "");

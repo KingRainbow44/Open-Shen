@@ -14,17 +14,18 @@ use super::{ExecCx, ExecError, ExecParams};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use crate::{api, tables};
 
-/// Official `GRANT_TRIAL_AVATAR`.
+/// Grants a trial avatar to the quest's player.
 pub(super) fn grant_trial_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let trial_id = TrialId(ExecParams::of(exec).u32(0)?);
     let mode = grant_mode(exec, 1)?;
 
     let grant = TrialGrant::Quest { main: cx.main, quest: cx.quest };
     trial::grant(cx.world, cx.player, trial_id, grant, mode).map_err(refused)?;
+
     Ok(())
 }
 
-/// Official `REMOVE_TRIAL_AVATAR`: 0 is skipped, and a trial the player lacks is no error.
+/// 0 is skipped, and a trial the player lacks is no error.
 pub(super) fn remove_trial_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let trial_id = ExecParams::of(exec).u32(0)?;
     if trial_id == 0 {
@@ -33,10 +34,11 @@ pub(super) fn remove_trial_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
     }
 
     trial::remove(cx.world, cx.player, TrialId(trial_id), DelNotify::Send);
+
     Ok(())
 }
 
-/// Official `LOCK_AVATAR_TEAM`: every param an avatar id, a blank or unreadable one skipped.
+/// Every param an avatar id, a blank or unreadable one skipped.
 pub(super) fn lock_avatar_team(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     lock_avatar_ids_from(cx, exec, 0)
 }
@@ -50,14 +52,14 @@ fn lock_avatar_ids_from(cx: &mut ExecCx, exec: &QuestExec, first: usize) -> Resu
         .filter_map(|raw| raw.parse().ok())
         .map(AvatarId)
         .collect();
-
     let locked = lock::lock_avatar_ids(cx.world, cx.player, &avatar_ids);
-    // Official marks the parent whether or not the lock took.
+    // The parent is marked whether or not the lock took.
     mark_parent_lock(cx, true);
+
     locked.map_err(refused)
 }
 
-/// Official `ParentQuest::setIsLockTeam`, which only a cancel of the parent reads back.
+/// Which only a cancel of the parent reads back.
 fn mark_parent_lock(cx: &mut ExecCx, lock_team: bool) {
     let Some(mut book) = cx.world.get_mut::<QuestBook>(cx.player) else {
         return;
@@ -67,14 +69,15 @@ fn mark_parent_lock(cx: &mut ExecCx, lock_team: bool) {
     }
 }
 
-/// Official `unlockTeamAvatarByQuest`; no lock held is no error.
+/// No lock held is no error.
 pub(super) fn unlock_avatar_team(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
     lock::unlock(cx.world, cx.player);
     mark_parent_lock(cx, false);
+
     Ok(())
 }
 
-/// Official `setUpTrialAvatarInTeamAndLockTeam`: the granted avatar is the whole lock team.
+/// The granted avatar is the whole lock team.
 pub(super) fn grant_trial_avatar_and_lock_team(
     cx: &mut ExecCx,
     exec: &QuestExec,
@@ -89,10 +92,11 @@ fn grant_and_lock_from(cx: &mut ExecCx, exec: &QuestExec, first: usize) -> Resul
     let guid = grant_for_lock(cx, trial_id, mode)?;
     lock::lock_guids(cx.world, cx.player, &[guid]).map_err(refused)?;
     mark_parent_lock(cx, true);
+
     Ok(())
 }
 
-/// Official `setUpTrialAvatarVecInTeamAndLockTeam`: one grant refused takes the others back.
+/// One grant refused takes the others back.
 pub(super) fn grant_trial_avatar_batch_and_lock_team(
     cx: &mut ExecCx,
     exec: &QuestExec,
@@ -110,6 +114,7 @@ fn batch_grant_and_lock_from(
 
     grant_all_and_lock(cx, trial_ids.into_iter().map(TrialId), mode)?;
     mark_parent_lock(cx, true);
+
     Ok(())
 }
 
@@ -183,6 +188,7 @@ fn grant_for_lock(cx: &mut ExecCx, trial_id: TrialId, mode: GrantMode) -> Result
         .get(trial_id.0)
         .and_then(|row| avatar::by_id(cx.world, cx.player, row.avatar_id()))
         .and_then(|formal| cx.world.get::<ObjectGuid>(formal));
+
     formal
         .map(|guid| guid.0)
         .ok_or(ExecError::Refused(Retcode::FAIL))
@@ -192,7 +198,7 @@ fn refused(retcode: open_shen_proto::game::Retcode) -> ExecError {
     ExecError::Refused(Retcode(retcode.0))
 }
 
-/// Official `checkAndClearInvalidTrialAvatar`; `Skip` is the login's silent variant.
+/// `Skip` is the login's silent variant.
 pub(crate) fn clear_ended_trials(world: &mut World, player: Entity, notify: DelNotify) {
     super::mirror::end_loan_of_ended_main(world, player, notify);
 
@@ -203,22 +209,24 @@ pub(crate) fn clear_ended_trials(world: &mut World, player: Entity, notify: DelN
         .map(|trial| trial.grant)
         .collect();
     ended.dedup();
+
     for grant in ended {
         trial::remove_by_grant(world, player, grant, notify);
     }
 }
 
-/// `Login`: official `checkAndClearInvalidInformalAvatarOnLogin`, before the quest refresh.
+/// `Login`: clears the ended informal avatars, before the quest refresh.
 pub(crate) fn clear_ended_trials_on_login(world: &mut World, player: Entity) {
     super::mirror::clear_loan_on_login(world, player);
     clear_ended_trials(world, player, DelNotify::Skip);
 }
 
-/// Stands in for the server-only `trialAvatarList`: the step's grant has run, its main runs.
+/// Whether the trial avatar stays: the step's grant has run and its main runs.
 fn is_kept(world: &World, player: Entity, trial: TrialAvatar) -> bool {
     let TrialGrant::Quest { main, quest } = trial.grant else {
         return true;
     };
+
     if api::parent_state(world, player, main) != Some(ParentQuestState::None) {
         return false;
     }
@@ -484,7 +492,6 @@ mod tests {
         let unlock_v2 = super::super::exec_handler(QuestExecType::UnlockAvatarTeamV2).unwrap();
         run_exec(&mut harness, QUEST, MAIN, grant_trial_avatar, &["1"]).unwrap();
         run_exec(&mut harness, QUEST, MAIN, lock_avatar_team, &["10000021"]).unwrap();
-
         run_exec(&mut harness, QUEST, MAIN, unlock_v2.run, &[]).unwrap();
 
         assert!(!lock::is_locked(&harness.world, harness.player));
@@ -557,6 +564,7 @@ mod tests {
             trial_id: TRIAL,
             grant: TrialGrant::Quest { main: MAIN, quest: QUEST },
         };
+
         assert_eq!(granted, [expected]);
         assert!(added.contains(&MessageKind::AvatarAddNotify));
         assert_eq!(kept, 1);
@@ -670,6 +678,7 @@ mod tests {
             to: REWIND,
             mode: RewindMove::Instant,
         };
+
         harness.push(rollback);
 
         assert_eq!(kept, 1);

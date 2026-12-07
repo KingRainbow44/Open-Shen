@@ -1,4 +1,4 @@
-//! Official `StatueComp`: a dungeon's reward statue, claimed once per player for resin.
+//! A dungeon's reward statue, claimed once per player for resin.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
@@ -34,7 +34,7 @@ pub fn is_statue(world: &World, gadget: Entity) -> bool {
         .is_some_and(|held| held.kind == GadgetType::RewardStatue)
 }
 
-/// Official `interactCheck` up to the bag check; read-only.
+/// Checks a claim up to the bag check, changing nothing.
 pub fn plan(
     world: &World,
     player: Entity,
@@ -49,10 +49,12 @@ pub fn plan(
     if state != GadgetState::STATUE_ACTIVE {
         return Err(Retcode::GADGET_STATUE_NOT_ACTIVE);
     }
+
     let claimed = world.get::<StatueClaims>(gadget);
     if claimed.is_some_and(|claims| claims.0.contains(&uid)) {
         return Err(Retcode::GADGET_STATUE_OPENED);
     }
+
     let scene = dungeon_of(world, player).ok_or(Retcode::FAIL)?;
     let instance = world.get::<DungeonScene>(scene).ok_or(Retcode::FAIL)?;
     let statue = instance.def.statue.ok_or(Retcode::FAIL)?;
@@ -61,6 +63,7 @@ pub fn plan(
         let data = world.resource::<GameData>().0.clone();
         let row = data.dungeon().dungeons.get(instance.def.id);
         let claim = PrivilegeClaim::Dungeon(row.map_or("", |row| row.dungeon_type.as_str()));
+
         if !reunion_privilege_valid(world, player, claim) {
             return Err(Retcode::FAIL);
         }
@@ -72,6 +75,7 @@ pub fn plan(
         item: statue.cost_item,
         count: statue.cost_count.saturating_mul(times),
     };
+
     let (cost, drop_count) = match cost_type {
         ResinCostType::NORMAL => (ClaimCost::Items(original), times),
         // The seam's `pick_op_bonus` gives the rolls once the cost checks out.
@@ -94,7 +98,7 @@ pub fn plan(
     })
 }
 
-/// Official `interact` after the items: the claim, `EVENT_DUNGEON_REWARD_GET`, the claim event.
+/// Records the claim and fires its events, after the items.
 pub fn apply(world: &mut World, plan: &StatuePlan) {
     let mut gadget = world.entity_mut(plan.gadget);
     let mut claims = gadget.entry::<StatueClaims>().or_default().into_mut();
@@ -104,6 +108,7 @@ pub fn apply(world: &mut World, plan: &StatuePlan) {
         param1: i64::from(plan.uid.0),
         ..ScriptEvent::default()
     };
+
     let event = GroupEvent::new(
         EventType::DungeonRewardGet,
         GroupTarget::Scene(plan.scene),
@@ -148,6 +153,7 @@ mod tests {
     ) -> Result<StatuePlan, Retcode> {
         harness.enter(OWNER, dungeon);
         let gadget = statue(harness, GadgetState::STATUE_ACTIVE);
+
         plan(&harness.world, harness.player(OWNER), gadget, cost_type, 1)
     }
 

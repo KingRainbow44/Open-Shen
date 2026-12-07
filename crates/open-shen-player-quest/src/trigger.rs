@@ -19,10 +19,9 @@ use crate::ops::{AcceptSource, QuestOp, is_accept_queued, is_remove_queued, push
 use crate::state::{DungeonSettle, QuestBook};
 use crate::tables;
 
-/// What the game seam builds from a world event, for the player the official server tells.
+/// What the game seam builds from a world event, for the player it tells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QuestTrigger {
-    /// Official `onPostEnterSceneEvent` and `triggerEnterSceneEvent`.
     EnterScene {
         scene_id: SceneId,
         kind: Entered,
@@ -46,7 +45,7 @@ pub enum QuestTrigger {
     GroupCleared {
         group_id: GroupId,
     },
-    /// Official `onClearGroupMonster`'s pattern half: a pattern group of scene 3 was cleared.
+    /// The pattern half of a group clear: a pattern group of scene 3 was cleared.
     PatternGroupCleared {
         pattern_id: u32,
         parent_quest: MainQuestId,
@@ -63,11 +62,10 @@ pub enum QuestTrigger {
     GadgetDestroyed {
         gadget_id: GadgetId,
     },
-    /// Official `QuestGadgetComp::interact`, to the interacting player.
     InteractGadget {
         gadget_id: GadgetId,
     },
-    /// Official `ChestOpenEvent`, to the scene owner; the chest group's block entry area, else 0.
+    /// To the scene owner; the chest group's block entry area, else 0.
     ChestOpened {
         scene_id: SceneId,
         gadget_id: GadgetId,
@@ -82,23 +80,22 @@ pub enum QuestTrigger {
     },
     /// The whole team died outside a dungeon.
     TeamDead,
-    /// Official `SkillEvent` and `AbilityAvatarSkillStartEvent`; never the normal attack.
     Skill {
         skill_id: SkillId,
     },
-    /// Official `EnterDungeonEvent` with enter type dungeon, to each entering player.
+    /// Entering a dungeon, to each entering player.
     EnterDungeon {
         dungeon_id: DungeonId,
     },
-    /// Official `playerSettle` on success, to each settled player.
+    /// A dungeon settled on success, to each settled player.
     FinishDungeon {
         dungeon_id: DungeonId,
     },
-    /// Official `playerSettle` on any other outcome.
+    /// A dungeon settled on any other outcome.
     FailDungeon {
         dungeon_id: DungeonId,
     },
-    /// Official `DungeonOpenStatueEvent`, to the player whose statue claim went through.
+    /// To the player whose statue claim went through.
     DungeonOpenStatue {
         dungeon_id: DungeonId,
     },
@@ -108,35 +105,35 @@ pub enum QuestTrigger {
         group_id: GroupId,
         config_id: ConfigId,
     },
-    /// Official `CityLevelupEvent`, one per level a statue reached.
+    /// One per level a statue reached.
     CityLevelUp {
         city_id: u32,
         last_level: u32,
         level: u32,
     },
-    /// Official `AranaraCollectionStateChangeEvent`; only accept checks hear it.
+    /// Only accept checks hear it.
     AranaraState,
-    /// Official `ChangeClimateAreaEvent`, on a new climate area id; only accept checks hear it.
+    /// On a new climate area id; only accept checks hear it.
     ClimateArea,
-    /// Official `PlayerEnterLeaveRegionEvent` on an enter, to the avatar's player.
+    /// A region entered, to the avatar's player.
     EnterRegion {
         group_id: GroupId,
         region_config_id: ConfigId,
     },
-    /// Official `refreshActivity` after an activity opened: the `PERSONAL_LINE_UNLOCK` accepts.
+    /// An activity opened: the `PERSONAL_LINE_UNLOCK` accepts.
     ActivityStarted,
-    /// Official `refreshActivity` after an activity settled; also the `ACTIVITY_END` content.
+    /// An activity settled; also the `ACTIVITY_END` content.
     ActivityEnded,
-    /// Official `UnlockRecipeEvent`, one per recipe learned from its item.
+    /// One per recipe learned from its item.
     RecipeUnlocked {
         recipe_id: u32,
     },
-    /// Official `FinishTowerLevelEvent`, to the player who passed it; the floor's 1-based index.
+    /// To the player who passed it; the floor's 1-based index.
     FinishTowerLevel {
         floor_index: u32,
         level_index: u32,
     },
-    /// Official `SealBattleEndEvent`, to the player who started the battle.
+    /// To the player who started the battle.
     SealBattle {
         scene_id: SceneId,
         group_id: GroupId,
@@ -152,11 +149,10 @@ pub enum QuestTrigger {
     },
     /// Feature-widget's slot change after a `SetWidgetSlotReq`; the content reads the slots.
     WidgetSlotsChanged,
-    /// Official `UseWidgetEvent`, after a bag or quick use went through.
+    /// After a bag or quick use went through.
     UseWidget {
         material_id: ItemId,
     },
-    /// Official `EnterVehicleEvent`, to the rider.
     EnterVehicle {
         gadget_id: GadgetId,
     },
@@ -164,37 +160,37 @@ pub enum QuestTrigger {
     LeaveVehicle {
         gadget_id: GadgetId,
     },
-    /// Official `CaptureSuccEvent`, to the player whose widget caught the monster.
+    /// To the player whose widget caught the monster.
     CaptureSucc {
         monster_id: MonsterId,
         material_id: ItemId,
     },
-    /// Official `FishingSuccEvent`, to the angler, once per caught fish.
+    /// To the angler, once per caught fish.
     FishingSucc {
         fish_id: u32,
         furniture: bool,
     },
-    /// Official `GCGLevelSettleEvent`, after every card game settle, won or lost.
+    /// After every card game settle, won or lost.
     GcgLevelSettle {
         level_id: u32,
         won: bool,
     },
-    /// Official `GCGBasic::addExp` at a level with a lock row; only accept checks hear it.
+    /// Exp added at a level with a lock row; only accept checks hear it.
     GcgExpOverflow,
-    /// Official `ActivityTriggerUpdateQuestEvent`: a kind counted `key` on its record.
+    /// A kind counted `key` on its record.
     ActivityTriggerUpdate {
         activity_id: u32,
         key: u32,
     },
-    /// Official `ActivityTriggerQuestEvent`, from the delivery kind's failed watcher.
+    /// From the delivery kind's failed watcher.
     ActivityTriggerFailed {
         activity_id: u32,
     },
-    /// Official `PostEnterRogueDungeonEvent`, which only the roguelike dungeon runtime raises.
+    /// Which only the roguelike dungeon runtime raises.
     EnterRogueDungeon {
         stage_id: u32,
     },
-    /// Official `IrodoriFinishFlowerThemeEvent` and the two poetry events, by theme.
+    /// The Irodori flower theme and the two poetry events, by theme.
     Irodori {
         kind: IrodoriKind,
         theme_id: u32,
@@ -221,7 +217,7 @@ pub enum QuestTrigger {
     },
 }
 
-/// Which of official's three Irodori events, one per `IRODORI_*` content.
+/// Which of the three Irodori events, one per `IRODORI_*` content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IrodoriKind {
     FlowerCombination,
@@ -229,7 +225,7 @@ pub enum IrodoriKind {
     PoetryFilled,
 }
 
-/// Official scene types of `triggerEnterSceneEvent`, as seen by the entering player.
+/// The scene types of a scene entry, as seen by the entering player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Entered {
     MyWorld,
@@ -238,7 +234,7 @@ pub enum Entered {
     Other,
 }
 
-/// Queues the trigger's content update, after the accept checks official runs first.
+/// Queues the trigger's content update, after the accept checks run first.
 pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
     match trigger {
         QuestTrigger::CityLevelUp { .. } => {
@@ -291,10 +287,11 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
         }
         _ => {}
     }
+
     update(world, player, ContentEvent::World(trigger));
 }
 
-/// Official `isQuestGroupRegionConfigID`: some accept cond waits on this region.
+/// Some accept cond waits on this region.
 fn names_region(world: &World, group_id: GroupId, region_config_id: ConfigId) -> bool {
     let data = tables(world);
     let quests = data.quest();
@@ -309,7 +306,9 @@ fn names_region(world: &World, group_id: GroupId, region_config_id: ConfigId) ->
         .any(|cond| cond.params.get(1) == Some(&i64::from(region_config_id.0)))
 }
 
-/// Official toBin's unsettled run; written only on a change, so a save is not redone for nothing.
+/// The unsettled run of the save.
+///
+/// Written only on a change, so a save is not redone for nothing.
 fn set_unsettled(world: &mut World, player: Entity, dungeon: Option<DungeonId>) {
     let unchanged = world
         .get::<QuestBook>(player)
@@ -317,19 +316,20 @@ fn set_unsettled(world: &mut World, player: Entity, dungeon: Option<DungeonId>) 
     if unchanged {
         return;
     }
+
     if let Some(mut book) = world.get_mut::<QuestBook>(player) {
         book.unsettled_dungeon = dungeon;
     }
 }
 
-/// Official `onFinishDungeon` and `onFailDungeon`: the last settle, kept until the login refresh.
+/// The last settle, kept until the login refresh.
 fn record_settle(world: &mut World, player: Entity, dungeon: DungeonId, settle: DungeonSettle) {
     if let Some(mut book) = world.get_mut::<QuestBook>(player) {
         book.last_dungeon_settle.insert(dungeon, settle);
     }
 }
 
-/// Official `onLuaNotifyQuest`: contents match the key, accept conds the key read as a number.
+/// Contents match the key, accept conds the key read as a number.
 pub fn lua_notify(world: &mut World, player: Entity, key: &str) {
     if let Ok(param) = key.parse() {
         world.entity_mut(player).insert(LuaNotifyParam(param));
@@ -355,7 +355,7 @@ pub(crate) fn update(world: &mut World, player: Entity, event: ContentEvent) {
     push(world, player, QuestOp::Update(event));
 }
 
-/// Official `tryAcceptQuestByCond`; only `PACK_HAVE_ITEM` narrows the quests by its item.
+/// Only `PACK_HAVE_ITEM` narrows the quests by its item.
 pub(crate) fn accept_by_cond(
     world: &mut World,
     player: Entity,
@@ -384,7 +384,7 @@ fn accept_by_item_num(world: &mut World, player: Entity, item: ItemId) {
     }
 }
 
-/// Official `onQuestVarUpdate`, plus other mains' readers: steps may accept, then contents move.
+/// Plus other mains' readers: steps may accept, then contents move.
 pub(crate) fn quest_var_changed(world: &mut World, player: Entity, main: MainQuestId) {
     let data = tables(world);
     let mut candidates = data.quest().subs_of(main).to_vec();
@@ -408,16 +408,17 @@ fn accept_all(world: &mut World, player: Entity, quests: Vec<QuestId>) {
     crate::cond_meet::check(world, player, &quests);
 }
 
-/// Live quests, unless a `Remove` is queued, and queued accepts; stops parallel steps requeuing.
+/// Live quests, unless a `Remove` is queued, and queued accepts, so parallel steps do not requeue.
 fn live_or_queued(world: &World, player: Entity, quest: QuestId) -> bool {
     let live = world
         .get::<QuestBook>(player)
         .is_some_and(|book| book.quest(quest).is_some());
     let staying = live && !is_remove_queued(world, player, quest);
+
     staying || is_accept_queued(world, player, quest)
 }
 
-/// The player-core events official `PlayerQuestComp` handles, in its handlers' order.
+/// The player-core events the quest comp handles, in its handlers' order.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let player = event.player;
     match &event.kind {
@@ -517,6 +518,7 @@ mod tests {
             ..*harness.world.resource::<Handlers>()
         };
         harness.world.insert_resource(handlers);
+
         harness
     }
 
@@ -560,6 +562,7 @@ mod tests {
             city_level: |_, _, city| (city == 1).then_some(2),
             ..WorldReads::default()
         });
+
         let up = |last_level, level| QuestTrigger::CityLevelUp { city_id: 1, last_level, level };
 
         trigger(&mut harness.world, harness.player, up(1, 2));
@@ -593,6 +596,7 @@ mod tests {
             aranara_state: |_, _, kind, id| (kind, id).eq(&(1, 1)).then_some(2),
             ..WorldReads::default()
         });
+
         trigger(
             &mut harness.world,
             harness.player,
@@ -659,6 +663,7 @@ mod tests {
             avatars: vec![elementless, traveler],
             current: elementless,
         };
+
         let player = harness.player;
         harness.world.entity_mut(player).insert(team);
         let kind = PlayerEventKind::CurrentAvatarChanged { old: Guid(2), new: Guid(1) };
@@ -746,6 +751,7 @@ mod tests {
             in_group_region: |_, _, _, _| true,
             ..WorldReads::default()
         });
+
         trigger(
             &mut harness.world,
             harness.player,
@@ -779,6 +785,7 @@ mod tests {
             activity_schedule_ended: |_, schedule| schedule == ENDED_SCHEDULE,
             ..WorldReads::default()
         });
+
         trigger(
             &mut harness.world,
             harness.player,
@@ -808,6 +815,7 @@ mod tests {
             gcg_exp_overflow: |_, _, level| level == GCG_LOCK_LEVEL,
             ..WorldReads::default()
         });
+
         trigger(
             &mut harness.world,
             harness.player,
@@ -834,6 +842,7 @@ mod tests {
             location: |_, _| Some((SceneId(20299), Vec3::default())),
             ..WorldReads::default()
         });
+
         trigger(&mut harness.world, harness.player, entered);
         harness.settle();
 
@@ -851,13 +860,16 @@ mod tests {
             location: |_, _| Some((SceneId(1072), Vec3::default())),
             ..WorldReads::default()
         });
+
         let armed = |harness: &Harness| {
             let intents = harness.intents();
             let ranges = intents
                 .iter()
                 .filter(|intent| intent.starts_with("RegisterQuestSceneRange"));
+
             ranges.count()
         };
+
         let enter = |scene, kind| QuestTrigger::EnterScene { scene_id: SceneId(scene), kind };
 
         harness.push(QuestOp::Accept {
@@ -865,6 +877,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Skip,
         });
+
         assert_eq!(armed(&harness), 1);
 
         trigger(
@@ -884,6 +897,7 @@ mod tests {
             location: |_, _| Some((SceneId(5), Vec3::default())),
             ..WorldReads::default()
         });
+
         trigger(&mut harness.world, harness.player, enter(5, Entered::Other));
         harness.settle();
 
@@ -901,6 +915,7 @@ mod tests {
             lua_notify(&mut harness.world, harness.player, key);
             harness.settle();
         }
+
         assert!(harness.book().quest(LUA_QUEST).is_none());
 
         lua_notify(&mut harness.world, harness.player, "42");
@@ -987,6 +1002,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Skip,
         });
+
         harness.settle();
         assert!(harness.book().quest(VAR_READER_QUEST).is_none());
 
@@ -1033,6 +1049,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Skip,
         });
+
         harness.world.init_resource::<OpsRun>();
 
         let finish = QuestOp::Finish { quest: FAN_GATE };
@@ -1047,6 +1064,7 @@ mod tests {
                 "{step}"
             );
         }
+
         assert_eq!(
             state(&harness.world, harness.player, FAN_FOLLOW),
             QuestState::Unfinished
