@@ -474,7 +474,6 @@ fn publish(world: &mut World, player: Entity, listing: MpListingBin) {
         version: Some(next_version(world, player)),
         ..UpdateMpStatusNotify::default()
     };
-
     send(world, uid, &multi::MP_STATUS_UPDATE, notify);
 }
 

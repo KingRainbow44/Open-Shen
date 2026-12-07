@@ -130,7 +130,6 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
     stamp_session(cx, &mut input, player);
     laps.lap("session and offline ops");
 
-    // Step 3: Run the login hooks and drop what they and the restore pushed.
     cx.registry
         .run_player_hooks(cx.world, PlayerPhase::Login, player);
     laps.lap("login hooks");
@@ -139,7 +138,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
     let check_every = cx.env().login.config.check_interval();
     cadence::start(cx.world, player, check_every);
 
-    // Step 4: Attach the session to the world.
+    // Step 1: Attach the session to the world.
     let online = online_entry(&input);
     // Before attach: a leave from here on puts its own entry in at this same version.
     if let Some(version) = input.from_wait {
@@ -161,7 +160,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
     offline::catch_up(cx, input.uid);
     laps.lap("attach");
 
-    // Step 5: Enter the scene, or wait for the born screen, and answer.
+    // Step 2: Enter the scene, or wait for the born screen, and answer.
     let call = match input.transfer.as_ref().map(|transfer| &transfer.enter) {
         Some(TransferEnter::Arrival(arrival)) => EnterCall::Arrival(arrival.clone()),
         Some(TransferEnter::Fallback(_)) | None => EnterCall::Login(LoginEnterKind::Fresh),
@@ -436,14 +435,12 @@ fn respond(cx: &mut WorldCx<'_>, input: &LoginInput, player: Entity, mut rsp: Pl
         .world
         .get::<TickPivot>(player)
         .map_or(0.0, |pivot| pivot.total_tick_secs);
-
     let ctx = HandlerCtx {
         uid: input.uid,
         player,
         client_seq: input.req_seq,
         sent_ms: None,
     };
-
     let rsp = with_versions(rsp, input.hotfix.as_ref());
     cx.world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }

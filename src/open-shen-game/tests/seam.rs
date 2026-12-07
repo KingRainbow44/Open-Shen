@@ -121,7 +121,6 @@ fn fixture_drops() -> DropTables {
         }],
         ..DropRow::default()
     };
-
     let rows = vec![fixed(ORE_DROP, ORE.0), fixed(BROKEN_DROP, NOTHING)];
 
     DropTables {
@@ -475,7 +474,6 @@ fn boss_group(world: &mut World, scene: Entity, chest: &GadgetScript) -> Entity 
         monster_pools: Vec::new(),
         pos_follow: BTreeMap::new(),
     };
-
     let entry = BlockGroupEntry {
         id: CHILDE_GROUP,
         pos: Vec3::ZERO,
@@ -498,7 +496,6 @@ fn boss_group(world: &mut World, scene: Entity, chest: &GadgetScript) -> Entity 
         force_clean_sub_entity: false,
         group_tags: Vec::new(),
     };
-
     let group = Group {
         key: GroupKey { scene, group: CHILDE_GROUP },
         scene_id: CHILDE_DOMAIN,

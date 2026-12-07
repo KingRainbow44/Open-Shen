@@ -1308,7 +1308,6 @@ fn check_gacha_args(reader: &mut ArgReader<'_>) -> Result<(), ArgError> {
 #[cfg(feature = "feature-gacha")]
 fn gacha_line(env: &RuntimeEnv, _: &[String]) -> Result<Vec<String>, String> {
     let (rows, worlds) = crate::seam::gacha::reload(env)?;
-
     Ok(vec![format!(
         "reloaded {rows} gacha banner rows into {worlds} worlds"
     )])

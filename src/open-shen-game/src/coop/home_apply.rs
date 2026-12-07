@@ -319,7 +319,6 @@ fn expect_answer(world: &mut World, uid: Uid, target: EnterTarget, visitor_game:
         visitor_game,
         until: now.saturating_add(ttl.apply_ttl),
     };
-
     world
         .get_resource_or_init::<PendingVisits>()
         .insert(uid, visit, now);

@@ -175,7 +175,6 @@ fn schedule_saves(world: &mut World, root: Entity, every: Duration) {
         callback: save_fired,
         payload: 0,
     };
-
     if let Err(error) = schedule(world, spec) {
         warn!("home save timer not scheduled: {error}");
     }
@@ -190,7 +189,6 @@ pub(crate) fn save_if_dirty(cx: &mut WorldCx<'_>) {
     let Some(root) = home_root(cx.world) else {
         return;
     };
-
     if needs_save(cx.world, cx.registry.persist(), root) == SaveNeed::Dirty {
         save_home(cx, AfterAck::Nothing);
     }

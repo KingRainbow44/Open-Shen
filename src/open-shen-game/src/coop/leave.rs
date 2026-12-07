@@ -182,7 +182,6 @@ fn go_home(cx: &mut WorldCx<'_>, uid: Uid, reason: QuitReason) {
     if cx.world.resource::<PlayerIndex>().get(uid).is_none() {
         return;
     }
-
     send_now(cx, uid, quit(reason).into());
     leave_world(cx, uid, LeaveReason::Transfer(Target::Player(uid)));
 }

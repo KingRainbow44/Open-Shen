@@ -574,7 +574,6 @@ fn schedule_map_batch(world: &mut World, player: Entity) {
         callback: emit_map_batch,
         payload: 0,
     };
-
     if let Err(error) = schedule(world, spec) {
         warn!("unlockmap event timer not scheduled: {error}");
     }

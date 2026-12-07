@@ -411,7 +411,6 @@ mod tests {
             target: CommandTargetRule::PLAYER,
             ..CommandInfo::default()
         };
-
         let listing = ListCommandsRsp {
             commands: vec![RegisteredCommand {
                 info: Some(info),
@@ -830,7 +829,6 @@ mod tests {
         let outcome = AdminOutcome {
             lines: vec!["gave 5 x 202 to 100000001".to_owned()],
         };
-
         assert_eq!(render(Ok(outcome)), ["gave 5 x 202 to 100000001"]);
         assert_eq!(render(Ok(AdminOutcome::default())), ["ok"]);
         assert_eq!(

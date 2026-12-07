@@ -1205,7 +1205,6 @@ mod tests {
             scene_id: SceneId(2001),
             ..SceneArrangement::default()
         };
-
         let module = ModuleState {
             module_id: 1,
             exterior: SceneId(2001),

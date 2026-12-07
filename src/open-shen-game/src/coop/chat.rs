@@ -29,7 +29,6 @@ pub(super) fn hint(world: &World, uid: Uid, hint: Hint) -> PlayerChatNotify {
         r#type: hint.code(),
         ..chat_info::SystemHint::default()
     };
-
     let chat_info = ChatInfo {
         uid: uid.0,
         time: now(world),

@@ -614,7 +614,6 @@ mod tests {
             stored_data_version: version,
             ..SavePlayerRsp::default()
         };
-
         request.reply(&reply).await.unwrap();
 
         version
@@ -1250,7 +1249,6 @@ mod tests {
                 schema: SchemaVersion(1),
                 data: Arc::from(&b"gathered 1, opened 2"[..]),
             };
-
             group
                 .components
                 .insert("world-group/group".to_owned(), part);

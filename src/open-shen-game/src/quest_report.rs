@@ -179,7 +179,6 @@ mod tests {
             anchor: None,
             blocking: false,
         };
-
         let found = vec![finding(1014), finding(1015)];
 
         let kept = shape_of(found, Some(MainQuestId(1015)));

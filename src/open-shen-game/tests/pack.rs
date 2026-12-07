@@ -265,7 +265,6 @@ impl Prologue {
             uid: Some(OWNER),
             ..ScriptEvent::default()
         };
-
         let event = GroupEvent::new(EventType::EnterRegion, GroupTarget::Group(self.group), evt);
         raise(&mut self.world, event);
         self.settle();
@@ -304,7 +303,6 @@ impl Prologue {
             born_type: GadgetBornType::IN_AIR,
             ..CreateGadgetInfo::default()
         };
-
         let entity = CreateEntityInfo {
             level: 1,
             pos: Some(to_vector(TEAR_SPOT)),

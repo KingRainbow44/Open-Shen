@@ -581,7 +581,6 @@ fn world_scene_config(section: &WorldSection) -> WorldSceneConfig {
 
 fn bag_overrides(section: &BagSection) -> BagOverrides {
     let limit = |set: Option<BagLimit>| set.map(|set| Limit { soft: set.soft, hard: set.hard });
-
     BagOverrides {
         weapons: limit(section.weapons),
         relics: limit(section.relics),
@@ -1366,7 +1365,6 @@ mod tests {
             born_rot: Vec3::new(0.0, 307.0, 0.0),
             die_y: -1100.0,
         };
-
         assert_eq!(layouts.0.get(&SceneId(3)), Some(&expected));
         assert_eq!(layouts.0.len(), 1);
     }
