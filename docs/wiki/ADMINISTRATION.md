@@ -1,0 +1,317 @@
+# Administration
+
+This page covers day-to-day operation of a deployed server: the admin CLI, accounts, permissions,
+maintenance windows, the audit log and login announcements.
+
+Commands on this page use the env-file form from
+[DEPLOYING.md](DEPLOYING.md#env-files-and-compose_file) and run from the root of the release's
+source archive. The examples use a region named `eu`.
+
+## The admin CLI
+
+Almost every task on this page goes through `open-shen-cli`, which talks to a region's admin
+server. Every call requires a token. The compose stacks define one token named `ops`, which
+holds every permission. Its value is `ADMIN_TOKEN` in the stack's env file.
+
+In addition to the commands on this page, the CLI has `player`, `mail`, `activity`,
+`server announce`, `server quest-report` and `run` commands. `open-shen-cli --help` lists every
+command, and `--help` after any of them shows its options.
+
+### Where the CLI comes from
+
+The release archives ship only the `open-shen` binary, not `open-shen-cli`. The CLI is available
+in three ways:
+
+- **Inside the published image.** The compose stacks run it, as shown below. This is the simplest
+  option and requires no installation.
+- **Copied out of the image,** for a CLI on the host:
+
+  ```sh
+  docker create --name open-shen-cli-copy ghcr.io/<owner>/open-shen:0.1.0
+  docker cp open-shen-cli-copy:/usr/local/bin/open-shen-cli .
+  docker rm open-shen-cli-copy
+  ```
+
+  The binary is built on Debian trixie against glibc, so it may not run on an older host
+  distribution.
+
+- **Built from source,** from a checkout of the repository:
+
+  ```sh
+  cargo build --release -p open-shen-cli
+  ```
+
+  The binary is written to `target/release/open-shen-cli`.
+
+### Split layout: the `cli` service
+
+Each region project has a `cli` service that is already configured for its region's admin server,
+trusts its certificate and sends `ADMIN_TOKEN`. `up` does not start it; run it once per command:
+
+```sh
+docker compose --env-file resources/compose/eu.env run --rm cli server list
+```
+
+`cli` only reaches its own region's admin server, so use the env file of the intended region. A
+shell alias shortens the command:
+
+```sh
+alias eu-cli='docker compose --env-file resources/compose/eu.env run --rm cli'
+eu-cli server list
+```
+
+The alias must still be run from the root of the source archive.
+
+### All-in-one: `exec`
+
+The all-in-one's admin server listens on `127.0.0.1:22400` inside its container, and the container
+already holds the token. Run the CLI inside the container:
+
+```sh
+docker compose --env-file resources/compose/solo.env exec open-shen open-shen-cli server list
+```
+
+Add `-T` after `exec` when piping input, such as a password.
+
+### A CLI on the same host
+
+A region's admin server is published on the host's `127.0.0.1` at `ADMIN_PORT` (22400 by
+default). It uses TLS with a certificate it generated on its first start, so a CLI outside the
+stack must trust that certificate.
+
+1. Copy the certificate out of the region:
+
+   ```sh
+   docker compose --env-file resources/compose/eu.env cp admin:/admin-tls/cert.pem ./eu-admin.pem
+   ```
+
+2. Run the CLI against it, with the token in `OPEN_SHEN_ADMIN_TOKEN`:
+
+   ```sh
+   export OPEN_SHEN_ADMIN_TOKEN='<the region ADMIN_TOKEN>'
+   ./open-shen-cli --endpoint https://localhost:<ADMIN_PORT> --ca eu-admin.pem server list
+   ```
+
+   Replace `<ADMIN_PORT>` with the region's `ADMIN_PORT`.
+
+   Keep the token in the variable. `--token` also works, but an argument is visible in process
+   lists. `OPEN_SHEN_ADMIN_ENDPOINT` and `OPEN_SHEN_ADMIN_CA` replace the other two flags.
+
+> [!WARNING]
+> The certificate and its key are stored in the region's `admin-tls` volume, so they persist
+> across restarts and image updates. If that volume is removed, the admin server generates a new
+> certificate, and every copy of the old one stops working.
+
+### A CLI on another machine
+
+> [!WARNING]
+> Do not publish port 22400. The admin server has full control over the server. Forward the port
+> over SSH instead.
+
+1. Copy `eu-admin.pem` to your machine, as described above.
+2. Open the tunnel and leave it running:
+
+   ```sh
+   ssh -L 22400:127.0.0.1:22400 <host>
+   ```
+
+   For a region with a different `ADMIN_PORT`, forward that port instead.
+
+3. In another terminal, run the CLI against `https://localhost:22400` exactly as on the host.
+
+### The all-in-one binary, without Docker
+
+The all-in-one binary also starts an admin server when its configuration file has an `[admin]`
+section. `resources/open-shen.example.toml` contains a commented-out one:
+
+1. Uncomment the `[admin]` section and its `[[admin.tokens]]` entry.
+2. Set `OPEN_SHEN_ADMIN_TOKEN` to a token of 32 bytes or more (`openssl rand -base64 24`), in the
+   environment of both the server and the CLI.
+3. Restart the server, then run `open-shen-cli server list`.
+
+On `127.0.0.1`, the admin server needs no certificate and the CLI reaches it with its defaults.
+
+Any other `listen` address requires `[admin.tls] dir`. Without it, the binary exits with code 2.
+
+## Accounts
+
+A player can obtain an account in three ways:
+
+- **`auto_create`.** With `[sdk] auto_create = true`, logging in with a name the server does not
+  know creates that account, with the password entered.
+- **The registration page.** Players sign up at `/account/register`, behind a Cloudflare
+  Turnstile captcha ([Opening registration](DEPLOYING.md#opening-registration)).
+- **The admin CLI.** An administrator runs `account create`.
+
+`auto_create` is off in the all-in-one compose and the split stacks, but
+`resources/open-shen.example.toml` turns it on. The registration page is closed by default. On a
+fresh production deployment, accounts are therefore created only through the CLI.
+
+> [!WARNING]
+> Do not enable `auto_create` on a server that is reachable by untrusted users. Anyone who can
+> reach the login port can create any number of accounts.
+
+An account created through any region's admin server can log in to every region.
+
+### Creating an account
+
+The password is read from stdin as one line, never from an argument:
+
+```sh
+printf '%s\n' 'a long password' | docker compose --env-file resources/compose/eu.env \
+    run --rm -T cli account create alice --permissions 'command.give'
+```
+
+`--email` adds an email address, and `--permissions` sets the account's permissions (see
+[Permissions](#permissions)). An account created without `--permissions` receives
+`[sdk] default_permissions`, which is empty unless configured.
+
+### Other account commands
+
+| Command | Effect |
+|---|---|
+| `account get <username>` or `account get --id <id>` | Shows one account |
+| `account ban <id>` | Bans the account permanently, unless `--until <time>` is given |
+| `account unban <id>` | Lifts a ban |
+| `account delete <id>` | Marks the account for deletion after a grace period |
+| `account reactivate <id>` | Cancels a deletion before its grace period ends |
+
+Times use RFC 3339, for example `2026-12-24T18:00:00Z`. A ban's `--reason` takes one of the 7.2
+client's own codes, such as `FORBID_CHEATING_PLUGINS`. A deleted account's player data is kept
+until its grace period ends: 7 days by default, or `[sdk] delete_grace_secs`.
+
+## The first administrator
+
+The quick start creates the first administrator; this section repeats the step for reference.
+Give an account the `*` permission:
+
+```sh
+printf '%s\n' 'a long password' | docker compose --env-file resources/compose/eu.env \
+    run --rm -T cli account create admin --permissions '*'
+```
+
+On the all-in-one:
+
+```sh
+printf '%s\n' 'a long password' | docker compose --env-file resources/compose/solo.env \
+    exec -T open-shen open-shen-cli account create admin --permissions '*'
+```
+
+To make an existing account an administrator instead, use `account permissions`.
+
+## Permissions
+
+An account's permissions are a comma-separated list of nodes:
+
+- `command.give` allows the player to run `give` on themselves. `command.give.others` also allows
+  them to target another player.
+- A trailing `.*` grants every node under it: `command.*` is every game command, and `*` is
+  everything.
+- A leading `-` removes a node, regardless of what else grants it. `command.*,-command.give.others`
+  grants every command, but `give` only on oneself.
+
+Quote the list in the shell, because the shell interprets `*`.
+
+### Changing permissions
+
+Set one account's permissions (the account id comes from `account get`):
+
+```sh
+docker compose --env-file resources/compose/eu.env \
+    run --rm cli account permissions 7 'command.*,-command.give.others'
+```
+
+Alternatively, replace one set with another on every account that holds exactly that set:
+
+```sh
+docker compose --env-file resources/compose/eu.env \
+    run --rm cli account permissions-replace 'command.give' 'command.give,command.tp'
+```
+
+In the game, the equivalent commands are `permission set <account_id> <set>` and
+`permission replace <from> <to>`. Type them on a game server's console, or send them to the
+Server contact in chat from an account holding `admin.account.permissions`.
+
+A change applies to online players without a relog.
+
+### The grant guard
+
+Whoever changes a set is limited by their own permissions: every node they grant, and every node
+the account held before, must be covered by the changer's own permissions.
+
+For example, a moderator with `command.*` and `admin.account.permissions` can grant game commands,
+but cannot create an administrator and cannot modify an administrator's account. The `ops` token
+and the game server's console hold every permission, so the guard never stops them.
+
+## Maintenance windows
+
+During a maintenance window, players who try to log in to a region see a maintenance notice
+instead.
+
+Open a window without a restart:
+
+```sh
+docker compose --env-file resources/compose/eu.env run --rm cli maintenance set eu \
+    --begin 2026-12-24T18:00:00Z --end 2026-12-24T20:00:00Z \
+    --message 'Back at 20:00 UTC' --allow-ip 203.0.113.50
+```
+
+- `--begin` and `--end` are RFC 3339 times. The window runs from `begin` up to `end`.
+- `--allow-ip` allows one address to log in regardless, for testing. Repeat it once per address.
+- `--url` adds a link to the notice.
+
+End the window early with:
+
+```sh
+docker compose --env-file resources/compose/eu.env run --rm cli maintenance clear eu
+```
+
+A window can also be defined in the region's dispatch entry, as `stop_server` with `begin` and
+`end` in Unix seconds, plus `message`, `url` and `allow_ips`. In the split layout, this is the
+region's table in `DISPATCH_REGIONS`.
+
+A window set with the CLI replaces the one in the configuration.
+
+## The audit log
+
+Every admin call creates a row in the audit log, as does every console or chat command that
+reached an allow or deny decision. List the rows, newest first:
+
+```sh
+docker compose --env-file resources/compose/eu.env run --rm cli audit list --limit 50
+```
+
+Filter the list with:
+
+- `--since <time>` and `--until <time>`, in RFC 3339;
+- `--caller 'token ops'` for the admin token, or `--caller 'player <uid>'` for one player's
+  commands;
+- `--uid <uid>` for rows about one player's uid;
+- `--limit <n>` to limit the number of rows.
+
+## Announcements and stub overrides
+
+sdk serves files from the folder named by `[sdk] static_dir`:
+
+- `<static_dir>/<name>.json` replaces sdk's built-in response of that name. sdk logs a warning
+  for a `.json` file that matches no built-in response, and ignores it.
+- `<static_dir>/announcement/` holds the content and banner files for the in-game announcement
+  board. The entries themselves go in `[sdk.announcements]`.
+
+sdk refuses to start if `static_dir` names a folder that does not exist.
+
+To use a static folder in the split layout, mount it into sdk read-only and point the variable at
+it. Save the following as `resources/compose/static.local.yml` and append it to `infra.env`'s
+`COMPOSE_FILE`:
+
+```yaml
+services:
+    sdk:
+        volumes:
+            - /srv/open-shen/sdk-static:/static:ro
+        environment:
+            OPEN_SHEN__SDK__STATIC_DIR: /static
+```
+
+For the all-in-one, change `sdk:` to `open-shen:` and append the file to `solo.env` instead. The
+folder must be readable by uid 10001. Apply the change with `up -d`.

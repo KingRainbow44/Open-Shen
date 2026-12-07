@@ -22,7 +22,7 @@ const DOCKERIGNORE: &str = include_str!("../../../resources/Dockerfile.dockerign
 const NATS_CONF: &str = include_str!("../../../resources/nats.conf");
 const IMAGE_WORKFLOW: &str = include_str!("../../../.github/workflows/image.yml");
 const RELEASE_WORKFLOW: &str = include_str!("../../../.github/workflows/release.yml");
-const USER_RUNNING: &str = include_str!("../../../docs/wiki/USER_RUNNING.md");
+const QUICK_START: &str = include_str!("../../../docs/wiki/QUICK_START.md");
 const DISPATCH_ROUTER: &str = include_str!("../../open-shen-dispatch/src/http.rs");
 const DEV_KEYS: &str = include_str!("../../../resources/dev-keys-override.yml");
 const DEPLOY_KEYS: &str = include_str!("../../../resources/deploy-keys-override.yml");
@@ -67,7 +67,7 @@ const KEYS_OVERRIDES: [(&str, &str, &str); 3] = [
 ];
 /// The binaries that load the key set from `[crypto] keys_dir`.
 const KEY_READERS: [&str; 3] = ["open-shen-sdk", "open-shen-dispatch", "open-shen-gate"];
-/// The release workflow's archives, named in `USER_RUNNING.md`'s quick start.
+/// The release workflow's archives, named in `QUICK_START.md`.
 const RELEASE_ARCHIVES: [&str; 3] = [
     "open-shen-linux-x86_64.tar.gz",
     "open-shen-windows-x86_64.zip",
@@ -518,7 +518,7 @@ fn the_release_workflow_attaches_the_quick_start_archives_on_version_tags() {
         let entry = format!("archive: {archive}");
         assert!(lines.contains(&entry.as_str()), "{entry}");
         assert!(
-            USER_RUNNING.contains(&format!("`{archive}`")),
+            QUICK_START.contains(&format!("`{archive}`")),
             "quick start names {archive}"
         );
     }

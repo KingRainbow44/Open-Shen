@@ -22,12 +22,13 @@ wiki.
   `quest-chain-check.md` (player-quest's `quest_accept_shape` and `quest_chain_check`).
 - `release/`: The first public playtest release's component list, readiness audit, smoke paths
   and known issues.
-- `wiki/`: Human guides. `CONFIGURATION.md`: config file resolution (`--config`, `OPEN_SHEN_CONFIG`,
-  `./open-shen.toml`), the `OPEN_SHEN__SECTION__KEY` overlay and its quoting, `[game.debug]`,
-  `[metrics]`. `DEV_SETUP.md`: toolchain, gate, pack, keys, the all-in-one and the dev
-  stack, one server from `cargo run` against it, connecting the client. `USER_RUNNING.md`:
-  modes, a quick start with the release's all-in-one binary, the published image (`docker run`
-  of the all-in-one), ports, the private key overrides, accounts and registration, the first
-  administrator and permission sets, the deployment stacks and the admin server's certificate,
-  adding regions, operating (maintenance windows and the audit log through the CLI) and
-  troubleshooting.
+- `wiki/`: Human guides. `README.md`: which page to read. `QUICK_START.md`: one person hosting on
+  one computer with the release's all-in-one binary (names the release archives). `CLIENT.md`:
+  patching the 7.2 client. `ADMIN_QUICK_START.md`: administrators, from an empty host to a login
+  with `resources/compose/` (all-in-one, or infra plus regions). `DEPLOYING.md`: the production
+  composes' variables, env files with `COMPOSE_FILE`, `.local.yml` snippets (private keys,
+  registration), regions, games, gates, clocks, updates, backups. `ADMINISTRATION.md`: accounts,
+  permissions, the admin CLI, maintenance windows, the audit log. `CONFIGURATION.md`: config file
+  resolution, the `OPEN_SHEN__SECTION__KEY` overlay and the documented sections.
+  `DEV_SETUP.md`: toolchain, gate, pack, keys, the dev stack `src/docker-compose.yml`, one server
+  from `cargo run` against it. `TROUBLESHOOTING.md`: symptoms and fixes.
