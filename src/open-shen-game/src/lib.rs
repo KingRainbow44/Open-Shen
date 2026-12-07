@@ -210,7 +210,8 @@ impl GameServer {
 
         let console_stop = CancellationToken::new();
         let _console_guard = console_stop.clone().drop_guard();
-        let console_serve =
+        // The handle only holds a weak ref, so keep the console alive until `serve` returns.
+        let (_console, console_serve) =
             start_console(&env, &console_config, &self.console, console_stop.clone()).await?;
 
         let coop = coop::start(&env).await?;
@@ -366,13 +367,13 @@ async fn start_clock(
     Ok(tokio::spawn(clock))
 }
 
-/// Starts the stdin console and attaches it to the server's handle.
+/// Starts the stdin console and attaches it to the server's handle, returning the console.
 async fn start_console(
     env: &RuntimeEnv,
     config: &ConsoleConfig,
     handle: &ConsoleHandle,
     stop: CancellationToken,
-) -> Result<JoinHandle<()>, GameError> {
+) -> Result<(Arc<Console>, JoinHandle<()>), GameError> {
     let lang = config
         .lang()
         .expect("console language validated at config load");
@@ -380,7 +381,7 @@ async fn start_console(
     let serving = console::serve::start(console.clone(), stop).await?;
     handle.attach(&console);
 
-    Ok(serving)
+    Ok((console, serving))
 }
 
 /// Starts the tunnel listener, then registers its endpoint with node.
