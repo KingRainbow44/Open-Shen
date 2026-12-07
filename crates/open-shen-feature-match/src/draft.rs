@@ -226,7 +226,6 @@ pub fn guest_reply(
     stage: Stage,
     reply: MatchReply,
 ) -> Retcode {
-    // Step 1: Find the invite the guest answers.
     let Some(uid) = world.get::<PlayerUid>(guest).map(|uid| uid.0) else {
         return Retcode::FAIL;
     };
@@ -238,30 +237,46 @@ pub fn guest_reply(
         return Retcode::FAIL;
     };
 
-    // Step 2: Check the answer is in time and record it.
+    let outcome = match record_reply(world, owner, uid, draft_id, stage, reply) {
+        Ok(outcome) => outcome,
+        Err(retcode) => return retcode,
+    };
+
+    announce_reply(world, uid, draft_id, stage, reply.is_agree());
+    invite::settle(world, owner, outcome);
+
+    Retcode::SUCC
+}
+
+/// Records the answer on the owner's invite, refused when it is late or names another round.
+fn record_reply(
+    world: &mut World,
+    owner: Entity,
+    uid: Uid,
+    draft_id: u32,
+    stage: Stage,
+    reply: MatchReply,
+) -> Result<InviteOutcome, Retcode> {
     let now = world.resource::<WallClock>().now();
     let mut invite = world
         .get_mut::<ActiveInvite>(owner)
         .expect("owner_of found the invite");
     if invite.id != draft_id || invite.stage != stage {
-        return Retcode::FAIL;
+        return Err(Retcode::FAIL);
     }
 
     if now > invite.flow.deadline {
-        return match stage {
+        return Err(match stage {
             Stage::Invite => Retcode::DRAFT_INVITE_OVER_TIME,
             Stage::TwiceConfirm => Retcode::DRAFT_TWICE_CONFIRM_OVER_TIMER,
-        };
+        });
     }
 
-    let outcome = match invite.flow.reply(uid, reply) {
-        Ok(outcome) => outcome,
-        Err(retcode) => return retcode,
-    };
+    invite.flow.reply(uid, reply)
+}
 
-    // Step 3: Tell the world and settle the round.
+fn announce_reply(world: &mut World, uid: Uid, draft_id: u32, stage: Stage, is_agree: bool) {
     let recipient = Recipient::World { except: None };
-    let is_agree = reply.is_agree();
     match stage {
         Stage::Invite => {
             let notify = DraftGuestReplyInviteNotify {
@@ -282,10 +297,6 @@ pub fn guest_reply(
             send(world, recipient, notify);
         }
     }
-
-    invite::settle(world, owner, outcome);
-
-    Retcode::SUCC
 }
 
 /// Each round reports once every guest answered or the deadline passed.
