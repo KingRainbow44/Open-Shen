@@ -676,7 +676,7 @@ mod tests {
     use super::*;
     use crate::basic::testing::Harness;
 
-    // Not needless: these rows gain fields on another branch.
+    // Not needless: the row type is still growing fields.
     #[allow(clippy::needless_update)]
     fn const_row(name: &str, value: &str) -> ConstValueRow {
         ConstValueRow {

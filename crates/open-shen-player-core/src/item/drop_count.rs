@@ -39,7 +39,7 @@ pub type LimitTypeCounts = OutputCounts<ItemLimitType>;
 /// Grants per reward row.
 pub type RewardCounts = OutputCounts<RewardId>;
 
-/// Counts since `last_refresh`, cleared at the first count after one of the type's schedules begins.
+/// Counts since `last_refresh`, cleared at the first count after a schedule of the type begins.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActivityCounts<K: Hash + Eq> {
     pub last_refresh: UnixMillis,

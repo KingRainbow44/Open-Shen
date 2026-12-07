@@ -152,7 +152,7 @@ pub(crate) const ONE_PIECE_RECIPE: u32 = 9003;
 pub(crate) const CLAIMABLE: ItemId = ItemId(900_003);
 /// A made-up quest item: `ITEM_USE_ADD_CUR_HP` 300 on the current team, as 7.2's 100145 with 0.
 pub(crate) const HP_ITEM: ItemId = ItemId(900_004);
-/// A made-up chain item: `ITEM_USE_ADD_GADGET_CHAIN_LEVEL` 2 on `ITEM_CHAIN`, as 7.2's 121615 with 1.
+/// A made-up chain item: `ITEM_USE_ADD_GADGET_CHAIN_LEVEL` 2 on `ITEM_CHAIN`, as 7.2's 121615.
 pub(crate) const CHAIN_ITEM: ItemId = ItemId(900_005);
 pub(crate) const ITEM_CHAIN: u32 = 100_010;
 /// Made-up unlock items: the first names `KNOWN_FORGE`, the rest no row or no id at all.

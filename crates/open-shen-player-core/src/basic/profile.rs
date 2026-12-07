@@ -862,7 +862,7 @@ mod tests {
         assert_eq!(unchanged.signature, "Hi");
     }
 
-    /// Whether every packet is a costume gain from the avatar `Login` hook, so profile sent nothing.
+    /// Whether every packet is a costume gain from the avatar `Login` hook (profile sent none).
     fn only_default_costume_gains(sent: Vec<Packet>) -> bool {
         let gain = MessageKind::AvatarGainCostumeNotify;
         sent.iter().all(|packet| packet.kind() == gain)
@@ -894,7 +894,7 @@ mod tests {
         assert!(profile.name_cards.contains(&ItemId(210_001)));
     }
 
-    // Not needless: these rows gain fields on another branch.
+    // Not needless: the row type is still growing fields.
     #[allow(clippy::needless_update)]
     #[test]
     fn the_default_name_card_is_read_from_the_7_2_const_values() {

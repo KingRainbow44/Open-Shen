@@ -553,7 +553,7 @@ mod tests {
 
     const MAX_TOTAL: u32 = 1_880_200;
 
-    // Not needless: these rows gain fields on another branch.
+    // Not needless: the row type is still growing fields.
     #[allow(clippy::needless_update)]
     fn row(level: u32, exp: u32) -> PlayerLevelRow {
         PlayerLevelRow { level, exp, ..Default::default() }
@@ -1240,7 +1240,7 @@ mod tests {
     }
 
     #[test]
-    // Not needless: these rows gain fields on another branch.
+    // Not needless: the row type is still growing fields.
     #[allow(clippy::needless_update)]
     fn world_level_adjust_rules_read_the_7_2_const_values() {
         let row = open_shen_resources::ConstValueRow {

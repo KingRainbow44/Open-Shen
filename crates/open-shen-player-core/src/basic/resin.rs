@@ -849,7 +849,7 @@ mod tests {
     }
 
     #[test]
-    // Not needless: these rows gain fields on another branch.
+    // Not needless: the row type is still growing fields.
     #[allow(clippy::needless_update)]
     fn rules_read_the_7_2_const_values() {
         let row = ConstValueRow {
