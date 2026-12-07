@@ -28,9 +28,9 @@ pub struct HomeGroupRecords(pub BTreeMap<GroupId, GroupRecord>);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum GroupRecord {
-    /// Fastest first; a player may hold several entries.
+    /// Fastest first, and a player may hold several entries.
     Racing(Vec<RacingRecord>),
-    /// Highest first; a player may hold several entries.
+    /// Highest first, and a player may hold several entries.
     Balloon(Vec<BalloonRecord>),
     /// Newest first.
     Stake(VecDeque<StakePlay>),

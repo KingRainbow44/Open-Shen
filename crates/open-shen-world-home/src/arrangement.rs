@@ -62,7 +62,7 @@ pub struct BlockArrangement {
     pub npcs: Vec<PlacedNpc>,
     pub animals: Vec<PlacedAnimal>,
     pub fields: Vec<PlacedField>,
-    /// Config spots for the weekend merchant; never sent, or the client spawns a Tubby on each.
+    /// Config spots for the weekend merchant, never sent or the client spawns a Tubby on each.
     pub weekend_djinn: Vec<Pose>,
     pub dot_patterns: Vec<DotPattern>,
 }

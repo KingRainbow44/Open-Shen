@@ -1,4 +1,4 @@
-//! Checks a client arrangement update in order; the first failure decides the retcode.
+//! Checks a client arrangement update in order, the first failure deciding the retcode.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,9 +24,9 @@ pub struct ArrangementFacts {
     /// Owned furniture items, from feature-home.
     pub owned_furniture: BTreeMap<ItemId, u32>,
     pub owned_avatars: BTreeSet<AvatarId>,
-    /// From feature-home.
+    /// Unlocked suites, from feature-home.
     pub unlocked_suites: BTreeSet<u32>,
-    /// Bgms unlocked by item, from feature-home; a row's default unlock is read from the table.
+    /// Bgms unlocked by item, from feature-home, while a row's default unlock comes from the table.
     pub unlocked_bgms: BTreeSet<u32>,
     pub home_level: u32,
     /// `OPEN_STATE_HOME_AVATAR`.

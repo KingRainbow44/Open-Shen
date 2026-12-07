@@ -1,4 +1,4 @@
-//! Home requests answered from the world alone; the seam runs the ones needing player facts.
+//! Home requests answered from the world alone, while the seam runs the ones needing player facts.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
