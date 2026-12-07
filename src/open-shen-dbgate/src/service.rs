@@ -156,6 +156,7 @@ impl Serving {
                 error!("a dbgate listener failed: {error}");
             }
         }
+
         let shared =
             Arc::into_inner(self.shared).expect("every listener holding `Shared` has finished");
         let abandoned = shared.lanes.drain(shared.drain_timeout).await;
@@ -165,7 +166,9 @@ impl Serving {
     }
 }
 
-/// Subscribes every subject; each stays served until `unsubscribe` is cancelled.
+/// Subscribes every subject.
+///
+/// Each stays served until `unsubscribe` is cancelled.
 pub(crate) async fn subscribe(
     broker: &Broker,
     shared: Shared,
@@ -178,6 +181,7 @@ pub(crate) async fn subscribe(
         shutdown: &unsubscribe,
         tasks: JoinSet::new(),
     };
+
     listeners
         .add("player.uid", GATE, &dbgate::PLAYER_UID, player_uid)
         .await?;
@@ -314,7 +318,9 @@ pub(crate) async fn subscribe(
     listeners
         .add("multi.delete", MULTI, &dbgate::MULTI_DELETE, multi_delete)
         .await?;
+
     let tasks = listeners.tasks;
+
     Ok(Serving { shared, tasks })
 }
 
@@ -326,7 +332,9 @@ struct Listeners<'a> {
 }
 
 impl Listeners<'_> {
-    /// Each subject has its own task; dropping its `Service` on shutdown unsubscribes it.
+    /// Serves one subject on its own task.
+    ///
+    /// Dropping its `Service` on shutdown unsubscribes it.
     async fn add<Q, R>(
         &mut self,
         operation: &'static str,
@@ -341,6 +349,7 @@ impl Listeners<'_> {
         let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate));
         let service = self.broker.serve(&self.broker.route(rpc), delivery).await?;
         let (shared, shutdown) = (Arc::clone(self.shared), self.shutdown.clone());
+
         self.tasks.spawn(listen(
             service,
             shared,
@@ -348,6 +357,7 @@ impl Listeners<'_> {
             (operation, callers),
             plan,
         ));
+
         Ok(())
     }
 }
@@ -367,6 +377,7 @@ async fn listen<Q, R>(
             () = shutdown.cancelled() => return,
             request = service.next() => request,
         };
+
         let Some(request) = request else { return };
         accept(&shared, subject, request, plan).await;
     }
@@ -382,6 +393,7 @@ async fn accept<Q, R>(
 {
     let (message, sender, context, responder) = request.into_parts();
     let span = context.span();
+
     if !callers.contains(&sender.kind) {
         let refusal = format!("{} may not call {operation}", sender.kind.label());
         warn!(parent: &span, "{operation} refused: {refusal}");
@@ -389,6 +401,7 @@ async fn accept<Q, R>(
         refuse(responder, FailStatus::BadRequest, &refusal).await;
         return;
     }
+
     let planned = match plan(shared, message) {
         Ok(planned) => planned,
         Err(invalid) => {
@@ -398,20 +411,24 @@ async fn accept<Q, R>(
             return;
         }
     };
+
     let Ok(permit) = shared.lanes.reserve(planned.key) else {
         static FULL: AtomicU32 = AtomicU32::new(0);
         let count = FULL.fetch_add(1, Ordering::Relaxed) + 1;
         if count == 1 || count.is_power_of_two() {
             warn!(parent: &span, "{operation} refused: its lane is full ({count} so far)");
         }
+
         counter!("open_shen_dbgate_lane_full_total").increment(1);
         count_job(operation, "lane_full");
         refuse(responder, FailStatus::Unavailable, "dbgate lane full").await;
         return;
     };
+
     if let Some(version) = planned.queued_version {
         shared.supersede.queued(planned.key, version);
     }
+
     let work = run_job(operation, planned.work, responder).instrument(span);
     permit.send(Job::new(operation, planned.key.uid(), work));
 }
@@ -425,6 +442,7 @@ async fn run_job<R: Message + Sync>(
     let result = work.await;
     histogram!("open_shen_dbgate_job_seconds", "operation" => operation)
         .record(started.elapsed().as_secs_f64());
+
     let (sent, outcome) = match result {
         Ok(reply) => (responder.reply(&reply).await, "ok"),
         Err(JobError::Data(error)) => {
@@ -432,6 +450,7 @@ async fn run_job<R: Message + Sync>(
             let failed = responder
                 .fail(FailStatus::Internal, &error.to_string())
                 .await;
+
             (failed, "internal")
         }
         Err(JobError::NodeUnavailable(error)) => {
@@ -439,15 +458,18 @@ async fn run_job<R: Message + Sync>(
             let failed = responder
                 .fail(FailStatus::Unavailable, "node unreachable")
                 .await;
+
             (failed, "node_unavailable")
         }
         Err(JobError::BlockMoved(block_id)) => {
             let moved = ImportError::BlockMoved(block_id).to_string();
             warn!("{operation} stopped: {moved}");
             let failed = responder.fail(FailStatus::Internal, &moved).await;
+
             (failed, "block_moved")
         }
     };
+
     match sent {
         Ok(()) => count_job(operation, outcome),
         Err(error) => {
@@ -485,7 +507,10 @@ fn count_job(operation: &'static str, outcome: &'static str) {
         .increment(1);
 }
 
-/// `REJECTED` is logged by `ops` with its `BlobError`; `STALE` means another writer.
+/// Logs and counts one save outcome.
+///
+/// `REJECTED` is logged by `ops` with its `BlobError`.
+/// `STALE` means another writer.
 fn record_save(aggregate: &'static str, row: &dyn Display, version: u32, result: SaveResult) {
     let label = match result {
         SaveResult::Written => "written",
@@ -493,6 +518,7 @@ fn record_save(aggregate: &'static str, row: &dyn Display, version: u32, result:
         SaveResult::Superseded => "superseded",
         SaveResult::Rejected => "rejected",
     };
+
     match result {
         SaveResult::Stale { stored } => {
             warn!(
@@ -502,6 +528,7 @@ fn record_save(aggregate: &'static str, row: &dyn Display, version: u32, result:
         }
         _ => debug!("{aggregate} save v{version} of {row}: {label}"),
     }
+
     counter!("open_shen_dbgate_saves_total", "aggregate" => aggregate, "result" => label)
         .increment(1);
 }
@@ -529,6 +556,7 @@ async fn save_unless_superseded(
         save.await
     };
     supersede.finished(key, version);
+
     result
 }
 
@@ -539,6 +567,7 @@ fn standing_reply(
 ) -> Result<Planned<UidStandingRsp>, InvalidRequest> {
     let uid = convert::uid(uid)?;
     let row = change(Arc::clone(&shared.store), uid);
+
     Ok(Planned::new(LaneKey::Player(uid), async move {
         Ok(convert::standing(row.await?))
     }))
@@ -550,12 +579,14 @@ fn player_uid(
 ) -> Result<Planned<GetPlayerUidRsp>, InvalidRequest> {
     let account = convert::account(req.account_id)?;
     let (store, first) = (Arc::clone(&shared.store), shared.first_uid);
+
     Ok(Planned::new(LaneKey::Account(account), async move {
         let outcome = ops::player_uid(&store, account, first, UnixMillis::now()).await?;
         let reply = convert::uid_rsp(outcome);
         if reply.created {
             info!("created uid {} for account {account}", reply.uid);
         }
+
         Ok(reply)
     }))
 }
@@ -567,10 +598,12 @@ fn load_player(
     let uid = convert::uid(req.uid)?;
     let (store, page) = (Arc::clone(&shared.store), shared.block_page);
     let login_pages = Arc::clone(&shared.login_pages);
+
     Ok(Planned::new(LaneKey::Player(uid), async move {
         let loaded = ops::load_player(&store, uid, page).await?;
         let pages = login_pages.first(uid, &loaded.blocks, Instant::now());
         record_login_pages(uid, pages);
+
         Ok(convert::loaded_player(loaded))
     }))
 }
@@ -586,9 +619,11 @@ fn load_blocks(
         BlockId(req.after_block_id),
     );
     let login_pages = Arc::clone(&shared.login_pages);
+
     Ok(Planned::new(LaneKey::Player(uid), async move {
         let page = ops::load_blocks(&store, uid, after, page).await?;
         record_login_pages(uid, login_pages.next(uid, after, &page, Instant::now()));
+
         Ok(LoadBlocksRsp {
             retcode: SUCC,
             blocks: page.blocks.into_iter().map(convert::block_data).collect(),
@@ -611,6 +646,7 @@ fn save_player(
         let result = save_unless_superseded(&supersede, key, version, save).await?;
         record_save("player", &format_args!("uid {uid}"), version, result);
         let (result, stored_data_version) = convert::save_result(result);
+
         Ok(SavePlayerRsp {
             retcode: SUCC,
             result,
@@ -618,6 +654,7 @@ fn save_player(
             ..SavePlayerRsp::default()
         })
     });
+
     Ok(planned.superseding(version))
 }
 
@@ -627,6 +664,7 @@ fn save_blocks(
 ) -> Result<Planned<SaveBlocksRsp>, InvalidRequest> {
     let (uid, writes) = convert::block_writes(req, shared.max_blocks_per_save)?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(LaneKey::Player(uid), async move {
         let versions: Vec<u32> = writes.iter().map(|write| write.data_version.0).collect();
         let saved = ops::save_blocks(&store, uid, writes, UnixMillis::now()).await?;
@@ -642,6 +680,7 @@ fn save_blocks(
                 ..BlockSaveResult::default()
             });
         }
+
         Ok(SaveBlocksRsp { retcode: SUCC, results, ..SaveBlocksRsp::default() })
     }))
 }
@@ -653,16 +692,19 @@ async fn hold_offline(broker: &Broker, uid: Uid, timeout: Duration) -> Result<i3
         hold_ms: OFFLINE_HOLD_MS,
         ..HoldLoginsReq::default()
     };
+
     let route = broker.route(&node::PLAYER_HOLD);
     let held = broker
         .request_with_timeout(&route, &hold, &Context::default(), timeout)
         .await;
+
     Ok(held.map_err(JobError::NodeUnavailable)?.retcode)
 }
 
 fn load_home(shared: &Shared, req: LoadHomeReq) -> Result<Planned<LoadHomeRsp>, InvalidRequest> {
     let uid = convert::uid(req.owner_uid)?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(LaneKey::Home(uid), async move {
         let mut reply = LoadHomeRsp { retcode: SUCC, ..LoadHomeRsp::default() };
         if let Some(home) = store.load_home(uid).await? {
@@ -670,6 +712,7 @@ fn load_home(shared: &Shared, req: LoadHomeReq) -> Result<Planned<LoadHomeRsp>, 
             reply.data_version = home.data_version.0;
             reply.blob = home.blob.as_bytes().to_vec();
         }
+
         Ok(reply)
     }))
 }
@@ -684,6 +727,7 @@ fn save_home(shared: &Shared, req: SaveHomeReq) -> Result<Planned<SaveHomeRsp>, 
         let result = save_unless_superseded(&supersede, key, version, save).await?;
         record_save("home", &format_args!("uid {uid}"), version, result);
         let (result, stored_data_version) = convert::save_result(result);
+
         Ok(SaveHomeRsp {
             retcode: SUCC,
             result,
@@ -691,6 +735,7 @@ fn save_home(shared: &Shared, req: SaveHomeReq) -> Result<Planned<SaveHomeRsp>, 
             ..SaveHomeRsp::default()
         })
     });
+
     Ok(planned.superseding(version))
 }
 
@@ -723,9 +768,11 @@ fn list_ops(
 ) -> Result<Planned<ListOfflineOpsRsp>, InvalidRequest> {
     let uid = convert::uid(req.uid)?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(LaneKey::Player(uid), async move {
         let after = OfflineOpSeq(req.after_seq);
         let (ops, more) = ops::list_offline_ops(&store, uid, after, req.limit).await?;
+
         Ok(ListOfflineOpsRsp {
             retcode: SUCC,
             ops: ops.into_iter().map(convert::offline_op_data).collect(),
@@ -741,6 +788,7 @@ fn trim(
 ) -> Result<Planned<TrimOfflineOpsRsp>, InvalidRequest> {
     let trim = convert::trim(req)?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(LaneKey::Player(trim.uid), async move {
         let (removed, parked) = match ops::trim(&store, &trim, UnixMillis::now()).await {
             Err(refused @ DataError::TrimPastIssued { .. }) => {
@@ -752,7 +800,9 @@ fn trim(
             }
             counts => counts?,
         };
+
         count_parked("trim", parked);
+
         Ok(TrimOfflineOpsRsp {
             retcode: SUCC,
             removed: u32::try_from(removed).unwrap_or(u32::MAX),
@@ -768,9 +818,11 @@ fn park(
 ) -> Result<Planned<ParkOfflineOpRsp>, InvalidRequest> {
     let dead = convert::dead_op(req, UnixMillis::now())?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(LaneKey::Player(dead.uid), async move {
         store.park_offline_op(&dead).await?;
         count_parked("park", 1);
+
         Ok(ParkOfflineOpRsp { retcode: SUCC, ..ParkOfflineOpRsp::default() })
     }))
 }
@@ -785,6 +837,7 @@ fn dead_list(
     };
     let after = (Uid(req.after_uid), OfflineOpSeq(req.after_seq));
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(key, async move {
         let dead = ops::dead_offline_ops(&store, uid, after, req.limit).await?;
         Ok(ListDeadOfflineOpsRsp {
@@ -801,6 +854,7 @@ fn dead_delete(
 ) -> Result<Planned<DeleteDeadOfflineOpRsp>, InvalidRequest> {
     let uid = convert::uid(req.uid)?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(LaneKey::Player(uid), async move {
         let deleted = store
             .delete_dead_offline_op(uid, OfflineOpSeq(req.seq))
@@ -819,6 +873,7 @@ fn find_player(
 ) -> Result<Planned<FindPlayerRsp>, InvalidRequest> {
     let (by, limit) = convert::find_by(req)?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(shared.unkeyed(), async move {
         let found = ops::find(&store, by, limit).await?;
         Ok(FindPlayerRsp {
@@ -832,6 +887,7 @@ fn find_player(
 fn player_exists(shared: &Shared, req: UidReq) -> Result<Planned<PlayerExistsRsp>, InvalidRequest> {
     let uid = convert::uid(req.uid)?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(shared.unkeyed(), async move {
         Ok(PlayerExistsRsp {
             retcode: SUCC,
@@ -848,6 +904,7 @@ fn import_begin(
     let import = convert::import(req)?;
     let (uid, version) = (import.uid, import.expected.0);
     let store = Arc::clone(&shared.store);
+
     Ok(held_import(shared, uid, version, async move {
         Ok(ops::begin_import(&store, &import).await?)
     }))
@@ -860,6 +917,7 @@ fn import_blocks(
     let page = convert::import_blocks(req)?;
     let (uid, version) = (page.uid, page.expected.0);
     let store = Arc::clone(&shared.store);
+
     Ok(held_import(shared, uid, version, async move {
         Ok(ops::import_blocks(&store, page, UnixMillis::now()).await?)
     }))
@@ -872,14 +930,18 @@ fn import_commit(
     let import = convert::import(req)?;
     let (uid, version) = (import.uid, import.expected.0 + 1);
     let store = Arc::clone(&shared.store);
+
     Ok(held_import(shared, uid, version, async move {
         let result = ops::commit_import(&store, import, UnixMillis::now()).await?;
         record_save("player", &format_args!("uid {uid}"), version, result);
+
         Ok(result)
     }))
 }
 
-/// Runs `step` once node holds the uid offline; a `WRITTEN` reply reports the row at `written`.
+/// Runs `step` once node holds the uid offline.
+///
+/// A `WRITTEN` reply reports the row at `written`.
 fn held_import(
     shared: &Shared,
     uid: Uid,
@@ -888,6 +950,7 @@ fn held_import(
 ) -> Planned<ImportPlayerRsp> {
     let broker = shared.broker.clone();
     let hold_timeout = shared.node_hold_timeout;
+
     Planned::with_job_error(LaneKey::Player(uid), async move {
         let held = hold_offline(&broker, uid, hold_timeout).await?;
         if held != SUCC {
@@ -902,6 +965,7 @@ fn held_import(
         } else {
             stored
         };
+
         Ok(ImportPlayerRsp {
             retcode: SUCC,
             result,
@@ -943,6 +1007,7 @@ fn gacha_append(
 ) -> Result<Planned<AppendGachaRecordsRsp>, InvalidRequest> {
     let (uid, records) = convert::gacha_writes(req)?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(LaneKey::Player(uid), async move {
         store.append_gacha_records(uid, &records).await?;
         Ok(AppendGachaRecordsRsp { retcode: SUCC, ..AppendGachaRecordsRsp::default() })
@@ -957,6 +1022,7 @@ fn gacha_list(
     let (page, size, since) = (req.page, req.size, UnixMillis(req.since_ms));
     let gacha_types = convert::gacha_types(req.gacha_types)?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(LaneKey::Player(uid), async move {
         let (records, more) =
             ops::gacha_records(&store, uid, &gacha_types, page, size, since).await?;
@@ -980,6 +1046,7 @@ fn multi_load(
 ) -> Result<Planned<LoadMultiBlobsRsp>, InvalidRequest> {
     let owner = convert::multi_blob_key(req.kind, req.owner, 0)?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(multi_lane(owner), async move {
         let records = store
             .load_multi_blobs(owner.kind, owner.owner, &req.keys)
@@ -998,12 +1065,14 @@ fn multi_save(
 ) -> Result<Planned<SaveMultiBlobRsp>, InvalidRequest> {
     let record = convert::multi_blob_record(req)?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(multi_lane(record.key), async move {
         let saved = SaveResult::from(store.save_multi_blob(&record, UnixMillis::now()).await?);
         let MultiBlobKey { kind, owner, key } = record.key;
         let row = format_args!("multi blob {kind}/{owner}/{key}");
         record_save("multi", &row, record.data_version.0, saved);
         let (result, stored_data_version) = convert::save_result(saved);
+
         Ok(SaveMultiBlobRsp {
             retcode: SUCC,
             result,
@@ -1019,6 +1088,7 @@ fn multi_delete(
 ) -> Result<Planned<DeleteMultiBlobRsp>, InvalidRequest> {
     let key = convert::multi_blob_key(req.kind, req.owner, req.key)?;
     let store = Arc::clone(&shared.store);
+
     Ok(Planned::new(multi_lane(key), async move {
         let deleted = store.delete_multi_blob(key).await?;
         Ok(DeleteMultiBlobRsp {

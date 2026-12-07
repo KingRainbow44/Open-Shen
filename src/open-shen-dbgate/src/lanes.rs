@@ -39,7 +39,9 @@ impl LaneKey {
     }
 }
 
-/// One request's whole handling, reply included; `operation` and `uid` name it if abandoned.
+/// One request's whole handling, reply included.
+///
+/// `operation` and `uid` name it if abandoned.
 pub(crate) struct Job {
     operation: &'static str,
     uid: Option<Uid>,
@@ -78,6 +80,7 @@ impl Lanes {
             tasks.spawn(run_lane(jobs, abandon.clone()));
             senders.push(sender);
         }
+
         Self { senders, abandon, tasks }
     }
 
@@ -87,10 +90,13 @@ impl Lanes {
         self.senders[lane].try_reserve().map_err(|_| LaneFull(lane))
     }
 
-    /// Closes the queues and runs what they hold for at most `timeout`; returns jobs abandoned.
+    /// Closes the queues and runs what they hold for at most `timeout`.
+    ///
+    /// Returns how many jobs were abandoned.
     pub(crate) async fn drain(self, timeout: Duration) -> usize {
         let Self { senders, abandon, mut tasks } = self;
         drop(senders);
+
         let mut abandoned = 0;
         let deadline = tokio::time::sleep(timeout);
         tokio::pin!(deadline);
@@ -107,7 +113,9 @@ impl Lanes {
     }
 }
 
-/// Runs jobs in order until the queue closes; once abandoned, counts and logs what is left.
+/// Runs jobs in order until the queue closes.
+///
+/// Once abandoned, counts and logs what is left.
 async fn run_lane(mut jobs: mpsc::Receiver<Job>, abandon: CancellationToken) -> usize {
     loop {
         let job = tokio::select! {
@@ -118,6 +126,7 @@ async fn run_lane(mut jobs: mpsc::Receiver<Job>, abandon: CancellationToken) -> 
         let Some(Job { operation, uid, work }) = job else {
             return 0;
         };
+
         // Its own task, so a panicking job fails alone instead of closing the lane for good.
         let mut running = tokio::spawn(work);
         tokio::select! {
@@ -134,16 +143,19 @@ async fn run_lane(mut jobs: mpsc::Receiver<Job>, abandon: CancellationToken) -> 
             }
         }
     }
+
     abandon_queued(&mut jobs)
 }
 
 fn abandon_queued(jobs: &mut mpsc::Receiver<Job>) -> usize {
     jobs.close();
+
     let mut abandoned = 0;
     while let Ok(job) = jobs.try_recv() {
         log_abandoned(job.operation, job.uid);
         abandoned += 1;
     }
+
     abandoned
 }
 
@@ -161,7 +173,7 @@ fn describe(operation: &str, uid: Option<Uid>) -> String {
     }
 }
 
-/// Newest queued save version per player or home row, as the official `DataVersionMgr` keeps.
+/// Newest queued save version per player or home row.
 #[derive(Default)]
 pub(crate) struct SupersedeTable(Mutex<HashMap<LaneKey, u32>>);
 
@@ -178,7 +190,7 @@ impl SupersedeTable {
         newest.get(&key).is_some_and(|&queued| queued > version)
     }
 
-    /// After a write or skip of `version`: forgets the entry if nothing newer was queued.
+    /// Forgets the entry after a write or skip of `version`, unless something newer was queued.
     pub(crate) fn finished(&self, key: LaneKey, version: u32) {
         let mut newest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if newest.get(&key) == Some(&version) {

@@ -9,7 +9,9 @@ use tracing::{info, warn};
 
 const PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
-/// At start, then hourly, on every instance: a purge is idempotent.
+/// Purges players past their delete grace at start, then hourly.
+///
+/// Every instance runs it, since a purge is idempotent.
 pub(crate) async fn run_purge(store: Arc<Store>, shutdown: CancellationToken) {
     let mut ticks = interval(PURGE_INTERVAL);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -18,6 +20,7 @@ pub(crate) async fn run_purge(store: Arc<Store>, shutdown: CancellationToken) {
             () = shutdown.cancelled() => return,
             _ = ticks.tick() => {}
         }
+
         match store.purge_due_players(UnixMillis::now()).await {
             Ok(purged) if purged.is_empty() => {}
             Ok(purged) => info!("purged {} players past their delete grace", purged.len()),
