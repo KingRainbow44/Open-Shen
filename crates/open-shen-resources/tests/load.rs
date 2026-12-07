@@ -35,7 +35,9 @@ use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/pack-minimal");
-/// The real pack's known accept cycles, one line of sub quest ids each; `#` lines are notes.
+/// The real pack's known accept cycles, one line of sub quest ids each.
+///
+/// `#` lines are notes.
 const ACCEPT_CYCLES: &str = include_str!("fixtures/accept-cycles.txt");
 
 /// A copy of the fixture pack with some files replaced (`Some`) or removed (`None`).
@@ -2055,7 +2057,9 @@ fn a_dangling_reference_does_not_fail_the_load() {
     assert!(!resources.weapon().weapons.contains(avatar.initial_weapon));
 }
 
-/// `OPEN_SHEN_TEST_PACK` as a config; unset, the calling test passes without running.
+/// `OPEN_SHEN_TEST_PACK` as a config.
+///
+/// Unset, the calling test passes without running.
 fn real_pack() -> Option<ResourcesConfig> {
     let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
         let test = std::thread::current();
@@ -2212,7 +2216,7 @@ fn the_real_pack_carries_official_3_4_strengthen_points() {
     let resources = ResourcePack::load(&config, &[Area::Dungeon]).unwrap();
 
     let dungeon = resources.dungeon();
-    // The 369 official 3.4 rows; server-only dungeons newer than 3.4 append to them.
+    // The 369 3.4 rows; server-only dungeons newer than 3.4 append to them.
     assert!(dungeon.strengthen_bases.len() >= 369);
     assert_eq!(dungeon.strengthen_points.len(), 620);
     let base = dungeon.strengthen_bases.get(DungeonId(103)).unwrap();
@@ -2660,7 +2664,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     assert_eq!(ability.reactions.amplify["Melt"]["Fire"], 1.0);
 }
 
-/// The source of each `CopyGlobalValue` into a reaction damage key, the only copies official runs.
+/// The source of each `CopyGlobalValue` into a reaction damage key, the only copies that run.
 fn reaction_damage_copies(ability: &AbilityTables) -> Vec<ActionTarget> {
     let mut sources = Vec::new();
     for config in ability.configs.iter() {
@@ -2988,7 +2992,9 @@ fn assert_the_seeded_quest_accept_rows(quest: &QuestTables) {
     assert_eq!(sub(35104).finish_cond_comb, LogicType::None);
 }
 
-/// Main 303's steps are the Statues of The Seven; each waits on Act I's first statue alone.
+/// Main 303's steps are the Statues of The Seven.
+///
+/// Each waits on Act I's first statue alone.
 fn assert_the_hand_written_statue_rows(quest: &QuestTables) {
     let steps = quest.subs_of(MainQuestId(303));
     assert_eq!(steps.len(), 63);
@@ -3042,7 +3048,9 @@ fn the_real_pack_has_no_accept_cycle_the_fixture_does_not_list() {
     );
 }
 
-/// Pack format 2.2 added `gainItems`; 35402's Amber card is the one avatar among them.
+/// Pack format 2.2 added `gainItems`.
+///
+/// 35402's Amber card is the one avatar among them.
 fn assert_the_seeded_gain_items(quest: &QuestTables, format_minor: u32) {
     let gaining = quest.subs.iter().filter(|sub| !sub.gain_items.is_empty());
     if format_minor < 2 {
@@ -3706,7 +3714,7 @@ fn the_real_pack_card_change_rows_lead_with_each_avatar_s_constellation_item() {
     if avatar.card_changes.is_empty() {
         return eprintln!("the pack has no Server/AvatarCardChange.json");
     }
-    // Official 3.4's 60 rows and 4.0's Baizhu.
+    // 3.4's 60 rows and 4.0's Baizhu.
     assert_eq!(avatar.card_changes.len(), 61);
     let constellation_item = |avatar_id| {
         let depot = avatar

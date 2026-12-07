@@ -4,7 +4,7 @@ use serde::Deserialize;
 use crate::binout::world_area::AreaPolygon;
 use crate::environment_zone::PlanePoint;
 
-/// `Scripts/Scene/<N>/scene<N>_common_polygons.json` (official `ConfigCommonPolygon`), in order.
+/// `Scripts/Scene/<N>/scene<N>_common_polygons.json`, in order.
 #[derive(Debug, Default, Deserialize)]
 #[serde(from = "Vec<PolygonEntry>")]
 pub struct CommonPolygons {
@@ -20,7 +20,7 @@ pub struct CommonPolygon {
     pub heights: Option<(f32, f32)>,
 }
 
-/// Official `PolygonType`; 7.2 files hold only `DeathZone`.
+/// 7.2 files hold only `DeathZone`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PolygonKind {
     DeathZone,
@@ -28,7 +28,7 @@ pub enum PolygonKind {
 }
 
 impl CommonPolygon {
-    /// Official `getPolygonIdByPos`'s test: the height border, then `isPointInsidePolygon`.
+    /// The height border, then the point-in-polygon test.
     pub fn contains(&self, pos: Vec3) -> bool {
         let in_heights = self
             .heights
@@ -50,7 +50,7 @@ impl From<Vec<PlanePoint>> for SceneOpenArea {
 }
 
 impl SceneOpenArea {
-    /// Official `isInSceneOpenArea`: an empty file holds everything.
+    /// An empty file holds everything.
     pub fn contains(&self, pos: Vec3) -> bool {
         self.0.road_points.is_empty() || self.0.contains(pos)
     }

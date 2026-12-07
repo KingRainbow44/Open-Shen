@@ -14,7 +14,7 @@ pub struct ScenePoints {
 
 const FISHPOND_POINT_TYPE: &str = "ConfigFishpondScenePoint";
 
-/// A whole scene point file: its points and the official local entities beside them.
+/// A whole scene point file: its points and the local entities beside them.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct ScenePointFile {
@@ -23,7 +23,7 @@ pub(crate) struct ScenePointFile {
     entities: BTreeMap<u32, LocalEntity>,
 }
 
-/// Official `ConfigFishpondScenePoint`: a pond of the scene itself, born points absolute.
+/// A pond of the scene itself, born points absolute.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FishpondPoint {
     pub max_fish_count: u32,
@@ -70,13 +70,13 @@ pub struct ScenePoint {
     pub tran_rot: Vec3,
     pub tran_scene_id: SceneId,
     pub area_id: u32,
-    /// Official `explore_ratio`: unlocking adds it times `CONST_VALUE_EXPLORE` explore points.
+    /// Unlocking adds it times `CONST_VALUE_EXPLORE` explore points.
     pub explore_ratio: u32,
     pub gadget_id: GadgetId,
-    /// Unlocked from the start; official `Scene::isPointUnlocked` reads it after the saved sets.
+    /// Unlocked from the start, checked after the saved sets.
     pub unlocked: bool,
     pub forbid_simple_unlock: bool,
-    /// Official `group_limit`: the client builds no door until a group unfreezes the point.
+    /// The client builds no door until a group unfreezes the point.
     pub group_limit: bool,
     #[serde(rename = "type")]
     pub trans_type: TransPointType,
@@ -114,7 +114,7 @@ pub enum ScenePointKind {
 }
 
 impl ScenePointKind {
-    /// Official `SceneTransPoint` and the point classes deriving from it.
+    /// True for `SceneTransPoint` and the point classes deriving from it.
     pub const fn is_trans_point(self) -> bool {
         matches!(
             self,
@@ -123,7 +123,7 @@ impl ScenePointKind {
     }
 }
 
-/// Official `TransPointType`; only `Normal` points unlock from `UnlockTransPointReq`.
+/// Only `Normal` points unlock from `UnlockTransPointReq`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum TransPointType {

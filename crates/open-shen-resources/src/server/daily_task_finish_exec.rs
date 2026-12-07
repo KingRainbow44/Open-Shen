@@ -12,12 +12,14 @@ pub(crate) const DAILY_TASK_FINISH_EXEC_OVERLAY: &str = "Server/DailyTaskFinishE
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct DailyTaskFinishExecRow {
     pub id: u32,
-    /// Official `task_cycle_refresh_times`: finishes before a quest task leaves the common pool.
+    /// Finishes before a quest task leaves the common pool.
     pub cycle_count: u32,
     pub finish_exec: Vec<DailyTaskAction>,
 }
 
-/// 3.4's `DailyTaskAction`; a param list shorter than three reads 0 past its end.
+/// 3.4's `DailyTaskAction`.
+///
+/// A param list shorter than three reads 0 past its end.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct DailyTaskAction {
@@ -81,7 +83,9 @@ impl Row for DailyTaskFinishExecRow {
     }
 }
 
-/// An absent file is no finish actions and no cycle limits; a present one must parse.
+/// An absent file is no finish actions and no cycle limits.
+///
+/// A present one must parse.
 pub(crate) fn read_finish_execs(
     pack: &PackDir,
 ) -> Result<Table<DailyTaskFinishExecRow>, PackError> {

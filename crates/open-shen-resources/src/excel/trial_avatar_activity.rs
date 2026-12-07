@@ -10,7 +10,9 @@ use crate::table::{Row, Table};
 const SCHEDULE_EXCEL: &str = "ExcelBinOutput/TrialAvatarActivityExcelConfigData.json";
 const DATA_EXCEL: &str = "ExcelBinOutput/TrialAvatarActivityDataExcelConfigData.json";
 
-/// `TrialAvatarActivityExcelConfigData`, one per schedule; 7.2 spells its keys in PascalCase.
+/// `TrialAvatarActivityExcelConfigData`, one per schedule.
+///
+/// 7.2 spells its keys in PascalCase.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct TrialAvatarActivityRow {
@@ -50,7 +52,9 @@ impl Row for TrialAvatarActivityDataRow {
 }
 
 impl TrialAvatarActivityDataRow {
-    /// The lent trial ids in row order; `None` when one does not parse.
+    /// The lent trial ids in row order.
+    ///
+    /// `None` when one does not parse.
     pub fn battle_avatars(&self) -> Option<Vec<u32>> {
         let ids = self.battle_avatars_list.split(',');
         ids.map(|id| id.trim().parse().ok()).collect()
@@ -75,7 +79,7 @@ impl TrialAvatarActivityTables {
         [self.schedules.len(), self.trials.len()]
     }
 
-    /// Official `schedule_trial_reward_map`: the reward at the index's first nonzero place.
+    /// The reward at the index's first nonzero place.
     pub fn reward(&self, schedule_id: u32, index: u32) -> Option<RewardId> {
         if index == 0 {
             return None;
@@ -89,7 +93,7 @@ impl TrialAvatarActivityTables {
         schedule.reward_id_list.get(place).copied()
     }
 
-    /// Official `dungeon_to_trial_map`: the index whose trial runs in `dungeon`.
+    /// The index whose trial runs in `dungeon`.
     pub fn index_of_dungeon(&self, dungeon: DungeonId) -> Option<u32> {
         let mut trials = self.trials.iter();
         let trial = trials.find(|row| row.dungeon_id == dungeon)?;

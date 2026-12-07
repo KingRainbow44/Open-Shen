@@ -1,4 +1,4 @@
-//! Web event rows, their watchers and schedules, checked as official 3.4 loads them.
+//! Web event rows, their watchers and schedules, checked as 3.4 loads them.
 
 use open_shen_types::UnixMillis;
 use serde::{Deserialize, Deserializer};
@@ -17,17 +17,19 @@ const WATCHER_EXCEL: &str = "ExcelBinOutput/H5ActivityWatcherExcelConfigData.jso
 const SCHEDULE_OVERLAY: &str = "Server/H5ActivitySchedule.json";
 const RED_POINT_OVERLAY: &str = "Server/RedPointConfig.json";
 
-/// Official `checkH5ActivityExcelConfig` refuses a larger id.
+/// A larger id is refused.
 const MAX_ACTIVITY_ID: u32 = 2000;
 const SECONDS_PER_DAY: u32 = 86_400;
 
-/// Official `H5ActivityCondConfig` with its `paramStr` parsed as `rewriteH5ActivityCondConfigVec`.
+/// A cond with its `paramStr` parsed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum H5ActivityCond {
     PlayerLevel(u32),
     /// A zone-less wall clock time, read in the region's zone.
     RegisterTimeGreatEqual(LocalTime),
-    /// The schedule's reset day counted from 1; only a watcher may carry it.
+    /// The schedule's reset day counted from 1.
+    ///
+    /// Only a watcher may carry it.
     DayCountGreatEqual(u32),
 }
 
@@ -79,7 +81,7 @@ pub struct H5ActivityRow {
     pub cond_comb: LogicType,
     #[serde(deserialize_with = "conds")]
     pub cond_list: Vec<H5ActivityCond>,
-    /// Official `h5_activity_watcher_id_list`, the watcher rows naming this activity, by id.
+    /// The watcher rows naming this activity, by id.
     #[serde(skip)]
     pub watcher_ids: Vec<u32>,
 }
@@ -92,7 +94,9 @@ impl Row for H5ActivityRow {
     }
 }
 
-/// `H5ActivityWatcherExcelConfigData`; no reward, the web page pays.
+/// `H5ActivityWatcherExcelConfigData`.
+///
+/// No reward, the web page pays.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct H5ActivityWatcherRow {
@@ -124,7 +128,7 @@ pub struct H5ActivityScheduleRow {
     pub begin_time: UnixMillis,
     #[serde(deserialize_with = "utc")]
     pub end_time: UnixMillis,
-    /// Absent closes at `end_time`, as official `rewriteDbH5ActivityConfig`.
+    /// Absent closes at `end_time`.
     #[serde(default, deserialize_with = "utc")]
     pub content_close_time: UnixMillis,
     #[serde(default)]
@@ -179,7 +183,9 @@ impl Row for RedPointConfigRow {
 pub struct H5ActivityTables {
     pub activities: Table<H5ActivityRow>,
     pub watchers: Table<H5ActivityWatcherRow>,
-    /// Empty without `Server/H5ActivitySchedule.json`; ended rows are kept, as official.
+    /// Empty without `Server/H5ActivitySchedule.json`.
+    ///
+    /// Ended rows are kept.
     pub schedules: Table<H5ActivityScheduleRow>,
     /// Empty without `Server/RedPointConfig.json`.
     pub red_points: Table<RedPointConfigRow>,
@@ -223,7 +229,9 @@ impl H5ActivityTables {
     }
 }
 
-/// Official `rewriteConfig` and `checkH5ActivityExcelConfig`; each activity gains its watcher ids.
+/// Checks each activity.
+///
+/// Each one gains its watcher ids.
 fn check_activities(
     mut activities: Vec<H5ActivityRow>,
     watchers: Vec<H5ActivityWatcherRow>,
@@ -260,7 +268,7 @@ fn check_activities(
     Ok((Table::from_rows(ACTIVITY_EXCEL, activities)?, watchers))
 }
 
-/// Official `rewriteDbH5ActivityConfig` and `checkDbH5ActivityConfig`.
+/// Checks the schedules against the activities.
 fn check_schedules(
     path: &str,
     mut rows: Vec<H5ActivityScheduleRow>,
@@ -295,7 +303,9 @@ fn check_schedules(
     Table::from_rows(path, rows)
 }
 
-/// Official sweep over each `[begin, content close)`; a close sorts before a begin at one instant.
+/// Sweeps each `[begin, content close)`.
+///
+/// A close sorts before a begin at one instant.
 fn first_overlap(rows: &[H5ActivityScheduleRow]) -> Option<usize> {
     let mut edges: Vec<(UnixMillis, bool, usize)> = Vec::new();
     for (row, schedule) in rows.iter().enumerate() {
@@ -317,7 +327,7 @@ fn first_overlap(rows: &[H5ActivityScheduleRow]) -> Option<usize> {
     None
 }
 
-/// Official `loadDbRedPointConfig`; a repeated id fails it too.
+/// A repeated id fails it too.
 fn check_red_points(
     path: &str,
     rows: Vec<RedPointConfigRow>,

@@ -8,19 +8,27 @@ use crate::table::Row;
 #[serde(rename_all = "camelCase", default)]
 pub struct GadgetRow {
     pub id: GadgetId,
-    /// The entity type name, `Chest` or `GatherObject`; empty on 137 7.2 rows.
+    /// The entity type name, `Chest` or `GatherObject`.
+    ///
+    /// Empty on 137 7.2 rows.
     #[serde(rename = "type")]
     pub gadget_type: String,
-    /// `VISION_LEVEL_SUPER` and the like; empty when absent.
+    /// `VISION_LEVEL_SUPER` and the like.
+    ///
+    /// Empty when absent.
     pub vision_level: String,
-    /// The `BinOutput/Gadget` config name; empty when absent.
+    /// The `BinOutput/Gadget` config name.
+    ///
+    /// Empty when absent.
     pub json_name: String,
     pub has_move: bool,
     /// 0 for none.
     pub chain_id: u32,
 }
 
-/// A base of 0 gets no prop; each curve is a `GadgetCurveExcelConfigData` type name.
+/// A base of 0 gets no prop.
+///
+/// Each curve is a `GadgetCurveExcelConfigData` type name.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GadgetPropRow {
@@ -59,7 +67,7 @@ impl GadgetCurveRow {
     }
 }
 
-/// Official `GadgetChainExcelConfig`.
+/// A gadget chain row.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GadgetChainRow {
@@ -71,7 +79,7 @@ pub struct GadgetChainRow {
     pub buff_list: Vec<u32>,
 }
 
-/// Keyed by `pointType`, the key official `findGatherExcelConfig` looks up.
+/// Keyed by `pointType`, the key a gather lookup uses.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GatherRow {
@@ -80,18 +88,22 @@ pub struct GatherRow {
     pub item_id: ItemId,
     #[serde(rename = "extraItemIdVec")]
     pub extra_item_ids: Vec<ItemId>,
-    /// Official replaces it by `saveType` through `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID`.
+    /// Replaced by `saveType` through `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID`.
     pub refresh_id: u32,
     pub is_forbid_guest: bool,
     pub init_disable_interact: bool,
-    /// `POINT_AIR` for fruit hanging off its tree; empty when absent.
+    /// `POINT_AIR` for fruit hanging off its tree.
+    ///
+    /// Empty when absent.
     pub point_location: String,
-    /// Official `triggerMpAreaGatherTimes`'s area, 0 for most rows.
+    /// The multiplayer gather area, 0 for most rows.
     pub area_id: u32,
     pub save_type: GatherSaveType,
 }
 
-/// Official `GatherSaveType`, with its values; most 7.2 rows leave it off.
+/// With its values.
+///
+/// Most 7.2 rows leave it off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum GatherSaveType {
     #[serde(rename = "GATHER_SAVE_TYPE_LOW")]
@@ -183,7 +195,9 @@ pub struct InteractCond {
     pub param: Vec<String>,
 }
 
-/// The dump pads `actionList` with `{"param": [0, 0]}`; those are dropped here.
+/// The dump pads `actionList` with `{"param": [0, 0]}`.
+///
+/// Those are dropped here.
 fn interact_actions<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<InteractAction>, D::Error> {
@@ -200,7 +214,9 @@ fn interact_conds<'de, D: Deserializer<'de>>(
     Ok(conds)
 }
 
-/// The 7.2 client's `TreeType` names; a tree type code is its place here plus one.
+/// The 7.2 client's `TreeType` names.
+///
+/// A tree type code is its place here plus one.
 pub const TREE_TYPES: [&str; 34] = [
     "TREE_TYPE_BIRCH",
     "TREE_TYPE_MAPLE",
@@ -238,7 +254,9 @@ pub const TREE_TYPES: [&str; 34] = [
     "TREE_TYPE_LUOYESONG",
 ];
 
-/// `TreeDropExcelConfigData`, keyed by tree type code; 3.4's `talentExtraDropId` is gone in 7.2.
+/// `TreeDropExcelConfigData`, keyed by tree type code.
+///
+/// 3.4's `talentExtraDropId` is gone in 7.2.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TreeDropRow {
@@ -254,7 +272,9 @@ fn tree_type_code<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::
     Ok(index.map_or(0, |index| index as u32 + 1))
 }
 
-/// `VehicleExcelConfigData`: the feature tag group a vehicle gadget carries; 0 is none.
+/// `VehicleExcelConfigData`: the feature tag group a vehicle gadget carries.
+///
+/// 0 is none.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct VehicleRow {

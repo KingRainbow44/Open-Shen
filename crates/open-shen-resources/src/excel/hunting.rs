@@ -69,7 +69,9 @@ pub struct HuntingMonsterRow {
     /// Suites its final group adds, through `GetHuntingMonsterExtraSuiteIndexVec`.
     pub suite_id: Vec<u32>,
     pub initial_pose: u32,
-    /// A `BinOutput/LevelDesign/Routes` route the client walks the bounty along; 0 for none.
+    /// A `BinOutput/LevelDesign/Routes` route the client walks the bounty along.
+    ///
+    /// 0 for none.
     pub route_id: u32,
     /// Two empty slots on every 7.2 row.
     pub refresh_cond: Vec<HuntingRefreshCond>,
@@ -77,11 +79,15 @@ pub struct HuntingMonsterRow {
     pub ability_group: String,
     /// Blank on every 7.2 row, the 3.4 key.
     pub hunting_finish_type: HuntingFinishType,
-    /// Its `HuntingClueMonster` group spawns beside the bounty; blank in 7.2, the 3.4 key.
+    /// Its `HuntingClueMonster` group spawns beside the bounty.
+    ///
+    /// Blank in 7.2, the 3.4 key.
     pub associated_monster_group_id: u32,
 }
 
-/// One official `HuntingRefreshCond`; the key names are 3.4's, 7.2 has only empty slots.
+/// One refresh cond.
+///
+/// The key names are 3.4's, 7.2 has only empty slots.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct HuntingRefreshCond {
@@ -139,7 +145,9 @@ pub struct HuntingRegionRow {
     pub certain_final_monster_id: Vec<u32>,
     /// Loaded in place of a replaced clue group.
     pub safe_clue_group: Vec<GroupId>,
-    /// Loaded in place of a replaced final group; some have no `HuntingGroupInfo` row.
+    /// Loaded in place of a replaced final group.
+    ///
+    /// Some have no `HuntingGroupInfo` row.
     pub safe_destination_group: Vec<GroupId>,
 }
 
@@ -181,7 +189,9 @@ pub struct HuntingClueMonsterRow {
     pub monster_id: MonsterId,
     pub level: u32,
     pub revise_level_id: u32,
-    /// The one of its group the chase follows; it always spawns.
+    /// The one of its group the chase follows.
+    ///
+    /// It always spawns.
     pub is_clue_monster: bool,
 }
 

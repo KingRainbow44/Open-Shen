@@ -14,7 +14,7 @@ pub struct RandomEntranceRow {
     pub template_id: u32,
     pub weight: u32,
     pub filter_logic_type: LogicType,
-    /// Padded to three in 7.2 with `None` entries, which official makes no filter of.
+    /// Padded to three in 7.2 with `None` entries, which make no filter.
     pub filter_list: Vec<RandomQuestFilter>,
 }
 
@@ -25,7 +25,7 @@ impl Row for RandomEntranceRow {
     }
 }
 
-/// Official `RandomQuestFilterConfig`.
+/// One filter of a random quest.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RandomQuestFilter {
@@ -36,7 +36,7 @@ pub struct RandomQuestFilter {
     pub filter_param_list: Vec<u32>,
 }
 
-/// Official `RandomQuestFilterType`.
+/// What a filter tests.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RandomQuestFilterType {
     #[serde(rename = "RQ_FILTER_PLAYER_POS_RING")]
@@ -45,7 +45,7 @@ pub enum RandomQuestFilterType {
     Npc,
     #[serde(rename = "RQ_FILTER_PLAYER_LEVEL")]
     PlayerLevel,
-    /// `RQ_FILTER_NONE`, absent or unknown: official `RandomQuestFilter::create` returns null.
+    /// `RQ_FILTER_NONE`, absent or unknown: no filter is made.
     #[default]
     #[serde(other)]
     None,
@@ -79,9 +79,11 @@ pub struct RandomQuestRow {
     pub finish_parent: bool,
     pub fail_parent: bool,
     pub is_rewind: bool,
-    /// Official: of the steps waiting on a freed exclusive NPC, the lower takes it first.
+    /// Of the steps waiting on a freed exclusive NPC, the lower takes it first.
     pub exclusive_npc_priority: u32,
-    /// Comma-separated NPC ids or `{Name}` text, filled like the params; absent from 7.2 rows.
+    /// Comma-separated NPC ids or `{Name}` text, filled like the params.
+    ///
+    /// Absent from 7.2 rows.
     #[serde(deserialize_with = "npc_list_text")]
     pub exclusive_npc_list: Box<str>,
     #[serde(deserialize_with = "npc_list_text")]
@@ -95,7 +97,9 @@ impl Row for RandomQuestRow {
     }
 }
 
-/// Official text, one id or an id list, all read the same; null reads empty.
+/// One id or an id list, all read the same.
+///
+/// Null reads empty.
 fn npc_list_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Box<str>, D::Error> {
     #[derive(Deserialize)]
     #[serde(untagged)]
@@ -120,7 +124,7 @@ fn npc_list_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Box<str>,
     Ok(text)
 }
 
-/// Official `RandomQuestCond`: `{"type": "QUEST_COND_STATE_EQUAL", "param": ["3000001", "3", ""]}`.
+/// `{"type": "QUEST_COND_STATE_EQUAL", "param": ["3000001", "3", ""]}`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct RandomQuestCond {
@@ -130,7 +134,7 @@ pub struct RandomQuestCond {
     pub params: Vec<Box<str>>,
 }
 
-/// Official `RandomQuestContent`; `count` is text too, so a placeholder can fill it.
+/// `count` is text too, so a placeholder can fill it.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RandomQuestContent {
@@ -171,7 +175,7 @@ impl Row for RandomTemplateRow {
     }
 }
 
-/// Official `RandomQuestElem`: the placeholders one sample row of `pool_id` fills.
+/// The placeholders one sample row of `pool_id` fills.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RandomQuestElem {
@@ -207,7 +211,7 @@ impl Row for RandomElemRow {
     }
 }
 
-/// Official `QuestElemSample`: `{"type": "{QuestRescuePos}", "content": "RQ30001Pos1"}`.
+/// `{"type": "{QuestRescuePos}", "content": "RQ30001Pos1"}`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct QuestElemSample {

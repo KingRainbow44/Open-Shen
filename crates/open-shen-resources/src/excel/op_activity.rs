@@ -1,4 +1,4 @@
-//! Sign-in and op activity rows and their schedules, checked as official loads them.
+//! Sign-in and op activity rows and their schedules, checked as the game loads them.
 
 use open_shen_types::{ItemCount, UnixMillis};
 use serde::Deserialize;
@@ -38,7 +38,9 @@ const BONUS_ACTIVITY_UNKNOWN: &[UnknownField<BonusActivityRow>] = &[("condList.t
         .count()
 })];
 
-/// 3.4 `SignInCondType`; 7.2 rows use only the player level.
+/// 3.4 `SignInCondType`.
+///
+/// 7.2 rows use only the player level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignInCondType {
     PlayerLevel,
@@ -81,7 +83,9 @@ impl Row for SignInCondRow {
     }
 }
 
-/// `SignInDayExcelConfigData`, one day's rewards; 7.2 spells its keys in PascalCase.
+/// `SignInDayExcelConfigData`, one day's rewards.
+///
+/// 7.2 spells its keys in PascalCase.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct SignInDayRow {
@@ -124,7 +128,7 @@ pub struct BonusActivityRow {
     pub id: u32,
     #[serde(deserialize_with = "drop_padding")]
     pub cond_list: Vec<SignInCond>,
-    /// Official adds the row itself as the watcher, keyed by `id`.
+    /// The row itself is added as the watcher, keyed by `id`.
     pub trigger_config: TriggerConfig,
     pub progress: u32,
     #[serde(deserialize_with = "item_counts")]
@@ -143,13 +147,17 @@ impl Row for BonusActivityRow {
 pub struct OpActivityTables {
     /// Empty when the pack has no `Server/SignInSchedule.json`.
     pub sign_in_schedules: Table<SignInScheduleRow>,
-    /// Empty without `Server/OpActivitySchedule.json`; `activity_id` is an `opActivityId`.
+    /// Empty without `Server/OpActivitySchedule.json`.
+    ///
+    /// `activity_id` is an `opActivityId`.
     pub op_activity_schedules: Table<ActivityScheduleRow>,
     pub sign_in_conds: Table<SignInCondRow>,
     /// By `ConfigId`, each config's days in file order.
     pub sign_in_days: MultiTable<SignInDayRow>,
     pub op_activities: Table<OpActivityRow>,
-    /// Empty without `Server/BonusActivitySchedule.json`; official 3.4 has no such windows.
+    /// Empty without `Server/BonusActivitySchedule.json`.
+    ///
+    /// 3.4 has no such windows.
     pub bonus_activity_schedules: Table<BonusActivityScheduleRow>,
     pub bonus_activities: Table<BonusActivityRow>,
 }
@@ -237,7 +245,7 @@ impl OpActivityTables {
     }
 }
 
-/// Official `rewriteDbSignInConfig` and `checkDbSignInConfig`: rows ended by `now` are dropped.
+/// Rows ended by `now` are dropped.
 fn check_sign_in_schedules(
     path: &str,
     rows: Vec<SignInScheduleRow>,
@@ -258,7 +266,9 @@ fn check_sign_in_schedules(
     Ok(drop_ended(path, &all, |row| row.end_time, now))
 }
 
-/// Official `rewriteDbOpActivityConfig` and `checkDbOpActivityConfig`: no overlap, ended dropped.
+/// No overlap allowed.
+///
+/// Ended rows are dropped.
 fn check_op_activity_schedules(
     path: &str,
     rows: Vec<ActivityScheduleRow>,
@@ -293,7 +303,9 @@ fn check_op_activity_schedules(
     Ok(drop_ended(path, &all, |row| row.end_time, now))
 }
 
-/// As the op activity schedules less the overlap; ids the stripped 7.2 table lacks only warn.
+/// As the op activity schedules less the overlap.
+///
+/// Ids the stripped 7.2 table lacks only warn.
 fn check_bonus_activity_schedules(
     path: &str,
     rows: Vec<BonusActivityScheduleRow>,

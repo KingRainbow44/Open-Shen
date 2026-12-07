@@ -19,7 +19,9 @@ pub(crate) struct CoopPointEndRow {
     end_main_coop: Option<[u32; 2]>,
 }
 
-/// Writes each row's ends onto its point where the excel has none; an unknown or repeat fails.
+/// Writes each row's ends onto its point where the excel has none.
+///
+/// An unknown or repeat fails.
 pub(crate) fn apply_point_ends(
     path: &str,
     points: &mut [CoopPointRow],

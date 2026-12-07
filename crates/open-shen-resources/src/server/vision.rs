@@ -4,7 +4,9 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 
-/// `{"level": "VISION_LEVEL_NORMAL", "gridWidth": 20, "range": 80}`; seeded, not official.
+/// `{"level": "VISION_LEVEL_NORMAL", "gridWidth": 20, "range": 80}`.
+///
+/// Seeded.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VisionRow {
@@ -15,7 +17,9 @@ pub struct VisionRow {
     pub range_m: u32,
 }
 
-/// `Server/VisionLevel.json` by level name; empty when the pack has no such overlay.
+/// `Server/VisionLevel.json` by level name.
+///
+/// Empty when the pack has no such overlay.
 #[derive(Debug, Default)]
 pub struct VisionRows {
     by_level: BTreeMap<String, VisionRow>,

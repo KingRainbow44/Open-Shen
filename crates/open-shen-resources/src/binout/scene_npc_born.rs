@@ -9,7 +9,7 @@ use serde::Deserialize;
 pub struct NpcBornGroups {
     /// The suites each group's born entries list.
     pub suites: BTreeMap<GroupId, BTreeSet<u32>>,
-    /// Every entry, script-less groups included: official `config_npc_born_map_`'s rows.
+    /// Every entry, script-less groups included.
     pub npcs: Vec<NpcBorn>,
 }
 

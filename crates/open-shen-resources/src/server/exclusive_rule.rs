@@ -2,7 +2,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// Official `ExclusiveRuleType`: what kind of object a rule names.
+/// What kind of object a rule names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum ExclusiveRuleType {
     #[serde(rename = "EXCLUSIVE_RULE_WEAPON_AFFIX")]
@@ -11,7 +11,7 @@ pub enum ExclusiveRuleType {
     Flycloak,
 }
 
-/// Official `ExclusivePlatformType`; 3.4 knows only the PlayStation one.
+/// 3.4 knows only the PlayStation one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum ExclusivePlatform {
     #[serde(rename = "EXCLUSIVE_PSN")]
@@ -19,7 +19,7 @@ pub enum ExclusivePlatform {
 }
 
 impl ExclusivePlatform {
-    /// Official `isPsnPlatform`: `PLATFORM_TYPE_PS4` and `PLATFORM_TYPE_PS5`.
+    /// `PLATFORM_TYPE_PS4` and `PLATFORM_TYPE_PS5`.
     const PSN_PLATFORM_TYPES: [u32; 2] = [4, 8];
 
     /// Whether a client logged in with `platform_type` may use what this platform holds.
@@ -31,7 +31,7 @@ impl ExclusivePlatform {
 }
 
 /// `{"id": 2001, "exclusivePlatform": "EXCLUSIVE_PSN", "ruleType": "EXCLUSIVE_RULE_FLYCLOAK",
-/// "objectId": 140003}`: `Server/ExclusiveRule.json`, official `ExclusiveRuleExcelConfig`.
+/// "objectId": 140003}`: `Server/ExclusiveRule.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExclusiveRuleRow {

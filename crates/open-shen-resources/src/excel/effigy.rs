@@ -209,7 +209,9 @@ impl Row for EffigyV2DifficultyRow {
     }
 }
 
-/// `EffigyChallengeV2SkillExcelConfigData`; the ability name is a team ability group.
+/// `EffigyChallengeV2SkillExcelConfigData`.
+///
+/// The ability name is a team ability group.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct EffigyV2SkillRow {
@@ -243,7 +245,9 @@ impl Row for EffigyV2OverallRow {
     }
 }
 
-/// `ChannellerSlabLoopDungeonExcelConfigData`; the id is the client's dungeon index.
+/// `ChannellerSlabLoopDungeonExcelConfigData`.
+///
+/// The id is the client's dungeon index.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SlabLoopDungeonRow {
@@ -262,7 +266,9 @@ impl Row for SlabLoopDungeonRow {
     }
 }
 
-/// `ChannellerSlabLoopDungeonDifficultyExcelConfigData`; `stage_id` is the dungeon index.
+/// `ChannellerSlabLoopDungeonDifficultyExcelConfigData`.
+///
+/// `stage_id` is the dungeon index.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SlabLoopDifficultyRow {
@@ -314,7 +320,7 @@ pub struct SlabCampRow {
     pub reward_id: RewardId,
     #[serde(rename = "stageID")]
     pub stage_id: u32,
-    /// Official's round of the stage.
+    /// The round of the stage.
     #[serde(rename = "waveID")]
     pub wave_id: u32,
 }
@@ -370,7 +376,9 @@ pub struct SlabPreviewRow {
     /// The camp reward gadget whose take moves a round to its next camp.
     #[serde(rename = "levelRewardGadgetID")]
     pub level_reward_gadget_id: GadgetId,
-    /// Days of play; official ends it at the begin of the day after.
+    /// Days of play.
+    ///
+    /// It ends at the begin of the day after.
     #[serde(rename = "activityStayTime")]
     pub activity_stay_time: u32,
 }
@@ -399,14 +407,18 @@ impl Row for SlabLoopPreviewRow {
     }
 }
 
-/// `ChannellerSlabBuffExcelConfigData` by id; a buff material naming no row stays unused.
+/// `ChannellerSlabBuffExcelConfigData` by id.
+///
+/// A buff material naming no row stays unused.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct SlabBuffRow {
     pub id: u32,
     #[serde(rename = "buffQualityType")]
     pub quality: QualityType,
-    /// Official's server `abilityGroupName`; the 7.2 rows carry the same names.
+    /// The server's `abilityGroupName`.
+    ///
+    /// The 7.2 rows carry the same names.
     #[serde(rename = "abilityName")]
     pub ability_name: String,
 }
@@ -511,13 +523,13 @@ impl EffigyTables {
         ]
     }
 
-    /// Official `findEffigyDifficultyConfig`, keyed by challenge and difficulty code.
+    /// Keyed by challenge and difficulty code.
     pub fn difficulty(&self, challenge_id: u32, difficulty: u32) -> Option<&EffigyDifficultyRow> {
         let mut rows = self.difficulties.iter();
         rows.find(|row| row.challenge_id == challenge_id && row.difficulty.code() == difficulty)
     }
 
-    /// Official `getChallengeHighestDifficulty`; its overall row's field is scrambled in 7.2.
+    /// The overall row's field is scrambled in 7.2.
     pub fn v2_highest_difficulty(&self) -> u32 {
         self.v2_difficulties
             .iter()
@@ -534,7 +546,7 @@ impl EffigyTables {
         levels.find(|level| level.challenge_dungeon_id == dungeon_id)
     }
 
-    /// Official `getLevelIdAccordingToDungeonId`: the level of a normal or challenge dungeon.
+    /// The level of a normal or challenge dungeon.
     pub fn v2_level_of_dungeon(&self, dungeon_id: DungeonId) -> Option<&EffigyV2LevelRow> {
         let mut levels = self.v2_levels.iter();
         levels.find(|level| {
@@ -542,7 +554,7 @@ impl EffigyTables {
         })
     }
 
-    /// Official `getNormalSkillNo`: the skill a level pairs with one of its normal galleries.
+    /// The skill a level pairs with one of its normal galleries.
     pub fn v2_normal_skill(&self, gallery_id: u32) -> Option<u32> {
         self.v2_levels.iter().find_map(|level| {
             let mut pairs = level
@@ -555,7 +567,7 @@ impl EffigyTables {
         })
     }
 
-    /// Official `getTSkillGlobalValueKeyString`, from overall row 1.
+    /// From overall row 1.
     pub fn v2_t_skill_key(&self) -> Option<&str> {
         let key = self.v2_overall.get(1)?.t_skill_global_value.as_str();
         (!key.is_empty()).then_some(key)
@@ -613,7 +625,7 @@ impl SlabTables {
         ]
     }
 
-    /// Official `findBuffEnergyConfigByAvatarLevel`: the lowest band the level does not pass.
+    /// The lowest band the level does not pass.
     pub fn buff_energy(&self, avatar_level: u32) -> Option<&SlabBuffEnergyRow> {
         let bands = self.buff_energies.iter();
         let reaching = bands.filter(|row| avatar_level <= row.avatar_level);
@@ -621,7 +633,7 @@ impl SlabTables {
         reaching.min_by_key(|row| row.avatar_level)
     }
 
-    /// Official `getBuffEnergyCost`: the buff's quality's cost, 0 without either row.
+    /// The buff's quality's cost, 0 without either row.
     pub fn buff_cost(&self, buff_id: u32) -> u32 {
         let Some(buff) = self.buffs.get(buff_id) else {
             return 0;
@@ -633,7 +645,7 @@ impl SlabTables {
             .map_or(0, |row| row.buff_cost)
     }
 
-    /// Official `findLoopDungeonDifficultyConfig`, keyed by dungeon index and difficulty code.
+    /// Keyed by dungeon index and difficulty code.
     pub fn loop_difficulty(
         &self,
         dungeon_index: u32,
@@ -643,7 +655,7 @@ impl SlabTables {
         rows.find(|row| row.stage_id == dungeon_index && row.difficulty.code() == difficulty)
     }
 
-    /// Official `findCampGroupInfoByGroupID`.
+    /// The camp a group belongs to.
     pub fn camp_of_group(&self, group_id: GroupId) -> Option<&SlabCampRow> {
         self.camps.iter().find(|camp| camp.group_id == group_id)
     }

@@ -4,22 +4,30 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::table::{Row, Table};
 
-/// `Server/DropTable.json` and `Server/DropSubTable.json`, one id space; seeded, not official.
+/// `Server/DropTable.json` and `Server/DropSubTable.json`, one id space.
+///
+/// Seeded.
 #[derive(Debug, Default)]
 pub struct DropRow {
     pub id: DropId,
     /// 0 picks one entry by weight, 1 keeps each entry on its own out of ten thousand.
     pub random_type: u32,
-    /// Player level bounds, 0 unbounded; the seed has none.
+    /// Player level bounds, 0 unbounded.
+    ///
+    /// The seed has none.
     pub min_level: u32,
     pub max_level: u32,
     pub entries: Vec<DropEntry>,
     pub count_limits: DropCountLimits,
-    /// Official `item_limit_type`, the limit type a roll must pass; `NONE` takes any.
+    /// The limit type a roll must pass.
+    ///
+    /// `NONE` takes any.
     pub source_type: ItemLimitType,
 }
 
-/// Official `checkAndRecordBeforeDrop`'s caps on how often the row rolls; `None` caps nothing.
+/// Caps on how often the row rolls.
+///
+/// `None` caps nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DropCountLimits {
     pub everyday: Option<u32>,
@@ -28,7 +36,7 @@ pub struct DropCountLimits {
 }
 
 impl DropCountLimits {
-    /// Official `isAllOutputControlConfigUnlimited`: such a row is neither checked nor counted.
+    /// Such a row is neither checked nor counted.
     pub fn is_unlimited(&self) -> bool {
         [self.everyday, self.history, self.activity]
             .iter()
@@ -77,7 +85,9 @@ impl CountRange {
     }
 }
 
-/// The seed's row; the `_` fields are read so a typo still fails the load.
+/// The seed's row.
+///
+/// The `_` fields are read so a typo still fails the load.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub(crate) struct DropFileRow {
@@ -113,7 +123,9 @@ impl Row for DropRow {
     }
 }
 
-/// Rows of several overlay files in one table; a malformed `countRange` names its file and row.
+/// Rows of several overlay files in one table.
+///
+/// A malformed `countRange` names its file and row.
 pub(crate) fn drop_table(
     files: Vec<(&str, Vec<DropFileRow>)>,
 ) -> Result<Table<DropRow>, PackError> {
@@ -157,7 +169,9 @@ fn drop_row(path: &str, row: usize, file_row: DropFileRow) -> Result<DropRow, Pa
     })
 }
 
-/// 0 is none: the pack writes official's empty column as 0; a 0 cap would forbid every roll.
+/// 0 is none: the pack writes an empty column as 0.
+///
+/// A 0 cap would forbid every roll.
 pub(crate) fn limit(count: u32) -> Option<u32> {
     (count > 0).then_some(count)
 }

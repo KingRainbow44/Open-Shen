@@ -20,7 +20,7 @@ pub(crate) struct QuestCoopPointRow {
     coop_point_list: Vec<u32>,
 }
 
-/// Official `quest_to_coop_point_map`; an unknown point or a repeated quest fails.
+/// An unknown point or a repeated quest fails.
 pub(crate) fn index_quest_points(
     path: &str,
     points: &Table<CoopPointRow>,
@@ -46,7 +46,7 @@ pub(crate) fn index_quest_points(
     Ok(index)
 }
 
-/// The mains of every coop chapter's quest series, the only ones official gives coop points.
+/// The mains of every coop chapter's quest series, the only ones that give coop points.
 pub(crate) fn hangout_mains(
     mains: &Table<MainQuestRow>,
     coop_mains: &Table<MainCoopRow>,
@@ -57,7 +57,9 @@ pub(crate) fn hangout_mains(
     mains.iter().filter(hangout).map(|row| row.id).collect()
 }
 
-/// Official `checkMainCoopConfig` refuses a hangout with an unmapped step; we drop its rows instead.
+/// A hangout with an unmapped step would be refused by the game.
+///
+/// Its rows are dropped instead.
 pub(crate) fn keep_whole_hangouts(
     index: &mut BTreeMap<QuestId, Vec<u32>>,
     subs: &Table<SubQuestRow>,

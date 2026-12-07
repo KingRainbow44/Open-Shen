@@ -33,12 +33,14 @@ pub struct BuoyantCombatLevelRow {
     /// From 1, the schedule day the level opens on.
     pub day_index: u32,
     pub gallery_id: u32,
-    /// Ascending; a score reaching one more of them is one score level higher.
+    /// Ascending.
+    ///
+    /// A score reaching one more of them is one score level higher.
     pub watcher_score: Vec<u32>,
 }
 
 impl BuoyantCombatLevelRow {
-    /// Official `getScoreLevel`: how many leading watcher scores `score` reaches.
+    /// How many leading watcher scores `score` reaches.
     pub fn score_level(&self, score: u32) -> u32 {
         let reached = self
             .watcher_score
@@ -75,7 +77,7 @@ impl BuoyantCombatTables {
         [self.activities.len(), self.levels.len()]
     }
 
-    /// Official `findLevelInfoMapByActivityId`: by day index, the first level of a day kept.
+    /// By day index, the first level of a day kept.
     pub fn levels_of(&self, activity_id: u32) -> Vec<&BuoyantCombatLevelRow> {
         let listed = self.activities.get(activity_id);
         let listed = listed.into_iter().flat_map(|row| &row.level_id_list);
@@ -90,7 +92,7 @@ impl BuoyantCombatTables {
         levels
     }
 
-    /// Official `findLevelInfoByActivityIdAndGalleryId`.
+    /// The level of a gallery within an activity.
     pub fn level_of_gallery(
         &self,
         activity_id: u32,

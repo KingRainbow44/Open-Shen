@@ -50,7 +50,9 @@ macro_rules! watcher_type {
 }
 
 watcher_type! {
-    /// Every `TRIGGER_*` name of the 7.1 client and the 7.2 data; codes from the 3.4 enum.
+    /// Every `TRIGGER_*` name of the 7.1 client and the 7.2 data.
+    ///
+    /// Codes from the 3.4 enum.
     pub enum WatcherTriggerType {
         None = Some(0) => "TRIGGER_NONE",
         CombatConfigCommon = Some(1) => "TRIGGER_COMBAT_CONFIG_COMMON",
@@ -785,7 +787,7 @@ watcher_type! {
 }
 
 impl WatcherTriggerType {
-    /// In the 3.4 enum, so an official class may exist for it.
+    /// In the 3.4 enum, so the server may have a class for it.
     pub const fn is_official(self) -> bool {
         self.code().is_some()
     }

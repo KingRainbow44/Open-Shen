@@ -12,7 +12,7 @@ use crate::pack::PackDir;
 
 const REGIONAL_PLAY_OVERLAY: &str = "Server/ConfigRegionalPlay.json";
 
-/// Official `RegionalPlayType`.
+/// The regional play types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum RegionalPlayType {
     MichiaeMatsuri,
@@ -22,7 +22,7 @@ pub enum RegionalPlayType {
     MoonFatigue,
 }
 
-/// Official `RegionalPlayVarType`; scripts and the light stone name a var by its id.
+/// Scripts and the light stone name a var by its id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum RegionalPlayVarType {
     MichiaeMatsuriDarkPressure,
@@ -61,14 +61,14 @@ impl RegionalPlayVarType {
         Self::ALL.into_iter().find(|var| var.id() == id)
     }
 
-    /// Official `enumStrToVal`, as ability actions and item uses name a var.
+    /// Ability actions and item uses name a var by it.
     pub fn from_name(name: &str) -> Option<Self> {
         let name = StrDeserializer::<serde::de::value::Error>::new(name);
         Self::deserialize(name).ok()
     }
 }
 
-/// Official `ConfigRegionalPlayVarData`.
+/// One regional play var.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RegionalPlayVar {
@@ -79,7 +79,7 @@ pub struct RegionalPlayVar {
     pub is_can_be_reset_after_respawn: bool,
 }
 
-/// Official `ConfigRegionalPlayBase` with the subclass fields the server reads.
+/// A regional play config with the subclass fields the server reads.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RegionalPlayConfig {
@@ -103,10 +103,14 @@ pub struct RegionalPlayConfig {
     pub sgvs: PlaySgvNames,
 }
 
-/// The team entity's SGVs a play sets, by subclass; an empty name sets nothing.
+/// The team entity's SGVs a play sets, by subclass.
+///
+/// An empty name sets nothing.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct PlaySgvNames {
-    /// Official base `playStatusSGV`: 1 in the region, 0 out; no 3.4 or 7.2 play names one.
+    /// 1 in the region, 0 out.
+    ///
+    /// No 3.4 or 7.2 play names one.
     #[serde(default, rename = "playStatusSGV")]
     pub play_status: String,
     #[serde(default, rename = "darkPressureSGV")]
@@ -122,7 +126,7 @@ pub struct PlaySgvNames {
     pub level: String,
 }
 
-/// Official `regional_play/ConfigRegionalPlay.json`, read as `Server/ConfigRegionalPlay.json`.
+/// Read as `Server/ConfigRegionalPlay.json`.
 #[derive(Debug, Default)]
 pub struct RegionalPlayConfigs(Vec<RegionalPlayConfig>);
 
@@ -131,7 +135,7 @@ impl RegionalPlayConfigs {
         self.0.iter().find(|play| play.name == name)
     }
 
-    /// Official `findRegionalPlayNameBySceneId`.
+    /// The play config of a scene.
     pub fn of_scene(&self, scene: SceneId) -> Option<&RegionalPlayConfig> {
         let bound = |play: &&RegionalPlayConfig| play.bind_scene != SceneId(0);
         self.0
@@ -140,7 +144,7 @@ impl RegionalPlayConfigs {
             .find(|play| play.bind_scene == scene)
     }
 
-    /// Official `findRegionalPlayVarJsonConfig`: the play owning the var, and its row.
+    /// The play owning the var, and its row.
     pub fn of_var(
         &self,
         var: RegionalPlayVarType,
@@ -159,7 +163,7 @@ impl RegionalPlayConfigs {
         self.0.is_empty()
     }
 
-    /// Official `rewriteRegionalPlayConfig`: a scene or var type two plays claim fails the load.
+    /// A scene or var type two plays claim fails the load.
     pub fn new(path: &str, plays: BTreeMap<String, RegionalPlayConfig>) -> Result<Self, PackError> {
         let mut checked: Vec<RegionalPlayConfig> = Vec::with_capacity(plays.len());
         for (row, (name, mut play)) in plays.into_iter().enumerate() {
@@ -202,7 +206,9 @@ fn claimed_twice(checked: &[RegionalPlayConfig], play: &RegionalPlayConfig) -> O
     None
 }
 
-/// The optional overlay; absent, no play is ever created, as official without its config.
+/// The optional overlay.
+///
+/// Absent, no play is ever created.
 pub(crate) fn read_regional_plays(pack: &PackDir) -> Result<RegionalPlayConfigs, PackError> {
     match read_json(pack, REGIONAL_PLAY_OVERLAY) {
         Err(PackError::Io { ref source, .. }) if source.kind() == ErrorKind::NotFound => {
@@ -219,7 +225,7 @@ mod tests {
 
     const PATH: &str = "Server/ConfigRegionalPlay.json";
 
-    /// The live pack's file, official 3.4's three plays.
+    /// The live pack's file, 3.4's three plays.
     const OFFICIAL: &str = r#"{
         "MichiaeMatsuri": {"$type": "ConfigRegionalPlayMichiaeMatsuri",
             "playType": "MichiaeMatsuri", "bindScene": 7, "offeringID": 4,

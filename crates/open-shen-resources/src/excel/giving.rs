@@ -4,7 +4,7 @@ use serde::Deserialize;
 use crate::excel::item_counts;
 use crate::table::{Row, Table};
 
-/// `GivingExcelConfigData`: the fields official `PlayerGivingComp` reads.
+/// `GivingExcelConfigData`: the fields the giving component reads.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GivingRow {

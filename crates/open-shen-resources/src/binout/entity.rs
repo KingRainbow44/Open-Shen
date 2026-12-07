@@ -11,19 +11,21 @@ use crate::binout::ability::attack::{AttackInfo, attack_info};
 pub struct ConfigEntity {
     pub abilities: Vec<EntityAbility>,
     pub combat: ConfigCombat,
-    /// A gadget pattern's `ConfigGadgetDamageByAttackValue`s, by official trigger action index.
+    /// A gadget pattern's `ConfigGadgetDamageByAttackValue`s, by trigger action index.
     #[serde(rename = "gadget", deserialize_with = "damage_actions")]
     pub damage_actions: Vec<Option<AttackInfo>>,
     #[serde(rename = "move")]
     pub movement: ConfigMove,
     pub entity_tags: ConfigEntityTags,
-    /// A monster's `aibeta`; official embeds it, so a config without one reads 0.
+    /// A monster's `aibeta`.
+    ///
+    /// A config without one reads 0.
     #[serde(rename = "aibeta")]
     pub ai: ConfigAiBeta,
     pub common: ConfigCommon,
 }
 
-/// The `common` flags official `Monster` and `Gadget` init hand to their authority.
+/// The `common` flags handed to a monster's or gadget's authority.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ConfigCommon {
@@ -35,7 +37,7 @@ pub struct ConfigCommon {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct ConfigAiBeta {
-    /// Above 0 is a creature official ignores alerts for (`Monster::isLogIgnored`).
+    /// Above 0 is a creature that ignores alerts.
     pub friendliness: i32,
 }
 
@@ -47,7 +49,7 @@ pub struct EntityAbility {
     pub ability_name: String,
     /// Empty is `"Default"`.
     pub ability_override: String,
-    /// Left off a light config monster, as official `getAllStaticConfigAbilities`.
+    /// Left off a light config monster.
     pub light_weight_remove: bool,
 }
 
@@ -62,7 +64,9 @@ pub struct ConfigEntityTags {
 pub struct ConfigCombat {
     pub property: CombatProperty,
     pub summon: ConfigSummon,
-    /// Official `ConfigAttackEvent`s by anim event id; one whose attack fails to parse is left out.
+    /// Attack events by anim event id.
+    ///
+    /// One whose attack fails to parse is left out.
     #[serde(rename = "animEvents", deserialize_with = "anim_events")]
     pub anim_events: HashMap<String, AttackInfo>,
 }
@@ -78,7 +82,7 @@ fn anim_events<'de, D: Deserializer<'de>>(
         .collect())
 }
 
-/// Official `Gadget::getTriggerAction`: a bullet's triggers, a collided gadget's collisions.
+/// A bullet's triggers, a collided gadget's collisions.
 fn damage_actions<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<Option<AttackInfo>>, D::Error> {
@@ -102,7 +106,7 @@ fn damage_action(action: &Value) -> Option<AttackInfo> {
     attack_info(action, false)
 }
 
-/// A monster's summon slots, official `ConfigSummon` read by `Monster::initAbility`.
+/// A monster's summon slots.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ConfigSummon {
@@ -128,7 +132,9 @@ pub struct CombatProperty {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct ConfigMove {
-    /// `ConfigRigidbodyMove` and the like; empty without a `move` block.
+    /// `ConfigRigidbodyMove` and the like.
+    ///
+    /// Empty without a `move` block.
     #[serde(rename = "$type")]
     pub kind: String,
 }

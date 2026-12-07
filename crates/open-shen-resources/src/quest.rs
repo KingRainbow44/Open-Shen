@@ -88,7 +88,7 @@ const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 const VIDEO_KEY_OVERLAY: &str = "Server/QuestVideoKey.json";
 const GROUP_VAR_WRITER_OVERLAY: &str = "Server/GroupQuestVarWriter.json";
 
-/// The quest area: rows plus the lookups the official `QuestExcelConfigMgr` builds at load.
+/// The quest area: rows plus the lookups built at load.
 #[derive(Debug, Default)]
 pub struct QuestTables {
     pub mains: Table<MainQuestRow>,
@@ -104,14 +104,16 @@ pub struct QuestTables {
     pub rand_task: RandTaskTables,
     pub coop: CoopTables,
     pub personal_lines: Table<PersonalLineRow>,
-    /// Official `findEntranceConfigVec`: an entrance's templates, in file order.
+    /// An entrance's templates, in file order.
     pub random_entrances: MultiTable<RandomEntranceRow>,
-    /// Official `findRandomMainQuestExcelConfig`: the random templates, keyed by template id.
+    /// The random templates, keyed by template id.
     pub random_mains: Table<MainQuestRow>,
     pub random_subs: Table<RandomQuestRow>,
     pub random_templates: Table<RandomTemplateRow>,
     pub random_elems: Table<RandomElemRow>,
-    /// Keyed by group, in file order; optional.
+    /// Keyed by group, in file order.
+    ///
+    /// Optional.
     pub group_var_writers: MultiTable<GroupVarWriterRow>,
     pub sub_sceneries: Table<SubSceneryRow>,
     pub holy_soil_regions: Table<HolySoilRegionRow>,
@@ -133,7 +135,7 @@ pub struct QuestTables {
     entrances: BTreeMap<MainQuestId, Vec<QuestId>>,
     chapter_begun_by: BTreeMap<MainQuestId, ChapterId>,
     chapter_ended_by: BTreeMap<QuestId, ChapterId>,
-    /// Official `parent_quest_res_collection_map`.
+    /// Main quests by res collection.
     res_collection_mains: BTreeMap<u32, Vec<MainQuestId>>,
     locked_points: BTreeSet<(SceneId, PointId)>,
     entered_dungeons: BTreeSet<DungeonId>,
@@ -143,7 +145,9 @@ pub struct QuestTables {
 }
 
 impl QuestTables {
-    /// Builds every lookup from the rows; sub quests carry their accept data already.
+    /// Builds every lookup from the rows.
+    ///
+    /// Sub quests carry their accept data already.
     pub fn new(
         mains: Table<MainQuestRow>,
         subs: Table<SubQuestRow>,
@@ -166,31 +170,33 @@ impl QuestTables {
         tables
     }
 
-    /// Official `child_quest_list` of a random template: its step rows, lowest id first.
+    /// A random template's step rows, lowest id first.
     pub fn random_subs_of(&self, template: MainQuestId) -> Vec<&RandomQuestRow> {
         let of_template = |row: &&RandomQuestRow| row.main == template;
         self.random_subs.iter().filter(of_template).collect()
     }
 
-    /// Official `findElemPoolVec`: a pool's sample rows, lowest id first.
+    /// A pool's sample rows, lowest id first.
     pub fn elem_pool(&self, pool_id: u32) -> Vec<&RandomElemRow> {
         let in_pool = |row: &&RandomElemRow| row.pool_id == pool_id;
         self.random_elems.iter().filter(in_pool).collect()
     }
 
-    /// The main's sub quests, lowest `order` first; empty for an unknown main.
+    /// The main's sub quests, lowest `order` first.
+    ///
+    /// Empty for an unknown main.
     pub fn subs_of(&self, main: MainQuestId) -> &[QuestId] {
         self.by_main.get(&main).map_or(&[], Vec::as_slice)
     }
 
-    /// Official `findAcceptCondQuestSet`: sub quests with an accept cond of `kind` on `param`.
+    /// Sub quests with an accept cond of `kind` on `param`.
     pub fn accept_candidates(&self, kind: QuestCondType, param: i64) -> &[QuestId] {
         self.by_accept_cond
             .get(&(kind, param))
             .map_or(&[], Vec::as_slice)
     }
 
-    /// Official `findAcceptCondQuestSet` for every type but `PACK_HAVE_ITEM`: any first param.
+    /// Candidates for every type but `PACK_HAVE_ITEM`: any first param.
     pub fn accept_candidates_of(&self, kind: QuestCondType) -> Vec<QuestId> {
         let mut candidates: Vec<QuestId> = self
             .by_accept_cond
@@ -202,7 +208,7 @@ impl QuestTables {
         candidates
     }
 
-    /// Official `findPostQuestSet`: sub quests whose accept cond reads `quest`'s state.
+    /// Sub quests whose accept cond reads `quest`'s state.
     pub fn post_quests(&self, quest: QuestId) -> &[QuestId] {
         self.post_quests.get(&quest).map_or(&[], Vec::as_slice)
     }
@@ -212,14 +218,14 @@ impl QuestTables {
         self.quest_var_readers.get(&main).map_or(&[], Vec::as_slice)
     }
 
-    /// Official `event_quest_map_`: steps with a finish or fail content of `kind` on `param`.
+    /// Steps with a finish or fail content of `kind` on `param`.
     pub fn content_candidates(&self, kind: QuestContentType, param: i64) -> &[QuestId] {
         self.by_content
             .get(&(kind, param))
             .map_or(&[], Vec::as_slice)
     }
 
-    /// Official `findParentQuestEntrance`: the steps a main with no parent record may start from.
+    /// The steps a main with no parent record may start from.
     pub fn entrances_of(&self, main: MainQuestId) -> &[QuestId] {
         self.entrances.get(&main).map_or(&[], Vec::as_slice)
     }
@@ -229,7 +235,7 @@ impl QuestTables {
         self.chapter_begun_by.get(&main).copied()
     }
 
-    /// Official `findParentQuestIdSetByResCollection`, ascending.
+    /// Ascending.
     pub fn mains_of_res_collection(&self, collection: u32) -> &[MainQuestId] {
         self.res_collection_mains
             .get(&collection)
@@ -250,7 +256,7 @@ impl QuestTables {
         self.entered_dungeons.contains(&dungeon)
     }
 
-    /// Official `findExclusiveNpcQuests`: the fixed quests listing `npc` as exclusive.
+    /// The fixed quests listing `npc` as exclusive.
     pub fn exclusive_npc_quests(&self, npc: NpcId) -> impl Iterator<Item = QuestId> + '_ {
         self.exclusive_npc_quests
             .get(&npc)
@@ -259,7 +265,7 @@ impl QuestTables {
             .copied()
     }
 
-    /// Official `findSharedNpcQuests`.
+    /// The quests sharing the npc.
     pub fn shared_npc_quests(&self, npc: NpcId) -> impl Iterator<Item = QuestId> + '_ {
         self.shared_npc_quests
             .get(&npc)
@@ -268,7 +274,7 @@ impl QuestTables {
             .copied()
     }
 
-    /// Official `findExclusivePlaceQuests`.
+    /// The fixed quests listing the place as exclusive.
     pub fn exclusive_place_quests(&self, place: u32) -> impl Iterator<Item = QuestId> + '_ {
         self.exclusive_place_quests
             .get(&place)
@@ -296,7 +302,7 @@ impl QuestTables {
         }
     }
 
-    /// Official `QuestExcelConfigMgr` load: a post quest needs a state cond with two params.
+    /// A post quest needs a state cond with two params.
     fn index_subs(&mut self) {
         let mut by_main: BTreeMap<MainQuestId, Vec<(u32, QuestId)>> = BTreeMap::new();
         for sub in self.subs.iter() {
@@ -364,7 +370,9 @@ impl QuestTables {
         }
     }
 
-    /// A step whose state cond names a sibling is not an entrance; one naming another main is.
+    /// A step whose state cond names a sibling is not an entrance.
+    ///
+    /// One naming another main is.
     fn index_entrances(&mut self) {
         for sub in self.subs.iter() {
             let Some(accept) = &sub.accept else {
@@ -704,7 +712,9 @@ fn read_list<R: DeserializeOwned>(
     })
 }
 
-/// A repeated `subId` fails the load; a row for a sub quest the binout lacks only warns.
+/// A repeated `subId` fails the load.
+///
+/// A row for a sub quest the binout lacks only warns.
 fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<(), PackError> {
     let mut by_id: BTreeMap<QuestId, usize> = BTreeMap::new();
     for (index, sub) in subs.iter().enumerate() {

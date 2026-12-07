@@ -5,7 +5,9 @@ use crate::error::PackError;
 use crate::excel::item::MaterialRow;
 use crate::server::reliquary_weight::slots;
 
-/// `{"itemId": 221001, "autoPick": true}`; seeded from AstaPS-Resource, not official.
+/// `{"itemId": 221001, "autoPick": true}`.
+///
+/// Seeded.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct DropMaterialRow {
@@ -13,7 +15,9 @@ pub(crate) struct DropMaterialRow {
     auto_pick: bool,
 }
 
-/// `autoPick` fills `autoEnterBag` only on a pack without that column; an id the excel lacks fails.
+/// `autoPick` fills `autoEnterBag` only on a pack without that column.
+///
+/// An id the excel lacks fails.
 pub(crate) fn mark_auto_enter_bag(
     path: &str,
     materials: &mut [MaterialRow],

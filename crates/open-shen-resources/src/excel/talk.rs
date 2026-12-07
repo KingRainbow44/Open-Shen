@@ -12,7 +12,9 @@ use crate::table::{Row, Table};
 #[serde(rename_all = "camelCase", default)]
 pub struct TalkRow {
     pub id: TalkId,
-    /// A main quest id; 0 for talks no quest owns.
+    /// A main quest id.
+    ///
+    /// 0 for talks no quest owns.
     pub quest_id: MainQuestId,
     /// Config id, then group id, of the gadget `TALK_EXEC_SET_GADGET_STATE` expects to talk to.
     pub extra_load_mark_id: Vec<u32>,
@@ -31,13 +33,17 @@ pub struct TalkRow {
 pub struct TalkCond {
     #[serde(rename = "type")]
     pub kind: TypeName<QuestCondType>,
-    /// Trailing blanks dropped; a blank between two values keeps its slot.
+    /// Trailing blanks dropped.
+    ///
+    /// A blank between two values keeps its slot.
     #[serde(rename = "param", deserialize_with = "trailing_blanks_dropped")]
     pub params: Vec<Box<str>>,
 }
 
 impl TalkCond {
-    /// The param at `index` as a number; `None` when blank, missing or a list like `"1,2"`.
+    /// The param at `index` as a number.
+    ///
+    /// `None` when blank, missing or a list like `"1,2"`.
     pub fn number(&self, index: usize) -> Option<i64> {
         self.params.get(index)?.parse().ok()
     }

@@ -108,14 +108,14 @@ impl Op {
             Self::Add => left + right,
             Self::Sub => left - right,
             Self::Mul => left * right,
-            // Official `evaluate` keeps the dividend below this, not infinity.
+            // Keeps the dividend below this, not infinity.
             Self::Div if right.abs() < 0.0001 => left,
             Self::Div => left / right,
         }
     }
 }
 
-/// Official `createNodeFromStr`: `%key` is `key` and a numeric string is that number.
+/// `%key` is `key` and a numeric string is that number.
 fn string_token(text: &str) -> Token {
     if let Some(key) = text.strip_prefix('%') {
         return Token::Key(key_hash(key));

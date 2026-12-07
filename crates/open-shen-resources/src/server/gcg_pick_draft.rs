@@ -4,7 +4,7 @@ use crate::table::Row;
 
 pub(crate) const PICK_DRAFT_OVERLAY: &str = "Server/GCGPickDraft.json";
 
-/// Official `character_zone_max_size`, the most characters a fixed seat may bring.
+/// The most characters a fixed seat may bring.
 const PICK_SEAT_CHARACTERS_MAX: u32 = 4;
 
 /// One card game pick draft's rules, by business type, game id and match id (0 when none).

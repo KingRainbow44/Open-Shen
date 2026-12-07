@@ -18,7 +18,9 @@ pub struct SalesmanRow {
     pub schedule_id: u32,
     /// One per day of the schedule, from day 1.
     pub daily_config_id_list: Vec<u32>,
-    /// Reward ids; each day draws one not drawn before.
+    /// Reward ids.
+    ///
+    /// Each day draws one not drawn before.
     pub normal_reward_id_list: Vec<u32>,
     pub special_reward: SalesmanSpecialReward,
 }
@@ -36,20 +38,22 @@ impl Row for SalesmanRow {
 pub struct SalesmanSpecialReward {
     pub id: u32,
     pub obtain_method: SalesmanObtainMethod,
-    /// `"5"` under day accumulation; probabilities like `"0.14,0.14,1"` otherwise.
+    /// `"5"` under day accumulation.
+    ///
+    /// Probabilities like `"0.14,0.14,1"` otherwise.
     pub obtain_param: String,
     pub preview_id: u32,
     pub reward_type: SalesmanRewardType,
 }
 
 impl SalesmanSpecialReward {
-    /// Official `strToNum` of `obtain_param`: the delivered days the reward needs.
+    /// The delivered days the reward needs, from `obtain_param`.
     pub fn day_count(&self) -> Option<u32> {
         self.obtain_param.parse().ok()
     }
 }
 
-/// Official `SalesmanSpecialRewardObtainMethod`; 7.2 leaves the first out.
+/// 7.2 leaves the first out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum SalesmanObtainMethod {
     #[serde(rename = "METHOD_DAY_ACCUMULATION")]
@@ -59,7 +63,7 @@ pub enum SalesmanObtainMethod {
     DayProbability,
 }
 
-/// Official `SalesmanSpecialRewardType`; 7.2 leaves the first out.
+/// 7.2 leaves the first out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum SalesmanRewardType {
     #[serde(rename = "SPECIAL_MATERIAL")]
@@ -107,7 +111,7 @@ impl SalesmanTables {
         [self.salesmen.len(), self.dailies.len()]
     }
 
-    /// Official `findDailyConfig`: the `day_index`th (from 1) daily id of the schedule's row.
+    /// The `day_index`th (from 1) daily id of the schedule's row.
     pub fn daily(&self, schedule_id: u32, day_index: u32) -> Option<&SalesmanDailyRow> {
         let row = self.salesmen.get(schedule_id)?;
         let place = usize::try_from(day_index.checked_sub(1)?).ok()?;

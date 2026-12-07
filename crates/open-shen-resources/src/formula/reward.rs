@@ -1,4 +1,4 @@
-//! Official 3.4 `RewardExcelConfigMgr::getItemParamsByRewardIds` for one reward.
+//! Resolves the items of one reward.
 
 use std::collections::BTreeMap;
 
@@ -6,7 +6,9 @@ use open_shen_types::{ItemCount, ItemId, RewardId};
 
 use crate::load::ResourcePack;
 
-/// Official's -1 cases; nothing of the reward is granted.
+/// The failure cases.
+///
+/// Nothing of the reward is granted.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum RewardError {
     #[error("reward {0} has no row")]

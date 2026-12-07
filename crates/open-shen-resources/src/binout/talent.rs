@@ -10,7 +10,9 @@ use crate::pack::{Depth, PackDir, join};
 
 const TALENT_DIR: &str = "BinOutput/Talent";
 
-/// Every `BinOutput/Talent/**` open config by name; file names are hashed in 7.2, keys are not.
+/// Every `BinOutput/Talent/**` open config by name.
+///
+/// File names are hashed in 7.2, keys are not.
 #[derive(Debug, Default)]
 pub struct OpenConfigTable(BTreeMap<String, Vec<TalentMixin>>);
 
@@ -22,12 +24,14 @@ pub enum TalentMixin {
         #[serde(default)]
         ability_name: String,
     },
-    /// The talent half of official `getAbilitySpecial`: `(1 + ratios) * (value + deltas)`.
+    /// The talent half of an ability special: `(1 + ratios) * (value + deltas)`.
     #[serde(rename_all = "camelCase")]
     ModifyAbility {
         #[serde(default)]
         ability_name: String,
-        /// 7.2-only and unnamed; every value is `Hexenzirkel`, and what it gates is unrecovered.
+        /// 7.2-only and unnamed.
+        ///
+        /// Every value is `Hexenzirkel`, and what it gates is unrecovered.
         #[serde(default, rename = "LFHPNLONGMK")]
         condition: Option<String>,
         #[serde(default)]
@@ -60,7 +64,7 @@ pub enum TalentMixin {
         #[serde(default, rename = "pointDelta")]
         point_delta: i32,
     },
-    /// Plain floats, not `TalentArg`: official reads no talent param here.
+    /// Plain floats, not `TalentArg`: no talent param is read here.
     #[serde(rename = "ModifySkillCD")]
     ModifySkillCd {
         #[serde(default, rename = "skillID")]
@@ -74,7 +78,7 @@ pub enum TalentMixin {
     Other,
 }
 
-/// Official `DynamicArgument`: a number, or `"%n"` and `"-%n"` for the talent's `paramList[n - 1]`.
+/// A number, or `"%n"` and `"-%n"` for the talent's `paramList[n - 1]`.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(untagged)]
 pub enum TalentArg {
@@ -83,7 +87,7 @@ pub enum TalentArg {
 }
 
 impl TalentArg {
-    /// Official `evaluateParam`: a malformed index, or one past `params`, is 0.
+    /// A malformed index, or one past `params`, is 0.
     pub fn resolve(&self, params: &[f32]) -> f32 {
         let text = match self {
             Self::Number(value) => return *value,

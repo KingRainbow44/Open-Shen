@@ -19,12 +19,16 @@ pub struct ChallengeCount {
     pub event: ChallengeCountEvent,
     /// The monster id of `MONSTER_DIE`, else the gadget id.
     pub param: u32,
-    /// The gadget's new state; only `GADGET_STATE` has one.
+    /// The gadget's new state.
+    ///
+    /// Only `GADGET_STATE` has one.
     #[serde(default)]
     pub state: Option<u32>,
     /// The counted condition's `param_index`: 1 avoids, 0 successes on `TRIGGER2_AVOID_TRIGGER1`.
     pub param_index: u32,
-    /// The member's group when not the challenge's own; absent, the challenge's own group.
+    /// The member's group when not the challenge's own.
+    ///
+    /// Absent, the challenge's own group.
     #[serde(default)]
     pub other_group: Option<GroupId>,
 }

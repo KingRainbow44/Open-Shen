@@ -33,9 +33,13 @@ pub struct AvatarRow {
     pub prefab_path_remote_hash: PathHash,
     pub controller_path_hash: PathHash,
     pub controller_path_remote_hash: PathHash,
-    /// Stamina points regained per second; every 7.2 row says 25.
+    /// Stamina points regained per second.
+    ///
+    /// Every 7.2 row says 25.
     pub stamina_recover_speed: f32,
-    /// A `FeatureTagGroupExcelConfigData` group; 0 is none.
+    /// A `FeatureTagGroupExcelConfigData` group.
+    ///
+    /// 0 is none.
     #[serde(rename = "featureTagGroupID")]
     pub feature_tag_group_id: u32,
     pub avatar_identity_type: AvatarIdentityType,
@@ -76,7 +80,7 @@ pub enum QualityType {
 }
 
 impl QualityType {
-    /// Official `QualityType`; an unknown name reads as `QUALITY_NONE`.
+    /// An unknown name reads as `QUALITY_NONE`.
     pub const fn code(self) -> u32 {
         match self {
             Self::None | Self::Unknown => 0,
@@ -116,12 +120,14 @@ pub struct AvatarSkillDepotRow {
     pub skill_depot_ability_group: String,
 }
 
-/// Official `initSkillDepot` puts the energy skill at slot 5 and sub skills at slot 0.
+/// The energy skill sits at slot 5 and sub skills at slot 0.
 const ENERGY_SKILL_SLOT: u32 = 5;
 const SUB_SKILL_SLOT: u32 = 0;
 
 impl AvatarSkillDepotRow {
-    /// Official `initSkillDepot`: each skill and its slot, `skills[i]` at `i + 1`; zeros skipped.
+    /// Each skill and its slot, `skills[i]` at `i + 1`.
+    ///
+    /// Zeros skipped.
     pub fn skill_slots(&self) -> Vec<(SkillId, u32)> {
         let energy = [(self.energy_skill, ENERGY_SKILL_SLOT)];
         let skills = (1..).zip(&self.skills).map(|(slot, skill)| (*skill, slot));
@@ -143,7 +149,9 @@ pub struct InherentProudSkillOpen {
     pub need_avatar_promote_level: u32,
 }
 
-/// The dump pads `inherentProudSkillOpens` to five entries with `{}`; those are dropped here.
+/// The dump pads `inherentProudSkillOpens` to five entries with `{}`.
+///
+/// Those are dropped here.
 fn proud_skill_opens<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<InherentProudSkillOpen>, D::Error> {
@@ -174,10 +182,14 @@ pub struct AvatarSkillRow {
     pub ignore_cd_minus_ratio: bool,
     /// Skills sharing a non-zero slot take one `ModifyAvatarSkillCD` together.
     pub cd_slot: u32,
-    /// A `ShareCDExcelConfigData` id; 7.2 scrambles the key, located by its values.
+    /// A `ShareCDExcelConfigData` id.
+    ///
+    /// 7.2 scrambles the key, located by its values.
     #[serde(rename = "shareCDID", alias = "MGHCOOIHKFA")]
     pub share_cd_id: u32,
-    /// 7.2 scrambles the three special energy keys; matched by value to AstaPS-Resource's names.
+    /// 7.2 scrambles the three special energy keys.
+    ///
+    /// Matched by value to AstaPS-Resource's names.
     #[serde(alias = "DLHLHKFPKDI")]
     pub special_energy_cost_type: SpecialEnergyType,
     /// The gauge's size: 200 for Mavuika, 100 for Skirk.
@@ -186,7 +198,7 @@ pub struct AvatarSkillRow {
     /// What the burst needs to start: 100 for Mavuika, 50 for Skirk.
     #[serde(alias = "KMGPLDMAFNC")]
     pub special_energy_cost_start: f32,
-    /// Official `SkillComp::init` restores a saved cooldown only on these skills.
+    /// A saved cooldown is restored only on these skills.
     pub need_store: bool,
 }
 
@@ -252,7 +264,9 @@ pub struct AvatarPromoteRow {
     pub required_player_level: u32,
 }
 
-/// `{"propType": "FIGHT_PROP_BASE_HP", "value": 858.255}`; the value is omitted when zero.
+/// `{"propType": "FIGHT_PROP_BASE_HP", "value": 858.255}`.
+///
+/// The value is omitted when zero.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AddProp {
@@ -267,11 +281,11 @@ pub struct AvatarCostumeRow {
     pub character_id: AvatarId,
     pub item_id: ItemId,
     pub is_default: bool,
-    /// Owned by every player from login, official `getDefaultUnlockCostumeSet`.
+    /// Owned by every player from login.
     pub is_default_unlock: bool,
 }
 
-/// A permanent prop an item adds to the player's own avatar, official `AvatarExtraPropExcelConfig`.
+/// A permanent prop an item adds to the player's own avatar.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct AvatarExtraPropRow {
@@ -302,7 +316,7 @@ fn extra_props<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ExtraPr
     Ok(props)
 }
 
-/// The outfit a trial of `avatar_id` wears when its row names none, official `initTrialConfig`.
+/// The outfit a trial of `avatar_id` wears when its row names none.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AvatarReplaceCostumeRow {
@@ -329,7 +343,9 @@ pub struct AvatarExtraLevelRow {
     pub cost_items: Vec<ItemCount>,
 }
 
-/// A 7.2 trace effect; its id is the `itemId` that unlocks it.
+/// A 7.2 trace effect.
+///
+/// Its id is the `itemId` that unlocks it.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AvatarTraceEffectRow {
@@ -358,9 +374,13 @@ pub struct TrialAvatarRow {
     pub is_dynamic_level: bool,
     /// 0 wears the default outfit.
     pub specified_costume_id: u32,
-    /// 0 for the avatar row's depot; the avatar id itself means the traveler's current one.
+    /// 0 for the avatar row's depot.
+    ///
+    /// The avatar id itself means the traveler's current one.
     pub trial_skill_depot_id: u32,
-    /// `[weapon_id, level]`; empty on a row the seed never reached, which takes the template.
+    /// `[weapon_id, level]`.
+    ///
+    /// Empty on a row the seed never reached, which takes the template.
     pub trial_weapon_param_list: Vec<u32>,
     pub trial_reliquary_list: Vec<u32>,
     /// 1-based positions in the depot's `talents`.
@@ -383,7 +403,7 @@ impl TrialAvatarRow {
         self.trial_avatar_param_list.get(1).copied().unwrap_or(0)
     }
 
-    /// Official `weapon.weapon_id` and `weapon.level`; `None` before the server columns are seeded.
+    /// `None` before the server columns are seeded.
     pub fn weapon(&self) -> Option<(ItemId, u32)> {
         match self.trial_weapon_param_list[..] {
             [weapon_id, level, ..] => Some((ItemId(weapon_id), level)),
@@ -413,7 +433,7 @@ pub struct TrialReliquaryRow {
     pub append_prop_list: Vec<u32>,
 }
 
-/// One level of a proud skill group; the official map is keyed by `proudSkillId`.
+/// One level of a proud skill group, keyed by `proudSkillId`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ProudSkillRow {
@@ -428,21 +448,27 @@ pub struct ProudSkillRow {
     #[serde(deserialize_with = "add_props")]
     pub add_props: Vec<AddProp>,
     pub param_list: Vec<f32>,
-    /// `PROUD_EFFECT_COOK_PERFECT_MULTI_OUTPUT` and the like; empty on most rows.
+    /// `PROUD_EFFECT_COOK_PERFECT_MULTI_OUTPUT` and the like.
+    ///
+    /// Empty on most rows.
     pub life_effect_type: String,
     pub life_effect_params: Vec<String>,
-    /// Official `ProudSkillType`: 1 core, 2 inherent, 3 active; 7.2 adds 4 and 5.
+    /// 1 core, 2 inherent, 3 active.
+    ///
+    /// 7.2 adds 4 and 5.
     pub proud_skill_type: u32,
-    /// 7.2 writes it as 1; a bool reads too.
+    /// 7.2 writes it as 1.
+    ///
+    /// A bool reads too.
     #[serde(deserialize_with = "int_flag")]
     pub effective_for_team: bool,
 }
 
-/// Official `PROUD_SKILL_CORE`; no 7.2 row has it.
+/// No 7.2 row has it.
 const PROUD_SKILL_CORE: u32 = 1;
 
 impl ProudSkillRow {
-    /// Official `ProudSkill::isTeamTalent`: it also reaches the owner's other scene team avatars.
+    /// It also reaches the owner's other scene team avatars.
     pub fn is_team_talent(&self) -> bool {
         self.proud_skill_type == PROUD_SKILL_CORE || self.effective_for_team
     }
@@ -532,7 +558,9 @@ pub enum FetterCondType {
     UnlockTransPoint,
     #[serde(rename = "FETTER_COND_NOT_OPEN")]
     NotOpen,
-    /// 7.2 only; the pose's own `fetterId`, owned once its item is gained.
+    /// 7.2 only.
+    ///
+    /// The pose's own `fetterId`, owned once its item is gained.
     #[serde(rename = "FETTER_COND_UNLOCK_PHOTOGRAPH_POSE")]
     UnlockPhotographPose,
     #[serde(other)]
@@ -550,7 +578,7 @@ pub struct ExpeditionRow {
     pub time_reward_vec: Vec<ExpeditionTimeReward>,
 }
 
-/// Official skips a condition whose `para` is 0, padding included.
+/// A condition whose `para` is 0, padding included, is skipped.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct ExpeditionOpenCond {

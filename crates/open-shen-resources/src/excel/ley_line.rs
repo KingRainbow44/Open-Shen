@@ -20,7 +20,9 @@ const FIGHT_OVERLAY: &str = "Server/LeyLineFight.json";
 const POPULAR_AVATAR_OVERLAY: &str = "Server/LeyLinePopularAvatar.json";
 const RELIQUARY_DROP_OVERLAY: &str = "Server/LeyLineReliquaryDrop.json";
 
-/// `LeyLineChallengeExcelConfigData`, one season; 7.2 keeps its window and dungeons obfuscated.
+/// `LeyLineChallengeExcelConfigData`, one season.
+///
+/// 7.2 keeps its window and dungeons obfuscated.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LeyLineScheduleRow {
@@ -84,20 +86,28 @@ impl Row for LeyLineDungeonRow {
     }
 }
 
-/// `LeyLineDifficultyExcelConfigData`; only the first three difficulties name a dungeon.
+/// `LeyLineDifficultyExcelConfigData`.
+///
+/// Only the first three difficulties name a dungeon.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LeyLineDifficultyRow {
     pub id: u32,
     #[serde(rename = "JNNKOLOIOMP")]
     pub dungeon_id: Option<DungeonId>,
-    /// The unlock value the 7.2 client needs before it opens this difficulty; absent on 1 to 3.
+    /// The unlock value the 7.2 client needs before it opens this difficulty.
+    ///
+    /// Absent on 1 to 3.
     #[serde(rename = "BIHODGKAKBP")]
     pub unlock_threshold: u32,
-    /// Menacing (4) up: no character fights in two battlefields (wiki); set from 4 in the pack.
+    /// Menacing (4) up: no character fights in two battlefields (wiki).
+    ///
+    /// Set from 4 in the pack.
     #[serde(rename = "CFAGJHMBDPP")]
     pub exclusive_avatars: bool,
-    /// Hard (3) up: a clear opens the artifact claim (wiki); set from 3 in the pack.
+    /// Hard (3) up: a clear opens the artifact claim (wiki).
+    ///
+    /// Set from 3 in the pack.
     #[serde(rename = "CKGLJGJAOPM")]
     pub pays_reliquary: bool,
 }

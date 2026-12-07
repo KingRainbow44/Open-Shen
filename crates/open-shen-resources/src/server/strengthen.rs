@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// Official `StrengthenPointType`; its code keys `strengthen_point_data_map`.
+/// Its code keys the strengthen point data.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum StrengthenPointType {
     #[default]

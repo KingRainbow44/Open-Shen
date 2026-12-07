@@ -12,24 +12,30 @@ pub struct SceneRow {
     pub id: SceneId,
     #[serde(rename = "type")]
     pub scene_type: SceneType,
-    /// `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` and the like; empty on most rows.
+    /// `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` and the like.
+    ///
+    /// Empty on most rows.
     pub subtype: String,
     pub is_allow_map_mark_point: bool,
-    /// Official `isSceneDeleteMapMarkPoint`: marks here are refused and cleared at login.
+    /// Marks here are refused and cleared at login.
     pub is_delete_map_mark_point: bool,
-    /// A `BinOutput/LevelEntity` config name; empty on most rows.
+    /// A `BinOutput/LevelEntity` config name.
+    ///
+    /// Empty on most rows.
     pub level_entity_config: String,
-    /// Only these formal avatars take the field here; empty on most rows.
+    /// Only these formal avatars take the field here.
+    ///
+    /// Empty on most rows.
     pub specified_avatar_list: Vec<AvatarId>,
     pub max_specified_avatar_num: u32,
     /// Set on two 7.2 rows only.
     pub mp_type: SceneMpType,
-    /// A trans point of the scene, where official `checkUnexpectedPos` puts a lost avatar.
+    /// A trans point of the scene, where a lost avatar is put.
     pub safe_point: PointId,
 }
 
 impl SceneRow {
-    /// A dungeon without the persistent subtype; official keeps its state on the instance.
+    /// A dungeon without the persistent subtype keeps its state on the instance.
     pub fn is_transient_dungeon(&self) -> bool {
         self.scene_type == SceneType::Dungeon && self.subtype != "SCENE_SUB_TYPE_PERSISTENT_DUNGEON"
     }
@@ -46,19 +52,27 @@ pub struct WorldAreaRow {
     pub area_id1: u32,
     #[serde(rename = "areaID2")]
     pub area_id2: u32,
-    /// The statue's element on a level 1 area; `None` on the rest.
+    /// The statue's element on a level 1 area.
+    ///
+    /// `None` on the rest.
     pub element_type: ElementType,
-    /// Team ability groups held in the area; level 1 rows and a few level 2 rows carry them.
+    /// Team ability groups held in the area.
+    ///
+    /// Level 1 rows and a few level 2 rows carry them.
     pub team_ability_group_list: Vec<String>,
     #[serde(rename = "avatarAbilityList", alias = "JFJEALIKFLN")]
     pub avatar_ability_group_list: Vec<String>,
-    /// The statue's `TOWER` point on a level 1 area; official `onSpringUseReq` heals at it.
+    /// The statue's `TOWER` point on a level 1 area.
+    ///
+    /// The statue heals at it.
     pub tower_point_id: PointId,
-    /// On level 2 rows; official `getTerrainType` reads it for the bored play.
+    /// On level 2 rows.
+    ///
+    /// Read for the bored play.
     pub terrain_type: AreaTerrainType,
 }
 
-/// Official `AreaTerrainType`; a row without one reads `None`, as official's 0.
+/// A row without one reads `None`, as 0.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum AreaTerrainType {
     #[default]
@@ -91,17 +105,23 @@ pub struct TransPointRewardRow {
     pub scene_id: SceneId,
     pub point_id: PointId,
     pub reward_id: RewardId,
-    /// Agent pick: the 7.2 row's only other list; empty in every row.
+    /// Agent pick: the 7.2 row's only other list.
+    ///
+    /// Empty in every row.
     #[serde(rename = "MNGLFLKHIDK")]
     pub group_id_vec: Vec<GroupId>,
-    /// Level 1 areas of the scene; 7.2 names the column `groupIdVec`, 3.4 data says areas.
+    /// Level 1 areas of the scene.
+    ///
+    /// 7.2 names the column `groupIdVec`, 3.4 data says areas.
     #[serde(rename = "groupIdVec")]
     pub unlock_area_id_vec: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum WorldAreaType {
-    /// No `areaType` on the row; the dump has no string for it.
+    /// No `areaType` on the row.
+    ///
+    /// The dump has no string for it.
     #[default]
     #[serde(skip)]
     None,
@@ -113,7 +133,7 @@ pub enum WorldAreaType {
     Unknown,
 }
 
-/// Official `SceneMpType`, as far as the server reads it.
+/// As far as the server reads it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum SceneMpType {
     /// No `mpType` on the row.
@@ -146,7 +166,9 @@ pub struct SceneTagCond {
     pub param2: u32,
 }
 
-/// The dump pads `cond` with `{}`; those are dropped here.
+/// The dump pads `cond` with `{}`.
+///
+/// Those are dropped here.
 fn scene_tag_conds<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<SceneTagCond>, D::Error> {
@@ -166,7 +188,9 @@ pub struct LevelTagRow {
     pub level_tag_name: String,
 }
 
-/// One level tag series; 7.2 obfuscates every key, located by shape (017).
+/// One level tag series.
+///
+/// 7.2 obfuscates every key, located by shape (017).
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LevelTagGroupsRow {
@@ -200,7 +224,7 @@ pub struct TriggerRow {
     pub trigger_name: String,
 }
 
-/// `CityConfigData`: the level 1 areas of one city, official `findAreaCityId`'s map.
+/// `CityConfigData`: the level 1 areas of one city.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CityRow {
@@ -245,7 +269,7 @@ pub struct MapLayerGroupRow {
     pub area_id_list: Vec<u32>,
 }
 
-/// Rows without a `mapAreaState` start closed, as official `initMapAreaInfoOnLogin` reads them.
+/// Rows without a `mapAreaState` start closed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum MapAreaState {
     #[default]
@@ -278,7 +302,9 @@ pub struct TeamResonanceRow {
 }
 
 impl TeamResonanceRow {
-    /// The elements this row needs, each with its least count; elements it leaves at 0 are out.
+    /// The elements this row needs, each with its least count.
+    ///
+    /// Elements it leaves at 0 are out.
     pub fn min_counts(&self) -> Vec<(ElementType, u32)> {
         let counts = [
             (ElementType::Fire, self.fire_avatar_count),
@@ -304,7 +330,9 @@ pub enum TeamResonanceCond {
     Unknown,
 }
 
-/// `HexenzirkelTopicExcelConfigData`: one Hexenzirkel member's topic; 7.2 obfuscates the rest.
+/// `HexenzirkelTopicExcelConfigData`: one Hexenzirkel member's topic.
+///
+/// 7.2 obfuscates the rest.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct HexenzirkelTopicRow {
@@ -324,13 +352,19 @@ pub struct WeatherRow {
     /// `CLIMATE_SUNNY` and the like, the proto `ClimateType` names.
     pub default_climate: String,
     pub is_default_valid: bool,
-    /// Set: the area stays on `default_climate`; unset, official forecasts from `templateName`.
+    /// Set: the area stays on `default_climate`.
+    ///
+    /// Unset, it forecasts from `templateName`.
     pub is_use_default: bool,
     pub priority: u32,
-    /// `maxHeightStr`; unset is no ceiling, as official reads an empty one as `f32::MAX`.
+    /// `maxHeightStr`.
+    ///
+    /// Unset is no ceiling, an empty one reads as `f32::MAX`.
     #[serde(rename = "maxHeightStr", deserialize_with = "max_height")]
     pub max_height: Option<f32>,
-    /// A `WeatherTemplateRow::template_name`; read only without `is_use_default`.
+    /// A `WeatherTemplateRow::template_name`.
+    ///
+    /// Read only without `is_use_default`.
     pub template_name: String,
 }
 
@@ -351,7 +385,7 @@ pub struct WeatherTemplateRow {
 }
 
 impl WeatherTemplateRow {
-    /// Official `rewriteWeatherTemplateExcelConfig`: `CLIMATE_SUNNY` (1) to `CLIMATE_DESERT` (7).
+    /// `CLIMATE_SUNNY` (1) to `CLIMATE_DESERT` (7).
     pub fn probs(&self) -> [f32; 7] {
         [
             self.sunny_prob,
@@ -365,7 +399,9 @@ impl WeatherTemplateRow {
     }
 }
 
-/// `"250"`; an empty string is no ceiling, anything else not a number fails the load.
+/// `"250"`.
+///
+/// An empty string is no ceiling, anything else not a number fails the load.
 fn max_height<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f32>, D::Error> {
     let text = String::deserialize(deserializer)?;
     if text.is_empty() {
@@ -377,7 +413,9 @@ fn max_height<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f32>,
     Ok(Some(height))
 }
 
-/// Keyed by world level, 1 to 9 in 7.2; `monster_level` is the level monsters scale toward.
+/// Keyed by world level, 1 to 9 in 7.2.
+///
+/// `monster_level` is the level monsters scale toward.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WorldLevelRow {
@@ -392,7 +430,9 @@ pub struct RefreshPolicyRow {
     pub id: u32,
     #[serde(rename = "type")]
     pub refresh_type: RefreshType,
-    /// `"14400;360000"` sorted (official `rewriteConfig`); seconds, days for `DayBeginInterval`.
+    /// `"14400;360000"` sorted.
+    ///
+    /// Seconds, days for `DayBeginInterval`.
     #[serde(deserialize_with = "time_points")]
     pub time: Vec<u32>,
 }
@@ -419,7 +459,9 @@ const DAY_SECS: i64 = 86_400;
 const WEEK_SECS: i64 = 604_800;
 
 impl RefreshPolicyRow {
-    /// Official `getNextRefreshTimeAndRefreshInterval`, unix seconds; None never comes.
+    /// Unix seconds.
+    ///
+    /// `None` never comes.
     pub fn next_refresh(&self, last_secs: i64, zone: TimeZone) -> Option<i64> {
         let first = i64::from(*self.time.first()?);
         let last = UnixMillis(u64::try_from(last_secs).unwrap_or(0).saturating_mul(1000));
@@ -439,7 +481,7 @@ impl RefreshPolicyRow {
         }
     }
 
-    /// The interval half of official `getNextRefreshTimeAndRefreshInterval`, in seconds.
+    /// The interval half of the next refresh, in seconds.
     pub fn refresh_interval(&self, last_secs: i64, zone: TimeZone) -> Option<u32> {
         let first = *self.time.first()?;
         let last = UnixMillis(u64::try_from(last_secs).unwrap_or(0).saturating_mul(1000));
@@ -483,7 +525,9 @@ fn next_point(points: &[u32], last: i64, begin: i64, period: i64) -> i64 {
     }
 }
 
-/// An empty string is no point; anything else not a number fails the load, as official.
+/// An empty string is no point.
+///
+/// Anything else not a number fails the load.
 fn time_points<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::Error> {
     let text = String::deserialize(deserializer)?;
     let mut points = Vec::new();

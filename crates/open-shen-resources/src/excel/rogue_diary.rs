@@ -1,4 +1,4 @@
-//! The rogue diary's dungeon, round, room, card and coin tables, and official's navigation.
+//! The rogue diary's dungeon, round, room, card and coin tables, and its navigation.
 
 use open_shen_types::SceneId;
 use serde::Deserialize;
@@ -43,7 +43,9 @@ pub struct RogueDiaryRoundConfig {
     pub round_room_config_list: Vec<u32>,
 }
 
-/// `RogueDiaryRoundRoomExcelConfigData`; keys named from official 3.4's `RogueDiaryRoundData`.
+/// `RogueDiaryRoundRoomExcelConfigData`.
+///
+/// Keys named from 3.4's round data.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct RogueDiaryRoundRoomRow {
@@ -96,7 +98,9 @@ impl Row for RogueDiaryRoomRow {
     }
 }
 
-/// `RogueDiaryCardWeightExcelConfigData`; keys from official 3.4's `RogueDiaryCardWeightData`.
+/// `RogueDiaryCardWeightExcelConfigData`.
+///
+/// Keys from 3.4's card weight data.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct RogueDiaryCardWeightRow {
@@ -116,7 +120,7 @@ impl Row for RogueDiaryCardWeightRow {
     }
 }
 
-/// Official `RogueDiaryResourceType`: what a resource row's coins pay for.
+/// What a resource row's coins pay for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RogueDiaryResourceType {
     #[serde(rename = "ROGUE_DIARY_USE_REROLL")]
@@ -148,7 +152,7 @@ impl Row for RogueDiaryResourceRow {
     }
 }
 
-/// Official `RogueDiaryBuffType` as a card pool row numbers it.
+/// The buff type as a card pool row numbers it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(from = "u32")]
 pub enum RogueDiaryBuffType {
@@ -168,7 +172,7 @@ impl From<u32> for RogueDiaryBuffType {
     }
 }
 
-/// `Server/RogueDiaryCardPool.json`: official 3.4's server-only `RogueDiaryCardDepotExcelConfig`.
+/// `Server/RogueDiaryCardPool.json`: 3.4's server-only card depot table.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RogueDiaryCardPoolRow {
@@ -189,7 +193,7 @@ impl Row for RogueDiaryCardPoolRow {
     }
 }
 
-/// Official `RogueDiaryBuffEffectType`.
+/// The effect type of a diary buff.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RogueDiaryBuffEffectType {
     #[serde(rename = "ROGUE_DIARY_BUFF_EFFECT_ABILITY")]
@@ -205,7 +209,9 @@ pub enum RogueDiaryBuffEffectType {
 pub struct RogueDiaryBuffRow {
     pub id: u32,
     pub effect_type: RogueDiaryBuffEffectType,
-    /// Server-only (079 "Rogue diary card abilities"); empty until the pack seeds it.
+    /// Server-only (079 "Rogue diary card abilities").
+    ///
+    /// Empty until the pack seeds it.
     pub ability_group: String,
 }
 
@@ -274,7 +280,7 @@ impl RogueDiaryTables {
         ]
     }
 
-    /// Official `getRogueDungeonNextRoundAndRoom`: rounds and rooms count from 1, (0, 0) is before.
+    /// Rounds and rooms count from 1, (0, 0) is before.
     pub fn next_round_and_room(
         &self,
         dungeon_id: u32,
@@ -298,7 +304,7 @@ impl RogueDiaryTables {
         (!is_last_round).then_some((round + 1, 1))
     }
 
-    /// Official `isRogueDungeonFinalRoom`: the last room of the dungeon's last round.
+    /// The last room of the dungeon's last round.
     pub fn is_dungeon_final_room(&self, dungeon_id: u32, round: u32, room: u32) -> bool {
         let Some(dungeon) = self.dungeons.get(dungeon_id) else {
             return false;
@@ -307,13 +313,13 @@ impl RogueDiaryTables {
         round_count(dungeon) == round && round_room_count(dungeon, round) == Some(room)
     }
 
-    /// Official `isRogueDungeonRoundFinalRoom`: the last room of a valid round.
+    /// The last room of a valid round.
     pub fn is_round_final_room(&self, dungeon_id: u32, round: u32, room: u32) -> bool {
         let dungeon = self.dungeons.get(dungeon_id);
         dungeon.and_then(|dungeon| round_room_count(dungeon, round)) == Some(room)
     }
 
-    /// Official `getRogueDungeonHpCorrection`: 0 for a round outside the dungeon's rounds.
+    /// 0 for a round outside the dungeon's rounds.
     pub fn hp_correction(&self, dungeon_id: u32, round: u32) -> u32 {
         let Some(dungeon) = self.dungeons.get(dungeon_id) else {
             return 0;
@@ -329,7 +335,7 @@ impl RogueDiaryTables {
             .map_or(0, |config| config.hp_correction)
     }
 
-    /// Official `getStageDungeonPreRoundCount`: the rounds of the difficulty's earlier dungeons.
+    /// The rounds of the difficulty's earlier dungeons.
     pub fn pre_round_count(
         &self,
         stage: &RogueDiaryStageRow,
@@ -347,7 +353,7 @@ impl RogueDiaryTables {
         earlier.map(round_count).sum()
     }
 
-    /// Official `getRandSrCardWeightMap` and its R twin: a depot's cards of a type, held ones out.
+    /// A depot's cards of a type, held ones out.
     pub fn depot_cards(
         &self,
         depot_id: u32,
@@ -365,13 +371,13 @@ impl RogueDiaryTables {
         cards
     }
 
-    /// Official `card_rand_weight_map`: each SR count with its weight, weightless rows out.
+    /// Each SR count with its weight, weightless rows out.
     pub fn sr_count_weights(&self) -> Vec<(u32, u32)> {
         let weighted = self.card_weights.iter().filter(|row| row.weight > 0);
         weighted.map(|row| (row.sr_count, row.weight)).collect()
     }
 
-    /// Official `getRogueDairyResourceCost`, 0 without a row.
+    /// 0 without a row.
     pub fn resource_cost(&self, resource_type: RogueDiaryResourceType) -> u32 {
         let mut rows = self.resources.iter();
         let row = rows.find(|row| row.resource_type == resource_type);
@@ -379,7 +385,7 @@ impl RogueDiaryTables {
     }
 }
 
-/// Official `dungeon_round_count_map`: stage 4's dungeons end on an empty round that isn't one.
+/// Stage 4's dungeons end on an empty round that isn't one.
 fn round_count(dungeon: &RogueDiaryDungeonRow) -> u32 {
     let rounds = dungeon.round_list.iter();
     let with_rooms = rounds.take_while(|config| config.room_count > 0).count();

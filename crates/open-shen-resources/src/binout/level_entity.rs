@@ -8,7 +8,9 @@ pub(crate) const LEVEL_ENTITY_DIR: &str = "BinOutput/LevelEntity";
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LevelEntity {
-    /// Every avatar in the scene holds these after its config abilities; 7.2 hides the key.
+    /// Every avatar in the scene holds these after its config abilities.
+    ///
+    /// 7.2 hides the key.
     #[serde(alias = "KNNDIKNGIJP")]
     pub avatar_abilities: Vec<EntityAbility>,
     /// The scene entity holds these after the `ConfigGlobalCombat` level lists.

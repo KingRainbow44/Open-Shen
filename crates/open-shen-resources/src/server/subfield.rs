@@ -9,7 +9,7 @@ use crate::error::PackError;
 #[serde(transparent)]
 pub struct DropSubfieldId(pub u32);
 
-/// Official `DropSubfieldExcelConfig`; `sourceType` is the drop's item limit type, 0 if absent.
+/// `sourceType` is the drop's item limit type, 0 if absent.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DropSubfieldRow {
@@ -26,7 +26,7 @@ pub enum SubfieldEntityType {
     Gadget,
 }
 
-/// Official `EntityDropSubfieldExcelConfig`; `entityId` is a gadget or monster id by `entityType`.
+/// `entityId` is a gadget or monster id by `entityType`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EntitySubfieldRow {
@@ -36,7 +36,9 @@ pub struct EntitySubfieldRow {
     pub subfields: Vec<SubfieldEntry>,
 }
 
-/// `{"name": "Ore_Dig", "dropSubfieldId": 101}`; the name is the client's `subfieldName`.
+/// `{"name": "Ore_Dig", "dropSubfieldId": 101}`.
+///
+/// The name is the client's `subfieldName`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SubfieldEntry {
@@ -45,7 +47,7 @@ pub struct SubfieldEntry {
 }
 
 impl EntitySubfieldRow {
-    /// The first entry of that name, as official walks the list.
+    /// The first entry of that name.
     pub fn subfield(&self, name: &str) -> Option<DropSubfieldId> {
         self.subfields
             .iter()
@@ -54,7 +56,9 @@ impl EntitySubfieldRow {
     }
 }
 
-/// `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`; empty when both are absent.
+/// `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`.
+///
+/// Empty when both are absent.
 #[derive(Debug, Default)]
 pub struct SubfieldDrops {
     bands: HashMap<DropSubfieldId, Vec<DropSubfieldRow>>,
@@ -62,7 +66,7 @@ pub struct SubfieldDrops {
 }
 
 impl SubfieldDrops {
-    /// Official `rewriteEntityDropSubfieldExcelConfig`: an entity listed twice fails the load.
+    /// An entity listed twice fails the load.
     pub fn from_rows(
         entity_path: &str,
         drops: Vec<DropSubfieldRow>,
@@ -95,7 +99,7 @@ impl SubfieldDrops {
         self.entities.get(&(kind, id))
     }
 
-    /// Official `findSubfieldDropIdAndItemLimit`: the lowest `maxLevel` band holding `level`.
+    /// The lowest `maxLevel` band holding `level`.
     pub fn drop_id(&self, id: DropSubfieldId, level: u32) -> Option<(DropId, ItemLimitType)> {
         self.bands
             .get(&id)?

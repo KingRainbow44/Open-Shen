@@ -64,7 +64,9 @@ pub enum TypeName<T> {
     Unknown(Box<str>),
 }
 
-/// A padding entry's missing `type`; rows drop entries that hold it.
+/// A padding entry's missing `type`.
+///
+/// Rows drop entries that hold it.
 impl<T> Default for TypeName<T> {
     fn default() -> Self {
         Self::Unknown(Box::default())
@@ -95,7 +97,9 @@ impl<'de, T: TypeNamed> Deserialize<'de> for TypeName<T> {
 }
 
 quest_type! {
-    /// 7.2 `QUEST_COND_*` names; codes from the 7.2 client.
+    /// 7.2 `QUEST_COND_*` names.
+    ///
+    /// Codes from the 7.2 client.
     pub enum QuestCondType {
         None = 0 => "QUEST_COND_NONE",
         StateEqual = 1 => "QUEST_COND_STATE_EQUAL",
@@ -297,7 +301,9 @@ quest_type! {
 }
 
 quest_type! {
-    /// 7.2 `QUEST_CONTENT_*` names; codes from the 7.2 client.
+    /// 7.2 `QUEST_CONTENT_*` names.
+    ///
+    /// Codes from the 7.2 client.
     pub enum QuestContentType {
         None = 0 => "QUEST_CONTENT_NONE",
         KillMonster = 1 => "QUEST_CONTENT_KILL_MONSTER",
@@ -419,7 +425,9 @@ quest_type! {
 }
 
 quest_type! {
-    /// 7.2 `QUEST_EXEC_*` names; codes from the 7.2 client, plus official 3.4's `OPEN_BORED`.
+    /// 7.2 `QUEST_EXEC_*` names.
+    ///
+    /// Codes from the 7.2 client, plus 3.4's `OPEN_BORED`.
     pub enum QuestExecType {
         None = 0 => "QUEST_EXEC_NONE",
         DelPackItem = 1 => "QUEST_EXEC_DEL_PACK_ITEM",

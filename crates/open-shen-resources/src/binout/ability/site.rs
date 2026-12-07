@@ -14,7 +14,9 @@ use crate::binout::ability::non_action::NON_ACTION_TYPES;
 use crate::binout::ability::predicate::{ActionTarget, ConfigPredicate, parse_predicates};
 use Member::{Batches, Dict, List, Lists, One, States};
 
-/// Official `ConfigAbilityImpl::iterateAbilitySubActions` order; the index is the config id.
+/// The order the lists are walked in.
+///
+/// The index is the config id.
 const ABILITY_LISTS: [&str; 13] = [
     "onAdded",
     "onRemoved",
@@ -31,7 +33,7 @@ const ABILITY_LISTS: [&str; 13] = [
     "onVehicleOut",
 ];
 
-/// Official `iterateModifierSubActions` order, then 7.2's `onBeingHealed` last as AstaPS has it.
+/// The order the modifier lists are walked in, then 7.2's `onBeingHealed` last.
 const MODIFIER_LISTS: [&str; 18] = [
     "onAdded",
     "onRemoved",
@@ -65,7 +67,9 @@ enum Member {
     States(&'static str),
     /// `ElementBatchPredicated`: each struct's `successActions`, then its `failActions`.
     Batches(&'static str),
-    /// A map of actions, one list in key order; 3.4's server skipped it, the 7.2 client does not.
+    /// A map of actions, one list in key order.
+    ///
+    /// 3.4's server skipped it, the 7.2 client does not.
     Dict(&'static str),
 }
 
@@ -375,7 +379,9 @@ const MIXIN_SIBLINGS: &[(&str, &str)] = &[
     ("VehicleButtonHoldChargeMixin", "ButtonHoldChargeMixin"),
 ];
 
-/// 7.2 classes the 3.4 tables lack or 7.2 reworked, in the client's visitor order; beats a 3.4 row.
+/// 7.2 classes the 3.4 tables lack or 7.2 reworked, in the client's visitor order.
+///
+/// Beats a 3.4 row.
 const RECOVERED_NESTING: &[(&str, &[Member])] = &[
     (
         "AITargetChangeMixin",
@@ -980,7 +986,7 @@ pub(crate) enum Numbered {
     Provisional,
 }
 
-/// Official `ConfigAbilityImpl::onLoaded`; `modifiers` in name byte order, as their local ids.
+/// `modifiers` are numbered in name byte order, as their local ids.
 pub(crate) fn number_sites<'a>(
     ability: &Map<String, Value>,
     modifiers: impl IntoIterator<Item = &'a Map<String, Value>>,
@@ -1040,7 +1046,7 @@ struct Numbering<'n> {
 }
 
 impl Numbering<'_> {
-    /// One counter for the list and every list nested in it, as official `iterateSubActions`.
+    /// One counter for the list and every list nested in it.
     fn actions<'v>(
         &mut self,
         list: impl IntoIterator<Item = &'v Value>,
@@ -1067,7 +1073,9 @@ impl Numbering<'_> {
         }
     }
 
-    /// The mixin sits at config 0, action 0; its lists take the next config ids.
+    /// The mixin sits at config 0, action 0.
+    ///
+    /// Its lists take the next config ids.
     fn mixin(
         &mut self,
         value: &Value,
@@ -1170,7 +1178,9 @@ fn type_of(object: &Map<String, Value>) -> &str {
     object.get("$type").and_then(Value::as_str).unwrap_or("")
 }
 
-/// Whose `getAllSubActions` reads the fields; only a mixin's counts a single action.
+/// Whose `getAllSubActions` reads the fields.
+///
+/// Only a mixin's counts a single action.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Owner {
     Action,
@@ -1204,7 +1214,7 @@ impl Owner {
     }
 }
 
-/// An absent `List` or `One` still takes its config id, as official counts every member.
+/// An absent `List` or `One` still takes its config id, since every member counts.
 fn push_member<'v>(value: Option<&'v Value>, member: Member, lists: &mut Vec<Vec<&'v Value>>) {
     match member {
         List(_) => lists.push(list(value)),
@@ -1237,7 +1247,7 @@ fn push_inner_lists<'v>(value: Option<&'v Value>, lists: &mut Vec<Vec<&'v Value>
     lists.extend(elements(value).iter().map(|inner| list(Some(inner))));
 }
 
-/// A list of lists is several lists in order, as official `getAllSubActions` flattens it.
+/// A list of lists is several lists in order.
 fn push_lists<'v>(value: &'v Value, lists: &mut Vec<Vec<&'v Value>>) {
     let items = elements(Some(value));
     if items.iter().all(Value::is_array) {

@@ -11,10 +11,12 @@ use crate::formula::drop::{is_item, reachable_items};
 use crate::load::ResourcePack;
 use crate::table::{Row, Table};
 
-/// Official 3.4's fish; their empty `dropIdList` is official, so they take no row.
+/// 3.4's fish.
+///
+/// Their `dropIdList` is empty, so they take no row.
 const OFFICIAL_FISH: [RangeInclusive<u32>; 3] = [1..=18, 20..=29, 1001..=1029];
 
-/// `{"fishId": 1050, "catches": 4, "dropItems": [...]}`, standing in for official `dropIdList`.
+/// `{"fishId": 1050, "catches": 4, "dropItems": [...]}`, in place of `dropIdList`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FishDropRow {
@@ -36,7 +38,9 @@ impl Row for FishDropRow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FishDropItem {
-    /// Kept for the format; not read.
+    /// Kept for the format.
+    ///
+    /// Not read.
     pub list: u32,
     pub item_id: ItemId,
     pub catches: u32,
@@ -254,7 +258,9 @@ mod tests {
         assert!(drops(&row(4, 4, 1, 1)).is_ok());
     }
 
-    /// Pool 1 stocks `FISH`, dropping `POOL_ITEM`; pool 2 `OTHER_FISH` but not `FISH`, dropping
+    /// Pool 1 stocks `FISH`, dropping `POOL_ITEM`.
+    ///
+    /// Pool 2 `OTHER_FISH` but not `FISH`, dropping.
     /// `OTHER_POOL_ITEM`.
     fn pack(fish_drops: Vec<FishDropRow>) -> ResourcePack {
         let stock = |id, fish: u32| FishStockRow {

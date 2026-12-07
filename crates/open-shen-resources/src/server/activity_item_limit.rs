@@ -7,7 +7,9 @@ use crate::error::PackError;
 use crate::excel::activity::NewActivityType;
 use crate::excel::quest_type::TypeName;
 
-/// Official `NewActivityItemLimitExcelConfig`'s limit types; empty without it.
+/// The activity item limit types.
+///
+/// Empty without the file.
 #[derive(Debug, Default, PartialEq)]
 pub struct ActivityItemLimits {
     pub rewards: HashMap<TypeName<NewActivityType>, ItemLimitType>,
@@ -16,25 +18,25 @@ pub struct ActivityItemLimits {
 }
 
 impl ActivityItemLimits {
-    /// Official `getRewardItemLimitType`: `NONE` for a type without a row.
+    /// `NONE` for a type without a row.
     pub fn reward(&self, activity_type: &TypeName<NewActivityType>) -> ItemLimitType {
         let limit = self.rewards.get(activity_type).copied();
         limit.unwrap_or(ItemLimitType::NONE)
     }
 
-    /// Official `getDropItemLimitType`: `NONE` for a type without a row.
+    /// `NONE` for a type without a row.
     pub fn drop_limit(&self, activity_type: &TypeName<NewActivityType>) -> ItemLimitType {
         let limit = self.drops.get(activity_type).copied();
         limit.unwrap_or(ItemLimitType::NONE)
     }
 
-    /// Official `getAvatarSelectionLimitType`: `NONE` for a type without a row.
+    /// `NONE` for a type without a row.
     pub fn avatar(&self, activity_type: &TypeName<NewActivityType>) -> ItemLimitType {
         let limit = self.avatars.get(activity_type).copied();
         limit.unwrap_or(ItemLimitType::NONE)
     }
 
-    /// Official `checkAndFindActivityTypeByItemLimitType`: whose reward, drop or avatar type it is.
+    /// Whose reward, drop or avatar type it is.
     pub fn activity_type(&self, limit: ItemLimitType) -> Option<&TypeName<NewActivityType>> {
         if limit == ItemLimitType::NONE {
             return None;
@@ -57,7 +59,9 @@ pub(crate) struct ActivityItemLimitJson {
     avatar_limit_type: ItemLimitType,
 }
 
-/// One row per activity type, each limit type named once; either listed twice fails the load.
+/// One row per activity type, each limit type named once.
+///
+/// Either listed twice fails the load.
 pub(crate) fn activity_item_limits(
     path: &str,
     rows: Vec<ActivityItemLimitJson>,

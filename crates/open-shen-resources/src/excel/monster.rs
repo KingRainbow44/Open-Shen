@@ -30,16 +30,24 @@ pub struct MonsterRow {
     #[serde(deserialize_with = "hp_drops")]
     pub hp_drops: Vec<HpDrop>,
     pub combat_config_hash: PathHash,
-    /// A `FeatureTagGroupExcelConfigData` group; 0 is none.
+    /// A `FeatureTagGroupExcelConfigData` group.
+    ///
+    /// 0 is none.
     #[serde(rename = "featureTagGroupID")]
     pub feature_tag_group_id: u32,
     pub describe_id: u32,
     pub is_invisible_reset: bool,
-    /// `VISION_LEVEL_SUPER` and the like; empty when absent.
+    /// `VISION_LEVEL_SUPER` and the like.
+    ///
+    /// Empty when absent.
     pub vision_level: String,
-    /// `BOSS` or `ELITE`; empty when absent.
+    /// `BOSS` or `ELITE`.
+    ///
+    /// Empty when absent.
     pub security_level: String,
-    /// `EntityMultiPlayerRow` id, official's only co-op table; 0 when co-op does not scale it.
+    /// `EntityMultiPlayerRow` id, the only co-op table.
+    ///
+    /// 0 when co-op does not scale it.
     #[serde(rename = "mpPropID")]
     pub mp_prop_id: u32,
     pub critical: f32,
@@ -62,20 +70,22 @@ pub struct MonsterRow {
     pub element_mastery: f32,
     pub physical_sub_hurt: f32,
     pub physical_add_hurt: f32,
-    /// Climate names split by `,`, Chinese in 7.2 (`雨,雷雨,雪`); empty excludes none.
+    /// Climate names split by `,`, Chinese in 7.2 (`雨,雷雨,雪`).
+    ///
+    /// Empty excludes none.
     pub exclude_weathers: String,
-    /// Official `server_script`, run from `Scripts/Monster/<name>.lua`; 11 rows in 7.2.
+    /// Run from `Scripts/Monster/<name>.lua`.
     pub server_script: String,
 }
 
 impl MonsterRow {
-    /// Official `loadAllMonsterScript` trims the name, so a blank one is no controller at all.
+    /// The name is trimmed, so a blank one is no controller at all.
     pub fn controller(&self) -> Option<&str> {
         let name = self.server_script.trim();
         (!name.is_empty()).then_some(name)
     }
 
-    /// Official `MonsterExcelConfigMgr`'s base prop map minus the curved bases, zeros kept.
+    /// The base prop map minus the curved bases, zeros kept.
     pub fn flat_props(&self) -> Vec<(FightProp, f32)> {
         vec![
             (FightProp::Critical, self.critical),
@@ -145,11 +155,13 @@ pub struct AnimalDescribeRow {
 pub struct MonsterAffixRow {
     pub id: u32,
     pub ability_name: Vec<String>,
-    /// Its abilities come before the config's, as official `getAllPreDynamicConfigAbilities`.
+    /// Its abilities come before the config's.
     pub pre_add: bool,
 }
 
-/// Keyed by `id`; each `propValueVec` holds one value per extra player.
+/// Keyed by `id`.
+///
+/// Each `propValueVec` holds one value per extra player.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct EntityMultiPlayerRow {
@@ -176,7 +188,7 @@ pub struct MonsterRelationshipRow {
     pub id: u32,
     pub tag_str: String,
     pub monster_rarity: String,
-    /// Official `is_poly_drop`: the type's drop tag comes from its overload row.
+    /// The type's drop tag comes from its overload row.
     #[serde(rename = "LOLEANKNHEC")]
     pub is_poly_drop: bool,
 }
@@ -208,7 +220,9 @@ pub struct PolyMonsterDrop {
     pub params: Vec<u32>,
 }
 
-/// The only listen type official 3.4 reads; any other keeps the relationship's tag.
+/// The only listen type 3.4 reads.
+///
+/// Any other keeps the relationship's tag.
 const LISTEN_GLOBAL_VALUE: &str = "MONSTER_POLY_DROP_GV";
 
 #[derive(Debug)]
@@ -222,7 +236,7 @@ struct PolyDrop {
 pub struct MonsterPolyDrops(HashMap<u32, PolyDrop>);
 
 impl MonsterPolyDrops {
-    /// Official `checkMonsterRelationshipExcelConfig`: a poly type without an overload row fails.
+    /// A poly type without an overload row fails.
     pub fn from_rows(
         path: &str,
         relationships: &[MonsterRelationshipRow],
@@ -251,7 +265,7 @@ impl MonsterPolyDrops {
         Ok(Self(drops))
     }
 
-    /// Official `checkMonsterRelOverloadExcelConfig`: a row needs its type, `GV` and unique params.
+    /// A row needs its type, `GV` and unique params.
     pub fn check_overloads(
         path: &str,
         relationships: &[MonsterRelationshipRow],
@@ -286,7 +300,7 @@ impl MonsterPolyDrops {
         Ok(())
     }
 
-    /// Official `getOverloadMonsterDropTag`; `None` for a type without a poly drop.
+    /// `None` for a type without a poly drop.
     pub fn drop_tag(&self, type_id: u32, value: impl FnOnce(&str) -> Option<f32>) -> Option<&str> {
         let poly = self.0.get(&type_id)?;
         let overload = &poly.overload;
@@ -294,7 +308,7 @@ impl MonsterPolyDrops {
             return Some(&poly.own_tag);
         }
 
-        // Official casts the float to an int before matching the lists.
+        // The float is cast to an int before matching the lists.
         let listened = value(&overload.listen_key).map(|value| value as i32 as u32);
         let picked = listened.and_then(|listened| {
             let mut drops = overload.drops.iter();
@@ -304,12 +318,12 @@ impl MonsterPolyDrops {
     }
 }
 
-/// Official `drop_tag_item_limit_type_map_`: each monster drop tag's limit type, by its rarity.
+/// Each monster drop tag's limit type, by its rarity.
 #[derive(Debug, Default, PartialEq)]
 pub struct MonsterDropTagLimits(HashMap<String, ItemLimitType>);
 
 impl MonsterDropTagLimits {
-    /// Official `rewriteMonsterRelationshpExcelConfig`: a tag given two limit types fails.
+    /// A tag given two limit types fails.
     pub fn from_rows(path: &str, rows: Vec<MonsterRelationshipRow>) -> Result<Self, PackError> {
         let mut limits = Self::default();
         for (row, relationship) in rows.into_iter().enumerate() {
@@ -320,7 +334,7 @@ impl MonsterDropTagLimits {
         Ok(limits)
     }
 
-    /// Official `rewriteMonsterRelOverloadExcelConfig`: an overload tag given two types fails.
+    /// An overload tag given two types fails.
     pub fn add_overloads(
         &mut self,
         path: &str,
@@ -355,7 +369,7 @@ impl MonsterDropTagLimits {
         Ok(())
     }
 
-    /// Official `getItemLimitTypeByMonsterDropTag`; an unknown tag is none.
+    /// An unknown tag is none.
     pub fn get(&self, drop_tag: &str) -> ItemLimitType {
         self.0.get(drop_tag).copied().unwrap_or(ItemLimitType::NONE)
     }
@@ -372,7 +386,7 @@ fn rarity_limit(rarity: &str) -> ItemLimitType {
     }
 }
 
-/// Keyed by entity type and id, as official `findEnvAnimalGatherConfig` looks it up.
+/// Keyed by entity type and id.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct EnvAnimalGatherRow {
@@ -392,7 +406,9 @@ pub struct EnvAnimalGatherRow {
     pub exclude_weathers: String,
 }
 
-/// One `envType`'s animals; official keys it by the type, so the first row of a type wins.
+/// One `envType`'s animals.
+///
+/// Keyed by the type, so the first row of a type wins.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct EnvAnimalWeightRow {
@@ -409,12 +425,16 @@ pub struct EnvAnimalWeight {
     pub animal_id: u32,
     pub entity_type: AnimalEntity,
     pub weight: u32,
-    /// From hour to hour (`{"18": 24}`); empty is any hour.
+    /// From hour to hour (`{"18": 24}`).
+    ///
+    /// Empty is any hour.
     #[serde(rename = "aliveHourMap")]
     pub alive_hours: BTreeMap<u32, u32>,
 }
 
-/// `CaptureExcelConfigData`; 7.2 obfuscates both lists, AstaPS-Resource's copy names them.
+/// `CaptureExcelConfigData`.
+///
+/// 7.2 obfuscates both lists, AstaPS-Resource's copy names them.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct CaptureRow {
@@ -424,7 +444,9 @@ pub struct CaptureRow {
     pub tags: Vec<CaptureTag>,
 }
 
-/// Padding slots come as `{}`, capture type 0; a tag without a drop or trifle item reads 0.
+/// Padding slots come as `{}`, capture type 0.
+///
+/// A tag without a drop or trifle item reads 0.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct CaptureTag {
@@ -455,7 +477,9 @@ pub enum AnimalEntity {
     Unknown,
 }
 
-/// The 3.4 codes of the names the 7.2 rows carry; any other name fails the row.
+/// The 3.4 codes of the names the 7.2 rows carry.
+///
+/// Any other name fails the row.
 fn capture_limit<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ItemLimitType, D::Error> {
     let name = String::deserialize(deserializer)?;
     match name.as_str() {

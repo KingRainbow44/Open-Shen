@@ -9,10 +9,14 @@ use crate::server::gcg_pick_draft::{
     GcgPickCandidates, GcgPickDraftRow, GcgPickRoundRow, GcgPickSeen, GcgPickSource, GcgPicker,
 };
 
-/// `GCGGameBusinessType`; keep in sync with the proto enum (pinned by feature-gcg's tests).
+/// `GCGGameBusinessType`.
+///
+/// Keep in sync with the proto enum (pinned by feature-gcg's tests).
 pub const BUSINESS_MATCH: u32 = 2;
 pub const BUSINESS_ACTIVITY_JOURNEY: u32 = 13;
-/// The AI seat's uid, as multi seats it in a match; it picks on its own, never by request.
+/// The AI seat's uid, as multi seats it in a match.
+///
+/// It picks on its own, never by request.
 pub const AI_SEAT: Uid = Uid(0);
 /// `cur_uid` of a round both seats pick in.
 const BOTH_PICK: Uid = Uid(0);
@@ -37,7 +41,9 @@ pub enum DraftKey {
     Game(u32),
 }
 
-/// Why a draft cannot open; each is a closed feature to the client.
+/// Why a draft cannot open.
+///
+/// Each is a closed feature to the client.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum DraftRuleError {
     #[error("no pick draft rules for {0:?}")]
@@ -86,7 +92,9 @@ pub struct PickRule {
     pub pool: Vec<PickCandidate>,
 }
 
-/// The overlay's rules for `key`, else the wiki draft for a match; closed when they cannot run.
+/// The overlay's rules for `key`, else the wiki draft for a match.
+///
+/// Closed when they cannot run.
 pub fn find_rule(
     tables: &GcgTables,
     key: DraftKey,
@@ -119,7 +127,9 @@ pub fn find_rule(
     Ok(PickRule { row, pool })
 }
 
-/// A match draft by its match id (never 0); a journey draft by its game, with no match.
+/// A match draft by its match id (never 0).
+///
+/// A journey draft by its game, with no match.
 fn overlay_row(tables: &GcgTables, key: DraftKey) -> Option<&GcgPickDraftRow> {
     let found = |row: &&GcgPickDraftRow| match key {
         DraftKey::Match { match_id, .. } => match_id != 0 && row.match_id == match_id,
@@ -177,7 +187,9 @@ fn is_character_block(block: u32) -> bool {
     block % DIGIT_BASE == CHARACTER_BLOCK_DIGIT
 }
 
-/// The ids a draft draws from: its `seen` ids, else a journey stage's; `None` for every group.
+/// The ids a draft draws from: its `seen` ids, else a journey stage's.
+///
+/// `None` for every group.
 fn listed_ids(
     tables: &GcgTables,
     candidates: &GcgPickCandidates,
@@ -222,7 +234,9 @@ fn character_count(pool: &[PickCandidate]) -> usize {
     characters.len()
 }
 
-/// `count` candidates by weight, one per character so no seat can hold a character twice; by id.
+/// `count` candidates by weight, one per character so no seat can hold a character twice.
+///
+/// By id.
 pub fn draw_candidates(pool: &[PickCandidate], count: u32, below: Below<'_>) -> Vec<PickCandidate> {
     let mut pool = pool.to_vec();
 
@@ -246,7 +260,9 @@ pub struct PickedDeck {
     pub cards: Vec<u32>,
 }
 
-/// In pick order; a pick no group row names brings nothing.
+/// In pick order.
+///
+/// A pick no group row names brings nothing.
 pub fn picked_deck(tables: &GcgTables, picks: &[u32]) -> PickedDeck {
     let mut deck = PickedDeck::default();
     for group in picks.iter().filter_map(|&id| tables.pick_groups.get(id)) {
@@ -359,22 +375,30 @@ pub struct PickRound {
     pub seats: Vec<SeatPicks>,
 }
 
-/// Two seats taking turns over one candidate list; a candidate goes to one seat only.
+/// Two seats taking turns over one candidate list.
+///
+/// A candidate goes to one seat only.
 #[derive(Clone, Debug)]
 pub struct PickDraft {
     rounds: Vec<GcgPickRoundRow>,
     candidates: Vec<PickCandidate>,
     seats: [Seat; 2],
-    /// Index into `rounds`; past the end once finished.
+    /// Index into `rounds`.
+    ///
+    /// Past the end once finished.
     round: usize,
-    /// Unix seconds; `None` for a round without a duration.
+    /// Unix seconds.
+    ///
+    /// `None` for a round without a duration.
     expire_at: Option<u32>,
     /// Each round as it began, and the last one as it ended, not yet sent.
     updates: Vec<PickRound>,
 }
 
 impl PickDraft {
-    /// Starts the first round; `seats` is the first hand, then the second.
+    /// Starts the first round.
+    ///
+    /// `seats` is the first hand, then the second.
     pub fn new(
         rounds: Vec<GcgPickRoundRow>,
         candidates: Vec<PickCandidate>,
@@ -407,7 +431,9 @@ impl PickDraft {
         Ok(())
     }
 
-    /// Locks the seat's picks; true when that ended the round.
+    /// Locks the seat's picks.
+    ///
+    /// True when that ended the round.
     pub fn confirm(
         &mut self,
         uid: Uid,
@@ -633,7 +659,9 @@ impl PickDraft {
     }
 }
 
-/// The seat whose turn it is; `None` when both pick.
+/// The seat whose turn it is.
+///
+/// `None` when both pick.
 fn turn_seat(picker: GcgPicker) -> Option<usize> {
     match picker {
         GcgPicker::First => Some(FIRST),
@@ -652,7 +680,9 @@ mod tests {
     const PLAYER: Uid = Uid(7);
     const RIVAL: Uid = Uid(8);
 
-    /// A seeded xorshift; good enough to spread draws, not to be fair.
+    /// A seeded xorshift.
+    ///
+    /// Good enough to spread draws, not to be fair.
     fn rng(seed: u64) -> impl FnMut(u32) -> u32 {
         let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         move |bound| {
@@ -685,7 +715,9 @@ mod tests {
         (1..=count).collect()
     }
 
-    /// First picks one, second picks two, both pick one; 30 s each but the last.
+    /// First picks one, second picks two, both pick one.
+    ///
+    /// 30 s each but the last.
     fn three_rounds() -> Vec<GcgPickRoundRow> {
         vec![
             round(1, GcgPicker::First, 1, Some(30)),

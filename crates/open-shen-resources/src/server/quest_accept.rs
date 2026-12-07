@@ -4,18 +4,24 @@ use serde::de::IgnoredAny;
 
 use crate::excel::quest::{LogicType, QuestCond, QuestExec, drop_padding};
 
-/// Where an accept row came from; `Curated` and `Inferred` are hand-authored.
+/// Where an accept row came from.
+///
+/// `Curated` and `Inferred` are hand-authored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum OverlaySource {
     Official,
     FanSeed,
     /// Seen working in game, or its values confirmed by the maintainer.
     Curated,
-    /// Not yet seen in game; its in-game check stays unticked until run.
+    /// Not yet seen in game.
+    ///
+    /// Its in-game check stays unticked until run.
     Inferred,
     /// A server-only overlay row the pack ships as extracted data.
     Extracted,
-    /// A server-only row not in the client data; older packs write `Captured`.
+    /// A server-only row not in the client data.
+    ///
+    /// Older packs write `Captured`.
     #[serde(alias = "Captured")]
     Recorded,
 }
@@ -40,7 +46,7 @@ pub(crate) struct QuestAcceptRow {
     pub accept_cond: Vec<QuestCond>,
     #[serde(default, deserialize_with = "drop_padding")]
     pub begin_exec: Vec<QuestExec>,
-    /// Server-only finish execs, run after the binout's own; official keeps one list.
+    /// Server-only finish execs, run after the binout's own.
     #[serde(default, deserialize_with = "drop_padding")]
     pub finish_exec: Vec<QuestExec>,
     /// Written onto the sub quest only while the binout's own comb is `LOGIC_NONE`.
@@ -48,7 +54,7 @@ pub(crate) struct QuestAcceptRow {
     pub finish_cond_comb: LogicType,
     #[serde(default)]
     pub fail_cond_comb: LogicType,
-    /// Official `quest_item_id_list`; written only while the binout sub quest carries none.
+    /// Written only while the binout sub quest carries none.
     #[serde(default)]
     pub gain_items: Vec<GainItem>,
     #[serde(default)]

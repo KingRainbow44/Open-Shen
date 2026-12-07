@@ -15,7 +15,9 @@ const PREVIEW_EXCEL: &str = "ExcelBinOutput/ActivityChessPreviewExcelConfigData.
 const CARD_EXCEL: &str = "ExcelBinOutput/ActivityChessCardExcelConfigData.json";
 const GEAR_EXCEL: &str = "ExcelBinOutput/ActivityChessGearExcelConfigData.json";
 
-/// `ActivityChessMapExcelConfigData`; the id columns keep their upper case `ID`.
+/// `ActivityChessMapExcelConfigData`.
+///
+/// The id columns keep their upper case `ID`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ChessMapRow {
@@ -30,7 +32,7 @@ pub struct ChessMapRow {
     pub prev_map_id: u32,
     /// The return point, in the scene left, that `EnterChessDungeonReq` hands the dungeon entry.
     pub entry_point_id: u32,
-    /// Official `queryMaxTowerNumByDungeonId`: the most towers the map's foundations hold.
+    /// The most towers the map's foundations hold.
     pub build_gear_limit: u32,
 }
 
@@ -51,7 +53,7 @@ pub struct ChessGearRow {
     pub gadget_id: u32,
     pub build_cost: u32,
     pub demolition_refund: u32,
-    /// The dungeons that refuse the tower, official `isTowerBannedInDungeon`.
+    /// The dungeons that refuse the tower.
     pub ban_dungeon_list: Vec<u32>,
     pub is_enable_rotate: bool,
     /// 0 for no limit.
@@ -75,14 +77,16 @@ pub struct ChessLevelRow {
     pub exp_to_next: u32,
     /// The building points each player of a chess play starts with.
     pub initial_build: u32,
-    /// The monsters a chess play lets escape, official `max_escapable_monsters_`.
+    /// The monsters a chess play lets escape.
     #[serde(rename = "homeHP")]
     pub home_hp: u32,
     /// The cards each offer of a player at this level holds.
     pub card_count: u32,
     /// The building points a refresh costs once the free refreshes are spent.
     pub card_cost: u32,
-    /// The weights of the normal, good and perfect qualities; official refuses any other length.
+    /// The weights of the normal, good and perfect qualities.
+    ///
+    /// Any other length is refused.
     pub fortune_list: Vec<u32>,
     pub free_card_count: u32,
 }
@@ -129,7 +133,9 @@ impl Row for ChessPreviewRow {
     }
 }
 
-/// `ChessCardType`, numbered as the client's enum; a row without one is a curse.
+/// `ChessCardType`, numbered as the client's enum.
+///
+/// A row without one is a curse.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum ChessCardType {
     #[default]
@@ -181,7 +187,9 @@ impl ChessCardQuality {
     }
 }
 
-/// `ChessCardTag`, numbered as the client's enum; a play's Lua bans cards by these numbers.
+/// `ChessCardTag`, numbered as the client's enum.
+///
+/// A play's Lua bans cards by these numbers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ChessCardTag {
     #[default]
@@ -211,7 +219,7 @@ impl ChessCardTag {
     }
 }
 
-/// `ChessCardEffectType`; the kinds official never built for chess read as `Unbuilt`.
+/// The kinds never built for chess read as `Unbuilt`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ChessCardEffectType {
     #[default]
@@ -299,7 +307,9 @@ pub struct ChessCardRow {
     /// The copies of the card each pool of its levels holds.
     pub card_count: u32,
     pub is_can_attach_curse: bool,
-    /// A picked card leaves the pools for the rest of the play; any other goes back.
+    /// A picked card leaves the pools for the rest of the play.
+    ///
+    /// Any other goes back.
     pub is_remove_on_pick: bool,
     pub is_show_on_pick: bool,
     pub tag: ChessCardTag,
@@ -348,22 +358,22 @@ impl ChessTables {
         ]
     }
 
-    /// Official `getMapConfigByDungeonId`.
+    /// The map of a dungeon.
     pub fn map_of_dungeon(&self, dungeon_id: u32) -> Option<&ChessMapRow> {
         self.maps.iter().find(|row| row.dungeon_id == dungeon_id)
     }
 
-    /// Official `getMaxChessLevel`, 0 without rows.
+    /// 0 without rows.
     pub fn max_level(&self) -> u32 {
         self.levels.iter().map(|row| row.level).max().unwrap_or(0)
     }
 
-    /// Official `getMaxDayIndex`, 0 without rows.
+    /// 0 without rows.
     pub fn max_day(&self) -> u32 {
         self.schedules.iter().map(|row| row.day).max().unwrap_or(0)
     }
 
-    /// Official `getNormalCardPoolMapByChessLevel`: each non-curse card's copies by quality.
+    /// Each non-curse card's copies by quality.
     pub fn card_pools(&self, level: u32) -> BTreeMap<ChessCardQuality, Vec<u32>> {
         let mut pools: BTreeMap<ChessCardQuality, Vec<u32>> = BTreeMap::new();
         let drawn = self.cards.iter().filter(|card| {
@@ -379,7 +389,7 @@ impl ChessTables {
         pools
     }
 
-    /// Official `getCurseCardWeightMapByChessLevel`: each curse card's weight.
+    /// Each curse card's weight.
     pub fn curse_weights(&self, level: u32) -> BTreeMap<u32, u32> {
         self.cards
             .iter()
@@ -388,7 +398,7 @@ impl ChessTables {
             .collect()
     }
 
-    /// Official `getQualityWeightMapByChessLevel`; `None` without three fortunes.
+    /// `None` without three fortunes.
     pub fn quality_weights(&self, level: u32) -> Option<BTreeMap<ChessCardQuality, u32>> {
         let fortunes = &self.levels.get(level)?.fortune_list;
         if fortunes.len() != ChessCardQuality::ALL.len() {

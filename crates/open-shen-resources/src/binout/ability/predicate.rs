@@ -1,4 +1,4 @@
-//! Typed ability predicates for the kinds the server checks, and official `AbilityTargetting`.
+//! Typed ability predicates for the kinds the server checks, and their targets.
 
 use open_shen_types::AbilityHash;
 use serde::Deserialize;
@@ -9,7 +9,9 @@ use crate::binout::ability::AbilityState;
 use crate::binout::ability::action::ConfigTypeName;
 use crate::binout::ability::dynamic::DynamicFloat;
 
-/// Official `AbilityTargetting`; `Unknown` holds the names 7.2 added.
+/// Who an action or predicate targets.
+///
+/// `Unknown` holds the names 7.2 added.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ActionTarget {
     SelfEntity,
@@ -63,7 +65,7 @@ impl ActionTarget {
             "MPLevel" => Self::MpLevel,
             "Vehicle" => Self::Vehicle,
             "PropOwner" => Self::PropOwner,
-            // Official spells it this way.
+            // The data spells it this way.
             "ApplierOriginOnwer" => Self::ApplierOriginOwner,
             _ => Self::Unknown,
         }
@@ -78,7 +80,7 @@ impl ActionTarget {
     }
 }
 
-/// One variant per predicate kind the server checks, as official `AbilityConfigImplMgr::init`.
+/// One variant per predicate kind the server checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PredicateKind {
     And,
@@ -209,7 +211,7 @@ pub enum PredicateParams {
     Name(String),
 }
 
-/// Official `RelationalOperator`, the `logic` field.
+/// The `logic` field.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RelationalOperator {
     #[default]
@@ -220,7 +222,9 @@ pub enum RelationalOperator {
     LesserOrEqual,
 }
 
-/// Official `RelationType`, the `compareType` field; `Unknown` never matches.
+/// The `compareType` field.
+///
+/// `Unknown` never matches.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RelationType {
     #[default]
@@ -234,7 +238,7 @@ pub enum RelationType {
     Unknown,
 }
 
-/// Official `HasShieldType`; 7.2's `FrequencyShield` and `DamageShield` are `Unknown`.
+/// 7.2's `FrequencyShield` and `DamageShield` are `Unknown`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum HasShieldType {
     #[default]
@@ -273,7 +277,9 @@ pub struct HpRatioParams {
     pub hp_ratio: DynamicFloat,
 }
 
-/// `property` has one official value, `HPRatio`; any other never matches.
+/// `property` has one valid value, `HPRatio`.
+///
+/// Any other never matches.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CompareWithTargetParams {
@@ -292,7 +298,7 @@ impl Default for CompareWithTargetParams {
     }
 }
 
-/// `areaType` is not read, as official.
+/// `areaType` is not read.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LayoutAreaParams {
@@ -307,7 +313,7 @@ impl Default for LayoutAreaParams {
     }
 }
 
-/// `isXZ` (7.2's `PHIEPIGPOGA`) is not read, as official.
+/// `isXZ` (7.2's `PHIEPIGPOGA`) is not read.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ForwardParams {
@@ -404,7 +410,9 @@ struct HealTags {
     heal_tags: Vec<String>,
 }
 
-/// Every 7.2 use names its field; an absent one reads official's `None` default.
+/// Every 7.2 use names its field.
+///
+/// An absent one reads the `None` default.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct HitName {
@@ -424,7 +432,9 @@ struct UnlockTalentParam {
 }
 
 impl PredicateParams {
-    /// A server kind whose fields fail to parse is `Invalid`; `Other` is `None`.
+    /// A server kind whose fields fail to parse is `Invalid`.
+    ///
+    /// `Other` is `None`.
     fn parse(kind: PredicateKind, object: &Value) -> Self {
         let parsed = match kind {
             PredicateKind::TargetIsSelf => typed(object).map(|it: IsSelf| Self::Is(it.is_self)),

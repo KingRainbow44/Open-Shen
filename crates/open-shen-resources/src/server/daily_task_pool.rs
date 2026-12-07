@@ -23,7 +23,9 @@ pub struct DailyTaskPoolRow {
     pub satisfied_cond: Vec<DailyTaskSatisfiedCond>,
 }
 
-/// 3.4's `DailyTaskTagType`; a zero value is no tag.
+/// 3.4's `DailyTaskTagType`.
+///
+/// A zero value is no tag.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DailyTaskTag {
@@ -86,7 +88,9 @@ impl Row for DailyTaskPoolRow {
     }
 }
 
-/// An absent file is an empty pool; a present one must parse with unique ids.
+/// An absent file is an empty pool.
+///
+/// A present one must parse with unique ids.
 pub(crate) fn read_pool(pack: &PackDir) -> Result<Table<DailyTaskPoolRow>, PackError> {
     let rows = read_rows(pack, DAILY_TASK_POOL_OVERLAY, Presence::Optional)?;
     Table::from_rows(DAILY_TASK_POOL_OVERLAY, rows)

@@ -8,12 +8,16 @@ use crate::error::PackError;
 
 pub(crate) const SERVER_MESSAGE_EXCEL: &str = "ExcelBinOutput/ServerMessageExcelConfigData.json";
 
-/// `ServerMessageExcelConfigData`; `luaKeys` is a server-only column the pack seeds from 3.4.
+/// `ServerMessageExcelConfigData`.
+///
+/// `luaKeys` is a server-only column the pack seeds from 3.4.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ServerMessageRow {
     pub id: u32,
-    /// `"GUEST_CHALLENGING"`, several joined by `,`, or a list; anything else reads as none.
+    /// `"GUEST_CHALLENGING"`, several joined by `,`, or a list.
+    ///
+    /// Anything else reads as none.
     #[serde(deserialize_with = "lua_keys")]
     pub lua_keys: Vec<String>,
 }
@@ -39,14 +43,14 @@ fn lua_keys<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D
     Ok(keys)
 }
 
-/// Official `ReminderExcelConfigMgr::key_to_message_map`.
+/// Server messages by key.
 #[derive(Debug, Default)]
 pub struct ServerMessages {
     by_lua_key: HashMap<String, u32>,
 }
 
 impl ServerMessages {
-    /// A key on two rows fails the load, as official `rewriteServerMessageExcelConfig` does.
+    /// A key on two rows fails the load.
     pub fn from_rows(path: &str, rows: &[ServerMessageRow]) -> Result<Self, PackError> {
         let mut by_lua_key = HashMap::new();
         for (row, server_message) in rows.iter().enumerate() {

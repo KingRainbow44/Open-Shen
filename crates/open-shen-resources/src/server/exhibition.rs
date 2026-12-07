@@ -1,4 +1,4 @@
-//! Official 3.4 `ExhibitionExcelConfig`: per-player exhibition ids, their series and Lua writers.
+//! Per-player exhibition ids, their series and Lua writers.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -30,14 +30,16 @@ pub struct PlayerExhibitionRow {
     pub id: u32,
     pub series_id: u32,
     pub key_type: ExhibitionKeyType,
-    /// A Lua key, or the name of an official `ExhibitionServerTriggerType`.
+    /// A Lua key, or the name of an exhibition server trigger type.
     pub trigger_key: String,
-    /// Official initial values; load refuses anything but 0.
+    /// Initial values.
+    ///
+    /// Load refuses anything but 0.
     #[serde(default)]
     pub replaceable: u32,
     #[serde(default)]
     pub accumulable: u32,
-    /// Official never reads it.
+    /// Never read.
     #[serde(default)]
     pub is_disuse: bool,
     /// A server key's trigger params, `["", "7106"]`.
@@ -54,13 +56,13 @@ impl Row for PlayerExhibitionRow {
 }
 
 impl PlayerExhibitionRow {
-    /// Official `trigger_param_list`: `param[0]` is its separate `trigger_param` column.
+    /// `param[0]` is its separate `trigger_param` column.
     fn trigger_params(&self) -> &[String] {
         self.param.get(1..).unwrap_or_default()
     }
 }
 
-/// Official `ExhibitionServerTriggerType`, the mist trial settle's six only.
+/// The mist trial settle's six only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ExhibitionServerTrigger {
     MistTrialShortestSuccessTime,
@@ -110,7 +112,7 @@ pub struct ExhibitionSeriesRow {
     pub series_type: ExhibitionSeriesType,
     #[serde(default)]
     pub open_param: u32,
-    /// Official `is_reset_when_start`: a new schedule of the activity erases the series.
+    /// A new schedule of the activity erases the series.
     #[serde(default)]
     pub refresh_each_time: bool,
 }
@@ -147,7 +149,7 @@ impl Row for ExhibitionLuaStorageRow {
     }
 }
 
-/// Official `ExhibitionDisplayCondType`.
+/// When an exhibition is displayed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum ExhibitionDisplayCond {
     #[serde(rename = "EXHIBITION_DISPLAY_COND_A_GE_B")]
@@ -170,7 +172,7 @@ pub enum ExhibitionDisplayCond {
     ScenePlayerSmallest,
 }
 
-/// Official `ExhibitionDisplayCondParamType`: what a cond param's number names.
+/// What a cond param's number names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum ExhibitionDisplayParamType {
     #[serde(rename = "EXHIBITION_DISPLAY_COND_PARAM_UNSIGNED_INTEGER")]
@@ -210,22 +212,22 @@ impl Row for ExhibitionDisplayRow {
     }
 }
 
-/// The four optional exhibition files and official `rewrite*`'s lookup maps over them.
+/// The four optional exhibition files and the lookup maps over them.
 #[derive(Debug, Default)]
 pub struct ExhibitionTables {
     pub exhibitions: Table<PlayerExhibitionRow>,
     pub series: Table<ExhibitionSeriesRow>,
     pub lua_storage: Table<ExhibitionLuaStorageRow>,
     pub displays: Table<ExhibitionDisplayRow>,
-    /// Official `lua_trigger_exhibition_map`, ids ascending.
+    /// By Lua key, ids ascending.
     lua_keys: HashMap<String, Vec<u32>>,
-    /// Official `series_exhibition_map`, ids ascending.
+    /// By series, ids ascending.
     series_exhibitions: HashMap<u32, Vec<u32>>,
-    /// Official `lua_trigger_key_map`: storage key to storage row id.
+    /// Storage key to storage row id.
     storage_keys: HashMap<String, u32>,
-    /// Official `param_trigger_type_to_exhibition_map`, ids ascending.
+    /// By param and trigger type, ids ascending.
     server_keys: ServerKeys,
-    /// Official `exhibiton_to_reaction_map`: the reaction codes a reaction count id sums.
+    /// The reaction codes a reaction count id sums.
     reaction_sets: ReactionSets,
 }
 
@@ -292,19 +294,19 @@ impl ExhibitionTables {
         ]
     }
 
-    /// Official `getServerKeyExhibitionSetByParamAndTriggerType`.
+    /// The exhibitions of a server key.
     pub fn server_key_exhibitions(&self, param: u32, trigger: ExhibitionServerTrigger) -> &[u32] {
         self.server_keys
             .get(&(param, trigger))
             .map_or(&[], Vec::as_slice)
     }
 
-    /// Official `getElementReactionSetByExhibitionId`.
+    /// The reaction set of an exhibition.
     pub fn reaction_set(&self, id: u32) -> Option<&BTreeSet<u32>> {
         self.reaction_sets.get(&id)
     }
 
-    /// Official `getLuaKeyExhibitionSet`: every Lua-keyed id carrying `key`, none for a server key.
+    /// Every Lua-keyed id carrying `key`, none for a server key.
     pub fn lua_key_exhibitions(&self, key: &str) -> &[u32] {
         self.lua_keys.get(key).map_or(&[], Vec::as_slice)
     }
@@ -320,7 +322,7 @@ impl ExhibitionTables {
         self.lua_storage.get(*id)
     }
 
-    /// Official `checkLuaWriteExhibition`: the key's storage row lists the group or a tag of it.
+    /// The key's storage row lists the group or a tag of it.
     pub fn lua_writable(&self, key: &str, group: GroupId, group_tags: &[u32]) -> bool {
         let Some(row) = self.lua_storage_of(key) else {
             return false;
@@ -329,7 +331,7 @@ impl ExhibitionTables {
     }
 }
 
-/// Official `rewritePlayerExhibitionExcelConfig` refuses a row starting at anything but 0.
+/// A row starting at anything but 0 is refused.
 fn check_initial_values(rows: &[PlayerExhibitionRow]) -> Result<(), PackError> {
     for (row, exhibition) in rows.iter().enumerate() {
         let start = [
@@ -347,7 +349,7 @@ fn check_initial_values(rows: &[PlayerExhibitionRow]) -> Result<(), PackError> {
     Ok(())
 }
 
-/// Official `lua_trigger_key_map`, refusing a trimmed key two rows hold.
+/// A trimmed key two rows hold is refused.
 fn storage_keys(rows: &[ExhibitionLuaStorageRow]) -> Result<HashMap<String, u32>, PackError> {
     let mut keys = HashMap::new();
     for (row, storage) in rows.iter().enumerate() {
@@ -365,7 +367,7 @@ fn storage_keys(rows: &[ExhibitionLuaStorageRow]) -> Result<HashMap<String, u32>
 type ServerKeys = HashMap<(u32, ExhibitionServerTrigger), Vec<u32>>;
 type ReactionSets = HashMap<u32, BTreeSet<u32>>;
 
-/// Official `rewritePlayerExhibitionExcelConfig`'s server cases for the six mist trial triggers.
+/// The server cases for the six mist trial triggers.
 fn server_keys(rows: &[PlayerExhibitionRow]) -> Result<(ServerKeys, ReactionSets), PackError> {
     let mut keys = ServerKeys::new();
     let mut reactions = ReactionSets::new();
@@ -396,7 +398,9 @@ fn server_keys(rows: &[PlayerExhibitionRow]) -> Result<(ServerKeys, ReactionSets
     Ok((keys, reactions))
 }
 
-/// The row's dungeon, and a reaction count row's codes; the error is the load's message.
+/// The row's dungeon, and a reaction count row's codes.
+///
+/// The error is the load's message.
 fn mist_trial_params(
     row: &PlayerExhibitionRow,
     trigger: ExhibitionServerTrigger,

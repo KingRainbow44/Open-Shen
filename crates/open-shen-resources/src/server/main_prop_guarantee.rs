@@ -15,13 +15,15 @@ pub(crate) struct MainPropGuaranteeJson {
     base_guarantee_count_range: Vec<f32>,
 }
 
-/// One main prop's artifact guarantee, official 3.4 `ReliquaryMainPropGuaranteeExcelConfig`.
+/// One main prop's artifact guarantee.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MainPropGuaranteeRow {
     pub main_prop_id: u32,
     /// The `propDepotId` of its main prop row.
     pub main_prop_depot_id: u32,
-    /// Misses before it is forced; a new count is drawn from this on each start.
+    /// Misses before it is forced.
+    ///
+    /// A new count is drawn from this on each start.
     pub guarantee_counts: RangeInclusive<u32>,
 }
 
@@ -33,7 +35,7 @@ impl Row for MainPropGuaranteeRow {
     }
 }
 
-/// Official `rewriteReliquaryMainPropGuaranteeExcelConfig`; an unknown main prop fails the load.
+/// An unknown main prop fails the load.
 pub(crate) fn main_prop_guarantees(
     path: &str,
     main_props: &[ReliquaryMainPropRow],

@@ -27,7 +27,7 @@ impl std::fmt::Display for ConfigTypeName {
     }
 }
 
-/// One variant per action kind the server runs, as official `AbilityConfigImplMgr::init` names it.
+/// One variant per action kind the server runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ActionKind {
     AddClimateMeter,
@@ -243,7 +243,7 @@ impl ActionKind {
 pub struct ConfigAction {
     pub kind: ActionKind,
     pub type_name: ConfigTypeName,
-    /// Official never reads it: an invoke runs on its head target.
+    /// Never read: an invoke runs on its head target.
     pub target: ActionTarget,
     pub predicates: Vec<ConfigPredicate>,
     pub params: ActionParams,
@@ -285,7 +285,7 @@ pub enum ActionParams {
     AffixStart(AffixStartParams),
     /// `DamageByAttackValue` and `TriggerAttackEvent`: the attack a hit naming the site deals.
     Attack(Box<AttackInfo>),
-    /// `TriggerAttackTargetMapEvent`: the attack per official `TargetType` code of the hit.
+    /// `TriggerAttackTargetMapEvent`: the attack per `TargetType` code of the hit.
     AttackTargetMap(Box<BTreeMap<u32, AttackInfo>>),
     /// `AddServerBuff` and `RemoveServerBuff`.
     ServerBuff(ServerBuffParams),
@@ -347,7 +347,9 @@ impl Default for HealHpParams {
     }
 }
 
-/// `ReviveDeadAvatar`; `skillID` and `cdRatio` wait for skill cooldowns and are not read.
+/// `ReviveDeadAvatar`.
+///
+/// `skillID` and `cdRatio` wait for skill cooldowns and are not read.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReviveDeadParams {
@@ -441,7 +443,9 @@ pub struct GadgetStateParams {
     pub state: u32,
 }
 
-/// `ExecuteGadgetLua`; official passes the modifier owner as the third, never `param3`.
+/// `ExecuteGadgetLua`.
+///
+/// The modifier owner is the third param, never `param3`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct GadgetLuaParams {
@@ -449,14 +453,18 @@ pub struct GadgetLuaParams {
     pub param2: i32,
 }
 
-/// `DropSubfield`; the name keys the entity's row in 017's `SubfieldDrops`.
+/// `DropSubfield`.
+///
+/// The name keys the entity's row in 017's `SubfieldDrops`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SubfieldParams {
     pub subfield_name: String,
 }
 
-/// `AddHPDebts` and `ReduceHPDebts`; 7.2 still obfuscates `hpDebtTag`, so it reads empty there.
+/// `AddHPDebts` and `ReduceHPDebts`.
+///
+/// 7.2 still obfuscates `hpDebtTag`, so it reads empty there.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct HpDebtsParams {
@@ -495,12 +503,14 @@ pub enum DropElemBallType {
     ForceDrop,
 }
 
-/// Unread: `hideEntity`, `doOffStage`, `banExp` (official), `configIdArray` (7.2 client).
+/// Unread: `hideEntity`, `doOffStage`, `banExp`, `configIdArray` (7.2 client).
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KillSelfParams {
     pub duration: f32,
-    /// Official data defaults to `Normal`; the enum's `None` is for deaths that are no kill-self.
+    /// Defaults to `Normal`.
+    ///
+    /// The enum's `None` is for deaths that are no kill-self.
     #[serde(default = "normal")]
     pub kill_self_type: KillSelfType,
     #[serde(alias = "FEFHBHCKEPE")]
@@ -516,7 +526,7 @@ const fn normal() -> KillSelfType {
     KillSelfType::Normal
 }
 
-/// Official `KillSelfType`; the code is `ANY_MONSTER_DIE`'s `param2`.
+/// The code is `ANY_MONSTER_DIE`'s `param2`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum KillSelfType {
     #[default]
@@ -541,7 +551,7 @@ pub struct GlobalValueToOverrideMapParams {
     pub ability_formula: AbilityFormula,
 }
 
-/// Official `AbilityFormula`, applied to a value before it is written.
+/// Applied to a value before it is written.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum AbilityFormula {
     #[default]
@@ -549,7 +559,7 @@ pub enum AbilityFormula {
     DummyThrowSpeed,
 }
 
-/// 7.2's `roundType` is not here: official `setRandomOverrideMapValueHandler` never reads it.
+/// 7.2's `roundType` is not here: it is never read.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RandomOverrideMapValueParams {
@@ -629,7 +639,7 @@ impl Default for SystemValueParams {
     }
 }
 
-/// Official `SystemValuerType`: which `ElementCoeffExcelConfigData` column the value takes.
+/// Which `ElementCoeffExcelConfigData` column the value takes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum SystemValueType {
     #[default]
@@ -653,7 +663,7 @@ pub struct OvergrowDamageParams {
     pub reaction_trigger_type: OvergrowTrigger,
 }
 
-/// Official `ReactionTriggerType`: none for Bloom, `Fire` Burgeon, `Electric` Hyperbloom.
+/// None for Bloom, `Fire` Burgeon, `Electric` Hyperbloom.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum OvergrowTrigger {
     #[default]
@@ -679,7 +689,9 @@ pub struct FightPropertyParams {
     pub source: FightPropSource,
 }
 
-/// Whose prop `GetFightProperty` reads, official `Self` when absent; written under the target.
+/// Whose prop `GetFightProperty` reads, `Self` when absent.
+///
+/// Written under the target.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum FightPropSource {
     #[default]
@@ -723,7 +735,9 @@ pub struct AffixStartParams {
     pub cd: DynamicFloat,
 }
 
-/// `AddServerBuff` and `RemoveServerBuff`; a `time` of 0 takes the buff row's own.
+/// `AddServerBuff` and `RemoveServerBuff`.
+///
+/// A `time` of 0 takes the buff row's own.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ServerBuffParams {
@@ -744,7 +758,9 @@ pub struct ShareCdSkillStartParams {
     pub share_cd_type: u32,
 }
 
-/// `ClearShareCD`, post-3.4; 7.2 scrambles the key, the skill row's `shareCDID`.
+/// `ClearShareCD`, post-3.4.
+///
+/// 7.2 scrambles the key, the skill row's `shareCDID`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct ClearShareCdParams {
@@ -752,7 +768,7 @@ pub struct ClearShareCdParams {
     pub share_cd_id: u32,
 }
 
-/// Official `ElementDefine::SUFFIX_REACTION_DAMAGE`; 7.2 builds `ElementAbility_*` keys with it.
+/// 7.2 builds `ElementAbility_*` keys with it.
 pub const REACTION_DAMAGE_SUFFIX: &str = "_BaseReactionDamage";
 
 /// `CopyGlobalValue`: the value under `src_key` on `src_target` into `dst_key` on the target.
@@ -785,7 +801,9 @@ impl From<CopyGlobalValueRaw> for CopyGlobalValueParams {
     }
 }
 
-/// `ModifyAvatarSkillCD`; 7.2's `LJGDCEHKPDC` and `NHNGMHMKHFE` have no recovered meaning.
+/// `ModifyAvatarSkillCD`.
+///
+/// 7.2's `LJGDCEHKPDC` and `NHNGMHMKHFE` have no recovered meaning.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ModifySkillCdParams {
@@ -820,12 +838,12 @@ pub struct LuaCallParams {
     pub param3: DynamicFloat,
 }
 
-/// Official `LuaCallType`; `Other` holds 7.2's additions.
+/// `Other` holds 7.2's additions.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum LuaCallType {
     #[default]
     Gadget,
-    /// Official spells it `OwnerGadegt`.
+    /// The data spells it `OwnerGadegt`.
     #[serde(rename = "OwnerGadegt", alias = "OwnerGadget")]
     OwnerGadget,
     FromGroup,
@@ -840,7 +858,9 @@ pub enum LuaCallType {
     Other,
 }
 
-/// `CreateGadget` and `CreateMovingPlatform`; the born position is the invoke payload's.
+/// `CreateGadget` and `CreateMovingPlatform`.
+///
+/// The born position is the invoke payload's.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CreateGadgetParams {
@@ -858,7 +878,7 @@ pub struct CreateGadgetParams {
     pub enable_rotation_offset: bool,
 }
 
-/// Official `TargetType`, the camp a created gadget takes against its owner.
+/// The camp a created gadget takes against its owner.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum CampTargetType {
     #[default]
@@ -882,7 +902,9 @@ pub struct SummonParams {
     pub summon_tag: u32,
     pub born_slot_index: u32,
     pub sight_group_with_owner: bool,
-    /// 7.2's key follows 3.4's `aliveByOwner`; `ODMJLJOHHCN` is set even where that is false.
+    /// 7.2's key follows 3.4's `aliveByOwner`.
+    ///
+    /// `ODMJLJOHHCN` is set even where that is false.
     #[serde(alias = "PJEGBFJJDOB")]
     pub alive_by_owner: bool,
     pub has_drop: bool,
@@ -893,7 +915,7 @@ pub struct SummonParams {
     pub affix_list: Vec<u32>,
 }
 
-/// Official `DynamicInt`: a `%key` or any non-number reads 0, as no ability value resolves it here.
+/// A `%key` or any non-number reads 0, as no ability value resolves it here.
 fn level_delta<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
     let value = Value::deserialize(deserializer)?;
 
@@ -965,7 +987,9 @@ pub struct CaptureTagsParams {
     pub capture_tags: Vec<u32>,
 }
 
-/// `varType` names a `RegionalPlayVarType`; the set's `varValue` or the add's `addValue`.
+/// `varType` names a `RegionalPlayVarType`.
+///
+/// The set's `varValue` or the add's `addValue`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RegionalPlayVarParams {
@@ -974,7 +998,9 @@ pub struct RegionalPlayVarParams {
     pub var_value: f32,
 }
 
-/// `AddClimateMeter`; `climateType` names a `JsonClimateType`.
+/// `AddClimateMeter`.
+///
+/// `climateType` names a `JsonClimateType`.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ClimateMeterParams {
@@ -991,7 +1017,7 @@ impl Default for ClimateMeterParams {
     }
 }
 
-/// `ChangeEnviroWeather`: a height area id, 0 for the entity's own, and an official climate code.
+/// `ChangeEnviroWeather`: a height area id, 0 for the entity's own, and a climate code.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct EnviroWeatherParams {
@@ -1029,7 +1055,9 @@ struct ValueParams {
 }
 
 impl ActionParams {
-    /// A server kind whose fields fail to parse is `Invalid`; every other kind is `None`.
+    /// A server kind whose fields fail to parse is `Invalid`.
+    ///
+    /// Every other kind is `None`.
     pub fn parse(kind: ActionKind, object: &Value) -> Self {
         let parsed = match kind {
             ActionKind::HealHp | ActionKind::ReviveAvatar => {
@@ -1311,7 +1339,7 @@ pub struct CostStaminaParams {
     pub cost_stamina_ratio: DynamicFloat,
 }
 
-/// `period` and `type` are not read: official adds once per client invoke.
+/// `period` and `type` are not read: energy is added once per client invoke.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReviveElemEnergyParams {
@@ -1391,14 +1419,16 @@ pub struct CreateGadgetOnKillParams {
     pub random_create: bool,
 }
 
-/// `ServerFinishWatcherMixin`; 7.2's `predicatesForeach` is not read, 3.4 has no such field.
+/// `ServerFinishWatcherMixin`.
+///
+/// 7.2's `predicatesForeach` is not read, 3.4 has no such field.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FinishWatcherParams {
     pub watcher_id: u32,
 }
 
-/// `modifierName` and `targetType` are not read: official's invoke handler ignores both.
+/// `modifierName` and `targetType` are not read: the invoke ignores both.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ModifySkillCdByModifierCountParams {
@@ -1407,7 +1437,9 @@ pub struct ModifySkillCdByModifierCountParams {
     pub cd_delta: DynamicFloat,
 }
 
-/// `ResistClimateMixin`: one entry of official `climate_resist_list_`; `type` is the avatar stage.
+/// `ResistClimateMixin`: one entry of the climate resist list.
+///
+/// `type` is the avatar stage.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ResistClimateParams {
@@ -1419,7 +1451,9 @@ pub struct ResistClimateParams {
     pub stage: AvatarStageType,
 }
 
-/// `ChangeSnezhnayaFrigidVarMixin`; the send interval only steers the client.
+/// `ChangeSnezhnayaFrigidVarMixin`.
+///
+/// The send interval only steers the client.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ChangeFrigidParams {
@@ -1429,7 +1463,9 @@ pub struct ChangeFrigidParams {
     pub priority: FrigidPriority,
 }
 
-/// The 7.0 client's `Level_0` to `Level_6`; a site that names none is `Level_0`.
+/// The 7.0 client's `Level_0` to `Level_6`.
+///
+/// A site that names none is `Level_0`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum FrigidPriority {
     #[default]
@@ -1449,7 +1485,9 @@ pub enum FrigidPriority {
     Level6,
 }
 
-/// Frigid's `Cost` moves the bar (energy first), the rest the energy; phlogiston's all the bar.
+/// Frigid's `Cost` moves the bar (energy first), the rest the energy.
+///
+/// Phlogiston's all the bar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum FrigidCostType {
     #[default]
@@ -1482,7 +1520,9 @@ impl Default for ChangePhlogistonParams {
     }
 }
 
-/// `HumanDragonCollabPickPhlogistonBallMixin`; no default, so a renamed key fails the parse.
+/// `HumanDragonCollabPickPhlogistonBallMixin`.
+///
+/// No default, so a renamed key fails the parse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub struct PickPhlogistonBallParams {
     #[serde(rename = "PHPBJNLNFGJ")]
@@ -1533,7 +1573,7 @@ pub struct AreaLevelOverrideParams {
     pub sets_world_level: bool,
 }
 
-/// Official `ClimateSourceType`: what moved the meter, the area's climate or an ability.
+/// What moved the meter, the area's climate or an ability.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ClimateSourceType {
     None,
@@ -1552,7 +1592,7 @@ pub enum ClimateTrendType {
     All,
 }
 
-/// Official `AvatarStageType`: which avatars of the team a resist counts for.
+/// Which avatars of the team a resist counts for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum AvatarStageType {
     #[default]

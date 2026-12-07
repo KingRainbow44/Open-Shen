@@ -11,7 +11,9 @@ pub struct BaseProps {
     pub defense: f32,
 }
 
-/// `base * curve(level)` per prop plus the promote row's `addProps`; `None` when a row is missing.
+/// `base * curve(level)` per prop plus the promote row's `addProps`.
+///
+/// `None` when a row is missing.
 pub fn avatar_base_props(
     t: &AvatarTables,
     avatar: AvatarId,
@@ -73,7 +75,9 @@ pub fn weapon_base_props(
     Some(props)
 }
 
-/// `base * curve(level)`, a base without a grow curve kept flat as official; `None` on a gap.
+/// `base * curve(level)`, a base without a grow curve kept flat.
+///
+/// `None` on a gap.
 pub fn monster_base_props(t: &MonsterTables, monster: MonsterId, level: u32) -> Option<BaseProps> {
     let row = t.monsters.get(monster)?;
     let curve = t.curves.get(level);

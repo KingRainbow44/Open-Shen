@@ -5,14 +5,18 @@ use crate::error::PackError;
 use crate::excel::quest::MainQuestRow;
 use crate::server::reliquary_weight::slots;
 
-/// `{"parentQuestId": 35, "videoKey": "1099511627781"}`; a string, as JSON numbers lose a u64.
+/// `{"parentQuestId": 35, "videoKey": "1099511627781"}`.
+///
+/// A string, as JSON numbers lose a u64.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct QuestVideoKeyRow {
     parent_quest_id: MainQuestId,
     #[serde(deserialize_with = "decimal_u64")]
     video_key: u64,
-    /// `"0123456789abcdef0123456789abcdef"`, sent as is; most rows omit it.
+    /// `"0123456789abcdef0123456789abcdef"`, sent as is.
+    ///
+    /// Most rows omit it.
     #[serde(default)]
     aes_key: Box<str>,
 }

@@ -4,7 +4,9 @@ use serde::Deserialize;
 use crate::excel::tower::{LocalTime, local_time};
 use crate::table::{Row, Table};
 
-/// `MailExcelConfigData`: the template's reward, lifetime and star; the client renders its text.
+/// `MailExcelConfigData`: the template's reward, lifetime and star.
+///
+/// The client renders its text.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MailRow {
@@ -41,7 +43,7 @@ impl Row for BirthdayMailRow {
     }
 }
 
-/// Official `findEffectiveBirthdayMailConfig`: the latest row in effect at `now`.
+/// The latest row in effect at `now`.
 pub fn effective_birthday_mail(
     rows: &Table<BirthdayMailRow>,
     now: UnixMillis,

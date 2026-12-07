@@ -59,7 +59,9 @@ pub struct ResourcePack {
 type AreaResult<T> = Option<Result<T, Vec<PackError>>>;
 
 impl ResourcePack {
-    /// Blocking; call from `spawn_blocking` in async code.
+    /// Blocking.
+    ///
+    /// Call from `spawn_blocking` in async code.
     pub fn load(config: &ResourcesConfig, areas: &[Area]) -> Result<Self, LoadError> {
         let pack = PackDir::open(config).map_err(|error| LoadError(vec![error]))?;
         Self::load_from(&pack, areas)
@@ -399,7 +401,9 @@ impl ResourcePack {
             .expect("gadget tables requested at startup")
     }
 
-    /// `None` only in a test pack built without them; startup always requests them.
+    /// `None` only in a test pack built without them.
+    ///
+    /// Startup always requests them.
     pub fn try_gadget(&self) -> Option<&GadgetTables> {
         self.gadget.as_ref()
     }
@@ -455,7 +459,9 @@ impl ResourcePack {
             .expect("ability tables requested at startup")
     }
 
-    /// `None` only in a test pack built without them; startup always requests them.
+    /// `None` only in a test pack built without them.
+    ///
+    /// Startup always requests them.
     pub fn try_ability(&self) -> Option<&AbilityTables> {
         self.ability.as_ref()
     }
@@ -491,7 +497,9 @@ impl ResourcePack {
             .expect("activity tables requested at startup")
     }
 
-    /// `None` only in a test pack built without them; startup always requests them.
+    /// `None` only in a test pack built without them.
+    ///
+    /// Startup always requests them.
     pub fn try_activity(&self) -> Option<&ActivityTables> {
         self.activity.as_ref()
     }
@@ -529,7 +537,9 @@ impl ResourcePack {
             .expect("role combat tables requested at startup")
     }
 
-    /// `None` only in a test pack built without them; startup always requests them.
+    /// `None` only in a test pack built without them.
+    ///
+    /// Startup always requests them.
     pub fn try_exploration(&self) -> Option<&ExplorationTables> {
         self.exploration.as_ref()
     }
@@ -546,7 +556,9 @@ impl ResourcePack {
             .expect("names tables requested at startup")
     }
 
-    /// References to rows that do not exist, by `<Table>.<field>`; the client's own data has them.
+    /// References to rows that do not exist, by `<Table>.<field>`.
+    ///
+    /// The client's own data has them.
     pub fn dangling_references(&self) -> BTreeMap<&'static str, usize> {
         let mut dangling = BTreeMap::new();
         let Some(avatar) = &self.avatar else {

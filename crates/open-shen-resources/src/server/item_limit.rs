@@ -6,14 +6,14 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::server::drop::DropCountLimits;
 
-/// Official `ItemIndexKey`: weapons and artifacts by rank, every other item by its id.
+/// Weapons and artifacts by rank, every other item by its id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ItemLimitKey {
     pub item_type: ItemType,
     pub index: u32,
 }
 
-/// Official `ItemLimitRefreshType`: when a limit type's counts start again.
+/// When a limit type's counts start again.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ItemLimitRefresh {
     #[default]
@@ -29,25 +29,29 @@ pub enum ItemLimitRefresh {
     Weekly,
 }
 
-/// Official `OutputLimitConfig`: one limit type's caps; a key without one is never capped.
+/// One limit type's caps.
+///
+/// A key without one is never capped.
 #[derive(Debug, Default, PartialEq)]
 pub struct OutputLimit {
     pub refresh: ItemLimitRefresh,
     pub caps: HashMap<ItemLimitKey, u32>,
-    /// Official `can_forbid_output_item_limit_config_map_`: rows setting `isForbidOutput`.
+    /// Rows setting `isForbidOutput`.
     pub forbiddable: HashSet<ItemLimitKey>,
-    /// Official `forbid_alert_item_limit_config_map_`: rows setting `isForbidAlert`.
+    /// Rows setting `isForbidAlert`.
     pub alert_free: HashSet<ItemLimitKey>,
-    /// Official `OutputControlLimitData`'s caps on how often the limit type itself hands out.
+    /// Caps on how often the limit type itself hands out.
     pub output_counts: DropCountLimits,
 }
 
-/// Official `ItemLimitExcelConfigMgr`'s output limits, by limit type; empty without the overlays.
+/// The output limits by limit type.
+///
+/// Empty without the overlays.
 #[derive(Debug, Default, PartialEq)]
 pub struct ItemLimits(pub HashMap<ItemLimitType, OutputLimit>);
 
 impl ItemLimits {
-    /// Official `findOutputLimitConfig`.
+    /// The output limit of a limit type.
     pub fn get(&self, limit: ItemLimitType) -> Option<&OutputLimit> {
         self.0.get(&limit)
     }
@@ -81,12 +85,12 @@ pub(crate) struct OutputControlLimitJson {
     history_limit: u32,
     #[serde(default)]
     activity_limit: u32,
-    /// Only mutes official's daily count error log, which nothing here writes.
+    /// Only mutes the daily count error log, which nothing here writes.
     #[serde(default, rename = "isForbidAlertOnDailyLimit")]
     _is_forbid_alert_on_daily_limit: bool,
 }
 
-/// Official `rewriteConfig`: a cap row whose limit type has no refresh row never refreshes.
+/// A cap row whose limit type has no refresh row never refreshes.
 pub(crate) fn item_limits(
     caps_path: &str,
     caps: Vec<ItemLimitJson>,
@@ -140,7 +144,7 @@ pub(crate) fn item_limits(
         }
     }
 
-    // Official `rewriteOutputLimitConfig`: only the forbid-all switch makes these zeros refuse.
+    // Only the forbid-all switch makes these zeros refuse.
     let closed = other_sources.into_iter().filter(|(_, allowed)| !allowed);
     for (key, _) in closed {
         for limit_type in &controlled {
@@ -152,7 +156,7 @@ pub(crate) fn item_limits(
     Ok(ItemLimits(limits))
 }
 
-/// 0 is none, as in the drop rows: the pack writes official's empty column as 0.
+/// 0 is none, as in the drop rows: the pack writes an empty column as 0.
 fn count_limit(count: u32) -> Option<u32> {
     (count > 0).then_some(count)
 }

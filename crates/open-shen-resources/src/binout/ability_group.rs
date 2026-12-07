@@ -12,7 +12,7 @@ use crate::pack::{Depth, PackDir, join};
 const ABILITY_GROUP_DIR: &str = "BinOutput/AbilityGroup";
 const TARGET_TYPE: &str = "abilityGroupTargetType";
 
-/// Every `BinOutput/AbilityGroup/**` group by name, as official `findAbilityGroupConfig`.
+/// Every `BinOutput/AbilityGroup/**` group by name.
 #[derive(Debug, Default)]
 pub struct AbilityGroupTable(BTreeMap<String, AbilityGroup>);
 

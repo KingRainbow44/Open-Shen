@@ -23,13 +23,17 @@ pub struct WeaponRow {
     pub awaken_costs: Vec<u32>,
     pub awaken_material: ItemId,
     pub initial_lock_state: u32,
-    /// Non-zero on weapons that can't be fed to another; absent means 0.
+    /// Non-zero on weapons that can't be fed to another.
+    ///
+    /// Absent means 0.
     pub enhance_rule: u32,
     pub destroy_rule: DestroyRule,
     /// Pairs with `destroy_return_material_count` by position.
     pub destroy_return_material: Vec<ItemId>,
     pub destroy_return_material_count: Vec<u32>,
-    /// The most the player may ever obtain; 0 caps nothing.
+    /// The most the player may ever obtain.
+    ///
+    /// 0 caps nothing.
     pub global_item_limit: u32,
 }
 

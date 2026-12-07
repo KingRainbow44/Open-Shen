@@ -8,9 +8,11 @@ use crate::table::{Row, Table};
 #[serde(rename_all = "camelCase", default)]
 pub struct NpcRow {
     pub id: NpcId,
-    /// The `NpcFirstMetExcelConfigData` id `MeetNpcReq` records; 0 for none.
+    /// The `NpcFirstMetExcelConfigData` id `MeetNpcReq` records.
+    ///
+    /// 0 for none.
     pub first_met_id: u32,
-    /// Official `getNpcOccupiedQuest`: a daily NPC a random step holds is occupied anywhere.
+    /// A daily NPC a random step holds is occupied anywhere.
     pub is_daily: bool,
 }
 
@@ -21,7 +23,9 @@ impl Row for NpcRow {
     }
 }
 
-/// `{"avatarID": 10000003, "id": 3, "subQuestIdList": [35802, 48606]}`; the server reads the id.
+/// `{"avatarID": 10000003, "id": 3, "subQuestIdList": [35802, 48606]}`.
+///
+/// The server reads the id.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct NpcFirstMetRow {
@@ -35,7 +39,7 @@ impl Row for NpcFirstMetRow {
     }
 }
 
-/// Official `checkConfig`: an NPC naming a first meeting the table lacks fails the load.
+/// An NPC naming a first meeting the table lacks fails the load.
 pub(crate) fn check_first_mets(
     path: &str,
     npcs: &[NpcRow],

@@ -16,7 +16,7 @@ const FIREWORKS_EXCEL: &str = "ExcelBinOutput/FireworksExcelConfigData.json";
 const FIREWORKS_LAUNCH_EXCEL: &str = "ExcelBinOutput/FireworksLaunchExcelConfigData.json";
 const WIDGET_ACTIVE_EXCEL: &str = "ExcelBinOutput/WidgetActiveExcelConfigData.json";
 
-/// Official `WidgetOccupyTag`: `ActionPanel` is the quick-use slot, `FlyAttach` the avatar one.
+/// `ActionPanel` is the quick-use slot, `FlyAttach` the avatar one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 pub enum WidgetOccupyTag {
     ActionPanel,
@@ -25,7 +25,7 @@ pub enum WidgetOccupyTag {
     Unknown,
 }
 
-/// Official `WidgetBusinessType`: an `Activity` widget is usable only where its active row says.
+/// An `Activity` widget is usable only where its active row says.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum WidgetBusinessType {
     #[default]
@@ -35,7 +35,9 @@ pub enum WidgetBusinessType {
     Unknown,
 }
 
-/// The lunch box's heal lists; official merges both into its heal set.
+/// The lunch box's heal lists.
+///
+/// Both merge into its heal set.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct HealMaterials {
@@ -43,7 +45,7 @@ pub struct HealMaterials {
     pub other_add_hp_materials: Vec<ItemId>,
 }
 
-/// One `widgetConfigMap` entry, official `ConfigBaseWidgetToy` and the fields its kinds read.
+/// One `widgetConfigMap` entry and the fields its kinds read.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WidgetRow {
@@ -108,7 +110,9 @@ pub struct WidgetRow {
     pub level_energy_limit_array: Vec<u32>,
     pub quick_use_open_level: u32,
     pub sky_crystal_detector_open_level: u32,
-    /// Absent from every 7.2 row; official reads 1 then.
+    /// Absent from every 7.2 row.
+    ///
+    /// Reads 1 then.
     pub quick_use_cost_energy: Option<u32>,
     /// The crystal toy's quick use spends this much of `meter_type`.
     pub energy_cost: f32,
@@ -126,7 +130,7 @@ pub struct WidgetRow {
     pub heal_materials: HealMaterials,
 }
 
-/// One `cdGroupConfigMap` entry, official `ConfigWidgetCdGroup`.
+/// One `cdGroupConfigMap` entry.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CdGroupRow {
@@ -137,7 +141,7 @@ pub struct CdGroupRow {
     pub is_under_time_scale: bool,
 }
 
-/// One `gadgetConfigMap` entry, official `ConfigWidgetGadget`: caps and where the gadget may stand.
+/// One `gadgetConfigMap` entry: caps and where the gadget may stand.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WidgetGadgetRow {
@@ -170,7 +174,9 @@ struct LegacyRow {
     type_name: String,
 }
 
-/// One `WidgetCameraScanExcelConfigData` row; 7.2's `gadgetIdList` has no 3.4 field, so is unread.
+/// One `WidgetCameraScanExcelConfigData` row.
+///
+/// 7.2's `gadgetIdList` has no 3.4 field, so is unread.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct CameraScanRow {
@@ -200,10 +206,10 @@ struct WidgetActiveRow {
     cities: Vec<u32>,
 }
 
-/// Official `WidgetActiveExcelConfig` and the sets `rewriteConfig` builds from it.
+/// The widget's active row and the sets built from it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WidgetActive {
-    /// Official `is_guest_can_activate`: active in another player's scene too.
+    /// Active in another player's scene too.
     pub guest_can_activate: bool,
     pub galleries: BTreeSet<u32>,
     pub regions: BTreeSet<(GroupId, ConfigId)>,
@@ -212,7 +218,7 @@ pub struct WidgetActive {
 }
 
 impl WidgetActive {
-    /// Official `rewriteConfig`: a region entry that is not two numbers fails the load.
+    /// A region entry that is not two numbers fails the load.
     fn from_row(row: WidgetActiveRow) -> Result<Self, String> {
         let mut regions = BTreeSet::new();
         for pair in row.regions.split(';').filter(|pair| !pair.is_empty()) {
@@ -239,7 +245,7 @@ pub struct WidgetTables {
     pub widgets: BTreeMap<ItemId, WidgetRow>,
     pub cd_groups: BTreeMap<u32, CdGroupRow>,
     pub gadgets: BTreeMap<GadgetId, WidgetGadgetRow>,
-    /// Official `camera_scan_id_map_`: (`cameraID`, entity config id) to the scan id.
+    /// (`cameraID`, entity config id) to the scan id.
     pub camera_scans: BTreeMap<(u32, u32), u32>,
     pub fireworks: BTreeMap<ItemId, FireworksRow>,
     pub fireworks_launch: Vec<FireworksLaunchRow>,
@@ -247,7 +253,9 @@ pub struct WidgetTables {
 }
 
 impl WidgetTables {
-    /// Any of the files may be absent; a pack with none loads empty.
+    /// Any of the files may be absent.
+    ///
+    /// A pack with none loads empty.
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let new = optional::<WidgetNewFile>(pack, WIDGET_NEW);
         let legacy = optional::<LegacyFile>(pack, WIDGET_LEGACY);
@@ -292,7 +300,7 @@ impl WidgetTables {
             widgets.insert(row.material, row);
         }
 
-        // Official `emplace`: a repeated pair keeps its first row.
+        // A repeated pair keeps its first row.
         let mut camera_scans = BTreeMap::new();
         for scan in scans {
             camera_scans
@@ -317,7 +325,7 @@ impl WidgetTables {
         self.widgets.get(&material)
     }
 
-    /// Official `findWidgetActiveExcelConfig`.
+    /// The widget's active row, if any.
     pub fn active(&self, material: ItemId) -> Option<&WidgetActive> {
         self.actives.get(&material)
     }
@@ -344,14 +352,14 @@ impl WidgetTables {
         rows.find(|row| row.launch_param_type == kind)
     }
 
-    /// Official `lunch_box_revive_material_set`, from every row that lists revive materials.
+    /// Every revive material listed by any row.
     pub fn lunch_box_revive(&self) -> BTreeSet<ItemId> {
         let rows = self.widgets.values();
         rows.flat_map(|row| row.revive_materials.iter().copied())
             .collect()
     }
 
-    /// Official `lunch_box_heal_material_set`: both heal lists of every row.
+    /// Both heal lists of every row.
     pub fn lunch_box_heal(&self) -> BTreeSet<ItemId> {
         let mut heal = BTreeSet::new();
         for row in self.widgets.values() {
@@ -373,7 +381,7 @@ impl FromIterator<WidgetRow> for WidgetTables {
     }
 }
 
-/// Keyed by material, the first row of one kept as official's `emplace`.
+/// Keyed by material, the first row of one kept.
 fn actives(
     path: &str,
     rows: Vec<WidgetActiveRow>,

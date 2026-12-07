@@ -22,7 +22,7 @@ pub struct WeatherAreaShape {
 }
 
 impl WeatherAreaShape {
-    /// Official `isGridIntersectLineSegment` against each edge: the cell is one of the border's.
+    /// Tests each edge: the cell is one of the border's.
     pub fn touches_cell(&self, low: Vec2, high: Vec2) -> bool {
         let points = &self.polygon.road_points;
         let corner = |x: f32, z: f32| Vec2::new(x, z);
@@ -32,7 +32,7 @@ impl WeatherAreaShape {
             let b = points[(index + 1) % points.len()];
             let (a, b) = (corner(a.x, a.z), corner(b.x, b.z));
 
-            // Official floods out from the edge, so a far cell on the edge's line never counts.
+            // The border floods out from the edge, so a far cell on the edge's line never counts.
             let apart = a.x.max(b.x) < low.x
                 || a.x.min(b.x) > high.x
                 || a.y.max(b.y) < low.y
@@ -46,13 +46,15 @@ impl WeatherAreaShape {
         })
     }
 
-    /// Always without `isUseHeightBorder`; with it, `bottom` to `top`, both inclusive.
+    /// Always without `isUseHeightBorder`.
+    ///
+    /// With it, `bottom` to `top`, both inclusive.
     pub fn holds_height(&self, y: f32) -> bool {
         !self.is_use_height_border || (self.bottom..=self.top).contains(&y)
     }
 }
 
-/// Official `sign`: zero within `f32::EPSILON`.
+/// Zero within `f32::EPSILON`.
 fn sign(value: f32) -> i8 {
     if value < -f32::EPSILON {
         -1
@@ -61,7 +63,7 @@ fn sign(value: f32) -> i8 {
     }
 }
 
-/// Official `isPointInsideGrid`, edges included.
+/// Edges included.
 fn in_box(low: Vec2, high: Vec2, point: Vec2) -> bool {
     sign(low.x - point.x) <= 0
         && sign(point.x - high.x) <= 0
@@ -69,19 +71,21 @@ fn in_box(low: Vec2, high: Vec2, point: Vec2) -> bool {
         && sign(point.y - high.y) <= 0
 }
 
-/// Official `isSegmentIntersect`; collinear segments always meet, as there.
+/// Collinear segments always meet.
 fn segments_meet(p1: Vec2, p2: Vec2, q1: Vec2, q2: Vec2) -> bool {
     straddles(p1, p2, q1, q2) && straddles(q1, q2, p1, p2)
 }
 
-/// Official `isInSegmentDifferentSide`: `q1` and `q2` lie apart across, or on, the line `p1 p2`.
+/// `q1` and `q2` lie apart across, or on, the line `p1 p2`.
 fn straddles(p1: Vec2, p2: Vec2, q1: Vec2, q2: Vec2) -> bool {
     let cross = |from: Vec2| (p1.x - from.x) * (p2.y - from.y) - (p1.y - from.y) * (p2.x - from.x);
     let (side1, side2) = (sign(cross(q1)), sign(cross(q2)));
     side1 == 0 || side2 == 0 || side1 != side2
 }
 
-/// `[{"area_id", "points": [{"x", "y"}], "isAccurateBorder", ...}]`; a point's `y` is world z.
+/// `[{"area_id", "points": [{"x", "y"}], "isAccurateBorder", ...}]`.
+///
+/// A point's `y` is world z.
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct WeatherAreaEntry {

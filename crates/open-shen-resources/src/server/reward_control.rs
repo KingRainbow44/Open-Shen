@@ -4,12 +4,14 @@ use serde::Deserialize;
 use crate::server::drop::{DropCountLimits, limit};
 use crate::table::Row;
 
-/// `Server/RewardOutputControl.json`: official 3.4 `RewardExcelConfig`'s server-only columns.
+/// `Server/RewardOutputControl.json`: 3.4's server-only reward columns.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(from = "RawRewardControlRow")]
 pub struct RewardControlRow {
     pub reward_id: RewardId,
-    /// Official `item_limit_type`, the limit type a grant must pass; `NONE` takes any.
+    /// The limit type a grant must pass.
+    ///
+    /// `NONE` takes any.
     pub source_type: ItemLimitType,
     pub count_limits: DropCountLimits,
 }

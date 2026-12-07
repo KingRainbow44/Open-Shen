@@ -1,4 +1,4 @@
-//! The fleur fair excels; the dungeon rows with official's two server columns when a pack has them.
+//! The fleur fair excels; the dungeon rows with the two server columns when a pack has them.
 
 use std::collections::BTreeMap;
 
@@ -22,11 +22,11 @@ pub struct FleurFairDungeonRow {
     pub initial_energy: u32,
     pub energy_limit: u32,
     pub success_reward_id: u32,
-    /// Official `getAvailableObtainCoinNum`'s cap on the tokens obtained while it is the latest.
+    /// The cap on the tokens obtained while it is the latest.
     pub obtain_coin_limit: u32,
-    /// Server column, official `gallery_config`: per room, gallery id to draw weight.
+    /// Server column: per room, gallery id to draw weight.
     pub gallery_weights: Vec<BTreeMap<u32, u32>>,
-    /// Server column, official `ability_group_config`: per `energyGradeList` entry, a uniform pool.
+    /// Server column: per `energyGradeList` entry, a uniform pool.
     pub ability_groups: Vec<Vec<u32>>,
 }
 
@@ -54,7 +54,9 @@ impl Row for FleurFairChapterRow {
     }
 }
 
-/// `FleurFairMiniGameExcelConfigData`; a balloon or fall minigame's `config_id` is its gallery.
+/// `FleurFairMiniGameExcelConfigData`.
+///
+/// A balloon or fall minigame's `config_id` is its gallery.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FleurFairMiniGameRow {
@@ -115,7 +117,9 @@ pub struct MusicInfoRow {
     #[serde(rename = "musicID")]
     pub music_id: u32,
     pub level_id: Vec<u32>,
-    /// One per difficulty; official's music game steps each one's predecessor.
+    /// One per difficulty.
+    ///
+    /// The music game steps each one's predecessor.
     pub watcher_list: Vec<u32>,
 }
 
@@ -127,7 +131,7 @@ impl Row for MusicInfoRow {
     }
 }
 
-/// Official `rewriteFleurFairDungeonConfig`: one non-empty pool per energy grade, when present.
+/// One non-empty pool per energy grade, when present.
 pub(crate) fn check_fleur_fair_dungeons(
     path: &str,
     rows: Vec<FleurFairDungeonRow>,

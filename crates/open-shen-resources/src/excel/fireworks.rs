@@ -21,7 +21,9 @@ pub enum FireworksReformParam {
     Other,
 }
 
-/// `FireworksLaunchParamType`; the dump spells the interval kinds `INTEVAL`.
+/// `FireworksLaunchParamType`.
+///
+/// The dump spells the interval kinds `INTEVAL`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum FireworksLaunchParam {
     #[default]
@@ -46,7 +48,9 @@ pub struct FireworksReformRow {
     #[serde(rename = "type")]
     pub kind: FireworksReformParam,
     pub is_can_reform: bool,
-    /// Min and max; absent on a param that cannot be reformed.
+    /// Min and max.
+    ///
+    /// Absent on a param that cannot be reformed.
     pub value_range: Vec<i32>,
     pub standard_value: i32,
 }
@@ -61,7 +65,7 @@ pub struct FireworksRow {
 }
 
 impl FireworksRow {
-    /// Official `removeEmptyElement`: a `None` entry is no param.
+    /// A `None` entry is no param.
     pub fn params(&self) -> impl Iterator<Item = &FireworksReformRow> {
         let params = self.reform_param_list.iter();
         params.filter(|param| param.kind != FireworksReformParam::None)

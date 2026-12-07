@@ -5,7 +5,9 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// One boss of a season and difficulty; server-only data.
+/// One boss of a season and difficulty.
+///
+/// Server-only data.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LeyLineFightRow {
@@ -27,7 +29,9 @@ pub struct LeyLineFightRow {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LeyLineFightMonster {
-    /// The team that met it, 1 for the first; 0 on a row from before teams were told apart.
+    /// The team that met it, 1 for the first.
+    ///
+    /// 0 on a row from before teams were told apart.
     #[serde(default)]
     pub round: u32,
     pub wave: u32,
@@ -57,7 +61,9 @@ impl Row for LeyLineFightRow {
     }
 }
 
-/// A season's popular characters; server-only data.
+/// A season's popular characters.
+///
+/// Server-only data.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LeyLinePopularAvatarRow {

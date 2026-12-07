@@ -48,7 +48,9 @@ pub struct AnecdoteConstRow {
 
 const GUIDE_PARENT_QUEST: &str = "ANECDOTE_GUIDE_PARENT_QUEST_ID";
 
-/// The parent quest whose finish opens anecdotes; `None` when the row is absent or not a number.
+/// The parent quest whose finish opens anecdotes.
+///
+/// `None` when the row is absent or not a number.
 pub(crate) fn guide_parent_quest(rows: &[AnecdoteConstRow]) -> Option<MainQuestId> {
     let row = rows.iter().find(|row| row.name == GUIDE_PARENT_QUEST)?;
     row.param.parse().ok().map(MainQuestId)

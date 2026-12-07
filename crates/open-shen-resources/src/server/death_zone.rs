@@ -6,7 +6,7 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::table::{Row, Table};
 
-/// Official `ConfigDeathZone`: `{"id": 330101, "isDefaultOpen": true, "groupList": [133301142]}`.
+/// `{"id": 330101, "isDefaultOpen": true, "groupList": [133301142]}`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DeathZoneConfig {
@@ -30,7 +30,7 @@ impl Row for DeathZoneConfig {
     }
 }
 
-/// Official `rewriteDeathZoneConfig` refuses a group two zones list, so a script finds one zone.
+/// A group two zones list is refused, so a script finds one zone.
 pub(crate) fn check_death_zones(
     path: &str,
     rows: Vec<DeathZoneConfig>,

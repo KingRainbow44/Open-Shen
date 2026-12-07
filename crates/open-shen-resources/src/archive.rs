@@ -11,17 +11,23 @@ use crate::error::PackError;
 use crate::manifest::MANIFEST_PATH;
 use crate::pack::Depth;
 
-/// Largest decompressed entry; must stay above the pack's largest file, `TalkExcelConfigData`.
+/// Largest decompressed entry.
+///
+/// Must stay above the pack's largest file, `TalkExcelConfigData`.
 pub(crate) const MAX_ENTRY_BYTES: u64 = 256 << 20;
 
-/// All declared sizes summed; must stay above a whole pack, as `read_scripts` holds every script.
+/// All declared sizes summed.
+///
+/// Must stay above a whole pack, as `read_scripts` holds every script.
 pub(crate) const MAX_PACK_BYTES: u64 = 2 << 30;
 
 /// A pack inside a `.zip`, at its root or under its one top-level folder.
 pub(crate) struct ZipPack {
     // One lock for every area thread: decompression queues, parsing stays parallel.
     archive: Mutex<ZipArchive<File>>,
-    /// Pack-relative name to archive index; directory entries keep their trailing `/`.
+    /// Pack-relative name to archive index.
+    ///
+    /// Directory entries keep their trailing `/`.
     entries: BTreeMap<String, usize>,
 }
 
@@ -146,7 +152,9 @@ impl ZipPack {
     }
 }
 
-/// Bars `/x`, `x/../y`, `x/./y`, `x//y` and `x\y`; a trailing `/` marks a directory entry.
+/// Bars `/x`, `x/../y`, `x/./y`, `x//y` and `x\y`.
+///
+/// A trailing `/` marks a directory entry.
 fn is_confined(name: &str) -> bool {
     let name = name.strip_suffix('/').unwrap_or(name);
     !name.contains('\\')
@@ -261,7 +269,9 @@ pub(crate) mod tests {
         }
     }
 
-    /// Writer-made names patched in place; the writer refuses what these tests need.
+    /// Writer-made names patched in place.
+    ///
+    /// The writer refuses what these tests need.
     fn patched(bytes: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
         assert_eq!(from.len(), to.len());
         let mut bytes = bytes;

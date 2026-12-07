@@ -30,7 +30,9 @@ impl Row for CharAmusementLevelRow {
     }
 }
 
-/// `ActivityCharAmusementStageExcelConfigData`; a random stage has no `levelList`.
+/// `ActivityCharAmusementStageExcelConfigData`.
+///
+/// A random stage has no `levelList`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CharAmusementStageRow {
@@ -47,7 +49,9 @@ impl Row for CharAmusementStageRow {
     }
 }
 
-/// `ActivityCharAmusementOverallExcelConfigData`; its dungeon and level pool are server-only.
+/// `ActivityCharAmusementOverallExcelConfigData`.
+///
+/// Its dungeon and level pool are server-only.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CharAmusementOverallRow {
@@ -82,7 +86,7 @@ impl CharAmusementTables {
         [self.levels.len(), self.stages.len(), self.overall.len()]
     }
 
-    /// Official `findLevelConfigByGalleryId`.
+    /// The level config of a gallery.
     pub fn level_of_gallery(&self, gallery_id: u32) -> Option<&CharAmusementLevelRow> {
         self.levels.iter().find(|row| row.gallery_id == gallery_id)
     }

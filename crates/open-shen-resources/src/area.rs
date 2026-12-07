@@ -249,7 +249,7 @@ const EXCLUSIVE_RULE_OVERLAY: &str = "Server/ExclusiveRule.json";
 const GAMEPLAY_RECOMMENDATION_OVERLAY: &str = "Server/GameplayRecommendation.json";
 const AVATAR_INAPPROPRIATE_NAME_EXCEL: &str =
     "ExcelBinOutput/AvatarInappropriateNameExcelConfigData.json";
-/// Official `FetterExcelConfigMgr` merges these five into one fetter list.
+/// Merged into one fetter list.
 const FETTER_EXCELS: [&str; 5] = [
     "ExcelBinOutput/FettersExcelConfigData.json",
     "ExcelBinOutput/FetterInfoExcelConfigData.json",
@@ -504,9 +504,13 @@ pub struct AvatarTables {
     pub player_levels: Table<PlayerLevelRow>,
     pub open_states: Table<OpenStateRow>,
     pub costumes: Table<AvatarCostumeRow>,
-    /// Optional; without it a trial with no costume of its own wears the default outfit.
+    /// Optional.
+    ///
+    /// Without it a trial with no costume of its own wears the default outfit.
     pub replace_costumes: Table<AvatarReplaceCostumeRow>,
-    /// Optional; without it an extra prop item adds nothing.
+    /// Optional.
+    ///
+    /// Without it an extra prop item adds nothing.
     pub extra_props: Table<AvatarExtraPropRow>,
     pub flycloaks: Table<AvatarFlycloakRow>,
     /// Keyed by world level, 0 included.
@@ -527,7 +531,9 @@ pub struct AvatarTables {
     pub extra_levels: Table<AvatarExtraLevelRow>,
     pub ability_groups: AbilityGroupTable,
     pub trials: Table<TrialAvatarRow>,
-    /// Keyed by level; `trial_template` picks one.
+    /// Keyed by level.
+    ///
+    /// `trial_template` picks one.
     pub trial_templates: Table<TrialAvatarTemplateRow>,
     pub trial_reliquaries: Table<TrialReliquaryRow>,
     /// Keyed by level.
@@ -542,11 +548,17 @@ pub struct AvatarTables {
     /// Optional: the quest renames of things that are not avatars, in the same columns.
     pub misc_renames: Table<AvatarRenameRow>,
     pub inappropriate_names: Table<AvatarInappropriateNameRow>,
-    /// Optional, server-only; without it every object is usable on every platform.
+    /// Optional, server-only.
+    ///
+    /// Without it every object is usable on every platform.
     pub exclusive_rules: Table<ExclusiveRuleRow>,
-    /// Optional, server-only; without it every recommendation is refused.
+    /// Optional, server-only.
+    ///
+    /// Without it every recommendation is refused.
     pub recommendations: Table<GameplayRecommendationRow>,
-    /// Optional, server-only; without it a duplicate falls back to 7.2's rule.
+    /// Optional, server-only.
+    ///
+    /// Without it a duplicate falls back to 7.2's rule.
     pub card_changes: Table<AvatarCardChangeRow>,
 }
 
@@ -572,38 +584,58 @@ pub struct ItemTables {
     /// Keyed by rank and level.
     pub reliquary_levels: Table<ReliquaryLevelRow>,
     pub reliquary_sets: Table<ReliquarySetRow>,
-    /// Optional, server-only; without it no artifact main stat is guaranteed.
+    /// Optional, server-only.
+    ///
+    /// Without it no artifact main stat is guaranteed.
     pub main_prop_guarantees: Table<MainPropGuaranteeRow>,
     /// Weapon refinements and artifact set bonuses.
     pub equip_affixes: Table<EquipAffixRow>,
-    /// In excel order, which official's weighted pick walks.
+    /// In excel order, which the weighted pick walks.
     pub reliquary_powerups: Vec<ReliquaryPowerupRow>,
     pub buffs: Table<BuffRow>,
     pub share_cds: Table<ShareCdRow>,
-    /// Expiring materials, from the optional server overlay; a material without a row never expires.
+    /// Expiring materials, from the optional server overlay.
+    ///
+    /// A material without a row never expires.
     pub material_deletes: Table<MaterialDeleteRow>,
-    /// Official item output caps, from the optional server overlays; empty caps nothing.
+    /// Item output caps, from the optional server overlays.
+    ///
+    /// Empty caps nothing.
     pub item_limits: ItemLimits,
-    /// What each item delivered to the miracle ring is worth; absent loads empty.
+    /// What each item delivered to the miracle ring is worth.
+    ///
+    /// Absent loads empty.
     pub miracle_rings: Table<MiracleRingRow>,
     pub miracle_ring_drops: Table<MiracleRingDropRow>,
 }
 
 #[derive(Debug, Default)]
 pub struct DropTables {
-    /// Both drop overlays in one id space; empty when the pack has neither.
+    /// Both drop overlays in one id space.
+    ///
+    /// Empty when the pack has neither.
     pub drops: Table<DropRow>,
     pub rewards: Table<RewardRow>,
-    /// Official 3.4's reward limit types and counts; a reward without a row passes uncounted.
+    /// Reward limit types and counts.
+    ///
+    /// A reward without a row passes uncounted.
     pub reward_controls: Table<RewardControlRow>,
     pub mails: Table<MailRow>,
-    /// Optional; without it no birthday mail is sent.
+    /// Optional.
+    ///
+    /// Without it no birthday mail is sent.
     pub birthday_mails: Table<BirthdayMailRow>,
-    /// Chest drop tags; empty when the pack has none.
+    /// Chest drop tags.
+    ///
+    /// Empty when the pack has none.
     pub chest_drops: ChestDrops,
-    /// Community drops for chests their script left without one; empty when the pack has none.
+    /// Community drops for chests their script left without one.
+    ///
+    /// Empty when the pack has none.
     pub chest_drop_fixes: ChestDropFixes,
-    /// Monster drop tags, official `findMonsterDropConfig`; empty when the pack has none.
+    /// Monster drop tags.
+    ///
+    /// Empty when the pack has none.
     pub monster_drop_tags: ChestDrops,
     pub subfields: SubfieldDrops,
 }
@@ -612,7 +644,9 @@ pub struct DropTables {
 pub struct GadgetTables {
     pub gadgets: Table<GadgetRow>,
     pub gathers: Table<GatherRow>,
-    /// Optional; home plant trees read it.
+    /// Optional.
+    ///
+    /// Home plant trees read it.
     pub gather_bundles: Table<GatherBundleRow>,
     pub interacts: Table<GadgetInteractRow>,
     pub props: Table<GadgetPropRow>,
@@ -620,7 +654,7 @@ pub struct GadgetTables {
     pub curves: Table<GadgetCurveRow>,
     /// Empty when the pack has no `BinOutput/Gadget`.
     pub configs: GadgetConfigs,
-    /// The optional `Server/GadgetController.json`: official `server_script`, absent in 7.2.
+    /// The optional `Server/GadgetController.json`, absent in 7.2.
     pub controllers: Table<GadgetControllerRow>,
     pub chains: Table<GadgetChainRow>,
     /// The fishing tables are optional: a pack without them has no fish pools.
@@ -630,9 +664,13 @@ pub struct GadgetTables {
     pub fish_drops: Table<FishDropRow>,
     pub fish_stocks: Table<FishStockRow>,
     pub fish_baits: Table<FishBaitRow>,
-    /// Optional; without it no hit tree drops wood.
+    /// Optional.
+    ///
+    /// Without it no hit tree drops wood.
     pub tree_drops: Table<TreeDropRow>,
-    /// Optional; the feature tag vehicle contents read it.
+    /// Optional.
+    ///
+    /// The feature tag vehicle contents read it.
     pub vehicles: Table<VehicleRow>,
     pub snezhnaya_trains: SnezhnayaTrainTables,
 }
@@ -650,7 +688,9 @@ pub struct MonsterTables {
     pub affixes: Table<MonsterAffixRow>,
     pub multi_players: Table<EntityMultiPlayerRow>,
     pub env_animal_gathers: Table<EnvAnimalGatherRow>,
-    /// File order; official keeps the first row of an `envType`.
+    /// File order.
+    ///
+    /// The first row of an `envType` wins.
     pub env_animal_weights: Vec<EnvAnimalWeightRow>,
     pub captures: Table<CaptureRow>,
     /// Keyed by capture type, `CaptureTag::capture_type`.
@@ -672,34 +712,53 @@ pub struct DungeonTables {
     pub dailies: Table<DailyDungeonRow>,
     pub dungeons: Table<DungeonRow>,
     pub entries: Table<DungeonEntryRow>,
-    /// Official `dungeon_level_config_map`: each level config id's configs in file order.
+    /// Each level config id's configs in file order.
     pub level_entities: MultiTable<DungeonLevelEntityRow>,
     pub passes: Table<DungeonPassRow>,
     pub serials: Table<DungeonSerialRow>,
     pub rosters: Table<DungeonRosterRow>,
     /// Optional: a pack without it lists no element trial on the map.
     pub element_trials: Table<DungeonElementChallengeRow>,
-    /// General match teams; with the mp plays, beside the dungeons multi's pools size from.
+    /// General match teams.
+    ///
+    /// With the mp plays, beside the dungeons multi's pools size from.
     pub matches: Table<MatchRow>,
     pub mp_play_matches: Table<MpPlayMatchRow>,
-    /// Scene play entries, keyed by entry id; optional, a pack without them opens no scene play.
+    /// Scene play entries, keyed by entry id.
+    ///
+    /// Optional, a pack without them opens no scene play.
     pub mp_play_groups: Table<MpPlayGroupRow>,
-    /// Keyed by play type code; optional, as the entries; an unknown type's row is skipped.
+    /// Keyed by play type code.
+    ///
+    /// Optional, as the entries.
+    /// An unknown type's row is skipped.
     pub mp_play_scores: Table<MpPlayScoreRow>,
-    /// Keyed by index; optional, as the entries.
+    /// Keyed by index.
+    ///
+    /// Optional, as the entries.
     pub mp_play_ability_groups: Table<MpPlayAbilityGroupRow>,
-    /// Keyed by watcher id; optional, as the entries.
+    /// Keyed by watcher id.
+    ///
+    /// Optional, as the entries.
     pub mp_play_watchers: Table<MpPlayWatcherRow>,
     /// Keyed by refusal count.
     pub match_punishes: Table<MatchPunishRow>,
-    /// One per dungeon sub type; `MatchNewRuleSpecifiedExcelConfigData` is empty in 7.2.
+    /// One per dungeon sub type.
+    ///
+    /// `MatchNewRuleSpecifiedExcelConfigData` is empty in 7.2.
     pub match_new_rules: Vec<MatchNewRuleRow>,
     pub drafts: Table<DraftRow>,
-    /// Scene minigames; 051's galleries run in dungeons and the big world alike.
+    /// Scene minigames.
+    ///
+    /// 051's galleries run in dungeons and the big world alike.
     pub galleries: Table<GalleryRow>,
-    /// One per listed play type; optional, a type it lacks keeps its control group loaded.
+    /// One per listed play type.
+    ///
+    /// Optional, a type it lacks keeps its control group loaded.
     pub multistages: Vec<MultistageRow>,
-    /// The optional `Server/StrengthenBasePoint.json`; official 3.4's, no newer dungeon.
+    /// The optional `Server/StrengthenBasePoint.json`.
+    ///
+    /// 3.4 data only, no newer dungeon.
     pub strengthen_bases: Table<StrengthenBasePointRow>,
     /// The optional `Server/StrengthenPoint.json`.
     pub strengthen_points: Table<StrengthenPointRow>,
@@ -772,9 +831,13 @@ pub struct TowerTables {
     /// Keyed by reward group and floor index.
     pub rewards: Table<TowerRewardRow>,
     pub buffs: Table<TowerBuffRow>,
-    /// Keyed by last period's best floor index; a repeated one fails the load, as official.
+    /// Keyed by last period's best floor index.
+    ///
+    /// A repeated one fails the load.
     pub skip_floors: Table<TowerSkipFloorRow>,
-    /// The optional `Server/TowerScheduleOverride.json`; empty when the pack has none.
+    /// The optional `Server/TowerScheduleOverride.json`.
+    ///
+    /// Empty when the pack has none.
     pub overrides: Table<TowerScheduleOverride>,
 }
 
@@ -804,9 +867,13 @@ pub struct ExplorationTables {
     pub revise_level_grows: Table<ReviseLevelGrowRow>,
     /// Keyed by city and level.
     pub city_levelups: Table<CityLevelupRow>,
-    /// The optional `Server/ConfigDeathZone.json`; empty when the pack has none.
+    /// The optional `Server/ConfigDeathZone.json`.
+    ///
+    /// Empty when the pack has none.
     pub death_zones: Table<DeathZoneConfig>,
-    /// The optional `Server/ConfigRegionalPlay.json`; empty when the pack has none.
+    /// The optional `Server/ConfigRegionalPlay.json`.
+    ///
+    /// Empty when the pack has none.
     pub regional_plays: RegionalPlayConfigs,
     pub dungeon_map_areas: Table<DungeonMapAreaRow>,
     pub explore_materials: Table<ExploreMaterialRow>,
@@ -841,7 +908,9 @@ pub struct ExplorationTables {
     pub michiae_anti_erosions: Table<MichiaeAntiErosionRow>,
     /// Optional, as no other table needs it.
     pub michiae_erosion_areas: Table<MichiaeErosionAreaRow>,
-    /// Keyed by death zone level, level 0 a row; optional, as no other table needs it.
+    /// Keyed by death zone level, level 0 a row.
+    ///
+    /// Optional, as no other table needs it.
     pub death_region_levels: Table<DeathRegionLevelRow>,
     /// Keyed by offering and level.
     pub offering_levels: Table<OfferingLevelRow>,
@@ -854,7 +923,9 @@ pub struct ExplorationTables {
     pub tribe_levels: Table<TribeLevelRow>,
     pub tribe_explores: Table<TribeExploreRow>,
     pub tribe_quests: Table<TribeQuestRow>,
-    /// Keyed by tribe and entrance; optional, as no other table needs it.
+    /// Keyed by tribe and entrance.
+    ///
+    /// Optional, as no other table needs it.
     pub tribe_entrances: Table<TribeEntranceRow>,
     /// Optional, as no other table needs it.
     pub natlan_bounty_regions: Table<NatlanBountyRegionRow>,
@@ -874,7 +945,7 @@ pub struct SceneTables {
     pub points: HashMap<SceneId, ScenePoints>,
     /// `dungeon_entrances` of `points`.
     pub dungeon_entrances: BTreeMap<DungeonId, PointId>,
-    /// Official `ConfigFishpondScenePoint` local entities, by scene and local entity id.
+    /// Fishpond local entities, by scene and local entity id.
     pub fishpond_points: HashMap<(SceneId, u32), FishpondPoint>,
     pub world_areas: Table<WorldAreaRow>,
     /// Optional: without it the player world's main scene falls back to scene 3.
@@ -893,7 +964,9 @@ pub struct SceneTables {
     /// Keyed by city id.
     pub cities: Table<CityRow>,
     pub triggers: Table<TriggerRow>,
-    /// Keyed by `area_id`; one `weather_area_id` can name several rows.
+    /// Keyed by `area_id`.
+    ///
+    /// One `weather_area_id` can name several rows.
     pub weathers: Table<WeatherRow>,
     /// Several rows per template, one per climate rolled from.
     pub weather_templates: Vec<WeatherTemplateRow>,
@@ -904,7 +977,9 @@ pub struct SceneTables {
     pub world_area_shapes: HashMap<SceneId, WorldAreaShapes>,
     /// Empty when the pack has no `BinOutput/Scene/LevelLayout`.
     pub level_layouts: HashMap<SceneId, LevelLayout>,
-    /// The 7.1-era set; empty when the pack has no `BinOutput/Scene/PointArray`.
+    /// The 7.1-era set.
+    ///
+    /// Empty when the pack has no `BinOutput/Scene/PointArray`.
     pub point_arrays: ScenePointArrays,
     /// Empty when the pack has no `BinOutput/Scene/SceneNpcBorn`.
     pub npc_born: HashMap<SceneId, NpcBornGroups>,
@@ -920,14 +995,18 @@ pub struct SceneTables {
     pub climate: ClimateConfig,
     /// Empty when the pack has no `Scripts/Scene`.
     pub common_polygons: HashMap<SceneId, CommonPolygons>,
-    /// Only scenes with a `scene<N>_open_area.json`; the 7.2 pack's scene 3 one predates its map.
+    /// Only scenes with a `scene<N>_open_area.json`.
+    ///
+    /// The 7.2 pack's scene 3 one predates its map.
     pub open_areas: HashMap<SceneId, SceneOpenArea>,
     pub team_resonances: Table<TeamResonanceRow>,
     /// Keyed by the member's avatar id.
     pub hexenzirkel_topics: Table<HexenzirkelTopicRow>,
     /// Keyed by a block entry's `refresh_id`.
     pub refresh_policies: Table<RefreshPolicyRow>,
-    /// Viewpoints one-off against their script; empty when the pack has none.
+    /// Viewpoints one-off against their script.
+    ///
+    /// Empty when the pack has none.
     pub viewpoint_oneoffs: ViewpointOneoffs,
     /// Empty when the pack has no `Server/TeamAbilityZone.json`.
     pub team_ability_zones: TeamAbilityZones,
@@ -1180,14 +1259,14 @@ impl AvatarTables {
         ]
     }
 
-    /// Official `isIpValidAvatarName`'s list: `name` is refused for that rename.
+    /// The rename's inappropriate-name list: `name` is refused for that rename.
     pub fn is_inappropriate_name(&self, rename_id: u32, name: &str) -> bool {
         self.inappropriate_names.iter().any(|row| {
             row.rename_ids.contains(&rename_id) && row.names.iter().any(|listed| listed == name)
         })
     }
 
-    /// Official `isExclusiveObjectCanUse`: an object no rule names is usable everywhere.
+    /// An object no rule names is usable everywhere.
     pub fn exclusive_object_can_use(
         &self,
         rule_type: ExclusiveRuleType,
@@ -1201,7 +1280,7 @@ impl AvatarTables {
         rule.is_none_or(|rule| rule.exclusive_platform.admits(platform_type))
     }
 
-    /// Official `findTrialAvatarTemplateConfig`: the highest template level at or below `level`.
+    /// The highest template level at or below `level`.
     pub fn trial_template(&self, level: u32) -> Option<&TrialAvatarTemplateRow> {
         self.trial_templates
             .iter()
@@ -1542,7 +1621,7 @@ impl MonsterTables {
         load.finish(tables)
     }
 
-    /// Official `getCreatureDescribeId`: an animal's own id, else digits 2 to 6 of the id.
+    /// An animal's own id, else digits 2 to 6 of the id.
     pub fn creature_describe_id(&self, monster_id: MonsterId) -> Option<u32> {
         if self.animal_describes.contains(monster_id.0) {
             return Some(monster_id.0);
@@ -1550,12 +1629,16 @@ impl MonsterTables {
         self.type_describe(monster_id).map(|row| row.id)
     }
 
-    /// Official `getMonsterTypeId` then `findMonsterDescribeExcelConfig`; never an animal's.
+    /// The monster's type describe row.
+    ///
+    /// Never an animal's.
     pub fn type_describe(&self, monster_id: MonsterId) -> Option<&MonsterDescribeRow> {
         self.describes.get(monster_type_id(monster_id)?)
     }
 
-    /// Official `getCurrentMonsterDropTag` of a poly drop type; `None` for any other monster.
+    /// The drop tag of a poly drop type.
+    ///
+    /// `None` for any other monster.
     pub fn poly_drop_tag(
         &self,
         monster_id: MonsterId,
@@ -1565,7 +1648,7 @@ impl MonsterTables {
             .drop_tag(monster_type_id(monster_id)?, value)
     }
 
-    /// Official `getMonsterTagsSet`: the monster's non-zero capture types.
+    /// The monster's non-zero capture types.
     pub fn capture_tags(&self, monster: MonsterId) -> BTreeSet<u32> {
         let Some(row) = self.captures.get(monster) else {
             return BTreeSet::new();
@@ -1591,7 +1674,7 @@ impl MonsterTables {
     }
 }
 
-/// Official `getMonsterTypeId`: digits 2 to 6 of the id.
+/// Digits 2 to 6 of the id.
 fn monster_type_id(monster_id: MonsterId) -> Option<u32> {
     monster_id.0.to_string().get(1..6)?.parse().ok()
 }
@@ -1815,7 +1898,9 @@ impl RoleCombatTables {
     }
 }
 
-/// The overlay's key is the act's with its `levelId`; a level listed twice for one act is refused.
+/// The overlay's key is the act's with its `levelId`.
+///
+/// A level listed twice for one act is refused.
 fn unique_act_levels(
     path: &str,
     rows: Vec<RoleCombatActRow>,
@@ -1972,7 +2057,7 @@ impl ExplorationTables {
         ]
     }
 
-    /// Official `getInvestigateionMonsterCategory`: the first handbook enemy row listing it.
+    /// The first handbook enemy row listing it.
     pub fn monster_category(&self, monster_id: MonsterId) -> Option<MonsterCategory> {
         let mut enemies = self.investigation_monsters.iter();
         let enemy = enemies.find(|enemy| enemy.monster_id_list.contains(&monster_id))?;
@@ -2047,27 +2132,29 @@ impl DungeonTables {
         load.finish(tables)
     }
 
-    /// Official `getStrengthenPoint`: 0 for a type, rank or level without a row.
+    /// 0 for a type, rank or level without a row.
     pub fn strengthen_point(&self, point_type: StrengthenPointType, rank: u32, level: u32) -> u32 {
         let row = self.strengthen_points.get((point_type, rank, level));
         row.map_or(0, |row| row.point)
     }
 
-    /// Official `findMpPlayIdByGroupId`'s entry: the one whose activate or open groups hold it.
+    /// The play entry whose activate or open groups hold `group`.
     pub fn mp_play_entry_of_group(&self, group: GroupId) -> Option<&MpPlayGroupRow> {
         self.mp_play_groups
             .iter()
             .find(|row| row.holds_group(group))
     }
 
-    /// Always the play's first entry; no play in the 7.2 data has a second to pick from.
+    /// Always the play's first entry.
+    ///
+    /// No play in the 7.2 data has a second to pick from.
     pub fn mp_play_entry(&self, play_id: u32) -> Option<&MpPlayGroupRow> {
         self.mp_play_groups
             .iter()
             .find(|row| row.play_id == play_id)
     }
 
-    /// Official `findAbilityGroupVecByPlayId`: every entry of the play lists its own indices.
+    /// Every entry of the play lists its own indices.
     pub fn mp_play_ability_groups_of(&self, play_id: u32) -> Vec<&MpPlayAbilityGroupRow> {
         let entries = self
             .mp_play_groups
@@ -2080,7 +2167,7 @@ impl DungeonTables {
             .collect()
     }
 
-    /// Official `getBattleWatcherIdByMpPlayId` past `findWatcherConfig`: none disused, by priority.
+    /// The play's watchers that are not disused, by priority.
     pub fn mp_play_watchers_of(&self, play_id: u32) -> Vec<&MpPlayWatcherRow> {
         let mut rows: Vec<&MpPlayWatcherRow> = self
             .mp_play_watchers
@@ -2092,7 +2179,7 @@ impl DungeonTables {
         rows
     }
 
-    /// Official `findDungeonEntryConfig`: the entry row standing on the scene's point.
+    /// The entry row standing on the scene's point.
     pub fn entry_at(&self, scene_id: SceneId, point_id: PointId) -> Option<&DungeonEntryRow> {
         self.entries
             .iter()
@@ -2330,14 +2417,14 @@ impl SceneTables {
 }
 
 impl SceneTables {
-    /// Official `findWeatherTemplate` and its `climate_prob_map` entry for `weather_type`.
+    /// The weather template and its climate probability entry for `weather_type`.
     pub fn weather_template(&self, name: &str, weather_type: &str) -> Option<&WeatherTemplateRow> {
         self.weather_templates
             .iter()
             .find(|row| row.template_name == name && row.weather_type == weather_type)
     }
 
-    /// Official `getLevelTagSeriesId`: the series whose subgroups list `tag`.
+    /// The series whose subgroups list `tag`.
     pub fn level_tag_series(&self, tag: u32) -> Option<&LevelTagGroupsRow> {
         self.level_tag_groups.iter().find(|row| {
             row.level_tag_group_list
@@ -2346,7 +2433,7 @@ impl SceneTables {
         })
     }
 
-    /// Official `getLevelTagSeriesGroupPair`: the series id and the index of `tag`'s subgroup.
+    /// The series id and the index of `tag`'s subgroup.
     pub fn level_tag_subgroup(&self, tag: u32) -> Option<(u32, usize)> {
         let row = self.level_tag_series(tag)?;
         let index = row
@@ -2377,14 +2464,16 @@ impl SceneTables {
         Some(row.scene_id)
     }
 
-    /// Official `findFirstLevelWorldAreaConfig`, keyed by `areaID1` alone.
+    /// Keyed by `areaID1` alone.
     pub fn first_level_area(&self, area_id: u32) -> Option<&WorldAreaRow> {
         self.world_areas
             .iter()
             .find(|row| row.area_type == WorldAreaType::Level1 && row.area_id1 == area_id)
     }
 
-    /// Official `getTerrainType` of a level 2 area; `None` without its row.
+    /// The terrain type of a level 2 area.
+    ///
+    /// `None` without its row.
     pub fn terrain_type(&self, level2_area_id: u32) -> AreaTerrainType {
         self.world_areas
             .iter()
@@ -2392,12 +2481,12 @@ impl SceneTables {
             .map_or(AreaTerrainType::None, |row| row.terrain_type)
     }
 
-    /// Official `findWorldExcelConfig` then its `main_scene_id`.
+    /// The `main_scene_id` of the world's row.
     pub fn main_scene_of(&self, world_id: u32) -> Option<SceneId> {
         self.worlds.get(world_id).map(|row| row.main_scene_id)
     }
 
-    /// Official `findSceneTriggerId`; a scan, as 7.2 has 184 rows.
+    /// A scan: the table is small.
     pub fn trigger_id(&self, scene_id: SceneId, group_id: GroupId, name: &str) -> Option<u32> {
         self.triggers
             .iter()
@@ -2450,7 +2539,9 @@ fn level_layouts(load: &mut AreaLoad) -> HashMap<SceneId, LevelLayout> {
     layouts
 }
 
-/// Every `Scripts/Scene/**/scene<N><suffix>` file by scene; none without `Scripts/Scene`.
+/// Every `Scripts/Scene/**/scene<N><suffix>` file by scene.
+///
+/// None without `Scripts/Scene`.
 fn scene_files<T: DeserializeOwned>(load: &mut AreaLoad, suffix: &str) -> HashMap<SceneId, T> {
     let mut files = HashMap::new();
     if !load.pack.exists(SCENE_SCRIPTS_DIR) {

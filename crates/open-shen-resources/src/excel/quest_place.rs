@@ -3,7 +3,9 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `QuestPlaceConfigData`: a place and the steps that use it; many 7.2 rows list none.
+/// `QuestPlaceConfigData`: a place and the steps that use it.
+///
+/// Many 7.2 rows list none.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct QuestPlaceRow {

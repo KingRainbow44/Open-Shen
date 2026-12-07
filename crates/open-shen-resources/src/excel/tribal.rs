@@ -6,13 +6,17 @@ use super::hunting::HuntingDifficulty;
 use super::item_counts;
 use crate::table::Row;
 
-/// `TribalReputationExcelConfigData`: one Natlan tribe; post-3.4, its rules are recovered.
+/// `TribalReputationExcelConfigData`: one Natlan tribe.
+///
+/// Post-3.4, its rules are recovered.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TribeRow {
     pub tribe_id: u32,
     pub city_id: u32,
-    /// An official `OpenStateType` name; no 7.2 id is known for the tribal ones.
+    /// An `OpenStateType` name.
+    ///
+    /// No 7.2 id is known for the tribal ones.
     pub open_state: String,
     pub explore_area_vec: Vec<u32>,
     /// The item a reward grants to pay this tribe's exp.
@@ -70,7 +74,9 @@ impl Row for TribeExploreRow {
     }
 }
 
-/// `TribalReputationQuestExcelConfigData`; rows have no id, so the parent quest keys them.
+/// `TribalReputationQuestExcelConfigData`.
+///
+/// Rows have no id, so the parent quest keys them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TribeQuestRow {
@@ -94,7 +100,9 @@ pub struct TribeEntranceRow {
     pub tribe_id: u32,
     #[serde(rename = "CLBLDHDHKDE")]
     pub entrance: ReputationEntrance,
-    /// Padding dropped; every cond must hold.
+    /// Padding dropped.
+    ///
+    /// Every cond must hold.
     #[serde(deserialize_with = "entrance_conds")]
     pub cond_vec: Vec<EntranceCond>,
 }
@@ -133,7 +141,9 @@ impl Row for CityTotalRewardRow {
 pub struct NatlanBountyRegionRow {
     pub id: u32,
     pub city_id: u32,
-    /// `HuntingV2MonsterBundleExcelConfigData` ids; one on every 7.2 row.
+    /// `HuntingV2MonsterBundleExcelConfigData` ids.
+    ///
+    /// One on every 7.2 row.
     #[serde(rename = "GKBGLPFNIHO")]
     pub bundle_ids: Vec<u32>,
     /// The board's group, named by the difficulty pick.

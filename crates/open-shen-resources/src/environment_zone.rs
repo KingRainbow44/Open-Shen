@@ -3,16 +3,16 @@ use serde::Deserialize;
 
 use crate::binout::world_area::{AreaPolygon, WorldAreaShapes};
 
-/// `ZONE_AMBUSH_MONSTER`, the bit official `CreateMonsterFaceAvatar` asks for.
+/// `ZONE_AMBUSH_MONSTER`, the bit an ambush monster spawn asks for.
 pub const ZONE_AMBUSH_MONSTER: u32 = 8;
 
-/// `ZONE_ANIMAL`, the bit official `SceneEnvAnimalComp::randomAnimal` asks for.
+/// `ZONE_ANIMAL`, the bit env animal spawning asks for.
 pub const ZONE_ANIMAL: u32 = 1;
 
-/// `ZONE_RAND_TASK`, one of the bits official `SceneEncounterComp` asks for.
+/// `ZONE_RAND_TASK`, one of the bits encounter spawning asks for.
 pub const ZONE_RAND_TASK: u32 = 2;
 
-/// `ZONE_RAND_QUEST`, the other bit official `SceneEncounterComp` asks for.
+/// `ZONE_RAND_QUEST`, the other bit encounter spawning asks for.
 pub const ZONE_RAND_QUEST: u32 = 4;
 
 /// `Scripts/Scene/<N>/scene<N>_environment.json`, in file order.
@@ -29,7 +29,7 @@ pub struct EnvironmentZone {
     pub bottom: f32,
     pub top: f32,
     pub is_use_height_range: bool,
-    /// Official `zoneBitType`, which the files lack: the OR of their `eventTypeList`.
+    /// The files lack it: the OR of their `eventTypeList`.
     pub zone_bits: u32,
     /// `ENVIRONMENT_GRASS` and the like, an `EnvAnimalWeightExcelConfigData` row.
     pub env_type: String,
@@ -39,17 +39,19 @@ pub struct EnvironmentZone {
     pub refresh_time_s: u32,
     /// The zone level a random task here takes its revise level and drop from.
     pub level: u32,
-    /// `RAND_TASK_CONTENT_CLEANUP` and the like; empty picks from `task_ids` instead.
+    /// `RAND_TASK_CONTENT_CLEANUP` and the like.
+    ///
+    /// Empty picks from `task_ids` instead.
     pub task_type: String,
     pub task_ids: Vec<u32>,
     pub choose_possible_point: bool,
     pub possible_points: Vec<Vec3>,
-    /// Official `random_quest_entrance_id_list`; empty takes the random quest const's entrance.
+    /// Empty takes the random quest const's entrance.
     pub random_quest_entrance_ids: Vec<u32>,
 }
 
 impl EnvironmentZones {
-    /// Official `findConfigEnvironmentZone`: the first zone of `area_id` sharing a bit of `bits`.
+    /// The first zone of `area_id` sharing a bit of `bits`.
     pub fn find(&self, area_id: u32, pos: Vec3, bits: u32) -> Option<&EnvironmentZone> {
         self.position(area_id, pos, bits)
             .map(|index| &self.zones[index])
@@ -76,7 +78,7 @@ impl EnvironmentZones {
         }
     }
 
-    /// `find`'s zone as its file index, official's `index`.
+    /// `find`'s zone as its file index.
     pub fn position(&self, area_id: u32, pos: Vec3, bits: u32) -> Option<usize> {
         self.zones.iter().position(|zone| {
             zone.area_id == area_id
@@ -108,7 +110,9 @@ struct ZoneEntry {
     random_quest_entrance_id_list: Vec<u32>,
 }
 
-/// A map point; its `y` is the world's z.
+/// A map point.
+///
+/// Its `y` is the world's z.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct PlanePoint {
@@ -152,7 +156,7 @@ impl From<Vec<ZoneEntry>> for EnvironmentZones {
     }
 }
 
-/// Official 3.4 `EnvZoneEventType`; the 7.2 client holds the same values.
+/// The 7.2 client holds the same values.
 fn zone_bit(name: &str) -> u32 {
     match name {
         "ZONE_ANIMAL" => ZONE_ANIMAL,

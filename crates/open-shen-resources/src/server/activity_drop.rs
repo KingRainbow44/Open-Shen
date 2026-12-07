@@ -5,7 +5,9 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 
-/// Official `NewActivityDropType` with its parsed `dropParam`; ordered as official sorts a row.
+/// The drop subject with its parsed `dropParam`.
+///
+/// Rows are ordered by it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ActivityDropSubject {
     MonsterId(MonsterId),
@@ -16,7 +18,7 @@ pub enum ActivityDropSubject {
     ClimateArea(u32),
 }
 
-/// One official `NewActivityDropExcelConfig` row.
+/// One new activity drop row.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ActivityDropRow {
     pub activity_id: u32,
@@ -26,7 +28,7 @@ pub struct ActivityDropRow {
     pub drop_id: DropId,
 }
 
-/// Official `ActivityDropIndexNode`'s cond set and level drop.
+/// A drop node's cond set and level drop.
 #[derive(Debug, PartialEq)]
 struct DropNode {
     conds: Vec<u32>,
@@ -34,12 +36,14 @@ struct DropNode {
     drop_id: DropId,
 }
 
-/// Official `NewActivityDropExcelConfig` by activity; empty without `Server/NewActivityDrop.json`.
+/// New activity drops by activity.
+///
+/// Empty without `Server/NewActivityDrop.json`.
 #[derive(Debug, Default, PartialEq)]
 pub struct ActivityDrops(HashMap<u32, BTreeMap<BTreeSet<ActivityDropSubject>, DropNode>>);
 
 impl ActivityDrops {
-    /// Official `rewriteNewActivityDropExcelConfig`: a later row on the same subjects replaces one.
+    /// A later row on the same subjects replaces one.
     pub fn from_rows(rows: Vec<ActivityDropRow>) -> Self {
         let mut drops = Self::default();
         for row in rows {
@@ -60,7 +64,7 @@ impl ActivityDrops {
         drops
     }
 
-    /// Official `findActivityDrop`: rows whose subjects the creature all has, by drop id.
+    /// Rows whose subjects the creature all has, by drop id.
     pub fn find(
         &self,
         activity: u32,
@@ -125,7 +129,9 @@ enum ActivityDropType {
     ClimateArea,
 }
 
-/// Official `NONE` subjects are skipped; a numeric type with a non-numeric param fails the load.
+/// `NONE` subjects are skipped.
+///
+/// A numeric type with a non-numeric param fails the load.
 pub(crate) fn activity_drops(
     path: &str,
     rows: Vec<ActivityDropJson>,

@@ -185,7 +185,9 @@ pub enum GcgElement {
     Unknown,
 }
 
-/// One `Gcg_DeclaredValueSet` entry; numeric kinds, 7.2's scrambled names too, keep their number.
+/// One `Gcg_DeclaredValueSet` entry.
+///
+/// Numeric kinds, 7.2's scrambled names too, keep their number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "$type")]
 pub enum GcgDeclaredValue {
@@ -317,7 +319,9 @@ pub struct GcgCardRow {
     #[serde(deserialize_with = "nonzero")]
     pub choose_target_list: Vec<u32>,
     pub is_can_obtain: bool,
-    /// The `GCG_TOKEN_*` name of the token its card shows; empty when unset.
+    /// The `GCG_TOKEN_*` name of the token its card shows.
+    ///
+    /// Empty when unset.
     pub token_to_show: String,
     #[serde(
         rename = "persistEffectConstraintSkillIdList",
@@ -346,7 +350,7 @@ pub enum GcgChooseCamp {
     Unknown,
 }
 
-/// `GCGChooseExcelConfigData` `condList[].type`, as official `isTargetCardCondValid` reads them.
+/// `GCGChooseExcelConfigData` `condList[].type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum GcgChooseCondType {
@@ -372,7 +376,9 @@ pub struct GcgChooseCond {
     pub value: u32,
 }
 
-/// `GCGChooseExcelConfigData` `sortList[].type`; 7.2 names 3.4's `HP_0` `HP`.
+/// `GCGChooseExcelConfigData` `sortList[].type`.
+///
+/// 7.2 names 3.4's `HP_0` `HP`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum GcgChooseSortType {
@@ -394,7 +400,9 @@ pub struct GcgChooseSort {
     pub tag: String,
 }
 
-/// What one `chooseTargetList` entry of a card may pick; empty `{}` padding is dropped.
+/// What one `chooseTargetList` entry of a card may pick.
+///
+/// Empty `{}` padding is dropped.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgChooseRow {
@@ -462,7 +470,9 @@ impl Row for GcgSkillRow {
     }
 }
 
-/// An NPC deck; 7.2 boss decks hold one to four characters and often no cards.
+/// An NPC deck.
+///
+/// 7.2 boss decks hold one to four characters and often no cards.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgDeckRow {
@@ -474,7 +484,9 @@ pub struct GcgDeckRow {
     pub reserve: Vec<GcgDeckReserveRow>,
 }
 
-/// A reserve entry; an empty one (`{}`) is padding.
+/// A reserve entry.
+///
+/// An empty one (`{}`) is padding.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgDeckReserveRow {
@@ -490,7 +502,9 @@ impl Row for GcgDeckRow {
     }
 }
 
-/// 7.2's scrambled keys, located by value; `turnTime` is named by the 7.2 client.
+/// 7.2's scrambled keys, located by value.
+///
+/// `turnTime` is named by the 7.2 client.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgRuleRow {
@@ -499,7 +513,9 @@ pub struct GcgRuleRow {
     pub element_reaction_list: Vec<u32>,
     pub init_time_out: u32,
     pub disconnect_time_out: u32,
-    /// The first side's opening hand; 5 on every 7.2 row, as is the second side's.
+    /// The first side's opening hand.
+    ///
+    /// 5 on every 7.2 row, as is the second side's.
     #[serde(alias = "AGHKEPGNNDE")]
     pub first_draw_num: u32,
     #[serde(alias = "NMIOMMNKBEF")]
@@ -551,14 +567,18 @@ pub struct GcgGameRow {
     /// The player's fixed deck, 0 when the player brings their own.
     pub card_group_id: u32,
     pub enemy_card_group_id: u32,
-    /// `AI`, `PVE` or `PVE_ABC`; empty on player against player games.
+    /// `AI`, `PVE` or `PVE_ABC`.
+    ///
+    /// Empty on player against player games.
     pub game_type: String,
     pub init_hand: GcgInitHand,
     /// The Heated Battle Mode rule set a festival match plays (7.2 only).
     pub mode_type: GcgFestivalMode,
     /// No reroll after the roll: 7.2 sets it on festival, journey AI and puzzle games.
     pub is_ignore_dice_phase: bool,
-    /// Set with `is_ignore_redraw` on every row; which scrambled key is which is unrecovered.
+    /// Set with `is_ignore_redraw` on every row.
+    ///
+    /// Which scrambled key is which is unrecovered.
     #[serde(alias = "CMPDMHLLKPF")]
     pub is_ignore_deck_shuffle: bool,
     #[serde(alias = "PPJGIDMKFIE")]
@@ -606,7 +626,9 @@ impl Row for GcgCardFaceRow {
     }
 }
 
-/// A card back, or with the same columns a table field; the default one has no id.
+/// A card back, or with the same columns a table field.
+///
+/// The default one has no id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgDeckCosmeticRow {
@@ -640,7 +662,9 @@ impl Row for GcgDeckStorageRow {
     }
 }
 
-/// One `condList` entry; `GCG_LEVEL` or `FINISH_LEVEL_CHALLENGE`.
+/// One `condList` entry.
+///
+/// `GCG_LEVEL` or `FINISH_LEVEL_CHALLENGE`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgLevelCond {
@@ -699,7 +723,7 @@ impl Row for GcgGameRewardRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgChallengeRow {
     pub id: u32,
-    /// `GCG_CHALLENGE_ROUND_NUM` and the other official `GCGChallengeType` names.
+    /// `GCG_CHALLENGE_ROUND_NUM` and the other `GCGChallengeType` names.
     #[serde(rename = "type")]
     pub challenge_type: String,
     pub param_list: Vec<String>,
@@ -816,7 +840,9 @@ impl Row for GcgOtherLevelRow {
     }
 }
 
-/// Keyed by Invokation level; the top level has no `exp`.
+/// Keyed by Invokation level.
+///
+/// The top level has no `exp`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgLevelRow {
@@ -887,9 +913,13 @@ impl Row for GcgProficiencyRewardRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgMatchRow {
     pub id: u32,
-    /// The game a lone player's AI fallback plays; server data, 0 without it.
+    /// The game a lone player's AI fallback plays.
+    ///
+    /// Server data, 0 without it.
     pub ai_game_id: u32,
-    /// Official 3.4's AI seat pictures, misspelt as there; server data, empty without it.
+    /// 3.4's AI seat pictures, misspelt as there.
+    ///
+    /// Server data, empty without it.
     pub ai_profile_pictrue_list: Vec<u32>,
 }
 
@@ -901,7 +931,9 @@ impl Row for GcgMatchRow {
     }
 }
 
-/// One arena schedule; both times are the region's wall clock, `end_time` its last second.
+/// One arena schedule.
+///
+/// Both times are the region's wall clock, `end_time` its last second.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GcgArenaScheduleRow {
@@ -920,7 +952,9 @@ impl Row for GcgArenaScheduleRow {
     }
 }
 
-/// The arena's one value row; its other three numbers are unnamed.
+/// The arena's one value row.
+///
+/// Its other three numbers are unnamed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GcgArenaValueRow {
@@ -950,7 +984,9 @@ pub struct GcgPveChallengeRow {
     pub id: u32,
     pub schedule_id: u32,
     pub level_list: Vec<GcgPveLevel>,
-    /// The challenge affixes, then the skill affixes; the start picks one of each or 0.
+    /// The challenge affixes, then the skill affixes.
+    ///
+    /// The start picks one of each or 0.
     #[serde(rename = "DBHGLFOFDIE")]
     pub affix_lists: Vec<Vec<u32>>,
 }
@@ -1005,7 +1041,9 @@ pub enum GcgFestivalMode {
 }
 
 impl GcgFestivalMode {
-    /// The rule sets Open Shen runs; multi refuses a game of any other, matching its match.
+    /// The rule sets Open Shen runs.
+    ///
+    /// Multi refuses a game of any other, matching its match.
     pub const fn is_built(self) -> bool {
         matches!(
             self,
@@ -1023,7 +1061,9 @@ impl GcgFestivalMode {
         matches!(self, Self::Pick | Self::RushPick)
     }
 
-    /// `GCGFestivalModeType`'s number, as invites and watcher params name a mode; 0 for none.
+    /// `GCGFestivalModeType`'s number, as invites and watcher params name a mode.
+    ///
+    /// 0 for none.
     pub const fn number(self) -> u32 {
         match self {
             Self::None | Self::Unknown => 0,
@@ -1059,7 +1099,9 @@ impl Row for GcgFestivalRow {
     }
 }
 
-/// A PvE challenge's level; `id` is a game id.
+/// A PvE challenge's level.
+///
+/// `id` is a game id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GcgPveLevel {
@@ -1098,7 +1140,9 @@ pub struct GcgPveStageRow {
     /// A `GCGGameExcelConfigData` id.
     #[serde(rename = "FJDFELKKGJG")]
     pub game_id: u32,
-    /// An Endless Swarm stage's round count, 3 to 5; puzzle rows have none.
+    /// An Endless Swarm stage's round count, 3 to 5.
+    ///
+    /// Puzzle rows have none.
     #[serde(rename = "MIAEMIBMCNM", default)]
     pub rounds: u32,
 }
@@ -1130,7 +1174,9 @@ impl Row for GcgPveInfiniteScoreRow {
     }
 }
 
-/// A reward watcher of a card game PvE challenge or stage; the activity row lists only the last's.
+/// A reward watcher of a card game PvE challenge or stage.
+///
+/// The activity row lists only the last's.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GcgPveRewardRow {
@@ -1208,7 +1254,9 @@ pub struct GcgPickStageRow {
     pub id: u32,
     pub normal_level_id: u32,
     pub hard_level_id: u32,
-    /// The stage's eight pick group ids; its three other lists are not read.
+    /// The stage's eight pick group ids.
+    ///
+    /// Its three other lists are not read.
     #[serde(rename = "DKJKEBIACBM")]
     pub candidates: Vec<u32>,
 }
@@ -1221,7 +1269,7 @@ impl Row for GcgPickStageRow {
     }
 }
 
-/// Anything but a character guest is official's normal guest.
+/// Anything but a character guest is a normal guest.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum GcgWeekNpcType {
     #[serde(rename = "WEEK_NPC_NORMAL")]
@@ -1255,7 +1303,7 @@ pub struct GcgWeekLevelRow {
 }
 
 impl GcgWeekLevelRow {
-    /// Official `getWeekNpcLevelId`: the level of the highest cond `gcg_level` reaches, else 0.
+    /// The level of the highest cond `gcg_level` reaches, else 0.
     pub fn level_at(&self, gcg_level: u32) -> u32 {
         self.level_cond_list
             .iter()
@@ -1282,7 +1330,9 @@ pub struct GcgWeekNpcRefresh {
     pub weight: u32,
 }
 
-/// Scrambled on 7.2, located by value; `gcgLevel` equals `dailyRefreshCount` on both 7.2 rows.
+/// Scrambled on 7.2, located by value.
+///
+/// `gcgLevel` equals `dailyRefreshCount` on both 7.2 rows.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgWeekRefreshRow {
@@ -1304,7 +1354,9 @@ impl Row for GcgWeekRefreshRow {
     }
 }
 
-/// One tavern seating; which point list is the basic one is a candidate, located by value.
+/// One tavern seating.
+///
+/// Which point list is the basic one is a candidate, located by value.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgSceneDistributionRow {
@@ -1402,7 +1454,9 @@ impl GcgLimits {
 pub struct GcgTables {
     pub characters: Table<GcgCharRow>,
     pub cards: Table<GcgCardRow>,
-    /// The optional `GCGChooseExcelConfigData`; only the NPC's card targets read it.
+    /// The optional `GCGChooseExcelConfigData`.
+    ///
+    /// Only the NPC's card targets read it.
     pub chooses: Table<GcgChooseRow>,
     pub skills: Table<GcgSkillRow>,
     pub decks: Table<GcgDeckRow>,
@@ -1430,7 +1484,9 @@ pub struct GcgTables {
     /// Keyed by character card id.
     pub proficiency_rewards: Table<GcgProficiencyRewardRow>,
     pub matches: Table<GcgMatchRow>,
-    /// The optional `Server/Gcg/MatchName.json`, every match's AI seat names; empty without it.
+    /// The optional `Server/Gcg/MatchName.json`, every match's AI seat names.
+    ///
+    /// Empty without it.
     pub match_names: Vec<GcgMatchNameRow>,
     pub arena_schedules: Table<GcgArenaScheduleRow>,
     pub arena_values: Table<GcgArenaValueRow>,
@@ -1447,7 +1503,9 @@ pub struct GcgTables {
     pub pve_puzzle_rewards: Table<GcgPveRewardRow>,
     pub pick_groups: Table<GcgPickGroupRow>,
     pub pick_stages: Table<GcgPickStageRow>,
-    /// The optional `GCGDeckCardExcelConfigData`; only a pick draft's random cards read it.
+    /// The optional `GCGDeckCardExcelConfigData`.
+    ///
+    /// Only a pick draft's random cards read it.
     pub deck_cards: Table<GcgDeckCardRow>,
     /// Keyed by activity schedule id.
     pub festivals: Table<GcgFestivalRow>,
@@ -1458,27 +1516,45 @@ pub struct GcgTables {
     pub scene_points: Table<GcgScenePointRow>,
     pub scene_const_npcs: Table<GcgSceneConstNpcRow>,
     pub limits: GcgLimits,
-    /// The optional `Server/Gcg/CardLimit.json`; a card without a row has no copy limit.
+    /// The optional `Server/Gcg/CardLimit.json`.
+    ///
+    /// A card without a row has no copy limit.
     pub card_limits: Table<GcgCardLimitRow>,
-    /// The optional `Server/Gcg/CardPreview.json`; a card without a row is never previewed.
+    /// The optional `Server/Gcg/CardPreview.json`.
+    ///
+    /// A card without a row is never previewed.
     pub card_previews: Table<GcgCardPreviewRow>,
-    /// The optional `Server/Gcg/PveIntention.json`; a game without rows sends no intentions.
+    /// The optional `Server/Gcg/PveIntention.json`.
+    ///
+    /// A game without rows sends no intentions.
     pub pve_intentions: Table<GcgPveIntentionRow>,
-    /// The optional `Server/GCGPickDraft.json`; a journey stage without a row has no draft.
+    /// The optional `Server/GCGPickDraft.json`.
+    ///
+    /// A journey stage without a row has no draft.
     pub pick_drafts: Table<GcgPickDraftRow>,
-    /// The optional `Server/Gcg/DeckAi.json`; a deck without a row plays the default AI tree.
+    /// The optional `Server/Gcg/DeckAi.json`.
+    ///
+    /// A deck without a row plays the default AI tree.
     pub deck_ais: Table<GcgDeckAiRow>,
     /// The optional `Server/Gcg/CardAi.json`.
     pub card_ais: Table<GcgCardAiRow>,
     /// The optional `Server/Gcg/RuleAi.json`.
     pub rule_ais: Table<GcgRuleAiRow>,
-    /// The optional `Server/Gcg/SkillAi.json`; a skill without a row is never held back.
+    /// The optional `Server/Gcg/SkillAi.json`.
+    ///
+    /// A skill without a row is never held back.
     pub skill_ais: Table<GcgSkillAiRow>,
-    /// Raw `Server/Gcg/Ai/<name>.xml` behaviour trees by file stem; empty without the folder.
+    /// Raw `Server/Gcg/Ai/<name>.xml` behaviour trees by file stem.
+    ///
+    /// Empty without the folder.
     pub ai_trees: BTreeMap<String, Box<[u8]>>,
-    /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`; empty without the folder.
+    /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`.
+    ///
+    /// Empty without the folder.
     pub scripts: BTreeMap<String, Box<[u8]>>,
-    /// `BinOutput/GCG/Gcg_DeclaredValueSet` by `skillJson`; empty without the folder.
+    /// `BinOutput/GCG/Gcg_DeclaredValueSet` by `skillJson`.
+    ///
+    /// Empty without the folder.
     pub declared_values: BTreeMap<String, BTreeMap<i32, GcgDeclaredValue>>,
 }
 
@@ -1625,7 +1701,7 @@ impl GcgTables {
         ids
     }
 
-    /// Official `getWeekRefreshExcelConfig`: the row with the highest `gcgLevel` up to `level`.
+    /// The row with the highest `gcgLevel` up to `level`.
     pub fn week_refresh(&self, level: u32) -> Option<&GcgWeekRefreshRow> {
         self.week_refreshes
             .iter()
@@ -1722,7 +1798,9 @@ fn scripts(pack: &PackDir, errors: &mut Vec<PackError>) -> BTreeMap<String, Box<
     })
 }
 
-/// Each `<dir>/*<extension>` file by stem; `None` when the pack lacks the folder.
+/// Each `<dir>/*<extension>` file by stem.
+///
+/// `None` when the pack lacks the folder.
 fn raw_files(
     pack: &PackDir,
     dir: &str,

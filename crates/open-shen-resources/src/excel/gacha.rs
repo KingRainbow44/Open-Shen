@@ -4,7 +4,7 @@ use serde::Deserialize;
 use crate::excel::item_counts;
 use crate::table::Row;
 
-/// Official `GachaType`, plus the 7.2 chronicled wish, which has no 3.4 code.
+/// Plus the 7.2 chronicled wish, which has no 3.4 code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 pub enum GachaType {
     #[serde(rename = "GACHA_TYPE_NEWBIE")]
@@ -25,7 +25,9 @@ pub enum GachaType {
     SpecialActivityAvatar,
     #[serde(rename = "GACHA_TYPE_ACTIVITY_CITY")]
     ActivityCity,
-    /// Any other name; the gacha crate drops such a banner with `warn!`.
+    /// Any other name.
+    ///
+    /// The gacha crate drops such a banner with `warn!`.
     #[serde(other)]
     Unknown,
 }
@@ -65,7 +67,7 @@ impl GachaType {
     }
 }
 
-/// Official `GachaItemParentType`: the star rarity a roll picks first.
+/// The star rarity a roll picks first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 pub enum GachaItemParentType {
     #[serde(rename = "GACHA_ITEM_PARENT_S5")]
@@ -155,7 +157,7 @@ impl GachaItemType {
     }
 }
 
-/// Official `GachaGuaranteeType`.
+/// When a guarantee applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum GuaranteeKind {
     #[serde(rename = "GACHA_GUARANTEE_SPECIFIED_COUNT")]
@@ -170,7 +172,7 @@ pub enum GuaranteeKind {
     NCountWithChilds,
 }
 
-/// Official `GachaGuaranteeResetType`.
+/// When a guarantee resets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum GuaranteeReset {
     #[serde(rename = "GACHA_GUARANTEE_RESET_NONE")]
@@ -179,7 +181,7 @@ pub enum GuaranteeReset {
     ScheduleChange,
 }
 
-/// Official `GachaUpConfig`: `prob` is in thousandths, as the 3.4 database held it.
+/// `prob` is in thousandths, as the 3.4 database held it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaUpRow {
@@ -190,7 +192,9 @@ pub struct GachaUpRow {
     pub items: Vec<ItemId>,
 }
 
-/// One parent type of a `GACHA_GUARANTEE_LOOP_COUNT` rule; `itemTypes` only for `_WITH_CHILDS`.
+/// One parent type of a `GACHA_GUARANTEE_LOOP_COUNT` rule.
+///
+/// `itemTypes` only for `_WITH_CHILDS`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaRuleWeight {
@@ -201,13 +205,15 @@ pub struct GachaRuleWeight {
     pub item_types: Vec<GachaItemType>,
 }
 
-/// Official `GachaRuleExcelConfig`, its string params typed by kind.
+/// A gacha rule row, its string params typed by kind.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaRuleRow {
-    /// Official `gacha_rule_id`: pity counters follow it across banners and reruns.
+    /// Pity counters follow it across banners and reruns.
     pub id: u32,
-    /// Lowest first; the first rule that fires decides the pull.
+    /// Lowest first.
+    ///
+    /// The first rule that fires decides the pull.
     pub priority: u32,
     #[serde(rename = "gachaGuaranteeType")]
     pub kind: GuaranteeKind,
@@ -237,7 +243,9 @@ impl Row for GachaRuleRow {
     }
 }
 
-/// Official `GachaNewbieDataConfig`'s costs and limit; the first ten-pull may cost less.
+/// The newbie costs and limit.
+///
+/// The first ten-pull may cost less.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaNewbieCost {
@@ -250,7 +258,7 @@ pub struct GachaNewbieCost {
     pub gacha_times_limit: u32,
 }
 
-/// Official `GachaScheduleConfig` without its window, which operator calendar entries give.
+/// A banner without its window, which operator calendar entries give.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaBannerRow {
@@ -258,7 +266,7 @@ pub struct GachaBannerRow {
     pub gacha_type: GachaType,
     #[serde(rename = "gachaSortId")]
     pub sort_id: u32,
-    /// A ten-pull costs ten times `costItemNum`, as official.
+    /// A ten-pull costs ten times `costItemNum`.
     pub cost_item_id: ItemId,
     pub cost_item_num: u32,
     #[serde(rename = "gachaPoolId")]
@@ -305,7 +313,9 @@ pub struct GachaPoolRow {
     pub item_id: ItemId,
     pub item_type: GachaItemType,
     pub weight: u32,
-    /// Percent; the result card flashes when `below(100)` lands under it.
+    /// Percent.
+    ///
+    /// The result card flashes when `below(100)` lands under it.
     #[serde(default)]
     pub flash_card_prob: u32,
 }
@@ -318,7 +328,9 @@ impl Row for GachaPoolRow {
     }
 }
 
-/// Official `GachaProbRuleConfig` for one item type; the parent row is summed from these.
+/// The probability rule for one item type.
+///
+/// The parent row is summed from these.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaProbRow {
@@ -341,7 +353,9 @@ pub struct GachaProbRow {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaRadianceRow {
-    /// Ten-thousandths; the last entry covers every longer streak.
+    /// Ten-thousandths.
+    ///
+    /// The last entry covers every longer streak.
     pub chance_by_streak: Vec<u32>,
     pub source: String,
 }
@@ -369,7 +383,9 @@ impl Row for GachaProbRuleRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct GachaRestrictRow {
     pub gacha_type: u32,
-    /// 7.2 scrambles both limits; the other key is 2000 on every 7.2 row too.
+    /// 7.2 scrambles both limits.
+    ///
+    /// The other key is 2000 on every 7.2 row too.
     #[serde(rename = "GGFNIEKPCJJ")]
     pub general_limit_count: u32,
 }
@@ -382,7 +398,7 @@ impl Row for GachaRestrictRow {
     }
 }
 
-/// Official `GachaWishConfig`: the Epitomized Path of one gacha type.
+/// The Epitomized Path of one gacha type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaWishRow {
@@ -399,7 +415,9 @@ impl Row for GachaWishRow {
     }
 }
 
-/// Which pull a token drop row pays for; an avatar is maxed at six constellations or more.
+/// Which pull a token drop row pays for.
+///
+/// An avatar is maxed at six constellations or more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum TokenOutcome {
     New,

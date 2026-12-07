@@ -8,7 +8,7 @@ use crate::error::PackError;
 use crate::json::read_json;
 use crate::pack::PackDir;
 
-/// What official `rewriteCoopConfig` keeps of `BinOutput/Coop/Coop<main coop id>.json`.
+/// What is kept of `BinOutput/Coop/Coop<main coop id>.json`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MainCoopConfig {
     pub default_confidence: u32,
@@ -59,7 +59,7 @@ impl From<CoopFile> for MainCoopConfig {
 
         Self {
             default_confidence: file.confidence_value,
-            // Official falls back to the default when the max is 0.
+            // Falls back to the default when the max is 0.
             max_confidence: match file.max_confidence_value {
                 0 => file.confidence_value,
                 max => max,
@@ -70,7 +70,9 @@ impl From<CoopFile> for MainCoopConfig {
     }
 }
 
-/// One config per listed main coop; an absent file leaves that coop without one, as official skips it.
+/// One config per listed main coop.
+///
+/// An absent file leaves that coop without one.
 pub(crate) fn read_configs(
     pack: &PackDir,
     ids: impl IntoIterator<Item = u32>,

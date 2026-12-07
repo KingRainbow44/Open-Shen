@@ -6,13 +6,15 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::table::{Row, Table};
 
-/// `BinOutput/LevelDesign/Routes`, official `JsonConfigMgr::findSceneRouteConfig`.
+/// `BinOutput/LevelDesign/Routes`.
 #[derive(Debug, Default)]
 pub struct SceneRoutes {
     by_scene: BTreeMap<SceneId, Table<SceneRoute>>,
 }
 
-/// One block's file, `{"sceneId": 3, "routes": [...]}`; some files have no `routes`.
+/// One block's file, `{"sceneId": 3, "routes": [...]}`.
+///
+/// Some files have no `routes`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RouteFile {
@@ -20,7 +22,7 @@ pub struct RouteFile {
     pub routes: Vec<SceneRoute>,
 }
 
-/// Official `ConfigRoute`, the fields `PlatformRoute::init` reads.
+/// A platform route's config, the fields its init reads.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SceneRoute {
@@ -56,7 +58,7 @@ pub enum SceneRouteType {
     Loop,
 }
 
-/// Official `RotType`.
+/// How a route rotates.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RotType {
     #[default]
@@ -68,7 +70,7 @@ pub enum RotType {
     Round,
 }
 
-/// Official `RotAngleType`, the axis a `ROT_ANGLE` route turns about.
+/// The axis a `ROT_ANGLE` route turns about.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RotAngleType {
     #[default]
@@ -80,7 +82,7 @@ pub enum RotAngleType {
     Z,
 }
 
-/// Official `ConfigWaypoint`; turn speeds are degrees a second, dirs euler degrees.
+/// Turn speeds are degrees a second, dirs euler degrees.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RouteWaypoint {
@@ -106,7 +108,9 @@ impl Row for SceneRoute {
 }
 
 impl SceneRoutes {
-    /// A scene's routes spread over its block files; one id twice in a scene fails, as official.
+    /// A scene's routes spread over its block files.
+    ///
+    /// One id twice in a scene fails.
     pub fn from_files(dir: &str, files: Vec<(String, RouteFile)>) -> Result<Self, PackError> {
         let mut rows: BTreeMap<SceneId, Vec<SceneRoute>> = BTreeMap::new();
         for (_, file) in files {

@@ -3,7 +3,9 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `{"gadgetId": 70210001, "serverController": "Chest_Interact"}`; fan-made, not official.
+/// `{"gadgetId": 70210001, "serverController": "Chest_Interact"}`.
+///
+/// Fan-made.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GadgetControllerRow {
@@ -12,7 +14,7 @@ pub struct GadgetControllerRow {
 }
 
 impl GadgetControllerRow {
-    /// Official `server_script` trimmed, so a blank name is no controller at all.
+    /// Trimmed, so a blank name is no controller at all.
     pub fn controller(&self) -> Option<&str> {
         let name = self.server_controller.trim();
         (!name.is_empty()).then_some(name)

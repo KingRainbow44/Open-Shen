@@ -9,7 +9,7 @@ use crate::excel::tower::LocalTime;
 use crate::server::quest_accept::OverlaySource;
 use crate::table::{Row, Table};
 
-/// When an expiring material's units go, official 3.4 `MaterialDeleteExcelConfig`'s three types.
+/// When an expiring material's units go, in three types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExpireRule {
     /// Each obtained batch goes `secs` after it was obtained.
@@ -20,7 +20,7 @@ pub enum ExpireRule {
     DateTime { at: LocalTime },
 }
 
-/// Official `RoundType`; the default is `Floor`.
+/// The default is `Floor`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RoundType {
     #[default]
@@ -32,7 +32,9 @@ pub enum RoundType {
     Ceil,
 }
 
-/// One expiring material; `returns` is a ratio per expired unit, rounded on the stack's total.
+/// One expiring material.
+///
+/// `returns` is a ratio per expired unit, rounded on the stack's total.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MaterialDeleteRow {
     pub item_id: ItemId,
@@ -73,7 +75,7 @@ pub(crate) struct MaterialDeleteJson {
     _source: Option<OverlaySource>,
 }
 
-/// Official `rewriteMaterialDeleteExcelConfig` and `checkMaterialDeleteExcelConfig`.
+/// Reads and checks the material delete rows.
 pub(crate) fn material_deletes(
     path: &str,
     materials: &[MaterialRow],

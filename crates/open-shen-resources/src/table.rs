@@ -6,19 +6,25 @@ use crate::error::PackError;
 
 pub trait Row {
     type Key: Copy + Ord + Debug + Default;
-    /// True for tables where key 0 is a real row; `Table::from_rows` then keeps it.
+    /// True for tables where key 0 is a real row.
+    ///
+    /// `Table::from_rows` then keeps it.
     const ZERO_KEY_VALID: bool = false;
     fn key(&self) -> Self::Key;
 }
 
-/// Rows sorted by key; lookup is a binary search, no hash map, no global.
+/// Rows sorted by key.
+///
+/// Lookup is a binary search, no hash map, no global.
 #[derive(Debug)]
 pub struct Table<R: Row> {
     rows: Box<[R]>,
 }
 
 impl<R: Row> Table<R> {
-    /// Sorts, drops key-0 rows, rejects duplicate keys; `row` in errors is the 0-based array index.
+    /// Sorts, drops key-0 rows, rejects duplicate keys.
+    ///
+    /// `row` in errors is the 0-based array index.
     pub fn from_rows(path: &str, rows: Vec<R>) -> Result<Self, PackError> {
         let mut indexed: Vec<(usize, R)> = rows.into_iter().enumerate().collect();
         indexed.retain(|(index, row)| keeps(path, *index, row));

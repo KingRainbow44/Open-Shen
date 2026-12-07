@@ -1,4 +1,4 @@
-//! Official 3.4 `DropUtils::processDropNode` over the drop overlay.
+//! Rolls a drop node over the drop overlay.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -12,13 +12,17 @@ use crate::table::Table;
 
 const MAX_ROLL_COUNT: u32 = 100;
 const MAX_NODE_COUNT: u32 = 99;
-/// Pops, and queue length, before a roll stops; also what ends a cycle at runtime.
+/// Pops, and queue length, before a roll stops.
+///
+/// Also what ends a cycle at runtime.
 const NODE_BUDGET: usize = 999;
 const RANDOM_BY_WEIGHT: u32 = 0;
 const RANDOM_EACH: u32 = 1;
 const EACH_WEIGHT_TOTAL: u32 = 10_000;
 
-/// Official `processDropNode`'s -1 cases; the whole roll is lost, as official drops nothing.
+/// The roll's failure cases.
+///
+/// The whole roll is lost and nothing drops.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum DropError {
     #[error("drop {drop}: count {count} is outside 1 to {MAX_ROLL_COUNT}")]
@@ -35,7 +39,9 @@ pub enum DropError {
     },
 }
 
-/// Every item id under `drop` whatever the weights and levels; ids with no row are skipped.
+/// Every item id under `drop` whatever the weights and levels.
+///
+/// Ids with no row are skipped.
 pub fn reachable_items(pack: &ResourcePack, drop: DropId) -> BTreeSet<ItemId> {
     let mut items = BTreeSet::new();
     let mut seen = BTreeSet::from([drop.0]);
@@ -57,7 +63,7 @@ pub fn reachable_items(pack: &ResourcePack, drop: DropId) -> BTreeSet<ItemId> {
     items
 }
 
-/// Official `checkGrantDropItems`' lines: an item once, else the drop's `max_drop_item_map`.
+/// An item once, else the drop's own maximum per item.
 pub fn max_items(pack: &ResourcePack, drop: DropId) -> Vec<ItemCount> {
     if is_item(pack, drop.0) {
         return vec![ItemCount { item: ItemId(drop.0), count: 1 }];
@@ -69,7 +75,7 @@ pub fn max_items(pack: &ResourcePack, drop: DropId) -> Vec<ItemCount> {
         .collect()
 }
 
-/// Official `rewriteMaxDropItemMap`: a weighted row keeps each item's largest pick, levels ignored.
+/// A weighted row keeps each item's largest pick, levels ignored.
 fn max_of(
     pack: &ResourcePack,
     id: u32,
@@ -110,7 +116,7 @@ fn max_of(
     most
 }
 
-/// Ids a walk reaches again while still under them, official `checkIsDropTreeHasLoop`'s refusal.
+/// Ids a walk reaches again while still under them.
 pub fn cycles(drops: &Table<DropRow>, materials: &Table<MaterialRow>) -> BTreeSet<u32> {
     let children = |id: u32| loop_children(drops, materials, id);
     let mut closing = BTreeSet::new();
@@ -143,7 +149,7 @@ pub fn cycles(drops: &Table<DropRow>, materials: &Table<MaterialRow>) -> BTreeSe
     closing
 }
 
-/// Official's loop check: a material only by its chest drops, then entries that can roll.
+/// A material only by its chest drops, then entries that can roll.
 fn loop_children(drops: &Table<DropRow>, materials: &Table<MaterialRow>, id: u32) -> Vec<u32> {
     if let Some(material) = materials.get(ItemId(id)) {
         return material
@@ -167,12 +173,14 @@ fn loop_children(drops: &Table<DropRow>, materials: &Table<MaterialRow>, id: u32
 fn max_count(range: CountRange) -> u32 {
     match range {
         CountRange::Fixed(count) | CountRange::Uniform(_, count) => count,
-        // Official counts any decimal as floor plus one, `"0.0"` included.
+        // Any decimal counts as floor plus one, `"0.0"` included.
         CountRange::Fractional { floor, .. } => floor + 1,
     }
 }
 
-/// Items in id order; `below(n)` must be uniform in `0..n`. Needs the Item, Weapon and Drop areas.
+/// Items in id order.
+///
+/// `below(n)` must be uniform in `0..n`. Needs the Item, Weapon and Drop areas.
 pub fn roll(
     pack: &ResourcePack,
     drop: DropId,
@@ -248,7 +256,7 @@ fn holds_level(row: &DropRow, player_level: u32) -> bool {
         && (row.max_level == 0 || player_level <= row.max_level)
 }
 
-/// Official `checkChildDropNode`: an item, or a drop row with entries that holds the level.
+/// An item, or a drop row with entries that holds the level.
 fn is_live_child(pack: &ResourcePack, entry: &DropEntry, player_level: u32) -> bool {
     if is_item(pack, entry.id) {
         return true;

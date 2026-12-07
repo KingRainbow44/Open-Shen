@@ -6,7 +6,7 @@ use crate::server::daily_task_finish_exec::DailyTaskFinishExecRow;
 use crate::server::daily_task_pool::DailyTaskPoolRow;
 use crate::table::{Row, Table};
 
-/// `DailyTaskExcelConfigData`: what official `PlayerDailyTaskComp` reads that 7.2 still ships.
+/// `DailyTaskExcelConfigData`: what the daily task component reads that 7.2 still ships.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DailyTaskRow {
@@ -20,13 +20,13 @@ pub struct DailyTaskRow {
     pub finish_type: DailyFinishType,
     pub finish_param1: u32,
     pub finish_param2: u32,
-    /// 0 on a quest task, which official's load raises to 1.
+    /// 0 on a quest task, which loads as 1.
     pub finish_progress: u32,
     pub task_reward_id: u32,
 }
 
 impl DailyTaskRow {
-    /// Official `rewriteDailyTaskExcelConfig`: a quest task finishes on one notify.
+    /// A quest task finishes on one notify.
     pub fn finish_progress(&self) -> u32 {
         match self.task_type {
             DailyTaskType::Quest => self.finish_progress.max(1),
@@ -68,7 +68,9 @@ pub enum DailyFinishType {
     Challenge,
 }
 
-/// `DailyTaskLevelExcelConfigData`; 7.2 leaves `groupReviseLevel` off the lowest band.
+/// `DailyTaskLevelExcelConfigData`.
+///
+/// 7.2 leaves `groupReviseLevel` off the lowest band.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DailyTaskLevelRow {
@@ -141,17 +143,21 @@ pub struct DailyTaskTables {
     pub tasks: Table<DailyTaskRow>,
     pub levels: Table<DailyTaskLevelRow>,
     pub rewards: Table<DailyTaskRewardRow>,
-    /// In file order, which official's city checks walk.
+    /// In file order, which the city checks walk.
     pub cities: Vec<CityTaskOpenRow>,
     pub attendance: DailyAttendanceConfig,
-    /// The optional `Server/DailyTaskPool.json`; empty, the common pool issues nothing.
+    /// The optional `Server/DailyTaskPool.json`.
+    ///
+    /// Empty, the common pool issues nothing.
     pub pool: Table<DailyTaskPoolRow>,
-    /// The optional `Server/DailyTaskFinishExec.json`; a task without a row has neither.
+    /// The optional `Server/DailyTaskFinishExec.json`.
+    ///
+    /// A task without a row has neither.
     pub finish_execs: Table<DailyTaskFinishExecRow>,
 }
 
 impl DailyTaskTables {
-    /// Official `findTaskReward`: the drop of the player's five-level band, the last past the end.
+    /// The drop of the player's five-level band, the last past the end.
     pub fn task_reward(&self, task: u32, level: u32) -> Option<DailyTaskDrop> {
         let row = self.tasks.get(task)?;
         self.reward_drop(row.task_reward_id, level)
@@ -164,7 +170,7 @@ impl DailyTaskTables {
         drops.get(band as usize).or(drops.last()).copied()
     }
 
-    /// Official `findScoreConfig`: the first band holding the level, else the last row.
+    /// The first band holding the level, else the last row.
     pub fn score_level(&self, level: u32) -> Option<&DailyTaskLevelRow> {
         let mut rows: Vec<&DailyTaskLevelRow> = self.levels.iter().collect();
         rows.sort_by_key(|row| row.min_player_level);
@@ -178,7 +184,9 @@ impl DailyTaskTables {
         band.or(rows.last()).copied()
     }
 
-    /// Official `findGroupReviseLevel`, the same band walk as `score_level`; 0 below the first.
+    /// The same band walk as `score_level`.
+    ///
+    /// 0 below the first.
     pub fn group_revise_level(&self, level: u32) -> u32 {
         self.score_level(level)
             .map_or(0, |row| row.group_revise_level)

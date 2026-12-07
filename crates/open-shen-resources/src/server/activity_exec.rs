@@ -5,7 +5,9 @@ use crate::excel::activity::NewActivityRow;
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::table::{MultiTable, Row, Table};
 
-/// 3.4 `NewActivityActionType` names a reader here runs; any other loads as `Unknown`.
+/// 3.4 `NewActivityActionType` names a reader here runs.
+///
+/// Any other loads as `Unknown`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NewActivityActionType {
     UnlockFleurFairDungeon,
@@ -214,7 +216,7 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_ACTIVATE_SCENE_MP_PLAY" => Self::ActivateSceneMpPlay,
             "NEW_ACTIVITY_ACTION_OPEN_SCENE_MP_PLAY" => Self::OpenSceneMpPlay,
             "NEW_ACTIVITY_ACTION_CLOSE_SCENE_MP_PLAY" => Self::CloseSceneMpPlay,
-            // Official's own spelling.
+            // The data's own spelling.
             "NEW_ACTIVIYT_ACTION_REFRESH_GROUP_SUITE" => Self::RefreshGroupSuite,
             "NEW_ACTIVITY_ACTION_HIDE_SCENE_POINT" => Self::HideScenePoint,
             "NEW_ACTIVITY_ACTION_SHOW_SCENE_POINT" => Self::ShowScenePoint,
@@ -251,7 +253,7 @@ impl TypeNamed for NewActivityActionType {
     }
 }
 
-/// Official `NewActivityExec` with the activity day it ran on.
+/// A new activity exec with the activity day it ran on.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ActivityDayExec {

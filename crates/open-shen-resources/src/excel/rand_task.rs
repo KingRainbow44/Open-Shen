@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use crate::table::{Row, Table};
 
-/// `RandTaskExcelConfigData`: the reward row official `finishRandTask` reads.
+/// `RandTaskExcelConfigData`: the reward row a finished rand task reads.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RandTaskRow {
@@ -13,7 +13,9 @@ pub struct RandTaskRow {
     pub content_type: String,
 }
 
-/// `RandTaskLevelConfigData`: the revise level of a band of zone levels; a missing one is 0.
+/// `RandTaskLevelConfigData`: the revise level of a band of zone levels.
+///
+/// A missing one is 0.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RandTaskLevelRow {
@@ -62,12 +64,14 @@ impl Row for RandTaskRewardRow {
 pub struct RandTaskTables {
     pub tasks: Table<RandTaskRow>,
     pub rewards: Table<RandTaskRewardRow>,
-    /// Ascending by `min_zone_level`, as official `rewriteConfig` sorts them.
+    /// Ascending by `min_zone_level`.
     pub levels: Vec<RandTaskLevelRow>,
 }
 
 impl RandTaskTables {
-    /// 0 below the first band; a zone level past the last band keeps the last band's.
+    /// 0 below the first band.
+    ///
+    /// A zone level past the last band keeps the last band's.
     pub fn revise_level(&self, zone_level: u32) -> u32 {
         let Some(first) = self.levels.first() else {
             return 0;
@@ -85,7 +89,7 @@ impl RandTaskTables {
             .map_or(0, |band| band.revise_level)
     }
 
-    /// Official `genRandTaskIdByContentType`; `pick` takes the count and answers an index.
+    /// `pick` takes the count and answers an index.
     pub fn task_of_content(
         &self,
         content_type: &str,
@@ -104,7 +108,7 @@ impl RandTaskTables {
         ids.get(index).or(ids.first()).copied()
     }
 
-    /// Official `findDropId`: zone 0 is band 0, 1 to 5 band 1, the last drop past the end.
+    /// Zone 0 is band 0, 1 to 5 band 1, the last drop past the end.
     pub fn drop_id(&self, reward: u32, zone_level: u32) -> Option<DropId> {
         let drops = &self.rewards.get(reward)?.drop_vec;
         let band = zone_level.div_ceil(5) as usize;

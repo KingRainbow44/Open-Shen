@@ -15,7 +15,9 @@ pub struct AchievementRow {
     pub finish_reward_id: RewardId,
     pub is_disuse: bool,
     pub is_delete_watcher_after_finish: bool,
-    /// The previous stage of a chain; 0 for a first stage or a lone achievement.
+    /// The previous stage of a chain.
+    ///
+    /// 0 for a first stage or a lone achievement.
     pub pre_stage_achievement_id: u32,
 }
 
@@ -45,7 +47,7 @@ impl Row for AchievementGoalRow {
     }
 }
 
-/// Official `AnimalCodexCountType`; a row without `countType` reads as `None`.
+/// A row without `countType` reads as `None`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
 pub enum AnimalCodexCountType {
     #[default]
@@ -62,7 +64,9 @@ pub enum AnimalCodexCountType {
 }
 
 impl AnimalCodexCountType {
-    /// The official enum value, which `UNLOCK_SPECIFIC_ANIMAL_CODEX` params name; `Unknown` is 0.
+    /// The value `UNLOCK_SPECIFIC_ANIMAL_CODEX` params name.
+    ///
+    /// `Unknown` is 0.
     pub const fn code(self) -> u32 {
         match self {
             Self::None | Self::Unknown => 0,
@@ -77,7 +81,9 @@ impl AnimalCodexCountType {
 #[serde(rename_all = "camelCase", default)]
 pub struct AnimalCodexRow {
     pub id: u32,
-    /// The monsters' `describeId`; a seen animal looks it up by creature describe id instead.
+    /// The monsters' `describeId`.
+    ///
+    /// A seen animal looks it up by creature describe id instead.
     pub describe_id: u32,
     pub count_type: AnimalCodexCountType,
     pub is_seen_active: bool,
@@ -189,7 +195,9 @@ impl Row for BooksCodexRow {
     }
 }
 
-/// One artifact set at one rank; its per-slot artifact ids are not read.
+/// One artifact set at one rank.
+///
+/// Its per-slot artifact ids are not read.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReliquaryCodexRow {

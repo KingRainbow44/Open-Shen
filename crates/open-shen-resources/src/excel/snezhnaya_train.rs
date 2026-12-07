@@ -9,7 +9,9 @@ use tracing::warn;
 
 use crate::table::{Row, Table};
 
-/// `SnezhnayaTrainOverallExcelConfigData`, one row; only the player train column is read.
+/// `SnezhnayaTrainOverallExcelConfigData`, one row.
+///
+/// Only the player train column is read.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct SnezhnayaTrainOverallRow {
@@ -138,7 +140,9 @@ pub struct SnezhnayaTrainTables {
 }
 
 impl SnezhnayaTrainTables {
-    /// The gadget a player's call brings; None without the overall table.
+    /// The gadget a player's call brings.
+    ///
+    /// None without the overall table.
     pub fn player_train(&self) -> Option<GadgetId> {
         self.overall
             .iter()
@@ -153,7 +157,9 @@ impl SnezhnayaTrainTables {
             .find(|track| track.scene_id == scene && track.gadget_id == gadget_id)
     }
 
-    /// One route line per curve of the track, in its order; None when a curve is missing.
+    /// One route line per curve of the track, in its order.
+    ///
+    /// None when a curve is missing.
     pub fn route_lines(&self, track: &SnezhnayaTrainTrackRow) -> Option<Vec<Vec<u32>>> {
         track
             .curve_ids
@@ -162,7 +168,9 @@ impl SnezhnayaTrainTables {
             .collect()
     }
 
-    /// The points of the curve `route_id` names in `scene`; None when the pack lacks it there.
+    /// The points of the curve `route_id` names in `scene`.
+    ///
+    /// None when the pack lacks it there.
     pub fn path_in(&self, scene: SceneId, route_id: u32) -> Option<&[Vec3]> {
         let path = self.paths.get(route_id)?;
 

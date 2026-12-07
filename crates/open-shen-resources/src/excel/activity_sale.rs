@@ -7,7 +7,9 @@ use crate::error::PackError;
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::table::{Row, Table};
 
-/// 3.4 `NewActivitySaleType`; 7.2 holds only weapon upgrade sales.
+/// 3.4 `NewActivitySaleType`.
+///
+/// 7.2 holds only weapon upgrade sales.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NewActivitySaleType {
     WeaponUpgrade,
@@ -28,7 +30,7 @@ pub struct ActivitySaleRow {
     pub sale_param: Vec<String>,
 }
 
-/// Official `ActivityWeaponUpgradeSaleConfig`.
+/// A weapon upgrade sale config.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WeaponUpgradeSale {
     pub weapon: ItemId,
@@ -36,7 +38,9 @@ pub struct WeaponUpgradeSale {
 }
 
 impl ActivitySaleRow {
-    /// `None` for another type; a weapon upgrade row's params were checked at load.
+    /// `None` for another type.
+    ///
+    /// A weapon upgrade row's params were checked at load.
     pub fn weapon_upgrade(&self) -> Option<WeaponUpgradeSale> {
         if self.sale_type != TypeName::Known(NewActivitySaleType::WeaponUpgrade) {
             return None;
@@ -56,7 +60,7 @@ impl Row for ActivitySaleRow {
     }
 }
 
-/// Official `rewriteActivitySaleConfig`: a weapon upgrade row without a weapon and ratio fails.
+/// A weapon upgrade row without a weapon and ratio fails.
 pub(crate) fn check_sales(
     path: &str,
     rows: Vec<ActivitySaleRow>,

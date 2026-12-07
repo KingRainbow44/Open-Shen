@@ -12,7 +12,9 @@ pub(crate) struct GroupLinkDefaultRow {
     is_default_activate: bool,
 }
 
-/// Overwrites each listed bundle's `isDefaultActivate`; an unknown or repeated bundle fails.
+/// Overwrites each listed bundle's `isDefaultActivate`.
+///
+/// An unknown or repeated bundle fails.
 pub(crate) fn set_default_activate(
     path: &str,
     bundles: &mut [GroupLinksBundleRow],

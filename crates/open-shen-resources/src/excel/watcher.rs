@@ -6,7 +6,9 @@ use crate::table::Row;
 
 pub const TRIGGER_PARAM_COUNT: usize = 5;
 
-/// The `triggerConfig` every watcher table row carries; short param lists are padded with "".
+/// The `triggerConfig` every watcher table row carries.
+///
+/// Short param lists are padded with "".
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TriggerConfig {
@@ -76,7 +78,9 @@ impl Row for GlobalWatcherRow {
     }
 }
 
-/// `WorldWatcherConfigData`, a 7.2 open-world goal; 3.4 has no such table.
+/// `WorldWatcherConfigData`, a 7.2 open-world goal.
+///
+/// 3.4 has no such table.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WorldWatcherRow {
@@ -89,7 +93,9 @@ pub struct WorldWatcherRow {
     pub reward_id: u32,
     pub title_text_map_hash: u32,
     pub is_disuse: bool,
-    /// 7.2-only and unnamed, set on the holiday memory book's row; what it gates is unrecovered.
+    /// 7.2-only and unnamed, set on the holiday memory book's row.
+    ///
+    /// What it gates is unrecovered.
     #[serde(rename = "AHGCLKBLKAB")]
     pub unnamed_flag: bool,
 }
@@ -110,7 +116,9 @@ pub struct PushTipsRow {
     pub watcher_id: u32,
     /// 0 for a tip with no reward.
     pub reward_id: u32,
-    /// 0 for a tip of no group; 7 7.2 tips share group 1.
+    /// 0 for a tip of no group.
+    ///
+    /// 7 7.2 tips share group 1.
     pub group_id: u32,
 }
 
@@ -136,7 +144,9 @@ pub enum CatalogType {
 }
 
 impl CatalogType {
-    /// The 3.4 enum's value; `None` for a name 3.4 lacks.
+    /// The 3.4 enum's value.
+    ///
+    /// `None` for a name 3.4 lacks.
     pub const fn code(self) -> Option<u32> {
         match self {
             Self::None => Some(0),

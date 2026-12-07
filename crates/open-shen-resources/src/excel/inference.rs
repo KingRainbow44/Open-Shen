@@ -13,7 +13,9 @@ pub struct InferencePageRow {
     pub parent_quest_id: MainQuestId,
 }
 
-/// `InferenceWordExcelConfigData`; `unlockCond` is not read, as official's server never reads it.
+/// `InferenceWordExcelConfigData`.
+///
+/// `unlockCond` is not read.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct InferenceWordRow {
@@ -26,7 +28,9 @@ pub struct InferenceWordRow {
     pub interpret_action: Vec<InferenceAction>,
     #[serde(deserialize_with = "actions")]
     pub associate_action: Vec<InferenceAction>,
-    /// 7.2's list form of 3.4's `associateWordId`; the client checks a link against it.
+    /// 7.2's list form of 3.4's `associateWordId`.
+    ///
+    /// The client checks a link against it.
     #[serde(rename = "JMNFMDPLDLI")]
     pub associate_words: Vec<u32>,
 }
@@ -88,7 +92,7 @@ impl Row for InferenceConclusionRow {
     }
 }
 
-/// The three tables plus official `InferenceExcelConfigMgr`'s lookups, each list ascending.
+/// The three tables plus their lookups, each list ascending.
 #[derive(Debug, Default)]
 pub struct InferenceTables {
     pub pages: Table<InferencePageRow>,
@@ -131,22 +135,22 @@ impl InferenceTables {
         }
     }
 
-    /// Official `parent_quest_to_page_map`.
+    /// The pages of a parent quest.
     pub fn pages_of(&self, main: MainQuestId) -> &[u32] {
         self.pages_of.get(&main).map_or(&[], Vec::as_slice)
     }
 
-    /// Official `page_to_word_map`.
+    /// The words of a page.
     pub fn words_of(&self, page: u32) -> &[u32] {
         self.words_of.get(&page).map_or(&[], Vec::as_slice)
     }
 
-    /// Official `word_to_conclusion_map`.
+    /// The conclusion a word leads to.
     pub fn conclusion_of(&self, word: u32) -> Option<u32> {
         self.conclusion_of.get(&word).copied()
     }
 
-    /// Official `word_to_parent_quest_map`, through the word's page.
+    /// The parent quest of a word, through the word's page.
     pub fn parent_of(&self, word: u32) -> Option<MainQuestId> {
         let page = self.words.get(word)?.page_id;
         Some(self.pages.get(page)?.parent_quest_id)

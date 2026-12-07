@@ -14,7 +14,9 @@ const BASE_EXCEL: &str = "ExcelBinOutput/FungusBaseExcelConfigData.json";
 const TRAINING_EXCEL: &str = "ExcelBinOutput/FungusTrainingDungeonExcelConfigData.json";
 const PLOT_EXCEL: &str = "ExcelBinOutput/FungusPlotDungeonExcelConfigData.json";
 
-/// `FungusExcelConfigData`; `config_id` is the fungus's monster config in the plot dungeon.
+/// `FungusExcelConfigData`.
+///
+/// `config_id` is the fungus's monster config in the plot dungeon.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FungusRow {
@@ -34,14 +36,18 @@ impl Row for FungusRow {
     }
 }
 
-/// `FungusCampExcelConfigData`; `group_link_id` is the camp's group link bundle.
+/// `FungusCampExcelConfigData`.
+///
+/// `group_link_id` is the camp's group link bundle.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FungusCampRow {
     pub camp_id: u32,
     pub unlock_day: u32,
     pub group_link_id: u32,
-    /// The camp's `ACTIVITY_TRIGGER_UPDATE` key once all its fungus are held; 0 for none.
+    /// The camp's `ACTIVITY_TRIGGER_UPDATE` key once all its fungus are held.
+    ///
+    /// 0 for none.
     pub task_id: u32,
 }
 
@@ -60,7 +66,9 @@ pub struct FungusCultivateRow {
     pub cultivate_id: u32,
     pub fungus_id: u32,
     pub min_step: u32,
-    /// The `ACTIVITY_TRIGGER_UPDATE` key counted on first cultivation; 0 for none.
+    /// The `ACTIVITY_TRIGGER_UPDATE` key counted on first cultivation.
+    ///
+    /// 0 for none.
     pub task_id: u32,
 }
 
@@ -98,7 +106,7 @@ pub struct FungusTrainingDungeonRow {
     pub dungeon_id: DungeonId,
     pub unlock_day: u32,
     pub valid_fungus_id_list: Vec<u32>,
-    /// The final score's terms, official `calAndRecordFinalScore`.
+    /// The final score's terms.
     pub base_score: f32,
     pub base_time_score: f32,
     pub time_param: f32,
@@ -111,14 +119,18 @@ pub struct FungusTrainingDungeonRow {
     pub fungus_group_id: GroupId,
     /// The i-th fighting fungus spawns on the i-th point.
     pub point_config_id_list: Vec<u32>,
-    /// 0 when the row has none; the 7.2 rows lack it, official 3.4's attack rows name 2006.
+    /// 0 when the row has none.
+    ///
+    /// The 7.2 rows lack it, 3.4's attack rows name 2006.
     pub transfer_point_config_id: u32,
     pub backup_fungus_num: u32,
     /// The defended gadget's config in the gallery's control group.
     pub defend_config_id: ConfigId,
 }
 
-/// `FungusTrainingDungeonType`; a newer name reads as `Unknown`.
+/// `FungusTrainingDungeonType`.
+///
+/// A newer name reads as `Unknown`.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub enum FungusTrainingType {
     #[serde(rename = "FUNGUS_TRAINING_DUNGEON_ATTACK")]
@@ -190,7 +202,7 @@ impl FungusTables {
         ]
     }
 
-    /// Official `findFungusExcelConfigByCaptureMonsterId`.
+    /// The row of a capture monster.
     pub fn by_capture_monster(&self, monster_id: MonsterId) -> Option<&FungusRow> {
         self.fungus
             .iter()

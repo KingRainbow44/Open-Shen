@@ -25,7 +25,7 @@ impl Row for ActivityTimeGroupRow {
     }
 }
 
-/// Official `checkNewActivityTimeGroupConfig`, less its dynamic load check of each group's Lua.
+/// The time group checks, less the load check of each group's Lua.
 pub(crate) fn check_time_groups(
     path: &str,
     rows: Vec<ActivityTimeGroupRow>,

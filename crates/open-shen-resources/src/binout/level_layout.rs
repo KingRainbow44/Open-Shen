@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use crate::binout::world_area::AreaPolygon;
 
-/// `scene<N>_levelLayout.json`, official 3.4's `ConfigLevelLayout` and its key names.
+/// `scene<N>_levelLayout.json`, with its key names.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LevelLayout {
@@ -36,7 +36,7 @@ struct LevelAreaPolygon {
 }
 
 impl LevelLayout {
-    /// Official `findLevelAreaConfig`'s level: the top priority area holding `pos`, a tie higher.
+    /// The level of the top priority area holding `pos`, a tie going to the higher.
     pub fn area_level(&self, pos: Vec3) -> Option<u32> {
         let blocks = self.blocks.iter().filter(|block| block.holds(pos));
         let areas = blocks.flat_map(|block| &block.level_areas);

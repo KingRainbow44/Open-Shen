@@ -31,12 +31,14 @@ pub struct AbilityOverrideRow {
     pub param_value_list: Vec<f32>,
 }
 
-/// Official `ability_override_param_map_`: a value added to one special of one ability.
+/// A value added to one special of one ability.
 #[derive(Clone, Debug, Default)]
 pub struct SpecialOverrides(HashMap<(AbilityHash, AbilityKey), f32>);
 
 impl SpecialOverrides {
-    /// Lists of two lengths fail the table, as official `rewriteConfig`; an empty name is skipped.
+    /// Lists of two lengths fail the table.
+    ///
+    /// An empty name is skipped.
     pub fn from_rows(path: &str, rows: Vec<AbilityOverrideRow>) -> Result<Self, PackError> {
         let mut values = HashMap::new();
         for (index, row) in rows.into_iter().enumerate() {

@@ -5,7 +5,9 @@ use serde::Deserialize;
 use crate::binout::ability::action::SystemValueType;
 use crate::error::PackError;
 
-/// One level difference, attacker minus defender; the player flags say which sides it covers.
+/// One level difference, attacker minus defender.
+///
+/// The player flags say which sides it covers.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct LevelSuppressRow {
@@ -15,7 +17,9 @@ pub struct LevelSuppressRow {
     pub level_suppress_damage_co: f32,
 }
 
-/// `LevelSuppressExcelConfigData` by `level`; a level twice fails the table.
+/// `LevelSuppressExcelConfigData` by `level`.
+///
+/// A level twice fails the table.
 #[derive(Clone, Debug, Default)]
 pub struct LevelSuppress(HashMap<i32, LevelSuppressRow>);
 
@@ -56,7 +60,9 @@ pub struct AttackAttenuationRow {
     pub damage_sequence: Vec<f32>,
 }
 
-/// `AttackAttenuationExcelConfigData` by `group`; a group twice fails the table.
+/// `AttackAttenuationExcelConfigData` by `group`.
+///
+/// A group twice fails the table.
 #[derive(Clone, Debug, Default)]
 pub struct AttackAttenuations(HashMap<String, Vec<f32>>);
 
@@ -76,7 +82,7 @@ impl AttackAttenuations {
         Ok(Self(groups))
     }
 
-    /// Official `getDamageAttenuation`: the sequence at `attack_count`, its last past the end.
+    /// The sequence at `attack_count`, its last past the end.
     pub fn damage(&self, group: &str, attack_count: u32) -> f32 {
         let Some(sequence) = self.0.get(group).filter(|sequence| !sequence.is_empty()) else {
             return 1.0;
@@ -87,7 +93,9 @@ impl AttackAttenuations {
     }
 }
 
-/// One level's reaction and shield coefficients; `crashCo` is not read.
+/// One level's reaction and shield coefficients.
+///
+/// `crashCo` is not read.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ElementCoeffRow {
@@ -98,7 +106,7 @@ pub struct ElementCoeffRow {
 }
 
 impl ElementCoeffRow {
-    /// Official `setSystemValueToOverrideMapHandler`'s value; `None` writes 0 as official does.
+    /// `None` writes 0.
     pub fn system_value(&self, value_type: SystemValueType, mastery_add_hurt: f32) -> f32 {
         match value_type {
             SystemValueType::None => 0.0,
@@ -112,7 +120,9 @@ impl ElementCoeffRow {
     }
 }
 
-/// `ElementCoeffExcelConfigData` by `level`; a level twice fails the table.
+/// `ElementCoeffExcelConfigData` by `level`.
+///
+/// A level twice fails the table.
 #[derive(Clone, Debug, Default)]
 pub struct ElementCoeffs(HashMap<u32, ElementCoeffRow>);
 

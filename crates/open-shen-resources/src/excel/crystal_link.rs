@@ -17,7 +17,9 @@ const EFFECT_BUFF_EXCEL: &str = "ExcelBinOutput/ActivityCrystalLinkEffectBuffExc
 pub struct CrystalLinkLevelRow {
     pub level_id: u32,
     pub schedule_id: u32,
-    /// From 1; official opens the level by a day exec, this is the client's day.
+    /// From 1.
+    ///
+    /// A day exec opens the level, this is the client's day.
     pub open_day: u32,
     pub dungeon_id: u32,
     /// `TrialAvatarExcelConfigData` ids.
@@ -59,7 +61,9 @@ impl Row for CrystalLinkDifficultyRow {
 pub struct CrystalLinkBuffRow {
     pub buff_id: u32,
     pub ability_group_name: String,
-    /// Equal to the group's name; added as one ability when the pack lacks the group.
+    /// Equal to the group's name.
+    ///
+    /// Added as one ability when the pack lacks the group.
     pub ability_name: String,
 }
 
@@ -98,7 +102,7 @@ impl CrystalLinkTables {
         ]
     }
 
-    /// Official `findScheduleLevelIdVec`: the schedule's levels in id order.
+    /// The schedule's levels in id order.
     pub fn schedule_levels(&self, schedule_id: u32) -> impl Iterator<Item = &CrystalLinkLevelRow> {
         let levels = self.levels.iter();
 

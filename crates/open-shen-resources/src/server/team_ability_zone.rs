@@ -6,7 +6,9 @@ use serde::Deserialize;
 use crate::binout::world_area::AreaPolygon;
 use crate::error::PackError;
 
-/// `{"abilityName", "sceneId", "bottom", "top", "points": [{"x", "y"}]}`; several rows per name.
+/// `{"abilityName", "sceneId", "bottom", "top", "points": [{"x", "y"}]}`.
+///
+/// Several rows per name.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TeamAbilityZoneRow {
@@ -17,7 +19,9 @@ pub struct TeamAbilityZoneRow {
     pub points: Vec<ZonePoint>,
 }
 
-/// A map point; its `y` is the world's z.
+/// A map point.
+///
+/// Its `y` is the world's z.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ZonePoint {

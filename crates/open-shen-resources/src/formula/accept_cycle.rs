@@ -1,4 +1,4 @@
-//! Step events the accept data orders in a loop, so official never reaches any of them.
+//! Step events the accept data orders in a loop, so none of them is ever reached.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,7 +9,7 @@ use crate::excel::quest::{LogicType, QuestExec};
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
 use crate::quest::QuestTables;
 
-/// Official `QuestState` codes, as the state conds and contents name them.
+/// `QuestState` codes, as the state conds and contents name them.
 const STATE_UNFINISHED: i64 = 2;
 const STATE_FINISHED: i64 = 3;
 
@@ -31,7 +31,9 @@ impl StepEvent {
     }
 }
 
-/// One `QUEST_EXEC_ADD_QUEST_PROGRESS`; a fail exec has no event, it orders nothing.
+/// One `QUEST_EXEC_ADD_QUEST_PROGRESS`.
+///
+/// A fail exec has no event, it orders nothing.
 struct Producer {
     event: Option<StepEvent>,
     count: u32,
@@ -94,7 +96,9 @@ fn finish_waits_on(tables: &QuestTables, sub: &SubQuestRow) -> Vec<StepEvent> {
         .collect()
 }
 
-/// `[quest, 3]` waits on its finish, `[quest, 2]` on its accept; other states order nothing.
+/// `[quest, 3]` waits on its finish, `[quest, 2]` on its accept.
+///
+/// Other states order nothing.
 fn state_event(tables: &QuestTables, params: &[i64]) -> Option<StepEvent> {
     let [quest, state, ..] = params else {
         return None;
@@ -111,7 +115,9 @@ fn state_event(tables: &QuestTables, params: &[i64]) -> Option<StepEvent> {
     }
 }
 
-/// The producers a required progress count cannot do without; official feeds only live quests.
+/// The producers a required progress count cannot do without.
+///
+/// Only live quests feed it.
 fn fed_by(producers: &BTreeMap<i64, Vec<Producer>>, sub: &SubQuestRow) -> Vec<StepEvent> {
     let own_finish = StepEvent::Finish(sub.id);
     let mut needed = Vec::new();
@@ -172,7 +178,9 @@ fn producers(tables: &QuestTables) -> BTreeMap<i64, Vec<Producer>> {
     by_key
 }
 
-/// `["1101929", "1"]`; official adds nothing unless both params parse.
+/// `["1101929", "1"]`.
+///
+/// Nothing is added unless both params parse.
 fn progress_added(exec: &QuestExec) -> Option<(i64, u32)> {
     if exec.kind.known() != Some(QuestExecType::AddQuestProgress) {
         return None;

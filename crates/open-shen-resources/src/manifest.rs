@@ -2,7 +2,9 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 
-/// Pack format major this reader understands; bump together with the pack format spec.
+/// Pack format major this reader understands.
+///
+/// Bump together with the pack format spec.
 pub const PACK_FORMAT: u32 = 2;
 
 pub(crate) const MANIFEST_PATH: &str = "pack.toml";
@@ -45,7 +47,9 @@ fn parse_toml<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, PackError
     Ok(file.pack)
 }
 
-/// `toml`'s `Display` adds a multi-line source excerpt; this keeps only the position.
+/// `toml`'s `Display` adds a multi-line source excerpt.
+///
+/// This keeps only the position.
 fn toml_message(text: &str, error: &toml::de::Error) -> String {
     let Some(span) = error.span() else {
         return error.message().to_owned();

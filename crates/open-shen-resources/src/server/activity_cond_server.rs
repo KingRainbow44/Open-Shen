@@ -40,7 +40,9 @@ pub(crate) struct ActivityCondServerRow {
     expire_exec: Vec<ActivityCondExec>,
 }
 
-/// Writes each server row onto its excel cond; a cond the excel lacks, or one given twice, fails.
+/// Writes each server row onto its excel cond.
+///
+/// A cond the excel lacks, or one given twice, fails.
 pub(crate) fn apply_cond_server_rows(
     path: &str,
     conds: &mut [ActivityCondRow],

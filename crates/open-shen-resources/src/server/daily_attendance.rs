@@ -8,7 +8,9 @@ use crate::pack::PackDir;
 
 pub(crate) const DAILY_ATTENDANCE_OVERLAY: &str = "Server/DailyAttendanceConfig.json";
 
-/// The optional `Server/DailyAttendanceConfig.json`; every default is a guess.
+/// The optional `Server/DailyAttendanceConfig.json`.
+///
+/// Every default is a guess.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct DailyAttendanceConfig {
@@ -24,7 +26,9 @@ pub struct DailyAttendanceConfig {
     pub resin_per_stage: u32,
 }
 
-/// Four stages of 400; a chest is a quarter or half stage, 120 resin fills the day.
+/// Four stages of 400.
+///
+/// A chest is a quarter or half stage, 120 resin fills the day.
 impl Default for DailyAttendanceConfig {
     fn default() -> Self {
         Self {
@@ -39,7 +43,9 @@ impl Default for DailyAttendanceConfig {
     }
 }
 
-/// An absent file is the defaults; a present one must parse.
+/// An absent file is the defaults.
+///
+/// A present one must parse.
 pub(crate) fn read_attendance(pack: &PackDir) -> Result<DailyAttendanceConfig, PackError> {
     match read_json(pack, DAILY_ATTENDANCE_OVERLAY) {
         Err(PackError::Io { ref source, .. }) if source.kind() == ErrorKind::NotFound => {

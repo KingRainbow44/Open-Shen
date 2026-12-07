@@ -17,7 +17,9 @@ pub(crate) mod talent;
 pub(crate) mod widget;
 pub(crate) mod world_area;
 
-/// The scene of `scene<N><suffix>`; `N` must be canonical, or two files could name one scene.
+/// The scene of `scene<N><suffix>`.
+///
+/// `N` must be canonical, or two files could name one scene.
 pub(crate) fn scene_of_file(name: &str, suffix: &str) -> Option<SceneId> {
     let digits = name.strip_prefix("scene")?.strip_suffix(suffix)?;
     let scene: u32 = digits.parse().ok()?;

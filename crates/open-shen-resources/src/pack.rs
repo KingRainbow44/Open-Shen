@@ -74,7 +74,9 @@ impl PackDir {
         confine(relative).is_ok_and(|relative| self.source.exists(&relative))
     }
 
-    /// Every `Scripts/**/*.lua`, keyed by its `/`-separated path under `Scripts/`; none without it.
+    /// Every `Scripts/**/*.lua`, keyed by its `/`-separated path under `Scripts/`.
+    ///
+    /// None without it.
     pub fn read_scripts(&self) -> Result<Vec<(String, Vec<u8>)>, PackError> {
         let names = self.list_scripts(SCRIPTS_DIR)?;
         let mut scripts = Vec::with_capacity(names.len());
@@ -210,7 +212,9 @@ pub(crate) fn join(directory: &str, name: &str) -> String {
     }
 }
 
-/// `3/scene3.lua` under `Scripts/Scene`; `3/scene3_block3001.lua` and `3/scene4.lua` are not.
+/// `3/scene3.lua` under `Scripts/Scene`.
+///
+/// `3/scene3_block3001.lua` and `3/scene4.lua` are not.
 fn scene_meta_id(name: &str) -> Option<SceneId> {
     let (folder, file) = name.split_once('/')?;
     let id: u32 = folder.parse().ok()?;

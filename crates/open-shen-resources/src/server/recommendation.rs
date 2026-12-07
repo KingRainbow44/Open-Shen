@@ -3,16 +3,16 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `Server/GameplayRecommendation.json`, official 3.4 `GameplayRecommendationAvatarConfig`.
+/// `Server/GameplayRecommendation.json`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct GameplayRecommendationRow {
     pub avatar_id: AvatarId,
-    /// Official `skill_config_map`, keyed by skill depot.
+    /// Keyed by skill depot.
     pub skills: Vec<RecommendedSkills>,
-    /// Official `reliquary_config_map`, keyed by equip type.
+    /// Keyed by equip type.
     pub reliquaries: Vec<RecommendedMainProps>,
-    /// Official `element_reliquary_config_map`, keyed by element type, then equip type.
+    /// Keyed by element type, then equip type.
     pub element_reliquaries: Vec<RecommendedMainProps>,
     /// 7.2 only, so not in the 3.4 config: the plain and per element weapon lists, in order.
     pub weapons: Vec<RecommendedWeapon>,

@@ -17,7 +17,9 @@ pub struct PathHashIndex {
     by_hash: Table<PathHashRow>,
 }
 
-/// One entry of `Index/PathHash.json`; its `source` field is not read.
+/// One entry of `Index/PathHash.json`.
+///
+/// Its `source` field is not read.
 #[derive(Debug, Deserialize)]
 pub struct PathHashRow {
     pub hash: PathHash,

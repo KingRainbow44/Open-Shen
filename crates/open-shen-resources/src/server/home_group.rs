@@ -15,7 +15,9 @@ const GROUP_DIR: &str = "Server/HomeworldGroup";
 const GROUP_FURNITURE: &str = "GroupFurnitrue";
 const VIRTUAL_FURNITURE: &str = "VirtualFurnitrue";
 
-/// Official `ConfigHomeworldGroup` as its json holds it; `radius` and `height` may be absent.
+/// A group as its json holds it.
+///
+/// `radius` and `height` may be absent.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct GroupFile {
@@ -28,7 +30,7 @@ pub(crate) struct GroupFile {
     group_units: Vec<GroupUnit>,
 }
 
-/// Official `ConfigHomeworldGroupUnit`; only the two ids are read, as official.
+/// Only the two ids are read.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct GroupUnit {
@@ -44,7 +46,7 @@ struct GroupUnit {
     _parent_index: Option<IgnoredAny>,
 }
 
-/// Official `FurnitureGroupJsonConfig` of one group furniture piece.
+/// One group furniture piece's config.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HomeGroupConfig {
     /// `None` skips the plane distance check, `height` the height check.
@@ -55,7 +57,9 @@ pub struct HomeGroupConfig {
     pub units: BTreeMap<ItemId, u32>,
 }
 
-/// Each `GroupFurnitrue` row's `<jsonName>.json`; a missing file leaves that piece without one.
+/// Each `GroupFurnitrue` row's `<jsonName>.json`.
+///
+/// A missing file leaves that piece without one.
 pub(crate) fn read_home_groups(
     pack: &PackDir,
     furniture: &Table<HomeFurnitureRow>,
@@ -80,7 +84,7 @@ pub(crate) fn read_home_groups(
     home_groups(furniture, files)
 }
 
-/// Official `loadHomeFurnitureGroupConfig` and `checkHomeFurnitureGroupConfig`'s own-data rules.
+/// Checks the groups' own-data rules.
 pub(crate) fn home_groups(
     furniture: &Table<HomeFurnitureRow>,
     files: Vec<(ItemId, String, GroupFile)>,

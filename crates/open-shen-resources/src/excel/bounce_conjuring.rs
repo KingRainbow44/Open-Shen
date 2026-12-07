@@ -29,13 +29,15 @@ impl Row for BounceConjuringChapterRow {
     }
 }
 
-/// `BounceConjuringPreviewExcelConfigData`, official's `getActivityStayTime` source.
+/// `BounceConjuringPreviewExcelConfigData`, the source of an activity's stay time.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BounceConjuringPreviewRow {
     pub id: u32,
     pub activity_id: u32,
-    /// Days the content stays open; it closes at the start of the day after.
+    /// Days the content stays open.
+    ///
+    /// It closes at the start of the day after.
     pub activity_stay_time: u32,
 }
 
@@ -65,14 +67,14 @@ impl BounceConjuringTables {
         [self.chapters.len(), self.previews.len()]
     }
 
-    /// Official `findChapterIdByGalleryId`.
+    /// The chapter that holds the gallery.
     pub fn chapter_of_gallery(&self, gallery_id: u32) -> Option<&BounceConjuringChapterRow> {
         self.chapters
             .iter()
             .find(|row| row.gallery_id == gallery_id)
     }
 
-    /// Official `getActivityStayTime`, 0 for an activity no preview row names.
+    /// 0 for an activity no preview row names.
     pub fn stay_days(&self, activity_id: u32) -> u32 {
         let preview = self
             .previews

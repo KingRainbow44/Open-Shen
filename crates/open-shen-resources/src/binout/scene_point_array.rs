@@ -6,7 +6,7 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::table::{Row, Table};
 
-/// `BinOutput/Scene/PointArray/scene<N>_point_array.json`, official `findScenePointArray`.
+/// `BinOutput/Scene/PointArray/scene<N>_point_array.json`.
 #[derive(Debug, Default)]
 pub struct ScenePointArrays {
     by_scene: BTreeMap<SceneId, Table<PointArray>>,
@@ -43,7 +43,9 @@ impl Row for PointArray {
 }
 
 impl ScenePointArrays {
-    /// One scene's arrays; a duplicate array id fails like any table's duplicate key.
+    /// One scene's arrays.
+    ///
+    /// A duplicate array id fails like any table's duplicate key.
     pub fn insert(
         &mut self,
         path: &str,

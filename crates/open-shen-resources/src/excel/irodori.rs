@@ -10,7 +10,7 @@ use crate::table::{Row, Table};
 const POETRY_EXCEL: &str = "ExcelBinOutput/IrodoriPoetryExcelConfigData.json";
 const LINE_EXCEL: &str = "ExcelBinOutput/IrodoriPoetryLineExcelConfigData.json";
 
-/// Official 3.4's `minInspiration` on every theme, a column the 7.2 pack lacks.
+/// 3.4's `minInspiration` on every theme, a column the 7.2 pack lacks.
 const MIN_INSPIRATION_3_4: u32 = 4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -33,7 +33,7 @@ pub struct IrodoriPoetryScanConfig {
     pub line_id: u32,
 }
 
-/// `IrodoriPoetryExcelConfigData`, official `findIrodoriPoetryExcelConfig`'s rows.
+/// `IrodoriPoetryExcelConfigData`'s rows.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct IrodoriPoetryRow {
@@ -56,13 +56,15 @@ impl Row for IrodoriPoetryRow {
 }
 
 impl IrodoriPoetryRow {
-    /// Official `isIndexIdInThemeIndexIdList`.
+    /// Whether the theme lists the index id.
     pub fn lists_index(&self, index_id: u32) -> bool {
         let mut configs = self.scan_config_list.iter();
         configs.any(|config| config.index_id_list.contains(&index_id))
     }
 
-    /// `(minInspiration, inspirationLimit)`; without the columns, official 3.4's 4 and index count.
+    /// `(minInspiration, inspirationLimit)`.
+    ///
+    /// Without the columns, 3.4's 4 and index count.
     pub fn inspiration(&self) -> (u32, u32) {
         if self.inspiration_limit > 0 {
             return (self.min_inspiration, self.inspiration_limit);

@@ -44,7 +44,7 @@ impl SumoTables {
         [self.stages.len()]
     }
 
-    /// Official `findScheduleStageIdVec`.
+    /// The stage ids of a schedule.
     pub fn stages_of(&self, schedule_id: u32) -> Vec<u32> {
         let mut stages: Vec<u32> = self
             .stages

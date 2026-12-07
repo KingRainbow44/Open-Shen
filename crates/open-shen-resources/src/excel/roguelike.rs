@@ -37,7 +37,7 @@ pub type CardDepot = BTreeMap<RoguelikeCardType, BTreeMap<u32, u32>>;
 pub struct RogueStageRow {
     pub stage_id: u32,
     pub max_level: u32,
-    /// Official `max_coin`: the coin C a stage keeps across its runs.
+    /// The coin C a stage keeps across its runs.
     pub max_coin: u32,
     /// A `ReviseLevelGrowExcelConfigData` id, read at the activity's start world level.
     pub revise_level_id: u32,
@@ -46,7 +46,9 @@ pub struct RogueStageRow {
     pub unlock_rune_list: Vec<u32>,
     /// A `RewardExcelConfigData` id, taken once the stage is passed.
     pub first_pass_reward_id: u32,
-    /// Server-only: the draws without an SSR card after which the next one is SSR; 0 never.
+    /// Server-only: the draws without an SSR card after which the next one is SSR.
+    ///
+    /// 0 never.
     pub ssr_max_rand_count: u32,
 }
 
@@ -64,7 +66,7 @@ impl Row for RogueStageRow {
 pub struct RoguelikeRuneRow {
     pub id: u32,
     pub is_default_unlock: bool,
-    /// Official `getRuneDefaultUseCount`: an equipped rune's uses per run.
+    /// An equipped rune's uses per run.
     pub default_use_count: u32,
 }
 
@@ -92,7 +94,7 @@ impl Row for ActivityEntryRow {
     }
 }
 
-/// Official `RoguelikeShikigamiUnlockType`; a padding entry has no type.
+/// A padding entry has no type.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ShikigamiUnlockType {
     #[serde(rename = "SHIKIGAMI_UNLOCK_ACTIVITY_DAY")]
@@ -135,7 +137,7 @@ impl Row for RoguelikeShikigamiRow {
     }
 }
 
-/// `Server/RoguelikeDungeonWeight.json`: official 3.4's server-only `RoguelikeDungeonWeightData`.
+/// `Server/RoguelikeDungeonWeight.json`: 3.4's server-only dungeon weight table.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RoguelikeDungeonWeightRow {
@@ -144,7 +146,9 @@ pub struct RoguelikeDungeonWeightRow {
     pub level: u32,
     pub dungeon_id: u32,
     pub weight: u32,
-    /// The card depots of the dungeon's rooms; 0 draws nothing there.
+    /// The card depots of the dungeon's rooms.
+    ///
+    /// 0 draws nothing there.
     pub normal_card_pool_id: u32,
     pub elite_card_pool_id: u32,
     pub elite_hard_card_pool_id: u32,
@@ -166,7 +170,7 @@ impl Row for RoguelikeDungeonWeightRow {
     }
 }
 
-/// Official `RogueCellType`; the code is the cell type a cell's events and records carry.
+/// The code is the cell type a cell's events and records carry.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
 pub enum RogueCellType {
     #[serde(rename = "ROGUE_CELL_TYPE_INIT")]
@@ -218,7 +222,7 @@ impl RogueCellType {
     }
 }
 
-/// Official `RogueMonsterPoolDifficultyType`; a token row keys its coins by it too.
+/// A token row keys its coins by it too.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
 pub enum RogueMonsterDifficulty {
     #[serde(rename = "ROGUE_MONSTER_DIFFICULTY_ELITE_EASY")]
@@ -255,7 +259,9 @@ pub struct RogueDungeonCellRow {
     pub adjacency_cell_list: Vec<u32>,
     /// A `RogueCellWeightExcelConfigData` id.
     pub weight_id: u32,
-    /// Fixed before any sequence runs; `None` for a room the sequences fill.
+    /// Fixed before any sequence runs.
+    ///
+    /// `None` for a room the sequences fill.
     pub special_type: RogueCellType,
     /// The room the boss reachability walk starts from.
     pub is_init_cell: bool,
@@ -263,7 +269,9 @@ pub struct RogueDungeonCellRow {
     pub cell_center_pos: Vec<f32>,
     pub door_offset: f32,
     pub door_delta_y: f32,
-    /// `[x, y]` on the dungeon's grid; it gives the side each adjacent room's door is on.
+    /// `[x, y]` on the dungeon's grid.
+    ///
+    /// It gives the side each adjacent room's door is on.
     pub map_coordinate: Vec<u32>,
 }
 
@@ -275,7 +283,7 @@ impl Row for RogueDungeonCellRow {
     }
 }
 
-/// Official `RogueCreateGadgetType`: what a room's gadget is for.
+/// What a room's gadget is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
 pub enum RogueGadgetType {
     #[serde(rename = "ROGUE_GADGET_TYPE_DOOR")]
@@ -307,7 +315,7 @@ pub enum RogueGadgetType {
     None,
 }
 
-/// Official `RogueGadgetStateType`: a room's wish for its gadget, which each gadget row maps.
+/// A room's wish for its gadget, which each gadget row maps.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
 pub enum RogueGadgetState {
     #[serde(rename = "ROGUE_GADGET_STATE_DOOR_OPEN")]
@@ -329,7 +337,9 @@ pub enum RogueGadgetState {
     None,
 }
 
-/// One state of a gadget row; the 7.2 data leaves out a 0 value and pads with empty entries.
+/// One state of a gadget row.
+///
+/// The 7.2 data leaves out a 0 value and pads with empty entries.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct RogueGadgetStateValue {
@@ -339,7 +349,7 @@ pub struct RogueGadgetStateValue {
     pub value: u32,
 }
 
-/// `RogueGadgetExcelConfigData`, columns recovered against official 3.4's `RogueDungeonGadgetData`.
+/// `RogueGadgetExcelConfigData`, columns recovered against 3.4's dungeon gadget data.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RogueGadgetRow {
@@ -360,7 +370,7 @@ impl Row for RogueGadgetRow {
 }
 
 impl RogueGadgetRow {
-    /// Official `findGadgetStateByStateType`: 0 for a state the row does not list.
+    /// 0 for a state the row does not list.
     pub fn state(&self, state: RogueGadgetState) -> u32 {
         let mut states = self.states.iter();
         let found = states.find(|entry| entry.state == state);
@@ -368,7 +378,7 @@ impl RogueGadgetRow {
     }
 }
 
-/// Official `RogueGadgetDirType`: a room's side, as its doors face.
+/// A room's side, as its doors face.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
 pub enum RogueGadgetDir {
     #[default]
@@ -383,11 +393,13 @@ pub enum RogueGadgetDir {
 }
 
 impl RogueGadgetDir {
-    /// Official's door loop order.
+    /// The door loop order.
     pub const ALL: [Self; 4] = [Self::Up, Self::Down, Self::Left, Self::Right];
 }
 
-/// `RogueGadgetRotConfigData`, columns recovered against official 3.4's; an absent side is up.
+/// `RogueGadgetRotConfigData`, columns recovered against 3.4's.
+///
+/// An absent side is up.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct RogueGadgetRotRow {
@@ -413,12 +425,14 @@ impl Row for RogueGadgetRotRow {
 pub struct RogueSequenceCell {
     #[serde(rename = "type")]
     pub cell_type: RogueCellType,
-    /// `[low, high]`, both kept; any other length is a padding entry.
+    /// `[low, high]`, both kept.
+    ///
+    /// Any other length is a padding entry.
     #[serde(rename = "NGCBPNFENJJ")]
     pub range: Vec<u32>,
 }
 
-/// `RogueSequenceExcelConfigData`, columns recovered against official 3.4's `RogueSequenceData`.
+/// `RogueSequenceExcelConfigData`, columns recovered against 3.4's sequence data.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RogueSequenceRow {
@@ -464,7 +478,7 @@ impl Row for RogueCellWeightRow {
 }
 
 impl RogueCellWeightRow {
-    /// Official `findCellWeightByDungeonIdAndCellId`: 0 for a type no sequence hands out.
+    /// 0 for a type no sequence hands out.
     pub fn weight(&self, cell_type: RogueCellType) -> u32 {
         match cell_type {
             RogueCellType::Spring => self.spring,
@@ -475,7 +489,7 @@ impl RogueCellWeightRow {
     }
 }
 
-/// `RogueMonsterPoolExcelConfigData`, the pool column recovered against official 3.4's.
+/// `RogueMonsterPoolExcelConfigData`, the pool column recovered against 3.4's.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RogueMonsterPoolRow {
@@ -503,7 +517,9 @@ pub struct RogueTokenRow {
     pub stage_id: u32,
     pub level: u32,
     pub cell_type: RogueMonsterDifficulty,
-    /// One fixed count or `[low, high]`, each; anything else pays none.
+    /// One fixed count or `[low, high]`, each.
+    ///
+    /// Anything else pays none.
     pub coin_a_num: Vec<u32>,
     pub coin_b_num: Vec<u32>,
     pub coin_c_num: Vec<u32>,
@@ -517,7 +533,7 @@ impl Row for RogueTokenRow {
     }
 }
 
-/// Official `RoguelikeCardType`; the excel spells it `TPYE`.
+/// The excel spells it `TPYE`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 pub enum RoguelikeCardType {
     #[serde(rename = "ROGUELIKE_CARD_TPYE_SSR")]
@@ -551,7 +567,7 @@ impl RoguelikeCardType {
     }
 }
 
-/// Official `RoguelikeEffectType`; the gadget, mist and talent kinds read as `Other`.
+/// The gadget, mist and talent kinds read as `Other`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RoguelikeEffectType {
     #[serde(rename = "ROGUELIKE_EFFECT_STATIC_COMBAT")]
@@ -593,7 +609,7 @@ pub enum RoguelikeEffectType {
     Other,
 }
 
-/// Official `RoguelikeEffectExcelConfig`, shared by cards and curses.
+/// An effect shared by cards and curses.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RoguelikeEffect {
@@ -605,7 +621,7 @@ pub struct RoguelikeEffect {
 }
 
 impl RoguelikeEffect {
-    /// Official `strToNum` over the whole param.
+    /// The whole param as a number.
     pub fn number(&self) -> Option<u32> {
         self.effect_param.trim().parse().ok()
     }
@@ -614,7 +630,9 @@ impl RoguelikeEffect {
         self.effect_param.trim().parse().ok()
     }
 
-    /// Official `splitToList<unsigned int>`; `None` when any part does not parse.
+    /// The param split into numbers.
+    ///
+    /// `None` when any part does not parse.
     pub fn numbers(&self) -> Option<Vec<u32>> {
         let parts = self.effect_param.split(',');
         parts.map(|part| part.trim().parse().ok()).collect()
@@ -629,7 +647,9 @@ impl RoguelikeEffect {
     }
 }
 
-/// `RoguelikeCardExcelConfigData`; the last four columns are official 3.4's server-only ones.
+/// `RoguelikeCardExcelConfigData`.
+///
+/// The last four columns are 3.4's server-only ones.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RoguelikeCardRow {
@@ -642,7 +662,9 @@ pub struct RoguelikeCardRow {
     pub related_element_list: Vec<ElementType>,
     pub effect_config: RoguelikeEffect,
     pub is_clear_at_next_level: bool,
-    /// Picks a run may make of the card; 0 reads as official's 1.
+    /// Picks a run may make of the card.
+    ///
+    /// 0 reads as 1.
     pub stack_limit: u32,
     /// A picked card takes the other cards of its group out of the run's depots.
     pub exclusive_group_id: u32,
@@ -664,14 +686,16 @@ impl RoguelikeCardRow {
         self.stack_limit.max(1)
     }
 
-    /// Official's element pattern: one bit per listed element's code.
+    /// The element pattern: one bit per listed element's code.
     pub fn element_mask(&self) -> u32 {
         let bits = self.related_element_list.iter();
         bits.fold(0, |mask, element| mask | 1 << element.code())
     }
 }
 
-/// `RoguelikeCurseExcelConfigData`, one row per curse group; `level` is its stack limit.
+/// `RoguelikeCurseExcelConfigData`, one row per curse group.
+///
+/// `level` is its stack limit.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RoguelikeCurseRow {
@@ -689,7 +713,9 @@ impl Row for RoguelikeCurseRow {
     }
 }
 
-/// `RoguelikeCursePoolExcelConfigData`; `weight` is official 3.4's server-only column.
+/// `RoguelikeCursePoolExcelConfigData`.
+///
+/// `weight` is 3.4's server-only column.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RoguelikeCursePoolRow {
@@ -708,14 +734,16 @@ impl Row for RoguelikeCursePoolRow {
     }
 }
 
-/// `Server/RoguelikeCardPool.json`: official 3.4's server-only `RogueCardPoolData`.
+/// `Server/RoguelikeCardPool.json`: 3.4's server-only card pool table.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RoguelikeCardPoolRow {
     pub id: u32,
     pub card_pool_id: u32,
     pub card_type: RoguelikeCardType,
-    /// Percent of a draw the card type takes in this depot; every row of the type repeats it.
+    /// Percent of a draw the card type takes in this depot.
+    ///
+    /// Every row of the type repeats it.
     pub prob: u32,
     pub card_id: u32,
     pub weight: u32,
@@ -729,7 +757,7 @@ impl Row for RoguelikeCardPoolRow {
     }
 }
 
-/// Official `mergeRoguelikeCardDepotMap`: a card already in the depot keeps its weight.
+/// A card already in the depot keeps its weight.
 fn add_card(depot: &mut CardDepot, row: &RoguelikeCardPoolRow) {
     let cards = depot.entry(row.card_type).or_default();
     cards.entry(row.card_id).or_insert(row.weight);
@@ -749,15 +777,17 @@ pub struct RogueDiaryStageRow {
     pub optional_card_count: u32,
     pub tired_type: RogueDiaryTiredType,
     pub tired_reserve_avatar_count: u32,
-    /// Rounds a tired avatar sits out; 0 tires it for the rest of the run.
+    /// Rounds a tired avatar sits out.
+    ///
+    /// 0 tires it for the rest of the run.
     pub tired_round_count: u32,
     /// `TrialAvatarExcelConfigData` ids.
     pub trial_avatar_list: Vec<u32>,
-    /// Official 3.4's server column: the `Server/RogueDiaryCardPool.json` depot its draws use.
+    /// 3.4's server column: the `Server/RogueDiaryCardPool.json` depot its draws use.
     pub card_depot_id: u32,
 }
 
-/// Official `RogueDiaryTiredType`: how a round's end tires the team.
+/// How a round's end tires the team.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RogueDiaryTiredType {
     #[serde(rename = "ROGUE_DIARY_TIRED_SELECT")]
@@ -780,7 +810,7 @@ impl Row for RogueDiaryStageRow {
 }
 
 impl RogueDiaryStageRow {
-    /// Official `tryGetRogueDiaryStageFirstDungeon`: difficulty 1 normal, 2 hard, 3 insane.
+    /// Difficulty 1 normal, 2 hard, 3 insane.
     pub fn first_dungeon(&self, difficulty: u32) -> Option<u32> {
         self.dungeons(difficulty).first().copied()
     }
@@ -864,18 +894,18 @@ impl RoguelikeTables {
         ]
     }
 
-    /// Official `findGadgetConfigByType`.
+    /// The gadget row of a kind.
     pub fn gadget(&self, kind: RogueGadgetType) -> Option<&RogueGadgetRow> {
         self.gadgets.iter().find(|row| row.gadget_type == kind)
     }
 
-    /// Official `findGadgetRotByDir`: 0 for a side with no row.
+    /// 0 for a side with no row.
     pub fn gadget_rot(&self, dir: RogueGadgetDir) -> f32 {
         let mut rots = self.gadget_rots.iter();
         rots.find(|row| row.dir == dir).map_or(0.0, |row| row.rot)
     }
 
-    /// Official `findCellAjdMap` for one room: the adjacent room on that side, by map coordinate.
+    /// The adjacent room on that side, by map coordinate.
     pub fn neighbour(&self, row: &RogueDungeonCellRow, dir: RogueGadgetDir) -> Option<u32> {
         let [x, y] = row.map_coordinate[..] else {
             return None;
@@ -900,25 +930,25 @@ impl RoguelikeTables {
         adj.copied()
     }
 
-    /// Official `findDungeonCellSet`: the dungeon's rooms in config id order.
+    /// The dungeon's rooms in config id order.
     pub fn dungeon_cells(&self, dungeon_id: u32) -> impl Iterator<Item = &RogueDungeonCellRow> {
         let rows = self.cells.iter();
         rows.filter(move |row| row.dungeon_id == dungeon_id)
     }
 
-    /// Official `findDungeonCellConfigByDungeonIdAndCellId`.
+    /// The cell of a dungeon and cell id.
     pub fn cell(&self, dungeon_id: u32, cell_id: u32) -> Option<&RogueDungeonCellRow> {
         let mut rows = self.dungeon_cells(dungeon_id);
         rows.find(|row| row.cell_id == cell_id)
     }
 
-    /// Official `findCellConfigByGroupId`.
+    /// The cell of a group.
     pub fn cell_of_group(&self, group_id: u32) -> Option<&RogueDungeonCellRow> {
         let mut rows = self.cells.iter();
         rows.find(|row| row.group_id == group_id)
     }
 
-    /// Official `findDungeonSequenceVec`: the dungeon's sequences in sequence id order.
+    /// The dungeon's sequences in sequence id order.
     pub fn dungeon_sequences(&self, dungeon_id: u32) -> Vec<&RogueSequenceRow> {
         let rows = self.sequences.iter();
         let mut sequences: Vec<_> = rows.filter(|row| row.dungeon_id == dungeon_id).collect();
@@ -926,14 +956,14 @@ impl RoguelikeTables {
         sequences
     }
 
-    /// Official `dungeon_monster_pool_map_`'s list for one difficulty, empty without a row.
+    /// The monster pool list for one difficulty, empty without a row.
     pub fn monster_pools(&self, dungeon_id: u32, difficulty: RogueMonsterDifficulty) -> &[u32] {
         let mut rows = self.monster_pools.iter();
         let row = rows.find(|row| row.dungeon_id == dungeon_id && row.difficulty == difficulty);
         row.map_or(&[], |row| row.pool_list.as_slice())
     }
 
-    /// Official `findTokenConfigByStageIdAndLevel` for one challenge difficulty.
+    /// The token row for one challenge difficulty.
     pub fn token(
         &self,
         stage_id: u32,
@@ -946,27 +976,27 @@ impl RoguelikeTables {
         })
     }
 
-    /// Official `getDefaultUnlockRuneVec`.
+    /// The runes unlocked by default.
     pub fn default_runes(&self) -> Vec<u32> {
         let defaults = self.runes.iter().filter(|rune| rune.is_default_unlock);
         defaults.map(|rune| rune.id).collect()
     }
 
-    /// Official `getActivityContentStayDayCount`, 0 for an activity without an entry row.
+    /// 0 for an activity without an entry row.
     pub fn content_days(&self, activity_id: u32) -> u32 {
         self.entries
             .get(activity_id)
             .map_or(0, |entry| entry.duration)
     }
 
-    /// Official `randomDungeonIdByStageAndLevel`'s candidates: each weight row id and its weight.
+    /// The candidates: each weight row id and its weight.
     pub fn level_weights(&self, stage_id: u32, level: u32) -> Vec<(u32, u32)> {
         let rows = self.weights.iter();
         let of_level = rows.filter(|row| row.stage == stage_id && row.level == level);
         of_level.map(|row| (row.id, row.weight)).collect()
     }
 
-    /// Official `getRoguelikeShikigamiGroupMaxLevel`, 0 for a group without rows.
+    /// 0 for a group without rows.
     pub fn shikigami_max_level(&self, group_id: u32) -> u32 {
         let levels = self.shikigami.iter().filter(|row| row.group_id == group_id);
         levels.map(|row| row.level).max().unwrap_or(0)
@@ -977,7 +1007,7 @@ impl RoguelikeTables {
         rows.find(|row| row.group_id == group_id && row.level == level)
     }
 
-    /// Official `getCellCardDepotId`: an elite room's depot follows the difficulty it was fought.
+    /// An elite room's depot follows the difficulty it was fought.
     pub fn card_depot_id(
         &self,
         dungeon_id: u32,
@@ -997,13 +1027,13 @@ impl RoguelikeTables {
         }
     }
 
-    /// Official `getRoguelikeDungeonCurseDataPair`: the curse pool and a store pick's curse odds.
+    /// The curse pool and a store pick's curse odds.
     pub fn curse_pool(&self, dungeon_id: u32) -> Option<(u32, u32)> {
         let row = self.dungeon_weight(dungeon_id)?;
         (row.shop_curse_prob <= 100).then_some((row.curse_pool_id, row.shop_curse_prob))
     }
 
-    /// Official `dungeon_refresh_cost_map`: the item and count one card refresh costs.
+    /// The item and count one card refresh costs.
     pub fn refresh_cost(&self, dungeon_id: u32) -> Option<(u32, u32)> {
         match self.dungeon_weight(dungeon_id)?.refresh_card_cost[..] {
             [item_id, count, ..] => Some((item_id, count)),
@@ -1016,14 +1046,14 @@ impl RoguelikeTables {
         rows.find(|row| row.dungeon_id == dungeon_id)
     }
 
-    /// Official `depot_card_type_prob_map` of one depot.
+    /// The card type odds of one depot.
     pub fn card_type_odds(&self, depot_id: u32) -> BTreeMap<RoguelikeCardType, u32> {
         let rows = self.card_pools.iter();
         let of_depot = rows.filter(|row| row.card_pool_id == depot_id);
         of_depot.map(|row| (row.card_type, row.prob)).collect()
     }
 
-    /// Official `initRoguelikeCardData`'s depot: rune and element cards join only plain ones.
+    /// Rune and element cards join only plain ones.
     pub fn depot_cards(&self, depot_id: u32, runes: &[u32], element_mask: u32) -> CardDepot {
         let rows: Vec<(&RoguelikeCardPoolRow, &RoguelikeCardRow)> = self
             .card_pools
@@ -1055,14 +1085,14 @@ impl RoguelikeTables {
         depot
     }
 
-    /// Official `curse_pool_weight_map` of one pool: each curse group and its weight.
+    /// The weight of each curse group in one pool.
     pub fn curse_weights(&self, pool_id: u32) -> Vec<(u32, u32)> {
         let rows = self.curse_pools.iter();
         let of_pool = rows.filter(|row| row.pool_id == pool_id);
         of_pool.map(|row| (row.group_id, row.weight)).collect()
     }
 
-    /// Official `sgv_to_card_map`: the combat card raising `sgv_key`, 0 for none.
+    /// The combat card raising `sgv_key`, 0 for none.
     pub fn card_of_sgv(&self, sgv_key: &str) -> u32 {
         let mut cards = self.cards.iter();
         let card = cards.find(|card| {
@@ -1076,7 +1106,7 @@ impl RoguelikeTables {
         card.map_or(0, |card| card.id)
     }
 
-    /// Official `max_refresh_free_count`: the free refresh effect's second number, else 0.
+    /// The free refresh effect's second number, else 0.
     pub fn max_free_refreshes(&self) -> u32 {
         let cards = self.cards.iter().map(|card| &card.effect_config);
         let curses = self.curses.iter().map(|curse| &curse.effect_config);

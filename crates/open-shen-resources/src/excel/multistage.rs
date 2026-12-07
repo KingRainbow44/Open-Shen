@@ -1,13 +1,15 @@
 use serde::Deserialize;
 
-/// `MultistageExcelConfigData`; 7.2 scrambles its keys, read by value shape against 3.4's.
+/// `MultistageExcelConfigData`.
+///
+/// 7.2 scrambles its keys, read by value shape against 3.4's.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct MultistageRow {
-    /// `MULTISTAGE_PLAY_TYPE_HIDE_AND_SEEK` and the other official names.
+    /// `MULTISTAGE_PLAY_TYPE_HIDE_AND_SEEK` and the other play type names.
     #[serde(rename = "stageType", alias = "ICLHINBKGMK")]
     pub play_type: String,
-    /// False on every official 3.4 row, so 7.2 writes no key for it.
+    /// False on every 3.4 row, so 7.2 writes no key for it.
     #[serde(rename = "isMainGroupCanUnload")]
     pub is_main_group_can_unload: bool,
 }

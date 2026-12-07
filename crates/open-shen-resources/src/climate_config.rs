@@ -11,17 +11,19 @@ use crate::pack::PackDir;
 
 const CLIMATE_CONFIG: &str = "Server/ConfigClimate.json";
 
-/// Official `ConfigClimate`'s server half, keyed by `JsonClimateType` code.
+/// The server half of a climate config, keyed by climate type code.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(try_from = "ClimateFile")]
 pub struct ClimateConfig {
-    /// The meter's ceiling, official `common.length`.
+    /// The meter's ceiling, `common.length`.
     pub length: f32,
     pub threshold_ratio: f32,
     pub damping_ms: u64,
     /// Meter lost per tick once the damping ran out.
     pub fade_speed: f32,
-    /// Meter gained per tick in an area of the type; a type absent here holds its meter.
+    /// Meter gained per tick in an area of the type.
+    ///
+    /// A type absent here holds its meter.
     pub speeds: BTreeMap<u32, f32>,
     /// Team buff ids: the first while the type holds, the second from the threshold on.
     pub debuffs: BTreeMap<u32, Vec<u32>>,
@@ -94,7 +96,7 @@ impl TryFrom<ClimateFile> for ClimateConfig {
     }
 }
 
-/// Official `ConfigClimateInfo`'s default type.
+/// The default climate info type.
 fn normal_type() -> String {
     "Normal".to_owned()
 }
@@ -110,7 +112,9 @@ fn by_code(buffs: BTreeMap<String, Vec<u32>>) -> Result<BTreeMap<u32, Vec<u32>>,
         .collect()
 }
 
-/// An absent file loads empty, so no meter rises; a present one must parse.
+/// An absent file loads empty, so no meter rises.
+///
+/// A present one must parse.
 pub(crate) fn read_climate(pack: &PackDir) -> Result<ClimateConfig, PackError> {
     match read_json(pack, CLIMATE_CONFIG) {
         Err(PackError::Io { ref source, .. }) if source.kind() == ErrorKind::NotFound => {

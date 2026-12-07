@@ -45,7 +45,9 @@ pub enum PackError {
     },
 }
 
-/// Every error from every area of one load; meant to be built non-empty.
+/// Every error from every area of one load.
+///
+/// Meant to be built non-empty.
 #[derive(Debug, thiserror::Error)]
 pub struct LoadError(pub Vec<PackError>);
 

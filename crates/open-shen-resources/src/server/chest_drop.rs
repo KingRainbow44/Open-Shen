@@ -5,7 +5,9 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 
-/// `{"dropTag": "搜刮点解谜通用蒙德", "minLevel": 1, "dropId": 20000000, "dropCount": 1}`; seeded.
+/// `{"dropTag": "搜刮点解谜通用蒙德", "minLevel": 1, "dropId": 20000000, "dropCount": 1}`.
+///
+/// Seeded.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct ChestDropRow {
@@ -16,14 +18,16 @@ pub struct ChestDropRow {
     pub source_type: u32,
 }
 
-/// A drop tag overlay (`ChestDrop`, `MonsterDropTag`) by tag, then `minLevel`; empty when absent.
+/// A drop tag overlay (`ChestDrop`, `MonsterDropTag`) by tag, then `minLevel`.
+///
+/// Empty when absent.
 #[derive(Debug, Default)]
 pub struct ChestDrops {
     by_tag: HashMap<String, BTreeMap<u32, ChestDropRow>>,
 }
 
 impl ChestDrops {
-    /// Official `rewriteDropTagExcelConfig`: a repeated tag and level, or a tag not from 1, fails.
+    /// A repeated tag and level, or a tag not from 1, fails.
     pub fn from_rows(path: &str, rows: Vec<ChestDropRow>) -> Result<Self, PackError> {
         let mut lowest: HashMap<&str, u32> = HashMap::new();
         for chest in &rows {
@@ -59,7 +63,7 @@ impl ChestDrops {
         Ok(Self { by_tag })
     }
 
-    /// Official `findChestDropConfig`: the tag's row at the highest `minLevel` not above `level`.
+    /// The tag's row at the highest `minLevel` not above `level`.
     pub fn find(&self, drop_tag: &str, level: u32) -> Option<&ChestDropRow> {
         let levels = self.by_tag.get(drop_tag)?;
         levels.range(..=level).next_back().map(|(_, chest)| chest)
