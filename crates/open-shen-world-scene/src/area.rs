@@ -225,9 +225,9 @@ pub(crate) fn on_enter_world_area(
 /// Batched avatar moves trail the client, which asks as soon as its own position crosses.
 const POLYGON_MARGIN_M: f32 = 10.0;
 
-/// The player's scene, then the polygon.
+/// Whether the player is in the area's scene and within the margin of its level-1 polygon.
 ///
-/// A missing one fails, as in `checkPointInLevel1Area`.
+/// A missing polygon or position counts as outside.
 fn stands_in(tables: &SceneTables, scene: SceneId, area: &CurrentArea, pos: Option<Vec3>) -> bool {
     let polygon = tables
         .world_area_shapes
