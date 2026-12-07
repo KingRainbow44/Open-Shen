@@ -77,6 +77,7 @@ impl Backend {
 pub(crate) fn is_in_memory_sqlite(url: &str) -> bool {
     let rest = url.trim_start_matches("sqlite:").trim_start_matches("//");
     let (database, params) = rest.split_once('?').unwrap_or((rest, ""));
+
     database == ":memory:" || params.split('&').any(|param| param == "mode=memory")
 }
 
@@ -140,16 +141,21 @@ mod tests {
             };
             assert_eq!(config.pool_size(Backend::Sqlite), 1, "{url}");
         }
+
         let file = DatabaseConfig {
             url: "sqlite://data/a.db".into(),
             ..Default::default()
         };
+
         assert_eq!(file.pool_size(Backend::Sqlite), 4);
+
         let postgres = DatabaseConfig {
             url: "postgres://h/db".into(),
             ..Default::default()
         };
+
         assert_eq!(postgres.pool_size(Backend::Postgres), 16);
+
         let sized = DatabaseConfig { max_connections: Some(3), ..postgres };
         assert_eq!(sized.pool_size(Backend::Postgres), 3);
         for backend in [Backend::MySql, Backend::MongoDb] {
@@ -175,6 +181,7 @@ mod tests {
         let config: DatabaseConfig = serde_json::from_str(json).unwrap();
         assert_eq!(config.acquire_timeout, Duration::from_millis(2500));
         assert_eq!(config.sqlite_busy_timeout, Duration::ZERO);
+
         let defaults: DatabaseConfig = serde_json::from_str("{}").unwrap();
         assert_eq!(defaults.acquire_timeout, Duration::from_secs(10));
         assert_eq!(defaults.sqlite_busy_timeout, Duration::from_secs(5));

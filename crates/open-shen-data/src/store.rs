@@ -59,6 +59,7 @@ impl Store {
         let backend = Backend::from_url(&config.url)?;
         let (store, applied) = timed("connect", open(backend, config)).await?;
         info!("connected to the {backend:?} database, applied {applied} migrations");
+
         Ok(store)
     }
 
@@ -314,6 +315,7 @@ impl Store {
     ) -> Result<SaveOutcome, DataError> {
         let outcome = forward!(self.save_player(write, now))?;
         count_save("player", write.uid, write.data_version, outcome);
+
         Ok(outcome)
     }
 
@@ -346,6 +348,7 @@ impl Store {
         for (write, &(_, outcome)) in writes.iter().zip(&outcomes) {
             count_save("block", uid, write.data_version, outcome);
         }
+
         Ok(outcomes)
     }
 
@@ -367,6 +370,7 @@ impl Store {
     ) -> Result<SaveOutcome, DataError> {
         let outcome = forward!(self.save_home(write, now))?;
         count_save("home", write.uid, write.data_version, outcome);
+
         Ok(outcome)
     }
 
@@ -529,6 +533,7 @@ async fn timed<T>(
     if result.is_err() {
         counter!("db_errors_total", "operation" => operation).increment(1);
     }
+
     result
 }
 

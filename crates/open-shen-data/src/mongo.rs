@@ -85,6 +85,7 @@ impl MongoStore {
         let mut options = ClientOptions::parse(&config.url).await?;
         options.max_pool_size = Some(config.pool_size(Backend::MongoDb));
         options.server_selection_timeout = Some(config.acquire_timeout);
+
         let name = options
             .default_database
             .clone()
@@ -107,6 +108,7 @@ impl MongoStore {
         for (table, index) in indexes() {
             store.table(table).create_index(index).await?;
         }
+
         Ok((store, 0))
     }
 
@@ -128,6 +130,7 @@ impl MongoStore {
         if stored > SCHEMA_VERSION {
             return Err(DataError::MongoSchemaTooNew { stored, known: SCHEMA_VERSION });
         }
+
         Ok(())
     }
 
@@ -179,6 +182,7 @@ impl MongoStore {
         account.insert("ban_reason", Bson::Null);
         account.insert("deleted_at", Bson::Null);
         account.insert("purge_after", Bson::Null);
+
         match self.table(ACCOUNT).insert_one(account).await {
             Ok(_) => Ok(row),
             Err(error) if is_duplicate(&error) => {
@@ -216,11 +220,13 @@ impl MongoStore {
         let mut lowered = row.clone();
         lowered.username = row.username.to_lowercase();
         lowered.email = row.email.as_deref().map(str::to_lowercase);
+
         let mut fields = account_fields(&lowered);
         fields.remove("updated_at");
 
         let filter = doc! { "_id": i64::from(row.id.0) };
         let update = stamped(fields, now);
+
         match self.table(ACCOUNT).update_one(filter, update).await {
             Ok(_) => Ok(()),
             Err(error) if is_duplicate(&error) => Err(self
@@ -242,6 +248,7 @@ impl MongoStore {
             .find_one_and_update(doc! { "_id": i64::from(account.0) }, update)
             .return_document(ReturnDocument::After)
             .await?;
+
         updated.as_ref().map(account_row).transpose()
     }
 
@@ -256,6 +263,7 @@ impl MongoStore {
             .table(ACCOUNT)
             .update_one(doc! { "_id": i64::from(account.0) }, update)
             .await?;
+
         Ok(updated.matched_count > 0)
     }
 
@@ -299,6 +307,7 @@ impl MongoStore {
         self.table(ACCOUNT)
             .update_one(doc! { "_id": i64::from(account.0) }, update)
             .await?;
+
         Ok(())
     }
 
@@ -317,6 +326,7 @@ impl MongoStore {
         self.table(ACCOUNT)
             .update_one(filter, stamped(set, stamp_at))
             .await?;
+
         Ok(())
     }
 
@@ -331,6 +341,7 @@ impl MongoStore {
             .table(ACCOUNT)
             .update_one(filter, stamped(set, now))
             .await?;
+
         Ok(updated.matched_count > 0)
     }
 
@@ -346,11 +357,13 @@ impl MongoStore {
             if deleted.deleted_count == 0 {
                 continue;
             }
+
             self.table(ACCOUNT_TOKEN)
                 .delete_many(doc! { "account_id": id })
                 .await?;
             purged.push(AccountId(read_u32(ACCOUNT, id, "_id", id)?));
         }
+
         Ok(purged)
     }
 
@@ -366,6 +379,7 @@ impl MongoStore {
         for found in collect(cursor).await? {
             ids.push(Fields::new(&found, table, "due").int("_id")?);
         }
+
         Ok(ids)
     }
 
@@ -378,6 +392,7 @@ impl MongoStore {
             "expires_at": stored_millis(row.expires_at),
         };
         self.table(ACCOUNT_TOKEN).insert_one(token).await?;
+
         Ok(())
     }
 
@@ -389,6 +404,7 @@ impl MongoStore {
 
         let fields = Fields::new(&found, ACCOUNT_TOKEN, key);
         let kind = fields.int("kind")?;
+
         Ok(Some(TokenRow {
             token_key: fields.text("_id")?,
             account_id: AccountId(fields.u32("account_id")?),
@@ -405,12 +421,14 @@ impl MongoStore {
     ) -> Result<u64, DataError> {
         let filter = doc! { "account_id": i64::from(account.0), "kind": i64::from(kind as u8) };
         let deleted = self.table(ACCOUNT_TOKEN).delete_many(filter).await?;
+
         Ok(deleted.deleted_count)
     }
 
     pub async fn delete_expired_tokens(&self, now: UnixMillis) -> Result<u64, DataError> {
         let filter = doc! { "expires_at": { "$lte": stored_millis(now) } };
         let deleted = self.table(ACCOUNT_TOKEN).delete_many(filter).await?;
+
         Ok(deleted.deleted_count)
     }
 
@@ -441,6 +459,7 @@ impl MongoStore {
                 changed.push(account_row(&updated)?);
             }
         }
+
         Ok(changed)
     }
 
@@ -459,6 +478,7 @@ impl MongoStore {
             if !key.starts_with(prefix) || value.is_empty() {
                 continue;
             }
+
             settings.push(SettingRow {
                 value,
                 updated_at: fields.millis("updated_at")?,
@@ -466,6 +486,7 @@ impl MongoStore {
                 key,
             });
         }
+
         Ok(settings)
     }
 
@@ -479,6 +500,7 @@ impl MongoStore {
             .return_document(ReturnDocument::After)
             .await?
             .expect("an upsert returning the new document always has one");
+
         Fields::new(&stored, SETTING, &row.key).millis("updated_at")
     }
 
@@ -516,6 +538,7 @@ impl MongoStore {
             "outcome": row.outcome.as_str(),
         };
         self.table(ADMIN_AUDIT).insert_one(audit).await?;
+
         read_u64(COUNTER, ADMIN_AUDIT, "seq", id)
     }
 
@@ -523,10 +546,12 @@ impl MongoStore {
         let Some(limit) = page(filter.limit) else {
             return Ok(Vec::new());
         };
+
         let mut at = Document::new();
         if let Some(since) = filter.since {
             at.insert("$gte", stored_millis(since));
         }
+
         if let Some(until) = filter.until {
             at.insert("$lte", stored_millis(until));
         }
@@ -535,9 +560,11 @@ impl MongoStore {
         if !at.is_empty() {
             query.insert("at", at);
         }
+
         if let Some(caller) = &filter.caller {
             query.insert("caller", caller.as_str());
         }
+
         if let Some(uid) = filter.target_uid {
             query.insert("target_uid", i64::from(uid.0));
         }
@@ -561,12 +588,14 @@ impl MongoStore {
                 outcome: fields.text("outcome")?,
             });
         }
+
         Ok(audit)
     }
 
     pub async fn delete_audit_before(&self, at: UnixMillis) -> Result<u64, DataError> {
         let filter = doc! { "at": { "$lt": stored_millis(at) } };
         let deleted = self.table(ADMIN_AUDIT).delete_many(filter).await?;
+
         Ok(deleted.deleted_count)
     }
 
@@ -625,6 +654,7 @@ impl MongoStore {
                 Some(top) => Fields::new(&top, PLAYER_UID, "top").int("_id")? + 1,
                 None => i64::from(first.0),
             };
+
             let Ok(next) = u32::try_from(next) else {
                 return Err(DataError::UidRangeExhausted(first));
             };
@@ -638,6 +668,7 @@ impl MongoStore {
                 "purge_after": Bson::Null,
                 "created_at": stored_millis(now),
             };
+
             match uids.insert_one(row).await {
                 Ok(_) => return Ok(Uid(next)),
                 // Either another dbgate took this uid, or gave this account one; recheck both.
@@ -645,6 +676,7 @@ impl MongoStore {
                 Err(error) => return Err(error.into()),
             }
         }
+
         Err(DataError::UidAllocationFailed(account))
     }
 
@@ -661,6 +693,7 @@ impl MongoStore {
         self.table(PLAYER_UID)
             .update_one(doc! { "_id": i64::from(uid.0) }, doc! { "$set": set })
             .await?;
+
         Ok(())
     }
 
@@ -678,6 +711,7 @@ impl MongoStore {
         self.table(PLAYER_UID)
             .update_one(filter, doc! { "$set": set })
             .await?;
+
         Ok(())
     }
 
@@ -689,6 +723,7 @@ impl MongoStore {
             .table(PLAYER_UID)
             .update_one(filter, doc! { "$set": set })
             .await?;
+
         Ok(updated.matched_count > 0)
     }
 
@@ -705,6 +740,7 @@ impl MongoStore {
                 Err(error) => warn!("purge of uid {uid} failed, retried next run: {error}"),
             }
         }
+
         Ok(purged)
     }
 
@@ -767,6 +803,7 @@ impl MongoStore {
                 .session(&mut *session)
                 .await?;
         }
+
         for table in [
             BLOCK,
             OFFLINE_OP_DEAD,
@@ -788,6 +825,7 @@ impl MongoStore {
         if finished.matched_count == 0 {
             return self.roll_back(session, Ok(false)).await;
         }
+
         Ok(Ok(true))
     }
 
@@ -815,6 +853,7 @@ impl MongoStore {
         };
 
         let fields = Fields::new(&found, PLAYER, uid);
+
         Ok(Some(PlayerRecord {
             uid: Uid(fields.u32("_id")?),
             data_version: DataVersion(fields.u32("data_version")?),
@@ -858,6 +897,7 @@ impl MongoStore {
                 .collect::<Vec<_>>(),
         };
         let key = doc! { "_id": i64::from(write.uid.0) };
+
         self.save_versioned(PLAYER, key, write.data_version, fields, write.uid)
             .await
     }
@@ -874,6 +914,7 @@ impl MongoStore {
         let mut filter = key.clone();
         filter.insert("data_version", doc! { "$lte": i64::from(version.0) });
         fields.insert("data_version", i64::from(version.0));
+
         let update = doc! { "$set": fields };
 
         let mut lost = None;
@@ -901,6 +942,7 @@ impl MongoStore {
                 }
             }
         }
+
         Err(lost.expect("the loop ran at least once").into())
     }
 
@@ -930,6 +972,7 @@ impl MongoStore {
             let block_id = BlockId(fields.u32("block_id")?);
             versions.push((block_id, DataVersion(fields.u32("data_version")?)));
         }
+
         Ok(versions)
     }
 
@@ -942,6 +985,7 @@ impl MongoStore {
         let Some(limit) = page(limit) else {
             return Ok(Vec::new());
         };
+
         let filter = doc! { "uid": i64::from(uid.0), "block_id": { "$gt": i64::from(after.0) } };
         let cursor = self
             .table(BLOCK)
@@ -949,6 +993,7 @@ impl MongoStore {
             .sort(doc! { "block_id": 1 })
             .limit(limit)
             .await?;
+
         collect(cursor)
             .await?
             .iter()
@@ -970,11 +1015,13 @@ impl MongoStore {
                 "blob": blob,
                 "updated_at": stored_millis(now),
             };
+
             let outcome = self
                 .save_versioned(BLOCK, key, write.data_version, fields, uid)
                 .await?;
             outcomes.push((write.block_id, outcome));
         }
+
         Ok(outcomes)
     }
 
@@ -984,6 +1031,7 @@ impl MongoStore {
             let block = doc! { "uid": i64::from(uid.0), "block_id": i64::from(id.0) };
             deleted += self.table(BLOCK).delete_one(block).await?.deleted_count;
         }
+
         Ok(deleted)
     }
 
@@ -997,6 +1045,7 @@ impl MongoStore {
         };
 
         let fields = Fields::new(&found, HOME, uid);
+
         Ok(Some(HomeRecord {
             uid: Uid(fields.u32("_id")?),
             data_version: DataVersion(fields.u32("data_version")?),
@@ -1015,6 +1064,7 @@ impl MongoStore {
             "updated_at": stored_millis(now),
         };
         let key = doc! { "_id": i64::from(write.uid.0) };
+
         self.save_versioned(HOME, key, write.data_version, fields, write.uid)
             .await
     }
@@ -1044,6 +1094,7 @@ impl MongoStore {
             .find(filter)
             .sort(doc! { "key": 1 })
             .await?;
+
         collect(cursor)
             .await?
             .iter()
@@ -1061,8 +1112,10 @@ impl MongoStore {
             "blob": blob,
             "updated_at": stored_millis(now),
         };
+
         let label = multi_blob_label(record.key);
         let key = multi_blob_key(record.key);
+
         self.save_versioned(MULTI_BLOB, key, record.data_version, fields, label)
             .await
     }
@@ -1083,6 +1136,7 @@ impl MongoStore {
         let Some(limit) = page(limit) else {
             return Ok(Vec::new());
         };
+
         let cursor = self
             .table(PLAYER)
             .find(doc! { "nickname": nickname })
@@ -1100,6 +1154,7 @@ impl MongoStore {
             };
             players.push((Uid(fields.u32("_id")?), summary));
         }
+
         Ok(players)
     }
 
@@ -1143,6 +1198,7 @@ impl MongoStore {
                         .await
                 }
             };
+
             match appended {
                 Ok(Ok(Some(seq))) => {
                     return Ok((OfflineOpSeq(read_u64(OFFLINE_OP, uid, "seq", seq)?), true));
@@ -1154,6 +1210,7 @@ impl MongoStore {
                 Err(error) => return Err(error.into()),
             }
         }
+
         Err(lost.expect("the loop ran at least once").into())
     }
 
@@ -1175,6 +1232,7 @@ impl MongoStore {
             .upsert(true)
             .session(&mut *session)
             .await?;
+
         let mark = self
             .table(OFFLINE_OP_TRIMMED)
             .find_one(doc! { "_id": uid_key })
@@ -1197,6 +1255,7 @@ impl MongoStore {
             Ok(issued) => issued,
             Err(error) => return self.roll_back(session, Err(error)).await,
         };
+
         if pending >= MAX_PENDING_OFFLINE_OPS as u64 {
             return self.roll_back(session, Ok(None)).await;
         }
@@ -1206,10 +1265,12 @@ impl MongoStore {
         if let Some(request_bits) = request_bits {
             op.insert("request_id", request_bits);
         }
+
         self.table(OFFLINE_OP)
             .insert_one(op)
             .session(&mut *session)
             .await?;
+
         Ok(Ok(Some(issued + 1)))
     }
 
@@ -1222,6 +1283,7 @@ impl MongoStore {
         let Some(request_bits) = request_bits else {
             return Ok(None);
         };
+
         let filter = doc! { "uid": i64::from(uid.0), "request_id": request_bits };
         for table in [OFFLINE_OP, OFFLINE_OP_TRIMMED_REQUEST] {
             let found = self
@@ -1235,6 +1297,7 @@ impl MongoStore {
                     .map(|seq| Some(OfflineOpSeq(seq)));
             }
         }
+
         Ok(None)
     }
 
@@ -1247,6 +1310,7 @@ impl MongoStore {
         let Some(limit) = page(limit) else {
             return Ok(Vec::new());
         };
+
         let filter = doc! { "uid": i64::from(uid.0), "seq": { "$gt": stored_u64(after.0) } };
         let cursor = self
             .table(OFFLINE_OP)
@@ -1254,6 +1318,7 @@ impl MongoStore {
             .sort(doc! { "seq": 1 })
             .limit(limit)
             .await?;
+
         collect(cursor)
             .await?
             .iter()
@@ -1296,6 +1361,7 @@ impl MongoStore {
             "seq": { "$lte": stored_u64(upto.0) },
             "request_id": { "$exists": true },
         };
+
         let cursor = self.table(OFFLINE_OP).find(requested).await?;
         for found in collect(cursor).await? {
             let fields = Fields::new(&found, OFFLINE_OP, uid);
@@ -1306,6 +1372,7 @@ impl MongoStore {
             };
             insert_once(&self.table(OFFLINE_OP_TRIMMED_REQUEST), kept).await?;
         }
+
         // A parked op's request id is its replay request, which must queue again.
         for &(seq, _) in dead {
             let forget = doc! { "uid": uid_key, "seq": stored_u64(seq.0) };
@@ -1322,12 +1389,14 @@ impl MongoStore {
         let Some(mark) = mark else {
             return Ok((0, parked));
         };
+
         let mark = Fields::new(&mark, OFFLINE_OP_TRIMMED, uid).int("seq")?;
         let cap = mark.min(stored_u64(upto.0));
         let removed = self
             .table(OFFLINE_OP)
             .delete_many(doc! { "uid": uid_key, "seq": { "$lte": cap } })
             .await?;
+
         Ok((removed.deleted_count, parked))
     }
 
@@ -1344,6 +1413,7 @@ impl MongoStore {
             .table(OFFLINE_OP_TRIMMED)
             .find_one(doc! { "_id": uid_key })
             .await?;
+
         issued_seq(uid, mark.as_ref(), top.as_ref())
     }
 
@@ -1367,8 +1437,10 @@ impl MongoStore {
             Some(request_bits) => request_bits,
             None => stored_bits(random_replay_request()),
         };
+
         let op = offline_op_row(&fields)?;
         let parked = dead_op(uid, &op, reason, replay, now);
+
         insert_once(&self.table(OFFLINE_OP_DEAD), parked).await
     }
 
@@ -1376,6 +1448,7 @@ impl MongoStore {
         let replay = stored_bits(op.replay_request);
         let parked = dead_op(op.uid, &op.op, &op.reason, replay, op.parked_at);
         insert_once(&self.table(OFFLINE_OP_DEAD), parked).await?;
+
         Ok(())
     }
 
@@ -1388,6 +1461,7 @@ impl MongoStore {
         let Some(limit) = page(limit) else {
             return Ok(Vec::new());
         };
+
         let (after_uid, after_seq) = (i64::from(after.0.0), stored_u64(after.1.0));
         let mut filter = doc! {
             "$or": [
@@ -1395,6 +1469,7 @@ impl MongoStore {
                 { "uid": after_uid, "seq": { "$gt": after_seq } },
             ],
         };
+
         if let Some(uid) = uid {
             filter.insert("uid", i64::from(uid.0));
         }
@@ -1418,6 +1493,7 @@ impl MongoStore {
                 parked_at: fields.millis("parked_at")?,
             });
         }
+
         Ok(dead)
     }
 
@@ -1428,6 +1504,7 @@ impl MongoStore {
     ) -> Result<bool, DataError> {
         let parked = doc! { "uid": i64::from(uid.0), "seq": stored_u64(seq.0) };
         let deleted = self.table(OFFLINE_OP_DEAD).delete_one(parked).await?;
+
         Ok(deleted.deleted_count > 0)
     }
 
@@ -1473,6 +1550,7 @@ impl MongoStore {
                 Err(error) => return Err(error.into()),
             }
         }
+
         Err(lost.expect("the loop ran at least once").into())
     }
 
@@ -1487,6 +1565,7 @@ impl MongoStore {
         let Some(limit) = page(limit) else {
             return Ok(Vec::new());
         };
+
         let types: Vec<i64> = gacha_types
             .iter()
             .map(|&gacha_type| i64::from(gacha_type))
@@ -1496,6 +1575,7 @@ impl MongoStore {
             "gacha_type": { "$in": types },
             "at": { "$gte": stored_millis(since) },
         };
+
         let cursor = self
             .table(GACHA_RECORD)
             .find(filter)
@@ -1515,6 +1595,7 @@ impl MongoStore {
                 at: fields.millis("at")?,
             });
         }
+
         Ok(records)
     }
 }
@@ -1635,6 +1716,7 @@ fn indexes() -> [(&'static str, IndexModel); 15] {
         .keys(doc! { "uid": 1, "request_id": 1 })
         .options(request)
         .build();
+
     [
         (ACCOUNT, index(doc! { "names": 1 }, true)),
         (ACCOUNT, index(doc! { "username": 1 }, false)),
@@ -1684,6 +1766,7 @@ async fn collect(mut cursor: Cursor<Document>) -> Result<Vec<Document>, DataErro
     while cursor.advance().await? {
         found.push(cursor.deserialize_current()?);
     }
+
     Ok(found)
 }
 
@@ -1731,6 +1814,7 @@ fn issued_seq(uid: Uid, mark: Option<&Document>, top: Option<&Document>) -> Resu
         Some(top) => Fields::new(top, OFFLINE_OP, uid).int("seq")?,
         None => 0,
     };
+
     Ok(mark.max(top))
 }
 
@@ -1740,6 +1824,7 @@ fn account_fields(row: &AccountRow) -> Document {
     if let Some(email) = row.email.as_ref().filter(|email| **email != row.username) {
         names.push(email.clone());
     }
+
     doc! {
         "username": row.username.as_str(),
         "email": row.email.as_deref(),
@@ -1765,6 +1850,7 @@ fn stamped(set: Document, now: UnixMillis) -> Vec<Document> {
         "updated_at",
         doc! { "$max": [{ "$add": ["$updated_at", 1] }, stored_millis(now)] },
     );
+
     vec![doc! { "$set": set }]
 }
 
@@ -1772,6 +1858,7 @@ fn account_row(found: &Document) -> Result<AccountRow, DataError> {
     let id = Fields::new(found, ACCOUNT, "?").int("_id")?;
     let fields = Fields::new(found, ACCOUNT, id);
     let permissions = fields.text("permissions")?;
+
     Ok(AccountRow {
         id: AccountId(fields.u32("_id")?),
         username: fields.text("username")?,
