@@ -57,6 +57,7 @@ fn main() -> ExitCode {
         eprintln!("error: {error}");
         return ExitCode::from(output::USAGE);
     }
+
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
@@ -139,6 +140,7 @@ async fn connect(cli: &Cli) -> Result<Client, Failure> {
     let token = token.map_err(|_| Failure::Usage("the token is not printable ASCII".into()))?;
     let endpoint = Endpoint::from_shared(cli.endpoint.clone());
     let mut endpoint = endpoint.map_err(|error| Failure::Usage(error.to_string()))?;
+
     if cli.endpoint.starts_with("https://") {
         let mut tls = ClientTlsConfig::new().with_native_roots();
         if let Some(path) = &cli.ca {
@@ -443,10 +445,12 @@ async fn server(
             Op::QuestReport(v1::QuestReport { json: *json, main_id: main.unwrap_or_default() })
         }
     };
+
     let server_id = match command {
         ServerCommand::QuestReport { server, .. } => server.unwrap_or_default(),
         _ => 0,
     };
+
     let request = v1::RunOpRequest {
         region,
         server_id,
@@ -635,6 +639,7 @@ async fn dead_op(
         | DeadCommand::Replay { uid, seq }
         | DeadCommand::Discard { uid, seq } => (*uid, *seq),
     };
+
     let request = v1::DeadOpRequest { region, uid, seq };
 
     let reply = match command {
@@ -737,6 +742,7 @@ fn chain(error: &dyn std::error::Error) -> String {
         }
         source = cause.source();
     }
+
     text
 }
 

@@ -591,6 +591,7 @@ fn parse_remap(text: &str) -> Result<RemapArg, String> {
     if message.is_empty() || field.is_empty() {
         return Err(malformed());
     }
+
     let number = number.parse().map_err(|_| malformed())?;
 
     Ok(RemapArg {
@@ -606,6 +607,7 @@ pub fn check_endpoint(endpoint: &str) -> Result<(), String> {
         .parse()
         .map_err(|error| format!("endpoint {endpoint}: {error}"))?;
     let authority = uri.authority().map(Authority::as_str).unwrap_or_default();
+
     if authority.contains('@') {
         return Err(format!("endpoint {endpoint} carries userinfo"));
     }
