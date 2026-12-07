@@ -69,14 +69,7 @@ pub fn refresh_crops(world: &mut World, scene_id: SceneId, refresh: Refresh) -> 
         return changed;
     };
 
-    let in_scene = |key: &SubKey| (key.field.0, key.field.1) == (module_id, scene_id);
-    let was: BTreeMap<SubKey, SubFieldStatus> = world
-        .get::<HomeCrops>(root)
-        .map(|crops| {
-            let shown = crops.shown.iter().filter(|(key, _)| in_scene(key));
-            shown.map(|(key, status)| (*key, *status)).collect()
-        })
-        .unwrap_or_default();
+    let was = shown_in_scene(world, root, module_id, scene_id);
     if refresh == Refresh::All {
         forget_dead(world, root);
         for key in was.keys() {
@@ -86,21 +79,7 @@ pub fn refresh_crops(world: &mut World, scene_id: SceneId, refresh: Refresh) -> 
 
     let data = world.resource::<GameData>().0.clone();
     let now = world.resource::<WallClock>().now();
-    let subs: Vec<(SubKey, SubField)> = world
-        .get::<HomeFields>(root)
-        .map(|fields| {
-            fields
-                .0
-                .iter()
-                .filter(|((module, scene, _), _)| (*module, *scene) == (module_id, scene_id))
-                .flat_map(|(key, field)| {
-                    (0..)
-                        .zip(&field.subs)
-                        .map(move |(index, sub)| (SubKey { field: *key, index }, sub.clone()))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let subs = subs_in_scene(world, root, module_id, scene_id);
 
     for (key, sub) in subs {
         let row = sub.seed.and_then(|seed| data.home().plants.get(seed));
@@ -120,6 +99,48 @@ pub fn refresh_crops(world: &mut World, scene_id: SceneId, refresh: Refresh) -> 
     }
 
     changed
+}
+
+/// The status each crop of the scene was last shown in.
+fn shown_in_scene(
+    world: &World,
+    root: Entity,
+    module_id: u32,
+    scene_id: SceneId,
+) -> BTreeMap<SubKey, SubFieldStatus> {
+    let in_scene = |key: &SubKey| (key.field.0, key.field.1) == (module_id, scene_id);
+
+    world
+        .get::<HomeCrops>(root)
+        .map(|crops| {
+            let shown = crops.shown.iter().filter(|(key, _)| in_scene(key));
+            shown.map(|(key, status)| (*key, *status)).collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Every sub field of the scene's fields, each with its key.
+fn subs_in_scene(
+    world: &World,
+    root: Entity,
+    module_id: u32,
+    scene_id: SceneId,
+) -> Vec<(SubKey, SubField)> {
+    world
+        .get::<HomeFields>(root)
+        .map(|fields| {
+            fields
+                .0
+                .iter()
+                .filter(|((module, scene, _), _)| (*module, *scene) == (module_id, scene_id))
+                .flat_map(|(key, field)| {
+                    (0..)
+                        .zip(&field.subs)
+                        .map(move |(index, sub)| (SubKey { field: *key, index }, sub.clone()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Refreshes the plants in both live scenes, then times the next change.
@@ -348,61 +369,68 @@ fn crop_gadgets(
     status: SubFieldStatus,
     pose: Pose,
 ) -> Vec<CropGadget> {
-    let data = world.resource::<GameData>().0.clone();
-    let mut gadgets = Vec::new();
     match status {
-        SubFieldStatus::None | SubFieldStatus::Seed => {}
-        SubFieldStatus::Sprout => gadgets.push(CropGadget {
+        SubFieldStatus::None | SubFieldStatus::Seed => Vec::new(),
+        SubFieldStatus::Sprout => vec![CropGadget {
             gadget_id: row.sprout_gadget_id,
             pos: pose.pos,
             rot: pose.rot,
             point: None,
-        }),
-        SubFieldStatus::Gather => {
-            let bundle = row
-                .home_gathers
-                .iter()
-                .find(|gather| gather.home_gather_id == sub.home_gather_id)
-                .and_then(|gather| data.gadget().gather_bundles.get(gather.bundle_id));
-            let gadget_of = |point_type: u32| {
-                data.gadget()
-                    .gathers
-                    .get(point_type)
-                    .map(|gather| gather.gadget_id)
-            };
+        }],
+        SubFieldStatus::Gather => gather_gadgets(world, sub, row, pose),
+    }
+}
 
-            match bundle {
-                Some(bundle) => {
-                    gadgets.push(CropGadget {
-                        gadget_id: bundle.base_gadget_id,
-                        pos: pose.pos,
-                        rot: pose.rot,
-                        point: None,
-                    });
-                    for index in &sub.gathers_left {
-                        let Some(point) = bundle.points.get(*index as usize) else {
-                            continue;
-                        };
+/// The base gadget and each point left of a ripe crop's bundle, or its lone gather gadget.
+fn gather_gadgets(
+    world: &World,
+    sub: &SubField,
+    row: &HomePlantRow,
+    pose: Pose,
+) -> Vec<CropGadget> {
+    let data = world.resource::<GameData>().0.clone();
+    let bundle = row
+        .home_gathers
+        .iter()
+        .find(|gather| gather.home_gather_id == sub.home_gather_id)
+        .and_then(|gather| data.gadget().gather_bundles.get(gather.bundle_id));
+    let gadget_of = |point_type: u32| {
+        data.gadget()
+            .gathers
+            .get(point_type)
+            .map(|gather| gather.gadget_id)
+    };
 
-                        let Some(gadget_id) = gadget_of(point.point_type) else {
-                            continue;
-                        };
+    let mut gadgets = Vec::new();
+    match bundle {
+        Some(bundle) => {
+            gadgets.push(CropGadget {
+                gadget_id: bundle.base_gadget_id,
+                pos: pose.pos,
+                rot: pose.rot,
+                point: None,
+            });
+            for index in &sub.gathers_left {
+                let Some(point) = bundle.points.get(*index as usize) else {
+                    continue;
+                };
 
-                        let (pos, rot) =
-                            child_pose(pose.pos, pose.rot, point.offset(), point.rot());
-                        gadgets.push(CropGadget { gadget_id, pos, rot, point: Some(*index) });
-                    }
-                }
-                None => {
-                    if let Some(gadget_id) = gadget_of(sub.home_gather_id) {
-                        gadgets.push(CropGadget {
-                            gadget_id,
-                            pos: pose.pos,
-                            rot: pose.rot,
-                            point: Some(0),
-                        });
-                    }
-                }
+                let Some(gadget_id) = gadget_of(point.point_type) else {
+                    continue;
+                };
+
+                let (pos, rot) = child_pose(pose.pos, pose.rot, point.offset(), point.rot());
+                gadgets.push(CropGadget { gadget_id, pos, rot, point: Some(*index) });
+            }
+        }
+        None => {
+            if let Some(gadget_id) = gadget_of(sub.home_gather_id) {
+                gadgets.push(CropGadget {
+                    gadget_id,
+                    pos: pose.pos,
+                    rot: pose.rot,
+                    point: Some(0),
+                });
             }
         }
     }
