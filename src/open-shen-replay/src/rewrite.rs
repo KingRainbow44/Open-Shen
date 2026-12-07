@@ -24,7 +24,6 @@ impl Rewriter {
     /// `clock_shift_secs` is the replay's start minus the recording's start.
     pub fn new(golden: &[Received], clock_shift_secs: i64) -> Self {
         let mut by_kind: HashMap<String, Vec<Json>> = HashMap::new();
-
         for reply in golden {
             by_kind
                 .entry(reply.kind.clone())

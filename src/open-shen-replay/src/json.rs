@@ -115,7 +115,6 @@ impl Reader<'_> {
         json: &Json,
     ) -> Result<Value, JsonError> {
         use FieldKind as K;
-
         let value = match kind {
             K::Double => Value::F64(float(json).ok_or_else(|| mismatch(field, json))?),
             K::Float => Value::F32(float(json).ok_or_else(|| mismatch(field, json))? as f32),
@@ -273,7 +272,6 @@ fn integer<T: TryFrom<i128>>(field: &FieldDescriptor, json: &Json) -> Result<T, 
         Json::String(text) => text.parse().ok(),
         _ => None,
     };
-
     wide.and_then(|wide| T::try_from(wide).ok())
         .ok_or_else(|| mismatch(field, json))
 }

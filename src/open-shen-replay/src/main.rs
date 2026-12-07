@@ -272,7 +272,6 @@ fn report(check: &CheckFile, golden: &[Received], replies: &[Received]) -> bool 
             .collect(),
     };
     let verdict = compare(golden, replies, &rules);
-
     match &verdict {
         Verdict::Same => println!("SAME {}", check.check),
         Verdict::Diff(first) => println!("DIFF {}: {first}", check.check),
