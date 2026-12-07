@@ -267,7 +267,6 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: Notify) {
         return;
     }
 
-    // Step 1: Work out the refreshed pass.
     let data = world.resource::<GameData>().0.clone();
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
@@ -295,7 +294,6 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: Notify) {
         return;
     }
 
-    // Step 2: Store the pass and let its watchers and missions catch up.
     let cross_watchers = pass.cross_watchers.clone();
     world.entity_mut(player).insert(pass);
     apply_watchers(world, player, &data, &changes, &cross_watchers);
@@ -304,20 +302,25 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: Notify) {
         request(world, mail);
     }
 
-    // Step 3: Tell the client, then save.
-    if notify != Notify::Never {
-        let gone: Vec<_> = changes
-            .removed
-            .iter()
-            .filter(|id| !changes.added.contains(id))
-            .copied()
-            .collect();
-        send_mission_del(world, player, &gone);
-        send_missions(world, player, &changes.added);
-        send_cur_schedule(world, player);
+    notify_changes(world, player, &changes, notify);
+    save(world, player);
+}
+
+/// Tells the client which missions went and came, and the schedule.
+fn notify_changes(world: &mut World, player: Entity, changes: &Changes, notify: Notify) {
+    if notify == Notify::Never {
+        return;
     }
 
-    save(world, player);
+    let gone: Vec<_> = changes
+        .removed
+        .iter()
+        .filter(|id| !changes.added.contains(id))
+        .copied()
+        .collect();
+    send_mission_del(world, player, &gone);
+    send_missions(world, player, &changes.added);
+    send_cur_schedule(world, player);
 }
 
 /// Missions dropped and added by one refresh, in that order.
