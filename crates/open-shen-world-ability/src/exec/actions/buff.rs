@@ -30,7 +30,9 @@ fn buff_holder(world: &World, entity: Entity) -> BuffHolder {
     }
 }
 
-/// Adds the buff on the target's buff holder; a refused add only logs.
+/// Adds the buff on the target's buff holder.
+///
+/// A refused add only logs.
 pub(super) fn add_server_buff(
     world: &mut World,
     ctx: &ExecCtx,
@@ -60,7 +62,9 @@ pub(super) fn add_server_buff(
     Ok(())
 }
 
-/// Removes the buff; a team buff comes off the player only while it holds one.
+/// Removes the buff.
+///
+/// A team buff comes off the player only while it holds one.
 pub(super) fn remove_server_buff(
     world: &mut World,
     ctx: &ExecCtx,

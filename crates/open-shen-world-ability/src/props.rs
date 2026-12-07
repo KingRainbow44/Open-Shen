@@ -312,7 +312,9 @@ pub(crate) fn evaluate(
         .collect()
 }
 
-/// Adds to the piles and the ability source; a non-avatar gets a max HP refill.
+/// Adds to the piles and the ability source.
+///
+/// A non-avatar gets a max HP refill.
 pub(crate) fn add_properties(
     world: &mut World,
     entity: Entity,
@@ -368,7 +370,9 @@ fn write_source(world: &mut World, entity: Entity, piles: PropPiles, rows: &Abil
     }
 }
 
-/// Every pile into its fight props, then clamped; zeros left out.
+/// Every pile into its fight props, then clamped.
+///
+/// Zeros left out.
 fn ability_source(piles: &PropPiles, rows: &AbilityProps) -> PropMap {
     let mut props: Vec<(FightProp, f32)> = Vec::new();
     for (name, pile) in &piles.0 {

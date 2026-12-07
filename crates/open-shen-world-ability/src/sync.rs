@@ -67,7 +67,9 @@ fn synced_overrides(instance: &AbilityInstance, server_first: bool) -> Vec<(Abil
     server.iter().chain(client).collect()
 }
 
-/// The mirror for late joiners and new authorities; empty for an entity without abilities.
+/// The mirror for late joiners and new authorities.
+///
+/// Empty for an entity without abilities.
 pub fn ability_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo {
     let mut info = AbilitySyncStateInfo::default();
     if let Some(abilities) = world.get::<Abilities>(entity) {
@@ -189,7 +191,9 @@ fn hash_string(hash: u32) -> AbilityString {
     }
 }
 
-/// `"Default"` is left out; the 7.2 client never writes an empty string.
+/// `"Default"` is left out.
+///
+/// The 7.2 client never writes an empty string.
 fn override_string(key: AbilityKey) -> Option<AbilityString> {
     (key != DEFAULT_OVERRIDE).then(|| hash_string(key.0.0))
 }
@@ -227,7 +231,9 @@ pub(crate) fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityI
     }
 }
 
-/// The weapon gadget's sync state; empty until the weapon has spawned.
+/// The weapon gadget's sync state.
+///
+/// Empty until the weapon has spawned.
 fn weapon_sync_state(world: &World, avatar: Entity) -> AbilitySyncStateInfo {
     let (Some(field), Some(in_scene)) =
         (world.get::<OnField>(avatar), world.get::<InScene>(avatar))
@@ -260,7 +266,9 @@ pub(crate) fn team_enter(world: &World, team: Entity, info: &mut TeamEnterSceneI
     info.team_ability_info = Some(ability_sync_state(world, team));
 }
 
-/// Peers' overrides and live modifiers as their clients sent them; a not-inited sync has neither.
+/// Peers' overrides and live modifiers as their clients sent them.
+///
+/// A not-inited sync has neither.
 pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) else {
         return;
@@ -342,7 +350,9 @@ fn peer_state(
     (team_abilities, state)
 }
 
-/// The owner's client adds its team abilities by name; one under an unnamed override is left out.
+/// The owner's client adds its team abilities by name.
+///
+/// One under an unnamed override is left out.
 fn ability_add(
     names: &KeyNames,
     holder_id: u32,
@@ -379,7 +389,9 @@ fn named_string(name: &str) -> AbilityString {
     }
 }
 
-/// The client's own map by name; a key no client named is left out.
+/// The client's own map by name.
+///
+/// A key no client named is left out.
 fn named_overrides(names: &KeyNames, instance: &AbilityInstance) -> Vec<AbilityScalarValueEntry> {
     instance
         .overrides
@@ -1027,7 +1039,9 @@ mod tests {
         guest_id: u32,
     }
 
-    /// The host's avatar and team entity carry modifiers and a named override; the guest's one.
+    /// The host's avatar and team entity carry modifiers and a named override.
+    ///
+    /// The guest's one.
     fn peers_with_live_state() -> Peers {
         let mut harness = Harness::new();
         let scene = harness.big_world();

@@ -7,7 +7,9 @@ use crate::exec::{ExecCtx, ExecError, eval, note_unimplemented};
 
 type HealPaying = fn(&mut World, Entity, f32, bool) -> DebtHeal;
 
-/// world-combat's HP debt calls; the plugin installs `COMBAT`, tests may swap them.
+/// world-combat's HP debt calls.
+///
+/// The plugin installs `COMBAT`, tests may swap them.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct HpDebtHooks {
     /// `change_hp_debts(avatar, delta, tag)`.

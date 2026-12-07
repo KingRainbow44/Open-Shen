@@ -6,7 +6,9 @@ use open_shen_resources::{ConfigMixin, FrigidCostType, MixinParams, PhlogistonTa
 use crate::exec::mixins::{MixinSlot, meter_owner};
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// One tick's change of the player's phlogiston; the game seam applies it to `CurPhlogiston`.
+/// One tick's change of the player's phlogiston.
+///
+/// The game seam applies it to `CurPhlogiston`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PhlogistonChanged {
     pub player: Entity,
@@ -15,7 +17,9 @@ pub struct PhlogistonChanged {
 
 impl Event for PhlogistonChanged {}
 
-/// One change of a vehicle's own phlogiston, for the tick's holder; world-gadget applies it.
+/// One change of a vehicle's own phlogiston, for the tick's holder.
+///
+/// World-gadget applies it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VehiclePhlogistonChanged {
     pub vehicle: Entity,

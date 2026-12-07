@@ -28,12 +28,12 @@ pub struct AbilityLuaCall {
     /// The marked group that gave the source this ability, which `AbilityGroupSourceGroup` runs.
     pub source_group: Option<GroupId>,
     pub function: String,
-    /// All three evaluated when `param_num` is non-zero, else 0; only `param_num` reach the call.
+    /// All three evaluated when `param_num` is non-zero, else 0. Only `param_num` reach the call.
     pub params: [f32; 3],
     pub param_num: u32,
     /// The groups `SpecificGroup` calls.
     pub call_param_list: Vec<u32>,
-    /// The invoke's sender; None from a server hook.
+    /// The invoke's sender. None from a server hook.
     pub uid: Option<Uid>,
 }
 
@@ -43,9 +43,9 @@ impl Intent for AbilityLuaCall {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LuaCallSrc {
     pub entity_id: EntityId,
-    /// The group with the entity's config id in it; group members only.
+    /// The group with the entity's config id in it. Group members only.
     pub config: Option<ConfigRef>,
-    /// The key the controller is found by; gadgets only.
+    /// The key the controller is found by, gadgets only.
     pub gadget_id: Option<GadgetId>,
     /// The ancestry owner player, the uid `CurGalleryControlGroup` passes instead.
     pub owner_uid: Option<Uid>,
@@ -69,7 +69,9 @@ pub(super) fn server_lua_call(
     Ok(())
 }
 
-/// The call `action` asks for; none past three params or off any scene.
+/// The call `action` asks for.
+///
+/// None past three params or off any scene.
 fn lua_call(
     world: &World,
     ctx: &ExecCtx,
@@ -219,7 +221,9 @@ mod tests {
         },
     };
 
-    /// `OWNER` invokes `site` on `entity` aimed at `target`; the calls settle into a recorder.
+    /// `OWNER` invokes `site` on `entity` aimed at `target`.
+    ///
+    /// The calls settle into a recorder.
     fn requested(
         stage: &mut Stage,
         entity: Entity,

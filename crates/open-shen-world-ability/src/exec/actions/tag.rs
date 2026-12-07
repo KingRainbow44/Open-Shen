@@ -8,7 +8,9 @@ use tracing::debug;
 use crate::exec::{ExecCtx, ExecError};
 use crate::values::scene_and_id;
 
-/// The tags `ChangeTag` set; a dying entity sends no removal.
+/// The tags `ChangeTag` set.
+///
+/// A dying entity sends no removal.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct EntityTags(pub BTreeSet<String>);
 

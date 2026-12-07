@@ -37,9 +37,9 @@ pub struct PredicateCtx<'a> {
     pub exec: &'a ExecCtx<'a>,
     /// `None` is no target, which nearly every check reads as false.
     pub target: Option<Entity>,
-    /// The attack's `attackee_hit_entity_angle`; `None` outside a hit.
+    /// The attack's `attackee_hit_entity_angle`. `None` outside a hit.
     pub attack_angle: Option<f32>,
-    /// The hit a damage mixin checks; every hit predicate is false without one.
+    /// The hit a damage mixin checks. Every hit predicate is false without one.
     pub hit: Option<&'a HitCalc>,
     /// The heal's tag, `None` outside a heal, where the heal tag check is false.
     pub heal_tag: Option<&'a str>,
@@ -49,7 +49,9 @@ pub struct PredicateCtx<'a> {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct FeatureTags(pub BTreeSet<u32>);
 
-/// A gadget's excel `type`, the name `ByEntityTypes` matches; absent reads `Gadget`.
+/// A gadget's excel `type`, the name `ByEntityTypes` matches.
+///
+/// Absent reads `Gadget`.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct GadgetEntityType(pub String);
 
@@ -87,7 +89,9 @@ pub(super) fn register(executors: &mut Executors) {
     }
 }
 
-/// Every entry, each on its own target; an empty list passes.
+/// Every entry, each on its own target.
+///
+/// An empty list passes.
 pub fn run_predicates(world: &World, ctx: &PredicateCtx, predicates: &[ConfigPredicate]) -> bool {
     predicates
         .iter()
@@ -173,7 +177,9 @@ fn by_and(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> boo
             .all(|child| evaluate(world, ctx, child))
 }
 
-/// The children check this target; an empty list is false.
+/// The children check this target.
+///
+/// An empty list is false.
 fn by_any(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
     ctx.target.is_some()
         && nested(predicate)
@@ -297,7 +303,9 @@ fn hp_ratio(world: &World, entity: Entity) -> Option<f32> {
     })
 }
 
-/// `Equal` is false here; it is an invalid logic type.
+/// `Equal` is false here.
+///
+/// It is an invalid logic type.
 fn by_target_hp_ratio(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
     let (Some(target), PredicateParams::HpRatio(params)) = (ctx.target, &predicate.params) else {
         return false;

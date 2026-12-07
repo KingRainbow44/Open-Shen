@@ -17,7 +17,9 @@ const SHOCK_MODIFIERS: [&str; 2] = ["Shock_Modifier", "Shock_Alter_Modifier"];
 const CONDUCT_SHOCK_MODIFIERS: [&str; 2] = ["ConductShock", "ConductShock_Alter"];
 const FREEZE_MODIFIERS: [&str; 2] = ["FreezeModifier", "Freeze_Alter_Modifier"];
 
-/// After `modifier` of `ability` landed on `target`; only a scene caster's modifier counts.
+/// After `modifier` of `ability` landed on `target`.
+///
+/// Only a scene caster's modifier counts.
 pub(crate) fn record(
     world: &mut World,
     target: Entity,

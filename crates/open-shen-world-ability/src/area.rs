@@ -26,7 +26,7 @@ impl AreaKey {
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct HeldArea {
     area: AreaKey,
-    /// Only the names this hold attached; one another system held first stays that system's.
+    /// Only the names this hold attached. One another system held first stays that system's.
     team: Vec<String>,
     avatars: Vec<String>,
 }
@@ -124,7 +124,9 @@ fn holds(world: &World, player: Entity, target: GroupTarget, name: &str) -> bool
         .is_some_and(|groups| groups.held(target).contains(name))
 }
 
-/// The team ability group names the level 1 row of `area` lists; none without a row.
+/// The team ability group names the level 1 row of `area` lists.
+///
+/// None without a row.
 pub(crate) fn team_groups<'a>(data: &'a ResourcePack, area: &CurrentArea) -> &'a [String] {
     groups(level1_row(data, Some(AreaKey::of(area))), GroupTarget::Team)
 }

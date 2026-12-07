@@ -21,7 +21,9 @@ use crate::state::TalentParams;
 use crate::sync::send_ability_change;
 use crate::values::OverrideMap;
 
-/// One wanted embryo; embryo ids are positional, so the order of a wanted list matters.
+/// One wanted embryo.
+///
+/// Embryo ids are positional, so the order of a wanted list matters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Wanted {
     pub name: AbilityHash,
@@ -124,8 +126,9 @@ pub(crate) fn scene_levels<'a>(
         .collect()
 }
 
-/// Diffs the entity's embryo list against `wanted`, returning whether it changed; new
-/// instances take the talent specials into their server map.
+/// Diffs the entity's embryo list against `wanted` and reports whether it changed.
+///
+/// New instances take the talent specials into their server map.
 pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) -> bool {
     let current: Vec<Embryo> = world
         .get::<Abilities>(entity)
@@ -244,7 +247,9 @@ pub(crate) fn tell_field_grants(world: &mut World) {
     }
 }
 
-/// The embryos, and the talent effects on `talents`; whether either actually changed.
+/// The embryos, and the talent effects on `talents`.
+///
+/// Whether either actually changed.
 fn refresh_grants(world: &mut World, avatar: Entity, talents: bool) -> bool {
     insert_avatar_inputs(world, avatar);
     let wanted = avatar_wanted(world, avatar);
@@ -302,7 +307,7 @@ fn insert_avatar_feature_tags(world: &mut World, avatar: Entity) {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct MonsterConfigId(pub MonsterId);
 
-/// What a monster's embryos depend on beyond its excel row; `affixes` sorted.
+/// What a monster's embryos depend on beyond its excel row, `affixes` sorted.
 pub struct MonsterEmbryos<'a> {
     pub monster_id: MonsterId,
     pub affixes: &'a [u32],
@@ -310,7 +315,9 @@ pub struct MonsterEmbryos<'a> {
     pub is_light_config: bool,
 }
 
-/// The common abilities of a monster; none while the pack hides the non-humanoid list.
+/// The common abilities of a monster.
+///
+/// None while the pack hides the non-humanoid list.
 pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &MonsterEmbryos) {
     let data = world.resource::<GameData>().0.clone();
     let group = data
@@ -536,7 +543,9 @@ fn talent_params(world: &World, avatar: Entity) -> TalentParams {
         .unwrap_or_default()
 }
 
-/// New `TalentParams` and every held instance's server overrides; whether either moved.
+/// New `TalentParams` and every held instance's server overrides.
+///
+/// Whether either moved.
 fn refresh_talents(world: &mut World, avatar: Entity) -> bool {
     let params = talent_params(world, avatar);
     let params_changed = world.get::<TalentParams>(avatar) != Some(&params);
@@ -626,7 +635,9 @@ mod tests {
         open_configs_with(harness, testing::ability_tables());
     }
 
-    /// `Test_Guarded` holds `LimboHPRatio` 0.25; A gives 0.25 and 0.5, B 0.5 and 0.5.
+    /// `Test_Guarded` holds `LimboHPRatio` 0.25.
+    ///
+    /// A gives 0.25 and 0.5, B 0.5 and 0.5.
     fn open_configs_with(harness: &mut Harness, ability: AbilityTables) {
         let modify =
             |ability: &str, special: &str, delta: &str, ratio: &str| TalentMixin::ModifyAbility {

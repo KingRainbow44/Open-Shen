@@ -161,7 +161,9 @@ fn recompute_on(world: &World) -> bool {
         .is_some_and(|limits| limits.recompute_damage)
 }
 
-/// The attack of the hit; None keeps the client's number.
+/// The attack of the hit.
+///
+/// None keeps the client's number.
 fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Option<AttackConfig> {
     let world = &*world;
     if !recompute_on(world) {
@@ -307,7 +309,9 @@ fn entity_config<'a>(
     data.ability().gadgets.get(&row.json_name)
 }
 
-/// Fills the hit from its attack info; a float that cannot evaluate keeps the client number.
+/// Fills the hit from its attack info.
+///
+/// A float that cannot evaluate keeps the client number.
 fn fill(
     world: &World,
     attack: &AttackResult,
@@ -585,7 +589,9 @@ fn check(
     }
 }
 
-/// Applies the modified attack property; `onBeHittingOther` skips the two it never reads.
+/// Applies the modified attack property.
+///
+/// `onBeHittingOther` skips the two it never reads.
 fn modify(
     world: &World,
     ctx: &ExecCtx,
@@ -702,7 +708,9 @@ struct PendingAbsorb {
     global_main: bool,
 }
 
-/// A hit on an elite or global main shield; the count and heal wait.
+/// A hit on an elite or global main shield.
+///
+/// The count and heal wait.
 fn shield_hit(
     world: &mut World,
     shield: &HeldShield,
@@ -1021,7 +1029,9 @@ mod tests {
         }
     }
 
-    /// A config of anim events, each its name as tag; a negative percentage is a keyed float.
+    /// A config of anim events, each its name as tag.
+    ///
+    /// A negative percentage is a keyed float.
     fn anim_events(events: &[(&str, f32)]) -> ConfigEntity {
         let float = |value: f32| match value {
             value if value < 0.0 => DynamicFloat::Key(key_hash("Keyed")),
@@ -1037,7 +1047,9 @@ mod tests {
         config
     }
 
-    /// Damage actions at 1 (plain), 2 (named wane) and 3 (7.2 unnamed wane); 0 is none.
+    /// Damage actions at 1 (plain), 2 (named wane) and 3 (7.2 unnamed wane).
+    ///
+    /// 0 is none.
     fn gadget_config() -> ConfigEntity {
         let lazer = tagged("Lazer", DynamicFloat::Const(1.5));
         let named = BulletWane {
@@ -1091,7 +1103,9 @@ mod tests {
         }
     }
 
-    /// The avatar's site ability with `mixins` beside it; the monster holds `monster_mixins`.
+    /// The avatar's site ability with `mixins` beside it.
+    ///
+    /// The monster holds `monster_mixins`.
     fn abilities(stage: &mut Stage, mixins: Vec<Site>, monster_mixins: Vec<Site>) -> u32 {
         let mut sites = vec![(SITE, site("Normal"))];
         sites.extend(mixins.into_iter().map(|site| (MIXIN, site)));

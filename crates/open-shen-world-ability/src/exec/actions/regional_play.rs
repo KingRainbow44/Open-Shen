@@ -7,7 +7,9 @@ use crate::exec::{ExecCtx, ExecError, note_unimplemented};
 
 type VarFn = fn(&mut World, Entity, RegionalPlayVarType, f32);
 
-/// feature-exploration's var calls on a player; the seam inserts them when that feature runs.
+/// feature-exploration's var calls on a player.
+///
+/// The seam inserts them when that feature runs.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct RegionalPlayVarHooks {
     /// Sets the var.

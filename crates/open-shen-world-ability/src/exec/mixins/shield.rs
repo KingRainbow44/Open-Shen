@@ -18,7 +18,9 @@ pub(super) const PLAYER_NUM: MixinHooks = MixinHooks {
     on_owner_killed: None,
 };
 
-/// The elite shield mixin; its damage side lives in `exec::damage`.
+/// The elite shield mixin.
+///
+/// Its damage side lives in `exec::damage`.
 pub(super) const ELITE: MixinHooks = MixinHooks {
     on_invoke: None,
     on_added: Some(elite_added),
@@ -26,7 +28,9 @@ pub(super) const ELITE: MixinHooks = MixinHooks {
     on_owner_killed: None,
 };
 
-/// The global main shield mixin; 7.2 does not map the invoke's `max_shield`.
+/// The global main shield mixin.
+///
+/// 7.2 does not map the invoke's `max_shield`.
 pub(super) const GLOBAL_MAIN: MixinHooks = MixinHooks {
     on_invoke: None,
     on_added: Some(global_main_added),
@@ -57,7 +61,9 @@ pub struct ShieldSourceNumUpdated {
 
 impl Event for ShieldSourceNumUpdated {}
 
-/// The mixins that count as a shield source; `ShieldBarMixin` is not one.
+/// The mixins that count as a shield source.
+///
+/// `ShieldBarMixin` is not one.
 pub(super) const fn is_shield_source(kind: MixinKind) -> bool {
     matches!(
         kind,

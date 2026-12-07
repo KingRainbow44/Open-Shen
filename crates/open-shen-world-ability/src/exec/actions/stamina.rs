@@ -27,7 +27,9 @@ pub(super) fn revive_stamina(
     Ok(())
 }
 
-/// The vehicle branch; a target that is neither an avatar nor a vehicle is only logged.
+/// The vehicle branch.
+///
+/// A target that is neither an avatar nor a vehicle is only logged.
 fn revive_vehicle_stamina(world: &mut World, target: Entity, points: f32) {
     let vehicles = world.resource::<StaminaHooks>().vehicles;
     let Some(vehicles) = vehicles.filter(|hooks| (hooks.max)(world, target).is_some()) else {
@@ -76,7 +78,9 @@ fn positive_value(
     Ok((value > 0.0).then_some(value))
 }
 
-/// Changes stamina by points; a non-avatar target is skipped.
+/// Changes stamina by points.
+///
+/// A non-avatar target is skipped.
 pub(crate) fn change_avatar_stamina(
     world: &mut World,
     avatar: Entity,

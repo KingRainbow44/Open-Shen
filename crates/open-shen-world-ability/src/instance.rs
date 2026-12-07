@@ -28,7 +28,7 @@ pub enum Origin {
     Group,
     /// A team ability zone the owning player stands in (`zone.rs`).
     Zone,
-    /// `ABILITY_META_ADD_NEW_ABILITY`; never an embryo.
+    /// `ABILITY_META_ADD_NEW_ABILITY`. Never an embryo.
     Client,
 }
 
@@ -112,7 +112,9 @@ impl Abilities {
             .map(|instance| instance.id)
     }
 
-    /// `None` takes the next free id; a taken id is replaced.
+    /// `None` takes the next free id.
+    ///
+    /// A taken id is replaced.
     pub(crate) fn insert(
         &mut self,
         id: Option<InstancedAbilityId>,

@@ -6,7 +6,9 @@ use open_shen_world_combat::{EnergyGain, add_energy};
 use crate::exec::mixins::MixinSlot;
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// Revives elemental energy; the client keeps the period.
+/// Revives elemental energy.
+///
+/// The client keeps the period.
 pub(super) fn revive_elem_energy(
     world: &mut World,
     ctx: &ExecCtx,

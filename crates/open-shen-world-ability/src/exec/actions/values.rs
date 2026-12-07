@@ -69,7 +69,9 @@ pub(super) fn copy_global_value(
     Ok(())
 }
 
-/// The applier looked up in the target's scene; 0 names nobody.
+/// The applier looked up in the target's scene.
+///
+/// 0 names nobody.
 pub fn modifier_applier(world: &World, ctx: &ExecCtx) -> Option<Entity> {
     let key = ctx.modifier?;
     let applied = world.get::<Modifiers>(ctx.entity)?.get(key)?;
@@ -335,7 +337,9 @@ pub(super) fn reset_ability_special(
     Ok(())
 }
 
-/// Sets the crash damage; it deals none itself.
+/// Sets the crash damage.
+///
+/// It deals none itself.
 pub(super) fn set_crash_damage(
     world: &mut World,
     ctx: &ExecCtx,
@@ -1135,7 +1139,9 @@ mod tests {
         )
     }
 
-    /// Runs `site` from the avatar's modifier on the monster; the avatar's server copy holds 40.
+    /// Runs `site` from the avatar's modifier on the monster.
+    ///
+    /// The avatar's server copy holds 40.
     fn copy_from_applier(server_switch: bool, site: Site) -> Stage {
         let mut stage = Stage::new(&BASE);
         let (avatar, monster) = (stage.avatar, stage.monster);

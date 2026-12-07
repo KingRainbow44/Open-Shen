@@ -120,7 +120,9 @@ fn switch_invoke(
     Ok(())
 }
 
-/// `(heal_amount, heal_tag)` from the raw payload; `None` for anything else.
+/// `(heal_amount, heal_tag)` from the raw payload.
+///
+/// `None` for anything else.
 fn decode_switch(bytes: &[u8]) -> Option<(f32, String)> {
     let mut amount = None;
     let mut tag = None;
@@ -236,7 +238,9 @@ fn switch_one(
     true
 }
 
-/// `kind` anywhere in the tree; `Other` is one the server cannot read, and true or false misheal.
+/// `kind` anywhere in the tree.
+///
+/// `Other` is one the server cannot read, and true or false misheal.
 fn holds(predicates: &[ConfigPredicate], kind: PredicateKind) -> bool {
     predicates.iter().any(|predicate| match &predicate.params {
         PredicateParams::Nested(children) => holds(children, kind),

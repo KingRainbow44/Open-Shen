@@ -130,7 +130,7 @@ fn merge(held: &mut BTreeMap<i32, MassivePropParam>, props: &[MassivePropParam])
     }
 }
 
-/// The recover info; nothing while the map is empty.
+/// The recover info, nothing while the map is empty.
 pub(super) fn massive_props(props: &MassiveProps) -> Option<AbilityMixinRecoverInfo> {
     if props.is_empty() {
         return None;

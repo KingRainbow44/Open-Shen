@@ -8,7 +8,9 @@ use tracing::debug;
 use crate::exec::actions::top_owner;
 use crate::exec::{ExecCtx, ExecError};
 
-/// The sender's avatar netted `target` with `capture_tags`; the seam decides what it catches.
+/// The sender's avatar netted `target` with `capture_tags`.
+///
+/// The seam decides what it catches.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AvatarCaptureRequested {
     pub uid: Uid,
@@ -19,7 +21,7 @@ pub struct AvatarCaptureRequested {
 
 impl Event for AvatarCaptureRequested {}
 
-/// Post-3.4; 7.2 runs it on Linnea's arrow, aimed at the animal.
+/// Post-3.4: 7.2 runs it on Linnea's arrow, aimed at the animal.
 pub(super) fn capture_animal_by_avatar(
     world: &mut World,
     ctx: &ExecCtx,

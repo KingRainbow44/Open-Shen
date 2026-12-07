@@ -33,7 +33,7 @@ pub struct AbilityGroups {
     team: BTreeSet<String>,
     /// Kept across team changes and scene entries.
     by_avatar: BTreeMap<AvatarId, BTreeSet<String>>,
-    /// The source group, resolved; set only inside `with_group_source`.
+    /// The source group, resolved. Set only inside `with_group_source`.
     source: Option<GroupId>,
     /// The source group of each ability, for avatars and for the team.
     avatar_sources: BTreeMap<AbilityHash, GroupId>,
@@ -94,7 +94,9 @@ impl AbilityGroups {
     }
 }
 
-/// `run`'s attaches tie to `source`; a live mark is kept.
+/// `run`'s attaches tie to `source`.
+///
+/// A live mark is kept.
 pub fn with_group_source<R>(
     world: &mut World,
     player: Entity,
@@ -119,7 +121,9 @@ pub fn with_group_source<R>(
     result
 }
 
-/// The source group of an avatar or team ability; none if no mark tied it.
+/// The source group of an avatar or team ability.
+///
+/// None if no mark tied it.
 pub fn ability_source_group(
     world: &World,
     entity: Entity,
@@ -207,7 +211,9 @@ pub fn detach_ability_groups<'a>(
     removed
 }
 
-/// Attaches each avatar and group pair, then refreshes once; false when none added.
+/// Attaches each avatar and group pair, then refreshes once.
+///
+/// False when none added.
 pub fn attach_avatar_ability_groups<'a>(
     world: &mut World,
     player: Entity,
@@ -238,7 +244,9 @@ pub fn attach_avatar_ability_groups<'a>(
     added
 }
 
-/// Detaches each avatar and group pair, then refreshes once; false when none held.
+/// Detaches each avatar and group pair, then refreshes once.
+///
+/// False when none held.
 pub fn detach_avatar_ability_groups<'a>(
     world: &mut World,
     player: Entity,
@@ -288,7 +296,9 @@ fn in_pack<'a>(world: &mut World, data: &'a ResourcePack, name: &str) -> Option<
     None
 }
 
-/// The held groups' target abilities in group name order; a group the pack lacks gives none.
+/// The held groups' target abilities in group name order.
+///
+/// A group the pack lacks gives none.
 pub(crate) fn group_wanted(world: &World, player: Entity, target: GroupTarget) -> Vec<Wanted> {
     let Some(groups) = world.get::<AbilityGroups>(player) else {
         return Vec::new();

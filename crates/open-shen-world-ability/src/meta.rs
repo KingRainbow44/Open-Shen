@@ -163,7 +163,9 @@ fn override_param(
     })
 }
 
-/// Replaces the whole override map; an entry without a finite float is skipped.
+/// Replaces the whole override map.
+///
+/// An entry without a finite float is skipped.
 fn reinit_override_map(
     world: &mut World,
     entity: Entity,
@@ -1065,7 +1067,9 @@ mod tests {
         assert_eq!(modifier.parent_ability, parent);
     }
 
-    /// The monster's `E_Element` on the avatar; caster `Gauge` 4, `BuffRatio` 7.
+    /// The monster's `E_Element` on the avatar.
+    ///
+    /// Caster `Gauge` 4, `BuffRatio` 7.
     fn holder_element(
         defaults: DefaultAbilities,
         holder: &[(&str, f32)],

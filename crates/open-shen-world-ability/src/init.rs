@@ -18,7 +18,9 @@ use crate::invoke::{can_handle, dispatch, invoke_ctx, notify_players, resolve};
 use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers, remove_modifier};
 use crate::sync::PoseParameters;
 
-/// Caps a client ability init finish notify; a boss is a `securityLevel` BOSS row.
+/// Caps a client ability init finish notify.
+///
+/// A boss is a `securityLevel` BOSS row.
 const INIT_INVOKES: usize = 50;
 const BOSS_INIT_INVOKES: usize = 200;
 const TEAM_INIT_INVOKES: usize = 500;
@@ -70,7 +72,9 @@ pub(crate) fn on_init_finish(
     }
 }
 
-/// Each entity's invokes dispatch into that entity; the notify is forwarded once, whole.
+/// Each entity's invokes dispatch into that entity.
+///
+/// The notify is forwarded once, whole.
 pub(crate) fn on_init_finish_combine(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -232,7 +236,9 @@ fn dispatch_into<'a>(
     }
 }
 
-/// Run on leave and before each rebuild; global values survive.
+/// Run on leave and before each rebuild.
+///
+/// Global values survive.
 pub(crate) fn clear_abilities(world: &mut World, avatar: Entity) {
     for key in held_modifiers(world, avatar) {
         remove_modifier(world, avatar, key);

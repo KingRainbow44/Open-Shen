@@ -81,7 +81,9 @@ struct Consts {
 }
 
 impl FrigidMeter {
-    /// One client tick of `speed`; `resist` scales a rise of the bar only.
+    /// One client tick of `speed`.
+    ///
+    /// `resist` scales a rise of the bar only.
     fn tick(self, cost: FrigidCostType, speed: f32, resist: f32, limits: Limits) -> Self {
         let energy = |energy: f32| energy.clamp(0.0, limits.energy);
         let frigid = |frigid: f32| frigid.clamp(0.0, limits.frigid);
@@ -119,7 +121,9 @@ struct FrigidWindow {
 }
 
 impl FrigidWindow {
-    /// The meter a tick acts on and the window after it; a lower priority than the window's drops.
+    /// The meter a tick acts on and the window after it.
+    ///
+    /// A lower priority than the window's drops.
     fn admit(
         window: Option<Self>,
         now: UnixMillis,

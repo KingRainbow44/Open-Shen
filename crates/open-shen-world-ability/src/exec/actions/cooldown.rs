@@ -23,7 +23,9 @@ const CD_MINUS_ROW: &str = "Actor_SkillCDMinusRatio";
 /// A skill start queues no charge past this many.
 const MAX_QUEUED_CHARGES: usize = 100;
 
-/// Starts the skill's cooldown; outside the avatar's depot nothing queues.
+/// Starts the skill's cooldown.
+///
+/// Outside the avatar's depot nothing queues.
 pub(super) fn start_skill_cd(world: &mut World, avatar: Entity, skill: SkillId, cd_ratio: f32) {
     static WRONG: AtomicU32 = AtomicU32::new(0);
 

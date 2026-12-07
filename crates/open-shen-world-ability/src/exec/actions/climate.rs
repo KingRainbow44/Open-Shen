@@ -82,7 +82,9 @@ pub(super) fn change_enviro_weather(
     Ok(())
 }
 
-/// The scene and height area `ChangeEnviroWeather` names; 0 is the player's or position's.
+/// The scene and height area `ChangeEnviroWeather` names.
+///
+/// 0 is the player's or position's.
 fn enviro_area(world: &World, ctx: &ExecCtx, area_id: u32) -> Option<(SceneId, WeatherAreaId)> {
     let scene_entity = world.get::<InScene>(ctx.entity)?.scene;
     let scene = world.get::<SceneRoot>(scene_entity)?.id;

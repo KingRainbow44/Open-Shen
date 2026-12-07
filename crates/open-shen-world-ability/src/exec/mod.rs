@@ -46,14 +46,16 @@ pub type MixinFn = fn(&mut World, &ExecCtx, &ConfigMixin, MixinSlot) -> Result<(
 pub type KillFn =
     fn(&mut World, &ExecCtx, &ConfigMixin, MixinSlot, &CreatureDied) -> Result<(), ExecError>;
 
-/// The mixin hooks the server runs; a mixin has no tick.
+/// The mixin hooks the server runs.
+///
+/// A mixin has no tick.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MixinHooks {
     /// `handleMixinInvokeEntry`.
     pub on_invoke: Option<MixinFn>,
     pub on_added: Option<MixinFn>,
     pub on_removed: Option<MixinFn>,
-    /// `onKill`, run on every mixin of a creature as it dies; see `owner_killed`.
+    /// `onKill`, run on every mixin of a creature as it dies, see `owner_killed`.
     pub on_owner_killed: Option<KillFn>,
 }
 
@@ -66,7 +68,9 @@ impl MixinHooks {
     }
 }
 
-/// Executors live in the crate that owns the kind; crates above this one register theirs.
+/// Executors live in the crate that owns the kind.
+///
+/// Crates above this one register theirs.
 #[derive(Resource)]
 pub struct Executors {
     actions: [Option<ActionFn>; ActionKind::COUNT],
@@ -124,7 +128,9 @@ impl Executors {
     }
 }
 
-/// Hits per kind the server has no executor for; the first one per world is logged.
+/// Hits per kind the server has no executor for.
+///
+/// The first one per world is logged.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct UnimplementedStats(pub BTreeMap<ConfigTypeName, u64>);
 
@@ -155,7 +161,7 @@ pub struct ExecCtx<'a> {
     pub ability: InstancedAbilityId,
     pub modifier: Option<ModifierKey>,
     pub payload: &'a AbilityData,
-    /// The invoke's sender; None from a server hook.
+    /// The invoke's sender. None from a server hook.
     pub sender: Option<Uid>,
 }
 
@@ -414,7 +420,9 @@ pub(crate) fn note_unimplemented(world: &mut World, kind: &ConfigTypeName) {
     *hits += 1;
 }
 
-/// Evaluates a dynamic float; a malformed expression is 0.
+/// Evaluates a dynamic float.
+///
+/// A malformed expression is 0.
 pub fn eval(world: &World, ctx: &ExecCtx, kind: &ConfigTypeName, value: &DynamicFloat) -> f32 {
     let instance = world
         .get::<Abilities>(ctx.caster)

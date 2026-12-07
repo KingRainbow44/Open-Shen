@@ -101,7 +101,9 @@ pub(crate) const TEAM_GROUP: &str = "AbilityGroup_Test_Team";
 /// Gives the team entity `TEAM_GROUP_B_ABILITY`.
 pub(crate) const TEAM_GROUP_B: &str = "AbilityGroup_Test_Team_B";
 pub(crate) const TEAM_GROUP_B_ABILITY: AbilityHash = AbilityHash::of("Group_Test_Team_B");
-/// Areas: 1 names `TEAM_GROUP`, `AVATAR_GROUP`; 2 adds `TEAM_GROUP_B` and avatar `TEAM_GROUP`.
+/// Areas: 1 names `TEAM_GROUP`, `AVATAR_GROUP`.
+///
+/// 2 adds `TEAM_GROUP_B` and avatar `TEAM_GROUP`.
 pub(crate) const GROUP_AREA: u32 = 1;
 pub(crate) const WIDER_GROUP_AREA: u32 = 2;
 /// A scene 3 area whose row names no ability group.

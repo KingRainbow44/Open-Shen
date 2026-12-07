@@ -8,7 +8,9 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 
 use crate::modifier::ModifierKey;
 
-/// How many applied modifiers hold each state; a state is on while its count is above 0.
+/// How many applied modifiers hold each state.
+///
+/// A state is on while its count is above 0.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AbilityStates(BTreeMap<AbilityState, u32>);
 
@@ -35,7 +37,9 @@ pub enum StateChange {
     Removed,
 }
 
-/// Emitted when a state's count leaves or returns to 0; `ElementFrozen` is read from it.
+/// Emitted when a state's count leaves or returns to 0.
+///
+/// `ElementFrozen` is read from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AbilityStateChanged {
     pub entity: Entity,
@@ -56,7 +60,9 @@ struct StateSource {
     start: Option<(Uid, u64)>,
 }
 
-/// Which holders a state is timed on; the game installs its non-animal monster test.
+/// Which holders a state is timed on.
+///
+/// The game installs its non-animal monster test.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct StateTimerHooks {
     pub timed: Option<fn(&World, Entity) -> bool>,
@@ -176,7 +182,9 @@ fn player_ms(world: &World, uid: Uid) -> Option<u64> {
     Some(world.get::<PausableClock>(player)?.now_ms())
 }
 
-/// Adds or removes the state; `Limbo` counts as the state.
+/// Adds or removes the state.
+///
+/// `Limbo` counts as the state.
 fn set_guard(world: &mut World, entity: Entity, state: AbilityState, on: bool) {
     let (pile, slot): (fn(&mut HpGuards) -> &mut Pile, PileSlot) = match state {
         AbilityState::Invincible => (|guards| &mut guards.invincible, PileSlot::InvincibleState),

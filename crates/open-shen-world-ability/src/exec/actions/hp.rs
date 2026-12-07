@@ -60,7 +60,9 @@ pub(super) fn heal_hp(
     Ok(())
 }
 
-/// A heal past its guards: debt first on an avatar; `None` when a heal switch made it debt.
+/// A heal past its guards: debt first on an avatar.
+///
+/// `None` when a heal switch made it debt.
 pub(crate) fn land_heal(
     world: &mut World,
     caster: Entity,
@@ -140,7 +142,9 @@ pub(super) fn heal_amount(
     (amount * params.heal_ratio * bonus).max(0.0)
 }
 
-/// Takes HP off the target; `disableWhenLoading` is not read.
+/// Takes HP off the target.
+///
+/// `disableWhenLoading` is not read.
 pub(super) fn lose_hp(
     world: &mut World,
     ctx: &ExecCtx,

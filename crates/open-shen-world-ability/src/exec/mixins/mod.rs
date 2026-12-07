@@ -130,7 +130,9 @@ pub struct MixinSlot {
     pub local_id: i32,
 }
 
-/// What a held mixin keeps between invokes; the data its recover info reads.
+/// What a held mixin keeps between invokes.
+///
+/// The data its recover info reads.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MixinState {
     /// `ElementShieldMixin` and `ShieldBarMixin`: the client's `player_num`.

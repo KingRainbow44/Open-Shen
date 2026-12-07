@@ -19,7 +19,9 @@ use crate::modifier::AbilitySwitches;
 /// The client never writes these.
 const SERVER_GLOBAL_PREFIX: &str = "SGV_";
 
-/// Override keys under the names clients sent them; the 7.2 client reads no hashed key.
+/// Override keys under the names clients sent them.
+///
+/// The 7.2 client reads no hashed key.
 #[derive(Resource, Default)]
 pub(crate) struct KeyNames(BTreeMap<AbilityKey, String>);
 
@@ -174,7 +176,9 @@ pub enum GlobalValueUpdate {
     Set(f32),
 }
 
-/// The client applies it and the server keeps nothing; false for an entity outside a scene.
+/// The client applies it and the server keeps nothing.
+///
+/// False for an entity outside a scene.
 pub fn send_global_value_update(
     world: &mut World,
     entity: Entity,
@@ -216,7 +220,9 @@ pub(crate) fn key_of(
     }
 }
 
-/// The float a client scalar carries; 7.2 drops `value_type` and leaves a zero float unsent.
+/// The float a client scalar carries.
+///
+/// 7.2 drops `value_type` and leaves a zero float unsent.
 pub(crate) fn float_of(entry: &AbilityScalarValueEntry) -> Option<f32> {
     match entry.value {
         Some(ability_scalar_value_entry::Value::FloatValue(value)) if value.is_finite() => {
@@ -331,7 +337,9 @@ pub(crate) fn write_server_global_value(
     send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
-/// The entity's scene and the id clients know it by; the scene root is `SCENE_ENTITY_ID`.
+/// The entity's scene and the id clients know it by.
+///
+/// The scene root is `SCENE_ENTITY_ID`.
 pub(crate) fn scene_and_id(world: &World, entity: Entity) -> Option<(Entity, u32)> {
     if world.get::<SceneRoot>(entity).is_some() {
         return Some((entity, SCENE_ENTITY_ID.raw()));

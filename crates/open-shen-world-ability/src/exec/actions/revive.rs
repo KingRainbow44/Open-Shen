@@ -37,7 +37,9 @@ pub(super) fn revive_avatar(
     Ok(())
 }
 
-/// Revives a dead avatar; `skillID` and its cooldown are not read.
+/// Revives a dead avatar.
+///
+/// `skillID` and its cooldown are not read.
 pub(super) fn revive_dead_avatar(
     world: &mut World,
     ctx: &ExecCtx,

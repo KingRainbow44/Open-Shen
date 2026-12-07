@@ -15,7 +15,9 @@ use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::props::{ModifierProperty, add_properties, remove_properties};
 use crate::state::{add_threshold, pop_state, push_state, remove_threshold};
 
-/// `[game.ability]`; `u32::MAX` lifts the modifier id bound.
+/// `[game.ability]`.
+///
+/// `u32::MAX` lifts the modifier id bound.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct AbilityConfig {
     pub max_instanced_modifier_id: u32,
@@ -52,7 +54,9 @@ pub enum ModifierScope {
 }
 
 impl From<ModifierSource> for ModifierScope {
-    /// 7.2's `SERVER` source has no 3.4 counterpart; it reads as the bool's true did.
+    /// 7.2's `SERVER` source has no 3.4 counterpart.
+    ///
+    /// It reads as the bool's true did.
     fn from(source: ModifierSource) -> Self {
         if source == ModifierSource::NORMAL {
             Self::Ability
@@ -84,7 +88,7 @@ pub struct Durability {
 pub struct AppliedModifier {
     pub id: InstancedModifierId,
     pub scope: ModifierScope,
-    /// The head's `target_id`, else the entry's entity; `None` for an unresolved `target_id`.
+    /// The head's `target_id`, else the entry's entity. `None` for an unresolved `target_id`.
     pub parent_entity: Option<Entity>,
     pub parent_ability: InstancedAbilityId,
     pub parent_name: AbilityHash,
@@ -92,7 +96,7 @@ pub struct AppliedModifier {
     /// `modifier_local_id`, the index in the parent config's name-sorted modifiers.
     pub config_index: u32,
     pub state: Option<AbilityState>,
-    /// Raw, as the client sent it; 0 is none.
+    /// Raw, as the client sent it. 0 is none.
     pub apply_entity_id: u32,
     pub attached: Option<AbilityAttachedModifier>,
     pub is_attached_parent_ability: bool,
@@ -111,7 +115,7 @@ pub struct AppliedModifier {
     /// The config `elementType` hash with its `elementDurability`, evaluated when applied.
     pub element: Option<(AbilityHash, f32)>,
     pub applied_at: UnixMillis,
-    /// The player whose invoke added it; `None` for a server-made one.
+    /// The player whose invoke added it. `None` for a server-made one.
     pub added_by: Option<Uid>,
 }
 
