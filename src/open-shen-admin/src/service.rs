@@ -30,7 +30,7 @@ impl Admin {
         Self { router, scope }
     }
 
-    /// Returns the token's caller once it holds every node.
+    /// Checks the token holds every node and returns its caller.
     ///
     /// A miss is audited and refused, naming that node.
     async fn check<T>(
