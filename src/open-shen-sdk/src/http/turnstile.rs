@@ -7,11 +7,15 @@ use zeroize::Zeroizing;
 
 pub const SITEVERIFY_URL: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
-/// Cloudflare's maximum; a longer one is refused without a call.
+/// Cloudflare's maximum.
+///
+/// A longer one is refused without a call.
 const MAX_TOKEN_LEN: usize = 2048;
 const VERIFY_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Cloudflare Turnstile siteverify; fails closed, and tokens are single use so nothing retries.
+/// Cloudflare Turnstile siteverify.
+///
+/// Fails closed, and tokens are single use so nothing retries.
 #[derive(Clone)]
 pub struct Turnstile {
     client: reqwest::Client,
@@ -63,12 +67,14 @@ impl Turnstile {
         if token.is_empty() || token.len() > MAX_TOKEN_LEN {
             return Err(TurnstileError::Missing);
         }
+
         let remote_ip = client_ip.to_string();
         let form = [
             ("secret", self.secret.as_str()),
             ("response", token),
             ("remoteip", &remote_ip),
         ];
+
         let unreachable = |error: reqwest::Error| TurnstileError::Unreachable(error.to_string());
         let reply = self
             .client
@@ -78,17 +84,21 @@ impl Turnstile {
             .send()
             .await
             .map_err(unreachable)?;
+
         if !reply.status().is_success() {
             return Err(TurnstileError::Unreachable(format!(
                 "HTTP {}",
                 reply.status()
             )));
         }
+
         read_siteverify(&reply.bytes().await.map_err(unreachable)?)
     }
 }
 
-/// The JSON reply's `success` and `error-codes`; pure, so tested without the network.
+/// The JSON reply's `success` and `error-codes`.
+///
+/// Pure, so tested without the network.
 pub(crate) fn read_siteverify(body: &[u8]) -> Result<(), TurnstileError> {
     let reply: Siteverify = serde_json::from_slice(body)
         .map_err(|error| TurnstileError::Unreachable(format!("reply does not parse: {error}")))?;

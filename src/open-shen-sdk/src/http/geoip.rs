@@ -9,8 +9,12 @@ use serde::Deserialize;
 use tracing::{debug, info};
 
 const MAX_CACHED: usize = 10_000;
+/// The pause when a rate-limited reply names no `x-ttl`.
+const DEFAULT_PAUSE_SECS: u64 = 60;
 
-/// `[sdk.geoip]`; ip-api's free tier serves HTTP only, 45 requests a minute.
+/// `[sdk.geoip]`.
+///
+/// The free tier of ip-api serves HTTP only, 45 requests a minute.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GeoIpConfig {
@@ -18,7 +22,9 @@ pub struct GeoIpConfig {
     pub enabled: bool,
     #[serde(default = "defaults::endpoint")]
     pub endpoint: String,
-    /// The pro tier's key, sent as `&key=`; it comes with an https endpoint.
+    /// The pro tier's key, sent as `&key=`.
+    ///
+    /// It comes with an https endpoint.
     #[serde(default)]
     pub api_key: String,
     #[serde(default = "defaults::timeout_ms")]
@@ -40,7 +46,9 @@ impl Default for GeoIpConfig {
     }
 }
 
-/// The caller's country from ip-api, one lookup per login; never fails a request.
+/// The caller's country from ip-api, one lookup per login.
+///
+/// Never fails a request.
 pub struct GeoIp {
     client: reqwest::Client,
     config: GeoIpConfig,
@@ -66,14 +74,17 @@ impl GeoIp {
         {
             return None;
         }
+
         if let Some(country) = self.cached(ip, now) {
             return country;
         }
+
         let country = self.look_up(ip, now).await;
         let rate_limited = now.0 < self.paused_until.load(Ordering::Relaxed);
         if country.is_some() || !rate_limited {
             self.remember(ip, country.clone(), now);
         }
+
         country
     }
 
@@ -86,6 +97,7 @@ impl GeoIp {
             url.push_str("&key=");
             url.push_str(&self.config.api_key);
         }
+
         let timeout = Duration::from_millis(self.config.timeout_ms);
         let reply = match self.client.get(&url).timeout(timeout).send().await {
             Ok(reply) => reply,
@@ -94,23 +106,26 @@ impl GeoIp {
                 return None;
             }
         };
+
         let header = |name| {
             let value = reply.headers().get(name)?.to_str().ok()?;
             value.trim().parse::<u64>().ok()
         };
         let limited = reply.status() == reqwest::StatusCode::TOO_MANY_REQUESTS;
         if limited || header("x-rl") == Some(0) {
-            self.pause(now, header("x-ttl").unwrap_or(60));
+            self.pause(now, header("x-ttl").unwrap_or(DEFAULT_PAUSE_SECS));
         }
         if limited || !reply.status().is_success() {
             debug!("geoip lookup answered HTTP {}", reply.status());
             return None;
         }
+
         let body = reply.bytes().await.ok()?;
         let country = read_reply(&body);
         if country.is_none() {
             debug!("geoip lookup answered without a country");
         }
+
         country
     }
 
@@ -133,6 +148,7 @@ impl GeoIp {
         if self.config.cache_secs == 0 {
             return;
         }
+
         let expires = now.saturating_add(Duration::from_secs(self.config.cache_secs));
         let mut cache = self.cache.lock().expect("no panic holds the geoip cache");
         if cache.len() >= MAX_CACHED {
@@ -157,6 +173,7 @@ pub(crate) fn is_local(ip: IpAddr) -> bool {
         IpAddr::V4(v4) => {
             let [first, second, ..] = v4.octets();
             let cgnat = first == 100 && (64..128).contains(&second);
+
             v4.is_loopback()
                 || v4.is_unspecified()
                 || v4.is_private()
@@ -167,6 +184,7 @@ pub(crate) fn is_local(ip: IpAddr) -> bool {
             let segment = v6.segments()[0];
             let unique_local = segment & 0xfe00 == 0xfc00;
             let link_local = segment & 0xffc0 == 0xfe80;
+
             v6.is_loopback() || v6.is_unspecified() || unique_local || link_local
         }
     }
@@ -180,10 +198,13 @@ struct Reply {
     country_code: String,
 }
 
-/// ip-api's `{"status":"success","countryCode":"DE"}`; anything else is `None`.
+/// ip-api's `{"status":"success","countryCode":"DE"}`.
+///
+/// Anything else is `None`.
 pub(crate) fn read_reply(body: &[u8]) -> Option<String> {
     let reply: Reply = serde_json::from_slice(body).ok()?;
     let found = reply.status == "success" && is_country_code(&reply.country_code);
+
     found.then_some(reply.country_code)
 }
 

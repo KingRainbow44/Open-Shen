@@ -21,7 +21,9 @@ const PASSWORD_KEY_FILES: [&str; 2] = ["password.pem", "password.der"];
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SdkConfig {
-    /// Every region whose node lists this sdk; sdk serves every region's players either way.
+    /// Every region whose node lists this sdk.
+    ///
+    /// The sdk serves every region's players either way.
     #[serde(default)]
     pub regions: Vec<String>,
     #[serde(default)]
@@ -30,7 +32,9 @@ pub struct SdkConfig {
     pub registration: Registration,
     #[serde(default)]
     pub password_transport: PasswordTransport,
-    /// Copied into each new account; existing accounts keep the set they were created with.
+    /// Copied into each new account.
+    ///
+    /// Existing accounts keep the set they were created with.
     #[serde(default)]
     pub default_permissions: Vec<String>,
     #[serde(default = "defaults::session_ttl")]
@@ -48,10 +52,14 @@ pub struct SdkConfig {
     /// 0 keeps audit rows forever.
     #[serde(default = "defaults::audit_keep_days")]
     pub audit_keep_days: u32,
-    /// How far back the wish history lists; 0 lists every record.
+    /// How far back the wish history lists.
+    ///
+    /// 0 lists every record.
     #[serde(default = "defaults::gacha_history_days")]
     pub gacha_history_days: u32,
-    /// Per pool (`token.verify`, the rest); more wait in the subscription buffer, which drops some.
+    /// Per pool (`token.verify`, the rest).
+    ///
+    /// More wait in the subscription buffer, which drops some.
     #[serde(default = "defaults::max_requests_in_flight")]
     pub max_requests_in_flight: u32,
     /// Required when `registration = "open"`.
@@ -61,13 +69,19 @@ pub struct SdkConfig {
     pub country: String,
     #[serde(default)]
     pub geoip: GeoIpConfig,
-    /// Stub body overrides and announcement files; unset serves the compiled-in bodies only.
+    /// Stub body overrides and announcement files.
+    ///
+    /// Unset serves the compiled-in bodies only.
     pub static_dir: Option<PathBuf>,
     #[serde(default)]
     pub announcements: AnnouncementsConfig,
-    /// A pack directory or a `.zip` of one; unset, no price tiers and the wish pages show ids.
+    /// A pack directory or a `.zip` of one.
+    ///
+    /// Unset, no price tiers and the wish pages show ids.
     pub pack_path: Option<PathBuf>,
-    /// What `getGateAddress` lists; unset, that path answers 404.
+    /// What `getGateAddress` lists.
+    ///
+    /// Unset, that path answers 404.
     pub gate_address: Option<GateEndpoint>,
     pub http: HttpConfig,
     pub database: DatabaseConfig,
@@ -83,7 +97,9 @@ pub struct SdkConfig {
 #[serde(deny_unknown_fields)]
 pub struct TurnstileConfig {
     pub site_key: String,
-    /// The secret is the file's text minus one trailing `\n`, then one `\r`; never inline.
+    /// The secret is the file's text minus one trailing `\n`, then one `\r`.
+    ///
+    /// Never inline.
     pub secret_file: PathBuf,
 }
 
@@ -110,11 +126,13 @@ impl TurnstileConfig {
         let text = std::fs::read_to_string(&self.secret_file)
             .map(Zeroizing::new)
             .map_err(|error| format!("cannot read secret_file {path}: {error}"))?;
+
         let secret = text.strip_suffix('\n').unwrap_or(&text);
         let secret = secret.strip_suffix('\r').unwrap_or(secret);
         if secret.is_empty() {
             return Err(format!("secret_file {path} is empty"));
         }
+
         Ok(Zeroizing::new(secret.to_owned()))
     }
 }
@@ -125,7 +143,9 @@ impl SdkConfig {
     }
 }
 
-/// Reads `[sdk]`, `[crypto]` and `[broker]`; the password key is loaded so a bad one fails here.
+/// Reads `[sdk]`, `[crypto]` and `[broker]`.
+///
+/// The password key is loaded so a bad one fails here.
 pub fn load_config(doc: &ConfigDoc) -> Result<SdkConfig, ConfigError> {
     let mut config: SdkConfig = doc.section("sdk")?;
     let crypto: CryptoConfig = doc.section_or_default("crypto")?;
@@ -138,12 +158,14 @@ pub fn load_config(doc: &ConfigDoc) -> Result<SdkConfig, ConfigError> {
             detail: "must be above 0".into(),
         });
     }
+
     config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
     validate(&config).map_err(|(key, detail)| ConfigError::Invalid {
         path: "sdk".into(),
         key,
         detail,
     })?;
+
     Ok(config)
 }
 
@@ -168,19 +190,39 @@ pub fn load_password_key(keys_dir: &Path) -> Result<PasswordKey, String> {
 }
 
 fn validate(config: &SdkConfig) -> Result<(), (&'static str, String)> {
-    let mut seen = HashSet::new();
-    for region in &config.regions {
-        Region::new(region).map_err(|error| ("regions", error.to_string()))?;
-        if !seen.insert(region) {
-            return Err(("regions", format!("`{region}` is listed twice")));
-        }
-    }
+    check_regions(&config.regions)?;
+
     if config.password_transport == PasswordTransport::Rsa {
         load_password_key(&config.keys_dir).map_err(|detail| ("password_transport", detail))?;
     }
     config
         .default_permission_set()
         .map_err(|detail| ("default_permissions", detail))?;
+
+    check_nonzero(config)?;
+
+    if !is_country_code(&config.country) {
+        return Err(("country", "must be two uppercase letters".into()));
+    }
+
+    check_static_files(config)?;
+
+    check_turnstile(config)
+}
+
+fn check_regions(regions: &[String]) -> Result<(), (&'static str, String)> {
+    let mut seen = HashSet::new();
+    for region in regions {
+        Region::new(region).map_err(|error| ("regions", error.to_string()))?;
+        if !seen.insert(region) {
+            return Err(("regions", format!("`{region}` is listed twice")));
+        }
+    }
+
+    Ok(())
+}
+
+fn check_nonzero(config: &SdkConfig) -> Result<(), (&'static str, String)> {
     let nonzero = [
         ("session_token_ttl_secs", config.session_token_ttl_secs),
         ("combo_token_ttl_secs", config.combo_token_ttl_secs),
@@ -202,14 +244,21 @@ fn validate(config: &SdkConfig) -> Result<(), (&'static str, String)> {
     if let Some((key, _)) = nonzero.into_iter().find(|&(_, value)| value == 0) {
         return Err((key, "must be above 0".into()));
     }
-    if !is_country_code(&config.country) {
-        return Err(("country", "must be two uppercase letters".into()));
-    }
+
+    Ok(())
+}
+
+fn check_static_files(config: &SdkConfig) -> Result<(), (&'static str, String)> {
     let static_dir = config.static_dir.as_deref();
     StubSet::load(static_dir, config.registration, &Value::Array(Vec::new()))
         .map_err(|error| ("static_dir", error.to_string()))?;
     Announcements::load(&config.announcements, static_dir)
         .map_err(|error| ("announcements", error.to_string()))?;
+
+    Ok(())
+}
+
+fn check_turnstile(config: &SdkConfig) -> Result<(), (&'static str, String)> {
     match (&config.turnstile, config.registration) {
         (None, Registration::Open) => Err((
             "turnstile",
@@ -256,7 +305,7 @@ mod defaults {
         365
     }
 
-    /// The six months the official history page shows.
+    /// The six months the client history page shows.
     pub(super) fn gacha_history_days() -> u32 {
         180
     }

@@ -8,7 +8,9 @@ const DEFAULT_LIST_LIMIT: u32 = 100;
 const MAX_LIST_LIMIT: u32 = 1000;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// The admin audit rows; the admin router writes them, sdk only stores and lists them.
+/// The admin audit rows.
+///
+/// The admin router writes them, sdk only stores and lists them.
 #[derive(Clone)]
 pub struct Audit {
     store: Arc<Store>,
@@ -22,24 +24,32 @@ impl Audit {
         Self { store, keep }
     }
 
-    /// The row's `id` is ignored; returns the stored one.
+    /// The row's `id` is ignored.
+    ///
+    /// Returns the stored one.
     pub async fn append(&self, row: &AuditRow) -> Result<u64, DataError> {
         self.store.append_audit(row).await
     }
 
-    /// Newest first; a `limit` of 0 lists 100, and at most 1000 are listed.
+    /// Newest first.
+    ///
+    /// A `limit` of 0 lists 100, and at most 1000 are listed.
     pub async fn list(&self, mut filter: AuditFilter) -> Result<Vec<AuditRow>, DataError> {
         filter.limit = clamp_limit(filter.limit);
         self.store.list_audit(&filter).await
     }
 
-    /// Deletes rows older than the retention; returns how many went.
+    /// Deletes rows older than the retention.
+    ///
+    /// Returns how many went.
     pub async fn sweep(&self, now: UnixMillis) -> Result<u64, DataError> {
         let Some(keep) = self.keep else {
             return Ok(0);
         };
+
         let keep_ms = u64::try_from(keep.as_millis()).unwrap_or(u64::MAX);
         let cutoff = UnixMillis(now.0.saturating_sub(keep_ms));
+
         self.store.delete_audit_before(cutoff).await
     }
 }

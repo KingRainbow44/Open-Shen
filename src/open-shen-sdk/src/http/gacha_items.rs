@@ -3,7 +3,7 @@
 use open_shen_resources::{Lang, MaterialType, NameKind, QualityType, ResourcePack};
 use open_shen_types::{AvatarId, ItemId};
 
-/// The official history page's item type column.
+/// The client's history page item type column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ItemKind {
     Character,
@@ -41,6 +41,7 @@ pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) ->
             .name(kind, lang, id.0)
             .or_else(|| names.name(kind, Lang::En, id.0))
     };
+
     if let Some(avatar) = pack.avatar().avatars.get(AvatarId(id.0)) {
         return ItemLabel {
             name: name(NameKind::Avatar),
@@ -49,6 +50,7 @@ pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) ->
             ..unknown
         };
     }
+
     if let Some(weapon) = pack.weapon().weapons.get(id) {
         return ItemLabel {
             name: name(NameKind::Item),
@@ -62,6 +64,7 @@ pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) ->
         return ItemLabel { name: name(NameKind::Item), ..unknown };
     };
     let card = material.material_type == MaterialType::Avatar;
+
     ItemLabel {
         name: name(NameKind::Item),
         rarity: rank(material.rank_level),
@@ -70,7 +73,9 @@ pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) ->
     }
 }
 
-/// The client's `lang` query (`en`, `en-us`, `zh-cn`, `ja-jp`, ...); anything else is `En`.
+/// The client's `lang` query (`en`, `en-us`, `zh-cn`, `ja-jp`, ...).
+///
+/// Anything else is `En`.
 pub(crate) fn page_lang(lang: &str) -> Lang {
     let lang = lang.to_ascii_lowercase();
     let (language, region) = lang.split_once('-').unwrap_or((&lang, ""));
@@ -93,7 +98,9 @@ pub(crate) fn page_lang(lang: &str) -> Lang {
     }
 }
 
-/// `Venti (5-Star)`, escaped; the id stands in for a name the pack lacks.
+/// `Venti (5-Star)`, escaped.
+///
+/// The id stands in for a name the pack lacks.
 pub(crate) fn name_text(label: &ItemLabel) -> String {
     let name = label.name.map_or_else(|| label.id.0.to_string(), escape);
     match label.rarity {
@@ -124,6 +131,7 @@ fn escape(text: &str) -> String {
             other => escaped.push(other),
         }
     }
+
     escaped
 }
 
@@ -139,14 +147,18 @@ fn avatar_rarity(quality: QualityType) -> Option<u8> {
     }
 }
 
-/// `rankLevel` is 1 to 5; anything else is no rarity.
+/// `rankLevel` is 1 to 5.
+///
+/// Anything else is no rarity.
 fn rank(level: u32) -> Option<u8> {
     u8::try_from(level)
         .ok()
         .filter(|rank| (1..=5).contains(rank))
 }
 
-/// A pack of two avatars, one avatar card, two weapons and Mora; Venti also named in Japanese.
+/// A pack of two avatars, one avatar card, two weapons and Mora.
+///
+/// Venti also named in Japanese.
 #[cfg(test)]
 pub(crate) mod fixtures {
     use std::collections::BTreeMap;

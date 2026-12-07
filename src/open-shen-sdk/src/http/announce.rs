@@ -23,7 +23,9 @@ const ASSET_ROUTE: &str = "/announcement/assets";
 pub(crate) const PAGE_PATH: &str = "/hk4e/announcement/index.html";
 const PAGE: &str = include_str!("../../static/announcement.html");
 
-/// `[sdk.announcements]`; content and banner files live in `<static_dir>/announcement/`.
+/// `[sdk.announcements]`.
+///
+/// Content and banner files live in `<static_dir>/announcement/`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AnnouncementsConfig {
@@ -124,24 +126,30 @@ pub struct Announcements {
 }
 
 impl Announcements {
-    /// Reads `content_file`s; fails on a missing file, a duplicate id or `start >= end`.
+    /// Reads `content_file`s.
+    ///
+    /// Fails on a missing file, a duplicate id or `start >= end`.
     pub fn load(config: &AnnouncementsConfig, static_dir: Option<&Path>) -> Result<Self, AnnError> {
         if !(-12..=14).contains(&config.timezone) {
             return Err(AnnError::Timezone(config.timezone));
         }
+
         let mut seen = HashSet::new();
         let mut entries = Vec::with_capacity(config.entry.len());
         for entry in &config.entry {
             if !seen.insert(entry.id) {
                 return Err(AnnError::DuplicateId(entry.id));
             }
+
             if entry.start >= entry.end {
                 return Err(AnnError::Window(entry.id));
             }
+
             let content = match &entry.content_file {
                 Some(file) => read_content(entry.id, file, static_dir)?,
                 None => entry.content.clone(),
             };
+
             entries.push(AnnouncementEntry {
                 id: entry.id,
                 kind: entry.kind,
@@ -155,6 +163,7 @@ impl Announcements {
                 lang: entry.lang.clone(),
             });
         }
+
         Ok(Self { entries, timezone_hours: config.timezone })
     }
 
@@ -176,6 +185,7 @@ impl Announcements {
                 }));
             }
         }
+
         let type_list: Vec<Value> = AnnKind::ALL
             .iter()
             .map(|kind| {
@@ -183,6 +193,7 @@ impl Announcements {
                 json!({ "id": kind.type_id(), "name": label, "mi18n_name": label })
             })
             .collect();
+
         json!({
             "list": groups,
             "total": live.len(),
@@ -232,6 +243,7 @@ impl Announcements {
     fn board_entry(&self, entry: &AnnouncementEntry, base: &str) -> Value {
         let start = board_time(entry.start, self.timezone_hours);
         let end = board_time(entry.end, self.timezone_hours);
+
         json!({
             "ann_id": entry.id,
             "title": entry.title,
@@ -263,7 +275,9 @@ fn read_content(id: u32, file: &str, static_dir: Option<&Path>) -> Result<String
     if !is_asset_path(file) {
         return Err(AnnError::BadFileName { id, file: file.to_owned() });
     }
+
     let path = dir.join(ASSET_DIR).join(file);
+
     std::fs::read_to_string(&path).map_err(|source| AnnError::Read {
         id,
         path: path.display().to_string(),
@@ -275,6 +289,7 @@ fn banner_url(banner: &str, base: &str) -> String {
     if banner.is_empty() || banner.starts_with("http://") || banner.starts_with("https://") {
         return banner.to_owned();
     }
+
     format!("{base}{ASSET_ROUTE}/{banner}")
 }
 
@@ -284,6 +299,7 @@ pub(crate) fn board_time(unix_s: i64, offset_hours: i8) -> String {
     let (days, secs) = (local.div_euclid(86_400), local.rem_euclid(86_400));
     let (year, month, day) = civil_from_days(days);
     let (hour, minute, second) = (secs / 3600, secs % 3600 / 60, secs % 60);
+
     format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}")
 }
 
@@ -303,6 +319,7 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
         shifted_month - 9
     };
     let year = year_of_era + era * 400 + i64::from(month <= 2);
+
     (year, month, day)
 }
 
@@ -326,6 +343,7 @@ fn content_type(path: &str) -> Option<&'static str> {
         "css" => "text/css; charset=utf-8",
         _ => return None,
     };
+
     Some(kind)
 }
 
@@ -338,9 +356,11 @@ fn base_url(http: &HttpConfig, peer: SocketAddr, headers: &HeaderMap) -> String 
     {
         return format!("{proto}://{host}");
     }
+
     let host = headers
         .get(header::HOST)
         .and_then(|value| value.to_str().ok());
+
     match host.filter(|host| is_host(host)) {
         Some(host) => format!("http://{host}"),
         None => format!("http://{}", http.listen),
@@ -353,7 +373,9 @@ fn last_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     line.rsplit(',').next().map(str::trim)
 }
 
-/// A name, IPv4 or bracketed IPv6, with an optional port; nothing that bends the URL.
+/// A name, IPv4 or bracketed IPv6, with an optional port.
+///
+/// Nothing that bends the URL.
 fn is_host(host: &str) -> bool {
     let allowed = |byte: u8| byte.is_ascii_alphanumeric() || b"-._:[]".contains(&byte);
     !host.is_empty() && host.bytes().all(allowed)
@@ -374,6 +396,7 @@ pub(crate) async fn ann_list(
     let query = query.map(|Query(query)| query).unwrap_or_default();
     let base = base_url(&state.config.http, peer, &headers);
     let now_s = UnixMillis::now().as_secs().try_into().unwrap_or(i64::MAX);
+
     Api::ok(state.announcements.board(now_s, &query.lang, &base))
 }
 
@@ -386,6 +409,7 @@ pub(crate) async fn ann_content(
     let query = query.map(|Query(query)| query).unwrap_or_default();
     let base = base_url(&state.config.http, peer, &headers);
     let now_s = UnixMillis::now().as_secs().try_into().unwrap_or(i64::MAX);
+
     Api::ok(state.announcements.content(now_s, &query.lang, &base))
 }
 
@@ -402,9 +426,11 @@ pub(crate) async fn asset(
     let (Some(dir), Some(kind)) = (&state.config.static_dir, content_type(&path)) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+
     if !is_asset_path(&path) {
         return StatusCode::NOT_FOUND.into_response();
     }
+
     let file: PathBuf = dir.join(ASSET_DIR).join(&path);
     match tokio::fs::read(&file).await {
         Ok(bytes) => ([(header::CONTENT_TYPE, kind)], bytes).into_response(),

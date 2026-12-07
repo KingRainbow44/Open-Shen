@@ -20,7 +20,9 @@ const GET: MethodFilter = MethodFilter::GET;
 const POST: MethodFilter = MethodFilter::POST;
 const ANY: MethodFilter = MethodFilter::GET.or(MethodFilter::POST);
 
-/// A canned body; `name` is its file under `static/`, and an override's file name.
+/// A canned body.
+///
+/// `name` is its file under `static/`, and an override's file name.
 pub(crate) struct Stub {
     pub name: &'static str,
     pub body: &'static str,
@@ -207,6 +209,7 @@ impl StubSet {
             Registration::Closed => "true",
             Registration::Open => "false",
         };
+
         // A quote in the check value fails a quoted placeholder even when the real list is `[]`.
         let fills = [
             (COUNTRY, "US"),
@@ -220,6 +223,7 @@ impl StubSet {
                 Some(dir) => read_override(dir, stub, &fills)?,
                 None => None,
             };
+
             let body = body
                 .as_deref()
                 .unwrap_or(stub.body)
@@ -227,9 +231,11 @@ impl StubSet {
                 .replace(PRICE_TIERS, &price_tiers);
             bodies.insert(stub.name, Arc::from(body));
         }
+
         if let Some(dir) = static_dir {
             warn_unmatched(dir)?;
         }
+
         Ok(Self { bodies })
     }
 
@@ -255,6 +261,7 @@ fn read_override(
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(source) => return Err(StubError::Read { path: file, source }),
     };
+
     let mut filled = text.clone();
     for &(placeholder, value) in fills {
         if stub.body.contains(placeholder) && !text.contains(placeholder) {
@@ -262,9 +269,11 @@ fn read_override(
         }
         filled = filled.replace(placeholder, value);
     }
+
     if serde_json::from_str::<serde_json::Value>(&filled).is_err() {
         return Err(StubError::NotJson(file));
     }
+
     Ok(Some(text))
 }
 
@@ -279,10 +288,12 @@ fn warn_unmatched(dir: &Path) -> Result<(), StubError> {
         else {
             continue;
         };
+
         if !STUBS.iter().any(|stub| stem == stub.name) {
             warn!("{} matches no stub, so it is ignored", path.display());
         }
     }
+
     Ok(())
 }
 

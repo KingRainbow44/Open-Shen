@@ -8,7 +8,9 @@ use tracing::error;
 use crate::accounts::{AccountError, BanUntil, PasswordError};
 use crate::http::announce::board_time;
 
-/// The `{ retcode, message, data }` body; the client reads `retcode`, never the HTTP status.
+/// The `{ retcode, message, data }` body.
+///
+/// The client reads `retcode`, never the HTTP status.
 #[derive(Debug, Serialize)]
 pub struct Api<T: Serialize> {
     pub retcode: i32,
@@ -152,6 +154,7 @@ pub(crate) fn api_refusal(refused: &Refused, path: &str) -> Api<()> {
     let Refused::Account(error) = refused else {
         return timed_out(path, ApiRetcode::SystemError.fail());
     };
+
     let code = ApiRetcode::from_error(error);
     with_text(error, path, code as i32, code.message())
 }
@@ -160,6 +163,7 @@ pub(crate) fn passport_refusal(refused: &Refused, path: &str) -> Api<()> {
     let Refused::Account(error) = refused else {
         return timed_out(path, PassportRetcode::InvalidRequest.fail());
     };
+
     let code = PassportRetcode::from_error(error);
     with_text(error, path, code as i32, code.message())
 }
@@ -173,6 +177,7 @@ fn with_text(error: &AccountError, path: &str, code: i32, fixed: &'static str) -
     if matches!(error, AccountError::Store(_) | AccountError::Hash(_)) {
         error!("{path}: {error}");
     }
+
     match refusal_text(error) {
         Some(text) => Api::fail(code, text),
         None => Api::fail(code, fixed),
@@ -190,11 +195,13 @@ fn refusal_text(error: &AccountError) -> Option<String> {
                     format!("until {} UTC", board_time(secs, 0))
                 }
             };
+
             let reason = if reason.is_empty() {
                 String::new()
             } else {
                 format!(": {reason}")
             };
+
             Some(format!("This account is banned {until}{reason}"))
         }
         AccountError::Throttled { retry_after_secs } => {

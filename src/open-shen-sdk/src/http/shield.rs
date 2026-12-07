@@ -36,7 +36,9 @@ struct VerifyReq {
 struct LoginData {
     account: ShieldAccount,
     device_grant_required: bool,
-    /// hk4e-api's spelling; AstaPS and Starlight read `safe_mobile_required`, so both go out.
+    /// The key's misspelt wire name.
+    ///
+    /// `safe_mobile_required` carries the same value, so both go out.
     safe_moblie_required: bool,
     safe_mobile_required: bool,
     realperson_required: bool,
@@ -46,7 +48,7 @@ struct LoginData {
 
 #[derive(Serialize)]
 struct ShieldAccount {
-    /// AstaPS at 7.2 reads `uid`, hk4e-api and Starlight `id`, so both carry the account id.
+    /// Both `uid` and `id` carry the account id, since readers differ on the key.
     uid: String,
     id: String,
     name: String,
@@ -88,12 +90,14 @@ pub(crate) async fn login(
     if DeviceId::for_login(&headers, uri.path()).is_none() || sent.account.is_empty() {
         return ApiRetcode::NetworkAtRisk.fail().into_response();
     }
+
     let client = state.client_ip(peer, &headers);
     let password = if sent.is_crypto {
         ClientPassword::Encrypted(&sent.password)
     } else {
         ClientPassword::Plain(&sent.password)
     };
+
     let now = UnixMillis::now();
     let logged_in = state
         .accounts
@@ -102,8 +106,10 @@ pub(crate) async fn login(
         Ok(login) => login,
         Err(refused) => return api_refusal(&refused, uri.path()).into_response(),
     };
+
     let country = state.login_country(&login.account, client).await;
     let token = login.session.secret.expose().to_owned();
+
     Api::ok(login_data(&login.account, token, country)).into_response()
 }
 
@@ -121,9 +127,11 @@ pub(crate) async fn verify(
     if DeviceId::for_login(&headers, uri.path()).is_none() {
         return ApiRetcode::NetworkAtRisk.fail().into_response();
     }
+
     let Ok(account) = sent.uid.parse().map(AccountId) else {
         return ApiRetcode::ParameterError.fail().into_response();
     };
+
     let verified = state
         .accounts
         .login_session(account, &sent.token, UnixMillis::now());
@@ -131,8 +139,10 @@ pub(crate) async fn verify(
         Ok(account) => account,
         Err(refused) => return api_refusal(&refused, uri.path()).into_response(),
     };
+
     let client = state.client_ip(peer, &headers);
     let country = state.login_country(&account, client).await;
+
     Api::ok(login_data(&account, sent.token, country)).into_response()
 }
 

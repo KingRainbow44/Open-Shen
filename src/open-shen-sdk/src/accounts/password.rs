@@ -3,7 +3,9 @@ use zeroize::Zeroizing;
 
 use crate::config::PasswordTransport;
 
-/// What the client sent; `Encrypted` is base64 of PKCS#1 v1.5 under the password key.
+/// What the client sent.
+///
+/// `Encrypted` is base64 of PKCS#1 v1.5 under the password key.
 #[derive(Clone, Copy, Debug)]
 pub enum ClientPassword<'a> {
     Encrypted(&'a str),
@@ -38,6 +40,7 @@ impl PasswordPolicy {
         if !(self.min_chars..=self.max_chars).contains(&chars) {
             return Err(PasswordError::Length(chars));
         }
+
         Ok(())
     }
 }
