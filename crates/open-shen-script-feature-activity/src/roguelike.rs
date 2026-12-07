@@ -354,7 +354,7 @@ mod tests {
          Record(context, ScriptLib.EnterRogueDungeonNextLevel(context))";
 
     #[test]
-    fn the_rogue_cell_calls_answer_officials_failure_in_any_dungeon() {
+    fn the_rogue_cell_calls_fail_the_same_way_in_any_dungeon() {
         let mut harness = in_dungeon(ROGUELIKE, CELL_CALLS);
         assert_eq!(harness.call(), ["-1", "0", "-1", "-1"]);
 
