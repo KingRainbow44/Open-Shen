@@ -25,8 +25,9 @@ use crate::intent::{
     BackToDuel, BroadcastTavernInfo, BroadcastTavernNpcs, CreateDuel, CreateInviteDuel,
     ForwardDuelInit, ForwardPickCall, GiveUpDuel, LeaveDungeon, RefreshTavernCats,
 };
+use crate::matching::MATCH_OPEN_STATE;
 use crate::progress::GcgLeveledUp;
-use crate::tavern::V72_SIT_POINT;
+use crate::tavern::{INVITE_OPEN_STATE, SCENE_BUILDER_OPEN_STATE, V72_SIT_POINT};
 use crate::{DECK_SYSTEM_OPEN_STATE, LEVEL_OPEN_STATE};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -277,9 +278,9 @@ pub(crate) fn test_pack() -> ResourcePack {
     let open_states = vec![
         closed(LEVEL_OPEN_STATE.0),
         closed(DECK_SYSTEM_OPEN_STATE.0),
-        closed(crate::tavern::INVITE_OPEN_STATE.0),
-        closed(crate::matching::MATCH_OPEN_STATE.0),
-        closed(crate::tavern::SCENE_BUILDER_OPEN_STATE.0),
+        closed(INVITE_OPEN_STATE.0),
+        closed(MATCH_OPEN_STATE.0),
+        closed(SCENE_BUILDER_OPEN_STATE.0),
     ];
     pack.set_avatar(AvatarTables {
         open_states: Table::from_rows("open states", open_states).unwrap(),

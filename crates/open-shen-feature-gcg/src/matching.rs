@@ -380,8 +380,8 @@ mod tests {
         let active = GcgActiveDuel {
             duel_id: 5,
             verify_code: 7,
-            business: crate::model::BusinessType::Match,
-            game_id: crate::model::GameId(10),
+            business: BusinessType::Match,
+            game_id: GameId(10),
             custom_params: Vec::new(),
         };
 

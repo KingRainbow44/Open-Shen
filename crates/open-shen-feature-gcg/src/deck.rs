@@ -17,7 +17,7 @@ use open_shen_types::{Retcode, UnixMillis};
 use crate::DECK_SYSTEM_OPEN_STATE;
 use crate::duel::StartError;
 use crate::model::{
-    Deck, DeckSlot, GcgCardId, GcgDeck, GcgDeckRenamed, GcgDeckSaved, GcgDeckSystem,
+    Deck, DeckSlot, GameId, GcgCardId, GcgDeck, GcgDeckRenamed, GcgDeckSaved, GcgDeckSystem,
 };
 use crate::watchers;
 
@@ -247,7 +247,7 @@ pub fn duel_deck(
 ) -> Result<DuelDeck, StartError> {
     if game.card_group_id != 0 {
         let row = tables.decks.get(game.card_group_id);
-        let row = row.ok_or(StartError::UnknownLevel(crate::model::GameId(game.id)))?;
+        let row = row.ok_or(StartError::UnknownLevel(GameId(game.id)))?;
         let ids = |list: &[u32]| list.iter().copied().map(GcgCardId).collect();
         let (characters, cards) = (ids(&row.character_list), ids(&row.card_list));
         let current = sys.current.and_then(|slot| sys.decks.get(&slot));
@@ -634,6 +634,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::model::OwnedCard;
+    use crate::testing::Harness;
 
     pub(crate) fn tables() -> GcgTables {
         let characters = (1..=4).map(|id| GcgCharRow { id, ..GcgCharRow::default() });
@@ -981,7 +982,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_deck_code_is_answered_with_success_and_the_same_code() {
-        let mut harness = crate::testing::Harness::new();
+        let mut harness = Harness::new();
         let ctx = harness.ctx(1);
         let req = GCGDSDeckCodeReq {
             deck_code: "AYARwtYP".into(),

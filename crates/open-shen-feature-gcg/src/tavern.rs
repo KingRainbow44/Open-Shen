@@ -550,6 +550,7 @@ fn unlock_character(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::challenge::FINISH_LEVEL_CHALLENGE;
     use crate::model::{ChallengeId, Deck, DeckSlot, GcgCardId, GcgDeckSystem};
     use crate::testing::{
         CHARACTER_UNLOCK_ITEM, Harness, INVITE_SIT, INVITE_STAND, UID, V72_STAND, gcg_tables,
@@ -925,7 +926,7 @@ mod tests {
         let gated_hard = GcgGameRewardRow {
             level_id: 43,
             cond_list: vec![GcgLevelCond {
-                cond_type: crate::challenge::FINISH_LEVEL_CHALLENGE.into(),
+                cond_type: FINISH_LEVEL_CHALLENGE.into(),
                 param_list: vec![1, 1],
             }],
             ..GcgGameRewardRow::default()

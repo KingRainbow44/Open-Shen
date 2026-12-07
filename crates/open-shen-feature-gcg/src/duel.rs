@@ -38,9 +38,9 @@ use crate::intent::{
     LeaveDungeon,
 };
 use crate::model::{
-    BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgChallenges, GcgDeck, GcgDeckSystem,
-    GcgDuelLink, GcgPreLevel, GcgProgress, GcgTavern, GcgTavernInvite, LinkState, PveChoice,
-    StartRequest, TavernScene, WeekState,
+    BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgCardId, GcgChallenges, GcgDeck,
+    GcgDeckSystem, GcgDuelLink, GcgPreLevel, GcgProgress, GcgTavern, GcgTavernInvite, LinkState,
+    PveChoice, StartRequest, TavernScene, WeekState,
 };
 use crate::pve::{self, GcgPveHooks, PveStage, PveView};
 use crate::week::{self, WeekFinish};
@@ -1491,13 +1491,7 @@ fn settles(active: &GcgActiveDuel, settle: &Settle) -> bool {
         && BusinessType::from_wire(settle.business_type) == Some(active.business)
 }
 
-fn gain_proficiency(
-    world: &mut World,
-    player: Entity,
-    uid: Uid,
-    cards: &[crate::model::GcgCardId],
-    limit: u32,
-) {
+fn gain_proficiency(world: &mut World, player: Entity, uid: Uid, cards: &[GcgCardId], limit: u32) {
     let Some(mut sys) = world.get_mut::<GcgDeckSystem>(player) else {
         return;
     };
@@ -1623,7 +1617,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
-    use crate::model::{DeckSlot, GcgCardId, GcgPve};
+    use crate::model::{Deck, DeckSlot, GcgPve, WeekGuest};
     use crate::pve::GcgPveHooks;
     use crate::testing::{
         GUIDE_GROUP, Harness, INFINITE_SCHEDULE, INFINITE_STAGE, PUZZLE_SCHEDULE, PUZZLE_STAGE,
@@ -1714,11 +1708,11 @@ pub(crate) mod tests {
 
     pub(crate) fn valid_deck_owner() -> GcgDeckSystem {
         let mut sys = owner();
-        let ids = |list: &[u32]| list.iter().copied().map(crate::model::GcgCardId).collect();
-        let deck = crate::model::Deck {
+        let ids = |list: &[u32]| list.iter().copied().map(GcgCardId).collect();
+        let deck = Deck {
             characters: ids(&[1, 2]),
             cards: ids(&[101, 102, 103, 104]),
-            ..crate::model::Deck::default()
+            ..Deck::default()
         };
 
         sys.decks.insert(DeckSlot(1), deck);
@@ -1731,7 +1725,7 @@ pub(crate) mod tests {
     fn a_week_start_carries_its_guests_params_and_skips_the_level_conds() {
         let progress = GcgProgress { level: 1, ..GcgProgress::default() };
         let challenges = GcgChallenges::default();
-        let mut guest = crate::model::WeekGuest::new(7);
+        let mut guest = WeekGuest::new(7);
         guest.level_id = GameId(2);
         guest.unlocked = true;
         let week = WeekState {
@@ -2727,12 +2721,12 @@ pub(crate) mod tests {
         let mut harness = Harness::new();
         let player = harness.player;
         let mut sys = owner();
-        let ids = |list: &[u32]| list.iter().copied().map(crate::model::GcgCardId).collect();
-        let deck = crate::model::Deck {
+        let ids = |list: &[u32]| list.iter().copied().map(GcgCardId).collect();
+        let deck = Deck {
             characters: ids(&[1, 2]),
             cards: ids(&[101, 102, 103, 104]),
             card_back: 7,
-            ..crate::model::Deck::default()
+            ..Deck::default()
         };
 
         sys.decks.insert(DeckSlot(1), deck);
@@ -3420,11 +3414,11 @@ pub(crate) mod tests {
 
     fn with_valid_deck(harness: &mut Harness) {
         let mut sys = owner();
-        let ids = |list: &[u32]| list.iter().copied().map(crate::model::GcgCardId).collect();
-        let deck = crate::model::Deck {
+        let ids = |list: &[u32]| list.iter().copied().map(GcgCardId).collect();
+        let deck = Deck {
             characters: ids(&[1, 2]),
             cards: ids(&[101, 102, 103, 104]),
-            ..crate::model::Deck::default()
+            ..Deck::default()
         };
 
         sys.decks.insert(DeckSlot(1), deck);

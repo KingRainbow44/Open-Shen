@@ -273,6 +273,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::model::BusinessType;
     use crate::model::{
         Deck, DeckSlot, GameId, GcgActiveDuel, GcgCardId, GcgDeckSystem, GcgDuelLink, GcgProgress,
         LinkState,
@@ -660,7 +661,7 @@ mod tests {
         GcgActiveDuel {
             duel_id,
             verify_code: duel_id + 100,
-            business: crate::model::BusinessType::Match,
+            business: BusinessType::Match,
             game_id: GameId(10),
             custom_params: Vec::new(),
         }

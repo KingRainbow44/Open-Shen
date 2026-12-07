@@ -445,6 +445,7 @@ mod tests {
     use open_shen_types::Retcode;
 
     use super::*;
+    use crate::model::BusinessType;
     use crate::model::WeekGuest;
     use crate::testing::{self, Harness, UID};
 
@@ -927,7 +928,7 @@ mod tests {
         let duel = GcgActiveDuel {
             duel_id: 1,
             verify_code: 1,
-            business: crate::model::BusinessType::WorldChallenge,
+            business: BusinessType::WorldChallenge,
             game_id: GameId(1),
             custom_params: Vec::new(),
         };

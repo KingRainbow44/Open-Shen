@@ -562,6 +562,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::testing::Harness;
 
     fn round_trip<C, B>(part: &C, to: fn(&C) -> B, from: fn(B) -> C, golden: &[u8])
     where
@@ -775,7 +776,7 @@ mod tests {
 
     #[test]
     fn a_player_without_saved_card_game_parts_loads_none_of_them() {
-        let harness = crate::testing::Harness::new();
+        let harness = Harness::new();
         let player = harness.world.entity(harness.player);
 
         assert!(!player.contains::<GcgActiveDuel>());

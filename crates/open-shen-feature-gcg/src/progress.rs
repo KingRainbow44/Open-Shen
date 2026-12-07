@@ -452,6 +452,8 @@ mod tests {
     use open_shen_types::QuestId;
 
     use super::*;
+    use crate::testing::Harness;
+    use crate::testing::UID;
 
     const LOCK_QUEST: MainQuestId = MainQuestId(70666);
 
@@ -590,8 +592,8 @@ mod tests {
     }
 
     /// The harness at level 2 with its bar full, held by `LOCK_QUEST`'s lock.
-    fn held_at_lock() -> crate::testing::Harness {
-        let mut harness = crate::testing::Harness::new();
+    fn held_at_lock() -> Harness {
+        let mut harness = Harness::new();
         let lock = GcgLevelLockRow { unlock_level: 2, unlock_main_quest_id: LOCK_QUEST };
         let mut pack = crate::testing::test_pack();
         pack.set_gcg(open_shen_resources::GcgTables {
@@ -611,14 +613,14 @@ mod tests {
         harness
     }
 
-    fn finish_parent(harness: &mut crate::testing::Harness, main: MainQuestId) {
+    fn finish_parent(harness: &mut Harness, main: MainQuestId) {
         let mut parent = open_shen_player_quest::state::ParentQuest::new(main);
         parent.state = ParentQuestState::Finished;
         let book = open_shen_player_quest::state::QuestBook::with_parents([parent]);
         harness.world.entity_mut(harness.player).insert(book);
 
         let event = ParentQuestStateChanged {
-            uid: crate::testing::UID,
+            uid: UID,
             main_id: main,
             state: ParentQuestState::Finished,
         };
@@ -627,7 +629,7 @@ mod tests {
         harness.settle();
     }
 
-    fn level_and_exp(harness: &crate::testing::Harness) -> (u32, u32) {
+    fn level_and_exp(harness: &Harness) -> (u32, u32) {
         let progress = harness.world.get::<GcgProgress>(harness.player).unwrap();
         (progress.level, progress.exp)
     }
@@ -669,13 +671,8 @@ mod tests {
     type Pairs = Vec<(u32, u32)>;
 
     /// `gm_set_level`'s answer, its growth notifies and the level-ups it ran.
-    fn gm_level(harness: &mut crate::testing::Harness, level: u32) -> (bool, Pairs, Pairs) {
-        let set = gm_set_level(
-            &mut harness.world,
-            harness.player,
-            crate::testing::UID,
-            level,
-        );
+    fn gm_level(harness: &mut Harness, level: u32) -> (bool, Pairs, Pairs) {
+        let set = gm_set_level(&mut harness.world, harness.player, UID, level);
         harness.settle();
 
         let growth = harness
@@ -693,7 +690,7 @@ mod tests {
 
     #[test]
     fn the_gm_level_notifies_each_set_and_runs_the_level_up_only_when_it_rose() {
-        let mut harness = crate::testing::Harness::new();
+        let mut harness = Harness::new();
         harness.open(LEVEL_OPEN_STATE);
         harness.sent();
         harness.captured().level_ups.clear();
@@ -780,7 +777,7 @@ mod tests {
     const MORA: ItemId = ItemId(202);
 
     /// The harness pack with level 1 paying reward 500: 20000 Mora.
-    fn with_level_one_reward(harness: &mut crate::testing::Harness) {
+    fn with_level_one_reward(harness: &mut Harness) {
         let mut pack = crate::testing::test_pack();
         pack.set_weapon(open_shen_resources::WeaponTables::default());
         let reward = open_shen_resources::RewardRow {
@@ -803,7 +800,7 @@ mod tests {
 
     #[test]
     fn taking_a_level_reward_grants_it_once_and_lists_every_taken_level() {
-        let mut harness = crate::testing::Harness::new();
+        let mut harness = Harness::new();
         with_level_one_reward(&mut harness);
         harness.open(LEVEL_OPEN_STATE);
         harness.sent();

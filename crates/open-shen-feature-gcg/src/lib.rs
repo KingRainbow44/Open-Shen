@@ -221,6 +221,7 @@ mod tests {
 
     use super::*;
     use crate::model::DeckSlot;
+    use crate::model::GcgCardId;
     use crate::testing::Harness;
 
     fn slots(harness: &Harness) -> Vec<u32> {
@@ -246,7 +247,7 @@ mod tests {
         harness.open(DECK_SYSTEM_OPEN_STATE);
         let sys = harness.world.get::<GcgDeckSystem>(harness.player).unwrap();
         assert_eq!(sys.current, Some(DeckSlot(1)));
-        assert_eq!(sys.owned(crate::model::GcgCardId(101)), 2);
+        assert_eq!(sys.owned(GcgCardId(101)), 2);
         assert_eq!(slots(&harness), [1, 2]);
         let notified = harness.sent_of::<GCGDSDataNotify>();
         assert_eq!(notified.len(), 1);

@@ -772,6 +772,7 @@ mod tests {
 
     use super::*;
     use crate::model::ChallengeId;
+    use crate::testing::NOW;
 
     /// Monday 2026-11-16, 04:00 UTC, the reset opening `NOW`'s week.
     const MONDAY_RESET: UnixMillis = UnixMillis(1_794_801_600_000);
@@ -786,10 +787,7 @@ mod tests {
     const NO_LEVEL_BELOW_5: u32 = 108;
 
     fn clock() -> WeekClock {
-        WeekClock {
-            now: crate::testing::NOW,
-            rules: DailyRules::default(),
-        }
+        WeekClock { now: NOW, rules: DailyRules::default() }
     }
 
     fn guest(id: u32, npc_type: GcgWeekNpcType) -> GcgWeekLevelRow {
