@@ -14,7 +14,8 @@ use std::sync::Arc;
 
 use open_shen_data::DataVersion;
 use open_shen_ecs::prelude::{
-    Component, Entity, HandlerCtx, PersistError, PlayerIndex, WallClock, World, WorldKind,
+    Component, Entity, HandlerCtx, PersistError, PlayerIndex, SaveEnvelope, WallClock, World,
+    WorldKind,
 };
 use open_shen_player_core::basic;
 use open_shen_proto::game::{PlayerForceExitReq, PlayerForceExitRsp, PlayerLogoutReq};
@@ -126,20 +127,8 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     let after_ack = offline::after_ack(cx.world, player);
     let unlisting = mp::unlisting(cx.world, player);
     let summary = row_summary(cx.world, player);
-    let extracted = match (cx.registry.extract_player(cx.world, uid), on_abort) {
-        // A foreign write saves nothing, so a failed snapshot changes nothing for it.
-        (extracted, _) if reason == LeaveReason::ForeignWrite => extracted,
-        // A kick (node may have handed the uid on) and a second held abort go ahead unsaved.
-        (Err(PersistError::LeaveAborted { player, source }), OnAbort::Reenter)
-            if !matches!(reason, LeaveReason::Kick(_)) && !held_again =>
-        {
-            return reenter(cx, uid, player, reason, &source);
-        }
-        (Err(PersistError::LeaveAborted { source, .. }), OnAbort::RetryOnce) => {
-            warn!("player {} could not leave, retrying once: {source}", uid.0);
-            cx.registry.extract_player(cx.world, uid)
-        }
-        (extracted, _) => extracted,
+    let Some(extracted) = extract_leaver(cx, uid, reason, on_abort, held_again) else {
+        return;
     };
 
     laps.lap("extract");
@@ -189,6 +178,46 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     laps.lap("saves");
     debug!("leave of {} took {:?}: {laps}", uid.0, laps.total());
     info!("player {} left: {reason:?}", uid.0);
+    finish_leave(cx, uid, reason, online, transferring, &versions);
+}
+
+/// The leaver's snapshot, or `None` when the leave aborted and the player stays.
+fn extract_leaver(
+    cx: &mut WorldCx<'_>,
+    uid: Uid,
+    reason: LeaveReason,
+    on_abort: OnAbort,
+    held_again: bool,
+) -> Option<Result<SaveEnvelope, PersistError>> {
+    let extracted = match (cx.registry.extract_player(cx.world, uid), on_abort) {
+        // A foreign write saves nothing, so a failed snapshot changes nothing for it.
+        (extracted, _) if reason == LeaveReason::ForeignWrite => extracted,
+        // A kick (node may have handed the uid on) and a second held abort go ahead unsaved.
+        (Err(PersistError::LeaveAborted { player, source }), OnAbort::Reenter)
+            if !matches!(reason, LeaveReason::Kick(_)) && !held_again =>
+        {
+            reenter(cx, uid, player, reason, &source);
+            return None;
+        }
+        (Err(PersistError::LeaveAborted { source, .. }), OnAbort::RetryOnce) => {
+            warn!("player {} could not leave, retrying once: {source}", uid.0);
+            cx.registry.extract_player(cx.world, uid)
+        }
+        (extracted, _) => extracted,
+    };
+
+    Some(extracted)
+}
+
+/// Starts the transfer or enters save-wait once the leaver's saves are submitted.
+fn finish_leave(
+    cx: &mut WorldCx<'_>,
+    uid: Uid,
+    reason: LeaveReason,
+    online: Option<OnlineEntry>,
+    transferring: Option<SessionRef>,
+    versions: &SaveVersions,
+) {
     let Some(online) = online else {
         if let Some(session) = transferring {
             cx.env()
@@ -200,10 +229,11 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
 
     if let (LeaveReason::Transfer(target), Some(session)) = (reason, transferring) {
         let sessions = cx.env().sessions.clone();
+        let login = cx.env().login.clone();
         login.begin_transfer(uid, PendingTransfer { session, target }, sessions);
     }
 
-    let held = owner_blocks(cx, uid, &versions);
+    let held = owner_blocks(cx, uid, versions);
     enter_save_wait(cx.env(), uid, &online, held);
 }
 
@@ -617,7 +647,6 @@ mod tests {
             stored_data_version: version,
             ..SavePlayerRsp::default()
         };
-
         request.reply(&reply).await.unwrap();
 
         version
@@ -628,6 +657,7 @@ mod tests {
         batch.session_close(harness.gate.key(session).session, CloseReason::ClientClose);
         harness.gate.tx.send(batch).unwrap();
     }
+
     #[tokio::test(start_paused = true)]
     async fn disconnect_saves_at_once_and_logs_out_after_the_hold() {
         let mut harness = harness(2_000).await;
@@ -655,6 +685,7 @@ mod tests {
         );
         assert!(harness.env.login.waits.is_empty());
     }
+
     #[tokio::test(start_paused = true)]
     async fn a_login_within_the_grace_rebinds_instead_of_loading() {
         let mut harness = harness(120_000).await;
@@ -685,7 +716,6 @@ mod tests {
         assert_eq!(written(harness.dbgate.next_save().await).await, 1);
         let offline = harness.node.next_status().await;
         assert_eq!(offline.presence, PlayerPresence::OFFLINE);
-
     }
 
     #[tokio::test(start_paused = true)]
@@ -1252,7 +1282,6 @@ mod tests {
                 schema: SchemaVersion(1),
                 data: Arc::from(&b"gathered 1, opened 2"[..]),
             };
-
             group
                 .components
                 .insert("world-group/group".to_owned(), part);
@@ -1280,10 +1309,12 @@ mod tests {
 
             world.run(read).await.unwrap()
         }
+
         async fn logged_in() -> (Harness, WorldHandle) {
             let mut harness = born::stock_harness("").await;
             harness.log_in_new(7, UID).await;
             let world = harness.world(UID);
+
             (harness, world)
         }
 
@@ -1308,7 +1339,6 @@ mod tests {
                 }],
                 ..SaveBlocksRsp::default()
             };
-
 
             request.reply(&reply).await.unwrap();
 
