@@ -6,8 +6,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::{avatar, basic};
 use open_shen_proto::game::{TowerTeam, TowerTeamSelectReq, TowerTeamSelectRsp};
-use open_shen_resources::TowerFloorRow;
-use open_shen_types::{Guid, Retcode};
+use open_shen_resources::{TowerFloorRow, TowerTables};
+use open_shen_types::{Guid, Retcode, UnixMillis};
 
 use crate::progress::{RunState, TowerProgress};
 use crate::record::{self, TowerRecords};
@@ -88,37 +88,15 @@ pub fn select_teams(
 
     let teams = order_teams(&req.tower_team_list)?;
 
-    let records = world
-        .get::<TowerRecords>(player)
-        .cloned()
-        .unwrap_or_default();
-    if !basic::is_open(world, player, OPEN_STATE) {
-        return Err(Retcode::OPEN_STATE_NOT_OPEN);
-    }
-
-    if records.schedule.is_none() {
-        return Err(Retcode::TOWER_NOT_OPEN);
-    }
-
-    // Step 1: Check the floor can be entered.
     let data = world.resource::<GameData>().0.clone();
-    let rules = *world.resource::<DailyRules>();
     let tables = data.tower();
-    let (sched, entrance) = record::lookup(tables, rules, now);
-    let lineup = schedule::lineup(&entrance, sched.as_ref());
     let floor = TowerFloorId(req.floor_id);
-    let index = schedule::floor_index(&lineup, floor).ok_or(Retcode::NOT_FOUND_CONFIG)?;
-    schedule::check_floor_enterable(&records, sched.as_ref(), &entrance, tables, index, true)?;
-    if run.state == RunState::InLevel {
-        return Err(Retcode::IS_IN_DUNGEON);
-    }
-
+    check_floor_entry(world, player, tables, floor, now, &run)?;
     if run.floor.is_some() {
         reset_run(world, player);
         handlers::notify_cur_level(world, player);
     }
 
-    // Step 2: Check the teams and restart the run.
     let row = tables
         .floors
         .get(floor.0)
@@ -138,6 +116,39 @@ pub fn select_teams(
 
     world.entity_mut(player).insert(chosen);
     handlers::notify_cur_level(world, player);
+
+    Ok(())
+}
+
+/// The tower must be open, the floor enterable and no level running.
+fn check_floor_entry(
+    world: &World,
+    player: Entity,
+    tables: &TowerTables,
+    floor: TowerFloorId,
+    now: UnixMillis,
+    run: &TowerProgress,
+) -> Result<(), Retcode> {
+    let records = world
+        .get::<TowerRecords>(player)
+        .cloned()
+        .unwrap_or_default();
+    if !basic::is_open(world, player, OPEN_STATE) {
+        return Err(Retcode::OPEN_STATE_NOT_OPEN);
+    }
+
+    if records.schedule.is_none() {
+        return Err(Retcode::TOWER_NOT_OPEN);
+    }
+
+    let rules = *world.resource::<DailyRules>();
+    let (sched, entrance) = record::lookup(tables, rules, now);
+    let lineup = schedule::lineup(&entrance, sched.as_ref());
+    let index = schedule::floor_index(&lineup, floor).ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    schedule::check_floor_enterable(&records, sched.as_ref(), &entrance, tables, index, true)?;
+    if run.state == RunState::InLevel {
+        return Err(Retcode::IS_IN_DUNGEON);
+    }
 
     Ok(())
 }
