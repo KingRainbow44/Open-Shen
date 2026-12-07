@@ -209,13 +209,7 @@ fn give(
     lines: &[wire::ItemParam],
 ) -> Result<u32, Retcode> {
     let offer = offered_items(lines)?;
-
-    let givings = world.get::<Givings>(player);
-    let record = givings.and_then(|givings| givings.0.get(&giving).cloned());
-    let mut record = record.ok_or(Retcode::GIVING_NOT_ACTIVED)?;
-    if record.finished {
-        return Err(Retcode::GIVING_IS_FINISHED);
-    }
+    let mut record = open_record(world, player, giving)?;
 
     let data = tables(world);
     let tables = &data.quest().giving;
@@ -231,19 +225,7 @@ fn give(
         return Err(Retcode::FAIL);
     }
 
-    let lines = offer
-        .iter()
-        .map(|(&item, &count)| ItemCount { item, count });
-    let cost = Cost(lines.collect());
-    let token = check_cost(world, player, &cost, ActionReasonType::ITEM_GIVING);
-    let token = token.map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
-    let group = check_offer(row, &tables.groups, &offer)?;
-
-    if row.is_remove_item {
-        pay(world, token);
-    } else if row.is_repeatable {
-        return Err(Retcode::FAIL);
-    }
+    let group = settle_offer(world, player, row, &tables.groups, &offer)?;
 
     record.finished = true;
     record.last_group = group;
@@ -261,6 +243,45 @@ fn give(
 
     if row.giving_type == GivingType::Quest && row.is_repeatable && row.is_reset {
         let _ = activate(world, player, giving);
+    }
+
+    Ok(group)
+}
+
+/// The player's record of an active giving, refusing one not active or already finished.
+fn open_record(world: &World, player: Entity, giving: u32) -> Result<GivingRecord, Retcode> {
+    let givings = world.get::<Givings>(player);
+    let record = givings.and_then(|givings| givings.0.get(&giving).cloned());
+    let record = record.ok_or(Retcode::GIVING_NOT_ACTIVED)?;
+    if record.finished {
+        return Err(Retcode::GIVING_IS_FINISHED);
+    }
+
+    Ok(record)
+}
+
+/// Checks the offer against the player's items and the row's method, then takes the items.
+///
+/// `Ok` holds the matched group. A repeatable giving that keeps its items is refused.
+fn settle_offer(
+    world: &mut World,
+    player: Entity,
+    row: &GivingRow,
+    groups: &Table<GivingGroupRow>,
+    offer: &BTreeMap<ItemId, u32>,
+) -> Result<u32, Retcode> {
+    let lines = offer
+        .iter()
+        .map(|(&item, &count)| ItemCount { item, count });
+    let cost = Cost(lines.collect());
+    let token = check_cost(world, player, &cost, ActionReasonType::ITEM_GIVING);
+    let token = token.map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
+    let group = check_offer(row, groups, offer)?;
+
+    if row.is_remove_item {
+        pay(world, token);
+    } else if row.is_repeatable {
+        return Err(Retcode::FAIL);
     }
 
     Ok(group)

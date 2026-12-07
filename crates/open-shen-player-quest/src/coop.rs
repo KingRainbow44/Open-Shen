@@ -675,7 +675,37 @@ pub fn save_main_coop(
     req: &wire::SaveMainCoopReq,
 ) -> Result<Vec<u32>, Retcode> {
     let data = tables(world);
-    let coop = &data.quest().coop;
+    check_save(world, player, &data.quest().coop, req)?;
+
+    let temp_vars: BTreeMap<u32, i32> = req.temp_var_map.iter().map(|(&k, &v)| (k, v)).collect();
+    let mut book = world.get_mut::<CoopBook>(player).ok_or(Retcode::FAIL)?;
+    let main = book.main.as_mut().ok_or(Retcode::FAIL)?;
+    main.save_points.push(req.save_point_id);
+    main.self_confidence = req.self_confidence;
+    main.normal_vars = req.normal_var_map.iter().map(|(&k, &v)| (k, v)).collect();
+    main.temp_vars = temp_vars.clone();
+    let save_points = main.save_points.clone();
+
+    if let Some(uid) = uid(world, player) {
+        for (key, value) in temp_vars {
+            let set = MainCoopVarSet { uid, coop_id: req.id, key, value };
+            emit(world, set);
+        }
+    }
+
+    notify_main(world, player);
+    reached(world, player, req.id, req.save_point_id);
+
+    Ok(save_points)
+}
+
+/// Refuses a save of a point the running coop may not reach or a confidence it may not hold.
+fn check_save(
+    world: &World,
+    player: Entity,
+    coop: &CoopTables,
+    req: &wire::SaveMainCoopReq,
+) -> Result<(), Retcode> {
     let config = coop.configs.get(&req.id);
     let listed = |point| config.is_some_and(|config| config.save_points.contains_key(&point));
     if !listed(req.save_point_id) {
@@ -710,26 +740,7 @@ pub fn save_main_coop(
         return Err(Retcode::FAIL);
     }
 
-    let temp_vars: BTreeMap<u32, i32> = req.temp_var_map.iter().map(|(&k, &v)| (k, v)).collect();
-    let mut book = world.get_mut::<CoopBook>(player).ok_or(Retcode::FAIL)?;
-    let main = book.main.as_mut().ok_or(Retcode::FAIL)?;
-    main.save_points.push(req.save_point_id);
-    main.self_confidence = req.self_confidence;
-    main.normal_vars = req.normal_var_map.iter().map(|(&k, &v)| (k, v)).collect();
-    main.temp_vars = temp_vars.clone();
-    let save_points = main.save_points.clone();
-
-    if let Some(uid) = uid(world, player) {
-        for (key, value) in temp_vars {
-            let set = MainCoopVarSet { uid, coop_id: req.id, key, value };
-            emit(world, set);
-        }
-    }
-
-    notify_main(world, player);
-    reached(world, player, req.id, req.save_point_id);
-
-    Ok(save_points)
+    Ok(())
 }
 
 /// Saves the coop, then raises `MainCoopSavePointEvent` for the quests.
@@ -766,6 +777,42 @@ pub fn finish_main_coop(
 ) -> Result<(), Retcode> {
     let data = tables(world);
     let coop = &data.quest().coop;
+    check_finish(world, player, coop, id, ending)?;
+
+    let mut book = world.get_mut::<CoopBook>(player).ok_or(Retcode::FAIL)?;
+    if ending != 0
+        && let Some(chapter) = book.chapters.get_mut(&id)
+    {
+        *chapter.seen_endings.entry(ending).or_default() += 1;
+    }
+
+    if let Some(main) = book.main.as_mut() {
+        main.save_points.push(ending);
+        main.status = MainCoopStatus::Finished;
+    }
+
+    notify_main(world, player);
+    reached(world, player, id, ending);
+    if let Some(end) = coop.end_point(id, ending) {
+        finish_point(world, player, end);
+        show_cgs(world, player, end);
+    }
+
+    clear_progress(world, player);
+    notify_progress(world, player);
+    notify_chapter(world, player, id);
+
+    Ok(())
+}
+
+/// Refuses a finish at `ending` the running coop, its chapter or its end point do not allow.
+fn check_finish(
+    world: &World,
+    player: Entity,
+    coop: &CoopTables,
+    id: u32,
+    ending: u32,
+) -> Result<(), Retcode> {
     let book = book(world, player).ok_or(Retcode::FAIL)?;
     if book.main.as_ref().is_none_or(|main| main.id != id) {
         return Err(Retcode::FAIL);
@@ -792,29 +839,6 @@ pub fn finish_main_coop(
     if !can_finish(world, player, coop, id, ending) {
         return Err(Retcode::FAIL);
     }
-
-    let mut book = world.get_mut::<CoopBook>(player).ok_or(Retcode::FAIL)?;
-    if ending != 0
-        && let Some(chapter) = book.chapters.get_mut(&id)
-    {
-        *chapter.seen_endings.entry(ending).or_default() += 1;
-    }
-
-    if let Some(main) = book.main.as_mut() {
-        main.save_points.push(ending);
-        main.status = MainCoopStatus::Finished;
-    }
-
-    notify_main(world, player);
-    reached(world, player, id, ending);
-    if let Some(end) = coop.end_point(id, ending) {
-        finish_point(world, player, end);
-        show_cgs(world, player, end);
-    }
-
-    clear_progress(world, player);
-    notify_progress(world, player);
-    notify_chapter(world, player, id);
 
     Ok(())
 }
