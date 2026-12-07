@@ -102,7 +102,7 @@ pub(crate) fn settle_challenge(
     // Step 2: Score the run and raise the best score.
     let scored = ScoredRun { tables, run, end };
     let mut saved = read_detail::<EffigyDetailBin>(world, player, activity).unwrap_or_default();
-    let Raised { cur, best, raised } = scored.raise_best(&mut saved, challenge.day_index);
+    let Raised { cur, best, beat_best } = scored.raise_best(&mut saved, challenge.day_index);
 
     let result = EffigyChallengeDungeonResultInfo {
         challenge_id: run.challenge_id,
@@ -113,7 +113,7 @@ pub(crate) fn settle_challenge(
     };
 
     write_detail(world, player, activity, &saved);
-    if raised {
+    if beat_best {
         let total = saved.max_scores.values().sum::<u32>();
         let kind = WatcherTriggerType::EffigyChallengeScore;
         watcher::report_with(world, player, kind, &total, refresh_to_total);
@@ -135,13 +135,13 @@ struct ScoredRun<'a> {
 struct Raised {
     cur: u32,
     best: u32,
-    raised: bool,
+    beat_best: bool,
 }
 
 impl ScoredRun<'_> {
+    /// The run's score under `time_limit`.
     fn score(&self, time_limit: TimeLimit) -> u32 {
         let Self { tables, run, .. } = self;
-
         challenge_score(
             tables,
             run.challenge_id,
@@ -156,7 +156,7 @@ impl ScoredRun<'_> {
         let end = self.end;
         let mut cur = self.score(TimeLimit::Counted);
         let best = saved.max_scores.entry(day_index).or_default();
-        let mut raised = false;
+        let mut beat_best = false;
         if end.success {
             if end.in_limit_time == 0 {
                 cur = self.score(TimeLimit::Dropped);
@@ -164,11 +164,11 @@ impl ScoredRun<'_> {
 
             if cur > *best {
                 *best = cur;
-                raised = true;
+                beat_best = true;
             }
         }
 
-        Raised { cur, best: *best, raised }
+        Raised { cur, best: *best, beat_best }
     }
 }
 
