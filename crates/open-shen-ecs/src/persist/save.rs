@@ -255,6 +255,36 @@ pub fn snapshot(
     let objects = collect_objects(world_ref, root);
     let dirty = DirtyCx::new(world_ref, root, &objects, cursor, now);
 
+    let (mut outcome, cache) = encode_parts(registry, cursor, &dirty)?;
+    if let Some(preserved) = world_ref.get::<PreservedComponents>(root) {
+        outcome.envelope.components.extend(preserved.0.clone());
+    }
+
+    let members = archetypes_of(world_ref, &objects);
+    let root_archetype = world_ref.entity(root).archetype().id();
+    let outside = record_outside(world_ref, &cursor.outside, dirty.asked.into_inner());
+
+    let mut cursor = world
+        .get_mut::<SaveCursor>(root)
+        .expect("checked at the top of snapshot");
+    cursor.cache = cache;
+    cursor.root_archetype = root_archetype;
+    cursor.members = members;
+    cursor.outside = outside;
+    cursor.last = now;
+
+    // Changes after this point are stamped `now + 1` or later, so the next snapshot sees them.
+    world.increment_change_tick();
+
+    Ok(outcome)
+}
+
+/// Encodes each tag in scope, reusing the cached blob of an unchanged one.
+fn encode_parts(
+    registry: &PersistRegistry,
+    cursor: &SaveCursor,
+    dirty: &DirtyCx,
+) -> Result<(SaveOutcome, BTreeMap<&'static str, StoredBlob>), PersistError> {
     let mut outcome = SaveOutcome {
         envelope: SaveEnvelope::default(),
         encoded: 0,
@@ -290,27 +320,7 @@ pub fn snapshot(
         cache.insert(entry.tag, blob);
     }
 
-    if let Some(preserved) = world_ref.get::<PreservedComponents>(root) {
-        outcome.envelope.components.extend(preserved.0.clone());
-    }
-
-    let members = archetypes_of(world_ref, &objects);
-    let root_archetype = world_ref.entity(root).archetype().id();
-    let outside = record_outside(world_ref, &cursor.outside, dirty.asked.into_inner());
-
-    let mut cursor = world
-        .get_mut::<SaveCursor>(root)
-        .expect("checked at the top of snapshot");
-    cursor.cache = cache;
-    cursor.root_archetype = root_archetype;
-    cursor.members = members;
-    cursor.outside = outside;
-    cursor.last = now;
-
-    // Changes after this point are stamped `now + 1` or later, so the next snapshot sees them.
-    world.increment_change_tick();
-
-    Ok(outcome)
+    Ok((outcome, cache))
 }
 
 /// After a save dbgate never acknowledged: drops the cache, so every tag is re-encoded.
