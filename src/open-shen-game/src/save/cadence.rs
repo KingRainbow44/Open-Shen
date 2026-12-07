@@ -51,6 +51,7 @@ pub(crate) fn check(cx: &mut WorldCx<'_>, uid: Uid) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     let config = cx.env().login.config;
     let now = cx.world.resource::<WallClock>().now();
     let last_save = cx.world.get::<LastSave>(player).map(|last| last.0);
@@ -62,6 +63,7 @@ pub(crate) fn check(cx: &mut WorldCx<'_>, uid: Uid) {
             SaveNeed::Clean => save_blocks(cx, uid),
         }
     }
+
     let last_ping = cx.world.get::<LastPing>(player).copied();
     if cx.is_attached(uid) && ping_timed_out(last_ping, now, config.ping_timeout()) {
         cx.kick(uid, CloseReason::PingTimeout);
@@ -103,14 +105,17 @@ mod tests {
         let Ok(request) = tokio::time::timeout(Duration::from_millis(100), next).await else {
             return false;
         };
+
         let reply = SavePlayerRsp {
             retcode: Retcode::SUCC.0,
             result: SaveResult::WRITTEN,
             stored_data_version: request.message.data_version,
             ..SavePlayerRsp::default()
         };
+
         request.reply(&reply).await.unwrap();
         until(|| harness.env.saves.pending() == 0).await;
+
         true
     }
 
@@ -123,9 +128,11 @@ mod tests {
             check_interval_ms: 3_600_000,
             ..LoginSaveConfig::default()
         };
+
         let mut harness = Harness::new(registry, config).await;
         harness.log_in_new(7, UID.0).await;
         let world = harness.world(UID.0);
+
         (harness, world)
     }
 

@@ -11,7 +11,7 @@ use super::{CommandRegistry, CommandSpec, SpecKind, TargetRule};
 #[error("command target rule {0:?} is unset or unknown")]
 pub struct UnknownTargetRule(pub CommandTargetRule);
 
-/// `None` travels as `SERVER`; `CommandTargetRule::NONE` (0) is unset.
+/// Maps `None` to `SERVER`, as `CommandTargetRule::NONE` (0) is unset.
 impl From<TargetRule> for CommandTargetRule {
     fn from(rule: TargetRule) -> Self {
         match rule {
@@ -48,7 +48,7 @@ pub fn command_info(spec: &CommandSpec) -> CommandInfo {
     }
 }
 
-/// Every spec of `registry`, so node can route a `run` line to it; node lists only custom ones.
+/// Every spec of `registry` for node to route `run` lines, though it lists only the custom ones.
 pub fn reported(registry: &CommandRegistry) -> Vec<CommandInfo> {
     registry.specs().iter().map(command_info).collect()
 }
@@ -68,29 +68,21 @@ struct RemoteCommand {
 }
 
 impl RemoteCommands {
-    /// Refused on a non-zero retcode; a row with no player target rule is skipped with `warn!`.
+    /// Refused on a non-zero retcode.
+    ///
+    /// A row with no player target rule is skipped with `warn!`.
     pub fn from_listing(listing: ListCommandsRsp) -> Result<Self, Retcode> {
         if !Retcode(listing.retcode).is_success() {
             return Err(Retcode(listing.retcode));
         }
+
         let mut table = Self::default();
         for row in listing.commands {
             let info = row.info.unwrap_or_default();
-            // A custom command runs on its target's world, so `SERVER` has nowhere to go.
-            let target = match TargetRule::try_from(info.target) {
-                Ok(TargetRule::None) => {
-                    warn!(
-                        "node's command {} skipped: it has no player target",
-                        info.name
-                    );
-                    continue;
-                }
-                Ok(target) => target,
-                Err(error) => {
-                    warn!("node's command {} skipped: {error}", info.name);
-                    continue;
-                }
+            let Some(target) = player_target(&info) else {
+                continue;
             };
+
             let servers = row
                 .server_ids
                 .into_iter()
@@ -98,22 +90,27 @@ impl RemoteCommands {
                 .collect();
             table.rows.push(RemoteCommand { info, target, servers });
         }
-        // Names first, so an alias never shadows another row's name; then the first alias wins.
-        for (index, row) in table.rows.iter().enumerate() {
-            table
-                .by_name
+
+        table.index_names();
+
+        Ok(table)
+    }
+
+    /// Names first, so an alias never shadows another row's name, then the first alias wins.
+    fn index_names(&mut self) {
+        for (index, row) in self.rows.iter().enumerate() {
+            self.by_name
                 .entry(row.info.name.to_ascii_lowercase())
                 .or_insert(index);
         }
-        for (index, row) in table.rows.iter().enumerate() {
+
+        for (index, row) in self.rows.iter().enumerate() {
             for alias in &row.info.aliases {
-                table
-                    .by_name
+                self.by_name
                     .entry(alias.to_ascii_lowercase())
                     .or_insert(index);
             }
         }
-        Ok(table)
     }
 
     /// By name or alias, in any case.
@@ -129,6 +126,24 @@ impl RemoteCommands {
     pub fn registered_on(&self, name: &str, server: ServerId) -> bool {
         self.get(name)
             .is_some_and(|(_, _, servers)| servers.contains(&server))
+    }
+}
+
+/// A custom command runs on its target's world, so a `SERVER` rule has nowhere to go.
+fn player_target(info: &CommandInfo) -> Option<TargetRule> {
+    match TargetRule::try_from(info.target) {
+        Ok(TargetRule::None) => {
+            warn!(
+                "node's command {} skipped: it has no player target",
+                info.name
+            );
+            None
+        }
+        Ok(target) => Some(target),
+        Err(error) => {
+            warn!("node's command {} skipped: {error}", info.name);
+            None
+        }
     }
 }
 
@@ -196,6 +211,7 @@ mod tests {
             assert_eq!(CommandTargetRule::from(rule), wire);
             assert_eq!(TargetRule::try_from(wire), Ok(rule));
         }
+
         for unknown in [CommandTargetRule::NONE, CommandTargetRule(9)] {
             assert_eq!(
                 TargetRule::try_from(unknown),
@@ -217,6 +233,7 @@ mod tests {
         for skipped in ["rain", "snow", "hail"] {
             assert!(table.get(skipped).is_none(), "{skipped}");
         }
+
         let (_, target, servers) = table.get("fog").unwrap();
         assert_eq!(target, TargetRule::Player);
         assert_eq!(servers, &BTreeSet::from([sid(1)]));
@@ -265,6 +282,7 @@ mod tests {
         ) -> Result<Vec<String>, String> {
             Ok(Vec::new())
         }
+
         let spec = CommandSpec {
             name: "rain",
             aliases: &["r"],
@@ -284,6 +302,7 @@ mod tests {
             target: TargetRule::None,
             ..spec
         };
+
         assert_eq!(command_info(&help).target, CommandTargetRule::SERVER);
     }
 
@@ -296,6 +315,7 @@ mod tests {
         ) -> Result<Vec<String>, String> {
             Ok(Vec::new())
         }
+
         let custom = CommandSpec {
             name: "rain",
             aliases: &[],
@@ -305,6 +325,7 @@ mod tests {
             target: TargetRule::Online,
             kind: SpecKind::Custom(rain),
         };
+
         let help = CommandSpec {
             name: "help",
             node: None,
@@ -312,6 +333,7 @@ mod tests {
             kind: SpecKind::Builtin(Builtin::Help),
             ..custom
         };
+
         let registry = CommandRegistry::new(vec![help, custom]).unwrap();
 
         let reported: Vec<(String, bool)> = reported(&registry)

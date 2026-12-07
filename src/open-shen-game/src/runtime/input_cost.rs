@@ -144,6 +144,7 @@ impl Script {
             }
             .into()
         };
+
         let moved = |entity_id| {
             CombatData::EntityMove(EntityMoveInfo {
                 entity_id,
@@ -159,6 +160,7 @@ impl Script {
                 ..EntityMoveInfo::default()
             })
         };
+
         let ability = |entry| {
             AbilityInvocationsNotify {
                 invokes: vec![entry],
@@ -166,6 +168,7 @@ impl Script {
             }
             .into()
         };
+
         match input {
             Input::MonsterMove => combat(moved(monster)),
             Input::AvatarMove => combat(moved(actors.avatar)),
@@ -322,6 +325,7 @@ async fn coop_at_camp(
         host: host.as_ref().map_or(HOST, |(uid, _)| *uid),
         guest: guest.as_ref().map_or(GUEST, |(uid, _)| *uid),
     };
+
     log_in(
         &mut coop,
         HOST_SESSION,
@@ -428,6 +432,7 @@ fn drain(coop: &mut Coop) -> Arc<AtomicU64> {
             counted.fetch_add(1, Ordering::Relaxed);
         }
     });
+
     frames
 }
 
@@ -445,13 +450,16 @@ async fn run(coop: &Coop, script: &mut Script, inputs: &[(Input, Uid)]) -> Durat
         while sent > handled(&world).await - base + IN_FLIGHT {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
+
         for &(input, uid) in chunk {
             let packet = script.packet(input, uid);
             let frame = OutFrame::encode(&packet, ClientSeq(script.step));
             coop.harness.gate.send(session_of(uid), &[frame]);
         }
+
         sent += chunk.len() as u64;
     }
+
     while handled(&world).await - base < sent {
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
@@ -492,6 +500,7 @@ fn mixed(rounds: usize) -> Vec<(Input, Uid)> {
 fn per_input(elapsed: Duration, count: usize) -> String {
     let count = count as f64;
     let micros = elapsed.as_secs_f64() * 1e6 / count;
+
     format!(
         "{micros:8.0} us/input, {:6.0} inputs/s",
         count / elapsed.as_secs_f64()
@@ -525,6 +534,7 @@ async fn coop_inputs_near_a_monster_camp_cost_the_host_world() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let (mut coop, _) = coop_at_camp(pack.into(), [None, None]).await;
     let frames = drain(&mut coop);
     let world = coop.world(HOST);
@@ -586,6 +596,7 @@ async fn coop_inputs_near_a_camp_cost_the_same_after_a_clock_shift_and_reset() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let (mut coop, _) = coop_at_camp(pack.into(), [None, None]).await;
     let _frames = drain(&mut coop);
     let world = coop.world(HOST);
@@ -666,6 +677,7 @@ async fn join(coop: &mut Coop, pair: Pair, session: u32) -> u32 {
         target_uid: pair.host.0,
         ..PlayerApplyEnterMpReq::default()
     };
+
     let last = MessageKind::PlayerApplyEnterMpRsp;
     coop.request(session, apply.into(), last).await;
     coop.next(session, MessageKind::PlayerApplyEnterMpResultNotify)
@@ -681,6 +693,7 @@ async fn join(coop: &mut Coop, pair: Pair, session: u32) -> u32 {
     let token = coop.on(pair.host, |world| {
         host_entry(world).map(|entering| entering.token.0)
     });
+
     if let Some(token) = token.await {
         coop.enter(HOST_SESSION, token).await;
     }
@@ -702,6 +715,7 @@ async fn a_guest_leaving_and_rejoining_three_times_stalls_neither_world() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let level = [
         "warn",
         "open_shen_game::login::enter=debug",
@@ -749,6 +763,7 @@ async fn a_saved_player_logging_in_to_its_own_world_logs_its_phase_times() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK or OPEN_SHEN_TEST_GUEST_SAVE is unset");
         return;
     };
+
     let level = [
         "warn",
         "open_shen_game::login::enter=debug",
@@ -759,7 +774,7 @@ async fn a_saved_player_logging_in_to_its_own_world_logs_its_phase_times() {
     let _log = init_logging(&logging).unwrap();
     let mut coop = coop_on(pack.into()).await;
 
-    // A running server has worked out 058's startabilities before any guest comes home.
+    // A running server has worked out the startabilities before any guest comes home.
     log_in(&mut coop, HOST_SESSION, HOST, None).await;
     log_in(&mut coop, GUEST_HOME_SESSION, uid, Some(blob)).await;
 

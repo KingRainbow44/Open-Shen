@@ -30,6 +30,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<ReportArgs, Str
     }
 
     let pack = pack.ok_or("--pack is required")?;
+
     Ok(ReportArgs { pack, json })
 }
 
@@ -42,6 +43,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+
     let config = ResourcesConfig { path: args.pack };
     let data = match ResourcePack::load(&config, &[Area::Watcher]) {
         Ok(data) => data,
@@ -59,7 +61,9 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
         render_text(data.client_version(), &lines, &mut text);
         text
     };
+
     println!("{}", text.trim_end());
+
     ExitCode::SUCCESS
 }
 

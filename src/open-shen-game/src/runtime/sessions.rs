@@ -111,6 +111,7 @@ impl SessionTable {
     pub fn kick(&self, key: SessionKey, reason: CloseReason) -> Option<Route> {
         let entry = self.write().remove(&key)?;
         entry.session.close(reason);
+
         Some(entry.route)
     }
 
@@ -120,9 +121,11 @@ impl SessionTable {
         if !entries.get(&session.key)?.session.same_session(session) {
             return None;
         }
+
         let entry = entries.remove(&session.key)?;
         drop(entries);
         entry.session.close(reason);
+
         Some(entry.route)
     }
 
@@ -132,9 +135,11 @@ impl SessionTable {
         let waiting = entries.get(&session.key).is_some_and(|entry| {
             entry.session.same_session(session) && matches!(entry.route, Route::Transferring { .. })
         });
+
         if waiting {
             entries.remove(&session.key);
         }
+
         waiting
     }
 
@@ -155,12 +160,14 @@ impl SessionTable {
     fn open(&self, session: SessionRef) -> Option<Entry> {
         let key = session.key;
         let entry = Entry { route: Route::Login, session };
+
         self.write().insert(key, entry)
     }
 
     fn own_route(&self, key: SessionKey, reader: ReaderId) -> Option<Route> {
         let entries = self.read();
         let entry = entries.get(&key)?;
+
         (entry.session.reader == reader).then(|| entry.route.clone())
     }
 
@@ -170,6 +177,7 @@ impl SessionTable {
         if entries.get(&key)?.session.reader != reader {
             return None;
         }
+
         entries.remove(&key)
     }
 
@@ -203,6 +211,7 @@ pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv, stop: Cancellati
         leaves: JoinSet::new(),
         env,
     };
+
     let mut closing = false;
     loop {
         tokio::select! {
@@ -222,6 +231,7 @@ pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv, stop: Cancellati
             },
         }
     }
+
     while reader.leaves.join_next().await.is_some() {}
 }
 
@@ -247,6 +257,7 @@ impl Reader {
                 if let Some(stale) = self.env.sessions.open(session.clone()) {
                     self.left(stale, CloseReason::ClientClose);
                 }
+
                 trace!("session {} opened", key.session.get());
                 login::on_session_open(&self.env, session, open, trace);
             }
@@ -294,6 +305,7 @@ impl Reader {
             }
             return;
         };
+
         let (uid, world) = match route {
             Route::InWorld { uid, world } => (uid, world),
             Route::Login => return self.on_login_frame(key, kind, client_seq, &body),
@@ -305,6 +317,7 @@ impl Reader {
                 return;
             }
         };
+
         let packet = InboundPacket {
             uid,
             client_seq,
@@ -314,6 +327,7 @@ impl Reader {
             body,
             received: Instant::now(),
         };
+
         match world.try_packet(packet) {
             Ok(()) => {}
             // Dropping one message would desync the client; waiting would stall the whole gate.
@@ -420,7 +434,9 @@ mod tests {
             world.init_resource::<SeenSentMs>();
             world.init_resource::<SeenRtt>();
         });
+
         registrar.on_notify(record);
+
         registrar.finish().unwrap()
     }
 
@@ -468,6 +484,7 @@ mod tests {
             sent_ms: Some(UnixMillis(1_795_046_400_123)),
             ..ping(1)
         };
+
         gate.send(7, &[stamped, ping(2)]);
         let expected = [Some(UnixMillis(1_795_046_400_123)), None];
         let sent_ms = || world.run(|cx| cx.world.resource::<SeenSentMs>().0.clone());
@@ -526,6 +543,7 @@ mod tests {
             }
             other => panic!("expected Closed, got {other:?}"),
         }
+
         assert!(env.sessions.route(gate.key(7)).is_none());
         assert!(matches!(inbox.recv().await, Some(WorldInput::Packet(_))));
         assert!(matches!(
@@ -759,6 +777,7 @@ mod tests {
             }
             other => panic!("expected Closed, got {other:?}"),
         }
+
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         assert!(!reader.is_finished());
         stop.cancel();

@@ -86,7 +86,9 @@ pub enum ExecError {
     },
 }
 
-/// Runs one online op; the caller already resolved `player` in this world.
+/// Runs one online op.
+///
+/// The caller already resolved `player` in this world.
 pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<String>, ExecError> {
     match &op.op {
         Some(admin_op::Op::GrantItems(op)) => give(world, player, op),
@@ -115,7 +117,7 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
     }
 }
 
-/// Official `PlayerGmComp` pairs every GM reason with `ITEM_LIMIT_GM`: no caps, no total.
+/// Every GM reason carries `ItemLimitType::GM`: no caps, no total.
 const GM_REASON: ActionReason = ActionReason::limited(ActionReasonType::GM, ItemLimitType::GM);
 
 /// The bag check first, so a refused grant adds nothing.
@@ -123,12 +125,14 @@ fn give(world: &mut World, player: Entity, op: &GrantItemsOp) -> Result<Vec<Stri
     let items: Vec<ItemCount> = op.items.iter().cloned().map(ItemCount::from).collect();
     check_grant(world, player, &items, GM_REASON)
         .map_err(|retcode| ExecError::Rejected(Retcode(retcode.0)))?;
+
     let report = grant(world, player, &items, GM_REASON);
 
     let uid = world
         .get::<PlayerUid>(player)
         .map(|uid| uid.0)
         .unwrap_or_default();
+
     Ok(gave(&items, &report.lost, uid))
 }
 
@@ -161,7 +165,7 @@ fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid) -> Vec<String> {
     lines
 }
 
-/// Official GM `GOTO` keeps the avatar's facing.
+/// Teleports the player to a position, keeping the avatar's facing.
 fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<String>, ExecError> {
     let presence = *world
         .get::<ScenePresence>(player)
@@ -170,12 +174,14 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
         0 => presence.scene_id,
         id => SceneId(id),
     };
+
     let pos = Vec3 { x: op.x, y: op.y, z: op.z };
     let rot = world
         .get::<PlayerLocation>(player)
         .map(|location| location.rot);
     let dest = TransferDest::Pos { scene_id, pos, rot };
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
+
     if let Ok(Resolved::OtherWorld(cross)) = resolve(world, player, &dest)
         && !reachable(uid, &cross)
     {
@@ -188,16 +194,18 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
             "scene {scene_id} is in the {world_of} of {owner}, which a teleport cannot reach"
         )));
     }
+
     begin_transfer_replacing(world, player, dest, TransferReason::Gm)
         .map_err(ExecError::Rejected)?;
 
     let (x, y, z) = (op.x, op.y, op.z);
+
     Ok(vec![format!(
         "teleported to scene {scene_id} ({x}, {y}, {z})"
     )])
 }
 
-/// At the player's position or `ahead_m` before it, `count` times; a failure despawns the rest.
+/// Spawns `count` times at the player or `ahead_m` before it, a failure despawning the rest.
 fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>, ExecError> {
     within("count", op.count, SPAWN_COUNT)?;
     within("ahead", op.ahead_m, SPAWN_AHEAD_M)?;
@@ -217,6 +225,7 @@ fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>,
         .copied()
         .unwrap_or_default();
     let at = ahead(at, op.ahead_m);
+
     let mut spawned = Vec::new();
     for index in 0..op.count {
         match spawn_one(world, presence.scene, owner, at, op) {
@@ -237,6 +246,7 @@ fn ahead(mut at: PlayerLocation, metres: u32) -> PlayerLocation {
     let metres = metres as f32;
     at.pos.x += yaw.sin() * metres;
     at.pos.z += yaw.cos() * metres;
+
     at
 }
 
@@ -298,6 +308,7 @@ fn spawn_one(
             if let Some(vehicle) = spawn_owned_vehicle(world, scene, owner, at, GadgetId(op.id)) {
                 return vehicle;
             }
+
             let gadget = GadgetSpawn {
                 entity: None,
                 scene,
@@ -311,6 +322,7 @@ fn spawn_one(
                 script: None,
                 level: op.level,
             };
+
             spawn_gadget(world, gadget)
         }
         other => return Err(format!("spawn kind {} is unknown", other.0)),
@@ -319,7 +331,7 @@ fn spawn_one(
     spawned.map_err(|error: SpawnError| error.to_string())
 }
 
-/// Official `createPlayerVehicle`, as `CreateVehicleReq` makes it; `None` for any other gadget.
+/// Spawns the vehicle `CreateVehicleReq` would make for the player, if the gadget is one.
 fn spawn_owned_vehicle(
     world: &mut World,
     scene: Entity,
@@ -352,6 +364,7 @@ fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<String>,
     }
 
     let value = props::prop(world, player, prop);
+
     Ok(vec![format!("set PROP_{} to {value}", prop.name())])
 }
 
@@ -369,7 +382,9 @@ fn stored(value: i64) -> u32 {
     u32::try_from(value).expect("checked against `settable_bounds`")
 }
 
-/// Up through the GM grant, which repays a debt first, down through a payment; a debt prop is set.
+/// Moves the currency to `value`: up through the GM grant, down through a payment.
+///
+/// The grant repays a debt first, and a debt prop is set directly.
 fn set_currency(
     world: &mut World,
     player: Entity,
@@ -380,6 +395,7 @@ fn set_currency(
         set_debt(world, player, currency, value);
         return Ok(());
     }
+
     let currency = Currency::from_prop(prop).expect("a currency prop names a currency or a debt");
     let item = currency.item_id();
     let held = count(world, player, item);
@@ -398,19 +414,22 @@ fn set_currency(
     Ok(())
 }
 
-/// Persist stamina moves as official GM `STAMINA` does, under the limit; nothing caps temporary.
+/// Moves persistent stamina under the limit, leaving temporary stamina uncapped.
 fn set_stamina(world: &mut World, player: Entity, prop: PlayerProp, value: u32) {
     if prop == PlayerProp::CurTemporaryStamina {
         set_temporary_stamina(world, player, StaminaValue(value));
         return;
     }
+
     let held = props::prop(world, player, prop);
     let delta = (i64::from(value) - held).clamp(i64::from(i32::MIN), i64::from(i32::MAX));
     let delta = i32::try_from(delta).expect("clamped to the i32 range");
+
     let Some(avatar) = current_avatar(world, player) else {
         change_stamina(world, player, delta, StaminaReason::Gm);
         return;
     };
+
     change_avatar_stamina(world, player, avatar, delta, StaminaReason::Gm, false);
 }
 
@@ -422,10 +441,11 @@ fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<Stri
     }
 
     player.remove::<GmInvincible>();
+
     Ok(vec!["godmode off".to_owned()])
 }
 
-/// Official GM `QUEST ACCEPT`, `FINISH`, `CLEAR FATHER`, `FINISH FATHER`; finishes run as normal.
+/// Accepts or finishes a quest, or clears or finishes its main quest, running finishes as normal.
 fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>, ExecError> {
     let quest = QuestId(op.quest_id);
     let refused = |error: QuestError| ExecError::QuestRefused(error.to_string());
@@ -445,6 +465,7 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
                     "quest {quest} is a rewind step whose accept conds fail: a relog or rollback drops it"
                 ));
             }
+
             Ok(lines)
         }
 
@@ -454,6 +475,7 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
                 return Err(refused(QuestError::NotLive(quest)));
             }
             force_finish(world, player, quest).map_err(|_| refused(QuestError::NotLive(quest)))?;
+
             Ok(vec![format!("finished quest {quest}")])
         }
 
@@ -483,6 +505,7 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
             } else {
                 format!("main quest {main} did not finish: a step refused its accept or finish")
             };
+
             Ok(vec![line])
         }
 
@@ -492,7 +515,7 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
     }
 }
 
-/// Official GM `REVIVE`: every field avatar of the player alive, then refilled under `ADD_GM`.
+/// Revives every dead field avatar, then refills each under `HpReason::AddGm`.
 fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError> {
     let team = on_field(world, player);
     for &avatar in &team {
@@ -509,7 +532,7 @@ fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError
     Ok(vec![format!("healed {} avatars", team.len())])
 }
 
-/// Official GM `unlockAllPointByGm` less quest doors, `unlockAllAreaByGm` per scene; map areas.
+/// Unlocks every scene's points and areas, quest doors aside, and the map areas.
 fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError> {
     let data = world.resource::<GameData>().0.clone();
     let (mut points, mut areas) = (0, 0);
@@ -520,6 +543,7 @@ fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecErro
         areas += unlocked.areas.len();
         events.extend(unlocked.events());
     }
+
     queue_map_events(world, player, events);
 
     let map_areas = open_all(world, player);
@@ -560,6 +584,7 @@ fn emit_map_batch(world: &mut World, fired: Fired) {
     let Some(mut pending) = world.get_mut::<PendingMapEvents>(player) else {
         return;
     };
+
     let take = pending.0.len().min(MAP_EVENT_BATCH);
     let batch: Vec<_> = pending.0.drain(..take).collect();
     let done = pending.0.is_empty();
@@ -594,6 +619,7 @@ fn recharge(
             ));
         }
     };
+
     grant_product(world, player, product).map_err(ExecError::Rejected)?;
 
     let uid = world
@@ -712,9 +738,11 @@ mod tests {
             target: TargetRule::Online,
             kind: SpecKind::Custom(rain),
         };
+
         let registry = CommandRegistry::new(vec![spec]).unwrap();
         world.insert_resource(Commands(Arc::new(registry)));
         let player = spawn_player(&mut world, Uid(100_000_001)).unwrap();
+
         (world, player)
     }
 
@@ -747,7 +775,7 @@ mod tests {
     }
 
     #[test]
-    fn a_give_skips_the_lifetime_item_limit_as_official_gm_does() {
+    fn a_give_skips_the_lifetime_item_limit() {
         let keepsake = ItemId(101_501);
         let row = MaterialRow {
             id: keepsake,
@@ -756,6 +784,7 @@ mod tests {
             global_item_limit: 10,
             ..MaterialRow::default()
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_avatar(AvatarTables::default());
         pack.set_weapon(WeaponTables::default());
@@ -763,6 +792,7 @@ mod tests {
             materials: Table::from_rows("materials", vec![row]).unwrap(),
             ..ItemTables::default()
         });
+
         let mut registrar = Registrar::new();
         registrar.add(open_shen_player_core::PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -773,6 +803,7 @@ mod tests {
             data: Arc::new(pack),
             now: UnixMillis(1_795_003_200_000),
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let envelope = SaveEnvelope::default();
         let player = registry
@@ -839,6 +870,7 @@ mod tests {
                 ..SpawnOp::default()
             }))
         };
+
         let bound = |what, max| ExecError::OutOfBounds { what, min: 1, max };
         let cases = [
             (spawn(SpawnKind::MONSTER, 0, 1), bound("count", 50)),
@@ -868,11 +900,13 @@ mod tests {
             affix: vec![9009],
             ..MonsterRow::default()
         };
+
         let affix = |id, name: &str| MonsterAffixRow {
             id,
             ability_name: vec![name.to_owned()],
             pre_add: false,
         };
+
         let affixes = vec![affix(8005, "Affix_Gm"), affix(9009, "Affix_Excel")];
         let config = |name: &str| ConfigAbility {
             name: name.to_owned(),
@@ -882,6 +916,7 @@ mod tests {
             specials: BTreeMap::new(),
             sites: Sites::default(),
         };
+
         let configs = vec![config("Affix_Gm"), config("Affix_Excel")];
         let mut pack = fixture_pack();
         pack.set_monster(MonsterTables {
@@ -889,6 +924,7 @@ mod tests {
             affixes: Table::from_rows("affixes", affixes).unwrap(),
             ..MonsterTables::default()
         });
+
         pack.set_ability(AbilityTables {
             configs: AbilityConfigs::from_configs("test", configs).unwrap(),
             defaults: DefaultAbilities {
@@ -897,6 +933,7 @@ mod tests {
             },
             ..AbilityTables::default()
         });
+
         world.insert_resource(GameData(Arc::new(pack)));
         let player = crate::coop::testing::player(
             &mut world,
@@ -938,6 +975,7 @@ mod tests {
             json_name: "Vehicle_Sorush".to_owned(),
             ..GadgetRow::default()
         };
+
         let config = VehicleConfig {
             vehicle_type: VehicleType::Sorush,
             default_level: 1,
@@ -945,12 +983,14 @@ mod tests {
             stamina: VehicleStamina::default(),
             has_seats: true,
         };
+
         let mut pack = fixture_pack();
         pack.set_gadget(GadgetTables {
             gadgets: Table::from_rows("gadgets", vec![sorush]).unwrap(),
             configs: GadgetConfigs::default().with_vehicle("Vehicle_Sorush", config),
             ..GadgetTables::default()
         });
+
         world.insert_resource(GameData(Arc::new(pack)));
         let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
         let spawn = op(admin_op::Op::Spawn(SpawnOp {
@@ -978,6 +1018,7 @@ mod tests {
         world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
         world.init_resource::<Outbox>();
         world.init_resource::<SignalQueue>();
+
         (world, player)
     }
 
@@ -1047,10 +1088,12 @@ mod tests {
             cur_persist: StaminaValue(5_000),
             cur_temporary: StaminaValue(0),
         };
+
         let recovery = StaminaRecovery {
             limit: StaminaValue(10_000),
             ..StaminaRecovery::default()
         };
+
         world.entity_mut(player).insert((stamina, recovery));
 
         let lowered = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 3_000));
@@ -1075,16 +1118,19 @@ mod tests {
             state: ViewState::Active,
             ..PlayerView::default()
         };
+
         let stamina = Stamina {
             cur_persist: StaminaValue(5_000),
             cur_temporary: StaminaValue(0),
         };
+
         world.entity_mut(player).insert((view, stamina));
         let avatar = team_avatar(&mut world, player, scene, 1, Some(0));
         let swimming = StaminaMotion {
             state: MotionState::SWIM_IDLE,
             ..StaminaMotion::default()
         };
+
         world.entity_mut(avatar).insert((CurrentAvatar, swimming));
 
         let emptied = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 0));
@@ -1106,10 +1152,12 @@ mod tests {
             state: ViewState::Active,
             ..PlayerView::default()
         };
+
         let stamina = Stamina {
             cur_persist: StaminaValue(5_000),
             cur_temporary: StaminaValue(0),
         };
+
         world.entity_mut(player).insert((view, stamina));
         let avatar = team_avatar(&mut world, player, scene, 1, Some(0));
         world.entity_mut(avatar).insert(CurrentAvatar);
@@ -1185,19 +1233,23 @@ mod tests {
             params: vec![i64::from(FIRST.0), 3],
             ..QuestCond::default()
         };
+
         let unknown = QuestContent {
             kind: TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into()),
             ..QuestContent::default()
         };
+
         let blocked = SubQuestRow {
             finish_cond: vec![unknown],
             ..sub_quest(BLOCKED, 902, 1, Vec::new())
         };
+
         let rowless_rewind = SubQuestRow {
             accept: None,
             is_rewind: true,
             ..sub_quest(ROWLESS_REWIND, 903, 1, Vec::new())
         };
+
         let rewind =
             |id, main, conds| SubQuestRow { is_rewind: true, ..sub_quest(id, main, 1, conds) };
         let talked = QuestContent {
@@ -1205,14 +1257,17 @@ mod tests {
             params: vec![i64::from(TALK.0)],
             ..QuestContent::default()
         };
+
         let talked_step = SubQuestRow {
             finish_cond: vec![talked],
             ..sub_quest(TALKED_STEP, 904, 1, Vec::new())
         };
+
         let next = SubQuestRow {
             finish_parent: true,
             ..sub_quest(NEXT, 901, 2, vec![after_first.clone()])
         };
+
         let subs = vec![
             sub_quest(FIRST, 901, 1, Vec::new()),
             next,
@@ -1241,18 +1296,21 @@ mod tests {
             kind: TypeName::Known(TalkExecType::SaveTalkId),
             params: vec![TALK.0.to_string().into()],
         };
+
         let talk = TalkRow {
             id: TALK,
             quest_id: MainQuestId(904),
             finish_exec: vec![save_talk],
             ..TalkRow::default()
         };
+
         quests.talk = TalkTables::new(Table::from_rows("talks", vec![talk]).unwrap());
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_avatar(AvatarTables::default());
         pack.set_weapon(WeaponTables::default());
         pack.set_item(ItemTables::default());
         pack.set_quest(quests);
+
         pack
     }
 
@@ -1276,6 +1334,7 @@ mod tests {
                 data: Arc::new(quest_pack()),
                 now: UnixMillis(1_795_003_200_000),
             };
+
             let parts = registry.new_world(&init, &|_| {});
             let mut world = parts.world;
             let envelope = SaveEnvelope::default();
@@ -1293,6 +1352,7 @@ mod tests {
                 force,
                 ..QuestOp::default()
             }));
+
             let ran = exec(&mut self.world, self.player, &op);
 
             let routes = self.registry.routes();
@@ -1332,6 +1392,7 @@ mod tests {
         for bad in bad_lines {
             assert_eq!(bad, Err(format!("usage: {}", commands::TALK_USAGE)));
         }
+
         assert_eq!(quests.state(TALKED_STEP), QuestState::Finished);
         assert!(is_talk_finished(&quests.world, player, TALK));
     }
@@ -1362,6 +1423,7 @@ mod tests {
         let Err(ExecError::QuestRefused(reason)) = refused else {
             panic!("not refused: {refused:?}");
         };
+
         assert!(reason.starts_with("main quest 902 is blocked"), "{reason}");
         assert!(
             reason.contains("QUEST_CONTENT_FROM_A_LATER_CLIENT"),
@@ -1416,6 +1478,7 @@ mod tests {
                 "quest {quest} is not live"
             )))
         };
+
         assert_eq!(refused, not_live(NEXT));
         assert_eq!(unstarted, QuestState::None);
         let unset_text = "quest refused: the action is not accept, finish, clear or finish-parent";
@@ -1490,6 +1553,7 @@ mod tests {
             let weapon_id = EntityId::new(EntityCategory::Weapon, seq).unwrap();
             world.entity_mut(avatar).insert(OnField { slot, weapon_id });
         }
+
         avatar
     }
 
@@ -1508,6 +1572,7 @@ mod tests {
             state: ViewState::Active,
             ..PlayerView::default()
         };
+
         world.entity_mut(player).insert(view);
         let hurt = team_avatar(&mut world, player, scene, 1, Some(0));
         let dead = team_avatar(&mut world, player, scene, 2, Some(1));
@@ -1540,6 +1605,7 @@ mod tests {
                 _ => {}
             }
         }
+
         let id = |seq| EntityId::new(EntityCategory::Avatar, seq).unwrap().raw();
         gm_heals.sort_unstable();
         assert_eq!(gm_heals, [id(1), id(2)]);
@@ -1557,6 +1623,7 @@ mod tests {
             data: Arc::new(map_pack()),
             now: UnixMillis(1_795_003_200_000),
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let envelope = SaveEnvelope::default();
         let player = registry
@@ -1573,6 +1640,7 @@ mod tests {
             unlocked,
             ..ScenePoint::default()
         };
+
         let teyvat = BTreeMap::from([
             (PointId(10), waypoint(false)),
             (PointId(12), waypoint(true)),
@@ -1587,6 +1655,7 @@ mod tests {
             scene_type: SceneType::World,
             ..SceneRow::default()
         };
+
         let area = WorldAreaRow {
             id: 1,
             scene_id: SceneId(3),
@@ -1595,6 +1664,7 @@ mod tests {
             area_id2: 0,
             ..Default::default()
         };
+
         let map_area = |id, map_area_state| MapAreaRow { id, scene_id: SceneId(3), map_area_state };
         let map_areas = vec![
             map_area(1, MapAreaState::MistOpen),
@@ -1607,11 +1677,13 @@ mod tests {
             map_areas: Table::from_rows("map areas", map_areas).unwrap(),
             ..SceneTables::default()
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_avatar(AvatarTables::default());
         pack.set_weapon(WeaponTables::default());
         pack.set_item(ItemTables::default());
         pack.set_scene(tables);
+
         pack
     }
 
@@ -1629,6 +1701,7 @@ mod tests {
             let unlocked = is_point_unlocked(&world, player, SceneId(scene), PointId(point));
             assert!(unlocked, "point {point} of scene {scene}");
         }
+
         assert!(is_area_unlocked(&world, player, SceneId(3), 1));
     }
 
@@ -1715,6 +1788,7 @@ mod tests {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
             ..SceneTables::default()
         });
+
         world.insert_resource(GameData(Arc::new(pack)));
         let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
         let teleport = op(admin_op::Op::Teleport(TeleportOp {
@@ -1738,11 +1812,13 @@ mod tests {
             scene_type: SceneType::World,
             ..SceneRow::default()
         };
+
         let mut pack = fixture_pack();
         pack.set_scene(SceneTables {
             scenes: Table::from_rows("scenes", vec![world_scene]).unwrap(),
             ..SceneTables::default()
         });
+
         world.insert_resource(GameData(Arc::new(pack)));
         let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
         let teleport = |x| {
@@ -1752,6 +1828,7 @@ mod tests {
                 ..TeleportOp::default()
             }))
         };
+
         let token = |world: &World| world.get::<Entering>(player).map(|entering| entering.token);
 
         exec(&mut world, player, &teleport(10.0)).unwrap();
@@ -1774,11 +1851,13 @@ mod tests {
             scene_type: SceneType::World,
             ..SceneRow::default()
         };
+
         let mut pack = fixture_pack();
         pack.set_scene(SceneTables {
             scenes: Table::from_rows("scenes", vec![world_scene]).unwrap(),
             ..SceneTables::default()
         });
+
         world.insert_resource(GameData(Arc::new(pack)));
         let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
         let facing = Vec3 { x: 0.0, y: 123.0, z: 0.0 };
@@ -1829,10 +1908,12 @@ mod tests {
                 total_limit_days: 180,
                 ..ProductCardRow::default()
             };
+
             pack.set_shop(ShopTables {
                 card_products: Table::from_rows("cards", vec![welkin]).unwrap(),
                 ..ShopTables::default()
             });
+
             world.insert_resource(GameData(Arc::new(pack)));
 
             let granted = exec(&mut world, player, &product(ProductKind::CARD, 101));
@@ -1911,6 +1992,7 @@ mod tests {
             rot: Vec3 { x: 0.0, y: yaw, z: 0.0 },
             ..PlayerLocation::default()
         };
+
         let near = |a: Vec3, b: Vec3| (a.x - b.x).abs() < 1e-3 && (a.z - b.z).abs() < 1e-3;
 
         assert!(near(ahead(at(1.0, 1.0, 0.0), 4).pos, at(1.0, 5.0, 0.0).pos));

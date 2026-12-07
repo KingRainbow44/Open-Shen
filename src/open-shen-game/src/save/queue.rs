@@ -167,6 +167,7 @@ impl SaveQueue {
             failed: Mutex::default(),
             lost: Mutex::default(),
         });
+
         let saver = Saver {
             shared: shared.clone(),
             broker,
@@ -176,7 +177,9 @@ impl SaveQueue {
             sends: HashMap::new(),
             last_warn: Instant::now(),
         };
+
         let task = tokio::spawn(saver.run(stop));
+
         (Self { shared }, receiver, task)
     }
 
@@ -203,6 +206,7 @@ impl SaveQueue {
             .filter(|(key, _)| key.uid() == uid)
             .filter_map(|(_, state)| state.latest())
             .collect();
+
         then(jobs)
     }
 
@@ -223,10 +227,12 @@ impl SaveQueue {
             if self.shared.states().is_empty() {
                 break;
             }
+
             if tokio::time::timeout_at(deadline, drained).await.is_err() {
                 break;
             }
         }
+
         let mut left: Vec<AggregateKey> = self.shared.states().keys().copied().collect();
         let failed = lock(&self.shared.failed).clone();
         let lost: Vec<AggregateKey> = lock(&self.shared.lost).keys().copied().collect();
@@ -235,6 +241,7 @@ impl SaveQueue {
                 left.push(key);
             }
         }
+
         if left.is_empty() { Ok(()) } else { Err(left) }
     }
 }
@@ -272,6 +279,7 @@ impl Saver {
                 () = sleep_until(next_retry.unwrap_or_else(Instant::now)), if next_retry.is_some() => {}
             }
         }
+
         self.sending.shutdown().await;
     }
 
@@ -287,10 +295,12 @@ impl Saver {
                 self.sends.insert(handle.id(), sent);
                 continue;
             }
+
             if let Some(at) = state.retry_at().filter(|&at| at > now) {
                 next_retry = Some(next_retry.map_or(at, |next| next.min(at)));
             }
         }
+
         let pending = states.len();
         drop(states);
         gauge!("open_shen_game_saves_pending").set(pending as f64);
@@ -298,6 +308,7 @@ impl Saver {
             self.last_warn = Instant::now();
             warn!("{pending} aggregates are waiting to be saved");
         }
+
         next_retry
     }
 
@@ -309,6 +320,7 @@ impl Saver {
                 (error.id(), Reply::Transient)
             }
         };
+
         if let Some((key, after_ack)) = self.sends.remove(&id) {
             self.settle(key, after_ack, reply).await;
         }
@@ -338,14 +350,18 @@ impl Saver {
                 }
                 Settled::Retry { .. } => {}
             }
+
             if state.is_idle() {
                 states.remove(&key);
             }
+
             if states.is_empty() {
                 self.shared.drained.notify_waiters();
             }
+
             settled
         };
+
         let (event, result) = match settled {
             Settled::Acked(version, outcome) => {
                 let acked = SaveEvent::Acked { key, version, outcome, after_ack };
@@ -357,6 +373,7 @@ impl Saver {
             Settled::Failed(version) => (Some(SaveEvent::Failed { key, version }), "failed"),
             Settled::Retry { .. } => (None, "retry"),
         };
+
         counter!("open_shen_game_saves_total", "aggregate" => key.label(), "result" => result)
             .increment(1);
         if let Some(event) = event
@@ -407,6 +424,7 @@ async fn send_block(
         blob: sealed.as_bytes().to_vec(),
         ..BlockData::default()
     };
+
     let request = SaveBlocksReq {
         uid: uid.0,
         blocks: vec![data],
@@ -631,6 +649,7 @@ mod tests {
             outcome: AckOutcome::Written,
             after_ack: release,
         };
+
         assert_eq!(events.recv().await, Some(acked));
         queue.drained(Instant::now()).await.unwrap();
     }
@@ -699,6 +718,7 @@ mod tests {
             outcome: AckOutcome::Written,
             after_ack: AfterAck::Nothing,
         };
+
         assert_eq!(events.recv().await, Some(acked));
         queue.drained(Instant::now()).await.unwrap();
     }
@@ -725,6 +745,7 @@ mod tests {
         let [saved] = request.message.blocks.as_slice() else {
             panic!("one block per save");
         };
+
         assert_eq!((saved.block_id, saved.data_version), (4, 2));
         let blob = open_shen_data::SealedBlob::from_stored(saved.blob.clone());
         assert_eq!(open_block(UID, &blob).unwrap(), groups);
@@ -738,6 +759,7 @@ mod tests {
             }],
             ..SaveBlocksRsp::default()
         };
+
         request.reply(&reply).await.unwrap();
         let acked = SaveEvent::Acked {
             key: AggregateKey::Block(UID, BlockId(4)),
@@ -745,6 +767,7 @@ mod tests {
             outcome: AckOutcome::Written,
             after_ack: AfterAck::Nothing,
         };
+
         assert_eq!(events.recv().await, Some(acked));
         queue.drained(Instant::now()).await.unwrap();
     }
@@ -776,12 +799,14 @@ mod tests {
             queue.submit(job(3));
             (queue, events, task)
         };
+
         answer(dbgate.next_save().await, SaveResult::STALE, 8).await;
         let foreign = SaveEvent::Foreign {
             key: AggregateKey::Player(UID),
             sent: DataVersion(3),
             stored: DataVersion(8),
         };
+
         assert_eq!(events.recv().await, Some(foreign));
     }
 

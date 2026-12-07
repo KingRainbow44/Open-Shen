@@ -20,9 +20,9 @@ use super::apply::{Applying, times};
 use super::availability::QuestBlockUnlocked;
 use crate::multi::mp::{blacklist, scenes_enterable};
 
-/// Official `OPEN_STATE_MULTIPLAYER`.
+/// The open state that gates multiplayer.
 pub(crate) const OPEN_STATE_MULTIPLAYER: OpenStateId = OpenStateId(49);
-/// Official `getMaxPlayerCount`.
+/// Players a world holds, the host included.
 pub(crate) const MAX_WORLD_PLAYERS: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,13 +44,13 @@ pub(crate) enum Back {
     Home,
     /// The host alone in its own single-player world: nothing to do.
     Stay,
-    /// The host of a multiplayer world; official `changeMyWorldToSingleMode`.
+    /// The host of a multiplayer world.
     ToSingle,
     /// Anyone in a home world, its owner included.
     QuitHome,
 }
 
-/// How official `changeMyWorldToSingleMode` goes on from here.
+/// How a host's switch to single mode goes on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum QuitMp {
     Now,
@@ -58,7 +58,7 @@ pub(crate) enum QuitMp {
     AfterKicking(Vec<Uid>),
 }
 
-/// The applicant's side, in official `onPlayerApplyEnterMpReq` order.
+/// The applicant's side checks, in order.
 pub(crate) fn guest_can_apply(world: &World, guest: Entity, host: Uid) -> Result<(), Retcode> {
     targets_another(world, guest, host)?;
     if blacklist(world, guest).contains(&host.0) {
@@ -68,7 +68,7 @@ pub(crate) fn guest_can_apply(world: &World, guest: Entity, host: Uid) -> Result
     guest_is_free(world, guest, InFlight::Refused)
 }
 
-/// The matched recheck; official's reads neither the blacklist nor the apply timer.
+/// The matched recheck, reading neither the blacklist nor the apply timer.
 pub(crate) fn guest_can_still_join(world: &World, guest: Entity, host: Uid) -> Result<(), Retcode> {
     targets_another(world, guest, host)?;
     guest_is_free(world, guest, InFlight::Ignored)
@@ -78,6 +78,7 @@ fn targets_another(world: &World, guest: Entity, host: Uid) -> Result<(), Retcod
     if !is_open(world, guest, OPEN_STATE_MULTIPLAYER) {
         return Err(Retcode::MP_OPEN_STATE_FAIL);
     }
+
     if world.get::<PlayerUid>(guest).map(|uid| uid.0) == Some(host) {
         return Err(Retcode::FAIL);
     }
@@ -90,6 +91,7 @@ fn guest_is_free(world: &World, guest: Entity, in_flight: InFlight) -> Result<()
     if times(world).refuse_quest_banned_apply && client_bans_join(world, guest) {
         return Err(Retcode::MP_QUEST_BLOCK_MP);
     }
+
     if !in_own_main_world(world, guest) {
         return Err(if in_dungeon(world, guest) {
             Retcode::MP_PLAYER_IN_DUNGEON
@@ -97,12 +99,15 @@ fn guest_is_free(world: &World, guest: Entity, in_flight: InFlight) -> Result<()
             Retcode::MP_NOT_IN_MY_WORLD
         });
     }
+
     if in_mp_mode(world) {
         return Err(Retcode::MP_IN_MP_MODE);
     }
+
     if in_flight == InFlight::Refused && world.get::<Applying>(guest).is_some() {
         return Err(Retcode::MP_OTHER_ENTERING);
     }
+
     if is_entering(world, guest) {
         return Err(Retcode::MP_TARGET_ENTERING_OTHER);
     }
@@ -110,28 +115,28 @@ fn guest_is_free(world: &World, guest: Entity, in_flight: InFlight) -> Result<()
     Ok(())
 }
 
-/// Official `isInMpMode` reads the world flag, which outlives the last guest.
+/// Co-op by the world flag, which outlives the last guest, or by a second player here.
 pub(crate) fn in_mp_mode(world: &World) -> bool {
     let multi = world.resource::<WorldState>().mode == WorldMode::Multi;
 
     multi || world.resource::<PlayerIndex>().len() > 1
 }
 
-/// Official `isBanMpModeDungeon`, its type bit mask `0x2004040000` by name.
+/// The dungeon types that refuse co-op, by name.
 const BAN_MP_MODE_DUNGEONS: [&str; 3] = [
     "DUNGEON_ROGUELIKE",
     "DUNGEON_ROGUE_DIARY",
     "DUNGEON_MIST_TRIAL",
 ];
 
-/// Official `checkMpModeAvailability`'s refusal: the retcode and its `param_list`.
+/// A co-op availability refusal: the retcode and its `param_list`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct MpRefusal {
     pub retcode: Retcode,
     pub params: Vec<u32>,
 }
 
-/// Official `checkMpModeAvailability` as far as built: the quest check, then the dungeon's.
+/// Refuses co-op while a quest blocks it, or the player's dungeon does.
 pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpRefusal> {
     let unlocked = world.get::<QuestBlockUnlocked>(player).is_some();
     let blocking = if unlocked {
@@ -139,6 +144,7 @@ pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpR
     } else {
         blocking_quests(world, player)
     };
+
     if !blocking.is_empty() {
         return Err(MpRefusal {
             retcode: Retcode::MP_QUEST_BLOCK_MP,
@@ -152,7 +158,7 @@ pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpR
     refusal.map_or(Ok(()), Err)
 }
 
-/// Official `mp_block_quest_set_`, which both the co-op and the home checks refuse on.
+/// Started `isMpBlock` quests, which both the co-op and the home checks refuse on.
 pub(crate) fn blocking_quests(world: &World, player: Entity) -> Vec<u32> {
     world
         .get::<QuestBook>(player)
@@ -160,7 +166,7 @@ pub(crate) fn blocking_quests(world: &World, player: Entity) -> Vec<u32> {
         .unwrap_or_default()
 }
 
-/// Official `PlayerQuestComp::checkMpModeAvailability`: the started `isMpBlock` sub quests.
+/// The started `isMpBlock` sub quests.
 fn mp_block_quests<'q>(quests: impl IntoIterator<Item = &'q SubQuest>) -> Vec<u32> {
     quests
         .into_iter()
@@ -180,7 +186,7 @@ fn runs_client_ban(quest: &SubQuest) -> bool {
     quest.state == QuestState::Unfinished && quest.client_mp_ban
 }
 
-/// Official `PlayerDungeonComp::checkMpModeAvailability` on the current dungeon.
+/// The refusal the current dungeon gives, if any.
 fn dungeon_refusal(dungeon: &DungeonScene) -> Option<MpRefusal> {
     let retcode = match &dungeon.def.kind {
         DungeonKind::Plot | DungeonKind::Dreamland => Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT,
@@ -189,6 +195,7 @@ fn dungeon_refusal(dungeon: &DungeonScene) -> Option<MpRefusal> {
         }
         _ => return None,
     };
+
     Some(MpRefusal { retcode, params: vec![dungeon.def.id.0] })
 }
 
@@ -205,37 +212,42 @@ pub(crate) fn host_judges(
     let Some(player) = player.filter(|_| owner == host) else {
         return Judgement::Refuse(Reason::PLAYER_NOT_IN_PLAYER_WORLD);
     };
+
     if blocked(world, applicant, &card.blacklist_uid_list) {
         return Judgement::Refuse(Reason::PLAYER_IN_BLACKLIST);
     }
+
     if !in_own_main_world(world, player) {
         return Judgement::Refuse(Reason::SCENE_CANNOT_ENTER);
     }
+
     if prop(world, player, PlayerProp::WorldLevel) > i64::from(card.world_level) {
         return Judgement::Refuse(Reason::WORLD_LEVEL_LOWER_THAN_HOST);
     }
+
     if in_match(world, player) {
         return Judgement::Refuse(Reason::HOST_IN_MATCH);
     }
 
     let full = players(world) + reserved(world, now) >= MAX_WORLD_PLAYERS;
     let setting = prop(world, player, PlayerProp::MpSettingType);
+
     match MpSettingType(i32::try_from(setting).unwrap_or_default()) {
         MpSettingType::ENTER_FREELY if full => Judgement::Refuse(Reason::ALLOW_ENTER_PLAYER_FULL),
         MpSettingType::ENTER_FREELY => Judgement::Accept,
-        // Official asks a `NO_ENTER` host too; only `ENTER_FREELY` skips the prompt.
+        // A `NO_ENTER` host is asked too, and only `ENTER_FREELY` skips the prompt.
         _ => Judgement::AskHost,
     }
 }
 
-/// Official `PlayerMatchComp::isInMatch`: anything but idle, a confirm prompt included.
+/// Anything but idle counts, a confirm prompt included.
 pub(crate) fn in_match(world: &World, player: Entity) -> bool {
     world
         .get::<MatchState>(player)
         .is_some_and(|state| !state.is_idle())
 }
 
-/// Official `onPlayerApplyEnterMpNotify`'s lambda: anyone here blocks the applicant, or it them.
+/// Anyone here blocks the applicant, or it them.
 fn blocked(world: &World, applicant: Uid, applicant_blacklist: &[u32]) -> bool {
     world.resource::<PlayerIndex>().iter().any(|(uid, player)| {
         applicant_blacklist.contains(&uid.0) || blacklist(world, player).contains(&applicant.0)
@@ -249,6 +261,7 @@ pub(crate) fn agree_slots(world: &World, now: UnixMillis) -> Result<(), Retcode>
     if players(world) + arriving >= MAX_WORLD_PLAYERS {
         return Err(Retcode::MP_WORLD_IS_FULL);
     }
+
     if players(world) + reserved(world, now) >= MAX_WORLD_PLAYERS {
         return Err(Retcode::MP_ALLOW_ENTER_PLAYER_FULL);
     }
@@ -256,36 +269,42 @@ pub(crate) fn agree_slots(world: &World, now: UnixMillis) -> Result<(), Retcode>
     Ok(())
 }
 
-/// Official `checkMpSceneEnterable`'s scene reads, then `checkMyWorldEnterable`.
+/// Whether the host's scenes and its world are open to guests.
 pub(crate) fn host_takes_guests(world: &World, host: Entity) -> Result<(), Retcode> {
     scenes_enterable(world, host)?;
     if mp_mode_available(world, host).is_err() {
         return Err(Retcode::MP_MODE_NOT_AVAILABLE);
     }
+
     if world.get::<LeavingWorld>(host).is_some() {
         return Err(Retcode::MP_TARGET_ENTERING_OTHER);
     }
-    // Official `isInDungeon` reads the current scene only, never the transfer's destination.
+
+    // Reads the current scene only, never the transfer's destination.
     if in_dungeon(world, host) && world.resource::<WorldState>().mode == WorldMode::Single {
         return Err(Retcode::MP_PLAYER_IN_DUNGEON);
     }
+
     Ok(())
 }
 
-/// Official `checkKickPlayer`; the target's entity when the kick may go ahead.
+/// The target's entity when the kick may go ahead.
 pub(crate) fn can_kick(world: &World, kicker: Uid, target: Uid) -> Result<Entity, Retcode> {
     let owner = world.resource::<WorldState>().owner;
     if kicker != owner || target == owner {
         return Err(Retcode::FAIL);
     }
+
     let player = world.resource::<PlayerIndex>().get(target);
     let player = player.ok_or(Retcode::FAIL)?;
     if is_entering(world, player) {
         return Err(Retcode::MP_TARGET_PLAYER_IN_TRANSFER);
     }
+
     if in_dungeon(world, player) {
         return Err(Retcode::DUNGEON_CANNOT_KICK);
     }
+
     if latest_reserved_time(world, target) != 0 {
         return Err(Retcode::MP_GUEST_HAS_REWARD_REMAINED);
     }
@@ -293,7 +312,7 @@ pub(crate) fn can_kick(world: &World, kicker: Uid, target: Uid) -> Result<Entity
     Ok(player)
 }
 
-/// Official `getQuitMpValidTime`: for the host in co-op, when its guests' last reward point ends.
+/// For the host in co-op: when its guests' last reward point ends.
 pub(crate) fn quit_mp_valid_time(world: &World, uid: Uid) -> u32 {
     let state = world.resource::<WorldState>();
     if uid != state.owner || state.mode != WorldMode::Multi || players(world) <= 1 {
@@ -317,6 +336,7 @@ pub(crate) fn can_back(world: &World, player: Entity) -> Result<Back, Retcode> {
         }
         return Ok(Back::QuitHome);
     }
+
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) == Some(owner) {
         return match world.resource::<WorldState>().mode {
@@ -325,6 +345,7 @@ pub(crate) fn can_back(world: &World, player: Entity) -> Result<Back, Retcode> {
             _ => Err(Retcode::MP_QUIT_MP_INVALID),
         };
     }
+
     if is_entering(world, player) {
         return Err(Retcode::MP_QUIT_MP_INVALID);
     }
@@ -332,7 +353,7 @@ pub(crate) fn can_back(world: &World, player: Entity) -> Result<Back, Retcode> {
     Ok(Back::Home)
 }
 
-/// Official `checkKickAllPlayer`, then `isMpToSingleValid` for a host left alone.
+/// Decides how the host leaves co-op: kicking the guests first, or refusing while some arrive.
 pub(crate) fn quit_mp(world: &World, now: UnixMillis) -> Result<QuitMp, Retcode> {
     let owner = world.resource::<WorldState>().owner;
     let guests: Vec<Uid> = world
@@ -345,6 +366,7 @@ pub(crate) fn quit_mp(world: &World, now: UnixMillis) -> Result<QuitMp, Retcode>
         for guest in &guests {
             can_kick(world, owner, *guest)?;
         }
+
         return Ok(QuitMp::AfterKicking(guests));
     }
 
@@ -392,6 +414,7 @@ mod tests {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+
         (registry, world, host)
     }
 
@@ -455,6 +478,7 @@ mod tests {
         ] {
             assert!(mp_block_quests(&[quest(1, state)]).is_empty(), "{state:?}");
         }
+
         let running = [1, 2, 4].map(|id| quest(id, QuestState::Unfinished));
         assert_eq!(mp_block_quests(&running), [1, 4]);
     }
@@ -590,6 +614,7 @@ mod tests {
         for uid in [30001, 30002] {
             testing::player(&mut world, &registry, Uid(uid), SceneKind::BigWorld);
         }
+
         assert_eq!(
             host_judges(&world, HOST, GUEST, &card(&[]), NOW),
             Judgement::Accept
@@ -629,6 +654,7 @@ mod tests {
         for uid in [30001, 30002, 30003] {
             testing::player(&mut world, &registry, Uid(uid), SceneKind::BigWorld);
         }
+
         assert_eq!(
             host_judges(&world, HOST, GUEST, &card(&[]), NOW),
             Judgement::Refuse(Reason::HOST_IN_MATCH)
@@ -718,6 +744,7 @@ mod tests {
         for uid in [30001, 30002, 30003] {
             allowed.allow(Uid(uid), until);
         }
+
         assert_eq!(
             host_judges(&world, HOST, GUEST, &card(&blocks_host), NOW),
             BLACKLISTED
@@ -934,12 +961,14 @@ mod tests {
             data: std::sync::Arc::new(crate::runtime::testing::fixture_pack()),
             now: NOW,
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let envelope = open_shen_ecs::prelude::SaveEnvelope::default();
         let mut restore = |uid, role| {
             let restored = registry.restore_player(&mut world, uid, &envelope, role);
             restored.unwrap()
         };
+
         let owner = restore(HOST, open_shen_ecs::prelude::WorldRole::Owner);
         let visitor = restore(GUEST, open_shen_ecs::prelude::WorldRole::Guest);
 

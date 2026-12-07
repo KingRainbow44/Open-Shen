@@ -37,6 +37,7 @@ mod tests {
             parts: vec![part("game/offline-op-cursor", &[0x08, 0x07])],
             ..PlayerData::default()
         };
+
         assert_eq!(data, expected);
         assert_eq!(data.encode_to_vec(), bytes);
     }
@@ -55,11 +56,13 @@ mod tests {
             parts: vec![part("world-group/suite", &[0x08, 0x01])],
             ..GroupData::default()
         };
+
         let expected = BlockData {
             format: 1,
             groups: vec![group],
             ..BlockData::default()
         };
+
         assert_eq!(data, expected);
         assert_eq!(data.encode_to_vec(), bytes);
     }
@@ -78,6 +81,7 @@ mod tests {
             parts: vec![part("feature-home/furniture", &[0x08, 0x07])],
             ..HomeData::default()
         };
+
         assert_eq!(data, expected);
         assert_eq!(data.encode_to_vec(), bytes);
     }

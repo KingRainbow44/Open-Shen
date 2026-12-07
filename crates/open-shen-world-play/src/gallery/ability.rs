@@ -1,4 +1,4 @@
-//! Official `BaseGallery`'s ability groups: the row's lists at start and stop, picks by index.
+//! A gallery's ability groups: the row's lists at start and stop, picks by index.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::GalleryRow;
@@ -15,7 +15,7 @@ pub enum GroupChange {
     Detach,
 }
 
-/// Official `attachAbilityGroup`, `delAbilityGroup` and their team twins; `uids` empty is all.
+/// Attaches or detaches the groups, avatar or team, and empty `uids` is all players.
 pub fn change_selectable_group(
     world: &mut World,
     gallery: Entity,
@@ -28,6 +28,7 @@ pub fn change_selectable_group(
     if !held.stage.is_running() {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .dungeon()
@@ -38,6 +39,7 @@ pub fn change_selectable_group(
         GroupTarget::Avatars => &row.selectable_ability_groups,
         GroupTarget::Team => &row.selectable_team_ability_group_list,
     };
+
     let name = usize::try_from(index)
         .ok()
         .and_then(|index| list.get(index))
@@ -47,10 +49,12 @@ pub fn change_selectable_group(
     if !uids.is_empty() {
         players.retain(|uid| uids.contains(uid));
     }
+
     for uid in players {
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
         };
+
         let names = [name.as_str()];
         match change {
             GroupChange::Attach => {
@@ -65,7 +69,7 @@ pub fn change_selectable_group(
     Ok(())
 }
 
-/// Official `addAbilityGroupToAllPlayer`: start lists on each player, the control group marked.
+/// Start lists on each player, the control group marked.
 pub(crate) fn add_start_groups(world: &mut World, gallery: Entity, row: &GalleryRow) {
     for uid in recipients(world, gallery) {
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
@@ -80,7 +84,7 @@ pub(crate) fn add_start_groups(world: &mut World, gallery: Entity, row: &Gallery
     }
 }
 
-/// Official `dellAllAbilityGroups`: all four of the row's lists come off `player`.
+/// All four of the row's lists come off `player`.
 pub(crate) fn remove_all_groups(world: &mut World, player: Entity, row: &GalleryRow) {
     let team = row
         .team_ability_group_list
@@ -123,6 +127,7 @@ mod tests {
         let scene = harness.scene();
         let gallery = gallery::start(&mut harness.world, scene, TIMED).unwrap();
         harness.settle();
+
         gallery
     }
 
@@ -168,6 +173,7 @@ mod tests {
             let ability = AbilityHash::of(&format!("{name}_Ability"));
             ability_source_group(&harness.world, avatar, ability)
         };
+
         assert_eq!(source(START_GROUP), Some(CONTROL_GROUP));
         assert_eq!(source(PICKS[0]), Some(CONTROL_GROUP));
         assert_eq!(source(PICKS[1]), None);

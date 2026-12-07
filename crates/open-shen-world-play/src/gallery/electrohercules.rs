@@ -1,4 +1,4 @@
-//! Official `ElectroherculesBattleGallery`: a Lua success settles the level's finish time.
+//! A Lua success settles the level's finish time.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::Retcode;
@@ -19,7 +19,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     on_avatar_died: None,
 };
 
-/// On the gallery entity: official `initDetailInfo`'s level and the start's scene time.
+/// On the gallery entity: the level and the start's scene time.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ElectroherculesBattle {
     pub stage_id: u32,
@@ -28,7 +28,7 @@ pub struct ElectroherculesBattle {
     start_ms: u64,
 }
 
-/// Official `GalleryElectroherculesBattleSettleEvent`'s payload.
+/// The settle event's payload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ElectroherculesSettle {
     pub stage_id: u32,
@@ -37,7 +37,7 @@ pub struct ElectroherculesSettle {
     pub finish_time: u32,
 }
 
-/// Official `initDetailInfo`, on the prepared gallery before its Lua start.
+/// Sets the level info on the prepared gallery before its Lua start.
 pub fn init_detail(
     world: &mut World,
     gallery: Entity,
@@ -76,14 +76,16 @@ fn scene_ms(world: &World, gallery: Entity) -> u64 {
     clock.map_or(0, PausableClock::now_ms)
 }
 
-/// Official settles only a Lua success; its finish time is rounded up to the second.
+/// Only a Lua success settles, and its finish time is rounded up to the second.
 fn settle_detail(world: &World, gallery: Entity, reason: StopReason) -> SettleDetail {
     if reason != StopReason::LuaSuccess {
         return SettleDetail::None;
     }
+
     let Some(battle) = world.get::<ElectroherculesBattle>(gallery) else {
         return SettleDetail::None;
     };
+
     let elapsed_ms = scene_ms(world, gallery).saturating_sub(battle.start_ms);
     let finish_time = u32::try_from(elapsed_ms.div_ceil(1000)).unwrap_or(u32::MAX);
 
@@ -116,6 +118,7 @@ mod tests {
         stop(&mut harness.world, gallery, reason, false);
         harness.settle();
         let settled = harness.events::<GallerySettled>();
+
         settled[0].result.detail.clone()
     }
 

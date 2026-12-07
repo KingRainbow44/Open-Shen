@@ -20,7 +20,7 @@ pub struct SaveWaitEntry {
     pub envelope: Option<Arc<SaveEnvelope>>,
     pub account: AccountId,
     pub created_at: UnixMillis,
-    /// Official `block_info_map`: the owner's blocks, each acked or still saving.
+    /// The owner's blocks, each acked or still saving.
     pub blocks: BTreeMap<BlockId, WaitingBlock>,
     pub coverage: BlockCoverage,
     /// The player save at `version` is acknowledged; the entry waits on `blocks` alone.
@@ -56,6 +56,7 @@ impl SaveWaitCache {
             if held.version > entry.version {
                 return;
             }
+
             for (block, waiting) in &held.blocks {
                 let newer = entry
                     .blocks
@@ -91,6 +92,7 @@ impl SaveWaitCache {
                 }
             }
         }
+
         if !entry.player_acked || entry.blocks.values().any(|waiting| !waiting.acked) {
             return None;
         }
@@ -104,7 +106,9 @@ impl SaveWaitCache {
         let Some(entry) = entries.get_mut(&uid) else {
             return false;
         };
+
         entry.epoch = epoch;
+
         true
     }
 
@@ -118,6 +122,7 @@ impl SaveWaitCache {
         if entries.get(&uid)?.version != version {
             return None;
         }
+
         entries.remove(&uid)
     }
 

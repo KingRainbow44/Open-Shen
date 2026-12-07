@@ -1,4 +1,4 @@
-//! Official `VintageHuntingGallery`: one Vintage hunting stage's counts, settled for 062.
+//! One Vintage hunting stage's counts, settled for the activity.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,7 +27,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     on_avatar_died: Some(on_avatar_died),
 };
 
-/// Official `VintageHuntingFirstStageInfo`: boars by kind and their score.
+/// Boars by kind and their score.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FirstStage {
     pub score: u32,
@@ -36,7 +36,7 @@ pub struct FirstStage {
     pub elite_cnt: u32,
 }
 
-/// Official `VintageHuntingSecondStageInfo`: captures by monster id, typed by the monster table.
+/// Captures by monster id, typed by the monster table.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SecondStage {
     pub capture_animal_num: u32,
@@ -48,7 +48,7 @@ pub struct SecondStage {
     pub total_num: u32,
 }
 
-/// Official `VintageHuntingThirdStageInfo`.
+/// The boss stage: how often its weak point was hit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ThirdStage {
     pub boss_weak_times: u32,
@@ -66,11 +66,11 @@ pub enum HuntingStage {
 pub struct VintageHunting {
     pub stage_id: u32,
     pub stage: HuntingStage,
-    /// Official `end_time_`, kept here as `stop` drops the stage before the settle reads it.
+    /// Kept here as `stop` drops the stage before the settle reads it.
     end_s: u32,
 }
 
-/// Official `GalleryVintageHuntingStage*SettleEvent`'s counts, for the owner's activity.
+/// The stage settle counts, for the owner's activity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HuntingSettle {
     First(FirstStage),
@@ -88,7 +88,7 @@ pub enum HuntingSettle {
     },
 }
 
-/// The stage whose row names this gallery; official stages past 3 are unsupported.
+/// The stage whose row names this gallery, and stages past 3 are unsupported.
 fn stage_of(data: &ResourcePack, gallery_id: u32) -> Option<(u32, HuntingStage)> {
     let mut rows = data.activity().vintage_hunts.iter();
     let stage_id = rows.find(|row| row.gallery_id == gallery_id)?.id;
@@ -102,24 +102,26 @@ fn stage_of(data: &ResourcePack, gallery_id: u32) -> Option<(u32, HuntingStage)>
     Some((stage_id, stage))
 }
 
-/// Official `getTypeIdByMonsterId`: the row listing the monster, 0 for none.
+/// The row listing the monster, 0 for none.
 fn type_of(data: &ResourcePack, monster_id: u32) -> u32 {
     let mut rows = data.activity().vintage_hunting_monsters.iter();
     let row = rows.find(|row| row.monster_id_list.contains(&MonsterId(monster_id)));
+
     row.map_or(0, |row| row.id)
 }
 
-/// Official `getTimidScore`, `getBrutalScore` and `getEliteScore`, read off stage 1's row.
+/// The timid, brutal and elite scores, read off stage 1's row.
 fn boar_scores(data: &ResourcePack) -> [u32; 3] {
     let row = data.activity().vintage_hunts.get(1);
     let list = row
         .map(|row| row.boar_score_list.as_slice())
         .unwrap_or_default();
     let score = |index: usize| list.get(index).copied().unwrap_or(0);
+
     [score(0), score(1), score(2)]
 }
 
-/// A key the script sent as a whole number that fits, official `getTableValue<uint32_t>`.
+/// A key the script sent as a whole number that fits.
 fn count(update: &ScoreUpdate, key: &str) -> Option<u32> {
     update
         .numbers
@@ -127,13 +129,14 @@ fn count(update: &ScoreUpdate, key: &str) -> Option<u32> {
         .and_then(|value| u32::try_from(*value).ok())
 }
 
-/// Official `onStart` without a stage refuses here: official starts, then stops `INIT_FAILED`.
+/// A start without a stage is refused here instead of starting, then stopping `INIT_FAILED`.
 fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
     let id = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?.id;
     let data = world.resource::<GameData>().0.clone();
     let (stage_id, stage) = stage_of(&data, id.0).ok_or(Retcode::FAIL)?;
     let hunting = VintageHunting { stage_id, stage, end_s: 0 };
     world.entity_mut(gallery).insert(hunting);
+
     Ok(())
 }
 
@@ -146,7 +149,7 @@ fn on_start(world: &mut World, gallery: Entity) {
     }
 }
 
-/// Official `updatePlayerScore`: the stage's keys, then the info, then a set `is_finish` stops it.
+/// The stage's keys, then the info, then a set `is_finish` stops it.
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let mut hunting = world
@@ -165,6 +168,7 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     if count(update, "is_finish").is_some_and(|finish| finish != 0) {
         stop(world, gallery, StopReason::Finished, false);
     }
+
     Ok(())
 }
 
@@ -195,6 +199,7 @@ fn count_capture(second: &mut SecondStage, data: &ResourcePack, update: &ScoreUp
                 second.capture_types.insert(kind);
             }
         }
+
         *captured += 1;
         second.capture_animal_num += 1;
 
@@ -203,15 +208,17 @@ fn count_capture(second: &mut SecondStage, data: &ResourcePack, update: &ScoreUp
             *second.no_battle_count_map.entry(monster_id).or_insert(0) += sneak;
         }
     }
+
     if let Some(left_num) = count(update, "left_num") {
         second.left_num = left_num;
     }
+
     if let Some(total_num) = count(update, "total_num") {
         second.total_num = total_num;
     }
 }
 
-/// Official stops for any gallery player, whose only player is its owner.
+/// Stops for any gallery player, whose only player is its owner.
 fn on_avatar_died(world: &mut World, gallery: Entity, _: Uid) {
     stop(world, gallery, StopReason::AvatarDie, false);
 }
@@ -220,6 +227,7 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(hunting) = world.get::<VintageHunting>(gallery) else {
         return;
     };
+
     let stage = match &hunting.stage {
         HuntingStage::First(first) => {
             let first = VintageHuntingFirstStageInfo {
@@ -245,15 +253,17 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
             scene_gallery_vintage_hunting_info::Info::ThirdStageInfo(third)
         }
     };
+
     let hunting_info = SceneGalleryVintageHuntingInfo {
         stage_id: hunting.stage_id,
         info: Some(stage),
         ..SceneGalleryVintageHuntingInfo::default()
     };
+
     info.info = Some(scene_gallery_info::Info::VintageHuntingInfo(hunting_info));
 }
 
-/// Official `onStop`'s settle events; a third stage succeeds only `FINISHED`.
+/// The settle events, and a third stage succeeds only `FINISHED`.
 fn settle_detail(world: &World, gallery: Entity, reason: StopReason) -> SettleDetail {
     let (Some(held), Some(hunting)) = (
         world.get::<Gallery>(gallery),
@@ -261,6 +271,7 @@ fn settle_detail(world: &World, gallery: Entity, reason: StopReason) -> SettleDe
     ) else {
         return SettleDetail::None;
     };
+
     let settle = match &hunting.stage {
         HuntingStage::First(first) => HuntingSettle::First(first.clone()),
         HuntingStage::Second(second) => HuntingSettle::Second {
@@ -307,6 +318,7 @@ mod tests {
         let gallery = start(&mut harness.world, scene, id).unwrap();
         harness.settle();
         harness.drain();
+
         (harness, gallery)
     }
 
@@ -325,6 +337,7 @@ mod tests {
         let Some(scene_gallery_info::Info::VintageHuntingInfo(hunting)) = info.info else {
             panic!("{info:?}");
         };
+
         hunting
     }
 
@@ -333,6 +346,7 @@ mod tests {
         let [one] = settled.as_slice() else {
             panic!("one settle expected, got {settled:?}");
         };
+
         (one.result.reason, one.result.detail.clone())
     }
 
@@ -356,6 +370,7 @@ mod tests {
             brutal_cnt: 3,
             elite_cnt: 1,
         };
+
         assert_eq!(stage(&harness, gallery), HuntingStage::First(expected));
         let info = last_info(&mut harness);
         assert_eq!(info.stage_id, 1);
@@ -363,6 +378,7 @@ mod tests {
         else {
             panic!("{info:?}");
         };
+
         assert_eq!((first.score, first.brutal_cnt), (700, 3));
     }
 
@@ -372,6 +388,7 @@ mod tests {
         let capture = |monster_id, sneak: Option<i64>| {
             let mut entries = vec![("monster_id", monster_id)];
             entries.extend(sneak.map(|sneak| ("sneak_count", sneak)));
+
             update(&entries)
         };
 
@@ -384,11 +401,13 @@ mod tests {
         ] {
             update_player_score(&mut harness.world, gallery, &scored).unwrap();
         }
+
         harness.settle();
 
         let HuntingStage::Second(second) = stage(&harness, gallery) else {
             panic!("not the second stage");
         };
+
         assert_eq!(second.capture_animal_num, 4);
         let counts = BTreeMap::from([(FOX, 2), (FOX_KIT, 1), (UNTYPED_MONSTER, 1)]);
         assert_eq!(second.animal_count_map, counts);
@@ -404,6 +423,7 @@ mod tests {
         else {
             panic!("no second stage info");
         };
+
         assert_eq!(
             (shown.capture_animal_num, shown.left_num, shown.total_num),
             (4, 4, 9)
@@ -417,6 +437,7 @@ mod tests {
             capture_no_battle_num: 3,
             capture_type_num: 1,
         };
+
         let detail = SettleDetail::VintageHunting { stage_id: 2, settle };
         assert_eq!(settled(&harness), (StopReason::TimeUp, detail));
     }
@@ -451,6 +472,7 @@ mod tests {
                 is_success: true,
             },
         };
+
         assert_eq!(settled(&harness), (StopReason::Finished, expected));
     }
 
@@ -471,6 +493,7 @@ mod tests {
             stage_id: 1,
             settle: HuntingSettle::First(expected),
         };
+
         assert_eq!(settled(&harness), (StopReason::AvatarDie, detail));
     }
 

@@ -1,7 +1,7 @@
 syntax = "proto3";
 package open_shen.feature_shop;
 
-// The `feature-shop/shop` part; modelled on the official `ShopRecordBin`.
+// The `feature-shop/shop` part.
 message ShopCompBin {
   // Ascending goods id.
   repeated GoodsRecordBin goods = 1;
@@ -13,7 +13,7 @@ message GoodsRecordBin {
   uint64 last_buy_ms = 3;
 }
 
-// The `feature-shop/battle-pass` part; modelled on the official `BattlePassScheduleBin`.
+// The `feature-shop/battle-pass` part.
 message BattlePassCompBin {
   // 0 is none.
   uint32 season_id = 1;
@@ -31,11 +31,11 @@ message BattlePassCompBin {
   bool mail_sent = 10;
   uint64 last_refresh_ms = 11;
   uint64 weekly_refresh_ms = 12;
-  // Ascending; the cross-schedule watchers restarted each week, as official.
+  // Ascending cross-schedule watchers, restarted each week.
   repeated uint32 cross_watchers = 13;
   // Ascending tier; the 7.2 reward plan chosen for each.
   repeated RewardPlanBin reward_plans = 14;
-  // The extra or upgrade product was bought, as official `is_extra_paid_reward_taken`.
+  // The extra or upgrade product was bought.
   bool extra_taken = 15;
 }
 
@@ -57,7 +57,7 @@ message MissionBin {
   uint32 status = 2;
 }
 
-// The `feature-shop/recharge` part; modelled on the official `PlayerRechargeCompBin`.
+// The `feature-shop/recharge` part.
 message RechargeCompBin {
   // Ascending config id.
   repeated CardBin cards = 1;

@@ -46,7 +46,7 @@ fn on_change_world_to_single_mode(
     _: ChangeWorldToSingleModeReq,
 ) -> ChangeWorldToSingleModeRsp {
     let retcode = back(world, ctx);
-    // Official fills the time only on a refusal.
+    // The time is filled only on a refusal.
     let quit_mp_valid_time = if retcode.is_success() {
         0
     } else {
@@ -68,16 +68,18 @@ fn back(world: &mut World, ctx: &HandlerCtx) -> Retcode {
             defer(world, move |cx| {
                 go_home(cx, uid, QuitReason::BACK_TO_MY_WORLD)
             });
+
             Retcode::SUCC
         }
         Ok(Back::QuitHome) => {
             let uid = ctx.uid;
             let back = TransferReason::TeamBack;
             defer(world, move |cx| super::home::leave_home(cx, uid, back));
+
             Retcode::SUCC
         }
         Ok(Back::Stay) => Retcode::SUCC,
-        // Official `onChangeWorldToSingleModeReq` answers every refusal the same.
+        // Every refusal answers the same code.
         Ok(Back::ToSingle) => match to_single(world, ctx.uid) {
             Ok(()) => Retcode::SUCC,
             Err(_) => Retcode::MP_QUIT_MP_INVALID,
@@ -97,11 +99,13 @@ fn on_scene_kick_player(
         target_uid: req.target_uid,
         ..SceneKickPlayerRsp::default()
     };
+
     if let Err(retcode) = can_kick(world, ctx.uid, target) {
         return rsp(retcode);
     }
 
     kick(world, ctx.uid, target, QuitReason::KICK_BY_HOST);
+
     rsp(Retcode::SUCC)
 }
 
@@ -111,6 +115,7 @@ fn kick(world: &mut World, host: Uid, target: Uid, reason: QuitReason) {
         target_uid: target.0,
         ..SceneKickPlayerNotify::default()
     };
+
     send(world, Recipient::Player(target), quit(reason));
     send(world, Recipient::World { except: None }, kicked);
 
@@ -119,11 +124,12 @@ fn kick(world: &mut World, host: Uid, target: Uid, reason: QuitReason) {
         reason: TransferReason::TeamKick,
         from: ArrivalFrom::Elsewhere,
     };
+
     let home = LeaveReason::Transfer(Target::Own(back));
     defer(world, move |cx| leave_world(cx, target, home));
 }
 
-/// Official `kickPlayer(KICK_BY_PLAY)` after `checkKickPlayer`, for world-scene's transfer guard.
+/// Kicks `target` for world-scene's transfer guard, once the kick check passes.
 pub(crate) fn kick_by_play(world: &mut World, target: Uid) {
     let owner = world.resource::<WorldState>().owner;
     if let Err(retcode) = can_kick(world, owner, target) {
@@ -133,7 +139,7 @@ pub(crate) fn kick_by_play(world: &mut World, target: Uid) {
     kick(world, owner, target, QuitReason::KICK_BY_PLAY);
 }
 
-/// The host asked for single mode with guests here; official `quit_mp_begin_time_`.
+/// The host asked for single mode with guests here.
 #[derive(Resource, Debug)]
 struct QuitMpPending;
 
@@ -148,6 +154,7 @@ pub(crate) fn dissolve(cx: &mut WorldCx<'_>, reason: LeaveReason) {
         LeaveReason::Transfer(Target::Home(_)) => QuitReason::KICK_BY_HOST_ENTER_HOME,
         _ => QuitReason::KICK_BY_HOST_LOGOUT,
     };
+
     let guests: Vec<Uid> = cx
         .world
         .resource::<PlayerIndex>()
@@ -156,7 +163,7 @@ pub(crate) fn dissolve(cx: &mut WorldCx<'_>, reason: LeaveReason) {
         .filter(|uid| *uid != host)
         .collect();
 
-    // Official's host leaves its scene before its guests go, so its bans land while they stay.
+    // The host is punished first, while its guests still stay.
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     if !reason.forgives_quit() {
         crate::seam::bounce_conjuring::punish_host(cx.world, host);
@@ -166,6 +173,7 @@ pub(crate) fn dissolve(cx: &mut WorldCx<'_>, reason: LeaveReason) {
     for guest in guests {
         go_home(cx, guest, quit);
     }
+
     cx.world.remove_resource::<Dissolving>();
 }
 
@@ -182,7 +190,7 @@ fn quit(reason: QuitReason) -> PlayerQuitFromMpNotify {
     PlayerQuitFromMpNotify { reason, ..PlayerQuitFromMpNotify::default() }
 }
 
-/// Official `changeMyWorldToSingleMode`: single at once when alone, else kick every guest first.
+/// Turns single at once when alone, else kicks every guest first.
 pub(crate) fn to_single(world: &mut World, host: Uid) -> Result<(), Retcode> {
     let now = world.resource::<WallClock>().now();
     match quit_mp(world, now)? {
@@ -191,6 +199,7 @@ pub(crate) fn to_single(world: &mut World, host: Uid) -> Result<(), Retcode> {
             for guest in guests {
                 kick(world, host, guest, QuitReason::KICK_BY_HOST_LOGOUT);
             }
+
             world.insert_resource(QuitMpPending);
         }
     }
@@ -198,7 +207,7 @@ pub(crate) fn to_single(world: &mut World, host: Uid) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Official `internalQuitMpMode`; nothing closes the session, the client reconnects on its own.
+/// Nothing closes the session: the client reconnects on its own.
 fn quit_now(world: &mut World, host: Uid) {
     set_mode(world, WorldMode::Single);
     notify_mp_mode(world, Recipient::World { except: None });
@@ -214,6 +223,7 @@ fn quit_now(world: &mut World, host: Uid) {
         reason: ClientReconnectReason::QUIT_MP,
         ..ClientReconnectNotify::default()
     };
+
     send(world, host, reconnect);
 }
 
@@ -222,16 +232,18 @@ pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
     if key.kind != WorldKind::Big {
         return;
     }
+
     // The idle world is reused on the owner's next login, so it must not wake up multiplayer.
     if key.owner == uid {
         world.remove_resource::<QuitMpPending>();
         if world.contains_resource::<WorldState>() {
             set_mode(world, WorldMode::Single);
         }
+
         return;
     }
 
-    // Official `playerLeave` follows only a world enter; an unentered slot waits for its timer.
+    // A leave line follows only a world enter, and an unentered slot waits for its timer.
     if left_unentered(world, uid) {
         refresh_facts(world);
         rescale_monsters(world);
@@ -250,10 +262,11 @@ pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
             share_grown_field(world, player, &grown);
         }
     }
+
     finish_quit(world, key.owner);
 }
 
-/// Official `onWorldPlayerChangeEvent`: a pending quit ends once the host is alone.
+/// A pending quit ends once the host is alone.
 fn finish_quit(world: &mut World, host: Uid) {
     let index = world.resource::<PlayerIndex>();
     let alone = index.len() == 1 && index.get(host).is_some();
@@ -313,7 +326,9 @@ mod tests {
         for uid in guests {
             testing::player(&mut world, &registry, *uid, SceneKind::BigWorld);
         }
+
         set_mode(&mut world, WorldMode::Multi);
+
         (registry, world)
     }
 
@@ -324,8 +339,10 @@ mod tests {
         if world.get_entity(player).is_ok() {
             world.despawn(player);
         }
+
         testing::sent(world);
         left(world, KEY, uid);
+
         testing::sent(world)
     }
 
@@ -354,6 +371,7 @@ mod tests {
             let line = hint(&world, uid, Hint::LeaveWorld);
             assert_eq!(sent, &[(everyone.clone(), line.into())]);
         }
+
         let left_world = testing::emitted::<PlayerLeftWorld>(&mut world, &registry);
         let expected = [GUEST, second].map(|uid| PlayerLeftWorld { host: HOST, uid });
         assert_eq!(left_world, expected);
@@ -370,6 +388,7 @@ mod tests {
         world.get_mut::<PlayerCard>(guest).unwrap().0.nickname = "Guest".into();
         crate::coop::arrived(world, GUEST);
         testing::sent(world);
+
         guest
     }
 
@@ -379,6 +398,7 @@ mod tests {
         open_shen_ecs::prelude::fire_due(world, &mut |_| {});
         let mut sent = testing::sent(world);
         sent.retain(|(_, packet)| packet.kind() == MessageKind::PlayerPreEnterMpNotify);
+
         sent
     }
 
@@ -390,6 +410,7 @@ mod tests {
             ..PlayerPreEnterMpNotify::default()
         };
         let others = Recipient::World { except: Some(GUEST) };
+
         vec![(others, timeout.into())]
     }
 
@@ -451,11 +472,13 @@ mod tests {
                 .collect(),
             ..TeamPreset::default()
         };
+
         let teams = Teams {
             presets: [(TeamId::FIRST, preset)].into(),
             current: TeamId::FIRST,
             ..Teams::default()
         };
+
         world.entity_mut(host).insert(teams);
         for (slot, avatar) in (0..).zip(&team[..2]) {
             let weapon_id = EntityId::new(EntityCategory::Weapon, u32::from(slot) + 1).unwrap();
@@ -463,9 +486,11 @@ mod tests {
                 .entity_mut(*avatar)
                 .insert(OnField { slot, weapon_id });
         }
+
         world.entity_mut(team[0]).insert(CurrentAvatar);
         let active = ActiveTeam { avatars: team.clone(), current: team[0] };
         world.entity_mut(host).insert(active);
+
         (host, team)
     }
 
@@ -506,6 +531,7 @@ mod tests {
             reason: ClientReconnectReason::QUIT_MP,
             ..ClientReconnectNotify::default()
         };
+
         assert_eq!(sent[2], (host, reconnect.into()));
         assert_eq!(world.resource::<WorldState>().mode, WorldMode::Single);
     }
@@ -625,6 +651,7 @@ mod tests {
             Packet::PlayerEnterSceneNotify(notify) => Some(notify.enter_reason),
             _ => None,
         });
+
         assert_eq!(reason, Some(TransferReason::TeamBack.code()));
         assert_eq!(coop.harness.world(GUEST.0).key(), big(GUEST));
         assert_eq!(mode(&coop).await, WorldMode::Multi);
@@ -643,6 +670,7 @@ mod tests {
             Packet::ChangeWorldToSingleModeRsp(rsp) => Some(rsp.retcode),
             _ => None,
         });
+
         assert_eq!(rsp, Some(Retcode::SUCC.0));
         assert_eq!(quit_reason(&packets), Some(QuitReason::BACK_TO_MY_WORLD));
         let (target, _, _) = coop.transferred(9, GUEST).await;
@@ -665,6 +693,7 @@ mod tests {
         let Some(Packet::SceneEntityDisappearNotify(gone)) = packets.last() else {
             unreachable!()
         };
+
         assert!(!gone.entity_list.is_empty());
         let (target, _, _) = coop.transferred(9, GUEST).await;
         assert_eq!(target.target, home());
@@ -689,6 +718,7 @@ mod tests {
                 _ => {}
             }
         }
+
         assert_eq!(retcode, Some(Retcode::SUCC.0));
         assert_eq!(quit, Some(QuitReason::KICK_BY_HOST_LOGOUT));
 
@@ -706,6 +736,7 @@ mod tests {
             target_uid: GUEST.0,
             ..SceneKickPlayerReq::default()
         };
+
         coop.harness.gate.send_packet(7, kick.into(), 10);
         let (mut retcode, mut quit) = (None, None);
         while retcode.is_none() || quit.is_none() {
@@ -717,6 +748,7 @@ mod tests {
                 _ => {}
             }
         }
+
         assert_eq!(retcode, Some(Retcode::SUCC.0));
         assert_eq!(quit, Some(QuitReason::KICK_BY_HOST));
         let (target, _, _) = coop.transferred(9, GUEST).await;
@@ -731,6 +763,7 @@ mod tests {
             target_uid: GUEST.0,
             ..SceneKickPlayerReq::default()
         };
+
         coop.harness.gate.send_packet(7, kick.into(), 10);
 
         let (target, blob, version) = coop.transferred(9, GUEST).await;
@@ -740,6 +773,7 @@ mod tests {
             Packet::PlayerEnterSceneNotify(notify) => Some(notify.enter_reason),
             _ => None,
         });
+
         assert_eq!(reason, Some(TransferReason::TeamKick.code()));
         assert_eq!(coop.harness.world(GUEST.0).key(), big(GUEST));
         coop.shutdown().await;
@@ -761,6 +795,7 @@ mod tests {
                 _ => {}
             }
         }
+
         assert_eq!(retcode, Some(Retcode::SUCC.0));
         assert_eq!(quit, Some(QuitReason::KICK_BY_HOST_LOGOUT));
 
@@ -790,6 +825,7 @@ mod tests {
             Packet::PlayerEnterSceneNotify(notify) => Some(notify.enter_scene_token),
             _ => None,
         });
+
         let token = token.unwrap();
         for request in [
             Packet::from(EnterSceneReadyReq {
@@ -803,6 +839,7 @@ mod tests {
         ] {
             coop.harness.gate.send_packet(10, request, 3);
         }
+
         let last = MessageKind::SceneInitFinishRsp;
         let burst = coop.harness.gate.packets_until(10, last).await;
         let to_host: Vec<(Recipient, Packet)> = burst
@@ -852,6 +889,7 @@ mod tests {
                 _ => {}
             }
         }
+
         assert_eq!(quit, Some(QuitReason::KICK_BY_HOST_LOGOUT));
         let (target, _, _) = coop.transferred(9, GUEST).await;
         assert_eq!(target.target, home());
@@ -878,6 +916,7 @@ mod tests {
                 agree_slots(world, now),
             )
         });
+
         let full = (
             true,
             Judgement::Refuse(Reason::ALLOW_ENTER_PLAYER_FULL),
@@ -889,6 +928,7 @@ mod tests {
             let present = world.resource::<PlayerIndex>().get(GUEST).is_some();
             (present, world.resource::<WorldState>().mode)
         });
+
         assert_eq!(gone.await, (false, WorldMode::Multi));
         coop.shutdown().await;
     }

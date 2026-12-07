@@ -1,14 +1,14 @@
-//! Login burst ranks: 100 times the official player component's construction index.
+//! Login burst ranks: each component's notifies go out in rank order, in steps of 100.
 
 use open_shen_ecs::prelude::LoginRank;
 
-/// `notifyAllData` sends `PlayerDataNotify` before the component loop, so basic comes first.
+/// `PlayerDataNotify` goes before every other component's notifies, so basic comes first.
 pub const RANK_BASIC: LoginRank = LoginRank(100);
 pub const RANK_ITEM: LoginRank = LoginRank(400);
 pub const RANK_AVATAR: LoginRank = LoginRank(500);
 /// No 3.4 component: a held player's live fight props, after the avatar burst's snapshot.
 pub const RANK_COMBAT: LoginRank = LoginRank(550);
-/// Not the official 300: the team notifies need the avatars before them.
+/// After the avatars, not at 300: the team notifies need the avatars before them.
 pub const RANK_SCENE: LoginRank = LoginRank(600);
 pub const RANK_QUEST: LoginRank = LoginRank(700);
 pub const RANK_TALK: LoginRank = LoginRank(800);
@@ -128,11 +128,13 @@ mod tests {
         for &(rank, name) in registrations {
             registrar.login_notify(rank, hook(name));
         }
+
         let registry = registrar.finish().unwrap();
         let mut world = World::new();
         world.init_resource::<Order>();
         let player = world.spawn_empty().id();
         registry.run_login_burst(&mut world, player);
+
         world.remove_resource::<Order>().unwrap().0
     }
 

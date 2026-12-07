@@ -91,6 +91,7 @@ pub(crate) fn split(rsp: GetGlobalActivityRsp) -> Calendar {
         #[cfg(feature = "feature-shop")]
         seasons: Vec::new(),
     };
+
     for entry in rsp.entries {
         match entry.kind {
             #[cfg(feature = "feature-activity")]
@@ -206,6 +207,7 @@ pub(crate) async fn fetch_retrying(
             () = tokio::time::sleep(pause) => {}
             () = &mut stop => return None,
         }
+
         pause = (pause * 2).min(RETRY_PAUSE_CAP);
     }
 }
@@ -229,6 +231,7 @@ pub(crate) fn refresh(world: &mut World) {
     if let Some(CalendarFetch(earlier)) = world.remove_resource::<CalendarFetch>() {
         earlier.cancel();
     }
+
     world.insert_resource(CalendarFetch(superseded.clone()));
 
     // Deferred for the env: shutdown waits on this task, so it must end on the game's stop.
@@ -244,6 +247,7 @@ pub(crate) fn refresh(world: &mut World) {
                     () = superseded.cancelled() => {}
                 }
             };
+
             fetch_retrying(&broker, &context, stop).await
         };
 
@@ -308,6 +312,7 @@ mod tests {
             params: vec![20],
             ..EntryConditionBin::default()
         }];
+
         banner.payload = vec![8, 1];
         let rsp = GetGlobalActivityRsp {
             revision: 4,
@@ -325,6 +330,7 @@ mod tests {
             conditions: vec![(3, vec![20])],
             payload: vec![8, 1],
         };
+
         assert_eq!(calendar.revision, 4);
         assert_eq!(calendar.banners, [expected]);
     }
@@ -346,6 +352,7 @@ mod tests {
             params: vec![40],
             ..EntryConditionBin::default()
         }];
+
         let rsp = GetGlobalActivityRsp {
             revision: 4,
             entries: vec![activity, entry(2, 7), entry(3, 9)],
@@ -362,6 +369,7 @@ mod tests {
             conditions: vec![(14, vec![40])],
             payload: Vec::new(),
         };
+
         assert_eq!(calendar.activities, [expected]);
     }
 
@@ -419,9 +427,11 @@ mod tests {
             if let Some(last) = last {
                 gaps.push(last.elapsed().as_secs());
             }
+
             last = Some(Instant::now());
             fetch.reply(&answered(Retcode::FAIL, 0)).await.unwrap();
         }
+
         let fetch = next_fetch(&mut fetches).await;
         gaps.push(last.unwrap().elapsed().as_secs());
         fetch.reply(&answered(Retcode::SUCC, 6)).await.unwrap();
@@ -543,6 +553,7 @@ mod tests {
                 .get_resource::<AppliedRevision>()
                 .map(|applied| applied.0)
         });
+
         let applied = applied.await.unwrap();
 
         assert_eq!(applied, Some(9));

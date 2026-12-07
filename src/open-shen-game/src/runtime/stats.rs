@@ -231,6 +231,7 @@ mod tests {
         fn register_counter(&self, key: &Key, _: &Metadata<'_>) -> Counter {
             let mut counters = self.0.lock().unwrap();
             let name = key.name().to_owned();
+
             Counter::from_arc(counters.entry(name).or_default().clone())
         }
 
@@ -265,6 +266,7 @@ mod tests {
             disappears: 0,
             slow_ticks: 1,
         };
+
         metrics::with_local_recorder(&counters, || aoi_growth(&mut seen, &first));
         assert_eq!(aoi_counters(&counters), [3, 1, 10, 0, 1]);
 
@@ -275,10 +277,12 @@ mod tests {
             disappears: 4,
             slow_ticks: 1,
         };
+
         metrics::with_local_recorder(&counters, || {
             aoi_growth(&mut seen, &second);
             aoi_growth(&mut seen, &second);
         });
+
         assert_eq!(aoi_counters(&counters), [5, 1, 12, 4, 1]);
     }
 }

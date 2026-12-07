@@ -97,8 +97,10 @@ fn decode_with(
         warn!("save of {} has envelope format {}", uid.0, data.format);
         return Err(EnvelopeError::NewerFormat { stored: data.format, current });
     }
+
     let mut envelope = envelope_of(data.parts)?;
     run_steps(uid, &mut envelope, data.format, steps, current)?;
+
     Ok(envelope)
 }
 
@@ -120,6 +122,7 @@ fn run_steps(
             return Err(EnvelopeError::FormatStep { from, message });
         }
     }
+
     Ok(())
 }
 
@@ -151,6 +154,7 @@ pub fn encode_block(groups: &BlockGroups) -> Vec<u8> {
         groups,
         ..BlockData::default()
     };
+
     data.encode_to_vec()
 }
 
@@ -161,6 +165,7 @@ pub fn decode_block(uid: Uid, bytes: &[u8]) -> Result<BlockGroups, EnvelopeError
         warn!("block of {} has format {}", uid.0, data.format);
         return Err(EnvelopeError::NewerBlockFormat { stored: data.format, current: BLOCK_FORMAT });
     }
+
     let mut groups = BlockGroups::new();
     for group in data.groups {
         groups.insert(GroupId(group.group_id), envelope_of(group.parts)?);
@@ -195,6 +200,7 @@ pub fn decode_home(owner: Uid, bytes: &[u8]) -> Result<SaveEnvelope, EnvelopeErr
         warn!("home of {} has format {}", owner.0, data.format);
         return Err(EnvelopeError::NewerHomeFormat { stored: data.format, current: HOME_FORMAT });
     }
+
     envelope_of(data.parts)
 }
 
@@ -229,6 +235,7 @@ mod tests {
                 .components
                 .insert(tag.to_owned(), part(schema, data));
         }
+
         envelope
     }
 
@@ -305,6 +312,7 @@ mod tests {
         envelope
             .components
             .insert("player-core/profile".to_owned(), basic);
+
         Ok(())
     }
 
@@ -322,6 +330,7 @@ mod tests {
     fn stored_at(format: u32, envelope: &SaveEnvelope) -> Vec<u8> {
         let mut data = PlayerData::decode(encode_player(envelope).as_slice()).unwrap();
         data.format = format;
+
         data.encode_to_vec()
     }
 

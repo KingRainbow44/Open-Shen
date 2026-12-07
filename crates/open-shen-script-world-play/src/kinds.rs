@@ -34,6 +34,7 @@ fn set_handball_ball(
     let gallery = find(cx, gallery_id, GalleryKind::Handball)?;
     let (pos, rot) = (vector("pos", &pos)?, vector("rot", &rot)?);
     handball::set_ball(cx.world, gallery, pos, rot).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -50,6 +51,7 @@ fn coin_collect_skill_info(
             name: "uid",
             message: format!("{uid} chose no skill"),
         })?;
+
     let data = cx.world.resource::<GameData>().0.clone();
     let row = data
         .activity()
@@ -67,7 +69,7 @@ fn coin_collect_skill_info(
     ])
 }
 
-/// Official reads `stage` only into its log; a failed roll is `{}`.
+/// A failed roll answers `{}`.
 fn instable_spray_buffs(cx: &mut ScriptCx, gallery_id: u32) -> Result<Vec<u32>, ScriptError> {
     let gallery = find(cx, gallery_id, GalleryKind::InstableSpray)?;
     instable_spray::do_buff_gacha(cx.world, gallery).ok_or_else(|| ScriptError::BadArgument {
@@ -90,7 +92,7 @@ fn instable_spray_sgv(cx: &mut ScriptCx, buff_id: u32) -> Result<String, ScriptE
     Ok(row.sgv.clone())
 }
 
-/// Official `SceneGalleryComp::findGallery<T>` on the context's scene.
+/// The gallery of `kind` and `gallery_id` in the context's scene.
 fn find(cx: &ScriptCx, gallery_id: u32, kind: GalleryKind) -> Result<Entity, ScriptError> {
     gallery::find(cx.world, cx.frame.scene, GalleryId(gallery_id))
         .filter(|gallery| {
@@ -104,7 +106,7 @@ fn find(cx: &ScriptCx, gallery_id: u32, kind: GalleryKind) -> Result<Entity, Scr
         })
 }
 
-/// `{x, y, z}` with every axis, as official `getTableValue` reads the three.
+/// `{x, y, z}`, and a table missing an axis is refused.
 fn vector(name: &'static str, table: &Table) -> Result<Vec3, ScriptError> {
     let axis = |axis: &str| -> Result<f32, ScriptError> {
         let value: Option<f32> = table
@@ -140,6 +142,7 @@ mod tests {
             pos: Vec3::new(1.0, 2.5, 3.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
         };
+
         assert_eq!(ball.0, Some(place));
     }
 

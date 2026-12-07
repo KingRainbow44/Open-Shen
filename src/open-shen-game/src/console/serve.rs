@@ -21,7 +21,7 @@ use tracing::debug;
 use super::commands;
 use super::exec::exec;
 use super::handle::{Console, LineCall};
-use crate::runtime::{RuntimeEnv, WorldError};
+use crate::runtime::{RuntimeEnv, WorldError, WorldHandle};
 
 /// How often the region's command table is fetched from node.
 const REFRESH_EVERY: Duration = Duration::from_secs(30);
@@ -56,6 +56,7 @@ async fn serve(console: Arc<Console>, mut subjects: Subjects, stop: Cancellation
     let tasks = TaskTracker::new();
     let mut refresh = tokio::time::interval(REFRESH_EVERY);
     refresh.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
     loop {
         let console = console.clone();
         tokio::select! {
@@ -74,6 +75,7 @@ async fn serve(console: Arc<Console>, mut subjects: Subjects, stop: Cancellation
             }
         }
     }
+
     tasks.close();
     tasks.wait().await;
 }
@@ -87,12 +89,15 @@ async fn on_command(env: &RuntimeEnv, request: Request<AdminCommandReq, AdminCom
         },
         Err(error) => error.to_command_rsp(),
     };
+
     if let Err(error) = request.reply(&reply).await {
         debug!("admin command reply dropped: {error}");
     }
 }
 
-/// On the world holding `uid`; a player who left is `NotHere`, so the router locates again.
+/// Runs the op on the world holding `uid`.
+///
+/// A player who left is `NotHere`, so the router locates again.
 pub(crate) async fn command(
     env: &RuntimeEnv,
     request: &AdminCommandReq,
@@ -140,6 +145,7 @@ async fn on_run(console: &Console, request: Request<RunCommandReq, RunCommandRsp
         },
         Err(error) => error.to_run_rsp(),
     };
+
     if let Err(error) = request.reply(&reply).await {
         debug!("admin run reply dropped: {error}");
     }
@@ -165,18 +171,19 @@ pub(crate) async fn run(
     console.outcome(call).await.0
 }
 
-/// One notify per world, to every player in it; a world that stopped meanwhile is skipped.
+/// Sends one notify per world to every player in it, skipping a world stopped meanwhile.
 async fn announce_to_all(env: &RuntimeEnv, announce: &ServerAnnounce) {
     let notify = announce_notify(announce, env.clock.now());
     let mut worlds = Vec::new();
     for (_, entry) in env.login.locator.entries() {
         if !worlds
             .iter()
-            .any(|seen: &crate::runtime::WorldHandle| seen.id() == entry.world.id())
+            .any(|seen: &WorldHandle| seen.id() == entry.world.id())
         {
             worlds.push(entry.world);
         }
     }
+
     for world in worlds {
         let notify = notify.clone();
         let sent = world
@@ -201,6 +208,7 @@ pub(crate) fn announce_notify(announce: &ServerAnnounce, now: UnixMillis) -> Ser
         count_down_frequency: 1,
         ..AnnounceData::default()
     };
+
     ServerAnnounceNotify {
         announce_data_list: vec![data],
         ..ServerAnnounceNotify::default()
@@ -253,6 +261,7 @@ mod tests {
             finish_cond: vec![QuestContent { kind, ..QuestContent::default() }],
             ..SubQuestRow::default()
         };
+
         let later = TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into());
         let subs = vec![
             step(90101, 901, TypeName::Known(QuestContentType::FinishPlot)),
@@ -267,6 +276,7 @@ mod tests {
         );
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_quest(quests);
+
         pack
     }
 
@@ -314,6 +324,7 @@ mod tests {
         let [json] = blocked.as_slice() else {
             panic!("one json line expected, got {blocked:?}");
         };
+
         assert!(json.contains(r#""mains":1"#), "{json}");
         assert!(json.contains(r#""startable":0"#), "{json}");
         assert!(json.contains(r#""main":902"#), "{json}");
@@ -363,6 +374,7 @@ mod tests {
             seconds: 30,
             ..ServerAnnounce::default()
         };
+
         let broker = &harness.env.broker;
         let topic = broker.topic(&game::SERVER_ANNOUNCE);
 
@@ -378,6 +390,7 @@ mod tests {
                 reached.push(session);
             }
         }
+
         reached.sort_unstable();
         assert_eq!(reached, [1, 2]);
         stop.cancel();
@@ -398,6 +411,7 @@ mod tests {
         let [data] = notify.announce_data_list.as_slice() else {
             panic!("one announcement expected");
         };
+
         assert_eq!(data.config_id, 77);
         assert_eq!(data.center_system_text, "Restart in five minutes");
         assert_eq!(data.count_down_text, "Restart in five minutes");

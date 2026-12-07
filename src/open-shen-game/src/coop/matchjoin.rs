@@ -24,7 +24,7 @@ use crate::multi::mp::enterable;
 use crate::runtime::{RuntimeEnv, defer};
 use crate::save::{LeaveReason, leave_world};
 
-/// The executors of 071's match join intents.
+/// The executors of the match feature's join intents.
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(|world, SetWorldMpMode { host }| set_world_mp_mode(world, host));
     r.on_intent(pre_approve_guests);
@@ -38,13 +38,14 @@ fn pre_approve_guests(world: &mut World, intent: PreApproveGuests) {
     }
 }
 
-/// Official `onGuestUnitAgreedResultNotify`: the guest's apply checks, then its host is asked.
+/// Checks the guest may still apply, then asks its host.
 fn join_host_world(world: &mut World, intent: JoinHostWorld) {
     let JoinHostWorld { uid, host, match_type } = intent;
     let Some(guest) = world.resource::<PlayerIndex>().get(uid) else {
         debug!("matched {uid} left before joining {host}");
         return;
     };
+
     if let Err(retcode) = guest_can_still_join(world, guest, host) {
         debug!("matched {uid} may not join {host} ({retcode:?}), stays home");
         agreed_result(world, intent, Reason::SELF_MP_UNAVAILABLE);
@@ -58,6 +59,7 @@ fn join_host_world(world: &mut World, intent: JoinHostWorld) {
         guest_world_level: world_level(world, guest),
         ..MpMatchJoinReq::default()
     };
+
     defer(world, move |cx| {
         let env = cx.env().clone();
         cx.env()
@@ -72,18 +74,20 @@ async fn ask_host(env: &RuntimeEnv, join: JoinHostWorld, req: MpMatchJoinReq) {
         debug!("matched {} left before {} answered", join.uid, join.host);
         return;
     };
+
     if let Err(error) = world.run(move |cx| answered(cx.world, join, reason)).await {
         debug!("match join answer for {} not delivered: {error}", join.uid);
     }
 }
 
-/// Agent: official answers nothing when the host is gone; this guest hears the refusal.
+/// A gone host answers the guest with a refusal instead of silence.
 async fn host_answer(env: &RuntimeEnv, req: &MpMatchJoinReq) -> Reason {
     let (guest, host) = (Uid(req.guest_uid), Uid(req.host_uid));
     let context = Context::for_player(guest);
     let Some(game) = locate(env, host, &context).await else {
         return Reason::TARGET_SCENE_CANNOT_ENTER;
     };
+
     let route = env.broker.route_to(&game::MP_MATCH_JOIN, game);
     let asked = env
         .broker
@@ -99,7 +103,7 @@ async fn host_answer(env: &RuntimeEnv, req: &MpMatchJoinReq) -> Reason {
     }
 }
 
-/// Why the host refused a matched guest, in official check order.
+/// Why the host refused a matched guest, in check order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HostRefusal {
     NotInOwnWorld,
@@ -127,7 +131,7 @@ pub(super) async fn serve_match_join(env: &RuntimeEnv, req: MpMatchJoinReq) -> M
     MpMatchJoinRsp { reason: reason.0, ..MpMatchJoinRsp::default() }
 }
 
-/// Official `onPlayerApplyEnterMpAfterMatchAgreedNotify`; a pass lets the guest in for `enter_ttl`.
+/// Checks the matched guest, and a pass lets it in for `enter_ttl`.
 fn host_answers(world: &mut World, req: &MpMatchJoinReq) -> Reason {
     let (guest, host) = (Uid(req.guest_uid), Uid(req.host_uid));
     if let Err(refusal) = host_refusal(world, req) {
@@ -147,7 +151,7 @@ fn host_answers(world: &mut World, req: &MpMatchJoinReq) -> Reason {
     Reason::SUCC
 }
 
-/// Not checked: the match server id (one multi) and the data version (official config, off).
+/// Not checked: the match server id (one multi) and the data version.
 fn host_refusal(world: &World, req: &MpMatchJoinReq) -> Result<(), HostRefusal> {
     let host = Uid(req.host_uid);
     let owner = world.resource::<WorldState>().owner;
@@ -155,13 +159,16 @@ fn host_refusal(world: &World, req: &MpMatchJoinReq) -> Result<(), HostRefusal> 
     let Some(player) = player.filter(|_| owner == host) else {
         return Err(HostRefusal::NotInOwnWorld);
     };
+
     let target = world.get::<MatchState>(player).and_then(MatchState::target);
     let Some(target) = target else {
         return Err(HostRefusal::NotMatching);
     };
+
     if target.match_type() != MatchType(req.match_type) {
         return Err(HostRefusal::OtherMatchType);
     }
+
     enterable(world, player).map_err(HostRefusal::NotEnterable)?;
 
     let now = world.resource::<WallClock>().now();
@@ -172,6 +179,7 @@ fn host_refusal(world: &World, req: &MpMatchJoinReq) -> Result<(), HostRefusal> 
     if players + allowed >= MAX_WORLD_PLAYERS {
         return Err(HostRefusal::AllowancesFull);
     }
+
     if world_level(world, player) > req.guest_world_level {
         return Err(HostRefusal::GuestWorldLevelLower);
     }
@@ -186,6 +194,7 @@ fn answered(world: &mut World, join: JoinHostWorld, mut reason: Reason) {
         debug!("matched {uid} left before {host} answered");
         return;
     };
+
     if reason == Reason::SUCC
         && let Err(retcode) = guest_can_still_join(world, guest, host)
     {
@@ -214,6 +223,7 @@ pub fn pre_approve(
     if world.resource::<WorldState>().owner != host {
         return Err(Retcode::MP_OWNER_NOT_ENTER);
     }
+
     let now = world.resource::<WallClock>().now();
     let players = world.resource::<PlayerIndex>().len();
     let reserved = world
@@ -227,10 +237,11 @@ pub fn pre_approve(
     for guest in guests {
         allowed.allow(*guest, until);
     }
+
     Ok(())
 }
 
-/// Official `onHostUnitMatchSucc`: a single world of its host turns multiplayer, the host jumps.
+/// Turns a single world of its host multiplayer, and the host jumps.
 pub fn set_world_mp_mode(world: &mut World, host: Uid) {
     let state = world.resource::<WorldState>();
     let present = world.resource::<PlayerIndex>().get(host).is_some();
@@ -238,6 +249,7 @@ pub fn set_world_mp_mode(world: &mut World, host: Uid) {
         warn!("{host} matched while not in its own world, the world stays as it is");
         return;
     }
+
     if state.mode == WorldMode::Single {
         to_multi(world, host);
         crate::seam::refresh_facts(world);
@@ -280,6 +292,7 @@ mod tests {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+
         (registry, world, host)
     }
 
@@ -414,6 +427,7 @@ mod tests {
     fn hosting_world() -> (Arc<Registry>, World, Entity) {
         let (registry, mut world, host) = host_world();
         hosting(&mut world, host);
+
         (registry, world, host)
     }
 
@@ -516,7 +530,9 @@ mod tests {
         let Packet::PlayerMatchAgreedResultNotify(notify) = coop.next(8, kind).await else {
             unreachable!("next stops at the kind");
         };
+
         assert_eq!(notify.target_uid, host.0);
+
         notify.reason
     }
 
@@ -545,6 +561,7 @@ mod tests {
             Packet::PlayerLoginRsp(rsp) => Some((rsp.retcode, rsp.target_uid)),
             _ => None,
         });
+
         assert_eq!(login, Some((Retcode::SUCC.0, HOST.0)));
         coop.shutdown().await;
     }

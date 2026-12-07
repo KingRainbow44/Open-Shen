@@ -54,6 +54,7 @@ async fn send(
                 arrangement: arrangement.clone(),
                 ..PublishBlueprintReq::default()
             };
+
             let published = calls
                 .request_region(uid, &multi::BLUEPRINT_PUBLISH, &request)
                 .await;
@@ -66,6 +67,7 @@ async fn send(
                 share_code: share_code.clone(),
                 ..LookupBlueprintReq::default()
             };
+
             let looked = calls
                 .request_region(uid, &multi::BLUEPRINT_LOOKUP, &request)
                 .await;
@@ -74,6 +76,7 @@ async fn send(
                 warn!("blueprint {share_code} found without its record");
                 return Err(Retcode::FAIL);
             };
+
             Ok(BlueprintReply::Found(Found {
                 owner: Uid(record.owner_uid),
                 placement: Placement {

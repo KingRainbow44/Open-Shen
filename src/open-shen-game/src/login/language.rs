@@ -11,7 +11,7 @@ pub struct ClientLanguage(pub LanguageType);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerCreatedAt(pub UnixMillis);
 
-/// `None` for 0 and for a value the schema does not name, as the official handler refuses both.
+/// `None` for 0 and for a value the schema does not name, both refused by the handler.
 pub(crate) fn language(value: u32) -> Option<LanguageType> {
     let language = LanguageType(i32::try_from(value).ok()?);
     (language != LanguageType::NONE && language.name().is_some()).then_some(language)
@@ -31,6 +31,7 @@ pub(crate) fn on_set_language(
         }
         None => Retcode::FAIL,
     };
+
     PlayerSetLanguageRsp {
         retcode: retcode.0,
         ..PlayerSetLanguageRsp::default()
@@ -60,6 +61,7 @@ mod tests {
             client_seq: ClientSeq(3),
             sent_ms: None,
         };
+
         (world, ctx)
     }
 

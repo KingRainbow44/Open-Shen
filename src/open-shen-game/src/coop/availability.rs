@@ -1,4 +1,4 @@
-//! Official `PlayerMpComp`'s co-op availability, kept as player prop `IS_MP_MODE_AVAILABLE`.
+//! The co-op availability, kept as player prop `IS_MP_MODE_AVAILABLE`.
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::{
@@ -23,29 +23,29 @@ pub(super) fn register(r: &mut Registrar) {
 #[derive(Component)]
 struct Sent;
 
-/// Official `notifyAllData`: sent whether or not it changed.
+/// Sent whether or not it changed.
 fn notify_all(world: &mut World, player: Entity) {
     let available = i64::from(mp_mode_available(world, player).is_ok());
     set_prop_and_notify(world, player, PlayerProp::IsMpModeAvailable, available);
     world.entity_mut(player).insert(Sent);
 }
 
-/// Official GM `QUEST BLOCK UNLOCK`; in memory only, like official GM set values.
+/// The GM `QUEST BLOCK UNLOCK` flag, in memory only, never saved.
 #[derive(Component)]
 pub(crate) struct QuestBlockUnlocked;
 
-/// Official GM `QUEST BLOCK UNLOCK`: co-op stops refusing on the started `isMpBlock` quests.
+/// GM `QUEST BLOCK UNLOCK`: co-op stops refusing on the started `isMpBlock` quests.
 pub(crate) fn unlock_quest_block(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(QuestBlockUnlocked);
     refresh(world, player);
 }
 
-/// Official GM `QUEST BLOCK NORMAL`, which sends no prop flip until the next refresh.
+/// GM `QUEST BLOCK NORMAL`, which sends no prop flip until the next refresh.
 pub(crate) fn normal_quest_block(world: &mut World, player: Entity) {
     world.entity_mut(player).remove::<QuestBlockUnlocked>();
 }
 
-/// Official `refreshMpModeAvailability`: `set_prop` notifies only a flip.
+/// Recomputes the prop, and `set_prop` notifies only a flip.
 fn refresh(world: &mut World, player: Entity) {
     // Before the burst the saved value is stale, and a flip from it would race the login send.
     if world.get::<Sent>(player).is_none() {
@@ -105,6 +105,7 @@ mod tests {
             if let Some(data) = data {
                 world.insert_resource(GameData(Arc::new(data)));
             }
+
             let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
             let react = registry.build_react();
 
@@ -114,6 +115,7 @@ mod tests {
         fn logged_in() -> Self {
             let mut host = Self::placed(testing::registry(), None);
             host.login();
+
             host
         }
 
@@ -169,6 +171,7 @@ mod tests {
             }],
             ..sub
         };
+
         let main = MainQuestRow { id: MainQuestId(901), ..MainQuestRow::default() };
         let quests = QuestTables::new(
             Table::from_rows("mains", vec![main]).unwrap(),
@@ -254,6 +257,7 @@ mod tests {
             refuse_quest_banned_apply: true,
             ..CoopTimes::default()
         };
+
         host.world.insert_resource(times);
         let refused = Err(Retcode::MP_QUEST_BLOCK_MP);
         assert_eq!(guest_can_apply(&host.world, host.player, GUEST), refused);

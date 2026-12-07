@@ -93,6 +93,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     if matches!(reason, LeaveReason::Disconnect(_)) {
         on_disconnect(cx, uid);
     }
@@ -105,6 +106,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         }
         _ => {}
     }
+
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     crate::seam::hide_and_seek::punish_leaver(cx.world, uid, reason);
 
@@ -112,6 +114,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     if cx.key() == own_big_world(uid) && cx.players() > 1 {
         coop::dissolve(cx, reason);
     }
+
     laps.lap("dissolve");
     let mut versions = cx
         .world
@@ -138,6 +141,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         }
         (extracted, _) => extracted,
     };
+
     laps.lap("extract");
     // The `Leaving` hooks' notifies to the leaver go before its session does.
     cx.flush();
@@ -146,15 +150,18 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     if let Some(version) = unlisting {
         mp::on_leave(cx.world, uid, version);
     }
+
     if cx.world.get_entity(player).is_ok() {
         cx.world.despawn(player);
     }
+
     coop::left(cx.world, cx.key(), uid);
     let transferring = close_session(cx, uid, reason);
     let online = login.locator.remove_from(uid, cx.id());
     if reason == LeaveReason::ForeignWrite {
         return published_offline(cx, uid, online);
     }
+
     laps.lap("despawn");
     // The `Leaving` hooks only queue: daily tasks' unregister has to clear its groups first.
     cx.settle();
@@ -178,6 +185,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
             );
         }
     }
+
     laps.lap("saves");
     debug!("leave of {} took {:?}: {laps}", uid.0, laps.total());
     info!("player {} left: {reason:?}", uid.0);
@@ -189,10 +197,12 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         }
         return;
     };
+
     if let (LeaveReason::Transfer(target), Some(session)) = (reason, transferring) {
         let sessions = cx.env().sessions.clone();
         login.begin_transfer(uid, PendingTransfer { session, target }, sessions);
     }
+
     let held = owner_blocks(cx, uid, &versions);
     enter_save_wait(cx.env(), uid, &online, held);
 }
@@ -213,6 +223,7 @@ fn reenter(
         error!("player {} got no peer back: {error}", uid.0);
         return;
     }
+
     if matches!(
         reason,
         LeaveReason::GraceExpired | LeaveReason::Disconnect(_)
@@ -220,9 +231,11 @@ fn reenter(
         cx.world.entity_mut(player).insert(HeldAgain);
         return detach_and_hold(cx, uid);
     }
+
     if !in_scene {
         return;
     }
+
     let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
     if let Err(retcode) = begin_login_enter(cx.world, player, relogin) {
         error!(
@@ -260,6 +273,7 @@ fn wait_entry(
         Some(_) => BlockCoverage::Every,
         None => BlockCoverage::Unacked,
     };
+
     let mut player = None;
     let mut blocks = held.unwrap_or_default();
     for job in jobs {
@@ -278,10 +292,12 @@ fn wait_entry(
             _ => {}
         }
     }
+
     let saving = blocks.values().any(|waiting| !waiting.acked);
     if player.is_none() && !saving {
         return None;
     }
+
     let (version, envelope) = match player {
         Some((version, envelope)) => (version, Some(envelope)),
         None => (DataVersion(0), None),
@@ -309,6 +325,7 @@ fn owner_blocks(
     if cx.key() != big {
         return None;
     }
+
     let store = cx.world.get_resource::<BlockStore>()?;
 
     let mut held = BTreeMap::new();
@@ -320,6 +337,7 @@ fn owner_blocks(
         };
         held.insert(block, waiting);
     }
+
     Some(held)
 }
 
@@ -339,6 +357,7 @@ fn submit_dirty_blocks(cx: &mut WorldCx<'_>, uid: Uid, versions: &mut SaveVersio
             return false;
         }
     };
+
     let submitted = !dirty.is_empty();
 
     for DirtyBlock { block, groups } in dirty {
@@ -351,6 +370,7 @@ fn submit_dirty_blocks(cx: &mut WorldCx<'_>, uid: Uid, versions: &mut SaveVersio
             after_ack: AfterAck::Nothing,
         });
     }
+
     submitted
 }
 
@@ -359,6 +379,7 @@ pub(crate) fn save_blocks(cx: &mut WorldCx<'_>, uid: Uid) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     let mut versions = cx
         .world
         .get::<SaveVersions>(player)
@@ -374,7 +395,7 @@ pub(crate) fn save_blocks(cx: &mut WorldCx<'_>, uid: Uid) {
         .insert((versions, LastSave(now)));
 }
 
-/// Official `PlayerSceneComp::toBin`: a live persistent dungeon into the owner's entry first.
+/// A live persistent dungeon into the owner's entry first.
 pub(crate) fn before_save(cx: &mut WorldCx<'_>, player: Entity) {
     if cx
         .registry
@@ -390,6 +411,7 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     before_save(cx, player);
     let outcome = match cx.registry.snapshot_player(cx.world, player) {
         Ok(outcome) => outcome,
@@ -398,6 +420,7 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
             return;
         }
     };
+
     let now = cx.world.resource::<WallClock>().now();
     let after_ack = offline::after_ack(cx.world, player);
     let mut versions = cx
@@ -423,7 +446,7 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
     cx.env().saves.submit(job);
 }
 
-/// Official saves the finished res collections beside the player for dbgate's token reply.
+/// Saves the finished res collections beside the player for dbgate's token reply.
 fn row_summary(world: &World, player: Entity) -> ProfileSummary {
     ProfileSummary {
         finished_res_collections: open_shen_player_quest::api::finished_res_collections(
@@ -433,13 +456,14 @@ fn row_summary(world: &World, player: Entity) -> ProfileSummary {
     }
 }
 
-/// The official reconnect hold: saved at once, kept in the world until the grace runs out.
+/// The reconnect hold: saved at once, kept in the world until the grace runs out.
 fn hold(cx: &mut WorldCx<'_>, uid: Uid, player: Entity) {
     cx.world.entity_mut(player).remove::<HeldAgain>();
     save_now(cx, uid);
     if cx.registry.plugins().contains(&crate::seam::PLUGIN.name) {
         crate::seam::destroy_created(cx.world, player);
     }
+
     detach_and_hold(cx, uid);
     debug!("player {} disconnected, held for reconnect", uid.0);
 }
@@ -454,6 +478,7 @@ fn detach_and_hold(cx: &mut WorldCx<'_>, uid: Uid) {
     if login.config.reconnect_grace().is_zero() {
         return;
     }
+
     if let Some(world) = login.locator.world_of(uid) {
         login.hold(uid, world);
     }
@@ -477,7 +502,9 @@ fn close_session(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) -> Option<
                 .then_some(session);
         }
     };
+
     cx.env().sessions.kick_session(&session, close);
+
     None
 }
 
@@ -497,13 +524,13 @@ fn node_status(uid: Uid, presence: PlayerPresence, online: &OnlineEntry) -> Play
     status(uid, presence, online.epoch, None)
 }
 
-/// `PlayerLogoutReq` gets no response, as the official handler sends none.
+/// `PlayerLogoutReq` gets no response.
 pub(crate) fn on_logout(world: &mut World, ctx: &HandlerCtx, _: PlayerLogoutReq) {
     let uid = ctx.uid;
     defer(world, move |cx| leave_world(cx, uid, LeaveReason::Logout));
 }
 
-/// Official `onPlayerForceExitReq`: answered, then left as a `CLIENT_REQ` logout.
+/// Answered, then left as a `CLIENT_REQ` logout.
 pub(crate) fn on_force_exit(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -511,16 +538,17 @@ pub(crate) fn on_force_exit(
 ) -> PlayerForceExitRsp {
     let uid = ctx.uid;
     defer(world, move |cx| force_exit(cx, uid));
+
     PlayerForceExitRsp::default()
 }
 
-/// Official runs `doOnDisconnect` before the logout, so the candidate team hears a disconnect.
+/// Disconnects before the logout, so the candidate team hears a disconnect.
 fn force_exit(cx: &mut WorldCx<'_>, uid: Uid) {
     on_disconnect(cx, uid);
     leave_world(cx, uid, LeaveReason::Logout);
 }
 
-/// Official `doOnDisconnect`, for the hooks this server has.
+/// Runs the disconnect hooks this server has.
 fn on_disconnect(cx: &mut WorldCx<'_>, uid: Uid) {
     let dungeon = open_shen_world_dungeon::PLUGIN.name;
     if cx.registry.plugins().contains(&dungeon) {
@@ -588,6 +616,7 @@ mod tests {
             ..SavePlayerRsp::default()
         };
         request.reply(&reply).await.unwrap();
+
         version
     }
 
@@ -771,6 +800,7 @@ mod tests {
             let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
             cx.world.entity_mut(player).insert(Unsavable);
         };
+
         world.run(break_it).await.unwrap();
         harness.env.shutdown.cancel();
         let save_wait = harness.node.next_status().await;
@@ -789,6 +819,7 @@ mod tests {
         registrar.on_player(PlayerPhase::Login, |world, player| {
             world.entity_mut(player).insert(Unsavable);
         });
+
         let config = LoginSaveConfig::default();
         let mut harness = Harness::new(registrar.finish().unwrap(), config).await;
         harness.env.saves.submit(SaveJob {
@@ -800,6 +831,7 @@ mod tests {
             },
             after_ack: AfterAck::Nothing,
         });
+
         let in_flight = harness.dbgate.next_save().await;
         let waiting = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
@@ -811,6 +843,7 @@ mod tests {
             coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         };
+
         harness.env.login.waits.insert(Uid(UID), waiting);
         harness.start_login(7, UID);
         let commit = harness.node.next_commit().await;
@@ -820,6 +853,7 @@ mod tests {
             current_epoch: 7,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&reply).await.unwrap();
         let save_wait = harness.node.next_status().await;
         assert_eq!(
@@ -863,6 +897,7 @@ mod tests {
         registrar.persist(LEVEL);
         registrar.persist(UNSAVABLE);
         registrar.on_player(PlayerPhase::Leaving, leaving);
+
         registrar.finish().unwrap()
     }
 
@@ -874,8 +909,10 @@ mod tests {
         let leave = |cx: &mut WorldCx<'_>| {
             leave_world(cx, Uid(UID), LeaveReason::Logout);
             let present = cx.world.resource::<PlayerIndex>().get(Uid(UID)).is_some();
+
             (present, cx.is_attached(Uid(UID)))
         };
+
         let stayed = harness.world(UID).run(leave).await.unwrap();
         assert_eq!(stayed, (true, true));
         assert!(harness.env.login.locator.get(Uid(UID)).is_some());
@@ -898,6 +935,7 @@ mod tests {
         registrar.init_world(|world, _| {
             world.init_resource::<open_shen_world_combat::SatiationParams>();
         });
+
         let registry = registrar.finish().unwrap();
         let config = LoginSaveConfig::default();
         let preset = scene_three_preset("");
@@ -913,6 +951,7 @@ mod tests {
             let peer = open_shen_world_scene::peer::peer_of(cx.world, Uid(UID));
             (cx.is_attached(Uid(UID)), peer.is_some())
         };
+
         assert_eq!(harness.world(UID).run(entered).await.unwrap(), (true, true));
         assert!(harness.env.login.waits.is_empty());
     }
@@ -924,6 +963,7 @@ mod tests {
         let Packet::DungeonCandidateTeamDismissNotify(notify) = packet else {
             unreachable!()
         };
+
         notify.reason
     }
 
@@ -934,6 +974,7 @@ mod tests {
             reconnect_grace_ms: 0,
             ..LoginSaveConfig::default()
         };
+
         let preset = scene_three_preset("");
         let mut harness = Harness::start(
             built.registry,
@@ -951,15 +992,18 @@ mod tests {
                 avatars: Vec::new(),
                 state: MemberState::Ready,
             };
+
             let team = CandidateTeam {
                 dungeon_id: Some(DungeonId(1)),
                 members: vec![leader],
                 ..CandidateTeam::default()
             };
+
             cx.world.insert_resource(team);
             let reason = LeaveReason::Disconnect(CloseReason::ClientClose);
             leave_world(cx, Uid(UID), reason);
         };
+
         harness.world(UID).run(disconnect).await.unwrap();
 
         assert_eq!(
@@ -988,14 +1032,17 @@ mod tests {
                 avatars: Vec::new(),
                 state: MemberState::Ready,
             };
+
             let team = CandidateTeam {
                 dungeon_id: Some(DungeonId(1)),
                 members: vec![leader],
                 ..CandidateTeam::default()
             };
+
             cx.world.insert_resource(team);
             force_exit(cx, Uid(UID));
         };
+
         harness.world(UID).run(exit).await.unwrap();
 
         assert_eq!(
@@ -1010,6 +1057,7 @@ mod tests {
             reconnect_grace_ms: 2_000,
             ..LoginSaveConfig::default()
         };
+
         let mut harness = Harness::new(aborting(aborts_once), config).await;
         harness.log_in_new(7, UID).await;
         let from = Instant::now();
@@ -1033,6 +1081,7 @@ mod tests {
             reconnect_grace_ms: 2_000,
             ..LoginSaveConfig::default()
         };
+
         let mut harness = Harness::new(aborting(always_aborts), config).await;
         harness.log_in_new(7, UID).await;
         let world = harness.world(UID);
@@ -1059,6 +1108,7 @@ mod tests {
             reconnect_grace_ms: 2_000,
             ..LoginSaveConfig::default()
         };
+
         let mut harness = Harness::new(aborting(always_aborts), config).await;
         harness.log_in_new(7, UID).await;
         close(&harness, 7);
@@ -1145,6 +1195,7 @@ mod tests {
         registrar.on_player(PlayerPhase::Leaving, |world, player| {
             world.despawn(player);
         });
+
         let config = LoginSaveConfig::default();
         let mut harness = Harness::new(registrar.finish().unwrap(), config).await;
         harness.log_in_new(7, UID).await;
@@ -1202,6 +1253,7 @@ mod tests {
             group
                 .components
                 .insert("world-group/group".to_owned(), part);
+
             BlockGroups::from([(GroupId(7), group)])
         }
 
@@ -1219,8 +1271,10 @@ mod tests {
                 let group = store.group(BLOCK, GroupId(7)).cloned();
                 let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
                 let versions = cx.world.get::<SaveVersions>(player).cloned().unwrap();
+
                 (group, versions)
             };
+
             world.run(read).await.unwrap()
         }
 
@@ -1228,6 +1282,7 @@ mod tests {
             let mut harness = born::stock_harness("").await;
             harness.log_in_new(7, UID).await;
             let world = harness.world(UID);
+
             (harness, world)
         }
 
@@ -1240,6 +1295,7 @@ mod tests {
             let [saved] = request.message.blocks.as_slice() else {
                 panic!("one block per save");
             };
+
             let version = saved.data_version;
             let reply = SaveBlocksRsp {
                 retcode: Retcode::SUCC.0,
@@ -1251,7 +1307,9 @@ mod tests {
                 }],
                 ..SaveBlocksRsp::default()
             };
+
             request.reply(&reply).await.unwrap();
+
             version
         }
 
@@ -1266,6 +1324,7 @@ mod tests {
             let [saved] = request.message.blocks.as_slice() else {
                 panic!("one block per save");
             };
+
             assert_eq!((saved.block_id, saved.data_version), (BLOCK.0, 1));
             let blob = open_shen_data::SealedBlob::from_stored(saved.blob.clone());
             assert_eq!(open_block(Uid(UID), &blob).unwrap(), picked());
@@ -1281,6 +1340,7 @@ mod tests {
                 }],
                 ..SaveBlocksRsp::default()
             };
+
             request.reply(&reply).await.unwrap();
             until(|| harness.env.login.waits.get(Uid(UID)).is_none()).await;
         }
@@ -1306,6 +1366,7 @@ mod tests {
                 cx.world.init_resource::<BlockStore>();
                 insert_loaded_blocks(cx.world, vec![(BLOCK, picked())]);
             };
+
             world.run(loaded).await.unwrap();
             harness.dbgate.hold_block_saves();
 
@@ -1329,6 +1390,7 @@ mod tests {
             for row in rows {
                 restarted.dbgate.put_block(row);
             }
+
             restarted.start_login(8, UID);
             restarted.node.commit().await;
             restarted.answer_load(Some(blob), version).await;
@@ -1351,6 +1413,7 @@ mod tests {
                 blob: envelope::seal_block(&foreign).unwrap().as_bytes().to_vec(),
                 ..open_shen_transport::proto::BlockData::default()
             };
+
             harness.dbgate.put_block(row);
             harness.start_login(8, UID);
             harness.node.commit().await;
@@ -1370,6 +1433,7 @@ mod tests {
                 blob: envelope::seal_block(&picked()).unwrap().as_bytes().to_vec(),
                 ..open_shen_transport::proto::BlockData::default()
             };
+
             harness.dbgate.put_block(row);
             harness.log_in_new(7, UID).await;
             let world = harness.world(UID);
@@ -1391,6 +1455,7 @@ mod tests {
                 blob: envelope::seal_block(&picked()).unwrap().as_bytes().to_vec(),
                 ..open_shen_transport::proto::BlockData::default()
             };
+
             harness.dbgate.put_block(row);
             harness.log_in_new(7, UID).await;
             log_out(&harness.world(UID)).await;
@@ -1413,8 +1478,10 @@ mod tests {
             let held = |cx: &mut WorldCx<'_>| {
                 let store = cx.world.contains_resource::<BlockStore>();
                 let held = owner_blocks(cx, Uid(UID), &SaveVersions::default());
+
                 (store, held.is_some())
             };
+
             assert_eq!(world.run(held).await.unwrap(), (true, false));
         }
 
@@ -1455,6 +1522,7 @@ mod tests {
                 save_interval_ms: 10_000,
                 ..LoginSaveConfig::default()
             };
+
             let preset = scene_three_preset("");
             let mut harness = Harness::start(
                 built.registry,
@@ -1518,6 +1586,7 @@ mod tests {
                 groups: Arc::new(picked()),
                 acked: false,
             };
+
             let entry = SaveWaitEntry {
                 epoch: LoginEpoch::new(3).unwrap(),
                 version: DataVersion(0),
@@ -1528,6 +1597,7 @@ mod tests {
                 coverage: BlockCoverage::Unacked,
                 player_acked: true,
             };
+
             harness.env.login.waits.insert(Uid(UID), entry);
             harness.start_login(8, UID);
             harness.node.commit().await;
@@ -1550,12 +1620,14 @@ mod tests {
                 blob: envelope::seal_block(&stale).unwrap().as_bytes().to_vec(),
                 ..open_shen_transport::proto::BlockData::default()
             };
+
             harness.dbgate.put_block(row);
             let waiting = wait::WaitingBlock {
                 version: DataVersion(3),
                 groups: Arc::new(picked()),
                 acked: false,
             };
+
             let entry = SaveWaitEntry {
                 epoch: LoginEpoch::new(3).unwrap(),
                 version: DataVersion(4),
@@ -1566,6 +1638,7 @@ mod tests {
                 coverage: BlockCoverage::Unacked,
                 player_acked: false,
             };
+
             harness.env.login.waits.insert(Uid(UID), entry);
             harness.start_login(7, UID);
             harness.node.commit().await;

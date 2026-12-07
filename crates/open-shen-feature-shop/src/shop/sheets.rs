@@ -11,7 +11,7 @@ use open_shen_types::{Retcode, UnixMillis};
 
 use super::buy::check_shop_open;
 
-/// Official `getScheduleBeginTime` and `getScheduleEndTime` of one activity schedule.
+/// The begin and end time of one activity schedule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScheduleWindow {
     pub begin: UnixMillis,
@@ -24,7 +24,7 @@ pub struct ScheduleReads {
     pub window: fn(&World, u32) -> Option<ScheduleWindow>,
 }
 
-/// Official `isActivityGoodsDisplaySatisfied` and `checkBuyActivityGoods` of one goods row.
+/// Whether one activity goods row is displayed and can be bought.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SheetGate {
     /// Not an activity shop's goods.
@@ -45,10 +45,11 @@ impl SheetGate {
     }
 }
 
-/// Official `isShopOpen`'s activity clause: an activity shop none of whose schedules is open.
+/// An activity shop none of whose schedules is open is closed.
 pub(crate) fn activity_shop_closed(world: &World, shop_type: u32) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let shops = data.shop();
+
     is_activity_shop(shops, shop_type) && opening_schedule(world, shops, shop_type).is_none()
 }
 
@@ -75,7 +76,7 @@ pub(crate) fn sheet_gate(world: &World, row: &ShopGoodsRow) -> SheetGate {
     }
 }
 
-/// Official `onGetActivityShopSheetInfoReq`; a closed activity shop is 706, as `isShopOpen` says.
+/// Answers an activity shop's sheet, and a closed activity shop is 706.
 pub(crate) fn sheet_infos(
     world: &World,
     player: Entity,
@@ -93,6 +94,7 @@ pub(crate) fn sheet_infos(
     let sheet = |&sheet_id: &u32| {
         let open_day = shops.activity_shop_sheets.get(sheet_id);
         let open_day = open_day.map_or(1, |row| row.open_day());
+
         ActivityShopSheetInfo {
             sheet_id,
             begin_time: begin_secs_by_open_day(open_day, window.begin, rules),
@@ -109,7 +111,7 @@ fn is_activity_shop(shops: &ShopTables, shop_type: u32) -> bool {
     overalls.any(|row| row.shop_type == shop_type)
 }
 
-/// Official `findOpeningActivityScheduleId`: the shop's first schedule open now.
+/// The shop's first schedule open now.
 fn opening_schedule<'data>(
     world: &World,
     shops: &'data ShopTables,
@@ -117,10 +119,11 @@ fn opening_schedule<'data>(
 ) -> Option<(&'data ActivityShopOverallRow, ScheduleWindow)> {
     let overalls = shops.activity_shop_overalls.iter();
     let mut schedules = overalls.filter(|row| row.shop_type == shop_type);
+
     schedules.find_map(|row| opening(world, row))
 }
 
-/// Official `findOpeningActivityScheduleId`'s test: `isScheduleBeginning` with no end offset.
+/// Whether a schedule has begun, with no end offset.
 fn opening<'row>(
     world: &World,
     row: &'row ActivityShopOverallRow,
@@ -128,10 +131,11 @@ fn opening<'row>(
     let reads = world.get_resource::<ScheduleReads>()?;
     let window = (reads.window)(world, row.schedule_id)?;
     let now = world.resource::<WallClock>().now();
+
     (window.begin <= now && now < window.end).then_some((row, window))
 }
 
-/// Official `isActivitySheetValid`: every cond holds, as no row names a `condComb`.
+/// Every cond holds, as no row names a `condComb`.
 fn sheet_valid(world: &World, sheet: &ActivityShopSheetRow, window: ScheduleWindow) -> bool {
     let rules = *world.resource::<DailyRules>();
     let now = secs(world.resource::<WallClock>().now());
@@ -144,6 +148,7 @@ fn sheet_valid(world: &World, sheet: &ActivityShopSheetRow, window: ScheduleWind
         // No 7.2 sheet has a 3.4 quest or sea lamp cond; its one alchemy phase cond stays shut.
         ActivityShopSheetCondType::Other => false,
     };
+
     sheet.cond.iter().all(holds)
 }
 
@@ -159,6 +164,7 @@ mod tests {
     fn with_windows(windows: &[(u32, &str, &str)]) -> Harness {
         let mut harness = Harness::new();
         harness.open_schedules(windows);
+
         harness
     }
 

@@ -7,7 +7,9 @@ fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return None;
     };
+
     let config = ResourcesConfig { path: pack.into() };
+
     Some(ResourcePack::load(&config, areas).unwrap())
 }
 

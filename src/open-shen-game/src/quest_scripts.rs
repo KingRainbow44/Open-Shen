@@ -1,4 +1,4 @@
-//! The startup read of every `Quest/Share/Q<main>ShareConfig.lua`, official `loadAllQuestScript`.
+//! The startup read of every `Quest/Share/Q<main>ShareConfig.lua`.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -15,10 +15,10 @@ use open_shen_types::{
 use open_shen_world_scene::scene::SceneDummyPoints;
 use tracing::{debug, warn};
 
-/// Official `QuestAvatarScriptConfig` and its siblings start at the main big world.
+/// A script point that names no scene is in the main big world.
 const DEFAULT_SCENE: SceneId = SceneId(3);
 
-/// Official refuses the start on a broken file or an unplaced point; here each is only warned.
+/// A broken file or an unplaced point is only warned about, so the start goes on.
 pub(crate) fn load_quest_scripts<'a>(
     vm: &mut Vm,
     paths: impl IntoIterator<Item = &'a str>,
@@ -30,6 +30,7 @@ pub(crate) fn load_quest_scripts<'a>(
         let Some(main) = share_main(path) else {
             continue;
         };
+
         match read_parent(vm, main, path) {
             Ok(parent) => {
                 parents.insert(main, parent);
@@ -40,6 +41,7 @@ pub(crate) fn load_quest_scripts<'a>(
             }
         }
     }
+
     if !skipped.is_empty() {
         skipped.sort_unstable();
         warn!("quest share configs of mains {skipped:?} unreadable, skipped");
@@ -50,15 +52,17 @@ pub(crate) fn load_quest_scripts<'a>(
         let point = points.0.get(&scene_id)?.get(name)?;
         Some(Placement { pos: point.pos, rot: point.rot })
     });
+
     if unplaced > 0 {
         warn!("{unplaced} quest share config points name no dummy point of their scene");
     }
+
     debug!("{read} quest share configs read");
 
     scripts
 }
 
-/// Official's `^Q(\d+)ShareConfig.lua$` under `Quest/Share/`.
+/// The main quest of a `Quest/Share/Q<digits>ShareConfig.lua` path.
 fn share_main(path: &str) -> Option<MainQuestId> {
     let digits = path
         .strip_prefix("Quest/Share/Q")?
@@ -66,6 +70,7 @@ fn share_main(path: &str) -> Option<MainQuestId> {
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
+
     digits.parse().ok().map(MainQuestId)
 }
 
@@ -85,7 +90,7 @@ fn read_parent(vm: &mut Vm, main: MainQuestId, path: &str) -> Result<ParentQuest
     read
 }
 
-/// Official `strToNum` skips a key that is no quest id.
+/// A key that is no quest id is skipped.
 fn quests(root: &TableReader, table: &str) -> Result<BTreeMap<QuestId, QuestScript>, LuaError> {
     let mut quests = BTreeMap::new();
     for (key, entry) in root.named(table)? {
@@ -93,14 +98,16 @@ fn quests(root: &TableReader, table: &str) -> Result<BTreeMap<QuestId, QuestScri
             quests.insert(QuestId(quest), quest_script(&entry)?);
         }
     }
+
     Ok(quests)
 }
 
-/// Official `fillParentScriptAction`: `{ SERVER = { QUEST_EXEC_X = { { "p0", "p1" }, .. } } }`.
+/// Reads `{ SERVER = { QUEST_EXEC_X = { { "p0", "p1" }, .. } } }` into one exec per param list.
 fn server_execs(root: &TableReader, table: &str) -> Result<Vec<QuestExec>, LuaError> {
     let Some(action) = root.child(table)? else {
         return Ok(Vec::new());
     };
+
     let Some(server) = action.child("SERVER")? else {
         return Ok(Vec::new());
     };
@@ -114,6 +121,7 @@ fn server_execs(root: &TableReader, table: &str) -> Result<Vec<QuestExec>, LuaEr
             execs.push(QuestExec { kind: kind.clone(), params });
         }
     }
+
     Ok(execs)
 }
 
@@ -125,6 +133,7 @@ fn quest_script(entry: &TableReader) -> Result<QuestScript, LuaError> {
             .map(|row| row.req::<u32>("id"))
             .collect()
     };
+
     let rows = |key| entry.list(key);
     let avatar = entry.child("avatar")?;
 
@@ -254,6 +263,7 @@ mod tests {
             .map(|(path, source)| (path.to_string(), source.as_bytes().to_vec()));
         let cache = ScriptCache::preload(files);
         let sandbox = SandboxSpec { constants: vec![] };
+
         Vm::new(cache, &sandbox, VmLimits::default()).unwrap()
     }
 
@@ -324,6 +334,7 @@ mod tests {
             dungeon_id: DungeonId(dungeon_id),
             pos: pos.into(),
         };
+
         let enters = [
             enter(1, 1188, "[20201_6:-6.4,-2.9,51.2]"),
             enter(2, 1216, "Q381Gate"),
@@ -357,11 +368,13 @@ mod tests {
             kind: TypeName::Known(QuestExecType::RefreshGroupSuite),
             params: vec!["3".into(), "133102009,1".into()],
         };
+
         assert_eq!(parent.finish, [refresh]);
         let delete = QuestExec {
             kind: TypeName::Known(QuestExecType::DelPackItem),
             params: vec!["100684".into(), "1".into()],
         };
+
         assert_eq!(parent.fail, [delete]);
     }
 
@@ -371,6 +384,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let pack = PackDir::open(&ResourcesConfig { path: PathBuf::from(path) }).unwrap();
         let scripts = pack.read_scripts().unwrap();
         let paths: Vec<String> = scripts.iter().map(|(path, _)| path.clone()).collect();
@@ -384,6 +398,7 @@ mod tests {
         let sandbox = SandboxSpec { constants: vec![] };
         let cache = ScriptCache::preload(scripts);
         let mut vm = Vm::new(cache, &sandbox, VmLimits::default()).unwrap();
+
         let mut points = HashMap::new();
         for scene in scenes {
             let found = vm.load_dummy_points(scene).unwrap();
@@ -391,8 +406,10 @@ mod tests {
                 let pose = DummyPoint { pos: point.pos, rot: point.rot };
                 (Arc::from(point.name.as_str()), pose)
             });
+
             points.insert(scene, named.collect());
         }
+
         let points = SceneDummyPoints(Arc::new(points));
 
         let loaded = load_quest_scripts(&mut vm, paths.iter().map(String::as_str), &points);

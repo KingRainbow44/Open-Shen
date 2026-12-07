@@ -19,9 +19,9 @@ use super::refresh::{self, RefreshCycle};
 use super::rotate::Window;
 use super::sheets::sheet_infos;
 
-/// Official `SHOP_TYPE_RECOMMEND`: its goods belong to other shops.
+/// The recommend tab, whose goods belong to other shops.
 const SHOP_TYPE_RECOMMEND: u32 = 900;
-/// Official `SHOP_TYPE_GCG_CARD`, the one shop `BatchBuyGoodsReq` may name.
+/// The card shop, the only one `BatchBuyGoodsReq` may name.
 const BATCH_SHOP: u32 = 2000;
 /// `SHOP_TYPE_BEYOND_EXCHANGE`: the 7.2 client buys its coins with `BatchBuyGoodsReq`.
 const BEYOND_EXCHANGE_SHOP: u32 = 103_000;
@@ -29,7 +29,7 @@ const BEYOND_EXCHANGE_SHOP: u32 = 103_000;
 const REALM_DEPOT_SHOP: u32 = 1048;
 const BATCH_LIMIT: &str = "CONST_VALUE_BATCH_BUY_GOODS_COUNT_LIMIT";
 
-/// Official `getShopmallData`: every mall tab whose shop is open.
+/// Answers every mall tab whose shop is open.
 pub(crate) fn on_get_shopmall_data(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -52,7 +52,7 @@ pub(crate) fn on_get_shop(world: &mut World, ctx: &HandlerCtx, req: GetShopReq) 
     }
 }
 
-/// Official `onGetShopReq`: the visible goods, the shop's own refresh time and its city.
+/// The shop's visible goods, its own refresh time and its city.
 fn shop(world: &World, player: Entity, shop_type: u32) -> Result<Shop, Retcode> {
     check_shop_open(world, player, shop_type)?;
     let data = world.resource::<GameData>().0.clone();
@@ -100,7 +100,7 @@ fn own_goods(world: &World, player: Entity, shop_type: u32) -> Shop {
     }
 }
 
-/// Official `getShopmallRecommendShop`: the goods and products of each row whose conds hold.
+/// The goods and products of each recommend row whose conds hold.
 fn recommend_goods(world: &World, player: Entity) -> Shop {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.shop();
@@ -112,6 +112,7 @@ fn recommend_goods(world: &World, player: Entity) -> Shop {
         if !row.cond_vec.iter().all(|cond| cond_holds(cond, level, now)) {
             continue;
         }
+
         for goods_id in &row.goods_id_vec {
             let Some(goods) = tables.goods.get(*goods_id) else {
                 continue;
@@ -122,16 +123,18 @@ fn recommend_goods(world: &World, player: Entity) -> Shop {
                 shop.goods_list.push(proto);
             }
         }
+
         let listed = |config_id| row.config_id_vec.contains(&config_id);
         shop.mcoin_product_list
             .extend(mcoin_products(world, player, listed));
         shop.card_product_list
             .extend(card_products(world, player, listed));
     }
+
     shop
 }
 
-/// Official `isCondSatisfied`; the rows name no `condComb`, so official's default AND applies.
+/// Whether every cond holds: no row names a `condComb`, so the default AND applies.
 fn cond_holds(cond: &RecommendCond, level: u32, now: UnixMillis) -> bool {
     let param: u64 = cond.param.parse().unwrap_or(0);
     let now_secs = now.0 / 1000;
@@ -144,7 +147,7 @@ fn cond_holds(cond: &RecommendCond, level: u32, now: UnixMillis) -> bool {
     }
 }
 
-/// A refusal echoes the shop type and count, as official.
+/// Buys the goods, echoing the shop type and count even on a refusal.
 pub(crate) fn on_buy_goods(world: &mut World, ctx: &HandlerCtx, req: BuyGoodsReq) -> BuyGoodsRsp {
     let goods = req.goods.unwrap_or_default();
     let goods_list = buying_shop(world, req.shop_type, goods.goods_id)
@@ -159,7 +162,7 @@ pub(crate) fn on_buy_goods(world: &mut World, ctx: &HandlerCtx, req: BuyGoodsReq
     }
 }
 
-/// Official `onBuyGoodsReq`: the recommend tab buys from the goods' own shop.
+/// The shop a purchase goes to: the recommend tab buys from the goods' own shop.
 fn buying_shop(world: &World, shop_type: u32, goods_id: u32) -> Result<u32, Retcode> {
     if shop_type != SHOP_TYPE_RECOMMEND {
         return Ok(shop_type);
@@ -167,10 +170,11 @@ fn buying_shop(world: &World, shop_type: u32, goods_id: u32) -> Result<u32, Retc
 
     let data = &world.resource::<GameData>().0;
     let row = data.shop().goods.get(goods_id);
+
     row.map(|row| row.shop_type).ok_or(Retcode::GOODS_NOT_EXIST)
 }
 
-/// Checks and buys; the goods as they read after it, each of a pick-one group's, as official.
+/// Checks and buys, answering the goods as they read after it, each of a pick-one group's.
 fn buy_one(
     world: &mut World,
     player: Entity,
@@ -184,12 +188,13 @@ fn buy_one(
     let data = world.resource::<GameData>().0.clone();
     let row = data.shop().goods.get(goods_id).ok_or(Retcode::FAIL)?;
     let group = choose_one_group(data.shop(), row).into_iter();
-    // Official fills each member shown or not, and stops at the first that fails to fill.
+    // Each member is filled shown or not, stopping at the first that fails to fill.
     let filled = group.map_while(|row| fill_goods(world, row, &view_of(world, player, row)));
+
     Ok(filled.collect())
 }
 
-/// Official `onBatchBuyGoodsReq`: one entry after another; the first refusal stops the rest.
+/// Buys one entry after another, and the first refusal stops the rest.
 pub(crate) fn on_batch_buy_goods(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -199,10 +204,12 @@ pub(crate) fn on_batch_buy_goods(
         shop_type: req.shop_type,
         ..BatchBuyGoodsRsp::default()
     };
+
     if ![BATCH_SHOP, BEYOND_EXCHANGE_SHOP, REALM_DEPOT_SHOP].contains(&req.shop_type) {
         rsp.retcode = Retcode::SHOP_BATCH_BUY_SHOP_LIMIT.0;
         return rsp;
     }
+
     if req.buy_goods_list.len() >= batch_limit(world) {
         rsp.retcode = Retcode::SHOP_BATCH_BUY_COUNT_LIMIT.0;
         return rsp;
@@ -221,14 +228,16 @@ pub(crate) fn on_batch_buy_goods(
             }
         }
     }
+
     rsp
 }
 
-/// Official `getBatchBuyGoodsCountLimit`; a pack without the constant allows no batch.
+/// The batch size limit, so a pack without the constant allows no batch.
 fn batch_limit(world: &World) -> usize {
     let data = &world.resource::<GameData>().0;
     let value = data.item().const_values.get(BATCH_LIMIT);
     let first = value.and_then(|slots| slots.first());
+
     first.and_then(|text| text.parse().ok()).unwrap_or(0)
 }
 
@@ -241,10 +250,12 @@ pub(crate) fn on_get_activity_shop_sheet_info(
         shop_type: req.shop_type,
         ..GetActivityShopSheetInfoRsp::default()
     };
+
     match sheet_infos(world, ctx.player, req.shop_type) {
         Ok(sheets) => rsp.sheet_info_list = sheets,
         Err(retcode) => rsp.retcode = retcode.0,
     }
+
     rsp
 }
 
@@ -258,7 +269,7 @@ pub(crate) fn goods_proto(world: &World, player: Entity, row: &ShopGoodsRow) -> 
     fill_goods(world, row, &view)
 }
 
-/// Official `fillShopGoodsData`; `None` for a rotating row selling nothing.
+/// Fills the goods data, `None` for a rotating row selling nothing.
 fn fill_goods(world: &World, row: &ShopGoodsRow, view: &GoodsView) -> Option<ShopGoods> {
     let item = selling(world, row)?;
 
@@ -270,6 +281,7 @@ fn fill_goods(world: &World, row: &ShopGoodsRow, view: &GoodsView) -> Option<Sho
         count: row.item_count,
         ..ItemParam::default()
     };
+
     Some(ShopGoods {
         goods_item: Some(goods_item),
         cost_item_list: row.cost_items.iter().map(param).collect(),
@@ -321,6 +333,7 @@ mod tests {
             buy_count: 2,
             ..BuyGoodsReq::default()
         };
+
         let ctx = harness.ctx();
         on_buy_goods(&mut harness.world, &ctx, req);
 
@@ -360,6 +373,7 @@ mod tests {
                 .find(|goods| goods.goods_id == goods_id);
             goods.unwrap().pre_goods_id_list.clone()
         };
+
         let mut buy = |goods_id| {
             let req = BuyGoodsReq {
                 goods: Some(harness.client_goods(goods_id)),
@@ -406,6 +420,7 @@ mod tests {
             buy_count: 1,
             ..BuyGoodsReq::default()
         };
+
         let ctx = harness.ctx();
 
         let rsp = on_buy_goods(&mut harness.world, &ctx, req);
@@ -542,6 +557,7 @@ mod tests {
             shop_type: CARD_SHOP,
             ..BatchBuyGoodsReq::default()
         };
+
         let ctx = harness.ctx();
 
         let rsp = on_batch_buy_goods(&mut harness.world, &ctx, req);
@@ -562,6 +578,7 @@ mod tests {
             shop_type: PAIMON,
             ..BatchBuyGoodsReq::default()
         };
+
         let long = BatchBuyGoodsReq {
             buy_goods_list: vec![param(&harness, CARD_A, 1); BATCH_LIMIT_IN_TESTS as usize],
             shop_type: CARD_SHOP,
@@ -656,6 +673,7 @@ mod tests {
                 buy_count: 2,
                 ..BuyGoodsReq::default()
             };
+
             on_buy_goods(&mut harness.world, &ctx, req).retcode
         };
 
@@ -684,6 +702,7 @@ mod tests {
             buy_count: 3,
             ..BuyGoodsReq::default()
         };
+
         on_buy_goods(&mut harness.world, &ctx, req);
 
         let limited = harness.client_goods(LIMITED);

@@ -9,7 +9,7 @@ use open_shen_player_core::intent::RequestSave;
 use open_shen_player_core::item::{self, ActionReason, Cost, CostToken, Currency, check_cost};
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{ActionReasonType, ShopGoods};
-use open_shen_resources::{ShopGoodsRow, ShopPrecondition, ShopRow, ShopTables};
+use open_shen_resources::{ResourcePack, ShopGoodsRow, ShopPrecondition, ShopRow, ShopTables};
 use open_shen_types::{ItemCount, ItemId, Retcode, Uid, UnixMillis};
 
 use super::goods::{
@@ -53,6 +53,7 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
         };
         cond::eval(world, player, done)
     };
+
     let home = world.get_resource::<HomeReads>();
     let reads_rank =
         row.shop_type == SHOP_TYPE_HOME || row.precondition == ShopPrecondition::HomeLevel;
@@ -72,10 +73,11 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
         sheet_shown: sheet_gate(world, row).shows(),
         pre_goods_bought_out: pre_goods_bought_out(world, records, row, home_level),
     };
+
     goods::goods_view(row, record, &cx)
 }
 
-/// Official `checkPreconditionSatisfy` over the pre goods; with none it never holds, as official.
+/// Whether the pre goods' preconditions hold, never so with no pre goods.
 fn pre_goods_bought_out(
     world: &World,
     records: Option<&ShopRecords>,
@@ -92,21 +94,24 @@ fn pre_goods_bought_out(
             return false;
         };
         let record = records.and_then(|records| records.goods.get(&goods_id));
+
         goods::bought_out(pre, record, home_level, now, rules)
     };
 
     !ids.is_empty() && ids.into_iter().all(bought_out)
 }
 
-/// Official `getShopScoinDiscountRate`: the rate once the shop's city reputation reaches its level.
+/// The discount rate once the shop's city reputation reaches its level.
 fn scoin_discount_rate(world: &World, player: Entity, shop: &ShopRow) -> u32 {
     if shop.city_id == 0 || shop.city_discount_level == 0 {
         return 0;
     }
+
     let reached = CondKey {
         kind: CondKind::CityReputationLevel,
         params: [shop.city_id, shop.city_discount_level],
     };
+
     if cond::eval(world, player, reached) {
         shop.scoin_discount_rate
     } else {
@@ -114,7 +119,7 @@ fn scoin_discount_rate(world: &World, player: Entity, shop: &ShopRow) -> u32 {
     }
 }
 
-/// Official `isNChooseOneBought` over `row`'s pick-one group; false outside one.
+/// Whether any goods of `row`'s pick-one group was bought, false outside one.
 fn choose_one_closed(world: &World, records: Option<&ShopRecords>, row: &ShopGoodsRow) -> bool {
     if row.choose_one_group_id == 0 {
         return false;
@@ -123,6 +128,7 @@ fn choose_one_closed(world: &World, records: Option<&ShopRecords>, row: &ShopGoo
     let data = &world.resource::<GameData>().0;
     let group = choose_one_group(data.shop(), row);
     let now = world.resource::<WallClock>().now();
+
     choose_one_bought(row, group, records, now, *world.resource::<DailyRules>())
 }
 
@@ -140,19 +146,21 @@ pub(crate) fn choose_one_group<'a>(
         .filter(|goods| goods.choose_one_group_id == row.choose_one_group_id)
         .collect();
     group.sort_by_key(|goods| goods.goods_id);
+
     group
 }
 
-/// The item `row` sells now; `None` for a rotating row official refuses to sell.
+/// The item `row` sells now, `None` for a rotating row that must not sell.
 pub(crate) fn selling(world: &World, row: &ShopGoodsRow) -> Option<ItemId> {
     let data = &world.resource::<GameData>().0;
     let rotate = data.shop().rotate_list(row.rotate_id);
     let anchor = world.resource::<ShopRules>().rotate_anchor;
     let now = world.resource::<WallClock>().now();
+
     selling_item(row, &rotate, anchor, now, *world.resource::<DailyRules>())
 }
 
-/// Official `isShopOpen`: a shop the pack lacks answers `FAIL`, a closed one `SHOP_NOT_OPEN`.
+/// A shop the pack lacks answers `FAIL`, a closed one `SHOP_NOT_OPEN`.
 pub(crate) fn check_shop_open(
     world: &World,
     player: Entity,
@@ -172,7 +180,9 @@ pub(crate) fn check_shop_open(
     }
 }
 
-/// Official `checkBuyGoods` order, first failure answering; nothing is paid, a full bag notified.
+/// Checks a purchase in order, the first failure answering.
+///
+/// A full bag is notified and nothing is paid.
 pub fn check_buy(
     world: &mut World,
     player: Entity,
@@ -181,50 +191,15 @@ pub fn check_buy(
     count: u32,
 ) -> Result<BuyPlan, Retcode> {
     let data = world.resource::<GameData>().0.clone();
-    let row = data
-        .shop()
-        .goods
-        .get(client.goods_id)
-        .ok_or(Retcode::GOODS_NOT_EXIST)?;
-    if row.shop_type != shop_type {
-        return Err(Retcode::FAIL);
-    }
-    check_shop_open(world, player, shop_type)?;
-    let level = props::level(world, player);
-    let in_range = (row.min_player_level..=row.max_player_level).contains(&level);
-    if !in_range || !sheet_gate(world, row).sells() {
-        return Err(Retcode::FAIL);
-    }
+    let row = check_listing(world, player, &data, shop_type, client)?;
     let shop_id = data
         .shop()
         .shops
         .get(shop_type)
         .map_or(0, |shop| shop.shop_id);
 
-    let item = selling(world, row).ok_or(Retcode::FAIL)?;
-    if !item_matches(item, client) {
-        return Err(Retcode::SHOP_CONTENT_NOT_MATCH);
-    }
-
-    let view = view_of(world, player, row);
-    if view.visible == Visibility::Hidden {
-        return Err(Retcode::GOODS_NOT_IN_TIME);
-    }
-    if count == 0 {
-        return Err(Retcode::GOODS_BUY_NUM_ERROR);
-    }
-    if let Remaining::Left(left) = view.remaining
-        && count > left
-    {
-        return Err(Retcode::GOODS_BUY_NUM_NOT_ENOUGH);
-    }
-    // The level range failed earlier, so a goods shown but not buyable fails its precondition.
-    if view.visible == Visibility::Shown {
-        return Err(Retcode::FAIL);
-    }
-    if !price_matches(row, view.scoin, client) {
-        return Err(Retcode::SHOP_CONTENT_NOT_MATCH);
-    }
+    let (item, view) = check_offer(world, player, row, client)?;
+    check_count_and_price(row, &view, count, client)?;
 
     let cost = cost_of(row, view.scoin, count).ok_or(Retcode::GOODS_BUY_NUM_ERROR)?;
     let cost = check_cost(world, player, &cost, SHOP).map_err(|code| Retcode(code.0))?;
@@ -250,13 +225,89 @@ pub fn check_buy(
     })
 }
 
-/// Official `checkBuyGoods`'s item compare; a client sending no item is not compared.
+/// Finds the client's goods in its shop, which must be open and the goods in range and gated in.
+fn check_listing<'a>(
+    world: &World,
+    player: Entity,
+    data: &'a ResourcePack,
+    shop_type: u32,
+    client: &ShopGoods,
+) -> Result<&'a ShopGoodsRow, Retcode> {
+    let row = data
+        .shop()
+        .goods
+        .get(client.goods_id)
+        .ok_or(Retcode::GOODS_NOT_EXIST)?;
+    if row.shop_type != shop_type {
+        return Err(Retcode::FAIL);
+    }
+
+    check_shop_open(world, player, shop_type)?;
+    let level = props::level(world, player);
+    let in_range = (row.min_player_level..=row.max_player_level).contains(&level);
+    if !in_range || !sheet_gate(world, row).sells() {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(row)
+}
+
+/// The item the goods sells now, which must match the client's and be on offer in time.
+fn check_offer(
+    world: &World,
+    player: Entity,
+    row: &ShopGoodsRow,
+    client: &ShopGoods,
+) -> Result<(ItemId, GoodsView), Retcode> {
+    let item = selling(world, row).ok_or(Retcode::FAIL)?;
+    if !item_matches(item, client) {
+        return Err(Retcode::SHOP_CONTENT_NOT_MATCH);
+    }
+
+    let view = view_of(world, player, row);
+    if view.visible == Visibility::Hidden {
+        return Err(Retcode::GOODS_NOT_IN_TIME);
+    }
+
+    Ok((item, view))
+}
+
+/// The count must be in stock, the precondition met and the prices the client sent.
+fn check_count_and_price(
+    row: &ShopGoodsRow,
+    view: &GoodsView,
+    count: u32,
+    client: &ShopGoods,
+) -> Result<(), Retcode> {
+    if count == 0 {
+        return Err(Retcode::GOODS_BUY_NUM_ERROR);
+    }
+
+    if let Remaining::Left(left) = view.remaining
+        && count > left
+    {
+        return Err(Retcode::GOODS_BUY_NUM_NOT_ENOUGH);
+    }
+
+    // The level range failed earlier, so a goods shown but not buyable fails its precondition.
+    if view.visible == Visibility::Shown {
+        return Err(Retcode::FAIL);
+    }
+
+    if !price_matches(row, view.scoin, client) {
+        return Err(Retcode::SHOP_CONTENT_NOT_MATCH);
+    }
+
+    Ok(())
+}
+
+/// Compares the client's item, unless the client sends none.
 fn item_matches(item: ItemId, client: &ShopGoods) -> bool {
     let sent_item = client.goods_item.as_ref().map_or(0, |goods| goods.item_id);
     sent_item == 0 || sent_item == item.0
 }
 
-/// Official price compare; a 0 coin price is skipped, as 7.2 sends no Mora or Genesis one.
+/// Compares the client's prices, skipping a 0 coin price as 7.2 sends no Mora or Genesis one.
 fn price_matches(row: &ShopGoodsRow, scoin: u32, client: &ShopGoods) -> bool {
     let coins = [
         (client.scoin, scoin),
@@ -283,6 +334,7 @@ fn price_matches(row: &ShopGoodsRow, scoin: u32, client: &ShopGoods) -> bool {
         .collect();
     sent.sort_unstable();
     price.sort_unstable();
+
     sent == price
 }
 
@@ -306,6 +358,7 @@ fn cost_of(row: &ShopGoodsRow, scoin: u32, count: u32) -> Option<Cost> {
             count: line.count.checked_mul(count)?,
         });
     }
+
     Some(Cost(cost))
 }
 
@@ -339,6 +392,7 @@ pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
         // Never back: a later cycle a rewind left the stamp in keeps holding this purchase.
         last_buy: last_buy.map_or(now, |last| last.max(now)),
     };
+
     records.goods.insert(bought.goods_id, record);
 
     report_buy(world, player, &bought);
@@ -349,6 +403,7 @@ pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
         }
         request(world, RequestSave { uid });
     }
+
     bought.goods_id
 }
 
@@ -426,6 +481,7 @@ mod tests {
             let plan = check_buy(&mut harness.world, player, SELL_OUT_SHOP, &goods, count).unwrap();
             apply_buy(&mut harness.world, player, plan);
         };
+
         let sold_out =
             |harness: &Harness, shop_type| is_sold_out(&harness.world, player, shop_type);
 
@@ -455,6 +511,7 @@ mod tests {
             apply_buy(&mut harness.world, player, plan);
             Ok(())
         };
+
         harness.set_now(later);
         buy(&mut harness, 2).unwrap();
 
@@ -538,6 +595,7 @@ mod tests {
                 cost_item_list: vec![gem],
                 ..ShopGoods::default()
             };
+
             check_buy(&mut harness.world, player, ACTIVITY_SHOP, &goods, 1).map(|_| ())
         };
 
@@ -585,6 +643,7 @@ mod tests {
             };
             open_shen_player_watcher::add(&mut harness.world, player, id, &config);
         };
+
         add(
             &mut harness,
             item_id,
@@ -602,6 +661,7 @@ mod tests {
                 .unwrap()
                 .cur
         };
+
         assert_eq!((cur(item_id), cur(per_buy)), (2, 1));
     }
 
@@ -620,8 +680,10 @@ mod tests {
                 }],
                 ..ShopGoods::default()
             };
+
             let plan = check_buy(&mut harness.world, player, DEPOT, &goods, count)?;
             apply_buy(&mut harness.world, player, plan);
+
             Ok::<(), Retcode>(())
         };
 
@@ -651,6 +713,7 @@ mod tests {
             }],
             ..ShopGoods::default()
         };
+
         let mut check = |count| check_buy(&mut harness.world, player, DEPOT, &goods, count);
 
         let none = check(0).unwrap_err();

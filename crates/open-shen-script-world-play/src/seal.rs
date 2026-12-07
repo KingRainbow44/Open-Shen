@@ -10,7 +10,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "StartSealBattle", start_seal_battle)
 }
 
-/// Official finds the gadget in the context's own group and the starter by `context.uid`.
+/// The gadget is found in the context's own group, the starter by `context.uid`.
 fn start_seal_battle(
     cx: &mut ScriptCx,
     (config_id, params): (u32, Table),
@@ -26,22 +26,25 @@ fn start_seal_battle(
         name: "context",
         message: "no uid starts the battle".into(),
     })?;
+
     let params = seal_params(&params)?;
 
     seal::start(cx.world, gadget, uid, params).map_err(|error| ScriptError::BadArgument {
         name: "config_id",
         message: error.to_string(),
     })?;
+
     Ok(0)
 }
 
-/// Official `SealBattleBase::createBattle`: a missing `battle_type` reads as keep alive.
+/// A missing `battle_type` reads as keep alive.
 fn seal_params(params: &Table) -> Result<SealParams, ScriptError> {
     let field = |name: &'static str| {
         params
             .get::<u32>(name)
             .map_err(|error| ScriptError::BadArgument { name, message: error.to_string() })
     };
+
     let battle_type = params.get::<i64>("battle_type").unwrap_or(0);
 
     match battle_type {
@@ -102,6 +105,7 @@ mod tests {
             kill_time: 100,
             monster_group_id: GroupId(133001275),
         };
+
         assert_eq!(started.params, params);
         assert_eq!(started.starter, OWNER);
     }

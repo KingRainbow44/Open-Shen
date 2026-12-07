@@ -15,7 +15,7 @@ pub mod segment_crc;
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use metrics::{Unit, describe_counter, describe_gauge, describe_histogram, gauge};
 use open_shen_ecs::prelude::{PLUGIN_API, Plugin, ProtocolVersion, Registrar};
@@ -32,7 +32,7 @@ use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use tracing::{Instrument, debug, field, info_span, warn};
+use tracing::{Instrument, Span, debug, field, info_span, warn};
 
 pub use driver::LoginError;
 pub use enter::{ClientToken, LoginInfo, LoginKind};
@@ -41,8 +41,9 @@ pub use node::{PresenceTask, start_presence};
 
 use crate::config::LoginSaveConfig;
 use crate::coop::Target;
-use crate::runtime::{RuntimeEnv, SessionRef, SessionTable, WorldHandle, WorldTaskId};
+use crate::runtime::{RuntimeEnv, SessionRef, SessionTable, WorldCx, WorldHandle, WorldTaskId};
 use crate::save::wait::SaveWaitCache;
+use crate::save::{LeaveReason, leave_world};
 
 /// Frames held until the driver reads `PlayerLoginReq`, as many as the gate parks behind it.
 const LOGIN_FRAMES: usize = 64;
@@ -130,6 +131,7 @@ impl PlayerLocator {
         if entries.get(&uid)?.world.id() != world {
             return None;
         }
+
         entries.remove(&uid)
     }
 
@@ -180,11 +182,11 @@ impl PlayerLocator {
             .count()
     }
 
-    fn read(&self) -> std::sync::RwLockReadGuard<'_, HashMap<Uid, OnlineEntry>> {
+    fn read(&self) -> RwLockReadGuard<'_, HashMap<Uid, OnlineEntry>> {
         self.0.read().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn write(&self) -> std::sync::RwLockWriteGuard<'_, HashMap<Uid, OnlineEntry>> {
+    fn write(&self) -> RwLockWriteGuard<'_, HashMap<Uid, OnlineEntry>> {
         self.0.write().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -280,13 +282,16 @@ impl LoginService {
     /// Refuses new logins, cancels those not yet committed and waits for every driver and hold.
     pub async fn stop(&self) {
         self.stopping.cancel();
+
         for attempt in lock(&self.attempts).iter() {
             lock(&attempt.reason).get_or_insert(CloseReason::ServerShutdown);
             attempt.closed.cancel();
         }
+
         for (_, (_, hold)) in lock(&self.holds).drain() {
             hold.abort();
         }
+
         self.tasks.close();
         self.tasks.wait().await;
     }
@@ -329,6 +334,7 @@ impl LoginService {
     fn uid_lock(&self, uid: Uid) -> Arc<tokio::sync::Mutex<()>> {
         let mut locks = lock(&self.uid_locks);
         locks.retain(|_, held| Arc::strong_count(held) > 1);
+
         locks.entry(uid).or_default().clone()
     }
 
@@ -336,25 +342,30 @@ impl LoginService {
     pub(crate) fn hold(&self, uid: Uid, world: WorldHandle) -> u64 {
         let grace = self.config.reconnect_grace();
         let id = self.next_hold.fetch_add(1, Ordering::Relaxed);
+
         // Checked under the lock `stop` drains with, or a hold could slip in after the drain.
         let mut holds = lock(&self.holds);
         if self.stopping.is_cancelled() {
             return id;
         }
+
         let handle = self.tasks.spawn(async move {
             tokio::time::sleep(grace).await;
-            let leave = move |cx: &mut crate::runtime::WorldCx<'_>| {
+            let leave = move |cx: &mut WorldCx<'_>| {
                 if cx.env().login.end_hold(uid, id) {
-                    crate::save::leave_world(cx, uid, crate::save::LeaveReason::GraceExpired);
+                    leave_world(cx, uid, LeaveReason::GraceExpired);
                 }
             };
+
             if let Err(error) = world.run(leave).await {
                 debug!("logging out held player {} failed: {error}", uid.0);
             }
         });
+
         if let Some((_, old)) = holds.insert(uid, (id, handle.abort_handle())) {
             old.abort();
         }
+
         id
     }
 
@@ -364,7 +375,9 @@ impl LoginService {
         if holds.get(&uid).is_none_or(|&(held, _)| held != id) {
             return false;
         }
+
         holds.remove(&uid);
+
         true
     }
 
@@ -378,6 +391,7 @@ impl LoginService {
         let session = pending.session.clone();
         let id = self.next_transfer.fetch_add(1, Ordering::Relaxed);
         lock(&self.transfers).insert(uid, (id, pending));
+
         let (login, stopping) = (self.clone(), self.stopping.clone());
         let timeout = self.config.transfer_timeout();
         self.tasks.spawn(async move {
@@ -404,7 +418,9 @@ impl LoginService {
         if transfers.get(&uid).is_none_or(|(held, _)| *held != id) {
             return false;
         }
+
         transfers.remove(&uid);
+
         true
     }
 
@@ -422,13 +438,16 @@ impl LoginService {
             .filter(|attempt| attempt.account == account && behind(&attempt.account_updated_at))
             .map(|attempt| attempt.uid)
             .collect();
+
         let entries = self.locator.entries();
         let online = entries
             .into_iter()
             .filter(|(_, entry)| entry.account == account && behind(&entry.account_updated_at));
         uids.extend(online.map(|(uid, _)| uid));
+
         uids.sort_unstable();
         uids.dedup();
+
         uids
     }
 
@@ -462,6 +481,7 @@ impl LoginService {
             attempt.closed.cancel();
             cancelled = true;
         }
+
         cancelled
     }
 }
@@ -478,12 +498,14 @@ pub fn on_session_open(
         env.sessions.kick_session(&session, CloseReason::ServerKick);
         return;
     };
+
     let opened = Opened {
         uid: Uid(open.uid),
         account: AccountId(open.account_id),
         epoch,
         transfer: open.transfer.as_ref().and_then(Target::from_proto),
     };
+
     let context = login_context(trace, opened.uid);
     if env.login.stopping.is_cancelled() {
         env.sessions
@@ -491,6 +513,7 @@ pub fn on_session_open(
         node::publish_abort(env, opened.uid, epoch, &context);
         return;
     }
+
     let hotfix = hotfix_for(&open.client_version, &env.login.hotfix);
     debug!(
         "login of {} for client version {:?} has a hotfix entry: {}",
@@ -498,6 +521,7 @@ pub fn on_session_open(
         open.client_version,
         hotfix.is_some()
     );
+
     let (frames, received) = mpsc::channel(LOGIN_FRAMES);
     let attempt = Attempt {
         uid: opened.uid,
@@ -512,6 +536,7 @@ pub fn on_session_open(
         granted: Arc::default(),
         account_updated_at: Arc::default(),
     };
+
     let span = info_span!(
         "login",
         uid = opened.uid.0,
@@ -532,6 +557,12 @@ pub fn on_session_open(
         account_updated_at: attempt.account_updated_at.clone(),
         committed: attempt.committed.clone(),
     };
+
+    track_attempt(env, attempt, driven, span);
+}
+
+/// Cancels the stale attempts of the same session, then tracks the new one and drives it.
+fn track_attempt(env: &RuntimeEnv, attempt: Attempt, driven: driver::Attempt, span: Span) {
     let mut attempts = lock(&env.login.attempts);
     for stale in attempts
         .iter()
@@ -539,6 +570,7 @@ pub fn on_session_open(
     {
         stale.closed.cancel();
     }
+
     attempts.push(attempt);
     env.login.spawn(driver::drive(driven).instrument(span));
 }
@@ -561,6 +593,7 @@ pub fn on_frame(env: &RuntimeEnv, key: SessionKey, client_seq: ClientSeq, packet
     else {
         return;
     };
+
     if attempt.frames.try_send((client_seq, packet)).is_err() {
         debug!(
             "frame from session {} logging in dropped",
@@ -644,7 +677,9 @@ mod tests {
             created_at: UnixMillis(0),
             account_updated_at: Default::default(),
         };
+
         env.login.locator.insert(Uid(10001), entry);
+
         assert!(
             env.login
                 .locator
@@ -659,6 +694,7 @@ mod tests {
                 .is_some()
         );
         assert!(env.login.locator.is_empty());
+
         env.shutdown.cancel();
     }
 
@@ -684,9 +720,11 @@ mod tests {
         let world = env.directory.get_or_start(big(1), &env);
         let stale = env.login.hold(Uid(10001), world.clone());
         let current = env.login.hold(Uid(10001), world);
+
         assert!(!env.login.end_hold(Uid(10001), stale));
         assert!(env.login.end_hold(Uid(10001), current));
         assert!(!env.login.end_hold(Uid(10001), current));
+
         env.shutdown.cancel();
     }
 
@@ -706,13 +744,16 @@ mod tests {
         harness.start_login(7, 10001);
         harness.node.commit().await;
         let _load = harness.dbgate.next_load().await;
+
         let open = TunnelSessionOpen {
             uid: 10002,
             account_id: 10002,
             login_epoch: 8,
             ..TunnelSessionOpen::default()
         };
+
         on_session_open(&harness.env, harness.gate.reused_session(7), open, None);
+
         let committed = harness.env.login.committed_attempts();
         let committed: Vec<_> = committed
             .iter()
@@ -739,14 +780,17 @@ mod tests {
             session: session.clone(),
             target: Target::Player(HOST),
         };
+
         env.login
             .begin_transfer(GUEST, pending(), env.sessions.clone());
         coop.pass(20).await;
         assert!(env.login.take_transfer(GUEST).is_some());
+
         env.login
             .begin_transfer(GUEST, pending(), env.sessions.clone());
         coop.pass(15).await;
         assert!(env.login.take_transfer(GUEST).is_some());
+
         coop.shutdown().await;
     }
 }

@@ -58,9 +58,10 @@ pub fn tokenize(line: &str) -> Result<Vec<String>, ArgError> {
     let mut words = Vec::new();
     let mut word: Option<String> = None;
     let mut quoted = false;
+
     let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(character) = chars.next() {
+        match character {
             '\\' if chars.peek() == Some(&'"') => {
                 chars.next();
                 word.get_or_insert_default().push('"');
@@ -69,14 +70,17 @@ pub fn tokenize(line: &str) -> Result<Vec<String>, ArgError> {
                 quoted = !quoted;
                 word.get_or_insert_default();
             }
-            c if c.is_ascii_whitespace() && !quoted => words.extend(word.take()),
-            c => word.get_or_insert_default().push(c),
+            _ if character.is_ascii_whitespace() && !quoted => words.extend(word.take()),
+            _ => word.get_or_insert_default().push(character),
         }
     }
+
     if quoted {
         return Err(ArgError::UnclosedQuote);
     }
+
     words.extend(word);
+
     Ok(words)
 }
 
@@ -111,6 +115,7 @@ impl<'a> ArgReader<'a> {
         let Some(word) = self.next() else {
             return Ok(default);
         };
+
         let value = number(what, word)?;
         if !range.contains(&value) {
             return Err(ArgError::OutOfRange {
@@ -119,6 +124,7 @@ impl<'a> ArgReader<'a> {
                 max: (*range.end()).into(),
             });
         }
+
         Ok(value)
     }
 
@@ -146,10 +152,11 @@ impl<'a> ArgReader<'a> {
         if is_decimal(word) {
             return number(what, word);
         }
+
         lookup(what, kind, names, word, |id| id.to_string())
     }
 
-    /// A sub quest id, or a main quest title as its first sub quest; `finish` refuses a title.
+    /// A sub quest id, or a main quest title as its first sub quest, which `finish` refuses.
     pub fn quest(&mut self, action: QuestAction, names: &Names<'_>) -> Result<u32, ArgError> {
         let what = "quest_id";
         let word = self.word(what)?;
@@ -161,11 +168,14 @@ impl<'a> ArgReader<'a> {
             Some(first) => first.to_string(),
             None => format!("main {main}"),
         };
+
         let main = lookup(what, NameKind::Quest, names, word, shown)?;
+
         let subs = names.quests.subs_of(MainQuestId(main));
         let Some(first) = subs.first() else {
             return Err(ArgError::UnknownName { what, name: word.to_owned() });
         };
+
         if action == QuestAction::FINISH {
             return Err(ArgError::MainQuestName {
                 name: word.to_owned(),
@@ -185,6 +195,7 @@ impl<'a> ArgReader<'a> {
             index += 1;
             index <= at || word.strip_prefix("--") != Some(name)
         });
+
         self.args.len() < before
     }
 
@@ -212,6 +223,7 @@ impl<'a> ArgReader<'a> {
     pub fn rest(&mut self) -> &[&'a str] {
         let start = self.at;
         self.at = self.args.len();
+
         &self.args[start..]
     }
 
@@ -225,6 +237,7 @@ impl<'a> ArgReader<'a> {
     fn next(&mut self) -> Option<&'a str> {
         let word = self.args.get(self.at).copied()?;
         self.at += 1;
+
         Some(word)
     }
 }
@@ -295,6 +308,7 @@ mod tests {
             row(NameKind::Quest, 353, "Twin Roads"),
             row(NameKind::Quest, 354, "Road Without Steps"),
         ];
+
         NameIndex::from_rows(BTreeMap::from([(Lang::En, english)]))
     }
 
@@ -306,9 +320,11 @@ mod tests {
             order,
             ..SubQuestRow::default()
         };
+
         let main = |id| MainQuestRow { id: MainQuestId(id), ..MainQuestRow::default() };
         let mains = vec![main(351), main(352), main(353), main(354)];
         let subs = vec![sub(35102, 351, 2), sub(35101, 351, 1), sub(35301, 353, 1)];
+
         QuestTables::new(
             Table::from_rows("mains", mains).unwrap(),
             Table::from_rows("subs", subs).unwrap(),
@@ -321,6 +337,7 @@ mod tests {
         let (index, quests) = (index(), quests());
         let names = Names { index: &index, lang: Lang::En, quests: &quests };
         let args = words(line);
+
         ArgReader::new(&args).quest(action, &names)
     }
 
@@ -329,6 +346,7 @@ mod tests {
         let quests = quests();
         let names = Names { index: &index, lang: Lang::En, quests: &quests };
         let args = [arg.to_owned()];
+
         ArgReader::new(&args).id("item", kind, &names)
     }
 
@@ -584,6 +602,7 @@ mod tests {
             main: 351,
             subs: vec!["35101".to_owned(), "35102".to_owned()],
         };
+
         assert_eq!(
             listed.to_string(),
             "bound for mondstadt is main quest 351; finish one of its sub quests: 35101, 35102"

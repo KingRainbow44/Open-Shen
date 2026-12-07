@@ -128,12 +128,14 @@ pub const OFFLINE_OP_CURSOR: PersistEntry = PersistEntry {
             .copied()
             .unwrap_or_default();
         OfflineOpCursorBin { seq: cursor.0.0, ..OfflineOpCursorBin::default() }.encode(out);
+
         Ok(())
     },
     load: |cx, bytes| {
         let cursor = OfflineOpCursor(OfflineOpSeq(OfflineOpCursorBin::decode(bytes)?.seq));
         let root = cx.root();
         cx.world().entity_mut(root).insert(cursor);
+
         Ok(())
     },
 };
@@ -207,6 +209,7 @@ pub fn run<'a>(
             OpOutcome::Handoff => return (cursor, RunStop::Relay(op)),
         }
     }
+
     (cursor, RunStop::Done)
 }
 
@@ -222,13 +225,16 @@ pub fn apply(
     if kind.is_some_and(OfflineOpKind::is_handoff) {
         return OpOutcome::Handoff;
     }
+
     let Some(handler) = kind.and_then(|kind| table.get(&kind)) else {
         return rejected(format!("no handler for kind {}", row.kind));
     };
+
     let op = match OfflineOp::decode(&row.payload) {
         Ok(op) => op,
         Err(error) => return rejected(format!("payload does not decode: {error}")),
     };
+
     let payload_kind = op.op.as_ref().map(OfflineOpKind::of);
     if payload_kind != kind {
         return rejected(format!(
@@ -236,6 +242,7 @@ pub fn apply(
             row.kind
         ));
     }
+
     match handler(world, player, &op) {
         Ok(()) => OpOutcome::Applied,
         Err(OfflineOpRejected(reason)) => rejected(reason),
@@ -278,16 +285,19 @@ pub(crate) async fn list(
             limit: LIST_PAGE,
             ..ListOfflineOpsReq::default()
         };
+
         let rsp = broker.request(&route, &request, context).await?;
         if rsp.retcode != Retcode::SUCC.0 {
             return Err(LoginError::LoadRefused(rsp.retcode));
         }
+
         let page = rsp.ops.into_iter().map(|op| OfflineOpRow {
             seq: OfflineOpSeq(op.seq),
             kind: op.kind,
             payload: op.payload,
             created_at: UnixMillis(op.created_at_ms),
         });
+
         rows.extend(page);
         match rows.last() {
             Some(last) if rsp.more && last.seq > after => after = last.seq,
@@ -301,9 +311,11 @@ pub(crate) fn deliver(cx: &mut WorldCx<'_>, uid: Uid, rows: Vec<OfflineOpRow>) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     if rows.is_empty() {
         return;
     }
+
     let cursor = cursor_of(cx.world, player);
     let driver = &mut driver_mut(cx.world, player).rows;
     driver.extend(rows.into_iter().filter(|row| row.seq > cursor));
@@ -340,14 +352,17 @@ pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     // The born handler resumes after its burst, which the change notifies must not precede.
     if cx.world.get::<AwaitingBornData>(player).is_some() {
         return;
     }
+
     let mut driver = driver_mut(cx.world, player);
     if driver.parking {
         return;
     }
+
     let rows = std::mem::take(&mut driver.rows);
     let table = cx.env().offline_ops.clone();
     let start = cursor_of(cx.world, player);
@@ -357,8 +372,10 @@ pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
             let kind = kind_label(row.kind);
             counter!("open_shen_game_offline_ops_applied_total", "kind" => kind).increment(1);
         }
+
         outcome
     });
+
     set_cursor(cx.world, player, cursor);
     let (stopped, step) = match stop {
         RunStop::Done => return,
@@ -368,6 +385,7 @@ pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
         }
         RunStop::Relay(op) => (op.clone(), Stop::Relay),
     };
+
     let mut driver = driver_mut(cx.world, player);
     driver.rows = rows
         .into_iter()
@@ -380,6 +398,7 @@ pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
         let Some(world) = here.filter(|world| world.id() == cx.id()) else {
             return debug!("offline op stop of {uid} dropped, its world is stopping");
         };
+
         let env = cx.env().clone();
         let calls = crate::multi::calls(cx.world);
         let task = async move {
@@ -388,6 +407,7 @@ pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
                 Stop::Relay => relay(env, calls, world, player, uid, stopped).await,
             }
         };
+
         cx.env().login.spawn(task);
     });
 }
@@ -426,6 +446,7 @@ async fn park(
         created_at: row.created_at.0,
         ..ParkOfflineOpReq::default()
     };
+
     let route = env.broker.route(&dbgate::OFFLINE_OP_PARK);
     let reply = env
         .broker
@@ -445,11 +466,13 @@ async fn park(
             false
         }
     };
+
     let settled = if parked {
         Settled::Parked
     } else {
         Settled::Held("park")
     };
+
     let (seq, kind) = (row.seq, row.kind);
     if let Err(error) = world
         .run(move |cx| after_stop(cx, player, uid, seq, kind, settled))
@@ -482,6 +505,7 @@ async fn relay(
             Settled::Held("relay")
         }
     };
+
     let (seq, kind) = (row.seq, row.kind);
     if let Err(error) = world
         .run(move |cx| after_stop(cx, player, uid, seq, kind, settled))
@@ -503,6 +527,7 @@ fn after_stop(
     if cx.world.resource::<PlayerIndex>().get(uid) != Some(player) {
         return debug!("{uid} left before its stop answered; its next login lists the op again");
     }
+
     driver_mut(cx.world, player).parking = false;
     let kind = kind_label(kind);
     match settled {
@@ -536,6 +561,7 @@ fn schedule_retry(world: &mut World, player: Entity) {
     if driver_mut(world, player).retry.is_some() {
         return;
     }
+
     let spec = TimerSpec {
         clock: Clock::Wall,
         delay: RETRY_AFTER,
@@ -544,6 +570,7 @@ fn schedule_retry(world: &mut World, player: Entity) {
         callback: retry_fired,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => driver_mut(world, player).retry = Some(id),
         Err(error) => warn!("offline op retry not scheduled: {error}"),
@@ -568,6 +595,7 @@ pub fn apply_through(
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return Err(OfflineApplyError::NotHere(uid));
     };
+
     let cursor = cursor_of(cx.world, player);
     let queued = cx.world.get::<OfflineOpDriver>(player);
     let known = queued
@@ -576,6 +604,7 @@ pub fn apply_through(
     if upto <= known {
         return Ok(());
     }
+
     match pushed {
         Some((seq, op)) if seq == upto && known.0.checked_add(1) == Some(seq.0) => {
             let kind = op.op.as_ref().map_or(0, |op| OfflineOpKind::of(op) as u32);
@@ -585,6 +614,7 @@ pub fn apply_through(
                 payload: op.encode_to_vec(),
                 created_at: cx.world.resource::<WallClock>().now(),
             };
+
             deliver(cx, uid, vec![row]);
             Ok(())
         }
@@ -601,17 +631,20 @@ pub async fn deliver_offline_ops(env: RuntimeEnv, uid: Uid, seq: OfflineOpSeq) {
         );
         return;
     };
+
     let after = match world.run(move |cx| apply_through(cx, uid, seq, None)).await {
         Ok(Ok(())) => return,
         Ok(Err(OfflineApplyError::Gap { cursor })) => cursor,
         Ok(Err(error)) => return debug!("offline op push for {uid} dropped: {error}"),
         Err(error) => return debug!("offline op push for {uid} dropped: {error}"),
     };
+
     let context = Context::for_player(uid);
     let rows = match list(&env.broker, uid, after, &context).await {
         Ok(rows) => rows,
         Err(error) => return warn!("offline ops of {uid} not listed after a push: {error}"),
     };
+
     if let Err(error) = world.run(move |cx| deliver(cx, uid, rows)).await {
         debug!("offline ops listed for {uid} dropped: {error}");
     }
@@ -638,6 +671,7 @@ pub(crate) fn after_ack(world: &World, player: Entity) -> AfterAck {
     if cursor <= trimmed {
         return AfterAck::Nothing;
     }
+
     AfterAck::TrimOfflineOps { upto: cursor }
 }
 
@@ -682,12 +716,14 @@ pub(crate) fn grant_items(
     let Some(offline_op::Op::GrantItems(grant_op)) = &op.op else {
         return Err(OfflineOpRejected("not a grant".to_owned()));
     };
+
     let Ok(reason) = i32::try_from(grant_op.reason) else {
         return Err(OfflineOpRejected(format!(
             "reason {} is out of range",
             grant_op.reason
         )));
     };
+
     let items: Vec<ItemCount> = grant_op
         .items
         .iter()
@@ -700,20 +736,24 @@ pub(crate) fn grant_items(
         ItemLimitType::GM => limit,
         _ => ItemLimitType::NONE,
     };
+
     // No exceed notify: the player never asked for this grant, and the op parks instead.
     let reason = ActionReason {
         is_show_check_add_item_exceed_limit_notify: false,
         ..ActionReason::limited(ActionReasonType(reason), grant_limit)
     };
+
     if let Err(retcode) = check_grant(world, player, &items, reason) {
         return Err(OfflineOpRejected(format!(
             "bag check refused with retcode {}",
             retcode.0
         )));
     }
+
     // The claim checked the caps; one filled since must not cut what already left the mail.
     count_output(world, player, &items, limit);
     grant(world, player, &items, reason);
+
     Ok(())
 }
 
@@ -726,20 +766,24 @@ pub(crate) fn charge_back(
     let Some(offline_op::Op::ChargeBack(charge)) = &op.op else {
         return Err(OfflineOpRejected("not a charge back".to_owned()));
     };
+
     let Some(currency) = Currency::from_item(ItemId(charge.currency)) else {
         return Err(OfflineOpRejected(format!(
             "item {} is no currency",
             charge.currency
         )));
     };
+
     if currency.debt_prop().is_none() {
         let error = ChargeBackError::NoDebt(currency);
         return Err(OfflineOpRejected(error.to_string()));
     }
-    // Official `subCoinNegativeOp` skips a zero amount, so no prop notify goes out.
+
+    // A zero amount is skipped, so no prop notify goes out.
     if charge.amount == 0 {
         return Ok(());
     }
+
     item::charge_back(world, player, currency, charge.amount)
         .map_err(|error| OfflineOpRejected(error.to_string()))
 }
@@ -811,6 +855,7 @@ pub(crate) mod tests {
     pub(crate) fn grant_of(item: ItemId, count: u32, reason: u32) -> OfflineOp {
         let items = vec![ItemCount { item, count }.into()];
         let grant = GrantItems { items, reason, ..GrantItems::default() };
+
         OfflineOp {
             op: Some(offline_op::Op::GrantItems(grant)),
             ..OfflineOp::default()
@@ -839,13 +884,16 @@ pub(crate) mod tests {
         let Some(offline_op::Op::GrantItems(grant)) = &op.op else {
             return Err(OfflineOpRejected("not a grant".to_owned()));
         };
+
         if grant.reason == REFUSED {
             return Err(OfflineOpRejected("bag full".to_owned()));
         }
+
         let count: u32 = grant.items.iter().map(|item| item.count).sum();
         let mut entity = world.entity_mut(player);
         let total = entity.get::<Granted>().map_or(0, |granted| granted.0);
         entity.insert(Granted(total + count));
+
         Ok(())
     }
 
@@ -868,6 +916,7 @@ pub(crate) mod tests {
             applied.push(op.seq.0);
             OpOutcome::Applied
         });
+
         assert_eq!(applied, [1, 2, 5]);
         assert_eq!((cursor, stop), (OfflineOpSeq(5), RunStop::Done));
     }
@@ -879,6 +928,7 @@ pub(crate) mod tests {
             2 => rejected("bag full"),
             _ => OpOutcome::Applied,
         });
+
         assert_eq!(cursor, OfflineOpSeq(1));
         let reason = "bag full".to_owned();
         assert_eq!(stop, RunStop::Park { op: &rows[1], reason });
@@ -895,16 +945,19 @@ pub(crate) mod tests {
                 _ => OpOutcome::Applied,
             }
         });
+
         assert_eq!(applied, [1, 2]);
         let RunStop::Park { op: parked, .. } = stop else {
             panic!("op 2 should stop the run, got {stop:?}");
         };
+
         assert_eq!(cursor, OfflineOpSeq(1));
 
         let (cursor, stop) = run(parked.seq, &rows, |op| {
             applied.push(op.seq.0);
             OpOutcome::Applied
         });
+
         assert_eq!(applied, [1, 2, 3]);
         assert_eq!((cursor, stop), (OfflineOpSeq(3), RunStop::Done));
     }
@@ -917,6 +970,7 @@ pub(crate) mod tests {
             applied.push(op.seq.0);
             OpOutcome::Applied
         });
+
         assert_eq!(applied, [5, 6]);
         assert_eq!((cursor, stop), (OfflineOpSeq(6), RunStop::Done));
     }
@@ -932,6 +986,7 @@ pub(crate) mod tests {
                 _ => OpOutcome::Applied,
             }
         });
+
         assert_eq!(applied, [1, 2]);
         assert_eq!((cursor, stop), (OfflineOpSeq(1), RunStop::Relay(&rows[1])));
     }
@@ -987,6 +1042,7 @@ pub(crate) mod tests {
         world.init_resource::<PlayerIndex>();
         world.insert_resource(GameData(Arc::new(pack)));
         let player = spawn_player(&mut world, Uid(UID)).unwrap();
+
         (world, player)
     }
 
@@ -1000,10 +1056,12 @@ pub(crate) mod tests {
         let (cursor, stop) = run(OfflineOpSeq(0), &rows, |row| {
             apply(&mut world, player, &table, row)
         });
+
         assert_eq!(cursor, OfflineOpSeq(0));
         let RunStop::Park { reason, .. } = stop else {
             panic!("an op without a handler parks, got {stop:?}");
         };
+
         assert_eq!(reason, "no handler for kind 6");
     }
 
@@ -1048,17 +1106,20 @@ pub(crate) mod tests {
             stack_limit: 100,
             ..MaterialRow::default()
         };
+
         let key = ItemLimitKey { item_type: ItemType::Material, index: ore.0 };
         let capped = OutputLimit {
             caps: [(key, 1)].into(),
             forbiddable: [key].into(),
             ..OutputLimit::default()
         };
+
         let items = ItemTables {
             materials: Table::from_rows("materials", vec![row]).unwrap(),
             item_limits: ItemLimits([(ItemLimitType::BLOSSOM_CHEST_DROP, capped)].into()),
             ..ItemTables::default()
         };
+
         let mut pack = test_pack();
         pack.set_item(items);
 
@@ -1077,6 +1138,7 @@ pub(crate) mod tests {
             data: Arc::new(pack),
             now: UnixMillis(1_795_003_200_000),
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let player = registry
             .restore_player(
@@ -1100,6 +1162,7 @@ pub(crate) mod tests {
             if let Some(offline_op::Op::GrantItems(grant)) = &mut op.op {
                 grant.item_limit_type = ItemLimitType::BLOSSOM_CHEST_DROP.0;
             }
+
             op
         };
 
@@ -1125,11 +1188,13 @@ pub(crate) mod tests {
             global_item_limit: 10,
             ..MaterialRow::default()
         };
+
         let mut pack = test_pack();
         pack.set_item(ItemTables {
             materials: Table::from_rows("materials", vec![row]).unwrap(),
             ..ItemTables::default()
         });
+
         let (mut world, player) = core_world(pack);
         let mut give = grant_of(keepsake, 20, ActionReasonType::GM.0 as u32);
         if let Some(offline_op::Op::GrantItems(grant)) = &mut give.op {
@@ -1172,6 +1237,7 @@ pub(crate) mod tests {
             let rejected = charge_back(&mut world, player, &charge_back_of(item, 5));
             assert!(rejected.is_err(), "{item}");
         }
+
         let nothing = charge_back_of(Currency::Resin.item_id().0, 0);
         assert!(charge_back(&mut world, player, &nothing).is_err());
         assert!(world.get::<CurrencyDebt>(player).is_none());
@@ -1211,6 +1277,7 @@ pub(crate) mod tests {
             retcode: Retcode::SUCC.0,
             ..Default::default()
         };
+
         request.reply(&empty).await.unwrap();
         assert!(listing.await.unwrap().unwrap().is_empty());
     }
@@ -1225,6 +1292,7 @@ pub(crate) mod tests {
             schema: SchemaVersion(1),
             data: Arc::from(out.as_slice()),
         };
+
         envelope.components.insert(CURSOR_TAG.to_owned(), blob);
         assert_eq!(cursor_in(&envelope), OfflineOpSeq(7));
         assert_eq!(cursor_in(&SaveEnvelope::default()), OfflineOpSeq(0));
@@ -1238,6 +1306,7 @@ pub(crate) mod tests {
         harness.log_in_new(7, UID).await;
         // The login's own list, then the catch-up once attached.
         until(|| harness.dbgate.lists() == 2).await;
+
         harness
     }
 
@@ -1330,6 +1399,7 @@ pub(crate) mod tests {
         let park = request.message.clone();
         let reply = ParkOfflineOpRsp { retcode: retcode.0, ..ParkOfflineOpRsp::default() };
         request.reply(&reply).await.unwrap();
+
         park
     }
 
@@ -1338,6 +1408,7 @@ pub(crate) mod tests {
             leave_world(cx, Uid(UID), LeaveReason::Kick(CloseReason::ServerKick));
         };
         harness.world(UID).run(leave).await.unwrap();
+
         saved_offline(harness).await
     }
 
@@ -1420,8 +1491,10 @@ pub(crate) mod tests {
         let scheduled = |cx: &mut WorldCx<'_>| {
             let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
             let driver = cx.world.get::<OfflineOpDriver>(player);
+
             driver.is_some_and(|driver| driver.retry.is_some())
         };
+
         within(async {
             while !harness.world(UID).run(scheduled).await.unwrap() {
                 tokio::time::sleep(Duration::from_millis(1)).await;
@@ -1518,6 +1591,7 @@ pub(crate) mod tests {
             retcode: Retcode::SUCC.0,
             ..TrimOfflineOpsRsp::default()
         };
+
         request.reply(&reply).await.unwrap();
         within(async {
             while trim_asked(&world).await != AfterAck::Nothing {
@@ -1539,6 +1613,7 @@ pub(crate) mod tests {
             retcode: Retcode::FAIL.0,
             ..SavePlayerRsp::default()
         };
+
         first.reply(&failed).await.unwrap();
         let second = harness.dbgate.next_save().await;
         let written = SavePlayerRsp {
@@ -1547,6 +1622,7 @@ pub(crate) mod tests {
             stored_data_version: second.message.data_version,
             ..SavePlayerRsp::default()
         };
+
         second.reply(&written).await.unwrap();
         let request = harness.dbgate.next_trim().await;
         assert_eq!(request.message.upto_seq, 1);
@@ -1565,6 +1641,7 @@ pub(crate) mod tests {
             stored_data_version: request.message.data_version,
             ..SavePlayerRsp::default()
         };
+
         request.reply(&reply).await.unwrap();
     }
 

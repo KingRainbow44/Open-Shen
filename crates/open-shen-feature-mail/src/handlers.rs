@@ -64,10 +64,12 @@ pub(crate) fn on_get_mail_item(world: &mut World, ctx: &HandlerCtx, req: GetMail
     let Some(cache) = world.entity_mut(ctx.player).take::<MailboxCache>() else {
         return refuse(world, ctx, Retcode::MAIL_ITEM_NOT_GET);
     };
+
     let mut fits = |items: &[ItemCount], limit: ItemLimitType| {
         let reason = ActionReason::limited(ActionReasonType::MAIL_ATTACHMENT, limit);
         check_grant(world, ctx.player, items, reason).map_err(|code| Retcode(code.0))
     };
+
     let checked = check_claim(&cache, &req.mail_id_list, now, &mut fits);
     world.entity_mut(ctx.player).insert(cache);
 
@@ -75,6 +77,7 @@ pub(crate) fn on_get_mail_item(world: &mut World, ctx: &HandlerCtx, req: GetMail
         Ok(ids) => ids,
         Err(retcode) => return refuse(world, ctx, retcode),
     };
+
     cache_mut(world, ctx.player)
         .claiming
         .extend(ids.iter().copied());
@@ -82,10 +85,10 @@ pub(crate) fn on_get_mail_item(world: &mut World, ctx: &HandlerCtx, req: GetMail
     request(world, claim);
 }
 
-/// Item id to count, as official's `map<item_id, count>`.
+/// Item id to its summed count.
 type Counts = BTreeMap<ItemId, u32>;
 
-/// Ids that may be claimed now, or the first refusal of official `takeMailAttachment`'s checks.
+/// Ids that may be claimed now, or the retcode of the first refused check.
 pub(crate) fn check_claim(
     cache: &MailboxCache,
     ids: &[u32],
@@ -104,9 +107,11 @@ pub(crate) fn check_claim(
         let Some(mail) = cache.get(*id) else {
             continue;
         };
+
         if !has_unclaimed_items(mail) || cache.claiming.contains(id) {
             continue;
         }
+
         if is_expired(mail, now) {
             expired += 1;
             continue;
@@ -120,21 +125,24 @@ pub(crate) fn check_claim(
     if kept.is_empty() && expired > 0 && expired == asked.len() {
         return Err(Retcode::MAIL_EXPIRED);
     }
+
     if kept.is_empty() {
         return Err(Retcode::MAIL_ITEM_NOT_GET);
     }
 
     add_in_flight(cache, &mut by_limit, &mut total);
-    // Official `checkTakeAttachment` refuses the whole claim rather than mail the spill.
+
+    // A claim over the cap is refused whole, never partly mailed.
     for (limit, counts) in &by_limit {
         fits(&lines(counts), *limit)?;
     }
+
     fits(&lines(&total), ItemLimitType::UNLIMITED)?;
 
     Ok(kept)
 }
 
-/// Official checks and grants in one step; here a claim in flight is counted as granted.
+/// Counts every claim still in flight as already granted.
 fn add_in_flight(
     cache: &MailboxCache,
     by_limit: &mut BTreeMap<ItemLimitType, Counts>,
@@ -144,9 +152,11 @@ fn add_in_flight(
         let Some(mail) = cache.get(*id) else {
             continue;
         };
+
         if let Some(counts) = by_limit.get_mut(&cache.item_limit(*id)) {
             add_attachments(counts, mail);
         }
+
         add_attachments(total, mail);
     }
 }
@@ -172,6 +182,7 @@ fn answer_or_wait(world: &mut World, player: Entity, request: Waiting) {
     if cache.state == CacheState::Ready {
         return answer(world, player, request, true);
     }
+
     if cache.waiting.len() >= MAX_WAITING {
         return answer(world, player, request, false);
     }
@@ -180,7 +191,7 @@ fn answer_or_wait(world: &mut World, player: Entity, request: Waiting) {
     fetch(world, player);
 }
 
-/// Ids the cache lacks are dropped, as official drops ids it has no mail for.
+/// Updates the mails the cache holds, and ids it lacks are dropped.
 fn update_known(world: &mut World, ctx: &HandlerCtx, op: MailOp, ids: &[u32]) {
     let cache = cache_mut(world, ctx.player);
     let known: Vec<u32> = ids
@@ -216,7 +227,7 @@ mod tests {
         sent.iter().map(|outbound| outbound.packet.kind()).collect()
     }
 
-    fn unread_with_items(id: u32) -> open_shen_proto::game::MailData {
+    fn unread_with_items(id: u32) -> MailData {
         with_items(mail(id), &[(ORE.0, 2)])
     }
 
@@ -233,6 +244,7 @@ mod tests {
             mail_id_list: ids.to_vec(),
             ..GetMailItemReq::default()
         };
+
         harness.run(|world, _| on_get_mail_item(world, &ctx, req))
     }
 
@@ -241,6 +253,7 @@ mod tests {
             panic!("one GetMailItemRsp expected, got {sent:?}");
         };
         assert!(rsp.mail_id_list.is_empty() && rsp.item_list.is_empty());
+
         rsp.retcode
     }
 
@@ -254,6 +267,7 @@ mod tests {
             on_get_all_mail(world, &ctx, GetAllMailReq::default());
             on_get_all_mail_notify(world, &ctx, GetAllMailNotify::default());
         });
+
         assert!(waited.is_empty());
         assert!(harness.pushed().fetches.is_empty());
 
@@ -266,20 +280,24 @@ mod tests {
         let [rsp, page, badge] = &sent[..] else {
             panic!("response, page and badge expected, got {sent:?}");
         };
+
         let Packet::GetAllMailRsp(rsp_body) = &rsp.packet else {
             panic!("{rsp:?}");
         };
+
         assert_eq!(rsp.client_seq, Some(ctx.client_seq));
         assert_eq!(rsp_body.mail_list.len(), 2);
         assert!(!rsp_body.is_truncated);
         let Packet::GetAllMailResultNotify(page) = &page.packet else {
             panic!("{page:?}");
         };
+
         assert_eq!((page.page_index, page.total_page_count), (1, 1));
         assert_eq!(page.mail_list.len(), 2);
         let Packet::ClientNewMailNotify(badge) = &badge.packet else {
             panic!("{badge:?}");
         };
+
         assert_eq!((badge.not_got_attachment_num, badge.not_read_num), (1, 2));
     }
 
@@ -298,6 +316,7 @@ mod tests {
         let [Packet::GetAllMailRsp(rsp)] = packets(&sent)[..] else {
             panic!("one GetAllMailRsp expected, got {sent:?}");
         };
+
         assert_eq!(rsp.retcode, Retcode::SVR_ERROR.0);
         let cache = harness.world.get::<MailboxCache>(harness.player).unwrap();
         assert_eq!(cache.state(), CacheState::Failed);
@@ -332,6 +351,7 @@ mod tests {
         let Packet::GetAllMailResultNotify(next) = &second[0].packet else {
             panic!("{second:?}");
         };
+
         assert_ne!(next.transaction, pages[0].transaction);
     }
 
@@ -349,6 +369,7 @@ mod tests {
         let [update] = &harness.pushed().updates[..] else {
             panic!("one update expected");
         };
+
         assert_eq!(
             (update.op, update.ids.as_slice()),
             (MailOp::MarkRead, &[1][..])
@@ -369,6 +390,7 @@ mod tests {
         let Packet::ClientNewMailNotify(badge) = &sent[1].packet else {
             unreachable!();
         };
+
         assert_eq!(badge.not_read_num, 1);
     }
 
@@ -383,9 +405,11 @@ mod tests {
         let sent = harness.run(|world, player| {
             reply::on_mails_updated(world, player, MailOp::MarkRead, None, Ok(updated));
         });
+
         let Packet::ClientNewMailNotify(cleared) = &sent[1].packet else {
             unreachable!();
         };
+
         assert_eq!(
             (cleared.not_got_attachment_num, cleared.not_read_num),
             (0, 0)
@@ -395,9 +419,11 @@ mod tests {
         let sent = harness.run(|world, player| {
             reply::on_new_mail(world, player, vec![unread_with_items(2).into()], Vec::new());
         });
+
         let Packet::ClientNewMailNotify(raised) = &sent[1].packet else {
             unreachable!();
         };
+
         assert!(raised.aabeckmmeac);
     }
 
@@ -415,6 +441,7 @@ mod tests {
         let [update] = &harness.pushed().updates[..] else {
             panic!("one update expected");
         };
+
         assert_eq!(update.op, MailOp::Delete);
         assert_eq!(update.ctx.map(|ctx| ctx.client_seq), Some(ctx.client_seq));
 
@@ -427,11 +454,13 @@ mod tests {
             Packet::MailChangeNotify(change) => Some(change),
             _ => None,
         });
+
         assert_eq!(change.unwrap().del_mail_id_list, [1, 3]);
         let rsp = sent.last().unwrap();
         let Packet::DelMailRsp(rsp_body) = &rsp.packet else {
             panic!("DelMailRsp last expected, got {sent:?}");
         };
+
         assert_eq!(rsp_body.mail_id_list, [1, 3]);
         assert_eq!(rsp.client_seq, Some(ctx.client_seq));
         let cache = harness.world.get::<MailboxCache>(harness.player).unwrap();
@@ -463,6 +492,7 @@ mod tests {
         let [first] = &harness.pushed().claims[..] else {
             panic!("one claim expected");
         };
+
         assert_eq!(first.ids, [1]);
 
         let again = claim(&mut harness, &[1]);
@@ -484,6 +514,7 @@ mod tests {
         else {
             panic!("the exceed notice, then the response, expected, got {sent:?}");
         };
+
         assert_eq!(notify.exceeded_item_list, [ORE.0]);
         assert_eq!(notify.reason, ActionReasonType::MAIL_ATTACHMENT.0 as u32);
         assert!(!notify.is_drop);
@@ -507,6 +538,7 @@ mod tests {
         let mut fits = |items: &[ItemCount], limit| {
             let counts: Vec<u32> = items.iter().map(|line| line.count).collect();
             checked.push((limit, counts));
+
             Ok(())
         };
 
@@ -554,6 +586,7 @@ mod tests {
         else {
             panic!("the exceed notice, then the response, expected, got {bag:?}");
         };
+
         assert_eq!(rsp.retcode, Retcode::ITEM_EXCEED_LIMIT.0);
         assert!(harness.pushed().claims.is_empty());
     }
@@ -609,10 +642,12 @@ mod tests {
             level: 0,
             promote_level: 0,
         };
+
         let reply = Claimed {
             mails: vec![claimed.into()],
             items: vec![attachment],
         };
+
         let sent = harness.run(|world, player| {
             reply::on_mails_claimed(world, player, &[1], ctx, Ok(reply));
         });
@@ -628,10 +663,12 @@ mod tests {
         let Packet::ClientNewMailNotify(badge) = &sent[1].packet else {
             unreachable!();
         };
+
         assert_eq!((badge.not_got_attachment_num, badge.not_read_num), (1, 1));
         let Packet::GetMailItemRsp(rsp) = &sent[2].packet else {
             unreachable!();
         };
+
         assert_eq!(rsp.mail_id_list, [1]);
         let item = &rsp.item_list[0];
         assert_eq!((item.item_id, item.item_num), (ORE.0, 2));
@@ -702,6 +739,7 @@ mod tests {
         let Packet::MailChangeNotify(change) = &sent[0].packet else {
             panic!("{sent:?}");
         };
+
         let ids: Vec<u32> = change.mail_list.iter().map(|mail| mail.mail_id).collect();
         assert_eq!(ids, [2]);
     }
@@ -725,6 +763,7 @@ mod tests {
         else {
             panic!("a change then the badge expected, got {sent:?}");
         };
+
         assert!(change.mail_list.is_empty());
         assert_eq!(change.del_mail_id_list, [2]);
         assert_eq!((badge.not_got_attachment_num, badge.not_read_num), (0, 0));
@@ -762,6 +801,7 @@ mod tests {
         else {
             panic!("a change then the badge expected, got {sent:?}");
         };
+
         assert!(change.mail_list.is_empty());
         assert_eq!(change.del_mail_id_list, [2]);
         assert_eq!((badge.not_got_attachment_num, badge.not_read_num), (0, 1));
@@ -780,6 +820,7 @@ mod tests {
         harness.run(|world, player| {
             reply::on_mailbox_fetched(world, player, newer, Ok(cached(vec![mail(1), mail(2)])));
         });
+
         let sent = harness.run(|world, player| {
             reply::on_mailbox_fetched(world, player, older, Ok(cached(vec![mail(1)])));
         });
@@ -801,6 +842,7 @@ mod tests {
         let [fetch] = &harness.pushed().fetches[..] else {
             panic!("one fetch expected");
         };
+
         assert_eq!(fetch.generation, harness.generation());
     }
 
@@ -817,6 +859,7 @@ mod tests {
         let [Packet::GetAllMailRsp(rsp)] = packets(&sent)[..] else {
             panic!("one GetAllMailRsp expected, got {sent:?}");
         };
+
         assert_eq!(rsp.retcode, Retcode::SVR_ERROR.0);
         let cache = harness.world.get::<MailboxCache>(harness.player).unwrap();
         assert_eq!(cache.waiting.len(), 8);

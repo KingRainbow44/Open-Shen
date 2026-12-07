@@ -1,4 +1,4 @@
-//! Official `BalloonGallery`: balloon scores with a combo that rises inside a time window.
+//! Balloon scores with a combo that rises inside a time window.
 
 use std::collections::BTreeMap;
 
@@ -28,7 +28,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     on_avatar_died: None,
 };
 
-/// Official `GalleryBalloonParam`, from a row's `param`.
+/// From a row's `param`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BalloonParam {
     scores: BTreeMap<GadgetId, i32>,
@@ -42,6 +42,7 @@ impl BalloonParam {
         let [scores, window_s, ratios, ..] = param else {
             return None;
         };
+
         let scores = split_map::<u32, i32>(scores, ',')?;
         let window_s: u64 = window_s.trim().parse().ok()?;
         let ratios = split_map(ratios, ',')?;
@@ -59,7 +60,7 @@ impl BalloonParam {
         })
     }
 
-    /// Official `getComboUpRatio`: the combo's own ratio, else the one of the highest combo below.
+    /// The combo's own ratio, else the one of the highest combo below.
     fn ratio(&self, combo: u32) -> Option<f32> {
         self.ratios
             .range(..=combo)
@@ -68,7 +69,7 @@ impl BalloonParam {
     }
 }
 
-/// Official `BalloonPlayerInfo`.
+/// One player's score and combo in the balloon gallery.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BalloonPlayer {
     pub score: u32,
@@ -85,7 +86,7 @@ impl BalloonPlayer {
         let mut added = base;
         if base > 0 {
             if now_ms > self.combo_disable_ms {
-                // Official restarts at 1 without raising `max_combo`.
+                // Restarts at 1 without raising `max_combo`.
                 self.combo = 1;
             } else {
                 self.combo += 1;
@@ -93,11 +94,13 @@ impl BalloonPlayer {
                 let ratio = param.ratio(self.combo)?;
                 added = (ratio * base as f32) as i32;
             }
+
             self.shoot_count += 1;
             self.combo_disable_ms = now_ms.saturating_add(param.combo_window_ms);
         } else if base < 0 {
             self.combo = 0;
         }
+
         self.add_score(added);
 
         Some(added)
@@ -128,10 +131,11 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
         single: is_single(world),
     };
     world.entity_mut(gallery).insert(balloon);
+
     Ok(())
 }
 
-/// Official `onStop`'s `GalleryBalloonSettleEvent`.
+/// The settle event, built on stop.
 fn settle_detail(world: &World, gallery: Entity, _: StopReason) -> SettleDetail {
     let (Some(held), Some(balloon)) =
         (world.get::<Gallery>(gallery), world.get::<Balloon>(gallery))
@@ -139,6 +143,7 @@ fn settle_detail(world: &World, gallery: Entity, _: StopReason) -> SettleDetail 
         return SettleDetail::None;
     };
     let score = |uid| balloon.players.get(&uid).map(|player| player.score);
+
     SettleDetail::Balloon(PlayerScores::of(held, balloon.single, score))
 }
 
@@ -167,6 +172,7 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
         combo: player.combo,
         ..GalleryBalloonShootNotify::default()
     };
+
     let scores = GalleryBalloonScoreNotify {
         uid_score_map: players
             .iter()
@@ -192,6 +198,7 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     else {
         return;
     };
+
     let scene_player_balloon_info_map = balloon
         .players
         .iter()
@@ -202,6 +209,7 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
         end_time: held.stage.end_s(),
         ..SceneGalleryBalloonInfo::default()
     };
+
     info.info = Some(scene_gallery_info::Info::BalloonInfo(balloon_info));
 }
 
@@ -209,7 +217,7 @@ fn player_info(uid: Uid, player: &BalloonPlayer) -> BalloonPlayerInfo {
     BalloonPlayerInfo {
         uid: uid.0,
         cur_score: player.score,
-        // Truncated to the field's 32 bits, as official.
+        // Truncated to the field's 32 bits.
         combo_disable_time: player.combo_disable_ms as u32,
         combo: player.combo,
         ..BalloonPlayerInfo::default()
@@ -364,12 +372,14 @@ mod tests {
         for refused in [unknown, stranger, anonymous] {
             assert_eq!(refused, Err(Retcode::FAIL));
         }
+
         assert!(harness.sent::<GalleryBalloonShootNotify>().is_empty());
         let infos = harness.sent::<SceneGalleryInfoNotify>();
         let info = infos[0].1.gallery_info.clone().unwrap().info;
         let Some(scene_gallery_info::Info::BalloonInfo(balloon)) = info else {
             panic!("{info:?}");
         };
+
         assert!(balloon.scene_player_balloon_info_map.is_empty());
         assert_ne!(balloon.end_time, 0);
     }

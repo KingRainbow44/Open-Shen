@@ -1,4 +1,4 @@
-//! The battle pass products a recharge order delivers, official `takePlayProduct`.
+//! The battle pass products a recharge order delivers.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason, check_grant};
@@ -16,7 +16,7 @@ const PAID_REWARD: ActionReason = ActionReason::limited(
     ItemLimitType::BATTLE_PASS_PAID_REWARD,
 );
 
-/// Official `checkCanBuyBattlePass`, less the purchase close lead that 7.2's consts lack.
+/// Checks a purchase against the season, without the close lead 7.2's consts lack.
 pub(crate) fn check_purchase(
     world: &mut World,
     player: Entity,
@@ -49,7 +49,7 @@ pub(crate) fn check_purchase(
     }
 }
 
-/// Official `takePlayProduct` on the running season, refused as `check_purchase` refuses.
+/// Takes the product on the running season, refused as `check_purchase` refuses.
 pub(crate) fn buy(
     world: &mut World,
     player: Entity,
@@ -68,7 +68,7 @@ pub(crate) fn buy(
     }
 }
 
-/// Official `extraUnlockPaidBattlePass` and `upgradeFromNormalToExtra`, after `check_purchase`.
+/// Unlocks the extra track or upgrades from the normal one, after `check_purchase`.
 fn take_extra(
     world: &mut World,
     player: Entity,
@@ -99,6 +99,7 @@ fn take_extra(
         item_list: item_params(&items),
         ..BattlePassBuySuccNotify::default()
     };
+
     send_to(world, player, notify);
 
     let mail = schedule.over_limit_mail_id;
@@ -106,6 +107,7 @@ fn take_extra(
     if item::check_and_record_reward(world, player, reward_id, PAID_REWARD.item_limit) {
         item::grant_or_send_mail(world, player, &items, mail, PAID_REWARD);
     }
+
     save(world, player);
 
     Ok(())

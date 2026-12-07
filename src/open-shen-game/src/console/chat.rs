@@ -24,7 +24,7 @@ const QUEUED_LINES: usize = 4;
 const BUSY: &str = "busy: wait for the last answer";
 const SIGNATURE: &str = "Type help";
 
-/// `[game.console] chat`; off, every `ContactMessage` is dropped.
+/// Chat frontend switch, `[game.console] chat`, that drops every `ContactMessage` when off.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ChatFrontend {
     pub enabled: bool,
@@ -109,6 +109,7 @@ pub(crate) fn split_reply(lines: &[String]) -> Vec<String> {
             }
         }
     }
+
     messages.extend(open.map(|(message, _)| message));
 
     if messages.len() > MAX_MESSAGES {
@@ -118,13 +119,14 @@ pub(crate) fn split_reply(lines: &[String]) -> Vec<String> {
         if let Some((at, _)) = last.char_indices().nth(keep) {
             last.truncate(at);
         }
+
         last.push_str(TRUNCATED);
     }
 
     messages
 }
 
-/// A line in pieces of at most `MESSAGE_CHARS` characters; an empty line is one empty piece.
+/// A line in pieces of at most `MESSAGE_CHARS` characters, an empty line being one empty piece.
 fn cut(line: &str) -> Vec<&str> {
     let mut pieces = Vec::new();
     let mut rest = line;
@@ -138,6 +140,7 @@ fn cut(line: &str) -> Vec<&str> {
         if tail.is_empty() {
             return pieces;
         }
+
         rest = tail;
     }
 }
@@ -152,6 +155,7 @@ pub(crate) fn on_contact_message(world: &mut World, message: ContactMessage) {
         debug!("chat command from {uid} ignored, [game.console] chat is off");
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
@@ -168,10 +172,11 @@ pub(crate) fn on_contact_message(world: &mut World, message: ContactMessage) {
         },
         None => line,
     };
+
     start_worker(world, player, uid, line);
 }
 
-/// Any login, a rebind included, drops the old worker; the next line starts a fresh one.
+/// Drops the player's chat worker on any login, a rebind included, so the next line starts fresh.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     world.entity_mut(player).remove::<ContactLines>();
 }
@@ -182,11 +187,13 @@ fn start_worker(world: &mut World, player: Entity, uid: Uid, first: ChatLine) {
         .try_send(first)
         .expect("a new channel has room for its first line");
     world.entity_mut(player).insert(ContactLines(lines));
+
     defer(world, move |cx| {
         let env = cx.env();
         let Some(online) = env.login.locator.get(uid) else {
             return;
         };
+
         let serve = serve_lines(env.clone(), uid, online.epoch, queued);
         env.audits.spawn(serve);
     });
@@ -208,10 +215,12 @@ async fn serve_lines(
                 target: TargetChange::Keep,
             }),
         };
+
         let Some(executed) = executed else {
             debug!("chat command from {uid}, whose login ended, dropped");
             continue;
         };
+
         target.apply(executed.target);
         answer(&env, uid, epoch, split_reply(&executed.lines)).await;
     }
@@ -224,6 +233,7 @@ async fn answer(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch, messages: Vec<Str
         debug!("chat answer for {uid}, whose login ended, dropped");
         return;
     };
+
     let sent = online
         .world
         .run(move |cx| {
@@ -234,12 +244,16 @@ async fn answer(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch, messages: Vec<Str
             Some(())
         })
         .await;
+
     if !matches!(sent, Ok(Some(()))) {
         debug!("chat answer for {uid}, who left the world, dropped");
     }
 }
 
-/// Permissions are read per line, so a grant counts from the next one; `None` once `epoch` ends.
+/// Runs one chat line as the player's login `epoch`.
+///
+/// Permissions are read per line, so a grant counts from the next one.
+/// `None` once the login has ended.
 async fn run_line(
     console: &Console,
     uid: Uid,
@@ -293,6 +307,7 @@ mod tests {
         world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
         world.insert_resource(ChatFrontend { enabled });
         let player = spawn_player(&mut world, UID).unwrap();
+
         (world, player)
     }
 
@@ -388,6 +403,7 @@ mod tests {
         for (language, lang) in expected {
             assert_eq!(text_map(language), Some(lang), "{language:?}");
         }
+
         assert_eq!(text_map(LanguageType::NONE), None);
         assert_eq!(text_map(LanguageType(99)), None);
     }
@@ -425,9 +441,11 @@ mod tests {
         let [sent] = sent.as_slice() else {
             panic!("one answer expected");
         };
+
         let Packet::PrivateChatNotify(notify) = &sent.packet else {
             panic!("a chat line expected");
         };
+
         assert_eq!(line_text(notify.chat_info.as_ref().unwrap()), BUSY);
     }
 

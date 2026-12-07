@@ -49,6 +49,7 @@ pub async fn start(env: &RuntimeEnv) -> Result<CoopService, BrokerError> {
 
     let stop = CancellationToken::new();
     let task = tokio::spawn(serve(env.clone(), subjects, stop.clone()));
+
     Ok(CoopService { task, stop })
 }
 
@@ -76,9 +77,11 @@ async fn serve(env: RuntimeEnv, mut subjects: Subjects, stop: CancellationToken)
                     }
                 });
             }
+
             Some(result) = subjects.results.next() => {
                 tasks.spawn(async move { apply::deliver(&env, result.message).await });
             }
+
             Some(request) = subjects.match_joins.next() => {
                 tasks.spawn(async move {
                     let reply = matchjoin::serve_match_join(&env, request.message.clone()).await;
@@ -87,9 +90,11 @@ async fn serve(env: RuntimeEnv, mut subjects: Subjects, stop: CancellationToken)
                     }
                 });
             }
+
             Some(drop) = subjects.drops.next() => {
                 tasks.spawn(async move { home::on_drop(&env, drop.message).await });
             }
+
             Some(request) = subjects.enters.next() => {
                 tasks.spawn(async move {
                     let reply = home::serve_enter(&env, request.message.clone()).await;
@@ -98,6 +103,7 @@ async fn serve(env: RuntimeEnv, mut subjects: Subjects, stop: CancellationToken)
                     }
                 });
             }
+
             Some(request) = subjects.owner_facts.next() => {
                 tasks.spawn(async move {
                     let reply = home::serve_owner_facts(&env, request.message.clone()).await;
@@ -108,6 +114,7 @@ async fn serve(env: RuntimeEnv, mut subjects: Subjects, stop: CancellationToken)
             }
         }
     }
+
     tasks.close();
     tasks.wait().await;
 }

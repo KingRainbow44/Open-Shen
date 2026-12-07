@@ -1,4 +1,4 @@
-//! The official segment CRC check: tree roots at login, each mismatch asked again by halves.
+//! The segment CRC check: tree roots at login, each mismatch asked again by halves.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -15,9 +15,9 @@ use tracing::{debug, warn};
 
 use crate::runtime::throttle;
 
-/// The official `segment_crc_max_interact_count` default.
+/// A player past this many requests has the later ones dropped.
 const MAX_INTERACT_COUNT: u32 = 20;
-/// Official stops halving once its notify holds more segments than this.
+/// Halving stops once a notify holds more segments than this.
 const MAX_NOTIFY_SEGMENTS: usize = 99;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -43,7 +43,7 @@ pub struct SegmentTree {
 #[derive(Resource, Clone, Debug, Default)]
 pub struct SegmentTrees(Arc<BTreeMap<u32, SegmentTree>>);
 
-/// Runtime only: the official `segment_crc_interact_count_`.
+/// Runtime only: how many requests the player has sent.
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct SegmentCrcCount(u32);
 
@@ -91,7 +91,7 @@ impl SegmentTrees {
 }
 
 impl SegmentTree {
-    /// Official `generateSegmentCRCTree`'s file: `[offset, size, crc]`, hex, breadth first.
+    /// Reads a tree file: `[offset, size, crc]` rows, hex, breadth first.
     pub fn parse(json: &str) -> Result<Self, TreeError> {
         let rows: Vec<[String; 3]> = serde_json::from_str(json)?;
         if rows.is_empty() || !(rows.len() + 1).is_power_of_two() {
@@ -103,10 +103,12 @@ impl SegmentTree {
             let (Some(offset), Some(size)) = (hex(offset), hex(size)) else {
                 return Err(TreeError::Hex(index));
             };
+
             let segment = Segment { offset, size };
             if index > 0 && !is_half(&segments, index, segment) {
                 return Err(TreeError::NotAHalf(index));
             }
+
             segments.push(segment);
         }
 
@@ -125,7 +127,7 @@ impl SegmentTree {
         Ok(Self { root: segments[0], nodes })
     }
 
-    /// Official `checkCRCIsValid`; a segment the tree lacks is a mismatch with no halves.
+    /// A segment the tree lacks is a mismatch with no halves.
     fn check(&self, segment: Segment, crc: &str) -> Verdict {
         match self.nodes.get(&segment) {
             Some(node) if node.crc == crc => Verdict::Match,
@@ -135,12 +137,12 @@ impl SegmentTree {
     }
 }
 
-/// Official `std::stol(text, 0, 16)`, which also takes a `0x` prefix.
+/// Hex with or without a `0x` prefix.
 fn hex(text: &str) -> Option<u32> {
     u32::from_str_radix(text.strip_prefix("0x").unwrap_or(text), 16).ok()
 }
 
-/// Official `canBeLeftChild` and `canBeRightChild`: the first half, then the rest.
+/// The left child is the parent's first half, the right child the rest.
 fn is_half(segments: &[Segment], index: usize, child: Segment) -> bool {
     let parent = segments[(index - 1) / 2];
     let half = parent.size >> 1;
@@ -149,6 +151,7 @@ fn is_half(segments: &[Segment], index: usize, child: Segment) -> bool {
     }
 
     let left = segments[index - 1];
+
     child.offset == parent.offset.wrapping_add(half) && child.size == parent.size - left.size
 }
 
@@ -162,9 +165,11 @@ pub fn load(dir: &Path) -> Result<SegmentTrees, TreeFileError> {
         if path.extension().is_none_or(|extension| extension != "json") {
             continue;
         }
+
         let (module, tree) = load_file(&path).map_err(|error| TreeFileError { path, error })?;
         trees.insert(module, tree);
     }
+
     if trees.is_empty() {
         return Err(TreeFileError { path: dir.to_owned(), error: TreeError::NoTrees });
     }
@@ -183,11 +188,12 @@ fn module_of(path: &Path) -> Option<u32> {
     path.file_stem()?.to_str()?.parse().ok()
 }
 
-/// Official `startCheckSegmentCrc`: every tree's root, nothing without trees.
+/// Sends every tree's root, nothing without trees.
 pub(crate) fn start(world: &mut World, player: Entity, uid: Uid) {
     let Some(trees) = world.get_resource::<SegmentTrees>() else {
         return;
     };
+
     let info_list: Vec<_> = trees
         .0
         .iter()
@@ -204,13 +210,14 @@ pub(crate) fn start(world: &mut World, player: Entity, uid: Uid) {
         .send(Recipient::Player(uid), notify);
 }
 
-/// Official `onCheckSegmentCRCReq`; a mismatch is only logged.
+/// Answers a request with the halves of each mismatch, and a mismatch is only logged.
 pub(crate) fn on_check_segment_crc(world: &mut World, ctx: &HandlerCtx, req: CheckSegmentCRCReq) {
     static CAPPED: AtomicU32 = AtomicU32::new(0);
 
     let Some(trees) = world.get_resource::<SegmentTrees>().cloned() else {
         return;
     };
+
     if trees.is_empty() {
         debug!("ignored a segment crc request of {}: no trees", ctx.uid.0);
         return;
@@ -227,6 +234,7 @@ pub(crate) fn on_check_segment_crc(world: &mut World, ctx: &HandlerCtx, req: Che
         }
         return;
     }
+
     entity.insert(SegmentCrcCount(count + 1));
 
     let info_list = answer(&trees, ctx.uid, &req.info_list);
@@ -249,6 +257,7 @@ fn answer(trees: &SegmentTrees, uid: Uid, infos: &[SegmentCRCInfo]) -> Vec<Segme
             );
             continue;
         }
+
         let Some(tree) = trees.0.get(&info.module) else {
             debug!(
                 "player {} sent segment crc of module {}, which has no tree",
@@ -261,11 +270,13 @@ fn answer(trees: &SegmentTrees, uid: Uid, infos: &[SegmentCRCInfo]) -> Vec<Segme
         let Verdict::Mismatch(halves) = tree.check(segment, &info.crc) else {
             continue;
         };
+
         report_mismatch(uid, info);
 
         let Some(halves) = halves else {
             continue;
         };
+
         asked.extend(halves.map(|half| segment_info(info.module, half)));
         if asked.len() > MAX_NOTIFY_SEGMENTS {
             warn!(
@@ -280,7 +291,7 @@ fn answer(trees: &SegmentTrees, uid: Uid, infos: &[SegmentCRCInfo]) -> Vec<Segme
     asked
 }
 
-/// Logs only, as the official anti-cheat log does; the session stays open.
+/// Logs only, leaving the session open.
 fn report_mismatch(uid: Uid, info: &SegmentCRCInfo) {
     static MISMATCHES: AtomicU32 = AtomicU32::new(0);
 
@@ -526,6 +537,7 @@ mod tests {
             info_list: vec![info(2, 0, 0x20, "patched")],
             ..CheckSegmentCRCReq::default()
         };
+
         on_check_segment_crc(&mut world, &ctx, req);
 
         assert!(sent(&mut world).is_empty());
@@ -541,9 +553,11 @@ mod tests {
             info_list: vec![info(2, 0, 0x20, "patched")],
             ..CheckSegmentCRCReq::default()
         };
+
         for _ in 0..21 {
             on_check_segment_crc(&mut world, &ctx, req.clone());
         }
+
         assert_eq!(sent(&mut world).len(), 21);
 
         on_check_segment_crc(&mut world, &ctx, req.clone());

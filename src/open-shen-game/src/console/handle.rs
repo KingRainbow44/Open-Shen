@@ -19,11 +19,15 @@ use crate::runtime::RuntimeEnv;
 /// Any player can chat an unknown name, so those fetch node's table at most this often.
 const UNKNOWN_REFRESH_GAP: Duration = Duration::from_secs(5);
 
-/// The console for stdin and worlds; weak, because `Console` holds the env that holds this.
+/// The console for stdin and worlds.
+///
+/// Weak, because `Console` holds the env that holds this.
 #[derive(Clone, Default)]
 pub struct ConsoleHandle(Arc<OnceLock<Weak<Console>>>);
 
-/// One line from any frontend; chat passes its player's own set, language and target.
+/// One line from any frontend.
+///
+/// Chat passes its player's own set, language and target.
 pub struct LineCall<'a> {
     pub caller: Caller,
     pub permissions: &'a PermissionSet,
@@ -72,6 +76,7 @@ impl ConsoleHandle {
         let Some(console) = self.get() else {
             return Executed::lines(vec!["error: the game is not serving".to_owned()]);
         };
+
         let caller = Caller::Console { server: console.env.broker.identity().id };
         let all = PermissionSet::all();
         let call = LineCall {
@@ -161,7 +166,7 @@ impl Console {
         }
     }
 
-    /// Replaces the region's command table; a failed fetch keeps the previous one.
+    /// Replaces the region's command table, keeping the previous one on a failed fetch.
     pub(crate) async fn refresh(&self) {
         let broker = &self.env.broker;
         let route = broker.route(&node::COMMANDS_LIST);
@@ -173,6 +178,7 @@ impl Console {
                 return;
             }
         };
+
         match table {
             Ok(table) => {
                 *self.remote.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(table)
@@ -192,6 +198,7 @@ impl Console {
         }
 
         *last = Some(now);
+
         true
     }
 
@@ -224,7 +231,7 @@ impl Console {
         self.tracked(run).await
     }
 
-    /// Off the async threads (a quest report walks every main quest); the router never sees it.
+    /// Runs a local command off the async threads, since a quest report walks every main quest.
     async fn local(
         &self,
         caller: &Caller,
@@ -257,7 +264,9 @@ impl Console {
         .await
     }
 
-    /// The router audits it; `held` keeps a caller from granting a node it lacks.
+    /// Runs an account call, which the router audits.
+    ///
+    /// `held` keeps a caller from granting a node it lacks.
     async fn account(
         &self,
         caller: &Caller,
@@ -349,6 +358,7 @@ mod tests {
     fn broker(bus: &InProcessBus, scope: Scope, kind: ServiceKind) -> Broker {
         let identity = Identity::new(scope, kind, GAME).unwrap();
         let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+
         Broker::in_process(bus, identity, &config)
     }
 
@@ -425,6 +435,7 @@ mod tests {
                 console.execute(call).await
             }
         });
+
         let audit = within(audits.next()).await.unwrap();
         let entry = audit.message.entry.clone().unwrap();
         audit.reply(&AppendAuditRsp::default()).await.unwrap();
@@ -506,6 +517,7 @@ mod tests {
             permissions: permissions.to_owned(),
             ..AccountInfo::default()
         };
+
         let player = Caller::Player(Uid(100_000_001));
         let held = "admin.account.permissions,command.give";
 
@@ -515,6 +527,7 @@ mod tests {
             account: Some(account("")),
             ..GetAccountRsp::default()
         };
+
         asked.reply(&current).await.unwrap();
         let audit = within(audits.next()).await.unwrap();
         audit.reply(&AppendAuditRsp::default()).await.unwrap();
@@ -529,6 +542,7 @@ mod tests {
             account: Some(account(&written.message.permissions)),
             ..SetPermissionsRsp::default()
         };
+
         written.reply(&rsp).await.unwrap();
         let audit = within(audits.next()).await.unwrap();
         audit.reply(&AppendAuditRsp::default()).await.unwrap();

@@ -1,4 +1,4 @@
-//! Official `TowerDefensePlay`'s picked cards and the `CardEffectBase` effects they carry.
+//! The picked cards of a tower defense play and the effects they carry.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,16 +12,16 @@ use tracing::warn;
 
 use super::chess::{CardEnv, ChessPlay, add_points};
 
-/// Official `CardInfo::MAIN_EFFECT_INDEX`: the card's own effect, the extras count from 1.
+/// The card's own effect, the extras count from 1.
 const MAIN_EFFECT: u32 = 0;
-/// Official `countUniqueActiveCardsById`'s excluded types.
+/// Card types left out of the unique active card count.
 const UNCOUNTED_TYPES: [ChessCardType; 2] = [ChessCardType::Curse, ChessCardType::Challenge];
 /// Card effect factors are in ten-thousandths.
 const FACTOR_SCALE: f64 = 0.0001;
-/// Official `modifyQualityWeightMapByEffect` bounds the good and perfect weights to this total.
+/// The good and perfect weights are bounded to this total.
 const QUALITY_TOTAL: i64 = 100;
 
-/// Official `CardInfo`, keyed by its pick index in `ChessCards::picked`.
+/// A picked card, keyed by its pick index in `ChessCards::picked`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PickedCard {
     pub card_id: u32,
@@ -34,7 +34,7 @@ pub struct PickedCard {
     pub effects: BTreeMap<u32, CardEffect>,
 }
 
-/// Official `CardEffectBase`; `started` is official's presence in `card_effect_map_`.
+/// One effect of a picked card, and `started` says it is running.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CardEffect {
     pub kind: EffectKind,
@@ -117,7 +117,7 @@ pub enum EffectKind {
 }
 
 impl EffectKind {
-    /// Official `init`s: `None` where official refuses the params or never built the type.
+    /// `None` where the params are refused or the effect type is not built.
     fn from_row(row: &ChessCardEffectRow) -> Option<(Self, bool)> {
         use ChessCardEffectType as Type;
 
@@ -197,6 +197,7 @@ impl EffectKind {
                 Self::ForceCurse
             }
         };
+
         Some((kind, false))
     }
 }
@@ -206,7 +207,7 @@ fn positive(param: i32) -> Option<u32> {
 }
 
 impl CardEffect {
-    /// Official `CardEffectBase::isActive`.
+    /// Whether the effect is live in `round`.
     fn is_active(&self, round: u32) -> bool {
         !self.expired
             && !self.instant
@@ -216,7 +217,7 @@ impl CardEffect {
 }
 
 impl PickedCard {
-    /// Official `CardInfo::isActive`: its main effect's.
+    /// Whether the card's main effect is active in `round`.
     fn is_active(&self, round: u32) -> bool {
         self.effects
             .get(&MAIN_EFFECT)
@@ -241,6 +242,7 @@ fn started(chess: &ChessPlay, select: impl Fn(&EffectKind) -> bool) -> Vec<Effec
             }
         }
     }
+
     found
 }
 
@@ -255,7 +257,7 @@ fn started_kinds(chess: &ChessPlay) -> impl Iterator<Item = &EffectKind> {
         .map(|effect| &effect.kind)
 }
 
-/// Official `takeCardEffect`; `false` for a card with no row.
+/// Takes the card's effect, `false` for a card with no row.
 pub(super) fn take_card(
     chess: &mut ChessPlay,
     uid: Uid,
@@ -267,6 +269,7 @@ pub(super) fn take_card(
         warn!("chess card {card_id} has no row");
         return false;
     };
+
     let round = chess.round;
     let rows = std::iter::once(&row.effect).chain(&row.extra_effect_list);
     let mut effects = BTreeMap::new();
@@ -274,11 +277,13 @@ pub(super) fn take_card(
         let Some((kind, instant)) = EffectKind::from_row(effect_row) else {
             continue;
         };
+
         let begin_round = effect_row.begin_round + round;
         let end_round = match effect_row.active_rounds {
             0 => 0,
             active => begin_round + active - 1,
         };
+
         let effect = CardEffect {
             kind,
             begin_round,
@@ -287,6 +292,7 @@ pub(super) fn take_card(
             expired: false,
             instant,
         };
+
         effects.insert(index, effect);
     }
 
@@ -301,6 +307,7 @@ pub(super) fn take_card(
         stack: 0,
         effects,
     };
+
     chess.cards.picked.insert(pick_index, card);
 
     for index in indices {
@@ -311,11 +318,13 @@ pub(super) fn take_card(
             start(chess, (pick_index, index), env);
         }
     }
+
     env.out.taken.push((uid, pick_index, card_id));
+
     true
 }
 
-/// Official `onAdd`: only the instant effects act on being added.
+/// Acts on a newly added effect, which only the instant kinds do.
 fn on_add(chess: &mut ChessPlay, at: EffectAt, env: &mut CardEnv) {
     let Some(kind) = effect_mut(chess, at).map(|effect| effect.kind.clone()) else {
         return;
@@ -336,7 +345,7 @@ fn on_add(chess: &mut ChessPlay, at: EffectAt, env: &mut CardEnv) {
     }
 }
 
-/// Official `addAllBuildingPoints`.
+/// Adds `gain` building points to every player.
 fn add_all_points(chess: &mut ChessPlay, gain: i32, env: &mut CardEnv) {
     let uids: Vec<Uid> = chess.players.keys().copied().collect();
     for uid in uids {
@@ -346,7 +355,7 @@ fn add_all_points(chess: &mut ChessPlay, gain: i32, env: &mut CardEnv) {
     }
 }
 
-/// Official `EffectRandomRemove::onAdd`: never itself or a perfect card.
+/// Removes a random card, never itself or a perfect card.
 fn random_remove(
     chess: &mut ChessPlay,
     own_pick: u32,
@@ -370,13 +379,14 @@ fn random_remove(
         if candidates.is_empty() {
             break;
         }
+
         let len = u32::try_from(candidates.len()).unwrap_or(u32::MAX);
         let pick = candidates.swap_remove(env.rng.below(len) as usize);
         remove_card(chess, pick, env);
     }
 }
 
-/// Official `CardEffectBase::start`.
+/// Starts the effect.
 fn start(chess: &mut ChessPlay, at: EffectAt, env: &mut CardEnv) {
     if let Some(effect) = effect_mut(chess, at) {
         effect.started = true;
@@ -384,7 +394,7 @@ fn start(chess: &mut ChessPlay, at: EffectAt, env: &mut CardEnv) {
     toggle(chess, at, 1.0, env);
 }
 
-/// Official `CardEffectBase::stop`, which disables even an effect never started.
+/// Stops the effect, which disables even one never started.
 fn stop(chess: &mut ChessPlay, at: EffectAt, env: &mut CardEnv) {
     if let Some(effect) = effect_mut(chess, at) {
         effect.started = false;
@@ -393,11 +403,12 @@ fn stop(chess: &mut ChessPlay, at: EffectAt, env: &mut CardEnv) {
     toggle(chess, at, -1.0, env);
 }
 
-/// Official `enable` for `sign` 1, `disable` for -1.
+/// Enables the effect for `sign` 1, disables it for -1.
 fn toggle(chess: &mut ChessPlay, at: EffectAt, sign: f64, env: &mut CardEnv) {
     let Some(kind) = effect_mut(chess, at).map(|effect| effect.kind.clone()) else {
         return;
     };
+
     let cards = &mut chess.cards;
 
     match kind {
@@ -435,7 +446,7 @@ fn add_sgv(chess: &mut ChessPlay, gadgets: &BTreeSet<u32>, key: &str, delta: f32
     }
 }
 
-/// Official `countUniqueActiveCardsById`: a challenge card only in its pick round.
+/// Counts the distinct shown cards, a challenge card only in its pick round.
 fn unique_active_cards(chess: &ChessPlay) -> u32 {
     let mut ids = BTreeSet::new();
     for card in chess.cards.picked.values() {
@@ -444,10 +455,11 @@ fn unique_active_cards(chess: &ChessPlay) -> u32 {
         }
         ids.insert(card.card_id);
     }
+
     u32::try_from(ids.len()).unwrap_or(u32::MAX)
 }
 
-/// The filter official's selected list and unique count share.
+/// The filter the selected list and the unique count share.
 fn shown(chess: &ChessPlay, card: &PickedCard) -> bool {
     if card.card_type == ChessCardType::Challenge {
         return card.pick_round == chess.round;
@@ -467,6 +479,7 @@ fn refresh_stack(chess: &mut ChessPlay, at: EffectAt, env: &mut CardEnv) {
     let Some(effect) = effect_mut(chess, at) else {
         return;
     };
+
     let expired = effect.expired;
     let (key, value, stack, last) = match &mut effect.kind {
         EffectKind::PickCardLte { key, value, max_cards, last_stack } => {
@@ -500,9 +513,11 @@ fn refresh_stack(chess: &mut ChessPlay, at: EffectAt, env: &mut CardEnv) {
         }
         _ => return,
     };
+
     if stack == *last {
         return;
     }
+
     let delta = (i64::from(stack) - i64::from(*last)) as f32 * value;
     *last = stack;
 
@@ -512,6 +527,7 @@ fn refresh_stack(chess: &mut ChessPlay, at: EffectAt, env: &mut CardEnv) {
     {
         card.stack = stack;
     }
+
     env.out.selected_cards = true;
 }
 
@@ -522,23 +538,27 @@ fn is_pick_count_stack(kind: &EffectKind) -> bool {
     )
 }
 
-/// Official `onSelectCard`, after `take_card` for a uid in the play.
+/// Runs the effects a pick triggers, after `take_card` for a uid in the play.
 pub(super) fn on_select(chess: &mut ChessPlay, row: &ChessCardRow, env: &mut CardEnv) {
     for at in started(chess, is_pick_count_stack) {
         refresh_stack(chess, at, env);
     }
+
     for at in started(chess, |kind| {
         matches!(kind, EffectKind::TypeCountNoCost { .. })
     }) {
         let Some(effect) = effect_mut(chess, at) else {
             continue;
         };
+
         let EffectKind::TypeCountNoCost { card_type, progress, .. } = &mut effect.kind else {
             continue;
         };
+
         if *card_type != Some(row.card_type) {
             continue;
         }
+
         *progress += 1;
         if at.1 == MAIN_EFFECT
             && let Some(card) = chess.cards.picked.get_mut(&at.0)
@@ -546,15 +566,18 @@ pub(super) fn on_select(chess: &mut ChessPlay, row: &ChessCardRow, env: &mut Car
             card.stack += 1;
         }
     }
+
     for at in started(chess, |kind| {
         matches!(kind, EffectKind::CardTypeStack { .. })
     }) {
         let Some(effect) = effect_mut(chess, at) else {
             continue;
         };
+
         let EffectKind::CardTypeStack { card_type, count, .. } = &mut effect.kind else {
             continue;
         };
+
         if *card_type == Some(row.card_type) {
             *count += 1;
             refresh_stack(chess, at, env);
@@ -562,27 +585,30 @@ pub(super) fn on_select(chess: &mut ChessPlay, row: &ChessCardRow, env: &mut Car
     }
 }
 
-/// Official `removeCard`.
+/// Removes the picked card and stops its effects.
 pub(super) fn remove_card(chess: &mut ChessPlay, pick_index: u32, env: &mut CardEnv) {
     let Some(card) = chess.cards.picked.get(&pick_index) else {
         return;
     };
+
     let indices: Vec<u32> = card.effects.keys().copied().collect();
 
     for index in indices {
         stop(chess, (pick_index, index), env);
     }
+
     chess.cards.picked.remove(&pick_index);
     for at in started(chess, is_pick_count_stack) {
         refresh_stack(chess, at, env);
     }
 }
 
-/// Official `onNewRound`, once `chess.round` rose.
+/// Runs the round effects, once `chess.round` rose.
 pub(super) fn on_new_round(chess: &mut ChessPlay, env: &mut CardEnv) {
     if chess.cards.round_end_points > 0.0 {
         add_all_points(chess, chess.cards.round_end_points as i32, env);
     }
+
     let round = chess.round;
     let picks: Vec<u32> = chess.cards.picked.keys().copied().collect();
 
@@ -599,18 +625,20 @@ pub(super) fn on_new_round(chess: &mut ChessPlay, env: &mut CardEnv) {
                 stop(chess, (pick, *index), env);
             }
         }
+
         for (index, effect) in &effects {
             if effect.begin_round == round {
                 start(chess, (pick, *index), env);
             }
         }
     }
+
     for at in started(chess, is_pick_count_stack) {
         refresh_stack(chess, at, env);
     }
 }
 
-/// Official `onBuildingPointsChange`.
+/// Runs the effects that react to a points change.
 pub(super) fn on_points_change(chess: &mut ChessPlay, env: &mut CardEnv) {
     for at in started(chess, |kind| matches!(kind, EffectKind::PointsStack { .. })) {
         refresh_stack(chess, at, env);
@@ -623,14 +651,15 @@ fn scaled(value: u32, factor: f64) -> u32 {
     scaled.max(0.0).min(f64::from(u32::MAX)) as u32
 }
 
-/// Official `modifyKillPointsByCards`.
+/// The kill score after the cards' kill modifiers.
 pub(super) fn kill_points(chess: &ChessPlay, kill_score: u32) -> u32 {
     let factored = f64::from(scaled(kill_score, chess.cards.kill_points_factor));
     let points = (factored + chess.cards.kill_points_delta).max(0.0);
+
     points.min(f64::from(u32::MAX)) as u32
 }
 
-/// Official `getCardCost`.
+/// The cost of a card after the cards' discounts.
 pub(super) fn card_cost(chess: &ChessPlay, row: &ChessCardRow) -> u32 {
     let free = started_kinds(chess).any(|kind| match kind {
         EffectKind::TypeCountNoCost { goal, quality, progress, .. } => {
@@ -638,6 +667,7 @@ pub(super) fn card_cost(chess: &ChessPlay, row: &ChessCardRow) -> u32 {
         }
         _ => false,
     });
+
     if free {
         return 0;
     }
@@ -650,10 +680,11 @@ pub(super) fn card_cost(chess: &ChessPlay, row: &ChessCardRow) -> u32 {
             _ => 0.0,
         })
         .sum();
+
     scaled(row.cost_points, factor)
 }
 
-/// Official `procRefreshCost`.
+/// The refresh cost after the cards' modifiers.
 pub(super) fn refresh_cost(chess: &ChessPlay, cost: u32) -> u32 {
     let factor: f64 = started_kinds(chess)
         .map(|kind| match kind {
@@ -664,7 +695,7 @@ pub(super) fn refresh_cost(chess: &ChessPlay, cost: u32) -> u32 {
     scaled(cost, factor)
 }
 
-/// Official `modifyCandidateCardsNumByEffect`.
+/// The offer size after the cards' modifiers.
 pub(super) fn candidate_count(chess: &ChessPlay, count: u32) -> u32 {
     let delta: i64 = started_kinds(chess)
         .map(|kind| match kind {
@@ -673,10 +704,11 @@ pub(super) fn candidate_count(chess: &ChessPlay, count: u32) -> u32 {
         })
         .sum();
     let count = (i64::from(count) + delta).max(1);
+
     u32::try_from(count).unwrap_or(u32::MAX)
 }
 
-/// Official `modifyQualityWeightMapByEffect`: normal takes what good and perfect leave of 100.
+/// The quality weights after the started effects, Normal taking what the rest leave of 100.
 pub(super) fn quality_weights(
     chess: &ChessPlay,
     base: &BTreeMap<ChessCardQuality, u32>,
@@ -697,6 +729,7 @@ pub(super) fn quality_weights(
     let good = good.clamp(0, QUALITY_TOTAL - perfect);
     let normal = QUALITY_TOTAL - perfect - good;
     let weight = |value: i64| u32::try_from(value).unwrap_or(0);
+
     BTreeMap::from([
         (ChessCardQuality::Normal, weight(normal)),
         (ChessCardQuality::Good, weight(good)),
@@ -704,11 +737,12 @@ pub(super) fn quality_weights(
     ])
 }
 
-/// Official `isTriggerFreeCardOnRefresh`: every such effect counts the refresh.
+/// Counts the refresh on every free-refresh effect and says whether it is free.
 pub(super) fn free_on_refresh(chess: &mut ChessPlay, uid: Uid) -> bool {
     if !chess.players.contains_key(&uid) {
         return false;
     }
+
     let mut free = false;
 
     for card in chess.cards.picked.values_mut() {
@@ -720,15 +754,16 @@ pub(super) fn free_on_refresh(chess: &mut ChessPlay, uid: Uid) -> bool {
             }
         }
     }
+
     free
 }
 
-/// Official `isAllCardsCursed`.
+/// Whether an effect forces every candidate to be a curse.
 pub(super) fn all_cursed(chess: &ChessPlay) -> bool {
     started_kinds(chess).any(|kind| matches!(kind, EffectKind::ForceCurse))
 }
 
-/// Official `fillActiveCardInfoList`.
+/// The selected cards as the client's list.
 pub(super) fn selected_card_infos(chess: &ChessPlay) -> Vec<ChessCardInfo> {
     chess
         .cards
@@ -829,6 +864,7 @@ mod tests {
             to_all(effect(E::SetSgv, [1, 0, 0])),
         );
         guarded.effect.effect_str_param = "SGV_G".to_owned();
+
         vec![
             with(
                 card(WATER, Strengthen, Normal),
@@ -908,6 +944,7 @@ mod tests {
                 cards: ResourceTable::from_rows("cards", cards()).unwrap(),
                 ..ChessTables::default()
             };
+
             Self {
                 chess,
                 tables,
@@ -938,6 +975,7 @@ mod tests {
                 assert!(take_card(chess, PICKER, card_id, pick_index, env));
                 on_select(chess, &row, env);
             });
+
             pick_index
         }
 
@@ -1121,7 +1159,7 @@ mod tests {
     }
 
     #[test]
-    fn a_param_official_refuses_makes_no_effect() {
+    fn a_refused_param_makes_no_effect() {
         let refused = [
             effect(ChessCardEffectType::GrantPoints, [0, 0, 0]),
             effect(ChessCardEffectType::RandomRemove, [3, 0, 0]),
@@ -1134,6 +1172,7 @@ mod tests {
         for row in refused {
             assert!(EffectKind::from_row(&row).is_none(), "{row:?}");
         }
+
         let grant = EffectKind::from_row(&effect(ChessCardEffectType::GrantPoints, [400, 0, 0]));
         assert_eq!(grant, Some((EffectKind::GrantPoints(400), true)));
     }

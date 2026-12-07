@@ -1,4 +1,4 @@
-//! Official `SceneMultistagePlayComp` and `SceneMultistagePlay`: plays keyed by group and index.
+//! Plays keyed by group and index.
 
 pub mod char_amusement;
 pub mod chess;
@@ -45,7 +45,7 @@ pub enum MultistageKind {
 }
 
 impl MultistageKind {
-    /// Official `createPlay`'s Lua path also builds type 4, not here.
+    /// Type 4 is a Lua play kind that is not built here.
     pub const fn from_lua_code(code: u32) -> Option<Self> {
         match code {
             1 => Some(Self::Mechanicus),
@@ -57,7 +57,7 @@ impl MultistageKind {
         }
     }
 
-    /// Official `MultistagePlayType_Name`, the key of `MultistageExcelConfigData`.
+    /// The key of `MultistageExcelConfigData`.
     pub const fn type_name(self) -> &'static str {
         match self {
             Self::Mechanicus => "MULTISTAGE_PLAY_TYPE_MECHANICUS",
@@ -96,14 +96,14 @@ pub struct MultistagePlay {
     pub stage_name: String,
     /// The scene clock's seconds at the stage start.
     pub begin_s: u32,
-    /// Official keeps the last timed stage's duration while a later stage has none.
+    /// Keeps the last timed stage's duration while a later stage has none.
     pub duration_s: u32,
     stage_ended: bool,
     uid_values: BTreeMap<Uid, BTreeMap<String, i32>>,
     timer: Option<TimerId>,
 }
 
-/// On a group a play was keyed under; its despawn is official `onGroupRemove`.
+/// On a group a play was keyed under, and its despawn is the group's removal.
 #[derive(Component, Clone, Copy)]
 #[component(on_despawn = queue_group_removed)]
 struct PlayGroup {
@@ -111,7 +111,7 @@ struct PlayGroup {
     group: GroupId,
 }
 
-/// Official `initPlay`: refused for no uid, a taken key, a type not built or the kind's refusal.
+/// Refused for no uid, a taken key, a type not built or the kind's refusal.
 pub fn init(
     world: &mut World,
     scene: Entity,
@@ -147,6 +147,7 @@ pub fn init_with_lists(
         MultistageKind::Mechanicus => Some(mechanicus::new(world, scene, &players, params)?),
         _ => None,
     };
+
     let chess = match kind {
         MultistageKind::Chess => {
             let ban_card_tags = lists
@@ -157,10 +158,12 @@ pub fn init_with_lists(
         }
         _ => None,
     };
+
     let irodori = match kind {
         MultistageKind::IrodoriChess => Some(irodori_chess::new(world, scene)?),
         _ => None,
     };
+
     let fleur_fair = match kind {
         MultistageKind::FleurFair => Some(fleur_fair::new(world, scene, &players)?),
         _ => None,
@@ -170,16 +173,20 @@ pub fn init_with_lists(
     if let Some(held) = mechanicus {
         world.entity_mut(play).insert(held);
     }
+
     if let Some(held) = chess {
         world.entity_mut(play).insert(held);
         chess::on_init(world, play);
     }
+
     if let Some(held) = irodori {
         world.entity_mut(play).insert(held);
     }
+
     if let Some(held) = fleur_fair {
         world.entity_mut(play).insert(held);
     }
+
     if kind == MultistageKind::CharAmusement {
         char_amusement::init(world, play);
     }
@@ -197,9 +204,11 @@ fn claim_key(
     if players.is_empty() {
         return Err(PlayError::NoMultistagePlayers);
     }
+
     if find(world, scene, group, play_index).is_some() {
         return Err(PlayError::MultistageExists { group, play_index });
     }
+
     Ok(())
 }
 
@@ -239,6 +248,7 @@ fn spawn(
             .entity_mut(group_entity)
             .insert(PlayGroup { scene, group });
     }
+
     play
 }
 
@@ -247,14 +257,16 @@ pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Op
     plays.0.get(&(group, play_index)).copied()
 }
 
-/// Official `Group::isCanUnloadByMultistage`, negated: a live play keyed under the group holds it.
+/// Whether a live play keyed under the group holds it from unloading.
 pub(crate) fn holds_group(world: &World, group: Entity) -> bool {
     let Some(&PlayGroup { scene, group: id }) = world.get::<PlayGroup>(group) else {
         return false;
     };
+
     let Some(plays) = world.get::<SceneMultistagePlays>(scene) else {
         return false;
     };
+
     let keyed = plays.0.range((id, 0)..=(id, u32::MAX));
     let mut kinds = keyed.filter_map(|(_, &play)| held_kind(world, play));
     let data = world.resource::<GameData>().0.clone();
@@ -262,7 +274,7 @@ pub(crate) fn holds_group(world: &World, group: Entity) -> bool {
     kinds.any(|kind| kind_holds(&data.dungeon().multistages, kind))
 }
 
-/// Official `isPlayCanUnloadMainGroup`, negated; a type without a row holds.
+/// Whether the kind holds the main group, and a type without a row holds.
 fn kind_holds(rows: &[MultistageRow], kind: MultistageKind) -> bool {
     let row = rows.iter().find(|row| row.play_type == kind.type_name());
     !row.is_some_and(|row| row.is_main_group_can_unload)
@@ -277,11 +289,12 @@ fn queue_group_removed(mut world: DeferredWorld, context: HookContext) {
         .queue(move |world: &mut World| on_group_removed(world, scene, group));
 }
 
-/// Official `onGroupRemove`: the group's plays go with no end and nothing sent.
+/// The group's plays go with no end and nothing sent.
 fn on_group_removed(world: &mut World, scene: Entity, group: GroupId) {
     let Some(plays) = world.get::<SceneMultistagePlays>(scene) else {
         return;
     };
+
     let removed: Vec<Entity> = plays
         .0
         .range((group, 0)..=(group, u32::MAX))
@@ -303,20 +316,24 @@ pub(super) fn drop_play(world: &mut World, play: Entity) {
     if held_kind(world, play) == Some(MultistageKind::HideAndSeek) {
         hide_and_seek::on_drop(world, play);
     }
+
     let Some(mut held) = world.get_mut::<MultistagePlay>(play) else {
         return;
     };
+
     let (scene, key, timer) = (held.scene, (held.group, held.play_index), held.timer.take());
     if let Some(timer) = timer {
         cancel(world, timer);
     }
+
     if let Some(mut plays) = world.get_mut::<SceneMultistagePlays>(scene) {
         plays.0.remove(&key);
     }
+
     world.despawn(play);
 }
 
-/// Official `startStage`; `params` are the Lua table's whole number values by key.
+/// Starts a stage, and `params` are the Lua table's whole number values by key.
 pub fn start_stage(
     world: &mut World,
     play: Entity,
@@ -328,7 +345,7 @@ pub fn start_stage(
     let mut held = world
         .get_mut::<MultistagePlay>(play)
         .ok_or(PlayError::MultistageRefused("no play"))?;
-    // Official sets these before the kind's init, so a refused stage keeps them.
+    // Set before the kind's init, so a refused stage keeps them.
     held.stage_type = stage_type;
     held.stage_name = name.to_owned();
     let (kind, scene, old_timer) = (held.kind, held.scene, held.timer);
@@ -342,6 +359,7 @@ pub fn start_stage(
         }
         MultistageKind::HideAndSeek => hide_and_seek::init_stage(world, play, &mut duration_s)?,
     }
+
     let timer = if duration_s == 0 {
         old_timer
     } else {
@@ -350,6 +368,7 @@ pub fn start_stage(
         }
         schedule_stage_timer(world, play, scene, duration_s)
     };
+
     let begin_s = crate::gallery::scene_s(world, scene);
     let mut held = world
         .get_mut::<MultistagePlay>(play)
@@ -357,6 +376,7 @@ pub fn start_stage(
     if timer.is_some() && duration_s != 0 {
         held.duration_s = duration_s;
     }
+
     held.timer = timer;
     held.stage_ended = false;
     held.begin_s = begin_s;
@@ -367,10 +387,12 @@ pub fn start_stage(
         MultistageKind::CharAmusement => char_amusement::on_stage_start(world, play),
         MultistageKind::HideAndSeek => hide_and_seek::on_stage_start(world, play),
     }
+
     notify_stage(world, play);
     if let Some(stage) = StageEvent::of(world, play) {
         stage.raise(world, EventType::SceneMultistagePlayStageStart, None);
     }
+
     Ok(())
 }
 
@@ -393,11 +415,12 @@ fn schedule_stage_timer(
         .ok()
 }
 
-/// Official `rewriteStageTime`: the stage timer now fires `secs` from now.
+/// The stage timer now fires `secs` from now.
 fn rewrite_stage_time(world: &mut World, play: Entity, secs: u32) {
     let Some(mut held) = world.get_mut::<MultistagePlay>(play) else {
         return;
     };
+
     let (scene, old_timer) = (held.scene, held.timer.take());
     if let Some(old) = old_timer {
         cancel(world, old);
@@ -409,7 +432,7 @@ fn rewrite_stage_time(world: &mut World, play: Entity, secs: u32) {
     }
 }
 
-/// Official `onStageEndByTimer`: a success, but a fleur fair boss stage running out fails.
+/// A success, but a fleur fair boss stage running out fails.
 fn on_stage_timer(world: &mut World, fired: Fired) {
     let play = Entity::from_bits(fired.payload);
     if let Some(mut held) = world.get_mut::<MultistagePlay>(play) {
@@ -419,19 +442,22 @@ fn on_stage_timer(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `endStage`: nothing once the stage ended.
+/// Nothing once the stage ended.
 pub fn end_stage(world: &mut World, play: Entity, success: bool) {
     let Some(mut held) = world.get_mut::<MultistagePlay>(play) else {
         return;
     };
+
     if held.stage_ended {
         return;
     }
+
     held.stage_ended = true;
     let (kind, scene, group, play_index) = (held.kind, held.scene, held.group, held.play_index);
     if let Some(timer) = held.timer.take() {
         cancel(world, timer);
     }
+
     let before = StageEvent::of(world, play);
     match kind {
         MultistageKind::Mechanicus => mechanicus::on_stage_end(world, play),
@@ -441,24 +467,27 @@ pub fn end_stage(world: &mut World, play: Entity, success: bool) {
         MultistageKind::CharAmusement => char_amusement::on_stage_end(world, play),
         MultistageKind::HideAndSeek => hide_and_seek::on_stage_end(world, play, success),
     }
+
     let notify = MultistagePlayStageEndNotify {
         play_index,
         group_id: group.0,
         ..MultistagePlayStageEndNotify::default()
     };
+
     send(world, Recipient::Scene { scene, except: None }, notify);
-    // A kind's end may move to its next stage or end the play; official raises after either.
+    // A kind's end may move to its next stage or end the play, raising the event after either.
     if let Some(stage) = StageEvent::of(world, play).or(before) {
         stage.raise(world, EventType::SceneMultistagePlayStageEnd, Some(success));
     }
 }
 
-/// Official `endPlay`: the stage ends, then the play is gone.
+/// The stage ends, then the play is gone.
 pub fn end(world: &mut World, play: Entity, success: bool) {
     end_stage(world, play, success);
     let Some(held) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     let (kind, scene, group, play_index) = (held.kind, held.scene, held.group, held.play_index);
     match kind {
         MultistageKind::Mechanicus => {
@@ -477,19 +506,22 @@ pub fn end(world: &mut World, play: Entity, success: bool) {
         MultistageKind::CharAmusement => char_amusement::on_end(world, play, success),
         MultistageKind::HideAndSeek => hide_and_seek::on_end(world, play),
     }
+
     let notify = MultistagePlayEndNotify {
         play_index,
         group_id: group.0,
         ..MultistagePlayEndNotify::default()
     };
+
     send(world, Recipient::Scene { scene, except: None }, notify);
     if let Some(mut plays) = world.get_mut::<SceneMultistagePlays>(scene) {
         plays.0.remove(&(group, play_index));
     }
+
     world.despawn(play);
 }
 
-/// Official `onMultistagePlayFinishStageReq`: the play's group decides, the stage keeps running.
+/// The play's group decides, the stage keeps running.
 pub(crate) fn on_finish_stage_req(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -509,7 +541,7 @@ pub(crate) fn on_finish_stage_req(
     }
 }
 
-/// Official `SceneMultistagePlay::onFinishStageReq`: the raw stage type, handled before the answer.
+/// The raw stage type, handled before the answer.
 fn request_stage_end(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -531,6 +563,7 @@ fn request_stage_end(
         source_name: held.stage_name.clone(),
         ..ScriptEvent::default()
     };
+
     let group = find_group(world, scene, group).ok_or(Retcode::FAIL)?;
 
     let kind = EventType::SceneMultistagePlayEndStageReq;
@@ -543,7 +576,7 @@ fn held_kind(world: &World, play: Entity) -> Option<MultistageKind> {
     world.get::<MultistagePlay>(play).map(|held| held.kind)
 }
 
-/// Official `setPlayValue`: only a key a kind registered a setter for.
+/// Only a key a kind registered a setter for.
 pub fn set_value(world: &mut World, play: Entity, key: &str, value: u32) -> Result<(), PlayError> {
     match held_kind(world, play) {
         Some(MultistageKind::Mechanicus) => mechanicus::set_value(world, play, key, value),
@@ -554,7 +587,7 @@ pub fn set_value(world: &mut World, play: Entity, key: &str, value: u32) -> Resu
     }
 }
 
-/// Official `setPlayValues`: every key is looked up first, so one without a setter sets none.
+/// Every key is looked up first, so one without a setter sets none.
 pub fn set_values(
     world: &mut World,
     play: Entity,
@@ -569,6 +602,7 @@ pub fn set_values(
             &[]
         }
     };
+
     let has_setter = |key: &str| keys.contains(&key);
     if let Some(key) = values.keys().find(|key| !has_setter(key)) {
         return Err(PlayError::NoPlayValueSetter(key.clone()));
@@ -613,10 +647,11 @@ pub fn add_uid_value(
         .and_then(|values| values.get_mut(key))
         .ok_or(PlayError::MultistageRefused("uid value never set"))?;
     *value = value.wrapping_add(delta);
+
     Ok(())
 }
 
-/// Official `toClient`; only hide and seek reads `shape`.
+/// The play as the client's message, and only hide and seek reads `shape`.
 fn info(world: &World, play: Entity, shape: InfoShape) -> Option<MultistagePlayInfo> {
     let held = world.get::<MultistagePlay>(play)?;
     let mut info = MultistagePlayInfo {
@@ -628,6 +663,7 @@ fn info(world: &World, play: Entity, shape: InfoShape) -> Option<MultistagePlayI
         play_type: held.kind.code(),
         ..MultistagePlayInfo::default()
     };
+
     match held.kind {
         MultistageKind::Mechanicus => mechanicus::fill(world, play, &mut info),
         MultistageKind::Chess => chess::fill(world, play, &mut info),
@@ -636,6 +672,7 @@ fn info(world: &World, play: Entity, shape: InfoShape) -> Option<MultistagePlayI
         MultistageKind::CharAmusement => char_amusement::fill(world, play, &mut info),
         MultistageKind::HideAndSeek => hide_and_seek::fill(world, play, &mut info, shape),
     }
+
     Some(info)
 }
 
@@ -644,6 +681,7 @@ fn notify_stage(world: &mut World, play: Entity) {
     let Some(held) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     let (scene, kind) = (held.scene, held.kind);
     if kind == MultistageKind::HideAndSeek {
         for uid in players_in_scene(world, scene) {
@@ -677,7 +715,7 @@ struct StageEvent {
     scene: Entity,
     group: GroupId,
     play_index: u32,
-    /// Official's virtual `getStageType`: hide and seek answers its own stage.
+    /// Hide and seek answers its own stage.
     stage_type: u32,
     stage_name: String,
 }
@@ -693,6 +731,7 @@ impl StageEvent {
             | MultistageKind::CharAmusement => held.stage_type,
             MultistageKind::HideAndSeek => hide_and_seek::stage_code(world, play)?,
         };
+
         Some(Self {
             scene: held.scene,
             group: held.group,
@@ -718,11 +757,12 @@ impl StageEvent {
     }
 }
 
-/// 039's `despawning` hook: the scene takes its plays along with no events.
+/// The `despawning` hook: the scene takes its plays along with no events.
 pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     let Some(plays) = world.get::<SceneMultistagePlays>(scene).cloned() else {
         return;
     };
+
     for play in plays.0.into_values() {
         let timer = world
             .get_mut::<MultistagePlay>(play)
@@ -745,6 +785,7 @@ mod tests {
         harness.load_control_group();
         let scene = harness.scene();
         let players = BTreeSet::from([OWNER]);
+
         init(
             &mut harness.world,
             scene,
@@ -778,6 +819,7 @@ mod tests {
             play_type: play_type.to_owned(),
             is_main_group_can_unload,
         };
+
         let rows = [
             row("MULTISTAGE_PLAY_TYPE_HIDE_AND_SEEK", false),
             row("MULTISTAGE_PLAY_TYPE_CHESS", true),
@@ -854,6 +896,7 @@ mod tests {
         };
         let rsp: MultistagePlayFinishStageRsp = harness.request(OWNER, req);
         assert_eq!((rsp.group_id, rsp.play_index), (group.0, play_index));
+
         Retcode(rsp.retcode)
     }
 

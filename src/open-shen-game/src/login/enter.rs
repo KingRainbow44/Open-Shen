@@ -1,7 +1,7 @@
 //! Entering the world, on the world task: restore, the silent stage, the burst, the response.
 
-use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, Mutex};
 
 use open_shen_data::{DataVersion, OfflineOpRow};
 use open_shen_ecs::prelude::{
@@ -100,9 +100,9 @@ pub(crate) struct LoginInput {
     pub emptied: Vec<BlockId>,
     /// The save-wait entry it loaded from, by version, which goes once the player is in.
     pub from_wait: Option<DataVersion>,
-    pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
+    pub kick: Arc<Mutex<Option<CloseReason>>>,
     /// A permissions change since `account.get`, which replaces `permissions` on attach.
-    pub granted: Arc<std::sync::Mutex<Option<PermissionSet>>>,
+    pub granted: Arc<Mutex<Option<PermissionSet>>>,
     /// The attempt's, so the online entry keeps comparing account notifies against it.
     pub account_updated_at: Arc<AtomicU64>,
     /// The session's `[[dispatch.hotfix]]` entry, if its client version has one.
@@ -121,22 +121,84 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         .transfer
         .as_ref()
         .map_or(WorldRole::Owner, |transfer| transfer.role);
+
+    let player = restore(cx, &mut input, role)?;
+    laps.lap("restore");
+
+    stamp_session(cx, &mut input, player);
+    laps.lap("session and offline ops");
+
+    cx.registry
+        .run_player_hooks(cx.world, PlayerPhase::Login, player);
+    laps.lap("login hooks");
+    cx.world.resource_mut::<Outbox>().truncate(mark);
+
+    let check_every = cx.env().login.config.check_interval();
+    cadence::start(cx.world, player, check_every);
+
+    // Step 1: Attach the session to the world.
+    let online = online_entry(&input);
+    // Before attach: a leave from here on puts its own entry in at this same version.
+    if let Some(version) = input.from_wait {
+        cx.env().login.waits.remove_version(input.uid, version);
+    }
+
+    // Before attach: a session closed meanwhile holds the guest, and its leave pairs with this.
+    if role == WorldRole::Guest {
+        match cx.key().kind {
+            WorldKind::Big => coop::arrived(cx.world, input.uid),
+            WorldKind::Home => coop::arrived_home(cx.world, input.uid),
+        }
+    }
+
+    if !attach(cx, &input, online) {
+        return Ok(());
+    }
+
+    offline::catch_up(cx, input.uid);
+    laps.lap("attach");
+
+    // Step 2: Enter the scene, or wait for the born screen, and answer.
+    let call = match input.transfer.as_ref().map(|transfer| &transfer.enter) {
+        Some(TransferEnter::Arrival(arrival)) => EnterCall::Arrival(arrival.clone()),
+        Some(TransferEnter::Fallback(_)) | None => EnterCall::Login(LoginEnterKind::Fresh),
+    };
+
+    let retcode = enter_or_await_born(cx, &input, player, call);
+    laps.lap("burst and entry");
+
+    respond(cx, &input, player, login_response(&input, retcode));
+    debug!("enter of {} took {:?}: {laps}", input.uid.0, laps.total());
+
+    Ok(())
+}
+
+/// Only the owner's world carries the block rows, which go in before the restore reads them.
+fn restore(
+    cx: &mut WorldCx<'_>,
+    input: &mut LoginInput,
+    role: WorldRole,
+) -> Result<Entity, LoginError> {
     if role == WorldRole::Owner && cx.world.contains_resource::<BlockStore>() {
         insert_loaded_blocks(cx.world, std::mem::take(&mut input.blocks));
         for block in &input.emptied {
             mark_block_dirty(cx.world, *block);
         }
     }
-    let player = cx
+
+    Ok(cx
         .registry
-        .restore_player(cx.world, input.uid, &input.envelope, role)?;
-    laps.lap("restore");
+        .restore_player(cx.world, input.uid, &input.envelope, role)?)
+}
+
+fn stamp_session(cx: &mut WorldCx<'_>, input: &mut LoginInput, player: Entity) {
     let now = cx.world.resource::<WallClock>().now();
     let raw_language = i32::try_from(input.req.language_type).unwrap_or_default();
     let kind = match input.transfer {
         Some(_) => LoginKind::Transfer,
         None => LoginKind::Fresh,
     };
+
     cx.world.entity_mut(player).insert((
         input.versions.clone(),
         LoginInfo { kind, is_new: input.is_new },
@@ -148,20 +210,18 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         LastSave(now),
         LastPing(now),
     ));
+
     mp::begin_session(cx.world, player, input.epoch);
     if input.is_new {
         cx.registry
             .run_player_hooks(cx.world, PlayerPhase::FirstLogin, player);
     }
+
     offline::deliver(cx, input.uid, std::mem::take(&mut input.offline_ops));
-    laps.lap("session and offline ops");
-    cx.registry
-        .run_player_hooks(cx.world, PlayerPhase::Login, player);
-    laps.lap("login hooks");
-    cx.world.resource_mut::<Outbox>().truncate(mark);
-    let check_every = cx.env().login.config.check_interval();
-    cadence::start(cx.world, player, check_every);
-    let online = OnlineEntry {
+}
+
+fn online_entry(input: &LoginInput) -> OnlineEntry {
+    OnlineEntry {
         world: input.world.clone(),
         session: Some(input.session.clone()),
         epoch: input.epoch,
@@ -169,29 +229,10 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         permissions: input.permissions.clone(),
         created_at: input.created_at,
         account_updated_at: input.account_updated_at.clone(),
-    };
-    // Before attach: a leave from here on puts its own entry in at this same version.
-    if let Some(version) = input.from_wait {
-        cx.env().login.waits.remove_version(input.uid, version);
     }
-    // Before attach: a session closed meanwhile holds the guest, and its leave pairs with this.
-    if role == WorldRole::Guest {
-        match cx.key().kind {
-            WorldKind::Big => coop::arrived(cx.world, input.uid),
-            WorldKind::Home => coop::arrived_home(cx.world, input.uid),
-        }
-    }
-    if !attach(cx, &input, online) {
-        return Ok(());
-    }
-    offline::catch_up(cx, input.uid);
-    laps.lap("attach");
-    let call = match input.transfer.as_ref().map(|transfer| &transfer.enter) {
-        Some(TransferEnter::Arrival(arrival)) => EnterCall::Arrival(arrival.clone()),
-        Some(TransferEnter::Fallback(_)) | None => EnterCall::Login(LoginEnterKind::Fresh),
-    };
-    let retcode = enter_or_await_born(cx, &input, player, call);
-    laps.lap("burst and entry");
+}
+
+fn login_response(input: &LoginInput, retcode: Retcode) -> PlayerLoginRsp {
     let mut rsp = login_rsp(retcode.0, input.is_new, input.versions.player);
     if let Some(transfer) = &input.transfer {
         rsp.is_transfer = true;
@@ -201,9 +242,8 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
             Target::Home(owner) => rsp.target_home_owner_uid = owner.0,
         }
     }
-    respond(cx, &input, player, rsp);
-    debug!("enter of {} took {:?}: {laps}", input.uid.0, laps.total());
-    Ok(())
+
+    rsp
 }
 
 /// A login of a player already here, attached or held: the old session goes, the player stays.
@@ -211,6 +251,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     let Some(player) = cx.world.resource::<PlayerIndex>().get(input.uid) else {
         return Err(LoginError::NotHere);
     };
+
     cx.env().login.cancel_hold(input.uid);
     if let Some(old) = cx.detach(input.uid)
         && !old.same_session(&input.session)
@@ -219,11 +260,12 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
             .sessions
             .kick_session(&old, CloseReason::ServerRelogin);
     }
+
     let token = ClientToken(input.req.client_token);
     let platform = LoginPlatform(input.req.platform_type);
     let info = LoginInfo { kind: LoginKind::Relogin, is_new: false };
     let now = cx.world.resource::<WallClock>().now();
-    // Restamped as official `Player::login` does; the old `PingClock` fails the timescale check.
+    // Restamped on every login, as the old `PingClock` would fail the timescale check.
     cx.world
         .entity_mut(player)
         .insert((
@@ -234,21 +276,16 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
             LastPing(now),
         ))
         .remove::<PingClock>();
-    let online = OnlineEntry {
-        world: input.world.clone(),
-        session: Some(input.session.clone()),
-        epoch: input.epoch,
-        account: input.account,
-        permissions: input.permissions.clone(),
-        created_at: input.created_at,
-        account_updated_at: input.account_updated_at.clone(),
-    };
+
+    let online = online_entry(&input);
     if !attach(cx, &input, online) {
         return Ok(());
     }
+
     mp::begin_session(cx.world, player, input.epoch);
     cx.registry
         .run_player_hooks(cx.world, PlayerPhase::Login, player);
+
     // world-scene's `Resume` is the owner's; a guest without a host is refused by it and kicked.
     let call = coop::rejoin(cx.world, player).map_or(
         EnterCall::Login(LoginEnterKind::Relogin),
@@ -260,6 +297,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
         .get::<SaveVersions>(player)
         .map_or(DataVersion(0), |versions| versions.player);
     respond(cx, &input, player, login_rsp(retcode.0, false, version));
+
     Ok(())
 }
 
@@ -285,7 +323,9 @@ fn enter_or_await_born(
         segment_crc::start(cx.world, player, uid);
         return Retcode::SUCC;
     }
+
     let join_fail = input.transfer.as_ref().and_then(join_fail);
+
     match burst_and_enter(cx.world, cx.registry, player, join_fail, call) {
         Ok(()) => {
             segment_crc::start(cx.world, player, uid);
@@ -303,6 +343,7 @@ fn join_fail(transfer: &TransferEntry) -> Option<Packet> {
     let TransferEnter::Fallback(retcode) = transfer.enter else {
         return None;
     };
+
     let notify = match transfer.target {
         Target::Player(_) | Target::Own(_) => JoinPlayerFailNotify {
             retcode: retcode.0,
@@ -316,6 +357,7 @@ fn join_fail(transfer: &TransferEntry) -> Option<Packet> {
         }
         .into(),
     };
+
     Some(notify)
 }
 
@@ -328,17 +370,20 @@ pub(crate) fn burst_and_enter(
     call: EnterCall,
 ) -> Result<(), Retcode> {
     registry.run_login_burst(world, player);
+
     if let (Some(notify), Some(uid)) = (join_fail, world.get::<PlayerUid>(player).copied()) {
         world
             .resource_mut::<Outbox>()
             .send_packet(Recipient::Player(uid.0), notify);
     }
+
     if !registry
         .plugins()
         .contains(&open_shen_world_scene::PLUGIN.name)
     {
         return Ok(());
     }
+
     match call {
         EnterCall::Login(kind) => begin_login_enter(world, player, LoginEnter { kind }).map(drop),
         EnterCall::Arrival(arrival) => begin_arrival(world, player, arrival).map(drop),
@@ -361,22 +406,27 @@ fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, mut online: OnlineEntry) -> 
         if let Some(granted) = &*granted {
             online.permissions = granted.clone();
         }
+
         cx.env().login.locator.insert(input.uid, online);
         *kick
     };
+
     cx.attach(input.uid, input.session.clone());
     if let Some(reason) = kicked {
         debug!("{} was kicked while it entered", input.uid.0);
         leave_world(cx, input.uid, LeaveReason::Kick(reason));
         return false;
     }
+
     let route = Route::InWorld { uid: input.uid, world: input.world.clone() };
     if cx.env().sessions.set_route(&input.session, route) {
         return true;
     }
+
     debug!("session of {} closed while it entered", input.uid.0);
     let reason = LeaveReason::Disconnect(CloseReason::ClientClose);
     leave_world(cx, input.uid, reason);
+
     false
 }
 
@@ -395,7 +445,7 @@ fn respond(cx: &mut WorldCx<'_>, input: &LoginInput, player: Entity, mut rsp: Pl
     cx.world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
-/// Leaves `is_relogin` unset on every reply, as official 3.4 `sendLoginRspToPlayer` does.
+/// Leaves `is_relogin` unset on every reply.
 pub(crate) fn login_rsp(retcode: i32, is_new: bool, data_version: DataVersion) -> PlayerLoginRsp {
     PlayerLoginRsp {
         retcode,
@@ -453,6 +503,7 @@ mod tests {
         registrar.on_player(PlayerPhase::Login, |world, player| push(world, player, 1));
         registrar.login_notify(RANK_AVATAR, |world, player| push(world, player, 3));
         registrar.login_notify(RANK_BASIC, |world, player| push(world, player, 2));
+
         registrar.finish().unwrap()
     }
 
@@ -481,6 +532,7 @@ mod tests {
         let Some(Packet::JoinHomeWorldFailNotify(notify)) = notify else {
             panic!("no home fail notify");
         };
+
         let expected = (10002, Retcode::HOME_PLAYER_FULL.0);
         assert_eq!((notify.target_uid, notify.retcode), expected);
     }
@@ -508,6 +560,7 @@ mod tests {
         let Packet::PlayerLoginRsp(rsp) = rsp else {
             unreachable!("kinds_until stops at the response");
         };
+
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         let enter = kinds
             .iter()
@@ -517,6 +570,7 @@ mod tests {
         for burst in [MessageKind::PlayerDataNotify, MessageKind::AvatarDataNotify] {
             assert!(kinds[..enter].contains(&burst), "{kinds:?}");
         }
+
         harness.shutdown().await;
     }
 
@@ -546,6 +600,7 @@ mod tests {
             nick_name: "Traveler".to_owned(),
             ..SetPlayerBornDataReq::default()
         };
+
         harness.gate.send_packet(7, req.into(), 2);
         let last = MessageKind::SetPlayerBornDataRsp;
         let packets = harness.gate.packets_until(7, last).await;
@@ -559,17 +614,20 @@ mod tests {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         harness.gate.send_packet(session, ready.into(), 3);
         let init = SceneInitFinishReq {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         };
+
         harness.gate.send_packet(session, init.into(), 4);
         let last = MessageKind::SceneInitFinishRsp;
         let packets = harness.gate.packets_until(session, last).await;
         let Some(Packet::SceneInitFinishRsp(rsp)) = packets.last() else {
             unreachable!("packets_until stops at the response");
         };
+
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
     }
 
@@ -580,6 +638,7 @@ mod tests {
             location.pos = pos;
             location.last_valid_pos = pos;
         };
+
         harness.world(UID).run(walk).await.unwrap();
     }
 
@@ -597,6 +656,7 @@ mod tests {
         harness.start_login(session + 1, UID);
         harness.node.commit().await;
         harness.answer_load(Some(blob), version).await;
+
         harness
             .gate
             .packets_until(session + 1, MessageKind::PlayerLoginRsp)
@@ -615,9 +675,11 @@ mod tests {
             stored_data_version: held.message.data_version,
             ..SavePlayerRsp::default()
         };
+
         held.reply(&reply).await.unwrap();
         harness.start_login(session + 1, UID);
         harness.node.commit().await;
+
         harness
             .gate
             .packets_until(session + 1, MessageKind::PlayerLoginRsp)
@@ -645,6 +707,7 @@ mod tests {
         for burst in [MessageKind::PlayerDataNotify, MessageKind::AvatarDataNotify] {
             assert!(kinds.contains(&burst), "{kinds:?}");
         }
+
         assert_eq!(entered_at(&packets), walked);
 
         let further = Vec3::new(110.0, 200.0, 310.0);
@@ -685,8 +748,10 @@ mod tests {
             let fall = HpChange::new(-50.0, HpReason::SubFall);
             change_hp(cx.world, hero, fall);
             let props = cx.world.get::<FightProps>(hero).unwrap();
+
             (props.cur_hp(), props.max_hp())
         };
+
         let (hp, max) = harness.world(UID).run(hurt).await.unwrap();
         assert!(hp < max);
 
@@ -701,6 +766,7 @@ mod tests {
         else {
             unreachable!("the kinds hold it");
         };
+
         assert_eq!(
             notify.fight_prop_map.get(&FightProp::CurHp.code()),
             Some(&hp)
@@ -711,6 +777,7 @@ mod tests {
         else {
             unreachable!("the kinds hold it");
         };
+
         let shown = data.avatar_list[0]
             .fight_prop_map
             .get(&FightProp::CurHp.code());
@@ -727,8 +794,10 @@ mod tests {
             let hero = avatar::by_id(cx.world, player, AvatarId(born::HERO)).unwrap();
             change_hp(cx.world, hero, HpChange::new(-50.0, HpReason::SubFall));
             let props = cx.world.get::<FightProps>(hero).unwrap();
+
             (props.cur_hp(), props.max_hp())
         };
+
         let (hp, max) = harness.world(UID).run(hurt).await.unwrap();
         assert!(hp < max);
 
@@ -744,12 +813,14 @@ mod tests {
                 notify
             }
         };
+
         let at = |kind| sent.iter().position(|kind_sent| *kind_sent == kind);
         let data = at(MessageKind::AvatarDataNotify);
         assert!(data.is_some() && data < at(full), "{sent:?}");
         let Packet::AvatarFightPropNotify(notify) = notify else {
             unreachable!("the notify is an `AvatarFightPropNotify`");
         };
+
         assert_eq!(
             notify.fight_prop_map.get(&FightProp::CurHp.code()),
             Some(&hp)
@@ -760,6 +831,7 @@ mod tests {
         else {
             unreachable!("the burst holds it");
         };
+
         let shown = data.avatar_list[0]
             .fight_prop_map
             .get(&FightProp::CurHp.code());
@@ -773,6 +845,7 @@ mod tests {
             let mut pivot = cx.world.get_mut::<TickPivot>(player).unwrap();
             pivot.total_tick_secs = total_tick_secs;
         };
+
         harness.world(UID).run(tick).await.unwrap();
     }
 
@@ -846,6 +919,7 @@ mod tests {
             client_token: 7,
             ..PlayerLoginReq::default()
         };
+
         harness.gate.send_packet(7, req.into(), 1);
         harness.node.commit().await;
         harness.answer_load(None, 0).await;
@@ -892,6 +966,7 @@ mod tests {
             let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
             cx.world.get::<ProtocolVersion>(player).cloned()
         });
+
         read.await.unwrap()
     }
 
@@ -906,6 +981,7 @@ mod tests {
                 protocol_version: name.to_owned(),
                 ..TunnelSessionOpen::default()
             };
+
             harness.gate.open_with(session, &open, None);
             let req = PlayerLoginReq { client_token: session, ..PlayerLoginReq::default() };
             harness.gate.send_packet(session, req.into(), 1);
@@ -913,10 +989,12 @@ mod tests {
             if session == 7 {
                 harness.answer_load(None, 0).await;
             }
+
             harness.gate.login_rsp(session).await;
             let carried = protocol_version(&harness).await;
             assert_eq!(carried, Some(ProtocolVersion(name.to_owned())));
         }
+
         harness.shutdown().await;
     }
 
@@ -954,6 +1032,7 @@ mod tests {
             }],
             ..PlayerData::default()
         };
+
         let blob = SealedBlob::seal(BlobKind::Player, &newer.encode_to_vec()).unwrap();
         harness.answer_load(Some(blob.as_bytes().to_vec()), 5).await;
         let (rsp, _) = harness.gate.login_rsp(7).await;
@@ -1000,6 +1079,7 @@ mod tests {
             Packet::PlayerStoreNotify(store) => Some(store),
             _ => None,
         });
+
         let swords = store
             .expect("the burst lists the store")
             .item_list
@@ -1015,6 +1095,7 @@ mod tests {
         let table = offline::tests::grant_table();
         let harness = Harness::with_offline_ops(registry, login_save, table).await;
         harness.dbgate.queue_offline_ops(ops);
+
         harness
     }
 
@@ -1050,6 +1131,7 @@ mod tests {
             let granted = GrantedAtLogin(granted.map_or(0, |granted| granted.0));
             world.entity_mut(player).insert(granted);
         });
+
         let ops = [offline::tests::row(1, &offline::tests::grant_op(3, 0))];
         let mut harness = offline_harness(registrar.finish().unwrap(), &ops).await;
         harness.log_in_new(7, UID).await;

@@ -12,6 +12,8 @@ use open_shen_player_quest::{Startability, startability};
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_types::MainQuestId;
 
+use crate::builder::GameBuilder;
+
 pub const SUBCOMMAND: &str = "quest-report";
 
 const USAGE: &str = "usage: quest-report --pack <dir or zip> [--shape] [--json] [--main <id>]";
@@ -43,6 +45,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<ReportArgs, Str
     }
 
     let pack = pack.ok_or("--pack is required")?;
+
     Ok(ReportArgs { pack, json, main, shape })
 }
 
@@ -55,6 +58,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+
     let config = ResourcesConfig { path: args.pack };
     let data = match ResourcePack::load(&config, &[Area::Quest]) {
         Ok(data) => data,
@@ -63,6 +67,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+
     if args.shape {
         let found = shape_of(shape::shape(data.quest()), args.main);
         let text = if args.json {
@@ -72,10 +77,12 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
             shape::render_text(&found, &mut text);
             text
         };
+
         println!("{}", text.trim_end());
         return ExitCode::SUCCESS;
     }
-    let plugins = match crate::builder::GameBuilder::stock().assemble() {
+
+    let plugins = match GameBuilder::stock().assemble() {
         Ok(built) => built.registry.plugins().to_vec(),
         Err(error) => {
             eprintln!("plugins: {error}");
@@ -98,7 +105,9 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
             text
         }
     };
+
     println!("{}", text.trim_end());
+
     ExitCode::SUCCESS
 }
 

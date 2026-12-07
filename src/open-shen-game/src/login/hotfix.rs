@@ -2,11 +2,12 @@ use open_shen_proto::game::{PlayerLoginRsp, ResVersionConfig};
 use open_shen_transport::{HotfixConfig, ResVersionConfigToml};
 use open_shen_types::Retcode;
 
-/// Official `fillLoginRsp` runs only on success, so a refused login carries no version fields.
+/// A refused login carries no version fields.
 pub(super) fn with_versions(rsp: PlayerLoginRsp, hotfix: Option<&HotfixConfig>) -> PlayerLoginRsp {
     let Some(hotfix) = hotfix.filter(|_| rsp.retcode == Retcode::SUCC.0) else {
         return rsp;
     };
+
     let has_next_branch = hotfix
         .next_res_version_config
         .as_ref()
@@ -16,6 +17,7 @@ pub(super) fn with_versions(rsp: PlayerLoginRsp, hotfix: Option<&HotfixConfig>) 
     } else {
         String::new()
     };
+
     PlayerLoginRsp {
         game_biz: hotfix.game_biz.clone(),
         client_data_version: hotfix.client_data_version,
@@ -84,6 +86,7 @@ mod tests {
             }),
             ..entry()
         };
+
         let rsp = with_versions(succeeded(), Some(&full));
         assert_eq!(rsp.game_biz, "hk4e_global");
         assert_eq!(
@@ -141,6 +144,7 @@ mod tests {
             }),
             ..without.clone()
         };
+
         let rsp = with_versions(succeeded(), Some(&no_branch));
         assert!(rsp.next_resource_url.is_empty());
         assert_eq!(rsp.next_res_version_config.unwrap().version, 8);
@@ -152,6 +156,7 @@ mod tests {
             }),
             ..without
         };
+
         let rsp = with_versions(succeeded(), Some(&with));
         assert_eq!(rsp.next_resource_url, url);
     }

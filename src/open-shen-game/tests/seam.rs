@@ -122,6 +122,7 @@ fn fixture_drops() -> DropTables {
         ..DropRow::default()
     };
     let rows = vec![fixed(ORE_DROP, ORE.0), fixed(BROKEN_DROP, NOTHING)];
+
     DropTables {
         drops: Table::from_rows("drops", rows).unwrap(),
         ..DropTables::default()
@@ -175,6 +176,7 @@ impl Field {
             monthly_level_config_id: 0,
             floor_level_config_id: 0,
         };
+
         let scene = field.scene();
         field.world.entity_mut(scene).insert((
             DungeonScene::new(def, OWNER, None),
@@ -211,6 +213,7 @@ impl Field {
             data: Arc::new(data),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(-8704.0, -6656.0),
             size: Vec2::new(16384.0, 16384.0),
@@ -218,6 +221,7 @@ impl Field {
             born_rot: Vec3::ZERO,
             die_y: -1100.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(vision_table());
             world.insert_resource(SceneLayouts(Arc::new([(scene_id, layout)].into())));
@@ -239,6 +243,7 @@ impl Field {
             scene_id: root.id,
             kind: root.kind,
         });
+
         let kaeya = obtained(&mut world, player, KAEYA);
         let bennett = obtained(&mut world, player, BENNETT);
         stand_on_field(&mut world, player, scene, kaeya);
@@ -249,6 +254,7 @@ impl Field {
             kaeya,
             bennett,
         };
+
         field.settle();
 
         field
@@ -262,12 +268,15 @@ impl Field {
             client_seq: ClientSeq(1),
             sent_ms: None,
         };
+
         let registry = self.registry.clone();
         let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
             panic!("no request handler for {:?}", Q::KIND);
         };
+
         let packet = handler(&mut self.world, &ctx, req.into());
         self.settle();
+
         P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
     }
 
@@ -317,11 +326,13 @@ impl Field {
             life_time_s: 1800,
             take_num: 1,
         };
+
         let script = GadgetScript {
             boss_chest: Some(boss_chest),
             interact_id: None,
             ..chest_script(NEAR, ORE_DROP)
         };
+
         let scene = self.scene();
         let group = boss_group(&mut self.world, scene, &script);
         let from = FromGroup {
@@ -330,6 +341,7 @@ impl Field {
             config_id: script.config_id,
             kind: MemberKind::Gadget,
         };
+
         let qualify = BTreeSet::from([OWNER, ABSENT]);
         let chest = BossChest {
             remain: qualify.clone(),
@@ -337,6 +349,7 @@ impl Field {
             dead_time: u32::MAX,
             dead_level: 1,
         };
+
         let entity = self.world.spawn((from, chest)).id();
 
         self.spawn(Some(entity), script)
@@ -368,6 +381,7 @@ impl Field {
             script: Some(&script),
             level: 1,
         };
+
         let gadget = spawn_gadget(&mut self.world, spawn).unwrap();
         self.settle();
 
@@ -381,6 +395,7 @@ impl Field {
     fn interact(&mut self, gadget: Entity, op_type: InterOpType) -> GadgetInteractRsp {
         let entity_id = self.world.get::<InScene>(gadget).unwrap().id;
         let gadget_id = self.world.get::<Gadget>(gadget).unwrap().gadget_id;
+
         self.request(GadgetInteractReq {
             gadget_entity_id: entity_id.raw(),
             gadget_id: gadget_id.0,
@@ -433,6 +448,7 @@ fn stand_on_field(world: &mut World, player: Entity, scene: Entity, avatar: Enti
         authority: AuthorityRule::Owner(OWNER),
         id: SpawnId::Allocate,
     };
+
     let meet = VisionContext { kind: VisionType::MEET, param: 0 };
     spawn_entities(world, vec![(Some(avatar), spec)], meet).unwrap();
     let field = OnField { slot: 0, weapon_id: EntityId::from_raw(0) };
@@ -501,6 +517,7 @@ fn appeared_boss_chest(world: &mut World) -> Option<BossChestInfo> {
         let Ok(notify) = SceneEntityAppearNotify::try_from(outbound.packet) else {
             continue;
         };
+
         for info in notify.entity_list {
             if let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity
                 && let Some(scene_gadget_info::Content::BossChest(chest)) = gadget.content
@@ -730,6 +747,7 @@ fn a_weekly_boss_chest_in_its_domain_appears_with_the_owners_discount() {
         original_resin_cost: 60,
         ..WeeklyBossResinDiscountInfo::default()
     };
+
     assert_eq!(chest.uid_discount_map.len(), 1);
     assert_eq!(chest.uid_discount_map.get(&OWNER.0), Some(&expected));
 }

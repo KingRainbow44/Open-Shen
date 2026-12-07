@@ -8,11 +8,11 @@ use serde::Deserialize;
 pub struct RuntimeConfig {
     pub tick_hz: u32,
     pub inbox_capacity: usize,
-    /// Above official's 800 `EventCenter` cap, which counts one root event's cascade, not a wake.
+    /// Above 800, which caps one root event's cascade rather than a wake.
     pub max_signals: u32,
     pub max_rounds: u32,
     pub idle_unload_ms: u64,
-    /// The official `home_no_player_destroy_time`: a home outlives its last player this long.
+    /// A home outlives its last player this long.
     pub home_idle_unload_ms: u64,
     pub slow_input_ms: u64,
     pub panic_limit: u32,

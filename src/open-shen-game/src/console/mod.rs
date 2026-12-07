@@ -36,7 +36,7 @@ pub struct CommandSpec {
     /// `"give <item_id> [count]"`
     pub usage: &'static str,
     pub summary: &'static str,
-    /// A `PermissionNode`, checked when the registry is built; `None` only for a builtin.
+    /// A `PermissionNode` checked when the registry is built, `None` only for a builtin.
     pub node: Option<&'static str>,
     pub target: TargetRule,
     pub kind: SpecKind,

@@ -1,4 +1,4 @@
-//! Asking an online home owner to let a friend in: official `NEED_CONFIRM` and the owner's answer.
+//! Asking an online home owner to let a friend in: `NEED_CONFIRM` and the owner's answer.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -36,14 +36,14 @@ use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, defer};
 use crate::save::{LeaveReason, leave_world};
 use crate::seam::home_world::owner_facts;
 
-/// Official `home_apply_timer_` on the visitor and `getApplyPlayerAppId` on the owner: 10 s each.
+/// How long the visitor waits, and how long the owner may take to answer.
 const HOME_APPLY_WINDOW: Duration = Duration::from_secs(10);
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_result);
 }
 
-/// On the owner's world: applicants waiting for the owner's answer; official `apply_uid_app_id_map_`.
+/// On the owner's world: applicants waiting for the owner's answer.
 #[derive(Resource, Debug, Default)]
 struct HomeApplies(BTreeMap<Uid, OwnerPending>);
 
@@ -54,14 +54,14 @@ struct OwnerPending {
 }
 
 impl HomeApplies {
-    /// Official `onBeApplied`: a repeat apply replaces the earlier one; run out ones are dropped.
+    /// A repeat apply replaces the earlier one, and run out ones are dropped.
     fn record(&mut self, applicant: Uid, reply_game: ServerId, now: UnixMillis) {
         self.0.retain(|_, pending| pending.answerable(now));
         self.0
             .insert(applicant, OwnerPending { reply_game, since: now });
     }
 
-    /// Official `getApplyPlayerAppId` then `removeApplyPlayer`: gone either way, `None` when late.
+    /// Removes the apply either way, `None` when it ran out.
     fn take(&mut self, applicant: Uid, now: UnixMillis) -> Option<ServerId> {
         let pending = self.0.remove(&applicant)?;
         pending.answerable(now).then_some(pending.reply_game)
@@ -69,7 +69,7 @@ impl HomeApplies {
 }
 
 impl OwnerPending {
-    /// Whole seconds, as official `getNow`: 10 to 11 s after the apply, by its fraction.
+    /// Compared in whole seconds, so the window is 10 to 11 s by the apply's fraction.
     fn answerable(self, now: UnixMillis) -> bool {
         now.as_secs() <= self.since.as_secs() + HOME_APPLY_WINDOW.as_secs()
     }
@@ -99,7 +99,7 @@ impl PendingVisits {
     }
 }
 
-/// On the visitor: official `is_applying_enter_home_`, which its 10 s timer clears.
+/// On the visitor: waiting for the owner's answer, until its timer clears it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct ApplyingHome {
     pub(super) owner: Uid,
@@ -119,7 +119,7 @@ impl ApplyingHome {
     }
 }
 
-/// Beyond official, which sends nothing and leaves the 7.2 visitor on "Pending Approval".
+/// Answers a visitor the owner never replied to, instead of leaving it on "Pending Approval".
 pub(super) fn refuse_when_run_out(world: &mut World, player: Entity, until: UnixMillis) {
     if times(world).refuse_home_apply_run_out {
         after(world, player, HOME_APPLY_WINDOW, until.0, run_out);
@@ -133,9 +133,11 @@ fn run_out(world: &mut World, fired: Fired) {
     let Some(applying) = applying.filter(|applying| applying.until.0 == fired.payload) else {
         return;
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     world.entity_mut(player).remove::<ApplyingHome>();
 
     // `PLAYER_JUDGE` would toast the owner's nickname, which this game does not know.
@@ -146,12 +148,14 @@ fn run_out(world: &mut World, fired: Fired) {
         reason,
         ..PlayerApplyEnterHomeResultNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 
     let refusal = MpRefusal {
         retcode: refusal_retcode(reason),
         params: Vec::new(),
     };
+
     answer(world, uid, applying.owner, Err(refusal));
 }
 
@@ -163,7 +167,7 @@ enum OwnerVerdict {
     Refuse(Reason),
 }
 
-/// The owner's side of official `onPlayerApplyEnterHomeNotify`; no PS or audit checks here.
+/// What the owner's side checks on an apply, and no PS or audit checks here.
 #[derive(Clone, Copy, Debug)]
 struct OwnerState {
     home_open: bool,
@@ -177,6 +181,7 @@ fn owner_judges(state: OwnerState) -> OwnerVerdict {
     if !state.home_open {
         return OwnerVerdict::Refuse(Reason::OPEN_STATE_NOT_OPEN);
     }
+
     if !state.friend {
         return OwnerVerdict::Refuse(Reason::PLAYER_ENTER_OPTION_REFUSE);
     }
@@ -195,7 +200,7 @@ fn owner_judges(state: OwnerState) -> OwnerVerdict {
     }
 }
 
-/// Official `onPlayerApplyEnterHomeResultNotify`'s answer to a refusal.
+/// The retcode a refusal reason answers the visitor with.
 fn refusal_retcode(reason: Reason) -> Retcode {
     if reason == Reason::PRIOR_CHECK {
         Retcode::HOME_WAITING_PRIOR_CHECK
@@ -211,6 +216,7 @@ pub(super) fn apply_notify(world: &World, player: Entity) -> GamePayload {
         src_player_info: card,
         ..PlayerApplyEnterHomeNotify::default()
     };
+
     GamePayload::from_packet(&notify.into())
 }
 
@@ -234,10 +240,12 @@ pub(super) async fn ask_owner(
         debug!("{uid} asked for the home of {owner} without a card or a game, refused");
         return Err(Retcode::FAIL);
     };
+
     let expect = home.run(move |cx| expect_answer(cx.world, uid, target, visitor_game));
     expect.await.map_err(|_| Retcode::FAIL)?;
 
     let rsp = request_owner(env, uid, owner, notify).await;
+
     match rsp.map(|rsp| (rsp.outcome, rsp.reason)) {
         Ok((ApplyOutcome::QUEUED, _)) => Ok(Entry::Asked),
         Ok((ApplyOutcome::ACCEPTED, _)) => {
@@ -252,6 +260,7 @@ pub(super) async fn ask_owner(
             if let Err(error) = forget.await {
                 debug!("pending visit of {uid} not dropped: {error}");
             }
+
             match refused {
                 Ok((_, reason)) => Err(refusal_retcode(reason_of(reason))),
                 Err(retcode) => Err(retcode),
@@ -271,6 +280,7 @@ async fn request_owner(
     let game = locate(env, owner, &context)
         .await
         .ok_or(Retcode::HOME_OWNER_OFFLINE)?;
+
     let req = MpApplyReq {
         kind: ApplyKind::HOME,
         applicant_uid: uid.0,
@@ -279,11 +289,13 @@ async fn request_owner(
         notify: Some(notify),
         ..MpApplyReq::default()
     };
+
     let route = env.broker.route_to(&game::MP_APPLY, game);
     let asked = env
         .broker
         .request_with_timeout(&route, &req, &context, APPLY_TIMEOUT)
         .await;
+
     asked.map_err(|error| {
         warn!("home apply of {uid} to {owner} on game {game:?} failed: {error}");
         Retcode::FAIL
@@ -317,7 +329,7 @@ fn forget_answer(world: &mut World, uid: Uid) {
     world.get_resource_or_init::<PendingVisits>().0.remove(&uid);
 }
 
-/// An agreed visitor passes official `canTryEnter` again, then takes its allowance.
+/// An agreed visitor passes the entry check again, then takes its allowance.
 fn allow_answered(world: &mut World, uid: Uid) -> Result<(), Retcode> {
     let now = world.resource::<WallClock>().now();
     let visit = world
@@ -333,6 +345,7 @@ fn allow_answered(world: &mut World, uid: Uid) -> Result<(), Retcode> {
         .get_resource_or_init::<HomeArrivals>()
         .0
         .insert(uid, visit.target);
+
     Ok(())
 }
 
@@ -344,7 +357,9 @@ pub(super) async fn serve(env: &RuntimeEnv, req: MpApplyReq) -> MpApplyRsp {
     let (Some(world), Some(reply_game)) = (world, reply_game) else {
         return refused(Reason::SYSTEM_JUDGE, String::new());
     };
+
     let judged = world.run(move |cx| judge_apply(cx.world, req, reply_game));
+
     judged.await.unwrap_or_else(|error| {
         debug!("home apply to {owner} not judged: {error}");
         refused(Reason::SYSTEM_JUDGE, String::new())
@@ -356,6 +371,7 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return refused(Reason::SYSTEM_JUDGE, String::new());
     };
+
     let name = nickname(world, player);
 
     match owner_judges(owner_state(world, player, applicant)) {
@@ -375,6 +391,7 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
             else {
                 return refused(Reason::SYSTEM_JUDGE, name);
             };
+
             let now = world.resource::<WallClock>().now();
             world
                 .get_resource_or_init::<HomeApplies>()
@@ -382,6 +399,7 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
             world
                 .resource_mut::<Outbox>()
                 .send_packet(Recipient::Player(owner), notify);
+
             MpApplyRsp {
                 retcode: Retcode::SUCC.0,
                 outcome: ApplyOutcome::QUEUED,
@@ -401,6 +419,7 @@ fn owner_state(world: &World, player: Entity, applicant: Uid) -> OwnerState {
         && home_root(world)
             .and_then(|root| world.get::<EditState>(root))
             .is_some_and(|state| state.mode != EditMode::Normal);
+
     OwnerState {
         home_open: basic::is_open(world, player, open_shen_feature_home::OPEN_STATE),
         friend: is_friend(world, player, applicant),
@@ -410,7 +429,7 @@ fn owner_state(world: &World, player: Entity, applicant: Uid) -> OwnerState {
     }
 }
 
-/// `PlayerApplyEnterHomeResultReq`: official `judgeApplyEnterHome` with the owner's answer.
+/// `PlayerApplyEnterHomeResultReq`: relays the owner's answer to the applicant's game.
 fn on_result(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -427,6 +446,7 @@ fn on_result(
         is_agreed: req.is_agreed,
         ..PlayerApplyEnterHomeResultRsp::default()
     };
+
     let Some(reply_game) = pending else {
         return rsp(Retcode::FAIL);
     };
@@ -440,7 +460,9 @@ fn on_result(
         target_nickname: nickname(world, ctx.player),
         ..MpApplyResultNotify::default()
     };
+
     publish_later(world, reply_game, result);
+
     rsp(Retcode::SUCC)
 }
 
@@ -454,6 +476,7 @@ pub(super) async fn deliver(env: &RuntimeEnv, result: MpApplyResultNotify) {
             return forward(env, visitor_game, result).await;
         }
     }
+
     visitor_answered(env, result).await;
 }
 
@@ -468,6 +491,7 @@ fn home_answered(
         .0
         .get(&uid)
         .copied()?;
+
     if !result.agreed {
         forget_answer(world, uid);
     } else if let Err(retcode) = allow_answered(world, uid) {
@@ -499,22 +523,25 @@ async fn visitor_answered(env: &RuntimeEnv, result: MpApplyResultNotify) {
     let Some(world) = env.login.locator.world_of(visitor) else {
         return debug!("home apply result for {visitor}, who is gone, dropped");
     };
+
     if let Err(error) = world.run(move |cx| visitor_result(cx, result)).await {
         debug!("home apply result for {visitor} not delivered: {error}");
     }
 }
 
-/// Official `onPlayerApplyEnterHomeResultNotify`: the notify, then the move or the refusal.
+/// Tells the visitor the owner's answer, then moves it in or refuses it.
 fn visitor_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
     let (uid, owner) = (Uid(result.applicant_uid), Uid(result.target_uid));
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     let now = cx.world.resource::<WallClock>().now();
     let applying = cx.world.get::<ApplyingHome>(player).copied();
     if !applying.is_some_and(|applying| applying.awaits(owner, now)) {
         return debug!("home apply result for {uid} after its window, dropped");
     }
+
     cx.world.entity_mut(player).remove::<ApplyingHome>();
 
     let reason = reason_of(result.reason);
@@ -525,6 +552,7 @@ fn visitor_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
         reason,
         ..PlayerApplyEnterHomeResultNotify::default()
     };
+
     send(cx.world, Recipient::Player(uid), notify);
 
     let outcome = if result.agreed {
@@ -535,10 +563,12 @@ fn visitor_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
             params: Vec::new(),
         })
     };
+
     let allowed = outcome.is_ok();
     if allowed {
         remember_return(cx.world, player);
     }
+
     answer(cx.world, uid, owner, outcome);
     if allowed {
         let home = LeaveReason::Transfer(Target::Home(owner));
@@ -670,6 +700,7 @@ mod tests {
             visitor_game: game(2),
             until,
         };
+
         let mut visits = PendingVisits::default();
         visits.insert(APPLICANT, visit(later(15)), NOW);
 
@@ -685,6 +716,7 @@ mod tests {
             visitor_game: game(2),
             until: later(15),
         };
+
         let mut visits = PendingVisits::default();
         visits.0.insert(APPLICANT, visit);
         visits.0.insert(OWNER, visit);
@@ -714,18 +746,20 @@ mod tests {
     }
 
     #[test]
-    fn the_owners_checks_refuse_in_official_order() {
+    fn the_owners_checks_refuse_in_a_fixed_order() {
         let closed = OwnerState { home_open: false, friend: false, ..open_owner() };
         let stranger = OwnerState {
             friend: false,
             option: FriendEnterHomeOption::DIRECT,
             ..open_owner()
         };
+
         let refusing = OwnerState {
             option: FriendEnterHomeOption::REFUSE,
             in_match: true,
             ..open_owner()
         };
+
         let matching = OwnerState { in_match: true, editing: true, ..open_owner() };
         let editing = OwnerState { editing: true, ..open_owner() };
 

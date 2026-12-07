@@ -24,7 +24,7 @@ impl WorldTask {
             return;
         };
 
-        // Before the decode, as official: an unhandled or undecodable packet still counts.
+        // Before the decode: an unhandled or undecodable packet still counts.
         let now = self.parts.world.resource::<WallClock>().now();
         self.parts.world.entity_mut(player).insert(LastPing(now));
 
@@ -39,24 +39,28 @@ impl WorldTask {
                 return;
             }
         };
+
         let Some(handler) = self.env.registry.handler(kind) else {
             if let Some(count) = throttle(&UNHANDLED) {
                 debug!("no handler for {} ({count} unhandled so far)", kind.name());
             }
             return;
         };
+
         if let Some(rtt_ms) = input.rtt_ms {
             self.parts
                 .world
                 .entity_mut(player)
                 .insert(PlayerRtt(rtt_ms));
         }
+
         let ctx = HandlerCtx {
             uid: input.uid,
             player,
             client_seq: input.client_seq,
             sent_ms: input.sent_ms,
         };
+
         let response = match handler {
             Handler::Notify(notify) => {
                 notify(&mut self.parts.world, &ctx, packet);
@@ -64,6 +68,7 @@ impl WorldTask {
             }
             Handler::Request(request) => Some(request(&mut self.parts.world, &ctx, packet)),
         };
+
         self.settle();
         if let Some(response) = response {
             let mut outbox = self.parts.world.resource_mut::<Outbox>();
@@ -104,6 +109,7 @@ mod tests {
         let notify = ServerTimeNotify { server_time: 1, ..Default::default() };
         send(world, Recipient::Player(ctx.uid), notify);
         emit(world, Pinged(ctx.uid));
+
         PingRsp { seq: request.seq, ..Default::default() }
     }
 
@@ -120,8 +126,10 @@ mod tests {
         registrar.init_world(|world, _| {
             world.init_resource::<Handled>();
         });
+
         registrar.on_request(ping);
         registrar.on_event(pinged);
+
         registrar.finish().unwrap()
     }
 
@@ -200,6 +208,7 @@ mod tests {
                 assert_eq!(client_seq, ClientSeq::NONE);
             }
         }
+
         assert_eq!(response, Some(ClientSeq(42)));
         env.shutdown.cancel();
         within(reader).await.unwrap();

@@ -153,6 +153,7 @@ fn on_social_push(env: &RuntimeEnv, notify: SocialPushNotify) {
     let Some(push) = notify.push.and_then(super::social::social_push) else {
         return debug!("empty social push for {uid} dropped");
     };
+
     let Some(world) = env.login.locator.world_of(uid) else {
         return debug!("social push for {uid}, who is not here, skipped");
     };
@@ -175,6 +176,7 @@ fn deliver_social(world: &mut World, uid: Uid, push: open_shen_feature_social::c
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return debug!("social push for {uid}, who left, skipped");
     };
+
     if world.get::<SocialCache>(player).is_none() {
         return;
     }
@@ -202,6 +204,7 @@ fn deliver_mail(world: &mut World, uid: Uid, mails: Vec<CachedMail>, dropped: Ve
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return debug!("new mail for {uid}, who left, skipped");
     };
+
     if world.get::<MailboxCache>(player).is_none() {
         return;
     }
@@ -237,6 +240,7 @@ mod tests {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
         registrar.add(MAIL_GLUE);
+
         registrar.finish().unwrap()
     }
 
@@ -254,6 +258,7 @@ mod tests {
             .await
             .unwrap();
         let pushes = start(harness.env.clone(), CancellationToken::new());
+
         (harness, multi, pushes.await.unwrap())
     }
 
@@ -274,6 +279,7 @@ mod tests {
                 ids.extend(notify.mail_list.iter().map(|mail| mail.mail_id));
             }
         }
+
         ids
     }
 
@@ -283,6 +289,7 @@ mod tests {
             content: Some(mail_body::Content::Text(text)),
             ..MailBody::default()
         };
+
         MailBin {
             id,
             body: Some(body),
@@ -398,6 +405,7 @@ mod tests {
             let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
             is_friend(cx.world, player, Uid(OTHER))
         };
+
         harness
             .world(UID)
             .run(|cx| {

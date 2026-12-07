@@ -270,7 +270,7 @@ gallery_kinds! {
 }
 
 impl GalleryKind {
-    /// Official `BaseHomeGallery`'s subclasses, the only kinds a home start takes.
+    /// The only kinds a home start takes.
     pub const fn is_home(self) -> bool {
         matches!(
             self,
@@ -286,7 +286,7 @@ pub type UpdateScoreFn = fn(&mut World, Entity, &ScoreUpdate) -> Result<(), Retc
 pub struct GalleryKindDef {
     pub kind: GalleryKind,
     pub init: fn(&mut World, Entity) -> Result<(), Retcode>,
-    /// Official `isCanStart`, after `init`; a home kind checks its furniture scene here.
+    /// Runs after `init`, and a home kind checks its furniture scene here.
     pub can_start: Option<fn(&World, Entity) -> bool>,
     pub on_start: Option<fn(&mut World, Entity)>,
     pub on_stop: Option<fn(&mut World, Entity, StopReason)>,
@@ -308,7 +308,7 @@ pub struct GalleryKinds {
     warned: BTreeSet<String>,
 }
 
-/// Called from `init_world`: by this crate for its kinds, and by 052 for the home kinds.
+/// Called from `init_world`: by this crate for its kinds, and by the home crate for the home kinds.
 pub fn register_gallery_kind(world: &mut World, def: GalleryKindDef) {
     world
         .resource_mut::<GalleryKinds>()
@@ -335,6 +335,7 @@ pub(crate) fn def_or_warn(
     {
         warn!("gallery type {type_name} has no kind module, it runs on the base");
     }
+
     def
 }
 
@@ -349,9 +350,9 @@ pub struct ScoreUpdate {
     pub texts: BTreeMap<String, String>,
     /// The tables whose every value is a whole number, in sequence order.
     pub lists: BTreeMap<String, Vec<i64>>,
-    /// The calling event's player, official `context.uid`.
+    /// The calling event's player, `context.uid` in Lua.
     pub uid: Option<Uid>,
-    /// The calling event's source, official `context.source_entity_id`.
+    /// The calling event's source, `context.source_entity_id` in Lua.
     pub source_entity: Option<EntityId>,
 }
 
