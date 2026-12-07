@@ -30,24 +30,16 @@ pub struct MonsterRow {
     #[serde(deserialize_with = "hp_drops")]
     pub hp_drops: Vec<HpDrop>,
     pub combat_config_hash: PathHash,
-    /// A `FeatureTagGroupExcelConfigData` group.
-    ///
-    /// 0 is none.
+    /// A `FeatureTagGroupExcelConfigData` group. 0 is none.
     #[serde(rename = "featureTagGroupID")]
     pub feature_tag_group_id: u32,
     pub describe_id: u32,
     pub is_invisible_reset: bool,
-    /// `VISION_LEVEL_SUPER` and the like.
-    ///
-    /// Empty when absent.
+    /// `VISION_LEVEL_SUPER` and the like. Empty when absent.
     pub vision_level: String,
-    /// `BOSS` or `ELITE`.
-    ///
-    /// Empty when absent.
+    /// `BOSS` or `ELITE`. Empty when absent.
     pub security_level: String,
-    /// `EntityMultiPlayerRow` id, the only co-op table.
-    ///
-    /// 0 when co-op does not scale it.
+    /// `EntityMultiPlayerRow` id, the only co-op table. 0 when co-op does not scale it.
     #[serde(rename = "mpPropID")]
     pub mp_prop_id: u32,
     pub critical: f32,
@@ -70,9 +62,7 @@ pub struct MonsterRow {
     pub element_mastery: f32,
     pub physical_sub_hurt: f32,
     pub physical_add_hurt: f32,
-    /// Climate names split by `,`, Chinese in 7.2 (`雨,雷雨,雪`).
-    ///
-    /// Empty excludes none.
+    /// Climate names split by `,`, Chinese in 7.2 (`雨,雷雨,雪`). Empty excludes none.
     pub exclude_weathers: String,
     /// Run from `Scripts/Monster/<name>.lua`.
     pub server_script: String,
@@ -429,16 +419,14 @@ pub struct EnvAnimalWeight {
     pub animal_id: u32,
     pub entity_type: AnimalEntity,
     pub weight: u32,
-    /// From hour to hour (`{"18": 24}`).
-    ///
-    /// Empty is any hour.
+    /// From hour to hour (`{"18": 24}`). Empty is any hour.
     #[serde(rename = "aliveHourMap")]
     pub alive_hours: BTreeMap<u32, u32>,
 }
 
 /// `CaptureExcelConfigData`.
 ///
-/// 7.2 obfuscates both lists, AstaPS-Resource's copy names them.
+/// 7.2 obfuscates both lists.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct CaptureRow {

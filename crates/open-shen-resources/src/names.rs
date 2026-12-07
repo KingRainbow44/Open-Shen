@@ -16,9 +16,7 @@ pub enum NameKind {
     Avatar,
     Quest,
     Scene,
-    /// A kind a newer pack added.
-    ///
-    /// Its rows are dropped when the index is built.
+    /// A kind a newer pack added. Its rows are dropped when the index is built.
     #[serde(other)]
     Unknown,
 }
@@ -196,9 +194,7 @@ impl NameIndex {
         )
     }
 
-    /// The id's least name in `lang` by plain string order.
-    ///
-    /// Never another language's.
+    /// The id's least name in `lang` by plain string order. Never another language's.
     pub fn name(&self, kind: NameKind, lang: Lang, id: u32) -> Option<&str> {
         let names = self.by_lang.get(&lang)?;
         let at = names

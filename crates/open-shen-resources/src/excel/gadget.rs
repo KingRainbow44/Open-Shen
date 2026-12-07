@@ -8,18 +8,12 @@ use crate::table::Row;
 #[serde(rename_all = "camelCase", default)]
 pub struct GadgetRow {
     pub id: GadgetId,
-    /// The entity type name, `Chest` or `GatherObject`.
-    ///
-    /// Empty on 137 7.2 rows.
+    /// The entity type name, `Chest` or `GatherObject`. Empty on many 7.2 rows.
     #[serde(rename = "type")]
     pub gadget_type: String,
-    /// `VISION_LEVEL_SUPER` and the like.
-    ///
-    /// Empty when absent.
+    /// `VISION_LEVEL_SUPER` and the like. Empty when absent.
     pub vision_level: String,
-    /// The `BinOutput/Gadget` config name.
-    ///
-    /// Empty when absent.
+    /// The `BinOutput/Gadget` config name. Empty when absent.
     pub json_name: String,
     pub has_move: bool,
     /// 0 for none.
@@ -92,18 +86,14 @@ pub struct GatherRow {
     pub refresh_id: u32,
     pub is_forbid_guest: bool,
     pub init_disable_interact: bool,
-    /// `POINT_AIR` for fruit hanging off its tree.
-    ///
-    /// Empty when absent.
+    /// `POINT_AIR` for fruit hanging off its tree. Empty when absent.
     pub point_location: String,
     /// The multiplayer gather area, 0 for most rows.
     pub area_id: u32,
     pub save_type: GatherSaveType,
 }
 
-/// With its values.
-///
-/// Most 7.2 rows leave it off.
+/// The gather save type, with its values. Most 7.2 rows leave it off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum GatherSaveType {
     #[serde(rename = "GATHER_SAVE_TYPE_LOW")]
@@ -275,9 +265,7 @@ fn tree_type_code<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::
     Ok(index.map_or(0, |index| index as u32 + 1))
 }
 
-/// `VehicleExcelConfigData`: the feature tag group a vehicle gadget carries.
-///
-/// 0 is none.
+/// `VehicleExcelConfigData`: the feature tag group a vehicle gadget carries. 0 is none.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct VehicleRow {

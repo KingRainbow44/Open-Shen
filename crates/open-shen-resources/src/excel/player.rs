@@ -90,9 +90,7 @@ pub struct LevelLockRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct ProfilePictureRow {
     pub id: u32,
-    /// The 7.2 dump scrambles the key.
-    ///
-    /// Its values name themselves.
+    /// The 7.2 dump scrambles the key. Its values name themselves.
     #[serde(alias = "FBFBNKHLFAO")]
     pub unlock_type: ProfilePictureUnlockType,
     pub unlock_param: u32,

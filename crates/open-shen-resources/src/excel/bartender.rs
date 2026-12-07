@@ -43,9 +43,7 @@ pub struct BartenderBasicRow {
     pub min_material_count: u32,
     #[serde(alias = "KKDKNNLIHIE")]
     pub max_material_count: u32,
-    /// The bar's room, a 3.4 server column.
-    ///
-    /// 0 without it.
+    /// The bar's room, a 3.4 server column. 0 without it.
     pub scene_id: u32,
 }
 
@@ -117,9 +115,7 @@ pub struct BartenderOrderRow {
     pub id: u32,
     pub formula_id: u32,
     pub affix_id: Vec<u32>,
-    /// A `BartenderCupType` name.
-    ///
-    /// Absent is `BARTENDER_CUP_NONE`, any cup.
+    /// A `BartenderCupType` name. Absent is `BARTENDER_CUP_NONE`, any cup.
     pub cup_type: String,
     /// What the order adds to a level's score.
     pub score: u32,

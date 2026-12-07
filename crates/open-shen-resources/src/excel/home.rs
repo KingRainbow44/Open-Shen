@@ -34,7 +34,7 @@ const CUSTOM_SLOT_EXCEL: &str = "ExcelBinOutput/CusmtomGadgetSlotExcelConfigData
 const CUSTOM_CONFIG_EXCEL: &str = "ExcelBinOutput/CusmtomGadgetConfigIdExcelConfigData.json";
 /// Absent from the 7.2 dump.
 ///
-/// Packs carry it recovered, else 030's config fallback applies.
+/// Packs carry it recovered, else the config fallback applies.
 const LEAST_SHOP_EXCEL: &str = "ExcelBinOutput/HomeWorldLeastShopExcelConfigData.json";
 const DEFAULT_SAVE_DIR: &str = "BinOutput/HomeworldDefaultSave";
 const RAISE_FISH_EXCEL: &str = "ExcelBinOutput/HomeWorldRaiseFishExcelConfigData.json";
@@ -87,7 +87,7 @@ pub struct HomeLevelRow {
     pub free_unlock_module_count: u32,
     pub home_coin_store_limit: u32,
     pub home_fetter_exp_store_limit: u32,
-    /// `None` when the pack names neither key, so 030's configured fallback applies.
+    /// `None` when the pack names neither key, so the configured fallback applies.
     #[serde(alias = "EMPOBPPEDJI")]
     pub furniture_make_slot_count: Option<u32>,
 }
@@ -110,9 +110,7 @@ pub struct HomeAreaComfortRow {
     pub area_id: u32,
     #[serde(rename = "maxComfort")]
     pub max_comfort: u32,
-    /// 16000 on exterior rows.
-    ///
-    /// The 7.2 key `highLoadLimit` holds the 10000 low (warning) limit.
+    /// 16000 on exterior rows. The 7.2 key `highLoadLimit` holds the 10000 low (warning) limit.
     #[serde(rename = "JABJNJJJIGA")]
     pub high_load_limit: u32,
 }
@@ -134,36 +132,24 @@ pub struct HomeFurnitureRow {
     pub cost: u32,
     /// The load cost of every copy after the first in one block.
     pub discount_cost: u32,
-    /// `"Animal"`, `"Apartment"` and the rest.
-    ///
-    /// Empty on most rows.
+    /// `"Animal"`, `"Apartment"` and the rest. Empty on most rows.
     pub surface_type: String,
-    /// `"CoopPictureFrame"`, `"FarmField"` and the rest.
-    ///
-    /// Empty on most rows.
+    /// `"CoopPictureFrame"`, `"FarmField"` and the rest. Empty on most rows.
     pub special_furniture_type: String,
-    /// The interior a main house piece opens.
-    ///
-    /// 0 on every other row.
+    /// The interior a main house piece opens. 0 on every other row.
     #[serde(rename = "roomSceneID")]
     pub room_scene_id: SceneId,
-    /// Copies the module's two live scenes may hold.
-    ///
-    /// 0 is no limit.
+    /// Copies the module's two live scenes may hold. 0 is no limit.
     pub arrange_limit: u32,
     /// `HomeWorldFurnitureTypeExcelConfigData` type ids.
     #[serde(rename = "furnType")]
     pub furn_types: Vec<u32>,
-    /// Reads the first.
-    ///
-    /// 7.2 pads with zeros.
+    /// Reads the first. 7.2 pads with zeros.
     #[serde(rename = "furnitureGadgetID")]
     pub furniture_gadget_ids: Vec<GadgetId>,
     /// A `GroupFurnitrue` piece's group config file name, `HomeworldGroup_0001`.
     pub json_name: String,
-    /// `"GROUP_RECORD_TYPE_BALLOON"` and the rest.
-    ///
-    /// Empty on most rows.
+    /// `"GROUP_RECORD_TYPE_BALLOON"` and the rest. Empty on most rows.
     pub group_record_type: String,
 }
 
@@ -334,9 +320,7 @@ pub struct HomeGather {
     #[serde(rename = "homeGatherID")]
     pub home_gather_id: u32,
     pub weight: u32,
-    /// `GatherBundleExcelConfigData` id of a tree crop.
-    ///
-    /// 0 for a single gadget.
+    /// `GatherBundleExcelConfigData` id of a tree crop. 0 for a single gadget.
     #[serde(rename = "bundleID")]
     pub bundle_id: u32,
 }
@@ -377,9 +361,7 @@ impl Row for HomeFarmFieldRow {
 pub struct HomeComfortLevelRow {
     #[serde(rename = "levelID")]
     pub level_id: u32,
-    /// The comfort a module needs for this level.
-    ///
-    /// Absent, so 0, on level 1.
+    /// The comfort a module needs for this level. Absent, so 0, on level 1.
     pub comfort: u32,
     pub home_coin_produce_rate: u32,
     pub companionship_exp_produce_rate: u32,
@@ -495,9 +477,7 @@ pub struct HomeWoodRow {
     pub wood_id: ItemId,
     #[serde(deserialize_with = "wood_materials")]
     pub material_list: Vec<WoodMaterial>,
-    /// Server-only, from `Server/HomeWorldWood.json` or the seed.
-    ///
-    /// 7.2 rows carry none.
+    /// Server-only, from `Server/HomeWorldWood.json` or the seed. 7.2 rows carry none.
     #[serde(skip)]
     pub exchange_limit: u32,
 }
@@ -543,14 +523,10 @@ impl Row for HomeBlueprintSlotRow {
 pub struct CustomSlotRow {
     #[serde(rename = "slotID")]
     pub slot_id: u32,
-    /// Every row.
-    ///
-    /// 7.2 names it `passPartIdList`.
+    /// Every row: 7.2 names it `passPartIdList`.
     #[serde(rename = "passPartIdList")]
     pub optional_parts: Vec<u32>,
-    /// 18 activity rows.
-    ///
-    /// 7.2 names it `optionalPartsIdList`.
+    /// 18 activity rows: 7.2 names it `optionalPartsIdList`.
     #[serde(rename = "optionalPartsIdList")]
     pub pass_parts: Vec<u32>,
     #[serde(rename = "defaultPartsIdList")]
@@ -693,9 +669,7 @@ pub struct FishtankConfig {
     pub water_height: f32,
     pub fish_scale: f32,
     pub initial_pose: u32,
-    /// Born points by level.
-    ///
-    /// Each fish takes one level and one point of it.
+    /// Born points by level. Each fish takes one level and one point of it.
     pub fish_born_pos_map: BTreeMap<u32, Vec<HomeCommonPos>>,
 }
 
@@ -748,7 +722,7 @@ pub struct DefaultDjinn {
     pub rot: Vec3,
 }
 
-/// The home area (plans 052 and 075).
+/// The home area.
 ///
 /// Every file is optional, so a pack without homes loads.
 #[derive(Debug, Default)]
@@ -768,26 +742,18 @@ pub struct HomeTables {
     pub woods: Table<HomeWoodRow>,
     pub blueprint_slots: Table<HomeBlueprintSlotRow>,
     pub limit_shop: Table<HomeLimitShopRow>,
-    /// Keyed by level, rows in file order.
-    ///
-    /// Empty when the pack lacks the recovered table.
+    /// Keyed by level, rows in file order. Empty when the pack lacks the recovered table.
     pub least_shop: MultiTable<HomeLeastShopRow>,
     pub default_saves: HashMap<SceneId, DefaultArrangement>,
     pub custom_slots: Table<CustomSlotRow>,
     pub custom_configs: Table<CustomConfigRow>,
-    /// By group furniture id.
-    ///
-    /// Empty when the pack has no `Server/HomeworldGroup/`.
+    /// By group furniture id. Empty when the pack has no `Server/HomeworldGroup/`.
     pub furniture_groups: HashMap<ItemId, HomeGroupConfig>,
-    /// By scene then block.
-    ///
-    /// Empty when the pack has no `Server/HomeworldSceneAutoGen/`.
+    /// By scene then block. Empty when the pack has no `Server/HomeworldSceneAutoGen/`.
     pub block_centers: HashMap<SceneId, BTreeMap<u32, HomeBlockCenter>>,
     pub raise_fish: Vec<RaiseFishRow>,
     pub fishponds: HashMap<ItemId, FishpondConfig>,
-    /// By tank furniture id.
-    ///
-    /// Empty when the pack has no `Fishtank.json`.
+    /// By tank furniture id. Empty when the pack has no `Fishtank.json`.
     pub fishtanks: HashMap<ItemId, FishtankConfig>,
     /// By `TeleportPoint` furniture id.
     pub transfer_offsets: HashMap<ItemId, TransferOffset>,

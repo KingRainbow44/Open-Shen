@@ -28,13 +28,9 @@ pub struct IrodoriChessMapRow {
     pub card_pool: Vec<u32>,
     /// The most `costPoints` the equipped cards may sum to.
     pub total_card_points: u32,
-    /// By gear id, the most of that tower the map's foundations hold.
-    ///
-    /// A gear missing holds none.
+    /// By gear id, the most of that tower the map's foundations hold. A gear missing holds none.
     pub single_gear_limits: BTreeMap<u32, u32>,
-    /// The most towers in all.
-    ///
-    /// 7.2 strips it, the 3.4 value comes with the next pack.
+    /// The most towers in all. 7.2 strips it, the 3.4 value comes with the next pack.
     pub all_gear_limits: Option<u32>,
 }
 
@@ -55,9 +51,7 @@ pub struct IrodoriChessLevelRow {
     pub hard_map_id: u32,
     /// The normal map's best score that opens the hard map.
     pub unlock_hard_score: u32,
-    /// From 1, counted from the chess's own open day.
-    ///
-    /// 7.2 strips it.
+    /// From 1, counted from the chess's own open day: 7.2 strips it.
     pub open_days: u32,
 }
 
@@ -99,9 +93,7 @@ pub struct IrodoriChessGearRow {
     pub gadget_id: u32,
     pub init_level: u32,
     pub is_enable_rotate: bool,
-    /// 7.2 strips both.
-    ///
-    /// The 3.4 values come with the next pack.
+    /// 7.2 strips both. The 3.4 values come with the next pack.
     pub build_cost: Option<u32>,
     pub demolition_refund: Option<u32>,
 }

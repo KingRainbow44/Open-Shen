@@ -5,9 +5,7 @@ use crate::error::PackError;
 use crate::excel::item::MaterialRow;
 use crate::server::reliquary_weight::slots;
 
-/// `{"itemId": 221001, "autoPick": true}`.
-///
-/// Seeded.
+/// Seeded row: `{"itemId": 221001, "autoPick": true}`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct DropMaterialRow {

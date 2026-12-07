@@ -1,4 +1,4 @@
-//! Typed ability actions and mixins for the kinds the server runs; every other kind keeps its name.
+//! Typed ability actions and mixins. A kind the server does not run keeps its name.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -455,7 +455,7 @@ pub struct GadgetLuaParams {
 
 /// `DropSubfield`.
 ///
-/// The name keys the entity's row in 017's `SubfieldDrops`.
+/// The name keys the entity's row in `SubfieldDrops`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SubfieldParams {
@@ -508,9 +508,7 @@ pub enum DropElemBallType {
 #[serde(rename_all = "camelCase", default)]
 pub struct KillSelfParams {
     pub duration: f32,
-    /// Defaults to `Normal`.
-    ///
-    /// The enum's `None` is for deaths that are no kill-self.
+    /// Defaults to `Normal`: the enum's `None` is for deaths that are no kill-self.
     #[serde(default = "normal")]
     pub kill_self_type: KillSelfType,
     #[serde(alias = "FEFHBHCKEPE")]
@@ -902,9 +900,7 @@ pub struct SummonParams {
     pub summon_tag: u32,
     pub born_slot_index: u32,
     pub sight_group_with_owner: bool,
-    /// 7.2's key follows 3.4's `aliveByOwner`.
-    ///
-    /// `ODMJLJOHHCN` is set even where that is false.
+    /// 7.2's key follows 3.4's `aliveByOwner`. `ODMJLJOHHCN` is set even where that is false.
     #[serde(alias = "PJEGBFJJDOB")]
     pub alive_by_owner: bool,
     pub has_drop: bool,

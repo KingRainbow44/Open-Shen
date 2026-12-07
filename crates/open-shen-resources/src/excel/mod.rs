@@ -124,9 +124,7 @@ pub(crate) fn warn_unknown<R>(
     counts
 }
 
-/// `{"id": 202, "count": 10}`, `itemId` in binout, `ItemId`/`Count` in 7.2 sign-in days.
-///
-/// `{}` pads.
+/// `{"id": 202, "count": 10}`, `itemId` in binout, `ItemId`/`Count` in 7.2 sign-in days. `{}` pads.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct IdCount {

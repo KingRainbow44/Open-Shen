@@ -32,9 +32,7 @@ pub struct SubQuestRow {
     pub sub_id_set: u32,
     #[serde(skip)]
     pub accept: Option<AcceptData>,
-    /// Absent from every 7.2 binout row.
-    ///
-    /// `Server/QuestAccept.json` fills it from older dumps.
+    /// Absent from every 7.2 binout row. `Server/QuestAccept.json` fills it from older dumps.
     pub finish_cond_comb: LogicType,
     #[serde(deserialize_with = "drop_padding")]
     pub finish_cond: Vec<QuestContent>,
@@ -53,14 +51,10 @@ pub struct SubQuestRow {
     /// No 7.2 binout row has it, the accept overlay does.
     #[serde(skip)]
     pub is_refresh_single_mode_only: bool,
-    /// Granted on finish.
-    ///
-    /// 7.2 binout rows carry none, so `Server/QuestAccept.json` seeds them.
+    /// Granted on finish. 7.2 binout rows carry none, so `Server/QuestAccept.json` seeds them.
     #[serde(deserialize_with = "gain_lines")]
     pub gain_items: Vec<ItemCount>,
-    /// Server-side columns 7.2 strips.
-    ///
-    /// `Server/QuestAccept.json` can seed all four.
+    /// Server-side columns 7.2 strips. `Server/QuestAccept.json` can seed all four.
     pub exclusive_npc_list: Vec<NpcId>,
     pub shared_npc_list: Vec<NpcId>,
     pub exclusive_place_list: Vec<u32>,

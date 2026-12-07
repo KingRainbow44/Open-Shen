@@ -319,9 +319,7 @@ pub struct GcgCardRow {
     #[serde(deserialize_with = "nonzero")]
     pub choose_target_list: Vec<u32>,
     pub is_can_obtain: bool,
-    /// The `GCG_TOKEN_*` name of the token its card shows.
-    ///
-    /// Empty when unset.
+    /// The `GCG_TOKEN_*` name of the token its card shows. Empty when unset.
     pub token_to_show: String,
     #[serde(
         rename = "persistEffectConstraintSkillIdList",
@@ -513,9 +511,7 @@ pub struct GcgRuleRow {
     pub element_reaction_list: Vec<u32>,
     pub init_time_out: u32,
     pub disconnect_time_out: u32,
-    /// The first side's opening hand.
-    ///
-    /// 5 on every 7.2 row, as is the second side's.
+    /// The first side's opening hand. 5 on every 7.2 row, as is the second side's.
     #[serde(alias = "AGHKEPGNNDE")]
     pub first_draw_num: u32,
     #[serde(alias = "NMIOMMNKBEF")]
@@ -567,18 +563,14 @@ pub struct GcgGameRow {
     /// The player's fixed deck, 0 when the player brings their own.
     pub card_group_id: u32,
     pub enemy_card_group_id: u32,
-    /// `AI`, `PVE` or `PVE_ABC`.
-    ///
-    /// Empty on player against player games.
+    /// `AI`, `PVE` or `PVE_ABC`. Empty on player against player games.
     pub game_type: String,
     pub init_hand: GcgInitHand,
     /// The Heated Battle Mode rule set a festival match plays (7.2 only).
     pub mode_type: GcgFestivalMode,
     /// No reroll after the roll: 7.2 sets it on festival, journey AI and puzzle games.
     pub is_ignore_dice_phase: bool,
-    /// Set with `is_ignore_redraw` on every row.
-    ///
-    /// Which scrambled key is which is unrecovered.
+    /// Set with `is_ignore_redraw` on every row. Which scrambled key is which is unrecovered.
     #[serde(alias = "CMPDMHLLKPF")]
     pub is_ignore_deck_shuffle: bool,
     #[serde(alias = "PPJGIDMKFIE")]
@@ -662,9 +654,7 @@ impl Row for GcgDeckStorageRow {
     }
 }
 
-/// One `condList` entry.
-///
-/// `GCG_LEVEL` or `FINISH_LEVEL_CHALLENGE`.
+/// One `condList` entry. `GCG_LEVEL` or `FINISH_LEVEL_CHALLENGE`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgLevelCond {
@@ -913,13 +903,9 @@ impl Row for GcgProficiencyRewardRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgMatchRow {
     pub id: u32,
-    /// The game a lone player's AI fallback plays.
-    ///
-    /// Server data, 0 without it.
+    /// The game a lone player's AI fallback plays. Server data, 0 without it.
     pub ai_game_id: u32,
-    /// 3.4's AI seat pictures, misspelt as there.
-    ///
-    /// Server data, empty without it.
+    /// 3.4's AI seat pictures, misspelt as there. Server data, empty without it.
     pub ai_profile_pictrue_list: Vec<u32>,
 }
 
@@ -984,9 +970,7 @@ pub struct GcgPveChallengeRow {
     pub id: u32,
     pub schedule_id: u32,
     pub level_list: Vec<GcgPveLevel>,
-    /// The challenge affixes, then the skill affixes.
-    ///
-    /// The start picks one of each or 0.
+    /// The challenge affixes, then the skill affixes. The start picks one of each or 0.
     #[serde(rename = "DBHGLFOFDIE")]
     pub affix_lists: Vec<Vec<u32>>,
 }
@@ -1061,9 +1045,7 @@ impl GcgFestivalMode {
         matches!(self, Self::Pick | Self::RushPick)
     }
 
-    /// `GCGFestivalModeType`'s number, as invites and watcher params name a mode.
-    ///
-    /// 0 for none.
+    /// `GCGFestivalModeType`'s number, as invites and watcher params name a mode. 0 for none.
     pub const fn number(self) -> u32 {
         match self {
             Self::None | Self::Unknown => 0,
@@ -1140,9 +1122,7 @@ pub struct GcgPveStageRow {
     /// A `GCGGameExcelConfigData` id.
     #[serde(rename = "FJDFELKKGJG")]
     pub game_id: u32,
-    /// An Endless Swarm stage's round count, 3 to 5.
-    ///
-    /// Puzzle rows have none.
+    /// An Endless Swarm stage's round count, 3 to 5. Puzzle rows have none.
     #[serde(rename = "MIAEMIBMCNM", default)]
     pub rounds: u32,
 }
@@ -1254,9 +1234,7 @@ pub struct GcgPickStageRow {
     pub id: u32,
     pub normal_level_id: u32,
     pub hard_level_id: u32,
-    /// The stage's eight pick group ids.
-    ///
-    /// Its three other lists are not read.
+    /// The stage's eight pick group ids. Its three other lists are not read.
     #[serde(rename = "DKJKEBIACBM")]
     pub candidates: Vec<u32>,
 }
@@ -1454,9 +1432,7 @@ impl GcgLimits {
 pub struct GcgTables {
     pub characters: Table<GcgCharRow>,
     pub cards: Table<GcgCardRow>,
-    /// The optional `GCGChooseExcelConfigData`.
-    ///
-    /// Only the NPC's card targets read it.
+    /// The optional `GCGChooseExcelConfigData`. Only the NPC's card targets read it.
     pub chooses: Table<GcgChooseRow>,
     pub skills: Table<GcgSkillRow>,
     pub decks: Table<GcgDeckRow>,
@@ -1484,9 +1460,7 @@ pub struct GcgTables {
     /// Keyed by character card id.
     pub proficiency_rewards: Table<GcgProficiencyRewardRow>,
     pub matches: Table<GcgMatchRow>,
-    /// The optional `Server/Gcg/MatchName.json`, every match's AI seat names.
-    ///
-    /// Empty without it.
+    /// The optional `Server/Gcg/MatchName.json`, every match's AI seat names. Empty without it.
     pub match_names: Vec<GcgMatchNameRow>,
     pub arena_schedules: Table<GcgArenaScheduleRow>,
     pub arena_values: Table<GcgArenaValueRow>,
@@ -1503,9 +1477,7 @@ pub struct GcgTables {
     pub pve_puzzle_rewards: Table<GcgPveRewardRow>,
     pub pick_groups: Table<GcgPickGroupRow>,
     pub pick_stages: Table<GcgPickStageRow>,
-    /// The optional `GCGDeckCardExcelConfigData`.
-    ///
-    /// Only a pick draft's random cards read it.
+    /// The optional `GCGDeckCardExcelConfigData`. Only a pick draft's random cards read it.
     pub deck_cards: Table<GcgDeckCardRow>,
     /// Keyed by activity schedule id.
     pub festivals: Table<GcgFestivalRow>,
@@ -1516,45 +1488,27 @@ pub struct GcgTables {
     pub scene_points: Table<GcgScenePointRow>,
     pub scene_const_npcs: Table<GcgSceneConstNpcRow>,
     pub limits: GcgLimits,
-    /// The optional `Server/Gcg/CardLimit.json`.
-    ///
-    /// A card without a row has no copy limit.
+    /// The optional `Server/Gcg/CardLimit.json`. A card without a row has no copy limit.
     pub card_limits: Table<GcgCardLimitRow>,
-    /// The optional `Server/Gcg/CardPreview.json`.
-    ///
-    /// A card without a row is never previewed.
+    /// The optional `Server/Gcg/CardPreview.json`. A card without a row is never previewed.
     pub card_previews: Table<GcgCardPreviewRow>,
-    /// The optional `Server/Gcg/PveIntention.json`.
-    ///
-    /// A game without rows sends no intentions.
+    /// The optional `Server/Gcg/PveIntention.json`. A game without rows sends no intentions.
     pub pve_intentions: Table<GcgPveIntentionRow>,
-    /// The optional `Server/GCGPickDraft.json`.
-    ///
-    /// A journey stage without a row has no draft.
+    /// The optional `Server/GCGPickDraft.json`. A journey stage without a row has no draft.
     pub pick_drafts: Table<GcgPickDraftRow>,
-    /// The optional `Server/Gcg/DeckAi.json`.
-    ///
-    /// A deck without a row plays the default AI tree.
+    /// The optional `Server/Gcg/DeckAi.json`. A deck without a row plays the default AI tree.
     pub deck_ais: Table<GcgDeckAiRow>,
     /// The optional `Server/Gcg/CardAi.json`.
     pub card_ais: Table<GcgCardAiRow>,
     /// The optional `Server/Gcg/RuleAi.json`.
     pub rule_ais: Table<GcgRuleAiRow>,
-    /// The optional `Server/Gcg/SkillAi.json`.
-    ///
-    /// A skill without a row is never held back.
+    /// The optional `Server/Gcg/SkillAi.json`. A skill without a row is never held back.
     pub skill_ais: Table<GcgSkillAiRow>,
-    /// Raw `Server/Gcg/Ai/<name>.xml` behaviour trees by file stem.
-    ///
-    /// Empty without the folder.
+    /// Raw `Server/Gcg/Ai/<name>.xml` behaviour trees by file stem. Empty without the folder.
     pub ai_trees: BTreeMap<String, Box<[u8]>>,
-    /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`.
-    ///
-    /// Empty without the folder.
+    /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`. Empty without the folder.
     pub scripts: BTreeMap<String, Box<[u8]>>,
-    /// `BinOutput/GCG/Gcg_DeclaredValueSet` by `skillJson`.
-    ///
-    /// Empty without the folder.
+    /// `BinOutput/GCG/Gcg_DeclaredValueSet` by `skillJson`. Empty without the folder.
     pub declared_values: BTreeMap<String, BTreeMap<i32, GcgDeclaredValue>>,
 }
 

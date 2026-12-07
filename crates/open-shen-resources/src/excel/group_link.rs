@@ -43,7 +43,7 @@ pub enum GroupLinkRewardType {
 
 /// `GroupLinksBundleRewardExcelConfigData`.
 ///
-/// `dropID` is server-only, on 6 of the 43 7.2 rows.
+/// `dropID` is server-only, on a few 7.2 rows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct GroupLinksBundleRewardRow {

@@ -108,9 +108,7 @@ pub struct RegionalPlayConfig {
 /// An empty name sets nothing.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct PlaySgvNames {
-    /// 1 in the region, 0 out.
-    ///
-    /// No 3.4 or 7.2 play names one.
+    /// 1 in the region, 0 out. No 3.4 or 7.2 play names one.
     #[serde(default, rename = "playStatusSGV")]
     pub play_status: String,
     #[serde(default, rename = "darkPressureSGV")]

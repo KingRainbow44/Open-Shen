@@ -15,9 +15,7 @@ pub(crate) const SERVER_MESSAGE_EXCEL: &str = "ExcelBinOutput/ServerMessageExcel
 #[serde(rename_all = "camelCase", default)]
 pub struct ServerMessageRow {
     pub id: u32,
-    /// `"GUEST_CHALLENGING"`, several joined by `,`, or a list.
-    ///
-    /// Anything else reads as none.
+    /// `"GUEST_CHALLENGING"`, several joined by `,`, or a list. Anything else reads as none.
     #[serde(deserialize_with = "lua_keys")]
     pub lua_keys: Vec<String>,
 }

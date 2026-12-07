@@ -376,9 +376,7 @@ pub struct SlabPreviewRow {
     /// The camp reward gadget whose take moves a round to its next camp.
     #[serde(rename = "levelRewardGadgetID")]
     pub level_reward_gadget_id: GadgetId,
-    /// Days of play.
-    ///
-    /// It ends at the begin of the day after.
+    /// Days of play: it ends at the begin of the day after.
     #[serde(rename = "activityStayTime")]
     pub activity_stay_time: u32,
 }
@@ -416,9 +414,7 @@ pub struct SlabBuffRow {
     pub id: u32,
     #[serde(rename = "buffQualityType")]
     pub quality: QualityType,
-    /// The server's `abilityGroupName`.
-    ///
-    /// The 7.2 rows carry the same names.
+    /// The server's `abilityGroupName`. The 7.2 rows carry the same names.
     #[serde(rename = "abilityName")]
     pub ability_name: String,
 }

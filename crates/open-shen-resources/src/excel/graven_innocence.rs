@@ -55,9 +55,7 @@ pub struct GravenInnocenceRow {
     pub activity_id: u32,
     pub photo_succ_reminder_id: u32,
     pub photo_fail_reminder_id: u32,
-    /// The hint group's variable set once its monsters are cleared.
-    ///
-    /// Empty without the column.
+    /// The hint group's variable set once its monsters are cleared. Empty without the column.
     pub photo_group_var_name: String,
 }
 

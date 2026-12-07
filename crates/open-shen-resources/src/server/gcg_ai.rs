@@ -60,9 +60,7 @@ pub struct GcgRuleAiRow {
     pub swap_think_secs: [u32; 2],
     pub first_action_think_secs: [u32; 2],
     pub later_action_think_secs: [u32; 2],
-    /// The PvE intention seat's flat delay.
-    ///
-    /// 0 is unset.
+    /// The PvE intention seat's flat delay. 0 is unset.
     #[serde(default)]
     pub monster_think_ms: u32,
 }

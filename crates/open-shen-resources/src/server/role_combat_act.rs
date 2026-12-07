@@ -15,9 +15,7 @@ pub struct RoleCombatActRow {
     pub act_index: u32,
     pub level_id: u32,
     pub scene_id: SceneId,
-    /// Absent when the act's dungeon was never seen.
-    ///
-    /// Such an act cannot be entered.
+    /// Absent when the act's dungeon was never seen. Such an act cannot be entered.
     #[serde(default)]
     pub dungeon_id: Option<DungeonId>,
     #[serde(default)]

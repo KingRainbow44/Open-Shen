@@ -46,9 +46,7 @@ pub struct RogueStageRow {
     pub unlock_rune_list: Vec<u32>,
     /// A `RewardExcelConfigData` id, taken once the stage is passed.
     pub first_pass_reward_id: u32,
-    /// Server-only: the draws without an SSR card after which the next one is SSR.
-    ///
-    /// 0 never.
+    /// Server-only: the draws without an SSR card after which the next one is SSR. 0 never.
     pub ssr_max_rand_count: u32,
 }
 
@@ -146,9 +144,7 @@ pub struct RoguelikeDungeonWeightRow {
     pub level: u32,
     pub dungeon_id: u32,
     pub weight: u32,
-    /// The card depots of the dungeon's rooms.
-    ///
-    /// 0 draws nothing there.
+    /// The card depots of the dungeon's rooms. 0 draws nothing there.
     pub normal_card_pool_id: u32,
     pub elite_card_pool_id: u32,
     pub elite_hard_card_pool_id: u32,
@@ -259,9 +255,7 @@ pub struct RogueDungeonCellRow {
     pub adjacency_cell_list: Vec<u32>,
     /// A `RogueCellWeightExcelConfigData` id.
     pub weight_id: u32,
-    /// Fixed before any sequence runs.
-    ///
-    /// `None` for a room the sequences fill.
+    /// Fixed before any sequence runs. `None` for a room the sequences fill.
     pub special_type: RogueCellType,
     /// The room the boss reachability walk starts from.
     pub is_init_cell: bool,
@@ -269,9 +263,7 @@ pub struct RogueDungeonCellRow {
     pub cell_center_pos: Vec<f32>,
     pub door_offset: f32,
     pub door_delta_y: f32,
-    /// `[x, y]` on the dungeon's grid.
-    ///
-    /// It gives the side each adjacent room's door is on.
+    /// `[x, y]` on the dungeon's grid. It gives the side each adjacent room's door is on.
     pub map_coordinate: Vec<u32>,
 }
 
@@ -426,9 +418,7 @@ impl Row for RogueGadgetRotRow {
 pub struct RogueSequenceCell {
     #[serde(rename = "type")]
     pub cell_type: RogueCellType,
-    /// `[low, high]`, both kept.
-    ///
-    /// Any other length is a padding entry.
+    /// `[low, high]`, both kept. Any other length is a padding entry.
     #[serde(rename = "NGCBPNFENJJ")]
     pub range: Vec<u32>,
 }
@@ -518,9 +508,7 @@ pub struct RogueTokenRow {
     pub stage_id: u32,
     pub level: u32,
     pub cell_type: RogueMonsterDifficulty,
-    /// One fixed count or `[low, high]`, each.
-    ///
-    /// Anything else pays none.
+    /// One fixed count or `[low, high]`, each. Anything else pays none.
     pub coin_a_num: Vec<u32>,
     pub coin_b_num: Vec<u32>,
     pub coin_c_num: Vec<u32>,
@@ -664,9 +652,7 @@ pub struct RoguelikeCardRow {
     pub related_element_list: Vec<ElementType>,
     pub effect_config: RoguelikeEffect,
     pub is_clear_at_next_level: bool,
-    /// Picks a run may make of the card.
-    ///
-    /// 0 reads as 1.
+    /// Picks a run may make of the card. 0 reads as 1.
     pub stack_limit: u32,
     /// A picked card takes the other cards of its group out of the run's depots.
     pub exclusive_group_id: u32,
@@ -743,9 +729,7 @@ pub struct RoguelikeCardPoolRow {
     pub id: u32,
     pub card_pool_id: u32,
     pub card_type: RoguelikeCardType,
-    /// Percent of a draw the card type takes in this depot.
-    ///
-    /// Every row of the type repeats it.
+    /// Percent of a draw the card type takes in this depot: every row of the type repeats it.
     pub prob: u32,
     pub card_id: u32,
     pub weight: u32,
@@ -779,9 +763,7 @@ pub struct RogueDiaryStageRow {
     pub optional_card_count: u32,
     pub tired_type: RogueDiaryTiredType,
     pub tired_reserve_avatar_count: u32,
-    /// Rounds a tired avatar sits out.
-    ///
-    /// 0 tires it for the rest of the run.
+    /// Rounds a tired avatar sits out. 0 tires it for the rest of the run.
     pub tired_round_count: u32,
     /// `TrialAvatarExcelConfigData` ids.
     pub trial_avatar_list: Vec<u32>,

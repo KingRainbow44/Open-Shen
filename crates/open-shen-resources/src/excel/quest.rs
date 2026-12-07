@@ -14,9 +14,7 @@ pub enum LogicType {
     And,
     #[serde(rename = "LOGIC_OR")]
     Or,
-    /// Evaluated as `And`.
-    ///
-    /// Nothing is negated.
+    /// Evaluated as `And`. Nothing is negated.
     #[serde(rename = "LOGIC_NOT")]
     Not,
     #[serde(rename = "LOGIC_A_AND_ETCOR")]
@@ -116,18 +114,12 @@ pub struct MainQuestRow {
     pub reward_id_list: Vec<RewardId>,
     pub lua_path: Option<Box<str>>,
     pub series: u32,
-    /// Stands in for the server-only `activity_type`, which 7.2 mains lack.
-    ///
-    /// 0 for none.
+    /// Stands in for the server-only `activity_type`, which 7.2 mains lack. 0 for none.
     pub activity_id: u32,
-    /// Server-only, from `Server/QuestVideoKey.json`.
-    ///
-    /// 0 is the default too.
+    /// Server-only, from `Server/QuestVideoKey.json`. 0 is the default too.
     #[serde(skip)]
     pub video_key: u64,
-    /// Server-only, beside `video_key`.
-    ///
-    /// Empty unless the main's cutscenes are AES encrypted.
+    /// Server-only, beside `video_key`. Empty unless the main's cutscenes are AES encrypted.
     #[serde(skip)]
     pub aes_key: Box<str>,
 }
@@ -142,9 +134,7 @@ pub struct ChapterRow {
     pub begin_quest_id: QuestId,
     pub end_quest_id: QuestId,
     pub need_player_level: u32,
-    /// While it is open the chapter is pre-open.
-    ///
-    /// 0 for none.
+    /// While it is open the chapter is pre-open. 0 for none.
     pub activity_id: u32,
     /// Replaces `need_player_level` when pre-open.
     pub in_activity_need_player_level: u32,
@@ -175,9 +165,7 @@ pub struct TribalChapterRow {
 pub struct QuestGlobalVarRow {
     pub id: u32,
     pub default_value: i32,
-    /// Scene groups whose Lua writes the var.
-    ///
-    /// Scrambled in 7.2, so unnamed.
+    /// Scene groups whose Lua writes the var. Scrambled in 7.2, so unnamed.
     #[serde(alias = "HHPODGKCNCF")]
     pub groups: Vec<u32>,
 }
@@ -209,9 +197,7 @@ pub struct QuestContent {
     pub kind: TypeName<QuestContentType>,
     #[serde(rename = "param")]
     pub params: Vec<i64>,
-    /// The 7.2 binout scrambles the key.
-    ///
-    /// The fan seed's `param_str` values match it.
+    /// The 7.2 binout scrambles the key. The fan seed's `param_str` values match it.
     #[serde(alias = "BGHPAKBEPND")]
     pub param_str: Box<str>,
     pub count: u32,

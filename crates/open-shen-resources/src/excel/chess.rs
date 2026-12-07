@@ -84,9 +84,7 @@ pub struct ChessLevelRow {
     pub card_count: u32,
     /// The building points a refresh costs once the free refreshes are spent.
     pub card_cost: u32,
-    /// The weights of the normal, good and perfect qualities.
-    ///
-    /// Any other length is refused.
+    /// The weights of the normal, good and perfect qualities. Any other length is refused.
     pub fortune_list: Vec<u32>,
     pub free_card_count: u32,
 }
@@ -307,9 +305,7 @@ pub struct ChessCardRow {
     /// The copies of the card each pool of its levels holds.
     pub card_count: u32,
     pub is_can_attach_curse: bool,
-    /// A picked card leaves the pools for the rest of the play.
-    ///
-    /// Any other goes back.
+    /// A picked card leaves the pools for the rest of the play. Any other goes back.
     pub is_remove_on_pick: bool,
     pub is_show_on_pick: bool,
     pub tag: ChessCardTag,

@@ -38,9 +38,7 @@ impl Row for FishDropRow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FishDropItem {
-    /// Kept for the format.
-    ///
-    /// Not read.
+    /// Kept for the format. Not read.
     pub list: u32,
     pub item_id: ItemId,
     pub catches: u32,

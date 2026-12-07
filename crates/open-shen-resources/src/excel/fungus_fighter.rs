@@ -45,9 +45,7 @@ pub struct FungusCampRow {
     pub camp_id: u32,
     pub unlock_day: u32,
     pub group_link_id: u32,
-    /// The camp's `ACTIVITY_TRIGGER_UPDATE` key once all its fungus are held.
-    ///
-    /// 0 for none.
+    /// The camp's `ACTIVITY_TRIGGER_UPDATE` key once all its fungus are held. 0 for none.
     pub task_id: u32,
 }
 
@@ -66,9 +64,7 @@ pub struct FungusCultivateRow {
     pub cultivate_id: u32,
     pub fungus_id: u32,
     pub min_step: u32,
-    /// The `ACTIVITY_TRIGGER_UPDATE` key counted on first cultivation.
-    ///
-    /// 0 for none.
+    /// The `ACTIVITY_TRIGGER_UPDATE` key counted on first cultivation. 0 for none.
     pub task_id: u32,
 }
 
@@ -119,9 +115,7 @@ pub struct FungusTrainingDungeonRow {
     pub fungus_group_id: GroupId,
     /// The i-th fighting fungus spawns on the i-th point.
     pub point_config_id_list: Vec<u32>,
-    /// 0 when the row has none.
-    ///
-    /// The 7.2 rows lack it, 3.4's attack rows name 2006.
+    /// 0 when the row has none. The 7.2 rows lack it, 3.4's attack rows name 2006.
     pub transfer_point_config_id: u32,
     pub backup_fungus_num: u32,
     /// The defended gadget's config in the gallery's control group.

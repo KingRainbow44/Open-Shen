@@ -77,9 +77,7 @@ pub struct CookRecipeRow {
     pub max_proficiency: u32,
     /// Failed, normal, perfect.
     pub qte_quality_weight_vec: Vec<u32>,
-    /// One output per quality, failed first.
-    ///
-    /// A padding `{}` keeps its slot as item 0.
+    /// One output per quality, failed first. A padding `{}` keeps its slot as item 0.
     #[serde(deserialize_with = "slotted_counts")]
     pub quality_output_vec: Vec<ItemCount>,
     pub is_default_unlocked: bool,
@@ -166,9 +164,7 @@ pub struct ForgeRow {
     pub effective_world_levels: Vec<u32>,
     pub forge_point: u32,
     pub is_default_show: bool,
-    /// The pack's 3.4-seeded column.
-    ///
-    /// `None` on an older pack without it.
+    /// The pack's 3.4-seeded column. `None` on an older pack without it.
     pub unlock_method: Option<ForgeUnlockMethod>,
     pub unlock_param: Vec<String>,
 }
@@ -215,15 +211,11 @@ pub struct CombineRow {
     pub scoin_cost: u32,
     pub result_item_id: ItemId,
     pub result_item_count: u32,
-    /// Not in 3.4.
-    ///
-    /// Six 7.2 convert rows carry it and no result item.
+    /// Not in 3.4: six 7.2 convert rows carry it and no result item.
     pub drop_id: DropId,
     pub player_level: u32,
     pub is_default_show: bool,
-    /// The pack's 3.4-seeded column.
-    ///
-    /// `None` on an older pack without it.
+    /// The pack's 3.4-seeded column. `None` on an older pack without it.
     pub unlock_method: Option<CombineUnlockMethod>,
     pub unlock_param: Vec<String>,
 }
@@ -235,9 +227,7 @@ pub struct ReliquaryDecomposeRow {
     pub id: u32,
     pub need_reliquary_count: u32,
     pub need_reliquary_rank_level: u32,
-    /// The pack's 3.4-seeded column.
-    ///
-    /// 0 on a recipe newer than 3.4 or an older pack.
+    /// The pack's 3.4-seeded column. 0 on a recipe newer than 3.4 or an older pack.
     pub drop_id: DropId,
 }
 

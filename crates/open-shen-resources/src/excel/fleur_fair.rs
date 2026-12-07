@@ -1,4 +1,4 @@
-//! The fleur fair excels; the dungeon rows with the two server columns when a pack has them.
+//! The fleur fair excels, plus the dungeon rows with the two server columns if the pack has them.
 
 use std::collections::BTreeMap;
 
@@ -117,9 +117,7 @@ pub struct MusicInfoRow {
     #[serde(rename = "musicID")]
     pub music_id: u32,
     pub level_id: Vec<u32>,
-    /// One per difficulty.
-    ///
-    /// The music game steps each one's predecessor.
+    /// One per difficulty. The music game steps each one's predecessor.
     pub watcher_list: Vec<u32>,
 }
 

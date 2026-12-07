@@ -29,9 +29,7 @@ pub enum H5ActivityCond {
     PlayerLevel(u32),
     /// A zone-less wall clock time, read in the region's zone.
     RegisterTimeGreatEqual(LocalTime),
-    /// The schedule's reset day counted from 1.
-    ///
-    /// Only a watcher may carry it.
+    /// The schedule's reset day counted from 1. Only a watcher may carry it.
     DayCountGreatEqual(u32),
 }
 
@@ -185,9 +183,7 @@ impl Row for RedPointConfigRow {
 pub struct H5ActivityTables {
     pub activities: Table<H5ActivityRow>,
     pub watchers: Table<H5ActivityWatcherRow>,
-    /// Empty without `Server/H5ActivitySchedule.json`.
-    ///
-    /// Ended rows are kept.
+    /// Empty without `Server/H5ActivitySchedule.json`. Ended rows are kept.
     pub schedules: Table<H5ActivityScheduleRow>,
     /// Empty without `Server/RedPointConfig.json`.
     pub red_points: Table<RedPointConfigRow>,

@@ -239,9 +239,7 @@ fn character_count(pool: &[PickCandidate]) -> usize {
     characters.len()
 }
 
-/// `count` candidates by weight, one per character so no seat can hold a character twice.
-///
-/// By id.
+/// `count` candidates by weight, one per character so no seat can hold a character twice. By id.
 pub fn draw_candidates(pool: &[PickCandidate], count: u32, below: Below<'_>) -> Vec<PickCandidate> {
     let mut pool = pool.to_vec();
 
@@ -395,13 +393,9 @@ pub struct PickDraft {
     rounds: Vec<GcgPickRoundRow>,
     candidates: Vec<PickCandidate>,
     seats: [Seat; 2],
-    /// Index into `rounds`.
-    ///
-    /// Past the end once finished.
+    /// Index into `rounds`. Past the end once finished.
     round: usize,
-    /// Unix seconds.
-    ///
-    /// `None` for a round without a duration.
+    /// Unix seconds: `None` for a round without a duration.
     expire_at: Option<u32>,
     /// Each round as it began, and the last one as it ended, not yet sent.
     updates: Vec<PickRound>,
@@ -463,7 +457,6 @@ impl PickDraft {
         }
 
         self.lock(seat, list.to_vec());
-
         self.ai_picks(below);
 
         Ok(self.end_round_if_done(now_s, below))
@@ -654,7 +647,6 @@ impl PickDraft {
         }
 
         self.round += 1;
-
         self.begin_round(now_s, below);
 
         true
@@ -665,7 +657,6 @@ impl PickDraft {
         let Some(round) = self.current().copied() else {
             self.expire_at = None;
             self.updates.push(self.round_info());
-
             return;
         };
 

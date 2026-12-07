@@ -51,7 +51,7 @@ pub struct HealMaterials {
 pub struct WidgetRow {
     #[serde(skip)]
     pub material: ItemId,
-    /// A config class name, or the 7.2 client's obfuscated one until 018's map names it.
+    /// A config class name, or the 7.2 client's obfuscated one until the name map names it.
     #[serde(rename = "$type")]
     pub type_name: String,
     pub business_type: WidgetBusinessType,
@@ -110,9 +110,7 @@ pub struct WidgetRow {
     pub level_energy_limit_array: Vec<u32>,
     pub quick_use_open_level: u32,
     pub sky_crystal_detector_open_level: u32,
-    /// Absent from every 7.2 row.
-    ///
-    /// Reads 1 then.
+    /// Absent from every 7.2 row: reads 1 then.
     pub quick_use_cost_energy: Option<u32>,
     /// The crystal toy's quick use spends this much of `meter_type`.
     pub energy_cost: f32,

@@ -8,9 +8,7 @@ use crate::table::{Row, Table};
 #[serde(rename_all = "camelCase", default)]
 pub struct NpcRow {
     pub id: NpcId,
-    /// The `NpcFirstMetExcelConfigData` id `MeetNpcReq` records.
-    ///
-    /// 0 for none.
+    /// The `NpcFirstMetExcelConfigData` id `MeetNpcReq` records. 0 for none.
     pub first_met_id: u32,
     /// A daily NPC a random step holds is occupied anywhere.
     pub is_daily: bool,

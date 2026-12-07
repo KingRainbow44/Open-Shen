@@ -17,9 +17,7 @@ pub struct ConfigEntity {
     #[serde(rename = "move")]
     pub movement: ConfigMove,
     pub entity_tags: ConfigEntityTags,
-    /// A monster's `aibeta`.
-    ///
-    /// A config without one reads 0.
+    /// A monster's `aibeta`. A config without one reads 0.
     #[serde(rename = "aibeta")]
     pub ai: ConfigAiBeta,
     pub common: ConfigCommon,
@@ -64,9 +62,7 @@ pub struct ConfigEntityTags {
 pub struct ConfigCombat {
     pub property: CombatProperty,
     pub summon: ConfigSummon,
-    /// Attack events by anim event id.
-    ///
-    /// One whose attack fails to parse is left out.
+    /// Attack events by anim event id. One whose attack fails to parse is left out.
     #[serde(rename = "animEvents", deserialize_with = "anim_events")]
     pub anim_events: HashMap<String, AttackInfo>,
 }
@@ -132,9 +128,7 @@ pub struct CombatProperty {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct ConfigMove {
-    /// `ConfigRigidbodyMove` and the like.
-    ///
-    /// Empty without a `move` block.
+    /// `ConfigRigidbodyMove` and the like. Empty without a `move` block.
     #[serde(rename = "$type")]
     pub kind: String,
 }

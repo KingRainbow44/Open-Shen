@@ -4,30 +4,22 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::table::{Row, Table};
 
-/// `Server/DropTable.json` and `Server/DropSubTable.json`, one id space.
-///
-/// Seeded.
+/// Seeded rows of `Server/DropTable.json` and `Server/DropSubTable.json`, one id space.
 #[derive(Debug, Default)]
 pub struct DropRow {
     pub id: DropId,
     /// 0 picks one entry by weight, 1 keeps each entry on its own out of ten thousand.
     pub random_type: u32,
-    /// Player level bounds, 0 unbounded.
-    ///
-    /// The seed has none.
+    /// Player level bounds, 0 unbounded. The seed has none.
     pub min_level: u32,
     pub max_level: u32,
     pub entries: Vec<DropEntry>,
     pub count_limits: DropCountLimits,
-    /// The limit type a roll must pass.
-    ///
-    /// `NONE` takes any.
+    /// The limit type a roll must pass. `NONE` takes any.
     pub source_type: ItemLimitType,
 }
 
-/// Caps on how often the row rolls.
-///
-/// `None` caps nothing.
+/// Caps on how often the row rolls. `None` caps nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DropCountLimits {
     pub everyday: Option<u32>,

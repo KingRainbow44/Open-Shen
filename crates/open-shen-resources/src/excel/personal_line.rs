@@ -11,9 +11,7 @@ pub struct PersonalLineRow {
     pub chapter_id: ChapterId,
     pub pre_quest_id: Vec<QuestId>,
     pub start_quest_id: QuestId,
-    /// `"2026-06-09 18:00:00"`, region time.
-    ///
-    /// Blank on lines open from the start.
+    /// `"2026-06-09 18:00:00"`, region time. Blank on lines open from the start.
     pub start_time: String,
 }
 

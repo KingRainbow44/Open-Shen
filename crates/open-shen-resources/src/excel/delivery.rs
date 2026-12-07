@@ -50,13 +50,9 @@ impl Row for DeliveryDayRow {
 pub struct DeliveryQuest {
     pub delivery_quest_id: QuestId,
     pub parent_quest_id: MainQuestId,
-    /// The hidden step its day's activity cond accepts.
-    ///
-    /// Only the client's quest Lua reports it.
+    /// The hidden step its day's activity cond accepts. Only the client's quest Lua reports it.
     pub start_quest_id: QuestId,
-    /// The take-order step.
-    ///
-    /// The talk that finishes it has the same id.
+    /// The take-order step. The talk that finishes it has the same id.
     pub talk_quest_id: QuestId,
     /// `ActivityDeliveryWatcherDataConfigData` ids whose progress fails the quest.
     pub watcher_id: Vec<u32>,

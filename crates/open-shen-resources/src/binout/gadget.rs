@@ -42,9 +42,7 @@ pub enum LevelOption {
 pub struct VehicleConfig {
     pub vehicle_type: VehicleType,
     pub default_level: u32,
-    /// The team buff a rider holds while seated.
-    ///
-    /// None when the block's `serverBuffId` is 0.
+    /// The team buff a rider holds while seated. None when the block's `serverBuffId` is 0.
     pub server_buff_id: Option<u32>,
     pub stamina: VehicleStamina,
     /// False on the 7.2 client's remote-control vehicles, whose blocks list no `seats`.

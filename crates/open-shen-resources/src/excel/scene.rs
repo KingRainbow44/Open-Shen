@@ -12,23 +12,17 @@ pub struct SceneRow {
     pub id: SceneId,
     #[serde(rename = "type")]
     pub scene_type: SceneType,
-    /// `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` and the like.
-    ///
-    /// Empty on most rows.
+    /// `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` and the like. Empty on most rows.
     pub subtype: String,
     pub is_allow_map_mark_point: bool,
     /// Marks here are refused and cleared at login.
     pub is_delete_map_mark_point: bool,
-    /// A `BinOutput/LevelEntity` config name.
-    ///
-    /// Empty on most rows.
+    /// A `BinOutput/LevelEntity` config name. Empty on most rows.
     pub level_entity_config: String,
-    /// Only these formal avatars take the field here.
-    ///
-    /// Empty on most rows.
+    /// Only these formal avatars take the field here. Empty on most rows.
     pub specified_avatar_list: Vec<AvatarId>,
     pub max_specified_avatar_num: u32,
-    /// Set on two 7.2 rows only.
+    /// Set on only a few 7.2 rows.
     pub mp_type: SceneMpType,
     /// A trans point of the scene, where a lost avatar is put.
     pub safe_point: PointId,
@@ -52,23 +46,15 @@ pub struct WorldAreaRow {
     pub area_id1: u32,
     #[serde(rename = "areaID2")]
     pub area_id2: u32,
-    /// The statue's element on a level 1 area.
-    ///
-    /// `None` on the rest.
+    /// The statue's element on a level 1 area. `None` on the rest.
     pub element_type: ElementType,
-    /// Team ability groups held in the area.
-    ///
-    /// Level 1 rows and a few level 2 rows carry them.
+    /// Team ability groups held in the area. Level 1 rows and a few level 2 rows carry them.
     pub team_ability_group_list: Vec<String>,
     #[serde(rename = "avatarAbilityList", alias = "JFJEALIKFLN")]
     pub avatar_ability_group_list: Vec<String>,
-    /// The statue's `TOWER` point on a level 1 area.
-    ///
-    /// The statue heals at it.
+    /// The statue's `TOWER` point on a level 1 area. The statue heals at it.
     pub tower_point_id: PointId,
-    /// On level 2 rows.
-    ///
-    /// Read for the bored play.
+    /// On level 2 rows. Read for the bored play.
     pub terrain_type: AreaTerrainType,
 }
 
@@ -105,23 +91,17 @@ pub struct TransPointRewardRow {
     pub scene_id: SceneId,
     pub point_id: PointId,
     pub reward_id: RewardId,
-    /// Agent pick: the 7.2 row's only other list.
-    ///
-    /// Empty in every row.
+    /// Agent pick: the 7.2 row's only other list. Empty in every row.
     #[serde(rename = "MNGLFLKHIDK")]
     pub group_id_vec: Vec<GroupId>,
-    /// Level 1 areas of the scene.
-    ///
-    /// 7.2 names the column `groupIdVec`, 3.4 data says areas.
+    /// Level 1 areas of the scene. 7.2 names the column `groupIdVec`, 3.4 data says areas.
     #[serde(rename = "groupIdVec")]
     pub unlock_area_id_vec: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum WorldAreaType {
-    /// No `areaType` on the row.
-    ///
-    /// The dump has no string for it.
+    /// No `areaType` on the row. The dump has no string for it.
     #[default]
     #[serde(skip)]
     None,
@@ -191,7 +171,7 @@ pub struct LevelTagRow {
 
 /// One level tag series.
 ///
-/// 7.2 obfuscates every key, located by shape (017).
+/// 7.2 obfuscates every key, located by shape.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LevelTagGroupsRow {
@@ -353,19 +333,13 @@ pub struct WeatherRow {
     /// `CLIMATE_SUNNY` and the like, the proto `ClimateType` names.
     pub default_climate: String,
     pub is_default_valid: bool,
-    /// Set: the area stays on `default_climate`.
-    ///
-    /// Unset, it forecasts from `templateName`.
+    /// Set: the area stays on `default_climate`. Unset, it forecasts from `templateName`.
     pub is_use_default: bool,
     pub priority: u32,
-    /// `maxHeightStr`.
-    ///
-    /// Unset is no ceiling, an empty one reads as `f32::MAX`.
+    /// `maxHeightStr`. Unset is no ceiling, an empty one reads as `f32::MAX`.
     #[serde(rename = "maxHeightStr", deserialize_with = "max_height")]
     pub max_height: Option<f32>,
-    /// A `WeatherTemplateRow::template_name`.
-    ///
-    /// Read only without `is_use_default`.
+    /// A `WeatherTemplateRow::template_name`. Read only without `is_use_default`.
     pub template_name: String,
 }
 
@@ -433,9 +407,7 @@ pub struct RefreshPolicyRow {
     pub id: u32,
     #[serde(rename = "type")]
     pub refresh_type: RefreshType,
-    /// `"14400;360000"` sorted.
-    ///
-    /// Seconds, days for `DayBeginInterval`.
+    /// `"14400;360000"` sorted. Seconds, days for `DayBeginInterval`.
     #[serde(deserialize_with = "time_points")]
     pub time: Vec<u32>,
 }
@@ -462,9 +434,7 @@ const DAY_SECS: i64 = 86_400;
 const WEEK_SECS: i64 = 604_800;
 
 impl RefreshPolicyRow {
-    /// Unix seconds.
-    ///
-    /// `None` never comes.
+    /// The next refresh after `last_secs`, in unix seconds. `None` when it never comes.
     pub fn next_refresh(&self, last_secs: i64, zone: TimeZone) -> Option<i64> {
         let first = i64::from(*self.time.first()?);
         let last = UnixMillis(u64::try_from(last_secs).unwrap_or(0).saturating_mul(1000));

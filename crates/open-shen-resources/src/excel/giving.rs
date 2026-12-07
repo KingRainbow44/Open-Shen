@@ -17,7 +17,7 @@ pub struct GivingRow {
     pub giving_group_count: u32,
     pub is_remove_item: bool,
     pub is_repeatable: bool,
-    /// 3.4's `isReset`: AstaPS-Resource names the other scrambled key `isMpEnable`.
+    /// 3.4's `isReset`. The other scrambled key is `isMpEnable`.
     #[serde(rename = "LNHJCHKAFID")]
     pub is_reset: bool,
     pub is_take_back: bool,

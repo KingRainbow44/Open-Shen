@@ -81,9 +81,7 @@ pub struct RandomQuestRow {
     pub is_rewind: bool,
     /// Of the steps waiting on a freed exclusive NPC, the lower takes it first.
     pub exclusive_npc_priority: u32,
-    /// Comma-separated NPC ids or `{Name}` text, filled like the params.
-    ///
-    /// Absent from 7.2 rows.
+    /// Comma-separated NPC ids or `{Name}` text, filled like the params. Absent from 7.2 rows.
     #[serde(deserialize_with = "npc_list_text")]
     pub exclusive_npc_list: Box<str>,
     #[serde(deserialize_with = "npc_list_text")]
@@ -97,9 +95,7 @@ impl Row for RandomQuestRow {
     }
 }
 
-/// One id or an id list, all read the same.
-///
-/// Null reads empty.
+/// One id or an id list, all read the same. Null reads empty.
 fn npc_list_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Box<str>, D::Error> {
     #[derive(Deserialize)]
     #[serde(untagged)]

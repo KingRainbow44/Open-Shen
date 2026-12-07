@@ -25,9 +25,7 @@ pub(crate) const MAX_PACK_BYTES: u64 = 2 << 30;
 pub(crate) struct ZipPack {
     // One lock for every area thread: decompression queues, parsing stays parallel.
     archive: Mutex<ZipArchive<File>>,
-    /// Pack-relative name to archive index.
-    ///
-    /// Directory entries keep their trailing `/`.
+    /// Pack-relative name to archive index. Directory entries keep their trailing `/`.
     entries: BTreeMap<String, usize>,
 }
 

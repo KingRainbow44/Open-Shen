@@ -36,9 +36,7 @@ struct DropNode {
     drop_id: DropId,
 }
 
-/// New activity drops by activity.
-///
-/// Empty without `Server/NewActivityDrop.json`.
+/// New activity drops by activity. Empty without `Server/NewActivityDrop.json`.
 #[derive(Debug, Default, PartialEq)]
 pub struct ActivityDrops(HashMap<u32, BTreeMap<BTreeSet<ActivityDropSubject>, DropNode>>);
 

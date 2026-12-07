@@ -48,9 +48,7 @@ pub struct FireworksReformRow {
     #[serde(rename = "type")]
     pub kind: FireworksReformParam,
     pub is_can_reform: bool,
-    /// Min and max.
-    ///
-    /// Absent on a param that cannot be reformed.
+    /// Min and max: absent on a param that cannot be reformed.
     pub value_range: Vec<i32>,
     pub standard_value: i32,
 }

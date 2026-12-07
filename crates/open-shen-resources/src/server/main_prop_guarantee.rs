@@ -21,9 +21,7 @@ pub struct MainPropGuaranteeRow {
     pub main_prop_id: u32,
     /// The `propDepotId` of its main prop row.
     pub main_prop_depot_id: u32,
-    /// Misses before it is forced.
-    ///
-    /// A new count is drawn from this on each start.
+    /// Misses before it is forced. A new count is drawn from this on each start.
     pub guarantee_counts: RangeInclusive<u32>,
 }
 

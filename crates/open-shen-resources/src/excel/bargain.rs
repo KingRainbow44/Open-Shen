@@ -15,9 +15,7 @@ pub struct BargainRow {
     pub random_mood: Vec<u32>,
     pub space: u32,
     pub mood_low_limit: i32,
-    /// 3.4's `singleFailMoodDeduction`.
-    ///
-    /// 7.2's other scrambled key equals it on every row.
+    /// 3.4's `singleFailMoodDeduction`. 7.2's other scrambled key equals it on every row.
     #[serde(rename = "CGPPAACMLLK")]
     pub single_fail_mood_deduction: u32,
     pub delete_item: bool,

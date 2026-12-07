@@ -67,9 +67,7 @@ enum Member {
     States(&'static str),
     /// `ElementBatchPredicated`: each struct's `successActions`, then its `failActions`.
     Batches(&'static str),
-    /// A map of actions, one list in key order.
-    ///
-    /// 3.4's server skipped it, the 7.2 client does not.
+    /// A map of actions, one list in key order. 3.4's server skipped it, the 7.2 client does not.
     Dict(&'static str),
 }
 

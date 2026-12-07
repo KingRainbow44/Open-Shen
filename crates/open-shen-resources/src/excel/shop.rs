@@ -243,7 +243,7 @@ const SHOP_TYPES: [(&str, u32); 207] = [
     ("SHOP_TYPE_BEYOND_RERUN", 105000),
 ];
 
-/// The `OPEN_STATE_*` names `ShopExcelConfigData` uses, with Grasscutter's codes.
+/// The `OPEN_STATE_*` names `ShopExcelConfigData` uses, with their codes.
 const SHOP_OPEN_STATES: [(&str, u32); 16] = [
     ("OPEN_STATE_SHOP_TYPE_RECOMMANDED", 901),
     ("OPEN_STATE_SHOP_TYPE_GENESISCRYSTAL", 902),
@@ -298,9 +298,7 @@ pub enum ShopPrecondition {
     /// The trust rank at least the param, which a realm depot read installs.
     #[serde(rename = "SHOP_PRECONDITION_HOME_LEVEL")]
     HomeLevel,
-    /// The region in slot 0 of the list done in the treasure hunt V4 activity.
-    ///
-    /// 7.2 misspells it.
+    /// The region in slot 0 of the list done in the treasure hunt V4 activity. 7.2 misspells it.
     #[serde(rename = "SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION")]
     DoneTreasureHuntV4Region,
     /// The goods in slot 0 of the list bought up to its limit, or once when unlimited.
@@ -322,9 +320,7 @@ pub enum ShopPrecondition {
 pub struct LimitStrategy {
     pub limit_cond_type: ShopPrecondition,
     pub limit_cond_param: u32,
-    /// 7.2 scrambles the key.
-    ///
-    /// It is the strategy's only unknown one, as 3.4 has no 1048 rows.
+    /// 7.2 scrambles the key. It is the strategy's only unknown one, as 3.4 has no 1048 rows.
     #[serde(alias = "PNPPNFOPPIJ")]
     pub limit_num: u32,
 }
@@ -344,13 +340,9 @@ pub struct ShopRow {
     pub refresh_type: ShopRefreshType,
     pub refresh_param: u32,
     pub city_id: u32,
-    /// The city's reputation level from which `scoin_discount_rate` applies.
-    ///
-    /// 0 is never.
+    /// The city's reputation level from which `scoin_discount_rate` applies. 0 is never.
     pub city_discount_level: u32,
-    /// Percent of the Mora price charged.
-    ///
-    /// 0 or past 99 charges it whole.
+    /// Percent of the Mora price charged: 0 or past 99 charges it whole.
     pub scoin_discount_rate: u32,
 }
 
@@ -396,9 +388,7 @@ pub struct ShopGoodsRow {
     pub secondary_sheet_id: u32,
     /// Read only for the realm depot.
     pub limit_strategy_list: Vec<LimitStrategy>,
-    /// Goods of one group close together once one is bought.
-    ///
-    /// 0 is none.
+    /// Goods of one group close together once one is bought. 0 is none.
     pub choose_one_group_id: u32,
 }
 
@@ -450,9 +440,7 @@ pub enum RecommendCondType {
 pub struct RecommendCond {
     #[serde(rename = "type")]
     pub cond_type: RecommendCondType,
-    /// 3.4's `param1Str`, a level or unix seconds.
-    ///
-    /// 7.2 scrambles the key.
+    /// 3.4's `param1Str`, a level or unix seconds. 7.2 scrambles the key.
     #[serde(rename = "param1Str", alias = "LEEOGLHOKII")]
     pub param: String,
 }
@@ -498,9 +486,7 @@ impl Row for ShopRotateRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct ShopSpecialKeysRow {
     pub goods_id: u32,
-    /// 7.2 scrambles the key.
-    ///
-    /// 3.4's rows match it by value.
+    /// 7.2 scrambles the key. 3.4's rows match it by value.
     #[serde(alias = "MLLJAOFLIBO")]
     pub single_limit: u32,
 }
@@ -592,23 +578,17 @@ pub struct BattlePassScheduleRow {
     pub mail_config_id: u32,
     /// Days after the season begin that the reminder mail goes out.
     pub mail_day_count: u32,
-    /// Daily, cycle and cross mission points a cycle may add.
-    ///
-    /// 7.2's two scrambled keys agree.
+    /// Daily, cycle and cross mission points a cycle may add. 7.2's two scrambled keys agree.
     #[serde(alias = "KJCEFNKLGBO")]
     pub cycle_point_upper_limit: u32,
     /// The Gnostic Chorus reward, which the extra and upgrade products grant.
     pub extra_paid_reward_id: RewardId,
-    /// Points the extra and upgrade products add.
-    ///
-    /// 7.2's other scrambled key, 10000 on every row.
+    /// Points the extra and upgrade products add. 7.2's other scrambled key, 10000 on every row.
     #[serde(alias = "KMGNKDNHNOM")]
     pub extra_paid_add_point: u32,
     /// Server-only 3.4 column seeded into the pack, the mail a full bag gets the Chorus by.
     pub over_limit_mail_id: u32,
-    /// Server-only, from `Server/BattlePassRewardPlan.json`.
-    ///
-    /// None without a row there.
+    /// Server-only, from `Server/BattlePassRewardPlan.json`. None without a row there.
     #[serde(skip)]
     pub reward_plan: Option<RewardPlan>,
 }
@@ -629,9 +609,7 @@ impl Row for BattlePassScheduleRow {
 pub struct BattlePassLevelRow {
     pub level: u32,
     pub level_up_need_point: u32,
-    /// The reward plan band holding this level (7.2: 1 is levels 1 to 10).
-    ///
-    /// 0 on the level 0 row.
+    /// The reward plan band holding this level (7.2: 1 is levels 1 to 10). 0 on the level 0 row.
     #[serde(rename = "DFNKAOGBKEB")]
     pub band: u32,
 }
@@ -691,9 +669,7 @@ impl Row for BattlePassMissionRow {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BattlePassRewardRow {
-    /// The 7.2 binout scrambles these three keys.
-    ///
-    /// AstaPS-Resource's rows match them by value.
+    /// The 7.2 binout scrambles these three keys, matched by value.
     #[serde(alias = "GKOBCLIJOGM")]
     pub index_id: u32,
     pub level: u32,
@@ -735,9 +711,7 @@ impl Row for ProductIdRow {
 pub struct ProductMcoinRow {
     pub config_id: u32,
     pub price_tier: String,
-    /// 7.2 scrambles this and `mcoin_first`.
-    ///
-    /// The two keys agree on every row, so either fits.
+    /// 7.2 scrambles this and `mcoin_first`. The two keys agree on every row, so either fits.
     #[serde(alias = "JOFJIBOPADH")]
     pub mcoin_num: u32,
     #[serde(alias = "LLGFGIFNACC")]
@@ -792,9 +766,7 @@ pub enum ProductPlayType {
     BattlePassExtra,
     #[serde(rename = "PRODUCT_PLAY_TYPE_BATTLE_PASS_UPGRADE")]
     BattlePassUpgrade,
-    /// 7.2's discount types, which 3.4 lacks.
-    ///
-    /// No code of theirs is recovered.
+    /// 7.2's discount types, which 3.4 lacks. No code of theirs is recovered.
     #[serde(rename = "PRODUCT_PLAY_TYPE_BATTLE_PASS_NORMAL_DISCOUNT")]
     BattlePassNormalDiscount,
     #[serde(rename = "PRODUCT_PLAY_TYPE_BATTLE_PASS_EXTRA_DISCOUNT")]

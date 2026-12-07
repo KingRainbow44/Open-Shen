@@ -77,9 +77,7 @@ impl PackDir {
         confine(relative).is_ok_and(|relative| self.source.exists(&relative))
     }
 
-    /// Every `Scripts/**/*.lua`, keyed by its `/`-separated path under `Scripts/`.
-    ///
-    /// None without it.
+    /// Every `Scripts/**/*.lua`, keyed by its `/`-separated path under `Scripts/`. None without it.
     pub fn read_scripts(&self) -> Result<Vec<(String, Vec<u8>)>, PackError> {
         let names = self.list_scripts(SCRIPTS_DIR)?;
         let mut scripts = Vec::with_capacity(names.len());

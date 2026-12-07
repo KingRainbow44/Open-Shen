@@ -87,7 +87,7 @@ impl Row for GlobalWatcherRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct WorldWatcherRow {
     pub id: u32,
-    /// Not read: no 7.2 table holds these ids (061 open question 3).
+    /// Not read: no 7.2 table holds these ids.
     pub cond_id: u32,
     pub trigger_config: TriggerConfig,
     pub progress: u32,
@@ -95,9 +95,7 @@ pub struct WorldWatcherRow {
     pub reward_id: u32,
     pub title_text_map_hash: u32,
     pub is_disuse: bool,
-    /// 7.2-only and unnamed, set on the holiday memory book's row.
-    ///
-    /// What it gates is unrecovered.
+    /// 7.2-only and unnamed, set on the holiday memory book's row: what it gates is unrecovered.
     #[serde(rename = "AHGCLKBLKAB")]
     pub unnamed_flag: bool,
 }
@@ -118,9 +116,7 @@ pub struct PushTipsRow {
     pub watcher_id: u32,
     /// 0 for a tip with no reward.
     pub reward_id: u32,
-    /// 0 for a tip of no group.
-    ///
-    /// 7 7.2 tips share group 1.
+    /// 0 for a tip of no group. 7 7.2 tips share group 1.
     pub group_id: u32,
 }
 

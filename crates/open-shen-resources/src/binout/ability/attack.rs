@@ -29,9 +29,7 @@ pub struct BulletWane {
     pub wane_delay: f32,
     /// `damageWaneInterval`, `damageWaneRatio` and `damageWaneMinRatio`, when any is named.
     pub damage: Option<DamageWane>,
-    /// Every float under an unnamed key.
-    ///
-    /// Any of them may be a damage field.
+    /// Every float under an unnamed key. Any of them may be a damage field.
     pub unnamed: Vec<f32>,
 }
 

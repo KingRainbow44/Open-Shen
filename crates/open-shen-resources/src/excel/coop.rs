@@ -21,9 +21,7 @@ pub struct MainCoopRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct CoopChapterRow {
     pub id: u32,
-    /// `"2021-03-16 00:00:00"`.
-    ///
-    /// The chapter opens at it.
+    /// `"2021-03-16 00:00:00"`. The chapter opens at it.
     pub begin_time_str: String,
     pub open_material_id: ItemId,
     pub open_material_num: u32,
@@ -75,9 +73,7 @@ pub struct CoopPointRow {
     pub accept_quest: QuestId,
     pub post_point_list: Vec<u32>,
     pub end_quest_list: Vec<QuestId>,
-    /// `[main coop id, ending save point]`.
-    ///
-    /// The point finishes with that ending.
+    /// `[main coop id, ending save point]`. The point finishes with that ending.
     pub end_main_coop: Vec<u32>,
 }
 

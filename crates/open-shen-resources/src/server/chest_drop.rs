@@ -5,9 +5,7 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 
-/// `{"dropTag": "搜刮点解谜通用蒙德", "minLevel": 1, "dropId": 20000000, "dropCount": 1}`.
-///
-/// Seeded.
+/// Seeded row: `{"dropTag": "..", "minLevel": 1, "dropId": 20000000, "dropCount": 1}`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct ChestDropRow {
@@ -18,9 +16,7 @@ pub struct ChestDropRow {
     pub source_type: u32,
 }
 
-/// A drop tag overlay (`ChestDrop`, `MonsterDropTag`) by tag, then `minLevel`.
-///
-/// Empty when absent.
+/// A drop tag overlay (`ChestDrop`, `MonsterDropTag`) by tag, then `minLevel`. Empty when absent.
 #[derive(Debug, Default)]
 pub struct ChestDrops {
     by_tag: HashMap<String, BTreeMap<u32, ChestDropRow>>,

@@ -33,9 +33,7 @@ pub struct BuoyantCombatLevelRow {
     /// From 1, the schedule day the level opens on.
     pub day_index: u32,
     pub gallery_id: u32,
-    /// Ascending.
-    ///
-    /// A score reaching one more of them is one score level higher.
+    /// Ascending: a score reaching one more of them is one score level higher.
     pub watcher_score: Vec<u32>,
 }
 

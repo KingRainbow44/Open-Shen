@@ -25,9 +25,7 @@ pub enum GachaType {
     SpecialActivityAvatar,
     #[serde(rename = "GACHA_TYPE_ACTIVITY_CITY")]
     ActivityCity,
-    /// Any other name.
-    ///
-    /// The gacha crate drops such a banner with `warn!`.
+    /// Any other name: the gacha crate drops such a banner with `warn!`.
     #[serde(other)]
     Unknown,
 }
@@ -211,9 +209,7 @@ pub struct GachaRuleWeight {
 pub struct GachaRuleRow {
     /// Pity counters follow it across banners and reruns.
     pub id: u32,
-    /// Lowest first.
-    ///
-    /// The first rule that fires decides the pull.
+    /// Lowest first: the first rule that fires decides the pull.
     pub priority: u32,
     #[serde(rename = "gachaGuaranteeType")]
     pub kind: GuaranteeKind,
@@ -313,9 +309,7 @@ pub struct GachaPoolRow {
     pub item_id: ItemId,
     pub item_type: GachaItemType,
     pub weight: u32,
-    /// Percent.
-    ///
-    /// The result card flashes when `below(100)` lands under it.
+    /// Percent: the result card flashes when `below(100)` lands under it.
     #[serde(default)]
     pub flash_card_prob: u32,
 }
@@ -353,9 +347,7 @@ pub struct GachaProbRow {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaRadianceRow {
-    /// Ten-thousandths.
-    ///
-    /// The last entry covers every longer streak.
+    /// Ten-thousandths: the last entry covers every longer streak.
     pub chance_by_streak: Vec<u32>,
     pub source: String,
 }
@@ -383,9 +375,7 @@ impl Row for GachaProbRuleRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct GachaRestrictRow {
     pub gacha_type: u32,
-    /// 7.2 scrambles both limits.
-    ///
-    /// The other key is 2000 on every 7.2 row too.
+    /// 7.2 scrambles both limits. The other key is 2000 on every 7.2 row too.
     #[serde(rename = "GGFNIEKPCJJ")]
     pub general_limit_count: u32,
 }

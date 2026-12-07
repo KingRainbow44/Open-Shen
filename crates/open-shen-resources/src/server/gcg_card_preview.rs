@@ -4,9 +4,7 @@ use crate::table::Row;
 
 pub(crate) const CARD_PREVIEW_OVERLAY: &str = "Server/Gcg/CardPreview.json";
 
-/// A card flagged for preview in 3.4.
-///
-/// Others have none.
+/// A card flagged for preview in 3.4. Others have none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GcgCardPreviewRow {

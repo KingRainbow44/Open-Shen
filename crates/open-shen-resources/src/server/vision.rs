@@ -4,9 +4,7 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 
-/// `{"level": "VISION_LEVEL_NORMAL", "gridWidth": 20, "range": 80}`.
-///
-/// Seeded.
+/// Seeded row: `{"level": "VISION_LEVEL_NORMAL", "gridWidth": 20, "range": 80}`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VisionRow {

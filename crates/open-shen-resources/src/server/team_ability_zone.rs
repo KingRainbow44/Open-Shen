@@ -37,7 +37,7 @@ struct TeamAbilityZone {
     top: f32,
 }
 
-/// `Server/TeamAbilityZone.json`: where the team entity holds an ability by position (045).
+/// `Server/TeamAbilityZone.json`: where the team entity holds an ability by position.
 #[derive(Debug, Default)]
 pub struct TeamAbilityZones {
     by_scene: HashMap<SceneId, Vec<TeamAbilityZone>>,

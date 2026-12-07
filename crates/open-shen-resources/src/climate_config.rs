@@ -21,9 +21,7 @@ pub struct ClimateConfig {
     pub damping_ms: u64,
     /// Meter lost per tick once the damping ran out.
     pub fade_speed: f32,
-    /// Meter gained per tick in an area of the type.
-    ///
-    /// A type absent here holds its meter.
+    /// Meter gained per tick in an area of the type. A type absent here holds its meter.
     pub speeds: BTreeMap<u32, f32>,
     /// Team buff ids: the first while the type holds, the second from the threshold on.
     pub debuffs: BTreeMap<u32, Vec<u32>>,

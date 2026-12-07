@@ -17,7 +17,7 @@ pub struct DeathZoneConfig {
     pub level: u32,
     #[serde(default)]
     pub group_list: Vec<GroupId>,
-    /// The polygons 069's seam walks to tell a player the zone it stands in.
+    /// The polygons the seam walks to tell a player the zone it stands in.
     #[serde(default)]
     pub polygon_list: Vec<u32>,
 }

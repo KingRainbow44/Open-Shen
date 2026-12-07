@@ -52,13 +52,9 @@ pub struct AbilityTables {
     pub configs: AbilityConfigs,
     /// Avatars and monsters by pack path, as `Index/PathHash.json` names them.
     pub entities: HashMap<String, ConfigEntity>,
-    /// By the gadget row's `jsonName`.
-    ///
-    /// A name in two files keeps the first in path order.
+    /// By the gadget row's `jsonName`. A name in two files keeps the first in path order.
     pub gadgets: HashMap<String, ConfigEntity>,
-    /// By config name.
-    ///
-    /// A name in two files keeps the first in path order.
+    /// By config name. A name in two files keeps the first in path order.
     pub level_entities: HashMap<String, LevelEntity>,
     pub defaults: DefaultAbilities,
     pub props: AbilityProps,
@@ -542,9 +538,7 @@ impl AbilityConfigs {
         self.by_name.is_empty()
     }
 
-    /// Every `BinOutput/Ability/**` file in path order, plain copies first.
-    ///
-    /// None loads empty.
+    /// Every `BinOutput/Ability/**` file in path order, plain copies first. None loads empty.
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         if !pack.exists(ABILITY_DIR) {
             debug!("{ABILITY_DIR}: not in the pack, no ability configs");
@@ -601,9 +595,7 @@ struct RawAbility {
     is_dynamic_ability: bool,
     #[serde(default)]
     modifiers: BTreeMap<String, RawModifier>,
-    /// A few 7.2 specials are `%` strings, not numbers.
-    ///
-    /// They have no default.
+    /// A few 7.2 specials are `%` strings, not numbers. They have no default.
     #[serde(default)]
     ability_specials: BTreeMap<String, Value>,
     #[serde(flatten)]

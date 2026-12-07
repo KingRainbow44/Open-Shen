@@ -18,9 +18,7 @@ pub struct SalesmanRow {
     pub schedule_id: u32,
     /// One per day of the schedule, from day 1.
     pub daily_config_id_list: Vec<u32>,
-    /// Reward ids.
-    ///
-    /// Each day draws one not drawn before.
+    /// Reward ids. Each day draws one not drawn before.
     pub normal_reward_id_list: Vec<u32>,
     pub special_reward: SalesmanSpecialReward,
 }
@@ -38,9 +36,7 @@ impl Row for SalesmanRow {
 pub struct SalesmanSpecialReward {
     pub id: u32,
     pub obtain_method: SalesmanObtainMethod,
-    /// `"5"` under day accumulation.
-    ///
-    /// Probabilities like `"0.14,0.14,1"` otherwise.
+    /// `"5"` under day accumulation. Probabilities like `"0.14,0.14,1"` otherwise.
     pub obtain_param: String,
     pub preview_id: u32,
     pub reward_type: SalesmanRewardType,

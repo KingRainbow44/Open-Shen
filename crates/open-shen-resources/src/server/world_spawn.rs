@@ -3,9 +3,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `{"sceneId": 3, "groupId": 133001001, "blockId": 3001, "pos": .., "spawns": [..]}`.
-///
-/// Fan-made.
+/// Fan-made: `{"sceneId": 3, "groupId": 133001001, "blockId": 3001, "pos": .., ..}`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorldSpawnRow {

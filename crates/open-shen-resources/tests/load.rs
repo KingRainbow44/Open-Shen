@@ -2362,7 +2362,7 @@ fn the_real_pack_carries_3_4_strengthen_points() {
     let resources = ResourcePack::load(&config, &[Area::Dungeon]).unwrap();
 
     let dungeon = resources.dungeon();
-    // The 369 3.4 rows; server-only dungeons newer than 3.4 append to them.
+    // The 3.4 rows; server-only dungeons newer than 3.4 append to them.
     assert!(dungeon.strengthen_bases.len() >= 369);
     assert_eq!(dungeon.strengthen_points.len(), 620);
 
@@ -4009,7 +4009,7 @@ fn the_real_pack_card_change_rows_lead_with_each_avatar_s_constellation_item() {
         return eprintln!("the pack has no Server/AvatarCardChange.json");
     }
 
-    // 3.4's 60 rows and 4.0's Baizhu.
+    // 3.4's rows and 4.0's Baizhu.
     assert_eq!(avatar.card_changes.len(), 61);
 
     let constellation_item = |avatar_id| {
@@ -4760,7 +4760,7 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     let empty = drops.drops.iter().filter(|row| row.entries.is_empty());
     assert_eq!(empty.count(), 1464);
 
-    // One of the 50 rows the seed leaves empty, filled from the AstaPS drop snapshot.
+    // A row the seed leaves empty, filled from a later drop snapshot.
     let filled = drops.drops.get(DropId(382000000)).unwrap();
     assert_eq!(
         filled.entries,
@@ -4799,7 +4799,7 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     );
     assert!(drops.drops.get(hilichurl.drop_id).is_some());
 
-    // Server-only rewards added after the seed append to its 15645 rows.
+    // Server-only rewards added after the seed append to its rows.
     assert!(drops.rewards.len() >= 15645);
 
     let archon = open_shen_resources::reward::items(&resources, RewardId(100351)).unwrap();
@@ -5269,7 +5269,7 @@ fn the_real_pack_group_link_bundles_match_the_7_2_data() {
     let rows: Vec<serde_json::Value> = read_rows(&pack, file, Presence::Required).unwrap();
     let off = rows.iter().filter(|row| row["isDefaultActivate"] == false);
     let off = off.count();
-    // The seed's 209 rows, 56 of them off; server-only bundles append to them.
+    // The seed's rows, some of them off; server-only bundles append to them.
     assert!(rows.len() >= 209);
 
     assert_eq!(off, 56);
@@ -6402,7 +6402,7 @@ fn the_real_pack_material_delete_rows_load_from_the_seed() {
     let file = "Server/MaterialDelete.json";
     let rows: Vec<serde_json::Value> = read_rows(&pack, file, Presence::Required).unwrap();
     assert_eq!(deletes.len(), rows.len());
-    // Server-only deletes append to the seed's 98 rows.
+    // Server-only deletes append to the seed's rows.
     assert!(deletes.len() >= 98);
 
     let resin = deletes.get(ItemId(107012)).unwrap();

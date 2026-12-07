@@ -39,9 +39,7 @@ pub struct EnvironmentZone {
     pub refresh_time_s: u32,
     /// The zone level a random task here takes its revise level and drop from.
     pub level: u32,
-    /// `RAND_TASK_CONTENT_CLEANUP` and the like.
-    ///
-    /// Empty picks from `task_ids` instead.
+    /// `RAND_TASK_CONTENT_CLEANUP` and the like. Empty picks from `task_ids` instead.
     pub task_type: String,
     pub task_ids: Vec<u32>,
     pub choose_possible_point: bool,

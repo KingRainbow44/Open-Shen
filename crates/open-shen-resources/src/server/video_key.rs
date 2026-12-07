@@ -14,9 +14,7 @@ pub(crate) struct QuestVideoKeyRow {
     parent_quest_id: MainQuestId,
     #[serde(deserialize_with = "decimal_u64")]
     video_key: u64,
-    /// `"0123456789abcdef0123456789abcdef"`, sent as is.
-    ///
-    /// Most rows omit it.
+    /// `"0123456789abcdef0123456789abcdef"`, sent as is. Most rows omit it.
     #[serde(default)]
     aes_key: Box<str>,
 }

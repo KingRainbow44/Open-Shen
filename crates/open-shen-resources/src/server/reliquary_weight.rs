@@ -5,9 +5,7 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::excel::item::{ReliquaryAffixRow, ReliquaryMainPropRow, ReliquaryPowerupRow};
 
-/// `{"mainPropId": 10002, "weight": 1334}`.
-///
-/// Seeded.
+/// Seeded row: `{"mainPropId": 10002, "weight": 1334}`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct MainStatWeightRow {
@@ -15,9 +13,7 @@ pub(crate) struct MainStatWeightRow {
     weight: u32,
 }
 
-/// `{"affixId": 101021, "weight": 150, "upgradeWeight": 1000}`.
-///
-/// Seeded.
+/// Seeded row: `{"affixId": 101021, "weight": 150, "upgradeWeight": 1000}`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct SubStatWeightRow {
@@ -26,9 +22,7 @@ pub(crate) struct SubStatWeightRow {
     upgrade_weight: u32,
 }
 
-/// `{"multiple": 2, "weight": 9}`.
-///
-/// Seeded.
+/// Seeded row: `{"multiple": 2, "weight": 9}`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct PowerupWeightRow {

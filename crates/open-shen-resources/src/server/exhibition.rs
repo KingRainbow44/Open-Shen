@@ -32,9 +32,7 @@ pub struct PlayerExhibitionRow {
     pub key_type: ExhibitionKeyType,
     /// A Lua key, or the name of an exhibition server trigger type.
     pub trigger_key: String,
-    /// Initial values.
-    ///
-    /// Load refuses anything but 0.
+    /// Initial values. Load refuses anything but 0.
     #[serde(default)]
     pub replaceable: u32,
     #[serde(default)]

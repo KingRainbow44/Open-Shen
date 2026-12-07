@@ -28,9 +28,7 @@ pub struct InferenceWordRow {
     pub interpret_action: Vec<InferenceAction>,
     #[serde(deserialize_with = "actions")]
     pub associate_action: Vec<InferenceAction>,
-    /// 7.2's list form of 3.4's `associateWordId`.
-    ///
-    /// The client checks a link against it.
+    /// 7.2's list form of 3.4's `associateWordId`. The client checks a link against it.
     #[serde(rename = "JMNFMDPLDLI")]
     pub associate_words: Vec<u32>,
 }

@@ -33,13 +33,9 @@ pub struct AvatarRow {
     pub prefab_path_remote_hash: PathHash,
     pub controller_path_hash: PathHash,
     pub controller_path_remote_hash: PathHash,
-    /// Stamina points regained per second.
-    ///
-    /// Every 7.2 row says 25.
+    /// Stamina points regained per second. Every 7.2 row says 25.
     pub stamina_recover_speed: f32,
-    /// A `FeatureTagGroupExcelConfigData` group.
-    ///
-    /// 0 is none.
+    /// A `FeatureTagGroupExcelConfigData` group. 0 is none.
     #[serde(rename = "featureTagGroupID")]
     pub feature_tag_group_id: u32,
     pub avatar_identity_type: AvatarIdentityType,
@@ -125,9 +121,7 @@ const ENERGY_SKILL_SLOT: u32 = 5;
 const SUB_SKILL_SLOT: u32 = 0;
 
 impl AvatarSkillDepotRow {
-    /// Each skill and its slot, `skills[i]` at `i + 1`.
-    ///
-    /// Zeros skipped.
+    /// Each skill and its slot, `skills[i]` at `i + 1`. Zeros skipped.
     pub fn skill_slots(&self) -> Vec<(SkillId, u32)> {
         let energy = [(self.energy_skill, ENERGY_SKILL_SLOT)];
         let skills = (1..).zip(&self.skills).map(|(slot, skill)| (*skill, slot));
@@ -185,14 +179,10 @@ pub struct AvatarSkillRow {
     pub ignore_cd_minus_ratio: bool,
     /// Skills sharing a non-zero slot take one `ModifyAvatarSkillCD` together.
     pub cd_slot: u32,
-    /// A `ShareCDExcelConfigData` id.
-    ///
-    /// 7.2 scrambles the key, located by its values.
+    /// A `ShareCDExcelConfigData` id. 7.2 scrambles the key, located by its values.
     #[serde(rename = "shareCDID", alias = "MGHCOOIHKFA")]
     pub share_cd_id: u32,
-    /// 7.2 scrambles the three special energy keys.
-    ///
-    /// Matched by value to AstaPS-Resource's names.
+    /// 7.2 scrambles the three special energy keys. Matched by value.
     #[serde(alias = "DLHLHKFPKDI")]
     pub special_energy_cost_type: SpecialEnergyType,
     /// The gauge's size: 200 for Mavuika, 100 for Skirk.
@@ -332,7 +322,7 @@ pub struct AvatarReplaceCostumeRow {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct AvatarFlycloakRow {
-    /// Packs built before 018's name map carry the 7.2 dump's scrambled key.
+    /// Packs built before the name map carry the 7.2 dump's scrambled key.
     #[serde(rename = "flycloakId", alias = "FLEHHGDBLBH")]
     pub flycloak_id: u32,
 }
@@ -361,7 +351,7 @@ pub struct AvatarTraceEffectRow {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AvatarWeaponSkinRow {
-    /// Packs built before 018's name map carry the 7.2 dump's scrambled key.
+    /// Packs built before the name map carry the 7.2 dump's scrambled key.
     #[serde(alias = "FBONEHOCBGM")]
     pub weapon_skin_id: u32,
     pub item_id: ItemId,
@@ -378,13 +368,9 @@ pub struct TrialAvatarRow {
     pub is_dynamic_level: bool,
     /// 0 wears the default outfit.
     pub specified_costume_id: u32,
-    /// 0 for the avatar row's depot.
-    ///
-    /// The avatar id itself means the traveler's current one.
+    /// 0 for the avatar row's depot. The avatar id itself means the traveler's current one.
     pub trial_skill_depot_id: u32,
-    /// `[weapon_id, level]`.
-    ///
-    /// Empty on a row the seed never reached, which takes the template.
+    /// `[weapon_id, level]`. Empty on a row the seed never reached, which takes the template.
     pub trial_weapon_param_list: Vec<u32>,
     pub trial_reliquary_list: Vec<u32>,
     /// 1-based positions in the depot's `talents`.
@@ -452,18 +438,12 @@ pub struct ProudSkillRow {
     #[serde(deserialize_with = "add_props")]
     pub add_props: Vec<AddProp>,
     pub param_list: Vec<f32>,
-    /// `PROUD_EFFECT_COOK_PERFECT_MULTI_OUTPUT` and the like.
-    ///
-    /// Empty on most rows.
+    /// `PROUD_EFFECT_COOK_PERFECT_MULTI_OUTPUT` and the like. Empty on most rows.
     pub life_effect_type: String,
     pub life_effect_params: Vec<String>,
-    /// 1 core, 2 inherent, 3 active.
-    ///
-    /// 7.2 adds 4 and 5.
+    /// 1 core, 2 inherent, 3 active. 7.2 adds 4 and 5.
     pub proud_skill_type: u32,
-    /// 7.2 writes it as 1.
-    ///
-    /// A bool reads too.
+    /// 7.2 writes it as 1. A bool reads too.
     #[serde(deserialize_with = "int_flag")]
     pub effective_for_team: bool,
 }
@@ -562,9 +542,7 @@ pub enum FetterCondType {
     UnlockTransPoint,
     #[serde(rename = "FETTER_COND_NOT_OPEN")]
     NotOpen,
-    /// 7.2 only.
-    ///
-    /// The pose's own `fetterId`, owned once its item is gained.
+    /// 7.2 only: the pose's own `fetterId`, owned once its item is gained.
     #[serde(rename = "FETTER_COND_UNLOCK_PHOTOGRAPH_POSE")]
     UnlockPhotographPose,
     #[serde(other)]

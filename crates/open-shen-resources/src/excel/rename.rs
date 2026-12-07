@@ -20,9 +20,7 @@ pub struct AvatarRenameRow {
     /// The quest that must be finished before the item renames.
     #[serde(rename = "renamePreQuestID")]
     pub rename_pre_quest_id: QuestId,
-    /// The server-only mail columns, under the 3.4 names the pack seeds.
-    ///
-    /// 0 when unseeded.
+    /// The server-only mail columns, under the 3.4 names the pack seeds. 0 when unseeded.
     #[serde(rename = "auditFailMailId")]
     pub audit_fail_mail_id: u32,
     #[serde(rename = "resetMailId")]
@@ -43,9 +41,7 @@ impl Row for AvatarRenameRow {
 #[serde(default)]
 pub struct AvatarInappropriateNameRow {
     pub id: u32,
-    /// Agent reading: 3.4 keyed the list by avatar.
-    ///
-    /// 7.2 lists the rename ids 1, 3, 4.
+    /// Agent reading: 3.4 keyed the list by avatar. 7.2 lists the rename ids 1, 3, 4.
     #[serde(rename = "KELOEBMDMIL")]
     pub rename_ids: Vec<u32>,
     /// One spelling per client language.

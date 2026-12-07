@@ -12,15 +12,11 @@ pub struct MatchRow {
     #[serde(alias = "KPJOLGGKMLH")]
     pub min_player_num: u32,
     /// By value, never below the other 7.2 count.
-    ///
-    /// AstaPS-Resource names the two the other way.
     #[serde(alias = "JNFFFEJOJCH")]
     pub max_player_num: u32,
     #[serde(rename = "confirmTime")]
     pub confirm_secs: u32,
-    /// `MATCH_SUB_TYPE_HIDE` and the other activity names.
-    ///
-    /// Empty or `_NONE` for none.
+    /// `MATCH_SUB_TYPE_HIDE` and the other activity names. Empty or `_NONE` for none.
     pub match_sub_type: String,
 }
 
@@ -31,9 +27,7 @@ pub struct MpPlayMatchRow {
     pub id: u32,
     pub min_players: u32,
     pub max_players: u32,
-    /// Scrambled in 7.2.
-    ///
-    /// `NOEINEGEMMC` is set on row 1 alone, as 3.4's flag (unconfirmed).
+    /// Scrambled in 7.2: `NOEINEGEMMC` is set on row 1 alone, as 3.4's flag (unconfirmed).
     #[serde(alias = "NOEINEGEMMC")]
     pub is_match_necessary: bool,
     #[serde(deserialize_with = "mp_play_type")]
@@ -48,9 +42,7 @@ pub struct MpPlayGroupRow {
     pub play_id: u32,
     /// The groups' suite revision.
     pub revise_id: u32,
-    /// Loaded once the play activates.
-    ///
-    /// 7.2 scrambles the name, 3.4's column order places it.
+    /// Loaded once the play activates. 7.2 scrambles the name, 3.4's column order places it.
     #[serde(alias = "OJHAKMMPOBJ")]
     pub activate_group_list: Vec<GroupId>,
     /// Loaded once the play opens.
@@ -154,9 +146,7 @@ impl MpPlayGroupRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct MpPlayAbilityGroupRow {
     pub index: u32,
-    /// Server-only, so empty until the pack seeds 3.4's.
-    ///
-    /// An empty name grants nothing.
+    /// Server-only, so empty until the pack seeds 3.4's. An empty name grants nothing.
     pub ability_group_name: String,
     /// 0 for every avatar of the player.
     pub avatar_id: AvatarId,
@@ -228,9 +218,7 @@ pub struct MatchNewRuleRow {
     #[serde(alias = "IOIILDAEIBE")]
     pub is_enable: bool,
     pub min_level: u32,
-    /// Adventure rank.
-    ///
-    /// 55 and 50 in 7.2, above `minLevel`, so a boundary of 5 would split nobody.
+    /// Adventure rank. 55 and 50 in 7.2, above `minLevel`, so a boundary of 5 would split nobody.
     #[serde(alias = "AGHPDAGFGBD")]
     pub player_level_boundary: u32,
     #[serde(rename = "timeBoundary", alias = "LLMLEMBBHAE")]
@@ -246,9 +234,7 @@ pub struct DraftRow {
     pub exec: String,
     /// `DRAFT_EXEC_SUB_ISLAND_PARTY` on the autostart galleries, empty elsewhere.
     pub exec_sub_type: String,
-    /// Scrambled in 7.2.
-    ///
-    /// Read from `MMAEHAEJPDE`, set on eight 1001-2004 galleries (unconfirmed).
+    /// Scrambled in 7.2: read from `MMAEHAEJPDE`, set on eight 1001-2004 galleries (unconfirmed).
     #[serde(rename = "isNeedTwiceConfirm", alias = "MMAEHAEJPDE")]
     pub need_twice_confirm: bool,
     pub param: u32,

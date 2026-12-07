@@ -35,9 +35,7 @@ impl Row for BounceConjuringChapterRow {
 pub struct BounceConjuringPreviewRow {
     pub id: u32,
     pub activity_id: u32,
-    /// Days the content stays open.
-    ///
-    /// It closes at the start of the day after.
+    /// Days the content stays open. It closes at the start of the day after.
     pub activity_stay_time: u32,
 }
 

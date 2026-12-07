@@ -15,44 +15,28 @@ pub struct MaterialRow {
     pub item_type: ItemType,
     /// 0 on the few 7.2 rows that omit it.
     pub stack_limit: u32,
-    /// The most the player may ever obtain.
-    ///
-    /// 0 caps nothing.
+    /// The most the player may ever obtain. 0 caps nothing.
     pub global_item_limit: u32,
     pub use_on_gain: bool,
-    /// Hints a used-on-gain item anyway.
-    ///
-    /// Off when absent.
+    /// Hints a used-on-gain item anyway. Off when absent.
     pub is_force_get_hint: bool,
-    /// The drop's model.
-    ///
-    /// 0 means the default material gadget.
+    /// The drop's model. 0 means the default material gadget.
     pub gadget_id: GadgetId,
     pub is_split_drop: bool,
     pub material_type: MaterialType,
-    /// Star rarity, 1 to 5.
-    ///
-    /// 0 on the materials that omit it.
+    /// Star rarity, 1 to 5. 0 on the materials that omit it.
     pub rank_level: u32,
-    /// The reading set a book belongs to.
-    ///
-    /// 0 for none.
+    /// The reading set a book belongs to. 0 for none.
     #[serde(rename = "setID")]
     pub set_id: u32,
-    /// The pack's 3.4-seeded column.
-    ///
-    /// `None` on an older pack, which `Server/DropMaterial` fills.
+    /// The pack's 3.4-seeded column. `None` on an older pack, which `Server/DropMaterial` fills.
     pub auto_enter_bag: Option<bool>,
     #[serde(deserialize_with = "item_uses")]
     pub item_use: Vec<ItemUse>,
-    /// The most one `UseItemReq` may use.
-    ///
-    /// Absent means 0.
+    /// The most one `UseItemReq` may use. Absent means 0.
     pub max_use_count: u32,
     pub use_target: ItemUseTarget,
-    /// The player level the item needs.
-    ///
-    /// 0 means none.
+    /// The player level the item needs. 0 means none.
     pub use_level: u32,
     pub cd_group: u32,
     #[serde(rename = "cdTime")]
@@ -60,9 +44,7 @@ pub struct MaterialRow {
     /// Non-empty on dishes that fill satiation.
     pub satiation_params: Vec<f32>,
     pub destroy_rule: DestroyRule,
-    /// Pairs with `destroy_return_material_count` by position.
-    ///
-    /// No 7.2 material carries any.
+    /// Pairs with `destroy_return_material_count` by position. No 7.2 material carries any.
     pub destroy_return_material: Vec<ItemId>,
     pub destroy_return_material_count: Vec<u32>,
 }
@@ -435,9 +417,7 @@ pub enum ItemUseOp {
     AddElemEnergy,
     #[serde(rename = "ITEM_USE_ADD_ALL_ENERGY")]
     AddAllEnergy,
-    /// 7.2 only.
-    ///
-    /// Param 0 is the phlogiston each ball gives.
+    /// 7.2 only: param 0 is the phlogiston each ball gives.
     #[serde(rename = "ITEM_USE_ADD_PHLOGISTON")]
     AddPhlogiston,
     #[serde(rename = "ITEM_USE_ADD_CUR_STAMINA")]
@@ -449,9 +429,7 @@ pub enum ItemUseOp {
     AddCurHp,
     #[serde(rename = "ITEM_USE_RELIVE_AVATAR")]
     ReliveAvatar,
-    /// The buff, then its time in seconds.
-    ///
-    /// Blank takes the buff row's `time`.
+    /// The buff, then its time in seconds. Blank takes the buff row's `time`.
     #[serde(rename = "ITEM_USE_ADD_SERVER_BUFF")]
     AddServerBuff,
     /// The item id is the name card's.
@@ -460,17 +438,13 @@ pub enum ItemUseOp {
     /// The profile picture id.
     #[serde(rename = "ITEM_USE_UNLOCK_PROFILE_PICTURE")]
     UnlockProfilePicture,
-    /// The avatar id, its initial level, then its initial promote level.
-    ///
-    /// Blanks are defaults.
+    /// The avatar id, its initial level, then its initial promote level. Blanks are defaults.
     #[serde(rename = "ITEM_USE_GAIN_AVATAR")]
     GainAvatar,
     /// Param 0 is a comma list of weapon skin ids.
     #[serde(rename = "ITEM_USE_ADD_WEAPON_SKIN")]
     AddWeaponSkin,
-    /// 7.2 only.
-    ///
-    /// The trace effect id, the item's own.
+    /// 7.2 only: the trace effect id, the item's own.
     #[serde(rename = "ITEM_USE_UNLOCK_AVATAR_TRACE")]
     UnlockAvatarTrace,
     /// The costume id.
@@ -479,9 +453,7 @@ pub enum ItemUseOp {
     /// The wind glider id.
     #[serde(rename = "ITEM_USE_GAIN_FLYCLOAK")]
     GainFlycloak,
-    /// 7.2 only.
-    ///
-    /// The avatar id whose constellation material it turns into.
+    /// 7.2 only: the avatar id whose constellation material it turns into.
     #[serde(rename = "ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL")]
     GainAvatarTalentMaterial,
     /// The cook recipe id.
@@ -511,9 +483,7 @@ pub enum ItemUseOp {
     /// The card id.
     #[serde(rename = "ITEM_USE_GAIN_GCG_CARD")]
     GainGcgCard,
-    /// The card id.
-    ///
-    /// The face is the `GCGCardFaceExcelConfigData` row whose `itemId` is the item.
+    /// The card id. The face is the `GCGCardFaceExcelConfigData` row whose `itemId` is the item.
     #[serde(rename = "ITEM_USE_GAIN_GCG_CARD_FACE")]
     GainGcgCardFace,
     /// The back is the `GCGDeckBackExcelConfigData` row whose `itemId` is the item.
@@ -522,59 +492,43 @@ pub enum ItemUseOp {
     /// The field is the `GCGDeckFieldExcelConfigData` row whose `itemId` is the item.
     #[serde(rename = "ITEM_USE_GAIN_GCG_CARD_FIELD")]
     GainGcgCardField,
-    /// 7.2 only.
-    ///
-    /// The chain, then the levels each use adds.
+    /// 7.2 only: the chain, then the levels each use adds.
     #[serde(rename = "ITEM_USE_ADD_GADGET_CHAIN_LEVEL")]
     AddGadgetChainLevel,
     /// The dungeon play type (0 any), then the seconds each use adds to the run's time limit.
     #[serde(rename = "ITEM_USE_ADD_DUNGEON_COND_TIME")]
     AddDungeonCondTime,
-    /// 7.2 only.
-    ///
-    /// The pose's own `fetterId`.
+    /// 7.2 only: the pose's own `fetterId`.
     #[serde(rename = "ITEM_USE_UNLOCK_PHOTOGRAPH_POSE")]
     UnlockPhotographPose,
     /// The `ChannellerSlabBuffExcelConfigData` id.
     #[serde(rename = "ITEM_USE_ADD_CHANNELLER_SLAB_BUFF")]
     AddChannellerSlabBuff,
-    /// The `AvatarExtraPropExcelConfigData` id.
-    ///
-    /// One use per count.
+    /// The `AvatarExtraPropExcelConfigData` id. One use per count.
     #[serde(rename = "ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY")]
     AddAvatarExtraProperty,
     /// The var's `RegionalPlayVarType` name, then the amount each use adds.
     #[serde(rename = "ITEM_USE_ADD_REGIONAL_PLAY_VAR")]
     AddRegionalPlayVar,
-    /// Param 0 is a comma list of `item:count`.
-    ///
-    /// The request's `option_idx` picks one, 1-based.
+    /// Param 0 is a comma list of `item:count`. The request's `option_idx` picks one, 1-based.
     #[serde(rename = "ITEM_USE_CHEST_SELECT_ITEM")]
     ChestSelectItem,
     /// Param 0 is a comma list of reward ids, picked as `ChestSelectItem` picks.
     #[serde(rename = "ITEM_USE_GRANT_SELECT_REWARD")]
     GrantSelectReward,
-    /// Param 0 lists item ids, picked as `ChestSelectItem` picks.
-    ///
-    /// One per request, not per use.
+    /// Param 0 lists item ids, picked as `ChestSelectItem` picks. One per request, not per use.
     #[serde(rename = "ITEM_USE_ADD_SELECT_ITEM")]
     AddSelectItem,
-    /// 7.2 only.
-    ///
-    /// Param 0 is the music game book theme.
+    /// 7.2 only: param 0 is the music game book theme.
     #[serde(rename = "ITEM_USE_MUSIC_GAME_BOOK_UNLOCK_THEME")]
     MusicGameBookUnlockTheme,
-    /// 7.2 only.
-    ///
-    /// Param 0 is the profile frame.
+    /// 7.2 only: param 0 is the profile frame.
     #[serde(rename = "ITEM_USE_UNLOCK_PROFILE_FRAME")]
     UnlockProfileFrame,
     /// 7.2 only, the alchemy simulation activity's.
     #[serde(rename = "ITEM_USE_ADD_ALCHEMY_SIM_ITEM")]
     AddAlchemySimItem,
-    /// 7.2 only.
-    ///
-    /// Param 0 is the ice creature's gadget.
+    /// 7.2 only: param 0 is the ice creature's gadget.
     #[serde(rename = "ITEM_USE_UNLOCK_ICE_CREATURE_GADGET")]
     UnlockIceCreatureGadget,
     #[serde(other)]
@@ -597,9 +551,7 @@ fn item_uses<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ItemUse>,
 pub struct BuffRow {
     pub server_buff_id: u32,
     pub server_buff_type: ServerBuffType,
-    /// Seconds.
-    ///
-    /// Below 0 the buff never runs out.
+    /// Seconds: below 0 the buff never runs out.
     #[serde(rename = "time")]
     pub time_s: f32,
     /// 0 is no group.
@@ -655,11 +607,9 @@ pub enum BuffStackType {
 pub struct ShareCdRow {
     pub id: u32,
     pub cool_down_list: Vec<CoolDown>,
-    /// 7.2 only.
-    ///
-    /// 3.4 holds one charge.
+    /// 7.2 only: 3.4 holds one charge.
     pub max_charge_num: u32,
-    /// 7.2 keys it `LPIIIIBBFKM`, set on row 20081 alone, AstaPS-Resource's one real time row.
+    /// 7.2 keys it `LPIIIIBBFKM`, set on row 20081 alone.
     #[serde(alias = "LPIIIIBBFKM")]
     pub is_use_real_time: bool,
 }
@@ -678,9 +628,7 @@ pub struct ReliquaryRow {
     pub id: ItemId,
     pub main_prop_depot_id: u32,
     pub append_prop_depot_id: u32,
-    /// The sub stats it is created with.
-    ///
-    /// Absent means none.
+    /// The sub stats it is created with. Absent means none.
     pub append_prop_num: u32,
     pub gadget_id: GadgetId,
     pub equip_type: EquipType,
@@ -718,9 +666,7 @@ pub struct ReliquarySetRow {
     pub set_id: u32,
     pub set_need_num: Vec<u32>,
     pub equip_affix_id: u32,
-    /// 1 or 2, for the next pack to seed from 3.4.
-    ///
-    /// 0 until then and on newer sets.
+    /// 1 or 2, for the next pack to seed from 3.4. 0 until then and on newer sets.
     pub guarantee_depot_id: u32,
 }
 
@@ -795,9 +741,7 @@ pub struct ReliquaryAffixRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct ReliquaryPowerupRow {
     pub powerup_multiple: u32,
-    /// From the server overlay, 0 without a row.
-    ///
-    /// The roll is weighted by it.
+    /// From the server overlay, 0 without a row. The roll is weighted by it.
     #[serde(skip)]
     pub weight: u32,
 }

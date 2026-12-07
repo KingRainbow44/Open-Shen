@@ -39,9 +39,7 @@ impl Row for ElectroherculesStageRow {
 pub struct ElectroherculesLevelRow {
     pub level_id: u32,
     pub gallery_id: u32,
-    /// A `ElectroherculesBattleLevelDifficulty` name.
-    ///
-    /// An unknown one reads as no difficulty.
+    /// A `ElectroherculesBattleLevelDifficulty` name. An unknown one reads as no difficulty.
     pub level_difficulty: String,
 }
 

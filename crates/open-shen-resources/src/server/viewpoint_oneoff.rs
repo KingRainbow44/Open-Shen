@@ -13,7 +13,7 @@ pub struct ViewpointOneoffRow {
     pub config_id: ConfigId,
 }
 
-/// `Server/ViewpointOneoff.json`: viewpoints kept one-off against their script (048).
+/// `Server/ViewpointOneoff.json`: viewpoints kept one-off against their script.
 #[derive(Debug, Default)]
 pub struct ViewpointOneoffs {
     members: HashSet<(GroupId, ConfigId)>,

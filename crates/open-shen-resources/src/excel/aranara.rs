@@ -4,7 +4,7 @@ use crate::table::Row;
 
 /// `AranaraCollectionExcelConfigData`.
 ///
-/// `type` is named by 018's map, `PHHOGPAAAPH` in the dump.
+/// `type` is named by the name map, `PHHOGPAAAPH` in the dump.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct AranaraCollectionRow {

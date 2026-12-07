@@ -89,13 +89,9 @@ pub struct ReunionWatcherRow {
     pub progress: u32,
     pub reward_id: RewardId,
     pub score: u32,
-    /// Days after the activation day.
-    ///
-    /// 0 is claimable at once.
+    /// Days after the activation day. 0 is claimable at once.
     pub reward_unlock_day: u32,
-    /// `"10,61"`: levels 10 to 60.
-    ///
-    /// Several ranges are `;` separated, empty matches any level.
+    /// `"10,61"`: levels 10 to 60. Several ranges are `;` separated, empty matches any level.
     pub activate_level_range: String,
     pub is_disuse: bool,
 }
@@ -152,9 +148,7 @@ pub struct ReunionV2ScheduleRow {
     /// Agent reading: the same scrambled key as the gift breakpoint rows' group.
     #[serde(rename = "PMKOMMIJFBD")]
     pub gift_reward_group_id: u32,
-    /// Agent reading: the V2 area rows the page lists.
-    ///
-    /// The locale task's 18 is 3 x 6 goals.
+    /// Agent reading: the V2 area rows the page lists. The locale task's 18 is 3 x 6 goals.
     #[serde(rename = "FPPOPKMBDGK")]
     pub area_ids: Vec<u32>,
 }
@@ -204,9 +198,7 @@ pub struct ReunionV2GiftWatcherRow {
     /// The Fandom wiki's EXP per completion: 40 per 100 resin, 60 for the quests.
     #[serde(rename = "BPCMOBOHJFH")]
     pub score: u32,
-    /// The wiki's resin "Max 1400" is 14 of 100.
-    ///
-    /// The locales' 0/18 is 18.
+    /// The wiki's resin "Max 1400" is 14 of 100. The locales' 0/18 is 18.
     #[serde(rename = "JNGEIPJHNGD")]
     pub max_count: u32,
     pub trigger_config: TriggerConfig,

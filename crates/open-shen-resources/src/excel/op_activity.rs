@@ -147,17 +147,13 @@ impl Row for BonusActivityRow {
 pub struct OpActivityTables {
     /// Empty when the pack has no `Server/SignInSchedule.json`.
     pub sign_in_schedules: Table<SignInScheduleRow>,
-    /// Empty without `Server/OpActivitySchedule.json`.
-    ///
-    /// `activity_id` is an `opActivityId`.
+    /// Empty without `Server/OpActivitySchedule.json`. `activity_id` is an `opActivityId`.
     pub op_activity_schedules: Table<ActivityScheduleRow>,
     pub sign_in_conds: Table<SignInCondRow>,
     /// By `ConfigId`, each config's days in file order.
     pub sign_in_days: MultiTable<SignInDayRow>,
     pub op_activities: Table<OpActivityRow>,
-    /// Empty without `Server/BonusActivitySchedule.json`.
-    ///
-    /// 3.4 has no such windows.
+    /// Empty without `Server/BonusActivitySchedule.json`. 3.4 has no such windows.
     pub bonus_activity_schedules: Table<BonusActivityScheduleRow>,
     pub bonus_activities: Table<BonusActivityRow>,
 }

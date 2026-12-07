@@ -187,9 +187,11 @@ fn max_count(range: CountRange) -> u32 {
     }
 }
 
-/// Items in id order.
+/// Rolls the drop into items in id order.
 ///
-/// `below(n)` must be uniform in `0..n`. Needs the Item, Weapon and Drop areas.
+/// `below(n)` must be uniform in `0..n`.
+///
+/// Needs the Item, Weapon and Drop areas.
 pub fn roll(
     pack: &ResourcePack,
     drop: DropId,

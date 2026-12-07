@@ -430,7 +430,7 @@ impl Row for NewActivityRow {
 pub struct ActivityCondItem {
     #[serde(rename = "type")]
     pub cond_type: TypeName<NewActivityCondType>,
-    /// AstaPS reads the 7.2 key as `param`.
+    /// 7.2 scrambles the key of `param`.
     #[serde(rename = "param", alias = "BGLJBDDGCPF")]
     pub params: Vec<Box<str>>,
 }
@@ -562,14 +562,10 @@ pub struct TreasureSeelieRegionRow {
     pub id: u32,
     pub schedule_id: u32,
     pub open_day: u32,
-    /// Scrambled in 7.2.
-    ///
-    /// 018 locates it.
+    /// Scrambled in 7.2: the name map locates it.
     #[serde(alias = "BCOAHGHJBDM")]
     pub chest_group_id: GroupId,
-    /// Scrambled in 7.2.
-    ///
-    /// 018 locates it.
+    /// Scrambled in 7.2: the name map locates it.
     #[serde(alias = "FLCEHMHBBLC")]
     pub chest_config_id_list: Vec<ConfigId>,
 }
@@ -590,14 +586,10 @@ impl Row for TreasureSeelieRegionRow {
 pub struct TreasureHuntV4RegionRow {
     pub id: u32,
     pub open_day: u32,
-    /// Scrambled in 7.2.
-    ///
-    /// Read by its slot in the treasure seelie row's shape (062).
+    /// Scrambled in 7.2: read by its slot in the treasure seelie row's shape.
     #[serde(alias = "KCIFJKDMCMF")]
     pub chest_group_id: GroupId,
-    /// Scrambled in 7.2.
-    ///
-    /// Read by its slot in the treasure seelie row's shape (062).
+    /// Scrambled in 7.2: read by its slot in the treasure seelie row's shape.
     #[serde(alias = "NAPIHAHBOPC")]
     pub chest_config_id_list: Vec<ConfigId>,
 }
@@ -633,12 +625,10 @@ impl Row for CoinCollectLevelRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct CoinCollectSkillRow {
     pub id: u32,
-    /// Scrambled in 7.2 and unmapped by 018, so it reads false there.
+    /// Scrambled in 7.2 and unmapped by the name map, so it reads false there.
     pub recharge_speed_faster: bool,
     pub collect_range_bigger: bool,
-    /// A list in 7.2.
-    ///
-    /// 3.4 joined the names with commas.
+    /// A list in 7.2: 3.4 joined the names with commas.
     pub ability_name: Vec<String>,
 }
 
@@ -805,9 +795,7 @@ impl Row for MechanicusMapPointRow {
 pub struct ExpeditionChallengeRow {
     pub id: u32,
     pub group_id: GroupId,
-    /// Hours after the schedule's begin.
-    ///
-    /// The challenge is keyed by `unlock_time / 24`.
+    /// Hours after the schedule's begin. The challenge is keyed by `unlock_time / 24`.
     pub unlock_time: u32,
     pub reward_id: RewardId,
 }
@@ -826,9 +814,7 @@ impl Row for ExpeditionChallengeRow {
 pub struct ExpeditionPathRow {
     pub id: u32,
     pub difficulty_id: u32,
-    /// Element type codes.
-    ///
-    /// An avatar of one weighs the super element coef.
+    /// Element type codes. An avatar of one weighs the super element coef.
     #[serde(deserialize_with = "element_codes")]
     pub super_element: Vec<u32>,
     pub level_reward_list: Vec<RewardId>,
@@ -851,9 +837,7 @@ pub struct ExpeditionDifficultyRow {
     pub min_player: u32,
     pub max_player: u32,
     pub coef: f32,
-    /// 3.4's `minRefreshCount`.
-    ///
-    /// 7.2 scrambles both refresh counts, every row holds them equal.
+    /// 3.4's `minRefreshCount`. 7.2 scrambles both refresh counts, every row holds them equal.
     #[serde(rename = "GGFGHDCGOND")]
     pub refresh_count: u32,
 }
@@ -1228,9 +1212,7 @@ pub struct SummerTimeFloatSignalRow {
     pub config_id: ConfigId,
     pub mist_zone_id: u32,
     pub is_transfer_anchor: bool,
-    /// Server-only 3.4 place in its mist zone, unique per zone.
-    ///
-    /// 0 on a 7.2-only pack.
+    /// Server-only 3.4 place in its mist zone, unique per zone. 0 on a 7.2-only pack.
     pub relative_order: u32,
 }
 
@@ -1393,9 +1375,7 @@ pub struct IrodoriFlowerSlot {
     pub config_id: u32,
 }
 
-/// `IrodoriFlowerGroupExcelConfigData`: the arrangement that satisfies a theme.
-///
-/// 7.2 strips it.
+/// `IrodoriFlowerGroupExcelConfigData`: the arrangement that satisfies a theme. 7.2 strips it.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct IrodoriFlowerGroupRow {
@@ -1462,9 +1442,7 @@ impl Row for AsterMidDifficultyRow {
 }
 
 const DUNGEON_BONUS: &str = "SOURCE_TYPE_DUNGEON";
-/// Newer than 3.4.
-///
-/// The 7.2 client's dungeon double drop pick reads it with `SOURCE_TYPE_DUNGEON`.
+/// Newer than 3.4: the 7.2 client's dungeon double drop pick reads it with `SOURCE_TYPE_DUNGEON`.
 const RELIQUARY_DUNGEON_BONUS: &str = "SOURCE_TYPE_RELIQUARY_DUNGEON";
 const BLOSSOM_BONUS: &str = "SOURCE_TYPE_BLOSSOM";
 
@@ -1531,9 +1509,9 @@ pub struct ActivityTables {
     pub push_tips: Table<ActivityPushTipsRow>,
     pub treasure_seelie_regions: Table<TreasureSeelieRegionRow>,
     pub treasure_hunt_v4_regions: Table<TreasureHuntV4RegionRow>,
-    /// Read by 051's coin collect gallery.
+    /// Read by the coin collect gallery.
     pub coin_collect_levels: Table<CoinCollectLevelRow>,
-    /// Read by 051's coin collect gallery binding.
+    /// Read by the coin collect gallery binding.
     pub coin_collect_skills: Table<CoinCollectSkillRow>,
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
     pub instable_spray_difficulties: Table<InstableSprayDifficultyRow>,
@@ -1572,9 +1550,7 @@ pub struct ActivityTables {
     pub op_activity_bonuses: Table<OpActivityBonusRow>,
     /// Empty when the pack has no `Server/NewActivityExec.json`.
     pub day_execs: MultiTable<ActivityDayExec>,
-    /// Empty when the pack has no `Server/ActivitySchedule.json`.
-    ///
-    /// Read by multi's calendar.
+    /// Empty when the pack has no `Server/ActivitySchedule.json`. Read by multi's calendar.
     pub schedules: Table<ActivityScheduleRow>,
     /// Empty when the pack has no `Server/NewActivityItemLimit.json`.
     pub item_limits: ActivityItemLimits,
@@ -1601,9 +1577,7 @@ pub struct ActivityTables {
     pub irodori_poetry: IrodoriPoetryTables,
     pub irodori_chess: IrodoriChessTables,
     pub sales: Table<ActivitySaleRow>,
-    /// No 3.4 or 7.2 exec registers one.
-    ///
-    /// Read by nothing yet.
+    /// No 3.4 or 7.2 exec registers one. Read by nothing yet.
     pub time_groups: Table<ActivityTimeGroupRow>,
     /// By schedule id, the avatar card selection rows.
     pub avatar_selections: Table<AvatarSelectionRow>,
@@ -1627,9 +1601,7 @@ pub struct ActivityTables {
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
     pub hide_and_seek: HideAndSeekTables,
-    /// 3.4's exhibition rows.
-    ///
-    /// Empty when the pack has none.
+    /// 3.4's exhibition rows. Empty when the pack has none.
     pub exhibition: ExhibitionTables,
     pub ley_line: LeyLineTables,
     pub reunion: ReunionTables,

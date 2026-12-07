@@ -1,4 +1,4 @@
-//! The Lantern Rite salvage tables behind 062's salvage stages.
+//! The Lantern Rite salvage tables behind its salvage stages.
 
 use serde::Deserialize;
 
@@ -50,9 +50,7 @@ pub struct SalvageStageRow {
     pub unlock_cond_id: u32,
     pub land_group_link_list: Vec<u32>,
     pub sea_group_link_list: Vec<u32>,
-    /// Scrambled in 7.2.
-    ///
-    /// AstaPS-Resource's copy names it, with the same values.
+    /// Scrambled in 7.2, with the same values as the 3.4 column.
     #[serde(alias = "BNEMHKEDABE")]
     pub salvage_challenge_id_list: Vec<u32>,
 }

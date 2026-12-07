@@ -9,9 +9,7 @@ use crate::table::Row;
 #[serde(from = "RawRewardControlRow")]
 pub struct RewardControlRow {
     pub reward_id: RewardId,
-    /// The limit type a grant must pass.
-    ///
-    /// `NONE` takes any.
+    /// The limit type a grant must pass. `NONE` takes any.
     pub source_type: ItemLimitType,
     pub count_limits: DropCountLimits,
 }

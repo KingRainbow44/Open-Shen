@@ -21,13 +21,9 @@ pub struct DungeonRow {
     pub sub_type: String,
     pub play_type: String,
     pub involve_type: String,
-    /// A `DungeonPassExcelConfigData` id.
-    ///
-    /// 0 for a dungeon that only a script ends.
+    /// A `DungeonPassExcelConfigData` id. 0 for a dungeon that only a script ends.
     pub pass_cond: u32,
-    /// Shared by the instance's players.
-    ///
-    /// Absent is 0, no revive.
+    /// Shared by the instance's players. Absent is 0, no revive.
     pub revive_max_count: u32,
     pub revive_interval_time: u32,
     pub is_ban_die_option_revive_after_settle: bool,
@@ -43,41 +39,27 @@ pub struct DungeonRow {
     pub limit_level: u32,
     pub forbidden_restart: bool,
     pub pass_jump_dungeon: DungeonId,
-    /// Server-only, absent is 0.
-    ///
-    /// 7.2's unnamed `DGINDCCGHIM` (5 rows) may be it, not read yet.
+    /// Server-only, absent is 0. 7.2's unnamed `DGINDCCGHIM` may be it, not read yet.
     pub prev_dungeon_id: DungeonId,
     /// `SETTLE_SHOW_TIME_COST` and the other names, padded with `SETTLE_SHOW_NONE`.
     pub settle_shows: Vec<String>,
     pub is_dynamic_level: bool,
-    /// Only successes count against it.
-    ///
-    /// Nothing refuses an entry past it.
+    /// Only successes count against it. Nothing refuses an entry past it.
     pub day_enter_count: u32,
-    /// `[{}]` padding on every 7.2 row.
-    ///
-    /// The 3.4 server never reads it.
+    /// `[{}]` padding on every 7.2 row. The 3.4 server never reads it.
     #[serde(deserialize_with = "item_counts")]
     pub enter_cost_items: Vec<ItemCount>,
-    /// The client's preview of the first pass reward.
-    ///
-    /// On 36 7.2 rows, two in the reward table.
+    /// The client's preview of the first pass reward. On some 7.2 rows, two in the reward table.
     #[serde(rename = "firstPassRewardPreviewID")]
     pub first_pass_reward_preview_id: RewardId,
-    /// Server-only 3.4 `first_pass_reward_id`, seeded into the pack.
-    ///
-    /// Absent is 0.
+    /// Server-only 3.4 `first_pass_reward_id`, seeded into the pack. Absent is 0.
     pub first_pass_reward_id: RewardId,
     /// A `DungeonSerialConfigData` id, read on `DUNGEON_BOSS` rows only.
     pub serial_id: u32,
-    /// 7.2's `DUNGEON_FORBID_MP_PLOT` or `_ACTIVITY` under a scrambled key.
-    ///
-    /// Empty on most rows.
+    /// 7.2's `DUNGEON_FORBID_MP_PLOT` or `_ACTIVITY` under a scrambled key. Empty on most rows.
     #[serde(rename = "NLDNHHFINMF")]
     pub forbid_mp_type: String,
-    /// `DungeonLevelEntityConfigData` ids by weight.
-    ///
-    /// One is picked per instance.
+    /// `DungeonLevelEntityConfigData` ids by weight. One is picked per instance.
     pub level_config_map: BTreeMap<u32, u32>,
 }
 
@@ -130,7 +112,7 @@ pub(crate) fn check_prev_dungeons(
 
 /// An entrance at a scene point.
 ///
-/// Keyed by its own id, 151 rows in 7.2.
+/// Keyed by its own id.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonEntryRow {
@@ -138,25 +120,19 @@ pub struct DungeonEntryRow {
     /// The scene point the entrance stands on.
     pub dungeon_entry_id: PointId,
     pub scene_id: SceneId,
-    /// `DUNGEON_ENTRY_TYPE_TRIAL` and the other names.
-    ///
-    /// Three 7.2 names spell it `DUNGEN_`.
+    /// `DUNGEON_ENTRY_TYPE_TRIAL` and the other names. Three 7.2 names spell it `DUNGEN_`.
     #[serde(rename = "type")]
     pub entry_type: String,
     /// On a `DUNGEON_ENTRY_TYPE_TRIAL` entry: the weekly bosses.
     pub cooldown_tips_dungeon_id: Vec<DungeonId>,
     pub is_default_open: bool,
     pub is_daily_refresh: bool,
-    /// Listed on the Adventurer's Handbook Domains tab.
-    ///
-    /// 51 7.2 rows, all in scene 3.
+    /// Listed on the Adventurer's Handbook Domains tab, all in scene 3.
     pub is_show_in_adv_handbook: bool,
     pub cond_comb: LogicType,
     /// `[{}, {}]` padding on the default open rows.
     pub satisfied_cond: Vec<DungeonEntryCond>,
-    /// Granted when the entrance's point unlocks.
-    ///
-    /// 0 on most rows.
+    /// Granted when the entrance's point unlocks. 0 on most rows.
     pub reward_data_id: RewardId,
 }
 
@@ -193,9 +169,7 @@ impl Row for DungeonEntryRow {
 pub struct DungeonSerialRow {
     pub id: u32,
     pub max_take_num: u32,
-    /// Original resin a boss chest claim costs.
-    ///
-    /// Absent on series that charge none.
+    /// Original resin a boss chest claim costs. Absent on series that charge none.
     pub take_cost: u32,
 }
 
@@ -310,9 +284,7 @@ impl Row for DungeonPassRow {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonPassCond {
-    /// `DUNGEON_COND_KILL_MONSTER` and the other names.
-    ///
-    /// Empty on padding.
+    /// `DUNGEON_COND_KILL_MONSTER` and the other names. Empty on padding.
     pub cond_type: String,
     pub param: Vec<u32>,
 }
@@ -324,18 +296,14 @@ pub struct DungeonPassCond {
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonChallengeRow {
     pub id: u32,
-    /// `CHALLENGE_KILL_COUNT` and the other `ChallengeType` names.
-    ///
-    /// Empty on a few rows.
+    /// `CHALLENGE_KILL_COUNT` and the other `ChallengeType` names. Empty on a few rows.
     pub challenge_type: String,
     /// `CHALLENGE_RECORD_TYPE_IN_TIME`, or empty for none.
     pub record_type: String,
     pub is_success_when_not_settled: bool,
     pub is_settle_when_all_related_player_exit_sight_as_child: bool,
     pub is_hide_unrelated_player_as_father: bool,
-    /// `INTERRUPT_BUTTON_TYPE_HOST` or `_ALL`.
-    ///
-    /// Empty for none.
+    /// `INTERRUPT_BUTTON_TYPE_HOST` or `_ALL`. Empty for none.
     pub interrupt_button_type: String,
     pub is_trans_back_when_interrupt: bool,
     pub team_ability_group_list: Vec<String>,
@@ -353,9 +321,7 @@ impl Row for DungeonChallengeRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonLevelEntityRow {
     pub id: u32,
-    /// A `BinOutput/LevelEntity` config name.
-    ///
-    /// Some 7.2 rows hide the key.
+    /// A `BinOutput/LevelEntity` config name. Some 7.2 rows hide the key.
     #[serde(alias = "OGIFHDANOBP")]
     pub level_config_name: String,
 }

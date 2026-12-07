@@ -209,9 +209,7 @@ pub enum RogueDiaryBuffEffectType {
 pub struct RogueDiaryBuffRow {
     pub id: u32,
     pub effect_type: RogueDiaryBuffEffectType,
-    /// Server-only (079 "Rogue diary card abilities").
-    ///
-    /// Empty until the pack seeds it.
+    /// Server-only. Empty until the pack seeds it.
     pub ability_group: String,
 }
 

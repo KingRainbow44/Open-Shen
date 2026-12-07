@@ -152,9 +152,7 @@ pub enum BlossomRefreshCondType {
     ActivityCond,
     #[serde(rename = "BLOSSOM_REFRESH_COND_SCENE_TAG_ADDED")]
     SceneTagAdded,
-    /// Not in 3.4.
-    ///
-    /// 7.2 sets it on every later city's daily blossoms.
+    /// Not in 3.4: 7.2 sets it on every later city's daily blossoms.
     #[serde(rename = "BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY")]
     UnlockAnyAreaInCity,
     #[serde(other)]
@@ -317,9 +315,7 @@ impl Row for BlossomSectionOrderRow {
 #[serde(default)]
 pub struct BlossomChestRow {
     pub id: u32,
-    /// Original Resin.
-    ///
-    /// Absent on the free chests.
+    /// Original Resin: absent on the free chests.
     #[serde(rename = "FLMNDHDGGPC")]
     pub resin: u32,
     /// 0 keeps the script's gadget.
@@ -635,14 +631,10 @@ pub struct OfferingOpenStateRow {
     pub is_allow_host_in_mp_mode: bool,
     pub activity_id: u32,
     pub max_level_limit_type: OfferingMaxLevelLimit,
-    /// The level rewards' limit type.
-    ///
-    /// An unknown name reads as none.
+    /// The level rewards' limit type. An unknown name reads as none.
     #[serde(deserialize_with = "offering_item_limit")]
     pub item_limit: ItemLimitType,
-    /// Where the offering stands.
-    ///
-    /// An `UNLOCK_POINT` without a scene means this one.
+    /// Where the offering stands. An `UNLOCK_POINT` without a scene means this one.
     #[serde(rename = "sceneID")]
     pub scene_id: SceneId,
     /// Padding dropped.
@@ -678,9 +670,7 @@ pub struct ExploreAreaTotalRow {
     pub area_id: u32,
     #[serde(rename = "totalExp")]
     pub total_exp: u32,
-    /// The area's share of its city's reputation percent.
-    ///
-    /// 0 outside sectional cities.
+    /// The area's share of its city's reputation percent. 0 outside sectional cities.
     #[serde(rename = "reputationRatio")]
     pub reputation_ratio: f32,
 }
@@ -759,9 +749,7 @@ pub struct ReputationLevelRow {
     pub next_level_exp: u32,
     pub reward_id: RewardId,
     pub request_group_id: u32,
-    /// Packs built before 018's name map carry the 7.2 dump's scrambled keys.
-    ///
-    /// Both read 3.
+    /// Packs built before the name map carry the 7.2 dump's scrambled keys. Both read 3.
     #[serde(alias = "LBPGCPBMBBK")]
     pub request_num: u32,
     #[serde(alias = "OOHICIKJAHN")]
@@ -863,9 +851,7 @@ impl Row for InvestigationRow {
 pub struct InvestigationTargetRow {
     pub id: u32,
     pub investigation_id: u32,
-    /// The id the client names the target by.
-    ///
-    /// Not a quest the player takes.
+    /// The id the client names the target by. Not a quest the player takes.
     pub quest_id: QuestId,
     pub progress: u32,
     pub reward_id: RewardId,
@@ -967,9 +953,7 @@ pub enum MapMarkConditionType {
 pub struct ReputationEntranceRow {
     pub city_id: u32,
     pub entrance_id: ReputationEntrance,
-    /// Padding dropped.
-    ///
-    /// Every cond must hold.
+    /// Padding dropped: every cond must hold.
     #[serde(deserialize_with = "entrance_conds")]
     pub cond_vec: Vec<EntranceCond>,
 }

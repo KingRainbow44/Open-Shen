@@ -8,9 +8,7 @@ use crate::table::Row;
 pub struct LocalTime(pub i64);
 
 impl LocalTime {
-    /// `YYYY-MM-DD HH:MM:SS`, or with `T` between date and time.
-    ///
-    /// Nothing else.
+    /// `YYYY-MM-DD HH:MM:SS`, or with `T` between date and time. Nothing else.
     pub fn parse(text: &str) -> Option<Self> {
         let bytes = text.as_bytes();
         let separators = [(4, b'-'), (7, b'-'), (13, b':'), (16, b':')];
@@ -104,13 +102,9 @@ pub struct TowerScheduleRow {
     pub reward_group: u32,
     /// Sent in the tower level's `DungeonDataNotify`.
     pub monthly_level_config_id: u32,
-    /// Granted on the next period's first visit.
-    ///
-    /// 3.4 sets none and 7.2 lacks the column.
+    /// Granted on the next period's first visit. 3.4 sets none and 7.2 lacks the column.
     pub commemorative_reward: RewardId,
-    /// 1 lets the schedule's first visit skip floors.
-    ///
-    /// 7.2 sets it from schedule 96 on (inferred).
+    /// 1 lets the schedule's first visit skip floors. 7.2 sets it from schedule 96 on (inferred).
     #[serde(alias = "CACGKJMEHFE")]
     pub floor_skip: u32,
 }
@@ -180,18 +174,14 @@ impl Row for TowerFloorRow {
     }
 }
 
-/// One star condition.
-///
-/// 050 reads these when it builds the level.
+/// One star condition, read when the level is built.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TowerCond {
     /// `TOWER_COND_CHALLENGE_LEFT_TIME_MORE_THAN` and the other `TowerCondType` names.
     pub tower_cond_type: String,
     pub argument_list: Vec<u32>,
-    /// The second half of a mirrored level.
-    ///
-    /// A left time check falls back to its index.
+    /// The second half of a mirrored level. A left time check falls back to its index.
     pub argument_list_upper: Vec<u32>,
 }
 

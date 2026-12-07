@@ -146,13 +146,9 @@ pub struct DailyTaskTables {
     /// In file order, which the city checks walk.
     pub cities: Vec<CityTaskOpenRow>,
     pub attendance: DailyAttendanceConfig,
-    /// The optional `Server/DailyTaskPool.json`.
-    ///
-    /// Empty, the common pool issues nothing.
+    /// The optional `Server/DailyTaskPool.json`. Empty, the common pool issues nothing.
     pub pool: Table<DailyTaskPoolRow>,
-    /// The optional `Server/DailyTaskFinishExec.json`.
-    ///
-    /// A task without a row has neither.
+    /// The optional `Server/DailyTaskFinishExec.json`. A task without a row has neither.
     pub finish_execs: Table<DailyTaskFinishExecRow>,
 }
 

@@ -13,15 +13,11 @@ pub enum OverlaySource {
     FanSeed,
     /// Seen working in game, or its values confirmed by the maintainer.
     Curated,
-    /// Not yet seen in game.
-    ///
-    /// Its in-game check stays unticked until run.
+    /// Not yet seen in game. Its in-game check stays unticked until run.
     Inferred,
     /// A server-only overlay row the pack ships as extracted data.
     Extracted,
-    /// A server-only row not in the client data.
-    ///
-    /// Older packs write `Captured`.
+    /// A server-only row not in the client data. Older packs write `Captured`.
     #[serde(alias = "Captured")]
     Recorded,
 }

@@ -94,7 +94,7 @@ pub enum PredicateKind {
     HasElement,
     HasFeatureTag,
     HasShield,
-    /// Starlight's `ByHealTag`, `EKFEGIIACOL` unrenamed: the heal's tag is in `healTags`.
+    /// `ByHealTag`, `EKFEGIIACOL` unrenamed: the heal's tag is in `healTags`.
     HealTag,
     HitElement,
     Not,
@@ -136,7 +136,7 @@ impl PredicateKind {
     ];
 
     pub fn from_type(name: &str) -> Self {
-        // A pack built before 018 named it still carries the 7.2 `$type`.
+        // A pack built before the name map still carries the 7.2 `$type`.
         if name == "EKFEGIIACOL" {
             return Self::HealTag;
         }
@@ -222,9 +222,7 @@ pub enum RelationalOperator {
     LesserOrEqual,
 }
 
-/// The `compareType` field.
-///
-/// `Unknown` never matches.
+/// The `compareType` field. `Unknown` never matches.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RelationType {
     #[default]
@@ -435,9 +433,7 @@ struct UnlockTalentParam {
 }
 
 impl PredicateParams {
-    /// A server kind whose fields fail to parse is `Invalid`.
-    ///
-    /// `Other` is `None`.
+    /// A server kind whose fields fail to parse is `Invalid`. `Other` is `None`.
     fn parse(kind: PredicateKind, object: &Value) -> Self {
         let parsed = match kind {
             PredicateKind::TargetIsSelf => typed(object).map(|it: IsSelf| Self::Is(it.is_self)),

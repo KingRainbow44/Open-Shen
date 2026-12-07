@@ -3,9 +3,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `{"gadgetId": 70210001, "serverController": "Chest_Interact"}`.
-///
-/// Fan-made.
+/// Fan-made: `{"gadgetId": 70210001, "serverController": "Chest_Interact"}`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GadgetControllerRow {

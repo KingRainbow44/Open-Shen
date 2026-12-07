@@ -12,9 +12,7 @@ pub struct RegionSearchRow {
     pub search_group_id: u32,
     /// A `ReviseLevelGrowExcelConfigData` id, read at the owner's world level.
     pub revise_level: u32,
-    /// On the players near a started search's region.
-    ///
-    /// Empty for none.
+    /// On the players near a started search's region. Empty for none.
     pub ability_group: String,
 }
 
@@ -82,9 +80,7 @@ pub struct RegionSearchRegionRow {
     pub recycle_type: RegionSearchRecycleType,
     /// The recycle progress that redraws the groups under `RECYCLE_PROGRESS`.
     pub recycle_param: u32,
-    /// X, y, z.
-    ///
-    /// A center of fewer than three is refused.
+    /// X, y, z. A center of fewer than three is refused.
     pub region_center: Vec<f32>,
     pub region_radius: f32,
 }

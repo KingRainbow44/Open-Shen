@@ -59,9 +59,7 @@ pub struct ResourcePack {
 type AreaResult<T> = Option<Result<T, Vec<PackError>>>;
 
 impl ResourcePack {
-    /// Blocking.
-    ///
-    /// Call from `spawn_blocking` in async code.
+    /// Loads the pack from disk. Blocking: call from `spawn_blocking` in async code.
     pub fn load(config: &ResourcesConfig, areas: &[Area]) -> Result<Self, LoadError> {
         let pack = PackDir::open(config).map_err(|error| LoadError(vec![error]))?;
         Self::load_from(&pack, areas)
@@ -70,10 +68,19 @@ impl ResourcePack {
     /// [`Self::load`] over an open pack, so `read_scripts` needs no second open.
     pub fn load_from(pack: &PackDir, areas: &[Area]) -> Result<Self, LoadError> {
         let started = Instant::now();
+
+        let resources = Self::load_tables(pack, areas)?;
+        resources.check_references(areas)?;
+        resources.log_loaded(started);
+
+        Ok(resources)
+    }
+
+    /// Loads each wanted area on its own thread, failing with every error they hit.
+    fn load_tables(pack: &PackDir, areas: &[Area]) -> Result<Self, LoadError> {
         let wants = |area| areas.contains(&area);
         let needs_path_hashes = areas.iter().any(|area| area.reads_path_hashes());
 
-        // Step 1: Load each wanted area on its own thread.
         let (
             path_hashes,
             avatar,
@@ -165,7 +172,6 @@ impl ResourcePack {
             )
         });
 
-        // Step 2: Collect the tables and the errors they hit.
         let mut errors = Vec::new();
         let resources = Self {
             client_version: pack.manifest().client_version.clone(),
@@ -197,43 +203,49 @@ impl ResourcePack {
             path_hashes: collect(path_hashes, &mut errors).unwrap_or_default(),
         };
 
-        if !errors.is_empty() {
-            return Err(LoadError(errors));
+        if errors.is_empty() {
+            Ok(resources)
+        } else {
+            Err(LoadError(errors))
         }
+    }
 
-        // Step 3: Check references across the tables.
+    /// Fails on a fish drop naming a missing item, and warns about other loose references.
+    fn check_references(&self, areas: &[Area]) -> Result<(), LoadError> {
+        let wants = |area| areas.contains(&area);
+
         let fish_drop_areas = [Area::Gadget, Area::Drop, Area::Item, Area::Weapon];
         if fish_drop_areas.into_iter().all(wants) {
-            check_fish_drop_items(&resources).map_err(|error| LoadError(vec![error]))?;
+            check_fish_drop_items(self).map_err(|error| LoadError(vec![error]))?;
         }
 
-        let dangling: usize = resources.dangling_references().values().sum();
+        let dangling: usize = self.dangling_references().values().sum();
         if dangling > 0 {
             warn!("resources: {dangling} references to rows that do not exist");
         }
 
-        let cycles = match (&resources.drop, &resources.item) {
+        let cycles = match (&self.drop, &self.item) {
             (Some(drop), Some(item)) => drop::cycles(&drop.drops, &item.materials).len(),
             _ => 0,
         };
-
         if cycles > 0 {
             warn!(
                 "resources: {cycles} drop or chest material ids close a cycle, which official refuses to load"
             );
         }
 
-        // Step 4: Report what loaded.
-        let counts = resources.row_counts();
+        Ok(())
+    }
+
+    fn log_loaded(&self, started: Instant) {
+        let counts = self.row_counts();
         info!(
             "resources {} loaded in {:?}: {} tables, {} rows",
-            resources.client_version,
+            self.client_version,
             started.elapsed(),
             counts.len(),
             counts.iter().sum::<usize>()
         );
-
-        Ok(resources)
     }
 
     /// Empty areas, for tests that set exactly the tables they need.
