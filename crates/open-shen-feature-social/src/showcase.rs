@@ -418,6 +418,7 @@ mod tests {
             name: REQ_FRIEND_AVATAR_TIME_LIMIT.to_owned(),
             value: vec![limit_ms.to_string()],
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_item(ItemTables {
             const_values: ConstValues::from_rows("constants", vec![row]).unwrap(),

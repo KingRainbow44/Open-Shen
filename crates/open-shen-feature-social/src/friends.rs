@@ -725,6 +725,7 @@ mod tests {
             param: 0xFFFF_FFFE,
             ..GetBeyondPlayerSocialInfoRsp::default()
         };
+
         assert_eq!(rsp, expected);
     }
 
