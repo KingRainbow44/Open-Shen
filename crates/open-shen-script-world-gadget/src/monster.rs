@@ -1190,21 +1190,26 @@ mod tests {
              Record(context, ScriptLib.CreateMonster(context, { config_id = 14, delay_time = 0, \
                affix_list = 7, server_global_value = { SGV_Alert = 1 } }))",
         );
+
         harness.notify(own);
         assert_eq!(harness.log(), ["0", "-1", "-1", "0"]);
+
         let monster = harness.monster(own, 11).unwrap();
         let state = harness.world.get::<Monster>(monster).unwrap();
         assert_eq!(
             (state.level, state.affixes.as_slice()),
             (30, &[1001, 9009][..])
         );
+
         let transform = harness.world.get::<Transform>(monster).unwrap();
         assert_eq!(transform.pos, Vec3::new(1.0, 2.0, 3.0));
         assert_eq!(transform.rot, Vec3::new(0.0, 90.0, 0.0));
+
         let plain = harness.monster(own, 14).unwrap();
         let state = harness.world.get::<Monster>(plain).unwrap();
         assert_eq!((state.level, state.affixes.as_slice()), (5, &[9009][..]));
         assert!(harness.monster(own, 13).is_none());
+
         let alert = dynamic_value(&harness.world, plain, key_hash("SGV_Alert"));
         assert_eq!(alert, Some(1.0));
         assert_eq!(harness.sent_count::<ServerGlobalValueChangeNotify>(), 0);
