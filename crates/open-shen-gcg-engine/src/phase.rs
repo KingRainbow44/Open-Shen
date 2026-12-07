@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use crate::catalog::{CardCatalog, SkillRun, SkillTag};
 use crate::damage::{Damage, DamageElement};
-use crate::dice::Dice;
-use crate::ids::{CardGuid, Controller, DuelTime, SkillId, TokenKey};
+use crate::dice::{Cost, Dice};
+use crate::ids::{CardGuid, CardId, Controller, DuelTime, SkillId, TokenKey};
 use crate::ops::Operation;
 use crate::output::{ActionKind, CostRevise, Msg, Pack, PerformKind, Reason};
 use crate::resolve::{Action, SkillUse};
@@ -483,6 +483,15 @@ impl Duel {
 
     /// True when the duel ended or a wait was set, so the turn is not handed over yet.
     fn settle_interrupts(&mut self, catalog: &CardCatalog) -> bool {
+        self.enter_pending_reserves(catalog)
+            || self.settle_die_queue(catalog)
+            || self.offer_discover()
+            || self.grant_redraw()
+            || self.grant_reroll()
+    }
+
+    /// Brings in the reserves a pick left waiting, true when that ended the duel.
+    fn enter_pending_reserves(&mut self, catalog: &CardCatalog) -> bool {
         if self.die_queue.is_empty()
             && let Some(first) = self.reserve_after_pick.take()
         {
@@ -494,69 +503,89 @@ impl Duel {
             }
         }
 
-        if !self.die_queue.is_empty() && self.automatic {
+        false
+    }
+
+    /// Replaces the fallen automatically or waits for their sides to, true when any are queued.
+    fn settle_die_queue(&mut self, catalog: &CardCatalog) -> bool {
+        if self.die_queue.is_empty() {
+            return false;
+        }
+
+        if self.automatic {
             self.replace_fallen(catalog);
             return true;
         }
 
-        if !self.die_queue.is_empty() {
-            if self.phase != Phase::Die {
-                self.change_phase_in_pack(Phase::Die, self.die_queue.clone());
-            }
-
-            let who = self.die_queue.iter().copied().collect();
-            self.wait(Awaiting::DieSelect { who });
-
-            return true;
+        if self.phase != Phase::Die {
+            self.change_phase_in_pack(Phase::Die, self.die_queue.clone());
         }
 
-        if let Some(next) = self.discovers.first() {
-            let offered = next.offered.clone();
-            let who = self.owner(offered[0]);
-            for card in &offered {
-                let card = self.snapshot(*card);
-                self.emit(Msg::NewCard { card });
-            }
+        let who = self.die_queue.iter().copied().collect();
+        self.wait(Awaiting::DieSelect { who });
 
-            let before = self.phase;
-            self.phase = Phase::Discover;
-            self.emit(Msg::PhaseChange {
-                before,
-                after: Phase::Discover,
-                allowed: vec![who],
-                offered: offered.clone(),
-                can_refresh: self.fields[who.index()].discover_refreshes > 0,
-            });
+        true
+    }
 
-            self.wait(Awaiting::Discover { who, offered });
+    /// Opens the first Discover offer, true when one was waiting.
+    fn offer_discover(&mut self) -> bool {
+        let Some(next) = self.discovers.first() else {
+            return false;
+        };
 
-            return true;
+        let offered = next.offered.clone();
+        let who = self.owner(offered[0]);
+        for card in &offered {
+            let card = self.snapshot(*card);
+            self.emit(Msg::NewCard { card });
         }
 
+        let before = self.phase;
+        self.phase = Phase::Discover;
+        self.emit(Msg::PhaseChange {
+            before,
+            after: Phase::Discover,
+            allowed: vec![who],
+            offered: offered.clone(),
+            can_refresh: self.fields[who.index()].discover_refreshes > 0,
+        });
+
+        self.wait(Awaiting::Discover { who, offered });
+
+        true
+    }
+
+    /// Opens the redraw of the first side owed one, true when there was one.
+    fn grant_redraw(&mut self) -> bool {
         let redraw = Controller::ALL
             .into_iter()
             .find(|side| self.pending_redraws[side.index()]);
-        if let Some(side) = redraw {
-            self.pending_redraws[side.index()] = false;
-            self.change_phase_in_pack(Phase::Redraw, vec![side]);
-            self.wait(Awaiting::Redraw { who: BTreeSet::from([side]) });
+        let Some(side) = redraw else {
+            return false;
+        };
 
-            return true;
-        }
+        self.pending_redraws[side.index()] = false;
+        self.change_phase_in_pack(Phase::Redraw, vec![side]);
+        self.wait(Awaiting::Redraw { who: BTreeSet::from([side]) });
 
+        true
+    }
+
+    /// Opens the reroll of the first side owed some, true when there was one.
+    fn grant_reroll(&mut self) -> bool {
         let granted = Controller::ALL
             .into_iter()
             .find(|side| self.pending_rerolls[side.index()] > 0);
-        if let Some(side) = granted {
-            let mut left = [0; 2];
-            left[side.index()] = std::mem::take(&mut self.pending_rerolls[side.index()]);
-            self.change_phase_in_pack(Phase::Reroll, vec![side]);
-            self.wait(Awaiting::Reroll { who: BTreeSet::from([side]), left });
+        let Some(side) = granted else {
+            return false;
+        };
 
-            return true;
-        }
+        let mut left = [0; 2];
+        left[side.index()] = std::mem::take(&mut self.pending_rerolls[side.index()]);
+        self.change_phase_in_pack(Phase::Reroll, vec![side]);
+        self.wait(Awaiting::Reroll { who: BTreeSet::from([side]), left });
 
-        false
+        true
     }
 
     /// Both sides' costs in one pack, before each Main operation.
@@ -576,6 +605,36 @@ impl Duel {
             return CostRevise::default();
         };
 
+        let can_attack = self.can_attack(catalog, active);
+        let (skills, usable_skills) = self.skill_costs(catalog, who, active, can_attack);
+        let switches = self.switch_costs(catalog, who, active);
+        let (cards, usable_cards) = self.card_costs(catalog, who, active);
+
+        let hand = &self.fields[who.index()].hand;
+        let tunes = hand
+            .iter()
+            .filter_map(|&card| Some((card, self.tune_face(who, card)?)))
+            .collect();
+
+        CostRevise {
+            can_attack,
+            skills,
+            usable_skills,
+            switches,
+            cards,
+            usable_cards,
+            tunes,
+        }
+    }
+
+    /// The active character's skills with their revised costs, and the ones usable now.
+    fn skill_costs(
+        &self,
+        catalog: &CardCatalog,
+        who: Controller,
+        active: CardGuid,
+        can_attack: bool,
+    ) -> (Vec<(SkillId, Cost)>, Vec<SkillId>) {
         let own = catalog
             .character(self.cards[&active].id)
             .map_or(&[][..], |def| &def.skills[..])
@@ -596,7 +655,6 @@ impl Duel {
             })
         });
 
-        let can_attack = self.can_attack(catalog, active);
         let mut skills = Vec::new();
         let mut usable_skills = Vec::new();
         for (skill, source) in own.chain(techniques) {
@@ -620,7 +678,17 @@ impl Duel {
             }
         }
 
-        let switches = self.fields[who.index()]
+        (skills, usable_skills)
+    }
+
+    /// Each living standby character with its revised switch cost.
+    fn switch_costs(
+        &self,
+        catalog: &CardCatalog,
+        who: Controller,
+        active: CardGuid,
+    ) -> Vec<(CardGuid, Cost)> {
+        self.fields[who.index()]
             .characters
             .iter()
             .filter(|&&character| character != active && self.life(character) == Some(Life::Alive))
@@ -628,12 +696,19 @@ impl Duel {
                 let (revised, _) = self.switch_cost(catalog, who, Some(character));
                 (character, revised.cost)
             })
-            .collect();
+            .collect()
+    }
 
-        let hand = &self.fields[who.index()].hand;
+    /// Each hand card with its revised play cost, and the playable ids.
+    fn card_costs(
+        &self,
+        catalog: &CardCatalog,
+        who: Controller,
+        active: CardGuid,
+    ) -> (Vec<(CardGuid, Cost)>, Vec<CardId>) {
         let mut cards = Vec::new();
         let mut usable_cards = Vec::new();
-        for &card in hand {
+        for &card in &self.fields[who.index()].hand {
             let id = self.cards[&card].id;
             let Some(cost) = catalog.card(id).and_then(|def| def.cost.as_ref()) else {
                 continue;
@@ -649,20 +724,7 @@ impl Duel {
             }
         }
 
-        let tunes = hand
-            .iter()
-            .filter_map(|&card| Some((card, self.tune_face(who, card)?)))
-            .collect();
-
-        CostRevise {
-            can_attack,
-            skills,
-            usable_skills,
-            switches,
-            cards,
-            usable_cards,
-            tunes,
-        }
+        (cards, usable_cards)
     }
 
     /// The card on `who`'s active character preparing a skill, and that skill.
