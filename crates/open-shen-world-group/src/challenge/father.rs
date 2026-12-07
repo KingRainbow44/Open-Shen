@@ -49,7 +49,7 @@ pub fn create_father(
 /// Attaches a child.
 ///
 /// A child of a running father begins at once.
-// One argument per script argument, so the list stays long.
+// One argument per script argument.
 #[allow(clippy::too_many_arguments)]
 pub fn attach_child(
     world: &mut World,

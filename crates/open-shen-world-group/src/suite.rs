@@ -260,6 +260,7 @@ fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, che
                 .collect()
         })
         .unwrap_or_default();
+
     // Before the reverts: a kept chest reads `opened_chests` to decide its state.
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.clean_for_refresh(chest);

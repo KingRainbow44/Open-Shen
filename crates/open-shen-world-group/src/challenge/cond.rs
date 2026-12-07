@@ -599,6 +599,7 @@ impl Cond {
         else {
             return Vec::new();
         };
+
         if group != *target_group || config != *target_config || (!died && *percent == hp) {
             return Vec::new();
         }

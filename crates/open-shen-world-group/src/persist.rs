@@ -250,7 +250,6 @@ fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         return Ok(());
     }
 
-    // Step 1: Merge the live trigger counts and the changed variables.
     let mut trigger_counts = records.trigger_counts.clone();
     if let Some(table) = root.get::<TriggerTable>() {
         trigger_counts.extend(table.counts());
@@ -258,7 +257,6 @@ fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
 
     let variables = changed_variables(&root);
 
-    // Step 2: Encode the records into the save.
     let bin = GroupStateCompBin {
         suite: state.main,
         target_suite: state.target,
