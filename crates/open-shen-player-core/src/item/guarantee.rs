@@ -17,7 +17,7 @@ pub struct GuaranteeCount {
     pub guarantee_count: u32,
 }
 
-/// Guarantee depots are 1 and 2; any other id is a config error and guarantees nothing.
+/// Guarantee depots are 1 and 2, and any other id is a config error that guarantees nothing.
 const GUARANTEE_DEPOTS: [u32; 2] = [1, 2];
 
 /// Only artifacts above this rank are guaranteed.

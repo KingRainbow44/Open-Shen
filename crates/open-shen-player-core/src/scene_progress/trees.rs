@@ -34,7 +34,7 @@ pub struct HitTreeRules {
     /// How many trees are remembered before the least recently hit one is forgotten.
     pub capacity: usize,
     pub cooldown: Duration,
-    /// Percent chance by the tree's drops so far; the last one holds after.
+    /// Percent chance by the tree's drops so far, the last one holding after.
     pub chances: Vec<u32>,
 }
 

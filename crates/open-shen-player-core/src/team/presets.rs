@@ -1,4 +1,4 @@
-//! Team requests; the dungeon, transfer and current avatar checks are the caller's.
+//! Team requests, where the dungeon, transfer and current avatar checks are the caller's.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;

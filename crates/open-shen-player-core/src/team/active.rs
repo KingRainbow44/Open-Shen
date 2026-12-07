@@ -14,7 +14,7 @@ use super::{TeamId, TeamPreset, TeamRules, Teams, lock, specified};
 use crate::avatar;
 use crate::event::{PlayerEventKind, emit_player};
 
-/// Which list `ActiveTeam` shows; `mode` ranks them.
+/// Which list `ActiveTeam` shows, ranked by `mode`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TeamMode {
     Preset(TeamId),

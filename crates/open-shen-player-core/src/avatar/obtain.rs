@@ -23,7 +23,7 @@ pub enum ObtainOutcome {
     Created {
         guid: Guid,
     },
-    /// A duplicate; empty when neither the card change table nor 7.2's rule gives anything.
+    /// A duplicate, empty when neither the card change table nor 7.2's rule gives anything.
     Converted {
         items: Vec<ItemCount>,
     },
@@ -291,7 +291,9 @@ pub fn duplicate_items(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -
     items
 }
 
-/// `CONST_VALUE_RARE_GROWTH_PARAM`, 7.2's `[5, 225, 104300, 7016, 6]`; 225 and 7016 unread.
+/// `CONST_VALUE_RARE_GROWTH_PARAM`, 7.2's `[5, 225, 104300, 7016, 6]`.
+///
+/// The values 225 and 7016 are unread.
 struct RareGrowth {
     stars: u32,
     item: ItemId,

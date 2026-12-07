@@ -19,7 +19,7 @@ use super::{ActionReason, EquipLock, Weapon, check_grant, count, grant, stack_li
 use crate::basic::open_state::OpenStateId;
 use crate::event::{PlayerEventKind, emit_player};
 
-/// A weapon or artifact fed to another; `base_exp` is `weaponBaseExp` or `baseConvExp`.
+/// A weapon or artifact fed to another, with `base_exp` being `weaponBaseExp` or `baseConvExp`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FoodWeapon {
     pub base_exp: u32,
@@ -40,7 +40,7 @@ pub struct UpgradePlan {
     exp: u32,
     cost: CostToken,
     returns: Vec<ItemCount>,
-    /// False when the bag can't take every returned ore; then what fits is granted.
+    /// False when the bag can't take every returned ore, in which case what fits is granted.
     returns_fit: bool,
 }
 
@@ -162,7 +162,7 @@ pub fn return_ores(leftover: u32, ores: &[(ItemId, u32)]) -> Vec<ItemCount> {
     returned
 }
 
-/// Installed by feature-activity; 1 without it.
+/// Installed by feature-activity, and 1 without it.
 #[derive(Resource, Clone, Copy)]
 pub struct WeaponSaleRatio(pub fn(&World, Entity, ItemId) -> f32);
 

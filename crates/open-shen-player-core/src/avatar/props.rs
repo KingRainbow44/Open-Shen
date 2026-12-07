@@ -14,7 +14,7 @@ use super::{AvatarCore, AvatarDepots, DepotState, skill};
 use crate::basic::LoginPlatform;
 use crate::item::{Reliquary, Weapon};
 
-/// A 0 turns into 1; `AvatarRow` does not read `chargeEfficiency`.
+/// A 0 turns into 1 because `AvatarRow` does not read `chargeEfficiency`.
 const CHARGE_EFFICIENCY: f32 = 1.0;
 /// `avatar_base_props` already adds the promote row's values for these.
 const BASES: [FightProp; 3] = [

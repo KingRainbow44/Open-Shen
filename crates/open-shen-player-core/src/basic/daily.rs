@@ -7,7 +7,7 @@ use super::audit;
 use super::resin::{self, ResinRecord};
 use crate::event::{PlayerEventKind, emit_player};
 
-/// The last reset boundary the player passed; 0 before the first.
+/// The last reset boundary the player passed, 0 before the first.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DailyReset {
     pub last_boundary: UnixMillis,
@@ -17,7 +17,7 @@ pub struct DailyReset {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FirstLoginToday;
 
-/// From `[game.daily]`; one value per region, so all its players roll over together.
+/// From `[game.daily]`, one value per region so all its players roll over together.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DailyRules {
     pub reset_hour: u8,

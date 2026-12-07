@@ -66,7 +66,7 @@ pub(crate) const DULL_BLADE: ItemId = ItemId(11101);
 pub(crate) const AQUILA_FAVONIA: ItemId = ItemId(11501);
 /// The 7.2 Favonius Sword: `initialLockState` 2.
 pub(crate) const FAVONIUS_SWORD: ItemId = ItemId(11401);
-/// The 7.2 sword whose passive is kept to PlayStation logins; Aquila's affix.
+/// The 7.2 sword whose passive is kept to PlayStation logins, Aquila's affix.
 pub(crate) const PSN_SWORD: ItemId = ItemId(11412);
 /// The 7.2 Hunter's Bow, which no test avatar can hold.
 pub(crate) const HUNTERS_BOW: ItemId = ItemId(15101);
@@ -108,11 +108,11 @@ pub(crate) const RELIC_EXP_5_STAR_7_2: [u32; 20] = [
 ];
 /// The 7.2 stamina dish: `ITEM_USE_ADD_CUR_STAMINA` 40, one at a time, 300 s in group 98.
 pub(crate) const STAMINA_DISH: ItemId = ItemId(108_034);
-/// The 7.2 Pyro energy dish: `ITEM_USE_ADD_ELEM_ENERGY` 1, 50; 5 s in group 1.
+/// The 7.2 Pyro energy dish: `ITEM_USE_ADD_ELEM_ENERGY` 1, 50, with 5 s in group 1.
 pub(crate) const ENERGY_DISH: ItemId = ItemId(102_001);
 /// The 7.2 first team dish: team buff 120201 for 300 s.
 pub(crate) const BUFF_DISH: ItemId = ItemId(108_001);
-/// The 7.2 first revive dish: relive, then avatar buff 200102 for its row's time; 120 s in 99.
+/// The 7.2 first revive dish: relive, then avatar buff 200102 for its row's time, 120 s in 99.
 pub(crate) const REVIVE_DISH: ItemId = ItemId(108_005);
 /// A 7.2 healing dish: avatar buff 100102 for 31 s on a living avatar, satiation 14 and 69000.
 pub(crate) const HEAL_DISH: ItemId = ItemId(108_020);
@@ -177,7 +177,7 @@ pub(crate) const STAMINA_LIMIT_ITEM: ItemId = ItemId(106_000);
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
 
-/// Goes 60 s after it is obtained; returns 1.5 Mora and 0.1 ore a unit, the total rounded down.
+/// Goes 60 s after it is obtained and returns 1.5 Mora and 0.1 ore a unit, rounded down.
 pub(crate) const EXPIRING: ItemId = ItemId(900_401);
 
 /// Goes an hour into the week after the one it was obtained in.
@@ -233,9 +233,9 @@ pub(crate) const LEVEL_5_CARD: ItemId = ItemId(900_303);
 pub(crate) const TALENTS: [u32; 3] = [901, 902, 903];
 /// The ability and open config of `TALENTS[0]`.
 pub(crate) const TALENT_ABILITY: &str = "Other_Constellation_1";
-/// The ability and open config of `OTHER_AVATAR`'s promote 0 passive; it cuts city 1 expeditions.
+/// The ability and open config of `OTHER_AVATAR`'s promote 0 passive, cutting city 1 expeditions.
 pub(crate) const PASSIVE_ABILITY: &str = "Other_Passive_1";
-/// The ability and open config of `OTHER_AVATAR`'s promote 1 passive; city 1, 4 h extra output.
+/// The ability and open config of `OTHER_AVATAR`'s promote 1 passive, 4 h extra output in city 1.
 pub(crate) const PROMOTE_PASSIVE_ABILITY: &str = "Other_Passive_2";
 /// Proud skill 903301's ability and open config, an `effectiveForTeam` passive raising skill 1.
 pub(crate) const TEAM_PASSIVE_ABILITY: &str = "Other_Passive_Team";
@@ -293,7 +293,7 @@ pub(crate) const CHAIR: ItemId = ItemId(900_201);
 pub(crate) const PROMOTE_REWARD: RewardId = RewardId(200_010);
 /// `OTHER_AVATAR`'s friendship level 10 reward: `NAME_CARD_ITEM`.
 pub(crate) const FETTER_REWARD: RewardId = RewardId(200_011);
-/// `OTHER_AVATAR`'s default outfit, its costume and Aether's, owned from login; all made up.
+/// `OTHER_AVATAR`'s default outfit, its costume and Aether's, all made up and owned from login.
 pub(crate) const OTHER_DEFAULT_COSTUME: CostumeId = CostumeId(990_300);
 pub(crate) const OTHER_COSTUME: CostumeId = CostumeId(990_301);
 pub(crate) const AETHER_COSTUME: CostumeId = CostumeId(990_302);
@@ -336,7 +336,7 @@ pub(crate) const POSE_ITEM: ItemId = ItemId(318_990);
 /// `OTHER_AVATAR`'s birthday voice line, opened by a login on the player's birthday.
 pub(crate) const BIRTHDAY_FETTER: u32 = 990_408;
 pub(crate) const FETTER_QUEST: u32 = 990_502;
-/// Made up: opens at rank 14 with its 4 and 8 hour rewards; the second also needs `WAYPOINT`.
+/// Made up: opens at rank 14 with its 4 and 8 hour rewards, the second also needing `WAYPOINT`.
 pub(crate) const EXPEDITION: u32 = 101;
 pub(crate) const WAYPOINT_EXPEDITION: u32 = 102;
 /// Made up: renames `OTHER_AVATAR` for one `ORE` once `RENAME_PRE_QUEST` is finished.

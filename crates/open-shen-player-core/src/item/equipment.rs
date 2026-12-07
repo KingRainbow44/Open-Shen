@@ -32,7 +32,7 @@ pub struct Reliquary {
     pub level: u32,
     pub exp: u32,
     pub main_prop: u32,
-    /// Affix ids; a sub stat levelled up repeats its group.
+    /// Affix ids, where a sub stat levelled up repeats its group.
     pub append_props: Vec<u32>,
 }
 

@@ -19,7 +19,7 @@ use super::{
 use crate::event::{PlayerEventKind, emit_player};
 use crate::scene_progress::{ChainNotify, chain_level, set_chain_level};
 
-/// World effects the seam applies; amounts are already multiplied.
+/// World effects the seam applies, with amounts already multiplied.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ItemEffect {
     /// `ITEM_USE_ADD_ELEM_ENERGY` on the scene team: `same` for the element's avatars.
@@ -36,7 +36,7 @@ pub enum ItemEffect {
     Stamina {
         points: f32,
     },
-    /// `ITEM_USE_ADD_CUR_HP` on the targets; the seam's heal skips the dead.
+    /// `ITEM_USE_ADD_CUR_HP` on the targets, where the seam's heal skips the dead.
     CurHp {
         hp: f32,
         avatars: Vec<Guid>,
@@ -44,7 +44,7 @@ pub enum ItemEffect {
     Relive {
         avatars: Vec<Guid>,
     },
-    /// 0 ms takes the buff row's time; never times the count.
+    /// 0 ms takes the buff row's time and never times the count.
     TeamBuff {
         buff: u32,
         duration_ms: u32,
@@ -65,13 +65,13 @@ pub enum ItemEffect {
         param_b: f32,
         count: u32,
     },
-    /// What a selector chest's pick granted; the seam has nothing to apply.
+    /// What a selector chest's pick granted, which leaves the seam nothing to apply.
     Picked {
         items: Vec<ItemCount>,
     },
 }
 
-/// One of the player's avatars as the world sees it; the seam fills it.
+/// One of the player's avatars as the world sees it, filled by the seam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UseTarget {
     pub guid: Guid,
@@ -90,7 +90,9 @@ pub struct UseTargets {
     pub player_avatar: Option<UseTarget>,
 }
 
-/// Ops a feature outside this module runs on `ItemUsed`; any other unbuilt op refuses the item.
+/// Ops a feature outside this module runs on `ItemUsed`.
+///
+/// Any other unbuilt op refuses the item.
 #[derive(Resource, Default)]
 pub struct UseOpClaims(Vec<ItemUseOp>);
 

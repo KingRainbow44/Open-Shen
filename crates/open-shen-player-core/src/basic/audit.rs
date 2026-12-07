@@ -42,7 +42,7 @@ pub struct ContentAudits {
     pub month: u32,
 }
 
-/// From `[game.audit]`; `enabled` is true when its `url` is set.
+/// From `[game.audit]`, where `enabled` is true when its `url` is set.
 #[derive(Resource, Clone, Debug, PartialEq, Eq)]
 pub struct AuditRules {
     pub enabled: bool,
@@ -66,7 +66,7 @@ pub struct BornAudit {
     pub nickname: String,
 }
 
-/// The word filter's "unchecked" action; the handler lets it through.
+/// The word filter's "unchecked" action, which the handler lets through.
 const ACTION_UNCHECKED: u32 = 4;
 
 impl Default for AuditRules {

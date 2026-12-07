@@ -49,7 +49,9 @@ pub enum FetterFact {
     PlayerBirthday,
 }
 
-/// The client's `FetterState`; `CONCEAL` has no 7.2 row to set it.
+/// The client's `FetterState`.
+///
+/// `CONCEAL` has no 7.2 row to set it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 enum FetterState {

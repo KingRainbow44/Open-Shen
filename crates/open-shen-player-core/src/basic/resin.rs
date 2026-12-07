@@ -16,10 +16,12 @@ use crate::item::{
     Cost, Currency, ItemHistory, add_to_stack, check_cost, check_grant, count, grant, pay,
 };
 
-/// The resin proxy's open state; the 7.2 row opens by default.
+/// The resin proxy's open state, which the 7.2 row opens by default.
 pub const OPEN_STATE_RESIN: OpenStateId = OpenStateId(45);
 
-/// The regen state of original resin; the count itself is item 106 in the item map.
+/// The regen state of original resin.
+///
+/// The count itself is item 106 in the item map.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ResinRecord {
     pub next_add_at: Option<UnixMillis>,

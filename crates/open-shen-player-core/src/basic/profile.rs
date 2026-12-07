@@ -54,7 +54,7 @@ pub struct NameLimits {
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DefaultNameCard(pub ItemId);
 
-/// Signature length limit; the 7.2 data has no constant for it.
+/// Signature length limit, as the 7.2 data has no constant for it.
 const SIGNATURE_MAX_CHARS: usize = 50;
 const NICKNAME_MAX_LENGTH: &str = "CONST_VALUE_NICKNAME_MAX_LENGTH";
 const DEFAULT_NAME_CARD_ID: &str = "CONST_VALUE_DEFAULT_NAME_CARD_ID";

@@ -34,7 +34,9 @@ const SHARE_EPSILON: f32 = f32::EPSILON;
 const FRACTION_FLOOR: f32 = 1e-4;
 const FRACTION_SCALE: u32 = 1_000_000;
 
-/// Formal avatars away or back from one; absent is the client's `NONE`.
+/// Formal avatars away or back from one.
+///
+/// An avatar without it reads as the client's `NONE`.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct AvatarExpedition {
     pub state: ExpeditionState,
@@ -45,7 +47,9 @@ pub struct AvatarExpedition {
     pub shorten_ratio: f32,
 }
 
-/// The client's `AvatarExpeditionState` past `NONE`; `LOCKED` is never set.
+/// The client's `AvatarExpeditionState` past `NONE`.
+///
+/// `LOCKED` is never set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum ExpeditionState {
@@ -306,7 +310,9 @@ fn away(world: &World, player: Entity) -> impl Iterator<Item = (Entity, AvatarEx
     })
 }
 
-/// The opening expedition's; feature-activity installs it.
+/// Whether an avatar is away on the opening expedition.
+///
+/// Installed by feature-activity.
 #[derive(Resource, Clone, Copy)]
 pub struct ExpeditionPathAvatars(pub fn(&World, Entity, AvatarId) -> bool);
 
@@ -623,7 +629,7 @@ pub fn call_back(world: &mut World, player: Entity, guids: &[Guid]) {
     }
 }
 
-/// The hours' drop and what an extra output passive added to it; both are granted.
+/// The hours' drop and what an extra output passive added to it, both granted.
 #[derive(Debug, PartialEq)]
 pub struct Taken {
     pub items: Vec<ItemCount>,

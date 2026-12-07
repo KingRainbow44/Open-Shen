@@ -15,7 +15,7 @@ use crate::event::{PlayerEventKind, emit_player};
 use crate::item::{Currency, CurrencyDebt, count};
 use crate::team::facts::WorldFacts;
 
-/// The client's `PropType` numbers; names follow the `PROP_*` names of the 7.x client.
+/// The client's `PropType` numbers, named after the `PROP_*` names of the 7.x client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u32)]
 pub enum PlayerProp {
@@ -77,7 +77,7 @@ pub enum PlayerProp {
 pub enum PropOwner {
     /// Stored in `PlayerProps`.
     Basic,
-    /// An entry of the item map; read there, never stored here.
+    /// An entry of the item map, read there and never stored here.
     Currency,
     /// The shared `Stamina` component world-combat writes.
     Stamina,
@@ -289,7 +289,7 @@ impl PlayerProp {
     }
 }
 
-/// `Basic` and `Feature` props; an absent prop reads 0.
+/// `Basic` and `Feature` props, where an absent prop reads 0.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct PlayerProps(pub(crate) BTreeMap<PlayerProp, i64>);
 

@@ -15,7 +15,7 @@ use crate::equip::{EquipChange, EquipSlot};
 use crate::item::ObtainedItem;
 use crate::scene_progress::ForceState;
 
-/// Every player-core module publishes this one event; subscribers match on `kind`.
+/// Every player-core module publishes this one event, and subscribers match on `kind`.
 #[derive(Clone, Debug)]
 pub struct PlayerEvent {
     pub uid: Uid,
@@ -132,7 +132,7 @@ pub enum PlayerEventKind {
         old: ElementType,
         new: ElementType,
     },
-    /// A successful `AvatarChangeCostumeReq`; the skill info goes after its response.
+    /// A successful `AvatarChangeCostumeReq`, whose skill info goes after the response.
     CostumeChanged {
         guid: Guid,
     },

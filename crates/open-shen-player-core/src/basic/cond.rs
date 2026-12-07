@@ -4,7 +4,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use open_shen_ecs::prelude::*;
 use tracing::{error, warn};
 
-/// Facts open states, level locks and shop goods depend on; crates above player-core register them.
+/// Facts open states, level locks and shop goods depend on.
+///
+/// Crates above player-core register them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CondKind {
     PlayerLevel,

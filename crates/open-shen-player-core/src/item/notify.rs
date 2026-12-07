@@ -16,7 +16,7 @@ use super::grant::ObtainedItem;
 use super::stacks::{ItemStacks, Stack};
 use super::{ActionReason, BagLimits, ItemClass, classify};
 
-/// Which bag check refused; `is_drop` is set only for the loose one.
+/// Which bag check refused, where `is_drop` is set only for the loose one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum BagCheck {
     Strict,
@@ -37,7 +37,7 @@ enum StoreChange {
     Stack(ItemId),
 }
 
-/// Which stores a bag check found full; both sets go in one notify.
+/// Which stores a bag check found full, with both sets going in one notify.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Exceeded {
     pub items: BTreeSet<ItemId>,

@@ -5,14 +5,16 @@ use super::equipment::{Reliquary, Weapon};
 use super::stacks::ItemStacks;
 use super::{ItemClass, classify};
 
-/// Soft limits gate the bag checks and the bag screen; past the hard limit a grant loses items.
+/// Soft limits gate the bag checks and the bag screen.
+///
+/// Past the hard limit a grant loses items.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limit {
     pub soft: u32,
     pub hard: u32,
 }
 
-/// Material and furniture limits count kinds; weapon and artifact limits count pieces.
+/// Material and furniture limits count kinds, while weapon and artifact limits count pieces.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BagLimits {
     pub weapons: Limit,
@@ -37,7 +39,7 @@ impl Default for BagLimits {
     }
 }
 
-/// `[game.player.bag]`; a store set here replaces the pack's limit for it.
+/// `[game.player.bag]`, where a store set here replaces the pack's limit for it.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BagOverrides {
     pub weapons: Option<Limit>,

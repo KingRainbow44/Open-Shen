@@ -163,7 +163,7 @@ mod tests {
     const DEPOT: SkillDepotId = SkillDepotId(9003);
     const TEAM_PASSIVE: ProudSkillId = ProudSkillId(903_301);
     const OWN_PASSIVE: ProudSkillId = ProudSkillId(903_101);
-    /// Depot 9003's first skill, proud skill group 9301; the team passive raises it by one.
+    /// Depot 9003's first skill, proud skill group 9301, which the team passive raises by one.
     const NORMAL_ATTACK: SkillId = SkillId(90031);
     const NORMAL_ATTACK_GROUP: u32 = 9301;
 

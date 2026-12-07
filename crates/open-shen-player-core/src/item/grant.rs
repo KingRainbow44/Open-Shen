@@ -39,7 +39,7 @@ const MULTI_PLAY_FETTER_EXP_RATIO: &str = "CONST_VALUE_MULTI_PLAY_FETTER_EXP_RAT
 /// Applies to a field share of this many or fewer.
 const MULTI_PLAY_FETTER_SHARE: usize = 2;
 const PLAIN_FETTER_EXP_RATIO: f32 = 1.0;
-/// No cap in the data; one stops a pack drop cycle from overflowing the stack.
+/// No cap in the data, so this one stops a pack drop cycle from overflowing the stack.
 const MAX_CHEST_DEPTH: u32 = 8;
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -62,7 +62,7 @@ pub enum GrantOrMail {
 pub struct ObtainedItem {
     pub item_id: ItemId,
     pub count: u32,
-    /// Equipment only; stack guids are never sent.
+    /// Equipment only, as stack guids are never sent.
     pub guid: Option<Guid>,
     /// First time the player obtains this id.
     pub new: bool,
@@ -218,7 +218,7 @@ pub fn grant_equipment(
     report
 }
 
-/// Answers -1 for both; `grant` loses them.
+/// Answers -1 for both, and `grant` loses them.
 const REFUSED_GENESIS: ItemClass = ItemClass::Currency(Currency::Genesis);
 const REFUSED_HOME_EXP: ItemClass = ItemClass::Applied(AppliedVirtual::HomeExp);
 /// Lets the mail feature pick the overflow mail by grant reason.
@@ -340,7 +340,7 @@ fn mark_full_stores(
     }
 }
 
-/// The item 122 check; feature-activity installs it.
+/// The item 122 check, installed by feature-activity.
 #[derive(Resource, Clone, Copy)]
 pub struct SlabTokenCheck(pub fn(&World, Entity, u32) -> Result<(), Retcode>);
 
@@ -350,7 +350,7 @@ fn check_slab_tokens(world: &World, player: Entity, count: u32) -> Result<(), Re
     check.map_or(Ok(()), |check| (check.0)(world, player, count))
 }
 
-/// The items 147 to 150 check; feature-activity installs it.
+/// The items 147 to 150 check, installed by feature-activity.
 #[derive(Resource, Clone, Copy)]
 pub struct VintageCoinCheck(pub fn(&World, Entity, ItemId, u32) -> Result<(), Retcode>);
 
@@ -396,7 +396,7 @@ fn check_roguelike_coin(
     Ok(())
 }
 
-/// The items 109 and 110 check; feature-activity installs it.
+/// The items 109 and 110 check, installed by feature-activity.
 #[derive(Resource, Clone, Copy)]
 pub struct AsterCurrencyCheck(pub fn(&World, Entity, ItemId, u32) -> Result<(), Retcode>);
 
@@ -413,7 +413,7 @@ fn check_aster_currency(
     (check.0)(world, player, item, count)
 }
 
-/// Pieces asked for per equipment store; summed saturating into the store count.
+/// Pieces asked for per equipment store, summed saturating into the store count.
 #[derive(Default)]
 struct EquipmentSums {
     weapons: u32,
@@ -2037,7 +2037,7 @@ mod tests {
         (ItemId(134), Retcode::ROGUELIKE_COIN_C_EXCEED_LIMIT),
     ];
 
-    /// Coins A, B and C in that order; `None` while no roguelike is open.
+    /// Coins A, B and C in that order, `None` while no roguelike is open.
     #[derive(Resource)]
     struct HeldCoins(Option<[u32; 3]>);
 

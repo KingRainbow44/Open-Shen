@@ -37,11 +37,11 @@ pub struct MirrorAvatar {
     pub source: Guid,
 }
 
-/// Loaded gear; `Spawned` dresses the mirror in it under fresh guids.
+/// Loaded gear that `Spawned` dresses the mirror in under fresh guids.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct PendingGear(pub(super) Vec<TrialGear>);
 
-/// Off the team at once; despawned in `Phase::Player`, after the scene has let it go.
+/// Off the team at once and despawned in `Phase::Player`, after the scene has let it go.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct Removing;
 

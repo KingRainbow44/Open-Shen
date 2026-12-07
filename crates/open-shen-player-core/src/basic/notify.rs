@@ -12,7 +12,7 @@ use super::profile::Profile;
 use super::props::{all_props, prop_value};
 use super::time::LoginTimes;
 
-/// `[game] region_id`; 0 unless the world preset sets it.
+/// `[game] region_id`, which is 0 unless the world preset sets it.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RegionId(pub u32);
 

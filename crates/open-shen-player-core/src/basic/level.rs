@@ -32,7 +32,7 @@ pub struct ExpOutcome {
     pub new_level: u32,
     /// The gain minus its spill: what the result lists as item 102.
     pub absorbed: u32,
-    /// What the spill converts to; the item grant hands it out, `add_exp` grants nothing.
+    /// What the spill converts to, which the item grant hands out while `add_exp` grants nothing.
     pub converted: Vec<ItemCount>,
 }
 
@@ -43,7 +43,7 @@ pub struct LevelLimits {
     pub world_level_limit: u32,
 }
 
-/// What `AdjustWorldLevelRsp` carries; the cooldown ends at `cd_over_secs`, Unix seconds.
+/// What `AdjustWorldLevelRsp` carries, with the cooldown ending at `cd_over_secs` in Unix seconds.
 #[derive(Debug, PartialEq, Eq)]
 pub struct AdjustOutcome {
     pub old: u32,
@@ -222,7 +222,7 @@ pub(crate) fn recheck_limits(world: &mut World, player: Entity) {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Notify {
-    /// The level's reason; the exp reason turns `AVATAR_UPGRADE` once the level moved.
+    /// The level's reason, where the exp reason turns `AVATAR_UPGRADE` once the level moved.
     Client(PropChangeReason),
     Silent,
 }
