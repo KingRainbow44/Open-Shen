@@ -122,11 +122,9 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         .as_ref()
         .map_or(WorldRole::Owner, |transfer| transfer.role);
 
-    // Step 1: Restore the saved player.
     let player = restore(cx, &mut input, role)?;
     laps.lap("restore");
 
-    // Step 2: Stamp the session, then run the first-login hooks and the offline ops.
     stamp_session(cx, &mut input, player);
     laps.lap("session and offline ops");
 
