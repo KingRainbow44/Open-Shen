@@ -91,7 +91,7 @@ impl BlockStore {
     }
 }
 
-/// 031 calls it with the owner's block rows at each login; a block already held is newer.
+/// Called with the owner's block rows at each login; a block already held is newer.
 pub fn insert_loaded_blocks(
     world: &mut World,
     blocks: Vec<(BlockId, BTreeMap<GroupId, SaveEnvelope>)>,
@@ -176,7 +176,7 @@ pub fn reset_instance_groups(world: &mut World, scene: Entity) {
     }
 }
 
-/// Official keeps the dead set on the scene, so a new dungeon scene starts without one.
+/// The dead set lives on the scene, so a new dungeon scene starts without one.
 fn forget_dead_groups(world: &mut World, scene: Entity) {
     let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
         return;
@@ -206,7 +206,7 @@ fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .get::<Group>()
         .is_some_and(|group| group.script.init_config.is_flow());
     if flow {
-        // Official `flowToBin`: the suite enters its disk again at load, so nothing else stays.
+        // The suite enters its disk again at load, so nothing else stays.
         let bin = GroupStateCompBin {
             suite: state.main,
             last_refresh_ms: records.last_refresh.0,
@@ -331,7 +331,7 @@ fn load_group_state(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 
-/// Official `monster_bin_map_`: read at load, gone once `initEntity` or `cleanBin` ran.
+/// Read at load, gone once the entities or the clean ran.
 #[derive(Component, Debug, Default)]
 pub(crate) struct SavedMonsters(pub Vec<ConfigId>);
 

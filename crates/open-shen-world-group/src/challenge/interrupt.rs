@@ -1,4 +1,4 @@
-//! Official `onDungeonInterruptChallengeReq`: the client's quit button on a running challenge.
+//! The client's quit button on a running challenge.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{DungeonInterruptChallengeReq, DungeonInterruptChallengeRsp};
@@ -14,7 +14,7 @@ use crate::challenge::{
 };
 use crate::group::Group;
 
-/// Official `InterruptButtonType` by its excel name; empty is `INTERRUPT_BUTTON_TYPE_NONE`.
+/// The button by its excel name; empty is `INTERRUPT_BUTTON_TYPE_NONE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Button {
     None,
@@ -31,7 +31,7 @@ impl Button {
         }
     }
 
-    /// Official: no button refuses everyone, a host button everyone outside their own world.
+    /// No button refuses everyone, a host button everyone outside their own world.
     fn allows(self, in_own_world: bool) -> bool {
         match self {
             Self::None => false,
@@ -41,7 +41,7 @@ impl Button {
     }
 }
 
-/// Answers every refusal with official's -1, and echoes the request's ids on success.
+/// Answers every refusal with -1, and echoes the request's ids on success.
 pub(crate) fn on_interrupt(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -108,7 +108,7 @@ fn interrupt(world: &mut World, ctx: &HandlerCtx, req: &DungeonInterruptChalleng
     Retcode::SUCC
 }
 
-/// Official `transPlayerToChallengeBeginPos`: to the group's block entry, facing as before.
+/// To the group's block entry, facing as before.
 fn trans_back(world: &mut World, player: Entity, group: Entity) {
     let Some(held) = world.get::<Group>(group) else {
         return;

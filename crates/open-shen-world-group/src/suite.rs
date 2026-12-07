@@ -30,12 +30,12 @@ pub struct SuiteState {
     pub extra: BTreeSet<u32>,
 }
 
-/// `RandomOf` is 059's `QuestSuite::Random(list)`.
+/// `RandomOf` is a quest's `QuestSuite::Random(list)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SuiteRef {
     Next,
     Index(u32),
-    /// Official `forceRandomRefresh`: no ban check, never excludes the current suite.
+    /// No ban check, never excludes the current suite.
     Random,
     RandomOf(Vec<u32>),
 }
@@ -53,7 +53,7 @@ pub enum ChestRecords {
     Clear,
 }
 
-/// Official `refreshSuiteIndex`.
+/// Picks the next suite index.
 pub(crate) fn refresh_suite_index(
     script: &GroupScript,
     state: &mut SuiteState,
@@ -162,7 +162,7 @@ pub fn refresh(
     Ok(suite)
 }
 
-/// Official `setSuite`, at once even inside Lua, where the will-refresh can only queue.
+/// At once even inside Lua, where the will-refresh can only queue.
 pub fn set_suite(
     world: &mut World,
     group: Entity,
@@ -207,7 +207,7 @@ fn finish_refresh(world: &mut World, group: Entity, suite: u32, chest: ChestReco
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.last_refresh = now;
     }
-    // Official `setSuite` and `setFlowSuite` both put the new suite in `param1`.
+    // Both set calls put the new suite in `param1`.
     let evt = ScriptEvent { param1: suite.into(), ..ScriptEvent::default() };
     let refreshed = GroupEvent::new(EventType::GroupRefresh, GroupTarget::Group(group), evt);
     raise(world, refreshed);
@@ -220,7 +220,7 @@ fn set_handling(world: &mut World, group: Entity, handling: Handling) {
     }
 }
 
-/// Official `cleanSuite`: gadgets of the new suite revert in place, the rest leaves on `REFRESH`.
+/// Gadgets of the new suite revert in place, the rest leaves on `REFRESH`.
 fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, chest: ChestRecords) {
     let kept: BTreeSet<ConfigId> = if script.init_config.is_flow() {
         script
@@ -255,7 +255,7 @@ fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, che
             .find(|gadget| gadget.config_id == config);
         match (kind, gadget, builders) {
             (MemberKind::Gadget, Some(gadget), Some(builders)) if kept.contains(&config) => {
-                // Official `revertInitState(gadget, false)` for flow: the state stays put.
+                // A flow gadget keeps its state.
                 let mut gadget = gadget.clone();
                 if script.init_config.is_flow() {
                     gadget.state = (builders.state)(world, entity).map(i64::from);
@@ -281,14 +281,14 @@ fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, che
         tides.0.clear();
     }
 
-    // Official `cleanSuite` ends in `cleanBin`: 048's saved parts and boss deaths go too.
+    // A clean ends with the bin clean: saved parts and boss deaths go too.
     let cleaned = world.resource::<GroupLoadHooks>().cleaned.clone();
     for hook in cleaned {
         hook(world, group);
     }
 }
 
-/// Official `createSuiteInitConfigEntity`: triggers, monsters, gadgets, regions, NPCs.
+/// Triggers, monsters, gadgets, regions, NPCs.
 pub(crate) fn create(world: &mut World, group: Entity, suite: u32) {
     let Some(held) = world.get::<Group>(group) else {
         return;
@@ -309,7 +309,7 @@ pub(crate) fn create(world: &mut World, group: Entity, suite: u32) {
     create_kinds(world, group, &script, suite, &kinds);
 }
 
-/// Load only: an extra suite's monsters and gadgets come from the save, as official `initEntity`.
+/// Load only: an extra suite's monsters and gadgets come from the save.
 pub(crate) fn restore_extra(world: &mut World, group: Entity, suite: u32) {
     let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
         return;
@@ -451,7 +451,7 @@ pub fn remove_extra_suite(world: &mut World, group: Entity, suite: u32) -> Resul
     drop_extra_suite(world, group, suite, RemoveMode::Silent)
 }
 
-/// As official `Group::killExtraGroupSuite`: only `LIFE_ALIVE` creatures die.
+/// Only `LIFE_ALIVE` creatures die.
 pub fn kill_extra_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
     drop_extra_suite(world, group, suite, RemoveMode::KillIfAlive)
 }
@@ -506,7 +506,7 @@ fn drop_extra_suite(
     Ok(())
 }
 
-/// Official `goToGroupSuite`: the current suite is re-armed, another one set without will-refresh.
+/// The current suite is re-armed, another one set without will-refresh.
 pub fn go_to_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
     let (script, state) = script_and_state(world, group)?;
     check_suite(&script, suite)?;
@@ -521,7 +521,7 @@ pub fn go_to_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), G
     Ok(())
 }
 
-/// Official `Group::rollback`: back to the init suite, chests forgotten; no suite history.
+/// Back to the init suite, chests forgotten; no suite history.
 pub fn go_back_suite(world: &mut World, group: Entity) -> Result<(), GroupError> {
     let (script, _) = script_and_state(world, group)?;
     let init = script.init_config;
@@ -529,14 +529,14 @@ pub fn go_back_suite(world: &mut World, group: Entity) -> Result<(), GroupError>
         return Err(GroupError::NoGoingBack(script.id));
     }
     check_suite(&script, init.suite)?;
-    // Official returns 0 even when `setSuite` fails, and only logs it.
+    // Returns 0 even when `setSuite` fails, and only logs it.
     if let Err(error) = set_suite(world, group, init.suite, ChestRecords::Clear) {
         warn!("{error}");
     }
     Ok(())
 }
 
-/// Official `goToFlowSuite` from a script: the current suite is refused.
+/// From a script: the current suite is refused.
 pub fn go_to_flow_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
     let (script, state) = script_and_state(world, group)?;
     flow_disk(&script, suite)?;
@@ -546,7 +546,7 @@ pub fn go_to_flow_suite(world: &mut World, group: Entity, suite: u32) -> Result<
     enter_flow_suite(world, group, suite)
 }
 
-/// Official `ScriptLib.SetFlowSuite`: sets the suite index only, which the next load enters.
+/// Sets the suite index only, which the next load enters.
 pub fn set_flow_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
     let (script, _) = script_and_state(world, group)?;
     flow_disk(&script, suite)?;
@@ -556,7 +556,7 @@ pub fn set_flow_suite(world: &mut World, group: Entity, suite: u32) -> Result<()
     Ok(())
 }
 
-/// Official `refreshWorldQuestFlowSuite`; `force` refreshes the current suite too.
+/// `force` refreshes the current suite too.
 pub fn refresh_world_quest_flow_suite(
     world: &mut World,
     group: Entity,
@@ -573,11 +573,11 @@ pub fn refresh_world_quest_flow_suite(
         return Ok(());
     }
 
-    // Official `setFlowSuite` cleans with `keep_chest_record` false.
+    // A flow set cleans with `keep_chest_record` false.
     set_suite(world, group, suite, ChestRecords::Clear)
 }
 
-/// Official `goToFlowSuite` with `is_init`: triggers, monsters and gadgets become the disk's.
+/// With `is_init`: triggers, monsters and gadgets become the disk's.
 pub(crate) fn enter_flow_suite(
     world: &mut World,
     group: Entity,
@@ -586,7 +586,7 @@ pub(crate) fn enter_flow_suite(
     let (script, _) = script_and_state(world, group)?;
     let disk = flow_disk(&script, suite)?;
     forget_flow_deaths(world, group, disk);
-    // Official `onVariableValueChanged` raises no event; logic state goes to entities (M3).
+    // A variable change raises no event; logic state goes to entities.
     if let Some(mut variables) = world.get_mut::<Variables>(group) {
         for (name, value) in &disk.variables {
             variables.0.insert(name.clone(), *value);
@@ -622,7 +622,7 @@ pub(crate) fn enter_flow_suite(
     Ok(())
 }
 
-/// Official `addExtraFlowSuite`: nothing goes, `policy` picks the gadgets' states.
+/// Nothing goes, `policy` picks the gadgets' states.
 pub fn add_extra_flow_suite(
     world: &mut World,
     group: Entity,
@@ -660,7 +660,7 @@ pub fn add_extra_flow_suite(
     Ok(())
 }
 
-/// Official `removeExtraFlowSuite`: members by config id, whatever their kind.
+/// Members by config id, whatever their kind.
 pub fn remove_extra_flow_suite(
     world: &mut World,
     group: Entity,
@@ -678,7 +678,7 @@ pub fn remove_extra_flow_suite(
     Ok(())
 }
 
-/// Official `killExtraFlowSuite`: triggers go first, then monsters and gadgets die if alive.
+/// Triggers go first, then monsters and gadgets die if alive.
 pub fn kill_extra_flow_suite(
     world: &mut World,
     group: Entity,
@@ -696,7 +696,7 @@ pub fn kill_extra_flow_suite(
     Ok(())
 }
 
-/// Official `clearDeletedEntityRecords` over the disk's monsters and gadgets.
+/// Forgets the deaths of the disk's monsters and gadgets.
 fn forget_flow_deaths(world: &mut World, group: Entity, disk: &SuiteDiskScript) {
     let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
         return;
@@ -711,7 +711,7 @@ fn forget_flow_deaths(world: &mut World, group: Entity, disk: &SuiteDiskScript) 
     });
 }
 
-/// Official `createTriggers`: the disk's triggers are default triggers, held by no suite.
+/// The disk's triggers are default triggers, held by no suite.
 fn add_flow_triggers(world: &mut World, group: Entity, disk: &SuiteDiskScript) {
     for name in &disk.triggers {
         let held = world
@@ -740,7 +740,7 @@ fn remove_others(world: &mut World, group: Entity, kind: MemberKind, keep: &BTre
     }
 }
 
-/// Official `createFlowGagdets`: a present gadget takes the disk state, a missing one spawns in it.
+/// A present gadget takes the disk state, a missing one spawns in it.
 fn create_flow_gadgets(
     world: &mut World,
     group: Entity,
@@ -781,7 +781,7 @@ fn create_flow_gadgets(
     }
 }
 
-/// Official `createFlowGagdets`: the disk's state, and its `platform_info` for a config route only.
+/// The disk's state, and its `platform_info` for a config route only.
 fn flow_gadget(entry: &GadgetScript, flow: &FlowGadgetScript) -> GadgetScript {
     let mut gadget = entry.clone();
     gadget.state = Some(flow.state);
@@ -789,7 +789,7 @@ fn flow_gadget(entry: &GadgetScript, flow: &FlowGadgetScript) -> GadgetScript {
         .platform
         .filter(|platform| platform.move_type == MOVING_PLATFORM_USE_CONFIG);
     if let Some(platform) = platform {
-        // A disk route 0 keeps the script's, as official `createGadget`.
+        // A disk route 0 keeps the script's.
         if platform.route_id != 0 {
             gadget.route_id = Some(platform.route_id);
         }
@@ -864,7 +864,7 @@ fn held_members(script: &GroupScript, state: &SuiteState) -> BTreeSet<(MemberKin
     held
 }
 
-/// Official `checkBanSuiteLogic`: leaving a `ban_refresh` suite waits unless `to` is the target.
+/// Leaving a `ban_refresh` suite waits unless `to` is the target.
 fn defers(script: &GroupScript, from: u32, to: u32, target: u32) -> bool {
     let banned = |suite| suite_script(script, suite).map(|suite| suite.ban_refresh);
     banned(from) == Some(true) && banned(to) == Some(false) && to != target
@@ -888,7 +888,7 @@ fn check_suite(script: &GroupScript, suite: u32) -> Result<(), GroupError> {
     }
 }
 
-/// Every flow call refuses a group whose `io_type` is not flow, as official.
+/// Every flow call refuses a group whose `io_type` is not flow.
 fn flow_disk(script: &GroupScript, suite: u32) -> Result<&SuiteDiskScript, GroupError> {
     if !script.init_config.is_flow() {
         return Err(GroupError::NotFlow(script.id));

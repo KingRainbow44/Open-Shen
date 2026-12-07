@@ -17,7 +17,7 @@ use crate::scripts::SceneScripts;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::scene_entity;
 
-/// Runtime only, as official: login hooks (quest rollbacks and starts, daily tasks) register again.
+/// Runtime only: login hooks (quest rollbacks and starts, daily tasks) register again.
 #[derive(Resource, Debug, Default)]
 pub struct DynamicGroups(BTreeMap<(SceneId, GroupId), DynamicEntry>);
 
@@ -47,7 +47,7 @@ impl DynamicGroups {
 /// How an unregistered group that is still loaded goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unload {
-    /// Official forced unload: it goes at once.
+    /// A forced unload: it goes at once.
     Now,
     /// It stays loaded and valid until out of range, and no save keeps it.
     WhenOutOfRange,
@@ -71,7 +71,7 @@ pub fn register_dynamic_group(
     }
 
     let mut dynamic = world.resource_mut::<DynamicGroups>();
-    // Official skips a duplicate, so the first revise level stays and nothing reloads.
+    // A duplicate is skipped, so the first revise level stays and nothing reloads.
     if let Some(entry) = dynamic.0.get_mut(&(scene, group)) {
         entry.owners.insert(uid);
         return Ok(());
@@ -100,7 +100,7 @@ pub fn register_dynamic_group(
     Ok(())
 }
 
-/// Once no owner holds it, the group's save goes (official `clearGroupBin`).
+/// Once no owner holds it, the group's save goes.
 pub fn unregister_dynamic_group(
     world: &mut World,
     uid: Uid,
@@ -119,7 +119,7 @@ pub fn unregister_dynamic_group(
         }
         dynamic.0.remove(&(scene, group));
     }
-    // Official clears an unregistered `dynamic_load` group too: a login reset has no entry.
+    // An unregistered `dynamic_load` group is cleared too: a login reset has no entry.
     clear_group_bin(world, scene, group);
 
     let Some(scene_entity) = scene_entity(world, scene) else {
@@ -135,13 +135,13 @@ pub fn unregister_dynamic_group(
         }
     }
 
-    // Official reloads only a forced unregister; the other waits for the next reload.
+    // Only a forced unregister reloads; the other waits for the next reload.
     if unload == Unload::Now {
         reload_scene(world, scene_entity);
     }
 }
 
-/// A home world's login replays its owner's big world registrations; official keeps those apart.
+/// A home world's login replays its owner's big world registrations, kept apart.
 fn of_other_world(world: &World, scene: SceneId) -> bool {
     if scene_entity(world, scene).is_some() {
         return false;
@@ -160,14 +160,14 @@ fn is_dynamic_load(world: &World, scene: SceneId, group: GroupId) -> bool {
         .is_some_and(|(_, entry)| entry.dynamic_load)
 }
 
-/// Official `afterPlayerLogin`: a saved `dynamic_load` group nobody registered loses its save.
+/// A saved `dynamic_load` group nobody registered loses its save.
 pub fn clear_unregistered_dynamic_saves(world: &mut World) {
     let Some(scripts) = world.get_resource::<SceneScripts>() else {
         return;
     };
     let store = world.resource::<BlockStore>();
     let dynamic = world.resource::<DynamicGroups>();
-    // By group id alone, as official `getSceneIdByGroupId`: a block save names no scene.
+    // By group id alone: a block save names no scene.
     let registered = |group: &GroupId| dynamic.0.keys().any(|(_, held)| held == group);
 
     let mut stale = Vec::new();
@@ -219,7 +219,7 @@ pub(crate) fn drop_registrations(world: &mut World, player: Entity) {
     }
 }
 
-/// 060's `RegisterDailyTaskGroups`: dynamic groups owned by the uid.
+/// Dynamic groups owned by the uid.
 pub fn register_daily_task_groups(
     world: &mut World,
     uid: Uid,
@@ -259,7 +259,7 @@ const LAST_PATTERN_GROUP_ID: u32 = 9999;
 
 const PATTERN_PREFIX: &str = "RandTask/pattern_";
 
-/// Official `loadAllPatternGroupScriptConfig`: each `RandTask/pattern_<id>.lua` among `paths`.
+/// Each `RandTask/pattern_<id>.lua` among `paths`.
 pub fn load_pattern_scripts<'a>(
     vm: &mut Vm,
     paths: impl IntoIterator<Item = &'a str>,
@@ -269,7 +269,7 @@ pub fn load_pattern_scripts<'a>(
         let Some(pattern_id) = pattern_id(path) else {
             continue;
         };
-        // 019 logs a failed load once per path.
+        // A failed load is logged once per path.
         let Ok(script) = vm.load_group_at(GroupId(pattern_id), path) else {
             continue;
         };
@@ -292,7 +292,7 @@ pub fn load_pattern_scripts<'a>(
     PatternScripts(Arc::new(patterns))
 }
 
-/// `RandTask/pattern_<id>.lua`, official's `^pattern_(\d+).lua$` in that folder.
+/// `RandTask/pattern_<id>.lua`, matching `^pattern_(\d+).lua$` in that folder.
 fn pattern_id(path: &str) -> Option<u32> {
     let digits = path.strip_prefix(PATTERN_PREFIX)?.strip_suffix(".lua")?;
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -302,7 +302,7 @@ fn pattern_id(path: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
-/// Official's pattern group info: block 0 at the origin, never dynamic.
+/// A pattern group sits in block 0 at the origin, never dynamic.
 fn pattern_entry(id: GroupId) -> BlockGroupEntry {
     BlockGroupEntry {
         id,
@@ -335,7 +335,7 @@ pub struct PatternPlace {
     pub revise_level: u32,
 }
 
-/// Official `createPatternGroup`; a parent quest of 0 owns nothing, so it is never refused.
+/// A parent quest of 0 owns nothing, so it is never refused.
 pub fn create_pattern_group(
     world: &mut World,
     scene: Entity,
@@ -370,7 +370,7 @@ pub fn create_pattern_group(
     Ok(GroupId(id))
 }
 
-/// Official `findPatternGroupByParentQuest`: one live group per parent and pattern, none for 0.
+/// One live group per parent and pattern, none for 0.
 pub fn find_pattern_group(
     world: &World,
     scene: Entity,
@@ -390,7 +390,7 @@ pub fn find_pattern_group(
         .map(|held| held.key.group)
 }
 
-/// Official `removePatternGroup`; the id is free again once the unload finishes.
+/// The id is free again once the unload finishes.
 pub fn remove_pattern_group(world: &mut World, scene: Entity, group: GroupId) {
     let key = GroupKey { scene, group };
     let Some(loaded) = world.resource::<PatternGroupIndex>().get(key) else {
@@ -400,7 +400,7 @@ pub fn remove_pattern_group(world: &mut World, scene: Entity, group: GroupId) {
     unload_group(world, loaded, UnloadReason::Unregistered);
 }
 
-/// Official `genPatternGroupId`: one past `last`, 9999 wrapping to 1, skipping live ids.
+/// One past `last`, 9999 wrapping to 1, skipping live ids.
 fn next_pattern_id(last: u32, live: impl Fn(u32) -> bool) -> Option<u32> {
     let mut id = last;
     for _ in 0..LAST_PATTERN_GROUP_ID {

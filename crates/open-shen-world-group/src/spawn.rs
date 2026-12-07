@@ -36,11 +36,11 @@ pub struct SpawnSpec<'a> {
 
 pub enum SpawnSource<'a> {
     Monster(&'a MonsterScript),
-    /// A `ScriptLib` create (official `is_from_script`); `born` NONE keeps the default.
+    /// A `ScriptLib` create; `born` NONE keeps the default.
     ScriptMonster {
         script: &'a MonsterScript,
         born: MonsterBornType,
-        /// Official `MonsterParam.level_route_id`, a client-walked level route; 0 for none.
+        /// A client-walked level route; 0 for none.
         level_route_id: u32,
     },
     Gadget(&'a GadgetScript),
@@ -49,7 +49,7 @@ pub enum SpawnSource<'a> {
         script: &'a MonsterScript,
         tide: u32,
     },
-    /// A pool tide's monster, bound to a group point; official sets no `is_from_script`.
+    /// A pool tide's monster, bound to a group point; not marked as script-made.
     PoolMonster(&'a MonsterScript),
     Region(&'a RegionScript),
 }
@@ -84,14 +84,14 @@ pub enum SpawnError {
 #[derive(Resource, Clone, Copy)]
 pub struct MemberBuilders {
     pub spawn: fn(&mut World, &SpawnSpec) -> Result<Entity, SpawnError>,
-    /// False when it cannot revert in place, as official `revertInitState`'s -1; it is rebuilt.
+    /// False when it cannot revert in place; it is rebuilt.
     pub revert: fn(&mut World, Entity, &GadgetScript) -> bool,
     pub remove: fn(&mut World, Entity, RemoveMode),
-    /// Whether `KillIfAlive` kills it; official kills only a `LIFE_ALIVE` creature with HP.
+    /// Whether `KillIfAlive` kills it; only a `LIFE_ALIVE` creature with HP dies.
     pub alive: fn(&World, Entity) -> bool,
     /// A gadget's state, `None` for anything else.
     pub state: fn(&World, Entity) -> Option<u32>,
-    /// Official `Gadget::setState`; the current state is a no-op.
+    /// The current state is a no-op.
     pub set_state: fn(&mut World, Entity, u32),
     /// A monster route's point array and point id at a reach event index, for `PLATFORM_ARRIVAL`.
     pub arrival_point: fn(&World, Entity, i64) -> Option<(u32, u32)>,
@@ -100,7 +100,7 @@ pub struct MemberBuilders {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemoveMode {
     Silent,
-    /// `Silent`, but leaving with `VISION_REFRESH`, as official `cleanSuite`.
+    /// `Silent`, but leaving with `VISION_REFRESH`.
     Refresh,
     /// Dies when `MemberBuilders::alive` says so, no drops; anything else leaves, no death.
     Kill,
@@ -136,7 +136,7 @@ pub fn spawn_member(
     build(world, spec)
 }
 
-/// `spawn_member` in the group's scene, its `SGV_` values in the appear as official's create param.
+/// `spawn_member` in the group's scene, its `SGV_` values in the appear.
 pub fn spawn_member_with_values(
     world: &mut World,
     group: Entity,
@@ -207,7 +207,7 @@ fn placeholder(
 
     let from = FromGroup { group, group_id, config_id, kind };
     let mut entity = world.spawn((from, SpawnRoom(room_of(source))));
-    // Official `Group::createNpc` and `createRegion` pass no `group_vision_type`.
+    // An NPC and a region carry no `group_vision_type`.
     let typed = matches!(kind, MemberKind::Monster | MemberKind::Gadget);
     if typed && vision_type != 0 {
         entity.insert(GroupVisionType(vision_type));
@@ -237,7 +237,7 @@ fn build(world: &mut World, spec: SpawnSpec) -> Result<Entity, GroupError> {
     if let Some(mut members) = world.get_mut::<GroupMembers>(spec.group) {
         members.0.insert(key, spawned);
     }
-    // Official `createMonster` and `createGadget` drop the dead record on every create.
+    // The dead record is dropped on every create.
     if let Some(mut records) = world.get_mut::<GroupRecords>(spec.group) {
         records.dead.remove(&key);
     }
@@ -318,7 +318,7 @@ fn config_of(source: &SpawnSource) -> ConfigId {
     }
 }
 
-/// Official `Group::create*` copy the config's `room_id`; a region's is not parsed yet.
+/// Copies the config's `room_id`; a region's is not parsed yet.
 fn room_of(source: &SpawnSource) -> u32 {
     match source {
         SpawnSource::Monster(script)

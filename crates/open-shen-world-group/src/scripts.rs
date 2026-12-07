@@ -17,7 +17,7 @@ use crate::consts::{EventType, RegionShape};
 use crate::load::GroupLoadConfig;
 use crate::oneoff_gather::OneoffGatherPoints;
 
-/// Official `rewriteGridMapBeginPosAndSize` snaps the mesh origin in steps of this.
+/// The mesh origin snaps in steps of this.
 const MESH_UNIT_M: f32 = 1000.0;
 
 /// The levels with a load mesh, in mesh order; Nearby and SuperNearby have none.
@@ -28,7 +28,7 @@ const MESH_LEVELS: [VisionLevel; 4] = [
     VisionLevel::Super,
 ];
 
-/// Remote's index in `MESH_LEVELS`, the mesh official files one-off gather points in.
+/// Remote's index in `MESH_LEVELS`, the mesh one-off gather points are filed in.
 pub(crate) const REMOTE_MESH: usize = 2;
 
 const MISSING_BLOCK_SCENES_SHOWN: usize = 10;
@@ -66,7 +66,7 @@ pub struct MemberLevels {
     pub gadgets: HashMap<GadgetId, RowLevel>,
 }
 
-/// Official `static_group_load_mesh_vec`: per mesh level, the groups to load around each cell.
+/// Per mesh level, the groups to load around each cell.
 #[derive(Clone, Debug)]
 pub struct GroupLoadMesh {
     origin: Vec2,
@@ -76,7 +76,7 @@ pub struct GroupLoadMesh {
 }
 
 impl GroupLoadMesh {
-    /// Official `rewriteGridMapBeginPosAndSize`, `initStaticGroupLoadMesh`, `calGroupLoadGrid`.
+    /// Snaps the origin, builds the meshes and fills each group's load grid.
     pub fn build(
         scene: &SceneScript,
         groups: &[(BlockGroupEntry, Arc<GroupScript>)],
@@ -104,7 +104,7 @@ impl GroupLoadMesh {
         mesh
     }
 
-    /// Official `getCoordinate`: (pos - origin) / width, truncated toward zero.
+    /// (pos - origin) / width, truncated toward zero.
     pub fn coordinate(&self, mesh: usize, pos: Vec2) -> Cell {
         let width = self.widths[mesh] as f32;
         Cell {
@@ -113,7 +113,7 @@ impl GroupLoadMesh {
         }
     }
 
-    /// Official `getLoadGroupIdVecFromPos`; may repeat an id across levels.
+    /// May repeat an id across levels.
     pub fn groups_at(&self, pos: Vec2) -> Vec<GroupId> {
         let mut groups = Vec::new();
         for mesh in 0..MESH_LEVELS.len() {
@@ -128,12 +128,12 @@ impl GroupLoadMesh {
         groups
     }
 
-    /// Official `isCoordinateChanged`: Normal and LittleRemote coordinates only.
+    /// Normal and LittleRemote coordinates only.
     pub fn coordinate_changed(&self, last: Vec2, new: Vec2) -> bool {
         (0..2).any(|mesh| self.coordinate(mesh, last) != self.coordinate(mesh, new))
     }
 
-    /// The Normal cell holding `pos`; none off the map, where official's weather grid has none.
+    /// The Normal cell holding `pos`; none off the map, where the weather grid has none.
     pub fn normal_cell(&self, pos: Vec2) -> Option<MeshCell> {
         let cell = self.coordinate(0, pos);
         if !self.in_map(0, cell) {
@@ -150,7 +150,7 @@ impl GroupLoadMesh {
         Some(MeshCell { low, high })
     }
 
-    /// Official `Mesh::getGrid`: `ceil(size / width)` cells per axis from the origin.
+    /// `ceil(size / width)` cells per axis from the origin.
     pub(crate) fn in_map(&self, mesh: usize, cell: Cell) -> bool {
         let (columns, rows) = self.grid(mesh);
         (0..columns).contains(&cell.x) && (0..rows).contains(&cell.z)
@@ -164,7 +164,7 @@ impl GroupLoadMesh {
         )
     }
 
-    /// Official `fillGroupToLoadMesh`; every scripted group sits in the Normal mesh (no pools).
+    /// Every scripted group sits in the Normal mesh (no pools).
     fn fill(
         &mut self,
         entry: &BlockGroupEntry,
@@ -213,7 +213,7 @@ impl GroupLoadMesh {
         self.rect(mesh, center, center, radius)
     }
 
-    /// Official `calGroupLoadGrid` for a region: its bounds plus 1 m, then one cell around.
+    /// A region's bounds plus 1 m, then one cell around.
     fn region_cells(&self, mesh: usize, region: &RegionScript) -> Option<CellRect> {
         let (center, half) = region_bounds(region)?;
         let min = self.coordinate(
@@ -241,7 +241,7 @@ impl GroupLoadMesh {
         (min.x <= max.x && min.z <= max.z).then_some(CellRect { min, max })
     }
 
-    /// Pushes `group` once into every cell the rects cover, as official's `back()` check does.
+    /// Pushes `group` once into every cell the rects cover.
     fn push_union(&mut self, mesh: usize, rects: &[CellRect], group: GroupId) {
         let first = rects.iter().map(|rect| rect.min.x).min();
         let last = rects.iter().map(|rect| rect.max.x).max();
@@ -279,7 +279,7 @@ struct CellRect {
     max: Cell,
 }
 
-/// Official `rewriteGridMapBeginPosAndSize` on one axis.
+/// Snaps one axis.
 fn snap(begin: f32, anchor: f32) -> f32 {
     let origin = anchor + ((begin - anchor) / MESH_UNIT_M).trunc() * MESH_UNIT_M;
     if origin > begin {
@@ -289,7 +289,7 @@ fn snap(begin: f32, anchor: f32) -> f32 {
     }
 }
 
-/// Official `getGridLoadRange`: the level's range over the mesh width, rounded down, at least 1.
+/// The level's range over the mesh width, rounded down, at least 1.
 fn load_range(table: &VisionTable, level: VisionLevel, mesh_width: u32) -> i32 {
     let range = table.get(level).range_m / mesh_width.max(1);
     i32::try_from(range).unwrap_or(i32::MAX).max(1)

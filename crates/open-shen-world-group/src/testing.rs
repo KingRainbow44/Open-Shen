@@ -219,7 +219,7 @@ fn test_set_state(world: &mut World, entity: Entity, state: u32) {
         .push(format!("state {config} {state}"));
 }
 
-/// Monsters live, gadgets have no HP, as in the official server.
+/// Monsters live, gadgets have no HP.
 fn test_alive(world: &World, entity: Entity) -> bool {
     world
         .get::<FromGroup>(entity)
@@ -325,7 +325,7 @@ pub(crate) struct Setup<'a> {
     pub config: GroupLoadConfig,
     pub levels: MemberLevels,
     pub world: WorldKind,
-    /// 040's layout begin, so its sight cells can sit apart from the load mesh's.
+    /// The layout begin, so the sight cells can sit apart from the load mesh's.
     pub layout_begin: Vec2,
     /// Scene 3's `SceneNpcBorn` groups and the suites their entries list.
     pub npc_born: &'a [(u32, &'a [u32])],

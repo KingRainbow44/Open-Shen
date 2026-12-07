@@ -1,4 +1,4 @@
-//! Father and child challenges: official `createFatherChallenge` and its family.
+//! Father and child challenges.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::Uid;
@@ -18,7 +18,7 @@ pub struct ChildPoints {
     pub fail: u32,
 }
 
-/// Official `createFatherChallenge`: the father waits for `start_father`.
+/// Creates a father that waits for `start_father`.
 pub fn create_father(
     world: &mut World,
     group: Entity,
@@ -43,8 +43,9 @@ pub fn create_father(
     Ok(())
 }
 
-/// Official `attachChildChallenge`; a child of a running father begins at once.
-#[allow(clippy::too_many_arguments)] // official's own argument list, one per script argument
+/// Attaches a child; a child of a running father begins at once.
+// One argument per script argument, so the list stays long.
+#[allow(clippy::too_many_arguments)]
 pub fn attach_child(
     world: &mut World,
     group: Entity,
@@ -96,7 +97,7 @@ pub fn attach_child(
     Ok(())
 }
 
-/// Official `startFatherChallenge`: the father's conditions, then every attached child.
+/// Starts the father's conditions, then every attached child.
 pub fn start_father(
     world: &mut World,
     group: Entity,
@@ -146,7 +147,7 @@ pub fn start_father(
     Ok(())
 }
 
-/// Official `modifyFatherChallengeProperty`, on the father's own conditions.
+/// Modifies a property on the father's own conditions.
 pub fn modify_father(
     world: &mut World,
     group: Entity,
@@ -169,7 +170,7 @@ pub fn modify_father(
     Ok(())
 }
 
-/// Official `onChildSettle`: the father's `ChildSucc` and `ChildFail` count the child's points.
+/// The father's `ChildSucc` and `ChildFail` count the child's points.
 pub(crate) fn on_child_settle(world: &mut World, group: Entity, child: &Challenge, success: bool) {
     let father = ChallengeIndex(child.father_index);
     let (succ_points, fail_points) = (child.succ_points, child.fail_points);
@@ -178,7 +179,7 @@ pub(crate) fn on_child_settle(world: &mut World, group: Entity, child: &Challeng
     });
 }
 
-/// Official `startAllChildren` for one child: rebuilt from its kept params, then begun.
+/// Rebuilds a child from its kept params, then begins it.
 fn start_child(world: &mut World, group: Entity, father: ChallengeIndex, index: ChallengeIndex) {
     let Some(mut child) = slots(world, group)
         .and_then(|slots| slots.get(index))

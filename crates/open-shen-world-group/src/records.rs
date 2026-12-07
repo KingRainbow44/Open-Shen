@@ -19,20 +19,20 @@ pub struct GroupRecords {
     pub oneoff_dead: BTreeMap<(MemberKind, ConfigId), u32>,
     pub opened_chests: BTreeSet<ConfigId>,
     pub gather_refresh: BTreeMap<ConfigId, UnixMillis>,
-    /// Official `group_refresh_time_map_`: the time a day-begin save type's points count from.
+    /// The time a day-begin save type's points count from.
     pub gather_save_refresh: BTreeMap<GatherSaveType, UnixMillis>,
     /// Saved trigger counts by trigger config id, taken when the trigger is added again.
     pub trigger_counts: BTreeMap<ConfigId, u32>,
     pub last_refresh: UnixMillis,
     pub revise_level: u32,
-    /// Official `Group::is_replaceable_` and `replaceable_version_`.
+    /// Whether the group is replaceable, with the version it was set at.
     pub is_replaceable: bool,
     pub replaceable_version: u32,
 }
 
-/// Official: a save keeps its flag only past the entry's version, or under `new_bin_only`.
+/// A save keeps its flag only past the entry's version, or under `new_bin_only`.
 pub(crate) fn replaceable(entry: Option<Replaceable>, saved: Option<(bool, u32)>) -> (bool, u32) {
-    // Official stores the entry's version + 1, so a flag set after this load outlives the entry.
+    // Stores the entry's version + 1, so a flag set after this load outlives the entry.
     match (entry, saved) {
         (Some(entry), Some((_, version))) if !entry.new_bin_only && version <= entry.version => {
             (entry.value, entry.version.saturating_add(1))
@@ -108,7 +108,7 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
     }
 }
 
-/// Official `onGroupGadgetDieEvent` order: a one-off is recorded at the kill, before it settles.
+/// A one-off is recorded at the kill, before it settles.
 pub fn record_oneoff_death(world: &mut World, from: FromGroup) {
     let Some(group_ref) = world.get::<Group>(from.group) else {
         return;
@@ -128,7 +128,7 @@ pub fn record_oneoff_death(world: &mut World, from: FromGroup) {
     }
 }
 
-/// Official `addDeletedEntityRecord`: only a monster or gadget of the current suite is kept dead.
+/// Only a monster or gadget of the current suite is kept dead.
 pub fn record_deleted(world: &mut World, from: FromGroup) {
     let Some(group) = world.get::<Group>(from.group) else {
         return;
@@ -145,7 +145,7 @@ pub fn record_deleted(world: &mut World, from: FromGroup) {
     }
 }
 
-/// Official `isInitConfigId`; a flow group's disk number indexes `suites` there too.
+/// A flow group's disk number indexes `suites` there too.
 fn is_init_config(script: &GroupScript, suite: u32, from: FromGroup) -> bool {
     if script.init_config.suite == 0 {
         return false;
@@ -160,7 +160,7 @@ fn is_init_config(script: &GroupScript, suite: u32, from: FromGroup) -> bool {
     }
 }
 
-/// `None` when the script has no such monster or gadget; 017's viewpoint overlay adds gadgets.
+/// `None` when the script has no such monster or gadget; the viewpoint overlay adds gadgets.
 fn script_oneoff(world: &World, script: &GroupScript, from: FromGroup) -> Option<bool> {
     match from.kind {
         MemberKind::Monster => script
@@ -177,7 +177,7 @@ fn script_oneoff(world: &World, script: &GroupScript, from: FromGroup) -> Option
     }
 }
 
-/// Every viewpoint is one-off, against the scripts that leave some without `isOneoff` (048).
+/// Every viewpoint is one-off, against the scripts that leave some without `isOneoff`.
 fn overlay_oneoff(world: &World, from: FromGroup) -> bool {
     world
         .resource::<GameData>()
@@ -187,7 +187,7 @@ fn overlay_oneoff(world: &World, from: FromGroup) -> bool {
         .contains(from.group_id, from.config_id)
 }
 
-/// No living monster and no running tide (047 and 050).
+/// No living monster and no running tide.
 pub fn group_cleared(world: &World, group: Entity) -> bool {
     let monsters = world
         .get::<GroupMembers>(group)

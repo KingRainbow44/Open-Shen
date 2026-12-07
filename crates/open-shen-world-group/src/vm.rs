@@ -25,7 +25,7 @@ pub struct ScriptInputs {
 #[derive(Resource)]
 pub struct ScriptVm(pub Vm);
 
-/// The running trigger call; 053's bindings read it instead of the Lua `context` table.
+/// The running trigger call; the bindings read it instead of the Lua `context` table.
 #[derive(Resource, Clone, Debug)]
 pub struct CurrentCall {
     pub scene: Entity,
@@ -36,7 +36,7 @@ pub struct CurrentCall {
     pub source_eid: Option<EntityId>,
     pub target_eid: Option<EntityId>,
     pub function: Arc<str>,
-    /// The trigger whose condition or action runs, official `ScriptContext::trigger_wtr`.
+    /// The trigger whose condition or action runs.
     pub trigger: Arc<str>,
 }
 
@@ -89,7 +89,7 @@ pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError> {
         .collect();
     world.insert_resource(ScriptVm(vm));
     for group in active {
-        // 019 logs a failed load once per path.
+        // A failed load is logged once per path.
         let _ = load_chunk(world, group);
     }
     Ok(())

@@ -11,7 +11,7 @@ use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::{Group, GroupMembers, MemberKind};
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
 
-/// Official `checkAndAddTideMonster` caps one refill at this many spawns.
+/// One refill spawns at most this many.
 const MAX_SPAWNS_PER_FILL: usize = 100;
 
 /// By tide index.
@@ -42,11 +42,11 @@ pub enum TideState {
 pub(crate) struct TidePlan {
     pub configs: Vec<ConfigId>,
     pub next: usize,
-    /// Official finishes once the total has spawned and the live count is below `min_alive`.
+    /// Set once the total has spawned and the live count is below `min_alive`.
     pub finish: bool,
 }
 
-/// Official `checkAndAddTideMonster`: round robin past ids live monsters hold; total 0 is endless.
+/// Round robin past ids live monsters hold; total 0 is endless.
 pub(crate) fn tide_spawn_plan(tide: &MonsterTide, taken: &BTreeSet<ConfigId>) -> TidePlan {
     let mut plan = TidePlan {
         configs: Vec::new(),
@@ -92,7 +92,7 @@ fn next_free_config(
         })
 }
 
-/// Official `addMonsterTide`; official deletes a finished tide once its last monster is gone.
+/// A finished tide is deleted once its last monster is gone.
 pub fn start_tide(
     world: &mut World,
     group: Entity,
@@ -138,7 +138,7 @@ pub fn resume_tide(world: &mut World, group: Entity, index: u32) -> bool {
     resumed
 }
 
-/// Official `finishMonsterTide`: false for no held tide or one already finished.
+/// False for no held tide or one already finished.
 pub fn finish_tide(world: &mut World, group: Entity, index: u32, end_type: i32) -> bool {
     let Some(mut tides) = world.get_mut::<MonsterTides>(group) else {
         return false;
@@ -164,7 +164,7 @@ pub fn finish_tide(world: &mut World, group: Entity, index: u32, end_type: i32) 
     true
 }
 
-/// Official `delMonsterTide`: false for no held tide; live members leave with `VISION_MISS`.
+/// False for no held tide; live members leave with `VISION_MISS`.
 pub fn kill_tide(world: &mut World, group: Entity, index: u32) -> bool {
     let Some(mut tides) = world.get_mut::<MonsterTides>(group) else {
         return false;
@@ -180,7 +180,7 @@ pub fn kill_tide(world: &mut World, group: Entity, index: u32) -> bool {
     true
 }
 
-/// Official deletes a finished tide once its last member is gone.
+/// A finished tide is deleted once its last member is gone.
 fn held(tide: &MonsterTide) -> bool {
     tide.state != TideState::Finished || !tide.alive.is_empty()
 }
@@ -298,7 +298,7 @@ fn fill(world: &mut World, group: Entity, index: u32) {
     }
 }
 
-/// Official `findEntityByConfigId<Monster>`: ids a live monster member holds, a tide's own too.
+/// Ids a live monster member holds, a tide's own too.
 pub(crate) fn live_monster_configs(world: &World, group: Entity) -> BTreeSet<ConfigId> {
     world
         .get::<GroupMembers>(group)

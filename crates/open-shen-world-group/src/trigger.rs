@@ -15,7 +15,7 @@ use crate::vm::{ErrorThrottle, TriggerCall, call_action, call_condition};
 
 #[derive(Component, Debug, Default)]
 pub struct TriggerTable {
-    /// Names in byte order, as official.
+    /// Names in byte order.
     by_event: BTreeMap<EventType, BTreeSet<String>>,
     slots: HashMap<String, TriggerSlot>,
 }
@@ -97,7 +97,7 @@ impl TriggerTable {
         }
     }
 
-    /// Official deletes triggers by name, so a default one `keep` refuses stops being held.
+    /// Deletes triggers by name, so a default one `keep` refuses stops being held.
     pub(crate) fn drop_defaults(&mut self, keep: impl Fn(&str) -> bool) {
         let mut gone = Vec::new();
         for (name, slot) in &mut self.slots {
@@ -110,12 +110,12 @@ impl TriggerTable {
         }
     }
 
-    /// Official `delTrigger`: by name, whichever suites hold it.
+    /// By name, whichever suites hold it.
     pub(crate) fn delete(&mut self, name: &str) {
         self.remove(name);
     }
 
-    /// Official `clearTriggers(keep)`: every trigger `keep` refuses goes by name.
+    /// Every trigger `keep` refuses goes by name.
     pub(crate) fn retain(&mut self, keep: impl Fn(&str) -> bool) {
         let gone: Vec<String> = self
             .slots
@@ -152,7 +152,7 @@ impl TriggerTable {
     }
 }
 
-/// Official `Group::addDefaultTrigger`: a script trigger by name, held by no suite, count 0.
+/// A script trigger by name, held by no suite, count 0.
 pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Result<(), GroupError> {
     let held = world
         .get::<Group>(group)
@@ -182,7 +182,7 @@ pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Resu
 /// The suite a default trigger is held by: none, so it goes only by name (`drop_defaults`).
 const NO_SUITE: u32 = 0;
 
-/// Official `isTriggerEventMatch` and `isRegionEventMatch`.
+/// Whether the event matches a trigger or region source.
 pub(crate) fn matches_source(kind: EventType, source: &str, evt: &ScriptEvent) -> bool {
     match kind {
         EventType::EnterRegion | EventType::LeaveRegion => match source {
@@ -194,7 +194,7 @@ pub(crate) fn matches_source(kind: EventType, source: &str, evt: &ScriptEvent) -
     }
 }
 
-/// Official `internalHandleEvent`: every condition runs before the first action; returns fires.
+/// Every condition runs before the first action; returns fires.
 pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<u32, GroupError> {
     let collected = collect(world, group, event)?;
     let mut fired = 0;

@@ -1,4 +1,4 @@
-//! 045's `ServerLuaTriggerEvent` executor, official `Scene::handleAbilityLuaTriggerEvent`.
+//! Runs the group Lua an ability's `ServerLuaTriggerEvent` names.
 
 use std::collections::BTreeSet;
 
@@ -26,7 +26,7 @@ pub struct CurPlayGroups {
     pub scene_play: Option<fn(&World, Entity) -> BTreeSet<GroupId>>,
 }
 
-/// Official `getLuaCallScriptAndCtxVec`'s groups for the three current-play types, none otherwise.
+/// The groups the three current-play call types name, none otherwise.
 pub fn cur_play_groups(
     world: &mut World,
     scene: Entity,
@@ -61,7 +61,7 @@ pub(crate) fn install(world: &mut World) {
     }
 }
 
-/// `EVENT_LUA_NOTIFY` on each group the call type names, run now as official `handleEvent`.
+/// `EVENT_LUA_NOTIFY` on each group the call type names, run now.
 fn server_lua_trigger_event(
     world: &mut World,
     ctx: &ExecCtx,
@@ -102,7 +102,7 @@ fn server_lua_trigger_event(
     Ok(())
 }
 
-/// Official `getLuaCallScriptAndCtxVec`'s groups; `CurRogueBossGroup` and 7.2's newer types none.
+/// The groups the call type names; `CurRogueBossGroup` and 7.2's newer types name none.
 fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Vec<Entity> {
     let src = if config.is_target {
         ctx.target
@@ -156,7 +156,7 @@ fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Ve
     }
 }
 
-/// Official `Gadget::getScript`: the gadget's `GadgetController` row names a controller.
+/// Whether the gadget's `GadgetController` row names a controller.
 fn has_controller(world: &World, src: Entity) -> bool {
     let Some(gadget_id) = world
         .get_resource::<LuaCallHooks>()
@@ -172,13 +172,13 @@ fn has_controller(world: &World, src: Entity) -> bool {
         .is_some_and(|row| row.controller().is_some())
 }
 
-/// Official `Entity::getGroup`: none once the group is gone.
+/// The member's group; none once the group is gone.
 fn group_of(world: &World, member: Entity) -> Option<Entity> {
     let group = world.get::<FromGroup>(member)?.group;
     world.get::<Group>(group).map(|_| group)
 }
 
-/// Official `Scene::findGroup` in the ability entity's scene, which may load the group.
+/// Each id's group in the ability entity's scene, which may load the group.
 fn specific_groups(world: &mut World, entity: Entity, ids: &[u32]) -> Vec<Entity> {
     let Some(scene) = world.get::<InScene>(entity).map(|in_scene| in_scene.scene) else {
         return Vec::new();

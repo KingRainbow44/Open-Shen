@@ -16,7 +16,7 @@ pub struct OriginOwner {
     pub config_id: ConfigId,
 }
 
-/// Official `origin_owner_config_id_`: a force clean group's member is its own origin.
+/// A force clean group's member is its own origin.
 pub fn origin_owner(world: &World, entity: Entity) -> Option<OriginOwner> {
     let Some(from) = world.get::<FromGroup>(entity) else {
         return world.get::<OriginOwner>(entity).copied();
@@ -29,10 +29,10 @@ pub fn origin_owner(world: &World, entity: Entity) -> Option<OriginOwner> {
         .then_some(OriginOwner { group: from.group, config_id: from.config_id })
 }
 
-/// Official `addSubEntityIdToOriginOwnerMap` clears an origin holding more than this first.
+/// An origin holding more than this is cleared first.
 const MAX_ORIGIN_SUB_ENTITIES: usize = 100;
 
-/// Official `EntityMgr` create: a groupless entity takes its owner's origin.
+/// A groupless entity takes its owner's origin.
 pub fn inherit_origin_owner(world: &mut World, entity: Entity, owner: Entity) {
     if world.get::<FromGroup>(entity).is_some() {
         return;
@@ -48,7 +48,7 @@ pub fn inherit_origin_owner(world: &mut World, entity: Entity, owner: Entity) {
     world.entity_mut(entity).insert(origin);
 }
 
-/// Official `delSubEntityIdByOriginOwnerConfigId`; a group without the flag keeps them.
+/// A group without the flag keeps them.
 pub fn del_sub_entities(world: &mut World, group: Entity, config_id: ConfigId) {
     let flagged = world.get::<Group>(group);
     if !flagged.is_some_and(|held| held.entry.force_clean_sub_entity) {
@@ -59,7 +59,7 @@ pub fn del_sub_entities(world: &mut World, group: Entity, config_id: ConfigId) {
     despawn_entities(world, &subs, MISS);
 }
 
-/// The live entities holding `origin`, in entity id order as official's `std::set`.
+/// The live entities holding `origin`, in entity id order.
 fn sub_entities(world: &mut World, origin: OriginOwner) -> Vec<Entity> {
     let mut subs: Vec<(u32, Entity)> = world
         .query::<(Entity, &OriginOwner, &InScene)>()

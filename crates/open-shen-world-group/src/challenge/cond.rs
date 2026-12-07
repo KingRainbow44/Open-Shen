@@ -1,10 +1,10 @@
-//! One challenge condition per official `ChallengeCondition` class, as pure state.
+//! One challenge condition per kind, as pure state.
 
 use open_shen_world_combat::ReactionType;
 
 use crate::challenge::kind::{CondKind, CondSpec};
 
-/// Official `CrystallizeFire` to `CrystallizeIce`, in the order of the include params.
+/// `CrystallizeFire` to `CrystallizeIce`, in the order of the include params.
 const CRYSTALLIZE: [ReactionType; 4] = [
     ReactionType::CRYSTALLIZE_FIRE,
     ReactionType::CRYSTALLIZE_WATER,
@@ -12,7 +12,7 @@ const CRYSTALLIZE: [ReactionType; 4] = [
     ReactionType::CRYSTALLIZE_ICE,
 ];
 
-/// Official `SwirlFire` to `SwirlIce`, in the order of the include params.
+/// `SwirlFire` to `SwirlIce`, in the order of the include params.
 const SWIRL: [ReactionType; 4] = [
     ReactionType::SWIRL_FIRE,
     ReactionType::SWIRL_WATER,
@@ -20,7 +20,7 @@ const SWIRL: [ReactionType; 4] = [
     ReactionType::SWIRL_ICE,
 ];
 
-/// Official `CHALLENGE_COND_STATE_*`.
+/// The `CHALLENGE_COND_STATE_*` values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CondState {
     None,
@@ -29,14 +29,14 @@ pub enum CondState {
     NotMeet,
 }
 
-/// Official `ChallengeRelaxTimeType`.
+/// How a time restriction relaxes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RelaxKind {
     Inc = 0,
     Dec = 1,
 }
 
-/// Official `data::FatherChallengeProperty`, the Lua table `FatherChallengeProperty`.
+/// The Lua table `FatherChallengeProperty`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FatherProperty {
     Duration = 0,
@@ -59,7 +59,7 @@ impl FatherProperty {
     }
 }
 
-/// What a condition asks of its challenge, in the order official does it.
+/// What a condition asks of its challenge, in the order they run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
     /// `internalNotifyChallengeData` with this value.
@@ -70,7 +70,7 @@ pub enum Effect {
     Met,
     /// `setNotMeet`: the challenge fails.
     Broken { timeout: bool },
-    /// A counted trigger: official `tryTriggerMarkedEvent`, before the verdict.
+    /// A counted trigger, before the verdict.
     Marked,
 }
 
@@ -203,7 +203,7 @@ pub struct InitCx {
 }
 
 impl Cond {
-    /// Official `initChallengeCond`; `None` is its -1.
+    /// `None` for a kind that cannot be built from the params.
     pub fn new(spec: &CondSpec, cx: InitCx) -> Option<Self> {
         let params = &spec.params;
         let at = |index: usize| params.get(index).copied();
@@ -222,7 +222,7 @@ impl Cond {
             CondKind::KillCount | CondKind::UnnaturalCount => {
                 let (group, limit) = (at(0)?, at(1)?);
                 let body = Body::KillCount { group, limit, count: 0 };
-                // Official `ChallengeCondUnnaturalCount`: a `KillCount` that `setMeet`s at init.
+                // A `KillCount` that is met at init.
                 let state = if spec.kind == CondKind::UnnaturalCount {
                     CondState::MeetFinished
                 } else {
@@ -259,7 +259,7 @@ impl Cond {
                 (CondState::Meet, body)
             }
             CondKind::BeatenLess => {
-                // Official 3.4 sets the count, not the limit, so the first hit fails it.
+                // 3.4 sets the count, not the limit, so the first hit fails it.
                 let body = Body::BeatenLess { limit: 0, count: at(0)? };
                 (CondState::Meet, body)
             }
@@ -348,7 +348,7 @@ impl Cond {
         })
     }
 
-    /// Official `isMeet`.
+    /// Whether the condition is satisfied.
     pub fn is_meet(&self) -> bool {
         matches!(self.state, CondState::Meet | CondState::MeetFinished)
     }
@@ -368,7 +368,7 @@ impl Cond {
         matches!(self.body, Body::InheritedTime(_))
     }
 
-    /// Official `getFatherTimeInfo`: a father without `InTime` lends zeros, so the child times out.
+    /// A father without `InTime` lends zeros, so the child times out.
     pub fn inherit(&mut self, father: Option<Window>) {
         if let Body::InheritedTime(window) = &mut self.body {
             *window = Window {
@@ -378,7 +378,7 @@ impl Cond {
         }
     }
 
-    /// The value official `notifyChallengeData` sends; `None` for classes that send nothing.
+    /// The value sent in the challenge data notify; `None` for kinds that send nothing.
     pub fn notify_value(&self) -> Option<u32> {
         Some(match &self.body {
             Body::InTime(window) => window.deadline_s(),
@@ -405,7 +405,7 @@ impl Cond {
         })
     }
 
-    /// Official `getProgress`.
+    /// The progress shown for the condition.
     pub fn progress(&self, now_ms: u64) -> u32 {
         match &self.body {
             Body::InTime(window) => {
@@ -421,7 +421,7 @@ impl Cond {
         }
     }
 
-    /// Official `checkAndGetLeftTime`, in seconds; only `InTime` keeps one.
+    /// In seconds; only `InTime` keeps one.
     pub fn left_time_s(&self, now_ms: u64) -> Option<u32> {
         let (Body::InTime(window) | Body::InheritedTime(window)) = &self.body else {
             return None;
@@ -434,12 +434,12 @@ impl Cond {
         })
     }
 
-    /// Official `isRecordTypeMatch`: record type 1 (`IN_TIME`) is `InTime`'s elapsed time.
+    /// Record type 1 (`IN_TIME`) is `InTime`'s elapsed time.
     pub fn records(&self, record_type: u32) -> bool {
         record_type == 1 && matches!(self.body, Body::InTime(_) | Body::InheritedTime(_))
     }
 
-    /// Official `ChallengeCondition::onChallengeBegin`; only `GuardHp` checks anything.
+    /// Only `GuardHp` checks anything.
     pub fn on_begin(&mut self) -> Vec<Effect> {
         match &self.body {
             Body::GuardHp { limit, percent, .. } if *limit as f32 > *percent => {
@@ -591,7 +591,7 @@ impl Cond {
         effects
     }
 
-    /// Official `ChallengeCondMonsterDamageCount::onCreatureHurt`; callers pass avatar hits only.
+    /// Callers pass avatar hits only.
     pub fn on_creature_hurt(&mut self, final_damage: f32) -> Vec<Effect> {
         let Body::MonsterDamageCount { target, damage } = &mut self.body else {
             return Vec::new();
@@ -609,7 +609,7 @@ impl Cond {
         effects
     }
 
-    /// Official `onShieldAbsorbDamage`; the caller passes only absorbs on an avatar.
+    /// The caller passes only absorbs on an avatar.
     pub fn on_shield_absorb(&mut self, absorbed: f32) -> Vec<Effect> {
         let Body::SheildAbsorbDamageCount { target, absorbed: count } = &mut self.body else {
             return Vec::new();
@@ -627,7 +627,7 @@ impl Cond {
         effects
     }
 
-    /// Official `onTriggerElementReaction`; `by_avatar`: the trigger's top owner is an avatar.
+    /// `by_avatar`: the trigger's top owner is an avatar.
     pub fn on_element_reaction(
         &mut self,
         reaction: ReactionType,
@@ -675,7 +675,7 @@ impl Cond {
         self.count_trigger()
     }
 
-    /// Official `getTriggerFireCountAndLimit` of a trigger condition counting `event`.
+    /// Fire count and limit of a trigger condition counting `event`.
     pub fn fire_count_and_limit(&self, event: u32) -> Option<(u32, u32)> {
         match &self.body {
             Body::Trigger(counter) if counter.event == event => {
@@ -714,7 +714,7 @@ impl Cond {
         self.count_verdict(notify, verdict)
     }
 
-    /// Official `relaxTimeRestriction`: `Inc` moves an `InTime` deadline, `Dec` an `AllTime` one.
+    /// `Inc` moves an `InTime` deadline, `Dec` an `AllTime` one.
     pub fn relax(
         &mut self,
         seconds: u32,
@@ -742,7 +742,7 @@ impl Cond {
         }
     }
 
-    /// Official `onModifyProperty`, from `AddChallengeDuration` and `ModifyFatherChallengeProperty`.
+    /// Applies `AddChallengeDuration` and `ModifyFatherChallengeProperty`.
     pub fn on_modify(
         &mut self,
         property: FatherProperty,
@@ -782,7 +782,7 @@ impl Cond {
         }
     }
 
-    /// Official `onSetDuration`: whatever was left, `left_s` is left now.
+    /// Whatever was left, `left_s` is left now.
     pub fn on_set_duration(&mut self, left_s: u32, now_ms: u64) -> Vec<Effect> {
         let Body::InTime(window) = &mut self.body else {
             return Vec::new();
@@ -795,7 +795,7 @@ impl Cond {
         vec![Effect::Notify(window.deadline_s())]
     }
 
-    /// Official `onChildSettle` of `ChildSucc` and `ChildFail`.
+    /// Settles `ChildSucc` and `ChildFail`.
     pub fn on_child_settle(
         &mut self,
         success: bool,
@@ -878,7 +878,7 @@ impl Cond {
     }
 }
 
-/// Official `processFreezeReaction`: drops the freezes older than the window, then adds now.
+/// Drops the freezes older than the window, then adds now.
 fn record_freeze(freezes_ms: &mut Vec<u64>, interval_ms: u64, now_ms: u64) {
     let oldest_ms = now_ms.saturating_sub(interval_ms);
     freezes_ms.retain(|at| *at >= oldest_ms);
@@ -911,7 +911,7 @@ impl Window {
         self.start_ms + self.limit_ms + self.relax_ms
     }
 
-    /// Official `getTimestamp`: the scene-clock second the time runs out.
+    /// The scene-clock second the time runs out.
     pub fn deadline_s(&self) -> u32 {
         seconds_of(self.end_ms(), self.reduce_ms)
     }
@@ -933,7 +933,7 @@ impl Points {
         false
     }
 
-    /// `SUM_*`: official checks the points only when the limit bottoms out at 1.
+    /// `SUM_*`: the points are checked only when the limit bottoms out at 1.
     fn resize(&mut self, value: i32) -> bool {
         let sum = i64::from(self.limit) + i64::from(value);
         if sum > 0 {
@@ -961,7 +961,7 @@ fn clamp_u32(value: u64) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
 
-/// Official `ChallengeCondGuardHp::getProgress`: at least 1 while the gadget has any HP.
+/// At least 1 while the gadget has any HP.
 fn hp_progress(percent: f32) -> u32 {
     if percent == 0.0 {
         return 0;

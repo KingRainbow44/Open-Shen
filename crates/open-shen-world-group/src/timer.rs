@@ -11,7 +11,7 @@ use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::Group;
 
-/// Neither kind is saved (official keeps neither in `GroupBin`); unloading cancels both.
+/// Neither kind is saved; unloading cancels both.
 #[derive(Resource, Default)]
 pub struct ScriptTimers {
     next: u64,
@@ -37,7 +37,7 @@ pub struct TimeAxis {
     pub repeat: AxisRepeat,
     /// 0-based index of the cue waited for.
     pub cue: usize,
-    /// Finished rounds, official `loop_count`.
+    /// Finished rounds.
     pub loops: u32,
     pub run: AxisRun,
 }
@@ -51,7 +51,7 @@ pub enum AxisRun {
     Paused {
         remaining: Duration,
     },
-    /// The cue before an equal point fired: official keeps the axis but never cues it again.
+    /// The cue before an equal point fired: the axis stays but is never cued again.
     Stalled,
 }
 
@@ -161,7 +161,7 @@ pub fn end_time_axis(world: &mut World, group: Entity, name: &str) -> bool {
     true
 }
 
-/// Official `endAllTimeAxis`; plain timers stay.
+/// Plain timers stay.
 pub fn end_all_time_axes(world: &mut World, group: Entity) {
     let names: Vec<String> = world
         .resource::<ScriptTimers>()
@@ -243,7 +243,7 @@ fn on_timer(world: &mut World, fired: Fired) {
     );
 }
 
-/// Official `TimeAxis::onTimerCue`, then the event; an equal next point stalls it silently.
+/// Cues, then raises the event; an equal next point stalls it silently.
 fn on_axis_cue(world: &mut World, fired: Fired) {
     let slot = fired.payload;
     let Some(ScriptTimerSlot::Axis(mut axis)) =
@@ -490,7 +490,7 @@ end
         );
     }
 
-    /// Official `TimeAxis::onTimerCue` returns -1 before the event when the next point is equal.
+    /// The cue returns -1 before the event when the next point is equal.
     #[test]
     fn equal_points_stall_the_axis_at_the_cue_before_them() {
         let (mut harness, group) = loaded();

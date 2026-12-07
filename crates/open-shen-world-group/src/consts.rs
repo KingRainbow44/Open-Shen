@@ -6,7 +6,7 @@ use crate::challenge::cond::FatherProperty;
 
 macro_rules! event_types {
     ($($variant:ident = $code:literal => $name:literal,)*) => {
-        /// Official 3.4 `data::EventType`, the values the scripts' `EventType` table holds.
+        /// 3.4's event types, the values the scripts' `EventType` table holds.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
         #[repr(u32)]
         pub enum EventType {
@@ -174,7 +174,7 @@ event_types! {
 
 pub const EVENT_TYPE: ConstTable = ConstTable { name: "EventType", members: EVENT_MEMBERS };
 
-/// Official `data::RegionShape`; the Lua table drops the `REGION_` prefix.
+/// The Lua table drops the `REGION_` prefix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RegionShape {
     None = 0,
@@ -208,7 +208,7 @@ pub const REGION_SHAPE: ConstTable = ConstTable {
     ],
 };
 
-/// Official `data::GroupKillPolicy`, read by 053's `KillGroupEntity`.
+/// Read by `KillGroupEntity`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupKillPolicy {
     None = 0,
@@ -229,7 +229,7 @@ pub const GROUP_KILL_POLICY: ConstTable = ConstTable {
     ],
 };
 
-/// Official `data::FlowSuiteOperatePolicy`; the Lua table drops the `FLOW_SUITE_OP_` prefix.
+/// The Lua table drops the `FLOW_SUITE_OP_` prefix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlowSuitePolicy {
     /// Every gadget of the disk, in its script state.
@@ -256,7 +256,7 @@ pub const FLOW_SUITE_POLICY: ConstTable = ConstTable {
     ],
 };
 
-/// The six `ProtEntityType` values official binds as `EntityType`.
+/// The six entity types bound as `EntityType`.
 pub const ENTITY_TYPE: ConstTable = ConstTable {
     name: "EntityType",
     members: &[
@@ -269,7 +269,7 @@ pub const ENTITY_TYPE: ConstTable = ConstTable {
     ],
 };
 
-/// 040's `VisionLevel` codes under the names `VisionLevel::from_name` reads.
+/// `VisionLevel` codes under the names `VisionLevel::from_name` reads.
 pub const VISION_LEVEL_TYPE: ConstTable = ConstTable {
     name: "VisionLevelType",
     members: &[
@@ -286,7 +286,7 @@ pub const VISION_LEVEL_TYPE: ConstTable = ConstTable {
     ],
 };
 
-/// Official `data::FatherChallengeProperty`, read by 053's `ModifyFatherChallengeProperty`.
+/// Read by `ModifyFatherChallengeProperty`.
 pub const FATHER_CHALLENGE_PROPERTY: ConstTable = ConstTable {
     name: "FatherChallengeProperty",
     members: &[
@@ -298,7 +298,7 @@ pub const FATHER_CHALLENGE_PROPERTY: ConstTable = ConstTable {
     ],
 };
 
-/// Official 3.4 `data::ChallengeEventMarkType`.
+/// 3.4's challenge event mark types.
 pub const CHALLENGE_EVENT_MARK_TYPE: ConstTable = ConstTable {
     name: "ChallengeEventMarkType",
     members: &[
@@ -310,7 +310,7 @@ pub const CHALLENGE_EVENT_MARK_TYPE: ConstTable = ConstTable {
     ],
 };
 
-/// Official 3.4 `data::QuestState`; player-quest's `QuestState` holds the same codes.
+/// 3.4's quest states; player-quest's `QuestState` holds the same codes.
 pub const QUEST_STATE: ConstTable = ConstTable {
     name: "QuestState",
     members: &[
@@ -322,7 +322,7 @@ pub const QUEST_STATE: ConstTable = ConstTable {
     ],
 };
 
-/// Official binds eight of the element codes, `Frozen` and `AntiFire` not among them.
+/// Eight of the element codes, `Frozen` and `AntiFire` not among them.
 pub const ELEMENT_TYPE: ConstTable = ConstTable {
     name: "ElementType",
     members: &[
@@ -337,13 +337,13 @@ pub const ELEMENT_TYPE: ConstTable = ConstTable {
     ],
 };
 
-/// Official 3.4 `proto::SealBattleType`.
+/// 3.4's seal battle types.
 pub const SEAL_BATTLE_TYPE: ConstTable = ConstTable {
     name: "SealBattleType",
     members: &[("KEEP_ALIVE", 0), ("KILL_MONSTER", 1), ("ENERGY_CHARGE", 2)],
 };
 
-/// Official 3.4 binds seven of `proto::MultistagePlayType`'s eleven codes.
+/// 3.4 binds seven of the eleven multistage play type codes.
 pub const MULTISTAGE_PLAY_TYPE: ConstTable = ConstTable {
     name: "MultistagePlayType",
     members: &[
@@ -357,7 +357,7 @@ pub const MULTISTAGE_PLAY_TYPE: ConstTable = ConstTable {
     ],
 };
 
-/// Official 3.4 `data::MultistageStageType`, bound as `Multistage`.
+/// 3.4's multistage stage types, bound as `Multistage`.
 pub const MULTISTAGE: ConstTable = ConstTable {
     name: "Multistage",
     members: &[
@@ -377,7 +377,7 @@ pub const MULTISTAGE: ConstTable = ConstTable {
     ],
 };
 
-/// Official 3.4 `data::GalleryProgressScoreUIType`.
+/// 3.4's gallery progress score UI types.
 pub const GALLERY_PROGRESS_SCORE_UI_TYPE: ConstTable = ConstTable {
     name: "GalleryProgressScoreUIType",
     members: &[
@@ -390,7 +390,7 @@ pub const GALLERY_PROGRESS_SCORE_UI_TYPE: ConstTable = ConstTable {
     ],
 };
 
-/// Official 3.4 `data::GalleryProgressScoreType`; official binds NONE to NO_DEGRADE's 1.
+/// 3.4's gallery progress score types; NONE is bound to NO_DEGRADE's 1.
 pub const GALLERY_PROGRESS_SCORE_TYPE: ConstTable = ConstTable {
     name: "GalleryProgressScoreType",
     members: &[
@@ -399,13 +399,13 @@ pub const GALLERY_PROGRESS_SCORE_TYPE: ConstTable = ConstTable {
     ],
 };
 
-/// Official 3.4 `data::ExhibitionPlayType`.
+/// 3.4's exhibition play types.
 pub const EXHIBITION_PLAY_TYPE: ConstTable = ConstTable {
     name: "ExhibitionPlayType",
     members: &[("Challenge", 0), ("Gallery", 1)],
 };
 
-/// Official 3.4 `proto::InBattleMechanicusCardChallengeState`, bound as `MechanicusChallenge`.
+/// 3.4's mechanicus card challenge states, bound as `MechanicusChallenge`.
 pub const MECHANICUS_CHALLENGE: ConstTable = ConstTable {
     name: "MechanicusChallenge",
     members: &[("None", 0), ("OnGoing", 1), ("Fail", 2), ("Success", 3)],
@@ -438,7 +438,7 @@ mod tests {
 
     use super::*;
 
-    /// Every `EventType.EVENT_*` name the 7.1-era AstaPS-Resource scripts use.
+    /// Every `EventType.EVENT_*` name the 7.1-era scripts use.
     const PACK_EVENT_NAMES: &[&str] = &[
         "EVENT_ANY_GADGET_DIE",
         "EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR",

@@ -1,4 +1,4 @@
-//! Official `operatePlayerAbilityGroup`: a challenge row's team ability groups while it runs.
+//! A challenge row's team ability groups while it runs.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::Uid;

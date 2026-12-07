@@ -1,4 +1,4 @@
-//! Group challenges: official `ChallengeComp`, its conditions, inputs and notifies.
+//! Group challenges: conditions, inputs and notifies.
 
 pub mod cond;
 pub(crate) mod count;
@@ -42,7 +42,7 @@ use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise_now};
 use crate::group::{FromGroup, Group, GroupIndex, GroupKey, GroupViewers, MemberKind};
 
-/// Official `GAME_TIMER_INTERVAL`: every condition's `onTimer` runs this often.
+/// Every condition's `onTimer` runs this often.
 const TIMER_INTERVAL: Duration = Duration::from_millis(200);
 
 /// The script's challenge index, unique in its group.
@@ -88,7 +88,7 @@ pub struct Challenge {
     pub start_ms: Option<u64>,
     /// `AttachChildChallenge`'s uid list; empty shows it to every viewer.
     pub uid_set: BTreeSet<Uid>,
-    /// Viewers it is shown to, kept in step with the group's view (official `PlayerSceneComp`).
+    /// Viewers it is shown to, kept in step with the group's view.
     pub viewers: BTreeSet<Uid>,
     pub trans_no: String,
     pub succ_points: u32,
@@ -118,7 +118,7 @@ impl Challenge {
     }
 }
 
-/// Official `ChallengeFinishReason`; `Script` finishes never set a record.
+/// `Script` finishes never set a record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FinishReason {
     None,
@@ -126,7 +126,7 @@ pub enum FinishReason {
     ExitView,
 }
 
-/// Official `PlayerLogBodyChallengeFinish_FinishType`, the stat reason of a finish.
+/// The stat reason of a finish.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FinishStat {
     Succ,
@@ -159,7 +159,7 @@ pub struct ChallengeStarted {
 
 impl Event for ChallengeStarted {}
 
-/// Official `ChallengeFinishEvent`, for 050's pass conditions, quests and watchers.
+/// Feeds the pass conditions, quests and watchers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChallengeFinished {
     pub scene_id: SceneId,
@@ -169,7 +169,7 @@ pub struct ChallengeFinished {
     pub trans_no: String,
     pub result: ChallengeResult,
     pub time_cost_s: u32,
-    /// Official `checkAndGetChallengeLeftTime`, 0 when no condition keeps a time limit.
+    /// 0 when no condition keeps a time limit.
     pub left_time_s: u32,
     pub uids: Vec<Uid>,
 }
@@ -188,11 +188,11 @@ pub struct ChallengeSettle {
 /// One viewer's detail for its copy of `DungeonChallengeFinishNotify`.
 pub type ChallengeSettleFill = fn(&mut World, &ChallengeSettle, Uid) -> Option<FinishDetail>;
 
-/// Official `DungeonScene::challenge_settle_callback_`, which the game seam sets.
+/// Runs when a dungeon challenge settles; the game seam sets it.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct ChallengeSettleHook(pub Option<ChallengeSettleFill>);
 
-/// Official `getDungeonStrengthenPointData` for a player in a scene; empty outside a dungeon.
+/// The strengthen points for a player in a scene; empty outside a dungeon.
 pub type StrengthenAdvice = fn(&World, Entity, Uid) -> BTreeMap<u32, StrengthenPointData>;
 
 /// Set by the game seam, which alone reaches the player's avatars.
@@ -234,7 +234,7 @@ pub enum ChallengeError {
     NotFather(ChallengeIndex),
 }
 
-/// Official `ChallengeComp::beginChallenge`, behind `ActiveChallenge` and `StartChallenge`.
+/// Begins a challenge, behind `ActiveChallenge` and `StartChallenge`.
 pub fn begin(
     world: &mut World,
     group: Entity,
@@ -259,7 +259,7 @@ pub fn begin(
     Ok(())
 }
 
-/// Official `Group::finishAllPlayersChallengesInGroup`: what the group's viewers see fails.
+/// What the group's viewers see fails.
 pub fn finish_players_challenges(
     world: &mut World,
     group: Entity,
@@ -272,7 +272,7 @@ pub fn finish_players_challenges(
     }
 }
 
-/// Official `finishUnfinishedChallenges` with the exit sight stat, sparing `father`'s family.
+/// Fails every challenge with the exit sight stat, sparing `father`'s family.
 fn fail_all_but_father(world: &mut World, group: Entity, father: Option<ChallengeIndex>) {
     for index in all_indices(world, group) {
         let spared = slots(world, group)
@@ -287,7 +287,7 @@ fn fail_all_but_father(world: &mut World, group: Entity, father: Option<Challeng
     }
 }
 
-/// Official `finishChallengeByScript`: `StopChallenge`, and `EndFatherChallenge` with `false`.
+/// `StopChallenge`, and `EndFatherChallenge` with `false`.
 pub fn stop(
     world: &mut World,
     group: Entity,
@@ -308,7 +308,7 @@ pub fn stop(
     finish(world, group, index, result, FinishReason::Script, stat)
 }
 
-/// Official `pauseChallengeByScript`: a finish of type `PAUSE`; nothing resumes it.
+/// A finish of type `PAUSE`; nothing resumes it.
 pub fn pause(
     world: &mut World,
     group: Entity,
@@ -319,7 +319,7 @@ pub fn pause(
     finish(world, group, index, result, reason, FinishStat::Pause)
 }
 
-/// Official `addChallengeProgress`, the `Lua` condition's counter.
+/// Adds to the `Lua` condition's counter.
 pub fn add_progress(
     world: &mut World,
     group: Entity,
@@ -333,7 +333,7 @@ pub fn add_progress(
     Ok(())
 }
 
-/// Official `addChallengeDuration`; a positive delta past the limit needs `can_exceed`.
+/// A positive delta past the limit needs `can_exceed`.
 pub fn add_duration(
     world: &mut World,
     group: Entity,
@@ -349,7 +349,7 @@ pub fn add_duration(
     Ok(())
 }
 
-/// Official `setChallengeDuration`: `left_s` seconds are left after it.
+/// `left_s` seconds are left after it.
 pub fn set_duration(
     world: &mut World,
     group: Entity,
@@ -363,7 +363,7 @@ pub fn set_duration(
     Ok(())
 }
 
-/// Official `setChallengeEventMark`; a gather mark raises its marked event at once.
+/// A gather mark raises its marked event at once.
 pub fn set_event_mark(
     world: &mut World,
     group: Entity,
@@ -381,14 +381,14 @@ pub fn set_event_mark(
     Ok(())
 }
 
-/// Official `isChallengeOnGoing`: present and started.
+/// Present and started.
 pub fn is_running(world: &World, group: Entity, index: ChallengeIndex) -> bool {
     slots(world, group)
         .and_then(|slots| slots.get(index))
         .is_some_and(|challenge| challenge.start_ms.is_some())
 }
 
-/// Official `Scene::isChallengeOnGoingByChallengeId`, over every group of the scene.
+/// Over every group of the scene.
 pub fn is_running_in_scene(world: &World, scene: Entity, id: ChallengeId) -> bool {
     let groups = world.resource::<GroupIndex>().of_scene(scene);
     groups.into_iter().any(|(_, group)| {
@@ -401,7 +401,7 @@ pub fn is_running_in_scene(world: &World, scene: Entity, id: ChallengeId) -> boo
     })
 }
 
-/// Official `PlayerSceneComp::foreachChallenge`: the scene's groups with a challenge `uid` views.
+/// The scene's groups with a challenge `uid` views.
 pub fn groups_seen_by(world: &mut World, scene: Entity, uid: Uid) -> Vec<(GroupId, Entity)> {
     let groups = groups_watching(world, uid);
     groups
@@ -419,7 +419,7 @@ pub fn transaction(world: &World, group: Entity, index: ChallengeIndex) -> Optio
         .map(|challenge| challenge.trans_no.clone())
 }
 
-/// Official `onMonsterDie`; runs before the despawn, whose view exit can fail the challenge.
+/// Runs before the despawn, whose view exit can fail the challenge.
 pub fn on_monster_died(world: &mut World, from: FromGroup) {
     if from.kind != MemberKind::Monster {
         return;
@@ -431,7 +431,7 @@ pub fn on_monster_died(world: &mut World, from: FromGroup) {
     });
 }
 
-/// Official `onTriggerFired`, after a trigger's action and before its count moves.
+/// After a trigger's action and before its count moves.
 pub(crate) fn on_trigger_fired(world: &mut World, group: Entity, event: i64, tag: &str) {
     let indices = all_indices(world, group);
     if indices.is_empty() {
@@ -443,7 +443,7 @@ pub(crate) fn on_trigger_fired(world: &mut World, group: Entity, event: i64, tag
     });
 }
 
-/// Official `onGroupExitPlayerView`; `viewers` counts `uid`, which still views the group.
+/// `viewers` counts `uid`, which still views the group.
 pub(crate) fn on_group_exit_player_view(
     world: &mut World,
     group: Entity,
@@ -483,7 +483,7 @@ pub(crate) fn on_group_exit_player_view(
     notify_guest_exit(world, group, uid);
 }
 
-/// Official effigy and amusement dungeons keep running unless the viewer is off to another scene.
+/// Effigy and amusement dungeons keep running unless the viewer is off to another scene.
 fn keeps_on_exit_view(world: &World, group: Entity, uid: Uid) -> bool {
     let Some(scene_id) = world.get::<Group>(group).map(|group| group.scene_id) else {
         return false;
@@ -503,7 +503,7 @@ fn keeps_on_exit_view(world: &World, group: Entity, uid: Uid) -> bool {
     dest.is_none_or(|dest| dest == scene_id)
 }
 
-/// Official `notifyOnGuestEnter`, on a player's first sight of the group.
+/// A player's first sight of the group.
 pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: Uid) {
     let Some(group_id) = group_id(world, group) else {
         return;
@@ -537,7 +537,7 @@ pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: 
     record::notify_records(world, group, uid, None);
 }
 
-/// Official `ChallengeComp::clear`: every challenge fails with its events, then the timer goes.
+/// Every challenge fails with its events, then the timer goes.
 pub(crate) fn clear(world: &mut World, group: Entity, reason: FinishReason) {
     for index in all_indices(world, group) {
         if slots(world, group).is_some_and(|slots| slots.challenges.contains_key(&index)) {
@@ -572,7 +572,7 @@ pub(crate) fn on_life_state_changed(world: &mut World, changed: &LifeStateChange
     }
 }
 
-/// Official `Creature::doHurt` to the hurt monster's own group, for an avatar's hit only.
+/// To the hurt monster's own group, for an avatar's hit only.
 pub(crate) fn on_creature_damaged(world: &mut World, damaged: &CreatureDamaged) {
     let Some(from) = world.get::<FromGroup>(damaged.target).copied() else {
         return;
@@ -590,7 +590,7 @@ pub(crate) fn on_creature_damaged(world: &mut World, damaged: &CreatureDamaged) 
     });
 }
 
-/// Official `ChallengeComp::onShieldAbsorbDamage` of the attacking monster's own group.
+/// To the attacking monster's own group.
 pub(crate) fn on_shield_absorbed(world: &mut World, absorbed: &ShieldAbsorbed) {
     let Some(from) = world.get::<FromGroup>(absorbed.attacker).copied() else {
         return;
@@ -607,7 +607,7 @@ pub(crate) fn on_shield_absorbed(world: &mut World, absorbed: &ShieldAbsorbed) {
     });
 }
 
-/// Official `metaHandleUpdateElementReaction`: to the reacting monster's own group only.
+/// To the reacting monster's own group only.
 pub(crate) fn on_element_reaction(world: &mut World, triggered: &ElementReactionTriggered) {
     let Some(from) = world.get::<FromGroup>(triggered.target).copied() else {
         return;
@@ -636,7 +636,7 @@ pub(crate) fn on_ability_state_changed(world: &mut World, changed: &AbilityState
     }
 }
 
-/// Official `PlayerAvatarComp::onAvatarFrozen`.
+/// An avatar froze.
 fn on_avatar_frozen(world: &mut World, avatar: Entity) {
     let Some((_, uid)) = owner_of(world, avatar) else {
         return;
@@ -647,7 +647,7 @@ fn on_avatar_frozen(world: &mut World, avatar: Entity) {
     }
 }
 
-/// Official `PlayerAvatarComp::onAvatarDie`: the groups whose challenges saw the player begin.
+/// The groups whose challenges saw the player begin.
 fn on_avatar_died(world: &mut World, avatar: Entity) {
     let Some((player, uid)) = owner_of(world, avatar) else {
         return;
@@ -661,7 +661,7 @@ fn on_avatar_died(world: &mut World, avatar: Entity) {
     }
 }
 
-/// Official `ChallengeComp::onGadgetHpPercentChange` of the gadget's own group.
+/// The gadget's own group.
 fn on_gadget_hp(world: &mut World, from: FromGroup, died: bool, percent: f32) {
     let indices = all_indices(world, from.group);
     let (group_id, config) = (from.group_id.0, from.config_id.0);
@@ -670,7 +670,7 @@ fn on_gadget_hp(world: &mut World, from: FromGroup, died: bool, percent: f32) {
     });
 }
 
-/// Official `group_wtr_set_`: the groups the player sees a member of.
+/// The groups the player sees a member of.
 fn groups_in_sight(world: &mut World, uid: Uid) -> Vec<Entity> {
     let mut query = world.query::<(Entity, &GroupViewers)>();
     let groups: Vec<Entity> = query
@@ -708,7 +708,7 @@ fn by_group_id(world: &World, mut groups: Vec<Entity>) -> Vec<Entity> {
     groups
 }
 
-/// Official `finishChallenge`: the slot goes first, so a trigger on the event cannot see it.
+/// The slot goes first, so a trigger on the event cannot see it.
 pub(crate) fn finish(
     world: &mut World,
     group: Entity,
@@ -793,7 +793,7 @@ pub(crate) fn finish(
     Ok(())
 }
 
-/// Official sends a copy per viewer whenever a hook is set; one copy if the hook fills none.
+/// One copy per viewer whenever a hook is set; one copy if the hook fills none.
 fn send_finish(
     world: &mut World,
     settle: &ChallengeSettle,
@@ -849,7 +849,7 @@ fn settle_unsettled_child(
     }
 }
 
-/// `raise_now` as official `Group::handleEvent`, so a trigger can stop the father first.
+/// Raised now, so a trigger can stop the father first.
 fn raise_finish_event(
     world: &mut World,
     group: Entity,
@@ -873,7 +873,7 @@ fn raise_finish_event(
     raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
 
-/// Official `onChallengeBegin`: notifies, viewers, then the conditions' begin checks.
+/// Notifies, then viewers, then the conditions' begin checks.
 fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
     let Some(group_id) = group_id(world, group) else {
         return;
@@ -915,7 +915,7 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
     for_conds(world, group, &[index], |cond, _| cond.on_begin());
 }
 
-/// Official `fillBeginNotify`.
+/// The begin notify of a challenge.
 fn begin_notify(challenge: &Challenge, group_id: GroupId) -> DungeonChallengeBeginNotify {
     DungeonChallengeBeginNotify {
         challenge_id: challenge.id.0,
@@ -951,7 +951,7 @@ fn initial_data(world: &World, group: Entity, challenge: &Challenge) -> Vec<Chal
         .collect()
 }
 
-/// Official `notifyOnGuestExit`: the leaving player's banners of this group go.
+/// The leaving player's banners of this group go.
 fn notify_guest_exit(world: &mut World, group: Entity, uid: Uid) {
     let shown: Vec<Challenge> = slots(world, group)
         .map(|slots| {
@@ -980,7 +980,7 @@ fn notify_guest_exit(world: &mut World, group: Entity, uid: Uid) {
     }
 }
 
-/// Official `Challenge::isLastViewingRelatedPlayer`.
+/// Whether `uid` is the last viewer related to the challenge.
 fn is_last_related_viewer(world: &World, group: Entity, challenge: &Challenge, uid: Uid) -> bool {
     if !challenge.uid_set.contains(&uid) {
         return false;
@@ -993,7 +993,7 @@ fn is_last_related_viewer(world: &World, group: Entity, challenge: &Challenge, u
         .any(|viewer| viewer != uid && challenge.uid_set.contains(&viewer))
 }
 
-/// Official `foreachUnfinishedChallengeCondition` over `indices`, applying each result.
+/// Runs `indices`' unfinished conditions, applying each result.
 fn for_conds(
     world: &mut World,
     group: Entity,
@@ -1082,14 +1082,14 @@ fn apply(
     }
 }
 
-/// Official `relaxChallengeTimeRestriction`, every unfinished condition of the challenge.
+/// Relaxes every unfinished condition of the challenge.
 fn relax(world: &mut World, group: Entity, index: ChallengeIndex, seconds: u32, kind: RelaxKind) {
     for_conds(world, group, &[index], |cond, now| {
         cond.relax(seconds, kind, true, now)
     });
 }
 
-/// Official `internalNotifyChallengeData`: nothing for `param_index` 0.
+/// Nothing for `param_index` 0.
 fn notify_data(
     world: &mut World,
     group: Entity,
@@ -1116,7 +1116,7 @@ fn notify_data(
     send(world, Recipient::Players(shown), notify);
 }
 
-/// Official `checkAndGetChallengeLeftTime`: the first condition keeping a time limit.
+/// The first condition keeping a time limit.
 fn left_time_s(world: &World, group: Entity, challenge: &Challenge, now: u64) -> u32 {
     let father = father_window(world, group, challenge);
     challenge
@@ -1145,7 +1145,7 @@ fn father_window(world: &World, group: Entity, child: &Challenge) -> Option<cond
         .find_map(Cond::window)
 }
 
-/// Official `onTimer`: children first, then fathers and plain challenges.
+/// Children first, then fathers and plain challenges.
 fn on_timer(world: &mut World, fired: Fired) {
     let group = fired.owner;
     let Some(slots) = slots(world, group) else {
@@ -1259,7 +1259,7 @@ fn challenge_row(
     data.dungeon().challenges.get(id.0)
 }
 
-/// Official `buildConditionAndParams` at the scene's current time.
+/// Builds the conditions at the scene's current time.
 fn build_conds(
     world: &World,
     group: Entity,
@@ -1297,7 +1297,7 @@ fn recompute_damage(world: &World) -> bool {
         .is_some_and(|limits| limits.recompute_damage)
 }
 
-/// `GuardHp`'s gadget, found by group id in the challenge's scene as official does.
+/// `GuardHp`'s gadget, found by group id in the challenge's scene.
 fn guarded_hp(world: &World, group: Entity, spec: &CondSpec) -> Option<f32> {
     if spec.kind != CondKind::GuardHp {
         return None;
@@ -1366,7 +1366,7 @@ fn scene_ms(world: &World, group: Entity) -> u64 {
         .map_or(0, PausableClock::now_ms)
 }
 
-/// The group owner's current avatar, official's `source_entity_id` on the finish events.
+/// The group owner's current avatar, the `source_entity_id` on the finish events.
 fn owner_avatar(world: &World) -> Option<EntityId> {
     let owner = world.resource::<WorldOwner>().uid;
     let player = world.resource::<PlayerIndex>().get(owner)?;
@@ -1374,7 +1374,7 @@ fn owner_avatar(world: &World) -> Option<EntityId> {
     world.get::<InScene>(current).map(|placed| placed.id)
 }
 
-/// Official `Group::getOwnerPlayer`: every begin and father call fails without it.
+/// Every begin and father call fails without an owner.
 fn owner_present(world: &World) -> Result<(), ChallengeError> {
     let owner = world.resource::<WorldOwner>().uid;
     match world.resource::<PlayerIndex>().get(owner) {
@@ -1383,7 +1383,7 @@ fn owner_present(world: &World) -> Result<(), ChallengeError> {
     }
 }
 
-/// Official `PlayerBasicComp::getNextTransNo` of the owner: uid, wall second and a counter.
+/// The owner's next transaction number: uid, wall second and a counter.
 fn next_trans_no(world: &mut World) -> Result<String, ChallengeError> {
     owner_present(world)?;
     let owner = world.resource::<WorldOwner>().uid;

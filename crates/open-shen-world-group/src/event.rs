@@ -40,7 +40,7 @@ impl Event for GroupDispatch {
     const COUNTS_TOWARD_CAP: bool = false;
 }
 
-/// Official `processCachedEvent` handles 501 events of a group in one loop and clears the rest.
+/// A group's loop handles 501 events and clears the rest.
 const EVENTS_PER_LOOP: u32 = 501;
 
 /// Events each group handled this settle round; a loop ends once the signal queue drains.
@@ -82,11 +82,11 @@ pub(crate) fn handle_now(world: &mut World, event: GroupEvent) {
     }
 }
 
-/// Groups inside `evaluate`, innermost last; official caches their events in `handleEvent`.
+/// Groups inside `evaluate`, innermost last; their events are cached.
 #[derive(Resource, Default)]
 pub(crate) struct TriggerLoops(Vec<Entity>);
 
-/// A scene-wide event waits for any group's loop, where official caches it per group.
+/// A scene-wide event waits for any group's loop.
 fn in_trigger_loop(world: &World, target: GroupTarget) -> bool {
     let looping = &world.resource::<TriggerLoops>().0;
     match target {
@@ -131,7 +131,7 @@ pub(crate) fn dispatch(world: &mut World, event: &GroupEvent) {
     }
 }
 
-/// False past the loop cap; only events the group has a trigger for count, as official caches.
+/// False past the loop cap; only events the group has a trigger for count.
 fn count_in_loop(world: &mut World, group: Entity, kind: EventType) -> bool {
     let listens = world
         .get::<TriggerTable>(group)
@@ -176,7 +176,7 @@ fn scene_listeners(world: &World, scene: Entity, kind: EventType) -> Vec<Entity>
         .collect()
 }
 
-/// Quest content `TRIGGER_FIRE` (032 route).
+/// Quest content `TRIGGER_FIRE`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GroupTriggerFired {
     pub owner: Uid,
@@ -217,7 +217,7 @@ pub enum RegionMove {
     Leave,
 }
 
-/// Group regions only; 032 routes it to quest facts.
+/// Group regions only; routed to quest facts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerEnteredRegion {
     pub uid: Uid,
@@ -229,7 +229,7 @@ pub struct PlayerEnteredRegion {
 
 impl Event for PlayerEnteredRegion {}
 
-/// Official `GroupMarkPlayerActionEvent` from `MarkPlayerAction`; `area_id` 0 without one.
+/// From `MarkPlayerAction`; `area_id` 0 without one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerActionMarked {
     pub uid: Uid,

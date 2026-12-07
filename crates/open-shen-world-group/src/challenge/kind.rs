@@ -1,6 +1,6 @@
-//! Official `ChallengeType` and how `buildConditionAndParams` turns one into conditions.
+//! The challenge types and how each turns into conditions.
 
-/// Official `data::ChallengeType`; the excel names it with the `CHALLENGE_` prefix.
+/// The excel names it with the `CHALLENGE_` prefix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChallengeType {
     KillCount = 1,
@@ -94,7 +94,7 @@ impl ChallengeType {
     }
 }
 
-/// Official `data::ChallengeCondType`, the kinds this crate can feed.
+/// The condition kinds this crate can feed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CondKind {
     InTime = 1,
@@ -142,16 +142,16 @@ pub struct Composition {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ComposeError {
-    /// Official -1: `FatherSuccInTime`, `ElementTrial`, or the shield count 043 cannot feed.
+    /// `FatherSuccInTime`, `ElementTrial`, or the shield count the crate cannot feed.
     Unsupported,
-    /// Official -2: a condition reads past the padded params.
+    /// A condition reads past the padded params.
     MissingParams,
 }
 
 /// A condition's kind, `param_index` and the script param indices it reads.
 type Slot = (CondKind, u32, &'static [usize]);
 
-/// Official `ChallengeComp::buildConditionAndParams` for one challenge.
+/// Builds the conditions and params of one challenge.
 pub fn compose(
     kind: ChallengeType,
     params: &[u32],

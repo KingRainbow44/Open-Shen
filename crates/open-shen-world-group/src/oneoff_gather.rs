@@ -27,12 +27,12 @@ pub struct OneoffGatherPoint {
     pub cell: Cell,
 }
 
-/// A scene's one-off gather points by `point_type`, official `calOneoffGatherPointTypeGrid`.
+/// A scene's one-off gather points by `point_type`.
 #[derive(Clone, Debug, Default)]
 pub struct OneoffGatherPoints(HashMap<u32, Vec<OneoffGatherPoint>>);
 
 impl OneoffGatherPoints {
-    /// A point off the Remote mesh is left out: official finds no grid to file it in.
+    /// A point off the Remote mesh is left out: there is no grid to file it in.
     pub(crate) fn build(
         mesh: &GroupLoadMesh,
         groups: &[(BlockGroupEntry, Arc<GroupScript>)],
@@ -69,7 +69,7 @@ impl OneoffGatherPoints {
             .unwrap_or_default()
     }
 
-    /// Official `foreachOneoffGatherPointTypeNearPos`: `range` Remote cells or fewer away per axis.
+    /// `range` Remote cells or fewer away per axis.
     pub fn near(
         &self,
         mesh: &GroupLoadMesh,
@@ -91,7 +91,7 @@ pub fn dead_gadgets(world: &World, scene: SceneId, group: GroupId) -> BTreeSet<C
     dead_of(world, scene, group, Deaths::Any)
 }
 
-/// The one-off gadgets dead in `group`, loaded or saved; official `gadget_one_off_map`.
+/// The one-off gadgets dead in `group`, loaded or saved.
 pub fn dead_oneoff_gadgets(world: &World, scene: SceneId, group: GroupId) -> BTreeSet<ConfigId> {
     dead_of(world, scene, group, Deaths::Oneoff)
 }

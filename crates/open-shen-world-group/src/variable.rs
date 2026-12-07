@@ -10,7 +10,7 @@ use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::Group;
 use crate::timer::group_id_of;
 
-/// Official `GroupVariableSetValueToEvent`: every `set_variable`, changed or not; never a change.
+/// Every `set_variable`, changed or not; never a change.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GroupVariableSet {
     pub group_id: GroupId,
@@ -46,7 +46,7 @@ pub fn variable(world: &World, group: Entity, name: &str) -> Option<i64> {
     world.get::<Variables>(group)?.get(name)
 }
 
-/// Official `VARIABLE_TYPE_LOGIC_STATE`: `None` for a name the script does not declare.
+/// `None` for a name the script does not declare.
 pub fn is_logic_state(world: &World, group: Entity, name: &str) -> Option<bool> {
     let variable = world
         .get::<Group>(group)?
@@ -133,7 +133,7 @@ pub fn create_variable(
     Ok(())
 }
 
-/// Official `temp_variable_map_`: never saved, gone with the group entity.
+/// Never saved, gone with the group entity.
 #[derive(Component, Debug, Default)]
 pub struct TempValues(BTreeMap<String, i32>);
 
@@ -162,7 +162,7 @@ pub fn set_temp_value(
     Ok(())
 }
 
-/// Saturating, as official `SAFE_ADD`; a name never set is an error.
+/// Saturating; a name never set is an error.
 pub fn change_temp_value(
     world: &mut World,
     group: Entity,

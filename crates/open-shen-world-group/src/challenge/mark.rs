@@ -1,4 +1,4 @@
-//! Official `LuaMarkedChallengeEvent`: a marked challenge's time or gather count for activities.
+//! A marked challenge's time or gather count for activities.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{GroupId, Uid};
@@ -8,7 +8,7 @@ use crate::challenge::cond::Cond;
 use crate::challenge::{Challenge, FinishReason, group_id, left_time_s, scene_ms};
 use crate::consts::EventType;
 
-/// Official `data::ChallengeEventMarkType`, the codes of the Lua `ChallengeEventMarkType`.
+/// The codes of the Lua `ChallengeEventMarkType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventMark {
     FlightTime,
@@ -33,7 +33,7 @@ impl EventMark {
     }
 }
 
-/// To the world owner's activities; official flight and sprint boat listen.
+/// To the world owner's activities; flight and sprint boat listen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChallengeMarked {
     pub owner: Uid,
@@ -50,7 +50,7 @@ impl Event for ChallengeMarked {}
 /// What raised the marked event; only a finish carries a result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MarkedBy {
-    /// `SetChallengeEventMark`, where official skips the time marks.
+    /// `SetChallengeEventMark`, which skips the time marks.
     Init,
     Trigger,
     Finish {
@@ -59,7 +59,7 @@ pub(super) enum MarkedBy {
     },
 }
 
-/// Official `tryTriggerMarkedEvent`; nothing for mark 0, an unknown mark or a missing owner.
+/// Nothing for mark 0, an unknown mark or a missing owner.
 pub(super) fn raise(world: &mut World, group: Entity, challenge: &Challenge, by: MarkedBy) {
     let Some(mark) = EventMark::from_code(challenge.event_mark) else {
         return;

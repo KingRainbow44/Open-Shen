@@ -89,7 +89,7 @@ impl ScriptRegion {
         })
     }
 
-    /// Official `isInRegion` of each shape; `None` contains nothing.
+    /// Whether the shape holds `pos`; `None` contains nothing.
     pub fn contains(&self, pos: Vec3) -> bool {
         let within_height = |half: f32| (pos.y - self.center.y).abs() <= half;
         match self.shape {
@@ -131,7 +131,7 @@ struct Candidate {
     pos: Vec3,
     kind: EntityCategory,
     controller: Option<Uid>,
-    /// Official `isOnScene`: hidden (a goto's old spot, a scene entry) stands in no region.
+    /// Hidden (a goto's old spot, a scene entry) stands in no region.
     shown: bool,
 }
 
@@ -166,7 +166,7 @@ pub fn update_regions(
     }
 }
 
-/// Official `entityDisappear` leaves at once, so a show in the same pass enters again.
+/// Leaves at once, so a show in the same pass enters again.
 pub(crate) fn leave_on_disappear(world: &mut World, avatar: Entity) {
     let mut avatars = world.query::<MovedQuery>();
     // A switch drops `CurrentAvatar` before the hide, so `switched_to` still hands over silently.
@@ -186,7 +186,7 @@ pub(crate) fn leave_on_disappear(world: &mut World, avatar: Entity) {
     }
 }
 
-/// Official `setEyePoint` keeping a dummy copy of the big region, so an unload can't strand it.
+/// Keeps a dummy copy of the big region, so an unload can't strand the eye point.
 pub fn hold_eye_point(
     world: &mut World,
     player: Entity,
@@ -205,7 +205,7 @@ pub fn hold_eye_point(
     Ok(eye)
 }
 
-/// Official `Group::createDummyRegion`: the config's shape, never spawned.
+/// The config's shape, never spawned.
 pub fn dummy_region(world: &World, group: Entity, config_id: ConfigId) -> Option<ScriptRegion> {
     let script = &world.get::<Group>(group)?.script;
     let region = script
@@ -215,7 +215,7 @@ pub fn dummy_region(world: &World, group: Entity, config_id: ConfigId) -> Option
     ScriptRegion::from_script(region)
 }
 
-/// Official `PlayerViewMgr::onTimer`: a current avatar outside the big region ends the eye point.
+/// A current avatar outside the big region ends the eye point.
 fn check_big_region(world: &mut World, candidate: &Candidate) {
     if candidate.kind != EntityCategory::Avatar {
         return;
@@ -274,7 +274,7 @@ fn drop_gone_vision_regions(world: &mut World) {
     }
 }
 
-/// Official `Region::addRegionGroupVisionType`: avatars only, keyed by the region.
+/// Avatars only, keyed by the region.
 fn move_vision_types(world: &mut World, region: Entity, avatar: Entity, movement: RegionMove) {
     let types = match world.get::<ScriptRegion>(region) {
         Some(shape) if !shape.vision_types.is_empty() => shape.vision_types.clone(),
@@ -296,7 +296,7 @@ fn move_vision_types(world: &mut World, region: Entity, avatar: Entity, movement
     }
 }
 
-/// Official `canEnterRegion` is true for avatars only; 7.2 players can also drive other entities.
+/// Avatars only; 7.2 players can also drive other entities.
 fn candidate(
     (entity, in_scene, transform, kind, current, controlled, visibility): (
         Entity,
@@ -374,7 +374,7 @@ fn drop_departed(world: &mut World, released: &[(Entity, Uid)]) {
     }
 }
 
-/// Official 3.4 lets no non-avatar enter, so a release, still in the scene, leaves as a walk out.
+/// 3.4 lets no non-avatar enter, so a release, still in the scene, leaves as a walk out.
 fn released_in_scene(
     world: &World,
     released: &[(Entity, Uid)],
@@ -406,7 +406,7 @@ fn stays(world: &World, member: Entity, scene: Entity) -> bool {
     in_scene && (current || world.get::<PlayerControlled>(member).is_some())
 }
 
-/// Official `VISION_REPLACE`: no LEAVE or ENTER, even when a team change took the old one off.
+/// `VISION_REPLACE`: no LEAVE or ENTER, even when a team change took the old one off.
 fn switched_to(world: &mut World, old: Entity, region: Entity) -> Option<Entity> {
     let scene = world.get::<InScene>(region)?.scene;
     let avatar = world
@@ -498,7 +498,7 @@ fn apply_move(world: &mut World, region: Entity, candidate: &Candidate, movement
     emit(world, entered);
 }
 
-/// Official `Region::tryReloadGroupOnNextPlayerMove`: the scene reloads on the next eye move.
+/// The scene reloads on the next eye move.
 fn request_reload(world: &mut World, scene: Entity) {
     let mut reloads = world.resource_mut::<GroupReload>();
     reloads.0.entry(scene).or_default().requested = true;

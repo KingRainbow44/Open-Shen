@@ -13,16 +13,16 @@ use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::FromGroup;
 use crate::spawn::MemberBuilders;
 
-/// Official `onExecuteGroupTriggerReq` lets a member's request through once per this many seconds.
+/// A member's trigger request goes through once per this many seconds.
 const EXECUTE_TRIGGER_GAP_SECS: u64 = 5;
 
-/// Runtime only, as official `Entity::last_execute_trigger_time_`: when it last ran a trigger.
+/// Runtime only: when the entity last ran a trigger.
 #[derive(Component, Clone, Copy, Debug)]
 struct LastExecuteTrigger {
     unix_secs: u64,
 }
 
-/// Official `onExecuteGroupTriggerReq`, which answers every request with its retcode.
+/// Answers every request with its retcode.
 pub(crate) fn on_execute_group_trigger(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -84,7 +84,7 @@ fn execute_group_trigger(
     Retcode::SUCC
 }
 
-/// Official `onClientScriptEventNotify`: any group member of the sender's scene, three event types.
+/// Any group member of the sender's scene, three event types.
 pub(crate) fn on_client_script_event(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -147,7 +147,7 @@ pub(crate) fn on_client_script_event(
     );
 }
 
-/// Official `Monster::getMonsterRoute`, held by world-gadget above this crate.
+/// The monster's route is held by world-gadget above this crate.
 fn arrival_point(world: &World, member: Entity, index: i64) -> Option<(u32, u32)> {
     let builders = *world.get_resource::<MemberBuilders>()?;
     (builders.arrival_point)(world, member, index)

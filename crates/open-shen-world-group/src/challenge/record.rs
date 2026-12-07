@@ -1,4 +1,4 @@
-//! Best values per challenge index (official `ChallengeComp::challenge_record_map_`).
+//! Best values per challenge index.
 
 use std::collections::BTreeMap;
 
@@ -20,7 +20,7 @@ pub const CHALLENGE_RECORDS: PersistEntry = PersistEntry {
     load: load_records,
 };
 
-/// On a group root, saved with it (official `GroupBin.challenge_record_map`).
+/// On a group root, saved with it.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChallengeRecords(pub BTreeMap<ChallengeIndex, Record>);
 
@@ -31,7 +31,7 @@ pub struct Record {
     pub best_value: u32,
 }
 
-/// Official record step of `finishChallenge`: a smaller `InTime` progress is a new record.
+/// A smaller `InTime` progress is a new record.
 pub(crate) fn record_finish(
     world: &mut World,
     group: Entity,
@@ -79,7 +79,7 @@ pub(crate) fn record_finish(
     notify_records(world, group, owner, Some(challenge.index));
 }
 
-/// Official `notifyChallengeRecords`: one index's record, or all of them for `None`.
+/// One index's record, or all of them for `None`.
 pub(crate) fn notify_records(
     world: &mut World,
     group: Entity,
