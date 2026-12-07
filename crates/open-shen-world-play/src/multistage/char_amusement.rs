@@ -221,6 +221,7 @@ pub(super) fn init_stage(
         GALLERY => ("gallery_stage_index", &mut held.gallery_index),
         _ => return Ok(()),
     };
+
     *index += 1;
     let Some(given) = params.get(key) else {
         return Err(PlayError::MultistageRefused("no stage index in the table"));

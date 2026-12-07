@@ -243,6 +243,7 @@ pub(super) fn on_stage_start(world: &mut World, play: Entity) {
     };
 
     let (stage_type, scene) = (stage.stage_type, stage.scene);
+
     match stage_type {
         PREVIEW => {
             let present = players_in_scene(world, scene);
@@ -281,6 +282,7 @@ fn change_player_groups(world: &mut World, play: Entity, uid: Uid, attach: bool)
     };
 
     let names = names.iter().map(String::as_str);
+
     if attach {
         attach_ability_groups(world, player, GroupTarget::Avatars, names);
     } else {

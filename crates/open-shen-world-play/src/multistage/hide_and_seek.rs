@@ -549,6 +549,7 @@ pub(super) fn on_stage_start(world: &mut World, play: Entity) {
     };
 
     let (scene, group, players) = (base.scene, base.group, base.players.clone());
+
     match held.stage {
         HideAndSeekStage::Prepare => {
             for uid in players {
@@ -618,6 +619,7 @@ pub(super) fn on_stage_end(world: &mut World, play: Entity, success: bool) {
 
     let can_continue = held.entered.len() > 1 && held.entered.contains(&held.hunter);
     let stage = held.stage;
+
     match stage {
         HideAndSeekStage::Hide if !can_continue => super::end(world, play, false),
         HideAndSeekStage::Prepare | HideAndSeekStage::Pick | HideAndSeekStage::Hide => {

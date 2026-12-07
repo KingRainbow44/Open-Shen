@@ -199,6 +199,7 @@ fn count_capture(second: &mut SecondStage, data: &ResourcePack, update: &ScoreUp
                 second.capture_types.insert(kind);
             }
         }
+
         *captured += 1;
         second.capture_animal_num += 1;
 

@@ -412,6 +412,7 @@ pub fn add_building_points(
     } else {
         points.checked_add(delta.unsigned_abs())
     };
+
     // `InBattleMechanicusBuildingPointsNotify` would go here, but 7.2 has no command for it.
     *points = changed.ok_or(refused("building points out of range"))?;
 

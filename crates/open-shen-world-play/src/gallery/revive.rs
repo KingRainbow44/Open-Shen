@@ -40,6 +40,7 @@ pub(super) fn refresh(world: &mut World, scene: Entity) {
         .find_map(|(group, config)| point(world, scene, group, config));
 
     let mut entity = world.entity_mut(scene);
+
     match reborn {
         Some((pos, rot)) => {
             let slot = ReviveSlot::AfterLastValid;

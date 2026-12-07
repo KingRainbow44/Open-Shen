@@ -891,6 +891,7 @@ fn clear_now(world: &mut World, scene: Entity, play_id: u32) {
         if held.state == BattleState::None {
             return None;
         }
+
         held.state = BattleState::None;
         held.prepare_end_s = 0;
         held.start_s = 0;

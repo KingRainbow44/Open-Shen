@@ -550,12 +550,15 @@ pub(super) fn on_select(chess: &mut ChessPlay, row: &ChessCardRow, env: &mut Car
         let Some(effect) = effect_mut(chess, at) else {
             continue;
         };
+
         let EffectKind::TypeCountNoCost { card_type, progress, .. } = &mut effect.kind else {
             continue;
         };
+
         if *card_type != Some(row.card_type) {
             continue;
         }
+
         *progress += 1;
         if at.1 == MAIN_EFFECT
             && let Some(card) = chess.cards.picked.get_mut(&at.0)
@@ -570,9 +573,11 @@ pub(super) fn on_select(chess: &mut ChessPlay, row: &ChessCardRow, env: &mut Car
         let Some(effect) = effect_mut(chess, at) else {
             continue;
         };
+
         let EffectKind::CardTypeStack { card_type, count, .. } = &mut effect.kind else {
             continue;
         };
+
         if *card_type == Some(row.card_type) {
             *count += 1;
             refresh_stack(chess, at, env);

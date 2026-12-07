@@ -747,6 +747,7 @@ pub fn recipients(world: &World, gallery: Entity) -> Vec<Uid> {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return Vec::new();
     };
+
     let index = world.resource::<PlayerIndex>();
 
     held.players
@@ -766,6 +767,7 @@ fn in_scene_or_between(world: &World, gallery: Entity) -> Vec<Uid> {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return Vec::new();
     };
+
     let index = world.resource::<PlayerIndex>();
 
     held.players
