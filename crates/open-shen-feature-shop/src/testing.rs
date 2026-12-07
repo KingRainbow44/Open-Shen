@@ -816,7 +816,9 @@ impl Harness {
         }
     }
 
-    /// Gives the pack closed rows for `ids`, where a state without a row reads as open.
+    /// Gives the pack closed rows for `ids`.
+    ///
+    /// A state without a row reads as open.
     pub(crate) fn close_open_state(&mut self, id: u32) {
         self.world.resource_mut::<GameData>().0 = Arc::new(test_pack(&[id]));
     }

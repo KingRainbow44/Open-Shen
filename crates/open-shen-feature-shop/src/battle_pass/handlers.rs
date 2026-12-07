@@ -34,7 +34,7 @@ use super::schedule::{BattlePassWindows, Season, cycle_at};
 use super::{BattlePass, MissionStatus, RewardTag, Track, refresh_code};
 use crate::send_to;
 
-/// AstaPS's tier count, as the 7.2 client draws no level track without an option per tier.
+/// Tiers the plan lists: the 7.2 client draws no level track without an option per tier.
 const REWARD_PLAN_TIERS: u32 = 5;
 
 /// Rank 3000 of the login burst: the running season, if any, and every live mission.
@@ -200,7 +200,7 @@ fn default_options(schedule: &BattlePassScheduleRow) -> Vec<RewardPlanOption> {
     }
 }
 
-/// Tier in `option_value` and the flag clear: AstaPS's values (agent pick).
+/// Tier in `option_value` and the flag clear, a guess at what the 7.2 client expects.
 fn index_option(tier: u32, schedule_index: u32) -> RewardPlanOption {
     RewardPlanOption {
         option_value: tier,
@@ -328,7 +328,9 @@ pub(crate) fn on_take_mission_point(
     }
 }
 
-/// The ids whose points were added, where all but schedule missions stop at the cycle cap.
+/// The ids whose points were added.
+///
+/// All but schedule missions stop at the cycle cap.
 fn take_mission_points(world: &mut World, player: Entity, ids: &[u32]) -> Vec<u32> {
     let Some((mut pass, season)) = current(world, player) else {
         return Vec::new();
@@ -653,7 +655,9 @@ pub(crate) fn on_set_viewed(
     }
 }
 
-/// AstaPS's handling, reply then schedule notify: the request names no tier, so all take it.
+/// Replies, then sends the schedule notify.
+///
+/// The request names no tier, so every tier takes it.
 pub(crate) fn on_set_reward_plan(
     world: &mut World,
     ctx: &HandlerCtx,

@@ -75,7 +75,9 @@ impl MissionStatus {
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct BattlePass {
-    /// The calendar entry running now, where a new id restarts the pass even on the same row.
+    /// The calendar entry running now.
+    ///
+    /// A new id restarts the pass even on the same row.
     pub season_id: Option<u32>,
     pub schedule_id: Option<u32>,
     pub level: u32,
@@ -95,7 +97,9 @@ pub struct BattlePass {
     pub weekly_refresh: UnixMillis,
     /// Restarted weekly, season or not.
     pub cross_watchers: BTreeSet<u32>,
-    /// 7.2's chosen plan by tier (an option's 1-based position), where absent keeps the default.
+    /// 7.2's chosen plan by tier (an option's 1-based position).
+    ///
+    /// Absent keeps the default.
     pub reward_plans: BTreeMap<u32, u32>,
 }
 

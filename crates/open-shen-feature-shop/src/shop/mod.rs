@@ -26,7 +26,9 @@ pub struct GoodsRecord {
     pub last_buy: UnixMillis,
 }
 
-/// From `[game.shop]`, where `rotate_anchor` replaces every rotating row's own begin time.
+/// From `[game.shop]`.
+///
+/// `rotate_anchor` replaces every rotating row's own begin time.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShopRules {
     pub rotate_anchor: Option<UnixMillis>,

@@ -40,7 +40,9 @@ fn buy_shop_goods_count(config: &WatcherConfig, buy: &ShopBuy) -> Option<Step> {
     shop_type_matches(config, buy).then_some(Step::Add(buy.count))
 }
 
-/// An empty p1 takes any item, otherwise the item is a material whose type code p1 lists.
+/// An empty p1 takes any item.
+///
+/// Otherwise the item must be a material whose type code p1 lists.
 fn shop_type_matches(config: &WatcherConfig, buy: &ShopBuy) -> bool {
     if !id_set(config, 0).contains(&buy.shop_type) {
         return false;

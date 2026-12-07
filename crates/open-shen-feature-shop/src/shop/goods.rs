@@ -18,7 +18,9 @@ pub struct GoodsCtx<'a> {
     pub home_level: u32,
     /// Whether a pick-one goods was bought, false for any other.
     pub choose_one_bought: bool,
-    /// The discount rate of the goods' shop, where 0 is none.
+    /// The discount rate of the goods' shop.
+    ///
+    /// 0 is none.
     pub scoin_discount_rate: u32,
     pub rules: DailyRules,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
@@ -47,7 +49,9 @@ pub enum Remaining {
 pub struct GoodsView {
     pub visible: Visibility,
     pub bought: u32,
-    /// After the realm depot's limit strategies, where 0 is unlimited.
+    /// After the realm depot's limit strategies.
+    ///
+    /// 0 is unlimited.
     pub buy_limit: u32,
     /// The Mora price after the city reputation discount.
     pub scoin: u32,
@@ -720,8 +724,8 @@ mod tests {
             precondition_param_list: vec![list.to_owned(), String::new()],
             ..row()
         };
-
         let table = Table::from_rows("goods", vec![row()]).unwrap();
+
         assert_eq!(pre_goods_ids(&table, &specify("102505")), [102505]);
         assert!(pre_goods_ids(&table, &specify("")).is_empty());
     }

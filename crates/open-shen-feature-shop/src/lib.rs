@@ -54,7 +54,9 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_BATTLE_PASS, battle_pass::handlers::notify_all);
 }
 
-/// Keeps the game preset's `[game.shop]` rules, where a world without one gets the row begin times.
+/// Keeps the game preset's `[game.shop]` rules.
+///
+/// A world without one gets the row begin times.
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<ShopRules>();
 }
