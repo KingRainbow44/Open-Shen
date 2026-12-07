@@ -129,6 +129,7 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
 fn class_core(name: &str) -> Option<&str> {
     let recovered = RECOVERED_TYPES.binary_search_by_key(&name, |&(obfuscated, _)| obfuscated);
     let name = recovered.map_or(name, |found| RECOVERED_TYPES[found].1);
+
     name.strip_prefix("ConfigWidgetToy")
         .or_else(|| name.strip_prefix("ConfigWidget"))
 }
@@ -139,6 +140,7 @@ fn class_core(name: &str) -> Option<&str> {
 pub fn kind_of(row: &WidgetRow) -> Option<WidgetKind> {
     let recovered = kind_of_type(&row.type_name);
     let legacy = row.legacy_type.as_deref().and_then(kind_of_type);
+
     match (recovered, legacy) {
         (Some(recovered), Some(legacy)) if recovered != legacy => None,
         (Some(recovered), _) => Some(recovered),
@@ -162,6 +164,7 @@ pub fn hit_tree(tables: &WidgetTables) -> Option<&WidgetRow> {
 pub fn miracle_ring(tables: &WidgetTables) -> Option<&WidgetRow> {
     let is_ring = |name: &str| class_core(name) == Some("MiracleRing");
     let mut rows = tables.widgets.values();
+
     rows.find(|row| is_ring(&row.type_name) || row.legacy_type.as_deref().is_some_and(is_ring))
 }
 
@@ -224,7 +227,6 @@ mod tests {
             "LAGGOAJNAML",
             Some("ConfigWidgetUseAttachAbilityGroupToy"),
         );
-
         assert_eq!(kind_of(&photo), Some(WidgetKind::TakePhoto));
         assert_eq!(kind_of(&toy), Some(WidgetKind::AttachAbilityGroup));
     }
@@ -241,7 +243,6 @@ mod tests {
             "ConfigWidgetToyClintCollector",
             Some("ConfigWidgetClientCollector"),
         );
-
         assert_eq!(kind_of(&conflicting), None);
         assert_eq!(kind_of(&agreeing), Some(WidgetKind::ClientCollector));
     }
@@ -254,7 +255,6 @@ mod tests {
             Some("ConfigWidgetAttachAvatar"),
         );
         let legacy_only = row(220015, "DBDDDDGMNND", Some("ConfigWidgetAttachAvatar"));
-
         assert_eq!(kind_of(&seelie), Some(WidgetKind::AbilityGroupGenerator));
         assert_eq!(
             kind_of(&legacy_only),
@@ -265,21 +265,18 @@ mod tests {
     #[test]
     fn the_adepti_abode_is_a_gadget_creator() {
         let abode = row(220040, "ConfigWidgetToyAdeptiAbode", None);
-
         assert_eq!(kind_of(&abode), Some(WidgetKind::GadgetCreator));
     }
 
     #[test]
     fn the_7_2_teapot_type_is_a_gadget_creator() {
         let teapot = row(220026, "DIKGGOAFEFN", None);
-
         assert_eq!(kind_of(&teapot), Some(WidgetKind::GadgetCreator));
     }
 
     #[test]
     fn recovered_types_are_sorted_and_read_as_their_class() {
         let names: Vec<&str> = RECOVERED_TYPES.iter().map(|(name, _)| *name).collect();
-
         assert!(names.is_sorted());
         for (name, class) in RECOVERED_TYPES {
             assert_eq!(kind_of_type(name), kind_of_type(class), "{name}");

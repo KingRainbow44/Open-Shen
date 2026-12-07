@@ -35,9 +35,11 @@ pub fn check_armed(world: &World, player: Entity) -> Result<HitTreeReach, Retcod
         tolerance: row.hit_radius_tolerance,
         limit: row.hit_num_limit,
     };
+
     if reach.radius <= 0.0 || reach.limit == 0 {
         return Err(Retcode::FAIL);
     }
+
     let state = world.get::<WidgetState>(player);
     if !state.is_some_and(|state| state.hit_tree_armed) {
         return Err(Retcode::FAIL);
@@ -67,6 +69,7 @@ pub fn pick_trees(
             near.push((distance, tree));
         }
     }
+
     near.sort_by(|left, right| right.0.total_cmp(&left.0));
 
     let mut by_type: BTreeMap<u32, Vec<Vec3>> = BTreeMap::new();
@@ -104,6 +107,7 @@ mod tests {
             in_own_world: true,
             permissions: &permissions,
         };
+
         let req = QuickUseWidgetReq::default();
         let plan = check_quick_use(&harness.world, harness.player, &req, &cx).unwrap();
         apply_use(&mut harness.world, harness.player, plan);
@@ -131,6 +135,7 @@ mod tests {
         assert_eq!(check_armed(&harness.world, harness.player), Ok(REACH));
         assert_eq!(harness.sent_of::<WidgetCoolDownNotify>().len(), 1);
         disarm(&mut harness.world, harness.player);
+
         let disarmed = check_armed(&harness.world, harness.player);
         assert_eq!(disarmed, Err(Retcode::FAIL));
     }

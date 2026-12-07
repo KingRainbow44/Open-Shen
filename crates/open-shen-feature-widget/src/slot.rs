@@ -59,12 +59,15 @@ pub fn check_usable(
     if material.0 == 0 {
         return Err(Retcode::FAIL);
     }
+
     if data.item().materials.get(material).is_none() {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
+
     if item::count(world, player, material) == 0 {
         return Err(Retcode::ITEM_COUNT_IS_ZERO);
     }
+
     let config = WidgetConfig::find(data, material).ok_or(Retcode::INVALID_QUICK_USE_WIDGET)?;
     if !active::is_active(world, player, data, material) {
         return Err(Retcode::WIDGET_NOT_ACTIVE);
@@ -86,6 +89,7 @@ pub fn set_slot(
             clear(slots, tag, &mut changes);
             continue;
         }
+
         if let Some(held) = slots.get(tag) {
             let held_tags = WidgetConfig::find(data, held).map_or(vec![tag], |held| held.slots);
             for held_tag in held_tags {
@@ -117,6 +121,7 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     let Some(config) = WidgetConfig::find(&data, material) else {
         return Retcode::FAIL;
     };
+
     if req.op != WidgetSlotOp::DETACH {
         match check_usable(world, player, &data, material) {
             Ok(_) | Err(Retcode::WIDGET_NOT_ACTIVE) => {}
@@ -133,6 +138,7 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
             let attached = change.op == WidgetSlotOp::ATTACH;
             *slots.slot_mut(change.tag) = attached.then_some(change.material);
         }
+
         active::arm(world, player);
 
         let is_active = active::shown_active(world, player, &data, change.material);
@@ -144,6 +150,7 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return Retcode::SUCC;
     };
+
     for change in changes {
         let effect =
             ability_effect(&data, change).or_else(|| take_off(world, player, &data, change));
@@ -152,10 +159,12 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
         for effect in [effect, level.flatten()].into_iter().flatten() {
             request(world, ApplyWidgetEffect { uid, effect });
         }
+
         if let Some(changed) = light_stone_change(&data, uid, change) {
             emit(world, changed);
         }
     }
+
     emit(world, WidgetSlotsChanged { uid, slots: after });
 
     Retcode::SUCC
@@ -176,6 +185,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
         let Some(material) = slots.get(tag) else {
             continue;
         };
+
         let change = SlotChange { tag, op: WidgetSlotOp::ATTACH, material };
         let effect = ability_effect(&data, change).or_else(|| light_stone_on_login(&data, change));
         if let Some(effect) = effect {
@@ -231,6 +241,7 @@ fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffec
             )
         ),
     };
+
     if !rides_the_slot {
         return None;
     }
@@ -239,6 +250,7 @@ fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffec
     if change.op == WidgetSlotOp::DETACH {
         return Some(WidgetEffect::DetachAbility { group, scope });
     }
+
     Some(WidgetEffect::AttachAbility { group, scope })
 }
 
@@ -253,6 +265,7 @@ fn take_off(
         return None;
     }
     let config = WidgetConfig::find(data, change.material)?;
+
     attach_group::clear(world, player, &config)
 }
 
@@ -264,12 +277,14 @@ pub(crate) fn change_notify(change: SlotChange, is_active: bool) -> WidgetSlotCh
         WidgetSlotOp::DETACH => (ItemId(0), true),
         _ => (change.material, is_active),
     };
+
     let slot = WidgetSlotData {
         tag: tag_to_client(change.tag),
         material_id: material.0,
         is_active,
         ..WidgetSlotData::default()
     };
+
     WidgetSlotChangeNotify {
         slot: Some(slot),
         op: change.op,
@@ -347,8 +362,10 @@ mod tests {
         assert_eq!(no_row, Retcode::FAIL);
         assert_eq!(harness.slots().quick_use, Some(BUILDER));
         assert_eq!(harness.slots().attach_avatar, None);
+
         let notify = harness.sent_of::<WidgetSlotChangeNotify>();
         let slot = notify[0].slot.clone().unwrap();
+
         assert_eq!((notify.len(), notify[0].op), (1, WidgetSlotOp::ATTACH));
         assert_eq!(
             (slot.tag, slot.material_id),
@@ -388,6 +405,7 @@ mod tests {
                 ..WidgetPlace::default()
             })
         }));
+
         let in_scene = usable(&harness);
         harness.world.insert_resource(WidgetPlaceRead(|_, _| {
             Some(WidgetPlace {
@@ -396,6 +414,7 @@ mod tests {
                 ..WidgetPlace::default()
             })
         }));
+
         let elsewhere = usable(&harness);
 
         assert_eq!(placeless, Err(Retcode::WIDGET_NOT_ACTIVE));
@@ -499,6 +518,7 @@ mod tests {
                 detach(WEATHER_WIZARD_ABILITY),
             ]
         );
+
         let detached = harness.sent_of::<WidgetSlotChangeNotify>();
         let last = detached.last().unwrap();
         assert_eq!(
@@ -515,6 +535,7 @@ mod tests {
             attach_avatar: Some(SEELIE),
             ..WidgetSlots::default()
         };
+
         harness.world.entity_mut(harness.player).insert(slots);
 
         harness.spawned();
@@ -523,6 +544,7 @@ mod tests {
             group: SEELIE_ABILITY.to_owned(),
             scope: AbilityScope::Team,
         };
+
         assert_eq!(harness.effects(), [attach]);
     }
 
@@ -534,6 +556,7 @@ mod tests {
             attach_avatar: Some(SEELIE),
             ..WidgetSlots::default()
         };
+
         harness.world.entity_mut(harness.player).insert(slots);
 
         harness.spawned();
@@ -542,10 +565,12 @@ mod tests {
             group: FEATHER_ABILITY.to_owned(),
             scope: AbilityScope::Team,
         };
+
         let seelie = WidgetEffect::AttachAbility {
             group: SEELIE_ABILITY.to_owned(),
             scope: AbilityScope::Team,
         };
+
         assert_eq!(harness.effects(), [feather, seelie]);
     }
 
@@ -560,6 +585,7 @@ mod tests {
             group: LIGHT_STONE_ABILITY.to_owned(),
             scope: AbilityScope::Team,
         };
+
         assert_eq!(harness.effects(), [attach]);
     }
 
@@ -609,6 +635,7 @@ mod tests {
             true => WidgetEffect::AttachAbility { group: group.to_owned(), scope },
             false => WidgetEffect::DetachAbility { group: group.to_owned(), scope },
         };
+
         let (team, none) = (AbilityScope::Team, AbilityScope::NoneFilter);
         assert_eq!(
             harness.effects(),
@@ -636,6 +663,7 @@ mod tests {
             group: HIT_TREE_ABILITY.to_owned(),
             scope: AbilityScope::NoneFilter,
         };
+
         assert_eq!(harness.effects(), [attach]);
     }
 

@@ -23,7 +23,9 @@ pub(crate) fn toggle_effect(config: &WidgetConfig, attached: bool) -> WidgetEffe
     let Some(group) = config.ability_group_second.clone() else {
         return WidgetEffect::None;
     };
+
     let scope = AbilityScope::NoneFilter;
+
     match attached {
         true => WidgetEffect::DetachAbility { group, scope },
         false => WidgetEffect::AttachAbility { group, scope },
@@ -67,6 +69,7 @@ pub(crate) fn clear(
         return None;
     }
     let group = config.ability_group_second.clone()?;
+
     Some(WidgetEffect::DetachAbility { group, scope: AbilityScope::NoneFilter })
 }
 
@@ -75,6 +78,7 @@ fn slotted_toggle(world: &World, player: Entity) -> Option<WidgetConfig> {
     let data = world.resource::<GameData>().0.clone();
     let material = world.get::<WidgetSlots>(player)?.quick_use?;
     let config = WidgetConfig::find(&data, material)?;
+
     config
         .kind
         .is_some_and(WidgetKind::toggles_ability_group)
@@ -86,6 +90,7 @@ pub fn take_off(world: &mut World, player: Entity) -> Option<WidgetEffect> {
     let config = slotted_toggle(world, player)?;
     let effect = clear(world, player, &config);
     notify(world, player, config.material, false);
+
     effect
 }
 
@@ -95,6 +100,7 @@ pub fn on_avatar_changed(world: &mut World, player: Entity) -> Option<WidgetEffe
     if config.keep_on_avatar_change || config.cd_after_trigger {
         return None;
     }
+
     take_off(world, player)
 }
 
@@ -103,10 +109,12 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsLost { items, .. } = &event.kind else {
         return;
     };
+
     let player = event.player;
     let Some(config) = slotted_toggle(world, player) else {
         return;
     };
+
     if !items.iter().any(|line| line.item == config.material) {
         return;
     }
@@ -116,10 +124,12 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         cooldown::start_and_notify(world, player, config.group, UseOutcome::Success);
         effects.extend(take_off(world, player));
     }
+
     let used_up = item::count(world, player, config.material) == 0;
     if config.consume == ConsumeMode::ConsumeOne && used_up {
         effects.extend(detach_avatar(world, player, &config));
     }
+
     for effect in effects {
         let uid = event.uid;
         request(world, ApplyWidgetEffect { uid, effect });
@@ -135,6 +145,7 @@ fn detach_avatar(world: &mut World, player: Entity, config: &WidgetConfig) -> Op
     };
     send_to(world, player, change_notify(change, true));
     let group = config.ability_group.clone()?;
+
     Some(WidgetEffect::AttachAbility { group, scope: AbilityScope::NoneFilter })
 }
 
@@ -157,6 +168,7 @@ fn check_extra_cd(
     if data.widget().widget(material).is_none() {
         return Err(Retcode::FAIL);
     }
+
     let config = check_usable(world, player, &data, material)?;
     let toggles = config.kind.is_some_and(WidgetKind::toggles_ability_group);
     let skill_shared = req.extra_cd_type == WidgetExtraCdType::E_SKILL_SHARED;
@@ -180,6 +192,7 @@ pub(crate) fn on_update_extra_cd(
         cd_group: req.cd_group,
         ..WidgetUpdateExtraCDRsp::default()
     };
+
     let config = match check_extra_cd(world, player, req) {
         Ok(config) => config,
         Err(retcode) => {
@@ -195,6 +208,7 @@ pub(crate) fn on_update_extra_cd(
     if let Err(retcode) = cooldown::check(&cd, data.widget(), shared, now) {
         rsp.cool_data = cool_data(world, player, data.widget(), shared);
         rsp.retcode = retcode.0;
+
         return rsp;
     }
 
@@ -222,6 +236,7 @@ fn cool_data(
 ) -> Option<WidgetCoolDownData> {
     tables.cd_group(group.0)?;
     let cd = world.get::<Cooldowns>(player)?;
+
     cooldown::to_client(cd, tables, group)
 }
 
@@ -247,8 +262,10 @@ mod tests {
             in_own_world: true,
             permissions: &permissions,
         };
+
         let req = QuickUseWidgetReq::default();
         let plan = check_quick_use(&harness.world, harness.player, &req, &cx).unwrap();
+
         apply_use(&mut harness.world, harness.player, plan)
     }
 
@@ -322,6 +339,7 @@ mod tests {
             op,
             ..SetWidgetSlotReq::default()
         };
+
         let _: SetWidgetSlotRsp = harness.request(slot(WidgetSlotOp::ATTACH));
         quick_use(&mut harness);
         harness.sent();
@@ -333,6 +351,7 @@ mod tests {
             group: TOGGLE_ABILITY.to_owned(),
             scope: AbilityScope::NoneFilter,
         };
+
         assert_eq!(harness.effects(), [detach]);
         assert!(changes(&mut harness).is_empty());
         assert!(harness.state().attached_groups.is_empty());
@@ -357,6 +376,7 @@ mod tests {
             group: TOGGLE_ABILITY.to_owned(),
             scope: AbilityScope::NoneFilter,
         };
+
         assert_eq!((toggle, told), (Some(detach), vec![false]));
         assert_eq!(bomb, None);
         assert!(harness.state().attached_groups.contains(&BOMB));
@@ -388,6 +408,7 @@ mod tests {
             group: TOGGLE_ABILITY.to_owned(),
             scope: AbilityScope::NoneFilter,
         };
+
         assert_eq!((on, off), (Some(detach), None));
         assert_eq!((first, second), (vec![false], vec![false]));
     }
@@ -408,6 +429,7 @@ mod tests {
             group: "Bomb_Test".to_owned(),
             scope: AbilityScope::NoneFilter,
         };
+
         assert_eq!(harness.effects(), [detach]);
         assert!(harness.state().attached_groups.is_empty());
     }
@@ -428,9 +450,12 @@ mod tests {
             group: CAPTURE_ABILITY.to_owned(),
             scope: AbilityScope::NoneFilter,
         };
+
         assert_eq!(harness.effects(), [attach]);
+
         let notify = harness.sent_of::<WidgetSlotChangeNotify>();
         let slot = notify[0].slot.clone().unwrap();
+
         assert_eq!(notify[0].op, WidgetSlotOp::DETACH);
         assert_eq!(
             (slot.tag, slot.material_id),
@@ -442,17 +467,21 @@ mod tests {
     #[test]
     fn a_shared_cooldown_arms_the_capture_skill_and_answers_the_group() {
         const PLAYER_TIME_MS: u64 = 771_000_000;
+
         let mut harness = Harness::new();
         harness.give(CAPTURE_NET, 1);
         harness.slot(CAPTURE_NET);
+
         let clock = PausableClock::new(PLAYER_TIME_MS, NOW);
         harness.world.entity_mut(harness.player).insert(clock);
+
         let req = extra_cd(CAPTURE_NET, CAPTURE_SHARED_GROUP);
 
         let armed: WidgetUpdateExtraCDRsp = harness.request(req.clone());
         let again: WidgetUpdateExtraCDRsp = harness.request(req);
 
         assert_eq!(armed.retcode, 0);
+
         let data = armed.cool_data.unwrap();
         assert_eq!(
             (data.id, data.cool_down_time, data.is_success),
@@ -468,9 +497,12 @@ mod tests {
     fn an_extra_cooldown_needs_the_slotted_widget_its_shared_group_and_the_skill_type() {
         let mut harness = Harness::new();
         harness.give(CAPTURE_NET, 1);
+
         let unslotted: WidgetUpdateExtraCDRsp =
             harness.request(extra_cd(CAPTURE_NET, CAPTURE_SHARED_GROUP));
+
         harness.slot(CAPTURE_NET);
+
         let other_widget = extra_cd(TOGGLE, CAPTURE_SHARED_GROUP);
         let own_group = extra_cd(CAPTURE_NET, 22);
         let untyped = WidgetUpdateExtraCDReq {

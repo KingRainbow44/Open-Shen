@@ -64,6 +64,7 @@ pub fn level(world: &World, player: Entity, config: &WidgetConfig) -> u32 {
 pub fn cd_group(config: &WidgetConfig, level: u32) -> CdGroupId {
     let groups = &config.level_groups;
     let at = usize::try_from(level).ok().and_then(|at| groups.get(at));
+
     at.or(groups.last()).copied().unwrap_or(CdGroupId(0))
 }
 
@@ -71,6 +72,7 @@ pub fn cd_group(config: &WidgetConfig, level: u32) -> CdGroupId {
 pub fn energy_limit(config: &WidgetConfig, level: u32) -> u32 {
     let at = usize::try_from(level).ok();
     let limit = at.and_then(|at| config.level_energy_limits.get(at));
+
     limit.copied().unwrap_or(0)
 }
 
@@ -78,6 +80,7 @@ pub fn energy_limit(config: &WidgetConfig, level: u32) -> u32 {
 pub fn slotted_energy_limit(world: &World, player: Entity) -> Option<f32> {
     let config = slotted(world, player)?;
     let level = level(world, player, &config);
+
     Some(energy_limit(&config, level) as f32)
 }
 
@@ -86,6 +89,7 @@ fn slotted(world: &World, player: Entity) -> Option<WidgetConfig> {
     let material = world.get::<WidgetSlots>(player)?.quick_use?;
     let data = &world.resource::<GameData>().0;
     let config = WidgetConfig::find(data, material)?;
+
     (config.kind == Some(WidgetKind::LightStone)).then_some(config)
 }
 
@@ -99,6 +103,7 @@ pub fn check_charge(
     if level < config.quick_use_open_level {
         return Err(Retcode::WIDGET_LIGHT_STONE_LEVEL_NOT_ENOUGH);
     }
+
     if !in_own_world {
         return Err(Retcode::MP_NOT_IN_MY_WORLD);
     }
@@ -131,6 +136,7 @@ pub fn settle_search(
         SkyCrystalFound::NotFound => Retcode::WIDGET_SKY_CRYSTAL_NOT_FOUND,
         SkyCrystalFound::Found(_) => Retcode::SUCC,
     };
+
     if found == SkyCrystalFound::HintStanding {
         return answer(retcode, None);
     }
@@ -141,6 +147,7 @@ pub fn settle_search(
         SkyCrystalFound::Found(hint) => Some(hint),
         _ => None,
     };
+
     let data = state
         .sky_crystal
         .is_some()
@@ -212,6 +219,7 @@ mod tests {
 
         assert_eq!(unrecorded, 0);
         assert_eq!(level(&harness.world, harness.player, &config), 2);
+
         let groups = [0, 1, 2, 7].map(|at| cd_group(&config, at).0);
         assert_eq!(groups, [25, 25, 27, 27]);
         assert_eq!(cd_group(&bare, 1), CdGroupId(0));
@@ -224,6 +232,7 @@ mod tests {
         harness.give(LIGHT_STONE, 1);
         harness.slot(LIGHT_STONE);
         chain_at(&mut harness, 2);
+
         let permissions = PermissionSet::empty();
         let cx = UseContext {
             scene: SceneId(3),
@@ -232,6 +241,7 @@ mod tests {
             in_own_world: true,
             permissions: &permissions,
         };
+
         let req = QuickUseWidgetReq::default();
 
         let plan = check_quick_use(&harness.world, harness.player, &req, &cx).unwrap();
@@ -266,6 +276,7 @@ mod tests {
             group: LIGHT_STONE_ABILITY.to_owned(),
             scope: AbilityScope::Team,
         };
+
         let detach = WidgetEffect::DetachAbility {
             group: LIGHT_STONE_ABILITY.to_owned(),
             scope: AbilityScope::Team,

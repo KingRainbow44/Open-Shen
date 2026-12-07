@@ -46,6 +46,7 @@ pub fn duration(tables: &WidgetTables, group: CdGroupId, outcome: UseOutcome) ->
             UseOutcome::Fail => DEFAULT_FAIL,
         };
     };
+
     let seconds = match outcome {
         UseOutcome::Success => row.success_s,
         UseOutcome::Fail => row.fail_s,
@@ -58,6 +59,7 @@ pub fn duration(tables: &WidgetTables, group: CdGroupId, outcome: UseOutcome) ->
 pub fn ready_at(cd: &Cooldowns, tables: &WidgetTables, group: CdGroupId) -> Option<UnixMillis> {
     let entry = cd.groups.get(&group)?;
     let length = duration(tables, group, entry.outcome).as_millis() as u64;
+
     Some(UnixMillis(entry.last_use.0 + length))
 }
 
@@ -163,6 +165,7 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
         if cd.groups.is_empty() {
             continue;
         }
+
         let groups = rewind(&mut cd, data.widget(), rewound.back);
         let list: Vec<_> = groups
             .into_iter()
@@ -209,6 +212,7 @@ pub fn may_ignore(requested: bool, permissions: &PermissionSet) -> bool {
     if !requested {
         return false;
     }
+
     let node = PermissionNode::parse(IGNORE_CD_NODE).expect("the ignore cd node is valid");
     let allowed = permissions.allows(&node);
     if !allowed {
@@ -225,6 +229,7 @@ pub(crate) fn to_client(
 ) -> Option<WidgetCoolDownData> {
     let entry = cd.groups.get(&group)?;
     let ready = ready_at(cd, tables, group)?;
+
     Some(WidgetCoolDownData {
         id: group.0,
         cool_down_time: ready.0,
@@ -247,6 +252,7 @@ pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, out
     let mut entity = world.entity_mut(player);
     let mut cd = entity.entry::<Cooldowns>().or_default().into_mut();
     start(&mut cd, group, now, outcome);
+
     let Some(entry) = to_client(&cd, data.widget(), group) else {
         return;
     };
@@ -255,6 +261,7 @@ pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, out
         group_cool_down_data_list: vec![entry],
         ..WidgetCoolDownNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -279,13 +286,16 @@ pub fn clear(world: &mut World, player: Entity) -> usize {
         is_success: entry.outcome == UseOutcome::Success,
         ..WidgetCoolDownData::default()
     });
+
     let notify = WidgetCoolDownNotify {
         group_cool_down_data_list: ready.collect(),
         ..WidgetCoolDownNotify::default()
     };
+
     if !notify.group_cool_down_data_list.is_empty() {
         send_to(world, player, notify);
     }
+
     crate::anchor::notify(world, player);
 
     groups.len()
@@ -328,6 +338,7 @@ mod tests {
             is_under_time_scale: false,
         };
         tables.cd_groups.insert(GROUP.0, detector);
+
         tables
     }
 
@@ -382,9 +393,11 @@ mod tests {
 
         let ready = at(Duration::from_secs(300));
         assert_eq!(ready_at(&cd, &tables, GROUP), Some(ready));
+
         let blocked = check(&cd, &tables, GROUP, at(Duration::from_secs(299)));
         assert_eq!(blocked, Err(Retcode::ITEM_IN_COOLDOWN));
         assert_eq!(check(&cd, &tables, GROUP, ready), Ok(()));
+
         let uses = (state.last_anchor_use, state.last_bonfire_use);
         assert_eq!(uses, (Some(NOW), Some(NOW)));
     }
@@ -396,6 +409,7 @@ mod tests {
             last_anchor_use: Some(NOW),
             ..WidgetState::default()
         };
+
         start(&mut cd, GROUP, NOW, UseOutcome::Fail);
         let before = (cd.clone(), state.clone());
         let later = wall_clocks(at(Duration::from_secs(60)));
@@ -447,10 +461,12 @@ mod tests {
         let mut cd = Cooldowns::default();
         start(&mut cd, wall, LOGIN, UseOutcome::Success);
         start(&mut cd, scaled, game_use, UseOutcome::Success);
+
         let state = WidgetState {
             last_bonfire_use: Some(LOGIN),
             ..WidgetState::default()
         };
+
         harness.world.entity_mut(player).insert((cd, state));
         let moved = LOGIN.saturating_sub(Duration::from_secs(3600));
 
@@ -461,6 +477,7 @@ mod tests {
         assert_eq!(cd.groups[&wall].last_use, moved);
         assert_eq!(cd.groups[&scaled].last_use, game_use);
         assert_eq!(harness.state().last_bonfire_use, Some(moved));
+
         let [notify] = harness
             .sent_of::<WidgetCoolDownNotify>()
             .try_into()
@@ -478,11 +495,13 @@ mod tests {
             fail_s: 0.0,
             is_under_time_scale: true,
         };
+
         tables.cd_groups.insert(scaled.0, row);
         let clocks = Clocks {
             wall: UnixMillis(1_795_530_300_000),
             game: UnixMillis(1_470_639_000),
         };
+
         let mut cd = Cooldowns::default();
         start(
             &mut cd,
@@ -509,11 +528,13 @@ mod tests {
     #[test]
     fn a_relog_settles_a_game_time_group_on_the_player_time() {
         const PLAYER_TIME_MS: u64 = 1_470_639_000;
+
         let mut harness = Harness::new();
         let player = harness.player;
         let scaled = CdGroupId(CAPTURE_SHARED_GROUP);
         let mut cd = Cooldowns::default();
         start(&mut cd, scaled, LOGIN, UseOutcome::Success);
+
         let clock = PausableClock::new(PLAYER_TIME_MS, LOGIN);
         harness.world.entity_mut(player).insert((cd, clock));
 
@@ -535,6 +556,7 @@ mod tests {
             UseOutcome::Success,
         );
         detected.unwrap();
+
         let mut entity = harness.world.entity_mut(player);
         let mut state = entity.entry::<WidgetState>().or_default().into_mut();
         state.last_anchor_use = Some(LOGIN);
@@ -544,11 +566,14 @@ mod tests {
         let cleared = clear(&mut harness.world, player);
 
         assert_eq!(cleared, 1);
+
         let cd = harness.world.get::<Cooldowns>(player).unwrap();
         assert!(cd.groups.is_empty());
+
         let state = harness.world.get::<WidgetState>(player).unwrap();
         let uses = (state.last_anchor_use, state.last_bonfire_use);
         assert_eq!(uses, (None, None));
+
         let [notify] = harness
             .sent_of::<WidgetCoolDownNotify>()
             .try_into()
@@ -584,10 +609,12 @@ mod tests {
         );
 
         assert_eq!(result, Ok(()));
+
         let group = CdGroupId(CLIENT_DETECTOR_GROUP);
         let cd = harness.world.get::<Cooldowns>(harness.player).unwrap();
         let entry = cd.groups[&group];
         assert_eq!((entry.last_use, entry.outcome), (LOGIN, UseOutcome::Fail));
+
         let [notify] = harness
             .sent_of::<WidgetCoolDownNotify>()
             .try_into()
@@ -610,6 +637,7 @@ mod tests {
             );
             assert_eq!(result, Err(Retcode::NOT_FOUND_CONFIG), "{material:?}");
         }
+
         let cd = harness.world.get::<Cooldowns>(harness.player);
         assert!(cd.is_none_or(|cd| cd.groups.is_empty()));
         assert!(harness.sent_of::<WidgetCoolDownNotify>().is_empty());
@@ -618,7 +646,6 @@ mod tests {
     #[test]
     fn force_ignore_cd_is_ignored_without_the_testing_node() {
         let held = PermissionSet::parse("command.heal").unwrap();
-
         assert!(!may_ignore(true, &held));
         assert!(!may_ignore(true, &PermissionSet::empty()));
     }
@@ -626,7 +653,6 @@ mod tests {
     #[test]
     fn force_ignore_cd_skips_the_cooldown_for_a_holder_of_the_testing_node() {
         let held = PermissionSet::parse("testing.*").unwrap();
-
         assert!(may_ignore(true, &held));
         assert!(!may_ignore(false, &held));
     }
@@ -634,7 +660,6 @@ mod tests {
     #[test]
     fn a_negated_testing_node_withholds_force_ignore_cd() {
         let held = PermissionSet::parse("testing.*,-testing.widget.ignore_cd").unwrap();
-
         assert!(!may_ignore(true, &held));
     }
 }

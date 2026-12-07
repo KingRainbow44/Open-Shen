@@ -18,11 +18,14 @@ pub fn match_tags(data: &ResourcePack, material: ItemId, monster: MonsterId) -> 
     let Some(row) = data.widget().widget(material) else {
         return BTreeSet::new();
     };
+
     if kind_of(row) != Some(WidgetKind::CaptureAnimal) {
         return BTreeSet::new();
     }
+
     let monster_tags = data.monster().capture_tags(monster);
     let tags = row.capture_tag_array.iter().copied();
+
     tags.filter(|tag| *tag != 0 && monster_tags.contains(tag))
         .collect()
 }
@@ -114,15 +117,18 @@ pub fn loot_with(
         let Some(config) = data.monster().capture_tag_configs.get(tag) else {
             continue;
         };
+
         let Some(entry) = capture.tags.iter().find(|entry| entry.capture_type == tag) else {
             continue;
         };
+
         if entry.drop_id.0 != 0 {
             loot.drops.push(CaptureDrop {
                 drop: entry.drop_id,
                 item_limit: config.item_limit_type,
             });
         }
+
         if entry.item_id.0 != 0 {
             loot.trifles.push(CaptureTrifle {
                 item: entry.item_id,
@@ -155,9 +161,7 @@ mod tests {
     #[test]
     fn the_match_tags_are_the_widget_tags_the_monster_also_has() {
         let data = test_pack();
-
         let tags = match_tags(&data, CAPTURE_NET, CRAB);
-
         assert_eq!(tags, BTreeSet::from([1001]));
         assert!(match_tags(&data, CAPTURE_NET, MonsterId(21010101)).is_empty());
     }
@@ -165,7 +169,6 @@ mod tests {
     #[test]
     fn a_widget_that_is_no_capture_widget_matches_nothing() {
         let data = test_pack();
-
         assert!(match_tags(&data, CLIENT_DETECTOR, CRAB).is_empty());
         assert!(match_tags(&data, ItemId(101001), CRAB).is_empty());
     }
@@ -190,10 +193,12 @@ mod tests {
             drop: FINCH_DROP,
             item_limit: ItemLimitType::CAPTURE_REWARD,
         };
+
         let trifle = CaptureTrifle {
             item: FINCH_TRIFLE,
             item_limit: ItemLimitType::CAPTURE_NONE_DROP,
         };
+
         assert_eq!(finch.drops, [drop]);
         assert_eq!(finch.trifles, [trifle]);
         let unknown = loot(&data, CAPTURE_NET, MonsterId(21010101));
@@ -229,9 +234,7 @@ mod tests {
     fn a_tag_without_a_tags_row_gives_neither_drop_nor_trifle() {
         let mut data = test_pack();
         data.set_monster(monster_tables(Vec::new()));
-
         let finch = loot(&data, CAPTURE_NET, FINCH).unwrap();
-
         assert_eq!(finch, CaptureLoot::default());
     }
 
@@ -243,13 +246,19 @@ mod tests {
         };
 
         let unslotted = check(&harness, CAPTURE_NET);
+
         harness.slot(CAPTURE_NET);
+
         let not_owned = check(&harness, CAPTURE_NET);
         let other = check(&harness, TOGGLE);
+
         harness.give(CAPTURE_NET, 1);
+
         let ready = check(&harness, CAPTURE_NET);
+
         harness.give(TOGGLE, 1);
         harness.slot(TOGGLE);
+
         let no_net = check(&harness, TOGGLE);
 
         assert_eq!(unslotted, Err(Retcode::WIDGET_NOT_SET_QUICK_USE));

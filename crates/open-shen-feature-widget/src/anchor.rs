@@ -51,6 +51,7 @@ pub fn check_place(
     if config.invalid_scenes.contains(&scene) {
         return Err(Retcode::INVALID_SCENE_TO_USE_ANCHOR_POINT);
     }
+
     let live = state
         .anchors
         .iter()
@@ -59,6 +60,7 @@ pub fn check_place(
     if live >= config.max_in_scene as usize {
         return Err(Retcode::WIDGET_ANCHOR_POINT_FULL);
     }
+
     if now < next_usable(state, config) {
         return Err(Retcode::ITEM_IN_COOLDOWN);
     }
@@ -100,6 +102,7 @@ pub fn place(
         rot,
         end: UnixMillis(now.0 + lasting),
     };
+
     state.anchors.push(anchor);
     state.last_anchor_use = Some(now);
 
@@ -110,6 +113,7 @@ pub fn place(
 pub fn expire(state: &mut WidgetState, now: UnixMillis) -> bool {
     let before = state.anchors.len();
     state.anchors.retain(|anchor| anchor.end > now);
+
     state.anchors.len() != before
 }
 
@@ -147,7 +151,9 @@ pub fn on_anchor_op(
     if expired || op == AnchorOp::Remove {
         notify(world, player);
     }
+
     arm_expiry(world, player);
+
     result
 }
 
@@ -184,6 +190,7 @@ pub fn notify(world: &mut World, player: Entity) {
             .unwrap_or_default(),
         ..AnchorPointDataNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -239,6 +246,7 @@ pub(crate) fn arm_expiry(world: &mut World, player: Entity) {
         callback: expiry_fired,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             world.entity_mut(player).insert(ExpiryTimer(id));
@@ -255,9 +263,11 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
         if state.anchors.is_empty() && state.last_anchor_use.is_none() {
             continue;
         }
+
         for anchor in &mut state.anchors {
             anchor.end = anchor.end.saturating_sub(rewound.back);
         }
+
         state.last_anchor_use = state
             .last_anchor_use
             .map(|at| at.saturating_sub(rewound.back));
@@ -350,6 +360,7 @@ mod tests {
         let origin = Vec3::default();
         place(&mut state, &config, SCENE, origin, origin, NOW);
         place(&mut state, &config, SCENE, origin, origin, NOW);
+
         let ready = seconds(next_usable(&state, &config));
 
         let list = usable_time_list(&state, &config);
@@ -359,6 +370,7 @@ mod tests {
             value: ready,
             ..Uint32Pair::default()
         };
+
         assert_eq!(list, [expected]);
     }
 
@@ -391,6 +403,7 @@ mod tests {
         let pos = Vec3::new(10.0, 200.0, -30.0);
         let rot = Vec3::new(0.0, 90.0, 0.0);
         let anchor = place(&mut state, &config, SCENE, pos, rot, NOW);
+
         harness.world.entity_mut(harness.player).insert(state);
 
         let (world, player) = (&mut harness.world, harness.player);
@@ -403,6 +416,7 @@ mod tests {
         assert_eq!(unknown, Err(Retcode::WIDGET_ANCHOR_POINT_NOT_FOUND));
         assert_eq!(removed, Ok(WidgetEffect::None));
         assert!(harness.state().anchors.is_empty());
+
         let notify = harness.sent_of::<AnchorPointDataNotify>();
         assert_eq!(notify.len(), 1);
         assert!(notify[0].anchor_point_list.is_empty());
@@ -415,9 +429,11 @@ mod tests {
         let mut state = WidgetState::default();
         let origin = Vec3::default();
         let anchor = place(&mut state, &config, SCENE, origin, origin, NOW);
+
         harness.world.entity_mut(harness.player).insert(state);
         harness.spawned();
         harness.sent();
+
         let back = Duration::from_secs(3600);
 
         rewind_wall_clock(&mut harness.world, NOW.saturating_sub(back));
@@ -440,6 +456,7 @@ mod tests {
             last_anchor_use: Some(NOW),
             ..WidgetState::default()
         };
+
         harness.world.entity_mut(harness.player).insert(state);
         harness.spawned();
         harness.sent();
@@ -464,6 +481,7 @@ mod tests {
             rot: Vec3::default(),
             end: at(seconds),
         };
+
         let anchors = [ending(1, 30), ending(2, 10), ending(3, 0)];
 
         assert_eq!(next_expiry(&anchors, NOW), Some(Duration::from_secs(10)));
@@ -479,6 +497,7 @@ mod tests {
         let mut state = WidgetState::default();
         let origin = Vec3::default();
         let anchor = place(&mut state, &config, SCENE, origin, origin, NOW);
+
         harness.world.entity_mut(harness.player).insert(state);
         harness.spawned();
         harness.sent();
@@ -490,6 +509,7 @@ mod tests {
 
         assert_eq!(before_the_end, 1);
         assert!(harness.state().anchors.is_empty());
+
         let notify = harness.sent_of::<AnchorPointDataNotify>();
         assert_eq!(notify.len(), 1);
         assert!(notify[0].anchor_point_list.is_empty());

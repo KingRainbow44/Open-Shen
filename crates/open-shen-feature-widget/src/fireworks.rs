@@ -64,6 +64,7 @@ pub fn launch(fireworks: &mut Fireworks, data: &FireworksLaunchSchemeData) {
         fireworks: data.fireworks_id_list.clone(),
         params: params.collect(),
     };
+
     fireworks.schemes.insert(data.scheme_id, scheme);
     fireworks.last_launch_scheme = data.scheme_id;
 }
@@ -159,6 +160,7 @@ fn check_reform(
             true => in_range(&row.value_range, param.value),
             false => param.value == row.standard_value,
         };
+
         ensure(fits)?;
     }
 
@@ -172,13 +174,17 @@ fn check_launch(
     scheme: &FireworksLaunchSchemeData,
 ) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
+
     ensure(LAUNCH_SCHEMES.contains(&scheme.scheme_id))?;
+
     let max_length = data.item().const_values.u32(LAUNCH_MAX_LENGTH);
     let max_length = max_length.ok_or(Retcode::FAIL)? as usize;
     ensure(scheme.fireworks_id_list.len() <= max_length)?;
+
     for &id in &scheme.fireworks_id_list {
         ensure(owns_fireworks(world, player, &data, id))?;
     }
+
     ensure(scheme.launch_param_list.len() == LAUNCH_PARAMS)?;
 
     let mut seen = BTreeSet::new();
@@ -247,6 +253,7 @@ pub fn notify_reform(world: &mut World, player: Entity, only: Option<u32>) {
         fireworks_reform_data_list: list.collect(),
         ..FireworksReformDataNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -260,6 +267,7 @@ pub fn notify_launch(world: &mut World, player: Entity) {
         last_use_scheme_id: fireworks.last_launch_scheme,
         ..FireworksLaunchDataNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -335,6 +343,7 @@ mod tests {
     ) -> ReformFireworksReq {
         let params = params.iter().map(|&(kind, value)| (kind.0, value));
         let data = reform_data(material.0, &params.collect::<Vec<_>>());
+
         ReformFireworksReq {
             fireworks_reform_data: Some(data),
             ..ReformFireworksReq::default()
@@ -351,12 +360,14 @@ mod tests {
             value,
             ..FireworksLaunchParam::default()
         });
+
         let scheme = FireworksLaunchSchemeData {
             scheme_id,
             fireworks_id_list: fireworks.iter().map(|material| material.0).collect(),
             launch_param_list: params.collect(),
             ..FireworksLaunchSchemeData::default()
         };
+
         LaunchFireworksReq {
             scheme_data: Some(scheme),
             ..LaunchFireworksReq::default()
@@ -381,11 +392,13 @@ mod tests {
             harness.request(reform_req(FIREWORKS, &[(ROTATION, 360), (COLOR, 410)]));
 
         assert_eq!(rsp.retcode, 0);
+
         let kept = harness.world.get::<Fireworks>(harness.player).unwrap();
         assert_eq!(
             kept.reforms[&FIREWORKS.0][1],
             FireworksParam { kind: 1, value: 410 }
         );
+
         let sent = harness.sent_of::<FireworksReformDataNotify>();
         assert_eq!(sent[0].fireworks_reform_data_list.len(), 1);
         assert_eq!(sent[0].fireworks_reform_data_list[0].id, FIREWORKS.0);
@@ -396,8 +409,10 @@ mod tests {
         let mut harness = Harness::new();
         let unowned = reform_req(FIREWORKS, &[(COLOR, 100), (ROTATION, 360)]);
         let unowned: ReformFireworksRsp = harness.request(unowned);
+
         harness.give(FIREWORKS, 1);
         harness.give(PLAIN, 1);
+
         let refused = [
             reform_req(PLAIN, &[]),
             reform_req(FIREWORKS, &[(COLOR, 411), (ROTATION, 360)]),
@@ -438,10 +453,13 @@ mod tests {
         let mut harness = Harness::new();
         harness.give(FIREWORKS, 1);
         harness.give(PLAIN, 1);
+
         let mut duplicate = GOOD_LAUNCH;
         duplicate[3] = duplicate[0];
+
         let mut out_of_range = GOOD_LAUNCH;
         out_of_range[1].1 = 51;
+
         let refused = [
             launch_req(0, &[FIREWORKS], &GOOD_LAUNCH),
             launch_req(4, &[FIREWORKS], &GOOD_LAUNCH),

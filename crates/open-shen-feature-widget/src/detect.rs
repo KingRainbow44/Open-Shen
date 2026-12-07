@@ -49,6 +49,7 @@ pub fn apply_gather_search(
     let Some(config) = WidgetConfig::find(&data, material) else {
         return GatherAnswer { result: Err(Retcode::NOT_FOUND_CONFIG), data: None };
     };
+
     let held = world
         .get::<WidgetState>(player)
         .and_then(|state| state.detectors.get(&material).copied());
@@ -72,6 +73,7 @@ pub fn apply_gather_search(
         (GatherFound::Found(hint), None) => return settle_find(world, player, plan, &config, hint),
         (GatherFound::NotFound, None) => (Ok(()), Some(detector_data(material, None, radius))),
     };
+
     cooldown::start_and_notify(world, player, plan.group, UseOutcome::Fail);
 
     GatherAnswer { result, data: answer_data }
@@ -88,6 +90,7 @@ fn settle_find(
     let mut entity = world.entity_mut(player);
     let mut state = entity.entry::<WidgetState>().or_default().into_mut();
     state.detectors.insert(config.material, hint);
+
     let cleared = clear_hint_group(&data, &mut state, config);
     if !cleared.is_empty() {
         notify_detectors(world, player, &cleared);
@@ -96,6 +99,7 @@ fn settle_find(
     if let Some(cost) = plan.cost {
         item::pay(world, cost);
     }
+
     cooldown::start_and_notify(world, player, plan.group, UseOutcome::Success);
 
     GatherAnswer {
@@ -167,6 +171,7 @@ mod tests {
             in_own_world: true,
             permissions: &permissions,
         };
+
         let req = QuickUseWidgetReq::default();
 
         check_quick_use(&harness.world, harness.player, &req, &cx).unwrap()
@@ -187,6 +192,7 @@ mod tests {
             .try_into()
             .unwrap();
         let [data] = notify.group_cool_down_data_list.try_into().unwrap();
+
         (data.id, data.is_success)
     }
 
@@ -197,6 +203,7 @@ mod tests {
         let answer = search(&mut harness, DETECTOR, GatherFound::Found(hint(9, 1)));
 
         assert_eq!(answer.result, Ok(()));
+
         let data = answer.data.unwrap();
         assert_eq!(
             (data.material_id, data.group_id, data.config_id),
@@ -216,6 +223,7 @@ mod tests {
         let answer = search(&mut harness, DETECTOR, GatherFound::NotFound);
 
         assert_eq!(answer.result, Ok(()));
+
         let data = answer.data.unwrap();
         assert_eq!((data.material_id, data.hint_radius), (DETECTOR.0, 160));
         assert!(!data.is_hint_valid);
@@ -232,6 +240,7 @@ mod tests {
         let answer = search(&mut harness, DETECTOR, GatherFound::Found(hint(4, 2)));
 
         assert_eq!(answer.result, Err(Retcode::PREV_DETECTED_GATHER_NOT_FOUND));
+
         let data = answer.data.unwrap();
         assert_eq!((data.group_id, data.config_id), (9, 1));
         assert!(data.is_hint_valid);
@@ -248,6 +257,7 @@ mod tests {
         let answer = search(&mut harness, DETECTOR, GatherFound::NotOwnWorld);
 
         assert_eq!(answer.result, Ok(()));
+
         let data = answer.data.unwrap();
         assert_eq!((data.material_id, data.hint_radius), (DETECTOR.0, 0));
         assert!(!data.is_hint_valid);
@@ -268,6 +278,7 @@ mod tests {
             nearby,
             GatherAnswer { result: Err(nearby_retcode), data: None }
         );
+
         let no_avatar_retcode = Retcode::AVATAR_NOT_ON_SCENE;
         assert_eq!(
             no_avatar,
@@ -284,6 +295,7 @@ mod tests {
         let answer = search(&mut harness, DETECTOR, GatherFound::AllCollected);
 
         assert_eq!(answer.result, Ok(()));
+
         let data = answer.data.unwrap();
         assert!(data.is_all_collected);
         assert!(!data.is_hint_valid);
@@ -300,6 +312,7 @@ mod tests {
 
         let detectors = harness.state().detectors;
         assert_eq!(detectors.keys().copied().collect::<Vec<_>>(), [DETECTOR]);
+
         let notify = harness.sent_of::<OneoffGatherPointDetectorDataNotify>();
         let [sent] = notify.try_into().unwrap();
         let [found, cleared] = sent

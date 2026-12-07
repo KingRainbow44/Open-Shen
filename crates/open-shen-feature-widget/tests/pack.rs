@@ -13,7 +13,9 @@ fn real_pack() -> Option<ResourcePack> {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return None;
     };
+
     let config = ResourcesConfig { path: pack.into() };
+
     Some(ResourcePack::load(&config, &[Area::Widget]).unwrap())
 }
 
@@ -22,6 +24,7 @@ fn the_7_2_widgets_load_with_every_cooldown_group() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let tables = data.widget();
 
     assert_eq!((tables.widgets.len(), tables.cd_groups.len()), (132, 50));
@@ -32,6 +35,7 @@ fn the_7_2_widgets_load_with_every_cooldown_group() {
             row.material
         );
     }
+
     assert_eq!(tables.lunch_box_revive().len(), 82);
     assert_eq!(tables.lunch_box_heal().len(), 149);
 }
@@ -41,6 +45,7 @@ fn the_recovered_and_legacy_names_resolve_108_of_the_7_2_widgets() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let tables = data.widget();
 
     let unresolved = kind::unresolved(tables);
@@ -50,6 +55,7 @@ fn the_recovered_and_legacy_names_resolve_108_of_the_7_2_widgets() {
         unresolved.contains(&ItemId(220019)),
         "the blessing camera has no kind"
     );
+
     let kind_of = |material| WidgetConfig::find(&data, ItemId(material)).unwrap().kind;
     assert_eq!(kind_of(220001), Some(WidgetKind::OneoffGatherPointDetector));
     assert_eq!(kind_of(220014), Some(WidgetKind::AbilityGroupGenerator));
@@ -81,6 +87,7 @@ fn the_7_2_fireworks_tables_hold_18_fireworks_and_every_launch_param() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let tables = data.widget();
 
     assert_eq!(tables.fireworks.len(), 18);
@@ -97,6 +104,7 @@ fn the_7_2_fireworks_tables_hold_18_fireworks_and_every_launch_param() {
             .map(|row| row.adjust_range.len());
         assert_eq!(range, Some(2), "{kind:?}");
     }
+
     let bomb = WidgetConfig::find(&data, ItemId(220029)).unwrap();
     assert!(bomb.cd_after_trigger);
     let second = bomb.ability_group_second.as_deref();
@@ -116,8 +124,10 @@ fn the_7_2_gadget_builder_reads_its_new_config() {
     assert_eq!(builder.consume, ConsumeMode::ConsumeOne);
     assert_eq!(builder.gadget, Some(GadgetId(70500014)));
     assert_eq!(builder.group, CdGroupId(7));
+
     let success = cooldown::duration(data.widget(), builder.group, UseOutcome::Success);
     assert_eq!(success, Duration::from_secs(120));
+
     let detector = WidgetConfig::find(&data, ItemId(220001)).unwrap();
     let fail = cooldown::duration(data.widget(), detector.group, UseOutcome::Fail);
     assert_eq!(fail, Duration::from_secs(5));
@@ -129,6 +139,7 @@ fn the_7_2_sumeru_detector_and_capture_nets_read_their_recovered_kind() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Widget, Area::Monster]).unwrap();
     let kind_of = |material| WidgetConfig::find(&data, ItemId(material)).unwrap().kind;
@@ -136,9 +147,11 @@ fn the_7_2_sumeru_detector_and_capture_nets_read_their_recovered_kind() {
     for detector in [220003, 220009, 220034, 220058] {
         assert_eq!(kind_of(detector), Some(WidgetKind::ClientDetector));
     }
+
     let net = data.widget().widget(ItemId(220043)).unwrap();
     assert_eq!(net.capture_tag_array, [1001, 1002, 1003]);
     assert_eq!(kind_of(220043), Some(WidgetKind::CaptureAnimal));
+
     let crab = MonsterId(28030301);
     let tags = capture::match_tags(&data, ItemId(220043), crab);
     assert_eq!(tags, [1001, 1002, 1003].into());
@@ -183,6 +196,7 @@ fn the_7_2_miracle_ring_reads_its_row_values_and_drops() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Widget, Area::Item]).unwrap();
 
@@ -198,11 +212,13 @@ fn the_7_2_miracle_ring_reads_its_row_values_and_drops() {
     );
     assert_eq!(rules.random_drop_prob, 0.5);
     assert_eq!(rules.add_pack.len(), 6);
+
     let item = data.item();
     assert_eq!(
         (item.miracle_rings.len(), item.miracle_ring_drops.len()),
         (349, 6)
     );
+
     let scoin = item.miracle_ring_drops.get(MiracleTag::Scoin).unwrap();
     assert_eq!(scoin.drop_id(), Some(DropId(21200100)));
 }

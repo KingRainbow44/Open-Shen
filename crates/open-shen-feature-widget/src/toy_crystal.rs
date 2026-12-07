@@ -24,13 +24,13 @@ mod tests {
     fn crystal() -> WidgetConfig {
         let harness = Harness::new();
         let data = harness.world.resource::<GameData>().0.clone();
+
         WidgetConfig::find(&data, CRYSTAL).unwrap()
     }
 
     #[test]
     fn a_crystal_toy_spends_its_cost_from_the_meter() {
         let config = crystal();
-
         assert_eq!(
             config.meter,
             Some(RegionalPlayVarType::MichiaeMatsuriCrystalEnergy)
@@ -42,7 +42,6 @@ mod tests {
     #[test]
     fn a_crystal_toy_short_of_energy_or_free_is_refused() {
         let short = Err(Retcode::WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH);
-
         assert_eq!(check_energy(6.0, 5.9), short);
         assert_eq!(check_energy(0.0, 300.0), short);
     }

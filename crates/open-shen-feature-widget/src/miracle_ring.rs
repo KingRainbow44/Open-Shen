@@ -130,6 +130,7 @@ pub fn check_use(
     if !open {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     let rules = rules.ok_or(Retcode::FAIL)?;
     if site.avatar.is_none() || !site.in_scene || site.in_dungeon {
         return Err(Retcode::FAIL);
@@ -140,9 +141,11 @@ pub fn check_use(
     if used {
         return Err(Retcode::ITEM_IN_COOLDOWN);
     }
+
     if in_reward_cd(ring, rules, now_s) {
         return Err(Retcode::MIRACLE_RING_CD);
     }
+
     Ok(())
 }
 
@@ -157,6 +160,7 @@ pub fn check_place(
     if ring.placed.is_some() {
         return Err(Retcode::MIRACLE_RING_HAS_CREATED);
     }
+
     let avatar = avatar.ok_or(Retcode::FAIL)?;
     // Not `>`: a NaN spot is too far.
     let near = pos.distance(avatar) <= PLACE_REACH_M;
@@ -171,6 +175,7 @@ pub fn check_place(
     {
         return Err(Retcode::WIDGET_IN_COMBAT);
     }
+
     Ok(())
 }
 
@@ -194,6 +199,7 @@ pub fn check_deliver<'a>(
     if placed.entity_id != entity_id {
         return Err(Retcode::MIRACLE_RING_NOT_YOURS);
     }
+
     if !open {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
@@ -202,9 +208,11 @@ pub fn check_deliver<'a>(
     if in_reward_cd(ring, rules, now_s) {
         return Err(Retcode::MIRACLE_RING_CD);
     }
+
     if !ring.delivered.is_empty() {
         return Err(Retcode::MIRACLE_RING_REWARD_NOT_TAKEN);
     }
+
     Ok(rules)
 }
 
@@ -220,13 +228,16 @@ pub fn check_food_equip(
     if locked {
         return Err(Retcode::EQUIP_IS_LOCKED);
     }
+
     let can_food = |item| {
         let row = pack.weapon().weapons.get(item);
         row.is_some_and(|row| row.enhance_rule == 0)
     };
+
     if kind == ItemType::Weapon && !can_food(item) {
         return Err(Retcode::FAIL);
     }
+
     Ok(item)
 }
 
@@ -252,12 +263,14 @@ pub fn value_delivery(
         total = total.saturating_add(row.value);
         counted.push((row, 1));
     }
+
     let items = merge(items);
     for line in &items {
         let row = deliverable(pack, line.item)?;
         if line.count == 0 {
             return Err(Retcode::FAIL);
         }
+
         largest = largest.max(row.value);
         total = total.saturating_add(row.value.saturating_mul(line.count));
         counted.push((row, line.count));
@@ -266,11 +279,13 @@ pub fn value_delivery(
     if total < rules.deliver_value {
         return Err(Retcode::MIRACLE_RING_VALUE_NOT_ENOUGH);
     }
+
     if total >= rules.deliver_value.saturating_add(largest) {
         return Err(Retcode::MIRACLE_RING_DELIVER_EXCEED);
     }
 
     let tags = tag_counts(pack, &counted);
+
     Ok(Delivery { items, tags })
 }
 
@@ -323,9 +338,11 @@ pub fn split_reward(
         } else {
             count.min(room(item))
         };
+
         if fits > 0 {
             reward.bag.push(ItemCount { item, count: fits });
         }
+
         if count > fits {
             let spilled = count - fits;
             reward.ground.push(ItemCount { item, count: spilled });
@@ -366,10 +383,12 @@ pub fn notify_cooldown(world: &mut World, player: Entity, rules: &RingRules) {
         cool_down_time: ready_ms,
         ..WidgetCoolDownData::default()
     };
+
     let notify = WidgetCoolDownNotify {
         normal_cool_down_data_list: vec![entry],
         ..WidgetCoolDownNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -385,6 +404,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::OpenStateChanged { id, .. } = event.kind else {
         return;
     };
+
     if id == OPEN_STATE {
         notify_data(world, event.player);
     }
@@ -405,6 +425,7 @@ fn merge(items: &[ItemCount]) -> Vec<ItemCount> {
             None => merged.push(*line),
         }
     }
+
     merged
 }
 
@@ -421,6 +442,7 @@ fn tag_counts(
             *total = total.saturating_add(*count);
         }
     }
+
     tags
 }
 
@@ -431,10 +453,13 @@ fn reward_type(pack: &ResourcePack, item: ItemId) -> Option<ItemType> {
     if pack.weapon().weapons.contains(item) {
         return Some(ItemType::Weapon);
     }
+
     if pack.item().reliquaries.contains(item) {
         return Some(ItemType::Reliquary);
     }
+
     let kind = pack.item().materials.get(item)?.item_type;
+
     matches!(kind, ItemType::Virtual | ItemType::Material).then_some(kind)
 }
 
@@ -514,6 +539,7 @@ mod tests {
             materials: Table::from_rows("materials", materials()).unwrap(),
             ..ItemTables::default()
         };
+
         let ring = WidgetRow {
             material: RING,
             type_name: "ConfigWidgetToyMiracleRing".to_owned(),
@@ -522,12 +548,14 @@ mod tests {
             create_gadget_id: RING_GADGET,
             ..WidgetRow::default()
         };
+
         let mut widget: WidgetTables = [ring].into_iter().collect();
         let group = CdGroupRow {
             success_s: 5.0,
             fail_s: 5.0,
             ..CdGroupRow::default()
         };
+
         widget.cd_groups.insert(13, group);
 
         let mut pack = ResourcePack::for_tests("7.2.0");
@@ -537,6 +565,7 @@ mod tests {
             weapons: Table::from_rows("weapons", weapons()).unwrap(),
             ..WeaponTables::default()
         });
+
         pack
     }
 
@@ -740,7 +769,6 @@ mod tests {
             &[],
             &[line(ORE, 10), line(BOOK, 3), line(ORE, 4)],
         );
-
         let tags = BTreeMap::from([
             (MiracleTag::Scoin, 14),
             (MiracleTag::WeaponExp, 14),
@@ -755,7 +783,6 @@ mod tests {
     #[test]
     fn a_delivery_short_of_the_value_or_a_whole_item_past_it_is_refused() {
         let value = |items: &[ItemCount]| value_delivery(&pack(), &rules(), &[], items).err();
-
         assert_eq!(
             value(&[line(ORE, 14), line(BOOK, 2)]),
             Some(Retcode::MIRACLE_RING_VALUE_NOT_ENOUGH)
@@ -804,6 +831,7 @@ mod tests {
             let followed = roll_drop(&pack, &never, &books, &mut rng);
             assert_eq!(followed, Some(BOOK_DROP));
         }
+
         assert!(random.contains(&Some(MORA_DROP)));
         assert!(random.contains(&Some(BOOK_DROP)));
         assert!(random.iter().all(Option::is_some));
@@ -812,7 +840,6 @@ mod tests {
     #[test]
     fn a_reward_fills_the_bag_and_spills_the_rest_except_the_bag_only_items() {
         let room = |item: ItemId| if item == ORE { 5 } else { 0 };
-
         let reward = split_reward(
             &pack(),
             &[
@@ -824,7 +851,6 @@ mod tests {
             &[ItemId(104001)],
             room,
         );
-
         assert_eq!(
             reward,
             Ok(Reward {
@@ -838,7 +864,6 @@ mod tests {
     fn a_reward_of_another_item_type_fails_and_only_materials_skip_the_bag_room() {
         let pack = pack();
         let full = |_: ItemId| 0;
-
         assert_eq!(
             split_reward(&pack, &[line(ORE, 1), line(ItemId(999), 1)], &[], full),
             Err(Retcode::FAIL)

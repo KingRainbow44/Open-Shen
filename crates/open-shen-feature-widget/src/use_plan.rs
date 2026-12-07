@@ -174,8 +174,10 @@ fn creator_of(creator: &WidgetCreatorInfo) -> UseParam {
     let Some(op) = CreatorOp::from_client(creator.op_type) else {
         return UseParam::Other;
     };
+
     let location = creator.location_info.as_ref();
     let (pos, rot) = location.map(pos_rot).unwrap_or_default();
+
     UseParam::Creator { op, entity_id: creator.entity_id, pos, rot }
 }
 
@@ -230,6 +232,7 @@ pub fn check_quick_use(
     let ignore_cd = cooldown::may_ignore(req.is_force_ignore_cd, cx.permissions);
 
     let param = UseParam::of_quick_use(req);
+
     check_use(world, player, &data, config, param, ignore_cd, cx)
 }
 
@@ -245,6 +248,7 @@ pub fn check_bag_use(
     let data = world.resource::<GameData>().0.clone();
     let material = ItemId(req.material_id);
     WidgetConfig::find(&data, material).ok_or(Retcode::FAIL)?;
+
     let config = check_usable(world, player, &data, material)?;
     let kind = config.kind.ok_or(Retcode::INVALID_WIDGET_MATERIAL_ID)?;
     let used_from_the_bag = matches!(
@@ -259,6 +263,7 @@ pub fn check_bag_use(
     }
 
     let param = UseParam::of_bag(req);
+
     check_use(world, player, &data, config, param, false, cx)
 }
 
@@ -286,11 +291,13 @@ fn check_use(
         }
         _ => config.group,
     };
+
     if !ignore_cd && !retract_only {
         let now = cooldown::now_of(world, player, data.widget(), group);
         let cd = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
         cooldown::check(&cd, data.widget(), group, now)?;
     }
+
     if kind == WidgetKind::ClientCollector && report::points(world, player, material) == 0 {
         return Err(Retcode::WIDGET_CLIENT_COLLECTOR_NEED_POINTS);
     }
@@ -350,6 +357,7 @@ fn check_anchor_use(
         max_by_player: config.max_by_player,
         anchor: None,
     };
+
     let group = config.group;
     let anchor = AnchorPlacement {
         config,
@@ -415,6 +423,7 @@ pub fn effect_of(
         (WidgetKind::AddBuffToy, _) => {
             let buff = config.buff.ok_or(Retcode::FAIL)?;
             let row = data.item().buffs.get(buff).ok_or(Retcode::FAIL)?;
+
             buff_effect(buff, row.server_buff_type)?
         }
         (WidgetKind::ClientDetector, UseParam::ClientDetection { found }) => {
@@ -498,6 +507,7 @@ fn check_consume(
     }
     let cost = Cost(vec![ItemCount { item: config.material, count: 1 }]);
     let token = item::check_cost(world, player, &cost, reason_of(kind));
+
     token.map(Some).map_err(|retcode| Retcode(retcode.0))
 }
 
@@ -530,15 +540,19 @@ pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> Widg
         kind,
         starts_group,
     } = plan;
+
     if let Some(cost) = cost {
         item::pay(world, cost);
     }
+
     if kind.toggles_ability_group() {
         attach_group::toggle(world, player, material);
     }
+
     if starts_group {
         cooldown::start_and_notify(world, player, group, UseOutcome::Success);
     }
+
     if let WidgetEffect::DetectNearby { found: Some(found), .. } = effect {
         let outcome = if found {
             UseOutcome::Success
@@ -554,18 +568,22 @@ pub fn apply_use(world: &mut World, player: Entity, plan: WidgetUsePlan) -> Widg
     if kind == WidgetKind::Bonfire {
         state.last_bonfire_use = Some(now);
     }
+
     if kind == WidgetKind::ClientCollector {
         report::spend(&mut state, material);
     }
+
     if kind == WidgetKind::QuickHitTree {
         state.hit_tree_armed = true;
     }
+
     if let Some(at) = anchor {
         anchor::expire(&mut state, now);
         let placed = anchor::place(&mut state, &at.config, at.scene, at.pos, at.rot, now);
         if let WidgetEffect::SpawnGadget { anchor, .. } = &mut effect {
             *anchor = Some(placed.id);
         }
+
         anchor::notify(world, player);
         anchor::arm_expiry(world, player);
     }
@@ -579,6 +597,7 @@ pub fn on_detect_failed(world: &mut World, player: Entity, material: ItemId) {
     let Some(config) = WidgetConfig::find(&data, material) else {
         return;
     };
+
     cooldown::start_and_notify(world, player, config.group, UseOutcome::Fail);
 }
 
@@ -667,9 +686,7 @@ mod tests {
     #[test]
     fn a_quick_use_without_a_slotted_widget_is_refused() {
         let harness = Harness::new();
-
         let checked = check(&harness, &quick(None));
-
         assert_eq!(checked.err(), Some(Retcode::WIDGET_NOT_SET_QUICK_USE));
     }
 
@@ -699,6 +716,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.give(BUILDER, 1);
         harness.slot(BUILDER);
+
         let req = quick(Some(location(Vec3::default())));
         let plan = check(&harness, &req).unwrap();
         apply_use(&mut harness.world, harness.player, plan);
@@ -727,14 +745,17 @@ mod tests {
             max_by_player: 1,
             anchor: None,
         };
+
         assert_eq!(effect, spawn);
         assert_eq!(harness.count(BUILDER), 1);
+
         let cooldowns = harness.sent_of::<WidgetCoolDownNotify>();
         let group = &cooldowns[0].group_cool_down_data_list[0];
         assert_eq!(
             (group.id, group.cool_down_time),
             (BUILDER_GROUP, NOW.0 + 120_000)
         );
+
         let again = check(&harness, &quick(Some(location(pos))));
         assert_eq!(again.err(), Some(Retcode::ITEM_IN_COOLDOWN));
     }
@@ -744,10 +765,12 @@ mod tests {
         let mut harness = Harness::new();
         harness.give(BUILDER, 3);
         harness.slot(BUILDER);
+
         let mut req = quick(Some(location(Vec3::default())));
         let plan = check(&harness, &req).unwrap();
         apply_use(&mut harness.world, harness.player, plan);
         req.is_force_ignore_cd = true;
+
         let tester = PermissionSet::parse("testing.widget.ignore_cd").unwrap();
         let cx = context(&tester);
 
@@ -787,6 +810,7 @@ mod tests {
         for material in [FEATHER, TRIGGER] {
             harness.give(material, 1);
             harness.slot(material);
+
             let plan = check(&harness, &quick(None)).unwrap();
             let effect = apply_use(&mut harness.world, harness.player, plan);
             let started = harness.sent_of::<WidgetCoolDownNotify>();
@@ -820,6 +844,7 @@ mod tests {
 
         let material = DETECTOR;
         assert_eq!(effect, WidgetEffect::FindGatherPoint { material });
+
         let cooldowns = harness.sent_of::<WidgetCoolDownNotify>();
         let last = &cooldowns.last().unwrap().group_cool_down_data_list[0];
         assert!(!last.is_success);
@@ -838,7 +863,9 @@ mod tests {
         let WidgetEffect::SpawnGadget { pos, rot, anchor, .. } = effect else {
             panic!("{effect:?}");
         };
+
         assert_eq!((pos, rot), (AVATAR_POS, AVATAR_ROT));
+
         let anchors = harness.state().anchors;
         assert_eq!(anchors.len(), 1);
         assert_eq!(anchor, Some(anchors[0].id));
@@ -879,9 +906,11 @@ mod tests {
     fn an_expired_anchor_point_makes_room_for_the_next() {
         let mut harness = Harness::new();
         harness.give(WAYPOINT, 2);
+
         let plan = check_bag(&harness, &bag(WAYPOINT, None)).unwrap();
         apply_use(&mut harness.world, harness.player, plan);
         harness.sent();
+
         let first_end = harness.state().anchors[0].end;
         harness.set_now(UnixMillis(first_end.0 + 1));
 
@@ -964,14 +993,17 @@ mod tests {
             rot: AVATAR_ROT,
             retract: Retract::Nothing,
         };
+
         assert_eq!(effect, create);
         assert_eq!(harness.count(ABODE), 1);
+
         let cooldowns = harness.sent_of::<WidgetCoolDownNotify>();
         let group = &cooldowns[0].group_cool_down_data_list[0];
         assert_eq!(
             (group.id, group.cool_down_time),
             (ABODE_GROUP, NOW.0 + 5_000)
         );
+
         let again = check_bag(&harness, &req);
         assert_eq!(again.err(), Some(Retcode::ITEM_IN_COOLDOWN));
     }
@@ -990,6 +1022,7 @@ mod tests {
             rot: AVATAR_ROT,
             retract: Retract::Oldest,
         };
+
         assert_eq!(plan.effect, create);
     }
 
@@ -1031,6 +1064,7 @@ mod tests {
         let WidgetEffect::CreateGadget { gadget, .. } = quick_use.unwrap().effect else {
             panic!("not a create");
         };
+
         assert_eq!(gadget, ABODE_GADGET);
     }
 
@@ -1048,6 +1082,7 @@ mod tests {
             gadget: None,
             found: None,
         };
+
         assert_eq!(effect, detect);
         assert!(harness.sent_of::<WidgetCoolDownNotify>().is_empty());
         assert!(check(&harness, &quick(None)).is_ok());
@@ -1076,6 +1111,7 @@ mod tests {
             .try_into()
             .unwrap();
         let [data] = notify.group_cool_down_data_list.try_into().unwrap();
+
         (effect, data)
     }
 
@@ -1090,13 +1126,16 @@ mod tests {
             gadget: None,
             found: Some(true),
         };
+
         assert_eq!(effect, detect);
+
         let ends = NOW.0 + 30_000;
         assert_eq!(
             (data.id, data.cool_down_time),
             (CLIENT_DETECTOR_GROUP, ends)
         );
         assert!(data.is_success);
+
         let again = check(&harness, &detection(vec![1001]));
         assert_eq!(again.err(), Some(Retcode::ITEM_IN_COOLDOWN));
     }
@@ -1112,6 +1151,7 @@ mod tests {
             gadget: None,
             found: Some(false),
         };
+
         assert_eq!(effect, detect);
         let ends = NOW.0 + 5_000;
         assert_eq!(
@@ -1138,6 +1178,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.give(COLLECTOR, 1);
         harness.slot(COLLECTOR);
+
         let empty = check(&harness, &quick(None)).err();
         let mut entity = harness.world.entity_mut(harness.player);
         let mut state = entity.entry::<WidgetState>().or_default().into_mut();
@@ -1150,6 +1191,7 @@ mod tests {
         assert_eq!(empty, Some(Retcode::WIDGET_CLIENT_COLLECTOR_NEED_POINTS));
         assert_eq!(effect, WidgetEffect::None);
         assert_eq!((data.curr_points, data.max_points), (1, 5));
+
         let started = harness.sent_of::<WidgetCoolDownNotify>();
         assert_eq!(started[0].group_cool_down_data_list[0].id, 9);
         assert_eq!(harness.count(COLLECTOR), 1);

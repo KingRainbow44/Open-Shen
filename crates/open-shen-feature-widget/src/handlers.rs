@@ -121,6 +121,7 @@ pub(crate) fn on_set_up_lunch_box(
         .iter()
         .map(|(&slot, &material)| (slot, ItemId(material)))
         .collect();
+
     SetUpLunchBoxWidgetRsp {
         lunch_box_data: Some(lunch_box_to_client(&state)),
         ..SetUpLunchBoxWidgetRsp::default()
@@ -172,6 +173,7 @@ pub fn change_background(
         true => state.backgrounds.insert(material),
         false => state.backgrounds.remove(&material),
     };
+
     let listed = state
         .backgrounds
         .iter()
@@ -191,7 +193,9 @@ pub fn change_background(
         background_active_widget_list: listed,
         ..AllWidgetBackgroundActiveStateNotify::default()
     };
+
     send_to(world, player, notify);
+
     Ok(())
 }
 
@@ -202,6 +206,7 @@ pub(crate) fn on_change_background(
 ) -> ChangeWidgetBackgroundActiveStateRsp {
     let material = ItemId(req.material_id);
     let changed = change_background(world, ctx.player, material, req.is_active);
+
     ChangeWidgetBackgroundActiveStateRsp {
         material_id: req.material_id,
         retcode: changed.err().unwrap_or(Retcode::SUCC).0,
@@ -226,10 +231,12 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         let config = WidgetConfig::find(&data, material)?;
         Some(report::collector_to_client(&state, &config))
     });
+
     let anchor_config = anchor::anchor_config(&data);
     let next_anchor_point_usable_time = anchor_config.as_ref().map_or(0, |config| {
         anchor::seconds(anchor::next_usable(&state, config))
     });
+
     let anchor_cooldowns = anchor_config
         .map(|config| anchor::usable_time_list(&state, &config))
         .unwrap_or_default();
@@ -259,6 +266,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         anchor_point_material_next_usable_time_list: anchor_cooldowns,
         ..AllWidgetDataNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -344,8 +352,10 @@ mod tests {
 
         assert_eq!(on, Ok(()));
         assert_eq!(not_background, Err(Retcode::FAIL));
+
         let notify = harness.sent_of::<AllWidgetBackgroundActiveStateNotify>();
         assert_eq!(notify[0].background_active_widget_list, [BACKGROUND.0]);
+
         let effects = harness.effects();
         assert_eq!(
             effects,
@@ -363,6 +373,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.give(BUILDER, 1);
         harness.slot(BUILDER);
+
         let (world, player) = (&mut harness.world, harness.player);
         cooldown::start_and_notify(world, player, CdGroupId(BUILDER_GROUP), UseOutcome::Success);
         harness.sent();
@@ -373,9 +384,11 @@ mod tests {
         registry.run_login_burst(&mut harness.world, harness.player);
 
         assert_eq!(alone.len(), 1);
+
         let all = AllWidgetDataNotify::try_from(alone[0].clone()).unwrap();
         assert_eq!(all.slot_list[0].material_id, BUILDER.0);
         assert_eq!(all.cool_down_group_data_list[0].id, BUILDER_GROUP);
+
         let sent = harness.sent();
         let at = |found: fn(&Packet) -> bool| sent.iter().position(found).unwrap();
         let widget = at(|packet| AllWidgetDataNotify::try_from(packet.clone()).is_ok());

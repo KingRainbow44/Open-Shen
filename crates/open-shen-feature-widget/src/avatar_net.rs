@@ -107,6 +107,7 @@ impl AvatarNets {
         if !shot.in_view {
             return Err(NetRefusal::OutOfView);
         }
+
         let monster = shot.monster.ok_or(NetRefusal::NoMonster)?;
         if shot.avatar != param.avatar {
             return Err(NetRefusal::NotTheAvatar(shot.avatar));
@@ -147,6 +148,7 @@ pub fn spend(world: &mut World, player: Entity) {
 fn next_week_start(now: UnixMillis, rules: DailyRules) -> UnixMillis {
     let reset = i64::from(rules.reset_hour) * 3_600_000;
     let monday = rules.timezone.monday(now, reset);
+
     rules.timezone.day_start(monday + 7, reset)
 }
 
@@ -209,6 +211,7 @@ mod tests {
         let Ok(catch) = nets.check(&param(), shot(monster), now, rules()) else {
             return false;
         };
+
         if catch.costs_net {
             nets.spend(now, rules());
         }
@@ -232,6 +235,7 @@ mod tests {
             NetParam::from_consts(&consts(&["10000130", "5", "", "", "1,x"])),
             None
         );
+
         let empty = ConstValues::from_rows("consts", Vec::new()).unwrap();
         assert_eq!(NetParam::from_consts(&empty), None);
     }
@@ -265,7 +269,6 @@ mod tests {
     #[test]
     fn a_rewound_clock_keeps_the_later_week_s_count() {
         let mut nets = AvatarNets { used: 5, last_use: Some(at(8)) };
-
         assert!(!shoot(&mut nets, CRAB, at(3)));
     }
 
@@ -300,6 +303,7 @@ mod tests {
             in_view: false,
             ..shot(CRAB)
         };
+
         let gadget = Shot {
             avatar: AvatarId(10000015),
             monster: None,
@@ -319,9 +323,7 @@ mod tests {
             NetRefusal::NoMonster,
             NetRefusal::NotTheAvatar(AvatarId(10000015)),
         ];
-
         let spent = NetRefusal::Spent.notify().map(|notify| notify.retcode);
-
         assert_eq!(spent, Some(14780));
         assert!(quiet.into_iter().all(|refusal| refusal.notify().is_none()));
     }
