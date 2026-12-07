@@ -174,7 +174,7 @@ fn buying_shop(world: &World, shop_type: u32, goods_id: u32) -> Result<u32, Retc
     row.map(|row| row.shop_type).ok_or(Retcode::GOODS_NOT_EXIST)
 }
 
-/// Checks and buys; the goods as they read after it, each of a pick-one group's.
+/// Checks and buys, answering the goods as they read after it, each of a pick-one group's.
 fn buy_one(
     world: &mut World,
     player: Entity,
@@ -194,7 +194,7 @@ fn buy_one(
     Ok(filled.collect())
 }
 
-/// Buys one entry after another; the first refusal stops the rest.
+/// Buys one entry after another, and the first refusal stops the rest.
 pub(crate) fn on_batch_buy_goods(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -232,7 +232,7 @@ pub(crate) fn on_batch_buy_goods(
     rsp
 }
 
-/// The batch size limit; a pack without the constant allows no batch.
+/// The batch size limit, so a pack without the constant allows no batch.
 fn batch_limit(world: &World) -> usize {
     let data = &world.resource::<GameData>().0;
     let value = data.item().const_values.get(BATCH_LIMIT);
@@ -269,7 +269,7 @@ pub(crate) fn goods_proto(world: &World, player: Entity, row: &ShopGoodsRow) -> 
     fill_goods(world, row, &view)
 }
 
-/// Fills the goods data; `None` for a rotating row selling nothing.
+/// Fills the goods data, `None` for a rotating row selling nothing.
 fn fill_goods(world: &World, row: &ShopGoodsRow, view: &GoodsView) -> Option<ShopGoods> {
     let item = selling(world, row)?;
 

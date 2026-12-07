@@ -107,7 +107,7 @@ pub(crate) fn current(world: &World, player: Entity) -> Option<(BattlePass, Seas
     (pass.season_id == Some(season_id)).then_some((pass, season))
 }
 
-/// The pass as the client's schedule message; `None` without a season.
+/// The pass as the client's schedule message, `None` without a season.
 fn schedule_proto(world: &World, player: Entity) -> Option<BattlePassSchedule> {
     let (pass, season) = current(world, player)?;
     let data = world.resource::<GameData>().0.clone();
@@ -378,7 +378,7 @@ fn take_mission_points(world: &mut World, player: Entity, ids: &[u32]) -> Vec<u3
     taken
 }
 
-/// Each option on its own; any taken answers success.
+/// Each option on its own, and any taken answers success.
 pub(crate) fn on_take_reward(
     world: &mut World,
     ctx: &HandlerCtx,

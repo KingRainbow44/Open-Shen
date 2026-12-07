@@ -29,7 +29,7 @@ impl RefreshCycle {
     }
 }
 
-/// Whole days, weeks or months passed since `begin`; 0 when `at <= begin`.
+/// Whole days, weeks or months passed since `begin`, 0 when `at <= begin`.
 pub fn periods_passed(
     cycle: RefreshCycle,
     begin: UnixMillis,
@@ -86,7 +86,7 @@ pub fn still_counts(
     }
 }
 
-/// The next refresh; only a daily cycle counts from `begin`.
+/// The next refresh, and only a daily cycle counts from `begin`.
 pub fn next_refresh(
     cycle: RefreshCycle,
     begin: UnixMillis,

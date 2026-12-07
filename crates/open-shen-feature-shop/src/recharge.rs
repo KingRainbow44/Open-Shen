@@ -252,7 +252,7 @@ fn claimed_today(card: Card, now: UnixMillis, rules: DailyRules) -> bool {
 /// 661, the one top-up refusal the 7.2 client singles out.
 const REFUSED_TOP_UP: Retcode = Retcode::RESIN_EXCEED_LIMIT;
 
-/// Checks the recharge, then runs its order at once and for free; with `free_recharge` off, 661.
+/// Checks the recharge, then runs its order at once and free, or 661 when `free_recharge` is off.
 pub(crate) fn on_recharge(world: &mut World, ctx: &HandlerCtx, req: RechargeReq) {
     let player = ctx.player;
     if !world.resource::<ShopRules>().free_recharge {
@@ -301,7 +301,7 @@ fn requested_id(req: &RechargeReq) -> &str {
     ids.find(|id| !id.is_empty()).map_or("", String::as_str)
 }
 
-/// Checks the recharge; a concert product has no table here, so it is refused.
+/// Checks the recharge, refusing a concert product since it has no table here.
 fn check_order(world: &mut World, player: Entity, req: &RechargeReq) -> Result<Product, Retcode> {
     let mcoin = req.mcoin_product.as_ref();
     if let Some(mcoin) = mcoin.filter(|mcoin| !mcoin.product_id.is_empty()) {

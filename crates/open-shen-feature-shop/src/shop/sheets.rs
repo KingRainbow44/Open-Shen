@@ -76,7 +76,7 @@ pub(crate) fn sheet_gate(world: &World, row: &ShopGoodsRow) -> SheetGate {
     }
 }
 
-/// Answers an activity shop's sheet; a closed activity shop is 706.
+/// Answers an activity shop's sheet, and a closed activity shop is 706.
 pub(crate) fn sheet_infos(
     world: &World,
     player: Entity,

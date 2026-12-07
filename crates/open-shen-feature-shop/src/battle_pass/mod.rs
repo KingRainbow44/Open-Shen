@@ -14,7 +14,7 @@ use open_shen_types::{RewardId, UnixMillis};
 pub use handlers::{buy_levels, unlock_paid};
 pub use schedule::{BattlePassWindows, RawSeasonEntry, Season, apply_battle_pass_windows};
 
-/// How far a pass is unlocked; the extra product is `Paid` plus `BattlePass::extra_taken`.
+/// How far a pass is unlocked, with the extra product as `Paid` plus `BattlePass::extra_taken`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Track {
     #[default]

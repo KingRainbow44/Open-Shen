@@ -16,14 +16,14 @@ pub struct GoodsCtx<'a> {
     pub player_level: u32,
     /// The trust rank, read only for the realm depot and a trust rank precondition; else 0.
     pub home_level: u32,
-    /// Whether a pick-one goods was bought; false for any other.
+    /// Whether a pick-one goods was bought, false for any other.
     pub choose_one_bought: bool,
-    /// The discount rate of the goods' shop; 0 is none.
+    /// The discount rate of the goods' shop, where 0 is none.
     pub scoin_discount_rate: u32,
     pub rules: DailyRules,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
     pub treasure_hunt_region_done: &'a dyn Fn(u32) -> bool,
-    /// Whether the activity goods are displayed; true outside activity shops.
+    /// Whether the activity goods are displayed, true outside activity shops.
     pub sheet_shown: bool,
     /// Every goods of `pre_goods_ids` bought out; read only for the bought-out preconditions.
     pub pre_goods_bought_out: bool,
@@ -110,7 +110,7 @@ pub(crate) fn single_limit(single: u32, view: &GoodsView) -> u32 {
     }
 }
 
-/// The discounted price, down to a multiple of 5; a price cut to 5 or less stays whole.
+/// The discounted price, down to a multiple of 5, and a price cut to 5 or less stays whole.
 fn discount_scoin(rate: u32, scoin: u32) -> u32 {
     if rate == 0 || rate > 99 {
         return scoin;
@@ -125,7 +125,7 @@ fn discount_scoin(rate: u32, scoin: u32) -> u32 {
     discounted - discounted % 5
 }
 
-/// The row's limit; a cond other than the trust rank always holds.
+/// The row's limit, and a cond other than the trust rank always holds.
 fn buy_limit(row: &ShopGoodsRow, home_level: u32) -> u32 {
     if row.shop_type != SHOP_TYPE_HOME {
         return row.buy_limit;
@@ -168,7 +168,7 @@ pub(crate) fn cycle(row: &ShopGoodsRow) -> RefreshCycle {
     RefreshCycle::of(row.refresh_type, row.refresh_param)
 }
 
-/// The bought count; a purchase before the row's begin counts none.
+/// The bought count, and a purchase before the row's begin counts none.
 pub fn bought_now(
     row: &ShopGoodsRow,
     record: Option<&GoodsRecord>,

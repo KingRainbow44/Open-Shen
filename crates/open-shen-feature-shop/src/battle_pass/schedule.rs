@@ -108,7 +108,7 @@ pub fn apply_battle_pass_windows(
     }
 }
 
-/// The entries a season can be made of; the rest are skipped with a warning.
+/// The entries a season can be made of, and the rest are skipped with a warning.
 fn usable_seasons(
     data: &ResourcePack,
     entries: impl IntoIterator<Item = RawSeasonEntry>,
@@ -553,7 +553,7 @@ fn cycle_missions(data: &ResourcePack, schedule_id: u32) -> (Vec<u32>, Vec<u32>)
         );
     }
 
-    // The rest would be drawn at random; no 7.2 schedule has more than the const allows.
+    // The rest would be drawn at random, but no 7.2 schedule has more than the const allows.
     let picked = forced.into_iter().chain(rest.into_iter().take(limit));
 
     (pool, picked.collect())

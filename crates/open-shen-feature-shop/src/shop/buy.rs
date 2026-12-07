@@ -77,7 +77,7 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
     goods::goods_view(row, record, &cx)
 }
 
-/// Whether the pre goods' preconditions hold; with no pre goods it never does.
+/// Whether the pre goods' preconditions hold, never so with no pre goods.
 fn pre_goods_bought_out(
     world: &World,
     records: Option<&ShopRecords>,
@@ -119,7 +119,7 @@ fn scoin_discount_rate(world: &World, player: Entity, shop: &ShopRow) -> u32 {
     }
 }
 
-/// Whether any goods of `row`'s pick-one group was bought; false outside one.
+/// Whether any goods of `row`'s pick-one group was bought, false outside one.
 fn choose_one_closed(world: &World, records: Option<&ShopRecords>, row: &ShopGoodsRow) -> bool {
     if row.choose_one_group_id == 0 {
         return false;
@@ -150,7 +150,7 @@ pub(crate) fn choose_one_group<'a>(
     group
 }
 
-/// The item `row` sells now; `None` for a rotating row that must not sell.
+/// The item `row` sells now, `None` for a rotating row that must not sell.
 pub(crate) fn selling(world: &World, row: &ShopGoodsRow) -> Option<ItemId> {
     let data = &world.resource::<GameData>().0;
     let rotate = data.shop().rotate_list(row.rotate_id);
@@ -180,7 +180,9 @@ pub(crate) fn check_shop_open(
     }
 }
 
-/// Checks a purchase in order, the first failure answering; a full bag is notified, nothing paid.
+/// Checks a purchase in order, the first failure answering.
+///
+/// A full bag is notified and nothing is paid.
 pub fn check_buy(
     world: &mut World,
     player: Entity,
@@ -268,13 +270,13 @@ pub fn check_buy(
     })
 }
 
-/// Compares the client's item; a client sending no item is not compared.
+/// Compares the client's item, unless the client sends none.
 fn item_matches(item: ItemId, client: &ShopGoods) -> bool {
     let sent_item = client.goods_item.as_ref().map_or(0, |goods| goods.item_id);
     sent_item == 0 || sent_item == item.0
 }
 
-/// Compares the client's prices; a 0 coin price is skipped, as 7.2 sends no Mora or Genesis one.
+/// Compares the client's prices, skipping a 0 coin price as 7.2 sends no Mora or Genesis one.
 fn price_matches(row: &ShopGoodsRow, scoin: u32, client: &ShopGoods) -> bool {
     let coins = [
         (client.scoin, scoin),
