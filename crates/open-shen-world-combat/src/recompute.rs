@@ -1,11 +1,13 @@
 //! The server's own damage for a hit.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::AttackResult;
 use open_shen_resources::{
     AbilityTables, ConstValues, DamageClampType, ElementReactions, LevelSuppress, ModifiedBy,
+    ResourcePack,
 };
 use open_shen_types::{ElementType, EntityCategory, FightProp};
 use open_shen_world_scene::entity::EntityKind;
@@ -218,6 +220,7 @@ pub(crate) struct Inputs {
 
 /// Everything a hit needs resolved before its mixins run.
 struct HitSetup {
+    data: Arc<ResourcePack>,
     ability: String,
     calc: HitCalc,
     element: ElementType,
@@ -236,15 +239,15 @@ pub fn server_damage(
     attack: &AttackResult,
     hit: &AcceptedHit,
 ) -> Option<Recomputed> {
-    let mut setup = prepare_hit(world, attack, hit)?;
     let hooks = *world.resource::<DamageHooks>();
+    let mut setup = prepare_hit(world, &hooks, attack, hit)?;
 
     run_hit_mixins(world, &hooks, &mut setup.calc);
     if let Some(reason) = setup.calc.unresolved {
         return kept(&setup.ability, reason);
     }
 
-    let data = world.resource::<GameData>().0.clone();
+    let data = setup.data.clone();
     let inputs = damage_inputs(world, data.ability(), &setup, attack);
     let mut result = formula(&setup.calc.attack, &inputs, &setup.consts);
     setup.calc.damage = result.damage;
@@ -268,6 +271,7 @@ pub fn server_damage(
 /// The hit's attacker and attack site, or `None` when the client number stays.
 fn attack_site(
     world: &mut World,
+    hooks: &DamageHooks,
     attack: &AttackResult,
     hit: &AcceptedHit,
 ) -> Option<(Entity, AttackConfig)> {
@@ -282,7 +286,6 @@ fn attack_site(
         return kept("a hit", "a weapon or massive entity defender");
     }
 
-    let hooks = *world.resource::<DamageHooks>();
     let Some(site) = hooks.attack else {
         return kept("a hit", "no crate resolves attack sites");
     };
@@ -294,8 +297,13 @@ fn attack_site(
 }
 
 /// Runs the guards and lookups of a hit, giving `None` when the client number stays.
-fn prepare_hit(world: &mut World, attack: &AttackResult, hit: &AcceptedHit) -> Option<HitSetup> {
-    let (attacker, config) = attack_site(world, attack, hit)?;
+fn prepare_hit(
+    world: &mut World,
+    hooks: &DamageHooks,
+    attack: &AttackResult,
+    hit: &AcceptedHit,
+) -> Option<HitSetup> {
+    let (attacker, config) = attack_site(world, hooks, attack, hit)?;
     let defender = hit.defender;
     let ability = config.ability.clone();
     let data = world.resource::<GameData>().0.clone();
@@ -350,6 +358,7 @@ fn prepare_hit(world: &mut World, attack: &AttackResult, hit: &AcceptedHit) -> O
     };
 
     Some(HitSetup {
+        data,
         ability,
         calc,
         element,
