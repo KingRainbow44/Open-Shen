@@ -52,9 +52,7 @@ pub fn role(world: &World, uid: Uid) -> HomeRole {
     }
 }
 
-/// Visitors move, teleport and start home galleries.
-///
-/// Interaction keeps harvest too.
+/// Visitors move, teleport and start home galleries, and interaction keeps harvest too.
 pub const fn allowed(role: HomeRole, action: HomeAction) -> bool {
     match role {
         HomeRole::Owner => true,

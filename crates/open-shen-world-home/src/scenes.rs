@@ -44,9 +44,7 @@ pub struct LiveScenes {
     pub room: Entity,
 }
 
-/// Spawns the current module's two scenes and their implied entities.
-///
-/// Groups start fresh.
+/// Spawns the current module's two scenes and their implied entities, with groups fresh.
 pub fn spawn_live(world: &mut World) -> Result<(), SceneError> {
     let Some(root) = home_root(world) else {
         return Ok(());
@@ -54,7 +52,6 @@ pub fn spawn_live(world: &mut World) -> Result<(), SceneError> {
 
     world.entity_mut(root).remove::<LiveScenes>();
 
-    // The refresh and the merchant spot.
     let now = world.resource::<WallClock>().now();
     crate::shop::check_refresh(world, now);
 

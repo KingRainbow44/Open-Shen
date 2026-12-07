@@ -14,9 +14,7 @@ use crate::visitors::{HomeRole, role};
 
 const RANDOM_POSITIONS: RangeInclusive<u32> = 1..=100;
 
-/// Summon events by event id.
-///
-/// On the root, never saved.
+/// Summon events by event id, on the root and never saved.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HomeSummons(pub BTreeMap<u32, SummonEvent>);
 

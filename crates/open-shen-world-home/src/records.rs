@@ -199,7 +199,7 @@ pub fn add_run(world: &mut World, group: GroupId, uid: Uid, run: Run) -> Result<
     })
 }
 
-/// Adds a seek round first; the oldest past the limit goes.
+/// Adds a seek round first, and the oldest past the limit goes.
 pub fn add_seek_round(
     world: &mut World,
     group: GroupId,

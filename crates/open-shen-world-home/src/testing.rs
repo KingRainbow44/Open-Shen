@@ -704,9 +704,7 @@ pub(crate) fn pack() -> ResourcePack {
     pack
 }
 
-/// A home world of `OWNER` with its root and this crate's resources.
-///
-/// Its scenes cannot spawn.
+/// A home world of `OWNER` with its root and this crate's resources, whose scenes cannot spawn.
 pub(crate) fn world() -> World {
     let mut world = World::new();
     world.insert_resource(WorldOwner { uid: OWNER, kind: WorldKind::Home });
@@ -907,9 +905,7 @@ pub(crate) fn sample() -> SceneArrangement {
     }
 }
 
-/// Delivers the pending signals and returns the `E` events among them.
-///
-/// The rest are dropped.
+/// Delivers the pending signals and returns the `E` events among them, dropping the rest.
 pub(crate) fn drain_events<E: Event + Clone>(world: &mut World) -> Vec<E> {
     #[derive(Resource)]
     struct Seen<E: Send + Sync + 'static>(Vec<E>);

@@ -266,9 +266,7 @@ fn check_ids(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), Arr
     }
 }
 
-/// Block by block in its order.
-///
-/// Guids are unique scene-wide.
+/// Block by block in its order, where guids are unique scene-wide.
 fn check_each_block(
     tables: &HomeTables,
     proposed: &SceneArrangement,
@@ -467,7 +465,6 @@ fn check_counts(
         }
     }
 
-    // The arrange limit, then the item count, id by id.
     for (id, count) in live_counts(module, proposed, entered) {
         if is_special(tables, id, &NOT_ARRANGED) {
             return Err(ArrangementError::scene(

@@ -100,9 +100,7 @@ pub(crate) fn sown_gathers(
     fresh_gathers(bundle_id, &data.gadget().gather_bundles)
 }
 
-/// The wait until the sub field's next status.
-///
-/// None once ripe.
+/// The wait until the sub field's next status, `None` once ripe.
 pub fn next_change(sub: &SubField, row: &HomePlantRow, now: UnixMillis) -> Option<Duration> {
     let at = sub.planted_at.filter(|_| sub.seed.is_some())?;
     let secs = match status(sub, row, now) {
@@ -134,7 +132,6 @@ pub fn check_sow(
         return Err(Retcode::HOME_PLANT_FIELD_NOT_EMPTY);
     }
 
-    // Empty subs from `index` on, wrapping round.
     let size = field.subs.len();
     let empty: Vec<u32> = (index as usize..index as usize + size)
         .map(|at| at % size)

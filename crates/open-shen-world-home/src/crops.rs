@@ -198,6 +198,7 @@ pub(crate) fn reschedule(world: &mut World) {
             next_change(sub, row, now)
         })
         .min();
+
     let Some(delay) = next else {
         return;
     };

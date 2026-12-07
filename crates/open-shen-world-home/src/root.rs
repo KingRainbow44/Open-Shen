@@ -421,7 +421,7 @@ mod tests {
         let root = home_root(&world).unwrap();
         assert_eq!(*world.get::<HomeLevel>(root).unwrap(), level(2, 0));
         let modules = world.get::<HomeModules>(root).unwrap();
-        let exterior = &modules.modules[&1].scenes[&crate::testing::EXTERIOR];
+        let exterior = &modules.modules[&1].scenes[&EXTERIOR];
         assert_eq!(exterior.unlocked_blocks(), [1, 2]);
     }
 
@@ -439,7 +439,7 @@ mod tests {
         let root = home_root(&world).unwrap();
         assert_eq!(*world.get::<HomeLevel>(root).unwrap(), level(3, 120));
         let modules = world.get::<HomeModules>(root).unwrap();
-        let exterior = &modules.modules[&1].scenes[&crate::testing::EXTERIOR];
+        let exterior = &modules.modules[&1].scenes[&EXTERIOR];
         assert_eq!(exterior.unlocked_blocks(), [1, 2]);
         let [changed] = drain_events::<HomeLevelChanged>(&mut world)
             .try_into()

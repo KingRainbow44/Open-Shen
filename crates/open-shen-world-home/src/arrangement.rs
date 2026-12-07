@@ -130,9 +130,7 @@ pub struct DotPattern {
 }
 
 impl SceneArrangement {
-    /// The client's `comfort_value` fields are dropped.
-    ///
-    /// Comfort is always recomputed.
+    /// The client's `comfort_value` fields are dropped, as comfort is always recomputed.
     pub fn from_client(info: &HomeSceneArrangementInfo) -> Self {
         let blocks = info
             .block_arrangement_info_list
@@ -896,7 +894,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        CAT, CHAIR, DOOR, FIELD, GROUP_PIECE, MAIN_HOUSE, STAIR, TABLE, UNIT, sample,
+        CAT, CHAIR, DOOR, EXTERIOR, FIELD, GROUP_PIECE, MAIN_HOUSE, STAIR, TABLE, UNIT, sample,
     };
 
     #[test]
@@ -1035,9 +1033,7 @@ mod tests {
     fn applying_keeps_block_unlocks_and_the_clients_version() {
         let mut world = crate::testing::world();
         crate::module::choose_first_module(&mut world, 1).unwrap();
-        let current = crate::module::current_module(&world).unwrap().scenes
-            [&crate::testing::EXTERIOR]
-            .clone();
+        let current = crate::module::current_module(&world).unwrap().scenes[&EXTERIOR].clone();
         let mut proposed = current.clone();
         proposed
             .blocks
@@ -1047,8 +1043,7 @@ mod tests {
 
         apply(&mut world, proposed).unwrap();
 
-        let stored =
-            &crate::module::current_module(&world).unwrap().scenes[&crate::testing::EXTERIOR];
+        let stored = &crate::module::current_module(&world).unwrap().scenes[&EXTERIOR];
         assert_eq!(stored.unlocked_blocks(), current.unlocked_blocks());
         assert_eq!(stored.tmp_version, 9);
         assert!(!world.resource::<SignalQueue>().is_empty());
@@ -1093,9 +1088,7 @@ mod tests {
     fn applying_a_client_arrangement_keeps_the_configs_weekend_djinn_spots() {
         let mut world = crate::testing::world();
         crate::module::choose_first_module(&mut world, 1).unwrap();
-        let current = crate::module::current_module(&world).unwrap().scenes
-            [&crate::testing::EXTERIOR]
-            .clone();
+        let current = crate::module::current_module(&world).unwrap().scenes[&EXTERIOR].clone();
         let mut proposed = current.clone();
         proposed
             .blocks
@@ -1104,8 +1097,7 @@ mod tests {
 
         apply(&mut world, proposed).unwrap();
 
-        let stored =
-            &crate::module::current_module(&world).unwrap().scenes[&crate::testing::EXTERIOR];
+        let stored = &crate::module::current_module(&world).unwrap().scenes[&EXTERIOR];
         let spots = |scene: &SceneArrangement| -> Vec<Pose> {
             let blocks = scene.blocks.values();
             blocks

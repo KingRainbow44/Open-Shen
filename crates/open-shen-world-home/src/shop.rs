@@ -389,10 +389,12 @@ pub fn check_refresh(world: &mut World, now: UnixMillis) {
     let zone = world.resource::<HomeWeekClock>().timezone;
     let time = shop_time(now, zone, &params(world));
     let period = week_start(time.open, zone);
+
     let data = world.resource::<GameData>().0.clone();
     let level = world.get::<HomeLevel>(root).map_or(1, |level| level.level);
     let pools = pool_rows(data.home(), world.resource::<HomeShopPools>(), level);
     let modules = world.get::<HomeModules>(root).cloned().unwrap_or_default();
+
     let mut shop = world
         .get::<HomeLimitedShop>(root)
         .cloned()
