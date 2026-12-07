@@ -53,6 +53,7 @@ pub struct AuthorityLocked;
 /// A player goes stale after 2 whole seconds without a client packet.
 const VALID_PING_SECS: u64 = 2;
 
+/// How often stale holders are looked for, one scene timer tick.
 pub(crate) const STALE_CHECK_PERIOD: Duration = Duration::from_secs(1);
 
 /// A stale player's re-pick waits at least this long after its last one.

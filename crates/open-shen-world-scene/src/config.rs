@@ -3,14 +3,15 @@ use open_shen_ecs::prelude::*;
 /// `[game.world]`, inserted by the game; every switch is off by default.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct WorldSceneConfig {
-    /// Stricter than the table check.
+    /// Refuse an area entry from a position outside the area's polygon, beyond the table check.
     pub area_polygon_check: bool,
-    /// Stricter than checking only the distance to a trans point.
+    /// Refuse a point of another scene than the player's, beyond the distance to a trans point.
     pub strict_point_scene: bool,
     /// A force synced non-avatar must be one the sender controls.
     pub strict_force_sync: bool,
     /// No warmth slows the meter until `ResistClimateMixin` exists.
     pub climate_meter: bool,
+    /// Send a player found off the open area back to a safe spot in its scene.
     pub check_unexpected_pos: bool,
     pub speed_check: SpeedCheckConfig,
 }
