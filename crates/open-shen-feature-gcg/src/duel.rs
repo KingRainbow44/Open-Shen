@@ -46,11 +46,15 @@ use crate::pve::{self, GcgPveHooks, PveStage, PveView};
 use crate::week::{self, WeekFinish};
 use crate::{arena, guide, pick, scene, tavern, unlock, watchers};
 
-/// `CONST_VALUE_GCG_DUNGEON_ID`'s `DUNGEON_GCG` entry, where 2163 and 2164 are replay and watch.
+/// `CONST_VALUE_GCG_DUNGEON_ID`'s `DUNGEON_GCG` entry.
+///
+/// 2163 and 2164 are replay and watch.
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
 const PROFICIENCY_LIMIT: &str = "CONST_VALUE_GCG_CARD_PROFICIENCY_LIMIT";
 const DEFAULT_PVP_GAME: &str = "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID";
-/// `QUEST_CONTENT_GCG_LEVEL_WIN`'s second param on a win step, against 2 on a loss step.
+/// `QUEST_CONTENT_GCG_LEVEL_WIN`'s second param on a win step.
+///
+/// A loss step holds 2.
 const LEVEL_WON: i64 = 1;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -197,7 +201,9 @@ pub struct StartView<'a> {
     pub progress: &'a GcgProgress,
     pub challenges: &'a GcgChallenges,
     pub is_open: &'a dyn Fn(OpenStateId) -> bool,
-    /// A duel still being created, since an active one is given up instead.
+    /// A duel still being created.
+    ///
+    /// An active one is given up instead.
     pub creating_duel: bool,
     pub invite: Option<GcgTavernInvite>,
     pub quest_running: &'a dyn Fn(QuestId) -> bool,
@@ -1378,24 +1384,16 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     }
 
     let data = world.resource::<GameData>().0.clone();
-    let (result, week_finish) = record_settle(world, player, settle, &data);
     let business = BusinessType::from_wire(settle.business_type);
+    let (result, week_finish) = record_settle(world, player, settle, business, &data);
 
     let detail = settle_business(world, player, settle, business, ends_active);
     if business == Some(BusinessType::TavernChallenge) {
-        let mut entity = world.entity_mut(player);
-        let mut tavern = entity.entry::<GcgTavern>().or_default().into_mut();
-        tavern.last_duel_won = settle.is_win;
-        tavern::on_settle(world, player, uid, settle.is_win);
+        record_tavern_result(world, player, uid, settle.is_win);
     }
 
     let rewarded = grant_challenge_rewards(world, player, uid, settle, &result, &data);
-    let limit = data
-        .item()
-        .const_values
-        .u32(PROFICIENCY_LIMIT)
-        .unwrap_or(u32::MAX);
-    gain_proficiency(world, player, uid, &result.proficiency, limit);
+    grant_proficiency(world, player, uid, &result, &data);
     if week_finish.is_some() {
         watchers::report_week_finished(world, player);
     }
@@ -1419,11 +1417,36 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     watchers::report_settle(world, player, settle);
 }
 
+/// Remembers the tavern challenge's result and reports it to the tavern.
+fn record_tavern_result(world: &mut World, player: Entity, uid: Uid, won: bool) {
+    let mut entity = world.entity_mut(player);
+    let mut tavern = entity.entry::<GcgTavern>().or_default().into_mut();
+    tavern.last_duel_won = won;
+    tavern::on_settle(world, player, uid, won);
+}
+
+/// Pays the settle's proficiency within the pack's limit.
+fn grant_proficiency(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    result: &SettleResult,
+    data: &ResourcePack,
+) {
+    let limit = data
+        .item()
+        .const_values
+        .u32(PROFICIENCY_LIMIT)
+        .unwrap_or(u32::MAX);
+    gain_proficiency(world, player, uid, &result.proficiency, limit);
+}
+
 /// Counts the settle into the player's challenges and guide progress.
 fn record_settle(
     world: &mut World,
     player: Entity,
     settle: &Settle,
+    business: Option<BusinessType>,
     data: &ResourcePack,
 ) -> (SettleResult, Option<WeekFinish>) {
     let mut ch = world
@@ -1431,7 +1454,6 @@ fn record_settle(
         .cloned()
         .unwrap_or_default();
     let (result, week_finish) = settle_challenges(world, player, &mut ch, settle, data.gcg());
-    let business = BusinessType::from_wire(settle.business_type);
     if business == Some(BusinessType::GuideGroup) {
         let progress = &mut ch.guide_progress;
         guide::on_settle(progress, data.gcg(), settle.game_id, settle.is_win);

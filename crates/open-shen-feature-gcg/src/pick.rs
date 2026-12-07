@@ -69,7 +69,9 @@ pub enum PickCall {
     Confirm(Vec<u32>),
     Detail,
     GiveUp,
-    /// At login: moves the seat to this server and delivers nothing, since a gone draft is no game.
+    /// At login: moves the seat to this server and delivers nothing.
+    ///
+    /// A gone draft is no game.
     Rejoin,
 }
 
@@ -569,10 +571,9 @@ fn finish(world: &mut World, room: Entity) {
     };
 
     let humans: Vec<Uid> = state.draft.humans().collect();
-    let (opponent, mut decks) = seat_decks(world, &state, &humans);
+    let (opponent, decks) = seat_decks(world, &state, &humans);
 
-    for uid in humans {
-        let deck = decks.next().expect("one deck per human seat");
+    for (uid, deck) in humans.into_iter().zip(decks) {
         send(world, Recipient::Player(uid), notify.clone());
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
             debug!("{uid} left before the pick draft's duel");
@@ -580,7 +581,6 @@ fn finish(world: &mut World, room: Entity) {
         };
 
         let plan = picked_plan(&state, deck, opponent.clone());
-
         duel::start_picked(world, player, uid, plan);
     }
 }
@@ -590,7 +590,7 @@ fn seat_decks(
     world: &mut World,
     state: &PickRoom,
     humans: &[Uid],
-) -> (Option<GcgDeck>, std::vec::IntoIter<GcgDeck>) {
+) -> (Option<GcgDeck>, Vec<GcgDeck>) {
     let data = world.resource::<GameData>().0.clone();
     let has_ai = state.draft.seats().contains(&AI_SEAT);
     let random = state.business == BusinessType::Match;
@@ -608,7 +608,7 @@ fn seat_decks(
         let opponent = has_ai.then(|| deck(AI_SEAT));
         let decks: Vec<GcgDeck> = humans.iter().map(|&uid| deck(uid)).collect();
 
-        (opponent, decks.into_iter())
+        (opponent, decks)
     })
 }
 

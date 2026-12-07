@@ -179,7 +179,9 @@ impl WeekGuest {
 /// The arena of one schedule, built from the 7.2 client (3.4 has none).
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgArena {
-    /// A `GCGArenaScheduleExcelConfigData` id, or 0 before the first roll over or while none opens.
+    /// A `GCGArenaScheduleExcelConfigData` id.
+    ///
+    /// It is 0 before the first roll over or while none opens.
     pub schedule_id: u32,
     pub deck: Option<ArenaDeck>,
     pub in_challenge: bool,
@@ -226,7 +228,9 @@ pub struct PveChoice {
 pub struct GcgPve {
     /// Challenge id to its best win.
     pub bests: BTreeMap<u32, PveBest>,
-    /// The PvE duel created last, until it settles, with no affix on an Endless Swarm or puzzle.
+    /// The PvE duel created last, until it settles.
+    ///
+    /// An Endless Swarm or puzzle one has no affix.
     pub running: Option<PveDuel>,
     /// Endless Swarm stage id to its best score.
     pub infinite_bests: BTreeMap<u32, u32>,

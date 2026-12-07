@@ -45,7 +45,9 @@ const SKILL_HP: [(u32, u32); 11] = [
 /// Until then no PvE activity is open and a new best tells nobody.
 #[derive(Resource, Clone, Copy)]
 pub struct GcgPveHooks {
-    /// A new best or won stage of that kind, run before its `GCGSettleNotify` with state first.
+    /// A new best or won stage of that kind.
+    ///
+    /// Runs before its `GCGSettleNotify`, state first.
     pub best_kept: fn(&mut World, Entity, NewActivityType),
     /// The schedule of the player's opening activity of that type.
     pub opening_schedule: fn(&World, Entity, NewActivityType) -> Option<u32>,
@@ -117,7 +119,9 @@ impl PveStage {
 pub struct PveView<'a> {
     pub schedule: Option<u32>,
     pub sys: &'a GcgDeckSystem,
-    /// A duel still being created, since an active one is given up instead, as a level start does.
+    /// A duel still being created.
+    ///
+    /// An active one is given up instead, as a level start does.
     pub creating_duel: bool,
 }
 
