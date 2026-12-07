@@ -213,9 +213,7 @@ pub(crate) fn on_update_extra_cd(
     rsp
 }
 
-/// The group as the client sees it.
-///
-/// Nothing for a group without a config row.
+/// The group as the client sees it, Nothing for a group without a config row.
 fn cool_data(
     world: &World,
     player: Entity,

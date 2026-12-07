@@ -204,9 +204,7 @@ mod tests {
         }
     }
 
-    /// Checks then spends as the seam does.
-    ///
-    /// True when the shot catches.
+    /// Checks then spends as the seam does, true when the shot catches.
     fn shoot(nets: &mut AvatarNets, monster: MonsterId, now: UnixMillis) -> bool {
         let Ok(catch) = nets.check(&param(), shot(monster), now, rules()) else {
             return false;

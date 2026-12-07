@@ -106,9 +106,7 @@ pub fn place(
     anchor
 }
 
-/// Drops every anchor point past its end.
-///
-/// True when any went.
+/// Drops every anchor point past its end, true when any went.
 pub fn expire(state: &mut WidgetState, now: UnixMillis) -> bool {
     let before = state.anchors.len();
     state.anchors.retain(|anchor| anchor.end > now);
