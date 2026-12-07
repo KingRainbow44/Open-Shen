@@ -142,14 +142,12 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(master) = world.get::<IrodoriMaster>(gallery) else {
         return;
     };
-
     let master_info = SceneGalleryIrodoriMasterInfo {
         difficulty: master.difficulty,
         level_id: master.level_id,
         is_cg_viewed: master.is_cg_viewed,
         ..SceneGalleryIrodoriMasterInfo::default()
     };
-
     info.info = Some(scene_gallery_info::Info::IrodoriMasterInfo(master_info));
 }
 

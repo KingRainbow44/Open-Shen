@@ -130,7 +130,6 @@ pub(crate) fn on_get_all(
             ..GetAllSceneGalleryInfoRsp::default()
         };
     };
-
     let gallery_info_list = running_with(world, scene, ctx.uid)
         .into_iter()
         .filter_map(|gallery| scene_info(world, gallery))

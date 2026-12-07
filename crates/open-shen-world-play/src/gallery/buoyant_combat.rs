@@ -184,14 +184,12 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(combat) = world.get::<BuoyantCombat>(gallery) else {
         return;
     };
-
     let combat_info = SceneGalleryBuoyantCombatInfo {
         kill_monster_count: combat.kill_monster_count,
         kill_special_monster_count: combat.kill_special_monster_count,
         score: combat.score,
         ..SceneGalleryBuoyantCombatInfo::default()
     };
-
     info.info = Some(scene_gallery_info::Info::BuoyantCombatInfo(combat_info));
 }
 

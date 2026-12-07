@@ -1498,12 +1498,10 @@ fn broadcast_info(world: &mut World, scene: Entity, play_id: u32) {
     let Some(held) = battle(world, scene, play_id) else {
         return;
     };
-
     let notify = ScenePlayBattleInfoNotify {
         battle_info: Some(held.info()),
         ..ScenePlayBattleInfoNotify::default()
     };
-
     send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
@@ -2008,12 +2006,10 @@ mod tests {
         fn line(world: &mut World, line: String) {
             world.resource_mut::<Sequence>().0.push(line);
         }
-
         let watchers = BattleWatchers {
             join: |world, uid, play_id| line(world, format!("join {} {play_id}", uid.0)),
             exit: |world, uid, play_id| line(world, format!("exit {} {play_id}", uid.0)),
         };
-
         harness.world.insert_resource(watchers);
     }
 
@@ -2185,7 +2181,6 @@ mod tests {
                 Some(vec![item])
             },
         };
-
         harness.world.insert_resource(rewards);
     }
 

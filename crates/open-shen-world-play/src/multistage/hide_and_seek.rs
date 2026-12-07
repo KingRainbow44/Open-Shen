@@ -392,14 +392,12 @@ pub fn set_avatar(world: &mut World, play: Entity, uid: Uid, avatar_id: u32, cos
     let Some(scene) = world.get::<MultistagePlay>(play).map(|base| base.scene) else {
         return;
     };
-
     let notify = HideAndSeekPlayerSetAvatarNotify {
         avatar_id,
         uid: uid.0,
         costume_id,
         ..HideAndSeekPlayerSetAvatarNotify::default()
     };
-
     send(world, Recipient::Scene { scene, except: None }, notify);
 }
 

@@ -935,7 +935,6 @@ mod tests {
                 players: BTreeMap::from([(PICKER, player.clone()), (MATE, player)]),
                 ..ChessPlay::default()
             };
-
             let tables = ChessTables {
                 cards: ResourceTable::from_rows("cards", cards()).unwrap(),
                 ..ChessTables::default()

@@ -43,13 +43,11 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(round) = world.get::<HideAndSeekRound>(gallery) else {
         return;
     };
-
     let shown = SceneGalleryHideAndSeekInfo {
         visible_uid_list: round.visible.iter().map(|uid| uid.0).collect(),
         caught_uid_list: round.caught.iter().map(|uid| uid.0).collect(),
         ..SceneGalleryHideAndSeekInfo::default()
     };
-
     info.info = Some(scene_gallery_info::Info::HideAndSeekInfo(shown));
 }
 

@@ -232,13 +232,11 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(coins) = world.get::<CoinCollect>(gallery) else {
         return;
     };
-
     let coin_collect_info = SceneGalleryCoinCollectInfo {
         coin_collect_num: coins.coin_collect,
         coin_total_num: coins.coin_total,
         ..SceneGalleryCoinCollectInfo::default()
     };
-
     info.info = Some(scene_gallery_info::Info::CoinCollectInfo(coin_collect_info));
 }
 

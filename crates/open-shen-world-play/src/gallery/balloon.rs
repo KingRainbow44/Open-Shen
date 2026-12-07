@@ -130,7 +130,6 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
         players: BTreeMap::new(),
         single: is_single(world),
     };
-
     world.entity_mut(gallery).insert(balloon);
 
     Ok(())

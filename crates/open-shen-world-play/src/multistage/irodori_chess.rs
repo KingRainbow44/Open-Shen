@@ -212,7 +212,6 @@ pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
     let Some(held) = world.get::<IrodoriChessPlay>(play) else {
         return;
     };
-
     let mystery_info = IrodoriChessMysteryInfo {
         entrance_point_id_list: held.entrances.clone(),
         exit_point_id_list: held.exits.clone(),

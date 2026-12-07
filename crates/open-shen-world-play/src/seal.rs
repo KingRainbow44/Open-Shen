@@ -582,7 +582,6 @@ fn raise_progress_decrease(world: &mut World, battle: &SealBattle) {
         uid: Some(battle.starter),
         ..ScriptEvent::default()
     };
-
     let target = GroupTarget::Group(battle.group);
     let decrease = GroupEvent::new(EventType::SealBattleProgressDecrease, target, evt);
     raise(world, decrease);

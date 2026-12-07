@@ -113,7 +113,6 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(stone) = world.get::<LuminanceStone>(gallery) else {
         return;
     };
-
     let stone_info = SceneGalleryLuminanceStoneChallengeInfo {
         clean_mud_count: stone.clean_mud_count,
         score: stone.score,
@@ -121,7 +120,6 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
         kill_special_monster_count: stone.kill_special_monster_count,
         ..SceneGalleryLuminanceStoneChallengeInfo::default()
     };
-
     info.info = Some(scene_gallery_info::Info::LuminanceStoneChallengeInfo(
         stone_info,
     ));

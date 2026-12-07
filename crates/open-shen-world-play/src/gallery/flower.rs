@@ -135,14 +135,12 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     else {
         return;
     };
-
     let flower_info = SceneGalleryFlowerInfo {
         cur_score: flower.score,
         target_score: flower.target,
         end_time: held.stage.end_s(),
         ..SceneGalleryFlowerInfo::default()
     };
-
     info.info = Some(scene_gallery_info::Info::FlowerInfo(flower_info));
 }
 

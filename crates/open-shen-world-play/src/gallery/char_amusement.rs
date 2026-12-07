@@ -70,7 +70,6 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(score) = world.get::<CharAmusementScore>(gallery) else {
         return;
     };
-
     let char_amusement = SceneGalleryCharAmusementInfo {
         cur_score: score.cur_score,
         max_score: score.max_score,
@@ -79,7 +78,6 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
         is_success: score.is_success,
         ..SceneGalleryCharAmusementInfo::default()
     };
-
     info.info = Some(scene_gallery_info::Info::CharAmusementInfo(char_amusement));
 }
 

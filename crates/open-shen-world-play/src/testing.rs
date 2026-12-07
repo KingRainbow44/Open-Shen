@@ -391,7 +391,6 @@ fn galleries() -> Vec<GalleryRow> {
         control_group_id: CONTROL_GROUP,
         ..GalleryRow::default()
     };
-
     let luminance = |id| GalleryRow {
         can_interrupt_by_client: true,
         duration_secs: 150,
@@ -403,7 +402,6 @@ fn galleries() -> Vec<GalleryRow> {
         ],
         ..row(id, "GALLERY_TYPE_LUMINANCE_STONE_CHALLENGE", BIG_WORLD)
     };
-
     let timed = |id, gallery_type, duration_secs, param: [&str; 4]| GalleryRow {
         duration_secs,
         param: param.map(str::to_owned).to_vec(),
@@ -530,12 +528,10 @@ fn vintage_hunts() -> ResourceTable<VintageHuntingRow> {
         gallery_id: gallery.0,
         ..VintageHuntingRow::default()
     };
-
     let first = VintageHuntingRow {
         boar_score_list: vec![50, 100, 300],
         ..stage(1, HUNT_FIRST)
     };
-
     let rows = vec![first, stage(2, HUNT_SECOND), stage(3, HUNT_THIRD)];
 
     ResourceTable::from_rows("vintage hunts", rows).unwrap()
@@ -719,7 +715,6 @@ fn chess() -> ChessTables {
         build_gear_limit: CHESS_TOWER_LIMIT,
         ..ChessMapRow::default()
     };
-
     let level = |level, initial_build, home_hp| ChessLevelRow {
         level,
         initial_build,
@@ -730,7 +725,6 @@ fn chess() -> ChessTables {
         free_card_count: 1,
         ..ChessLevelRow::default()
     };
-
     let levels = vec![
         level(1, CHESS_INITIAL_BUILD[0], 20),
         level(2, CHESS_INITIAL_BUILD[1], 25),
@@ -756,13 +750,11 @@ fn chess_gears() -> Vec<ChessGearRow> {
         init_level: 1,
         ..ChessGearRow::default()
     };
-
     let rotating = ChessGearRow {
         is_enable_rotate: true,
         build_limit: 1,
         ..gear(CHESS_GEARS[1], CHESS_ROTATING_TOWER, 300, 100)
     };
-
     let banned = ChessGearRow {
         ban_dungeon_list: vec![DUNGEON.0],
         ..gear(CHESS_GEARS[2], 70350282, 500, 400)
@@ -796,7 +788,6 @@ fn chess_cards() -> Vec<ChessCardRow> {
         },
         ..ChessCardRow::default()
     };
-
     let refresh = ChessCardRow {
         id: CHESS_REFRESH_CARD,
         card_type: ChessCardType::Mechanism,
@@ -814,7 +805,6 @@ fn chess_cards() -> Vec<ChessCardRow> {
         },
         ..ChessCardRow::default()
     };
-
     let curse = ChessCardRow {
         id: CHESS_CURSE,
         curse_weight: 100,
@@ -843,14 +833,12 @@ fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
         ability_groups: vec![vec![13], vec![19], vec![18]],
         ..FleurFairDungeonRow::default()
     };
-
     let weightless_room = FleurFairDungeonRow {
         id: 20032,
         section_id: 2,
         gallery_weights: vec![BTreeMap::from([(6006, 50)]), BTreeMap::from([(6003, 0)])],
         ..section.clone()
     };
-
     let sections = vec![section, weightless_room];
 
     ResourceTable::from_rows("FleurFairDungeonExcelConfigData.json", sections).unwrap()

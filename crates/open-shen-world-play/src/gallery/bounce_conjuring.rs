@@ -169,13 +169,11 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(held) = world.get::<BounceConjuring>(gallery) else {
         return;
     };
-
     let bounce = SceneGalleryBounceConjuringInfo {
         total_score: held.total_score(),
         total_destroyed_machine_count: held.total_destroyed_machine_count(),
         ..SceneGalleryBounceConjuringInfo::default()
     };
-
     info.info = Some(scene_gallery_info::Info::BounceConjuringInfo(bounce));
 }
 

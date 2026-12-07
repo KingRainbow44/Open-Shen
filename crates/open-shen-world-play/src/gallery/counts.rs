@@ -114,13 +114,11 @@ fn fill_bullet_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo)
     let Some((hit_count_map, end_time)) = counts_and_end(world, gallery) else {
         return;
     };
-
     let bullet = SceneGalleryBulletInfo {
         hit_count_map,
         end_time,
         ..SceneGalleryBulletInfo::default()
     };
-
     info.info = Some(scene_gallery_info::Info::BulletInfo(bullet));
 }
 
@@ -128,13 +126,11 @@ fn fill_broken_floor_info(world: &World, gallery: Entity, info: &mut SceneGaller
     let Some((fall_count_map, end_time)) = counts_and_end(world, gallery) else {
         return;
     };
-
     let floor = SceneGalleryBrokenFloorInfo {
         fall_count_map,
         end_time,
         ..SceneGalleryBrokenFloorInfo::default()
     };
-
     info.info = Some(scene_gallery_info::Info::BrokenFloorInfo(floor));
 }
 

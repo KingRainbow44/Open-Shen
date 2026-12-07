@@ -746,7 +746,6 @@ impl StageEvent {
         let Some(group) = find_group(world, self.scene, self.group) else {
             return;
         };
-
         let evt = ScriptEvent {
             param1: self.play_index.into(),
             param2: self.stage_type.into(),
@@ -754,7 +753,6 @@ impl StageEvent {
             source_name: self.stage_name,
             ..ScriptEvent::default()
         };
-
         raise(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
     }
 }
@@ -896,7 +894,6 @@ mod tests {
             play_index,
             ..MultistagePlayFinishStageReq::default()
         };
-
         let rsp: MultistagePlayFinishStageRsp = harness.request(OWNER, req);
         assert_eq!((rsp.group_id, rsp.play_index), (group.0, play_index));
 
