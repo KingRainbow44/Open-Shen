@@ -1880,7 +1880,7 @@ message VintageDetailBin { ..; uint32 booth_gadget_id = 11; } // official `booth
 - Tests (each against a `todo!()` first): resources
   `the_real_pack_vintage_deco_row_matches_the_7_2_data` gains the edit group;
   `vintage_booth.rs` `a_decoration_of_an_open_booth_keeps_its_gadget_and_moves_the_watcher`,
-  `a_decoration_is_refused_by_officials_checks_in_order`; player-watcher
+  `a_decoration_is_refused_by_its_checks_in_order`; player-watcher
   `vintage_decoration_complete_is_a_leaf_the_booth_reports`.
 - In-game, unticked under FEA-263 with `blocked: prerequisite`: nothing in the 7.2 client sends
   the request.
@@ -1998,7 +1998,7 @@ message GadgetPartBin { ..; CustomTreePartBin custom_tree = 109; }  // world-gad
   `a_custom_tree_part_round_trips_its_nodes_in_order`, `custom_tree.rs`
   `converts_needs_every_parent_earlier`, `a_node_reads_from_and_back_to_the_client_shape`;
   feature-activity `the_split_checks_refuse_a_closed_vintage_and_another_group`; game seam
-  `vintage.rs` `a_booth_tree_is_refused_by_officials_tree_checks_in_order`,
+  `vintage.rs` `a_booth_tree_is_refused_by_the_tree_checks_in_order`,
   `the_console_line_reads_the_booth_entity_and_its_nodes`. The scene and entity checks around
   them only run against a world with the booth loaded, so they stay with the in-game check.
 - In-game, unticked under FEA-263: `vintage booth` on the booth gadget with five parts; the
@@ -2740,7 +2740,7 @@ pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionS
 - Tests (`expedition_path.rs`): `opening_draws_the_days_paths_onto_free_marks`,
   `a_difficulty_one_path_waits_for_the_days_challenge`,
   `a_new_day_keeps_started_paths_and_draws_again`,
-  `a_start_takes_the_avatars_and_counts_against_the_day`, `a_start_is_refused_in_official_order`,
+  `a_start_takes_the_avatars_and_counts_against_the_day`, `a_start_is_refused_in_a_fixed_check_order`,
   `the_bonus_probability_weighs_level_and_element`,
   `a_started_path_finishes_after_its_hours`, `a_recall_frees_the_path_and_the_count`,
   `the_reward_pays_the_level_and_fetches_a_new_path`,
@@ -3873,7 +3873,7 @@ message FungusBin { uint32 id = 1; bool is_cultivate = 2; uint32 capture_order =
   `start_training_takes_the_held_cultivated_valid_fungus_as_candidates`,
   `start_training_refuses_no_activity_an_unknown_dungeon_or_a_closed_stage`,
   `start_plot_keeps_the_picked_fungus_and_their_config_ids`,
-  `start_plot_refuses_each_bad_pick_with_officials_retcode`, `the_detail_lists_held_fungus_and_stages`,
+  `start_plot_refuses_each_bad_pick_with_its_own_retcode`, `the_detail_lists_held_fungus_and_stages`,
   `the_open_camps_register_their_bundle_groups_until_settle`,
   `the_daily_refresh_sends_the_newly_open_stages`.
 
@@ -3992,7 +3992,7 @@ pub fn settle_training(world: &mut World, player: Entity, dungeon_id: DungeonId,
 - Detail: each training dungeon's `best_score`.
 - The caller is the last round's settle under "Fungus training runtime" (12-01).
 - Tests (each against a `todo!()` first): `fungus_fighter.rs`
-  `the_training_score_is_officials_base_time_defence_and_death_terms`,
+  `the_training_score_sums_base_time_defence_and_death_terms`,
   `a_new_best_training_score_is_kept_and_moves_its_reach_score_watcher_once`,
   `a_score_of_an_unopened_or_rowless_dungeon_or_a_closed_activity_is_not_kept`; resources
   `the_7_2_dungeon_and_camp_rows_read_their_named_fields`; player-watcher
@@ -4141,7 +4141,7 @@ message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage 
   `a_fresh_entry_starts_every_candidate_alive_and_answers_the_skill_count`,
   `an_entry_restores_the_dungeons_snapshot_and_a_second_one_only_resends`,
   `select_spawns_the_fighters_on_their_points_and_names_the_gallery`,
-  `select_refuses_officials_bad_picks_and_ignores_a_second_pick`,
+  `select_refuses_bad_picks_and_ignores_a_second_pick`,
   `a_backup_takes_the_first_dead_fighters_place_once`,
   `the_last_fungus_death_names_the_gallery_to_stop`,
   `an_attack_round_won_snapshots_the_run_and_moves_to_the_next_round`,
@@ -5641,10 +5641,10 @@ pub fn cg_end(world: &mut World, gallery: Entity) -> bool;
   `the_third_difficulty_needs_the_second_finished`,
   `a_started_master_gallery_is_running_and_tried`,
   `a_finished_settle_keeps_the_least_time_and_clears_the_running_gallery`,
-  `a_master_settle_reports_its_watchers_as_official`, `a_viewed_cutscene_is_kept_per_level`;
+  `a_master_settle_reports_its_watchers`, `a_viewed_cutscene_is_kept_per_level`;
   world-play `irodori_master.rs` `a_score_update_needs_both_flags_and_stops_finished`,
   `the_finish_time_counts_whole_seconds_from_the_cutscene_end`,
-  `the_cutscene_ends_once`, `each_stop_reason_settles_as_official`,
+  `the_cutscene_ends_once`, `each_stop_reason_settles_with_its_reason`,
   `another_player_entering_stops_it_and_the_owner_does_not`,
   `the_info_carries_the_level_difficulty_and_cutscene_flag`; player-watcher's leaf test; game
   `seam/irodori_master.rs`
@@ -7165,7 +7165,7 @@ message GearPlayBin { bool is_open = 1; bool is_finished = 2; uint32 shortest_ti
 - Tests (each against a `todo!()` first): resources `the_gear_rows_read_their_scrambled_keys`;
   `gear.rs` `the_open_stage_exec_opens_a_reached_level_after_the_finished_one`,
   `a_finished_level_keeps_its_best_opens_the_next_and_moves_its_watcher`,
-  `finishing_a_level_is_refused_by_officials_checks`,
+  `finishing_a_level_is_refused_by_the_play_checks`,
   `the_last_level_opens_the_picture_and_its_first_finish_counts_the_quest_content`,
   `the_picture_is_refused_closed_or_unstarted`, `the_detail_lists_every_level_and_the_picture`,
   `the_picture_request_answers_with_the_outcome`,
@@ -7342,7 +7342,7 @@ message GachaStageBin { uint32 stage_id = 1; bool is_open = 2;
   `a_finished_group_steps_the_sub_stage_and_counts_its_task_content`,
   `a_finished_tech_stage_moves_to_the_next_open_stage_and_reports_it`,
   `the_first_robot_counts_the_task_content_and_is_the_tech_robot`,
-  `a_robot_is_refused_by_officials_checks`,
+  `a_robot_is_refused_by_the_creation_checks`,
   `the_guarantees_pick_a_hidden_robot_and_break_a_normal_streak`,
   `a_later_robot_clears_the_last_three_stages_counts`,
   `taking_rewards_converts_robots_to_furniture_up_to_the_limit`,
@@ -8534,7 +8534,7 @@ Unit tests:
   `an_open_op_activity_lists_its_window_and_the_bonus_count_left`,
   `a_dungeon_claim_takes_the_highest_ratio_its_level_reaches`,
   `an_equal_ratio_takes_the_schedule_ending_first`, `a_blossom_claim_ignores_the_open_level`,
-  `a_source_no_bonus_covers_fails_and_a_spent_or_unlisted_bonus_refuses_as_official`,
+  `a_source_no_bonus_covers_fails_and_a_spent_or_unlisted_bonus_refuses`,
   `spending_a_bonus_counts_it_until_the_daily_refresh`, `a_clock_moved_back_a_day_resets_no_bonus`,
   `spending_a_bonus_counts_its_extra_rolls`,
   `a_double_drop_past_twice_either_daily_cap_is_refused_and_a_single_roll_never`,
@@ -9501,7 +9501,7 @@ most need an operator calendar entry, set through admin:
   `fix/feature-activity-cond-group-and-overview-checks`: no code change. The run's pack predates
   pack format 2.10, so it had no `Server/NewActivityCondGroupExcelConfigData.json`; the live 7.2.0
   pack carries official 3.4's table, group 504901 listing 50490402, and 7.2's 5049 names group
-  504901. Real-pack test `activity_5049_reads_its_bundle_finish_cond_through_the_official_3_4_group_row`
+  504901. Real-pack test `activity_5049_reads_its_bundle_finish_cond_through_the_3_4_group_row`
   seen failing on the older pack and passing on the live one. No pack rebuild; the FEA-231 check
   is to be run again.
 - [11-26-2026] (03:41:26) R12-1, blank Events Overview pages, on the same branch: nothing wrong on

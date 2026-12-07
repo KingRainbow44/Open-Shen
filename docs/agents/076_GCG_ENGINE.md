@@ -2974,7 +2974,7 @@ Unit tests:
 - `stacked_shields_act_in_board_order_each_on_what_the_one_before_left`
 - `the_target_sides_being_hit_revise_joins_the_flat_sum_before_the_multiply`
 - `halving_follows_the_multiply_and_counts_with_the_shields_points_as_absorbed`
-- `a_hits_result_lists_the_skills_that_changed_it_in_official_order`
+- `a_hits_result_lists_the_skills_that_changed_it_in_the_order_they_applied`
 - `triggered_effects_resolve_before_the_rest_of_the_skill`
 - `an_effect_loop_past_the_action_cap_ends_the_duel_with_effect`
 - `generic_damage_skill_names_synthesise_one_damage_effect`

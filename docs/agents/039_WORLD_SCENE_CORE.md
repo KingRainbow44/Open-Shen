@@ -1439,7 +1439,7 @@ Tests (`climate.rs`): `a_meter_rises_by_its_type_speed_and_stops_at_the_length`,
 `walking_into_a_trans_area_emits_the_area_then_the_type_then_the_full_meter`; `area_play.rs`:
 `a_climate_area_sets_the_climate_play_even_when_held`,
 `a_climate_type_sets_the_climate_play_and_normal_clears_only_a_held_one`,
-`the_codes_follow_the_official_area_play_types`,
+`the_codes_follow_the_clients_area_play_types`,
 `a_climate_type_change_stores_the_play_and_notifies_the_player`,
 `a_climate_area_of_no_type_leaves_the_play_unsent`,
 `with_the_meter_off_a_spawn_drops_only_a_saved_climate_play`,

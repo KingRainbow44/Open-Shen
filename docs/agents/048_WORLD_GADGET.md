@@ -4199,7 +4199,7 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
     `a_save_types_group_time_starts_at_its_first_spawn_and_restarts_at_a_due_load` and
     `a_loaded_group_restarts_its_due_time_so_a_later_pick_stays_gone`, seen failing first;
     `an_own_save_type_point_is_back_48_hours_after_its_pick` and resources
-    `save_types_round_trip_through_their_official_values`, which held from the start.
+    `save_types_round_trip_through_their_values`, which held from the start.
   - `a_vehicle_past_the_enter_distance_refuses_the_boarder` also boards a vehicle 20 m away on
     the ground and 32 m in 3D; a 2D check fails it.
   - The example config's `max_split_count` is 30; the unreproducible 30-particle check under

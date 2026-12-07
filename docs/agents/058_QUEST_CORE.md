@@ -1077,7 +1077,7 @@ Unit tests:
   `json_report_round_trips_its_counts`, `recovered_lists_startable_mains_using_recovered_handlers`,
   `a_live_report_carries_the_failed_exec_counts`.
 - `resources excel/quest.rs` (with the row task): `logic_none_reads_as_and`,
-  `every_logic_type_matches_the_official_truth_table`, `a_content_with_count_zero_needs_one`,
+  `every_logic_type_matches_the_truth_table`, `a_content_with_count_zero_needs_one`,
   `post_quest_index_lists_quests_waiting_on_a_state_equal`.
 - `persist.rs`: `quest_book_round_trips_through_its_save_bin`,
   `a_saved_quest_whose_row_vanished_is_dropped_on_load`,
@@ -1620,7 +1620,7 @@ its permission node).
   finish execs, in 321 counters of 195 mains; only 398 has an accept row on every step.
   Regression tests in `exec/quest.rs` on a fixture of 398's shape:
   `a_counter_live_before_its_producers_finish_counts_each_and_feeds_the_next` and
-  `an_increment_made_before_its_counter_is_accepted_is_lost_as_in_official`. They pin existing
+  `an_increment_made_before_its_counter_is_accepted_is_lost`. They pin existing
   behaviour, so there was no `todo!()` stub to see them fail against. The in-game check is on
   `exec/quest.rs`.
 - [11-22-2026] (21:43:58) Human answer: hand-authored accept rows not yet seen in game take the new

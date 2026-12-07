@@ -1009,7 +1009,7 @@ Unit tests:
   `re_adding_a_watcher_already_at_its_target_reports_it_finished`,
   `a_watcher_added_with_a_zero_target_reports_it_finished_at_once`,
   `an_unsupported_kind_never_progresses`.
-- Step rules (`api.rs`): `progress_runs_past_the_target_as_official`,
+- Step rules (`api.rs`): `progress_runs_past_the_target`,
   `max_keeps_the_larger_value`, `progressed_is_emitted_only_on_change`,
   `the_default_report_matcher_takes_an_empty_param_as_any`.
 - `state.rs`: `a_kind_code_round_trips`, `params_read_as_ids`, `a_zero_target_stays_zero`.
@@ -1050,7 +1050,7 @@ Unit tests:
   `switching_the_current_avatar_turns_its_rows_on_and_off`,
   `a_card_game_level_row_is_live_at_login_from_its_level`,
   `a_card_game_level_up_turns_on_the_rows_of_the_level_reached`,
-  `a_level_up_past_a_level_no_row_names_stops_there_as_official`,
+  `a_level_up_past_a_level_no_row_names_stops_there`,
   `a_disabled_global_watcher_keeps_its_progress`.
 - `push_tips.rs`: `a_state_code_round_trips`, `taking_a_reward_finishes_the_tips_and_grants_once`,
   `one_bad_tip_refuses_the_whole_batch`.

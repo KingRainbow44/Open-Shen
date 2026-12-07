@@ -600,7 +600,7 @@ Unit tests:
   `player_die_type_codes_match_the_protocol` (`Drawn` 4, `Abyss` 5).
 - `retcode.rs`: `known_retcode_names_are_unique`, and in `tests/`:
   `every_known_retcode_matches_the_protocol_enum`.
-- `session.rs`: `close_reason_codes_match_the_official_numbers` (all 22),
+- `session.rs`: `close_reason_codes_match_the_client_numbers` (all 22),
   `unknown_close_code_is_none`, `client_seq_default_is_none`.
 - `permission.rs`: `parse_accepts_dotted_words_and_a_trailing_wildcard`,
   `parse_rejects_uppercase_empty_words_and_inner_wildcards`, `star_alone_grants_everything`,

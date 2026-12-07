@@ -1440,7 +1440,7 @@ character's stats at level 1 and after a level and ascension).
   unknown name or an id twice fails the file. Only the type is read, as official
   `findClimateAreaConfig`'s callers in the script lib need nothing else; the polygons, heights
   and trans points wait for a climate meter. The 7.2 pack holds 23 such files. Tests
-  `climate_areas_read_each_type_name_as_its_official_code`,
+  `climate_areas_read_each_type_name_as_its_code`,
   `an_unknown_type_or_an_area_twice_fails_the_read` (both seen failing first), the fixture's
   scene 3 area and the real pack's scene 20114 `ColdMonster`.
 - [11-21-2026] (23:13:00) The climate area files are server data; the pack's 7.1-era set and how to

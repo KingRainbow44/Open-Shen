@@ -1095,7 +1095,7 @@ Unit tests:
 
 - `invoke.rs`: `skill_anchor_is_stored_and_not_forwarded`,
   `a_stored_skill_anchor_appears_in_the_authority_info`,
-  `set_attack_target_stores_the_target_and_leaves_the_forward_to_039`,
+  `set_attack_target_stores_the_target_and_forwards_it`,
   `an_attack_target_on_an_avatar_is_not_stored`. No route test for row 16: it has no handler
   here (039's own drop).
 - `chair.rs`: `a_lock_frees_its_chair_three_seconds_on_unless_seated`,
@@ -1134,7 +1134,7 @@ Unit tests:
 - `recompute.rs`: `server_damage_matches_traced_hits` (golden hits from a gate trace of a 7.2
   session: attacker and defender props, attack config and the client's number; not built),
   `defense_factor_matches_hand_values`, `level_suppression_follows_the_table`,
-  `the_critical_roll_matches_the_official_hash`, `a_normal_hit_follows_the_official_formula`,
+  `the_critical_roll_matches_the_hash`, `a_normal_hit_follows_the_formula`,
   `a_true_damage_hit_is_its_damage_extra`,
   `only_an_overdose_or_a_reaction_tag_keeps_the_client_damage`,
   `a_clamp_received_caps_at_its_hp_ratio`, `the_origin_owner_walk_gives_up_past_ten_owners`,
@@ -1184,7 +1184,7 @@ Unit tests:
   `an_extended_buff_keeps_its_uid_and_a_stacked_one_is_held_twice`,
   `a_sweep_drops_only_the_expired_buffs`, `a_creature_buff_expires_on_the_wall_clock`,
   `creature_buffs_take_any_row_type_and_refuse_an_unknown_one`,
-  `creature_buffs_are_off_by_default_as_official`, `a_deleted_creature_buff_leaves_the_others`,
+  `creature_buffs_are_off_by_default`, `a_deleted_creature_buff_leaves_the_others`,
   `the_appear_info_lists_the_creatures_buffs_without_a_notify`,
   `the_appear_info_lists_the_buffs_by_ascending_id`, `a_creature_out_of_any_scene_takes_no_buff`,
   `a_creature_buff_keeps_the_time_it_had_left_across_a_rewind`,
@@ -1572,8 +1572,8 @@ None.
   - Not built: `server_damage_matches_traced_hits` (no gate trace of a 7.2 session; this run may not
     start the client), the shield damage side (below, 045), the anti-cheat damage log.
   - Tests: `recompute.rs` `defense_factor_matches_hand_values`,
-    `level_suppression_follows_the_table`, `the_critical_roll_matches_the_official_hash`,
-    `a_normal_hit_follows_the_official_formula`, `a_true_damage_hit_is_its_damage_extra`,
+    `level_suppression_follows_the_table`, `the_critical_roll_matches_the_hash`,
+    `a_normal_hit_follows_the_formula`, `a_true_damage_hit_is_its_damage_extra`,
     `an_elemental_hit_keeps_the_client_damage`; `hit.rs` `recompute_off_applies_the_client_damage`,
     `recompute_on_applies_the_server_damage`,
     `a_weapon_defender_keeps_the_client_damage_under_recompute`,
@@ -1910,7 +1910,7 @@ None.
     the 3.4 names when present; under hidden names the wane is 1 while no unnamed float, as an
     interval, has stepped (and none exceeds 1, so none can be a min ratio above 1), else the hit
     keeps the client number.
-  - Tests: resources `a_named_bullet_wane_steps_as_official`,
+  - Tests: resources `a_named_bullet_wane_steps_by_its_name`,
     `an_unnamed_bullet_wane_is_one_only_before_any_candidate_step`,
     `trigger_attack_target_map_event_reads_its_attack_by_target_type`,
     `anim_events_and_gadget_damage_actions_read_their_attack_info`; world-combat

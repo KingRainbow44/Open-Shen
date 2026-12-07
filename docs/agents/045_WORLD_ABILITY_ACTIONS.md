@@ -1768,7 +1768,7 @@ Unit tests:
   `a_settle_drops_each_charge_already_over_and_moves_the_start_past_it`,
   `the_left_time_counts_every_queued_charge_from_the_clock_and_its_lead`; resources
   `a_skill_row_reads_its_cooldown_columns_and_the_scrambled_share_cd_id`,
-  `depot_skill_slots_follow_the_official_init_order`,
+  `depot_skill_slots_follow_the_init_order`,
   `the_skill_cd_actions_read_their_fields_and_the_scrambled_share_cd_id`,
   `modify_skill_cd_reads_its_skill_and_both_changes`,
   `modify_skill_cd_by_modifier_count_reads_its_skill_and_delta`; 043's
@@ -2386,8 +2386,8 @@ the design above, official is built:
   `an_action_reads_its_target_and_predicates`, `the_s1_mixins_read_their_params`,
   `sites_list_each_ability_and_modifier_mixin`, `a_modifier_reads_its_element`,
   `feature_tag_groups_load_without_zero_tags`; world-ability `exec/predicates.rs` one per kind
-  plus `an_unimplemented_predicate_is_true_as_official`, `a_predicate_list_stops_at_the_first_false`
-  and `a_predicate_target_resolves_as_official`; `exec/mod.rs`
+  plus `an_unimplemented_predicate_is_true`, `a_predicate_list_stops_at_the_first_false`
+  and `a_predicate_target_resolves_from_its_name`; `exec/mod.rs`
   `an_invoke_triggered_action_skips_its_predicates`; `exec/mixins/` per mixin; `sync.rs`
   `mixin_recover_infos_follow_the_mixin_states`.
 - In-game (unticked): Barbara's burst field refills energy (`ReviveElemEnergyMixin`); a co-op
@@ -2928,7 +2928,7 @@ the design above, official is built:
   `a_resist_mixin_off_an_avatar_is_not_listed`, `a_resist_of_an_avatar_off_the_team_does_not_count`,
   the three climate action tests and the area resolution test; resources
   `the_climate_actions_read_their_type_value_area_and_duration` and
-  `the_resist_climate_mixin_reads_its_filters_with_official_defaults`. In-game checks on
+  `the_resist_climate_mixin_reads_its_filters_with_the_data_defaults`. In-game checks on
   `crates/open-shen-world-ability/INDEX.md`.
 - [11-24-2026] (01:04:13) On `feat/world-ability-snezhnaya-cold`: "Snezhnaya cold" written from the 7.2 pack,
   the 7.2 dump and the 7.0 client. Built only the settled part: `ColdHideAndSeek` is

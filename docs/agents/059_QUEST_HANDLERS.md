@@ -985,7 +985,7 @@ Unit tests, each in the file of the handler group:
 
 - `cond.rs`: `handler_tables_are_sorted_and_unique`,
   `every_3_4_type_used_by_the_data_has_a_table_entry_by_its_stage`,
-  `an_unknown_or_unsupported_cond_holds_as_official_s_default`,
+  `an_unknown_or_unsupported_cond_holds_by_default`,
   `strict_unsupported_cond_reads_an_unknown_or_unsupported_cond_false`,
   `complete_talk_holds_only_while_its_talk_is_raised`,
   `lua_notify_cond_matches_the_raised_key`.
@@ -2744,7 +2744,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   progress only on a matching event. The startability gate still blocks a main using an
   unsupported cond kind (058), so the default reaches a live parent's later steps and forced
   chains only. Tests seen failing on a `todo!()` stub first:
-  `an_unknown_or_unsupported_cond_holds_as_official_s_default`,
+  `an_unknown_or_unsupported_cond_holds_by_default`,
   `strict_unsupported_cond_reads_an_unknown_or_unsupported_cond_false`,
   `an_unsupported_or_unknown_accept_cond_holds_and_is_no_touchpoint`. The chain check on
   7.2.0-wave52 is unchanged (080 Progress, 11-28). Also `ENTER_DUNGEON` now counts only an entry

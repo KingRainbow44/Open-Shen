@@ -985,7 +985,7 @@ Unit tests:
   name hashes),
   `invoke_site_finds_a_nested_action`, `a_modifier_reads_its_duration_and_properties`.
 - `binout/ability/dynamic.rs` (resources): `a_percent_string_is_the_key_without_its_prefix`,
-  `a_numeric_string_is_a_constant_as_official`, `an_array_parses_as_a_postfix_expression`.
+  `a_numeric_string_is_a_constant`, `an_array_parses_as_a_postfix_expression`.
 - `excel/ability_prop.rs` (resources): `ability_prop_rows_load_by_name`,
   `a_repeated_ability_prop_name_fails_the_table`.
 - `tests/load.rs` (resources): `ability_prop_rows_load_with_the_ability_area`,
@@ -1014,7 +1014,7 @@ Unit tests:
   `the_threshold_ratio_is_the_highest_pile_index`,
   `server_buff_modifiers_use_their_own_id_space`, `an_element_modifier_attaches_an_aura`,
   `a_modifier_past_its_duration_and_grace_is_expired`, `modifiers_never_expire_by_default`,
-  `a_modifier_id_above_2000_is_refused_by_default_as_official`,
+  `a_modifier_id_above_2000_is_refused_by_default`,
   `a_raised_bound_accepts_a_larger_modifier_id`,
   `a_state_emits_added_once_and_removed_when_its_pile_empties`.
 - `props.rs`: `modifier_properties_sum_into_the_ability_source`,
@@ -1268,7 +1268,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
     slots (`PileSlot::Base` 0, `PileSlot::InvincibleState` 1) with `set(slot, on)`, replacing the
     counting `push`/`pop`. Tests `an_invincible_modifier_pushes_and_pops_the_guard`,
     `a_limbo_modifier_pushes_and_pops_the_limbo_pile`,
-    `removing_lock_hp_clears_the_config_lock_as_official`, `a_no_heal_state_locks_heals`.
+    `removing_lock_hp_clears_the_config_lock`, `a_no_heal_state_locks_heals`.
     Official `clearAllModifier` clears only the invincible and lock HP slots; `clear_abilities`
     still pops each modifier, so a `NoHeal` or `Limbo` held when an avatar leaves its scene is
     cleared too (agent pick: no stuck heal lock).
@@ -1341,7 +1341,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   - `DynamicFloat` strings as official `createNodeFromStr`: `%key` is `key`, a numeric string is
     a constant (not a key hash, Starlight's reading); `-%key` has no official form and stays a
     plain key; 3.4 infix strings do not occur in 7.2 and are not built. Tests
-    `a_percent_string_is_the_key_without_its_prefix`, `a_numeric_string_is_a_constant_as_official`.
+    `a_percent_string_is_the_key_without_its_prefix`, `a_numeric_string_is_a_constant`.
   - `eval_with` as official `evaluateFloatSpecial`: a key held in `GlobalValues` or
     `ServerGlobalValues` reads the client value (0 if only the server holds it), or the server
     value when `AbilitySwitches::use_server_dynamic_value` (official `is_use_server_dynamic_value`,
@@ -1400,7 +1400,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   - Resources: `TalentMixin` gains `ModifyAbility { ability_name, param_special, param_delta,
     param_ratio }` and `UnlockTalentParam { ability_name, talent_param }`; `TalentArg` (number or
     `%n` string, default 0) with `resolve(params)` as official `evaluateParam`. Tests
-    `a_talent_arg_resolves_like_official_evaluate_param`,
+    `a_talent_arg_resolves_to_its_param_value`,
     `modify_ability_and_unlock_talent_param_read_their_fields`.
   - World-ability: `sync_granted_abilities` also runs on `Changed<GrantedTalents>`, writes
     `TalentParams` and refreshes server overrides, and sends `AbilityChangeNotify` on a talent

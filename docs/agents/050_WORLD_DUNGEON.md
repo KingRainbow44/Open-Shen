@@ -1461,7 +1461,7 @@ Unit tests:
   `a_jump_without_an_entry_point_keeps_the_first_return_point`,
   `a_refused_jump_keeps_the_player_on_the_old_instance`;
   `enter_puts_the_dungeon_type_on_the_scene` waits on 047's `SceneDungeonType`.
-- `def.rs`: `special_replay_dungeons_follow_the_official_list`.
+- `def.rs`: `special_replay_dungeons_are_tower_mist_trial_and_duel_heart`.
 - `settle.rs`: `settle_emits_dungeon_settled_before_raising_the_lua_event`,
   `settled_players_keep_entry_order`, `element_counts_come_from_the_team`.
 - `revive.rs`: `revive_is_refused_inside_the_interval`, `revive_is_refused_when_none_are_left`,
@@ -1501,7 +1501,7 @@ Unit tests:
 - `tower.rs`: `a_live_left_time_reads_the_lower_index_first`,
   `a_live_left_time_falls_back_to_the_upper_index_then_counts_as_met`,
   `a_settle_left_time_reads_only_the_lower_index`, `a_gadget_at_exactly_the_percent_still_meets_it`,
-  `never_is_never_met`, `rows_read_their_arguments_as_official`,
+  `never_is_never_met`, `rows_read_their_arguments_by_cond_kind`,
   `a_level_group_monster_spawns_at_its_script_level_plus_the_monster_level`,
   `the_arrival_replaces_the_team_buffs_with_the_runs`, `the_team_buffs_go_at_the_settle`,
   `entering_the_next_level_clears_the_team_buffs`,
