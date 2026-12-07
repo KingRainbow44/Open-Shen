@@ -174,9 +174,7 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<(), Retcod
     Ok(())
 }
 
-/// Plans a claim: `check`, then the cost, up to the bag check.
-///
-/// Read-only.
+/// Plans a claim without changing anything: `check`, then the cost, up to the bag check.
 pub fn plan(
     world: &World,
     player: Entity,

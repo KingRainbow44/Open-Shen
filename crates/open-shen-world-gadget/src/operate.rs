@@ -66,9 +66,7 @@ fn stop(world: &mut World, ctx: &ExecCtx, _: &ConfigMixin, _: MixinSlot) -> Resu
     Ok(())
 }
 
-/// The operator works `entity` alone, holding its authority under no driver.
-///
-/// Hears phlogiston.
+/// The operator works `entity` alone, holding its authority under no driver, and hears phlogiston.
 pub(crate) fn set_operator(world: &mut World, entity: Entity, operator: Operator) {
     stop_operating(world, operator.uid);
     world.entity_mut(entity).insert(operator);

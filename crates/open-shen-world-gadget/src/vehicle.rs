@@ -470,9 +470,7 @@ impl VehicleLimits {
     }
 }
 
-/// Unix seconds.
-///
-/// Never saved.
+/// When the player last created a vehicle, in unix seconds; never saved.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LastVehicleCreate(pub u32);
 

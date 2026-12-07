@@ -304,7 +304,9 @@ fn spawn_fish(
     }
 }
 
-/// Only for the pose: the fish row's `initPose` is set on a scriptless monster.
+/// The scriptless monster script a fish spawns with.
+///
+/// Only for the pose: the fish row's `initPose` is set on it.
 fn fish_script(row: &FishRow, pos: Vec3, rot: Vec3) -> MonsterScript {
     MonsterScript {
         config_id: ConfigId(0),
