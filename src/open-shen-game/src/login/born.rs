@@ -43,14 +43,17 @@ pub(crate) fn on_set_born_data(world: &mut World, ctx: &HandlerCtx, req: SetPlay
     if world.get::<AwaitingBornData>(player).is_none() && avatar::count(world, player) == 0 {
         return answer(world, ctx, Retcode::FAIL);
     }
+
     let born = BornRequest {
         ctx: *ctx,
         avatar_id: AvatarId(req.avatar_id),
         nickname: req.nick_name,
     };
+
     if let Err(retcode) = check_born_data(world, player, born.avatar_id, &born.nickname) {
         return answer(world, ctx, retcode);
     }
+
     match audit::born_audit(world, player, &born.nickname) {
         Some(audit) => audit_then_finish(world, born, audit),
         None => finish(world, born, Ok(())),
@@ -63,6 +66,7 @@ fn audit_then_finish(world: &mut World, born: BornRequest, audit: BornAudit) {
         .get_resource::<AuditCallout>()
         .cloned()
         .unwrap_or_default();
+
     defer(world, move |cx| {
         let uid = born.ctx.uid;
         let env = cx.env();
@@ -71,6 +75,7 @@ fn audit_then_finish(world: &mut World, born: BornRequest, audit: BornAudit) {
             debug!("born audit for {uid}, who went offline, dropped");
             return;
         };
+
         let region = env.broker.scope().as_str().to_owned();
         let http = env.http.clone();
         env.audits.spawn(async move {
@@ -94,11 +99,13 @@ fn finish(world: &mut World, born: BornRequest, verdict: Result<(), Retcode>) {
         debug!("born data of {uid}, who left this world, dropped");
         return;
     };
+
     let ctx = HandlerCtx { player, ..born.ctx };
     let set = verdict.and_then(|()| born_as(world, player, uid, born.avatar_id, &born.nickname));
     if let Err(retcode) = set {
         return answer(world, &ctx, retcode);
     }
+
     let registry = world.resource::<RegistryRef>().0.clone();
     if let Err(retcode) = burst_and_enter(
         world,
@@ -110,6 +117,7 @@ fn finish(world: &mut World, born: BornRequest, verdict: Result<(), Retcode>) {
         refuse_entry(world, uid, retcode);
         return answer(world, &ctx, Retcode(retcode.0));
     }
+
     answer(world, &ctx, Retcode::SUCC);
     defer(world, move |cx| offline::resume(cx, uid));
 }

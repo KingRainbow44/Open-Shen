@@ -34,6 +34,7 @@ pub(super) async fn check(
     let broker = &env.broker;
     let route = broker.route(&sdk::ACCOUNT_GET);
     let reply = broker.request_with_timeout(&route, &request, context, ACCOUNT_TIMEOUT);
+
     match reply.await {
         Ok(GetAccountRsp { retcode, account: Some(info), .. }) if retcode == Retcode::SUCC.0 => {
             updated_at.fetch_max(info.updated_at_ms, Ordering::Relaxed);
@@ -89,9 +90,11 @@ pub(super) fn on_account_changed(env: &RuntimeEnv, change: AccountChangedNotify)
     let updated_at = change.account.as_ref().map(|info| info.updated_at_ms);
     // An sdk older than the stamp sends 0, so its notify is applied unchecked.
     let updated_at = updated_at.filter(|&stamp| stamp != 0);
+
     if let Some(account) = closed_account(&change, env.clock.real_now()) {
         kick_players(env, account, env.login.uids_of(account, updated_at));
     }
+
     if change.change == AccountChange::PERMISSIONS
         && let Some(info) = &change.account
     {

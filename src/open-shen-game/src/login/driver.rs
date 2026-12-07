@@ -1,7 +1,8 @@
 //! One login attempt per session: the request, the commit at node, the load, the world.
 
-use std::sync::Arc;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use metrics::counter;
@@ -93,9 +94,9 @@ pub(crate) struct Attempt {
     pub protocol_version: ProtocolVersion,
     pub frames: mpsc::Receiver<(ClientSeq, Packet)>,
     pub closed: CancellationToken,
-    pub reason: Arc<std::sync::Mutex<Option<CloseReason>>>,
-    pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
-    pub granted: Arc<std::sync::Mutex<Option<PermissionSet>>>,
+    pub reason: Arc<Mutex<Option<CloseReason>>>,
+    pub kick: Arc<Mutex<Option<CloseReason>>>,
+    pub granted: Arc<Mutex<Option<PermissionSet>>>,
     pub account_updated_at: Arc<AtomicU64>,
     pub committed: Arc<AtomicBool>,
 }
@@ -124,12 +125,14 @@ pub(crate) async fn drive(attempt: Attempt) {
     let context = attempt.context.clone();
     let result = run(attempt).await;
     env.login.forget_attempt(&session);
+
     let label = match &result {
         Ok(Entered::Loaded) => "ok",
         Ok(Entered::Rebound) => "rebind",
         Err(failure) => failure.error.label(),
     };
     counter!("open_shen_game_logins_total", "result" => label).increment(1);
+
     match result {
         Ok(entered) => info!("player {} logged in ({entered:?})", opened.uid.0),
         Err(failure) => fail(&env, &session, opened, &context, failure),
@@ -156,10 +159,13 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     let config = env.login.config;
     let deadline = Instant::now() + config.login_timeout();
     let uncommitted = |error| Failure { error, commit: Commit::Before, req_seq: None };
+
+    // Step 1: Read the login request and check the account with sdk.
     let request = Box::pin(wait_for_request(&mut frames, config.login_req_timeout()));
     let (req_seq, req) = before_commit(request, &closed, &reason, deadline)
         .await
         .map_err(uncommitted)?;
+
     let checked = account::check(&env, opened.account, &context, &account_updated_at);
     let checked = Box::pin(async { Ok(checked.await) });
     let checked = before_commit(checked, &closed, &reason, deadline)
@@ -175,6 +181,8 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
             });
         }
     };
+
+    // Step 2: Wait for the uid lock, then commit the login at node.
     let uid_lock = env.login.uid_lock(uid);
     let locked = Box::pin(async { Ok(uid_lock.lock_owned().await) });
     let _locked = before_commit(locked, &closed, &reason, deadline)
@@ -183,6 +191,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     if closed.is_cancelled() {
         return Err(uncommitted(closed_error(&reason)));
     }
+
     // Not raced against a close: node's answer, not the session, says which epoch is current.
     commit(&env, uid, opened.epoch, deadline, &context)
         .await
@@ -222,6 +231,8 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         offline_ops: Vec::new(),
         transfer: None,
     };
+
+    // Step 3: Rebind a player already here.
     if let Some(online) = env.login.locator.get(uid) {
         let rebinding = LoginInput {
             created_at: online.created_at,
@@ -241,23 +252,30 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
             Err(error) => return Err(committed(error.into())),
         }
     }
+
+    // Step 4: Load the player and its offline ops.
     let loaded = load(&env.broker, &env.login.waits, uid, &context)
         .await
         .map_err(committed)?;
+
     let cursor = offline::cursor_in(&loaded.envelope);
     let offline_ops = offline::list(&env.broker, uid, cursor, &context)
         .await
         .map_err(committed)?;
+
     // Left running since the owner went offline, its blocks may be older than dbgate's rows.
     if loaded.from_wait.is_none()
         && let Some(stale) = env.directory.get(big(uid))
     {
         stale.shutdown().await;
     }
+
+    // Step 5: Enter the world.
     let entry = match opened.transfer {
         None => Entry::fresh(env.directory.get_or_start(big(uid), &env)),
         Some(target) => Entry::admitted(target, coop::admit(&env, uid, target).await),
     };
+
     let mut versions = SaveVersions { player: loaded.version, ..SaveVersions::default() };
     let mut blocks = Vec::with_capacity(loaded.blocks.len());
     let mut emptied = Vec::new();
@@ -268,6 +286,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
             emptied.push(block);
         }
     }
+
     let entering = LoginInput {
         created_at: loaded.created_at,
         is_new: loaded.is_new,
@@ -280,12 +299,14 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         transfer: entry.transfer,
         ..input(entry.world.clone())
     };
+
     // Sent at once: a handle held across a whole idle window can find its world gone.
     match entry.world.run(move |cx| enter_world(cx, entering)).await {
         Ok(Ok(())) => {}
         Ok(Err(error)) => return Err(committed(error)),
         Err(error) => return Err(committed(error.into())),
     }
+
     Ok(Entered::Loaded)
 }
 
@@ -318,13 +339,13 @@ impl Entry {
     }
 }
 
-type Step<'a, T> = std::pin::Pin<Box<dyn Future<Output = Result<T, LoginError>> + Send + 'a>>;
+type Step<'a, T> = Pin<Box<dyn Future<Output = Result<T, LoginError>> + Send + 'a>>;
 
 /// Until the commit, a closed session or the login timeout ends the attempt.
 async fn before_commit<T>(
     step: Step<'_, T>,
     closed: &CancellationToken,
-    reason: &std::sync::Mutex<Option<CloseReason>>,
+    reason: &Mutex<Option<CloseReason>>,
     deadline: Instant,
 ) -> Result<T, LoginError> {
     tokio::select! {
@@ -335,7 +356,7 @@ async fn before_commit<T>(
     }
 }
 
-fn closed_error(reason: &std::sync::Mutex<Option<CloseReason>>) -> LoginError {
+fn closed_error(reason: &Mutex<Option<CloseReason>>) -> LoginError {
     LoginError::Closed((*lock(reason)).unwrap_or(CloseReason::ClientClose))
 }
 
@@ -392,6 +413,7 @@ async fn ask_commit(
         .broker
         .request_with_timeout(&route, &request, context, COMMIT_TIMEOUT)
         .await?;
+
     match rsp.outcome {
         CommitOutcome::COMMITTED => Ok(()),
         _ => Err(LoginError::Superseded(rsp.current_epoch)),
@@ -408,12 +430,14 @@ fn fail(
 ) {
     let Failure { error, commit, req_seq } = failure;
     let uid = opened.uid;
+
     let close = match &error {
         LoginError::Closed(reason) => *reason,
         LoginError::Timeout => CloseReason::LoginUnfinished,
         LoginError::Superseded(_) => CloseReason::ServerRelogin,
         _ => CloseReason::ServerKick,
     };
+
     if let (Some(retcode), Some(seq)) = (error.retcode(), req_seq) {
         let rsp: Packet = login_rsp(retcode.0, false, DataVersion(0)).into();
         let mut batch = OutboundBatch::default();
@@ -423,6 +447,7 @@ fn fail(
         }
     }
     env.sessions.kick_session(session, close);
+
     match error {
         LoginError::Closed(_) | LoginError::Timeout | LoginError::NotHere => {
             debug!("login of {} ended: {error}", uid.0)
@@ -430,23 +455,28 @@ fn fail(
         LoginError::Superseded(_) => info!("login of {} ended: {error}", uid.0),
         _ => warn!("login of {} failed: {error}", uid.0),
     }
+
     if matches!(error, LoginError::AccountClosed(_)) {
         account::kick_account(env, opened.account);
     }
+
     if commit == Commit::Before {
         if !matches!(error, LoginError::Superseded(_)) {
             publish_abort(env, uid, opened.epoch, context);
         }
         return;
     }
+
     if env.login.locator.get(uid).is_some() {
         return;
     }
+
     let presence = if env.login.waits.set_epoch(uid, opened.epoch) {
         PlayerPresence::SAVE_WAIT
     } else {
         PlayerPresence::OFFLINE
     };
+
     let status = status(uid, presence, opened.epoch, None);
     publish_status_on(env, status, context);
 }

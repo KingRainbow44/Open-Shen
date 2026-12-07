@@ -12,9 +12,9 @@ use tracing::warn;
 
 use crate::runtime::throttle;
 
-/// The official `client_total_tick_time_config` default `max_delay_time`.
+/// How far the tick pivot may trail our clock before it is moved up.
 const TICK_MAX_DELAY_SECS: f64 = 30.0;
-/// The official `unity_engine_timescale_limit` default.
+/// Largest client timescale a ping may report; at or above it the check fails.
 pub const TIMESCALE_LIMIT: f32 = 2.0;
 
 /// `[game.login_save] ping_checks` and `ping_timescale_limit`; absent is off.
@@ -30,7 +30,7 @@ impl Default for PingChecks {
     }
 }
 
-/// Runtime only: the official `last_ping_sent_ms_` and `last_unity_engine_time_`.
+/// Runtime only: the last ping's head time and client engine time.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct PingClock {
     sent_ms: UnixMillis,
@@ -44,14 +44,16 @@ pub(crate) fn on_ping(world: &mut World, ctx: &HandlerCtx, req: PingReq) -> Ping
         .copied()
         .unwrap_or_default();
     let tick_time_ok = track_tick_time(world, ctx.player, req.total_tick_time, now);
+
     if checks.enabled {
         if !tick_time_ok {
             report_tick_time_failure(ctx, req.total_tick_time);
         }
-        // A head without `sent_ms` is checked as sent at 0, as official does.
+        // A head without `sent_ms` is checked as sent at 0.
         let sent_ms = ctx.sent_ms.unwrap_or(UnixMillis(0));
         check_timescale(world, ctx, sent_ms, req.ue_time, checks.timescale_limit);
     }
+
     PingRsp {
         retcode: Retcode::SUCC.0,
         seq: req.seq,
@@ -60,7 +62,7 @@ pub(crate) fn on_ping(world: &mut World, ctx: &HandlerCtx, req: PingReq) -> Ping
     }
 }
 
-/// Runs on every ping, as official `onPingReq` does; only a moved pivot is written back.
+/// Runs on every ping; only a moved pivot is written back.
 fn track_tick_time(
     world: &mut World,
     player: Entity,
@@ -78,7 +80,7 @@ fn track_tick_time(
     ok
 }
 
-/// Logs and counts only, as the official anti-cheat log does; the session stays open.
+/// Logs and counts only; the session stays open.
 fn report_tick_time_failure(ctx: &HandlerCtx, total_tick_time: f64) {
     static FAILURES: AtomicU32 = AtomicU32::new(0);
     counter!("open_shen_game_ping_check_failures_total", "check" => "tick_time").increment(1);
@@ -90,29 +92,33 @@ fn report_tick_time_failure(ctx: &HandlerCtx, total_tick_time: f64) {
     }
 }
 
-/// The official `checkAndUpdateClientTotalTickTime`: false when the client clock outran ours.
+/// False when the client clock outran ours.
 fn tick_time_ok(pivot: &mut TickPivot, total_tick_time: f64, now: UnixMillis) -> bool {
     if total_tick_time == 0.0 {
         return true;
     }
     let unix_secs = now.0 as f64 / 1000.0;
     let delayed_secs = unix_secs - TICK_MAX_DELAY_SECS;
+
     // `time shift` then `time reset` or a restart can leave our clock behind the saved pivot.
     if unix_secs < pivot.unix_secs {
         pivot.unix_secs = delayed_secs;
         pivot.client_secs = total_tick_time;
     }
+
     let ok = pivot.client_secs <= total_tick_time
         && total_tick_time - pivot.client_secs <= unix_secs - pivot.unix_secs;
     if delayed_secs - total_tick_time >= pivot.unix_secs - pivot.client_secs {
         pivot.unix_secs = delayed_secs;
         pivot.client_secs = total_tick_time;
     }
+
     pivot.total_tick_secs = pivot.total_tick_secs.max(total_tick_time);
+
     ok
 }
 
-/// Logs and counts only, as the official anti-cheat log does; the session stays open.
+/// Logs and counts only; the session stays open.
 fn check_timescale(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -139,9 +145,9 @@ fn check_timescale(
     }
 }
 
-/// The official `anticheatCheckOnPingReq`: false when the client clock runs too fast or backwards.
+/// False when the client clock runs too fast or backwards.
 fn timescale_ok(last: &mut PingClock, sent_ms: UnixMillis, ue_time: f32, limit: f32) -> bool {
-    // Signed, as the official `int64_t`: a head older than the last one must come out negative.
+    // Signed: a head older than the last one must come out negative.
     let delta_ms = sent_ms.0.wrapping_sub(last.sent_ms.0) as i64;
     let delta_secs = 0.001 * delta_ms as f32;
     let timescale = if delta_secs == 0.0 {
@@ -155,7 +161,7 @@ fn timescale_ok(last: &mut PingClock, sent_ms: UnixMillis, ue_time: f32, limit: 
     !(delta_secs < 0.0 || timescale < 0.0 || timescale >= limit || ue_time.is_nan())
 }
 
-/// The official `Player::onTimer` check: silent for longer than `timeout` since the last ping.
+/// True when the client has been silent for longer than `timeout` since its last ping.
 pub(crate) fn ping_timed_out(last: Option<LastPing>, now: UnixMillis, timeout: Duration) -> bool {
     last.is_some_and(|LastPing(at)| now.saturating_since(at) > timeout)
 }

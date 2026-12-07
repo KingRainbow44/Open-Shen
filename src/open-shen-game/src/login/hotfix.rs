@@ -2,7 +2,7 @@ use open_shen_proto::game::{PlayerLoginRsp, ResVersionConfig};
 use open_shen_transport::{HotfixConfig, ResVersionConfigToml};
 use open_shen_types::Retcode;
 
-/// Official `fillLoginRsp` runs only on success, so a refused login carries no version fields.
+/// A refused login carries no version fields.
 pub(super) fn with_versions(rsp: PlayerLoginRsp, hotfix: Option<&HotfixConfig>) -> PlayerLoginRsp {
     let Some(hotfix) = hotfix.filter(|_| rsp.retcode == Retcode::SUCC.0) else {
         return rsp;
@@ -16,6 +16,7 @@ pub(super) fn with_versions(rsp: PlayerLoginRsp, hotfix: Option<&HotfixConfig>) 
     } else {
         String::new()
     };
+
     PlayerLoginRsp {
         game_biz: hotfix.game_biz.clone(),
         client_data_version: hotfix.client_data_version,
