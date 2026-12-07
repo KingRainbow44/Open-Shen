@@ -39,7 +39,7 @@ impl ForgeReport {
     }
 }
 
-/// Converts included.
+/// A combine's count and type, converts included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CombineReport {
     pub count: u32,
@@ -158,7 +158,7 @@ fn add_count(_: &WatcherConfig, &count: &u32) -> Option<Step> {
     Some(Step::Add(count))
 }
 
-/// Run only when the count is larger.
+/// Raises progress to the count, only when it is larger.
 fn raise_to(_: &WatcherConfig, &count: &u32) -> Option<Step> {
     Some(Step::Max(count))
 }

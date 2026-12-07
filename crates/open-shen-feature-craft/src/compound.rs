@@ -244,9 +244,7 @@ pub fn take(
     Ok(granted)
 }
 
-/// The 7.2 claim all (not in 3.4): `take` on each ready compound in id order.
-///
-/// The rest wait.
+/// The 7.2 claim all (not in 3.4), taking each ready compound in id order and leaving the rest.
 pub fn take_all(world: &mut World, player: Entity) -> Result<CompoundTakeAll, Retcode> {
     let now = now_secs(world);
     let ready_ids: Vec<u32> = world
@@ -455,9 +453,7 @@ fn compound_data(world: &World, player: Entity) -> (Vec<u32>, Vec<CompoundQueueD
     (unlocked, queued)
 }
 
-/// Unlocks a caught fish's `compoundId`.
-///
-/// A default compound stays out.
+/// Unlocks a caught fish's `compoundId`, a default compound stays out.
 pub fn unlock_compound(world: &mut World, player: Entity, compound_id: u32) {
     let held = world
         .get::<CompoundQueues>(player)

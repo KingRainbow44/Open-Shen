@@ -113,9 +113,7 @@ pub struct ForgeTakeAll {
     pub failed: Vec<Retcode>,
 }
 
-/// The highest row reached.
-///
-/// 0 below the first.
+/// The highest row reached at `player_level`, 0 below the first.
 pub fn max_queues(updates: &Table<ForgeUpdateRow>, player_level: u32) -> u32 {
     updates
         .iter()
@@ -489,9 +487,7 @@ pub fn manipulate(
     Ok(take)
 }
 
-/// The take-all (not in 3.4): claims each queue with finished items in id order.
-///
-/// The rest wait.
+/// The take-all (not in 3.4), claiming each queue with finished items in id order and leaving the rest.
 pub fn take_all(world: &mut World, player: Entity) -> ForgeTakeAll {
     sync(world, player);
 

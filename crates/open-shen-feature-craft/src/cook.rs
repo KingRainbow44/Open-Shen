@@ -607,9 +607,9 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// An owned avatar under the weekly cap, then one const row tree picked and rolled.
+/// Rolls one const row tree for an owned avatar under the weekly cap.
 ///
-/// Gaps `FAIL`.
+/// A gap in the data fails with `FAIL`.
 pub fn ability_cook(
     world: &mut World,
     player: Entity,
