@@ -9,7 +9,7 @@ use crate::catalog::{CardCatalog, SkillTag};
 use crate::dice::{Dice, DieFace, Element};
 use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId, TokenKey};
 use crate::ops::Operation;
-use crate::output::{Pack, Reason};
+use crate::output::{Msg, Pack, Reason};
 use crate::phase::Awaiting;
 use crate::script::{CardMark, Condition, DeckSpot, Effect, Place, Side, Target};
 use crate::setup::{DeckList, DuelMode, DuelSetup, FirstHand, SeatKind, SeatSetup};
@@ -2845,7 +2845,7 @@ fn seats_sacred_and_secular_switches_furina_and_her_summon_keeping_what_they_hol
     let changed = packs
         .iter()
         .flat_map(|pack| &pack.msgs)
-        .filter(|msg| matches!(msg, crate::output::Msg::CardHenshin { .. }))
+        .filter(|msg| matches!(msg, Msg::CardHenshin { .. }))
         .count();
     let state = duel.character(furina).unwrap();
 

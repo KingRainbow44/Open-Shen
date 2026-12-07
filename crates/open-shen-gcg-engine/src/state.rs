@@ -864,6 +864,8 @@ fn check_seat(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::SkillTag;
+    use crate::ids::RuleId;
     use crate::ids::SkillId;
     use crate::ops::Operation;
     use crate::setup::DeckList;
@@ -960,13 +962,7 @@ mod tests {
     #[test]
     fn a_rule_enabling_an_unwritten_reaction_is_refused_at_setup() {
         let catalog = CardCatalog::for_tests()
-            .skill(
-                102,
-                "Reaction_199",
-                crate::catalog::SkillTag::Passive,
-                &[],
-                0,
-            )
+            .skill(102, "Reaction_199", SkillTag::Passive, &[], 0)
             .build();
 
         let refused = Duel::new(&catalog, setup(), 1).unwrap_err();
@@ -997,7 +993,7 @@ mod tests {
         });
 
         let unknown = refuse(&|setup| setup.seats[0].deck.cards[0] = CardId(5));
-        let rule = refuse(&|setup| setup.rule = crate::ids::RuleId(9));
+        let rule = refuse(&|setup| setup.rule = RuleId(9));
 
         assert_eq!(short, SetupError::DeckSize(Controller::A, 29, 30));
         assert_eq!(
@@ -1009,7 +1005,7 @@ mod tests {
             SetupError::CharacterCount(Controller::B, 2, 3)
         );
         assert_eq!(unknown, SetupError::UnknownCard(Controller::A, CardId(5)));
-        assert_eq!(rule, SetupError::UnknownRule(crate::ids::RuleId(9)));
+        assert_eq!(rule, SetupError::UnknownRule(RuleId(9)));
         let mut fixed = setup();
         fixed.seats[1].kind = SeatKind::Fixed;
         fixed.seats[1].deck.characters.pop();

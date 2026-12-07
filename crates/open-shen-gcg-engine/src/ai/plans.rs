@@ -10,7 +10,7 @@ use crate::dice::{Cost, CostKind, DieFace, Element};
 use crate::effect::SUPPORTS_MAX;
 use crate::ids::{CardGuid, CardId, SkillId};
 use crate::ops::Operation;
-use crate::script::CardTag;
+use crate::script::{CardMark, CardTag};
 use crate::state::{CardState, Life, Zone};
 
 pub(super) const OMNI: u32 = DieFace::Omni.wire();
@@ -680,7 +680,7 @@ impl<'a> Tick<'a> {
         for card in &field.hand {
             let untunable = self.duel.cards[card]
                 .marks
-                .contains_key(&crate::script::CardMark::Untunable);
+                .contains_key(&CardMark::Untunable);
             if untunable || has_any(self.card_tags(*card), &params.exclude_tags) {
                 continue;
             }
@@ -761,8 +761,10 @@ mod tests {
     };
 
     use super::*;
+    use crate::ai::AiTree;
     use crate::ai::PhaseKind;
     use crate::catalog::CardCatalog;
+    use crate::dice::CostItem;
     use crate::dice::Dice;
     use crate::ids::{Controller, TokenKey};
     use crate::script::{Place, Side, Target};
@@ -790,7 +792,7 @@ mod tests {
     fn cost(items: &[(CostKind, u8)]) -> CostCounts {
         let items = items
             .iter()
-            .map(|(kind, count)| crate::dice::CostItem { kind: *kind, count: *count })
+            .map(|(kind, count)| CostItem { kind: *kind, count: *count })
             .collect();
 
         CostCounts::of(Some(&Cost(items)))
@@ -944,7 +946,7 @@ mod tests {
             .get_mut(&hand[0])
             .unwrap()
             .marks
-            .insert(crate::script::CardMark::Untunable, 1);
+            .insert(CardMark::Untunable, 1);
         let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
 
         let plans = tick.tune_plans(&RebootParams::default());
@@ -1786,7 +1788,7 @@ mod tests {
         let mut duel = main_with(&catalog, dice);
         let weapon = duel.field(Controller::A).hand[0];
         duel.cards.get_mut(&weapon).unwrap().id = CardId(WEAPON);
-        let tree = crate::ai::AiTree {
+        let tree = AiTree {
             root: crate::ai::xml::parse("ai_easy_1", EASY_ACTION.as_bytes()).unwrap(),
             protected: BTreeMap::new(),
         };

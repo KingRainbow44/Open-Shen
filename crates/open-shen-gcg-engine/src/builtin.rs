@@ -116,6 +116,7 @@ mod tests {
     use crate::phase::Awaiting;
     use crate::reaction::Aura;
     use crate::script::Side;
+    use crate::script::SkillScript;
     use crate::script::{Effect, Place, Target, Value};
     use crate::setup::DuelMode;
     use crate::state::Duel;
@@ -902,7 +903,7 @@ mod tests {
     #[test]
     fn every_builtin_parses_and_names_itself() {
         for (name, json) in SCRIPTS {
-            let script: crate::script::SkillScript = serde_json::from_str(json).unwrap();
+            let script: SkillScript = serde_json::from_str(json).unwrap();
             assert_eq!(script.name, name);
         }
     }

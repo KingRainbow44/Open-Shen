@@ -12,7 +12,7 @@ use crate::script::{
     CardMark, CardTag, Condition, Count, EventValue, Modifier, Parity, Side, Trigger, TriggerPoint,
     Value,
 };
-use crate::state::{Duel, Life, Zone};
+use crate::state::{CharacterState, Duel, Life, Zone};
 
 /// A card that makes its holder's Normal Attacks Plunging Attacks.
 const FALL_ATTACK: &str = "GCG_TAG_FALL_ATTACK";
@@ -991,7 +991,7 @@ impl Duel {
             })
     }
 
-    fn cur_state(&self, card: CardGuid) -> Option<&crate::state::CharacterState> {
+    fn cur_state(&self, card: CardGuid) -> Option<&CharacterState> {
         self.character(self.cur_character(card)?)
     }
 
@@ -1111,6 +1111,7 @@ mod tests {
     use super::*;
     use crate::catalog::SkillTag;
     use crate::damage::Damage;
+    use crate::dice::Dice;
     use crate::dice::{DieFace, Element};
     use crate::ids::{CardId, TokenKey};
     use crate::ops::Operation;
@@ -1734,7 +1735,7 @@ mod tests {
         let standby = Place::Status { on: Target::Standby };
         let status = create(&mut duel, &catalog, Controller::A, CARD, standby);
 
-        let next = Effect::ChangeOnstage { to: crate::script::SwitchTo::Next };
+        let next = Effect::ChangeOnstage { to: SwitchTo::Next };
         run(&mut duel, &catalog, a, next);
 
         assert_eq!(count(&duel, status), 1);
@@ -1866,7 +1867,7 @@ mod tests {
         let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
         let switch = |duel: &mut Duel| {
             let a = duel.active(Controller::A).unwrap();
-            let next = Effect::ChangeOnstage { to: crate::script::SwitchTo::Next };
+            let next = Effect::ChangeOnstage { to: SwitchTo::Next };
             run(duel, &catalog, a, next);
         };
 
@@ -2692,7 +2693,7 @@ mod tests {
     #[test]
     fn count_of_dice_kinds_counts_the_distinct_faces_of_the_owners_dice() {
         let (catalog, mut duel, ctx) = ctx_on_status(any_event());
-        duel.fields[0].dice = crate::dice::Dice::new(vec![
+        duel.fields[0].dice = Dice::new(vec![
             DieFace::Omni,
             DieFace::Omni,
             DieFace::Of(Element::Geo),
@@ -2959,7 +2960,7 @@ mod tests {
         let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
         let character = duel.field(Controller::A).characters[2];
         let switch = Operation::SelectOnStage { character, dice: Vec::new() };
-        let by_effect = Effect::ChangeOnstage { to: crate::script::SwitchTo::Next };
+        let by_effect = Effect::ChangeOnstage { to: SwitchTo::Next };
 
         run(&mut duel, &catalog, status, by_effect);
         let after_effect = count(&duel, status);
@@ -3095,7 +3096,7 @@ mod tests {
         let before = holds_on(&duel, &catalog, &ctx, empowered);
 
         let marks = &mut duel.cards.get_mut(&ctx.this).unwrap().marks;
-        marks.insert(crate::script::CardMark::Empowerment, 1);
+        marks.insert(CardMark::Empowerment, 1);
 
         assert!(!before);
         assert!(holds_on(&duel, &catalog, &ctx, empowered));
@@ -3126,17 +3127,17 @@ mod tests {
             .get_mut(&hand[0])
             .unwrap()
             .marks
-            .insert(crate::script::CardMark::CostReduction, 2);
+            .insert(CardMark::CostReduction, 2);
         duel.cards
             .get_mut(&hand[1])
             .unwrap()
             .marks
-            .insert(crate::script::CardMark::CostReduction, 1);
+            .insert(CardMark::CostReduction, 1);
         duel.cards.get_mut(&hand[2]).unwrap().invalidated = true;
         let count = |count| duel.value(&catalog, &ctx, Value::Count { count, of: Side::Own });
 
-        assert_eq!(count(crate::script::Count::Defeated), 1);
-        assert_eq!(count(crate::script::Count::HandMarkKinds), 2);
+        assert_eq!(count(Count::Defeated), 1);
+        assert_eq!(count(Count::HandMarkKinds), 2);
     }
 
     #[test]
@@ -3154,7 +3155,7 @@ mod tests {
                 .get_mut(&card)
                 .unwrap()
                 .marks
-                .insert(crate::script::CardMark::Empowerment, 1);
+                .insert(CardMark::Empowerment, 1);
         }
 
         let matching = |filter: &str, count: usize| {
@@ -3428,7 +3429,7 @@ mod tests {
         let (catalog, mut duel, ctx) = ctx_on_status(any_event());
         let card = duel.add_card(TestCatalog::EVENT, Controller::A, Zone::Removed);
         let marks = &mut duel.cards.get_mut(&card).unwrap().marks;
-        marks.insert(crate::script::CardMark::CostIncrease, 2);
+        marks.insert(CardMark::CostIncrease, 2);
         let ctx = ScriptCtx {
             event: Some(Event { card: Some(card), ..any_event() }),
             ..ctx

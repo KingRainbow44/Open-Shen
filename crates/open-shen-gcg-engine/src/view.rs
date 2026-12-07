@@ -196,6 +196,7 @@ mod tests {
     use crate::catalog::CardCatalog;
     use crate::dice::{Dice, Element};
     use crate::ids::SkillId;
+    use crate::ids::TokenKey;
     use crate::ops::Operation;
     use crate::output::{ActionKind, Reason};
     use crate::testing::{T0, TestCatalog, give_omni, in_main, setup, started, with_card};
@@ -204,7 +205,7 @@ mod tests {
     fn opponent_hand_cards_render_with_id_zero() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = Duel::new(&catalog, setup(), 1).unwrap();
-        let packs = duel.start(&catalog, crate::testing::T0);
+        let packs = duel.start(&catalog, T0);
         let draw_b = packs
             .iter()
             .find(|pack| pack.action == ActionKind::Draw && pack.controller == Some(Controller::B))
@@ -635,7 +636,7 @@ mod tests {
         assert!(view.cards.iter().all(|card| card.zone != Zone::Deck));
         let character = &view.cards[0];
         assert_eq!(character.zone, Zone::Character);
-        assert!(character.tokens.contains(&(crate::ids::TokenKey::HP, 10)));
+        assert!(character.tokens.contains(&(TokenKey::HP, 10)));
     }
 
     #[test]

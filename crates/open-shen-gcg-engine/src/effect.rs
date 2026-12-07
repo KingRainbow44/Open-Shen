@@ -3369,9 +3369,9 @@ mod tests {
             },
         );
         let hand = duel.field(Controller::A).hand.clone();
-        let filter = crate::script::CardFilter {
+        let filter = CardFilter {
             kind: None,
-            tag: Some(crate::script::CardTag("GCG_TAG_FOOD".into())),
+            tag: Some(CardTag("GCG_TAG_FOOD".into())),
             mark: None,
             card: None,
         };
@@ -3408,7 +3408,7 @@ mod tests {
         let a = duel.active(Controller::A).unwrap();
         let wanted = TestCatalog::EVENT.0 + 7;
         let before = duel.field(Controller::A).hand.len();
-        let filter = crate::script::CardFilter {
+        let filter = CardFilter {
             kind: None,
             tag: None,
             mark: None,

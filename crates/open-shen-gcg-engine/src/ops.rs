@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::ai::free_play_targets;
 use crate::catalog::{CardCatalog, CardDef, CardKind, SkillRun, SkillTag};
-use crate::dice::{Cost, CostKind, DieFace, Payment, pay};
+use crate::dice::{Cost, CostKind, Dice, DieFace, Payment, pay};
 use crate::effect::{Created, SUPPORTS_MAX};
 use crate::error::OpError;
 use crate::gm::GmChange;
@@ -381,7 +381,7 @@ impl Duel {
     /// Rolls the `selected` dice again, sorted, in their own `Reroll` pack.
     fn reroll_dice(&mut self, who: Controller, selected: Vec<u32>) {
         self.open_pack(ActionKind::Reroll, Some(who));
-        let rolled = crate::dice::Dice::roll(
+        let rolled = Dice::roll(
             u8::try_from(selected.len()).expect("a handful of dice"),
             &mut self.rng,
         );
@@ -657,13 +657,7 @@ impl Duel {
         let before = character.energy;
         character.energy -= payment.energy;
         let after = character.energy;
-        self.emit_token(
-            payer,
-            crate::ids::TokenKey::ENERGY,
-            before,
-            after,
-            Reason::Cost,
-        );
+        self.emit_token(payer, TokenKey::ENERGY, before, after, Reason::Cost);
     }
 
     fn play_card(
@@ -1244,6 +1238,7 @@ mod tests {
     use open_shen_resources::{GcgCardType, GcgSkillAiRow};
 
     use super::*;
+    use crate::dice::CostItem;
     use crate::dice::{CostKind, Dice, Element};
     use crate::phase::Phase;
     use crate::script::{Place, Side, Target};
@@ -1258,7 +1253,7 @@ mod tests {
         let body = r#""usage": {"count": 2}, "on_use": [
             {"type": "Damage", "element": "Piercing", "amount": 1, "target": "OpponentActive"},
             {"type": "ChangeCardVar", "token": 8, "op": "Sub", "value": 1}]"#;
-        let technique = &[(crate::dice::CostKind::Unaligned, 1)];
+        let technique = &[(CostKind::Unaligned, 1)];
         let catalog = with_card(
             CardCatalog::for_tests(),
             SCRIPTED,
@@ -1312,7 +1307,7 @@ mod tests {
 
     #[test]
     fn a_technique_does_not_count_toward_the_ai_skill_limit() {
-        let technique = &[(crate::dice::CostKind::Unaligned, 1)];
+        let technique = &[(CostKind::Unaligned, 1)];
         let catalog = with_card(
             CardCatalog::for_tests(),
             SCRIPTED,
@@ -1342,7 +1337,7 @@ mod tests {
     #[test]
     fn a_technique_raises_after_technique_about_its_holder_with_its_card_as_the_cur_card() {
         const WATCHING: u32 = 900_002;
-        let technique = &[(crate::dice::CostKind::Unaligned, 1)];
+        let technique = &[(CostKind::Unaligned, 1)];
         let catalog = with_card(
             CardCatalog::for_tests(),
             SCRIPTED,
@@ -2324,15 +2319,10 @@ mod tests {
                 .cost
         };
 
-        let unaligned = |count| {
-            crate::dice::Cost(vec![crate::dice::CostItem {
-                kind: CostKind::Unaligned,
-                count,
-            }])
-        };
+        let unaligned = |count| Cost(vec![CostItem { kind: CostKind::Unaligned, count }]);
 
         assert_eq!(cost(&duel, card), unaligned(3));
-        assert_eq!(cost(&duel, filler), crate::dice::Cost(Vec::new()));
+        assert_eq!(cost(&duel, filler), Cost(Vec::new()));
     }
 
     #[test]
@@ -2856,7 +2846,7 @@ mod tests {
         .card(
             SCRIPTED,
             GcgCardType::Modify,
-            &[(crate::dice::CostKind::Energy, 2)],
+            &[(CostKind::Energy, 2)],
             &[SCRIPTED * 10],
         )
         .tags(SCRIPTED, &["GCG_TAG_TALENT", "GCG_TAG_SLOWLY"])

@@ -1484,7 +1484,7 @@ mod tests {
             r#""modifiers": [{"type": "ChangeCharacterReviseCost", "delta": 1, "side": "Opponent"}]"#,
         );
         let mut duel = in_main(&catalog, [0, 0]);
-        let summons = Place::Summon { side: crate::script::Side::Own };
+        let summons = Place::Summon { side: Side::Own };
         create(&mut duel, &catalog, Controller::A, CARD, summons);
 
         let (own, _) = duel.switch_cost(&catalog, Controller::A, None);

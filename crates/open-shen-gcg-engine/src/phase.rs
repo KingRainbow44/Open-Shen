@@ -2027,10 +2027,10 @@ mod tests {
         let mut duel = in_main(&catalog, [0, 0]);
         let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
         let preparing = create(&mut duel, &catalog, Controller::A, PREPARING, ON_ACTIVE);
-        let hit = Action::Damage(crate::damage::Damage {
+        let hit = Action::Damage(Damage {
             source: b,
             target: a,
-            element: crate::damage::DamageElement::Physical,
+            element: DamageElement::Physical,
             amount: 3,
             skill: SkillId(12011),
             from_seq: 0,
@@ -2058,10 +2058,10 @@ mod tests {
             PREPARING_ON_USAGES,
             ON_ACTIVE,
         );
-        let hit = Action::Damage(crate::damage::Damage {
+        let hit = Action::Damage(Damage {
             source: b,
             target: a,
-            element: crate::damage::DamageElement::Physical,
+            element: DamageElement::Physical,
             amount: 3,
             skill: SkillId(12011),
             from_seq: 0,
@@ -2096,10 +2096,10 @@ mod tests {
 
         run(&mut duel, &catalog, a, shield);
         let preparing = CardGuid::new(duel.next_guid - 1).unwrap();
-        let hit = Action::Damage(crate::damage::Damage {
+        let hit = Action::Damage(Damage {
             source: b,
             target: a,
-            element: crate::damage::DamageElement::Physical,
+            element: DamageElement::Physical,
             amount: 3,
             skill: SkillId(12011),
             from_seq: 0,
@@ -2187,7 +2187,7 @@ mod tests {
                 .get_mut(&card)
                 .unwrap()
                 .marks
-                .insert(crate::script::CardMark::ElectricShock, stacks);
+                .insert(CardMark::ElectricShock, stacks);
         }
 
         pass_round(&catalog, &mut duel);
@@ -2212,7 +2212,7 @@ mod tests {
             .get_mut(&hand[0])
             .unwrap()
             .marks
-            .insert(crate::script::CardMark::Untunable, 1);
+            .insert(CardMark::Untunable, 1);
 
         let revise = duel.cost_revise(&catalog, Controller::A);
 
@@ -2233,9 +2233,8 @@ mod tests {
         }
 
         assert_eq!(revise.usable_cards, ids);
-        let ice = crate::dice::DieFace::Of(Element::Cryo);
-        let tunes: Vec<(CardGuid, crate::dice::DieFace)> =
-            hand[1..].iter().map(|&card| (card, ice)).collect();
+        let ice = DieFace::Of(Element::Cryo);
+        let tunes: Vec<(CardGuid, DieFace)> = hand[1..].iter().map(|&card| (card, ice)).collect();
         assert_eq!(revise.tunes, tunes);
     }
 
