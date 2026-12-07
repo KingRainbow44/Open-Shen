@@ -327,52 +327,8 @@ impl Saver {
     }
 
     async fn settle(&mut self, key: AggregateKey, after_ack: AfterAck, reply: Reply) {
-        let settled = {
-            let mut failed = lock(&self.shared.failed);
-            let mut states = self.shared.states();
-            let state = states
-                .get_mut(&key)
-                .expect("a sent aggregate stays until settled");
-            let settled = state.settle(reply, Instant::now(), self.backoff);
-            match settled {
-                Settled::Failed(_) => {
-                    failed.insert(key);
-                }
-                Settled::Acked(version, _) => {
-                    failed.remove(&key);
-                    let mut lost = lock(&self.shared.lost);
-                    if lost.get(&key).is_some_and(|&saved| version > saved) {
-                        lost.remove(&key);
-                    }
-                }
-                Settled::Foreign { .. } => {
-                    failed.remove(&key);
-                }
-                Settled::Retry { .. } => {}
-            }
-
-            if state.is_idle() {
-                states.remove(&key);
-            }
-
-            if states.is_empty() {
-                self.shared.drained.notify_waiters();
-            }
-
-            settled
-        };
-
-        let (event, result) = match settled {
-            Settled::Acked(version, outcome) => {
-                let acked = SaveEvent::Acked { key, version, outcome, after_ack };
-                (Some(acked), outcome.label())
-            }
-            Settled::Foreign { sent, stored } => {
-                (Some(SaveEvent::Foreign { key, sent, stored }), "foreign")
-            }
-            Settled::Failed(version) => (Some(SaveEvent::Failed { key, version }), "failed"),
-            Settled::Retry { .. } => (None, "retry"),
-        };
+        let settled = self.record_settled(key, reply);
+        let (event, result) = save_event(key, after_ack, settled);
 
         counter!("open_shen_game_saves_total", "aggregate" => key.label(), "result" => result)
             .increment(1);
@@ -381,6 +337,60 @@ impl Saver {
         {
             debug!("save event for {key:?} dropped, nobody listens");
         }
+    }
+
+    fn record_settled(&self, key: AggregateKey, reply: Reply) -> Settled {
+        let mut failed = lock(&self.shared.failed);
+        let mut states = self.shared.states();
+        let state = states
+            .get_mut(&key)
+            .expect("a sent aggregate stays until settled");
+        let settled = state.settle(reply, Instant::now(), self.backoff);
+        match settled {
+            Settled::Failed(_) => {
+                failed.insert(key);
+            }
+            Settled::Acked(version, _) => {
+                failed.remove(&key);
+                let mut lost = lock(&self.shared.lost);
+                if lost.get(&key).is_some_and(|&saved| version > saved) {
+                    lost.remove(&key);
+                }
+            }
+            Settled::Foreign { .. } => {
+                failed.remove(&key);
+            }
+            Settled::Retry { .. } => {}
+        }
+
+        if state.is_idle() {
+            states.remove(&key);
+        }
+
+        if states.is_empty() {
+            self.shared.drained.notify_waiters();
+        }
+
+        settled
+    }
+}
+
+/// The event a settle reports, if any, with the result label counted for it.
+fn save_event(
+    key: AggregateKey,
+    after_ack: AfterAck,
+    settled: Settled,
+) -> (Option<SaveEvent>, &'static str) {
+    match settled {
+        Settled::Acked(version, outcome) => {
+            let acked = SaveEvent::Acked { key, version, outcome, after_ack };
+            (Some(acked), outcome.label())
+        }
+        Settled::Foreign { sent, stored } => {
+            (Some(SaveEvent::Foreign { key, sent, stored }), "foreign")
+        }
+        Settled::Failed(version) => (Some(SaveEvent::Failed { key, version }), "failed"),
+        Settled::Retry { .. } => (None, "retry"),
     }
 }
 
