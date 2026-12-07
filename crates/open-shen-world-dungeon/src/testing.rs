@@ -107,11 +107,11 @@ pub(crate) const SLIP_POINT: PointId = PointId(2);
 pub(crate) const SLIP_TRAN_POS: Vec3 = Vec3::new(20.0, 0.0, 20.0);
 pub(crate) const LATER_WAY_POINT: PointId = PointId(3);
 pub(crate) const SETTLE_GROUP_ID: GroupId = GroupId(7);
-/// Out of view at arrival; `WAY_POINT` and `SLIP_POINT` list it.
+/// Out of view at arrival, and listed by `WAY_POINT` and `SLIP_POINT`.
 pub(crate) const REFRESH_GROUP_ID: GroupId = GroupId(9);
 pub(crate) const ORIGINAL_RESIN: ItemId = ItemId(106);
 pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220_007);
-/// `FIGHT` and `DAILY`'s statue drop; 20 original resin for `FIGHT`, 40 for `DAILY`.
+/// `FIGHT` and `DAILY`'s statue drop, at 20 original resin for `FIGHT` and 40 for `DAILY`.
 pub(crate) const STATUE_DROP: DropId = DropId(3001);
 pub(crate) const FIRE_DEPOT: SkillDepotId = SkillDepotId(301);
 pub(crate) const ICE_DEPOT: SkillDepotId = SkillDepotId(302);
@@ -135,7 +135,7 @@ function action_slip(context, evt)
 end
 "#;
 
-/// Group 9 records `refresh <suite>` on each refresh; a next or random pick lands on suite 1.
+/// Group 9 records `refresh <suite>` on each refresh, and a next or random pick lands on suite 1.
 const REFRESH_GROUP: &str = r#"
 monsters = { { config_id = 1, monster_id = 20010101, pos = { x = 900, y = 0, z = 900 }, level = 1 } }
 triggers = {

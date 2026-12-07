@@ -35,9 +35,9 @@ const FALLBACK_SCENE: SceneId = SceneId(3);
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnterPlan {
     pub dungeon_id: DungeonId,
-    /// The entrance's scene and point; its `tranPos` is where quit and a logout return to.
+    /// The entrance's scene and point, whose `tranPos` is where quit and a logout return to.
     pub entry_point: Option<(SceneId, PointId)>,
-    /// Position and rotation to arrive at; else the scene's born point.
+    /// Position and rotation to arrive at, else the scene's born point.
     pub arrival: Option<(Vec3, Vec3)>,
     /// The first is the creator.
     pub players: Vec<Entity>,

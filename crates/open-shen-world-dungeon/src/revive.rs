@@ -95,7 +95,7 @@ pub fn revives_left(instance: &DungeonScene) -> u32 {
         .saturating_sub(revives_used(instance))
 }
 
-/// The prompt's wait.
+/// Seconds the revive prompt waits.
 ///
 /// The row's interval is the real cooldown.
 fn revive_wait_secs(world: &World) -> u32 {
