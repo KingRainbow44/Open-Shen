@@ -264,7 +264,7 @@ fn loaded_schema(
     LoadedSchema { set, cmd_ids }
 }
 
-/// Gives paired messages the version's field numbers and masks, and trims payload targets.
+/// Gives paired messages the version's numbers and shared ones base's, and trims payload targets.
 fn renumber(set: &mut DescriptorSet, base: &DescriptorSet, view: &BaseView, pairing: &Pairing) {
     let kept = |index: usize| {
         view.messages[index].shared || pairing.paired.contains_key(&MessageId(index))

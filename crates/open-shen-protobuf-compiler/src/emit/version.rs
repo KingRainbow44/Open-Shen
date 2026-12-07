@@ -376,7 +376,9 @@ for &index in &changed {
 REMAP.publish(::std::sync::Arc::new(REFLECT::LoadedSchema { set, cmd_ids }), &changed);
 Ok(())"#;
 
-/// Entry points over a loaded schema's cmd ids, and compiled pairs it left alone still answer.
+/// Entry points over a loaded schema's cmd ids.
+///
+/// Compiled pairs it left alone still answer.
 const LOADED: &str = r#"/// Publishes a runtime-loaded schema; messages it numbers differently take the reflective path.
 pub fn install_schema(schema: RT::reflect::LoadedSchema) {
     let mut changed: ::std::vec::Vec<u32> = ::std::vec::Vec::new();
