@@ -45,7 +45,7 @@ fn open_mode_schedule(
     let day = schedule_day_index(world, schedule)?;
     let has_match = gcg.matches.get(row.match_id).is_some();
 
-    // Official opens any mode; one multi cannot run would only fail its match button.
+    // Any mode opens; one multi cannot run would only fail its match button.
     (day >= row.open_day && row.mode_type.is_built() && has_match).then_some(schedule)
 }
 

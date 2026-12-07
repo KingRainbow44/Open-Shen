@@ -23,22 +23,22 @@ use crate::{send_to, sign_in};
 /// The game's burst rank; a test pins it to its table.
 pub(crate) const RANK_OP_ACTIVITY: LoginRank = LoginRank(4900);
 
-/// Official `refresh_op_activity_timer_` and `op_activity_timer`, both started at 60 s.
+/// The refresh and op activity timers, both started at 60 s.
 const REFRESH_EVERY: Duration = Duration::from_secs(60);
 
-/// Official 3.4 `LIMIT_CONST_VALUE_DAY_BONUS_COUNT`; the pack has no `ItemLimitConstValueData`.
+/// The 3.4 `LIMIT_CONST_VALUE_DAY_BONUS_COUNT`; the pack has no `ItemLimitConstValueData`.
 const DAY_BONUS_COUNT: u32 = 3;
 
-/// Official `OpActivityRecord`; the count is spent today, reset on the first check of a day.
+/// The count is spent today, reset on the first check of a day.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct OpActivityRecord {
     pub use_bonus_count: u32,
     pub last_refresh: UnixMillis,
-    /// Official `SingleBonusRecord.bonus_count`, kept per schedule: extra rolls taken today.
+    /// The bonus count of a single record, kept per schedule: extra rolls taken today.
     pub bonus_drops: u32,
 }
 
-/// Official `op_activity_record_map_`: a record per open schedule, by schedule id.
+/// A record per open schedule, by schedule id.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct OpActivities(pub BTreeMap<u32, OpActivityRecord>);
 
@@ -68,7 +68,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.login_notify(RANK_OP_ACTIVITY, notify_op_activities);
 }
 
-/// Official `onLogin` and `start`; the burst sends the data.
+/// The burst sends the data.
 fn on_login(world: &mut World, player: Entity) {
     refresh(world, player);
     if world.get::<RefreshTimer>(player).is_some() {
@@ -91,13 +91,13 @@ fn on_login(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `checkOpenOpActivityOnTimer` and `onOpActivityTimer`: each notify only on a change.
+/// Each notify only on a change.
 fn on_timer(world: &mut World, fired: Fired) {
     sign_in::refresh_and_notify(world, fired.owner);
     refresh_and_notify(world, fired.owner);
 }
 
-/// Official `onDailyRefresh` and `onPlayerLevelupEvent`, which always send the data.
+/// The daily refresh and the level-up, which always send the data.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     match event.kind {
         // Only on a change: the spawn refresh lands after `on_login`, and the burst carries that.
@@ -113,7 +113,7 @@ fn refresh_and_notify(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `checkRefreshScheduleAndBonusCount`, written back only on a change.
+/// Checks the schedule and bonus count, written back only on a change.
 fn refresh(world: &mut World, player: Entity) -> bool {
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
@@ -165,7 +165,7 @@ fn refresh_records(
     changed
 }
 
-/// Official `PlayerOpActivityComp::notifyAllData`, sent even when nothing is open.
+/// Sends all data, even when nothing is open.
 fn notify_op_activities(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let records = world
@@ -179,7 +179,7 @@ fn notify_op_activities(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Official `tryGetMaxDropCountInDungeon` and `tryGetMaxDropCountInBlossom`, after a refresh.
+/// The max drop counts in the dungeon and in the blossom, after a refresh.
 pub fn pick_op_bonus(
     world: &mut World,
     player: Entity,
@@ -196,7 +196,7 @@ pub fn pick_op_bonus(
     best_bonus(data.activity(), &records, source, level)
 }
 
-/// Official `checkDropBonus`'s 698: the claim rolls once and spends no bonus.
+/// The drop bonus check's 698: the claim rolls once and spends no bonus.
 pub fn over_double_limit(world: &World, player: Entity, bonus: OpBonus) -> bool {
     let data = &world.resource::<GameData>().0;
     let records = world
@@ -233,7 +233,7 @@ fn double_limit_hit(tables: &OpActivityTables, records: &OpActivities, bonus: Op
     taken > DAY_BONUS_COUNT * 2 || taken > activity.bonus_value.saturating_mul(2)
 }
 
-/// Official `addUseBonusCount` and `recordDropBonus`, then `OpActivityUpdateNotify`.
+/// Adds the used bonus count and records the drop bonus, then sends the update notify.
 pub fn use_op_bonus(world: &mut World, player: Entity, bonus: OpBonus) {
     let schedule_id = bonus.schedule_id;
     let data = world.resource::<GameData>().0.clone();
@@ -250,7 +250,7 @@ pub fn use_op_bonus(world: &mut World, player: Entity, bonus: OpBonus) {
     record.bonus_drops = record.bonus_drops.saturating_add(extra);
     let record = *record;
 
-    // Official `notifyScheduleUpdate` sends nothing when the info can't be filled.
+    // The schedule update sends nothing when the info can't be filled.
     let Some(info) = op_activity_info(&data.activity().op, schedule_id, &record) else {
         return;
     };
@@ -320,7 +320,6 @@ fn best_bonus(
     }
 }
 
-/// Official `dungeon_id_bonus_map` and `refresh_id_bonus_map`.
 fn covers(bonus: &OpActivityBonusRow, source: OpBonusSource) -> bool {
     match source {
         OpBonusSource::Dungeon(dungeon_id) => bonus.dungeons().contains(&dungeon_id),
@@ -328,7 +327,7 @@ fn covers(bonus: &OpActivityBonusRow, source: OpBonusSource) -> bool {
     }
 }
 
-/// Official `onGetOpActivityInfoReq`: the data notify's list, with no refresh first.
+/// The data notify's list, with no refresh first.
 fn on_get_op_activity_info(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -346,7 +345,7 @@ fn on_get_op_activity_info(
     }
 }
 
-/// Official `fillOpActivityInfoList`: a record whose schedule or activity is gone is skipped.
+/// A record whose schedule or activity is gone is skipped.
 fn op_activity_infos(tables: &OpActivityTables, records: &OpActivities) -> Vec<OpActivityInfo> {
     let records = records.0.iter();
     records
@@ -354,7 +353,7 @@ fn op_activity_infos(tables: &OpActivityTables, records: &OpActivities) -> Vec<O
         .collect()
 }
 
-/// Official `fillOpActivitiInfo`: the window and the bonus count left today.
+/// The window and the bonus count left today.
 fn op_activity_info(
     tables: &OpActivityTables,
     schedule_id: u32,
@@ -376,7 +375,7 @@ fn op_activity_info(
     })
 }
 
-/// Official `findActive*Schedules`: open from the begin up to, not at, the end.
+/// Open from the begin up to, not at, the end.
 pub(crate) fn is_open(begin: UnixMillis, end: UnixMillis, now: UnixMillis) -> bool {
     begin <= now && now < end
 }

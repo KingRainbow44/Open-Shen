@@ -1,4 +1,4 @@
-//! Official `GravenInnocenceActivity`: its stage execs, the camp challenges and the detail.
+//! Its stage execs, the camp challenges and the detail.
 
 use std::collections::BTreeSet;
 
@@ -34,7 +34,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::GravenInnocence)
 };
 
-/// Official `execAction`'s four `OPEN_GRAVEN_INNOCENCE_*` actions, each opening its row id.
+/// The four `OPEN_GRAVEN_INNOCENCE_*` actions, each opening its row id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GravenExec {
     CampStage(u32),
@@ -43,7 +43,7 @@ pub(crate) enum GravenExec {
     CarveStage(u32),
 }
 
-/// Official opens a stage once; a camp stage or race level also registers its bundle.
+/// A stage opens once; a camp stage or race level also registers its bundle.
 pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, exec: GravenExec) {
     let Some(mut saved) = read_detail::<GravenInnocenceDetailBin>(world, player, activity) else {
         return debug!("graven innocence {activity:?}: no record for {exec:?}");
@@ -102,7 +102,7 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
     }
 }
 
-/// Official marks right after opening a photo stage; this follows the cond's queued registers.
+/// A photo stage is marked right after opening; this follows the cond's queued registers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct MarkPhotoStage {
     uid: Uid,
@@ -120,7 +120,7 @@ pub(crate) fn mark_photo_stage(world: &mut World, intent: MarkPhotoStage) {
     update_photo_marks(world, player, intent.activity, intent.stage_id, 0);
 }
 
-/// Official `EVENT_GRAVEN_PHOTO_REFRESH_GROUP` with the player's uid, on the bundle's groups.
+/// The photo refresh group event with the player's uid, on the bundle's groups.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RefreshPhotoGroups {
     pub uid: Uid,
@@ -129,7 +129,7 @@ pub struct RefreshPhotoGroups {
 
 impl Intent for RefreshPhotoGroups {}
 
-/// Official `invaildGravenPhotoBundleMark`, from the script: the bundle counts as cleared.
+/// Invalidates a photo bundle mark, from the script: the bundle counts as cleared.
 pub fn invalid_photo_bundle(world: &mut World, player: Entity, bundle_id: u32) {
     let opening = opening_of_type(world, player, NewActivityType::GravenInnocence);
     let Some((activity, _)) = opening else {
@@ -149,7 +149,7 @@ pub fn invalid_photo_bundle(world: &mut World, player: Entity, bundle_id: u32) {
     update_photo_marks(world, player, activity, stage_id, bundle_id);
 }
 
-/// Official `updatePhotoBundleTrackingMark`; its reminders have no 7.2 command id.
+/// Its reminders have no 7.2 command id.
 fn update_photo_marks(
     world: &mut World,
     player: Entity,
@@ -226,7 +226,7 @@ fn update_photo_marks(
     }
 }
 
-/// Official `finishPhoto`, big world only; `scene` is the player's current one, `None` if none.
+/// Finishes a photo, big world only; `scene` is the player's current one, `None` if none.
 pub fn finish_photo(
     world: &mut World,
     player: Entity,
@@ -279,20 +279,20 @@ pub fn finish_photo(
     Ok(())
 }
 
-/// Official `findPhotoStageIdByObjectId`: the first photo stage listing the object.
+/// The first photo stage listing the object.
 fn photo_stage_of(data: &ResourcePack, object_id: u32) -> Option<&GravenInnocencePhotoStageRow> {
     let mut stages = data.activity().graven_photo_stages.iter();
     stages.find(|stage| stage.object_id_list.contains(&object_id))
 }
 
-/// Official `GravenInnocencePhotoFinishWatcher`: one step when `param[0]` lists the object.
+/// One step when `param[0]` lists the object.
 fn photo_step(config: &WatcherConfig, object_id: &u32) -> Option<Step> {
     id_set(config, 0)
         .contains(object_id)
         .then_some(Step::Add(1))
 }
 
-/// Official `onChallengeFinishEvent`, for the world owner only (`isInMyPlayerWorld`).
+/// The challenge finish event, for the world owner only.
 pub fn on_challenge_finished(
     world: &mut World,
     player: Entity,
@@ -318,7 +318,7 @@ pub fn on_challenge_finished(
     finish_camp_level(world, player, activity, &data, level.id);
 }
 
-/// Official `finishCampLevel`: the stage's current level finishes and the next one opens.
+/// The stage's current level finishes and the next one opens.
 fn finish_camp_level(
     world: &mut World,
     player: Entity,
@@ -360,7 +360,7 @@ fn finish_camp_level(
     send_info(world, player, activity);
 }
 
-/// Official `GravenInnocenceCampFinishLevelWatcher`: one step when `param[0]` is the level.
+/// One step when `param[0]` is the level.
 fn camp_level_step(config: &WatcherConfig, &level_id: &u32) -> Option<Step> {
     (config.param(0) == Some(level_id)).then_some(Step::Add(1))
 }
@@ -370,7 +370,7 @@ fn camp_bundle(data: &ResourcePack, level_id: u32) -> Option<u32> {
     Some(level.group_link_id)
 }
 
-/// Official `findCampLevelIdByGroupId` reads only a bundle of exactly one group.
+/// Only a bundle of exactly one group names a camp level.
 fn single_group(data: &ResourcePack, bundle_id: u32) -> Option<GroupId> {
     let bundle = data.exploration().group_link_bundles.get(bundle_id)?;
     match bundle.group_list.as_slice() {
@@ -388,7 +388,7 @@ fn insert_sorted(ids: &mut Vec<u32>, id: u32) -> bool {
     true
 }
 
-/// Official `toClient`; the carve edits and coins are not built.
+/// The carve edits and coins are not built.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let saved = read_detail::<GravenInnocenceDetailBin>(world, player, activity)?;

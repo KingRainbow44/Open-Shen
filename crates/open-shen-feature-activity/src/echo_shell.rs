@@ -1,4 +1,4 @@
-//! Official `EchoShellActivity`: taken shells, their rewards and the summer time dungeons.
+//! Taken shells, their rewards and the summer time dungeons.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason};
@@ -26,7 +26,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::EchoShell)
 };
 
-/// Official `takeReward`: the reward row's shell count reached, once.
+/// The reward row's shell count reached, once.
 pub fn take_reward(world: &mut World, player: Entity, reward_id: u32) -> Result<(), Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::EchoShell);
     let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -67,7 +67,7 @@ pub(crate) fn on_take_reward(
 
     EchoShellTakeRewardRsp {
         retcode: retcode.0,
-        // Official echoes it only once it found an opening echo shell.
+        // Echoed only once an opening echo shell was found.
         reward_id: if retcode == Retcode::ACTIVITY_CLOSE {
             0
         } else {
@@ -85,13 +85,13 @@ pub struct ShellInteract {
     pub reminder: u32,
 }
 
-/// Official `EchoShellComp::interactCheck`'s activity half.
+/// The activity half of the echo shell interact check.
 pub fn check_shell_interact(world: &World, player: Entity) -> Result<(), Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::EchoShell);
     opening.map(|_| ()).ok_or(Retcode::ACTIVITY_CLOSE)
 }
 
-/// Official `EchoShellComp::interact` past its group check: the row, the activity, `addVoice`.
+/// The echo shell interact past its group check: the row, the activity, the voice.
 pub fn interact_shell(
     world: &mut World,
     player: Entity,
@@ -114,7 +114,7 @@ pub fn interact_shell(
     })
 }
 
-/// Official `addVoice`, for the shell gadget; `dungeon` is the player's current one.
+/// Adds the voice, for the shell gadget; `dungeon` is the player's current one.
 pub fn take_shell(
     world: &mut World,
     player: Entity,
@@ -146,7 +146,7 @@ pub fn take_shell(
     Ok(())
 }
 
-/// Official `onChestOpenEvent`: a chest opened in a summer time dungeon.
+/// A chest opened in a summer time dungeon.
 pub fn on_chest_opened(world: &mut World, player: Entity, dungeon: DungeonId) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::EchoShell) else {
         return;
@@ -162,7 +162,7 @@ pub fn on_chest_opened(world: &mut World, player: Entity, dungeon: DungeonId) {
     send_info(world, player, activity);
 }
 
-/// Official `onFinishDungeonEvent`: a passed dungeon some shell names.
+/// A passed dungeon some shell names.
 pub fn on_dungeon_finished(world: &mut World, player: Entity, dungeon: DungeonId) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::EchoShell) else {
         return;
@@ -187,7 +187,7 @@ fn insert_sorted(ids: &mut Vec<u32>, id: u32) {
     }
 }
 
-/// Official `toClient`: every summer time dungeon row with what was taken in it.
+/// Every summer time dungeon row with what was taken in it.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let stored = read_detail::<EchoShellDetailBin>(world, player, activity).unwrap_or_default();
     let data = &world.resource::<GameData>().0;

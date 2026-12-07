@@ -1,4 +1,4 @@
-//! Official `TrialAvatarActivity`: the trial dungeons, their first passes and first pass rewards.
+//! The trial dungeons, their first passes and first pass rewards.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::TrialId;
@@ -26,7 +26,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::TrialAvatar)
 };
 
-/// Official `onEnterTrialAvatarActivityDungeonReq`'s checks; `owner` is the world's.
+/// The checks of entering a trial avatar activity dungeon; `owner` is the world's.
 pub fn start_trial_avatar(
     world: &World,
     player: Entity,
@@ -46,7 +46,7 @@ pub fn start_trial_avatar(
     tables.reward(schedule.0, index).ok_or(Retcode::FAIL)?;
     let trial = tables.trials.get(index).ok_or(Retcode::FAIL)?;
     let lent = lent_trials(&data, index).ok_or(Retcode::FAIL)?;
-    // Official's scene entry fails when another trial, a quest's, holds a lent avatar.
+    // Scene entry fails when another trial, a quest's, holds a lent avatar.
     let taken = |trial_id: &TrialId| taken_by_another(world, player, *trial_id, GRANT);
     if lent.iter().any(taken) {
         return Err(Retcode::FAIL);
@@ -59,7 +59,7 @@ pub fn start_trial_avatar(
     })
 }
 
-/// Official settle callback: `None` without an opening activity, the index only on a first pass.
+/// Settle callback: `None` without an opening activity, the index only on a first pass.
 pub fn first_pass(
     world: &mut World,
     player: Entity,
@@ -89,13 +89,12 @@ pub fn first_pass(
     Some(notify)
 }
 
-/// Official finds the request's activity by id alone; a schedule of another type has no rewards.
+/// The request's activity is found by id alone; a schedule of another type has no rewards.
 fn is_trial_avatar_activity(data: &ResourcePack, activity: ActivityId) -> bool {
     let row = data.activity().activities.get(activity.0);
     row.is_some_and(|row| row.activity_type == TypeName::Known(NewActivityType::TrialAvatar))
 }
 
-/// Official `isTrialAvatarActivityDungeon`.
 pub fn is_trial_dungeon(data: &ResourcePack, dungeon: DungeonId) -> bool {
     let row = data.dungeon().dungeons.get(dungeon);
     row.is_some_and(|row| {
@@ -103,7 +102,7 @@ pub fn is_trial_dungeon(data: &ResourcePack, dungeon: DungeonId) -> bool {
     })
 }
 
-/// Official `onReceivedTrialAvatarActivityRewardReq`; the activity id for the reply.
+/// The activity id for the reply.
 pub fn receive_reward(
     world: &mut World,
     player: Entity,
@@ -145,7 +144,7 @@ pub fn receive_reward(
     Ok(activity)
 }
 
-/// Official `receive_reward_map_`'s keys: the schedule row's nonzero indexes, in row order.
+/// The receive reward map's keys: the schedule row's nonzero indexes, in row order.
 fn indexes(data: &ResourcePack, schedule: ActivityScheduleId) -> Vec<u32> {
     let row = data.activity().trial_avatar.schedules.get(schedule.0);
     let listed = row.map_or(&[][..], |row| &row.avatar_index_id_list[..]);
@@ -153,7 +152,7 @@ fn indexes(data: &ResourcePack, schedule: ActivityScheduleId) -> Vec<u32> {
     listed.iter().copied().filter(|&index| index != 0).collect()
 }
 
-/// Official `findBaseActivity` then `isOpening`: the record's schedule.
+/// The record's schedule: the base activity, then whether it is opening.
 fn opening_schedule(
     world: &World,
     player: Entity,
@@ -165,7 +164,7 @@ fn opening_schedule(
     record.is_opening(now).then_some(record.schedule_id)
 }
 
-/// The index's battle trial ids, its `trialAvatarId` first as official's appearing avatar.
+/// The index's battle trial ids, its `trialAvatarId` first as the appearing avatar.
 pub fn lent_trials(data: &ResourcePack, index: u32) -> Option<Vec<TrialId>> {
     let trial = data.activity().trial_avatar.trials.get(index)?;
     let mut trials = trial.battle_avatars()?;
@@ -176,7 +175,7 @@ pub fn lent_trials(data: &ResourcePack, index: u32) -> Option<Vec<TrialId>> {
     Some(trials.into_iter().map(TrialId).collect())
 }
 
-/// Official `toClient`: each index of the schedule row with the reward at its place.
+/// Each index of the schedule row with the reward at its place.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = read_detail::<TrialAvatarDetailBin>(world, player, activity)?;
     let schedule = world.get::<Activities>(player)?.get(activity)?.schedule_id;

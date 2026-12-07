@@ -1,4 +1,4 @@
-//! Official `HideAndSeekActivity`'s play counter and default skills, the parts scripts read.
+//! Hide and seek play counter and default skills, the parts scripts read.
 
 use std::collections::BTreeMap;
 
@@ -20,7 +20,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Hideandseek)
 };
 
-/// Official `play_index_`, `cur_map_id_` and `is_in_play_`: runtime only, as official.
+/// Play index, current map id and in-play flag: runtime only.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HideAndSeekState {
     pub play_index: u32,
@@ -31,7 +31,6 @@ pub struct HideAndSeekState {
 #[derive(Component, Clone, Debug, Default)]
 pub struct HideAndSeekStates(BTreeMap<ActivityId, HideAndSeekState>);
 
-/// Official `findOpenningActivity<HideAndSeekActivity>`.
 pub fn opening_hide_and_seek(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::Hideandseek).map(|(activity, _)| activity)
 }
@@ -55,7 +54,7 @@ fn update<R>(
     Some(f(states.get_mut().0.entry(activity).or_default()))
 }
 
-/// Official `initHideAndSeekPlay`'s counter: refused in play, else the next play index.
+/// The play counter: refused in play, else the next play index.
 pub fn next_play_index(
     world: &mut World,
     player: Entity,
@@ -78,7 +77,7 @@ pub fn set_in_play(world: &mut World, player: Entity, activity: ActivityId, map_
     });
 }
 
-/// Official `onHideAndSeekEnd` on the opening activity.
+/// The hide and seek end on the opening activity.
 pub fn end_play(world: &mut World, player: Entity) {
     let Some(activity) = opening_hide_and_seek(world, player) else {
         return;
@@ -89,7 +88,7 @@ pub fn end_play(world: &mut World, player: Entity) {
     });
 }
 
-/// Official `getPersonal{Hunter,Hider}SkillGalleryIndexVec` over the camp's v4 `picked` slots.
+/// The hunter and hider skill gallery indices over the camp's v4 `picked` slots.
 pub fn skill_gallery_indexes(
     data: &ResourcePack,
     activity: ActivityId,
@@ -127,7 +126,7 @@ fn picked_index(tables: &HideAndSeekTables, camp: HideAndSeekCamp, v4_id: u32) -
     named.gallery_ability_group_index
 }
 
-/// Official `getPlayerHiderCount`: the player's opening activity's count, 0 without one.
+/// The player's opening activity's count, 0 without one.
 pub fn hider_count(world: &World, player: Entity) -> u32 {
     let Some(activity) = opening_hide_and_seek(world, player) else {
         return 0;
@@ -136,7 +135,7 @@ pub fn hider_count(world: &World, player: Entity) -> u32 {
     detail.map_or(0, |detail| detail.hider_count)
 }
 
-/// Official `addAndLogPlayerIndentity`: the hunter's count starts over, a hider's grows by one.
+/// The hunter's count starts over, a hider's grows by one.
 pub fn count_identity(
     world: &mut World,
     player: Entity,
@@ -153,21 +152,21 @@ pub fn count_identity(
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `ActivityHideandSeekData`'s disappear punish columns: seconds of the seek missed.
+/// The disappear punish columns: seconds of the seek missed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DisappearRule {
     pub first_s: u32,
     pub repeat_s: u32,
 }
 
-/// Official 3.4 rows that set `is_punish_disappear`; the 7.2 rows lack the columns (079).
+/// The 3.4 rows that set `is_punish_disappear`; the 7.2 rows lack the columns.
 const DISAPPEAR_RULES: [(u32, DisappearRule); 1] =
     [(5111, DisappearRule { first_s: 180, repeat_s: 120 })];
 
-/// Official `doPlayerDisappearPunish` stops after the fourth ban and forgets the rest.
+/// The punish stops after the fourth ban and forgets the rest.
 const MAX_DISAPPEAR_PUNISHES: u32 = 4;
 
-/// Official `is_punish_disappear`: the activity's rule, none when it never bans.
+/// The activity's rule, none when it never bans.
 pub fn disappear_rule(activity: ActivityId) -> Option<DisappearRule> {
     let mut rules = DISAPPEAR_RULES.iter();
     rules
@@ -175,7 +174,7 @@ pub fn disappear_rule(activity: ActivityId) -> Option<DisappearRule> {
         .map(|(_, rule)| *rule)
 }
 
-/// Official `doPlayerDisappearPunish` on a returned player: the bans its saved time now earns.
+/// The punish on a returned player: the bans its saved time now earns.
 pub fn count_away(
     world: &mut World,
     player: Entity,
@@ -208,7 +207,7 @@ fn punish_count(total_s: u32, rule: DisappearRule) -> (u32, u32) {
     (times, rest_s)
 }
 
-/// Official `startHideAndSeekByGm`'s pick: the highest hider count, the lowest uid on a tie.
+/// The GM start's pick: the highest hider count, the lowest uid on a tie.
 pub fn choose_hunter(counts: &BTreeMap<Uid, u32>) -> Option<Uid> {
     let mut hunter: Option<(Uid, u32)> = None;
     for (&uid, &count) in counts {
@@ -220,7 +219,6 @@ pub fn choose_hunter(counts: &BTreeMap<Uid, u32>) -> Option<Uid> {
     hunter.map(|(uid, _)| uid)
 }
 
-/// Official `onClear`.
 fn forget(world: &mut World, player: Entity, activity: ActivityId) {
     if let Some(mut states) = world.get_mut::<HideAndSeekStates>(player) {
         states.0.remove(&activity);

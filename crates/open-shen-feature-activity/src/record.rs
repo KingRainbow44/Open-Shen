@@ -33,12 +33,12 @@ pub struct ActivityRecord {
     pub end: UnixMillis,
     pub conds: BTreeMap<ActivityCondId, CondState>,
     pub taken_watchers: BTreeSet<u32>,
-    /// Official `finished_watcher_id_set_`: a watcher here never finishes again this schedule.
+    /// A watcher here never finishes again this schedule.
     pub finished_watchers: BTreeSet<u32>,
     pub score: u32,
-    /// Official `score_limit_`: 0 until a `SET_SCORE_LIMIT` exec names a limit row.
+    /// 0 until a `SET_SCORE_LIMIT` exec names a limit row.
     pub score_limit: u32,
-    /// `NewActivityScoreRewardExcelConfigData` ids in claim order, as official's vector.
+    /// `NewActivityScoreRewardExcelConfigData` ids in claim order.
     pub taken_score_rewards: Vec<u32>,
     pub open_anim: OpenAnim,
     pub banner: BannerState,
@@ -46,19 +46,19 @@ pub struct ActivityRecord {
     pub selected_avatar_reward: Option<u32>,
     /// The kind's own bytes; the base never reads them.
     pub detail: Vec<u8>,
-    /// Official `cond_state_map_`, set by quest execs and `MODIFY_ACTIVITY_COND_DEFAULT`.
+    /// The cond state map, set by quest execs and `MODIFY_ACTIVITY_COND_DEFAULT`.
     pub cond_overrides: BTreeMap<ActivityCondId, CondActive>,
     /// Recorded push tips ids; all `START`, as 7.2 has no request that reads one.
     pub push_tips: BTreeSet<u32>,
-    /// Official `quest_content_map_`: key to count, read by quest `ACTIVITY_TRIGGER_UPDATE`.
+    /// Key to count, read by quest `ACTIVITY_TRIGGER_UPDATE`.
     pub quest_contents: BTreeMap<u32, u32>,
     /// `NewActivitySaleExcelConfigData` ids the cond execs switched on.
     pub activated_sales: BTreeSet<u32>,
-    /// Official `is_notify_mail_sent_`: `SEND_MAIL` runs once per schedule.
+    /// `SEND_MAIL` runs once per schedule.
     pub notify_mail_sent: bool,
-    /// Official `is_common_content_closed_`, set by the `COMMON_CLOSE_CONTENT` exec.
+    /// Whether the content is closed, set by the `COMMON_CLOSE_CONTENT` exec.
     pub content_closed: bool,
-    /// Official `disable_transfer_point_interaction_set_`: scene and point.
+    /// Scene and point.
     pub disabled_transfer_points: BTreeSet<(SceneId, PointId)>,
 }
 
@@ -94,12 +94,12 @@ impl ActivityRecord {
         self.phase == ActivityPhase::Open
     }
 
-    /// Official `isOpening`; before the first calendar an open record may be past its end.
+    /// Before the first calendar an open record may be past its end.
     pub fn is_opening(&self, now: UnixMillis) -> bool {
         self.is_open() && self.begin <= now && now < self.end
     }
 
-    /// Official `isWatcherFinished`: finished or taken.
+    /// Finished or taken.
     pub fn is_watcher_finished(&self, id: u32) -> bool {
         self.finished_watchers.contains(&id) || self.taken_watchers.contains(&id)
     }

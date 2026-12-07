@@ -1,4 +1,4 @@
-//! Official `SumoActivity` without its teams, dungeons and galleries: the schedule's stages.
+//! Sumo schedule stages, without its teams, dungeons and galleries.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
@@ -21,7 +21,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Sumo)
 };
 
-/// Official `onPreStart`: every stage of the record's schedule, closed.
+/// Every stage of the record's schedule, closed.
 fn lay_out_stages(world: &mut World, player: Entity, activity: ActivityId) {
     let record = world
         .get::<Activities>(player)
@@ -43,7 +43,7 @@ fn lay_out_stages(world: &mut World, player: Entity, activity: ActivityId) {
     write_detail(world, player, activity, &saved);
 }
 
-/// Not official: a record opened before stages were saved gets them, and the opens met since.
+/// A record opened before stages were saved gets them, and the opens met since.
 fn lay_out_held(world: &mut World, player: Entity, activity: ActivityId) {
     let held = read_detail::<SumoDetailBin>(world, player, activity);
     if held.is_none_or(|saved| !saved.stages.is_empty()) {
@@ -58,7 +58,7 @@ fn lay_out_held(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `openStage` for `OPEN_SUMO_STAGE`: a stage of the schedule opens, then the info.
+/// `OPEN_SUMO_STAGE`: a stage of the schedule opens, then the info.
 pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId, stage: u32) {
     let Some(mut saved) = read_detail::<SumoDetailBin>(world, player, activity) else {
         return;
@@ -72,7 +72,7 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
-/// Official `toClient`: each stage with its open time from its `openDay`.
+/// Each stage with its open time from its `openDay`.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<SumoDetailBin>(world, player, activity)?;
     let begin = world.get::<Activities>(player)?.get(activity)?.begin;

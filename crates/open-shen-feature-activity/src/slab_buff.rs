@@ -1,4 +1,4 @@
-//! Official `ChannellerSlabActivity`'s buff schemes: wearing, energy, assists and ability groups.
+//! Channeller slab buff schemes: wearing, energy, assists and ability groups.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,13 +23,13 @@ use crate::slab_loop::loop_score;
 
 const SINGLE_ENERGY_LIMIT: &str = "CONST_VALUE_CHANNELLER_SLAB_SINGLE_BUFF_ENERGY_LIMIT";
 const MP_ENERGY_LIMIT: &str = "CONST_VALUE_CHANNELLER_SLAB_MP_BUFF_ENERGY_LIMIT";
-/// Official keeps the purple buff to this slot and every other quality out of it.
+/// The purple buff is kept to this slot and every other quality out of it.
 const PURPLE_SLOT: u32 = 1;
 const LAST_SLOT: u32 = 11;
-/// Not official, which has no cap: a team's size, so a crafted list cannot fan out brief calls.
+/// A team's size, so a crafted list cannot fan out brief calls.
 const MAX_ASSIST_FRIENDS: usize = 4;
 
-/// Official `is_mp`: which of the two buff schemes.
+/// Which of the two buff schemes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SchemeMode {
     Single,
@@ -37,7 +37,7 @@ pub enum SchemeMode {
 }
 
 impl SchemeMode {
-    /// Official `isMpDungeonMode` of the loop dungeon picks the scheme.
+    /// The loop dungeon's multiplayer mode picks the scheme.
     pub fn of_dungeon(multi_player: bool) -> Self {
         if multi_player { Self::Mp } else { Self::Single }
     }
@@ -57,7 +57,7 @@ fn slots_mut(saved: &mut ChannellerSlabDetailBin, mode: SchemeMode) -> &mut BTre
     }
 }
 
-/// Official `getSelfBuffEnergy`: each formal avatar's band of its level.
+/// Each formal avatar's band of its level.
 pub(crate) fn self_energy(world: &World, player: Entity, mode: SchemeMode) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     let slab = &data.activity().slab;
@@ -81,7 +81,7 @@ fn band_energy(single: u32, mp: u32, mode: SchemeMode) -> u32 {
     }
 }
 
-/// Official `getAssistBuffEnergy`: the single band of each assist's saved level, in either mode.
+/// The single band of each assist's saved level, in either mode.
 fn assist_energy(slab: &SlabTables, saved: &ChannellerSlabDetailBin) -> u32 {
     let bands = saved
         .assists
@@ -91,7 +91,7 @@ fn assist_energy(slab: &SlabTables, saved: &ChannellerSlabDetailBin) -> u32 {
     bands.fold(0, |total, band| total.saturating_add(band.single_energy))
 }
 
-/// Official `getTotalBuffEnergy`: own and assist energy, capped by the mode's const.
+/// Own and assist energy, capped by the mode's const.
 fn total_energy(
     world: &World,
     player: Entity,
@@ -110,14 +110,13 @@ fn total_energy(
     total.min(limit.unwrap_or(0))
 }
 
-/// Official `getTotalBuffEnergyCost`.
 fn worn_cost(slab: &SlabTables, slots: &BTreeMap<u32, u32>) -> u32 {
     let costs = slots.values().map(|buff_id| slab.buff_cost(*buff_id));
 
     costs.fold(0, u32::saturating_add)
 }
 
-/// Official `wearBuff` behind its handler's opening check.
+/// Wears a buff behind its handler's opening check.
 pub(crate) fn on_wear(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -145,7 +144,7 @@ pub(crate) fn on_wear(
     }
 }
 
-/// Official `wearBuff`; every refusal is `FAIL` and the purple slot swaps without an energy check.
+/// Every refusal is `FAIL` and the purple slot swaps without an energy check.
 pub(crate) fn wear(
     world: &mut World,
     player: Entity,
@@ -193,7 +192,7 @@ pub(crate) fn wear(
     Ok(())
 }
 
-/// Official `takeoffBuff` behind its handler's opening check.
+/// Takes a buff off behind its handler's opening check.
 pub(crate) fn on_takeoff(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -221,7 +220,7 @@ pub(crate) fn on_takeoff(
     }
 }
 
-/// Official `takeoffBuff`: the slot must hold that held buff.
+/// The slot must hold that held buff.
 pub(crate) fn take_off(
     world: &mut World,
     player: Entity,
@@ -245,7 +244,7 @@ pub(crate) fn take_off(
     Ok(())
 }
 
-/// Official `doAdjustBuffScheme`: past the energy, the cheapest worn buffs go first.
+/// Past the energy, the cheapest worn buffs go first.
 fn adjust(world: &World, player: Entity, saved: &mut ChannellerSlabDetailBin, mode: SchemeMode) {
     let data = world.resource::<GameData>().0.clone();
     let slab = &data.activity().slab;
@@ -272,7 +271,7 @@ fn adjust(world: &World, player: Entity, saved: &mut ChannellerSlabDetailBin, mo
     }
 }
 
-/// Official `fillSchemeBuffIdSet` of the opening slab; empty without one.
+/// The scheme buff id set of the opening slab; empty without one.
 pub fn scheme_buffs(world: &World, player: Entity, mode: SchemeMode) -> Vec<u32> {
     let opening = opening_of_type(world, player, NewActivityType::ChannelerSlab);
     let saved = opening.and_then(|(activity, _)| read_detail(world, player, activity));
@@ -283,7 +282,7 @@ pub fn scheme_buffs(world: &World, player: Entity, mode: SchemeMode) -> Vec<u32>
     worn.into_iter().collect()
 }
 
-/// Official `fillSchemeAbilityGroupVec`: each worn buff row's ability group, by slot.
+/// Each worn buff row's ability group, by slot.
 pub fn scheme_ability_groups(world: &World, player: Entity, mode: SchemeMode) -> Vec<String> {
     let opening = opening_of_type(world, player, NewActivityType::ChannelerSlab);
     let saved = opening.and_then(|(activity, _)| read_detail(world, player, activity));
@@ -300,16 +299,16 @@ pub fn scheme_ability_groups(world: &World, player: Entity, mode: SchemeMode) ->
     rows.map(|row| row.ability_name.clone()).collect()
 }
 
-/// Official `LoopDungeonContext`'s scheme, on the loop dungeon's scene.
+/// The loop dungeon's scheme, on the loop dungeon's scene.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SlabLoopScheme {
     pub buffs: Vec<u32>,
     pub ability_groups: Vec<String>,
-    /// Who got the groups; official adds them once per player and dungeon.
+    /// Who got the groups; they are added once per player and dungeon.
     pub granted: BTreeSet<Uid>,
 }
 
-/// Official `enterLoopDungeon`: the entering player's scheme of the dungeon's mode.
+/// The entering player's scheme of the dungeon's mode.
 pub fn loop_scheme(world: &World, player: Entity, multi_player: bool) -> SlabLoopScheme {
     let mode = SchemeMode::of_dungeon(multi_player);
 
@@ -320,7 +319,7 @@ pub fn loop_scheme(world: &World, player: Entity, multi_player: bool) -> SlabLoo
     }
 }
 
-/// Official `onPostEnterSceneEvent` in a loop dungeon; the groups to add, the first time only.
+/// Entering the scene in a loop dungeon; the groups to add, the first time only.
 pub fn on_loop_scene_entered(world: &mut World, player: Entity, scene: Entity) -> Vec<String> {
     if opening_of_type(world, player, NewActivityType::ChannelerSlab).is_none() {
         return Vec::new();
@@ -363,7 +362,7 @@ pub fn on_loop_scene_entered(world: &mut World, player: Entity, scene: Entity) -
     groups
 }
 
-/// Official `toClient`'s buff part.
+/// The buff part of the info.
 pub(crate) fn buff_info(
     world: &World,
     player: Entity,
@@ -391,7 +390,7 @@ pub(crate) fn buff_info(
     }
 }
 
-/// Official `saveAssistInfo`; the friends' briefs come from multi, so the reply waits on them.
+/// The friends' briefs come from multi, so the reply waits on them.
 pub(crate) fn on_save_assist(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -445,7 +444,7 @@ pub(crate) fn save_assist_briefed(
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-/// Official `saveAssistInfo`: each a friend's shown avatar, named once; the schemes then refit.
+/// Each a friend's shown avatar, named once; the schemes then refit.
 fn save_assists(
     world: &mut World,
     player: Entity,
@@ -482,7 +481,7 @@ fn save_assists(
     Ok(())
 }
 
-/// Official `onObtainAvatarEvent` and `onAvatarLevelUpEvent`: the energy shown moved.
+/// The energy shown moved.
 pub(crate) fn on_avatars_changed(world: &mut World, player: Entity) {
     if let Some((activity, _)) = opening_of_type(world, player, NewActivityType::ChannelerSlab) {
         send_info(world, player, activity);

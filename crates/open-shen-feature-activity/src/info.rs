@@ -1,4 +1,4 @@
-//! `ActivityInfo` and `ActivityScheduleInfo`, official `BaseActivity::toClient`.
+//! `ActivityInfo` and `ActivityScheduleInfo`, as sent to the client.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, last_boundary};
@@ -29,7 +29,7 @@ pub(crate) fn activity_info(
     let rules = *world.resource::<DailyRules>();
     let kind = kind_of(world, &row.activity_type);
     let finished = record.phase == ActivityPhase::Settled;
-    // Official `isFinished` is `isScheduleEnd`, so a finished info never ends after now.
+    // A finished info never ends after now: finished means the schedule ended.
     let end = if finished {
         record.end.min(world.resource::<WallClock>().now())
     } else {
@@ -77,7 +77,7 @@ pub(crate) fn activity_info(
     })
 }
 
-/// Official `notifyClientData`: the record's `ActivityInfoNotify`.
+/// The record's `ActivityInfoNotify`.
 pub(crate) fn send_info(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(info) = activity_info(world, player, activity) else {
         return;
@@ -89,7 +89,6 @@ pub(crate) fn send_info(world: &mut World, player: Entity, activity: ActivityId)
     crate::send_to(world, player, notify);
 }
 
-/// Official `notifyActivityCoinInfo`.
 pub(crate) fn send_coin_info(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(info) = activity_info(world, player, activity) else {
         return;

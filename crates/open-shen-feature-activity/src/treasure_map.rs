@@ -1,4 +1,4 @@
-//! Official `TreasureMapActivity`: the drawn spots, regions, tokens, bonus spots and detector.
+//! The drawn spots, regions, tokens, bonus spots and detector.
 
 use std::collections::BTreeMap;
 
@@ -42,10 +42,10 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::TreasureMap)
 };
 
-/// The misc drop roll is out of this, official `RandomUtils::rand(1, 10000)`.
+/// The misc drop roll is out of this: a rand of 1 to 10000.
 const MISC_DROP_ROLL: u32 = 10_000;
 
-/// What official `queryGeneralRewardAddTokens` pays a spot group.
+/// What a spot group pays in general reward tokens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpotReward {
     pub tokens: u32,
@@ -72,7 +72,7 @@ pub struct Probe {
     pub range: u32,
 }
 
-/// Official `getBeginTimeByOpenDay` from the record's begin, and now, in seconds.
+/// The begin time by open day from the record's begin, and now, in seconds.
 #[derive(Clone, Copy, Debug)]
 struct Days {
     begin: UnixMillis,
@@ -90,12 +90,11 @@ impl Days {
     }
 }
 
-/// Official `findOpenningActivity<TreasureMapActivity>`.
 pub fn opening_treasure_map(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::TreasureMap).map(|(activity, _)| activity)
 }
 
-/// Official `getBonusTreasureMapSolution`: `None` for a group no solution was drawn for.
+/// `None` for a group no solution was drawn for.
 pub fn bonus_solution(
     world: &World,
     player: Entity,
@@ -114,7 +113,7 @@ pub fn bonus_solution(
     Some(row.solution.clone())
 }
 
-/// `None` for a group the start gave no tokens; the misc drop is rolled on each call, as official.
+/// `None` for a group the start gave no tokens; the misc drop is rolled on each call.
 pub fn spot_reward(
     world: &mut World,
     player: Entity,
@@ -137,7 +136,7 @@ pub fn spot_reward(
     })
 }
 
-/// Official `addVirtualItem`'s item 114: tokens obtained while a treasure map is open.
+/// Item 114: tokens obtained while a treasure map is open.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;
@@ -152,7 +151,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `addToken`: the currency gains what the active region took, or all once it is full.
+/// The currency gains what the active region took, or all once it is full.
 pub fn add_tokens(world: &mut World, player: Entity, count: u32) {
     let Some(activity) = opening_treasure_map(world, player) else {
         debug!("{count} treasure map tokens lost: no treasure map is open");
@@ -177,7 +176,7 @@ pub fn add_tokens(world: &mut World, player: Entity, count: u32) {
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `detectTreasureSpot`, after the widget's own refusals.
+/// Detects a treasure spot, after the widget's own refusals.
 pub fn detect(
     world: &mut World,
     player: Entity,
@@ -226,7 +225,7 @@ pub fn detect(
     })
 }
 
-/// Official `onChallengeFinishEvent`'s bonus branch; the mp branch has no 7.2 group.
+/// The bonus branch of the challenge finish event; the mp branch has no 7.2 group.
 pub fn on_challenge_finished(
     world: &mut World,
     player: Entity,
@@ -274,11 +273,11 @@ pub fn on_challenge_finished(
 
     grant_drop(world, player, bonus.reward_id);
     unregister(world, player, vec![group], GroupUnload::WhenOutOfRange);
-    // Official's `TreasureMapBonusChallengeNotify` has no 7.2 command.
+    // The bonus challenge notify has no 7.2 command.
     send_info(world, player, activity);
 }
 
-/// Official `onStart`: `compatibleInit`, the draws, then the groups and bonuses.
+/// Start: the compatible init, the draws, then the groups and bonuses.
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().treasure_map;
@@ -308,7 +307,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     unlock_bonuses(world, player, activity, Notify::Quiet);
 }
 
-/// Official `doRefresh(true)`: once the treasure is over its groups go.
+/// Once the treasure is over its groups go.
 fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().treasure_map;
@@ -335,7 +334,7 @@ fn unlock_bonuses_notified(world: &mut World, player: Entity, activity: Activity
     unlock_bonuses(world, player, activity, Notify::Send);
 }
 
-/// Official `onTakeGeneralRewardEvent`, after the grant that added the spot's tokens.
+/// The take general reward event, after the grant that added the spot's tokens.
 fn take_reward(
     world: &mut World,
     player: Entity,
@@ -387,7 +386,7 @@ fn take_reward(
     broadcast_region(world, player, activity, Search::Open);
 }
 
-/// Official `checkCondIsMeet`'s `TREASURE_MAP_BONUS_SPOT_GOT_ANY_FRAGMENT`.
+/// The `TREASURE_MAP_BONUS_SPOT_GOT_ANY_FRAGMENT` cond.
 fn cond(
     world: &World,
     player: Entity,
@@ -408,7 +407,7 @@ fn cond(
     Some(got)
 }
 
-/// Official `toClient`; the mp spot fields stay unset, as 7.2 rows have no mp groups.
+/// The mp spot fields stay unset, as 7.2 rows have no mp groups.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().treasure_map;
@@ -451,7 +450,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official `randomSelectRegionBonusFragments`: each bonus's fragments over its regions.
+/// Each bonus's fragments over its regions.
 fn fragment_shares(
     tables: &TreasureMapTables,
     below: &mut dyn FnMut(u32) -> u32,
@@ -478,7 +477,7 @@ fn fragment_shares(
     shares
 }
 
-/// Official `compatibleInit`: a bin per region row and per bonus row, by id.
+/// A bin per region row and per bonus row, by id.
 fn fresh_bins(
     tables: &TreasureMapTables,
     shares: &BTreeMap<u32, u32>,
@@ -496,7 +495,7 @@ fn fresh_bins(
     (regions.collect(), bonuses.collect())
 }
 
-/// Official `getActiveRegion`: the indexed region, from its unlock day until the treasure ends.
+/// The indexed region, from its unlock day until the treasure ends.
 fn active_region<'a>(
     tables: &'a TreasureMapTables,
     map: &TreasureMapRow,
@@ -522,7 +521,7 @@ fn take_tokens(region: &mut TreasureMapRegionBin, token_num: u32, count: u32) ->
     added
 }
 
-/// Official `tryUnlockBonusRegions`' gate; official `isRegionDone` counts the active region.
+/// The gate of unlocking bonus regions; the region-done count includes the active region.
 fn bonus_unlockable(
     row: &TreasureMapBonusRegionRow,
     detail: &TreasureMapDetailBin,
@@ -538,21 +537,21 @@ fn bonus_unlockable(
     index.is_some_and(|index| detail.active_region_index as usize >= index)
 }
 
-/// Whether an unlock resends the detail; official's `TreasureMapBonusChallengeNotify` has none.
+/// Whether an unlock resends the detail; the bonus challenge notify has none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Notify {
     Send,
     Quiet,
 }
 
-/// Official `notifyDetectorData`'s `is_finish_region`.
+/// The detector data's `is_finish_region`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Search {
     Open,
     Finished,
 }
 
-/// Official `TreasureMapDoneRegionWatcher`'s params, in order.
+/// The done region watcher's params, in order.
 struct DoneRegion {
     activity: u32,
     schedule: u32,
@@ -576,7 +575,7 @@ fn load(
     Some((detail, days))
 }
 
-/// Official `tryRegisterActiveRegionGroups`: the active region's undone spots, revised.
+/// The active region's undone spots, revised.
 fn register_active_region(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().treasure_map;
@@ -595,7 +594,7 @@ fn register_active_region(world: &mut World, player: Entity, activity: ActivityI
     }
 }
 
-/// Official `tryUnlockBonusRegions`, registering each newly active bonus group at level 0.
+/// Unlocks bonus regions, registering each newly active bonus group at level 0.
 fn unlock_bonuses(world: &mut World, player: Entity, activity: ActivityId, notify: Notify) {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().treasure_map;
@@ -667,7 +666,7 @@ fn open_bonus(
     broadcast(world, opened);
 }
 
-/// Official `onTakeGeneralRewardEvent`'s region done branch, then the fragments.
+/// The region done branch of the take general reward event, then the fragments.
 fn finish_region(
     world: &mut World,
     player: Entity,
@@ -696,7 +695,7 @@ fn finish_region(
     grant_fragments(world, player, activity, region);
 }
 
-/// Official `tryGrantRandomFragments` with no tokens left: the rest of the region's share.
+/// Grants random fragments with no tokens left: the rest of the region's share.
 fn grant_fragments(
     world: &mut World,
     player: Entity,
@@ -760,7 +759,7 @@ fn report_done(world: &mut World, player: Entity, activity: ActivityId, region: 
     watcher::report_with(world, player, kind, &done, done_region_step);
 }
 
-/// Official `tryCorrectProgress(1)` on a full match of the three params.
+/// Corrects the progress to 1 on a full match of the three params.
 fn done_region_step(config: &WatcherConfig, done: &DoneRegion) -> Option<Step> {
     let params = [config.param(0), config.param(1), config.param(2)];
     let wanted = [Some(done.activity), Some(done.schedule), Some(done.region)];
@@ -768,7 +767,7 @@ fn done_region_step(config: &WatcherConfig, done: &DoneRegion) -> Option<Step> {
     (params == wanted).then_some(Step::Max(1))
 }
 
-/// Official `notifyDetectorData`: the active region, its undone spots unless it just finished.
+/// The active region, its undone spots unless it just finished.
 fn broadcast_region(world: &mut World, player: Entity, activity: ActivityId, search: Search) {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().treasure_map;
@@ -799,7 +798,6 @@ fn broadcast_region(world: &mut World, player: Entity, activity: ActivityId, sea
     broadcast(world, found);
 }
 
-/// Official `worldBroadcastProto`.
 fn broadcast(world: &mut World, data: TreasureMapDetectorData) {
     let notify = TreasureMapDetectorDataNotify {
         data: Some(data),
@@ -841,7 +839,7 @@ fn bonus_in_range(
     None
 }
 
-/// Official numbers bonus spots after the regions in the detector's region ids.
+/// Bonus spots are numbered after the regions in the detector's region ids.
 fn bonus_region_id(region_count: usize, bonus_id: u32) -> u32 {
     let regions = u32::try_from(region_count).unwrap_or(u32::MAX);
     regions.saturating_add(bonus_id)
@@ -856,7 +854,7 @@ fn spot_positions(world: &mut World, worktop: GadgetId, groups: &[GroupId]) -> V
     spots
 }
 
-/// The region's drawn spot groups, official `region_to_group_coins_map_`.
+/// The region's drawn spot groups.
 fn drawn_spots(detail: &TreasureMapDetailBin, region: &TreasureMapRegionRow) -> Vec<GroupId> {
     let groups = region.group_list.iter().copied();
     groups
@@ -879,7 +877,7 @@ fn undone_spots(
     spots
 }
 
-/// Official `doRefresh`'s end: every undone spot and every active bonus still standing.
+/// The end of a refresh: every undone spot and every active bonus still standing.
 fn live_groups(tables: &TreasureMapTables, detail: &TreasureMapDetailBin) -> Vec<GroupId> {
     let mut groups = Vec::new();
     for (index, bin) in detail.regions.iter().enumerate() {
@@ -917,7 +915,7 @@ fn bonus_info(
     }
 }
 
-/// Official reads the schedule's `PLAYER_LEVEL_GREATER`; the entry's open conds stand in.
+/// The schedule's `PLAYER_LEVEL_GREATER` is not read; the entry's open conds stand in.
 fn min_open_level(world: &World, player: Entity, activity: ActivityId) -> u32 {
     let record = world
         .get::<Activities>(player)
@@ -1201,14 +1199,14 @@ mod tests {
         let player = harness.player;
         let token = AppliedVirtual::TreasureMapToken.item_id();
         let kind = PlayerEventKind::ItemsObtained {
-            items: vec![open_shen_player_core::item::ObtainedItem {
+            items: vec![item::ObtainedItem {
                 item_id: token,
                 count: 8,
                 guid: None,
                 new: false,
                 by_overflow_transform: false,
             }],
-            reason: open_shen_proto::game::ActionReasonType::TREASURE_MAP_SPOT_TOKEN,
+            reason: ActionReasonType::TREASURE_MAP_SPOT_TOKEN,
         };
         let uid = UID;
 

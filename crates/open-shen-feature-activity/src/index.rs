@@ -17,7 +17,7 @@ pub struct ActivityIndex {
     watchers: BTreeMap<u32, ActivityId>,
     dungeons: BTreeMap<DungeonId, Vec<ActivityId>>,
     conds: BTreeMap<ActivityCondId, Vec<ActivityId>>,
-    /// Official `activity_cond_set_map`, plus blossom pairs for an activity the group table lacks.
+    /// The cond set map, plus blossom pairs for an activity the group table lacks.
     activity_conds: BTreeMap<ActivityId, Vec<ActivityCondId>>,
     /// Ascending score reward ids.
     score_rewards: BTreeMap<ActivityId, Vec<u32>>,
@@ -86,7 +86,7 @@ impl ActivityIndex {
     }
 }
 
-/// Official `isContainsWatcher` overrides of the kinds whose 7.2 rows list no such watcher.
+/// Watcher overrides of the kinds whose 7.2 rows list no such watcher.
 fn kind_watchers(data: &ResourcePack, row: &NewActivityRow) -> Vec<u32> {
     let tables = data.activity();
     match row.activity_type {
@@ -115,7 +115,7 @@ fn kind_watchers(data: &ResourcePack, row: &NewActivityRow) -> Vec<u32> {
     }
 }
 
-/// Official `rewriteNewActivityExcelConfig`; a group the table lacks reads as a cond id.
+/// A group the table lacks reads as a cond id.
 fn resolve_conds(tables: &ActivityTables, row: &NewActivityRow) -> Vec<ActivityCondId> {
     let mut conds = Vec::new();
     for &id in &row.cond_group {

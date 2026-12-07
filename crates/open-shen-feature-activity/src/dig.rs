@@ -1,4 +1,4 @@
-//! Official `DigActivity`'s searching targets, the one part its scripts write.
+//! Dig searching targets, the one part its scripts write.
 
 use std::collections::BTreeMap;
 
@@ -9,11 +9,10 @@ use open_shen_types::{GroupId, Vec3};
 use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 
-/// Official `searching_target_map_` by group link bundle: never saved, as official keeps it.
+/// Searching targets by group link bundle: never saved.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct DigTargets(pub BTreeMap<u32, DigTarget>);
 
-/// Official `DigActivity::SearchingTarget`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DigTarget {
     pub group: GroupId,
@@ -24,12 +23,11 @@ pub struct DigTarget {
     pub center: Vec3,
 }
 
-/// Official `findOpenningActivity<DigActivity>`.
 pub fn opening_dig(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::Dig).map(|(activity, _)| activity)
 }
 
-/// Official `setSearchingTarget`'s write; false when the bundle already holds that gadget.
+/// Writes a searching target; false when the bundle already holds that gadget.
 pub fn set_target(world: &mut World, player: Entity, bundle_id: u32, target: DigTarget) -> bool {
     let targets = world.get::<DigTargets>(player);
     let held = targets.and_then(|targets| targets.0.get(&bundle_id));

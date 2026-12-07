@@ -1,4 +1,4 @@
-//! Official `GearActivity`: gear levels and the jigsaw picture that counts the quest content.
+//! Gear levels and the jigsaw picture that counts the quest content.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
@@ -27,10 +27,10 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Gear)
 };
 
-/// Official `onGearActivityFinishPlayGearReq` refuses more columns than this.
+/// More columns than this are refused when a gear play finishes.
 const MAX_GEAR_COLUMNS: usize = 15;
 
-/// Official `play_start_time_` and `last_finish_time_`: never saved, as official keeps them.
+/// The play start and last finish times: never saved.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GearPlay {
     /// 0 while no play runs.
@@ -47,7 +47,7 @@ pub struct GearFinish {
     pub columns: Vec<Option<u32>>,
 }
 
-/// Official `execAction`'s `OPEN_GEAR_STAGE`: each level `tryopenStage`, then the info.
+/// `OPEN_GEAR_STAGE`: each level's stage opens, then the info.
 pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityId, levels: &[u32]) {
     let Some(mut detail) = read_detail::<GearDetailBin>(world, player, activity) else {
         return;
@@ -64,7 +64,6 @@ pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityI
     send_info(world, player, activity);
 }
 
-/// Official `onGearActivityStartPlayGearReq`.
 pub fn start_play_gear(world: &mut World, player: Entity, level_id: u32) -> Result<(), Retcode> {
     let (activity, detail) = opening(world, player)?;
     if !rows(world).levels.contains(level_id) || !level(&detail, level_id).is_open {
@@ -77,7 +76,6 @@ pub fn start_play_gear(world: &mut World, player: Entity, level_id: u32) -> Resu
     Ok(())
 }
 
-/// Official `onGearActivityFinishPlayGearReq`.
 pub fn finish_play_gear(
     world: &mut World,
     player: Entity,
@@ -141,7 +139,6 @@ pub(crate) fn on_finish_play_gear(
     }
 }
 
-/// Official `onGearActivityStartPlayPictureReq`.
 pub fn start_play_picture(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let (_, detail) = opening(world, player)?;
     if !detail.picture.is_some_and(|picture| picture.is_open) {
@@ -153,7 +150,6 @@ pub fn start_play_picture(world: &mut World, player: Entity) -> Result<(), Retco
     Ok(())
 }
 
-/// Official `onGearActivityFinishPlayPictureReq`.
 pub fn finish_play_picture(
     world: &mut World,
     player: Entity,
@@ -181,7 +177,7 @@ pub fn finish_play_picture(
     detail.picture = Some(picture);
     write_detail(world, player, activity, &detail);
 
-    // Official returns here before clearing `play_start_time_`, so the play keeps running.
+    // Returns here before clearing the play start time, so the play keeps running.
     if is_success && trigger == 0 {
         debug!("gear {activity:?}: the jigsaw row has no quest state trigger");
         return Err(Retcode::FAIL);
@@ -208,7 +204,7 @@ pub(crate) fn on_finish_play_picture(
     let retcode = outcome.err().unwrap_or(Retcode::SUCC);
 
     GearActivityFinishPlayPictureRsp {
-        // Official echoes it only once it found an opening gear.
+        // Echoed only once an opening gear was found.
         is_success: req.is_success && retcode != Retcode::ACTIVITY_CLOSE,
         retcode: retcode.0,
         ..GearActivityFinishPlayPictureRsp::default()
@@ -242,12 +238,12 @@ fn finish_level(
     }
 }
 
-/// Official `GearFinishStageWatcher`: `param[0]` the level.
+/// `param[0]` the level.
 fn level_step(config: &WatcherConfig, level_id: &u32) -> Option<Step> {
     (config.param(0) == Some(*level_id)).then_some(Step::Add(1))
 }
 
-/// Official `tryopenStage`; false only for a level with no row.
+/// False only for a level with no row.
 fn try_open_level(
     world: &World,
     player: Entity,
@@ -274,7 +270,7 @@ fn try_open_level(
     true
 }
 
-/// Official `findGearCntByLevelIdAndGearId` against the placed gears, each known.
+/// The placed gears against the gear counts of the level, each known.
 fn gears_fit(tables: &GearTables, level_id: u32, columns: &[Option<u32>]) -> bool {
     let mut placed = std::collections::BTreeMap::<u32, u32>::new();
     for &gear_id in columns.iter().flatten() {
@@ -289,7 +285,7 @@ fn gears_fit(tables: &GearTables, level_id: u32, columns: &[Option<u32>]) -> boo
         .all(|(gear_id, count)| count <= tables.gear_count(level_id, gear_id))
 }
 
-/// Official `toClient`: every level row with its open day's begin, then the picture.
+/// Every level row with its open day's begin, then the picture.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<GearDetailBin>(world, player, activity)?;
     let begin = world.get::<Activities>(player)?.get(activity)?.begin;
@@ -321,7 +317,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official's handlers answer `ACTIVITY_CLOSE` (860) when no gear is opening.
+/// The handlers answer `ACTIVITY_CLOSE` (860) when no gear is opening.
 fn opening(world: &World, player: Entity) -> Result<(ActivityId, GearDetailBin), Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::Gear);
     let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;

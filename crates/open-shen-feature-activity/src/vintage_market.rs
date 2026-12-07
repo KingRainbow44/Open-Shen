@@ -1,4 +1,4 @@
-//! Official `VintageActivity`'s market: bargains, coins, deliveries, npc events and dividends.
+//! Vintage market: bargains, coins, deliveries, npc events and dividends.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,30 +26,29 @@ use crate::proto::{VintageBargainBin, VintageDetailBin, VintageDividendBin};
 use crate::record::{Activities, read_detail, write_detail};
 use crate::vintage_store::{self, check_market, open_market};
 
-/// Official `ITEM_VIRTUAL_VINTAGE_POPULARITY` and market coins A, B and C, never in the bag.
+/// `ITEM_VIRTUAL_VINTAGE_POPULARITY` and market coins A, B and C, never in the bag.
 const POPULARITY: u32 = 147;
 pub(crate) const COIN_A: u32 = 148;
 pub(crate) const COIN_B: u32 = 149;
 pub(crate) const COIN_C: u32 = 150;
 const COINS: [u32; 4] = [POPULARITY, COIN_A, COIN_B, COIN_C];
-/// Official `VintageMarketDividendResult`.
 const DIVIDEND_OVER_LIMIT: u32 = 1;
 const DIVIDEND_STORE_FINISHED: u32 = 2;
 const DIVIDEND_PAID: u32 = 3;
 
-/// Official `sendDividendByOfflineOp`: the helper's share, an offline op the game seam delivers.
+/// The helper's share, an offline op the game seam delivers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SendVintageDividend {
     pub from: Uid,
     pub to: Uid,
     pub schedule_id: u32,
-    /// Official `max_length`: the const row's `helpRewardCountLimit`.
+    /// The max length: the const row's `helpRewardCountLimit`.
     pub max_length: u32,
 }
 
 impl Intent for SendVintageDividend {}
 
-/// Official `onBargainFinishEvent`: a win prices the quest item left, a loss the fail coin.
+/// A win prices the quest item left, a loss the fail coin.
 pub(crate) fn on_bargain_finished(world: &mut World, event: &BargainFinished) {
     let Some((player, activity)) = opening_vintage(world, event.uid) else {
         return;
@@ -76,7 +75,7 @@ pub(crate) fn on_bargain_finished(world: &mut World, event: &BargainFinished) {
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `onFinishParentQuestEvent`: the bargain's coin, once, after the bargain finished.
+/// The bargain's coin, once, after the bargain finished.
 pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state != ParentQuestState::Finished {
         return;
@@ -116,7 +115,7 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     send_coin_info(world, player, activity);
 }
 
-/// Official `checkAddVirtualItem` for items 147 to 150, run by player-core's `check_grant`.
+/// The add check for items 147 to 150, run by player-core's `check_grant`.
 pub(crate) fn check_coins(
     world: &World,
     player: Entity,
@@ -132,7 +131,7 @@ pub(crate) fn check_coins(
     Ok(())
 }
 
-/// Official `addVirtualItem`'s coins; a grant nobody checked drops what `check_coins` refuses.
+/// Adds the coins; a grant nobody checked drops what `check_coins` refuses.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;
@@ -169,7 +168,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     send_coin_info(world, player, activity);
 }
 
-/// Official `VintageMarketCoinAChangeEvent`, raised on every coin A change.
+/// Raised on every coin A change.
 pub(crate) fn report_coin_a(world: &mut World, player: Entity, total: u32) {
     let kind = WatcherTriggerType::VintageMarketCoinA;
     watcher::report_with(world, player, kind, &total, coin_a_step);
@@ -188,7 +187,7 @@ pub(crate) fn on_deliver(
     }
 }
 
-/// Official `marketDeliverItem`: each item once, within what the trader still asks and held.
+/// Each item once, within what the trader still asks and held.
 fn deliver(
     world: &mut World,
     player: Entity,
@@ -239,7 +238,7 @@ fn deliver(
     Ok(())
 }
 
-/// Official `trader_item_info_map`: by item, what the trader asks and its coin A price.
+/// By item, what the trader asks and its coin A price.
 fn trader_demands(data: &ResourcePack, trader_id: u32) -> BTreeMap<u32, (u32, u32)> {
     let mut demands = BTreeMap::new();
     for deal in data.activity().vintage_deals.iter() {
@@ -255,7 +254,7 @@ fn trader_demands(data: &ResourcePack, trader_id: u32) -> BTreeMap<u32, (u32, u3
     demands
 }
 
-/// Official `onCompleteTalkEvent`: an open npc event's branch talk pays it and unlocks strategies.
+/// An open npc event's branch talk pays it and unlocks strategies.
 pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
     let Some((player, activity)) = opening_vintage(world, event.uid) else {
         return;
@@ -301,11 +300,11 @@ pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
         }
         Err(error) => warn!("vintage npc event {event_id} paid nothing: {error}"),
     }
-    // Official also sends `VintageMarketNpcEventFinishNotify`, which base gives no command.
+    // `VintageMarketNpcEventFinishNotify` is not sent, since base gives no command.
     send_info(world, player, activity);
 }
 
-/// Official `sendDividendByOfflineOp`, for the helper of a settle.
+/// Sends the dividend by offline op, for the helper of a settle.
 pub(crate) fn send_dividend(
     world: &mut World,
     player: Entity,
@@ -327,7 +326,7 @@ pub(crate) fn send_dividend(
     request(world, dividend);
 }
 
-/// Official `onOfflineOpExec`: a friend's settle with this player's help pays coin A, to a limit.
+/// A friend's settle with this player's help pays coin A, to a limit.
 pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_id: u32) {
     let Some(activity) = crate::vintage::opening_vintage(world, player) else {
         debug!("vintage dividend from {from} dropped: no vintage is open");
@@ -389,7 +388,7 @@ pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_i
 
     if let Some(total) = paid {
         report_coin_a(world, player, total);
-        // Official also sends `VintageMarketDividendFinishNotify`, which base gives no command.
+        // `VintageMarketDividendFinishNotify` is not sent, since base gives no command.
         send_coin_info(world, player, activity);
     }
     update_record_conds(world, player, activity, Notify::Send);
@@ -401,7 +400,7 @@ pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTre
     detail.map(|detail| detail.coins).unwrap_or_default()
 }
 
-/// Official `NEW_ACTIVITY_COND_VINTAGE_MARKET_COIN_A`: coin A at least `param[0]`.
+/// Coin A at least `param[0]`.
 pub(crate) fn coin_a_met(detail: &VintageDetailBin, item: &ActivityCondItem) -> bool {
     let least = item
         .params
@@ -414,7 +413,7 @@ pub(crate) fn coin_a_met(detail: &VintageDetailBin, item: &ActivityCondItem) -> 
     least <= detail.coins.get(&COIN_A).copied().unwrap_or(0)
 }
 
-/// Official `marketToClient`; the 7.2 message keeps three of its fields.
+/// The 7.2 message keeps three of its fields.
 pub(crate) fn market_info(data: &ResourcePack, detail: &VintageDetailBin) -> VintageMarketInfo {
     let market = detail.market.clone().unwrap_or_default();
     let mut traders: BTreeMap<u32, VintageMarketTraderInfo> = BTreeMap::new();
@@ -464,7 +463,7 @@ pub(crate) fn market_info(data: &ResourcePack, detail: &VintageDetailBin) -> Vin
         prev_coin_c_num: market.prev_coin_c,
         is_strategy_module_open: market.strategy_module_open,
         is_help_module_open: market.help_module_open,
-        // Official's own reading: true once no cooldown is set or it has run out.
+        // True once no cooldown is set or it has run out.
         is_help_in_cd: next_help == 0 || next_help <= round,
         store_round_income_list: market.round_incomes.clone(),
         help_skill_id: market.help_skill,
@@ -481,7 +480,7 @@ fn opening_vintage(world: &World, uid: Uid) -> Option<(Entity, ActivityId)> {
     Some((player, activity))
 }
 
-/// Official `VintageMarketCoinAWatcher`: `param[0]` the least coin A total.
+/// `param[0]` the least coin A total.
 fn coin_a_step(config: &WatcherConfig, total: &u32) -> Option<Step> {
     let least = config.param(0)?;
     (*total >= least).then_some(Step::Add(1))

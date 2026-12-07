@@ -1,4 +1,4 @@
-//! Official `MistTrialActivity`: its levels, the entry checks and the gallery settle record.
+//! Its levels, the entry checks and the gallery settle record.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,7 +34,7 @@ use crate::proto::{MistTrialBestAvatarBin, MistTrialDetailBin, MistTrialLevelBin
 use crate::record::{Activities, read_detail, write_detail};
 use crate::send_to;
 
-/// Official's select avatar vec size limit, a team's four.
+/// The select avatar list size limit, a team's four.
 const MAX_PICKS: usize = 4;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
@@ -45,7 +45,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Misttrial)
 };
 
-/// Official `MistTrialSelectAvatarIndex`, in request order.
+/// The selected avatar indices, in request order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MistTrialPick {
     /// An `ActivityMistTrialAvatarDataExcelConfigData` id.
@@ -62,23 +62,21 @@ pub enum MistTrialLend {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MistTrialSettle {
-    /// Official `GALLERY_STOP_LUA_INTERRUPT_SUCCESS`.
     pub success: bool,
     pub duration_s: u32,
     /// The lent team, as the settle notify shows it.
     pub team: Vec<MistTrialBestAvatar>,
-    /// Official `getMistTrialStrongestBlow`, from the dungeon's fight statistics.
+    /// The strongest blow, from the dungeon's fight statistics.
     pub strongest_blow: u32,
     /// The avatar that dealt it, none when it is no longer held.
     pub best_hit: Option<MistTrialBestAvatar>,
-    /// Official `getMistTrialDamageBeared`.
     pub damage_borne: u32,
     pub burst_count: u32,
-    /// Official `getMistTrialElementReactionCount`, by reaction code.
+    /// The element reaction count, by reaction code.
     pub reaction_counts: BTreeMap<u32, u32>,
 }
 
-/// Official `MistTrialStatUpdateEvent`: one stat of a mist trial dungeon moved for the player.
+/// One stat of a mist trial dungeon moved for the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StatDelta {
     pub dungeon: DungeonId,
@@ -86,14 +84,14 @@ pub struct StatDelta {
     pub delta: u32,
 }
 
-/// Official `FinishMistTrialDungeonEvent`: a won dungeon and the player's stat values.
+/// A won dungeon and the player's stat values.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FinishedWithStats {
     pub dungeon: DungeonId,
     pub stats: BTreeMap<u32, u32>,
 }
 
-/// Official `OrderingType`, `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`'s `param[3]`.
+/// The ordering type, `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT`'s `param[3]`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum StatOrdering {
     Less,
@@ -128,14 +126,14 @@ impl StatOrdering {
     }
 }
 
-/// Official `success_times == 1`: a first win replaces every held best.
+/// A first win replaces every held best.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Win {
     First,
     Repeat,
 }
 
-/// Official `is_shortest_duration` and the best hit's test: which bests a win replaces.
+/// The shortest-duration flag and the best hit's test: which bests a win replaces.
 #[derive(Clone, Copy, Debug)]
 struct Beaten {
     shortest: bool,
@@ -150,7 +148,7 @@ pub(crate) struct Held {
     pub foreign_trials: BTreeSet<AvatarId>,
 }
 
-/// Official `findOpenningActivity<MistTrialActivity>`: an opening `MISTTRIAL` record's schedule.
+/// An opening `MISTTRIAL` record's schedule.
 pub fn opening_schedule(world: &World, player: Entity) -> Option<ActivityScheduleId> {
     let activities = world.get::<Activities>(player)?;
     let data = world.resource::<GameData>().0.clone();
@@ -168,7 +166,7 @@ pub fn opening_schedule(world: &World, player: Entity) -> Option<ActivitySchedul
         .map(|(_, record)| record.schedule_id)
 }
 
-/// Official `findLevelIdByScheduleIdAndDungeonId`, then the level row by its id.
+/// The level id by schedule id and dungeon id, then the level row by its id.
 pub fn level(
     data: &ResourcePack,
     schedule: ActivityScheduleId,
@@ -180,7 +178,7 @@ pub fn level(
         .find(|row| row.schedule_id == schedule.0 && row.dungeon_id == dungeon)
 }
 
-/// Official `onMistTrialSelectAvatarAndEnterDungeonReq`'s checks; `owner` is the world's.
+/// The checks of selecting avatars and entering the dungeon; `owner` is the world's.
 pub fn start_mist_trial(
     world: &World,
     player: Entity,
@@ -210,7 +208,7 @@ pub fn start_mist_trial(
     })
 }
 
-/// Official `isTrialLevelOpen`; `None` (no level execs) lets the row's `openDay` stand in.
+/// Whether the trial level is open; `None` (no level execs) lets the row's `openDay` stand in.
 fn is_open(level: &ActivityMistTrialLevelRow, day: u32, opened: Option<&[u32]>) -> bool {
     match opened {
         Some(opened) => opened.contains(&level.id),
@@ -246,7 +244,7 @@ fn carries_level_exec<'a>(rows: impl IntoIterator<Item = &'a ActivityCondRow>) -
     execs.any(|exec| exec.exec_type == level_exec)
 }
 
-/// Official `OPEN_MIST_TRIAL_DUNGEON_CHALLENGE`: `openLevel` each, then the info; a foreign stops.
+/// `OPEN_MIST_TRIAL_DUNGEON_CHALLENGE`: each level opens, then the info; a foreign one stops.
 pub(crate) fn open_levels(world: &mut World, player: Entity, activity: ActivityId, levels: &[u32]) {
     let Some(schedule) = world
         .get::<Activities>(player)
@@ -391,7 +389,7 @@ pub(crate) fn check_picks(
     picks.iter().map(lend).collect()
 }
 
-/// Official `mist_trial_avatar_id_map`: the level's picks of its own schedule with a trial row.
+/// The level's picks of its own schedule with a trial row.
 fn level_trials(
     data: &ResourcePack,
     level: &ActivityMistTrialLevelRow,
@@ -411,7 +409,7 @@ fn level_trials(
         .collect()
 }
 
-/// Official `settleExhibitonData`'s level record, then `sendMistTrialSettleNotify`.
+/// The level record of the exhibition data, then the settle notify.
 pub fn gallery_settled(
     world: &mut World,
     player: Entity,
@@ -461,7 +459,7 @@ pub fn gallery_settled(
     send_to(world, player, notify);
 }
 
-/// Official `success_times == 1`, or a record older than the dungeon's success count, still 0.
+/// A single success, or a record older than the dungeon's success count, still counts 0.
 fn win_of(world: &World, player: Entity, dungeon: DungeonId, record: &MistTrialLevelBin) -> Win {
     let success = ExhibitionServerTrigger::MistTrialSuccess;
     let unseen = exhibition::server_accumulable_unset(world, player, dungeon.0, success);
@@ -472,7 +470,7 @@ fn win_of(world: &World, player: Entity, dungeon: DungeonId, record: &MistTrialL
     }
 }
 
-/// Official `settleExhibitonData`'s writes; a key naming no id tests against the record instead.
+/// The exhibition writes; a key naming no id tests against the record instead.
 fn settle_exhibitions(
     world: &mut World,
     player: Entity,
@@ -513,7 +511,7 @@ fn settle_exhibitions(
     Beaten { shortest: beat_shortest, strongest_blow: beat_blow }
 }
 
-/// Official `onMistTrialDungeonSettle`: an open level's try, then a win's stats to the watchers.
+/// An open level's try, then a win's stats to the watchers.
 pub fn dungeon_settled(
     world: &mut World,
     player: Entity,
@@ -546,20 +544,20 @@ pub fn dungeon_settled(
     }
 }
 
-/// Official `triggerMistTrialStatUpdate` for `DUNGEON_MIST_TRIAL_STAT`.
+/// The mist trial stat update for `DUNGEON_MIST_TRIAL_STAT`.
 pub fn report_stat(world: &mut World, player: Entity, delta: StatDelta) {
     let kind = WatcherTriggerType::DungeonMistTrialStat;
     watcher::report_with(world, player, kind, &delta, stat_step);
 }
 
-/// Official `MistTrialDungeonStatWatcher`: `param[0]` the dungeon, `param[1]` the stat.
+/// `param[0]` the dungeon, `param[1]` the stat.
 fn stat_step(config: &WatcherConfig, delta: &StatDelta) -> Option<Step> {
     let matches =
         config.param(0) == Some(delta.dungeon.0) && config.param(1) == Some(delta.stat_id);
     matches.then_some(Step::Add(delta.delta))
 }
 
-/// Official `FinishDungeonMistTrialStatWatcher`: dungeon, stat, value, then `OrderingType`.
+/// Dungeon, stat, value, then `OrderingType`.
 fn finish_stat_step(config: &WatcherConfig, finished: &FinishedWithStats) -> Option<Step> {
     if config.param(0) != Some(finished.dungeon.0) {
         return None;
@@ -590,12 +588,12 @@ fn from_bin(bin: &MistTrialBestAvatarBin) -> MistTrialBestAvatar {
     }
 }
 
-/// An empty avatar when none is kept, as official always fills the field.
+/// An empty avatar when none is kept, so the field is always filled.
 fn best_hit(bin: Option<&MistTrialBestAvatarBin>) -> MistTrialBestAvatar {
     bin.map(from_bin).unwrap_or_default()
 }
 
-/// Official `toClient`: every level row of the record's schedule.
+/// Every level row of the record's schedule.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let (schedule, begin) = (record.schedule_id, record.begin);
@@ -1271,7 +1269,7 @@ mod tests {
             *slot = param.into();
         }
         WatcherConfig {
-            trigger: open_shen_resources::TypeName::Known(trigger),
+            trigger: TypeName::Known(trigger),
             params: slots,
             progress: 1,
         }

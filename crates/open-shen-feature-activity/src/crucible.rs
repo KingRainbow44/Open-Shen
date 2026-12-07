@@ -1,4 +1,4 @@
-//! Official `CrucibleActivity`: the best won Crucible battle and the players who fought it.
+//! The best won Crucible battle and the players who fought it.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::profile::Profile;
@@ -20,10 +20,10 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Crucible)
 };
 
-/// Official `GadgetCruciblePlay::getPlayType`, the only battle the activity records.
+/// The crucible play type, the only battle the activity records.
 const CRUCIBLE_PLAY_TYPE: u32 = 1;
 
-/// Official `MpPlayBattleSettleEvent` as `onMpPlayBattleSettleEvent` reads it.
+/// The multiplayer play settle event, as the activity reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CrucibleSettle {
     pub play_type: u32,
@@ -35,7 +35,7 @@ pub struct CrucibleSettle {
     pub uids: Vec<Uid>,
 }
 
-/// Official `onMpPlayBattleSettleEvent`: a won Crucible battle replaces each record it beats.
+/// A won Crucible battle replaces each record it beats.
 pub fn battle_settled(world: &mut World, player: Entity, settle: &CrucibleSettle) {
     if settle.play_type != CRUCIBLE_PLAY_TYPE || !settle.is_win {
         return;
@@ -68,7 +68,7 @@ pub fn battle_settled(world: &mut World, player: Entity, settle: &CrucibleSettle
     }
 }
 
-/// Official's record test: none kept, a higher world level, or the same level done faster.
+/// The record test: none kept, a higher world level, or the same level done faster.
 fn beats(record: &CrucibleDetailBin, settle: &CrucibleSettle) -> bool {
     let same_level = settle.battle_world_level == record.battle_world_level;
 
@@ -77,7 +77,7 @@ fn beats(record: &CrucibleDetailBin, settle: &CrucibleSettle) -> bool {
         || (same_level && settle.cost_time < record.cost_time)
 }
 
-/// Official `findPlayerPtr` in the world: a player no longer in it is left out.
+/// A player no longer in the world is left out.
 fn battle_uid(world: &World, uid: Uid) -> Option<CrucibleBattleUidBin> {
     let player = world.resource::<PlayerIndex>().get(uid)?;
     let profile = world.get::<Profile>(player).cloned().unwrap_or_default();
@@ -91,7 +91,7 @@ fn battle_uid(world: &World, uid: Uid) -> Option<CrucibleBattleUidBin> {
     })
 }
 
-/// Official `toClient`: the record, then the target of the player's Crucible play if it has one.
+/// The record, then the target of the player's Crucible play if it has one.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = read_detail::<CrucibleDetailBin>(world, player, activity)?;
     let target = (mp_play_reads(world).target_pos)(world, player, CRUCIBLE_PLAY_TYPE);

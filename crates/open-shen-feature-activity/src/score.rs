@@ -1,4 +1,4 @@
-//! Activity scores and their reward rows (official `takeScoreReward`, `takeAllScoreRewards`).
+//! Activity scores and their reward rows: taking one and taking all.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason};
@@ -14,7 +14,7 @@ use crate::info::send_info;
 use crate::record::{Activities, ActivityRecord};
 use crate::watcher;
 
-/// Official `addScoreWithLimit`: nothing past the limit, 0 before one is set; returns the add.
+/// Nothing past the limit, 0 before one is set; returns the add.
 pub fn add_score(world: &mut World, player: Entity, activity: ActivityId, amount: u32) -> u32 {
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return 0;
@@ -38,7 +38,7 @@ pub fn add_score(world: &mut World, player: Entity, activity: ActivityId, amount
     added
 }
 
-/// Official `SET_SCORE_LIMIT`: the limit row's value; an unknown row changes nothing.
+/// The limit row's value; an unknown row changes nothing.
 pub(crate) fn set_score_limit(world: &mut World, player: Entity, activity: ActivityId, row: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(limit) = data.activity().score_limits.get(row) else {
@@ -67,7 +67,7 @@ pub fn add_score_by_gm(
     Ok(add_score(world, player, activity, amount))
 }
 
-/// Official GM `SETSCORELIMIT` (`setScoreLimitByGm`): the raw limit on an opening record.
+/// GM `SETSCORELIMIT`: the raw limit on an opening record.
 pub fn set_score_limit_by_gm(
     world: &mut World,
     player: Entity,
@@ -162,7 +162,7 @@ fn open_record(
     record.cloned().ok_or(Retcode::ACTIVITY_CLOSE)
 }
 
-/// One bag check over every row (official `checkGrantRewards`), then pay, mark and notify.
+/// One bag check over every row, then pay, mark and notify.
 fn grant(
     world: &mut World,
     player: Entity,
@@ -207,7 +207,6 @@ fn grant(
     Ok(())
 }
 
-/// Official `getRewardItemLimitTypeByActivityId`.
 pub(crate) fn reward_item_limit(data: &ResourcePack, activity: ActivityId) -> ItemLimitType {
     let tables = data.activity();
     let row = tables.activities.get(activity.0);

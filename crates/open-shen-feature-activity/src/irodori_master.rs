@@ -1,4 +1,4 @@
-//! Official `IrodoriActivity`'s master galleries: the start checks, the cutscene flag, the settle.
+//! Irodori master galleries: the start checks, the cutscene flag, the settle.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
@@ -14,7 +14,7 @@ use crate::proto::{IrodoriDetailBin, IrodoriMasterDetailBin};
 use crate::record::{read_detail, write_detail};
 use crate::vintage::insert_sorted;
 
-/// Official `master_gallery_id_` and `master_level_id_`; never saved.
+/// Never saved.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CurrentMasterGallery {
     pub gallery_id: u32,
@@ -32,7 +32,7 @@ pub struct MasterStart {
     pub is_cg_viewed: bool,
 }
 
-/// Official `IrodoriMasterGallery::onStop`'s result, for the activity.
+/// The master gallery's stop result, for the activity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MasterSettled {
     pub gallery_id: u32,
@@ -40,11 +40,10 @@ pub struct MasterSettled {
     pub difficulty: u32,
     pub is_finish: bool,
     pub finish_time_s: u32,
-    /// Official `getSettleReason` 1, 3 or 4: a finish, a death or a timeout, not an interrupt.
+    /// Settle reason 1, 3 or 4: a finish, a death or a timeout, not an interrupt.
     pub is_attempt: bool,
 }
 
-/// Official `IrodoriMasterLevelEvent`.
 struct MasterLevelEvent {
     level_id: u32,
     difficulty: u32,
@@ -52,7 +51,7 @@ struct MasterLevelEvent {
     finish_time_s: u32,
 }
 
-/// Official `startIrodoriMasterGallery`'s checks up to the scene, which the seam makes.
+/// The start checks up to the scene, which the seam makes.
 pub fn start_master(
     world: &World,
     player: Entity,
@@ -85,7 +84,7 @@ pub fn start_master(
     })
 }
 
-/// Official `isIrodoriMasterDetailLevelCanStart`: 1 and 2 always, a later one past its previous.
+/// 1 and 2 always, a later one past its previous.
 fn can_start(detail: &IrodoriDetailBin, level_id: u32, difficulty: u32) -> bool {
     if difficulty == 1 || difficulty == 2 {
         return true;
@@ -143,7 +142,7 @@ pub fn master_gallery_started(
     send_info(world, player, activity);
 }
 
-/// Official `isCurrentIrodoriMasterGallery`, behind its handler's open Irodori check.
+/// Whether this is the current master gallery, behind its handler's open Irodori check.
 pub fn is_current_master(world: &World, player: Entity, gallery_id: u32, level_id: u32) -> bool {
     let running = CurrentMasterGallery { gallery_id, level_id };
     let current = world.get::<CurrentMasterGallery>(player);
@@ -151,7 +150,7 @@ pub fn is_current_master(world: &World, player: Entity, gallery_id: u32, level_i
     opening_irodori(world, player).is_ok() && current == Some(&running)
 }
 
-/// Official `onIrodoriMasterGalleryCgEnd`'s flag; no info goes out, as official.
+/// The cutscene end flag; no info goes out.
 pub fn mark_master_cg_viewed(world: &mut World, player: Entity, level_id: u32) {
     let Ok(activity) = opening_irodori(world, player) else {
         return;
@@ -169,7 +168,7 @@ pub fn mark_master_cg_viewed(world: &mut World, player: Entity, level_id: u32) {
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `onStop`'s activity half: the finish recorded, the running gallery cleared, watchers.
+/// The activity half of the stop: the finish recorded, the running gallery cleared, watchers.
 pub fn master_settled(world: &mut World, player: Entity, settled: &MasterSettled) {
     let Ok(activity) = opening_irodori(world, player) else {
         return debug!(
@@ -200,7 +199,7 @@ pub fn master_settled(world: &mut World, player: Entity, settled: &MasterSettled
     }
 }
 
-/// Official `recordIrodoriMasterFinishData`: the first finish, then the least time.
+/// The first finish, then the least time.
 fn record_finish(world: &mut World, player: Entity, activity: ActivityId, settled: &MasterSettled) {
     let mut detail = read_detail::<IrodoriDetailBin>(world, player, activity).unwrap_or_default();
     let Some(held) = held_mut(&mut detail, settled.level_id, settled.difficulty) else {
@@ -229,7 +228,7 @@ fn report(world: &mut World, player: Entity, event: &MasterLevelEvent) {
     watcher::report_with(world, player, kind, event, master_step);
 }
 
-/// Official `IrodoriFinishMasterStageWatcher`: level, least difficulty, finish, time limit.
+/// Level, least difficulty, finish, time limit.
 fn master_step(config: &WatcherConfig, event: &MasterLevelEvent) -> Option<Step> {
     let least = config.param(1).unwrap_or(0);
     if config.param(0) != Some(event.level_id) || event.difficulty < least {

@@ -1,4 +1,4 @@
-//! Official `ArenaChallengeActivity`'s level start checks and level finish match.
+//! Arena challenge level start checks and level finish match.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
@@ -34,7 +34,7 @@ pub struct ArenaLevel {
     pub arena_challenge_level: u32,
 }
 
-/// Official `related_challenge_map_`'s key: where a level's challenge runs.
+/// The key of where a level's challenge runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ArenaChallengeKey {
     pub scene_id: SceneId,
@@ -42,7 +42,7 @@ pub struct ArenaChallengeKey {
     pub index: u32,
 }
 
-/// Official `findOpenningActivity<ArenaChallengeActivity>`, else `ACTIVITY_CLOSE`.
+/// The open arena challenge activity, else `ACTIVITY_CLOSE`.
 pub fn opening_arena(
     world: &World,
     player: Entity,
@@ -58,7 +58,7 @@ pub fn is_arena(world: &World, activity: ActivityId) -> bool {
         .is_some_and(|row| row.activity_type == arena)
 }
 
-/// The level's gallery, after official's row, open day and extra level checks.
+/// The level's gallery, after the row, open day and extra level checks.
 pub fn level_gallery(
     world: &World,
     player: Entity,
@@ -90,7 +90,7 @@ pub fn level_gallery(
     Ok(row.gallery_id)
 }
 
-/// Official `findLevelByChallengeIndex`, through each level watcher's `TRIGGER_FINISH_CHALLENGE`.
+/// The level of a challenge index, through each level watcher's `TRIGGER_FINISH_CHALLENGE`.
 pub fn level_of_challenge(
     data: &ResourcePack,
     key: ArenaChallengeKey,
@@ -108,7 +108,7 @@ pub fn level_of_challenge(
     Some((ActivityScheduleId(row.schedule_id), level))
 }
 
-/// Official `onChallengeFinishEvent`'s match: the challenge is a level of the opening arena.
+/// The match: the challenge is a level of the opening arena.
 pub fn ends_opening_level(world: &World, player: Entity, key: ArenaChallengeKey) -> bool {
     let Ok((_, schedule)) = opening_arena(world, player) else {
         return false;
@@ -117,7 +117,7 @@ pub fn ends_opening_level(world: &World, player: Entity, key: ArenaChallengeKey)
     level_of_challenge(&data, key).is_some_and(|(level_schedule, _)| level_schedule == schedule)
 }
 
-/// Official `onChallengeFinishEvent`'s win: the first won level of the opening arena shows it.
+/// The win: the first won level of the opening arena shows it.
 pub fn level_won(world: &mut World, player: Entity, key: ArenaChallengeKey) {
     if !ends_opening_level(world, player, key) {
         return;
@@ -137,7 +137,7 @@ pub fn level_won(world: &mut World, player: Entity, key: ArenaChallengeKey) {
     send_info(world, player, activity);
 }
 
-/// Official `FinishAllArenaChallengeWatcherInScheduleWatcher`, on a won level of the opening arena.
+/// Finishes all arena challenge watchers of the schedule watcher, on a won level.
 pub fn report_level_won(world: &mut World, player: Entity, key: ArenaChallengeKey) {
     let Ok((_, opening)) = opening_arena(world, player) else {
         return;
@@ -170,7 +170,7 @@ fn all_watchers_finished_step(
     if watchers.is_empty() {
         watchers = level_watchers(&cx.world.resource::<GameData>().0, *schedule);
     }
-    // Official logs a schedule with no level row and moves nothing.
+    // A schedule with no level row moves nothing.
     if watchers.is_empty() {
         return None;
     }
@@ -181,7 +181,7 @@ fn all_watchers_finished_step(
     watchers.into_iter().all(finished).then_some(Step::Add(1))
 }
 
-/// Official `isWatcherFinished`; a live finished one counts too, its own event still queued.
+/// A live finished one counts too, its own event still queued.
 fn level_finished(world: &World, player: Entity, activity: ActivityId, id: u32) -> bool {
     let record = world
         .get::<Activities>(player)
@@ -200,7 +200,7 @@ fn level_watchers(data: &ResourcePack, schedule: ActivityScheduleId) -> Vec<u32>
     of_schedule.map(|row| row.watcher_id).collect()
 }
 
-/// Official's config check keeps only an outdoor finish: no dungeon and no challenge id.
+/// The config check keeps only an outdoor finish: no dungeon and no challenge id.
 fn finished_challenge(watcher: &ActivityWatcherRow) -> Option<ArenaChallengeKey> {
     let finish = TypeName::Known(WatcherTriggerType::FinishChallenge);
     if watcher.trigger_config.trigger != finish {
@@ -219,7 +219,7 @@ fn finished_challenge(watcher: &ActivityWatcherRow) -> Option<ArenaChallengeKey>
     })
 }
 
-/// Official `toClient`: the schedule's normal levels, each arena's open time, the first win.
+/// The schedule's normal levels, each arena's open time, the first win.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let (schedule, world_level) = (record.schedule_id, record.start_world_level);
@@ -256,7 +256,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     Some(Detail::ArenaChallengeInfo(detail))
 }
 
-/// Official `getLevelOpenTime`: the schedule's begin by open day, the arena id being the day.
+/// The schedule's begin by open day, the arena id being the day.
 fn level_open_time(
     world: &World,
     player: Entity,
@@ -272,7 +272,7 @@ fn level_open_time(
     Ok(begin_secs_by_open_day(arena_challenge_id, begin, rules).into())
 }
 
-/// Official `findNormalChallengeWatcherList`, each of them finished.
+/// Every normal challenge watcher, finished.
 fn normal_levels_finished(
     world: &World,
     player: Entity,

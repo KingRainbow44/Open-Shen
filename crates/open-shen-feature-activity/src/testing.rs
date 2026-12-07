@@ -218,7 +218,7 @@ pub(crate) const VAR_TAG: u32 = 119;
 pub(crate) const VAR_SALE: u32 = 8;
 /// Weapon 13419 at 2.0.
 pub(crate) const DOUBLE_SALE: u32 = 9;
-/// Weapon 11422 at 0.5, below official's floor of 1.
+/// Weapon 11422 at 0.5, below the floor of 1.
 pub(crate) const HALF_SALE: u32 = 11;
 pub(crate) const SALE_WEAPON: ItemId = ItemId(13_419);
 pub(crate) const HALF_SALE_WEAPON: ItemId = ItemId(11_422);
@@ -268,9 +268,9 @@ const PYRO_DEPOT: SkillDepotId = SkillDepotId(101);
 const ELECTRO_DEPOT: SkillDepotId = SkillDepotId(104);
 const AVATAR_WEAPON: ItemId = ItemId(11_301);
 
-/// Balloon gallery 1001's revive point, as official's row.
+/// Balloon gallery 1001's revive point.
 pub(crate) const FLEUR_FAIR_REVIVE: (GroupId, ConfigId) = (GroupId(133_003_795), ConfigId(795_002));
-/// A `SEA_LAMP_2_4`, official's Lantern Rite.
+/// A `SEA_LAMP_2_4`, the Lantern Rite.
 pub(crate) const LANTERN: u32 = 2010;
 /// 7.2's blessing activity.
 pub(crate) const BLESSING: u32 = 5016;
@@ -639,10 +639,10 @@ pub(crate) const POETRY_MAIN: MainQuestId = MainQuestId(72_691);
 pub(crate) const IRODORI_THEME_WATCHER: u32 = 12_012_303;
 pub(crate) const IRODORI_DUNGEON: DungeonId = DungeonId(7500);
 pub(crate) const IRODORI_HARD_DUNGEON: DungeonId = DungeonId(7504);
-/// Opens the Irodori's chess on `IRODORI_CHESS_DAY`, official cond 2012104.
+/// Opens the Irodori's chess on `IRODORI_CHESS_DAY`, cond 2012104.
 pub(crate) const COND_IRODORI_CHESS: u32 = 2_012_104;
 pub(crate) const IRODORI_CHESS_DAY: u32 = 3;
-/// Opens master level 1 on `IRODORI_MASTER_DAY`, official cond 2012108.
+/// Opens master level 1 on `IRODORI_MASTER_DAY`, cond 2012108.
 pub(crate) const COND_IRODORI_MASTER: u32 = 2_012_108;
 pub(crate) const IRODORI_MASTER_DAY: u32 = 5;
 /// Master level 1's gallery, group, point and trials, as 7.2's row.
@@ -3956,7 +3956,7 @@ pub(crate) struct Caught {
     pub ability_groups: Vec<ChangeActivityAbilityGroups>,
     pub rogue_diary_events: Vec<RaiseRogueDiaryEvent>,
     pub rogue_diary_buffs: Vec<ChangeRogueDiaryBuffs>,
-    /// What `GroupBundleReads` answers, standing in for 069's records.
+    /// What `GroupBundleReads` answers, standing in for the group link's records.
     pub held: BTreeSet<u32>,
     /// Each bundle `GroupBundleReads::unregister_now` dropped, in order.
     pub unregistered_now: Vec<u32>,
@@ -3966,10 +3966,10 @@ pub(crate) struct Caught {
     pub player_pos: Option<Vec3>,
     /// Each bundle's hint group variable; a bundle missing here has its group unloaded.
     pub hint_vars: BTreeMap<u32, i64>,
-    /// What `RegionSearchFinishReads` answers, standing in for 069's plays.
+    /// What `RegionSearchFinishReads` answers, standing in for the group link's plays.
     pub finished_plays: BTreeSet<u32>,
     pub finished_searches: BTreeSet<(u32, u32)>,
-    /// What `ScenePlayReads` answers, standing in for 071's records.
+    /// What `ScenePlayReads` answers, standing in for the mp play's records.
     pub activated_scene_plays: BTreeSet<u32>,
 }
 
@@ -4533,7 +4533,7 @@ impl Harness {
         bundles.map(|intent| intent.bundle_id).collect()
     }
 
-    /// What 069's `finish` leaves: the bundle no longer held, finished under `activity`, announced.
+    /// What the group link's `finish` leaves: bundle not held, finished under `activity`, announced.
     pub(crate) fn finish_bundle(&mut self, activity: u32, bundle_id: u32) {
         let mut caught = self.world.resource_mut::<Caught>();
         caught.held.remove(&bundle_id);
@@ -4543,7 +4543,7 @@ impl Harness {
         self.settle();
     }
 
-    /// What 069's progress leaves: the search finished, the play too when `play_done`, announced.
+    /// What the group link's progress leaves: search finished, play too when `play_done`, announced.
     pub(crate) fn finish_region_search(&mut self, play_id: u32, search_id: u32, play_done: bool) {
         let mut caught = self.world.resource_mut::<Caught>();
         caught.finished_searches.insert((play_id, search_id));

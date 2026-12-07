@@ -1,4 +1,4 @@
-//! Official `VintageActivity`'s booth: its opening, the collected decorations and their watcher.
+//! Vintage booth: its opening, the collected decorations and their watcher.
 
 use std::collections::BTreeMap;
 
@@ -17,7 +17,7 @@ use crate::info::send_info;
 use crate::proto::VintageDetailBin;
 use crate::record::{read_detail, write_detail};
 
-/// Official `execAction`'s `OPEN_VINTAGE_OPEN_BOOTH`: the booth opens, the info goes out.
+/// `OPEN_VINTAGE_OPEN_BOOTH`: the booth opens, the info goes out.
 pub(crate) fn open_booth(world: &mut World, player: Entity, activity: ActivityId) {
     let mut detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
     detail.booth_open = true;
@@ -26,22 +26,22 @@ pub(crate) fn open_booth(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
-/// What official's request has checked and counted before the activity's own checks.
+/// What the request has checked and counted before the activity's own checks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BoothDecoration {
     pub group_id: GroupId,
     pub gadget_config_id: u32,
-    /// Official `checkCustomTreeInfo`'s used item counts.
+    /// The used item counts of the custom tree.
     pub used_items: BTreeMap<ItemId, u32>,
     pub node_count: u32,
 }
 
-/// Official `onVintageDecorateBoothReq`'s first checks: the activity opening, content open.
+/// The first checks of decorating the booth: the activity opening, content open.
 pub fn check_content_open(world: &World, player: Entity) -> Result<(), Retcode> {
     opened_content(world, player).map(|_| ())
 }
 
-/// Official's schedule deco row, with the gadget's group in its `editGroupIdList`.
+/// The schedule deco row, with the gadget's group in its `editGroupIdList`.
 pub fn check_edit_group(world: &World, player: Entity, group_id: GroupId) -> Result<(), Retcode> {
     let (_, schedule) = opened_content(world, player)?;
     let data = &world.resource::<GameData>().0;
@@ -65,7 +65,7 @@ fn opened_content(
     Ok((activity, schedule))
 }
 
-/// Official `onVintageDecorateBoothReq` after its scene, entity and tree checks.
+/// Decorating the booth after its scene, entity and tree checks.
 pub fn decorate_booth(
     world: &mut World,
     player: Entity,
@@ -92,7 +92,6 @@ pub fn decorate_booth(
     Ok(())
 }
 
-/// Official `VintageBoothUsedItemData::toClient`.
 pub(crate) fn booth_data(detail: &VintageDetailBin) -> VintageBoothUsedItemData {
     VintageBoothUsedItemData {
         is_open: detail.booth_open,
@@ -101,7 +100,7 @@ pub(crate) fn booth_data(detail: &VintageDetailBin) -> VintageBoothUsedItemData 
     }
 }
 
-/// Official `VintageActivity::onObtainItemEvent`: booth furniture got while open adds up.
+/// Booth furniture got while open adds up.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;
@@ -131,20 +130,20 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 
     write_detail(world, player, activity, &detail);
-    // One report per item, as official raises one event per obtained item.
+    // One report per item: an event is raised per obtained item.
     let kind = WatcherTriggerType::VintageCollectDecorationNum;
     for total in totals {
         watcher::report_with(world, player, kind, &total, collect_step);
     }
 }
 
-/// Official `VintageDecorationCompleteWatcher`: `param[0]` the least node count.
+/// `param[0]` the least node count.
 fn decoration_step(config: &WatcherConfig, node_count: &u32) -> Option<Step> {
     let least = config.param(0)?;
     (*node_count >= least).then_some(Step::Add(1))
 }
 
-/// Official `VintageCollectDecorationNumWatcher`: `param[0]` the least collected count.
+/// `param[0]` the least collected count.
 fn collect_step(config: &WatcherConfig, collected: &u32) -> Option<Step> {
     let least = config.param(0)?;
     (*collected >= least).then_some(Step::Add(1))

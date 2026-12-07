@@ -1,4 +1,4 @@
-//! Cond meet and expire execs: official `BaseActivity::execAction` and `refreshAction`.
+//! Cond meet and expire execs, and the refresh actions.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
@@ -87,7 +87,7 @@ pub(crate) enum CondAction {
     SendMail(u32),
     /// A `NewActivityScoreLimitExcelConfigData` id.
     SetScoreLimit(u32),
-    /// Run by the activity's kind, official's per-kind `execAction` override.
+    /// Run by the activity's kind, which overrides the exec per kind.
     Kind(NewActivityActionType),
     OpenVintageBooth,
     /// A `FungusCultivateExcelConfigData` id.
@@ -120,7 +120,7 @@ pub(crate) enum CondAction {
     PhotoPositions(Vec<u32>, PhotoChange),
     /// A `MusicInfoConfigData` id.
     UnlockMusic(u32),
-    /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
+    /// The common content close, and the fleur fair's without its terrain reload.
     CloseContent,
     Aster(AsterExec),
     Bartender(BartenderExec),
@@ -156,7 +156,7 @@ pub(crate) enum CondAction {
     /// `GivingExcelConfigData` ids.
     ActivateGivings(Vec<u32>),
     DeactivateGivings(Vec<u32>),
-    /// Official `setCondDefaultState` on a cond of this activity.
+    /// Sets the default state of a cond of this activity.
     CondDefault {
         cond: ActivityCondId,
         state: CondActive,
@@ -170,7 +170,7 @@ pub(crate) enum CondAction {
         point: PointId,
         interaction: Interaction,
     },
-    /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
+    /// `FORBID_GROUP` and `ACTIVE_GROUP` are only logged.
     Nothing,
 }
 
@@ -186,7 +186,7 @@ pub(crate) enum ExecError {
     BadParams,
 }
 
-/// `Refresh` is official `onRefresh`: only the dynamic group execs run again.
+/// `Refresh` runs only the dynamic group execs again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Pass {
     Change,
@@ -368,7 +368,7 @@ pub(crate) fn met_actions(world: &World, player: Entity, activity: ActivityId) -
 }
 
 impl CondAction {
-    /// Official `refreshAction`'s types.
+    /// The refresh action types.
     fn replays(&self) -> bool {
         matches!(self, Self::LoadGroups(_) | Self::UnloadGroups(..))
     }
@@ -379,7 +379,7 @@ fn ids(params: &[String]) -> Result<Vec<u32>, ExecError> {
     params.iter().map(parse).collect()
 }
 
-/// `ids`, refusing an empty list as official does.
+/// `ids`, refusing an empty list.
 fn listed(params: &[String]) -> Result<Vec<u32>, ExecError> {
     let ids = ids(params)?;
     if ids.is_empty() {
@@ -389,7 +389,7 @@ fn listed(params: &[String]) -> Result<Vec<u32>, ExecError> {
     Ok(ids)
 }
 
-/// Official's `strToNum` loops skip a param that does not read; no param at all is refused.
+/// A param that does not read is skipped; no param at all is refused.
 fn readable(params: &[String]) -> Result<Vec<u32>, ExecError> {
     if params.is_empty() {
         return Err(ExecError::BadParams);
@@ -432,7 +432,7 @@ fn weather_area(params: &[String], state: AreaState) -> Result<CondAction, ExecE
     Ok(CondAction::WeatherArea { area, state })
 }
 
-/// `[group, suite]` or `[group, suite, scene]`; official refuses fewer than two.
+/// `[group, suite]` or `[group, suite, scene]`; fewer than two is refused.
 fn refresh_suite(params: &[String]) -> Result<CondAction, ExecError> {
     let group = GroupId(nth(params, 0)?);
     let suite = nth(params, 1)?;
@@ -489,7 +489,7 @@ fn cond_default(params: &[String]) -> Result<CondAction, ExecError> {
     Ok(CondAction::CondDefault { cond, state })
 }
 
-/// Each param `op:tag[:tag...]`, op 1 adding and 2 deleting; official skips any other op.
+/// Each param `op:tag[:tag...]`, op 1 adding and 2 deleting; any other op is skipped.
 fn tag_ops(params: &[String]) -> Result<Vec<(TagOp, u32)>, ExecError> {
     let mut ops = Vec::new();
     for param in params {
@@ -515,7 +515,7 @@ fn tag_ops(params: &[String]) -> Result<Vec<(TagOp, u32)>, ExecError> {
     Ok(ops)
 }
 
-/// Official `execOperateSceneTagVec`: per scene, adds then deletes; one rowless tag refuses all.
+/// Per scene, adds then deletes; one rowless tag refuses all.
 pub(crate) fn scene_tag_changes(
     ops: &[(TagOp, u32)],
     scene_of: impl Fn(u32) -> Option<SceneId>,
@@ -566,7 +566,7 @@ pub(crate) fn planned(row: &ActivityCondRow, state: CondState, pass: Pass) -> Ve
     actions
 }
 
-/// Official `updateCond`'s execs for each change, in row order.
+/// The execs for each change, in row order.
 pub(crate) fn run_changed(
     world: &mut World,
     player: Entity,
@@ -578,7 +578,7 @@ pub(crate) fn run_changed(
     }
 }
 
-/// Official `onRefresh`: the dynamic group execs of every met cond, then every expired one.
+/// The dynamic group execs of every met cond, then every expired one.
 pub(crate) fn replay(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(record) = world
         .get::<Activities>(player)
@@ -766,7 +766,7 @@ fn set_world_scene(world: &mut World, player: Entity, scene: SceneId, lock: Poin
     }
 }
 
-/// Official checks `isGroupBundleRegistered` before each unregister.
+/// Each unregister is checked against the registered group bundles first.
 pub(crate) fn unregister_bundles(
     world: &mut World,
     uid: Uid,
@@ -808,7 +808,7 @@ pub(crate) fn unregister_activity_bundles(
     request(world, unregister);
 }
 
-/// Official `setCondDefaultState`: a cond of this activity, re-read only when the state changes.
+/// A cond of this activity, re-read only when the state changes.
 pub(crate) fn set_cond_default(
     world: &mut World,
     player: Entity,
@@ -847,7 +847,7 @@ pub(crate) fn set_cond_default(
         return;
     }
     record.cond_overrides.insert(cond, state);
-    // Official `updateCond` sends nothing; the pass running this exec notifies once.
+    // Sends nothing; the pass running this exec notifies once.
     update_record_conds(world, player, activity, Notify::Silent);
 }
 
@@ -866,7 +866,7 @@ fn set_scene_tags(world: &mut World, uid: Uid, activity: ActivityId, ops: &[(Tag
     }
 }
 
-/// Official `tryNotifyBanner`: nothing once the player cleared the banner.
+/// Nothing once the player cleared the banner.
 fn notify_banner(world: &mut World, player: Entity, activity: ActivityId) {
     let record = world
         .get::<Activities>(player)
@@ -887,7 +887,7 @@ fn notify_banner(world: &mut World, player: Entity, activity: ActivityId) {
     send_to(world, player, notify);
 }
 
-/// Official `checkAndTryNotifyBanner`: resent for a met or expired cond whose list carries it.
+/// Resent for a met or expired cond whose list carries it.
 pub(crate) fn resend_banner(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(record) = world
         .get::<Activities>(player)
@@ -913,7 +913,7 @@ pub(crate) fn resend_banner(world: &mut World, player: Entity, activity: Activit
     }
 }
 
-/// Official `commonCloseContent`: once per schedule, the kind's hook, then the info.
+/// Once per schedule, the kind's hook, then the info.
 pub(crate) fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     if !mark_content_closed(world, player, activity) {
         return;
@@ -958,7 +958,7 @@ fn run_kind(
     }
 }
 
-/// Official `acceptQuest(id, false, true)`: the accept conds hold or it is refused.
+/// The accept conds hold or it is refused.
 fn accept_quests(world: &mut World, player: Entity, activity: ActivityId, quests: Vec<QuestId>) {
     for quest in quests {
         if let Err(error) = api::accept(world, player, quest, AcceptSource::Exec) {
@@ -985,7 +985,7 @@ fn set_point(world: &mut World, player: Entity, scene: SceneId, point: PointId, 
     }
 }
 
-/// Official `SEND_MAIL`: once per record unless its reward is refused; the end per `getStrByTime`.
+/// `SEND_MAIL`: once per record unless its reward is refused; the end time parsed from its string.
 fn send_notify_mail(
     world: &mut World,
     uid: Uid,
@@ -1765,7 +1765,7 @@ mod tests {
             let info = notify.activity_info.as_ref();
             info.is_some_and(|info| info.is_common_content_closed)
         });
-        // Fungus fighter's own hook sends one more, as official's `clearBinData` does.
+        // Fungus fighter's own hook sends one more.
         assert_eq!(closed.collect::<Vec<_>>(), [true, true]);
     }
 

@@ -1,4 +1,4 @@
-//! 7.2-client stand-in, looser than official: the `FINISH_PLOT` of talks opening a retired page.
+//! 7.2-client stand-in, looser than the data: the `FINISH_PLOT` of talks opening a retired page.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::event::TalkFinished;

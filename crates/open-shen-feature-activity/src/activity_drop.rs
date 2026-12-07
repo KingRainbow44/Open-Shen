@@ -1,4 +1,4 @@
-//! Official `PlayerActivityComp::findActivityDrops`: the drops a player's open activities add.
+//! The drops a player's open activities add.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::ActivityDropSubject;

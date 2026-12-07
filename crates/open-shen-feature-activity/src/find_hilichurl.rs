@@ -1,4 +1,4 @@
-//! Official `FindHilichurlActivity`: its daily levels, their assignments, conds and detail.
+//! Its daily levels, their assignments, conds and detail.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
@@ -42,12 +42,11 @@ pub enum LevelRefusal {
     OtherGroup(GroupId),
 }
 
-/// Official `findOpenningActivity<FindHilichurlActivity>`.
 pub fn opening_find_hilichurl(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::FindHilichurl).map(|(activity, _)| activity)
 }
 
-/// Official `tryFinishLevel`: the next day's level, open or not, finished from its own group.
+/// The next day's level, open or not, finished from its own group.
 pub fn finish_level(
     world: &mut World,
     player: Entity,
@@ -78,13 +77,12 @@ pub fn finish_level(
     Ok(())
 }
 
-/// Official `FindHilichurlFinishLevelWatcher`: `param[0]` the day index, 0 or empty for any.
+/// `param[0]` the day index, 0 or empty for any.
 fn finish_level_step(config: &WatcherConfig, day_index: &u32) -> Option<Step> {
     let day = config.param(0).unwrap_or(0);
     (day == 0 || day == *day_index).then_some(Step::Add(1))
 }
 
-/// Official `findLevelInfoByActivityIdAndDayIndex`.
 fn next_level_group(world: &World, activity: ActivityId, day_index: u32) -> Option<GroupId> {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
@@ -97,7 +95,7 @@ fn next_level_group(world: &World, activity: ActivityId, day_index: u32) -> Opti
         .map(|level| level.group_id)
 }
 
-/// Official `onSettle` closes the content the close exec has not.
+/// Settling closes the content the close exec has not.
 fn on_settle(world: &mut World, player: Entity, activity: ActivityId) {
     let detail = read_detail::<FindHilichurlDetailBin>(world, player, activity);
     if detail.is_some_and(|detail| !detail.is_content_closed) {
@@ -119,7 +117,7 @@ fn on_exec(
     true
 }
 
-/// Official `closeFindHilichurlContent`: closed, every assignment's quest cancelled, resent.
+/// Closed, every assignment's quest cancelled, resent.
 fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<FindHilichurlDetailBin>(world, player, activity) else {
         return;
@@ -141,7 +139,7 @@ fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     send_info(world, player, activity);
 }
 
-/// Official `clearAllQuests`'s order: by day, then by each assignment's `index`.
+/// The order of clearing all quests: by day, then by each assignment's `index`.
 fn assignment_quests(tables: &ActivityTables, activity: ActivityId) -> Vec<MainQuestId> {
     let Some(row) = tables.find_hilichurls.get(activity.0) else {
         return Vec::new();
@@ -157,7 +155,7 @@ fn assignment_quests(tables: &ActivityTables, activity: ActivityId) -> Vec<MainQ
         .collect()
 }
 
-/// Official `checkCondIsMeet`'s two level conds; a cond with no param is false.
+/// The two level conds; a cond with no param is false.
 fn cond(
     world: &World,
     player: Entity,
@@ -180,7 +178,7 @@ fn cond(
     }
 }
 
-/// What official `toClient` reads beyond the saved detail and the excel rows.
+/// What the client info reads beyond the saved detail and the excel rows.
 struct DetailCx {
     day_index: u32,
     begin: UnixMillis,
@@ -212,7 +210,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     Some(Detail::FindHilichurlInfo(info))
 }
 
-/// Official `toClient`; `None` for an activity with no level, as official fails it.
+/// `None` for an activity with no level.
 fn detail_info(
     tables: &ActivityTables,
     activity: ActivityId,
@@ -242,7 +240,7 @@ fn detail_info(
     })
 }
 
-/// Official `level_info_map`'s keys: the days of the activity's levels and assignments.
+/// The keys of the level info: the days of the activity's levels and assignments.
 fn level_days(tables: &ActivityTables, activity: ActivityId) -> Vec<u32> {
     let Some(row) = tables.find_hilichurls.get(activity.0) else {
         return Vec::new();
@@ -260,7 +258,7 @@ fn level_days(tables: &ActivityTables, activity: ActivityId) -> Vec<u32> {
     days
 }
 
-/// The `DAYS_GREAT_EQUAL` day of the cond whose meet closes the stage, official `content_duration`.
+/// The `DAYS_GREAT_EQUAL` day of the cond whose meet closes the stage, the content duration.
 fn content_duration(tables: &ActivityTables, conds: &[ActivityCondId]) -> Option<u32> {
     let close = TypeName::Known(NewActivityActionType::CloseFindHilichurlStage);
     let days = TypeName::Known(NewActivityCondType::DaysGreatEqual);

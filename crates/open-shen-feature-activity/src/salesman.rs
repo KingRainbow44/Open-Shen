@@ -1,9 +1,9 @@
-//! Official `SalesmanActivity`'s reward request.
+//! Salesman reward request.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{SalesmanTakeRewardReq, SalesmanTakeRewardRsp};
 
-/// Official `onSalesmanTakeRewardReq` returns 0 at once: no check, no grant, nothing echoed.
+/// The take reward request returns 0 at once: no check, no grant, nothing echoed.
 pub(crate) fn on_take_reward(
     _: &mut World,
     _: &HandlerCtx,

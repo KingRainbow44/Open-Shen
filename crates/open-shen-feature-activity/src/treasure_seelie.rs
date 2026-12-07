@@ -1,4 +1,4 @@
-//! Official `TreasureSeelieActivity`'s region groups and chests; its coins and orbs are not built.
+//! Treasure seelie region groups and chests; its coins and orbs are not built.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::intent::GroupUnload;
@@ -26,7 +26,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::TreasureSeelie)
 };
 
-/// Official opens regions and loads their groups by server-only execs; `openDay` stands in.
+/// Regions open and their groups load by server-only execs; `openDay` stands in.
 fn register_open_regions(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(schedule) = schedule_of(world, player, activity) else {
         return;
@@ -49,7 +49,7 @@ fn unregister_regions(world: &mut World, player: Entity, activity: ActivityId) {
     unregister(world, player, groups, GroupUnload::Now);
 }
 
-/// Official `findRegionConfigByScheduleIdAndOpenDay` for each day up to `day`.
+/// The region config for each day up to `day`.
 fn region_groups(tables: &ActivityTables, schedule: ActivityScheduleId, day: u32) -> Vec<GroupId> {
     let mut groups = Vec::new();
     for region in tables.treasure_seelie_regions.iter() {
@@ -61,7 +61,7 @@ fn region_groups(tables: &ActivityTables, schedule: ActivityScheduleId, day: u32
     groups
 }
 
-/// Official `onChestOpenEvent`: the active region's listed chests; all opened finish it.
+/// The active region's listed chests; all opened finish it.
 pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, config_id: ConfigId) {
     let opening = opening_of_type(world, player, NewActivityType::TreasureSeelie);
     let Some((activity, schedule)) = opening else {
@@ -99,7 +99,7 @@ pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, con
     }
 }
 
-/// Official `getActiveRegion`: the earliest open region not yet done.
+/// The earliest open region not yet done.
 fn active_region<'a>(
     tables: &'a ActivityTables,
     schedule: ActivityScheduleId,
@@ -119,7 +119,7 @@ fn active_region<'a>(
         .min_by_key(|region| region.open_day)
 }
 
-/// Official `TreasureSeelieDoneRegionWatcher`: p0 the activity, p1 the schedule, p2 the region.
+/// P0 the activity, p1 the schedule, p2 the region.
 fn done_region(
     config: &WatcherConfig,
     &(activity, schedule, region): &(ActivityId, ActivityScheduleId, u32),

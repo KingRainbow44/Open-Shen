@@ -1,4 +1,4 @@
-//! Official `CrystalLinkActivity`: two teams through one level, their buffs, kills and settle.
+//! Two teams through one level, their buffs, kills and settle.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,7 +40,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
 
 const OPEN_LEVEL: TypeName<NewActivityActionType> =
     TypeName::Known(NewActivityActionType::OpenCrystalLinkLevel);
-/// Official `verifyClientTeamInfo`: exactly two teams of one to four.
+/// Exactly two teams of one to four.
 const TEAM_COUNT: usize = 2;
 const MAX_TEAM_AVATARS: usize = 4;
 
@@ -65,17 +65,17 @@ pub struct CrystalLinkTeam {
     pub buffs: Vec<CrystalLinkBuff>,
 }
 
-/// Official `CrystalLinkDungeonContext` with the teams official keeps on the level record.
+/// The crystal link dungeon context, with the teams kept on the level record.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CrystalLinkRun {
     pub level_id: u32,
     pub schedule_id: u32,
     pub difficulty_id: u32,
-    /// Official `is_upper_part`: the first team is fighting.
+    /// The first team is fighting.
     pub upper_part: bool,
     pub init_gallery_progress: u32,
     pub teams: Vec<CrystalLinkTeam>,
-    /// Official `is_has_add_buff_vec`, by team.
+    /// The has-add-buff list, by team.
     pub buffs_added: [bool; TEAM_COUNT],
     pub scores: [u32; TEAM_COUNT],
     pub normal_kills: [u32; TEAM_COUNT],
@@ -83,7 +83,6 @@ pub struct CrystalLinkRun {
 }
 
 impl CrystalLinkRun {
-    /// Official `cur_team_index`.
     pub fn team_index(&self) -> usize {
         usize::from(!self.upper_part)
     }
@@ -96,7 +95,7 @@ impl CrystalLinkRun {
         sum(&self.scores)
     }
 
-    /// Official `onMonsterKilled` past its lookups: the fighting team scores; the new total back.
+    /// A monster kill past its lookups: the fighting team scores; the new total back.
     pub fn add_kill(&mut self, score: u32, elite: bool) -> u32 {
         let index = self.team_index();
         self.scores[index] = self.scores[index].saturating_add(score);
@@ -109,7 +108,7 @@ impl CrystalLinkRun {
         self.total_score()
     }
 
-    /// Official `forceSetUpDungeonTeam`'s context change, `team_id` from 1; `None` past the teams.
+    /// The context change of a forced team setup, `team_id` from 1; `None` past the teams.
     pub fn switch_team(&mut self, team_id: u32, init_gallery_progress: u32) -> Option<usize> {
         let index = team_id.checked_sub(1)?;
         let index = usize::try_from(index).ok()?;
@@ -122,7 +121,7 @@ impl CrystalLinkRun {
         Some(index)
     }
 
-    /// Every made copy of both teams, official `in_dungeon_avatar_guid_vec`.
+    /// Every made copy of both teams.
     pub fn in_dungeon_guids(&self) -> Vec<Guid> {
         let members = self.teams.iter().flat_map(|team| &team.avatars);
 
@@ -144,7 +143,7 @@ pub struct SetUpCrystalLinkTeam {
 
 impl Intent for SetUpCrystalLinkTeam {}
 
-/// Official `onPreStart`: a closed record of each of the schedule's levels; then the due opens.
+/// A closed record of each of the schedule's levels; then the due opens.
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(schedule) = schedule_of(world, player, activity) else {
         return;
@@ -164,7 +163,7 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     open_due_levels(world, player, activity);
 }
 
-/// Official `checkAndRecallDungeonAvatars`: copies a logout left behind go.
+/// Copies a logout left behind go.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let recalled = mirror::remove_kind(world, player, SnapshotKind::CRYSTAL_LINK);
     if recalled > 0 {
@@ -179,7 +178,7 @@ fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `openLevel` by the day execs; true when a level opened.
+/// Opens a level by the day execs; true when a level opened.
 fn open_due_levels(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut detail) = read_detail::<CrystalLinkDetailBin>(world, player, activity) else {
         return false;
@@ -207,7 +206,7 @@ fn open_due_levels(world: &mut World, player: Entity, activity: ActivityId) -> b
     opened
 }
 
-/// The day an `OPEN_CRYSTAL_LINK_LEVEL` exec opens `level`; without one its `openDay` (079).
+/// The day an `OPEN_CRYSTAL_LINK_LEVEL` exec opens `level`; without one its `openDay`.
 fn open_day(execs: &[ActivityDayExec], level: &CrystalLinkLevelRow) -> u32 {
     let opens_level = |exec: &&ActivityDayExec| {
         let param = exec.param.first().map(|param| param.trim().parse());
@@ -226,7 +225,6 @@ fn schedule_of(world: &World, player: Entity, activity: ActivityId) -> Option<u3
     Some(record.schedule_id.0)
 }
 
-/// Official `toClient`.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let detail = read_detail::<CrystalLinkDetailBin>(world, player, activity)?;
     let level = |level: &CrystalLinkLevelBin| CrystalLinkLevelInfo {
@@ -263,7 +261,7 @@ fn team_info(team: &CrystalLinkTeamBin) -> CrystalLinkTeamInfo {
     }
 }
 
-/// Official `enterCrystalLinkDungeon`'s checks once the seam saw an own, single world.
+/// The enter checks once the seam saw an own, single world.
 pub fn start_crystal_link(
     world: &World,
     player: Entity,
@@ -299,7 +297,6 @@ pub fn start_crystal_link(
     })
 }
 
-/// Official `CrystalLinkTeamData::fromClient`.
 fn team_of(info: &CrystalLinkTeamInfo) -> CrystalLinkTeam {
     let member = |info: &CrystalLinkAvatarInfo| CrystalLinkMember {
         avatar_id: info.avatar_id,
@@ -330,7 +327,7 @@ pub(crate) fn formal_avatars(world: &World, player: Entity) -> BTreeMap<u64, Ava
         .collect()
 }
 
-/// Official `verifyClientTeamInfo`; every refusal is `FAIL`.
+/// Every refusal is `FAIL`.
 pub(crate) fn verify_teams(
     data: &ResourcePack,
     level: Option<&CrystalLinkLevelRow>,
@@ -381,7 +378,7 @@ fn trial_avatar_id(data: &ResourcePack, level: &CrystalLinkLevelRow, id: u64) ->
     Some(trial.avatar_id())
 }
 
-/// Official `enterCrystalLinkDungeon` once entered: the level's teams and the difficulty kept.
+/// Once entered: the level's teams and the difficulty kept.
 pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &CrystalLinkRun) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::CrystalLink) else {
         return;
@@ -425,7 +422,7 @@ pub struct TeamBuffs {
     pub abilities: Vec<String>,
 }
 
-/// Official `fillAbilityGroupVec`: each buff's cond group, each effect group once.
+/// Each buff's cond group, each effect group once.
 pub fn team_buffs(
     tables: &CrystalLinkTables,
     team: &CrystalLinkTeam,
@@ -469,7 +466,7 @@ pub fn alive_guids(world: &World, player: Entity, team: &CrystalLinkTeam) -> Vec
     guids.filter(alive).collect()
 }
 
-/// Official `onMonsterKilled`'s lookup: the normal map, then the elite one, times the ratio.
+/// A kill's lookup: the normal map, then the elite one, times the ratio.
 pub fn kill_score(param: &[String], ratio: f32, monster_id: u32) -> Option<(u32, bool)> {
     let score_in = |slot: usize| {
         let map = param.get(slot)?;
@@ -491,7 +488,7 @@ fn monster_score(map: &str, monster_id: u32) -> Option<u32> {
     score.trim().parse().ok()
 }
 
-/// Official `CrystalLinkGallery::updatePlayerScore`'s kill: the new total, `None` if unscored.
+/// A kill's score: the new total, `None` if unscored.
 pub fn kill(
     world: &mut World,
     scene: Entity,
@@ -519,7 +516,7 @@ pub fn kill(
     Ok(Some(run.add_kill(score, elite)).filter(|&total| total != 0))
 }
 
-/// Official `onDungeonSettle`, on any result: the best kept, the watchers moved, the info resent.
+/// A dungeon settle, on any result: the best kept, the watchers moved, the info resent.
 pub fn settle_dungeon(
     world: &mut World,
     player: Entity,
@@ -560,7 +557,7 @@ pub fn settle_dungeon(
     ))
 }
 
-/// Official `CrystalLinkLevelScoreReachWatcher`: `param[0]` the level, `param[1]` the score.
+/// `param[0]` the level, `param[1]` the score.
 fn level_score_step(config: &WatcherConfig, &(level_id, best): &(u32, u32)) -> Option<Step> {
     let reached =
         config.param(0) == Some(level_id) && config.param(1).is_some_and(|target| best >= target);
@@ -568,7 +565,7 @@ fn level_score_step(config: &WatcherConfig, &(level_id, best): &(u32, u32)) -> O
     reached.then_some(Step::Add(1))
 }
 
-/// Official `CrystalLinkDungeonInfoNotify` of the fighting team.
+/// The dungeon info notify of the fighting team.
 pub fn dungeon_info(run: &CrystalLinkRun) -> CrystalLinkDungeonInfoNotify {
     let team = run.team().cloned().unwrap_or_default();
     let avatar = |member: &CrystalLinkMember| CrystalLinkDungeonAvatarInfo {
@@ -597,7 +594,7 @@ pub fn dungeon_info(run: &CrystalLinkRun) -> CrystalLinkDungeonInfoNotify {
     }
 }
 
-/// Official `forceSetUpDungeonTeam`'s reads before the switch: the open level's run, a live copy.
+/// The reads before the switch: the open level's run, a live copy.
 pub fn team_set_up_check(
     world: &World,
     owner: Entity,
@@ -637,6 +634,7 @@ mod tests {
     use open_shen_types::UnixMillis;
 
     use super::*;
+    use crate::record::ActivityPhase;
     use crate::testing::*;
 
     fn member(avatar_id: u64, is_trial: bool) -> CrystalLinkMember {
@@ -824,7 +822,7 @@ mod tests {
         harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
 
         let phase = harness.record(CRYSTAL_LINK).phase;
-        assert_eq!(phase, crate::record::ActivityPhase::Settled);
+        assert_eq!(phase, ActivityPhase::Settled);
         assert!(mirror::by_guid(&harness.world, harness.player, shared.unwrap()).is_some());
     }
 

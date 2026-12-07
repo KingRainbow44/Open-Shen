@@ -1,4 +1,4 @@
-//! Activity push tips, official `PlayerActivityComp::tryRecordActivityPushTips`.
+//! Activity push tips, recorded when the tip's activity opens.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActivityInfoNotify;

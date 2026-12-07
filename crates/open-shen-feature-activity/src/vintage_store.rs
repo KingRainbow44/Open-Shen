@@ -1,4 +1,4 @@
-//! Official `VintageActivity`'s market store: its execs, rounds, store play, slots and strategies.
+//! Vintage market store: its execs, rounds, store play, slots and strategies.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,7 +30,7 @@ use crate::vintage::{self, opening_vintage};
 use crate::vintage_market::{self, COIN_A, COIN_B, COIN_C};
 use crate::vintage_store_effect::{self as effect, Buffed, Income, ReturnCoinB};
 
-/// Official settles three attrs a store; all three at their aim earn the round's reward factor.
+/// A store settles three attrs; all three at their aim earn the round's reward factor.
 const ATTR_COUNT: usize = 3;
 
 /// The market execs of the vintage's cond `meetExec`s.
@@ -42,7 +42,7 @@ pub(crate) enum VintageExec {
     FinishMarketContent,
     OpenStore(u32),
     OpenStoreContent,
-    /// Official interrupts on a param of 0 and resumes on any other.
+    /// A param of 0 interrupts and any other resumes.
     InterruptStoreContent(u32),
     FinishStoreContent,
     UnlockStrategyModule,
@@ -50,7 +50,7 @@ pub(crate) enum VintageExec {
     RefreshHelpCd,
 }
 
-/// Official `is_in_store_settle_duration_`, on the player while a settle updates the conds.
+/// On the player while a settle updates the conds.
 #[derive(Component)]
 struct StoreSettling;
 
@@ -72,7 +72,7 @@ struct AimDraw {
     rest: Vec<u32>,
 }
 
-/// Official `VintageActivity::execAction`'s market cases; each sends the info.
+/// The market cases of the exec; each sends the info.
 pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, exec: VintageExec) {
     if exec == VintageExec::CloseContent {
         vintage::close_content(world, player, activity);
@@ -119,7 +119,7 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
     send_info(world, player, activity);
 }
 
-/// Official `internalOpenStore`: its default coin B, attrs and aims, then its aims for the round.
+/// Its default coin B, attrs and aims, then its aims for the round.
 fn open_store(
     tables: &VintageMarketTables,
     market: &mut VintageMarketBin,
@@ -152,7 +152,7 @@ fn open_store(
     roll_aims(tables, market, &[store_id], rng);
 }
 
-/// Official `OPEN_MARKET_SHOP_CONTENT`: the first round and a help skill, once.
+/// The first round and a help skill, once.
 fn open_store_content(
     tables: &VintageMarketTables,
     market: &mut VintageMarketBin,
@@ -173,7 +173,7 @@ fn open_store_content(
     }
 }
 
-/// Official `updateStoreRound`: the last round moves on without new aims, past it nothing moves.
+/// The last round moves on without new aims, past it nothing moves.
 fn next_round(tables: &VintageMarketTables, market: &mut VintageMarketBin, rng: &mut WorldRng) {
     let max = tables.max_round();
     if market.round > max {
@@ -193,7 +193,7 @@ fn next_round(tables: &VintageMarketTables, market: &mut VintageMarketBin, rng: 
     }
 }
 
-/// Official `calcStoreRoundAimAttr`: every store draws its next template row, or none moves.
+/// Every store draws its next template row, or none moves.
 fn roll_aims(
     tables: &VintageMarketTables,
     market: &mut VintageMarketBin,
@@ -275,7 +275,6 @@ fn index_below(rng: &mut WorldRng, len: usize) -> usize {
     rng.below(bound.max(1)) as usize
 }
 
-/// Official `checkCanPlayMarketContent`.
 pub(crate) fn check_market(
     world: &World,
     player: Entity,
@@ -298,7 +297,6 @@ pub(crate) fn check_market(
     Ok(())
 }
 
-/// Official `checkCanPlayMarketStoreContent`.
 fn check_store(world: &World, player: Entity, detail: &VintageDetailBin) -> Result<(), Retcode> {
     check_market(world, player, detail)?;
     let market = detail.market.clone().unwrap_or_default();
@@ -345,7 +343,7 @@ pub(crate) fn on_start_store_play(
     }
 }
 
-/// Official `marketStartStorePlay`: the current round marks its tips viewed; the previous B and C.
+/// The current round marks its tips viewed; the previous B and C.
 fn start_store_play(world: &mut World, player: Entity, round: u32) -> Result<(u32, u32), Retcode> {
     let (activity, mut detail) = open_market(world, player, check_store)?;
     let max = world
@@ -383,7 +381,7 @@ pub(crate) fn on_finish_store_play(
     rsp
 }
 
-/// Official `marketFinishStorePlay`, in its order: checks, every store's settle, then the coins.
+/// Finishes a store play, in order: checks, every store's settle, then the coins.
 fn finish_store_play(
     world: &mut World,
     player: Entity,
@@ -525,7 +523,7 @@ fn coin_c_owed(world: &World, player: Entity, activity: ActivityId) -> u32 {
     owed
 }
 
-/// Official `checkAndRewriteStoreOperationOnStrategy`: one op per open store, each strategy once.
+/// One op per open store, each strategy once.
 fn check_strategies(
     market: &VintageMarketBin,
     ops: &[VintageMarketStoreOpInfo],
@@ -552,7 +550,7 @@ fn check_strategies(
     Ok(chosen)
 }
 
-/// Official `checkAndRewriteStoreOperationOnHelp`: one helper at most, out of cooldown.
+/// One helper at most, out of cooldown.
 fn check_help(
     tables: &VintageMarketTables,
     market: &VintageMarketBin,
@@ -657,7 +655,7 @@ fn settle_store(
     }))
 }
 
-/// Official's cost of an attr's raise: the cumulative cost difference, both levels in the table.
+/// The cost of an attr's raise: the cumulative cost difference, both levels in the table.
 fn level_cost(
     tables: &VintageMarketTables,
     store_id: u32,
@@ -673,7 +671,7 @@ fn level_cost(
     high.checked_sub(low).ok_or(Retcode::FAIL)
 }
 
-/// Official `calcStoreEffect`'s order: the help skill, the strategies, then the open env events.
+/// The store effect order: the help skill, the strategies, then the open env events.
 fn store_effects<'a>(
     tables: &'a VintageMarketTables,
     help_skill: u32,
@@ -697,7 +695,7 @@ fn store_effects<'a>(
     Ok(effects)
 }
 
-/// Official's store income, floored: coin A from the attrs, coin B from the round and coin A.
+/// The store income, floored: coin A from the attrs, coin B from the round and coin A.
 fn store_income(
     tables: &VintageMarketTables,
     fixed_income: u32,
@@ -718,7 +716,7 @@ fn total(value: Buffed) -> Option<u32> {
     u32::try_from(i64::from(value.base) + i64::from(value.buff)).ok()
 }
 
-/// Official `updateEnvEventData`: expired envs drop, the finished round's envs open.
+/// Expired envs drop, the finished round's envs open.
 fn open_env_events(tables: &VintageMarketTables, market: &mut VintageMarketBin) -> Vec<u32> {
     let round = market.round;
     if round == 0 {
@@ -744,7 +742,7 @@ fn open_env_events(tables: &VintageMarketTables, market: &mut VintageMarketBin) 
     opened
 }
 
-/// Official `updateNpcEventData`: the finished round's npc events open until their last round.
+/// The finished round's npc events open until their last round.
 fn open_npc_events(tables: &VintageMarketTables, market: &mut VintageMarketBin) -> Vec<u32> {
     let round = market.round;
     if round == 0 {
@@ -786,7 +784,7 @@ pub(crate) fn on_unlock_slot(
     }
 }
 
-/// Official `marketStoreUnlockSlot`: the next `slotCost` of coin C buys one more slot.
+/// Unlocks a slot: the next `slotCost` of coin C buys one more.
 fn unlock_slot(world: &mut World, player: Entity, store_id: u32) -> Result<u32, Retcode> {
     let (activity, mut detail) = open_market(world, player, check_store)?;
     let data = world.resource::<GameData>().0.clone();
@@ -824,7 +822,7 @@ pub(crate) fn on_choose_strategy(
     }
 }
 
-/// Official `marketStoreChooseStrategy`: each store keeps the strategies its op names.
+/// Each store keeps the strategies its op names.
 fn choose_strategy(
     world: &mut World,
     player: Entity,
@@ -857,7 +855,7 @@ pub(crate) fn on_view_strategy(
     }
 }
 
-/// Official `marketStoreViewStrategy`: unlocked strategies, none named twice, join the viewed.
+/// Unlocked strategies, none named twice, join the viewed.
 fn view_strategies(world: &mut World, player: Entity, ids: &[u32]) -> Result<(), Retcode> {
     let (activity, mut detail) = open_market(world, player, check_store)?;
     let market = detail.market.get_or_insert_default();
@@ -878,7 +876,7 @@ fn view_strategies(world: &mut World, player: Entity, ids: &[u32]) -> Result<(),
     Ok(())
 }
 
-/// Official `NEW_ACTIVITY_COND_VINTAGE_STORE_ROUND`: `param[0]` below the store round.
+/// `param[0]` below the store round.
 pub(crate) fn round_met(detail: &VintageDetailBin, item: &ActivityCondItem) -> bool {
     let param = item.params.first();
     let least = param.and_then(|param| param.trim().parse::<u32>().ok());
@@ -887,7 +885,7 @@ pub(crate) fn round_met(detail: &VintageDetailBin, item: &ActivityCondItem) -> b
     least.is_some_and(|least| least < round)
 }
 
-/// Official `NEW_ACTIVITY_COND_VINTAGE_STORE_ROUND_SETTLE`: inside a settle, or once finished.
+/// Inside a settle, or once finished.
 pub(crate) fn settle_met(world: &World, player: Entity, detail: &VintageDetailBin) -> bool {
     let finished = detail.market.as_ref();
     let finished = finished.is_some_and(|market| market.store_content_finished);
@@ -895,7 +893,7 @@ pub(crate) fn settle_met(world: &World, player: Entity, detail: &VintageDetailBi
     world.get::<StoreSettling>(player).is_some() || finished
 }
 
-/// Official `marketToClient`'s open stores.
+/// The open stores.
 pub(crate) fn store_infos(market: &VintageMarketBin) -> Vec<VintageMarketStoreInfo> {
     let stores = market.stores.iter();
     let info = stores.map(|(&store_id, store)| VintageMarketStoreInfo {
@@ -946,11 +944,11 @@ pub(crate) mod tests {
     const STRATEGIES: [u32; 2] = [501, 502];
     const CONTENT_FINISH_WATCHER: u32 = 12_016_049;
     const POPULARITY_REWARD: RewardId = RewardId(3_057_408);
-    /// An auto-grant coin A watcher paying coin C, as official 12016042 to 12016048.
+    /// An auto-grant coin A watcher paying coin C, rows 12016042 to 12016048.
     const COIN_C_WATCHER: u32 = 12_016_042;
     const COIN_C_REWARD: RewardId = RewardId(3_057_419);
     const RETURN_STRATEGY: u32 = 503;
-    /// Store round past 2 inside a settle: official 2016029 with its finish exec.
+    /// Store round past 2 inside a settle: row 2016029 with its finish exec.
     const COND_STORE_SETTLE: u32 = 2_016_029;
 
     fn effect(effect_type: Effect, params: &[u32]) -> VintageMarketEffect {

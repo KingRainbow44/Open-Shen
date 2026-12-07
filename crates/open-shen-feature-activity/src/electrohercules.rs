@@ -1,4 +1,4 @@
-//! Official `ElectroherculesBattleActivity`: its stages, their open state and the level start.
+//! Its stages, their open state and the level start.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
@@ -29,10 +29,10 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::ElectroherculesBattle)
 };
 
-/// Official `onPreStart` seeds each level's best as this: no finish yet.
+/// Seeds each level's best as this: no finish yet.
 const NO_FINISH_TIME: u32 = u32::MAX;
 
-/// Official `isGalleryStartOrSettleValid` before its world checks, which the seam runs.
+/// Whether a gallery start or settle is valid, before the world checks the seam runs.
 pub fn check_stage(world: &World, player: Entity, stage_id: u32) -> Result<(), Retcode> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::ElectroherculesBattle)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -54,7 +54,7 @@ pub fn check_stage(world: &World, player: Entity, stage_id: u32) -> Result<(), R
     Ok(())
 }
 
-/// Official `findLevelConfigByStageAndDifficulty`, `FAIL` without a level.
+/// The level config by stage and difficulty, `FAIL` without a level.
 pub fn level_of(
     world: &World,
     stage_id: u32,
@@ -68,7 +68,7 @@ pub fn level_of(
     level.cloned().ok_or(Retcode::FAIL)
 }
 
-/// Official `onGalleryElectroherculesBattleSettleEvent`; the seam passes its world check.
+/// The seam passes its world check.
 pub fn gallery_settled(
     world: &mut World,
     player: Entity,
@@ -127,19 +127,19 @@ pub fn gallery_settled(
     send_info(world, player, activity);
 }
 
-/// Official `ElectroherculesBattleFinishLevelWatcher`: `param[0]` the level.
+/// `param[0]` the level.
 fn finish_level_step(config: &WatcherConfig, &level_id: &u32) -> Option<Step> {
     (config.param(0) == Some(level_id)).then_some(Step::Add(1))
 }
 
-/// Official `execAction`'s `ELECTROHERCULES_BATTLE_OPEN_LEVEL`: one stage, then the info.
+/// `ELECTROHERCULES_BATTLE_OPEN_LEVEL`: one stage, then the info.
 pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId, stage_id: u32) {
     let Some(mut detail) = read_detail::<ElectroherculesDetailBin>(world, player, activity) else {
         return;
     };
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().electrohercules;
-    // Official looks the param up as a level id before it finds the stage.
+    // The param is looked up as a level id before the stage is found.
     if !tables.levels.contains(stage_id) || !tables.stages.contains(stage_id) {
         return debug!("electrohercules {activity:?}: no stage {stage_id} to open");
     }
@@ -183,7 +183,7 @@ fn is_stage_open(detail: &ElectroherculesDetailBin, stage_id: u32) -> bool {
     detail.open_stages.binary_search(&stage_id).is_ok()
 }
 
-/// Official `toClient`: every stage row with its levels and their records.
+/// Every stage row with its levels and their records.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<ElectroherculesDetailBin>(world, player, activity)?;
     let data = world.resource::<GameData>().0.clone();
@@ -207,7 +207,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     ))
 }
 
-/// A level never settled reads as official `onPreStart` seeds it.
+/// A level never settled reads as seeded: no finish yet.
 fn level_info(saved: &ElectroherculesDetailBin, level_id: u32) -> ElectroherculesBattleLevelInfo {
     let record = saved.levels.get(&level_id);
 

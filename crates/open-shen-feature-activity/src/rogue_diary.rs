@@ -1,4 +1,4 @@
-//! Official `RogueDiaryActivity` up to a play's progress: stages, records, the start, the detail.
+//! Rogue diary up to a play's progress: stages, records, the start, the detail.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::activity_info::Detail;
@@ -26,10 +26,10 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::RogueDiary)
 };
 
-/// Official `ROGUE_DIARY_STAGE_DIFFICULTY_NORMAL` to `_INSANE`.
+/// `ROGUE_DIARY_STAGE_DIFFICULTY_NORMAL` to `_INSANE`.
 const DIFFICULTIES: std::ops::RangeInclusive<u32> = 1..=3;
 
-/// Official `onLogin`: stage and close execs skipped once, then a closed content's progress goes.
+/// Stage and close execs skipped once, then a closed content's progress goes.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<RogueDiaryDetailBin>(world, player, activity) else {
         return;
@@ -55,7 +55,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `execAction`'s `CLOSE_ROGUE_DIARY_CONTENT`: its own flag, the info every time.
+/// `CLOSE_ROGUE_DIARY_CONTENT`: its own flag, the info every time.
 fn on_exec(
     world: &mut World,
     player: Entity,
@@ -74,7 +74,7 @@ fn on_exec(
     true
 }
 
-/// Official `execAction`'s `OPEN_ROGUE_DIARY_STAGE`: a stage with a row, once, then the info.
+/// `OPEN_ROGUE_DIARY_STAGE`: a stage with a row, once, then the info.
 pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId, stage_id: u32) {
     let Some(mut detail) = read_detail::<RogueDiaryDetailBin>(world, player, activity) else {
         return;
@@ -109,7 +109,7 @@ fn insert_stage(detail: &mut RogueDiaryDetailBin, stage_id: u32) -> bool {
     true
 }
 
-/// Official `startRogueDiaryPlay`; a held progress of that stage not yet in a dungeon answers 0.
+/// A held progress of that stage not yet in a dungeon answers 0.
 pub fn start_play(
     world: &mut World,
     player: Entity,
@@ -160,7 +160,7 @@ pub fn start_play(
     Ok(())
 }
 
-/// Official `onStartRogueDiaryPlayReq`; the 7.2 client has no command id for it.
+/// The 7.2 client has no command id for it.
 pub(crate) fn on_start_play(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -180,7 +180,7 @@ pub(crate) fn on_start_play(
     }
 }
 
-/// Official `getStageId`, 0 without a progress, as `GetRogueDiaryDungeonStage` reads it.
+/// The stage id, 0 without a progress, as the dungeon stage read has it.
 pub fn progress_stage(world: &World, player: Entity) -> u32 {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::RogueDiary) else {
         return 0;
@@ -190,7 +190,7 @@ pub fn progress_stage(world: &World, player: Entity) -> u32 {
     progress.map_or(0, |progress| progress.stage_id)
 }
 
-/// Official `toClient`: every opened stage with its best record, the progress when one is held.
+/// Every opened stage with its best record, the progress when one is held.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<RogueDiaryDetailBin>(world, player, activity)?;
     let stage = |stage: &RogueDiaryStageBin| RogueDiaryStageInfo {
@@ -216,7 +216,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official `RogueDiaryRuntimeMgr::toClient`: the cards only before the dungeon is entered.
+/// The cards only before the dungeon is entered.
 fn progress_info(progress: &RogueDiaryProgressBin) -> RogueDiaryProgress {
     let cards = if progress.is_have_enter_dungeon {
         Vec::new()

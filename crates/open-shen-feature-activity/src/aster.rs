@@ -1,4 +1,4 @@
-//! Official `AsterActivity`: phases, little stages, mid camps, credit, token, special reward.
+//! Phases, little stages, mid camps, credit, token, special reward.
 
 use std::time::Duration;
 
@@ -43,10 +43,10 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Aster)
 };
 
-/// Official `tryStartAsterLittleStage` adds up to this many seconds to a stage's wait.
+/// Up to this many seconds are added to a stage's wait.
 const STAGE_START_JITTER_S: u32 = 5;
 
-/// Runtime only, as official `aster_little_timer_ptr_`: a login starts a due stage again.
+/// Runtime only: a login starts a due stage again.
 #[derive(Component)]
 struct AsterLittleTimer(TimerId);
 
@@ -55,14 +55,14 @@ const MID: u32 = 2;
 const LARGE: u32 = 3;
 const MID_NPC_TALK: &str = "CONST_VALUE_ASTER_MIDDLE_NPC_TALK_ID";
 
-/// Official `execAction`'s Aster actions.
+/// The Aster actions of an exec.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AsterExec {
     OpenPhase(u32),
     CloseContent,
 }
 
-/// Official `AsterMidCampBattleInfo`, kept in memory only: a login starts without one.
+/// Kept in memory only: a login starts without one.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct AsterMidBattle {
     camp_id: u32,
@@ -99,13 +99,13 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
     }
 }
 
-/// Official `onSettle`: `closeAsterContent`, then every phase's watchers go.
+/// Closes the Aster content, then every phase's watchers go.
 fn on_settle(world: &mut World, player: Entity, activity: ActivityId) {
     run_exec(world, player, activity, AsterExec::CloseContent);
     remove_phase_watchers(world, player);
 }
 
-/// Official `onOpenPhase`: the little phase takes its first stage; the phase's watchers last.
+/// The little phase takes its first stage; the phase's watchers last.
 fn open_phase(
     world: &mut World,
     player: Entity,
@@ -143,7 +143,7 @@ fn open_phase(
     add_phase_watchers(world, player, activity, phase);
 }
 
-/// Official `isPhaseOpen`: the record opening, its content open and the phase's flag.
+/// The record opening, its content open and the phase's flag.
 fn is_phase_open(
     world: &World,
     player: Entity,
@@ -167,7 +167,7 @@ fn is_phase_open(
     }
 }
 
-/// Official `acceptAsterLittleNextStage`: the first stage, else the one after the current.
+/// The first stage, else the one after the current.
 fn accept_next_stage(
     world: &mut World,
     player: Entity,
@@ -192,7 +192,7 @@ fn accept_next_stage(
     try_start_stage(world, player, activity, detail);
 }
 
-/// Official `tryStartAsterLittleStage`: started from its open day, else a timer waits for it.
+/// Started from its open day, else a timer waits for it.
 fn try_start_stage(
     world: &mut World,
     player: Entity,
@@ -247,7 +247,7 @@ fn stop_stage_timer(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onAsterLittleTimer`: a stage still unstarted starts.
+/// A stage still unstarted starts.
 fn on_stage_timer(world: &mut World, fired: Fired) {
     let player = fired.owner;
     world.entity_mut(player).remove::<AsterLittleTimer>();
@@ -266,7 +266,7 @@ fn on_stage_timer(world: &mut World, fired: Fired) {
     send_little_info(world, player, activity, &detail);
 }
 
-/// Official `afterTakenWatcherReward`: a started stage whose watchers are all taken finishes.
+/// A started stage whose watchers are all taken finishes.
 fn on_watcher_reward_taken(world: &mut World, player: Entity, activity: ActivityId, id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().aster;
@@ -298,7 +298,7 @@ fn on_watcher_reward_taken(world: &mut World, player: Entity, activity: Activity
     send_little_info(world, player, activity, &detail);
 }
 
-/// Official `addPhaseWatcher`: each of the phase's watchers not finished or taken yet.
+/// Each of the phase's watchers not finished or taken yet.
 fn add_phase_watchers(world: &mut World, player: Entity, activity: ActivityId, phase: u32) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
@@ -323,7 +323,6 @@ fn add_phase_watchers(world: &mut World, player: Entity, activity: ActivityId, p
     }
 }
 
-/// Official `delAsterWatchers`.
 fn remove_phase_watchers(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     for id in data.activity().aster.watchers() {
@@ -331,7 +330,7 @@ fn remove_phase_watchers(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `fillWatcherProtoList`: each opened phase's watchers before the row's.
+/// Each opened phase's watchers before the row's.
 fn open_phase_watchers(world: &World, player: Entity, activity: ActivityId) -> Vec<u32> {
     let detail = read_detail::<AsterDetailBin>(world, player, activity).unwrap_or_default();
     let data = world.resource::<GameData>().0.clone();
@@ -347,7 +346,7 @@ fn open_phase_watchers(world: &World, player: Entity, activity: ActivityId) -> V
         .collect()
 }
 
-/// Official `onLogin`: a battle never survives it, and the mid camps' groups load again.
+/// A battle never survives it, and the mid camps' groups load again.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     world.entity_mut(player).remove::<AsterMidBattle>();
     let Some(mut detail) = read_detail::<AsterDetailBin>(world, player, activity) else {
@@ -378,7 +377,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `is_content_closed_`, which the base login reads before its groups and watchers.
+/// Whether the content is closed, which the base login reads before its groups and watchers.
 fn content_closed(world: &World, player: Entity, activity: ActivityId) -> bool {
     let detail = read_detail::<AsterDetailBin>(world, player, activity);
     detail.is_some_and(|detail| detail.is_content_closed)
@@ -422,7 +421,7 @@ fn catch_up(detail: &mut AsterDetailBin, exec: AsterExec) -> bool {
     !std::mem::replace(flag, true)
 }
 
-/// Official `checkCondIsMeet`'s `ASTER_MID_CAMP_REFRESHABLE`.
+/// The `ASTER_MID_CAMP_REFRESHABLE` cond.
 fn cond(
     world: &World,
     player: Entity,
@@ -438,7 +437,7 @@ fn cond(
     Some(is_refreshable(world, &detail))
 }
 
-/// Official `isAsterMidCampRefreshable`: the mid open and every camp of its refresh finished.
+/// The mid open and every camp of its refresh finished.
 fn is_refreshable(world: &World, detail: &AsterDetailBin) -> bool {
     if detail.is_content_closed || !detail.is_mid_open {
         return false;
@@ -453,7 +452,7 @@ fn is_refreshable(world: &World, detail: &AsterDetailBin) -> bool {
         .all(|camp| detail.mid_finished_camps.contains(camp))
 }
 
-/// Official `onCompleteTalk`: the mid NPC's talk lays out a new set of camps when it may.
+/// The mid NPC's talk lays out a new set of camps when it may.
 pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -469,7 +468,7 @@ pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
     refresh_camps(world, player, activity);
 }
 
-/// Official `refreshAsterMidCamp`; a refusal still resends the camps.
+/// A refusal still resends the camps.
 fn refresh_camps(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<AsterDetailBin>(world, player, activity) else {
         return;
@@ -511,7 +510,7 @@ fn now_secs(world: &World) -> u32 {
     u32::try_from(now.0 / 1000).unwrap_or(u32::MAX)
 }
 
-/// Official `startAsterMidGroups`: each camp's group and its battle groups.
+/// Each camp's group and its battle groups.
 fn start_mid_groups(world: &mut World, player: Entity, refresh_id: u32) {
     for group in mid_groups(world, refresh_id) {
         vintage::register(world, player, group);
@@ -549,7 +548,7 @@ fn camps_changed(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `fillAsterMidCampInfoNotify`'s camps: the refresh's unfinished ones and their groups.
+/// The camps: the refresh's unfinished ones and their groups.
 pub fn mid_camps(world: &World, player: Entity) -> Vec<(u32, GroupId)> {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
         return Vec::new();
@@ -565,13 +564,13 @@ pub fn mid_camps(world: &World, player: Entity) -> Vec<(u32, GroupId)> {
     };
     let finished = &detail.mid_finished_camps;
     let open = row.camp_vec.iter().filter(|camp| !finished.contains(camp));
-    // Official stops at the first camp without a groups row.
+    // Stops at the first camp without a groups row.
     let camps = open.map_while(|&camp| tables.mid_groups.get(camp).map(|row| (camp, row.group_id)));
 
     camps.map(|(camp, group)| (camp, GroupId(group))).collect()
 }
 
-/// Official `isAsterMidCampValid`: an unfinished camp of the current refresh.
+/// An unfinished camp of the current refresh.
 fn is_camp_valid(world: &World, detail: &AsterDetailBin, camp_id: u32) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().aster.mids.get(detail.mid_refresh_id) else {
@@ -581,7 +580,7 @@ fn is_camp_valid(world: &World, detail: &AsterDetailBin, camp_id: u32) -> bool {
     row.camp_vec.contains(&camp_id) && !detail.mid_finished_camps.contains(&camp_id)
 }
 
-/// Official `findActivity<AsterActivity>` by the request's schedule.
+/// The Aster activity of the request's schedule.
 pub fn holds_schedule(world: &World, player: Entity, schedule_id: u32) -> bool {
     held_by_schedule(world, player, schedule_id).is_some()
 }
@@ -599,7 +598,7 @@ fn held_by_schedule(world: &World, player: Entity, schedule_id: u32) -> Option<A
         .map(|(id, _)| *id)
 }
 
-/// Official `onTakeAsterSpecialRewardReq`; no command id names it, so no handler calls it yet.
+/// No command id names it, so no handler calls it yet.
 pub fn take_special_reward(
     world: &mut World,
     player: Entity,
@@ -639,7 +638,7 @@ pub fn take_special_reward(
     Ok(())
 }
 
-/// Official `checkAddVirtualItem`'s credit and token; the token's check reads the credit too.
+/// The credit and token add check; the token's check reads the credit too.
 pub(crate) fn check_currency(
     world: &World,
     player: Entity,
@@ -660,7 +659,7 @@ pub(crate) fn check_currency(
     }
 }
 
-/// Official `checkSubVirtualItem`'s credit and token.
+/// The credit and token spend check.
 pub(crate) fn check_spend(
     world: &World,
     player: Entity,
@@ -682,7 +681,7 @@ pub(crate) fn check_spend(
     Ok(())
 }
 
-/// Official `subVirtualItem`'s credit and token, after `check_spend` passed.
+/// Spends the credit and token, after `check_spend` passed.
 pub(crate) fn spend(world: &mut World, player: Entity, item: ItemId, count: u32) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
         return warn!("{count} of aster item {item:?} paid with no aster open");
@@ -698,7 +697,7 @@ pub(crate) fn spend(world: &mut World, player: Entity, item: ItemId, count: u32)
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `addVirtualItem`'s credit and token; `AsterMiscInfoNotify` has no command id to send.
+/// Adds the credit and token; `AsterMiscInfoNotify` has no command id to send.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;
@@ -726,7 +725,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `isPhaseOpen(2)`, the pick's first check.
+/// Phase 2 must be open: the pick's first check.
 pub fn is_mid_open(world: &World, player: Entity) -> bool {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
         return false;
@@ -736,7 +735,7 @@ pub fn is_mid_open(world: &World, player: Entity) -> bool {
     !detail.is_content_closed && detail.is_mid_open
 }
 
-/// Official `selectAsterMidDifficulty` after the gadget lookup: the monster level to raise.
+/// After the gadget lookup: the monster level to raise.
 pub fn select_mid_difficulty(
     world: &mut World,
     player: Entity,
@@ -773,7 +772,7 @@ pub fn select_mid_difficulty(
     Ok(row.monster_level)
 }
 
-/// Official `onSealEnergyChargeBattleEnd`: a seal of the battle's camp ends the battle.
+/// A seal of the battle's camp ends the battle.
 pub fn mid_battle_ended(world: &mut World, player: Entity, group_id: GroupId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(camp_id) = data.activity().aster.camp_of_group(group_id.0) else {
@@ -785,7 +784,7 @@ pub fn mid_battle_ended(world: &mut World, player: Entity, group_id: GroupId) {
     }
 }
 
-/// Official `onGeneralRewardDestroy`; true on a finished camp, the caller broadcasts the camps.
+/// True on a finished camp, the caller broadcasts the camps.
 pub fn mid_reward_destroyed(world: &mut World, player: Entity, group_id: GroupId) -> bool {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
         return false;
@@ -808,7 +807,7 @@ pub fn mid_reward_destroyed(world: &mut World, player: Entity, group_id: GroupId
     true
 }
 
-/// Official `onTakeGeneralReward`: a camp's reward taken counts toward the mid's collect count.
+/// A camp's reward taken counts toward the mid's collect count.
 fn on_general_reward_taken(
     world: &mut World,
     player: Entity,
@@ -852,7 +851,7 @@ fn phase_begin(world: &World, player: Entity, activity: ActivityId, phase: u32) 
     begin_secs_by_open_day(open_day, record.begin, *world.resource::<DailyRules>())
 }
 
-/// Official `getBeginTimeByOpenDay` of the stage's open day; 0 without its row.
+/// The begin time of the stage's open day; 0 without its row.
 fn stage_begin(world: &World, player: Entity, activity: ActivityId, stage_id: u32) -> u32 {
     let record = world
         .get::<Activities>(player)
@@ -880,7 +879,6 @@ fn send_little_info(
     );
 }
 
-/// Official `AsterLittleInfo::toClient`.
 fn little_info(
     world: &World,
     player: Entity,
@@ -899,7 +897,7 @@ fn little_info(
     }
 }
 
-/// Official `AsterMidInfo::toClient`: its camps go out in their own notify.
+/// Its camps go out in their own notify.
 fn mid_info(
     world: &World,
     player: Entity,
@@ -927,7 +925,6 @@ fn large_info(
     }
 }
 
-/// Official `toClient`.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<AsterDetailBin>(world, player, activity).unwrap_or_default();
     let record = world.get::<Activities>(player)?.get(activity)?;

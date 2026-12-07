@@ -1,4 +1,4 @@
-//! The treasure hunt V4 regions, on official 3.4's `TreasureSeelieActivity` twin (062).
+//! The treasure hunt V4 regions, on the 3.4 treasure seelie twin.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::intent::GroupUnload;
@@ -23,7 +23,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::TreasureHuntV4)
 };
 
-/// The twin's open exec is server-only; `openDay` stands in (079 "Activity group loading execs").
+/// The twin's open exec is server-only; `openDay` stands in.
 fn register_open_regions(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(day) = record_day(world, player, activity) else {
         return;

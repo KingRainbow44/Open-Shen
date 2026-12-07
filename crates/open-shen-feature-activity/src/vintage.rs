@@ -1,4 +1,4 @@
-//! Official `VintageActivity`'s seek presents: stages of presents, each a group set and a reward.
+//! Vintage seek presents: stages of presents, each a group set and a reward.
 
 use std::collections::BTreeMap;
 
@@ -54,12 +54,11 @@ pub enum PresentRefusal {
     Grant(Retcode),
 }
 
-/// Official `findOpenningActivity<VintageActivity>`.
 pub fn opening_vintage(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::Vintage).map(|(activity, _)| activity)
 }
 
-/// Official `finishGroupsByPresentId`: paid, taken, then its groups unloaded once out of range.
+/// Paid, taken, then its groups unloaded once out of range.
 pub fn finish_present(
     world: &mut World,
     player: Entity,
@@ -95,7 +94,7 @@ pub fn finish_present(
     if is_stage_taken(&data, &detail, row.open_order) {
         update_record_conds(world, player, activity, Notify::Send);
     }
-    // Official also sends `VintagePresentFinishNotify`, which base gives no command.
+    // `VintagePresentFinishNotify` is not sent, since base gives no command.
     send_info(world, player, activity);
     let groups = row.group_id_list.clone();
     unregister(world, player, groups, GroupUnload::WhenOutOfRange);
@@ -108,7 +107,7 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     vintage_camp::open_due_camps(world, player, activity);
 }
 
-/// Registrations are world runtime state; official keeps them in the scene's save.
+/// Registrations are world runtime state, not part of the scene's save.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
     if !detail.is_content_closed {
@@ -134,7 +133,7 @@ fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `closeContent`, its groups unloaded at once.
+/// Closes the content, its groups unloaded at once.
 pub(crate) fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<VintageDetailBin>(world, player, activity) else {
         return;
@@ -151,7 +150,7 @@ pub(crate) fn close_content(world: &mut World, player: Entity, activity: Activit
     unregister(world, player, groups.collect(), GroupUnload::Now);
 }
 
-/// Official `NEW_ACTIVITY_COND_FINISH_SEEK_PRESENT_STAGE` and the market's coin A and store.
+/// `NEW_ACTIVITY_COND_FINISH_SEEK_PRESENT_STAGE` and the market's coin A and store.
 fn cond(
     world: &World,
     player: Entity,
@@ -226,7 +225,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official opens a stage by a server-only exec; here on its rows' first `openDay` (079).
+/// A stage opens here on its rows' first `openDay`, not by a server-only exec.
 fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut detail) = read_detail::<VintageDetailBin>(world, player, activity) else {
         return false;
@@ -260,7 +259,7 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
     true
 }
 
-/// Official `getDayIndexAfterStart`: 1 on the reset day of the begin, 0 before it.
+/// 1 on the reset day of the begin, 0 before it.
 pub(crate) fn day_index(world: &World, player: Entity, activity: ActivityId) -> u32 {
     let record = world
         .get::<Activities>(player)
@@ -295,18 +294,17 @@ fn untaken_groups(data: &ResourcePack, detail: &VintageDetailBin, stage: u32) ->
         .collect()
 }
 
-/// Official `updatePresentDataState`'s stage finish: every present of the stage taken.
+/// The stage finish: every present of the stage taken.
 fn is_stage_taken(data: &ResourcePack, detail: &VintageDetailBin, stage: u32) -> bool {
     let mut rows = stage_rows(data, stage).peekable();
     rows.peek().is_some() && rows.all(|row| detail.taken_presents.contains(&row.present_id))
 }
 
-/// Official `registerGroups(groups, 0, 0)`: revise level 0, the group's saved suite kept.
+/// Revise level 0, the group's saved suite kept.
 pub(crate) fn register(world: &mut World, player: Entity, group: GroupId) {
     register_revised(world, player, group, 0);
 }
 
-/// Official `registerGroups(groups, revise_level, 0)`.
 pub(crate) fn register_revised(
     world: &mut World,
     player: Entity,
@@ -326,7 +324,7 @@ pub(crate) fn register_revised(
     request(world, register);
 }
 
-/// Official `getGroupSceneMap`: one unregistration per scene.
+/// One unregistration per scene.
 pub(crate) fn unregister(
     world: &mut World,
     player: Entity,
@@ -350,7 +348,6 @@ pub(crate) fn unregister(
     }
 }
 
-/// Official `getSceneIdByGroupId`.
 pub(crate) fn group_scene(world: &World, group: GroupId) -> SceneId {
     let reads = WorldReads::of(world);
     // A group no loaded scene script lists; every 7.2 present group but one is in 3.

@@ -1,4 +1,4 @@
-//! Official `WinterCampActivity`: its stages, snow drifts, snowmen and detail.
+//! Its stages, snow drifts, snowmen and detail.
 
 use std::collections::BTreeMap;
 
@@ -43,7 +43,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
 /// The seam's answers; until it installs them every group reads as having no gadgets.
 #[derive(Resource, Clone, Copy)]
 pub struct WinterCampReads {
-    /// Official `getGroupGadgetNum`: the gadgets the group's script lists.
+    /// The gadgets the group's script lists.
     pub group_gadgets: fn(&mut World, GroupId) -> Option<u32>,
 }
 
@@ -64,12 +64,11 @@ pub enum SnowDriftRefusal {
     NoDropGroup,
 }
 
-/// Official `findOpenningActivity<WinterCampActivity>`.
 pub fn opening_winter_camp(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::WinterCamp).map(|(activity, _)| activity)
 }
 
-/// Official `getExploreGroupLinkBundleId`: 0 once finished or before the first stage.
+/// 0 once finished or before the first stage.
 pub fn explore_bundle(world: &World, player: Entity, activity: ActivityId) -> u32 {
     let detail = read_detail::<WinterCampDetailBin>(world, player, activity).unwrap_or_default();
     let explore = detail.explore.unwrap_or_default();
@@ -82,7 +81,7 @@ pub fn explore_bundle(world: &World, player: Entity, activity: ActivityId) -> u3
     row.map_or(0, |row| row.group_link_id)
 }
 
-/// Official `getBattleGroupLinkBundleId`, as the explore one.
+/// The battle group link bundle id, as the explore one.
 pub fn battle_bundle(world: &World, player: Entity, activity: ActivityId) -> u32 {
     let detail = read_detail::<WinterCampDetailBin>(world, player, activity).unwrap_or_default();
     let battle = detail.battle.unwrap_or_default();
@@ -95,7 +94,7 @@ pub fn battle_bundle(world: &World, player: Entity, activity: ActivityId) -> u32
     row.map_or(0, |row| row.group_link_id)
 }
 
-/// Official `onSnowDriftInteract`: the drop granted, if any; `drift_count` is the group's gadgets.
+/// The drop granted, if any; `drift_count` is the group's gadgets.
 pub fn snow_drift(
     world: &mut World,
     player: Entity,
@@ -143,7 +142,7 @@ pub fn snow_drift(
     Ok(drop_id)
 }
 
-/// Official `onChallengeFinishEvent` of a successful challenge, `bundle_id` its group's bundle.
+/// A successful challenge finish, `bundle_id` its group's bundle.
 pub fn battle_challenge_succeeded(
     world: &mut World,
     player: Entity,
@@ -171,7 +170,7 @@ pub fn battle_challenge_succeeded(
     true
 }
 
-/// Official `onGalleryFinishEvent` of a triathlon gallery: true when the race's best moved.
+/// A triathlon gallery finish: true when the race's best moved.
 pub fn race_settled(
     world: &mut World,
     player: Entity,
@@ -204,7 +203,7 @@ pub fn race_settled(
     true
 }
 
-/// Official `isValidGroupId`: the schedule's snowman row lists the snowman gadget's group.
+/// The schedule's snowman row lists the snowman gadget's group.
 pub fn check_snowman_group(
     world: &World,
     player: Entity,
@@ -221,7 +220,7 @@ pub fn check_snowman_group(
         .ok_or(Retcode::WINTER_CAMP_GADGET_INVALID)
 }
 
-/// Official `onEditSnowmanCombinationReq` past the seam's checks, up to its info notify.
+/// The snowman combination edit past the seam's checks, up to its info notify.
 pub fn edit_snowman(
     world: &mut World,
     player: Entity,
@@ -244,7 +243,7 @@ pub fn edit_snowman(
     Ok(())
 }
 
-/// Official `triggerWinterCampSnowmanEdit`, which runs after the edited tree is sent.
+/// The winter camp snowman edit trigger, which runs after the edited tree is sent.
 pub fn report_snowman_edit(world: &mut World, player: Entity) {
     let Some(activity) = opening_winter_camp(world, player) else {
         return;
@@ -260,7 +259,7 @@ pub(crate) fn install_refresh(world: &mut World) {
     watcher::set_leaf_refresh(world, kind, snowmen_now);
 }
 
-/// Official `checkUsedItemNumLimit`: every snowman's parts held at once, this one's as edited.
+/// Every snowman's parts held at once, this one's as edited.
 fn check_used_item_limit(
     world: &World,
     player: Entity,
@@ -287,7 +286,7 @@ fn check_used_item_limit(
     Ok(())
 }
 
-/// Official `WinterCampSnowmanCompleteWatcher`: the snowmen of at least p0 parts, never lowered.
+/// The snowmen of at least p0 parts, never lowered.
 fn snowman_step(config: &WatcherConfig, detail: &WinterCampDetailBin) -> Option<Step> {
     let node_num = config.param(0).unwrap_or(0);
     let size = |snowman: &&WinterCampSnowmanBin| {
@@ -303,7 +302,7 @@ fn snowman_step(config: &WatcherConfig, detail: &WinterCampDetailBin) -> Option<
     Some(Step::Max(u32::try_from(complete).unwrap_or(u32::MAX)))
 }
 
-/// Official `refreshProgressImpl`, over the opening winter camp's snowmen.
+/// Refreshes the progress over the opening winter camp's snowmen.
 fn snowmen_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let activity = opening_winter_camp(cx.world, cx.player)?;
     let detail = read_detail::<WinterCampDetailBin>(cx.world, cx.player, activity)?;
@@ -324,7 +323,7 @@ fn pick_drop(drop_ids: &[u32], explore: &WinterCampExploreBin, roll: u32) -> Opt
     unused.get(roll as usize).copied()
 }
 
-/// One roll of `drop_id`, past stack limits discarded, as official `addItemBatchWithStackLimit`.
+/// One roll of `drop_id`, past stack limits discarded, as a stack-limited batch add.
 fn grant_drop(world: &mut World, player: Entity, drop_id: u32) {
     let level = basic::level(world, player);
     let reason = ActionReason::limited(
@@ -343,7 +342,7 @@ fn grant_drop(world: &mut World, player: Entity, drop_id: u32) {
     item::grant_with_stack_limit(world, player, &items, reason);
 }
 
-/// Official `finishExplore`: the stage's bundle goes, the next stage starts.
+/// The stage's bundle goes, the next stage starts.
 fn finish_explore(world: &mut World, player: Entity, activity: ActivityId) {
     let finished = explore_bundle(world, player, activity);
     let Some(mut detail) = read_detail::<WinterCampDetailBin>(world, player, activity) else {
@@ -359,7 +358,7 @@ fn finish_explore(world: &mut World, player: Entity, activity: ActivityId) {
     register_bundles(world, player, activity, started);
 }
 
-/// Official `finishBattle`, as `finish_explore`.
+/// Finishes the battle, as `finish_explore`.
 fn finish_battle(world: &mut World, player: Entity, activity: ActivityId) {
     let finished = battle_bundle(world, player, activity);
     let Some(mut detail) = read_detail::<WinterCampDetailBin>(world, player, activity) else {
@@ -381,7 +380,7 @@ fn unregister_bundle(world: &mut World, player: Entity, bundle: u32) {
     }
 }
 
-/// Official `onStart` draws only the drop seed: the opening execs ran with the conds before it.
+/// Start draws only the drop seed: the opening execs ran with the conds before it.
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     let mut detail =
         read_detail::<WinterCampDetailBin>(world, player, activity).unwrap_or_default();
@@ -390,7 +389,7 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `onLogin` and `onDailyRefresh`: each stage kind's next stage, if due.
+/// Each stage kind's next stage, if due.
 fn start_due_stages(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<WinterCampDetailBin>(world, player, activity) else {
         return;
@@ -404,7 +403,7 @@ fn start_due_stages(world: &mut World, player: Entity, activity: ActivityId) {
     open_races(world, player, activity, races);
 }
 
-/// Official `execAction`'s four winter camp actions.
+/// The four winter camp actions of an exec.
 fn on_exec(
     world: &mut World,
     player: Entity,
@@ -422,7 +421,7 @@ fn on_exec(
     true
 }
 
-/// Official `OPEN_WINTER_CAMP_EXPLORE`: only before the first stage, which it then starts.
+/// Only before the first stage, which it then starts.
 fn open_explore(world: &mut World, player: Entity, activity: ActivityId) {
     let mut detail =
         read_detail::<WinterCampDetailBin>(world, player, activity).unwrap_or_default();
@@ -437,7 +436,7 @@ fn open_explore(world: &mut World, player: Entity, activity: ActivityId) {
     register_bundles(world, player, activity, started);
 }
 
-/// Official `OPEN_WINTER_CAMP_BATTLE`, as the explore one.
+/// `OPEN_WINTER_CAMP_BATTLE`, as the explore one.
 fn open_battle(world: &mut World, player: Entity, activity: ActivityId) {
     let mut detail =
         read_detail::<WinterCampDetailBin>(world, player, activity).unwrap_or_default();
@@ -470,7 +469,7 @@ fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     send_info(world, player, activity);
 }
 
-/// Official `tryStartNextRace` registers each started race's bundle, then resends the info.
+/// Starts the next race: registers each started race's bundle, then resends the info.
 fn open_races(world: &mut World, player: Entity, activity: ActivityId, bundles: Vec<u32>) {
     if bundles.is_empty() {
         return;
@@ -480,7 +479,7 @@ fn open_races(world: &mut World, player: Entity, activity: ActivityId, bundles: 
     send_info(world, player, activity);
 }
 
-/// Official `registerGroupBundle` after each started stage; a stage with no bundle registers none.
+/// Registers the group bundle after each started stage; a stage with no bundle registers none.
 fn register_bundles(
     world: &mut World,
     player: Entity,
@@ -492,7 +491,7 @@ fn register_bundles(
     }
 }
 
-/// Official `tryStartNextExplore`, answering its bundle; a stage with no drop group never starts.
+/// Starts the next explore, answering its bundle; a stage with no drop group never starts.
 fn start_next_explore(
     world: &mut World,
     player: Entity,
@@ -521,7 +520,7 @@ fn start_next_explore(
     Some(next.group_link_id)
 }
 
-/// Official `tryStartNextBattle`, answering the started stage's bundle.
+/// Starts the next battle, answering the started stage's bundle.
 fn start_next_battle(
     world: &World,
     player: Entity,
@@ -542,7 +541,7 @@ fn start_next_battle(
     Some(next.group_link_id)
 }
 
-/// Official `tryStartNextRace` once the race exec ran: every race open by today, by id.
+/// Once the race exec ran: every race open by today, by id.
 fn start_due_races(
     world: &World,
     player: Entity,
@@ -570,7 +569,7 @@ fn start_due_races(
     started
 }
 
-/// Official `findWinterCampNextExploreExcelConfig`: the row after `current` by priority, then id.
+/// The row after `current` by priority, then id.
 fn next_explore(tables: &WinterCampTables, current: u32) -> Option<&WinterCampExploreRow> {
     let mut rows: Vec<_> = tables.explores.iter().collect();
     rows.sort_by_key(|row| (row.priority, row.id));
@@ -601,7 +600,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     Some(Detail::WinterCampInfo(info))
 }
 
-/// Official `toClient`; the taken rewards and wishes stay empty, as neither is built.
+/// The taken rewards and wishes stay empty, as neither is built.
 fn detail_info(
     tables: &WinterCampTables,
     saved: &WinterCampDetailBin,

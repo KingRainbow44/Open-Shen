@@ -1,4 +1,4 @@
-//! Official `PhotoActivity` without its view and finish requests: positions, their cond, the close.
+//! Photo activity without its view and finish requests: positions, their cond, the close.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
@@ -36,7 +36,7 @@ pub(crate) enum PhotoChange {
     Close,
 }
 
-/// Official `onPreStart`: the positions whose watchers the row lists stand in for its photo row's.
+/// The positions whose watchers the row lists stand in for its photo row's.
 fn lay_out_positions(world: &mut World, player: Entity, activity: ActivityId) {
     if !opens_positions(world, activity) {
         return;
@@ -62,7 +62,7 @@ fn lay_out_positions(world: &mut World, player: Entity, activity: ActivityId) {
     write_detail(world, player, activity, &saved);
 }
 
-/// Not official: a record opened before positions were saved gets them, and the opens met since.
+/// A record opened before positions were saved gets them, and the opens met since.
 fn lay_out_held(world: &mut World, player: Entity, activity: ActivityId) {
     let held = read_detail::<PhotoDetailBin>(world, player, activity);
     if held.is_none_or(|saved| !saved.positions.is_empty()) {
@@ -106,7 +106,7 @@ fn open_positions(world: &mut World, player: Entity, activity: ActivityId, posit
     };
     for &position in positions {
         let Some(held) = saved.positions.get_mut(&position) else {
-            // Official returns here: the opens before it stay, and no info goes out.
+            // Returns here: the opens before it stay, and no info goes out.
             write_detail(world, player, activity, &saved);
             return debug!("photo position {position} is not the record's, the exec stops there");
         };
@@ -117,7 +117,7 @@ fn open_positions(world: &mut World, player: Entity, activity: ActivityId, posit
     send_info(world, player, activity);
 }
 
-/// Official `unregisterBundleByPos` for each, its failures skipped; the positions stay open.
+/// Unregisters the bundle by position for each, its failures skipped; the positions stay open.
 fn close_positions(world: &mut World, player: Entity, activity: ActivityId, positions: &[u32]) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
@@ -133,7 +133,7 @@ fn close_positions(world: &mut World, player: Entity, activity: ActivityId, posi
     send_info(world, player, activity);
 }
 
-/// Official `closeContent`, at settle: once, and every bundle of the schedule unloads.
+/// Closes the content at settle: once, and every bundle of the schedule unloads.
 fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     if !opens_positions(world, activity) {
         return;
@@ -165,7 +165,7 @@ fn content_closed(world: &World, player: Entity, activity: ActivityId) -> bool {
     saved.is_some_and(|saved| saved.is_content_closed)
 }
 
-/// Official `checkCondIsMeet`'s `FINISH_PHOTO_POS_ID`: every listed position held and finished.
+/// The `FINISH_PHOTO_POS_ID` cond: every listed position held and finished.
 fn finish_pos_cond(
     world: &World,
     player: Entity,
@@ -188,7 +188,7 @@ fn finish_pos_cond(
     Some(!item.params.is_empty() && positions.all(|position| position.is_ok_and(finished)))
 }
 
-/// Official `toClient`: each position with its open time and its bundle's hint group as center.
+/// Each position with its open time and its bundle's hint group as center.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     if !opens_positions(world, activity) {
         return None;

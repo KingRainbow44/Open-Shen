@@ -1,4 +1,4 @@
-//! Region search plays an activity opens and closes; 069's `region_search` runs them.
+//! Region search plays an activity opens and closes; the group link's `region_search` runs them.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::Uid;
@@ -7,20 +7,19 @@ use crate::ids::ActivityId;
 use crate::record::Activities;
 use crate::water_spirit;
 
-/// Official `addRegionSearchPlay(play, { ACTIVITY, schedule_id })`; the activity names its type.
+/// The activity names its type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OpenRegionSearch {
     pub uid: Uid,
     pub play_id: u32,
     pub activity_id: u32,
     pub schedule_id: u32,
-    /// Closed once this play opens, as official `WaterSpiritActivity` does with the one it held.
+    /// Closed once this play opens, as the water spirit does with the one it held.
     pub replaces: Option<u32>,
 }
 
 impl Intent for OpenRegionSearch {}
 
-/// Official `delRegionSearchPlay(play)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CloseRegionSearch {
     pub uid: Uid,
@@ -29,12 +28,11 @@ pub struct CloseRegionSearch {
 
 impl Intent for CloseRegionSearch {}
 
-/// 069's answers; until the seam installs them no play or search is finished.
+/// The group link's answers; until the seam installs them no play or search is finished.
 #[derive(Resource, Clone, Copy)]
 pub struct RegionSearchFinishReads {
-    /// Official `isPlayFinish`.
     pub play: fn(&World, Entity, u32) -> bool,
-    /// Official `isRegionSearchFinish`: the play, then its search.
+    /// The play, then its search.
     pub search: fn(&World, Entity, u32, u32) -> bool,
 }
 
@@ -51,7 +49,7 @@ pub(crate) fn finish_reads(world: &World) -> RegionSearchFinishReads {
         .unwrap_or_default()
 }
 
-/// The source is the activity's schedule, as official's `RegionSearchSource`.
+/// The source is the activity's schedule.
 pub(crate) fn open(world: &mut World, player: Entity, activity: ActivityId, play_id: u32) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;

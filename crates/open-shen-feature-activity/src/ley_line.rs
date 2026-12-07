@@ -1,4 +1,4 @@
-//! Stygian Onslaught (plan 083): the season, the team confirm's checks and the clear records.
+//! Stygian Onslaught: the season, the team confirm's checks and the clear records.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -236,7 +236,7 @@ fn record_of(clear: &LeyLineClearBin) -> LeyLineChallengeRecord {
     }
 }
 
-/// Resident info 14: official counts past seasons' hardest clear, this season's from the next.
+/// Resident info 14: past seasons' hardest clear counts, this season's from the next.
 pub(crate) fn unlock_value(clears: &[LeyLineClearBin], season: Option<u32>) -> u32 {
     let past = clears
         .iter()
@@ -375,7 +375,7 @@ fn season_popular(tables: &LeyLineTables, schedule: &LeyLineScheduleRow) -> Vec<
     row.map(|row| row.avatar_ids.clone()).unwrap_or_default()
 }
 
-/// An empty list passes: the client may read it from the resident info, sent without one (083).
+/// An empty list passes: the client may read it from the resident info, sent without one.
 pub(crate) fn popular_is_stale(sent: &[u32], current: &[AvatarId]) -> bool {
     let sent: BTreeSet<AvatarId> = sent.iter().copied().map(AvatarId).collect();
     let current: BTreeSet<AvatarId> = current.iter().copied().collect();

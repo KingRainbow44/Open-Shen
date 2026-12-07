@@ -1,4 +1,4 @@
-//! Official `ChannellerSlabActivity`'s loop dungeons, buffs and tokens; wearing is `slab_buff`.
+//! Channeller slab loop dungeons, buffs and tokens; wearing is `slab_buff`.
 
 use std::collections::BTreeMap;
 
@@ -8,7 +8,7 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{self, ActionReason, AppliedVirtual};
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::{
-    ActionReasonType, ChannelerSlabLoopDungeonResultInfo,
+    ActionReasonType, ChannelerSlabLoopDungeonResultInfo, ChannelerSlabLoopDungeonStageInfo,
     ChannellerSlabLoopDungeonChallengeInfoNotify, ChannellerSlabLoopDungeonSelectConditionReq,
     ChannellerSlabLoopDungeonSelectConditionRsp, ChannellerSlabLoopDungeonTakeFirstPassRewardReq,
     ChannellerSlabLoopDungeonTakeFirstPassRewardRsp, ChannellerSlabLoopDungeonTakeScoreRewardReq,
@@ -35,7 +35,7 @@ pub(crate) struct LoopRun<'a> {
     pub(crate) conditions: &'a [u32],
 }
 
-/// Official `getLoopDungeonChallengeScore`; 0 without the difficulty row.
+/// 0 without the difficulty row.
 pub(crate) fn loop_score(
     tables: &SlabTables,
     dungeon_index: u32,
@@ -49,14 +49,14 @@ pub(crate) fn loop_score(
     let picks = conditions
         .iter()
         .filter_map(|id| tables.loop_conditions.get(*id));
-    // Official sums in f32, which a large enough pick total rounds differently from f64.
+    // Sums in f32, which a large enough pick total rounds differently from f64.
     let picked = picks.fold(0.0_f32, |total, pick| total + pick.score as f32);
     let total = row.base_score as f32 + picked;
 
     (total * row.score_ratio).ceil() as u32
 }
 
-/// Official `onSettleLoopDungeonChallenge`: an empty result off the finish challenge.
+/// An empty result off the finish challenge.
 pub(crate) fn settle_challenge(
     world: &mut World,
     player: Entity,
@@ -93,7 +93,7 @@ struct LoopWin {
     in_time: bool,
 }
 
-/// Official's success branch: scores the picks still standing and keeps the dungeon's best.
+/// The success branch: scores the picks still standing and keeps the dungeon's best.
 fn settle_win(
     world: &mut World,
     player: Entity,
@@ -137,7 +137,7 @@ fn settle_win(
     won
 }
 
-/// Official `enterLoopDungeon` after the entry: the difficulty and the dungeon's picks kept.
+/// After the entry: the difficulty and the dungeon's picks kept.
 pub(crate) fn remember_entry(world: &mut World, player: Entity, run: LoopRun) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::ChannelerSlab) else {
         return;
@@ -160,7 +160,7 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: LoopRun) {
     send_info(world, player, activity);
 }
 
-/// Official `selectLoopDungeonCondition`: the world hears the picks' score, nothing is kept.
+/// The world hears the picks' score, nothing is kept.
 pub(crate) fn on_select_condition(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -202,7 +202,7 @@ fn select_condition(
         difficulty,
         &req.condition_id_list,
     );
-    // Official lists the co-op scheme's buffs whatever the dungeon's mode.
+    // The co-op scheme's buffs are listed whatever the dungeon's mode.
     let notify = ChannellerSlabLoopDungeonChallengeInfoNotify {
         scheme_buff_id_list: scheme_buffs(world, ctx.player, SchemeMode::Mp),
         condition_id_list: req.condition_id_list.clone(),
@@ -216,7 +216,7 @@ fn select_condition(
     Ok(())
 }
 
-/// Official `takeLoopDungeonFirstPassReward`, behind its handler's opening check.
+/// Takes the loop dungeon first pass reward, behind its handler's opening check.
 pub(crate) fn on_take_first_pass_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -281,7 +281,7 @@ fn take_first_pass_reward(
     Ok(())
 }
 
-/// Official `takeLoopDungeonScoreReward`, behind its handler's opening check.
+/// Takes the loop dungeon score reward, behind its handler's opening check.
 pub(crate) fn on_take_score_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -338,7 +338,7 @@ fn take_score_reward(world: &mut World, player: Entity, reward_index: u32) -> Re
     Ok(())
 }
 
-/// Official `addBuff` from a gained buff material and `addToken` from virtual item 122.
+/// Adds a buff from a gained buff material and a token from virtual item 122.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     match &event.kind {
         PlayerEventKind::ItemUsed { item, .. } => add_material_buffs(world, event.player, *item),
@@ -357,7 +357,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// The item is already used, so a bad param only logs, as official.
+/// The item is already used, so a bad param only logs.
 fn add_material_buffs(world: &mut World, player: Entity, item: ItemId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.item().materials.get(item) else {
@@ -391,7 +391,7 @@ fn add_buff(world: &mut World, player: Entity, buff_id: u32) {
     send_info(world, player, activity);
 }
 
-/// Official `checkAddVirtualItem` for item 122, run by player-core's `check_grant`.
+/// The add check for item 122, run by player-core's `check_grant`.
 pub(crate) fn check_tokens(world: &World, player: Entity, count: u32) -> Result<(), Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::ChannelerSlab);
     let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -404,7 +404,7 @@ pub(crate) fn check_tokens(world: &World, player: Entity, count: u32) -> Result<
     Ok(())
 }
 
-/// Official `addToken`; a grant nobody checked drops what `check_tokens` would refuse.
+/// A grant nobody checked drops what `check_tokens` would refuse.
 fn add_tokens(world: &mut World, player: Entity, count: u32) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::ChannelerSlab) else {
         debug!("{count} slab tokens lost: no channeller slab is open");
@@ -422,7 +422,7 @@ fn add_tokens(world: &mut World, player: Entity, count: u32) {
     send_info(world, player, activity);
 }
 
-/// Official `checkSubToken` for item 122, run by player-core's `check_cost`.
+/// The token spend check for item 122, run by player-core's `check_cost`.
 pub(crate) fn check_spend(world: &World, player: Entity, count: u32) -> Result<(), Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::ChannelerSlab);
     let (activity, _) = opening.ok_or(Retcode::FAIL)?;
@@ -434,7 +434,7 @@ pub(crate) fn check_spend(world: &World, player: Entity, count: u32) -> Result<(
     Ok(())
 }
 
-/// Official `subToken`, run by player-core's `pay` once `check_spend` passed.
+/// Spends the token, run by player-core's `pay` once `check_spend` passed.
 pub(crate) fn spend_tokens(world: &mut World, player: Entity, count: u32) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::ChannelerSlab) else {
         warn!("{count} slab tokens paid with no channeller slab open");
@@ -448,7 +448,6 @@ pub(crate) fn spend_tokens(world: &mut World, player: Entity, count: u32) {
     send_info(world, player, activity);
 }
 
-/// Official `fillActivityCoinInfo`.
 pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {
     let saved = read_detail::<ChannellerSlabDetailBin>(world, player, activity);
     let tokens = saved.map_or(0, |saved| saved.tokens);
@@ -456,21 +455,21 @@ pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTre
     BTreeMap::from([(AppliedVirtual::SlabToken.item_id().0, tokens)])
 }
 
-/// What official's `ChannellerSlabLoopDungeonScoreEvent` carries, with the total it refreshes to.
+/// What the loop dungeon score event carries, with the total it refreshes to.
 struct LoopTotal {
     activity: u32,
     schedule: u32,
     total: u32,
 }
 
-/// Official `tryCorrectProgress` to the total, once p0 is the activity and p1 its schedule.
+/// Corrects the progress to the total, once p0 is the activity and p1 its schedule.
 fn loop_total_step(config: &WatcherConfig, done: &LoopTotal) -> Option<Step> {
     let params = [config.param(0), config.param(1)];
     let wanted = [Some(done.activity), Some(done.schedule)];
     (params == wanted).then_some(Step::Set(done.total))
 }
 
-/// Official `onSettleLoopDungeon`: only a cancelled run's result is filled.
+/// Only a cancelled run's result is filled.
 pub(crate) fn settle_dungeon(
     world: &World,
     player: Entity,
@@ -538,7 +537,7 @@ mod tests {
                 Detail::ChannelerSlabInfo(detail) => detail.loop_dungeon_stage_info,
                 _ => None,
             });
-        let best = |stage: open_shen_proto::game::ChannelerSlabLoopDungeonStageInfo| {
+        let best = |stage: ChannelerSlabLoopDungeonStageInfo| {
             let dungeons = stage.dungeon_info_list.iter();
             dungeons
                 .map(|dungeon| (dungeon.dungeon_index, dungeon.score))

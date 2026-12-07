@@ -1,4 +1,4 @@
-//! Official `VintageActivity`'s camp challenges, cut to their group link bundles.
+//! Vintage camp challenges, cut to their group link bundles.
 
 use std::collections::BTreeMap;
 
@@ -20,7 +20,7 @@ use crate::vintage::{day_index, insert_sorted};
 /// A stage's `openOrder` 1 camp, the one its opening registers.
 const FIRST_LEVEL: u32 = 1;
 
-/// Official opens a stage and its first camp by server-only execs (079); here on its `openDay`.
+/// A stage and its first camp open on its `openDay`, not by server-only execs.
 pub(crate) fn open_due_camps(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut detail) = read_detail::<VintageDetailBin>(world, player, activity) else {
         return false;
@@ -53,7 +53,7 @@ pub(crate) fn open_due_camps(world: &mut World, player: Entity, activity: Activi
     true
 }
 
-/// Official `onGroupBundleFinishEvent`: camps finish in turn, each opening the next of its stage.
+/// Camps finish in turn, each opening the next of its stage.
 pub(crate) fn on_bundle_finished(
     world: &mut World,
     player: Entity,
@@ -98,12 +98,12 @@ pub(crate) fn on_bundle_finished(
     send_info(world, player, activity);
 }
 
-/// Official `VintageFinishCampWatcher`: `param[0]` the camp row id.
+/// `param[0]` the camp row id.
 fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step> {
     (config.param(0) == Some(*camp_id)).then_some(Step::Add(1))
 }
 
-/// Official `VintageCampChallengeStageData::toClient` of every stage of the rows.
+/// The camp challenge stage data of every stage of the rows.
 pub(crate) fn stage_map(
     data: &ResourcePack,
     detail: &VintageDetailBin,

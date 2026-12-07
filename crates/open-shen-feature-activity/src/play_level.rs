@@ -39,7 +39,7 @@ const KINDS: [(WatcherTriggerType, Meets); 6] = [
     ),
 ];
 
-/// Built on assumed readings (061): each finish a kind's check passes adds one.
+/// Built on assumed readings: each finish a kind's check passes adds one.
 pub fn play_level_finished(world: &mut World, player: Entity, finish: &PlayLevelFinish) {
     for (kind, meets) in KINDS {
         watcher::report_with(world, player, kind, &(finish, meets), finished_level);

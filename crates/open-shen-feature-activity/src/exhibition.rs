@@ -1,4 +1,4 @@
-//! Exhibition values, official `PlayerExhibitionComp`, and the save part that holds them.
+//! Exhibition values and the save part that holds them.
 
 use std::collections::BTreeMap;
 
@@ -14,10 +14,10 @@ use crate::proto::{ExhibitionBin, ExhibitionsCompBin};
 use crate::record::Activities;
 use crate::watcher;
 
-/// Official `player_exhibition_data_map_`'s size limit.
+/// The size limit of the exhibition data map.
 const MAX_PENDING_UIDS: usize = 1000;
 
-/// Official `ExhibitionSeriesType` with its `series_param`.
+/// The exhibition series type with its `series_param`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SeriesKind {
     Permanent,
@@ -52,7 +52,7 @@ pub enum ExhibitionField {
     Accumulable,
 }
 
-/// One landed write, what official's watcher triggers read.
+/// One landed write, what the watcher triggers read.
 #[derive(Debug)]
 pub(crate) struct ExhibitionChange {
     pub(crate) id: ExhibitionId,
@@ -68,7 +68,7 @@ pub enum ExhibitionRefusal {
     NotWriter(String),
     UnknownSeries(ExhibitionSeriesId),
     NotPermanent(ExhibitionSeriesId),
-    /// Official `series_exhibition_map` has no entry: no exhibition row names the series.
+    /// No exhibition row names the series, so it has no entry.
     EmptySeries(ExhibitionSeriesId),
     /// A play's held writes already span 1000 uids.
     PendingFull,
@@ -77,12 +77,12 @@ pub enum ExhibitionRefusal {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Exhibitions(BTreeMap<ExhibitionId, ExhibitionValue>);
 
-/// Official `ExhibitionTemporaryData`: writes held per uid and key until their play succeeds.
+/// Writes held per uid and key until their play succeeds.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PendingExhibition(BTreeMap<Uid, BTreeMap<String, ExhibitionValue>>);
 
 impl PendingExhibition {
-    /// Official checks the cap before the insert, so a held uid is refused at it too.
+    /// The cap is checked before the insert, so a held uid is refused at it too.
     pub fn add(
         &mut self,
         uid: Uid,
@@ -125,14 +125,14 @@ impl PendingExhibition {
     }
 }
 
-/// Official `getSeriesIdByExhibitionId` then the series row; none without either row.
+/// The series id of the exhibition, then the series row; none without either row.
 pub fn series_kind(world: &World, id: ExhibitionId) -> Option<SeriesKind> {
     let tables = tables(world);
     let series_id = tables.exhibitions.get(id.0)?.series_id;
     kind_of(tables, ExhibitionSeriesId(series_id))
 }
 
-/// Official `checkLuaWriteExhibition`, with the writing group's block entry tags.
+/// The Lua write check, with the writing group's block entry tags.
 pub fn check_lua_write(
     world: &World,
     key: &str,
@@ -153,7 +153,7 @@ pub fn value(world: &World, player: Entity, id: ExhibitionId) -> ExhibitionValue
         .unwrap_or_default()
 }
 
-/// Official `internalAdd*Data`: saturating, watched, and false unless the id's series is active.
+/// Saturating, watched, and false unless the id's series is active.
 pub fn add(
     world: &mut World,
     player: Entity,
@@ -193,7 +193,7 @@ fn announce_accumulated(world: &mut World, player: Entity, change: &ExhibitionCh
     emit(world, accumulated);
 }
 
-/// Official `add*DataByLuaTrigger` after its write check: every id the key names.
+/// The Lua write after its check: every id the key names.
 pub fn add_by_key(
     world: &mut World,
     player: Entity,
@@ -207,7 +207,7 @@ pub fn add_by_key(
     Ok(())
 }
 
-/// Official `getReplaceableValueWithParam`: 0 for several ids, none for no id (official reads 0).
+/// The replaceable value of a param: 0 for several ids, none for no id (the client reads 0).
 pub(crate) fn server_replaceable(
     world: &World,
     player: Entity,
@@ -233,7 +233,7 @@ pub(crate) fn server_accumulable_unset(
     !ids.is_empty() && ids.iter().all(unset)
 }
 
-/// Official `setReplaceableDataWithParam`: the value replaces what each id held.
+/// The value replaces what each id held.
 pub(crate) fn set_server_replaceable(
     world: &mut World,
     player: Entity,
@@ -248,7 +248,6 @@ pub(crate) fn set_server_replaceable(
     }
 }
 
-/// Official `setMaxReplaceableDataWithParam`.
 pub(crate) fn set_server_max_replaceable(
     world: &mut World,
     player: Entity,
@@ -263,7 +262,7 @@ pub(crate) fn set_server_max_replaceable(
     }
 }
 
-/// Official `addSuccessTimesWithParam`: an accumulable `add` on each id.
+/// An accumulable `add` on each id.
 pub(crate) fn add_server_accumulable(
     world: &mut World,
     player: Entity,
@@ -278,7 +277,7 @@ pub(crate) fn add_server_accumulable(
     }
 }
 
-/// Official `setMaxReplaceableDataByMapWithParam`: each id's reactions summed; no watcher hears it.
+/// Each id's reactions summed; no watcher hears it.
 pub(crate) fn set_server_max_reactions(
     world: &mut World,
     player: Entity,
@@ -298,7 +297,7 @@ pub(crate) fn set_server_max_reactions(
     }
 }
 
-/// Official `internalSet*ReplaceableData`: `next` of the held value, on an active series only.
+/// `next` of the held value, on an active series only.
 fn set_replaceable(
     world: &mut World,
     player: Entity,
@@ -325,7 +324,7 @@ fn set_replaceable(
     })
 }
 
-/// Official `internalClearReplaceableData`: only an id of an active series.
+/// Only an id of an active series.
 pub fn clear_replaceable(world: &mut World, player: Entity, id: ExhibitionId) {
     if !is_active(world, player, id) {
         return;
@@ -348,7 +347,7 @@ pub fn clear_replaceable_by_key(
     Ok(())
 }
 
-/// Official `clearSeriesExhibitionData` behind `ClearPermanentSeriesExhibitionData`.
+/// Clears a series' exhibition data, behind the permanent series clear.
 pub fn clear_permanent_series(
     world: &mut World,
     player: Entity,
@@ -368,7 +367,7 @@ pub fn clear_permanent_series(
     Ok(())
 }
 
-/// Official `clearLastScheduleExhibitionData`: a new schedule erases its `refreshEachTime` series.
+/// A new schedule erases the data of its `refreshEachTime` series.
 pub(crate) fn on_activity_started(world: &mut World, player: Entity, activity: ActivityId) {
     let tables = tables(world);
     let refreshed = tables.series.iter().filter(|row| {
@@ -383,7 +382,7 @@ pub(crate) fn on_activity_started(world: &mut World, player: Entity, activity: A
     erase(world, player, &ids);
 }
 
-/// Official `onEnterScene` of a dungeon: its series' replaceable values go back to 0.
+/// Entering a dungeon's scene sends its series' replaceable values back to 0.
 pub fn on_dungeon_entered(world: &mut World, player: Entity, dungeon: DungeonId) {
     let series = tables(world).series.iter().find(|row| {
         row.series_type == ExhibitionSeriesType::Dungeon && row.open_param == dungeon.0
@@ -421,7 +420,7 @@ impl ExhibitionValue {
     }
 }
 
-/// Official `isInActiveSeries`; an id with no series row is never active.
+/// An id with no series row is never active.
 fn is_active(world: &World, player: Entity, id: ExhibitionId) -> bool {
     match series_kind(world, id) {
         Some(SeriesKind::Permanent) => true,
@@ -472,7 +471,7 @@ fn series_ids(world: &World, series: ExhibitionSeriesId) -> Vec<ExhibitionId> {
     ids.iter().map(|&id| ExhibitionId(id)).collect()
 }
 
-/// Official `clearSeriesExhibitionData`: both values of each id go.
+/// Both values of each id go.
 fn erase(world: &mut World, player: Entity, ids: &[ExhibitionId]) {
     if ids.is_empty() {
         return;

@@ -12,7 +12,7 @@ use crate::ids::ActivityId;
 use crate::info::send_coin_info;
 use crate::record::Activities;
 
-/// Official `addVirtualItem`'s coins routed to an activity class; the rest go by the row's list.
+/// Coins routed to an activity class; the rest go by the row's list.
 const TYPED_OWNERS: [(ItemId, NewActivityType); 6] = [
     (ItemId(115), NewActivityType::SeaLampNew),
     (ItemId(127), NewActivityType::BlitzRush),
@@ -22,7 +22,7 @@ const TYPED_OWNERS: [(ItemId, NewActivityType); 6] = [
     (ItemId(139), NewActivityType::SeaLamp24),
 ];
 
-/// Official `fillActivityCoinInfo` for `ActivityCoins`: every coin the row owns, held or not.
+/// Every coin the row owns for `ActivityCoins`, held or not.
 pub(crate) fn owned_coins(
     row: &NewActivityRow,
     held: impl Fn(ItemId) -> u32,
@@ -33,7 +33,7 @@ pub(crate) fn owned_coins(
     owned.map(|coin| (coin.0, held(coin))).collect()
 }
 
-/// Official `findOpenningActivity<T>` for a typed coin, `findActivityIdByCoinType` for the rest.
+/// A typed coin finds its open activity directly, the rest by coin type.
 fn owns(row: &NewActivityRow, coin: ItemId) -> bool {
     let typed = TYPED_OWNERS.iter().find(|(typed, _)| *typed == coin);
     match typed {
@@ -42,7 +42,7 @@ fn owns(row: &NewActivityRow, coin: ItemId) -> bool {
     }
 }
 
-/// Official `notifyActivityCoinInfo` after `addActivityCoin` and `subActivityCoin`.
+/// The notify after a coin is added or subtracted.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let changed: Vec<ItemId> = match &event.kind {
         PlayerEventKind::ItemsObtained { items, .. } => {

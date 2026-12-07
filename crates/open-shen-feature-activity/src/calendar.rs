@@ -128,7 +128,7 @@ impl ActivityCalendar {
     }
 }
 
-/// Official `GetActivityDayIndexByScheduleId`: reset days since the begin, from 1; 0 before it.
+/// Reset days since the begin, from 1; 0 before it.
 pub fn schedule_day_index(world: &World, schedule: ActivityScheduleId) -> Option<u32> {
     let entry = world.resource::<ActivityCalendar>().schedule(schedule)?;
     let now = world.resource::<WallClock>().now();
@@ -317,6 +317,7 @@ mod tests {
     use open_shen_resources::{NewActivityRow, NewActivityType, Table};
 
     use super::*;
+    use crate::testing::{BANNER, Harness};
 
     const SEA_LAMP: u32 = 1001;
     const NATLAN: u32 = 5343;
@@ -539,8 +540,8 @@ mod tests {
 
     #[test]
     fn an_older_revision_does_not_replace_the_calendar() {
-        let mut harness = crate::testing::Harness::new();
-        harness.apply(5, vec![raw(1, crate::testing::BANNER, 0, u64::MAX)]);
+        let mut harness = Harness::new();
+        harness.apply(5, vec![raw(1, BANNER, 0, u64::MAX)]);
 
         harness.apply(5, Vec::new());
         harness.apply(4, Vec::new());

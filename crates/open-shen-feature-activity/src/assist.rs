@@ -21,7 +21,7 @@ pub struct ShownAvatar {
 }
 
 impl FriendBrief {
-    /// Official assists read the showcase; a level of 0 counts as not shown.
+    /// Assists read the showcase; a level of 0 counts as not shown.
     pub fn shown(&self, avatar_id: u32) -> Option<ShownAvatar> {
         let mut shown = self.avatars.iter().copied();
 
@@ -58,7 +58,7 @@ pub fn on_friend_briefs(
             crate::slab_buff::save_assist_briefed(world, &ctx, infos, briefs);
         }
         AssistAsk::ExpeditionStart(req) => {
-            // Official reads the friend list's brief, so a failed fetch is a friend not found.
+            // The friend list's brief is read, so a failed fetch is a friend not found.
             let brief = briefs.ok().and_then(|briefs| briefs.into_iter().next());
             crate::expedition_path::start_briefed(world, &ctx, req, brief);
         }

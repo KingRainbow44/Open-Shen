@@ -1,4 +1,4 @@
-//! Activity watchers on the client and their reward claims (official `takeWatcherReward`).
+//! Activity watchers on the client and their reward claims.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason};
@@ -22,7 +22,7 @@ use crate::record::Activities;
 use crate::score::reward_item_limit;
 use crate::send_to;
 
-/// Official `ExhibitionAccumulableValueWatcher` is refreshable: a value held before it counts.
+/// The accumulable value watcher is refreshable: a value held before it counts.
 pub(crate) fn install_refreshes(world: &mut World) {
     let kind = WatcherTriggerType::ExhibitionAccumulableValue;
     watcher::set_leaf_refresh(world, kind, accumulable_value_now);
@@ -32,13 +32,13 @@ pub(crate) fn install_refreshes(world: &mut World) {
     watcher::set_leaf_refresh(world, kind, expedition_path::finish_count_now);
 }
 
-/// Official `triggerActivityScoreChange`, after a score add that landed.
+/// Triggers a score change, after a score add that landed.
 pub(crate) fn on_score_added(world: &mut World, player: Entity, activity: ActivityId, added: u32) {
     let kind = WatcherTriggerType::ActivityScoreExceedValue;
     watcher::report_with_cx(world, player, kind, &(activity, added), score_exceed_value);
 }
 
-/// Official `triggerExhibition*ValueIncrease`, after every write that landed.
+/// Triggers the exhibition value increases, after every write that landed.
 pub(crate) fn on_exhibition_added(world: &mut World, player: Entity, change: &ExhibitionChange) {
     match change.field {
         ExhibitionField::Accumulable => {
@@ -85,7 +85,7 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     update_conds(world, player);
 }
 
-/// Official `onWatcherProgressUpdate`'s finish: the one notify goes last, after the auto claim.
+/// The finish: the one notify goes last, after the auto claim.
 fn finish(world: &mut World, player: Entity, activity: ActivityId, watcher_id: WatcherId) {
     let id = watcher_id.id;
     mark_finished(world, player, activity, &[id]);
@@ -108,7 +108,7 @@ fn finish(world: &mut World, player: Entity, activity: ActivityId, watcher_id: W
     send_watcher(world, player, activity, id);
 }
 
-/// Official `takeWatcherReward`, then the conds `NOT_TAKE_ALL_WATCHER` reads; no watcher notify.
+/// Takes the watcher reward, then the conds `NOT_TAKE_ALL_WATCHER` reads; no watcher notify.
 pub(crate) fn take_watcher_reward(
     world: &mut World,
     player: Entity,
@@ -122,7 +122,7 @@ pub(crate) fn take_watcher_reward(
     Ok(items)
 }
 
-/// Official `takeWatcherReward`: the checks in official order, then the grant and the claim.
+/// Takes the watcher reward: the checks in order, then the grant and the claim.
 fn claim(
     world: &mut World,
     player: Entity,
@@ -179,7 +179,7 @@ fn claim(
     Ok(items)
 }
 
-/// Official `fillWatcherProto`: finished shows its total, live its progress, anything else zeroes.
+/// Finished shows its total, live its progress, anything else zeroes.
 pub(crate) fn watcher_info(
     world: &World,
     player: Entity,
@@ -277,13 +277,13 @@ fn mark_finished(world: &mut World, player: Entity, activity: ActivityId, ids: &
     }
 }
 
-/// Official `ExhibitionAccumulableValueWatcher`: p0 the id, stepped by what the write added.
+/// P0 the id, stepped by what the write added.
 fn accumulable_value(config: &WatcherConfig, change: &ExhibitionChange) -> Option<Step> {
     let added = change.after - change.before;
     (config.param(0) == Some(change.id.0)).then_some(Step::Add(added))
 }
 
-/// Official `refreshProgressImpl`: only a watcher with no progress takes the held value.
+/// Only a watcher with no progress takes the held value.
 fn accumulable_value_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if cx.cur != 0 {
         return None;
@@ -293,7 +293,7 @@ fn accumulable_value_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     (held != 0).then_some(Step::Add(held))
 }
 
-/// Official `ActivityScoreExceedValueWatcher`: p0 the activity, while its record is opening.
+/// P0 the activity, while its record is opening.
 fn score_exceed_value(
     cx: &Cx,
     config: &WatcherConfig,
@@ -305,7 +305,7 @@ fn score_exceed_value(
     opening_score(cx, activity).map(|_| Step::Add(added))
 }
 
-/// Official `refreshProgressImpl`: only a watcher with no progress takes the held score.
+/// Only a watcher with no progress takes the held score.
 fn score_exceed_value_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if cx.cur != 0 {
         return None;
@@ -321,7 +321,7 @@ fn opening_score(cx: &Cx, activity: ActivityId) -> Option<u32> {
     record.is_opening(now).then_some(record.score)
 }
 
-/// Official `ExhibitionReplaceableValueSettleNumWatcher`: p0 the id, once per crossing of p1.
+/// P0 the id, once per crossing of p1.
 fn replaceable_settle_num(config: &WatcherConfig, change: &ExhibitionChange) -> Option<Step> {
     if config.param(0) != Some(change.id.0) {
         return None;

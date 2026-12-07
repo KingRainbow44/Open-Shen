@@ -1,4 +1,4 @@
-//! Official `BaseActivity::selectAvatarCard`: the character an activity lets a player pick.
+//! The character an activity lets a player pick.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason, Cost};
@@ -9,7 +9,7 @@ use open_shen_types::{ItemCount, ItemLimitType, Retcode, RewardId};
 use crate::ids::{ActivityCondId, ActivityId};
 use crate::record::{Activities, CondState};
 
-/// Official checks in its order, then the cost, the pick and the reward.
+/// The checks in order, then the cost, the pick and the reward.
 pub(crate) fn select_avatar_card(
     world: &mut World,
     player: Entity,
@@ -85,7 +85,7 @@ fn pick(
     Ok(())
 }
 
-/// Official's priced pick: both lists of one length, no zero count.
+/// A priced pick: both lists of one length, no zero count.
 fn cost(row: &AvatarSelectionRow) -> Option<Vec<ItemCount>> {
     let (ids, counts) = (&row.cost_item_id_list, &row.cost_item_num_list);
     if ids.is_empty() || ids.len() != counts.len() || counts.contains(&0) {

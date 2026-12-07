@@ -1,4 +1,4 @@
-//! Official `EffigyActivity`'s daily records: each challenge day's best score.
+//! Effigy daily records: each challenge day's best score.
 
 use std::collections::BTreeMap;
 
@@ -47,7 +47,7 @@ pub(crate) struct EffigyRun<'a> {
     pub(crate) conditions: &'a [u32],
 }
 
-/// Official `getChallengeScore`; 0 without the challenge or its difficulty row.
+/// 0 without the challenge or its difficulty row.
 pub(crate) fn challenge_score(
     tables: &EffigyTables,
     challenge_id: u32,
@@ -72,11 +72,11 @@ pub(crate) fn challenge_score(
         total + f64::from(pick.score)
     });
 
-    // Saturating cast: a negative total clamps to 0 as official's `>= 0` check does.
+    // Saturating cast: a negative total clamps to 0.
     (total * f64::from(row.score_ratio)).ceil() as u32
 }
 
-/// Official `onSettleLoopDungeonChallenge`: an empty result off the finish challenge index.
+/// An empty result off the finish challenge index.
 pub(crate) fn settle_challenge(
     world: &mut World,
     player: Entity,
@@ -136,12 +136,12 @@ pub(crate) fn settle_challenge(
     Some(result)
 }
 
-/// Official `EffigyChallengeScoreWatcher` reads no params, only the summed bests.
+/// The effigy challenge score watcher reads no params, only the summed bests.
 fn refresh_to_total(_: &WatcherConfig, total: &u32) -> Option<Step> {
     Some(Step::Set(*total))
 }
 
-/// Official `onSettleLoopDungeon`: only a cancelled run's result is filled.
+/// Only a cancelled run's result is filled.
 pub(crate) fn settle_dungeon(
     world: &World,
     player: Entity,
@@ -176,7 +176,7 @@ pub(crate) fn settle_dungeon(
     })
 }
 
-/// Official `selectEffigyChallengeCondition`: the world hears the picks' score, nothing is kept.
+/// The world hears the picks' score, nothing is kept.
 pub(crate) fn on_select_condition(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -187,7 +187,7 @@ pub(crate) fn on_select_condition(
         debug!("{} cannot pick effigy conditions: {retcode:?}", ctx.uid);
     }
 
-    // Official echoes nothing of the picks.
+    // Nothing of the picks is echoed.
     SelectEffigyChallengeConditionRsp {
         retcode: selected.err().unwrap_or(Retcode::SUCC).0,
         ..SelectEffigyChallengeConditionRsp::default()
@@ -232,7 +232,7 @@ fn select_condition(
     Ok(())
 }
 
-/// Official `takeEffigyFirstPassReward`; the reply names the challenge once the effigy is open.
+/// The reply names the challenge once the effigy is open.
 pub(crate) fn on_take_first_pass_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -295,7 +295,7 @@ fn take_first_pass_reward(
     Ok(())
 }
 
-/// Official `onPreStart` keys a daily record by day; a later row of the same day wins.
+/// A daily record is keyed by day; a later row of the same day wins.
 fn day_challenges(tables: &EffigyTables) -> BTreeMap<u32, u32> {
     let mut days = BTreeMap::new();
     for challenge in tables.challenges.iter() {
@@ -304,7 +304,7 @@ fn day_challenges(tables: &EffigyTables) -> BTreeMap<u32, u32> {
     days
 }
 
-/// Official `toClient`: each challenge day with its best, then the summed bests.
+/// Each challenge day with its best, then the summed bests.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let saved = read_detail::<EffigyDetailBin>(world, player, activity)?;

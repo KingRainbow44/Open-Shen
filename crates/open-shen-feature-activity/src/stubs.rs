@@ -1,4 +1,4 @@
-//! Answers for the requests of activity kinds no plan designed, so their menus never hang.
+//! Answers for the requests of activity kinds with no module, so their menus never hang.
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;

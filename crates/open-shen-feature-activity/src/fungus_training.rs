@@ -1,4 +1,4 @@
-//! Official `FungusFighterRuntimeMgr`: a training dungeon's picks, backup, rounds and snapshots.
+//! A training dungeon's picks, backup, rounds and snapshots.
 
 use std::collections::BTreeMap;
 
@@ -21,14 +21,13 @@ use crate::send_to;
 
 const FULL_HP: f32 = 100.0;
 
-/// Official `is_running_` and the round state: only a running runtime is on the player.
+/// Only a running runtime is on the player.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct TrainingRuntime {
-    /// Official `cur_runtime_data_`.
     data: FungusTrainingSnapshotBin,
     has_selected: bool,
     has_used_backup: bool,
-    /// Official `alive_fungus_map_`: each spawned fungus's entity to its fungus id.
+    /// Each spawned fungus's entity to its fungus id.
     alive: BTreeMap<EntityId, u32>,
 }
 
@@ -45,22 +44,22 @@ pub struct FungusSpawn {
 /// Spawns one fungus in the player's dungeon, `None` when the group or point is missing.
 pub type Spawner<'a> = dyn FnMut(&mut World, &FungusSpawn) -> Option<EntityId> + 'a;
 
-/// The team server global value a started run sets, official `setServerGlobalValue`.
+/// The team server global value a started run sets.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SkillCount {
     pub key: String,
     pub count: u32,
 }
 
-/// What official reads off the scene when a training gallery stops.
+/// What is read off the scene when a training gallery stops.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RoundEnd {
     pub gallery_id: u32,
     pub used_time: u32,
     pub reason: GalleryStopReason,
-    /// Official `getDungeonResult` is set: the dungeon already settled or was cancelled.
+    /// Whether the dungeon result is set: it already settled or was cancelled.
     pub dungeon_settled: bool,
-    /// Official `getSkillCount`, the team's skill value; `None` keeps the run's.
+    /// The team's skill value; `None` keeps the run's.
     pub skill_count: Option<u32>,
     /// The defended gadget's hp over its max, in percent.
     pub gadget_life_percentage: u32,
@@ -87,7 +86,7 @@ pub struct RoundSettled {
     pub removed: Vec<EntityId>,
 }
 
-/// Official `onPostEnterSceneEvent` in a training dungeon; `Some` when a run starts.
+/// Entering the scene in a training dungeon; `Some` when a run starts.
 pub fn training_entered(
     world: &mut World,
     player: Entity,
@@ -125,7 +124,7 @@ pub fn training_entered(
     Some(skill)
 }
 
-/// Official `FungusTrainingShapshotData::init`: every candidate alive at full hp.
+/// Every candidate alive at full hp.
 fn fresh_run(
     dungeon_id: DungeonId,
     skill_count: u32,
@@ -152,7 +151,7 @@ fn fresh_run(
     }
 }
 
-/// Official `onContentClosed`'s `clearAll`: the run and every snapshot go, each with its notify.
+/// Clears the run and every snapshot, each with its notify.
 pub(crate) fn content_closed(world: &mut World, player: Entity, activity: ActivityId) {
     world.entity_mut(player).remove::<TrainingRuntime>();
     send_runtime(world, player);
@@ -163,14 +162,14 @@ pub(crate) fn content_closed(world: &mut World, player: Entity, activity: Activi
     send_info(world, player, activity);
 }
 
-/// Official `onLeaveSceneEvent`: a running runtime clears and sends the empty data.
+/// A running runtime clears and sends the empty data.
 pub fn training_left(world: &mut World, player: Entity) {
     if world.entity_mut(player).take::<TrainingRuntime>().is_some() {
         notify_runtime(world, player);
     }
 }
 
-/// Official `onFungusFighterTrainingSelectFungusReq`; `Some` names the gallery the pick starts.
+/// `Some` names the gallery the pick starts.
 pub fn select_fungus(
     world: &mut World,
     player: Entity,
@@ -214,7 +213,7 @@ pub fn select_fungus(
     Ok(Some(row.gallery_id))
 }
 
-/// Official's checks: every pick alive in the run, none twice across both lists, one fighter.
+/// The checks: every pick alive in the run, none twice across both lists, one fighter.
 fn picks_are_alive_and_distinct(runtime: &TrainingRuntime, fight: &[u32], backup: &[u32]) -> bool {
     let mut seen = Vec::new();
     for &fungus_id in fight.iter().chain(backup) {
@@ -227,7 +226,7 @@ fn picks_are_alive_and_distinct(runtime: &TrainingRuntime, fight: &[u32], backup
     !fight.is_empty()
 }
 
-/// Official `createFungusMonsters`: the i-th fungus on the row's i-th point, at its run hp.
+/// The i-th fungus on the row's i-th point, at its run hp.
 fn create_fungus(
     world: &mut World,
     runtime: &mut TrainingRuntime,
@@ -261,7 +260,6 @@ fn create_fungus(
     Ok(())
 }
 
-/// Official `onFungusFighterUseBackupFungusReq`.
 pub fn use_backup(
     world: &mut World,
     player: Entity,
@@ -308,7 +306,7 @@ pub fn use_backup(
     Ok(())
 }
 
-/// Official `getCurValidBackupFungusIdList`: the backups still alive.
+/// The backups still alive.
 pub fn valid_backup_fungus(world: &World, player: Entity) -> Vec<u32> {
     let Some(runtime) = world.get::<TrainingRuntime>(player) else {
         return Vec::new();
@@ -318,13 +316,13 @@ pub fn valid_backup_fungus(world: &World, player: Entity) -> Vec<u32> {
     backups.filter(|&id| runtime.is_alive(id)).collect()
 }
 
-/// The spawned fungus still alive, official `alive_fungus_map_`'s entities.
+/// The spawned fungus still alive, by entity.
 pub fn alive_fungus(world: &World, player: Entity) -> Vec<EntityId> {
     let runtime = world.get::<TrainingRuntime>(player);
     runtime.map_or_else(Vec::new, |runtime| runtime.alive.keys().copied().collect())
 }
 
-/// Official `onFungusTrainingDungeonMonsterDie`; the last death names the gallery to stop.
+/// The last death names the gallery to stop.
 pub fn fungus_died(world: &mut World, player: Entity, entity: EntityId) -> Option<u32> {
     opening_content(world, player).ok()?;
     let mut runtime = world.get_mut::<TrainingRuntime>(player)?;
@@ -349,7 +347,7 @@ pub fn fungus_died(world: &mut World, player: Entity, entity: EntityId) -> Optio
     Some(row.gallery_id)
 }
 
-/// Official `onFungusFighterTrainingGallerySettleEvent`; `None` for another dungeon or gallery.
+/// `None` for another dungeon or gallery.
 pub fn training_gallery_settled(
     world: &mut World,
     player: Entity,
@@ -379,7 +377,7 @@ pub fn training_gallery_settled(
     if let Some(mut held) = world.get_mut::<TrainingRuntime>(player) {
         *held = runtime;
     }
-    // Official resends from the transfer's entry; with no point there is no entry.
+    // Resends from the transfer's entry; with no point there is no entry.
     if matches!(outcome, RoundOutcome::NextRound { point: 0, .. }) {
         notify_runtime(world, player);
     }
@@ -468,7 +466,7 @@ fn last_round_won(
     RoundOutcome::Won(notify)
 }
 
-/// Official `saveShapshot`: the team's skill count and each alive fungus's hp, capped at 100.
+/// The team's skill count and each alive fungus's hp, capped at 100.
 fn save_snapshot(world: &mut World, player: Entity, runtime: &mut TrainingRuntime, end: &RoundEnd) {
     let Ok(activity) = opening_content(world, player) else {
         return;
@@ -502,7 +500,7 @@ fn save_snapshot(world: &mut World, player: Entity, runtime: &mut TrainingRuntim
     send_info(world, player, activity);
 }
 
-/// Official `clearDungeonSnapshot`: the info goes out only when there was one.
+/// The info goes out only when there was one.
 fn drop_snapshot(world: &mut World, player: Entity, dungeon_id: DungeonId) {
     let Ok((activity, _)) = opening(world, player) else {
         return;
@@ -516,7 +514,6 @@ fn drop_snapshot(world: &mut World, player: Entity, dungeon_id: DungeonId) {
     send_info(world, player, activity);
 }
 
-/// Official `onFungusFighterClearTrainingRuntimeDataReq`.
 pub fn clear_snapshot(
     world: &mut World,
     player: Entity,
@@ -531,7 +528,7 @@ pub fn clear_snapshot(
     Ok(())
 }
 
-/// Official `FungusTrainingShapshotData::toClient`, without the pool previews.
+/// The snapshot as sent to the client, without the pool previews.
 pub(crate) fn progress_detail(data: &FungusTrainingSnapshotBin) -> FungusTrainingProgressDetail {
     let monsters = data
         .monsters
@@ -563,7 +560,6 @@ fn notify_runtime(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `notifyCurRuntimeData`.
 fn send_runtime(world: &mut World, player: Entity) {
     let data = running_data(world, player).unwrap_or_default();
     let notify = FungusFighterRuntimeDataNotify {
@@ -589,13 +585,12 @@ impl TrainingRuntime {
         monsters.find(|monster| monster.fungus_id == fungus_id)
     }
 
-    /// Official `isCurAliveFungusMonster`.
     fn is_alive(&self, fungus_id: u32) -> bool {
         self.monster(fungus_id)
             .is_some_and(|monster| monster.is_alive)
     }
 
-    /// Official `isCurDeadFungusMonster`: in the run and dead.
+    /// In the run and dead.
     fn is_dead(&self, fungus_id: u32) -> bool {
         self.monster(fungus_id)
             .is_some_and(|monster| !monster.is_alive)

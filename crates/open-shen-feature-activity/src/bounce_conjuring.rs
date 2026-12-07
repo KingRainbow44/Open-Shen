@@ -1,4 +1,4 @@
-//! Official `BounceConjuringActivity`'s chapters: each one's watchers and best total score.
+//! Bounce conjuring chapters: each one's watchers and best total score.
 
 use std::collections::BTreeMap;
 
@@ -34,7 +34,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::BounceConjuring)
 };
 
-/// Official `GalleryBounceConjuringSettleEvent`, as each settled player's activity reads it.
+/// The settle event, as each settled player's activity reads it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChapterSettle {
     pub gallery_id: u32,
@@ -42,7 +42,7 @@ pub struct ChapterSettle {
     pub players: BTreeMap<u32, BounceConjuringGallerySettleInfo>,
 }
 
-/// Official `onGallerySettleEvent`: the settle notify, and a higher total kept as the best.
+/// The settle notify, and a higher total kept as the best.
 pub fn gallery_settled(world: &mut World, player: Entity, settle: &ChapterSettle) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::BounceConjuring)
     else {
@@ -77,7 +77,7 @@ pub fn gallery_settled(world: &mut World, player: Entity, settle: &ChapterSettle
     }
 }
 
-/// Official `checkGeneralMatch`'s bounce conjuring case: the one param is an open chapter.
+/// The bounce conjuring match case: the one param is an open chapter.
 pub fn check_match(world: &World, player: Entity, params: &[u32]) -> Result<(), Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::BounceConjuring);
     let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -87,7 +87,7 @@ pub fn check_match(world: &World, player: Entity, params: &[u32]) -> Result<(), 
 
     let data = world.resource::<GameData>().0.clone();
     let chapter = data.activity().bounce_conjuring.chapters.get(*chapter_id);
-    // Official reads an unknown chapter's open time as 0, so it opens with the activity.
+    // An unknown chapter's open time reads as 0, so it opens with the activity.
     let open_day = chapter.map_or(0, |chapter| chapter.open_day);
     if !is_chapter_open(world, player, activity, open_day) {
         return Err(Retcode::FAIL);
@@ -96,7 +96,7 @@ pub fn check_match(world: &World, player: Entity, params: &[u32]) -> Result<(), 
     Ok(())
 }
 
-/// Official `BounceConjuringScoreWatcher`, raised on every settled player standing in the scene.
+/// Raised on every settled player standing in the scene.
 pub fn report_score(world: &mut World, player: Entity, gallery_id: u32, total_score: u32) {
     let kind = WatcherTriggerType::BounceConjuringScore;
     watcher::report_with(world, player, kind, &(gallery_id, total_score), score_step);
@@ -113,7 +113,7 @@ fn score_step(config: &WatcherConfig, &(gallery_id, total): &(u32, u32)) -> Opti
     (config.param(0) == Some(gallery_id) && enough).then_some(Step::Add(1))
 }
 
-/// Official `refreshProgressImpl`: an unmoved watcher counts the opening activity's best.
+/// An unmoved watcher counts the opening activity's best.
 fn best_score_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if cx.cur != 0 {
         return None;
@@ -126,7 +126,7 @@ fn best_score_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     score_step(config, &(gallery_id, best))
 }
 
-/// Official `getBestScoreByGalleryId`, 0 for a gallery no chapter names.
+/// The best score by gallery id, 0 for a gallery no chapter names.
 fn best_score_of_gallery(world: &World, player: Entity, activity: ActivityId, gallery: u32) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().bounce_conjuring;
@@ -140,7 +140,7 @@ fn best_score_of_gallery(world: &World, player: Entity, activity: ActivityId, ga
         .unwrap_or(0)
 }
 
-/// Official's open stage execs add each chapter's watchers on its day; its `openDay` stands in.
+/// The stage execs add each chapter's watchers on its day; its `openDay` stands in.
 fn add_open_chapter_watchers(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
@@ -167,13 +167,12 @@ fn add_open_chapter_watchers(world: &mut World, player: Entity, activity: Activi
     }
 }
 
-/// Official's exec resends the info with a chapter's watchers; the close shows on the day after.
+/// The exec resends the info with a chapter's watchers; the close shows on the day after.
 fn open_due_chapters(world: &mut World, player: Entity, activity: ActivityId) {
     add_open_chapter_watchers(world, player, activity);
     send_info(world, player, activity);
 }
 
-/// Official `delAllChapterWatcher`.
 fn remove_chapter_watchers(world: &mut World, player: Entity, _: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let chapters = data.activity().bounce_conjuring.chapters.iter();
@@ -182,7 +181,7 @@ fn remove_chapter_watchers(world: &mut World, player: Entity, _: ActivityId) {
     }
 }
 
-/// Official `fillWatcherProtoList`: each open chapter's watchers.
+/// Each open chapter's watchers.
 fn open_chapter_watchers(world: &World, player: Entity, activity: ActivityId) -> Vec<u32> {
     let data = world.resource::<GameData>().0.clone();
     let chapters = data.activity().bounce_conjuring.chapters.iter();
@@ -193,7 +192,7 @@ fn open_chapter_watchers(world: &World, player: Entity, activity: ActivityId) ->
         .collect()
 }
 
-/// Official `isChapterOpen`: opening, the content not closed, past the chapter's open day.
+/// Opening, the content not closed, past the chapter's open day.
 fn is_chapter_open(world: &World, player: Entity, activity: ActivityId, open_day: u32) -> bool {
     let now = world.resource::<WallClock>().now();
     let record = world
@@ -206,7 +205,7 @@ fn is_chapter_open(world: &World, player: Entity, activity: ActivityId, open_day
         && open_day <= day_index(world, player, activity)
 }
 
-/// Official closes by a server exec the day after the stay; that day stands in for it.
+/// The close comes by a server exec the day after the stay; that day stands in for it.
 fn is_content_closed(world: &World, player: Entity, activity: ActivityId) -> bool {
     let record = world
         .get::<Activities>(player)
@@ -218,7 +217,7 @@ fn is_content_closed(world: &World, player: Entity, activity: ActivityId) -> boo
     record.is_none_or(|record| record.content_closed || !record.is_open()) || past_stay
 }
 
-/// Official `toClient`: every chapter row with its open time and best, the content close.
+/// Every chapter row with its open time and best, the content close.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let best_scores = read_detail::<BounceConjuringDetailBin>(world, player, activity)?.best_scores;

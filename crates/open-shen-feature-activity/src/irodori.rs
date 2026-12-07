@@ -1,4 +1,4 @@
-//! Official `IrodoriActivity`: flower shelves, poetry, chess cards and entry, master levels.
+//! Flower shelves, poetry, chess cards and entry, master levels.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -83,7 +83,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `execAction`'s `OPEN_IRODORI_CHESS_STAGE`: the chess opens once.
+/// `OPEN_IRODORI_CHESS_STAGE`: the chess opens once.
 fn on_exec(
     world: &mut World,
     player: Entity,
@@ -105,10 +105,10 @@ fn on_exec(
     true
 }
 
-/// Official `IrodoriMasterLevelData::init`'s difficulties.
+/// The master level's difficulties.
 pub(crate) const MASTER_DIFFICULTIES: [u32; 3] = [1, 2, 3];
 
-/// Official `execAction`'s `OPEN_IRODORI_MASTER_STAGE`: each new level gets every difficulty.
+/// `OPEN_IRODORI_MASTER_STAGE`: each new level gets every difficulty.
 pub(crate) fn open_master_levels(
     world: &mut World,
     player: Entity,
@@ -145,7 +145,6 @@ pub(crate) fn open_master_levels(
     send_info(world, player, activity);
 }
 
-/// Official `equipCardForMap`.
 pub fn equip_card(
     world: &mut World,
     player: Entity,
@@ -188,7 +187,7 @@ pub fn equip_card(
     Ok(())
 }
 
-/// Official `unequipCardForMap`; card 0 takes every card off the map.
+/// Card 0 takes every card off the map.
 pub fn unequip_card(
     world: &mut World,
     player: Entity,
@@ -226,7 +225,7 @@ pub fn unequip_card(
     Ok(())
 }
 
-/// Official `enterChessDungeon`'s checks with the equipped cards; the seam checks the world.
+/// The enter checks with the equipped cards; the seam checks the world.
 pub fn enter_irodori_chess(
     world: &World,
     player: Entity,
@@ -261,7 +260,7 @@ pub fn enter_irodori_chess(
     })
 }
 
-/// Official `checkLevelMapOpen`: the chess open, the level's day come, the hard map's score.
+/// The chess open, the level's day come, the hard map's score.
 fn check_level_map_open(
     world: &World,
     player: Entity,
@@ -300,7 +299,7 @@ fn best_score(detail: &IrodoriDetailBin, level_id: u32, is_hard_map: bool) -> u3
     }
 }
 
-/// Official `getBeginTimeByOpenDay` of the level's `openDays` past the chess's open day, less 1.
+/// The begin time of the level's `openDays` past the chess's open day, less 1.
 fn level_open_time(
     world: &World,
     player: Entity,
@@ -322,7 +321,7 @@ fn level_open_time(
     begin_secs_by_open_day(open_day.saturating_sub(1), begin, rules)
 }
 
-/// Official `getIrodoriChessOpenDayByActivityId`: the `DAYS_GREAT_EQUAL` of the chess open cond.
+/// The `DAYS_GREAT_EQUAL` of the chess open cond.
 fn chess_open_day(world: &World, activity: ActivityId) -> u32 {
     let tables = world.resource::<GameData>().0.activity();
     let conds = world.resource::<ActivityIndex>().activity_conds(activity);
@@ -345,7 +344,7 @@ fn chess_open_day(world: &World, activity: ActivityId) -> u32 {
     0
 }
 
-/// Official `level_data_map[level]`'s normal or hard map, made on first touch.
+/// The level's normal or hard map, made on first touch.
 fn map_bin(
     detail: &mut IrodoriDetailBin,
     level_id: u32,
@@ -366,7 +365,7 @@ fn map_bin(
     &mut maps[at]
 }
 
-/// Official `filterValidChessCards`: cards with a row and in the map's pool.
+/// Cards with a row and in the map's pool.
 fn valid_cards(
     tables: &IrodoriChessTables,
     level_id: u32,
@@ -381,7 +380,6 @@ fn valid_cards(
     card_ids.iter().filter(valid).copied().collect()
 }
 
-/// Official `calcTotalCardPoints`.
 fn card_points(tables: &IrodoriChessTables, card_ids: &BTreeSet<u32>) -> u32 {
     let costs = card_ids
         .iter()
@@ -407,7 +405,7 @@ pub struct FlowerEdit {
     pub is_can_take_reward: bool,
 }
 
-/// Official `onEditFlowerCombinationReq` past the seam's scene, entity and tree checks.
+/// The flower combination edit past the seam's scene, entity and tree checks.
 pub fn edit_flower_combination(
     world: &mut World,
     player: Entity,
@@ -447,7 +445,7 @@ pub fn edit_flower_combination(
     Ok(edit)
 }
 
-/// Official `checkUsedCount`: every shelf's flowers held at once, and each pass part owned.
+/// Every shelf's flowers held at once, and each pass part owned.
 fn check_used_count(
     world: &World,
     player: Entity,
@@ -498,7 +496,7 @@ fn set_shelf(detail: &mut IrodoriDetailBin, gadget_id: u32, used: &BTreeMap<u32,
     }
 }
 
-/// Official `isFlowerCombinationSatisfied`: every answer slot once, with its config id.
+/// Every answer slot once, with its config id.
 fn is_satisfied(answer: &[IrodoriFlowerSlot], slots: &[(String, u32)]) -> bool {
     if answer.is_empty() || answer.len() != slots.len() {
         return false;
@@ -510,7 +508,7 @@ fn is_satisfied(answer: &[IrodoriFlowerSlot], slots: &[(String, u32)]) -> bool {
     })
 }
 
-/// Official's `IrodoriFinishFlowerThemeEvent` and the satisfied list.
+/// The flower theme finish event and the satisfied list.
 fn satisfy_theme(world: &mut World, player: Entity, detail: &mut IrodoriDetailBin, theme_id: u32) {
     if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
         emit(world, IrodoriFlowerThemeFinished { uid, theme_id });
@@ -527,7 +525,7 @@ fn opening_irodori(world: &World, player: Entity) -> Result<ActivityId, Retcode>
         .ok_or(Retcode::ACTIVITY_CLOSE)
 }
 
-/// Official `enterChessDungeon` for the console; the level open check and card points cap are not made.
+/// Enters the chess dungeon for the console; the level open check and card points cap are not made.
 pub fn start_irodori_chess(
     world: &World,
     player: Entity,
@@ -553,7 +551,7 @@ pub fn start_irodori_chess(
     })
 }
 
-/// Official `onChessDungeonSettle`: `Some(is_new_record)`, `None` with the Irodori closed.
+/// `Some(is_new_record)`, `None` with the Irodori closed.
 pub fn chess_dungeon_settled(
     world: &mut World,
     player: Entity,
@@ -587,7 +585,7 @@ pub(crate) fn install_refresh(world: &mut World) {
     watcher::set_leaf_refresh(world, kind, chess_score_now);
 }
 
-/// Official `IrodoriChessStageReachScoreWatcher`: p0 the level, p1 1 for hard, p2 the score.
+/// P0 the level, p1 1 for hard, p2 the score.
 fn chess_score_step(
     config: &WatcherConfig,
     &(level_id, is_hard_map, best): &(u32, bool, u32),
@@ -598,7 +596,7 @@ fn chess_score_step(
     (is_map && best >= config.param(2).unwrap_or(0)).then_some(Step::Max(1))
 }
 
-/// Official `refreshProgressImpl`: the opening Irodori's best on the watcher's map.
+/// The opening Irodori's best on the watcher's map.
 fn chess_score_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let activity = opening_irodori(cx.world, cx.player).ok()?;
     let detail = read_detail::<IrodoriDetailBin>(cx.world, cx.player, activity)?;
@@ -609,7 +607,7 @@ fn chess_score_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     chess_score_step(config, &(level_id, is_hard_map, best))
 }
 
-/// Official GM `IRODORI FLOWER_FINISH`; `FAIL` for a theme with no row, where official is silent.
+/// GM `IRODORI FLOWER_FINISH`; `FAIL` for a theme with no row.
 pub fn finish_flower_theme_by_gm(
     world: &mut World,
     player: Entity,
@@ -638,7 +636,7 @@ pub fn finish_flower_theme_by_gm(
     Ok(())
 }
 
-/// What the scanned entity is, official `findIndexIdByEntityInCurTheme`'s casts.
+/// What the scanned entity is: the index id casts of the current theme.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PoetryEntity {
     Gadget(u32),
@@ -646,7 +644,7 @@ pub enum PoetryEntity {
     Other,
 }
 
-/// Official `onScanEntityReq` past the seam's scene, MP and entity checks.
+/// The scan request past the seam's scene, MP and entity checks.
 pub fn scan_entity(
     world: &mut World,
     player: Entity,
@@ -684,7 +682,7 @@ pub fn scan_entity(
     Ok(theme_data)
 }
 
-/// Official `onFillPoetryReq` past the seam's scene and MP checks.
+/// The poetry fill request past the seam's scene and MP checks.
 pub fn fill_poetry(
     world: &mut World,
     player: Entity,
@@ -730,7 +728,7 @@ pub fn fill_poetry(
     Ok(theme_data)
 }
 
-/// Official `cur_theme_id`: 1 at the start, one up per fill, 0 past the last row.
+/// 1 at the start, one up per fill, 0 past the last row.
 fn current_theme(detail: &IrodoriDetailBin, poetry: &IrodoriPoetryTables) -> u32 {
     let themes = detail.poetry_themes.iter();
     let filled = themes.filter(|theme| theme.selected_line != 0).count();
@@ -755,7 +753,7 @@ fn progress(theme: &IrodoriPoetryThemeBin) -> u32 {
     u32::try_from(theme.scanned_indexes.len()).unwrap_or(u32::MAX)
 }
 
-/// Official `findIndexIdByEntityInCurTheme`: the id the theme's entity type reads, if listed.
+/// The id the theme's entity type reads, if listed.
 fn index_of(row: &IrodoriPoetryRow, entity: PoetryEntity) -> Option<u32> {
     let index_id = match (row.entity_type, entity) {
         (IrodoriPoetryEntityType::Gather, PoetryEntity::Gadget(id)) => id,
@@ -765,7 +763,7 @@ fn index_of(row: &IrodoriPoetryRow, entity: PoetryEntity) -> Option<u32> {
     row.lists_index(index_id).then_some(index_id)
 }
 
-/// Official `updateAvaliablePoetryLineIdSet`: the line of each scan config with a scanned index.
+/// The line of each scan config with a scanned index.
 fn available_lines(row: &IrodoriPoetryRow, theme: &IrodoriPoetryThemeBin) -> Vec<u32> {
     let scanned = |ids: &[u32]| ids.iter().any(|id| theme.scanned_indexes.contains(id));
     let configs = row.scan_config_list.iter();
@@ -774,7 +772,6 @@ fn available_lines(row: &IrodoriPoetryRow, theme: &IrodoriPoetryThemeBin) -> Vec
     lines.into_iter().collect()
 }
 
-/// Official `poetryThemeToClient`.
 fn theme_data(row: &IrodoriPoetryRow, theme: &IrodoriPoetryThemeBin) -> IrodoriPoetryThemeData {
     let (min_progress, max_progress) = row.inspiration();
     IrodoriPoetryThemeData {
@@ -789,7 +786,7 @@ fn theme_data(row: &IrodoriPoetryRow, theme: &IrodoriPoetryThemeBin) -> IrodoriP
     }
 }
 
-/// Official `poetryToClient`: every row by id, an unrecorded one with only its id and bounds.
+/// Every row by id, an unrecorded one with only its id and bounds.
 fn poetry_data(detail: &IrodoriDetailBin, poetry: &IrodoriPoetryTables) -> IrodoriPoetryData {
     let unrecorded = IrodoriPoetryThemeBin::default();
     let recorded = |row: &IrodoriPoetryRow| {
@@ -806,12 +803,11 @@ fn poetry_data(detail: &IrodoriDetailBin, poetry: &IrodoriPoetryTables) -> Irodo
     }
 }
 
-/// Official `IrodoriFinishFlowerThemeWatcher` and its poetry twin: `param[0]` the theme.
+/// The flower theme finish watcher and its poetry twin: `param[0]` the theme.
 fn theme_step(config: &WatcherConfig, theme_id: &u32) -> Option<Step> {
     (config.param(0) == Some(*theme_id)).then_some(Step::Add(1))
 }
 
-/// Official `toClient`.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let detail = read_detail::<IrodoriDetailBin>(world, player, activity)?;
     let poetry = &world.resource::<GameData>().0.activity().irodori_poetry;
@@ -829,7 +825,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official `flowerToClient`'s `used_flower_list`: every shelf's flowers summed.
+/// The used flower list: every shelf's flowers summed.
 fn used_flowers(detail: &IrodoriDetailBin) -> Vec<ItemParam> {
     let mut used: BTreeMap<u32, u32> = BTreeMap::new();
     for (&item_id, &count) in detail
@@ -844,7 +840,7 @@ fn used_flowers(detail: &IrodoriDetailBin) -> Vec<ItemParam> {
     used.into_iter().map(param).collect()
 }
 
-/// Official `chessToClient`: every level row, its maps' equipped cards filtered.
+/// Every level row, its maps' equipped cards filtered.
 fn chess_data(
     world: &World,
     player: Entity,
@@ -881,7 +877,7 @@ fn chess_data(
     }
 }
 
-/// Official `masterToClient`: each open level with its difficulties.
+/// Each open level with its difficulties.
 fn master_levels(detail: &IrodoriDetailBin) -> Vec<IrodoriMasterLevelInfo> {
     let mut levels: BTreeMap<u32, Vec<IrodoriMasterLevelDetailInfo>> = BTreeMap::new();
     for held in &detail.master_details {

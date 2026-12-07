@@ -1,4 +1,4 @@
-//! Cond groups: official `BaseActivity::checkCondIsMeet`, `checkCondVecIsMeet` and `updateCond`.
+//! Cond groups: meet checks and updates.
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
@@ -48,17 +48,17 @@ pub struct CondCtx<'a> {
     pub record: &'a ActivityRecord,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
     pub quest_var: &'a dyn Fn(u32) -> i32,
-    /// A bundle finished under the record's activity, 069's finished set.
+    /// A bundle finished under the record's activity, the group link's finished set.
     pub bundle_finished: &'a dyn Fn(u32) -> bool,
-    /// 069's plays: official `isPlayFinish`, then `isRegionSearchFinish` of a play's search.
+    /// The plays: whether a play is finished, then the region search of a play's search.
     pub play_finished: &'a dyn Fn(u32) -> bool,
     pub search_finished: &'a dyn Fn(u32, u32) -> bool,
-    /// 071's scene play of the id, still in its activated phase.
+    /// The mp play's scene play of the id, still in its activated phase.
     pub scene_play_activated: &'a dyn Fn(u32) -> bool,
 }
 
 impl CondCtx<'_> {
-    /// Official `getDayIndexAfterStart`: 1 on the reset day of `since`, 0 before it.
+    /// 1 on the reset day of `since`, 0 before it.
     fn day_index(&self, since: UnixMillis) -> i64 {
         if self.now < since {
             return 0;
@@ -153,7 +153,7 @@ pub fn eval_item(item: &ActivityCondItem, ctx: &CondCtx) -> Option<bool> {
     Some(held)
 }
 
-/// Official `checkCondVecIsMeet`: the cond's state first, then its items, under `condComb`.
+/// The cond's state first, then its items, under `condComb`.
 pub fn eval_group(
     row: &ActivityCondRow,
     ctx: &CondCtx,
@@ -183,7 +183,7 @@ pub fn eval_group(
     row.cond_comb.eval(&holds)
 }
 
-/// Official `updateCond`: a cond is only `Expired` after `Met`, and a meet-once one stays so.
+/// A cond is only `Expired` after `Met`, and a meet-once one stays so.
 pub(crate) fn next_state(state: CondState, holds: bool, only_meet_once: bool) -> CondState {
     match (state, holds) {
         (CondState::Expired, true) if only_meet_once => CondState::Expired,
@@ -226,7 +226,7 @@ pub(crate) fn update_record_conds(
     apply_changes(world, player, activity, &changes, notify)
 }
 
-/// Official `settle`'s `internalUpdateAllConds`: the activity finished, so each met cond expires.
+/// Settling updates every cond: the activity finished, so each met cond expires.
 pub(crate) fn expire_record_conds(
     world: &mut World,
     player: Entity,
@@ -273,7 +273,7 @@ fn apply_changes(
     true
 }
 
-/// Official `notifyCondIdLists`, read after the execs, which can move conds and sales.
+/// The cond id lists, read after the execs, which can move conds and sales.
 fn send_cond_lists(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(record) = world
         .get::<Activities>(player)
@@ -300,7 +300,7 @@ fn send_cond_lists(world: &mut World, player: Entity, activity: ActivityId) {
     send_to(world, player, notify);
 }
 
-/// `Finished` is official `checkCondVecIsMeet` on a finished activity: no cond holds.
+/// `Finished` is the vector check on a finished activity: no cond holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reading {
     Live,
@@ -350,7 +350,7 @@ fn evaluate(
     })
 }
 
-/// 069's world-owner parts, which these items read, load only in the player's own world.
+/// The group link's world-owner parts, which these items read, load only in the player's own world.
 pub(crate) fn in_own_world(world: &World, player: Entity) -> bool {
     let owner = world.resource::<WorldOwner>().uid;
     world
@@ -358,7 +358,7 @@ pub(crate) fn in_own_world(world: &World, player: Entity) -> bool {
         .is_some_and(|uid| uid.0 == owner)
 }
 
-/// Owner-only 069 parts: a guest's world has none, so these conds hold until home.
+/// Owner-only group link parts: a guest's world has none, so these conds hold until home.
 fn reads_own_world(row: &ActivityCondRow) -> bool {
     use NewActivityCondType as Cond;
 

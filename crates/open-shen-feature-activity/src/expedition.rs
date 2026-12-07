@@ -1,4 +1,4 @@
-//! Official `ExpeditionActivity`'s daily challenges: a group a day, a reward per finish.
+//! Expedition daily challenges: a group a day, a reward per finish.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{
@@ -52,7 +52,6 @@ pub enum FinishRefusal {
     Grant(Retcode),
 }
 
-/// Official `findOpenningActivity<ExpeditionActivity>`.
 pub fn opening_expedition(world: &World, player: Entity) -> Option<ActivityId> {
     let now = world.resource::<WallClock>().now();
     let data = world.resource::<GameData>().0.clone();
@@ -66,7 +65,7 @@ pub fn opening_expedition(world: &World, player: Entity) -> Option<ActivityId> {
     Some(activity)
 }
 
-/// Official `onExpeditionChallengeEnterRegion`: a challenge not finished yet hears the region.
+/// A challenge not finished yet hears the region.
 pub fn enter_region(
     world: &mut World,
     player: Entity,
@@ -98,7 +97,7 @@ pub fn enter_region(
     send_to(world, player, notify);
 }
 
-/// Official `onExpeditionChallengeFinished`: finished first, then paid unless past its day.
+/// Finished first, then paid unless past its day.
 pub fn finish_challenge(
     world: &mut World,
     player: Entity,
@@ -146,13 +145,13 @@ pub fn finish_challenge(
     if item::check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
         item::grant(world, player, &items, reason);
     }
-    // Official also sends `ExpeditionChallengeFinishedNotify`, which base gives no command.
+    // `ExpeditionChallengeFinishedNotify` is not sent, since base gives no command.
     send_info(world, player, activity);
 
     Ok(())
 }
 
-/// Official `onPreStart` and `onStart`'s `tryRefresh`.
+/// The pre-start and start refresh.
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let rows = data.activity().expedition_challenges.iter();
@@ -168,13 +167,13 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     expedition_path::start_timer(world, player);
 }
 
-/// Official `onSettle`: the path timer stops, then the content closes.
+/// The path timer stops, then the content closes.
 fn on_settle(world: &mut World, player: Entity, activity: ActivityId) {
     expedition_path::stop_timer(world, player);
     close_content(world, player, activity);
 }
 
-/// Official `closeExpeditionContent`; the info goes out with whatever ran it, not from here.
+/// The info goes out with whatever ran it, not from here.
 fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read(world, player, activity) else {
         return;
@@ -208,7 +207,7 @@ fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     request(world, unregister);
 }
 
-/// Registrations are world runtime state; official keeps them in the scene's save.
+/// Registrations are world runtime state, not part of the scene's save.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     close_when_due(world, player, activity);
 
@@ -261,7 +260,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official `tryRefreshChallengeGroup`, which never unregisters a past day's group.
+/// Never unregisters a past day's group.
 fn refresh_challenge(world: &mut World, player: Entity, activity: ActivityId) {
     close_when_due(world, player, activity);
 
@@ -297,7 +296,7 @@ fn refresh_challenge(world: &mut World, player: Entity, activity: ActivityId) {
     write(world, player, activity, &detail);
 }
 
-/// Official `std::map::operator[]`: the challenge, added unfinished when the record lacks it.
+/// The challenge, added unfinished when the record lacks it.
 fn challenge_entry(detail: &mut ExpeditionDetailBin, id: u32) -> &mut ExpeditionChallengeBin {
     let at = detail.challenges.partition_point(|held| held.id < id);
     if detail.challenges.get(at).is_none_or(|held| held.id != id) {
@@ -307,7 +306,7 @@ fn challenge_entry(detail: &mut ExpeditionDetailBin, id: u32) -> &mut Expedition
     &mut detail.challenges[at]
 }
 
-/// Official `registerGroups` in the big world (`getMainWorldScene`), revise level 0, suite kept.
+/// Registers the groups in the big world, revise level 0, suite kept.
 fn register(world: &mut World, player: Entity, group: GroupId) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
@@ -322,13 +321,12 @@ fn register(world: &mut World, player: Entity, group: GroupId) {
     request(world, register);
 }
 
-/// Official `findExpeditionChallengeExcelConfigByGroupId`.
 fn challenge_row(data: &ResourcePack, group: GroupId) -> Option<&ExpeditionChallengeRow> {
     let mut rows = data.activity().expedition_challenges.iter();
     rows.find(|row| row.group_id == group)
 }
 
-/// Official closes through a server-only schedule action; the client's close time stands in.
+/// The close comes through a server-only schedule action; the client's close time stands in.
 fn close_when_due(world: &mut World, player: Entity, activity: ActivityId) {
     let now = world.resource::<WallClock>().now();
     if content_close_time(world, player, activity).is_some_and(|close| now >= close) {
@@ -336,7 +334,7 @@ fn close_when_due(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `calExpeditionContentCloseTime`: the reset that ends the content's last day.
+/// The reset that ends the content's last day.
 fn content_close_time(world: &World, player: Entity, activity: ActivityId) -> Option<UnixMillis> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let data = world.resource::<GameData>().0.clone();
@@ -347,7 +345,7 @@ fn content_close_time(world: &World, player: Entity, activity: ActivityId) -> Op
     Some((0..days).fold(first, |at, _| next_boundary(at, rules)))
 }
 
-/// Official `getExpeditionChallengeOpenTime`: the begin plus `unlockTime` hours.
+/// The challenge open time: the begin plus `unlockTime` hours.
 fn open_time(
     world: &World,
     player: Entity,

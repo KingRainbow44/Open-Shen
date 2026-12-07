@@ -1,4 +1,4 @@
-//! Official `RoguelikeDungeonActivity`: stages, runes, shikigami, coins and the detail.
+//! Stages, runes, shikigami, coins and the detail.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,7 +27,7 @@ use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 use crate::info::{send_coin_info, send_info};
 use crate::kind::ActivityKind;
-use crate::proto::{RoguelikeDetailBin, RoguelikeStageBin};
+use crate::proto::{RoguelikeDetailBin, RoguelikeRuneCountBin, RoguelikeStageBin};
 use crate::record::{Activities, read_detail, write_detail};
 use crate::roguelike_run::{InRoguelikeLevel, SNAPSHOT, revise_level};
 
@@ -41,10 +41,9 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::RoguelikeDungeon)
 };
 
-/// Official `MAX_EQUIPPED_RUNE_SIZE`.
 const MAX_EQUIPPED_RUNES: usize = 3;
 
-/// Official `ITEM_VIRTUAL_ROGUELIKE_COIN_A` to `_C`; B pays the shikigami, C is capped per stage.
+/// `ITEM_VIRTUAL_ROGUELIKE_COIN_A` to `_C`; B pays the shikigami, C is capped per stage.
 pub(crate) const COIN_A: u32 = 132;
 const COIN_B: u32 = 133;
 const COIN_C: u32 = 134;
@@ -89,7 +88,7 @@ fn catch_up(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `execAction`'s `CLOSE_ROGUELIKE_DUNGEON_CONTENT`: its own flag, the info every time.
+/// `CLOSE_ROGUELIKE_DUNGEON_CONTENT`: its own flag, the info every time.
 fn on_exec(
     world: &mut World,
     player: Entity,
@@ -108,7 +107,7 @@ fn on_exec(
     true
 }
 
-/// Official `updateUnlockRuneVec` with `getDefaultUnlockRuneVec`, at the start and each login.
+/// The unlocked runes with the default unlocked runes, at the start and each login.
 fn unlock_default_runes(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<RoguelikeDetailBin>(world, player, activity) else {
         return;
@@ -127,7 +126,7 @@ fn unlock_default_runes(world: &mut World, player: Entity, activity: ActivityId)
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `execAction`'s `OPEN_ROGUELIKE_DUNGEON_STAGE`: a stage with a row, then the info.
+/// `OPEN_ROGUELIKE_DUNGEON_STAGE`: a stage with a row, then the info.
 pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId, stage_id: u32) {
     let Some(mut detail) = read_detail::<RoguelikeDetailBin>(world, player, activity) else {
         return;
@@ -145,7 +144,7 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
-/// Official `equipRoguelikeRune`, refused inside a level but not for a left run (agent pick).
+/// Equips a rune, refused inside a level but not for a left run (agent pick).
 pub fn equip_runes(world: &mut World, player: Entity, runes: &[u32]) -> Result<(), Retcode> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::RoguelikeDungeon)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -174,7 +173,7 @@ pub fn equip_runes(world: &mut World, player: Entity, runes: &[u32]) -> Result<(
     Ok(())
 }
 
-/// Official `onEquipRoguelikeRuneReq`; the 7.2 client has no command id for it.
+/// The 7.2 client has no command id for it.
 pub(crate) fn on_equip_rune(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -196,7 +195,7 @@ pub(crate) fn on_equip_rune(
     }
 }
 
-/// Official `upgradeRoguelikeShikigami` by one level; the reply carries the new level.
+/// Upgrades the shikigami by one level; the reply carries the new level.
 pub fn upgrade_shikigami(
     world: &mut World,
     player: Entity,
@@ -239,12 +238,12 @@ pub fn upgrade_shikigami(
     Ok(level)
 }
 
-/// Official `RogueShikigamiUpgradeWatcher`: `tryCorrectProgress` to the level of group p0.
+/// The shikigami upgrade watcher: corrects the progress to the level of group p0.
 fn shikigami_step(config: &WatcherConfig, &(group_id, level): &(u32, u32)) -> Option<Step> {
     (config.param(0) == Some(group_id)).then_some(Step::Set(level))
 }
 
-/// Official `onUpgradeRoguelikeShikigamiReq`: group and level only on success; 7.2 has no id.
+/// Group and level only on success; 7.2 has no id.
 pub(crate) fn on_upgrade_shikigami(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -270,7 +269,7 @@ pub(crate) fn on_upgrade_shikigami(
     }
 }
 
-/// Official `checkShikigamiUnlockCondMeet` for one cond; a padding entry always holds.
+/// The shikigami unlock cond check for one cond; a padding entry always holds.
 fn unlock_cond_met(detail: &RoguelikeDetailBin, day: u32, cond: &ShikigamiUnlockCond) -> bool {
     let number = |param: &str| param.trim().parse::<u32>().ok();
     match cond.cond_type {
@@ -293,7 +292,7 @@ fn unlock_cond_met(detail: &RoguelikeDetailBin, day: u32, cond: &ShikigamiUnlock
     }
 }
 
-/// Official `checkSubItem` and `subItem` of the level's cost.
+/// Checks and subtracts the level's cost.
 fn pay_shikigami(
     world: &mut World,
     player: Entity,
@@ -307,7 +306,7 @@ fn pay_shikigami(
     Ok(())
 }
 
-/// Official `takeStageFirstPassReward`: an open, passed stage's reward, once; 7.2 has no id.
+/// An open, passed stage's reward, once; 7.2 has no id.
 pub fn take_first_pass_reward(
     world: &mut World,
     player: Entity,
@@ -350,7 +349,7 @@ pub fn take_first_pass_reward(
     Ok(())
 }
 
-/// Official `checkSubActivityCoin`; `ACTIVITY_CLOSE` with none open, as `checkSubItemBatch`.
+/// Checks the activity coin spend; `ACTIVITY_CLOSE` with none open.
 pub(crate) fn check_coin(
     world: &World,
     player: Entity,
@@ -369,7 +368,7 @@ pub(crate) fn check_coin(
     Ok(())
 }
 
-/// Official `getActivityCoin`, `None` while no roguelike is open.
+/// The activity coin, `None` while no roguelike is open.
 pub(crate) fn held_coin(world: &World, player: Entity, coin: RoguelikeCoin) -> Option<u32> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::RoguelikeDungeon)?;
     let mut saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
@@ -377,7 +376,7 @@ pub(crate) fn held_coin(world: &World, player: Entity, coin: RoguelikeCoin) -> O
     Some(*coin_field(&mut saved, coin))
 }
 
-/// Official `addActivityCoin`, as player-core's `grant` runs it; false when none was added.
+/// Adds an activity coin, as player-core's `grant` runs it; false when none was added.
 pub(crate) fn add_coin(world: &mut World, player: Entity, coin: RoguelikeCoin, count: u32) -> bool {
     let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
     let Some((activity, _)) = opening else {
@@ -396,7 +395,7 @@ pub(crate) fn add_coin(world: &mut World, player: Entity, coin: RoguelikeCoin, c
     true
 }
 
-/// Official `subActivityCoin`, run by player-core's `pay` once `check_coin` passed.
+/// Subtracts an activity coin, run by player-core's `pay` once `check_coin` passed.
 pub(crate) fn spend_coin(world: &mut World, player: Entity, coin: RoguelikeCoin, count: u32) {
     let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
     let Some((activity, _)) = opening else {
@@ -419,7 +418,7 @@ fn coin_field(detail: &mut RoguelikeDetailBin, coin: RoguelikeCoin) -> &mut u32 
     }
 }
 
-/// Official `fillActivityCoinInfo`: coins A, B and C, A emptied when a run starts or ends.
+/// Coins A, B and C, A emptied when a run starts or ends.
 fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {
     let saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
     BTreeMap::from([
@@ -429,7 +428,7 @@ fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u
     ])
 }
 
-/// Official `toClient`; a stage in combat adds its team, level and rune counts.
+/// A stage in combat adds its team, level and rune counts.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let saved = read_detail::<RoguelikeDetailBin>(world, player, activity)?;
@@ -468,9 +467,9 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     ))
 }
 
-/// Official `RogueStageData::toClient`, with the level and rune counts of a run.
+/// The stage data as sent to the client, with the level and rune counts of a run.
 fn stage_info(bin: &RoguelikeStageBin) -> RogueStageInfo {
-    let rune = |rune: &crate::proto::RoguelikeRuneCountBin| RoguelikeRuneRecord {
+    let rune = |rune: &RoguelikeRuneCountBin| RoguelikeRuneRecord {
         rune_id: rune.rune_id,
         left_count: rune.left_count,
         max_count: rune.max_count,
@@ -495,7 +494,7 @@ fn stage_info(bin: &RoguelikeStageBin) -> RogueStageInfo {
     info
 }
 
-/// Official `teamToClient`; a mirror not yet made reads as alive.
+/// A mirror not yet made reads as alive.
 fn team_info(world: &World, player: Entity, bin: &RoguelikeStageBin) -> RogueShowAvatarTeamInfo {
     let member = |guid: u64, is_onstage: bool| {
         let formal = avatar::by_guid(world, player, Guid(guid))?;

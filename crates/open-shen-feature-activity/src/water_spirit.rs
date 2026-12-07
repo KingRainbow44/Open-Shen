@@ -1,4 +1,4 @@
-//! Official `WaterSpiritActivity`'s region search and scene plays; coins and phase not built.
+//! Water spirit region search and scene plays; coins and phase not built.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::NewActivityType;
@@ -15,7 +15,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::WaterSpiritChallenge)
 };
 
-/// Official `execAction(OPEN_REGION_SEARCH)`: the play held before, which the open replaces.
+/// The play held before, which the open replaces.
 pub(crate) fn opened(
     world: &mut World,
     player: Entity,
@@ -25,12 +25,12 @@ pub(crate) fn opened(
     hold(world, player, activity, play_id, region_search_play)
 }
 
-/// Official `execAction(CLOSE_REGION_SEARCH)` forgets the held play when it is the one closed.
+/// `CLOSE_REGION_SEARCH` forgets the held play when it is the one closed.
 pub(crate) fn closed(world: &mut World, player: Entity, activity: ActivityId, play_id: u32) {
     forget(world, player, activity, play_id, region_search_play);
 }
 
-/// Official `execAction(OPEN_SCENE_MP_PLAY)` once the open went through: the held play closes.
+/// `OPEN_SCENE_MP_PLAY` once the open went through: the held play closes.
 pub(crate) fn on_scene_play_opened(world: &mut World, event: &ScenePlayOpened) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -42,7 +42,7 @@ pub(crate) fn on_scene_play_opened(world: &mut World, event: &ScenePlayOpened) {
     }
 }
 
-/// Official `execAction(CLOSE_SCENE_MP_PLAY)` forgets the held play when it is the one closed.
+/// `CLOSE_SCENE_MP_PLAY` forgets the held play when it is the one closed.
 pub(crate) fn scene_play_closed(
     world: &mut World,
     player: Entity,
@@ -52,7 +52,7 @@ pub(crate) fn scene_play_closed(
     forget(world, player, activity, play_id, scene_play);
 }
 
-/// Official `onClear`'s `delRegionSearchPlay` and `closeScenePlay`, run at settle and drop.
+/// Clears the region search play and closes the scene play, at settle and drop.
 fn close_held_play(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<WaterSpiritDetailBin>(world, player, activity) else {
         return;

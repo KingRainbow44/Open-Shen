@@ -1,4 +1,4 @@
-//! Official `ChannellerSlabActivity`'s camp groups, camp rotation and detail.
+//! Channeller slab camp groups, camp rotation and detail.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,7 +40,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::ChannelerSlab)
 };
 
-/// The schedule's begin and today's day index, for official `getBeginTimeByOpenDay`.
+/// The schedule's begin and today's day index, for the begin time by open day.
 struct ScheduleDays {
     begin: UnixMillis,
     day: u32,
@@ -52,7 +52,7 @@ impl ScheduleDays {
         begin_secs_by_open_day(open_day, self.begin, self.rules)
     }
 
-    /// Official opens by server-only execs; the row's `openDay` stands in.
+    /// Stages open by server-only execs; the row's `openDay` stands in.
     fn is_open(&self, open_day: u32) -> bool {
         open_day <= self.day
     }
@@ -62,7 +62,7 @@ impl ScheduleDays {
 #[derive(Component, Clone, Debug, Default)]
 struct SlabDays(BTreeMap<ActivityId, u32>);
 
-/// Official's opening execs resend the info, so a refresh past a stage's open day does too.
+/// The opening execs resend the info, so a refresh past a stage's open day does too.
 fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) {
     let day = day_index(world, player, activity);
     let last = world
@@ -96,7 +96,7 @@ fn opens_between(slab: &SlabTables, activity: ActivityId, after: u32, day: u32) 
     stage || opens(loop_preview.open_day) || loop_dungeon
 }
 
-/// Official opens stages by server-only execs; the stage's chapter `openDay` stands in.
+/// Stages open by server-only execs; the stage's chapter `openDay` stands in.
 fn register_open_camps(world: &mut World, player: Entity, activity: ActivityId) {
     let day = day_index(world, player, activity);
     let detail =
@@ -120,7 +120,7 @@ fn unregister_camps(world: &mut World, player: Entity, activity: ActivityId) {
     unregister(world, player, groups, GroupUnload::Now);
 }
 
-/// Official `onTakeGeneralRewardEvent`: the round's next camp replaces the taken one.
+/// The round's next camp replaces the taken one.
 fn take_camp_reward(
     world: &mut World,
     player: Entity,
@@ -142,7 +142,7 @@ fn take_camp_reward(
         return;
     };
 
-    // Official passes no force, so the taken camp stays loaded until the player walks off.
+    // No force is passed, so the taken camp stays loaded until the player walks off.
     unregister(world, player, vec![group_id], GroupUnload::WhenOutOfRange);
     let next = take_camp(slab, &mut detail, camp);
     write_detail(world, player, activity, &detail);
@@ -156,18 +156,18 @@ fn take_camp_reward(
         ),
     }
 
-    // Official's active camp index notify has no 7.2 command.
+    // The active camp index notify has no 7.2 command.
     send_info(world, player, activity);
 }
 
-/// Official `ActivityChannellerSlabFinishAllCampWatcher`'s params, then its verdict.
+/// The finish-all-camps watcher's params, then its verdict.
 struct FinishAllCamp {
     activity: u32,
     schedule: u32,
     finished: bool,
 }
 
-/// Official `triggerChannellerSlabFinishAllCamp`, judged on the opening slab as its watcher is.
+/// Judged on the opening slab, as its watcher is.
 fn report_finish_all_camp(world: &mut World, player: Entity, activity: ActivityId) {
     let record = world
         .get::<Activities>(player)
@@ -191,7 +191,7 @@ fn report_finish_all_camp(world: &mut World, player: Entity, activity: ActivityI
     watcher::report_with(world, player, kind, &done, finish_all_camp_step);
 }
 
-/// Official `tryCorrectProgress` to the verdict, once p0 is the activity and p1 its schedule.
+/// Corrects the progress to the verdict, once p0 is the activity and p1 its schedule.
 fn finish_all_camp_step(config: &WatcherConfig, done: &FinishAllCamp) -> Option<Step> {
     let params = [config.param(0), config.param(1)];
     let wanted = [Some(done.activity), Some(done.schedule)];
@@ -199,7 +199,7 @@ fn finish_all_camp_step(config: &WatcherConfig, done: &FinishAllCamp) -> Option<
     (params == wanted).then_some(Step::Set(u32::from(done.finished)))
 }
 
-/// Official `isFinishAllCamp`: every round but round 0 of every stage but stage 0 past its camps.
+/// Every round but round 0 of every stage but stage 0 past its camps.
 fn is_finish_all_camp(slab: &SlabTables, detail: &ChannellerSlabDetailBin) -> bool {
     for (stage_id, rounds) in stage_rounds(slab) {
         for (round_id, camps) in rounds {
@@ -214,7 +214,7 @@ fn is_finish_all_camp(slab: &SlabTables, detail: &ChannellerSlabDetailBin) -> bo
     true
 }
 
-/// Official `toClient`; no detail without the activity's preview row, as official fails it.
+/// No detail without the activity's preview row.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let days = ScheduleDays {
@@ -294,7 +294,7 @@ fn stage_list(
     stages
 }
 
-/// Official `stage_rounds_level_config_map`: camps by stage, then by round.
+/// Camps by stage, then by round.
 fn stage_rounds(slab: &SlabTables) -> BTreeMap<u32, BTreeMap<u32, Vec<&SlabCampRow>>> {
     let mut stages: BTreeMap<u32, BTreeMap<u32, Vec<&SlabCampRow>>> = BTreeMap::new();
     for camp in slab.camps.iter() {
@@ -305,7 +305,7 @@ fn stage_rounds(slab: &SlabTables) -> BTreeMap<u32, BTreeMap<u32, Vec<&SlabCampR
     stages
 }
 
-/// Official leaves out the position of a group no scene block lists.
+/// The position of a group no scene block lists is left out.
 fn camp_info(
     camp: &SlabCampRow,
     group_pos: &impl Fn(GroupId) -> Option<Vec3>,
@@ -318,7 +318,7 @@ fn camp_info(
     }
 }
 
-/// Official `onPreStart` seeds each loop dungeon a difficulty row names; a settle keeps its best.
+/// Seeds each loop dungeon a difficulty row names; a settle keeps its best.
 fn loop_stage(
     slab: &SlabTables,
     saved: &ChannellerSlabDetailBin,
@@ -364,7 +364,7 @@ fn loop_dungeon_rows(slab: &SlabTables) -> Vec<&SlabLoopDungeonRow> {
         .collect()
 }
 
-/// Official `getStageActiveCampGroups` of each open stage: a round past its camps gives none.
+/// The active camp groups of each open stage: a round past its camps gives none.
 fn active_camp_groups(
     slab: &SlabTables,
     detail: &ChannellerSlabDetailBin,
@@ -392,7 +392,7 @@ fn active_camp_groups(
     groups
 }
 
-/// Official moves the round's index one on, whichever of its camps was taken.
+/// The round's index moves one on, whichever of its camps was taken.
 fn take_camp(
     slab: &SlabTables,
     detail: &mut ChannellerSlabDetailBin,
@@ -429,7 +429,7 @@ fn active_index(detail: &ChannellerSlabDetailBin, stage_id: u32, round_id: u32) 
     round.map_or(0, |round| round.active_camp_index)
 }
 
-/// Official `findLevelConfigByStageRoundCampIndex`: the round's camps in id order.
+/// The round's camps in id order.
 fn camp_at(slab: &SlabTables, stage_id: u32, round_id: u32, index: u32) -> Option<&SlabCampRow> {
     let index = usize::try_from(index).ok()?;
     let camps = slab.camps.iter();

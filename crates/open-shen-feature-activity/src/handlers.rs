@@ -49,7 +49,7 @@ pub(crate) fn notify_schedule(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Official `onGetActivityScheduleReq`, the login notify's list; neither drops a far begin yet.
+/// The schedule request's list, as in the login notify; neither drops a far begin yet.
 pub(crate) fn on_get_activity_schedule(
     world: &mut World,
     _: &HandlerCtx,
@@ -63,7 +63,7 @@ pub(crate) fn on_get_activity_schedule(
     }
 }
 
-/// Official `onGetActivityInfoReq`: opening records only; the client drops the ids left out.
+/// Opening records only; the client drops the ids left out.
 pub(crate) fn on_get_activity_info(world: &mut World, ctx: &HandlerCtx, req: GetActivityInfoReq) {
     let now = world.resource::<WallClock>().now();
     let opening = |activity: &ActivityId| {
@@ -92,7 +92,7 @@ pub(crate) fn on_get_activity_info(world: &mut World, ctx: &HandlerCtx, req: Get
     ley_line::notify_reliquaries_after_info(world, ctx.player, &opened);
 }
 
-/// Official `onActivityTakeWatcherRewardReq`: a closed activity's reply carries no ids.
+/// A closed activity's reply carries no ids.
 pub(crate) fn on_take_watcher_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -117,7 +117,7 @@ pub(crate) fn on_take_watcher_reward(
     }
 }
 
-/// Official `onActivityTakeWatcherRewardBatchReq`: claims what it can; an empty list fails.
+/// Claims what it can; an empty list fails.
 pub(crate) fn on_take_watcher_reward_batch(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -156,7 +156,7 @@ pub(crate) fn on_take_watcher_reward_batch(
     rsp
 }
 
-/// Official `getMergedItemParamVec`: other items as given, then materials summed by ascending id.
+/// Other items as given, then materials summed by ascending id.
 fn merged(data: &ResourcePack, items: &[ItemCount]) -> Vec<ItemParam> {
     let param = |item_id, count| ItemParam { item_id, count, ..ItemParam::default() };
     let mut params = Vec::new();
@@ -192,7 +192,7 @@ pub(crate) fn on_take_score_reward(
     }
 }
 
-/// Official `onActivityTakeAllScoreRewardReq`: answers every row taken so far, not only this claim.
+/// Answers every row taken so far, not only this claim.
 pub(crate) fn on_take_all_score_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -219,7 +219,6 @@ pub(crate) fn on_take_all_score_reward(
     }
 }
 
-/// Official `setBannerCleared`.
 pub(crate) fn on_banner_clear(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -244,7 +243,7 @@ pub(crate) fn on_banner_clear(
     }
 }
 
-/// Official `onActivitySelectAvatarCardReq`: only an open activity's answer echoes the pick.
+/// Only an open activity's answer echoes the pick.
 pub(crate) fn on_select_avatar_card(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -268,7 +267,7 @@ pub(crate) fn on_select_avatar_card(
     }
 }
 
-/// Official `onActivityPlayOpenAnimNotify`: the client played the opening animation.
+/// The client played the opening animation.
 pub(crate) fn on_play_open_anim(
     world: &mut World,
     ctx: &HandlerCtx,

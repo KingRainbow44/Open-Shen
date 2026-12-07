@@ -1,4 +1,4 @@
-//! Activity sales: official `activated_activity_sale_set_` and the weapon upgrade ratio it drives.
+//! Activity sales and the weapon upgrade ratio they drive.
 
 use std::collections::BTreeSet;
 
@@ -18,7 +18,7 @@ pub(crate) enum SaleChange {
     Deactivate,
 }
 
-/// Official `ACTIVATE_SALE` and `DEACTIVATE_SALE`: the notify goes out even when nothing changed.
+/// The notify goes out even when nothing changed.
 pub(crate) fn change(
     world: &mut World,
     player: Entity,
@@ -69,7 +69,7 @@ pub(crate) fn activated_in(
         .collect()
 }
 
-/// Official `getActivitySaleWeaponUpgradeRatio`, 1.0 for no sale.
+/// The weapon upgrade ratio, 1.0 for no sale.
 pub(crate) fn weapon_upgrade_ratio(world: &World, player: Entity, weapon: ItemId) -> f32 {
     let Some(activities) = world.get::<Activities>(player) else {
         return 1.0;
@@ -92,7 +92,7 @@ pub(crate) fn weapon_upgrade_ratio(world: &World, player: Entity, weapon: ItemId
         }
     }
 
-    // Official reads a best of 1 or below as no sale at all.
+    // A best of 1 or below reads as no sale at all.
     if best > 1.0 { best } else { 1.0 }
 }
 

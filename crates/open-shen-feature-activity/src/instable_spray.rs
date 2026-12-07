@@ -1,4 +1,4 @@
-//! Official `InstableSprayActivity` and its gallery's state: stages, the entry, rounds and settle.
+//! Instable spray activity and its gallery's state: stages, the entry, rounds and settle.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -55,7 +55,6 @@ pub struct InstableSprayMember {
     pub in_dungeon_guid: Guid,
 }
 
-/// Official `InstableSprayDungeonContext`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InstableSprayRun {
     pub stage_id: u32,
@@ -76,7 +75,7 @@ impl InstableSprayRun {
     }
 }
 
-/// Official `BuffInfo`, in scene ms; 0 until a roll sets it.
+/// The buff info, in scene ms; 0 until a roll sets it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InstableSprayBuffTime {
     pub buff_id: u32,
@@ -84,7 +83,7 @@ pub struct InstableSprayBuffTime {
     pub max_ms: u64,
 }
 
-/// Official `InstableSprayGallery`'s cached params and score, on the gallery.
+/// The gallery's cached params and score, on the gallery.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct InstableSprayLevel {
     pub level_id: u32,
@@ -100,7 +99,7 @@ impl InstableSprayLevel {
         self.score.saturating_add(self.prev_score)
     }
 
-    /// Official `updatePlayerScore`'s kill: the shown score, `None` for an unscored monster.
+    /// A kill: the shown score, `None` for an unscored monster.
     pub fn add_kill(&mut self, param: &[String], monster_id: u32) -> Option<u32> {
         let (score, _) = kill_score(param, self.score_ratio, monster_id)?;
         if score == 0 {
@@ -111,7 +110,7 @@ impl InstableSprayLevel {
         Some(self.shown_score())
     }
 
-    /// Official `updateBuff`: only a buff of the last roll the level lists; false otherwise.
+    /// Only a buff of the last roll the level lists; false otherwise.
     pub fn update_buff(&mut self, rolled: &[u32], buff_id: u32, time_s: u32, now_ms: u64) -> bool {
         if !rolled.contains(&buff_id) {
             return false;
@@ -134,7 +133,7 @@ pub enum RoundEnd {
     Next(InstableSprayLevelFinishNotify),
 }
 
-/// Official `onPreStart`: a closed record of every stage.
+/// A closed record of every stage.
 fn lay_out_stages(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let stage = |row: &InstableSprayStageRow| InstableSprayStageBin {
@@ -158,7 +157,7 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     open_due_stages(world, player, activity);
 }
 
-/// Official `onLogin`'s recall; not official, a record saved before its stages gets them.
+/// The login recall; a record saved before its stages gets them.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let recalled = mirror::remove_kind(world, player, SnapshotKind::INSTABLE_SPRAY);
     if recalled > 0 {
@@ -183,7 +182,7 @@ fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `execAction` for `OPEN_INSTABLE_SPRAY_STAGE`: a closed stage of the record opens.
+/// `OPEN_INSTABLE_SPRAY_STAGE`: a closed stage of the record opens.
 pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId, stage: u32) {
     let Some(mut detail) = read_detail::<InstableSprayDetailBin>(world, player, activity) else {
         return;
@@ -244,7 +243,7 @@ fn open_day(execs: &[ActivityDayExec], stage: &InstableSprayStageRow) -> u32 {
         .unwrap_or(stage.open_day)
 }
 
-/// Official `checkCondIsMeet`'s `FINISH_ANY_INSTABLE_SPRAY_CHALLENGE_STAGE`.
+/// The `FINISH_ANY_INSTABLE_SPRAY_CHALLENGE_STAGE` cond.
 fn cond(
     world: &World,
     player: Entity,
@@ -260,7 +259,6 @@ fn cond(
     Some(detail.stages.iter().any(|stage| stage.is_finished))
 }
 
-/// Official `toClient`.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let detail = read_detail::<InstableSprayDetailBin>(world, player, activity)?;
     let avatar = |avatar: &InstableSprayAvatarBin| InstableSprayAvatarInfo {
@@ -286,7 +284,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official `enterInstableSprayDungeon`'s checks once the seam saw an own, single world.
+/// The enter checks once the seam saw an own, single world.
 pub fn start_instable_spray(
     world: &World,
     player: Entity,
@@ -343,7 +341,7 @@ fn member_of(info: &InstableSprayAvatarInfo) -> InstableSprayMember {
     }
 }
 
-/// Official `checkHasDuplicatedAvatar`: a trial counts as its base avatar; unknown ones fail.
+/// A trial counts as its base avatar; unknown ones fail.
 fn check_no_repeats(
     data: &ResourcePack,
     avatars: &[InstableSprayMember],
@@ -367,7 +365,7 @@ fn check_no_repeats(
     Ok(())
 }
 
-/// Official `internalEnterDungeon` once entered: `recordSelectedTeamInfo` of round 0.
+/// Once entered: the selected team info of round 0.
 pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &InstableSprayRun) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::InstableSpray) else {
         return;
@@ -394,7 +392,7 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &InstableSp
     send_info(world, player, activity);
 }
 
-/// Official `InstableSprayGallery::updateCacheParams` and `initBuffState` for the run's round.
+/// The cached params and buff state for the run's round.
 pub fn start_level(data: &ResourcePack, run: &InstableSprayRun) -> Option<InstableSprayLevel> {
     let tables = data.activity();
     let stage = tables.instable_spray_stages.get(run.stage_id)?;
@@ -413,7 +411,7 @@ pub fn start_level(data: &ResourcePack, run: &InstableSprayRun) -> Option<Instab
     })
 }
 
-/// Official `buffIdVecToAbilityGroupVec`: none at all when a level buff has no row.
+/// None at all when a level buff has no row.
 pub fn team_groups(data: &ResourcePack, level_id: u32) -> Vec<String> {
     let tables = data.activity();
     let Some(level) = tables.instable_spray_levels.get(level_id) else {
@@ -432,7 +430,7 @@ pub fn team_groups(data: &ResourcePack, level_id: u32) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Official `onStop` after a success or time up: the round's score kept, then settle or next.
+/// After a success or time up: the round's score kept, then settle or next.
 pub fn finish_round(
     data: &ResourcePack,
     run: &mut InstableSprayRun,
@@ -456,7 +454,7 @@ pub fn finish_round(
     }))
 }
 
-/// Official `onPostEnterSceneEvent`: the round's level, the black screen skipped.
+/// The round's level, the black screen skipped.
 pub fn entry_notify(
     data: &ResourcePack,
     run: &InstableSprayRun,
@@ -474,7 +472,7 @@ pub fn entry_notify(
     })
 }
 
-/// Official `onDungeonSettle`, on any result: a success finishes the stage and moves the watcher.
+/// A dungeon settle, on any result: a success finishes the stage and moves the watcher.
 pub fn settle_dungeon(
     world: &mut World,
     player: Entity,
@@ -518,7 +516,7 @@ pub fn settle_dungeon(
     ))
 }
 
-/// Official `InstableSprayReachScoreWatcher`: `param[0]` the stage, `param[1]` the score.
+/// `param[0]` the stage, `param[1]` the score.
 fn reach_score_step(config: &WatcherConfig, &(stage_id, score): &(u32, u32)) -> Option<Step> {
     let reached =
         config.param(0) == Some(stage_id) && config.param(1).is_some_and(|target| score >= target);

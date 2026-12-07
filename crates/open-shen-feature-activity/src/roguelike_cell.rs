@@ -1,4 +1,4 @@
-//! Official `RogueLikeDungeonRuntimeMgr`'s rooms: their kinds, states, the player's room and coins.
+//! Roguelike dungeon rooms: their kinds, states, the player's room and coins.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,7 +17,9 @@ use open_shen_types::{Guid, LifeState, Retcode};
 use tracing::debug;
 
 use crate::info::{send_coin_info, send_info};
-use crate::proto::{RoguelikeCellBin, RoguelikeChallengeCountBin, RoguelikeStageBin};
+use crate::proto::{
+    RoguelikeCellBin, RoguelikeChallengeCountBin, RoguelikeRuneCountBin, RoguelikeStageBin,
+};
 use crate::record::write_detail;
 use crate::roguelike_card::{is_mist_clear, is_spring_banned, refresh_cost, resource_bonus};
 use crate::roguelike_gadget::RoguelikeRoomsChanged;
@@ -28,13 +30,13 @@ const BATTLE: u32 = RogueCellState::BATTLE.0 as u32;
 const SUCCESS: u32 = RogueCellState::SUCCESS.0 as u32;
 const FINISH: u32 = RogueCellState::FINISH.0 as u32;
 const TAKEN_CHEST: u32 = RogueCellState::TAKEN_CHEST.0 as u32;
-/// Official `getRogueRecoverCellHpRatio`'s source, read here as a percent of max HP.
+/// The recover cell HP ratio's source, read here as a percent of max HP.
 const RECOVER_HP_PERCENT: &str = "CONST_VALUE_ROGUELIKE_ACTIVITY_PARAMS";
 
-/// Official's onstage list holds one to four avatars.
+/// The onstage list holds one to four avatars.
 const MAX_ONSTAGE: usize = 4;
 
-/// Official `EVENT_ROGUE_CELL_STATE_CHANGE` for the room's group, raised before the change applies.
+/// The cell state change event for the room's group, raised before the change applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CellStateEvent {
     pub group_id: u32,
@@ -43,7 +45,7 @@ pub struct CellStateEvent {
     pub pool: u32,
 }
 
-/// Official `EVENT_ROGUE_CELL_CONSTRUCT`'s group and params for one room of a level.
+/// The cell construct event's group and params for one room of a level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CellConstructed {
     pub group_id: u32,
@@ -51,7 +53,7 @@ pub struct CellConstructed {
     pub cell_type: u32,
 }
 
-/// Official `constructDungeon` past the effect params and the gadgets: each room gets its kind.
+/// Past the effect params and the gadgets: each room gets its kind.
 pub(crate) fn construct(
     rng: &mut WorldRng,
     tables: &RoguelikeTables,
@@ -122,7 +124,7 @@ pub(crate) fn construct(
     stage.cells = cells;
 }
 
-/// Official `assignCell`: a normal room takes a normal pool, an elite room an easy and a hard one.
+/// A normal room takes a normal pool, an elite room an easy and a hard one.
 fn assign_cell(
     rng: &mut WorldRng,
     tables: &RoguelikeTables,
@@ -165,7 +167,7 @@ fn assign_cell(
     cell
 }
 
-/// The room's events on a level the player just entered, as official `onPostEnterSceneEvent`.
+/// The room's events on a level the player just entered.
 pub fn constructed_cells(world: &World, player: Entity) -> Vec<CellConstructed> {
     let Some((_, detail)) = roguelike_detail(world, player) else {
         return Vec::new();
@@ -187,7 +189,7 @@ pub fn constructed_cells(world: &World, player: Entity) -> Vec<CellConstructed> 
     stage.cells.iter().filter_map(event).collect()
 }
 
-/// Official `getCellStateByScript`; `None` without a running level or the group's room.
+/// `None` without a running level or the group's room.
 pub fn cell_state(world: &World, player: Entity, group_id: u32) -> Option<u32> {
     let (_, detail) = roguelike_detail(world, player)?;
     let stage = running_level(&detail.stages)?;
@@ -200,7 +202,7 @@ pub fn cell_state(world: &World, player: Entity, group_id: u32) -> Option<u32> {
     Some(cell.state)
 }
 
-/// Official `setCellStateByScript`'s checks into its event; `None` when the state is the same.
+/// The state change script checks into its event; `None` when the state is the same.
 pub fn script_state_event(
     world: &World,
     player: Entity,
@@ -220,7 +222,7 @@ pub fn script_state_event(
     Ok(state_event(cell, row.group_id, state, None))
 }
 
-/// Official `onClientStartNormalChallenge` and `onClientStartEliteChallenge` up to the event.
+/// The normal and elite challenge starts up to the event.
 pub fn challenge_event(
     world: &World,
     player: Entity,
@@ -251,7 +253,7 @@ pub fn challenge_event(
     state_event(cell, row.group_id, BATTLE, elite_hard).ok_or(Retcode::FAIL)
 }
 
-/// Official `internalChangeCellState`'s event; the elite overload's pool is the started one.
+/// The cell state change's event; the elite overload's pool is the started one.
 pub(crate) fn state_event(
     cell: &RoguelikeCellBin,
     group_id: u32,
@@ -271,7 +273,7 @@ pub(crate) fn state_event(
     Some(CellStateEvent { group_id, state, pool })
 }
 
-/// Official `afterChangeCellState` once its event ran; an elite start keeps its difficulty.
+/// After the cell state change event ran; an elite start keeps its difficulty.
 pub fn change_cell_state(
     world: &mut World,
     player: Entity,
@@ -322,7 +324,7 @@ pub fn change_cell_state(
     Ok(())
 }
 
-/// Official `enterCell`: the player's room and the explored set; also between two levels.
+/// The player's room and the explored set; also between two levels.
 pub fn enter_cell(world: &mut World, player: Entity, group_id: u32) -> Result<(), Retcode> {
     let (activity, mut detail) = roguelike_detail(world, player).ok_or(Retcode::FAIL)?;
     let data = world.resource::<GameData>().0.clone();
@@ -352,7 +354,7 @@ pub fn enter_cell(world: &mut World, player: Entity, group_id: u32) -> Result<()
     Ok(())
 }
 
-/// Official `isAllCellFinishedBeforeBoss`: the boss room borders a room reached from the start.
+/// The boss room borders a room reached from the start.
 pub fn boss_prev_cells_finished(world: &World, player: Entity) -> bool {
     let Some((_, detail)) = roguelike_detail(world, player) else {
         return false;
@@ -406,7 +408,7 @@ pub fn boss_prev_cells_finished(world: &World, player: Entity) -> bool {
     borders.iter().any(|cell_id| seen.contains(cell_id))
 }
 
-/// Official `clearWhenTempLeave`: a combat room left mid-fight is fought again from the start.
+/// A combat room left mid-fight is fought again from the start.
 pub(crate) fn clear_when_temp_leave(stage: &mut RoguelikeStageBin) {
     for cell in &mut stage.cells {
         let kind = RogueCellType::from_code(cell.cell_type).unwrap_or_default();
@@ -420,7 +422,7 @@ pub(crate) fn clear_when_temp_leave(stage: &mut RoguelikeStageBin) {
     }
 }
 
-/// Official `isAllChallengeCellFinish`: every normal, elite and boss room of the level finished.
+/// Every normal, elite and boss room of the level finished.
 pub(crate) fn all_fights_finished(stage: &RoguelikeStageBin) -> bool {
     stage.cells.iter().all(|cell| {
         let kind = RogueCellType::from_code(cell.cell_type).unwrap_or_default();
@@ -432,7 +434,6 @@ pub(crate) fn all_fights_finished(stage: &RoguelikeStageBin) -> bool {
     })
 }
 
-/// Official `RogueCell::isCellPassed`.
 fn is_passed(cell: &RoguelikeCellBin) -> bool {
     let kind = RogueCellType::from_code(cell.cell_type).unwrap_or_default();
     match kind {
@@ -442,7 +443,7 @@ fn is_passed(cell: &RoguelikeCellBin) -> bool {
     }
 }
 
-/// Official `onChallengeSettle` won in a room: coin A paid, B and C cached by difficulty.
+/// A challenge settle won in a room: coin A paid, B and C cached by difficulty.
 pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     let Some((activity, mut detail)) = roguelike_detail(world, player) else {
         return;
@@ -518,7 +519,7 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     send_info(world, player, activity);
 }
 
-/// Official `notifyAllData` with `RoguelikeMiscMgr::toClient`'s rune records.
+/// Sends all data with the rune records.
 pub fn enter_notify(
     world: &World,
     player: Entity,
@@ -538,7 +539,7 @@ pub fn enter_notify(
     };
     let (refresh_cost_item_id, refresh_cost_item_count) =
         refresh_cost(tables, stage).unwrap_or_default();
-    let rune = |rune: &crate::proto::RoguelikeRuneCountBin| RoguelikeRuneRecord {
+    let rune = |rune: &RoguelikeRuneCountBin| RoguelikeRuneRecord {
         rune_id: rune.rune_id,
         left_count: rune.left_count,
         max_count: rune.max_count,
@@ -565,7 +566,7 @@ pub fn enter_notify(
     })
 }
 
-/// Official `switchAvatar` in a spring room: the listed copies field, the rest wait backstage.
+/// Switching avatars in a spring room: the listed copies field, the rest wait backstage.
 pub fn switch_avatar(
     world: &mut World,
     player: Entity,
@@ -636,17 +637,17 @@ pub fn switch_avatar(
     Ok(backstage)
 }
 
-/// Official `healOnstageAvatars`: the copies to heal and the room's `FINISH`, left to the seam.
+/// The copies to heal and the room's `FINISH`, left to the seam.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpringHeal {
     /// Onstage then backstage; a copy a curse keeps from healing is left out.
     pub copies: Vec<Guid>,
-    /// Official `getRogueRecoverCellHpRatio`, as a share of max HP.
+    /// The recover cell HP ratio, as a share of max HP.
     pub ratio: f32,
     pub state: CellStateEvent,
 }
 
-/// Official `onRogueHealAvatarsReq` and `healOnstageAvatars` up to the heal; marks the spring used.
+/// The heal request up to the heal; marks the spring used.
 pub fn heal_spring(
     world: &mut World,
     player: Entity,
@@ -690,14 +691,13 @@ pub fn heal_spring(
     Ok(SpringHeal { copies, ratio: percent as f32 / 100.0, state })
 }
 
-/// Official `afterChangeCellState`'s and the spring ban's gadget changes, left to the seam.
+/// The gadget changes of the cell state change and the spring ban, left to the seam.
 pub(crate) fn rooms_changed(world: &mut World, player: Entity) {
     if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
         emit(world, RoguelikeRoomsChanged { uid });
     }
 }
 
-/// Official `RogueCell::toClient`.
 fn cell_info(dungeon_id: u32, cell_config_id: u32, cell: &RoguelikeCellBin) -> RogueCellInfo {
     RogueCellInfo {
         cell_type: cell.cell_type,
@@ -709,7 +709,7 @@ fn cell_info(dungeon_id: u32, cell_config_id: u32, cell: &RoguelikeCellBin) -> R
     }
 }
 
-/// Official `findCellConfigByGroupId`, kept to the running level's dungeon.
+/// The cell config by group id, kept to the running level's dungeon.
 pub(crate) fn room_of_group<'a>(
     tables: &'a RoguelikeTables,
     stage: &RoguelikeStageBin,
@@ -719,7 +719,7 @@ pub(crate) fn room_of_group<'a>(
     (row.dungeon_id == stage.dungeon_id).then_some(row)
 }
 
-/// Official `is_valid_`: a stage in combat that is not between two levels.
+/// A stage in combat that is not between two levels.
 pub(crate) fn running_level(stages: &[RoguelikeStageBin]) -> Option<&RoguelikeStageBin> {
     let mut running = stages.iter();
     running.find(|bin| bin.is_in_combat && !bin.is_entering_next_level)

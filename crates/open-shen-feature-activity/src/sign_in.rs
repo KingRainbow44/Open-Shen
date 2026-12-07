@@ -24,13 +24,13 @@ use crate::op::{is_open, same_day};
 use crate::proto::{SignInRecordBin, SignInsCompBin};
 use crate::{ActivityRules, bonus, send_to};
 
-/// Official `OpActivityTagBriefInfo.op_activity_type` of a sign-in; 2 is a bonus activity.
+/// The op activity type of a sign-in; 2 is a bonus activity.
 const SIGN_IN_TAG: u32 = 1;
 
 /// The game's burst rank; a test pins it to its table.
 pub(crate) const RANK_SIGN_IN: LoginRank = LoginRank(2700);
 
-/// Official `SignInRecord`; a new one has signed no day.
+/// A new one has signed no day.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SignInRecord {
     pub sign_in_count: u32,
@@ -39,7 +39,7 @@ pub(crate) struct SignInRecord {
     pub reward_days: Vec<u32>,
 }
 
-/// Official `sign_in_record_map_`: a record per open schedule, by schedule id.
+/// A record per open schedule, by schedule id.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SignIns(pub BTreeMap<u32, SignInRecord>);
 
@@ -54,13 +54,13 @@ pub(crate) fn register(r: &mut Registrar) {
     r.login_notify(RANK_SIGN_IN, notify_tags);
 }
 
-/// Official `onLogin`; the burst sends the tags.
+/// The burst sends the tags.
 fn on_login(world: &mut World, player: Entity) {
     refresh(world, player);
     bonus::refresh(world, player);
 }
 
-/// Official `onDailyRefresh`, and the level and avatar events' re-check.
+/// The daily refresh, and the level and avatar events' re-check.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let player = event.player;
     match event.kind {
@@ -76,7 +76,6 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `onFinishQuestEvent`.
 fn on_quest_state_changed(world: &mut World, event: &QuestStateChanged) {
     if event.state != QuestState::Finished {
         return;
@@ -88,7 +87,6 @@ fn on_quest_state_changed(world: &mut World, event: &QuestStateChanged) {
     check_can_open_and_notify(world, player);
 }
 
-/// Official `onFinishParentQuestEvent`.
 fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state != ParentQuestState::Finished {
         return;
@@ -100,14 +98,13 @@ fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
     check_can_open_and_notify(world, player);
 }
 
-/// Official `checkIsAnyOpActivityCanOpenAndNotify`.
 fn check_can_open_and_notify(world: &mut World, player: Entity) {
     if update(world, player, sign_in_all) | bonus::refresh(world, player) {
         notify_tags(world, player);
     }
 }
 
-/// Official `checkRefreshScheduleAndTryNotify` (timer, claim); bonuses only with their windows on.
+/// Checks the schedule refresh (timer, claim); bonuses only with their windows on.
 pub(crate) fn refresh_and_notify(world: &mut World, player: Entity) {
     let rules = world.get_resource::<ActivityRules>().copied();
     let windows = rules.unwrap_or_default().bonus_activity_windows;
@@ -119,7 +116,6 @@ pub(crate) fn refresh_and_notify(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `checkRefreshSchedule`.
 fn refresh(world: &mut World, player: Entity) -> bool {
     update(world, player, |sign_ins, tables, level, now, rules| {
         let synced = sync_schedules(sign_ins, tables, now);
@@ -145,7 +141,7 @@ fn update(world: &mut World, player: Entity, step: Update) -> bool {
     changed
 }
 
-/// Official `checkRefreshSchedule`'s first half: closed schedules lose their record, open gain one.
+/// The first half of the schedule refresh: closed schedules lose their record, open gain one.
 fn sync_schedules(sign_ins: &mut SignIns, tables: &OpActivityTables, now: UnixMillis) -> bool {
     let open: Vec<u32> = tables
         .sign_in_schedules
@@ -166,7 +162,6 @@ fn sync_schedules(sign_ins: &mut SignIns, tables: &OpActivityTables, now: UnixMi
     changed
 }
 
-/// Official `tryAutoSignInAllActivity`.
 fn sign_in_all(
     sign_ins: &mut SignIns,
     tables: &OpActivityTables,
@@ -185,7 +180,7 @@ fn sign_in_all(
     changed
 }
 
-/// Official `tryAutoSignIn`: once a reset day, while the next day has a row and the conds hold.
+/// Once a reset day, while the next day has a row and the conds hold.
 fn auto_sign_in(
     record: &mut SignInRecord,
     tables: &OpActivityTables,
@@ -207,7 +202,7 @@ fn auto_sign_in(
     true
 }
 
-/// Official `notifyAllOpActivityTagBriefInfo`, sent even when nothing is open.
+/// Notifies all op activity tag brief info, even when nothing is open.
 pub(crate) fn notify_tags(world: &mut World, player: Entity) {
     let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
     let data = world.resource::<GameData>().0.clone();
@@ -224,7 +219,7 @@ pub(crate) fn notify_tags(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Official `onSignInInfoReq`, over the records as they stand.
+/// The sign-in info, over the records as they stand.
 fn on_sign_in_info(world: &mut World, ctx: &HandlerCtx, _: SignInInfoReq) -> SignInInfoRsp {
     let level = world
         .get::<PlayerLevel>(ctx.player)
@@ -241,7 +236,7 @@ fn on_sign_in_info(world: &mut World, ctx: &HandlerCtx, _: SignInInfoReq) -> Sig
     }
 }
 
-/// Official `onGetSignInRewardReq`: the schedules refreshed first, the record back on success.
+/// The schedules refreshed first, the record back on success.
 fn on_get_sign_in_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -273,7 +268,7 @@ fn on_get_sign_in_reward(
     }
 }
 
-/// Official `doGetSignInReward`: bag check, day marked, its items, the tags once all are claimed.
+/// Bag check, day marked, its items, the tags once all are claimed.
 fn claim(world: &mut World, player: Entity, schedule_id: u32, day: u32) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let mut sign_ins = world.get::<SignIns>(player).cloned().unwrap_or_default();
@@ -297,7 +292,7 @@ fn claim(world: &mut World, player: Entity, schedule_id: u32, day: u32) -> Resul
     Ok(())
 }
 
-/// Official `doGetSignInReward`'s checks, in its order: a signed, unclaimed day's row.
+/// The claim checks, in order: a signed, unclaimed day's row.
 fn claimable<'a>(
     tables: &'a OpActivityTables,
     sign_ins: &SignIns,
@@ -323,7 +318,7 @@ fn claimable<'a>(
     Ok(day_row)
 }
 
-/// Official `getOpActivityTagBriefInfoVec`'s sign-in tags: each record whose conds hold.
+/// The sign-in tags: each record whose conds hold.
 fn sign_in_tags(
     tables: &OpActivityTables,
     sign_ins: &SignIns,
@@ -348,7 +343,7 @@ fn sign_in_tags(
     tags
 }
 
-/// Official `getCurOrNextSignInInfo`: the records, else the schedules open at the next change.
+/// The records, else the schedules open at the next change.
 fn sign_in_infos(
     tables: &OpActivityTables,
     sign_ins: &SignIns,
@@ -373,7 +368,6 @@ fn sign_in_infos(
     opening.map(|row| sign_in_info(tables, row)).collect()
 }
 
-/// Official `scheduleRecordToClient`.
 fn record_info(
     tables: &OpActivityTables,
     schedule_id: u32,
@@ -390,7 +384,7 @@ fn record_info(
     })
 }
 
-/// Official `scheduleConfigToClient`: the window and each day's rewards.
+/// The window and each day's rewards.
 fn sign_in_info(tables: &OpActivityTables, row: &SignInScheduleRow) -> SignInInfo {
     let mut days: Vec<&SignInDayRow> = tables.sign_in_days.get(row.config_id).iter().collect();
     days.sort_by_key(|day| day.day_count);
@@ -417,13 +411,12 @@ fn sign_in_data(day: &SignInDayRow) -> SignInData {
     }
 }
 
-/// Official `findSignIdRewardItemConfig`.
 fn day_row(tables: &OpActivityTables, config_id: u32, day: u32) -> Option<&SignInDayRow> {
     let days = tables.sign_in_days.get(config_id);
     days.iter().find(|row| row.day_count == day)
 }
 
-/// Official `isOpenCondSatisfied` for the player level; no params or a 3.4 type 7.2 lacks fails.
+/// The open cond for the player level; no params or a 3.4 type 7.2 lacks fails.
 fn conds_hold(tables: &OpActivityTables, config_id: u32, level: u32) -> bool {
     let Some(row) = tables.sign_in_conds.get(config_id) else {
         return false;
@@ -431,7 +424,7 @@ fn conds_hold(tables: &OpActivityTables, config_id: u32, level: u32) -> bool {
     conds_met(&row.cond_list, level)
 }
 
-/// Official `isOpenCondSatisfied` over a cond list, sign-in's and a bonus activity's alike.
+/// The open cond over a cond list, sign-in's and a bonus activity's alike.
 pub(crate) fn conds_met(conds: &[SignInCond], level: u32) -> bool {
     conds.iter().all(|cond| {
         let Some(&param) = cond.param_list.first() else {

@@ -1,4 +1,4 @@
-//! Official `ExpeditionActivity`'s paths: a daily draw onto map marks, sent out with avatars.
+//! Expedition paths: a daily draw onto map marks, sent out with avatars.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -31,9 +31,9 @@ use crate::treasure_map::draw_distinct;
 
 const DAILY_COUNT_LIMIT: &str = "CONST_VALUE_ACTIVITY_EXPEDITION_DAILY_COUNT_LIMIT";
 const SUPER_ELEM_COEF: &str = "CONST_VALUE_ACTIVITY_EXPEDITION_SUPER_ELEM_COEF";
-/// Slot 1 holds the reward level thresholds, official `getActivityExpeditionRewardLevelVec`.
+/// Slot 1 holds the reward level thresholds.
 const REWARD_LEVELS: &str = "CONST_VALUE_ACTIVITY_EXPEDITION_2_PARAMS";
-/// Official only keeps a history for this difficulty, so its paths never come twice.
+/// A history is only kept for this difficulty, so its paths never come twice.
 const FIRST_DIFFICULTY: u32 = 1;
 const CHECK_EVERY: Duration = Duration::from_secs(3);
 const HOUR_MS: u64 = 3_600_000;
@@ -43,7 +43,7 @@ const ASSIST_RECORD_LIMIT: usize = 100;
 #[derive(Component)]
 struct PathTimer(TimerId);
 
-/// Official `ExpeditionStartReq`'s fields.
+/// The fields of an expedition start request.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PathStart {
     pub path_id: u32,
@@ -54,7 +54,7 @@ pub struct PathStart {
     pub assist_brief: Option<FriendBrief>,
 }
 
-/// A finished path's assist, for the friend whose avatar went along: official's offline op.
+/// A finished path's assist, for the friend whose avatar went along, as an offline op.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SendExpeditionAssist {
     pub to: Uid,
@@ -63,7 +63,7 @@ pub struct SendExpeditionAssist {
 
 impl Intent for SendExpeditionAssist {}
 
-/// Official `tryRefresh`'s path half: a new reset day clears the waiting paths and draws again.
+/// The path half of the refresh: a new reset day clears the waiting paths and draws again.
 pub(crate) fn refresh(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<ExpeditionDetailBin>(world, player, activity) else {
         return;
@@ -85,7 +85,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, activity: ActivityId) {
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `startExpeditionTimer`, once per player.
+/// Starts the expedition timer, once per player.
 pub(crate) fn start_timer(world: &mut World, player: Entity) {
     if world.get::<PathTimer>(player).is_some() {
         return;
@@ -107,7 +107,7 @@ pub(crate) fn start_timer(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onSettle`'s timer cancel, so a settled expedition finishes no more paths.
+/// Settling cancels the timer, so a settled expedition finishes no more paths.
 pub(crate) fn stop_timer(world: &mut World, player: Entity) {
     let Some(PathTimer(id)) = world.entity_mut(player).take::<PathTimer>() else {
         return;
@@ -122,7 +122,7 @@ fn on_timer(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `checkAndDealWithFinishedPath`: the info goes out once if any path finished.
+/// The info goes out once if any path finished.
 pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<ExpeditionDetailBin>(world, player, activity) else {
         return;
@@ -162,7 +162,7 @@ pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
-/// Official `checkAndDealWithFinishedPath`'s offline op; the online id is a console's, so empty.
+/// The offline op of a finished path; the online id is a console's, so empty.
 fn send_assist(world: &mut World, player: Entity, to: Uid, avatar_id: u32, start_ms: u64) {
     let Some(target_uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -178,7 +178,7 @@ fn send_assist(world: &mut World, player: Entity, to: Uid, avatar_id: u32, start
     request(world, SendExpeditionAssist { to, record });
 }
 
-/// Official `onExpeditionAssist` on the opening expedition; the oldest past 100 drops.
+/// An assist on the opening expedition; the oldest past 100 drops.
 pub fn add_assist_record(world: &mut World, player: Entity, record: ExpeditionAssistRecordBin) {
     let Some(activity) = opening_expedition(world, player) else {
         debug!(
@@ -196,7 +196,7 @@ pub fn add_assist_record(world: &mut World, player: Entity, record: ExpeditionAs
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `getExpeditionAssistInfoList` behind its handler's opening check.
+/// The assist info list, behind its handler's opening check.
 pub(crate) fn on_assist_list_req(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -226,7 +226,7 @@ pub(crate) fn on_assist_list_req(
     }
 }
 
-/// Official `ActivityExpeditionFinishWatcher::refreshProgressImpl`: the opening one's count.
+/// The opening one's count.
 pub(crate) fn finish_count_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
     let activity = opening_expedition(cx.world, cx.player)?;
     let detail = read_detail::<ExpeditionDetailBin>(cx.world, cx.player, activity)?;
@@ -234,7 +234,7 @@ pub(crate) fn finish_count_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
     Some(Step::Set(detail.finish_count))
 }
 
-/// Official `isAvatarInExpedition` on the opening expedition: any path lists the avatar.
+/// Whether the opening expedition lists the avatar on any path.
 pub(crate) fn holds_avatar(world: &World, player: Entity, avatar_id: AvatarId) -> bool {
     let activity = opening_expedition(world, player);
     let detail = activity.and_then(|activity| read_detail(world, player, activity));
@@ -242,7 +242,7 @@ pub(crate) fn holds_avatar(world: &World, player: Entity, avatar_id: AvatarId) -
     detail.is_some_and(|detail| on_path(&detail, avatar_id))
 }
 
-/// Official `isAssistAvatarInExpedition`: that friend's avatar is on any path.
+/// That friend's avatar is on any path.
 fn assist_on_path(detail: &ExpeditionDetailBin, uid: u32, avatar_id: u32) -> bool {
     let mut paths = detail.paths.iter();
     paths.any(|path| path.assist_uid == uid && path.assist_avatar_id == avatar_id)
@@ -253,7 +253,6 @@ fn on_path(detail: &ExpeditionDetailBin, avatar_id: AvatarId) -> bool {
     paths.any(|path| path.avatar_ids.contains(&avatar_id.0))
 }
 
-/// Official `unlockTopExpeditionPath`.
 pub(crate) fn unlock_locked(detail: &mut ExpeditionDetailBin) {
     let paths = detail.paths.iter_mut();
     for path in paths.filter(|path| path.state == ExpeditionState::LOCKED.0) {
@@ -328,7 +327,7 @@ pub(crate) fn start_briefed(
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-/// Official `startExpedition`; every refusal past the opening check is `FAIL`.
+/// Every refusal past the opening check is `FAIL`.
 pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(), Retcode> {
     let activity = opening_expedition(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
     let mut detail =
@@ -360,7 +359,7 @@ pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(),
         return Err(Retcode::FAIL);
     }
     let mut levels = team_levels(world, player, &detail, &avatars)?;
-    // Official keeps any uid sent and so tells strangers; here only a checked friend's stays.
+    // Only a checked friend's assist stays, so strangers are never told.
     let mut assist = (0, 0, 0);
     if start.assist_uid != 0 && start.assist_avatar_id != 0 {
         let brief = start.assist_brief.as_ref();
@@ -433,7 +432,7 @@ pub(crate) fn on_take_reward_req(
     }
 }
 
-/// Official `recallExpedition`: a start on today's reset day gives its count back.
+/// A start on today's reset day gives its count back.
 pub fn recall(world: &mut World, player: Entity, path_id: u32) -> Result<(), Retcode> {
     let activity = opening_expedition(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
     let mut detail =
@@ -470,7 +469,7 @@ pub fn recall(world: &mut World, player: Entity, path_id: u32) -> Result<(), Ret
     Ok(())
 }
 
-/// Official `takeExpeditionReward`; the reward level paid.
+/// The reward level paid.
 pub fn take_reward(world: &mut World, player: Entity, path_id: u32) -> Result<u32, Retcode> {
     let activity = opening_expedition(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
     let mut detail =
@@ -510,7 +509,7 @@ pub fn take_reward(world: &mut World, player: Entity, path_id: u32) -> Result<u3
     Ok(level)
 }
 
-/// Official `calcRewardLevel`: the thresholds the probability, in percent, reaches.
+/// The thresholds the probability, in percent, reaches.
 fn reward_level(thresholds: &[u32], probability: f32) -> u32 {
     let percent = (probability * 100.0).clamp(0.0, 100.0) as u32;
     let reached = thresholds
@@ -520,7 +519,7 @@ fn reward_level(thresholds: &[u32], probability: f32) -> u32 {
     u32::try_from(reached.count()).unwrap_or(u32::MAX)
 }
 
-/// Official `tryGenerateCandidatePathPool`, skipped once the content closed.
+/// Generates the candidate path pool, skipped once the content closed.
 fn draw_candidates(world: &mut World, detail: &mut ExpeditionDetailBin) {
     if detail.is_content_closed {
         return;
@@ -558,7 +557,7 @@ fn draw_candidates(world: &mut World, detail: &mut ExpeditionDetailBin) {
     detail.candidates = draw(world, &drawn, count);
 }
 
-/// Official `tryFetchCandidatePath`: candidates onto the marks no path holds, until either ends.
+/// Candidates onto the marks no path holds, until either ends.
 fn fetch(world: &mut World, detail: &mut ExpeditionDetailBin) {
     if detail.is_content_closed || detail.candidates.is_empty() {
         return;
@@ -652,7 +651,7 @@ fn bonus_sum(data: &ResourcePack, path: &ExpeditionPathRow, levels: &[(AvatarId,
     weighed.sum()
 }
 
-/// Official `getAvatarInitElemType`: the avatar row's depot's energy skill element.
+/// The avatar row's depot's energy skill element.
 fn init_element(data: &ResourcePack, avatar_id: AvatarId) -> ElementType {
     let tables = data.avatar();
     let depot = tables.avatars.get(avatar_id);
@@ -662,7 +661,7 @@ fn init_element(data: &ResourcePack, avatar_id: AvatarId) -> ElementType {
     skill.map_or(ElementType::None, |skill| skill.cost_elem_type)
 }
 
-/// Official `getExpeditionNeedTime` in hours; 0 without the rows.
+/// The expedition's needed time in hours; 0 without the rows.
 fn need_hours(data: &ResourcePack, path_id: u32) -> u32 {
     let tables = data.activity();
     let row = tables.expedition_paths.get(path_id);

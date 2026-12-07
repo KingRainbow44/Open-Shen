@@ -1,4 +1,4 @@
-//! Official `FungusFighterActivity`'s held fungus and its training and plot dungeon entries.
+//! Fungus fighter held fungus and its training and plot dungeon entries.
 
 use std::collections::BTreeSet;
 
@@ -41,7 +41,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::FungusFighter)
 };
 
-/// Official `FungusFighterDungeonContext`, for both the training and the plot dungeons.
+/// The dungeon context, for both the training and the plot dungeons.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FungusFighterDungeon {
     pub fungus_ids: Vec<u32>,
@@ -52,7 +52,7 @@ pub struct FungusFighterDungeon {
     pub cur_round: u32,
 }
 
-/// Official `isFungusCaptured`: `None` when no fungus row captures as `monster_id`.
+/// `None` when no fungus row captures as `monster_id`.
 pub fn is_captured(
     world: &World,
     player: Entity,
@@ -65,7 +65,7 @@ pub fn is_captured(
     Some(find(&detail, row.id).is_some())
 }
 
-/// Official `fungusCapture`, from the capture gallery's score update.
+/// Captures a fungus, from the capture gallery's score update.
 pub fn capture(world: &mut World, player: Entity, monster_id: MonsterId) -> Result<(), Retcode> {
     let (activity, schedule) = opening(world, player)?;
     let data = world.resource::<GameData>().0.clone();
@@ -81,7 +81,7 @@ pub fn capture(world: &mut World, player: Entity, monster_id: MonsterId) -> Resu
     Ok(())
 }
 
-/// Official GM `FUNGUS_FIGHTER CAPTURE`: no camp check.
+/// GM `FUNGUS_FIGHTER CAPTURE`: no camp check.
 pub fn capture_by_gm(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode> {
     let (activity, _) = opening(world, player)?;
     let data = world.resource::<GameData>().0.clone();
@@ -93,7 +93,7 @@ pub fn capture_by_gm(world: &mut World, player: Entity, fungus_id: u32) -> Resul
     Ok(())
 }
 
-/// Official GM `FUNGUS_FIGHTER CULTIVATE`: the cultivate event goes out on every call.
+/// GM `FUNGUS_FIGHTER CULTIVATE`: the cultivate event goes out on every call.
 pub fn cultivate_by_gm(
     world: &mut World,
     player: Entity,
@@ -132,7 +132,7 @@ pub fn cultivate_by_gm(
     Ok(())
 }
 
-/// Official `unlockCultivateFungus`: the id joins the unlocked set, the info goes out.
+/// The id joins the unlocked set, the info goes out.
 pub(crate) fn unlock_cultivate(
     world: &mut World,
     player: Entity,
@@ -149,7 +149,7 @@ pub(crate) fn unlock_cultivate(
     send_info(world, player, activity);
 }
 
-/// Official `fungusCultivate`; `Ok(true)` is the reply's `is_new_record`.
+/// `Ok(true)` is the reply's `is_new_record`.
 pub fn cultivate(
     world: &mut World,
     player: Entity,
@@ -193,7 +193,6 @@ pub fn cultivate(
     Ok(new_record)
 }
 
-/// Official `fungusRename`.
 pub fn rename(
     world: &mut World,
     player: Entity,
@@ -247,27 +246,26 @@ pub(crate) fn on_rename(
     }
 }
 
-/// Official raises `FungusFighterCultivateFungusEvent` on every accepted cultivation.
+/// Raises the cultivate event on every accepted cultivation.
 fn report_cultivated(world: &mut World, player: Entity, cultivate_id: u32, step: u32) {
     let kind = WatcherTriggerType::FungusFighterCultivateFungus;
     let cultivated = Cultivated { cultivate_id, step };
     watcher::report_with(world, player, kind, &cultivated, cultivate_step);
 }
 
-/// Official `FungusFighterCultivateFungusEvent`.
 struct Cultivated {
     cultivate_id: u32,
     step: u32,
 }
 
-/// Official `FungusFighterCultivateFungusWatcher`: `param[0]` the row, `param[1]` a step limit.
+/// `param[0]` the row, `param[1]` a step limit.
 fn cultivate_step(config: &WatcherConfig, cultivated: &Cultivated) -> Option<Step> {
     let limit = config.param(1).unwrap_or(0);
     let within = limit == 0 || cultivated.step <= limit;
     (config.param(0) == Some(cultivated.cultivate_id) && within).then_some(Step::Add(1))
 }
 
-/// Official `enterFungusFighterTrainingDungeon`'s checks and `fillTrainingDungeonContext`.
+/// The training dungeon's checks and context fill.
 pub fn start_training(
     world: &World,
     player: Entity,
@@ -298,7 +296,7 @@ pub fn start_training(
     })
 }
 
-/// Official `isFungusValidForDungeon` over the row's fungus: held and cultivated.
+/// Whether the row's fungus is valid for the dungeon: held and cultivated.
 fn fresh_training_context(
     detail: &FungusFighterDetailBin,
     row: &FungusTrainingDungeonRow,
@@ -314,7 +312,7 @@ fn fresh_training_context(
     }
 }
 
-/// What a training run settles with: official `cur_runtime_data_`'s time and gallery counts.
+/// What a training run settles with: the time and gallery counts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TrainingRun {
     pub used_time: u32,
@@ -322,7 +320,7 @@ pub struct TrainingRun {
     pub dead_fungus_num: u32,
 }
 
-/// Official `calAndRecordFinalScore`: the run's score and whether it is the dungeon's new best.
+/// The run's score and whether it is the dungeon's new best.
 pub fn settle_training(
     world: &mut World,
     player: Entity,
@@ -335,7 +333,7 @@ pub fn settle_training(
     Some((score, record_final_score(world, player, row, score)))
 }
 
-/// Official's float terms: base, time under `baseTimeScore`, defence, less deaths, floored at 0.
+/// The float terms: base, time under `baseTimeScore`, defence, less deaths, floored at 0.
 fn final_score(row: &FungusTrainingDungeonRow, run: TrainingRun) -> u32 {
     let mut score = row.base_score;
     let used_time_score = run.used_time as f32 * row.time_param;
@@ -351,7 +349,7 @@ fn final_score(row: &FungusTrainingDungeonRow, run: TrainingRun) -> u32 {
     }
 }
 
-/// Official `recordFinalScore`: an open dungeon's new best steps its reach score watchers.
+/// An open dungeon's new best steps its reach score watchers.
 fn record_final_score(
     world: &mut World,
     player: Entity,
@@ -388,13 +386,13 @@ fn record_final_score(
     true
 }
 
-/// Official `FungusFighterTrainingReachScoreWatcher`: the dungeon, then the score to reach.
+/// The dungeon, then the score to reach.
 fn training_score_step(config: &WatcherConfig, &(dungeon_id, score): &(u32, u32)) -> Option<Step> {
     let target = config.param(1).unwrap_or(0);
     (config.param(0) == Some(dungeon_id) && score >= target).then_some(Step::Add(1))
 }
 
-/// Official `enterFungusFighterPlotDungeon`'s checks and context, ids kept in pick order.
+/// The plot dungeon's checks and context, ids kept in pick order.
 pub fn start_plot(
     world: &World,
     player: Entity,
@@ -444,13 +442,13 @@ pub fn start_plot(
     })
 }
 
-/// Official `onLogin` counts finished camps; registering them again is our server-only stand-in.
+/// A login counts finished camps; registering them again is our server-only stand-in.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     register_open_camps(world, player, activity);
     count_finished_camps(world, player, activity);
 }
 
-/// Official `updateFinishedCampQuestProgress`: each finished camp's task counts once.
+/// Each finished camp's task counts once.
 fn count_finished_camps(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(record) = world
         .get::<Activities>(player)
@@ -481,13 +479,13 @@ fn count_finished_camps(world: &mut World, player: Entity, activity: ActivityId)
     }
 }
 
-/// Official `onDailyRefresh` sends the info, so a stage opened today shows without a relog.
+/// The daily refresh sends the info, so a stage opened today shows without a relog.
 fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
     register_open_camps(world, player, activity);
     send_info(world, player, activity);
 }
 
-/// Official registers each camp's bundle by a server-only exec; its `unlockDay` stands in (079).
+/// Each camp's bundle is registered by a server-only exec; its `unlockDay` stands in.
 fn register_open_camps(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
@@ -602,7 +600,7 @@ pub(crate) fn opening(
     opening.ok_or(Retcode::ACTIVITY_CLOSE)
 }
 
-/// `opening`, then official `isContentClosed`: the `COMMON_CLOSE_CONTENT` exec has run.
+/// `opening`, then whether the content is closed: the `COMMON_CLOSE_CONTENT` exec has run.
 pub(crate) fn opening_content(world: &World, player: Entity) -> Result<ActivityId, Retcode> {
     let (activity, _) = opening(world, player)?;
     let record = world
@@ -615,7 +613,7 @@ pub(crate) fn opening_content(world: &World, player: Entity) -> Result<ActivityI
     Ok(activity)
 }
 
-/// Official opens camps and stages by server-only execs; the row's day stands in (079).
+/// Camps and stages open by server-only execs; the row's day stands in.
 fn is_open(world: &World, schedule: ActivityScheduleId, unlock_day: u32) -> bool {
     schedule_day_index(world, schedule).is_some_and(|day| day >= unlock_day)
 }
@@ -647,7 +645,7 @@ fn hold(world: &mut World, player: Entity, activity: ActivityId, fungus_id: u32)
     send_info(world, player, activity);
 }
 
-/// Official `FungusFighterCaptureFungusWatcher`: `param[0]` the fungus.
+/// `param[0]` the fungus.
 fn capture_step(config: &WatcherConfig, fungus_id: &u32) -> Option<Step> {
     (config.param(0) == Some(*fungus_id)).then_some(Step::Add(1))
 }

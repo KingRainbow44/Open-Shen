@@ -1,4 +1,4 @@
-//! Official `EffigyChallengeV2Activity`: its levels and the room's finish watchers.
+//! Its levels and the room's finish watchers.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
@@ -31,7 +31,7 @@ struct FinishedRoom {
     difficulty: u32,
 }
 
-/// Official `onGallerySettleEvent`: the room's finish watchers, its difficulty and below.
+/// The room's finish watchers, its difficulty and below.
 pub fn room_finished(
     world: &mut World,
     player: Entity,
@@ -64,7 +64,7 @@ struct SkillChoice {
     skill_no: u32,
 }
 
-/// Official `chooseEffigyChallengeSkill`; the reply names the pick once the content is open.
+/// The reply names the pick once the content is open.
 pub(crate) fn on_choose_skill(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -101,7 +101,7 @@ pub(crate) fn on_choose_skill(
     }
 }
 
-/// Official `isLevelOpen` reads the level record; `dayIndex` stands in, as in the detail.
+/// Reads the level as open from `dayIndex`, as in the detail.
 fn choose_skill(
     world: &mut World,
     player: Entity,
@@ -126,7 +126,7 @@ fn choose_skill(
     Ok(())
 }
 
-/// Official `toClient`: every level row, open from its `dayIndex` (079), with its last skill.
+/// Every level row, open from its `dayIndex`, with its last skill.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let schedule = world.get::<Activities>(player)?.get(activity)?.schedule_id;
     let day = schedule_day_index(world, schedule).unwrap_or(0);
@@ -152,7 +152,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official `EffigyChallengeV2FinishRoomWatcher`: `param[0]` the gallery, `param[1]` the least.
+/// `param[0]` the gallery, `param[1]` the least.
 fn finish_room_step(config: &WatcherConfig, room: &FinishedRoom) -> Option<Step> {
     let gallery = config.param(0) == Some(room.gallery_id);
     let hard_enough = room.difficulty >= config.param(1).unwrap_or(0);

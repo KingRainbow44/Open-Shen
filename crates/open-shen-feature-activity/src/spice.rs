@@ -1,4 +1,4 @@
-//! Official `SpiceActivity`: its stages, opened by exec, and the spice a stage makes.
+//! Its stages, opened by exec, and the spice a stage makes.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason, Cost};
@@ -34,7 +34,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Spice)
 };
 
-/// Official `openStage` for each id of an `OPEN_SPICE_STAGE` exec; a rowless id stops the rest.
+/// Opens each id of an `OPEN_SPICE_STAGE` exec; a rowless id stops the rest.
 pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityId, stages: &[u32]) {
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.activity().spice.stages;
@@ -103,7 +103,7 @@ fn has_open_exec(world: &World, activity: ActivityId) -> bool {
     })
 }
 
-/// Official `onSpiceActivityFinishMakeSpiceReq`: a success pays the stage's materials for a spice.
+/// A success pays the stage's materials for a spice.
 pub fn finish_make_spice(
     world: &mut World,
     player: Entity,
@@ -170,7 +170,7 @@ pub fn finish_make_spice(
     Ok(())
 }
 
-/// Official `SpiceMakeFormula(Successful)TimesWatcher`: `param[0]` the stage.
+/// `param[0]` the stage.
 fn report(world: &mut World, player: Entity, kind: WatcherTriggerType, stage_id: u32) {
     watcher::report_with(world, player, kind, &stage_id, stage_step);
 }
@@ -186,7 +186,7 @@ pub(crate) fn on_finish_make_spice(
 ) -> SpiceActivityFinishMakeSpiceRsp {
     let made = finish_make_spice(world, ctx.player, req.stage_id, req.is_success);
     let retcode = made.err().unwrap_or(Retcode::SUCC);
-    // Official echoes them only once it found an opening spice activity.
+    // Echoed only once an opening spice activity was found.
     let opening = retcode != Retcode::ACTIVITY_CLOSE;
 
     SpiceActivityFinishMakeSpiceRsp {
@@ -197,7 +197,7 @@ pub(crate) fn on_finish_make_spice(
     }
 }
 
-/// Official `toClient`: every stage row, closed until opened; food giving is not built.
+/// Every stage row, closed until opened; food giving is not built.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let stored = read_detail::<SpiceDetailBin>(world, player, activity).unwrap_or_default();
     let data = &world.resource::<GameData>().0;

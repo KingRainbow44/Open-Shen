@@ -1,4 +1,4 @@
-//! Official `buildCellEntities`' doors and operators of the running roguelike level.
+//! Doors and operators of the running roguelike level.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::RogueCellState;
@@ -37,11 +37,11 @@ pub struct RoomGadget {
     pub pos: Vec3,
     pub rot: Vec3,
     pub state: u32,
-    /// Official `RoguelikeOperatorComp`; `None` for a door.
+    /// `None` for a door.
     pub operator: Option<RoomOperator>,
 }
 
-/// Official `RoguelikeOperatorComp::toClient`'s room.
+/// The operator's room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoomOperator {
     pub cell_config_id: u32,
@@ -64,7 +64,7 @@ pub fn room_gadgets(world: &World, player: Entity) -> Vec<RoomGadget> {
     layout(tables, stage, is_spring_banned(tables, stage))
 }
 
-/// Init, boss and chest rooms build nothing, as official skips them.
+/// Init, boss and chest rooms build nothing.
 fn layout(tables: &RoguelikeTables, stage: &RoguelikeStageBin, banned: bool) -> Vec<RoomGadget> {
     let mut gadgets = Vec::new();
     for cell in &stage.cells {
@@ -124,7 +124,7 @@ fn doors(
     doors
 }
 
-/// Official `buildCellEntities`' open or shut door between two built rooms.
+/// An open or shut door between two built rooms.
 fn door_state(
     cell: &RoguelikeCellBin,
     kind: RogueCellType,
@@ -152,7 +152,7 @@ fn door_state(
     }
 }
 
-/// Official `getCellDoorPosition`: the door's side of the room's centre, raised by `doorDeltaY`.
+/// The door's side of the room's centre, raised by `doorDeltaY`.
 fn door_pos(row: &RogueDungeonCellRow, dir: RogueGadgetDir) -> Vec3 {
     let mut pos = centre(row);
     let offset = row.door_offset;
@@ -215,7 +215,7 @@ fn operators(
     kinds.iter().filter_map(gadget).collect()
 }
 
-/// Official `getCellGadgetStateByCellState`; an unlisted pair reads `DOOR_OPEN`, as official's.
+/// The gadget state of a cell state; an unlisted pair reads `DOOR_OPEN`.
 fn cell_gadget_state(kind: RogueCellType, state: u32) -> RogueGadgetState {
     match kind {
         RogueCellType::Spring | RogueCellType::Store => match state {
@@ -234,7 +234,7 @@ fn cell_gadget_state(kind: RogueCellType, state: u32) -> RogueGadgetState {
     }
 }
 
-/// Official `RogueCell::isCellFinish`: a combat room once `FINISH`, any other once won.
+/// A combat room once `FINISH`, any other once won.
 fn is_finished(cell: &RoguelikeCellBin) -> bool {
     let kind = RogueCellType::from_code(cell.cell_type).unwrap_or_default();
     match kind {

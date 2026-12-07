@@ -1,4 +1,4 @@
-//! Bonus activities (official `BonusActivityRecord`): their records, tags, finish and claim.
+//! Bonus activities: their records, tags, finish and claim.
 
 use std::collections::BTreeMap;
 
@@ -22,10 +22,10 @@ use crate::proto::{BonusActivitiesCompBin, BonusActivityRecordBin};
 use crate::sign_in::{conds_met, notify_tags};
 use crate::{ActivityRules, send_to};
 
-/// Official `OpActivityTagBriefInfo.op_activity_type` of a bonus activity.
+/// The op activity type of a bonus activity.
 const BONUS_TAG: u32 = 2;
 
-/// Official `BonusActivityState`; a row without a record is official's `NONE`.
+/// The state of a bonus activity; a row without a record is `NONE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BonusState {
     Unstarted = 1,
@@ -46,11 +46,11 @@ impl BonusState {
     }
 }
 
-/// Official `bonus_activity_record_map_`, by bonus activity id.
+/// Bonus activity records, by bonus activity id.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct BonusActivities(pub BTreeMap<u32, BonusState>);
 
-/// What a refresh may move: official's login and event checks open too, its requests only revert.
+/// What a refresh may move: login and event checks open too, its requests only revert.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Check {
     OpenAndRevert,
@@ -64,12 +64,10 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_request(on_get_bonus_activity_reward);
 }
 
-/// Official `checkAndAddNewBonusActivity`, `checkAndOpenBonusActivity` and `checkRevertBonusActivity`.
 pub(crate) fn refresh(world: &mut World, player: Entity) -> bool {
     update(world, player, Check::OpenAndRevert)
 }
 
-/// Official `checkRevertBonusActivityAndNotify`.
 fn revert_and_notify(world: &mut World, player: Entity) {
     if update(world, player, Check::RevertOnly) {
         notify_tags(world, player);
@@ -132,12 +130,12 @@ fn update(world: &mut World, player: Entity, check: Check) -> bool {
     changed
 }
 
-/// Official keys the watcher by the bonus row's id, the row being its own watcher config.
+/// The watcher is keyed by the bonus row's id, the row being its own watcher config.
 fn watcher_id(bonus_activity_id: u32) -> WatcherId {
     WatcherId::new(WatcherKind::BonusActivity, bonus_activity_id)
 }
 
-/// Official `isOpenCondSatisfied`; with `windows`, only inside its schedule row's window too.
+/// With `windows`, only inside its schedule row's window too.
 fn opens(
     tables: &OpActivityTables,
     row: &BonusActivityRow,
@@ -153,7 +151,7 @@ fn opens(
     conds_met(&row.cond_list, level) && (!windows || in_window())
 }
 
-/// Official `onWatcherProgressUpdate`: a finished bonus activity waits for its claim.
+/// A finished bonus activity waits for its claim.
 fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     let finished = event.status == WatcherStatus::Finished;
     if event.watcher_id.kind != WatcherKind::BonusActivity || !finished {
@@ -191,7 +189,7 @@ fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     watcher::delete(world, player, event.watcher_id);
 }
 
-/// Official `getOpActivityTagBriefInfoVec`'s bonus half: the tags, then the claimed ids.
+/// The bonus half of the op activity tags: the tags, then the claimed ids.
 pub(crate) fn bonus_tags(world: &World, player: Entity) -> (Vec<OpActivityTagBriefInfo>, Vec<u32>) {
     let Some(records) = world.get::<BonusActivities>(player) else {
         return (Vec::new(), Vec::new());
@@ -223,7 +221,7 @@ fn info(bonus_activity_id: u32, state: BonusState) -> BonusActivityInfo {
     }
 }
 
-/// Official `onBonusActivityInfoReq`: every record, after the revert check.
+/// Every record, after the revert check.
 fn on_bonus_activity_info(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -242,7 +240,7 @@ fn on_bonus_activity_info(
     }
 }
 
-/// Official `onGetBonusActivityRewardReq`: the revert check, then the claim.
+/// The revert check, then the claim.
 fn on_get_bonus_activity_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -262,7 +260,6 @@ fn on_get_bonus_activity_reward(
     }
 }
 
-/// Official `getBonusActivityReward`.
 fn claim(world: &mut World, player: Entity, bonus_activity_id: u32) -> Result<(), Retcode> {
     let mut records = world
         .get::<BonusActivities>(player)

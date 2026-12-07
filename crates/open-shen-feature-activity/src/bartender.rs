@@ -1,4 +1,4 @@
-//! Official `BartenderActivity`: its unlocks, the drink formulas, the orders and the levels.
+//! Its unlocks, the drink formulas, the orders and the levels.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -43,7 +43,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Bartender)
 };
 
-/// Official's running level, in memory only as official keeps it: a login drops it.
+/// The running level, in memory only: a login drops it.
 #[derive(Component)]
 struct BartenderLevel {
     activity: ActivityId,
@@ -54,7 +54,7 @@ struct BartenderLevel {
     timer: TimerId,
 }
 
-/// Official `execAction`'s bartender unlocks; its content close is the kind's own `on_exec`.
+/// The bartender unlock execs; its content close is the kind's own `on_exec`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum BartenderExec {
     Materials(Vec<u32>),
@@ -78,7 +78,7 @@ pub(crate) fn run_exec(
     send_info(world, player, activity);
 }
 
-/// Official keeps an unlocked task's or level's progress when it is unlocked again.
+/// An unlocked task's or level's progress is kept when it is unlocked again.
 fn apply(detail: &mut BartenderDetailBin, exec: &BartenderExec) {
     match exec {
         BartenderExec::Materials(items) => {
@@ -109,7 +109,7 @@ fn insert_sorted(ids: &mut Vec<u32>, id: u32) -> bool {
     true
 }
 
-/// Official `onLogin` drops the running level; skipped unlock execs are caught up.
+/// A login drops the running level; skipped unlock execs are caught up.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     clear_level(world, player);
     let Some(mut detail) = read_detail::<BartenderDetailBin>(world, player, activity) else {
@@ -129,7 +129,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     unlock_default_formulas(world, player, activity);
 }
 
-/// Official `lockPlayerRoomScene` or `unlockPlayerRoomScene` of the bar's room; the seam runs it.
+/// Locks or unlocks the bar's room scene; the seam runs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LockRoomScene {
     pub uid: Uid,
@@ -144,7 +144,7 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     lock_room(world, player, activity, false);
 }
 
-/// Official `unlockRoomSceneOnStart` and `lockRoomSceneWhenContentClosed`: the basic row's room.
+/// The basic row's room.
 fn lock_room(world: &mut World, player: Entity, activity: ActivityId, locked: bool) {
     let data = world.resource::<GameData>().0.clone();
     let Some(basic) = data.activity().bartender.basics.get(activity.0) else {
@@ -158,7 +158,7 @@ fn lock_room(world: &mut World, player: Entity, activity: ActivityId, locked: bo
     request(world, lock);
 }
 
-/// Official `updateDefaultUnlockFormula`, at the start and at every login.
+/// The default unlock formula, at the start and at every login.
 fn unlock_default_formulas(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let formulas = data.activity().bartender.default_unlocks();
@@ -166,7 +166,7 @@ fn unlock_default_formulas(world: &mut World, player: Entity, activity: Activity
     unlock_formulas(world, player, activity, &formulas);
 }
 
-/// Official `onQuestStateChangeEvent`: a quest's start, not its finish, unlocks its formulas.
+/// A quest's start, not its finish, unlocks its formulas.
 pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChanged) {
     if event.state != QuestState::Unfinished {
         return;
@@ -221,7 +221,7 @@ fn unlock_formulas(
     true
 }
 
-/// Official `checkCondIsMeet`: every listed level unlocked and finished.
+/// Every listed level unlocked and finished.
 fn cond(
     world: &World,
     player: Entity,
@@ -244,7 +244,6 @@ fn cond(
     Some((0..item.params.len()).all(finished))
 }
 
-/// Official `toClient`.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<BartenderDetailBin>(world, player, activity)?;
     let closed = world
@@ -277,7 +276,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official `onParentQuestFinish`: each unlocked task of the quest finishes once, then the conds.
+/// Each unlocked task of the quest finishes once, then the conds.
 pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state != ParentQuestState::Finished {
         return;
@@ -322,17 +321,17 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     world.entity_mut(player).insert(QuestRecheck);
 }
 
-/// Official `BartenderFinishStoryModuleWatcher`: `param[0]` lists the tasks.
+/// `param[0]` lists the tasks.
 fn task_step(config: &WatcherConfig, task: &u32) -> Option<Step> {
     id_set(config, 0).contains(task).then_some(Step::Add(1))
 }
 
-/// Official `BartenderUnlockFormulaWatcher`: one per newly unlocked formula.
+/// One per newly unlocked formula.
 fn formula_step(_: &WatcherConfig, _: &()) -> Option<Step> {
     Some(Step::Add(1))
 }
 
-/// Official `onBartenderGetFormulaReq`: the formula the materials make, nothing unlocked.
+/// The formula the materials make, nothing unlocked.
 pub(crate) fn on_get_formula(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -356,7 +355,7 @@ pub(crate) fn on_get_formula(
     }
 }
 
-/// Official `completeOrder` outside a level: a quest's order is matched, the formula unlocked.
+/// Completes an order outside a level: a quest's order is matched, the formula unlocked.
 pub(crate) fn on_complete_order(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -425,7 +424,7 @@ fn complete_order(
     Retcode::SUCC
 }
 
-/// Official `completeOrder` in a level: the offered orders, each once and all of the level's.
+/// Completes an order in a level: the offered orders, each once and all of the level's.
 fn level_order(
     tables: &BartenderTables,
     level_orders: &BTreeSet<u32>,
@@ -443,7 +442,7 @@ fn level_order(
     Ok(tables.meet_order(&offered, formula, req.cup_type))
 }
 
-/// Official `onCompleteLevelOrder`: an order's first delivery scores; the last one settles.
+/// An order's first delivery scores; the last one settles.
 fn complete_level_order(world: &mut World, player: Entity, order_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().bartender;
@@ -468,7 +467,7 @@ fn complete_level_order(world: &mut World, player: Entity, order_id: u32) {
     }
 }
 
-/// Official `startLevel`; no command id names its request, so no handler calls it yet.
+/// No command id names its request, so no handler calls it yet.
 pub fn start_level(
     world: &mut World,
     player: Entity,
@@ -512,7 +511,7 @@ pub fn start_level(
     Ok((row.level_duration, orders))
 }
 
-/// Official `cancelLevel`: the running level ends unsettled; no handler calls it yet.
+/// The running level ends unsettled; no handler calls it yet.
 pub fn cancel_level(world: &mut World, player: Entity, level_id: u32) -> Result<(), Retcode> {
     open_record(world, player)?;
     running(world, player, level_id)?;
@@ -520,7 +519,7 @@ pub fn cancel_level(world: &mut World, player: Entity, level_id: u32) -> Result<
     Ok(())
 }
 
-/// Official `finishLevel`: the running level settles early; no handler calls it yet.
+/// The running level settles early; no handler calls it yet.
 pub fn finish_level(world: &mut World, player: Entity, level_id: u32) -> Result<(), Retcode> {
     open_record(world, player)?;
     running(world, player, level_id)?;
@@ -543,14 +542,13 @@ fn on_level_timer(world: &mut World, fired: Fired) {
     settle_level(world, fired.owner);
 }
 
-/// Official `clearLevel`.
 fn clear_level(world: &mut World, player: Entity) {
     if let Some(level) = world.entity_mut(player).take::<BartenderLevel>() {
         cancel(world, level.timer);
     }
 }
 
-/// Official `settleLevel`: the best score kept and reported, the conds rechecked, the level gone.
+/// The best score kept and reported, the conds rechecked, the level gone.
 fn settle_level(world: &mut World, player: Entity) {
     let Some(level) = world.get::<BartenderLevel>(player) else {
         return;
@@ -574,7 +572,6 @@ fn settle_level(world: &mut World, player: Entity) {
     clear_level(world, player);
 }
 
-/// Official `notifyLevel`.
 fn send_level_progress(world: &mut World, player: Entity, is_finish: bool, is_new_record: bool) {
     let Some(level) = world.get::<BartenderLevel>(player) else {
         return;
@@ -590,13 +587,13 @@ fn send_level_progress(world: &mut World, player: Entity, is_finish: bool, is_ne
     send_to(world, player, notify);
 }
 
-/// Official `BartenderChallengeModuleLevelScoreWatcher`: `param[0]`'s level at `param[1]` or more.
+/// `param[0]`'s level at `param[1]` or more.
 fn level_score_step(config: &WatcherConfig, &(level_id, score): &(u32, u32)) -> Option<Step> {
     let reached = config.param(0) == Some(level_id) && config.param(1).unwrap_or(0) <= score;
     reached.then_some(Step::Add(1))
 }
 
-/// Official `execAction`'s `CLOSE_BARTENDER_CONTENT`: closed, the level settled, then the info.
+/// `CLOSE_BARTENDER_CONTENT`: closed, the level settled, then the info.
 fn on_exec(
     world: &mut World,
     player: Entity,
@@ -615,7 +612,7 @@ fn on_exec(
     true
 }
 
-/// Official's handler checks: the opening bartender, then its content still open.
+/// The handler checks: the opening bartender, then its content still open.
 fn open_record(world: &World, player: Entity) -> Result<(ActivityId, BartenderDetailBin), Retcode> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::Bartender)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -630,7 +627,7 @@ fn open_record(world: &World, player: Entity) -> Result<(ActivityId, BartenderDe
     Ok((activity, detail))
 }
 
-/// Official `internalGetFormulaAndAffix`: the formula id, then its affixes.
+/// The formula id, then its affixes.
 fn mix(
     tables: &BartenderTables,
     detail: &BartenderDetailBin,
@@ -673,7 +670,7 @@ fn mix(
     Ok(formula)
 }
 
-/// Official `onBartenderCancelOrderReq`: nothing to undo, so an open content answers 0.
+/// Nothing to undo, so an open content answers 0.
 pub(crate) fn on_cancel_order(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -870,7 +867,7 @@ mod tests {
         tables
     }
 
-    /// `tables`, with official's default fail and default unlocks and a quest's unlock.
+    /// `tables`, with the default fail and default unlocks and a quest's unlock.
     fn unlocking_tables() -> ActivityTables {
         let mut tables = tables();
         let material = |id, count| BartenderMaterial { id, count };

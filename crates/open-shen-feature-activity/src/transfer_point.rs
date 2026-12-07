@@ -1,4 +1,4 @@
-//! Official `disable_transfer_point_interaction_set_`: waypoints an activity keeps unusable.
+//! Waypoints an activity keeps unusable.
 
 use std::collections::BTreeSet;
 
@@ -16,7 +16,7 @@ pub(crate) enum Interaction {
     Enabled,
 }
 
-/// Official `DISABLE_`/`ENABLE_TRANSFER_POINT_INTERACTION`: the notify goes even when unchanged.
+/// `DISABLE_`/`ENABLE_TRANSFER_POINT_INTERACTION`: the notify goes even when unchanged.
 pub(crate) fn change(
     world: &mut World,
     player: Entity,

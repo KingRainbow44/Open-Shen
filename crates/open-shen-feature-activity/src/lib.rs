@@ -122,6 +122,7 @@ use open_shen_player_quest::event::{
     TalkFinished,
 };
 use open_shen_proto::Command;
+use open_shen_proto::game::Retcode;
 use open_shen_types::SceneId;
 
 pub use ability_group::{AbilityGroupChange, ChangeActivityAbilityGroups};
@@ -149,9 +150,9 @@ use crate::index::ActivityIndex;
 /// `[game.activity]`, inserted by the game; a world without it runs the default.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActivityRules {
-    /// 7.2 compatibility, looser than official: the server reports plots behind retired pages.
+    /// 7.2 compatibility, looser than the data: the server reports plots behind retired pages.
     pub retired_page_stand_in: bool,
-    /// Stricter than official: a bonus activity opens only in its `BonusActivitySchedule` window.
+    /// A bonus activity opens only in its `BonusActivitySchedule` window.
     pub bonus_activity_windows: bool,
 }
 
@@ -167,7 +168,7 @@ impl Default for ActivityRules {
 
 pub const PLUGIN: Plugin = Plugin { name: "feature-activity", api: 1, build };
 
-/// Official `getDefaultWorldMainSceneId`, the big world.
+/// The default world main scene id, the big world.
 pub(crate) const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 /// The game's burst rank; a test pins it to its table.
@@ -284,31 +285,31 @@ fn init(world: &mut World, init: &WorldInit) {
     world.insert_resource(ExpeditionPathAvatars(expedition_path::holds_avatar));
     world.insert_resource(SlabTokenCheck(|world, player, count| {
         let checked = slab_loop::check_tokens(world, player, count);
-        checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+        checked.map_err(|code| Retcode(code.0))
     }));
     world.insert_resource(SlabTokenSpend {
         check: |world, player, count| {
             let checked = slab_loop::check_spend(world, player, count);
-            checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+            checked.map_err(|code| Retcode(code.0))
         },
         pay: slab_loop::spend_tokens,
     });
     world.insert_resource(VintageCoinCheck(vintage_market::check_coins));
     world.insert_resource(AsterCurrencyCheck(|world, player, item, count| {
         let checked = aster::check_currency(world, player, item, count);
-        checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+        checked.map_err(|code| Retcode(code.0))
     }));
     world.insert_resource(AsterCurrencySpend {
         check: |world, player, item, count| {
             let checked = aster::check_spend(world, player, item, count);
-            checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+            checked.map_err(|code| Retcode(code.0))
         },
         pay: aster::spend,
     });
     world.insert_resource(RoguelikeCoinSpend {
         check: |world, player, coin, count| {
             let checked = roguelike::check_coin(world, player, coin, count);
-            checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+            checked.map_err(|code| Retcode(code.0))
         },
         pay: roguelike::spend_coin,
     });

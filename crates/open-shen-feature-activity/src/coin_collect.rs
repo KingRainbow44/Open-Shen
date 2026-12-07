@@ -1,4 +1,4 @@
-//! Official `CoinCollectActivity`'s levels: their open state and each one's skill choice.
+//! Coin collect levels: their open state and each one's skill choice.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::activity_info::Detail;
@@ -36,7 +36,7 @@ pub struct SkillChoice {
     pub skill_no: u32,
 }
 
-/// Official `getChooseSkillNoByLevelId`: `onPreStart` seeds each level's first skill, 0 for none.
+/// The chosen skill number by level id: the pre-start seeds each level's first skill, 0 for none.
 pub fn chosen_skill(world: &World, player: Entity, level_id: u32) -> Option<u32> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::CoinCollect)?;
     let detail = read_detail::<CoinCollectDetailBin>(world, player, activity)?;
@@ -46,7 +46,7 @@ pub fn chosen_skill(world: &World, player: Entity, level_id: u32) -> Option<u32>
     Some(level_state(&detail, level_id, row).last_choose_skill_no)
 }
 
-/// Official `chooseCoinCollectSkill`'s checks before the reply echoes the request.
+/// The checks of choosing a coin collect skill, before the reply echoes the request.
 pub fn check_choose(world: &World, player: Entity, place: CoinCollectPlace) -> Result<(), Retcode> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::CoinCollect)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -60,7 +60,7 @@ pub fn check_choose(world: &World, player: Entity, place: CoinCollectPlace) -> R
     Ok(())
 }
 
-/// The rest of official `chooseCoinCollectSkill`: an open level's listed skill, sent on a change.
+/// The rest of choosing a skill: an open level's listed skill, sent on a change.
 pub fn choose_skill(world: &mut World, player: Entity, choice: SkillChoice) -> Result<(), Retcode> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::CoinCollect)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -87,7 +87,7 @@ pub fn choose_skill(world: &mut World, player: Entity, choice: SkillChoice) -> R
     Ok(())
 }
 
-/// Official `execAction`'s `OPEN_COIN_COLLECT_LEVEL`: a level with a row opens, then the info.
+/// `OPEN_COIN_COLLECT_LEVEL`: a level with a row opens, then the info.
 pub(crate) fn open_level(world: &mut World, player: Entity, activity: ActivityId, level_id: u32) {
     let Some(mut detail) = read_detail::<CoinCollectDetailBin>(world, player, activity) else {
         return;
@@ -169,7 +169,7 @@ fn seeded(level_id: u32, row: Option<&CoinCollectLevelRow>) -> CoinCollectLevelB
     }
 }
 
-/// Official `toClient`: every level row with its open state and choice; the bests are not kept.
+/// Every level row with its open state and choice; the bests are not kept.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<CoinCollectDetailBin>(world, player, activity)?;
     let data = world.resource::<GameData>().0.clone();

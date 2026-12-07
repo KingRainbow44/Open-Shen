@@ -1,4 +1,4 @@
-//! Official `refreshActivity`, `createActivity` and `settle`: records follow the calendar.
+//! Records follow the calendar.
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
@@ -146,7 +146,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
     }
 
     // `DAYS_*` and `TIME_*` conds count from the record's begin.
-    // Official `processIsOngoingActivity` runs `updateAllConds` on every ongoing record too.
+    // Every ongoing record also runs `updateAllConds`.
     for &activity in refreshed.moved.iter().chain(&ongoing) {
         update_record_conds(world, player, activity, notify);
     }
@@ -226,7 +226,7 @@ fn open_conds_hold(world: &World, player: Entity, entry: &ActivityEntry) -> bool
     })
 }
 
-/// Official `createActivity`: a fresh record, its watchers, its conds, the kind's start.
+/// A fresh record, its watchers, its conds, the kind's start.
 pub(crate) fn open_activity(
     world: &mut World,
     player: Entity,
@@ -270,7 +270,7 @@ pub(crate) fn open_activity(
     }
 }
 
-/// Official `settle`: met conds expire, the kind's settle, watchers and lent avatars go.
+/// Met conds expire, the kind's settle, watchers and lent avatars go.
 pub(crate) fn settle_activity(
     world: &mut World,
     player: Entity,
@@ -300,7 +300,7 @@ pub(crate) fn settle_activity(
     }
 }
 
-/// Drops an earlier schedule's record; an open one settles as official `settle` does.
+/// Drops an earlier schedule's record; an open one settles.
 fn drop_record(
     world: &mut World,
     player: Entity,
@@ -316,7 +316,7 @@ fn drop_record(
         return;
     };
 
-    // Official `settle` expires them only on a finished schedule; a live one keeps its conds.
+    // Settle expires conds only on a finished schedule; a live one keeps its conds.
     if open && ended {
         expire_record_conds(world, player, activity, notify);
     }
@@ -351,7 +351,7 @@ fn release(world: &mut World, player: Entity, data: &ResourcePack, activity: Act
     }
 }
 
-/// Every in-use unfinished watcher of the activity (official `tryRegisterWatcher`), at login too.
+/// Every in-use unfinished watcher of the activity, at login too.
 fn add_watchers(world: &mut World, player: Entity, data: &ResourcePack, activity: ActivityId) {
     let tables = data.activity();
     let Some(row) = tables.activities.get(activity.0) else {
@@ -451,7 +451,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
 
 type KindHook = fn(&mut World, Entity, ActivityId);
 
-/// Official `onLogin` of each opening record but `except`'s: its ability groups, then the kind's.
+/// Login of each opening record but `except`'s: its ability groups, then the kind's.
 fn run_login_hooks(world: &mut World, player: Entity, except: &[ActivityId]) {
     for (activity, kind) in opening_kinds(world, player, except) {
         if !(kind.content_closed)(world, player, activity) {
@@ -513,7 +513,7 @@ fn opening_kinds(
     kinds
 }
 
-/// Official `GroupBundleFinishEvent`: each opening record's kind, then `onGroupBundleFinish`.
+/// Each opening record's kind, then the group bundle finish handler.
 pub fn on_group_bundle_finished(world: &mut World, uid: Uid, bundle_id: u32) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
@@ -525,12 +525,12 @@ pub fn on_group_bundle_finished(world: &mut World, uid: Uid, bundle_id: u32) {
     recheck(world, uid);
 }
 
-/// Official `onRegionSearchFinishEvent`: the cond refresh.
+/// The cond refresh.
 pub fn on_region_search_finished(world: &mut World, uid: Uid) {
     recheck(world, uid);
 }
 
-/// Official `TakeGeneralRewardEvent`: each opening record's kind, then the cond refresh.
+/// Each opening record's kind, then the cond refresh.
 pub fn on_general_reward_taken(
     world: &mut World,
     uid: Uid,
@@ -573,7 +573,7 @@ pub(crate) fn recheck_after_quests(
     }
 }
 
-/// Official `onQuestGlobalVarUpdateEvent`: `QUEST_GLOBAL_VAR_EQUAL` conds read the var.
+/// `QUEST_GLOBAL_VAR_EQUAL` conds read the var.
 pub(crate) fn on_quest_global_var_changed(world: &mut World, event: &QuestGlobalVarChanged) {
     recheck(world, event.uid);
 }
@@ -637,12 +637,13 @@ mod tests {
     use open_shen_player_quest::state::{QuestBook, QuestState};
     use open_shen_player_quest::vars::set_global_var;
     use open_shen_player_watcher::progress;
+    use open_shen_proto::game::ActivityCondStateChangeNotify;
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::NewActivityType;
     use open_shen_types::{Guid, QuestId, UnixMillis};
 
     use super::*;
-    use crate::calendar::apply_calendar;
+    use crate::calendar::{RawActivityEntry, apply_calendar};
     use crate::event::ActivityCondChanged;
     use crate::handlers::notify_schedule;
     use crate::ids::{ActivityCondId, ActivityScheduleId};
@@ -659,7 +660,7 @@ mod tests {
         .is_some()
     }
 
-    fn level_gated(id: u32) -> crate::calendar::RawActivityEntry {
+    fn level_gated(id: u32) -> RawActivityEntry {
         let mut gated = month(id, OTHER);
         gated.conditions = vec![(14, vec![40])];
         gated
@@ -791,7 +792,7 @@ mod tests {
         };
         assert_eq!(harness.caught().conds, [expired]);
         assert!(var_group_unloaded(&harness));
-        let notifies = harness.sent_of::<open_shen_proto::game::ActivityCondStateChangeNotify>();
+        let notifies = harness.sent_of::<ActivityCondStateChangeNotify>();
         assert_eq!(notifies.len(), 1);
         assert_eq!(notifies[0].expire_cond_list, [COND_VAR]);
     }
@@ -847,7 +848,7 @@ mod tests {
         assert_eq!(harness.record(OTHER).schedule_id, ActivityScheduleId(2));
         assert_eq!(var_changes(&harness), [CondState::Expired, CondState::Met]);
         assert!(var_group_unloaded(&harness));
-        let notifies = harness.sent_of::<open_shen_proto::game::ActivityCondStateChangeNotify>();
+        let notifies = harness.sent_of::<ActivityCondStateChangeNotify>();
         assert_eq!(notifies.len(), 1);
         assert_eq!(notifies[0].expire_cond_list, [COND_VAR]);
     }
@@ -861,7 +862,7 @@ mod tests {
         assert_eq!(harness.record(OTHER).schedule_id, ActivityScheduleId(2));
         assert_eq!(var_changes(&harness), [CondState::Met]);
         assert!(!var_group_unloaded(&harness));
-        let notifies = harness.sent_of::<open_shen_proto::game::ActivityCondStateChangeNotify>();
+        let notifies = harness.sent_of::<ActivityCondStateChangeNotify>();
         assert!(notifies.is_empty());
     }
 
@@ -1169,12 +1170,7 @@ mod tests {
         harness.settle();
 
         assert_eq!(harness.record(OTHER).conds_in(CondState::Met), [COND_VAR]);
-        assert_eq!(
-            harness
-                .sent_of::<open_shen_proto::game::ActivityCondStateChangeNotify>()
-                .len(),
-            1
-        );
+        assert_eq!(harness.sent_of::<ActivityCondStateChangeNotify>().len(), 1);
     }
 
     #[derive(Resource, Default)]
@@ -1289,12 +1285,7 @@ mod tests {
 
         let record = harness.record(BANNER);
         assert_eq!(record.conds_in(CondState::Expired), [COND_EARLY]);
-        assert_eq!(
-            harness
-                .sent_of::<open_shen_proto::game::ActivityCondStateChangeNotify>()
-                .len(),
-            1
-        );
+        assert_eq!(harness.sent_of::<ActivityCondStateChangeNotify>().len(), 1);
     }
 
     #[test]

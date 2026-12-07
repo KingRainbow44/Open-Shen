@@ -1,4 +1,4 @@
-//! Official `PlayerH5ActivityComp`: web events by schedule, their watchers and the red dot.
+//! Web events by schedule, their watchers and the red dot.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -26,31 +26,30 @@ use crate::op::{is_open, same_day};
 use crate::proto::{H5ActivitiesCompBin, H5ActivityBin};
 use crate::send_to;
 
-/// Official `PlayerH5ActivityComp` is the 55th component built; a test pins it to the game's table.
+/// The H5 activity component is the 55th built; a test pins it to the game's table.
 pub(crate) const RANK_H5_ACTIVITY: LoginRank = LoginRank(5500);
 
-/// Official `refreshH5ActivityComp` arms no timer for a change a day or more away.
+/// No timer is armed for a change a day or more away.
 const TIMER_HORIZON: Duration = Duration::from_secs(86_400);
 
-/// Official `client_red_dot_timestamp_`: whatever the client sends, kept unchecked.
+/// Whatever the client sends, kept unchecked.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct H5RedDot(pub u32);
 
-/// Official `H5Activity`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct H5Activity {
     pub activity_id: u32,
     pub last_refresh: UnixMillis,
     pub finished: BTreeSet<u32>,
-    /// Official `h5_activity_watcher_progress_map_`: a dropped watcher comes back at it.
+    /// A dropped watcher comes back at it.
     pub progress: BTreeMap<u32, u32>,
 }
 
-/// Official `h5_activity_map_`, by schedule id.
+/// H5 activities, by schedule id.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct H5Activities(pub BTreeMap<u32, H5Activity>);
 
-/// Runtime only: official `refresh_h5_activity_timer_`.
+/// Runtime only: the refresh timer.
 #[derive(Component)]
 struct RefreshTimer(TimerId);
 
@@ -69,7 +68,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.login_notify(RANK_H5_ACTIVITY, notify_ids);
 }
 
-/// Unanswered: no version maps `SetH5ActivityRedDotTimestampRsp`, sent by official with retcode 0.
+/// Unanswered: no version maps `SetH5ActivityRedDotTimestampRsp`, which is sent with retcode 0.
 fn on_set_red_dot_timestamp(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -85,7 +84,7 @@ fn on_spawned(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onLogin`; the burst sends the ids.
+/// The burst sends the ids.
 fn on_login(world: &mut World, player: Entity) {
     refresh(world, player, Notify::Never);
 }
@@ -94,7 +93,7 @@ fn on_timer(world: &mut World, fired: Fired) {
     refresh(world, fired.owner, Notify::OnAdd);
 }
 
-/// Official `onDailyRefresh` always sends the ids, `onPlayerLevelupEvent` only for a new event.
+/// The daily refresh always sends the ids, a level-up only for a new event.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     match event.kind {
         PlayerEventKind::DailyRefresh { .. } => {
@@ -117,7 +116,6 @@ enum Notify {
     OnAdd,
 }
 
-/// Official `refreshH5ActivityComp`.
 fn refresh(world: &mut World, player: Entity, notify: Notify) {
     let now = world.resource::<WallClock>().now();
     let data = world.resource::<GameData>().0.clone();
@@ -191,7 +189,7 @@ fn deletes(tables: &H5ActivityTables, activity_id: u32) -> Vec<WatcherOp> {
         .collect()
 }
 
-/// Official `H5Activity::refreshH5Activity`; `watcher::add_from` skips a watcher already live.
+/// `watcher::add_from` skips a watcher already live.
 fn refresh_record(
     inputs: &CondInputs,
     tables: &H5ActivityTables,
@@ -256,7 +254,7 @@ fn apply(world: &mut World, player: Entity, tables: &H5ActivityTables, ops: &[Wa
     }
 }
 
-/// Official `refresh_h5_activity_timer_`, at the next begin, end or content close.
+/// The refresh timer, at the next begin, end or content close.
 fn rearm(world: &mut World, player: Entity, tables: &H5ActivityTables, now: UnixMillis) {
     if let Some(&RefreshTimer(id)) = world.get::<RefreshTimer>(player) {
         cancel(world, id);
@@ -293,7 +291,7 @@ fn rearm(world: &mut World, player: Entity, tables: &H5ActivityTables, now: Unix
     }
 }
 
-/// What official `checkH5ActivityConds` reads off the player.
+/// What the cond check reads off the player.
 struct CondInputs {
     level: u32,
     registered: UnixMillis,
@@ -339,7 +337,7 @@ fn h5_watcher(id: u32) -> WatcherId {
     WatcherId::new(WatcherKind::H5Activity, id)
 }
 
-/// Official `recordWatcherProgressBeforeContentClose`, for each record of the watcher's event.
+/// Records the watcher progress before content close, for each record of the watcher's event.
 fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::H5Activity {
         return;
@@ -395,7 +393,7 @@ fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     }
 }
 
-/// Official `notifyH5ActivityIdList`: schedule id to event id, sent even when empty.
+/// Schedule id to event id, sent even when empty.
 fn notify_ids(world: &mut World, player: Entity) {
     let red_dot = world.get::<H5RedDot>(player).copied().unwrap_or_default();
     let records = world
@@ -415,7 +413,7 @@ fn notify_ids(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Official `getAllH5ActivityInfo`: a record whose schedule is gone sends only its ids.
+/// A record whose schedule is gone sends only its ids.
 fn on_get_all_h5_activity_info(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -513,7 +511,7 @@ fn from_bin(
     schedules: &Table<H5ActivityScheduleRow>,
 ) -> (H5RedDot, H5Activities) {
     let records = bin.activities.into_iter().map(|activity| {
-        // Official re-reads the event; a gone row's record stays for the login refresh to clear.
+        // The event is re-read; a gone row's record stays for the login refresh to clear.
         let activity_id = schedules
             .get(activity.schedule_id)
             .map_or(activity.activity_id, |row| row.activity_id);

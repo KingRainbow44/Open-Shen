@@ -1,4 +1,4 @@
-//! Official `BuoyantCombatActivity`: one gallery a day, its start checks and the daily detail.
+//! One gallery a day, its start checks and the daily detail.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
@@ -26,7 +26,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::BuoyantCombat)
 };
 
-/// Official `isGalleryStartOrSettleValid` before its world checks, which the seam runs.
+/// Whether a gallery start or settle is valid, before the world checks the seam runs.
 pub fn check_gallery(world: &World, player: Entity, gallery_id: u32) -> Result<(), Retcode> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::BuoyantCombat)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -49,7 +49,7 @@ pub fn check_gallery(world: &World, player: Entity, gallery_id: u32) -> Result<(
     Ok(())
 }
 
-/// Official `BuoyantCombatParam`'s level count: params 2 and 3, lists of the same length.
+/// The level count: params 2 and 3, lists of the same length.
 pub fn difficulty_levels(world: &World, gallery_id: u32) -> usize {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.dungeon().galleries.get(gallery_id) else {
@@ -67,7 +67,7 @@ pub fn difficulty_levels(world: &World, gallery_id: u32) -> usize {
     }
 }
 
-/// The gallery of each level of `activity`, which official's settle stops.
+/// The gallery of each level of `activity`, which the settle stops.
 pub fn level_galleries(world: &World, activity: ActivityId) -> Vec<u32> {
     let data = world.resource::<GameData>().0.clone();
     let levels = data
@@ -78,7 +78,7 @@ pub fn level_galleries(world: &World, activity: ActivityId) -> Vec<u32> {
     levels.map(|level| level.gallery_id).collect()
 }
 
-/// Official `onGalleryBuoyantCombatSettleEvent` on the owner; the seam passes its world check.
+/// The settle on the owner; the seam passes its world check.
 pub fn gallery_settled(
     world: &mut World,
     player: Entity,
@@ -141,7 +141,7 @@ pub fn gallery_settled(
     send_info(world, player, activity);
 }
 
-/// Official `GalleryBuoyantCombatReachScoreWatcher`: `param[0]` the gallery, `param[1]` a score.
+/// `param[0]` the gallery, `param[1]` a score.
 fn reach_score_step(
     config: &WatcherConfig,
     settle: &BuoyantCombatGallerySettleInfo,
@@ -154,14 +154,14 @@ fn reach_score_step(
     (gallery && reached).then_some(Step::Add(1))
 }
 
-/// Official `BuoyantCombatReachNewScoreLevelWatcher`: `param[0]` a level the best rose to or past.
+/// `param[0]` a level the best rose to or past.
 fn score_level_step(config: &WatcherConfig, &(old, new): &(u32, u32)) -> Option<Step> {
     let level = config.param(0)?;
 
     (old < level && level <= new).then_some(Step::Add(1))
 }
 
-/// Official `toClient`: each day's level with its start and its best.
+/// Each day's level with its start and its best.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<BuoyantCombatDetailBin>(world, player, activity).unwrap_or_default();
     let record = world.get::<Activities>(player)?.get(activity)?;

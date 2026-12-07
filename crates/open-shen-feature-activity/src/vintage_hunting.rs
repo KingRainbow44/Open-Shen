@@ -1,4 +1,4 @@
-//! Official `VintageActivity`'s hunting stages: their opening, start checks, quest count, settle.
+//! Vintage hunting stages: their opening, start checks, quest count, settle.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,12 +26,12 @@ use crate::record::{Activities, read_detail, write_detail};
 pub struct HuntingStart {
     pub stage_id: u32,
     pub gallery_id: u32,
-    /// Official `getVintageHuntingTransferPosAndRot`: point `point_id` of this group's script.
+    /// Point `point_id` of this group's script.
     pub group_id: GroupId,
     pub point_id: PointId,
 }
 
-/// Official `execAction`'s `OPEN_VINTAGE_HUNTING_STAGE`: each `openHuntingStage`, then the info.
+/// `OPEN_VINTAGE_HUNTING_STAGE`: each hunting stage opens, then the info.
 pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityId, stages: &[u32]) {
     let data = world.resource::<GameData>().0.clone();
     let Some(mut detail) = read_detail::<VintageDetailBin>(world, player, activity) else {
@@ -53,7 +53,7 @@ pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityI
     send_info(world, player, activity);
 }
 
-/// Official `onVintageHuntingStartGalleryReq`'s activity checks; the scene ones are the caller's.
+/// The activity checks of starting a hunting gallery; the scene ones are the caller's.
 pub fn start_hunting(
     world: &World,
     player: Entity,
@@ -78,7 +78,7 @@ pub fn start_hunting(
     })
 }
 
-/// Official `onPostEnterSceneEvent` once its gallery started: the stage's quest trigger counts.
+/// Entering the scene once the gallery started: the stage's quest trigger counts.
 pub fn hunting_gallery_started(world: &mut World, player: Entity, stage_id: u32) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Vintage) else {
         return;
@@ -92,7 +92,7 @@ pub fn hunting_gallery_started(world: &mut World, player: Entity, stage_id: u32)
     update_quest_content(world, player, activity, row.quest_trigger_id);
 }
 
-/// Official `tryUnregisterHuntingGroupBundle`, in place so the login burst never lists them.
+/// Unregisters the hunting group bundle in place so the login burst never lists them.
 pub(crate) fn unregister_held_bundles(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let reads = group_bundle::reads(world);
@@ -106,7 +106,7 @@ pub(crate) fn unregister_held_bundles(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `GalleryVintageHuntingStage*SettleEvent`: the notify's oneof and what it leaves out.
+/// The notify's oneof and what it leaves out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HuntingSettled {
     pub stage_id: u32,
@@ -118,7 +118,7 @@ pub struct HuntingSettled {
     pub boss_weak_times: u32,
 }
 
-/// Official `onGalleryVintageHuntingStage*SettleEvent`: watchers, the notify, then the record.
+/// Watchers, the notify, then the record.
 pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettled) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Vintage) else {
         return;
@@ -172,7 +172,7 @@ pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettl
     send_info(world, player, activity);
 }
 
-/// Official `getFinishedWatcherSetWithoutEvent` over the stage row's watchers.
+/// The finished watcher set over the stage row's watchers, without the event.
 fn finished_of(world: &World, player: Entity, activity: ActivityId, ids: &[u32]) -> BTreeSet<u32> {
     let record = world
         .get::<Activities>(player)
@@ -186,7 +186,7 @@ fn finished_of(world: &World, player: Entity, activity: ActivityId, ids: &[u32])
     ids.iter().copied().filter(|id| finished(*id)).collect()
 }
 
-/// Official `PlayerWatcherComp::triggerVintageHunting*Event`s for one settle.
+/// The hunting event triggers for one settle.
 fn report_settle(world: &mut World, player: Entity, settled: &HuntingSettled, weak_total: u32) {
     use WatcherTriggerType as T;
 
@@ -220,13 +220,13 @@ fn report_settle(world: &mut World, player: Entity, settled: &HuntingSettled, we
     }
 }
 
-/// Official hunting score, capture, type, in-time and weak watchers: at least `param[0]`.
+/// The hunting score, capture, type, in-time and weak watchers: at least `param[0]`.
 fn at_least(config: &WatcherConfig, value: &u32) -> Option<Step> {
     let least = config.param(0)?;
     (*value >= least).then_some(Step::Add(1))
 }
 
-/// Official `toClient`'s hunting map: every stage row, open from the exec, by stage id.
+/// The hunting map: every stage row, open from the exec, by stage id.
 pub(crate) fn stage_map(
     data: &ResourcePack,
     detail: &VintageDetailBin,

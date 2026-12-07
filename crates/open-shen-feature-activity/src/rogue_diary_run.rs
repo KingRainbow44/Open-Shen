@@ -1,4 +1,4 @@
-//! Official `RogueDiaryRuntimeMgr` past the start: draws, the entry, rooms, rounds, repair, settle.
+//! Rogue diary runtime past the start: draws, the entry, rooms, rounds, repair, settle.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -25,7 +25,7 @@ use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::proto::{
     RogueDiaryAvatarBin, RogueDiaryAvatarKeyBin, RogueDiaryDetailBin, RogueDiaryProgressBin,
-    RogueDiaryRoomPairBin,
+    RogueDiaryRoomPairBin, RogueDiaryStageBin,
 };
 use crate::record::{read_detail, write_detail};
 
@@ -33,7 +33,7 @@ const MAX_TEAM_AVATARS: usize = 4;
 const TEAM_TARGET: &str = "ABILITY_GROUP_TARGET_TEAM";
 const AVATAR_TARGET: &str = "ABILITY_GROUP_TARGET_AVATAR";
 
-/// Official's room events, world-group's `EVENT_ROGUE_*` of the same names.
+/// The room events, world-group's `EVENT_ROGUE_*` of the same names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RogueDiaryEvent {
     StartFight,
@@ -42,7 +42,7 @@ pub enum RogueDiaryEvent {
     OpenAccess,
 }
 
-/// Official `triggerGroupEvent`: the seam raises it on that group of the player's scene.
+/// The seam raises it on that group of the player's scene.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RaiseRogueDiaryEvent {
     pub uid: Uid,
@@ -55,7 +55,7 @@ pub struct RaiseRogueDiaryEvent {
 
 impl Intent for RaiseRogueDiaryEvent {}
 
-/// Official `addBuff` and `clearBuff`: team groups go on the team filter, avatar ones on none.
+/// Team groups go on the team filter, avatar ones on none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangeRogueDiaryBuffs {
     pub uid: Uid,
@@ -76,7 +76,7 @@ pub struct PoolMonster {
     pub level: u32,
 }
 
-/// Official's runtime-only fields; present while the run's dungeon is loaded, never saved.
+/// Runtime-only fields; present while the run's dungeon is loaded, never saved.
 #[derive(Component, Clone, Debug, Default)]
 pub struct RogueDiaryRuntime {
     activity: ActivityId,
@@ -91,7 +91,7 @@ pub struct RogueDiaryRuntime {
     is_settle: bool,
 }
 
-/// Official `createProgress` past the first dungeon: the first draw and the first round's rooms.
+/// Creates the progress past the first dungeon: the first draw and the first round's rooms.
 pub(crate) fn fill_new_progress(world: &mut World, progress: &mut RogueDiaryProgressBin) {
     let data = world.resource::<GameData>().0.clone();
     let Some(stage) = data
@@ -107,7 +107,7 @@ pub(crate) fn fill_new_progress(world: &mut World, progress: &mut RogueDiaryProg
     progress.rooms = draw_rooms(world, &data, progress.dungeon_id, 0);
 }
 
-/// Official `notifyRepairInfo` outside a resumed repair.
+/// Notifies the repair info outside a resumed repair.
 pub(crate) fn send_repair_info(
     world: &mut World,
     player: Entity,
@@ -149,7 +149,7 @@ pub(crate) fn send_repair_info(
     crate::send_to(world, player, notify);
 }
 
-/// Official `enterRogueDiaryDungeon` from `scene_id`; its caller refuses co-op (1202) first.
+/// Enters the dungeon from `scene_id`; its caller refuses co-op (1202) first.
 pub fn enter_dungeon(
     world: &mut World,
     player: Entity,
@@ -199,7 +199,7 @@ pub fn enter_dungeon(
     Ok(start)
 }
 
-/// Official `loadRogueDungeon`, once the player stands in `dungeon_id`, the progress's own.
+/// Loads the dungeon, once the player stands in `dungeon_id`, the progress's own.
 pub fn on_dungeon_loaded(
     world: &mut World,
     player: Entity,
@@ -214,7 +214,7 @@ pub fn on_dungeon_loaded(
     loaded
 }
 
-/// Official `onPostEnterScene`'s refusals all end in `clearAll`: buffs, runtime and progress.
+/// Every refusal of the post-enter-scene check ends in a clear: buffs, runtime and progress.
 fn clear_all(world: &mut World, player: Entity, diary: &mut Diary) {
     let had_runtime = world
         .entity_mut(player)
@@ -301,7 +301,7 @@ fn load(
     Ok(())
 }
 
-/// Official `onLeaveScene`; the seam owes it on logout and disconnect too, the settle isn't saved.
+/// The seam owes it on logout and disconnect too, the settle isn't saved.
 pub fn on_dungeon_left(world: &mut World, player: Entity) {
     let Some(runtime) = world.entity_mut(player).take::<RogueDiaryRuntime>() else {
         return;
@@ -323,7 +323,6 @@ pub fn on_dungeon_left(world: &mut World, player: Entity) {
     send_info(world, player, diary.activity);
 }
 
-/// Official `startSingleRoom`.
 pub fn start_room(world: &mut World, player: Entity, is_select_hard: bool) -> Result<(), Retcode> {
     let diary = Diary::open(world, player)?;
     let progress = diary.detail.progress.clone().ok_or(Retcode::FAIL)?;
@@ -355,7 +354,7 @@ pub fn start_room(world: &mut World, player: Entity, is_select_hard: bool) -> Re
     Ok(())
 }
 
-/// Official `finishSingleRoom`, as `FinishRogueDiaryDungeonSingleRoom` calls it.
+/// Finishes a single room, as the finish request calls it.
 pub fn finish_room(
     world: &mut World,
     player: Entity,
@@ -450,7 +449,7 @@ pub fn finish_room(
     Ok(())
 }
 
-/// Official `getRepairInfo` outside a resumed repair.
+/// The repair info outside a resumed repair.
 pub fn repair_info(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let mut diary = Diary::open(world, player)?;
     let data = world.resource::<GameData>().0.clone();
@@ -486,7 +485,7 @@ pub fn repair_info(world: &mut World, player: Entity) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Official `reserveRogueDiaryAvatar`: the kept avatars stay fresh, the rest of the team tires.
+/// The kept avatars stay fresh, the rest of the team tires.
 pub fn reserve_avatars(
     world: &mut World,
     player: Entity,
@@ -536,7 +535,7 @@ pub fn reserve_avatars(
     Ok(())
 }
 
-/// Official `finishRepair` outside a resumed repair: next round's cards and team, then its rooms.
+/// Finishes a repair outside a resumed repair: next round's cards and team, then its rooms.
 pub fn finish_repair(
     world: &mut World,
     player: Entity,
@@ -615,7 +614,6 @@ pub fn finish_repair(
     Ok(())
 }
 
-/// Official `resetRogueDiaryPlay`.
 pub fn reset_play(world: &mut World, player: Entity, stage_id: u32) -> Result<(), Retcode> {
     let mut diary = Diary::open(world, player)?;
     let data = world.resource::<GameData>().0.clone();
@@ -636,7 +634,7 @@ pub fn reset_play(world: &mut World, player: Entity, stage_id: u32) -> Result<()
     Ok(())
 }
 
-/// Official `GetRogueDiaryRoundAndRoom`: the corrected round and the room, while running.
+/// The corrected round and the room, while running.
 pub fn round_and_room(world: &World, player: Entity) -> Option<(u32, u32)> {
     let runtime = world.get::<RogueDiaryRuntime>(player)?;
     let (activity, _) = opening_of_type(world, player, NewActivityType::RogueDiary)?;
@@ -672,7 +670,7 @@ impl Diary {
     }
 }
 
-/// Where a run stands, with official's config lookups on it.
+/// Where a run stands, with the config lookups on it.
 struct Place<'a> {
     data: &'a ResourcePack,
     stage_id: u32,
@@ -716,7 +714,7 @@ impl<'a> Place<'a> {
         tables.is_dungeon_final_room(self.dungeon_id, self.round, self.room)
     }
 
-    /// Official `isCurRoomStageFinalRoom`: the difficulty's last dungeon's last room.
+    /// The difficulty's last dungeon's last room.
     fn is_stage_final_room(&self) -> bool {
         let dungeons = self
             .stage()
@@ -724,7 +722,7 @@ impl<'a> Place<'a> {
         dungeons.last() == Some(&self.dungeon_id) && self.is_dungeon_final_room()
     }
 
-    /// Official `randNextRoundRoomInfo`'s dungeon and 0-based round: the next dungeon's first.
+    /// The next round's dungeon and 0-based round: the next dungeon's first.
     fn next_round(&self) -> (u32, u32) {
         if !self.is_dungeon_final_room() || self.is_stage_final_room() {
             return (self.dungeon_id, self.round);
@@ -738,7 +736,6 @@ impl<'a> Place<'a> {
         (next.copied().unwrap_or(0), 0)
     }
 
-    /// Official `cur_round_ + getCurRoundCountCorrection`.
     fn corrected_round(&self) -> u32 {
         let tables = &self.data.activity().rogue_diary;
         let correction = self.stage().map_or(0, |stage| {
@@ -749,7 +746,7 @@ impl<'a> Place<'a> {
     }
 }
 
-/// Official `updateRoundRoomByStep`; a new round reopens its fight, true when its record changed.
+/// A new round reopens its fight, true when its record changed.
 fn step(
     data: &ResourcePack,
     detail: &mut RogueDiaryDetailBin,
@@ -793,7 +790,7 @@ fn step(
     update_record(detail, stage_id, difficulty, round, false, time)
 }
 
-/// Official `resumeCurRoomAndGroupIndex`: an unfinished round restarts at its first room.
+/// An unfinished round restarts at its first room.
 fn resume_room(
     data: &ResourcePack,
     progress: &RogueDiaryProgressBin,
@@ -827,7 +824,7 @@ fn resume_room(
     runtime.group_index = walked % runtime.group_vec.len();
 }
 
-/// Official `onRoundFightFinish`: the round's coins and seconds banked, each tired count down one.
+/// The round's coins and seconds banked, each tired count down one.
 fn finish_round(progress: &mut RogueDiaryProgressBin, runtime: &mut RogueDiaryRuntime) {
     progress.is_round_fight_finished = true;
     progress.coin += runtime.cur_round_coin;
@@ -839,7 +836,7 @@ fn finish_round(progress: &mut RogueDiaryProgressBin, runtime: &mut RogueDiaryRu
     runtime.cur_round_time = 0;
 }
 
-/// Official `settle(true)`: the notify, the finished record and its watcher.
+/// The notify, the finished record and its watcher.
 fn settle(
     world: &mut World,
     player: Entity,
@@ -884,7 +881,7 @@ fn settle(
     }
 }
 
-/// Official `tryUpdateRogueDiaryStageRecord`; true when the record changed.
+/// True when the record changed.
 fn update_record(
     detail: &mut RogueDiaryDetailBin,
     stage_id: u32,
@@ -919,7 +916,7 @@ fn update_record(
     true
 }
 
-/// Official `FinishRogueDiaryStageWatcher`: the difficulty, in time when a limit is set, or above.
+/// The difficulty, in time when a limit is set, or above.
 fn stage_step(
     config: &WatcherConfig,
     &(stage_id, difficulty, time): &(u32, u32, u32),
@@ -934,7 +931,7 @@ fn stage_step(
     (in_time || difficulty > wanted).then_some(Step::Add(1))
 }
 
-/// Official `FinishRogueDiaryStageRoundWatcher`: the stage at that difficulty or above, that far.
+/// The stage at that difficulty or above, that far.
 fn round_step(
     config: &WatcherConfig,
     &(stage_id, difficulty, round): &(u32, u32, u32),
@@ -946,7 +943,6 @@ fn round_step(
     reached.then_some(Step::Add(1))
 }
 
-/// Official `clearRoomRuntimeData`.
 fn clear_room(runtime: &mut RogueDiaryRuntime) {
     runtime.is_room_fighting = false;
     runtime.is_select_room_hard = false;
@@ -975,7 +971,7 @@ fn room_coins(
     }
 }
 
-/// Official `checkCanRepair` outside a resumed repair.
+/// The repair check outside a resumed repair.
 fn check_can_repair(
     data: &ResourcePack,
     progress: &RogueDiaryProgressBin,
@@ -991,7 +987,7 @@ fn check_can_repair(
     Ok(())
 }
 
-/// Official `checkChosenCardListValidAndGetRepickCardCount`: how many held cards are kept.
+/// How many held cards are kept.
 fn kept_cards(progress: &RogueDiaryProgressBin, cards: &[u32]) -> Result<usize, Retcode> {
     if !distinct(cards) {
         return Err(Retcode::FAIL);
@@ -1008,7 +1004,7 @@ fn kept_cards(progress: &RogueDiaryProgressBin, cards: &[u32]) -> Result<usize, 
     Ok(kept)
 }
 
-/// Official `checkAndSetRogueDiaryTeam`'s checks: stage trials and owned avatars, each avatar once.
+/// The team checks: stage trials and owned avatars, each avatar once.
 fn entry_team(
     world: &World,
     player: Entity,
@@ -1041,7 +1037,7 @@ fn entry_team(
     Ok(onstage)
 }
 
-/// Official `checkSetRepairTeamAndGetGuidVec`: known, untired avatars, each avatar once.
+/// Known, untired avatars, each avatar once.
 fn repair_team(
     data: &ResourcePack,
     progress: &RogueDiaryProgressBin,
@@ -1077,7 +1073,7 @@ fn repair_team(
     Ok(onstage)
 }
 
-/// Official `checkAndSetRogueDiaryTeam`'s data map: every stage trial and formal avatar, untired.
+/// The team data map: every stage trial and formal avatar, untired.
 fn run_avatars(
     world: &World,
     player: Entity,
@@ -1099,7 +1095,7 @@ fn run_avatars(
     trials.chain(formal).map(fresh).collect()
 }
 
-/// Official `randTiredAvatar`: the tired team by the stage's tired type, as its notify.
+/// The tired team by the stage's tired type, as its notify.
 fn tire_team(
     world: &mut World,
     stage: &RogueDiaryStageRow,
@@ -1141,7 +1137,7 @@ fn tire_team(
     }
 }
 
-/// Official `notifyTiredInfo`: a select still waiting is shown again, anything else is not.
+/// A select still waiting is shown again, anything else is not.
 fn tired_info(
     stage: &RogueDiaryStageRow,
     progress: &RogueDiaryProgressBin,
@@ -1168,7 +1164,7 @@ fn tired_info(
     }
 }
 
-/// Official `updateRogueDiaryAvatarTiredData`: `rounds` more, or for good at 0.
+/// `rounds` more, or for good at 0.
 fn tire(progress: &mut RogueDiaryProgressBin, tired: &[RogueDiaryAvatarKeyBin], rounds: u32) {
     for avatar in &mut progress.avatars {
         let is_tired = avatar.key.as_ref().is_some_and(|key| tired.contains(key));
@@ -1182,7 +1178,7 @@ fn tire(progress: &mut RogueDiaryProgressBin, tired: &[RogueDiaryAvatarKeyBin], 
     }
 }
 
-/// Official `RogueDiaryTiredType`'s number on the wire.
+/// The tired type's number on the wire.
 fn tired_type_code(tired_type: RogueDiaryTiredType) -> u32 {
     match tired_type {
         RogueDiaryTiredType::Select => 1,
@@ -1192,7 +1188,7 @@ fn tired_type_code(tired_type: RogueDiaryTiredType) -> u32 {
     }
 }
 
-/// Official `randNextRoundCardInfo` on a first draw: an SR count, then SR and R cards by weight.
+/// The cards of a first draw: an SR count, then SR and R cards by weight.
 fn draw_cards(
     world: &mut World,
     data: &ResourcePack,
@@ -1229,7 +1225,7 @@ fn pick_out(world: &mut World, cards: &mut Vec<(u32, u32)>) -> Option<u32> {
     Some(card)
 }
 
-/// Official `randNextRoundRoomInfo` and `randRoundRoomInfo` for a 0-based round of a dungeon.
+/// The rooms of a 0-based round of a dungeon.
 fn draw_rooms(
     world: &mut World,
     data: &ResourcePack,
@@ -1272,7 +1268,7 @@ fn draw_rooms(
     rooms
 }
 
-/// Official's pool for a room not picked hard: its normal and hard rooms, sorted, each once.
+/// The pool for a room not picked hard: its normal and hard rooms, sorted, each once.
 fn any_room_pool(pools: &RogueDiaryRoomPools) -> Vec<u32> {
     let rooms = pools.normal_room_config_list.iter();
     let rooms: BTreeSet<u32> = rooms.chain(&pools.hard_room_config_list).copied().collect();
@@ -1288,7 +1284,7 @@ fn pick_one<'a>(world: &mut World, items: &'a [u32]) -> Option<&'a u32> {
     items.get(usize::try_from(index).ok()?)
 }
 
-/// Official `randomSelect`: `wanted` distinct indexes below `len`, all of them when fewer.
+/// `wanted` distinct indexes below `len`, all of them when fewer.
 fn pick_distinct(world: &mut World, len: usize, wanted: usize) -> Vec<usize> {
     let mut indexes: Vec<usize> = (0..len).collect();
     let mut picked = Vec::new();
@@ -1301,7 +1297,6 @@ fn pick_distinct(world: &mut World, len: usize, wanted: usize) -> Vec<usize> {
     picked
 }
 
-/// Official `notifyDungeonInfo`.
 fn send_dungeon_info(world: &mut World, player: Entity) {
     let Ok(diary) = Diary::open(world, player) else {
         return;
@@ -1335,7 +1330,7 @@ fn send_dungeon_info(world: &mut World, player: Entity) {
     crate::send_to(world, player, notify);
 }
 
-/// Official `fillRogueDiaryRoomInfo`: a room without its row or pool stays empty.
+/// A room without its row or pool stays empty.
 fn room_list(
     world: &World,
     data: &ResourcePack,
@@ -1387,7 +1382,7 @@ fn display_dungeon(data: &ResourcePack, progress: &RogueDiaryProgressBin, cur_ro
     place.next_round().0
 }
 
-/// Official's pool monsters, one per monster id and per non-zero describe id.
+/// The pool monsters, one per monster id and per non-zero describe id.
 fn room_monsters(data: &ResourcePack, pool: &[PoolMonster], revise_level: u32) -> Vec<Uint32Pair> {
     let monsters = &data.monster().monsters;
     let mut seen_ids = BTreeSet::new();
@@ -1416,7 +1411,7 @@ fn room_monsters(data: &ResourcePack, pool: &[PoolMonster], revise_level: u32) -
     list
 }
 
-/// Official `checkCanEnterRogueDiaryDungeon`'s preview row and scene checks.
+/// The preview row and scene checks of entering the dungeon.
 fn check_entry_scene(
     data: &ResourcePack,
     activity: ActivityId,
@@ -1457,7 +1452,7 @@ fn raise_event(
     request(world, intent);
 }
 
-/// Official `triggerGroupEvent`'s params; none where it finds no room to read them from.
+/// The group event's params; none where no room is found to read them from.
 fn event_params(
     data: &ResourcePack,
     progress: &RogueDiaryProgressBin,
@@ -1543,7 +1538,7 @@ fn avatar_list(avatars: &[&RogueDiaryAvatarBin]) -> Vec<RogueDiaryAvatar> {
     avatars.iter().map(info).collect()
 }
 
-/// Official `fillSingleRogueDiaryAvatarProto` without the copy's level or death.
+/// The avatar proto without the copy's level or death.
 fn avatar_info(progress: &RogueDiaryProgressBin, key: &RogueDiaryAvatarKeyBin) -> RogueDiaryAvatar {
     let fresh = fresh_avatar(key.avatar_id, key.is_trial);
     let mut avatars = progress.avatars.iter();
@@ -2479,7 +2474,7 @@ mod tests {
         let mut detail = RogueDiaryDetailBin::default();
         detail
             .stages
-            .push(crate::proto::RogueDiaryStageBin { stage_id: 1, ..Default::default() });
+            .push(RogueDiaryStageBin { stage_id: 1, ..Default::default() });
         let record = |detail: &RogueDiaryDetailBin| {
             let stage = &detail.stages[0];
             (

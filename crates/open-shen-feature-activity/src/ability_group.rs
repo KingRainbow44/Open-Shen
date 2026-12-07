@@ -1,4 +1,4 @@
-//! Official `AsterActivity::initAbilityGroup` and `clearAbilityGroup`, run for every kind.
+//! Ability group init and clear, run for every kind.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{AvatarId, Uid};
@@ -11,7 +11,7 @@ pub enum AbilityGroupChange {
     Detach,
 }
 
-/// The seam runs it through world-ability's avatar filter (official `addAvatarFilterAbilityGroup`).
+/// The seam runs it through world-ability's avatar filter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangeActivityAbilityGroups {
     pub uid: Uid,

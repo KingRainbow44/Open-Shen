@@ -1,4 +1,4 @@
-//! Official `SalesmanMpActivity`: a delivery a day for a drawn reward, and its special reward.
+//! A delivery a day for a drawn reward, and its special reward.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
@@ -36,10 +36,10 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::SalesmanMp)
 };
 
-/// Official `recordSalesmanTalkOnTalkFinish`'s cap.
+/// The cap on recording a salesman talk on talk finish.
 const MAX_FINISHED_TALKS: usize = 100;
 
-/// Official `getDayIndexByCurrentTime`: 0 before the begin and past the row's last day.
+/// 0 before the begin and past the row's last day.
 fn day_index_now(world: &World, schedule: ActivityScheduleId) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().salesman.salesmen.get(schedule.0) else {
@@ -55,14 +55,14 @@ fn refresh_day(world: &mut World, player: Entity, activity: ActivityId) {
     advance_day(world, player, activity);
 }
 
-/// Official `onRefresh`: the day moves, then the conds and the info.
+/// The day moves, then the conds and the info.
 fn refresh_day_and_send(world: &mut World, player: Entity, activity: ActivityId) {
     advance_day(world, player, activity);
     update_record_conds(world, player, activity, Notify::Send);
     send_info(world, player, activity);
 }
 
-/// Official `refreshDayIndexByCurrentTime`; true when a later day began.
+/// True when a later day began.
 fn advance_day(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(schedule) = schedule_of(world, player, activity) else {
         return false;
@@ -92,7 +92,7 @@ fn schedule_of(world: &World, player: Entity, activity: ActivityId) -> Option<Ac
     Some(record.schedule_id)
 }
 
-/// Official `updateNormalReward`; a row with every reward drawn draws nothing.
+/// A row with every reward drawn draws nothing.
 fn draw_normal_reward(
     world: &mut World,
     schedule: ActivityScheduleId,
@@ -115,7 +115,7 @@ fn draw_normal_reward(
     detail.normal_rewards.push(reward);
 }
 
-/// Official `randNewNormalReward`: one of `listed` not in `drawn`, at random.
+/// One of `listed` not in `drawn`, at random.
 fn pick_normal_reward(
     listed: &[u32],
     drawn: &[u32],
@@ -134,7 +134,6 @@ fn pick_normal_reward(
     candidates.get(below(bound) as usize).copied()
 }
 
-/// Official `getActivityIdByScheduleId`, `findActivity<SalesmanMpActivity>` and `isOpening`.
 fn opening_by_schedule(
     world: &World,
     player: Entity,
@@ -190,7 +189,7 @@ fn is_opening(world: &World, player: Entity, activity: ActivityId) -> bool {
     record.is_some_and(|record| record.is_opening(now))
 }
 
-/// Official `getOwnerCurRewardId`: the owner's day reward, else the player's own; 0 for none.
+/// The owner's day reward, else the player's own; 0 for none.
 fn owner_reward(world: &mut World, player: Entity, activity: ActivityId) -> Result<u32, Retcode> {
     let owner = guest_of(world, player)?;
     let owner = owner.filter(|&owner| is_opening(world, owner, activity));
@@ -200,13 +199,12 @@ fn owner_reward(world: &mut World, player: Entity, activity: ActivityId) -> Resu
     Ok(reward)
 }
 
-/// Official `getCurRewardId`: the last drawn normal reward.
+/// The last drawn normal reward.
 fn current_reward(world: &World, player: Entity, activity: ActivityId) -> u32 {
     let detail = read_detail::<SalesmanMpDetailBin>(world, player, activity).unwrap_or_default();
     detail.normal_rewards.last().copied().unwrap_or(0)
 }
 
-/// Official `tryUpdateStatus`.
 fn start_day(world: &mut World, player: Entity, activity: ActivityId) {
     let mut detail =
         read_detail::<SalesmanMpDetailBin>(world, player, activity).unwrap_or_default();
@@ -220,7 +218,7 @@ fn start_day(world: &mut World, player: Entity, activity: ActivityId) {
     update_record_conds(world, player, activity, Notify::Send);
 }
 
-/// Official `onSalesmanDeliverItemReq` then `deliverItemToSalesman`.
+/// Delivers an item to the salesman.
 pub fn deliver_item(world: &mut World, player: Entity, schedule_id: u32) -> Result<(), Retcode> {
     let activity = opening_by_schedule(world, player, schedule_id)?;
     let detail = read_detail::<SalesmanMpDetailBin>(world, player, activity).unwrap_or_default();
@@ -283,23 +281,22 @@ pub fn deliver_item(world: &mut World, player: Entity, schedule_id: u32) -> Resu
     Ok(())
 }
 
-/// Official `DeliverItemToSalesmanWatcher`: one per delivery, whatever its params.
+/// One per delivery, whatever its params.
 fn one_step(_: &WatcherConfig, _: &()) -> Option<Step> {
     Some(Step::Add(1))
 }
 
-/// Official `deliver_count_`.
 fn deliver_count(detail: &SalesmanMpDetailBin) -> u32 {
     u32::try_from(detail.deliver_day_indexes.len()).unwrap_or(u32::MAX)
 }
 
-/// Official `ACTION_REASON_SALESMAN_MP_REWARD` under the kind's reward item limit.
+/// `ACTION_REASON_SALESMAN_MP_REWARD` under the kind's reward item limit.
 fn grant_reason(data: &ResourcePack, activity: ActivityId) -> ActionReason {
     let limit = reward_item_limit(data, activity);
     ActionReason::limited(ActionReasonType::SALESMAN_MP_REWARD, limit)
 }
 
-/// Official `onSalesmanTakeSpecialRewardReq` then `takeSpecialReward`.
+/// Takes the special reward.
 pub fn take_special_reward(
     world: &mut World,
     player: Entity,
@@ -309,7 +306,7 @@ pub fn take_special_reward(
     let data = world.resource::<GameData>().0.clone();
     let schedule = schedule_of(world, player, activity).ok_or(Retcode::FAIL)?;
     let Some(row) = data.activity().salesman.salesmen.get(schedule.0) else {
-        // Official logs it and answers 0.
+        // Logged, then answered with 0.
         debug!("salesman schedule {schedule:?} has no row, its special reward is skipped");
         return Ok(());
     };
@@ -336,7 +333,7 @@ pub fn take_special_reward(
 
     let reason = grant_reason(&data, activity);
     let obtained = match special.reward_type {
-        // Official swaps the names: `Material` grants a reward, `Reward` adds an item.
+        // The names are swapped: `Material` grants a reward, `Reward` adds an item.
         SalesmanRewardType::Material => {
             let reward_id = RewardId(special.id);
             let items = reward::items(&data, reward_id).map_err(|error| {
@@ -419,13 +416,13 @@ pub(crate) fn on_get_auth_info(
     }
 }
 
-/// Official `onGetAuthSalesmanInfoReq`: the world owner's day reward, else the player's own.
+/// The world owner's day reward, else the player's own.
 pub fn auth_reward(world: &mut World, player: Entity, schedule_id: u32) -> Result<u32, Retcode> {
     let activity = opening_by_schedule(world, player, schedule_id)?;
     owner_reward(world, player, activity)
 }
 
-/// Official `onCompleteTalkEvent`'s salesman MP half.
+/// The salesman MP half of the complete talk event.
 pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -453,7 +450,6 @@ fn opening_salesmen(world: &World, player: Entity) -> Vec<ActivityId> {
     opening.map(|(&id, _)| id).collect()
 }
 
-/// Official `recordSalesmanTalkOnTalkFinish`.
 fn record_talk(world: &mut World, player: Entity, activity: ActivityId, talk_id: u32) {
     let mut detail =
         read_detail::<SalesmanMpDetailBin>(world, player, activity).unwrap_or_default();
@@ -469,7 +465,7 @@ fn record_talk(world: &mut World, player: Entity, activity: ActivityId, talk_id:
     update_record_conds(world, player, activity, Notify::Send);
 }
 
-/// Official `checkCondIsMeet`'s salesman MP types.
+/// The salesman MP cond types.
 fn cond(
     world: &World,
     player: Entity,
@@ -499,7 +495,7 @@ fn cond(
     }
 }
 
-/// Official `toClient`; no row, an unreadable day count or no drawn reward leaves it out.
+/// No row, an unreadable day count or no drawn reward leaves it out.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let schedule = schedule_of(world, player, activity)?;
     let data = world.resource::<GameData>().0.clone();
@@ -818,7 +814,7 @@ mod tests {
     #[test]
     fn a_delivery_pays_the_day_grants_its_reward_and_moves_the_watcher() {
         let mut harness = opened(drop_special());
-        // Official checks the conds before `onStart` draws the day; they hold from the next check.
+        // The conds are checked before the start draws the day; they hold from the next check.
         harness.relog();
         give_herbs(&mut harness, 3);
         let reward = day_reward(&harness);

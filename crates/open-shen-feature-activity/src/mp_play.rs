@@ -1,4 +1,4 @@
-//! Official mp play and scene mp play execs: the seam runs them on 071's play records.
+//! Mp play and scene mp play execs: the seam runs them on the play records.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{Uid, Vec3};
@@ -6,7 +6,7 @@ use open_shen_types::{Uid, Vec3};
 use crate::ids::ActivityId;
 use crate::water_spirit;
 
-/// Official `openMpPlay` or `closeMpPlay` of an `MpPlayMatchExcelConfigData` id.
+/// Opens or closes the mp play of an `MpPlayMatchExcelConfigData` id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ToggleMpPlay {
     pub uid: Uid,
@@ -22,7 +22,7 @@ pub enum MpPlayChange {
     Close,
 }
 
-/// Official `activateScenePlay`, `openScenePlay` or `closeScenePlay` of a scene play id.
+/// Activates, opens or closes the scene play of a scene play id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ToggleScenePlay {
     pub uid: Uid,
@@ -43,10 +43,10 @@ pub struct ScenePlayOpened {
 
 impl Event for ScenePlayOpened {}
 
-/// 071's scene play records; until the seam installs them no play is activated.
+/// The mp play's scene play records; until the seam installs them no play is activated.
 #[derive(Resource, Clone, Copy)]
 pub struct ScenePlayReads {
-    /// Official `findScenePlayPtr(play)->getPhase() == Activated`: an open play reads false.
+    /// An open play reads false.
     pub activated: fn(&World, Entity, u32) -> bool,
 }
 
@@ -56,10 +56,10 @@ impl Default for ScenePlayReads {
     }
 }
 
-/// 071's mp play records; until the seam installs them no play has a target.
+/// The mp play's mp play records; until the seam installs them no play has a target.
 #[derive(Resource, Clone, Copy)]
 pub struct MpPlayReads {
-    /// Official `findMpPlayPtrByType(play_type)->findTargetPos`: zero for an entry without one.
+    /// Zero for an entry without one.
     pub target_pos: fn(&World, Entity, u32) -> Option<Vec3>,
 }
 
@@ -90,7 +90,7 @@ pub enum ScenePlayChange {
     Close,
 }
 
-/// Official `execAction`'s scene mp play execs; the water spirit swaps its held play on the answer.
+/// The scene mp play execs; the water spirit swaps its held play on the answer.
 pub(crate) fn toggle_scene_play(
     world: &mut World,
     player: Entity,

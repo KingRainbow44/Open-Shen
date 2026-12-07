@@ -1,4 +1,4 @@
-//! Official `PlayerH5ActivityComp`'s red points: the ops table's dots, shown and hidden on time.
+//! H5 activity red points: the ops table's dots, shown and hidden on time.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -13,14 +13,14 @@ use tracing::warn;
 
 use crate::send_to;
 
-/// Official `trySetUpRedPointTimer` arms no timer for a change a day or more away.
+/// No timer is armed for a change a day or more away.
 const TIMER_HORIZON: Duration = Duration::from_secs(86_400);
 
-/// Runtime only: official `last_check_red_point_time_`, set at login.
+/// Runtime only: the last red point check time, set at login.
 #[derive(Component, Clone, Copy, Debug)]
 struct LastCheck(UnixMillis);
 
-/// Runtime only: official `notify_red_point_timer_`.
+/// Runtime only: the red point notify timer.
 #[derive(Component)]
 struct RedPointTimer(TimerId);
 
@@ -29,7 +29,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(on_player_event);
 }
 
-/// Official `onLogin`: the check starts now and sends nothing.
+/// The check starts now and sends nothing.
 fn on_login(world: &mut World, player: Entity) {
     let now = world.resource::<WallClock>().now();
     world.entity_mut(player).insert(LastCheck(now));
@@ -48,7 +48,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `refreshRedPoint`; nothing before the login's check.
+/// Nothing before the login's check.
 fn refresh(world: &mut World, player: Entity) {
     let Some(&LastCheck(last)) = world.get::<LastCheck>(player) else {
         return;
@@ -78,7 +78,7 @@ fn refresh(world: &mut World, player: Entity) {
     rearm(world, player, now);
 }
 
-/// Official `checkRedPointOnPlayerLevelup`: each open point whose level the player just reached.
+/// Each open point whose level the player just reached.
 fn on_level_up(world: &mut World, player: Entity, old: u32, new: u32) {
     let now = world.resource::<WallClock>().now();
     let data = world.resource::<GameData>().0.clone();
@@ -111,12 +111,12 @@ fn is_open(row: &RedPointConfigRow, at: UnixMillis) -> bool {
     row.trigger_time <= at && at < row.expire_time
 }
 
-/// Local day whose start is `second` past midnight, as official `getTimeDay`.
+/// Local day whose start is `second` past midnight.
 fn daily_day(at: UnixMillis, second: u32, zone: TimeZone) -> i64 {
     zone.local_day(at, i64::from(second) * 1000)
 }
 
-/// Official `getRedPointChangeBetweenTime`: each id turned on or off in `(last, now]`.
+/// Each id turned on or off in `(last, now]`.
 fn changes_between(
     rows: &Table<RedPointConfigRow>,
     last: UnixMillis,
@@ -145,7 +145,7 @@ fn changes_between(
     changes
 }
 
-/// Official `findNextUpdateRedPointTime`: the next edge, or the next daily refresh of an open id.
+/// The next edge, or the next daily refresh of an open id.
 fn next_change(
     rows: &Table<RedPointConfigRow>,
     now: UnixMillis,

@@ -1,4 +1,4 @@
-//! Official `BaseActivity::quest_content_map_`, read by the quest's `ACTIVITY_TRIGGER_UPDATE`.
+//! The quest content map, read by the quest's `ACTIVITY_TRIGGER_UPDATE`.
 
 use open_shen_ecs::prelude::*;
 
@@ -6,7 +6,7 @@ use crate::event::ActivityTriggerUpdated;
 use crate::ids::ActivityId;
 use crate::record::Activities;
 
-/// Official `updateQuestContent`; a player without a record of the activity counts nothing.
+/// A player without a record of the activity counts nothing.
 pub fn update_quest_content(world: &mut World, player: Entity, activity: ActivityId, key: u32) {
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
@@ -23,7 +23,7 @@ pub fn update_quest_content(world: &mut World, player: Entity, activity: Activit
     emit(world, updated);
 }
 
-/// Official `getQuestContentValue` on an opening record, 0 for a key never counted.
+/// The quest content value on an opening record, 0 for a key never counted.
 pub fn quest_content(world: &World, player: Entity, activity: ActivityId, key: u32) -> Option<u32> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let now = world.resource::<WallClock>().now();
