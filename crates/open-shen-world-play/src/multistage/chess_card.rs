@@ -302,6 +302,33 @@ pub(super) fn return_offer(chess: &mut ChessPlay, uid: Uid, tables: &ChessTables
     }
 }
 
+/// Takes the card's cost, discounted for a curse, from the player's building points.
+fn pay_for_card(
+    chess: &mut ChessPlay,
+    uid: Uid,
+    candidate: &CandidateCard,
+    card_cost: u32,
+    env: &mut CardEnv,
+) -> Result<(), Retcode> {
+    let paid = if candidate.is_attach_curse {
+        (card_cost as f32 * env.config.curse_discount) as i32
+    } else {
+        i32::try_from(card_cost).unwrap_or(i32::MAX)
+    };
+
+    let held = chess
+        .players
+        .get(&uid)
+        .map_or(0, |player| player.building_points);
+    if i64::from(held) < i64::from(paid) {
+        return Err(Retcode::GADGET_FOUNDATION_BILDING_POINT_NOT_ENOUGHT);
+    }
+
+    add_points(chess, uid, -paid, env)?;
+
+    Ok(())
+}
+
 /// Picks a card from the player's offer.
 pub(super) fn pick(
     chess: &mut ChessPlay,
@@ -327,21 +354,7 @@ pub(super) fn pick(
     };
 
     if !candidate.is_free {
-        let paid = if candidate.is_attach_curse {
-            (card_cost as f32 * env.config.curse_discount) as i32
-        } else {
-            i32::try_from(card_cost).unwrap_or(i32::MAX)
-        };
-
-        let held = chess
-            .players
-            .get(&uid)
-            .map_or(0, |player| player.building_points);
-        if i64::from(held) < i64::from(paid) {
-            return Err(Retcode::GADGET_FOUNDATION_BILDING_POINT_NOT_ENOUGHT);
-        }
-
-        add_points(chess, uid, -paid, env)?;
+        pay_for_card(chess, uid, &candidate, card_cost, env)?;
     }
 
     take(chess, uid, card_id, env);

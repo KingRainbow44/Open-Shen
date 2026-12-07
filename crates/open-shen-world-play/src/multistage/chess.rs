@@ -140,30 +140,12 @@ pub(super) struct Outbox {
     pub kill_gears: u32,
 }
 
-/// Builds the play, and the offers are dealt once the play is keyed.
-pub(super) fn new(
+/// A chess player for each team uid whose level has a row.
+fn team_players(
     world: &World,
-    scene: Entity,
-    uids: &BTreeSet<Uid>,
-    params: &BTreeMap<String, u32>,
-    ban_card_tags: &BTreeSet<u32>,
-) -> Result<ChessPlay, PlayError> {
-    let refused = |why| Err(PlayError::MultistageRefused(why));
-    let Some(dungeon) = world.get::<DungeonScene>(scene) else {
-        return refused("chess needs a dungeon scene");
-    };
-
-    let data = &world.resource::<GameData>().0;
-    let tables = &data.activity().chess;
-    let Some(map) = tables.map_of_dungeon(dungeon.def.id.0) else {
-        return refused("chess needs its dungeon's map row");
-    };
-
-    let total_round = params.get("rounds").copied().unwrap_or(0);
-    if total_round == 0 {
-        return refused("chess needs rounds");
-    }
-
+    dungeon: &DungeonScene,
+    tables: &ChessTables,
+) -> BTreeMap<Uid, ChessPlayer> {
     let reads = world
         .get_resource::<ChessReads>()
         .copied()
@@ -189,6 +171,34 @@ pub(super) fn new(
         players.insert(*uid, player);
     }
 
+    players
+}
+
+/// Builds the play, and the offers are dealt once the play is keyed.
+pub(super) fn new(
+    world: &World,
+    scene: Entity,
+    uids: &BTreeSet<Uid>,
+    params: &BTreeMap<String, u32>,
+    ban_card_tags: &BTreeSet<u32>,
+) -> Result<ChessPlay, PlayError> {
+    let refused = |why| Err(PlayError::MultistageRefused(why));
+    let Some(dungeon) = world.get::<DungeonScene>(scene) else {
+        return refused("chess needs a dungeon scene");
+    };
+
+    let data = &world.resource::<GameData>().0;
+    let tables = &data.activity().chess;
+    let Some(map) = tables.map_of_dungeon(dungeon.def.id.0) else {
+        return refused("chess needs its dungeon's map row");
+    };
+
+    let total_round = params.get("rounds").copied().unwrap_or(0);
+    if total_round == 0 {
+        return refused("chess needs rounds");
+    }
+
+    let players = team_players(world, dungeon, tables);
     let Some(valid_level) = players.values().map(|player| player.level).max() else {
         return refused("no chess team player has a level row");
     };
