@@ -508,7 +508,7 @@ fn begin(world: &mut World, gallery: Entity, row: &GalleryRow) -> Result<(), Pla
     };
 
     match prepare {
-        None => do_start(world, gallery),
+        None => start_now(world, gallery),
         // A zero prepare time is refused, so the start fails.
         Some(0) => return Err(refused),
         Some(secs) => pre_start(world, gallery, secs),
@@ -901,7 +901,7 @@ fn on_prepared(world: &mut World, fired: Fired) {
 
     held.timer = None;
     if matches!(held.stage, GalleryStage::PreStart { .. }) {
-        do_start(world, gallery);
+        start_now(world, gallery);
     }
 }
 
@@ -922,7 +922,8 @@ fn mark_started(world: &mut World, gallery: Entity, scene: Entity, duration_s: u
     (start_s, end_s)
 }
 
-fn do_start(world: &mut World, gallery: Entity) {
+/// Starts the gallery now: marks the stage, runs the start hooks and sends the start notify.
+fn start_now(world: &mut World, gallery: Entity) {
     let held = world.get::<Gallery>(gallery).expect("start spawned it");
     let (id, scene, kind, owner) = (held.id, held.scene, held.kind, held.owner);
     let (players, player_count, duration_s) =
