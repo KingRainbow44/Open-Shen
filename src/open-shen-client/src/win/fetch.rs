@@ -155,6 +155,7 @@ fn read_body(request: &Handle, give_up: Instant) -> io::Result<Vec<u8>> {
         if Instant::now() >= give_up {
             return Err(io::ErrorKind::TimedOut.into());
         }
+
         let mut read = 0u32;
         let buffer = chunk.as_mut_ptr().cast();
         // SAFETY: `buffer` holds `chunk.len()` writable bytes.
@@ -162,9 +163,11 @@ fn read_body(request: &Handle, give_up: Instant) -> io::Result<Vec<u8>> {
         if ok == 0 {
             return Err(io::Error::last_os_error());
         }
+
         if read == 0 || body.len() >= MAX_BODY_LEN {
             return Ok(body);
         }
+
         body.extend_from_slice(&chunk[..read as usize]);
     }
 }
