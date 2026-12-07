@@ -843,6 +843,7 @@ mod tests {
             total: Duration::from_secs(1),
             world_reserve: Duration::ZERO,
         };
+
         runner.wait(stopped, budget).await;
     }
 
@@ -1435,6 +1436,7 @@ mod tests {
                 ),
             ];
             let mut example = ConfigDoc::from_parts(EXAMPLE, env).unwrap();
+
             configure(&mut example).map(|_| ())
         };
 
