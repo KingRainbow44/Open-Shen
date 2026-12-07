@@ -41,7 +41,7 @@ pub(crate) fn on_take_one_off_reward(
     }
 }
 
-/// Nothing is claimable: which rows a season's record opens is not recovered (082).
+/// Nothing is claimable: which rows a season's record opens is not recovered.
 fn claim(world: &World, ctx: &HandlerCtx, tab: &str) -> Retcode {
     let retcode = page_season(world, ctx.player)
         .err()

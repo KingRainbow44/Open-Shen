@@ -105,7 +105,7 @@ fn refuse_pick(ctx: &HandlerCtx, what: &str, index: u32) -> Retcode {
     Retcode::FAIL
 }
 
-/// Nothing offered is there to draw again, and the refresh count is server data (079).
+/// Nothing offered is there to draw again, and the refresh count is server data we lack.
 fn refresh(world: &World, player: Entity, state: RunState) -> Retcode {
     let retcode = step(world, player, state);
     if retcode != Retcode::SUCC {

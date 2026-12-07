@@ -41,7 +41,7 @@ impl RunState {
             .unwrap_or_default()
     }
 
-    /// 29804 enters from each: nothing is offered to pick yet (079).
+    /// 29804 enters from each: nothing is offered to pick yet.
     pub(crate) const fn is_ready(self) -> bool {
         matches!(
             self,
@@ -52,7 +52,7 @@ impl RunState {
     pub(crate) const fn wire(self) -> RoleCombatState {
         match self {
             Self::None => RoleCombatState::NONE,
-            // Nothing is offered to pick yet (079), so the client sees the one it can leave.
+            // Nothing is offered to pick yet, so the client sees the one it can leave.
             Self::ReadySelectAvatar | Self::ReadySelectCard | Self::ReadyEnterFight => {
                 RoleCombatState::READY_ENTER_FIGHT
             }
@@ -91,7 +91,7 @@ pub(crate) struct Run {
 }
 
 impl Run {
-    /// The opening coin is server-only (079), so a run starts at 0 until it is recovered.
+    /// The opening coin is server-only data, so a run starts at 0 until it is recovered.
     pub(crate) fn start(
         schedule: ScheduleId,
         difficulty: DifficultyId,
