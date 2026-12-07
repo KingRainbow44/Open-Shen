@@ -137,12 +137,12 @@ pub fn settle_player(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let clocks = Clocks::of(world, player);
     let mut entity = world.entity_mut(player);
-    let cd = entity.get::<Cooldowns>().cloned().unwrap_or_default();
+    let cooldowns = entity.get::<Cooldowns>().cloned().unwrap_or_default();
     let state = entity.get::<WidgetState>().cloned().unwrap_or_default();
 
-    let (mut settled_cd, mut settled_state) = (cd.clone(), state.clone());
+    let (mut settled_cd, mut settled_state) = (cooldowns.clone(), state.clone());
     settle(&mut settled_cd, &mut settled_state, data.widget(), clocks);
-    if (&settled_cd, &settled_state) != (&cd, &state) {
+    if (&settled_cd, &settled_state) != (&cooldowns, &state) {
         entity.insert((settled_cd, settled_state));
     }
 }
@@ -250,10 +250,10 @@ pub fn start_and_notify(world: &mut World, player: Entity, group: CdGroupId, out
     let data = world.resource::<GameData>().0.clone();
     let now = now_of(world, player, data.widget(), group);
     let mut entity = world.entity_mut(player);
-    let mut cd = entity.entry::<Cooldowns>().or_default().into_mut();
-    start(&mut cd, group, now, outcome);
+    let mut cooldowns = entity.entry::<Cooldowns>().or_default().into_mut();
+    start(&mut cooldowns, group, now, outcome);
 
-    let Some(entry) = to_client(&cd, data.widget(), group) else {
+    let Some(entry) = to_client(&cooldowns, data.widget(), group) else {
         return;
     };
 
@@ -353,12 +353,12 @@ mod tests {
     #[test]
     fn a_group_cooldown_blocks_every_widget_of_the_group() {
         let tables = tables();
-        let mut cd = Cooldowns::default();
+        let mut cooldowns = Cooldowns::default();
 
-        start(&mut cd, GROUP, NOW, UseOutcome::Success);
+        start(&mut cooldowns, GROUP, NOW, UseOutcome::Success);
 
-        let blocked = check(&cd, &tables, GROUP, at(Duration::from_secs(299)));
-        let ready = check(&cd, &tables, GROUP, at(Duration::from_secs(300)));
+        let blocked = check(&cooldowns, &tables, GROUP, at(Duration::from_secs(299)));
+        let ready = check(&cooldowns, &tables, GROUP, at(Duration::from_secs(300)));
         assert_eq!(blocked, Err(Retcode::ITEM_IN_COOLDOWN));
         assert_eq!(ready, Ok(()));
     }
@@ -366,15 +366,15 @@ mod tests {
     #[test]
     fn a_failed_detection_uses_the_fail_cooldown() {
         let tables = tables();
-        let mut cd = Cooldowns::default();
+        let mut cooldowns = Cooldowns::default();
 
-        start(&mut cd, GROUP, NOW, UseOutcome::Fail);
+        start(&mut cooldowns, GROUP, NOW, UseOutcome::Fail);
 
         assert_eq!(
-            ready_at(&cd, &tables, GROUP),
+            ready_at(&cooldowns, &tables, GROUP),
             Some(at(Duration::from_secs(5)))
         );
-        let data = to_client(&cd, &tables, GROUP).unwrap();
+        let data = to_client(&cooldowns, &tables, GROUP).unwrap();
         assert_eq!((data.id, data.cool_down_time), (1, NOW.0 + 5000));
         assert!(!data.is_success);
     }
@@ -382,21 +382,21 @@ mod tests {
     #[test]
     fn a_use_stamped_on_a_clock_later_rewound_lasts_no_longer_than_its_group() {
         let tables = tables();
-        let mut cd = Cooldowns::default();
+        let mut cooldowns = Cooldowns::default();
         let mut state = WidgetState::default();
         let moved = at(Duration::from_secs(8 * 3600));
-        start(&mut cd, GROUP, moved, UseOutcome::Success);
+        start(&mut cooldowns, GROUP, moved, UseOutcome::Success);
         state.last_anchor_use = Some(moved);
         state.last_bonfire_use = Some(moved);
 
-        settle(&mut cd, &mut state, &tables, wall_clocks(NOW));
+        settle(&mut cooldowns, &mut state, &tables, wall_clocks(NOW));
 
         let ready = at(Duration::from_secs(300));
-        assert_eq!(ready_at(&cd, &tables, GROUP), Some(ready));
+        assert_eq!(ready_at(&cooldowns, &tables, GROUP), Some(ready));
 
-        let blocked = check(&cd, &tables, GROUP, at(Duration::from_secs(299)));
+        let blocked = check(&cooldowns, &tables, GROUP, at(Duration::from_secs(299)));
         assert_eq!(blocked, Err(Retcode::ITEM_IN_COOLDOWN));
-        assert_eq!(check(&cd, &tables, GROUP, ready), Ok(()));
+        assert_eq!(check(&cooldowns, &tables, GROUP, ready), Ok(()));
 
         let uses = (state.last_anchor_use, state.last_bonfire_use);
         assert_eq!(uses, (Some(NOW), Some(NOW)));
@@ -502,27 +502,27 @@ mod tests {
             game: UnixMillis(1_470_639_000),
         };
 
-        let mut cd = Cooldowns::default();
+        let mut cooldowns = Cooldowns::default();
         start(
-            &mut cd,
+            &mut cooldowns,
             scaled,
             UnixMillis(1_795_525_629_328),
             UseOutcome::Success,
         );
         start(
-            &mut cd,
+            &mut cooldowns,
             GROUP,
             UnixMillis(1_795_525_629_328),
             UseOutcome::Success,
         );
-        let before = cd.groups[&GROUP];
+        let before = cooldowns.groups[&GROUP];
 
-        settle(&mut cd, &mut WidgetState::default(), &tables, clocks);
+        settle(&mut cooldowns, &mut WidgetState::default(), &tables, clocks);
 
-        assert_eq!(cd.groups[&scaled].last_use, clocks.game);
-        assert_eq!(cd.groups[&GROUP], before);
+        assert_eq!(cooldowns.groups[&scaled].last_use, clocks.game);
+        assert_eq!(cooldowns.groups[&GROUP], before);
         let ten_seconds_on = UnixMillis(clocks.game.0 + 10_000);
-        assert_eq!(check(&cd, &tables, scaled, ten_seconds_on), Ok(()));
+        assert_eq!(check(&cooldowns, &tables, scaled, ten_seconds_on), Ok(()));
     }
 
     #[test]
@@ -567,8 +567,8 @@ mod tests {
 
         assert_eq!(cleared, 1);
 
-        let cd = harness.world.get::<Cooldowns>(player).unwrap();
-        assert!(cd.groups.is_empty());
+        let cooldowns = harness.world.get::<Cooldowns>(player).unwrap();
+        assert!(cooldowns.groups.is_empty());
 
         let state = harness.world.get::<WidgetState>(player).unwrap();
         let uses = (state.last_anchor_use, state.last_bonfire_use);
@@ -611,8 +611,8 @@ mod tests {
         assert_eq!(result, Ok(()));
 
         let group = CdGroupId(CLIENT_DETECTOR_GROUP);
-        let cd = harness.world.get::<Cooldowns>(harness.player).unwrap();
-        let entry = cd.groups[&group];
+        let cooldowns = harness.world.get::<Cooldowns>(harness.player).unwrap();
+        let entry = cooldowns.groups[&group];
         assert_eq!((entry.last_use, entry.outcome), (LOGIN, UseOutcome::Fail));
 
         let [notify] = harness
@@ -638,8 +638,8 @@ mod tests {
             assert_eq!(result, Err(Retcode::NOT_FOUND_CONFIG), "{material:?}");
         }
 
-        let cd = harness.world.get::<Cooldowns>(harness.player);
-        assert!(cd.is_none_or(|cd| cd.groups.is_empty()));
+        let cooldowns = harness.world.get::<Cooldowns>(harness.player);
+        assert!(cooldowns.is_none_or(|cooldowns| cooldowns.groups.is_empty()));
         assert!(harness.sent_of::<WidgetCoolDownNotify>().is_empty());
     }
 

@@ -204,8 +204,8 @@ pub(crate) fn on_update_extra_cd(
     let data = world.resource::<GameData>().0.clone();
     let shared = CdGroupId(req.cd_group);
     let now = cooldown::now_of(world, player, data.widget(), shared);
-    let cd = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
-    if let Err(retcode) = cooldown::check(&cd, data.widget(), shared, now) {
+    let cooldowns = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
+    if let Err(retcode) = cooldown::check(&cooldowns, data.widget(), shared, now) {
         rsp.cool_data = cool_data(world, player, data.widget(), shared);
         rsp.retcode = retcode.0;
 

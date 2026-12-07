@@ -284,7 +284,7 @@ mod tests {
     }
 
     #[test]
-    fn the_runtime_read_types_take_their_official_class_kind() {
+    fn the_runtime_read_types_take_their_class_kind() {
         let trigger = row(220035, "DIIICBCIHNK", None);
         let page = row(220033, "PMAMJFPOLLE", None);
         let lyre = row(220025, "BPNGHEGFPJL", None);
@@ -301,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn a_class_official_builds_no_widget_for_has_no_kind() {
+    fn a_class_that_builds_no_widget_has_no_kind() {
         let blessing = row(220019, "JPOOPJPKPOC", None);
         let sorush = row(220076, "MGNMPOBMBOD", None);
         let gadget_base = row(220106, "HFCFOMFPEFM", None);

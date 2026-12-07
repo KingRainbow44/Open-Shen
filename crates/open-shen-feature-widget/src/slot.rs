@@ -720,7 +720,7 @@ mod tests {
     }
 
     #[test]
-    fn the_slot_list_names_both_slots_in_official_order() {
+    fn the_slot_list_names_both_slots_in_order() {
         let mut harness = Harness::new();
         harness.give(SEELIE, 1);
         set_slot_req(

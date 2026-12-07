@@ -300,7 +300,7 @@ mod tests {
     }
 
     #[test]
-    fn a_light_stone_charge_is_refused_in_official_order() {
+    fn a_light_stone_charge_is_refused_in_a_fixed_check_order() {
         let harness = Harness::new();
         let config = stone(&harness);
         let short = WidgetConfig {

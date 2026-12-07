@@ -641,7 +641,7 @@ mod tests {
     }
 
     #[test]
-    fn a_use_is_checked_in_official_order() {
+    fn a_use_is_checked_in_a_fixed_order() {
         let rules = rules();
         let idle = MiracleRing::default();
         let no_avatar = UseSite { avatar: None, ..site() };
@@ -719,7 +719,7 @@ mod tests {
     }
 
     #[test]
-    fn a_delivery_is_checked_in_official_order() {
+    fn a_delivery_is_checked_in_a_fixed_order() {
         let rules = rules();
         let mine = EntityId::from_raw(5);
         let cooling = MiracleRing { last_take_reward_s: NOW - 60, ..placed(5) };

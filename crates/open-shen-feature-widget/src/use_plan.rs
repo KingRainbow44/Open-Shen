@@ -294,8 +294,8 @@ fn check_use(
 
     if !ignore_cd && !retract_only {
         let now = cooldown::now_of(world, player, data.widget(), group);
-        let cd = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
-        cooldown::check(&cd, data.widget(), group, now)?;
+        let cooldowns = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
+        cooldown::check(&cooldowns, data.widget(), group, now)?;
     }
 
     if kind == WidgetKind::ClientCollector && report::points(world, player, material) == 0 {

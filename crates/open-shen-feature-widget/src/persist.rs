@@ -56,9 +56,9 @@ pub const MIRACLE_RING: PersistEntry = PersistEntry {
 fn save_widget(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let root = cx.root();
     let slots = root.get::<WidgetSlots>().cloned().unwrap_or_default();
-    let cd = root.get::<Cooldowns>().cloned().unwrap_or_default();
+    let cooldowns = root.get::<Cooldowns>().cloned().unwrap_or_default();
     let state = root.get::<WidgetState>().cloned().unwrap_or_default();
-    widget_to_bin(&slots, &cd, &state).encode(out);
+    widget_to_bin(&slots, &cooldowns, &state).encode(out);
 
     Ok(())
 }
