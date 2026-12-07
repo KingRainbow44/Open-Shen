@@ -126,6 +126,7 @@ pub struct HuntingSettled {
 
 /// Watchers, the notify, then the record.
 pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettled) {
+    // Step 1: Check the stage is open.
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Vintage) else {
         return;
     };
@@ -148,10 +149,12 @@ pub fn hunting_settled(world: &mut World, player: Entity, settled: &HuntingSettl
         write_detail(world, player, activity, &detail);
     }
 
+    // Step 2: Report the settle to the watchers.
     let before = finished_of(world, player, activity, &row.watcher_ids);
     report_settle(world, player, settled, detail.boss_weak_times);
     let after = finished_of(world, player, activity, &row.watcher_ids);
 
+    // Step 3: Record the result and tell the client.
     // Re-read: a watcher's cond exec may have written the detail.
     let mut detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
     let value = match &settled.info {

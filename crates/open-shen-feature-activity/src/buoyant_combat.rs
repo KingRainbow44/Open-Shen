@@ -89,6 +89,7 @@ pub fn gallery_settled(
     settle: &BuoyantCombatGallerySettleInfo,
     world_check: Result<(), Retcode>,
 ) {
+    // Step 1: Report the score and drop a failed gallery check.
     let kind = WatcherTriggerType::GalleryBuoyantCombatReachScore;
     watcher::report_with(world, player, kind, settle, reach_score_step);
 
@@ -100,6 +101,7 @@ pub fn gallery_settled(
         );
     }
 
+    // Step 2: Find the activity and the day of the gallery.
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::BuoyantCombat) else {
         return;
     };
@@ -118,6 +120,7 @@ pub fn gallery_settled(
         );
     }
 
+    // Step 3: Record the best score.
     let mut detail =
         read_detail::<BuoyantCombatDetailBin>(world, player, activity).unwrap_or_default();
     let best = detail.best_scores.entry(level.day_index).or_default();
@@ -136,6 +139,7 @@ pub fn gallery_settled(
         watcher::report_with(world, player, kind, &levels, score_level_step);
     }
 
+    // Step 4: Tell the client.
     let notify = BuoyantCombatSettleNotify {
         gallery_id: settle.gallery_id,
         settle_info: Some(BuoyantCombatSettleInfo {

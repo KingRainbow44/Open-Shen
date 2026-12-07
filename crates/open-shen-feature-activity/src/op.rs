@@ -636,7 +636,7 @@ mod tests {
     }
 
     #[test]
-    fn a_source_no_bonus_covers_fails_and_a_spent_or_unlisted_bonus_refuses_as_official() {
+    fn a_source_no_bonus_covers_fails_and_a_spent_or_unlisted_bonus_refuses() {
         let tables = bonus_tables(vec![week(1, 201), week(3, 203)]);
         let pick =
             |records: &OpActivities, source, level| best_bonus(&tables, records, source, level);

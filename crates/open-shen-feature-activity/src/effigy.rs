@@ -85,6 +85,7 @@ pub(crate) fn settle_challenge(
     run: EffigyRun,
     end: ChallengeEnd,
 ) -> Option<EffigyChallengeDungeonResultInfo> {
+    // Step 1: Check the challenge ended on the finishing index.
     let (activity, _) = opening_of_type(world, player, NewActivityType::Effigy)?;
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().effigy;
@@ -98,6 +99,7 @@ pub(crate) fn settle_challenge(
         return Some(EffigyChallengeDungeonResultInfo::default());
     }
 
+    // Step 2: Score the run and raise the best score.
     let score = |time_limit| {
         challenge_score(
             tables,
@@ -131,6 +133,7 @@ pub(crate) fn settle_challenge(
         ..EffigyChallengeDungeonResultInfo::default()
     };
 
+    // Step 3: Save and report.
     write_detail(world, player, activity, &saved);
     if raised {
         let total = saved.max_scores.values().sum::<u32>();

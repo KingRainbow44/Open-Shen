@@ -371,6 +371,7 @@ pub fn settle_level(
     run: &RoguelikeRun,
     end: LevelEnd,
 ) -> Option<RoguelikeDungeonSettleInfo> {
+    // Step 1: Open the stage and start the settle info.
     let (activity, mut detail) = roguelike_detail(world, player)?;
     let data = world.resource::<GameData>().0.clone();
     let stage_row = data.activity().roguelike.stages.get(run.stage_id)?;
@@ -388,6 +389,7 @@ pub fn settle_level(
             .insert(run.level, all_fights);
     }
 
+    // Step 2: Settle the end of the level.
     let mut coins = (0, 0);
     let mut settled_picks = BTreeMap::new();
     let mut run_end = None;
@@ -419,6 +421,7 @@ pub fn settle_level(
         }
     }
 
+    // Step 3: Book the coins.
     let ended = info.is_final_level || end == LevelEnd::Lost;
     let coin_a = if ended {
         std::mem::take(&mut detail.coin_a)
@@ -432,6 +435,7 @@ pub fn settle_level(
         unlock_runes(&mut detail.runes, &stage_row.unlock_rune_list);
     }
 
+    // Step 4: Save and report the picks.
     write_detail(world, player, activity, &detail);
     report_settled_picks(world, player, &settled_picks);
     if let Some(run_end) = run_end {
@@ -1008,7 +1012,7 @@ mod tests {
     }
 
     #[test]
-    fn a_start_runs_officials_stage_and_team_checks() {
+    fn a_start_runs_the_stage_and_team_checks() {
         let (mut harness, guids) = harness();
         let team = &guids[..1];
 

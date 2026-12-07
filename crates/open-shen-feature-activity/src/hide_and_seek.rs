@@ -332,7 +332,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_official_3_4_activity_bans_a_disappearance() {
+    fn only_the_3_4_activity_bans_a_disappearance() {
         let rule = DisappearRule { first_s: 180, repeat_s: 120 };
         assert_eq!(disappear_rule(id()), Some(rule));
         assert_eq!(disappear_rule(ActivityId(5023)), None);

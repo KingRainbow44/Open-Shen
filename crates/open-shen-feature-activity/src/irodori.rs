@@ -376,7 +376,7 @@ fn map_bin(
     let found = maps
         .iter()
         .position(|held| held.level_id == level_id && held.is_hard_map == is_hard_map);
-    let at = found.unwrap_or_else(|| {
+    let index = found.unwrap_or_else(|| {
         maps.push(IrodoriChessMapBin {
             level_id,
             is_hard_map,
@@ -385,7 +385,7 @@ fn map_bin(
         maps.len() - 1
     });
 
-    &mut maps[at]
+    &mut maps[index]
 }
 
 /// Cards with a row and in the map's pool.
@@ -1152,7 +1152,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fill_is_refused_in_officials_order() {
+    fn a_fill_is_refused_in_a_fixed_check_order() {
         let mut harness = Harness::open(IRODORI);
 
         let other_theme = fill(&mut harness, 2, 211);

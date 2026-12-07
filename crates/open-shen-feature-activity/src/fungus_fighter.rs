@@ -1030,7 +1030,7 @@ mod tests {
     }
 
     #[test]
-    fn start_plot_refuses_each_bad_pick_with_officials_retcode() {
+    fn start_plot_refuses_each_bad_pick_with_its_own_retcode() {
         let closed = Harness::new();
         let refused = start_plot(
             &closed.world,
@@ -1289,7 +1289,7 @@ mod tests {
     }
 
     #[test]
-    fn the_training_score_is_officials_base_time_defence_and_death_terms() {
+    fn the_training_score_sums_base_time_defence_and_death_terms() {
         let attack = FungusTrainingDungeonRow {
             base_score: 700.0,
             base_time_score: 3_300.0,

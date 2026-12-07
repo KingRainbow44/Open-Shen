@@ -1162,7 +1162,7 @@ mod tests {
     }
 
     #[test]
-    fn a_won_gallery_writes_the_dungeons_server_keys_as_official() {
+    fn a_won_gallery_writes_the_dungeons_server_keys() {
         let mut harness = Harness::open(MIST_TRIAL);
         let (player, dungeon) = (harness.player, MIST_TRIAL_DUNGEON.0);
         let first = MistTrialSettle {
@@ -1388,7 +1388,7 @@ mod tests {
     }
 
     #[test]
-    fn each_ordering_compares_as_official() {
+    fn each_ordering_compares_its_own_way() {
         use StatOrdering as O;
         let held = |ordering: O| [4, 5, 6].map(|value| ordering.holds(value, 5));
 

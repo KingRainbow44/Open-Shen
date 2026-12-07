@@ -367,7 +367,7 @@ mod tests {
     }
 
     #[test]
-    fn a_start_runs_officials_checks() {
+    fn a_start_runs_its_checks() {
         let mut harness = opened(&[1, 2]);
 
         assert_eq!(start(&mut harness, 9, 1), Err(Retcode::FAIL));

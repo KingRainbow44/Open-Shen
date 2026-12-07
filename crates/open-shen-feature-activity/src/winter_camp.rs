@@ -630,9 +630,9 @@ fn next_after<R>(rows: &[R], current: u32, id: fn(&R) -> u32) -> Option<&R> {
     if current == 0 {
         return rows.first();
     }
-    let at = rows.iter().position(|row| id(row) == current)?;
+    let index = rows.iter().position(|row| id(row) == current)?;
 
-    rows.get(at + 1)
+    rows.get(index + 1)
 }
 
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {

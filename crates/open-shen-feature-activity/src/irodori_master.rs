@@ -425,7 +425,7 @@ mod tests {
     }
 
     #[test]
-    fn a_master_settle_reports_its_watchers_as_official() {
+    fn a_master_settle_reports_its_watchers() {
         let mut harness = opened();
         let player = harness.player;
         let cur = |harness: &Harness| {

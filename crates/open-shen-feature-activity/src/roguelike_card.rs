@@ -196,6 +196,7 @@ struct Applied {
 
 /// The group's won room draws three cards of its depot.
 pub fn draw_cards(world: &mut World, player: Entity, group_id: u32) -> Result<CardsDrawn, Retcode> {
+    // Step 1: Find the room and its card depot.
     let (activity, mut detail) = roguelike_detail(world, player).ok_or(Retcode::FAIL)?;
     if world.get::<InRoguelikeLevel>(player).is_none() {
         return Err(Retcode::FAIL);
@@ -218,6 +219,7 @@ pub fn draw_cards(world: &mut World, player: Entity, group_id: u32) -> Result<Ca
 
     let is_store = kind == RogueCellType::Store;
 
+    // Step 2: Close the open offer, if any.
     let mut replaced = None;
     if !stage.offered_cards.is_empty() {
         if stage.card_cell_id == row.cell_id {
@@ -239,6 +241,7 @@ pub fn draw_cards(world: &mut World, player: Entity, group_id: u32) -> Result<Ca
         return Err(Retcode::FAIL);
     }
 
+    // Step 3: Roll the new offer.
     let mask = element_mask(world, player, stage);
     let mut rng = world.resource_mut::<WorldRng>();
     let cards = roll_offer(&mut rng, tables, stage, depot_id, mask, is_store);
@@ -255,6 +258,7 @@ pub fn draw_cards(world: &mut World, player: Entity, group_id: u32) -> Result<Ca
         stage.drawn_cells.push(row.cell_id);
     }
 
+    // Step 4: Save and report.
     write_detail(world, player, activity, &detail);
     if let Some(cards) = &cards {
         send_offer(world, player, cards);
@@ -1897,7 +1901,7 @@ mod tests {
     }
 
     #[test]
-    fn curses_and_a_lost_runs_picks_move_their_watchers_as_official() {
+    fn curses_and_a_lost_runs_picks_move_their_watchers() {
         use WatcherTriggerType::{RogueCurseNum, RogueSelectCardNum};
 
         let (mut harness, _) = in_level(0);

@@ -522,7 +522,7 @@ mod tests {
     }
 
     #[test]
-    fn finishing_a_level_is_refused_by_officials_checks() {
+    fn finishing_a_level_is_refused_by_the_play_checks() {
         let mut closed = Harness::new();
         let player = closed.player;
         let refused = start_play_gear(&mut closed.world, player, 1);

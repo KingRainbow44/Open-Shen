@@ -248,6 +248,7 @@ fn load(
     diary: &mut Diary,
     dungeon_id: DungeonId,
 ) -> Result<(), Retcode> {
+    // Step 1: Check the saved progress belongs to this dungeon.
     let data = world.resource::<GameData>().0.clone();
     let progress = diary.detail.progress.as_mut().ok_or(Retcode::FAIL)?;
     if !progress.is_have_enter_dungeon || world.get::<RogueDiaryRuntime>(player).is_some() {
@@ -258,6 +259,7 @@ fn load(
         return Err(Retcode::FAIL);
     }
 
+    // Step 2: Build the runtime.
     let dungeon = data
         .activity()
         .rogue_diary
@@ -278,6 +280,7 @@ fn load(
         false
     };
 
+    // Step 3: Save, then raise the gadget event for the unfinished half.
     let Some(progress) = diary.detail.progress.clone() else {
         return Err(Retcode::FAIL);
     };
@@ -306,6 +309,7 @@ fn load(
         );
     }
 
+    // Step 4: Attach the chosen cards and tell the client.
     change_buffs(
         world,
         player,
@@ -385,6 +389,7 @@ pub fn finish_room(
     group_id: u32,
     is_fail: bool,
 ) -> Result<(), Retcode> {
+    // Step 1: Open the diary and check this is the fighting room.
     let mut diary = Diary::open(world, player)?;
     let data = world.resource::<GameData>().0.clone();
     let now_s = world.resource::<WallClock>().now().as_secs();
@@ -402,6 +407,7 @@ pub fn finish_room(
         return Err(Retcode::FAIL);
     }
 
+    // Step 2: A lost room is cleared and its fight gadget raised again.
     if is_fail {
         clear_room(&mut runtime);
         let progress = progress.clone();
@@ -417,6 +423,7 @@ pub fn finish_room(
         return Ok(());
     }
 
+    // Step 3: Book the room's time and coins.
     let coins = room_coins(&data, progress, &runtime);
     let seconds = now_s.saturating_sub(runtime.room_start_s);
     runtime.cur_round_time += u32::try_from(seconds).unwrap_or(u32::MAX);
@@ -428,6 +435,7 @@ pub fn finish_room(
         RogueDiaryCoinAddNotify { num: coins, ..Default::default() },
     );
 
+    // Step 4: Step on to the next room, or finish the round or the stage.
     let place = Place::of(&data, progress, &runtime);
     let is_stage_end = place.is_stage_final_room();
     let is_round_end = !is_stage_end && place.is_round_final_room();
@@ -449,6 +457,7 @@ pub fn finish_room(
 
     let round = place.corrected_round();
 
+    // Step 5: Report a finished round, settle a finished stage.
     if is_round_end {
         let reached = (place.stage_id, place.difficulty, round);
         let kind = WatcherTriggerType::FinishRogueDiaryStageRound;
@@ -472,6 +481,7 @@ pub fn finish_room(
         settle(world, player, &mut diary, &mut runtime, round);
     }
 
+    // Step 6: Save and refresh the client.
     diary.save(world, player);
     world.entity_mut(player).insert(runtime);
     if !is_stage_end {
@@ -582,6 +592,7 @@ pub fn finish_repair(
     cards: &[u32],
     team: &[RogueDiaryAvatar],
 ) -> Result<(), Retcode> {
+    // Step 1: Open the diary and check the repair is allowed.
     let mut diary = Diary::open(world, player)?;
     let data = world.resource::<GameData>().0.clone();
     let mut runtime = world
@@ -595,6 +606,7 @@ pub fn finish_repair(
         return Err(Retcode::FAIL);
     }
 
+    // Step 2: Check the chosen cards, their cost and the team.
     let stage = data
         .activity()
         .roguelike
@@ -625,6 +637,7 @@ pub fn finish_repair(
     progress.onstage = onstage;
     progress.optional_tired.clear();
 
+    // Step 3: Swap the buffs and raise the repair event.
     let place = Place::of(&data, progress, &runtime);
     let steps = !place.is_dungeon_final_room() && place.is_round_final_room();
     let repaired = progress.clone();
@@ -640,6 +653,7 @@ pub fn finish_repair(
         RogueDiaryEvent::OpenAccess,
     );
 
+    // Step 4: Step to the next round when the repair ends one.
     let is_new_record = steps && step(&data, &mut diary.detail, &mut runtime);
 
     if steps {
@@ -653,6 +667,7 @@ pub fn finish_repair(
         );
     }
 
+    // Step 5: Save and refresh the client.
     diary.save(world, player);
     world.entity_mut(player).insert(runtime);
     if is_new_record {
@@ -784,8 +799,8 @@ impl<'a> Place<'a> {
         let dungeons = self
             .stage()
             .map_or(&[][..], |stage| stage.dungeons(self.difficulty));
-        let at = dungeons.iter().position(|&id| id == self.dungeon_id);
-        let next = at.and_then(|at| dungeons.get(at + 1));
+        let index = dungeons.iter().position(|&id| id == self.dungeon_id);
+        let next = index.and_then(|index| dungeons.get(index + 1));
 
         (next.copied().unwrap_or(0), 0)
     }
@@ -2229,7 +2244,7 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_runs_officials_card_and_team_checks() {
+    fn an_entry_runs_the_card_and_team_checks() {
         let mut harness = started(1);
         let player = harness.player;
         let drawn = progress(&harness).optional_cards;
@@ -2658,7 +2673,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stage_record_keeps_the_best_difficulty_time_and_rounds_as_official() {
+    fn a_stage_record_keeps_the_best_difficulty_time_and_rounds() {
         let mut detail = RogueDiaryDetailBin::default();
         detail
             .stages

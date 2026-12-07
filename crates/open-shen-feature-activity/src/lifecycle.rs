@@ -75,6 +75,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         Notify::Send
     };
 
+    // Step 1: Open or move the record of each open entry.
     for entry in &open {
         // A settled record opens afresh when a removal cut it short or its begin moved past it.
         let held = world
@@ -99,6 +100,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         }
     }
 
+    // Step 2: Find the records that settle or go away.
     let calendar = world.resource::<ActivityCalendar>();
     let records = world
         .get::<Activities>(player)
@@ -124,6 +126,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         }
     }
 
+    // Step 3: Settle them and cut their ends.
     for &activity in &refreshed.settled {
         settle_activity(world, player, activity, notify);
     }
@@ -149,12 +152,14 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         }
     }
 
+    // Step 4: Update the conds of the moved and ongoing records.
     // `DAYS_*` and `TIME_*` conds count from the record's begin.
     // Every ongoing record also runs `updateAllConds`.
     for &activity in refreshed.moved.iter().chain(&ongoing) {
         update_record_conds(world, player, activity, notify);
     }
 
+    // Step 5: Send the changes.
     let changed = !refreshed.opened.is_empty()
         || !refreshed.moved.is_empty()
         || !refreshed.settled.is_empty();
@@ -164,6 +169,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         Sends::Changes | Sends::Schedule => send_changes(world, player, &refreshed),
     }
 
+    // Step 6: Drop the removed records.
     // Only after the held infos: the client drops an activity on nothing but `is_finished`.
     if let Some(mut activities) = world.get_mut::<Activities>(player) {
         for activity in &refreshed.removed {

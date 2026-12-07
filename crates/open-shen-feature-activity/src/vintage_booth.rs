@@ -305,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn a_decoration_is_refused_by_officials_checks_in_order() {
+    fn a_decoration_is_refused_by_its_checks_in_order() {
         let mut closed = Harness::new();
         let refused = decorate(&mut closed, &decoration(5));
         assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));

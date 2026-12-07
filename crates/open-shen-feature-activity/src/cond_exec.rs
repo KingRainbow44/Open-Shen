@@ -1835,11 +1835,11 @@ mod tests {
         assert!(mails[0].mail.items.is_empty());
 
         let reason = (mails[0].mail.reason, mails[0].mail.item_limit);
-        let official = (
+        let expected = (
             ActionReasonType::ACTIVITY_COND,
             ItemLimitType::ACTIVITY_CONDITION_MAIL_REWARD,
         );
-        assert_eq!(reason, official);
+        assert_eq!(reason, expected);
         assert!(harness.record(OTHER).notify_mail_sent);
     }
 

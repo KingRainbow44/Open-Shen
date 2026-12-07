@@ -347,6 +347,7 @@ pub(crate) fn start_briefed(
 
 /// Every refusal past the opening check is `FAIL`.
 pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(), Retcode> {
+    // Step 1: Check the path, the daily count and the team size.
     let activity = opening_expedition(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
     let mut detail =
         read_detail::<ExpeditionDetailBin>(world, player, activity).unwrap_or_default();
@@ -355,8 +356,8 @@ pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(),
         return Err(Retcode::FAIL);
     }
 
-    let at = path_at(&detail, start.path_id).ok_or(Retcode::FAIL)?;
-    if detail.paths[at].state != ExpeditionState::NONE.0 {
+    let index = path_at(&detail, start.path_id).ok_or(Retcode::FAIL)?;
+    if detail.paths[index].state != ExpeditionState::NONE.0 {
         return Err(Retcode::FAIL);
     }
 
@@ -381,6 +382,7 @@ pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(),
         return Err(Retcode::FAIL);
     }
 
+    // Step 2: Check the assist.
     let mut levels = team_levels(world, player, &detail, &avatars)?;
     // Only a checked friend's assist stays, so strangers are never told.
     let mut assist = (0, 0, 0);
@@ -397,10 +399,11 @@ pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(),
         assist = (start.assist_uid, start.assist_avatar_id, shown.costume_id);
     }
 
+    // Step 3: Mark the path started, then save and tell the client.
     let bonus = difficulty.coef * bonus_sum(&data, row, &levels);
     let now = world.resource::<WallClock>().now();
     let (assist_uid, assist_avatar_id, assist_costume_id) = assist;
-    let path = &mut detail.paths[at];
+    let path = &mut detail.paths[index];
     path.state = ExpeditionState::STARTED.0;
     path.start_ms = now.0;
     path.avatar_ids = avatars.iter().map(|avatar_id| avatar_id.0).collect();
@@ -465,8 +468,8 @@ pub fn recall(world: &mut World, player: Entity, path_id: u32) -> Result<(), Ret
         return Err(Retcode::FAIL);
     }
 
-    let at = path_at(&detail, path_id).ok_or(Retcode::FAIL)?;
-    if detail.paths[at].state != ExpeditionState::STARTED.0 {
+    let index = path_at(&detail, path_id).ok_or(Retcode::FAIL)?;
+    if detail.paths[index].state != ExpeditionState::STARTED.0 {
         return Err(Retcode::FAIL);
     }
 
@@ -477,11 +480,11 @@ pub fn recall(world: &mut World, player: Entity, path_id: u32) -> Result<(), Ret
 
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
-    if same_day(now, UnixMillis(detail.paths[at].start_ms), rules) {
+    if same_day(now, UnixMillis(detail.paths[index].start_ms), rules) {
         detail.expedition_count = detail.expedition_count.saturating_sub(1);
     }
 
-    let path = &mut detail.paths[at];
+    let path = &mut detail.paths[index];
     *path = ExpeditionPathBin {
         path_id: path.path_id,
         mark_id: path.mark_id,
@@ -911,7 +914,7 @@ mod tests {
     }
 
     #[test]
-    fn a_start_is_refused_in_official_order() {
+    fn a_start_is_refused_in_a_fixed_check_order() {
         let mut harness = opened();
         let [first, second] = hard_paths(&harness)[..] else {
             panic!("two hard paths");

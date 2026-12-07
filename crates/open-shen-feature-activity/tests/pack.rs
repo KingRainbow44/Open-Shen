@@ -53,7 +53,7 @@ fn the_7_2_activity_tables_load_with_their_scrambled_cond_params() {
 }
 
 #[test]
-fn activity_5049_reads_its_bundle_finish_cond_through_the_official_3_4_group_row() {
+fn activity_5049_reads_its_bundle_finish_cond_through_the_3_4_group_row() {
     let Some(data) = real_pack() else {
         return;
     };

@@ -413,6 +413,7 @@ fn finish_store_play(
     req: &VintageMarketFinishStorePlayReq,
     rsp: &mut VintageMarketFinishStorePlayRsp,
 ) -> Result<(), Retcode> {
+    // Step 1: Check the request against the open market.
     let (activity, mut detail) = open_market(world, player, check_store)?;
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().vintage_market;
@@ -429,6 +430,7 @@ fn finish_store_play(
     check_strategies(market, &req.store_op_list)?;
     let helper = check_help(tables, market, &req.store_op_list)?;
 
+    // Step 2: Settle every store.
     let mut settles = Vec::with_capacity(req.store_op_list.len());
     let mut low = Vec::new();
     let mut returned = ReturnCoinB::default();
@@ -446,6 +448,7 @@ fn finish_store_play(
         return Err(Retcode::VINTAGE_STORE_ATTR_TOO_SMALL);
     }
 
+    // Step 3: Price the settles and total the income.
     let cost = settles
         .iter()
         .fold(0, |sum: u32, settle| sum.saturating_add(settle.cost));
@@ -468,11 +471,13 @@ fn finish_store_play(
     rsp.round_coin_b_income = total_b;
     rsp.display_return_coin_b = returned.displayed;
 
+    // Step 4: Work out the new coins.
     let new_a = coin_a.checked_add(total_a).ok_or(Retcode::FAIL)?;
     let new_b = paid_b.checked_add(total_b);
     let new_b = new_b.and_then(|total| total.checked_add(returned.returned));
     let new_b = new_b.ok_or(Retcode::FAIL)?;
 
+    // Step 5: Apply the settles to the stores and coins.
     let prev_c = held(&detail.coins, COIN_C);
     market.prev_coin_b = paid_b;
     market.prev_coin_c = prev_c;
@@ -489,6 +494,7 @@ fn finish_store_play(
     detail.coins.insert(COIN_A, new_a);
     detail.coins.insert(COIN_B, new_b);
 
+    // Step 6: Move to the next round and open its events.
     next_round(tables, market, &mut rng);
     market.round_incomes.push(total_a);
     if helper.is_some() {
@@ -499,6 +505,7 @@ fn finish_store_play(
     rsp.trigger_npc_event_list = open_npc_events(tables, market);
     write_detail(world, player, activity, &detail);
 
+    // Step 7: Pay the helper and report the coins.
     if let Some(helper) = helper {
         vintage_market::send_dividend(
             world,
@@ -619,6 +626,7 @@ fn settle_store(
     roll: &mut dyn FnMut(u32) -> bool,
     returned: &mut ReturnCoinB,
 ) -> Result<Option<StoreSettle>, Retcode> {
+    // Step 1: Check the op against the store and its round.
     let store = market.stores.get(&op.store_id).ok_or(Retcode::FAIL)?;
     let row = tables.stores.get(op.store_id).ok_or(Retcode::FAIL)?;
     let round = tables.round_store(market.round, op.store_id);
@@ -634,6 +642,7 @@ fn settle_store(
         return Err(Retcode::FAIL);
     }
 
+    // Step 2: Pay for the raised attrs.
     let mut attrs = Vec::with_capacity(count);
     let mut costs = Vec::with_capacity(count);
     for (index, (&attr, &add)) in store.attrs.iter().zip(&op.add_attr_list).enumerate() {
@@ -642,6 +651,7 @@ fn settle_store(
         attrs.push(Buffed { base: level, buff: 0 });
     }
 
+    // Step 3: Apply the help skill, strategies and env events to the attrs and aims.
     let help_skill = if op.help_uid == 0 {
         0
     } else {
@@ -657,6 +667,7 @@ fn settle_store(
         .collect();
     effect::on_aims(&effects, op.store_id, &mut aims)?;
 
+    // Step 4: Find the attrs that reach their aim.
     let mut actual = Vec::with_capacity(count);
     let mut finished = Vec::new();
     for (index, (aim, attr)) in aims.iter().zip(&attrs).enumerate() {
@@ -675,6 +686,7 @@ fn settle_store(
         actual.push(attr);
     }
 
+    // Step 5: Work out the returned coin B and the income.
     effect::on_return_coin_b(&effects, &finished, &costs, roll, returned)?;
     let mut income = Income::default();
     effect::on_income(&effects, &finished, coin_a, &market.env_events, &mut income)?;
@@ -1330,7 +1342,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_flag_execs_follow_official_and_the_finish_reports_once() {
+    fn the_flag_execs_run_and_the_finish_reports_once() {
         let mut harness = opened();
         exec(&mut harness, VintageExec::InterruptStoreContent(0));
         assert!(market(&harness).store_content_interrupted);
@@ -1396,7 +1408,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_store_checks_follow_official_order() {
+    fn the_store_checks_run_in_a_fixed_order() {
         let start = |harness: &mut Harness| {
             let req = VintageMarketStartStorePlayReq {
                 store_round: 1,

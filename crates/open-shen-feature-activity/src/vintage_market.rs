@@ -350,6 +350,7 @@ pub(crate) fn send_dividend(
 
 /// A friend's settle with this player's help pays coin A, to a limit.
 pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_id: u32) {
+    // Step 1: Check the vintage activity, the schedule and the market.
     let Some(activity) = crate::vintage::opening_vintage(world, player) else {
         debug!("vintage dividend from {from} dropped: no vintage is open");
         return;
@@ -382,6 +383,7 @@ pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_i
         return;
     }
 
+    // Step 2: Work out the dividend result and its pay.
     let mut paid = None;
     let result = if market.store_content_finished {
         DIVIDEND_STORE_FINISHED
@@ -399,6 +401,7 @@ pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_i
         DIVIDEND_OVER_LIMIT
     };
 
+    // Step 3: Record the dividend, dropping the oldest past the limit.
     market.dividend_id = id;
     let dividend = VintageDividendBin {
         uid: from.0,
@@ -416,6 +419,7 @@ pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_i
         detail.coins.insert(COIN_A, total);
     }
 
+    // Step 4: Save, pay and tell the client.
     write_detail(world, player, activity, &detail);
 
     if let Some(total) = paid {

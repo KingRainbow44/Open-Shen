@@ -80,6 +80,7 @@ pub fn gallery_settled(
     finish_time: u32,
     world_check: Result<(), Retcode>,
 ) {
+    // Step 1: Report the finish and drop a failed stage check.
     let kind = WatcherTriggerType::ElectroherculesBattleFinishLevel;
     watcher::report_with(world, player, kind, &level_id, finish_level_step);
 
@@ -88,6 +89,7 @@ pub fn gallery_settled(
         return debug!("electrohercules stage {stage_id} settled: {retcode:?}");
     }
 
+    // Step 2: Check the level belongs to the stage.
     let Some((activity, _)) =
         opening_of_type(world, player, NewActivityType::ElectroherculesBattle)
     else {
@@ -105,6 +107,7 @@ pub fn gallery_settled(
         return debug!("electrohercules level {level_id} is not of stage {stage_id}");
     }
 
+    // Step 3: Record the best finish time.
     let mut detail =
         read_detail::<ElectroherculesDetailBin>(world, player, activity).unwrap_or_default();
     let record = detail
@@ -123,6 +126,7 @@ pub fn gallery_settled(
     record.is_finish = true;
     write_detail(world, player, activity, &detail);
 
+    // Step 4: Tell the client.
     let notify = ElectroherculesBattleSettleNotify {
         stage_id,
         gallery_id: level.gallery_id,
@@ -357,7 +361,7 @@ mod tests {
     }
 
     #[test]
-    fn the_stage_check_follows_officials_order() {
+    fn the_stage_checks_run_in_a_fixed_order() {
         let closed = Harness::new();
         let refused = check_stage(&closed.world, closed.player, 2);
         assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));

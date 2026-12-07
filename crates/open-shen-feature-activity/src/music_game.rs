@@ -110,8 +110,8 @@ fn on_watcher_finished(world: &mut World, player: Entity, activity: ActivityId, 
 fn easier_watcher(data: &ResourcePack, watcher: u32) -> Option<u32> {
     let mut songs = data.activity().music_infos.iter();
     songs.find_map(|song| {
-        let at = song.watcher_list.iter().position(|&id| id == watcher)?;
-        at.checked_sub(1).map(|before| song.watcher_list[before])
+        let index = song.watcher_list.iter().position(|&id| id == watcher)?;
+        index.checked_sub(1).map(|before| song.watcher_list[before])
     })
 }
 

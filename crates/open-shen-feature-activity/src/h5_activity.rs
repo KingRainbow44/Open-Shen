@@ -356,6 +356,7 @@ fn h5_watcher(id: u32) -> WatcherId {
 
 /// Records the watcher progress before content close, for each record of the watcher's event.
 fn on_progressed(world: &mut World, event: &WatcherProgressed) {
+    // Step 1: Find the player and the watcher row.
     if event.watcher_id.kind != WatcherKind::H5Activity {
         return;
     }
@@ -376,6 +377,7 @@ fn on_progressed(world: &mut World, event: &WatcherProgressed) {
 
     let now = world.resource::<WallClock>().now();
 
+    // Step 2: Apply the progress to every owning record.
     let mut records = held.clone();
     let mut delete = false;
     let owners = records
@@ -410,6 +412,7 @@ fn on_progressed(world: &mut World, event: &WatcherProgressed) {
         delete = true;
     }
 
+    // Step 3: Save what changed.
     if records != held {
         world.entity_mut(player).insert(records);
     }

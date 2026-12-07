@@ -170,6 +170,7 @@ fn update_photo_marks(
     stage_id: u32,
     invalid_bundle: u32,
 ) {
+    // Step 1: Look up the stage and the saved photos.
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
     let overall = tables.graven_overalls.get(activity.0);
@@ -182,6 +183,7 @@ fn update_photo_marks(
         return;
     };
 
+    // Step 2: Count the photos the stage keeps.
     let objects = &tables.graven_photo_objects;
     let bundles: BTreeSet<u32> = stage
         .object_id_list
@@ -197,6 +199,7 @@ fn update_photo_marks(
     let reads = group_bundle::reads(world);
     let own_world = in_own_world(world, player);
 
+    // Step 3: Pick the bundle to mark and the ones to drop.
     let mut target = None;
     let mut dropped = Vec::new();
     for &bundle in &bundles {
@@ -370,8 +373,10 @@ fn finish_camp_level(
     }
 
     bin.is_finished = true;
-    let at = stage.level_id_list.iter().position(|&id| id == level_id);
-    let next = at.and_then(|at| stage.level_id_list.get(at + 1)).copied();
+    let index = stage.level_id_list.iter().position(|&id| id == level_id);
+    let next = index
+        .and_then(|index| stage.level_id_list.get(index + 1))
+        .copied();
     if let Some(next) = next {
         bin.level_id = next;
         bin.is_finished = false;

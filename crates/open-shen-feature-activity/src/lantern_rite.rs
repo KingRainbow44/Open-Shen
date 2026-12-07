@@ -727,7 +727,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reform_with_none_started_is_refused_with_officials_reset_checks() {
+    fn a_reform_with_none_started_is_refused_with_the_reset_checks() {
         let mut harness = Harness::open(LANTERN);
 
         let other = reform(&mut harness, 1, 101);

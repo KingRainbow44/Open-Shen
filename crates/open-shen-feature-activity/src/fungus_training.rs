@@ -858,7 +858,7 @@ mod tests {
     }
 
     #[test]
-    fn select_refuses_officials_bad_picks_and_ignores_a_second_pick() {
+    fn select_refuses_bad_picks_and_ignores_a_second_pick() {
         let mut harness = Harness::new();
         let closed = select(&mut harness, &[1], &[]);
         assert_eq!(closed, Err(Retcode::ACTIVITY_CLOSE));

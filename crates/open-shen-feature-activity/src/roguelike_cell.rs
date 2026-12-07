@@ -59,6 +59,7 @@ pub(crate) fn construct(
     tables: &RoguelikeTables,
     stage: &mut RoguelikeStageBin,
 ) {
+    // Step 1: Reset the stage and check the weight row.
     stage.cells.clear();
     stage.explored_cells.clear();
     stage.cur_cell_id = 0;
@@ -69,6 +70,7 @@ pub(crate) fn construct(
         );
     }
 
+    // Step 2: Split the cells into fixed kinds and free ones.
     let dungeon_id = stage.dungeon_id;
     let mut used = BTreeMap::new();
     let mut kinds: Vec<(u32, RogueCellType)> = Vec::new();
@@ -81,6 +83,7 @@ pub(crate) fn construct(
         }
     }
 
+    // Step 3: Draw the sequence picks from the free cells.
     for sequence in tables.dungeon_sequences(dungeon_id) {
         for picks in sequence.cells.iter().filter(|cell| cell.range.len() == 2) {
             let group: BTreeSet<u32> = sequence
@@ -121,6 +124,7 @@ pub(crate) fn construct(
         }
     }
 
+    // Step 4: Leave the rest normal, then assign and store the cells.
     kinds.extend(
         left.into_iter()
             .map(|cell_id| (cell_id, RogueCellType::Normal)),
@@ -486,6 +490,7 @@ fn is_passed(cell: &RoguelikeCellBin) -> bool {
 
 /// A challenge settle won in a room: coin A paid, B and C cached by difficulty.
 pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
+    // Step 1: Find the running level and the room of the group.
     let Some((activity, mut detail)) = roguelike_detail(world, player) else {
         return;
     };
@@ -504,6 +509,7 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
         return;
     };
 
+    // Step 2: Work out the challenge difficulty.
     let elite = [
         RogueMonsterDifficulty::EliteEasy,
         RogueMonsterDifficulty::EliteHard,
@@ -521,6 +527,7 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
         return;
     };
 
+    // Step 3: Work out the coins the room pays.
     let bonus = resource_bonus(tables, stage);
     let token = tables.token(stage.stage_id, stage.cur_level, difficulty);
     let (coin_a, coin_b, coin_c) = token.map_or((0, 0, 0), |token| {
@@ -541,6 +548,7 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     let room = stage_row.max_coin.saturating_sub(reached);
     stage.cached_coin_c_num += coin_c.min(room);
 
+    // Step 4: Book the coins and the finished challenge.
     let code = difficulty.code();
     let at = stage
         .finished_challenges
@@ -563,6 +571,7 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     count.coin_c = count.coin_c.saturating_add(coin_c);
     detail.coin_a = detail.coin_a.saturating_add(coin_a);
 
+    // Step 5: Save and tell the client.
     write_detail(world, player, activity, &detail);
     if coin_a > 0 {
         send_coin_info(world, player, activity);
@@ -629,6 +638,7 @@ pub fn switch_avatar(
     onstage: &[Guid],
     cur: Guid,
 ) -> Result<Vec<Guid>, Retcode> {
+    // Step 1: Check the level, the spring room and the picked team.
     let (activity, mut detail) = roguelike_detail(world, player).ok_or(Retcode::FAIL)?;
     let stage = running_level_mut(&mut detail.stages).ok_or(Retcode::FAIL)?;
     if world.get::<InRoguelikeLevel>(player).is_none() || stage.dungeon_id != dungeon_id {
@@ -648,6 +658,7 @@ pub fn switch_avatar(
         return Err(Retcode::CAN_NOT_FIND_AVATAR);
     }
 
+    // Step 2: Sort the picked avatars into joining and leaving.
     let copies = |guids: &[u64]| -> Vec<(Guid, u64)> {
         let copy = |&guid: &u64| Some((mirror_of(world, player, Guid(guid), SNAPSHOT)?, guid));
         guids.iter().filter_map(copy).collect()
@@ -682,6 +693,7 @@ pub fn switch_avatar(
         }
     }
 
+    // Step 3: Rebuild the onstage and backstage lists, then save.
     let leaving: BTreeSet<Guid> = fielded
         .iter()
         .map(|&(copy, _)| copy)
@@ -1139,7 +1151,7 @@ mod tests {
     }
 
     #[test]
-    fn script_state_changes_keep_officials_room_kind_rules() {
+    fn script_state_changes_keep_the_room_kind_rules() {
         let (mut harness, _) = in_level();
         let player = harness.player;
         harness.sent();
@@ -1521,7 +1533,7 @@ mod tests {
     }
 
     #[test]
-    fn a_spring_heal_keeps_officials_refusals() {
+    fn a_spring_heal_keeps_its_refusals() {
         let (mut harness, _) = in_level();
         let player = harness.player;
         let heal = |world: &mut World, dungeon_id, cell_id| {

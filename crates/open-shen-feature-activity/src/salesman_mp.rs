@@ -231,6 +231,7 @@ fn start_day(world: &mut World, player: Entity, activity: ActivityId) {
 
 /// Delivers an item to the salesman.
 pub fn deliver_item(world: &mut World, player: Entity, schedule_id: u32) -> Result<(), Retcode> {
+    // Step 1: Check the delivery is due.
     let activity = opening_by_schedule(world, player, schedule_id)?;
     let detail = read_detail::<SalesmanMpDetailBin>(world, player, activity).unwrap_or_default();
     let day = detail.day_index;
@@ -251,6 +252,7 @@ pub fn deliver_item(world: &mut World, player: Entity, schedule_id: u32) -> Resu
         return Err(Retcode::FAIL);
     }
 
+    // Step 2: Check the cost and the reward can be taken.
     let data = world.resource::<GameData>().0.clone();
     let schedule = schedule_of(world, player, activity).ok_or(Retcode::FAIL)?;
     let Some(daily) = data.activity().salesman.daily(schedule.0, day) else {
@@ -273,6 +275,7 @@ pub fn deliver_item(world: &mut World, player: Entity, schedule_id: u32) -> Resu
     let reason = grant_reason(&data, activity);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
+    // Step 3: Pay, grant and record the delivery.
     item::pay(world, token);
     if item::check_and_record_reward(world, player, RewardId(reward_id), reason.item_limit) {
         item::grant(world, player, &items, reason);
@@ -320,6 +323,7 @@ pub fn take_special_reward(
     player: Entity,
     schedule_id: u32,
 ) -> Result<(), Retcode> {
+    // Step 1: Check the schedule, the day and the delivery count.
     let activity = opening_by_schedule(world, player, schedule_id)?;
     let data = world.resource::<GameData>().0.clone();
     let schedule = schedule_of(world, player, activity).ok_or(Retcode::FAIL)?;
@@ -348,11 +352,13 @@ pub fn take_special_reward(
         return Err(Retcode::FAIL);
     }
 
+    // Step 2: Check the world owner's activity.
     let owner = guest_of(world, player)?;
     if owner.is_some_and(|owner| !is_opening(world, owner, activity)) {
         return Err(Retcode::FAIL);
     }
 
+    // Step 3: Pay the reward.
     let reason = grant_reason(&data, activity);
     let obtained = match special.reward_type {
         // The names are swapped: `Material` grants a reward, `Reward` adds an item.
@@ -393,6 +399,7 @@ pub fn take_special_reward(
         }
     };
 
+    // Step 4: Mark it taken and tell the client.
     obtained.push(special.id);
     detail.is_has_taken_special_reward = true;
     write_detail(world, player, activity, &detail);
@@ -931,7 +938,7 @@ mod tests {
     }
 
     #[test]
-    fn a_delivery_refuses_in_officials_order_and_pays_nothing() {
+    fn a_delivery_refuses_in_a_fixed_order_and_pays_nothing() {
         let mut harness = opened(drop_special());
         let player = harness.player;
         let fresh = stored(&harness, player);
@@ -1050,7 +1057,7 @@ mod tests {
     }
 
     #[test]
-    fn official_material_grants_the_id_as_a_reward_and_reward_adds_one_item_of_it() {
+    fn material_grants_the_id_as_a_reward_and_reward_adds_one_item_of_it() {
         let mut material = opened(special(SalesmanRewardType::Material, FIVE_GEMS.0));
         let mut item = opened(special(SalesmanRewardType::Reward, GEM.0));
         let enough = |harness: &mut Harness| {
@@ -1077,7 +1084,7 @@ mod tests {
     }
 
     #[test]
-    fn the_special_reward_refusals_follow_official() {
+    fn the_special_reward_refusals_run_in_a_fixed_order() {
         let mut rowless = Harness::open_in(SALESMAN, pack(None));
         let mut harness = opened(drop_special());
         let mut probability = opened(SalesmanSpecialReward {

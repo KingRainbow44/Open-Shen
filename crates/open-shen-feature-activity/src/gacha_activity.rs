@@ -122,6 +122,7 @@ pub fn update_target(
     target_id: u32,
     quick_use: Option<ItemId>,
 ) {
+    // Step 1: Check the stage and the target.
     let Ok((activity, mut detail)) = opening(world, player) else {
         return;
     };
@@ -148,12 +149,14 @@ pub fn update_target(
         return;
     };
 
+    // Step 2: Check the group still has room.
     let done = group_done(tables, &detail, info.group_id);
     let full = done >= info.need || kept_full(world, player, activity);
     if info.index != detail.sub_stage || full {
         return;
     }
 
+    // Step 3: Add the progress, then save and report.
     let elem_time = if target_type == GachaTargetType::Elem {
         base.elem_time
     } else {
@@ -1111,7 +1114,7 @@ mod tests {
     }
 
     #[test]
-    fn a_robot_is_refused_by_officials_checks() {
+    fn a_robot_is_refused_by_the_creation_checks() {
         let mut closed = Harness::new();
         assert_eq!(make(&mut closed), Err(Retcode::ACTIVITY_CLOSE));
 
