@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{LevelTagDataNotify, SceneDataNotify};
-use open_shen_resources::SceneRow;
+use open_shen_resources::{LevelTagRow, SceneRow, SceneTables};
 use open_shen_types::{SceneId, SceneType, Vec3};
 use tracing::debug;
 
@@ -238,6 +238,7 @@ pub fn change_level_tag_jumping(
     tag: LevelTagId,
     jump: Option<&TerrainJump>,
 ) -> Result<(), SceneError> {
+    // Step 1: Validate the tag against the scene and the world.
     let data = world.resource::<GameData>().0.clone();
     let tables = data.scene();
     let foreign = SceneError::ForeignLevelTag { scene: scene_id, tag };
@@ -258,11 +259,44 @@ pub fn change_level_tag_jumping(
         return Err(SceneError::LevelTagActive(tag));
     }
 
+    // Step 2: Work out which tags give way and which scene tags change.
     let removed: Vec<LevelTagId> = current
         .into_iter()
         .filter(|active| subgroup.is_some() && tables.level_tag_subgroup(active.0) == subgroup)
         .collect();
+    let ops = level_tag_scene_ops(tables, tag, row);
 
+    // Step 3: Apply them to the owned world.
+    let mut owned = owned_world_mut(world).expect("the owned world was read above");
+    for old in &removed {
+        owned.level_tags.remove(old);
+    }
+
+    owned.level_tags.insert(tag);
+
+    apply_scene_tag_ops(world, &ops, jump.map(|jump| (scene_id, jump)));
+
+    // Step 4: Tell the world and the listeners.
+    notify_level_tags(world);
+
+    let changed = LevelTagChanged {
+        scene_id,
+        removed,
+        added: tag,
+        load_groups: row.load_dynamic_group_list.clone(),
+    };
+
+    emit(world, changed);
+
+    Ok(())
+}
+
+/// The scene tag ops a level tag sets and clears, with the scene each belongs to.
+fn level_tag_scene_ops(
+    tables: &SceneTables,
+    tag: LevelTagId,
+    row: &LevelTagRow,
+) -> Vec<(SceneId, SceneTagOp)> {
     let added = row
         .add_scene_tag_id_list
         .iter()
@@ -271,7 +305,8 @@ pub fn change_level_tag_jumping(
         .remove_scene_tag_id_list
         .iter()
         .map(|&tag| scene_tag_op(tag, TagOp::Remove));
-    let ops: Vec<(SceneId, SceneTagOp)> = added
+
+    added
         .chain(dropped)
         .filter_map(|op| {
             let scene = tables.scene_tags.get(op.tag.0).map(|row| row.scene_id);
@@ -283,17 +318,10 @@ pub fn change_level_tag_jumping(
             }
             scene.map(|scene| (scene, op))
         })
-        .collect();
+        .collect()
+}
 
-    let mut owned = owned_world_mut(world).expect("the owned world was read above");
-    for old in &removed {
-        owned.level_tags.remove(old);
-    }
-
-    owned.level_tags.insert(tag);
-
-    apply_scene_tag_ops(world, &ops, jump.map(|jump| (scene_id, jump)));
-
+fn notify_level_tags(world: &mut World) {
     let notify = LevelTagDataNotify {
         level_tag_id_list: current_level_tags(world)
             .into_iter()
@@ -303,16 +331,6 @@ pub fn change_level_tag_jumping(
     };
 
     send(world, Recipient::World { except: None }, notify);
-    let changed = LevelTagChanged {
-        scene_id,
-        removed,
-        added: tag,
-        load_groups: row.load_dynamic_group_list.clone(),
-    };
-
-    emit(world, changed);
-
-    Ok(())
 }
 
 fn scene_tag_op(tag: u32, op: TagOp) -> SceneTagOp {
